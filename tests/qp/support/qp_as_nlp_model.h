@@ -5,7 +5,7 @@
 
 // Test-support only, NOT part of the public library
 // surface. One engine-agnostic adapter, deliberately gtest-free so a measurement binary can
-// include it without pulling GoogleTest in. Requirement: `.superpowers/w5-t5-report.md`.
+// include it without pulling GoogleTest in. Requirement.
 
 #include <utility>
 

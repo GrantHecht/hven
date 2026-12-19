@@ -866,7 +866,7 @@ TEST(LineSearchAlphaMin, TheSoftPreStageAugmentsTheFilterAndIsCounted) {
     EXPECT_EQ(*r.phases[0].filter_size, 1) << "the pre-stage's A-9 augmentation";
 }
 
-// v0.2.1 E3: at a FEASIBLE iterate the near-feasible guard refuses restoration; Ipopt still tries
+// v0.2.1: at a FEASIBLE iterate the near-feasible guard refuses restoration; Ipopt still tries
 // its soft restoration step first (FindAcceptableTrialPoint: soft step, then the almost-feasible
 // test). Under the key a nested strategy now does the same: the failed ladder's first trial
 // reduces the primal-dual error and is taken, and the solve ends optimal without an entry.
@@ -980,7 +980,7 @@ TEST(LineSearchAlphaMin, TheSoftStepTestsTheOneNormOfThePrimalDualEquations) {
     EXPECT_GE(r.counters.restoration_entries, 1);
 }
 
-// v0.2.1 E3: a failed soft step at a feasible iterate meets the refused entry (the near-feasible
+// v0.2.1: a failed soft step at a feasible iterate meets the refused entry (the near-feasible
 // guard): Ipopt's order then stops (STEP_COMPUTATION_FAILED; here kStalled) -- never a restoration
 // entry at a feasible point.
 TEST(LineSearchAlphaMin, AFailedSoftStepAtAFeasibleIterateStopsStalledWithoutAnEntry) {
@@ -1285,7 +1285,7 @@ TEST(LineSearchAlphaMin, ASecondOrderCorrectionUnderTheKeyTestsEachCorrectedPoin
 // 0.75), and the first gradient asked for in (0.5, 1) is NaN. The committed point x = 0.75 then
 // fails its screen and the step is rolled back and capped at 1/8. v0.2.0's floor for that cap is
 // the two-trial ladder's 1/4, so the rollback ended the phase kNumericalError; under the key the
-// floor is the minimum-step floor and the solve goes on to the optimum (R1).
+// floor is the minimum-step floor and the solve goes on to the optimum.
 struct RollbackProblem final : hven::Nlp {
     hven::NlpDimensions dimensions() const override { return {1, 0, 0, 1}; }
     void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
@@ -1345,7 +1345,7 @@ TEST(LineSearchAlphaMin, ARollbackBelowTheTwoTrialFloorRollsBackUnderTheKey) {
 // every trial point reads higher than the current iterate did. Once the true decrease along the
 // step falls below those 3 ulps, every rung fails the plain Armijo test -- by round-off alone, far
 // from an acceptable point. The relaxation of W&B 2006 Sec. 3.10 (10 eps |phi| > 3 ulps of C)
-// takes such trials and the solve converges (R2).
+// takes such trials and the solve converges.
 struct RoundoffProblem final : hven::Nlp {
     static constexpr double kC = 1e12;
     hven::NlpDimensions dimensions() const override { return {2, 1, 1, 2}; }

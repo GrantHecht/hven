@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The dense arm behind SymmetricFactor (M8 DN-1; docs/notes/2026-11-m8-dn1-design.md §13,
-// T1-T8 and T11). Written against the public surface plus the two detail helpers the design
-// names (the block walk and the size check), on whichever backend this build targets: the
+// The dense arm behind SymmetricFactor (docs/notes/2026-11-m8-dn1-design.md §13).
+// Written against the public surface plus the two detail helpers the design names (the block walk
+// and the size check), on whichever backend this build targets: the
 // fallback session is Pardiso on MKL and Accelerate on Apple, and every expectation about it is
 // "equal to a kNever factor's", never a backend-specific number.
 
@@ -75,7 +75,7 @@ SpMatRM upper_csr(const Mat &m) {
     return A;
 }
 
-// A DN-0 KKT dump converted to text (tests/linear/fixtures/dn1/): n nnz, the row pointer, the
+// A KKT dump converted to text (tests/linear/fixtures/dn1/): n nnz, the row pointer, the
 // column indices, the values as hex floats.
 SpMatRM load_fixture(const std::string &name) {
     const std::string path = std::string(HVEN_DN1_FIXTURES) + "/" + name + ".txt";
@@ -136,7 +136,7 @@ void expect_outcome_equal(const FactorizeOutcome &a, const FactorizeOutcome &b) 
     EXPECT_EQ(a.factor.dense_factor_entries, b.factor.dense_factor_entries);
 }
 
-// The design's T1 fixture set.
+// The design's lifecycle fixture set.
 std::vector<Mat> t1_fixtures() {
     std::vector<Mat> out;
     Mat diag = Mat::Zero(4, 4);
@@ -168,7 +168,7 @@ std::vector<Mat> t1_fixtures() {
 }
 
 // ---------------------------------------------------------------------------------------
-// T1: the lifecycle under kAlways matches kNever. Both arms are backward stable; on the HS071
+// The lifecycle under kAlways matches kNever. Both arms are backward stable; on the HS071
 // KKT fixture their solutions differ by up to 2.9e-12 relative (conditioning, not error), so
 // solutions are compared at kArmRelTol and each dense residual at 1e-12.
 constexpr double kArmRelTol = 1e-10;
@@ -226,7 +226,7 @@ TEST(DenseArm, LifecycleMatchesTheSparseArm) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T2: the evidence of a dense-taken factorization.
+// The evidence of a dense-taken factorization.
 
 TEST(DenseArm, EvidenceIsObservedCountedAndUnperturbed) {
     Mat m(3, 3);
@@ -261,7 +261,7 @@ TEST(DenseArm, EvidenceIsObservedCountedAndUnperturbed) {
     EXPECT_FALSE(again.perturbed_pivots.has_value());
 }
 
-// LAKES mat_0013 (DN-0, IPM, n = 168): decidable under the scaled reference with 78 negatives;
+// LAKES mat_0013 (IPM, n = 168): decidable under the scaled reference with 78 negatives;
 // block_evidence()'s former (trace +- disc)/2 decode read 72.
 TEST(DenseArm, LakesMatrixCountsTheReferenceNegatives) {
     const SpMatRM A = load_fixture("lakes_ipm_0013");
@@ -278,7 +278,7 @@ TEST(DenseArm, LakesMatrixCountsTheReferenceNegatives) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T2b: the block walk on synthetic D blocks (uplo 'U', column-major, leading dimension n).
+// The block walk on synthetic D blocks (uplo 'U', column-major, leading dimension n).
 
 TEST(DenseArmBlockWalk, IllScaledNegativeDeterminantCountsOneNegative) {
     // [[1e10, 1], [1, 1e-12]]: det = 1e-2 - 1 < 0, |det| << trace^2, so trace^2 - 4 det rounds
@@ -351,7 +351,7 @@ TEST(DenseArmBlockWalk, MalformedPivotDataThrows) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T3: exactly singular -> the platform session's outcome, field for field.
+// Exactly singular -> the platform session's outcome, field for field.
 
 TEST(DenseArm, ExactlySingularFallsBackToThePlatformSession) {
     for (const char *name : {"burkehan_sqp_0007", "bt8_ipm_0001"}) {
@@ -383,7 +383,7 @@ TEST(DenseArm, ExactlySingularFallsBackToThePlatformSession) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T4: identity across arms.
+// Identity across arms.
 
 TEST(DenseArm, EpochIsMonotoneAndSessionIdsAreDistinctAcrossArms) {
     Mat good(2, 2);
@@ -447,7 +447,7 @@ TEST(DenseArm, EpochIsMonotoneAndSessionIdsAreDistinctAcrossArms) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T5: share() / adopt() on dense numerics.
+// Share() / adopt() on dense numerics.
 
 TEST(DenseArm, ShareAndAdoptOnDenseNumerics) {
     Mat m(3, 3);
@@ -499,7 +499,7 @@ TEST(DenseArm, ShareAndAdoptOnDenseNumerics) {
     EXPECT_THROW(h3.factorize(A), std::invalid_argument);
 }
 
-// T5 (review C270 finding 1): the shared dense session's epoch never rewinds and never repeats
+// The shared dense session's epoch never rewinds and never repeats
 // under co-ownership. The adopter falls back (its own view moves to its fallback session), the
 // emitter then advances the shared dense session twice, and the adopter goes dense again
 // proposing an epoch the session has already committed: the session takes the next one.
@@ -558,7 +558,7 @@ TEST(DenseArm, SharedDenseEpochNeverRewindsUnderCoOwnership) {
     EXPECT_LE((dense_of(G2) * x - Vec::Ones(2)).lpNorm<Eigen::Infinity>(), 1e-14);
 }
 
-// T5 (review C270 finding 2): adopt() of a handle on the platform session keeps the emitter's
+// Adopt() of a handle on the platform session keeps the emitter's
 // dense-arm policy. A dense-selected pattern's fallback handle gives an adopter that attempts
 // the dense arm at its first factorize(); kAuto's threshold travels with it.
 TEST(DenseArm, AdoptOfAFallbackHandleKeepsTheDensePolicy) {
@@ -609,7 +609,7 @@ TEST(DenseArm, AdoptOfAFallbackHandleKeepsTheDensePolicy) {
     EXPECT_EQ(a2.factorize(upper_csr(one)).arm, FactorArm::kDense);
 }
 
-// Review C270 test gap: Factorization::solve(Mat) and Factorization::inertia() on a dense
+// Factorization::solve(Mat) and Factorization::inertia() on a dense
 // handle, and both after a co-owner's exactly singular attempt emptied the shared session.
 TEST(DenseArm, HandleSolveAndInertiaOnDenseNumerics) {
     Mat m(3, 3);
@@ -645,7 +645,7 @@ TEST(DenseArm, HandleSolveAndInertiaOnDenseNumerics) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T6: no partial solves on dense numerics.
+// No partial solves on dense numerics.
 
 TEST(DenseArm, PartialSolvesAreRefusedOnDenseNumerics) {
     Mat m(2, 2);
@@ -664,7 +664,7 @@ TEST(DenseArm, PartialSolvesAreRefusedOnDenseNumerics) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T7: options validation and the size check.
+// Options validation and the size check.
 
 TEST(DenseArm, OptionsValidation) {
     SymmetricFactor::Options o;
@@ -755,7 +755,7 @@ TEST(DenseArm, SizeCheckRefusesWhatLapackOrMemoryCannotAddress) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T8: the pattern guard.
+// The pattern guard.
 
 TEST(DenseArm, PatternGuardRunsAsOnTheSparseArm) {
     Mat m(3, 3);
@@ -782,7 +782,7 @@ TEST(DenseArm, PatternGuardRunsAsOnTheSparseArm) {
 }
 
 // ---------------------------------------------------------------------------------------
-// T11: the counter identity on a mixed run.
+// The counter identity on a mixed run.
 
 TEST(DenseArm, CounterIdentityOnAMixedRun) {
     Mat m(2, 2);
@@ -812,7 +812,7 @@ TEST(DenseArm, CounterIdentityOnAMixedRun) {
     EXPECT_EQ(c.analyze_count, 2);
 }
 
-// M8 DN-1d: DenseSingularPolicy::kReport. P is positive definite with det 2^-12 against
+// DenseSingularPolicy::kReport. P is positive definite with det 2^-12 against
 // ||P|| ~ 2^40 (rcond ~ 1e-28): the pivot factorization takes it with nonzero pivots.
 Mat near_singular_pd() {
     Mat m(2, 2);
@@ -1011,7 +1011,7 @@ TEST(DenseArmReport, RefusedUnderNeverAndCarriedByHandles) {
 // diag(1, d): the rook D-ratio is d, and the raw rcond (1-norm) is d. The screen at 1e-15 and the
 // raw estimate's threshold at 2^-53 are each bracketed by a factor of 1.25. Below 2^-53 the
 // equilibrated re-estimate runs, and a diagonal matrix equilibrates to the identity: scaling alone
-// never flags (M8 dense gate; this case read flagged before it).
+// never flags (this case read flagged before the dense check).
 TEST(DenseArmReport, TheDetectorBracketsBothThresholds) {
     const double eps2 = std::ldexp(1.0, -53);
     struct Case {
@@ -1111,7 +1111,7 @@ TEST(DenseArmReport, TheOneNormEstimatorIsALowerBoundWithinAFactorThree) {
                      7.0);
 }
 
-// THE NO-GROWTH EXIT KEEPS THE LARGER ESTIMATE (C341 F7). For a symmetric B the exit fires in exact
+// THE NO-GROWTH EXIT KEEPS THE LARGER ESTIMATE. For a symmetric B the exit fires in exact
 // arithmetic only on a tie (each unit-vector product dominates the estimate before it), so the
 // guard is for rounding; it is exercised here through an apply that is not symmetric, where the
 // second unit vector's product (5) falls below the first's (9): every estimate is ||B x||_1 at
@@ -1441,7 +1441,7 @@ double eta_of(const SpMatRM &K, const Vec &rhs, const Vec &y, Vec &r) {
                                               rhs, y, r);
 }
 
-// THE CHECK JUDGES THE SOLVE, NOT THE SYSTEM (M8 dense gate): an unflagged solve of an
+// THE CHECK JUDGES THE SOLVE, NOT THE SYSTEM: an unflagged solve of an
 // ill-conditioned K misses the rhs by ~eps * cond relative to it -- refused while the check read
 // ||r|| / ||rhs|| -- but its normwise backward error is ~eps: a correct answer to a system within
 // rounding of K, accepted and used unchanged.
@@ -1467,7 +1467,7 @@ TEST(DenseSolveCheck, AnIllConditionedBackwardStableDenseSolveIsAccepted) {
     EXPECT_EQ(y, before);
 }
 
-// THE CHECK'S METRIC IS THE EQUILIBRATED ONE (C341 F1). K = S K0 S with one primal and one dual row
+// THE CHECK'S METRIC IS THE EQUILIBRATED ONE. K = S K0 S with one primal and one dual row
 // at scale 1e8: an answer whose UNIT rows miss by 1e-4 reads eta ~ 1e-12 raw (||K|| ||y|| is
 // 1e8-sized) and passes; in D's metric it reads ~1e-5 and is refused. The correct answer passes
 // both.

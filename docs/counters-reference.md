@@ -6137,7 +6137,7 @@ Sum of ceil(N^3 / 3) over those factorizations.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6146,7 +6146,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6155,7 +6155,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6164,7 +6164,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6173,7 +6173,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Reading-internal contract violations (never a pass).
 
@@ -6312,4 +6312,28 @@ Interior-point KKT: iterative-refinement solves run on step solves of the sparse
 Tier: experimental | Since: 0.2.1 | Owner: `ipm.step_residual_test` | Written only when `ipm.step_residual_test` is true
 
 Interior-point KKT: step solves whose residual ratio stayed above 1e-5 after refinement, each answered by a fresh analysis of the KKT matrix, the inertia correction on it and a re-solve. Owned by ipm.step_residual_test: written only when it is set.
+
+### `diagnostics.experimental.sqp.box_projected_steps`
+
+Tier: experimental | Since: 0.2.2
+
+SQP trial points that are not the bitwise sum x + p of the iterate and the subproblem's step: the step was projected onto the variable box around x (each coordinate clamped to [l - x, u - x]), or a coordinate of x + p rounded outside its bound and was set to the bound. Every trial the driver evaluates and commits (the main step, the second-order correction, a failed subproblem's step, zero steps, restoration's own trials) lies inside the bounds exactly; 0 means every trial was x + p unchanged. Also counts a restoration hand-back point that had to be moved onto the bounds (none is expected). Summed over restoration's sub-solves. Unowned: written by every SQP solve.
+
+### `diagnostics.experimental.sqp.box_projection_peak_change_eps`
+
+Tier: experimental | Since: 0.2.2
+
+The largest relative change the projection of sqp.box_projected_steps made to a step, ||p - p'||_inf / ||p||_inf, in units of machine epsilon (2^-52), rounded up: 0 when no step was clamped (a rounding-only move onto a bound changes no step), at most 2^52 (about 4.5e15, the whole step) from an iterate inside its bounds. The maximum over the solve and its restoration sub-solves. Unowned: written by every SQP solve.
+
+### `diagnostics.experimental.sqp.box_projection_refused_steps`
+
+Tier: experimental | Since: 0.2.2
+
+SQP subproblem answers refused because the projection onto the variable box turned a step above the no-motion tolerance into a zero step (its outward components sat at coordinates already on their bounds) and the convergence test failed at the iterate with the answer's multipliers: a main subproblem's answer is taken as a failed subproblem with its projected step and routed as one; an elastic answer at a violation within the feasibility tolerance as an exhausted elastic ladder. An answer whose multipliers pass that test is not refused and not counted: it is committed as a zero step (the iterate itself), and the next iteration ordinarily ends the solve converged (exceptions: an equality-basis hand-off, a warm-start watchdog restore, an interrupt). Summed over restoration's sub-solves. Unowned: written by every SQP solve.
+
+### `diagnostics.experimental.sqp.box_projection_converged_steps`
+
+Tier: experimental | Since: 0.2.2
+
+Steps the box projection reduced to a zero step whose multipliers passed the convergence test at the iterate; committed as a zero step at the iterate itself. Summed over restoration's sub-solves. Unowned: written by every SQP solve.
 

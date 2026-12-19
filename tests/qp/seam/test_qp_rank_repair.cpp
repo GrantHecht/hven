@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_rank_repair.cpp -- M7 W2 RDV: THE DEAD-END RANK REPAIR (walk_engine.h, Degeneracy;
+// test_qp_rank_repair.cpp -- RDV: THE DEAD-END RANK REPAIR (walk_engine.h, Degeneracy;
 // ws_independence.h, rank_repair). Three subproblems of the exact-Hessian TRAIN cells YORKNET and
 // SAWPATH, every one FEASIBLE by an external oracle (HiGHS phase 1 minimum l1 violation 0), on
 // which BOTH algebras of the independent working set's walk ended kNumericalError at the add
 // site's dead end (no admissible member: dep_blocker_terminations, or a cond1 certificate that
 // failed verification: dep_certificate_rejections) while standing at a RANK-DEFICIENT working set
-// (normalized sigma_min 1e-13 .. 1e-17) off its equality rows:
+// (normalized sigma_min 1e-13 . 1e-17) off its equality rows:
 //   * C11_YORKNET_qp1 (the elastic rung of major 0; convex, H a nonnegative diagonal). Stall-
 //     admitted pins (a regularized test whose refinement stalled at rho 1e-2: H is zero on 493 of
 //     508 directions, so the face's delta pivots are the backend's to perturb) made the face
@@ -15,7 +15,7 @@
 //     at the dead end, the screen (me + |W| = n) calling every later blocker dependent. Oracle:
 //     Clarabel Solved, f* = 1696529.7293693814 (rows to 9e-13).
 //   * C11_SAWPATH_qp1 (the elastic rung of major 0; convex). The equality block ITSELF is
-//     numerically rank-deficient (normalized spectrum 24 .. 1e-11, row norms to 6e10): the screen
+//     numerically rank-deficient (normalized spectrum 24 . 1e-11, row norms to 6e10): the screen
 //     counts its 578 rows and calls a blocker of rho 4.9e-5 dependent, its certificate rejected.
 //     No sharp oracle: Clarabel AlmostSolved, f = -376.225617384 at a point 8e-4 off its rows
 //     (row-equilibrated, -435.6 at a relative 1e-10): the QP is ill-posed at the feasibility
@@ -163,7 +163,7 @@ void expect_yorknet_qp1(QpWorkingSetAlgebra alg) {
     expect_certified_kkt(d, s, 1e-8);
 #else
     // OFF THE REFERENCE BUILD (WX B6): whether the walk takes a rank repair, and how it
-    // gets past the dead end, is a route (the Windows MKL lane certifies this fixture with
+    // gets past the dead end, is a route (the Windows MKL build certifies this fixture with
     // rank_repairs = 0). Recorded, not pinned. The portable contract: never kInfeasible on
     // this feasible fixture, and, if kOptimal, the KKT battery and the convex objective.
     hven::test_support::record_off_reference_route(
@@ -208,7 +208,7 @@ void print_walk(const char *tag, const QpDump &d, const QpSolution &s) {
 // rounding leads both into a two-pass cycle of full steps on the face they reach (SAWPATH:
 // stationarity stalls on the equality block's 1e-11 singular values; YORKNET qp5: on a full-rank
 // square face, sigma_min 0.027, the EQP answer from the point on the rows misses them by 1.2e-2
-// and the next answer returns); until M7 W2 SNX the minor cap ended both cycles. THE STAGNATION
+// and the next answer returns); SNX the minor cap ended both cycles. THE STAGNATION
 // READING (walk_engine.h) now ends each with a drop, and Debug too certifies the KKT point Release
 // reaches (declared, Debug only): SAWPATH f = -376.163994774, inside the oracle band below;
 // YORKNET qp5 f = -1078.49295775, Release's pin. The kOptimal status stays asserted in Release
@@ -255,8 +255,8 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
             hven::test_support::record_off_reference_route(
                 std::string(off_reference_key) + "_eq_contract", contract);
             // The kOptimal row contract: every equality row within 1x of its tolerance on
-            // whatever route reached the point (KOPT-1X R2 restores the 1x the interim ruling
-            // relaxed to 10x). The 1x ratio and the gray-exit counter stay recorded.
+            // whatever route reached the point (restoring the 1x an interim
+            // check had relaxed to 10x). The 1x ratio and the gray-exit counter stay recorded.
             hven::test_support::record_off_reference_route(
                 std::string(off_reference_key) + "_eq_ratio_1x",
                 "ratio=" + std::to_string(c.ratio) + " optimal_row_gray_exits=" +

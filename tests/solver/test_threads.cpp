@@ -2,11 +2,11 @@
 // (see LICENSE).
 
 // `common.threads` REACHES EVERY SQP FACTOR
-// PATH, AND EVERY BACKEND CALL RESTORES THE CALLER'S SETTING (M6 W5 T8.8).
+// PATH, AND EVERY BACKEND CALL RESTORES THE CALLER'S SETTING.
 //
 // `CommonOptions::threads` is shared surface, so it is pinned here rather than
 // in either engine's suite. Its SQP default is 0 -- "leave the backend's own
-// default alone" -- which is why the U0 replay at 0 is an identity BY
+// default alone" -- which is why a replay at 0 is an identity BY
 // CONSTRUCTION rather than a measurement: no thread scope is engaged anywhere,
 // and the process-wide MKL_NUM_THREADS pin stays the reproducibility mechanism.
 //
@@ -15,8 +15,8 @@
 //   READ HERE, AT THE DRIVER, AFTER A SOLVE. The driver's own K0 factor,
 //   through the hot handle a walk solve emits; and the two LAZY tiers' live
 //   factors, through `detail::SqpSolverAccess::ssn_tier_threads()` /
-//   `ipqp_tier_threads()` (added by M6 W5 T8.8 fix1 for exactly this,
-//   astra I2 (a)). Those two read the engine THIS DRIVER built at first use, so
+//   `ipqp_tier_threads()` (added for exactly this).
+//   Those two read the engine THIS DRIVER built at first use, so
 //   deleting either driver-to-tier hand-off -- the `opts_.common.threads`
 //   argument at `SqpSolver::ssn_engine()` / `ipqp_engine()` -- fails the pins
 //   below rather than passing them. And MKL's thread-local state before and
@@ -27,7 +27,7 @@
 //   `SsnEngine::num_threads()` and `IpqpEngine::num_threads()` on engines this
 //   file builds directly. Those reads prove the parameter reaches the factor;
 //   they say nothing about the driver, which is why the driver-level reads
-//   above exist beside them (the lane's M4).
+//   above exist beside them.
 //
 //   NOT READ HERE. The walk's per-solve, EQP-refine and verdict-refine
 //   TEMPORARIES. They are constructed and destroyed inside one call, and a
@@ -37,7 +37,7 @@
 //   constructor is the single point every walk/SSN-tier factor is built
 //   through (pinned in tests/kkt/test_kkt_factor.cpp), and no library site
 //   default-constructs one. An `HVEN_TESTING` construction observer in
-//   `walk_engine.cpp` is REGISTERED for W6 if they are ever to be OBSERVED.
+//   `walk_engine.cpp` would be needed if they were ever to be OBSERVED.
 //   Where a counter exists, this file asserts that the temporary's PATH RAN as
 //   a premise rather than hoping it did.
 //
@@ -53,21 +53,20 @@
 //   (asserted on `counters.restoration_iters`) leaves the caller's
 //   thread-local override exactly as it found it -- which covers every backend
 //   call that phase made, at every tier, without claiming to read its factors.
-//   The registered W6 construction observer is what would OBSERVE them.
+//   A construction observer is what would OBSERVE them.
 //
 // ACCELERATE IS UNOBSERVED. `SymmetricFactor::set_threads` on Accelerate
 // STORES the count and applies it to nothing, so the accessor pins below hold
 // there and the MKL state pins do not compile there. The SQP deliberately does
 // NOT mirror the interior-point solver's driver-level
 // `accelerate_set_num_threads()`, which is a process-wide call that is never
-// restored -- see CommonOptions::threads. The Apple application is REGISTERED
-// with the Mac increment. No Apple value is estimated here.
+// restored -- see CommonOptions::threads. The Apple application is DEFERRED
+// until it can be observed on Mac hardware. No Apple value is estimated here.
 //
 // TWO PINS THAT LIVE ELSEWHERE AND ARE CITED, NOT REWRITTEN:
 //   * a changed thread count refuses a hot handle --
 //     tests/warmstart/test_warm_start.cpp, `SqpWarmState.AChangedThreadCountRefusesAHotHandle`
-//     (the options fingerprint folds `threads`; T8.3 built it, T8.8 gives the
-//     number teeth). Adoption also takes the SESSION's live count
+//     (the options fingerprint folds `threads`). Adoption also takes the SESSION's live count
 //     (SymmetricFactor::adopt), so an adopted handle at a matching fingerprint
 //     carries the right count by construction.
 //   * a negative `common.threads` is refused on the SqpOptions value itself --
@@ -75,9 +74,8 @@
 //     `Options.SqpValidateRefusesTheCommonFieldsAndWhatItAlwaysRefused`, which
 //     calls `validate()` directly. That the DRIVER's construction path refuses
 //     it the same way, and with the same message, is this file's own
-//     `Threads.ANegativeThreadCountIsRefusedByTheDriverConstructor` (M6 W5
-//     T8.8 fix1): at T8.8 as first written the engine was built first and the
-//     factor's own validator threw instead.
+//     `Threads.ANegativeThreadCountIsRefusedByTheDriverConstructor`: it
+//     was once built engine-first, so the factor's own validator threw instead.
 
 #include <bit>
 #include <cmath>
@@ -314,8 +312,7 @@ int driver_k0_num_threads(const SqpResult &sol) {
 }
 
 // ---------------------------------------------------------------------------
-// REPRESENTATION EQUALITY, FIELD BY FIELD (M6 W5 T8.8 fix1, astra I3 / the
-// lane's I3)
+// REPRESENTATION EQUALITY, FIELD BY FIELD
 // ---------------------------------------------------------------------------
 //
 // The first version of the 0-vs-1 pin compared 18 of `IterationRecord`'s 29 fields
@@ -355,7 +352,7 @@ void expect_rows_identical(const IterationRecord &a, const IterationRecord &b, i
     EXPECT_TRUE(hven::test::same_record(a, b)) << "history row " << i;
 }
 
-// EVERY field of the stationarity-witness nested counters (M8 QPC-S), through its own X-macro
+// EVERY field of the stationarity-witness nested counters, through its own X-macro
 // table (a field without a table entry cannot reach the trace either).
 void expect_witness_counters_identical(const hven::test::WitnessView &a,
                                        const hven::test::WitnessView &b) {
@@ -403,7 +400,7 @@ void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
     HVEN_EXPECT_SAME(a, b, ssn_escape_gate_refused);
 }
 
-// EVERY field of the IPQP tier's nested counters -- all 43 (42 until M7 W2 A3, 39 until A2).
+// EVERY field of the IPQP tier's nested counters -- all 43.
 void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b) {
     static_assert(sizeof(IpqpCounters) == 43 * 8,
                   "IpqpCounters changed size: add the new field to expect_ipqp_counters_identical "
@@ -453,49 +450,9 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
     HVEN_EXPECT_SAME(a, b, ipqp_ladder_zero_trial_skips);
 }
 
-// EVERY field of SqpCounters -- all 62, the two nested blocks through the
-// helpers above. (40 and 38 direct until M7 W2 M4 appended
-// `start_point_clamps`; 41 and 39 until M7 W2 M1 appended the five-field
-// subproblem-exit group; 46 and 44 until M7 W2 M2 appended the five-field
-// restoration excursion record, whose four doubles are 8 bytes apiece like
-// every Index before them, so the arithmetic below is unchanged in form; 51 and
-// 49 until M7 W2 M3a appended `restoration_sub_status`, a 4-byte enum last in
-// the struct that its 8-byte alignment pads to a full slot (`SolveStatus` then,
-// `RestorationSubStatus` and the same width since M3a fix1), so unchanged; 57
-// and 55 until M7 W2 E4 fix round 1 appended the QP engine's six-field E4 group,
-// six `Index` whose first lands in that enum's padding; 63 and 61 until fix
-// round 2 made that group SEVEN with `eqp_row_drift_refusals`; 66 and 64 until M7 W2
-// R2 appended `qp_failure_steps_judged`, `qp_failure_steps_accepted` and
-// `nonfinite_subproblems`; 67 and 65 until M7 W2 W1 appended `nonfinite_box_projections`;
-// 68 and 66 until M7 W2 P1E appended `elastic_last_rung_fallbacks` and
-// `restoration_reduction_resumes`; 70 and 68 until M7 QN stage 3 appended
-// `eval_hess_calls` and the thirteen-field quasi-Newton group; 77 and 75 until the QN
-// stages 1-3 review appended `qn_nonpd_seen`; 78 and 76 until the QN-quality riders
-// appended `qn_dimension`; 79 and 77 until M7 W2 R2-1 appended `nonfinite_step_rollbacks`;
-// 80 and 78 until M7 W2 SNR appended `restoration_feas_out`; 81 and 79 until M7 W2 SCL
-// appended `scaled_convergence_refusals`; 82 and 80 until M7 W2 RST appended
-// `restoration_curvature_switches`; 83 until M8 DN-1 appended `inertia_suspect_verdicts` and
-// `inertia_wrong_verdicts`; 85 until M8 DN-1c appended `dense_platform_retakes`; 86 until
-// M8 DN-1d appended `dense_flagged_factorizations` and `dense_singular_refactors`, then
-// `dense_shifted_solve_refusals`, then `dense_shifted_k0_fallbacks`, then
-// `dense_shifted_terminations`; 92 until M8 DN-3a appended `dense_solve_residual_refusals`; 93
-// until M8 DN-3 appended `dense_factorizations`; 94 until M8 kopt-1x appended
-// `optimal_row_gray_exits`; 95 until M8 AP-5 G7 appended `payload_ignored`; 107 until M8 GL-0
-// appended seven `Index` and a five-`Index` array; 110 after M8 sparse-equil-v4 appended
-// `sparse_scaled_retakes`, `sparse_matched_retakes` and `sparse_retake_refusals`; 112 since M8
-// PF-4 appended `backend_symbolic_analyses` and `backend_symbolic_repeats`; 124 since M8
-// PF-2b appended the twelve `backend_solve*` tally counters; 125 since M8 PF-5 appended
-// `symbolic_analysis_reuses`; 133 since M8 RF-1 appended its eight after it; 135 since M8 QPC
-// appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
-// appended the eight `restoration_second_order_*`; 145 since stat-guard appended
-// `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
-// M8 QPD, the nested `hven::test::WitnessView` since M8 QPC-S and the nested
-// `TerminalCertificateCounters` since qp-cert-contract; 156 since qp-cert-contract appended the
-// eleven `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
-// `hessian_free_certifications`; 137 diagnostics words since M8 step 9c removed
-// `certificate_gate_refusals`; 142 direct words and no nested `QpdCounters` since M8 step 9b,
-// which removed the QPD arms' eleven counters and made the surviving six direct fields; 146 since
-// M8 S0 appended the four `qp_second_order_*`.)
+// EVERY field of SqpCounters -- all 62, the two nested blocks through the helpers above. The
+// count is the sum of the direct `Index` words and the nested groups; it moves with every counter
+// added or removed, and the size assertion below moves with it.
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) == 21 * 8 + sizeof(hven::SqpDiagnosticCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
@@ -720,12 +677,12 @@ void expect_results_identical(const SqpResult &a, const SqpResult &b) {
 // ===========================================================================
 
 // The SQP default is 0 on every tier and every construction site, which is what
-// makes the U0 replay at 0 an identity BY CONSTRUCTION: no scope is engaged
+// makes a replay at 0 an identity BY CONSTRUCTION: no scope is engaged
 // anywhere, so there is nothing for a thread count to change.
 TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     EXPECT_EQ(SqpOptions{}.common.threads, 0) << "the SQP's shipped default";
 
-    // ENGINE-LEVEL READS (the lane's M4): three engines built here, not by a
+    // ENGINE-LEVEL READS: three engines built here, not by a
     // driver, so what these lines pin is the CONSTRUCTION PLUMBING -- the
     // default 0 reaches each engine's own factor. The driver-level reads are
     // inside the solve loop below.
@@ -745,7 +702,7 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     // THE HOT HANDLE IS A WALK-TIER OBJECT. It carries the `BorderState` the
     // walk engine solved through, so it exists only on a solve that ran the
     // walk; a kSsn or kIpqp solve emits none. The other two tiers are read
-    // through the driver's own tier accessors instead (M6 W5 T8.8 fix1), which
+    // through the driver's own tier accessors instead, which
     // is a reading of the engine this driver built at first use. What every
     // mode CAN be held to is that the solve left MKL's thread state exactly as
     // it found it.
@@ -785,17 +742,17 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     // which ran the phase left MKL's state where it found it.
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, 0);
-    // M7 W2 E2: on this knife-edge model the entry repair's trajectory ends
-    // with no hot handle in Debug; the premise is the pre-E2 walk's.
+    // On this knife-edge model the entry repair's trajectory ends
+    // with no hot handle in Debug; the premise is the earlier walk's.
     ropts.qp.independent_working_set = false;
     SqpSolver driver(ropts);
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(restoring), restoring.start_point());
     ASSERT_GE(sol.counters.restoration_iters, 1) << "fixture premise: the phase RAN";
 #ifdef HVEN_USE_ACCELERATE_LAPACK
-    // M7 WX B1 (design section 2.3, class D): UNOBSERVED on Accelerate. The count is stored and
+    // UNOBSERVED on Accelerate. The count is stored and
     // applied to nothing there, and this knife-edge model's route ends with no hot handle on the
-    // macOS lane (hot == nullptr, helper read -1; run 40905599627), as it does on MKL Debug (the
+    // macOS CI job (hot == nullptr, helper read -1), as it does on MKL Debug (the
     // comment above). So the K0 read of the restoration leg is recorded, not asserted.
     RecordProperty("threads_restoration_k0_read",
                    "UNOBSERVED on Accelerate: no hot handle on this knife-edge route");
@@ -815,7 +772,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     const QpOptions qopts;
 
     // --- ENGINE LEVEL: the parameter reaches each engine's own factor -------
-    // Three engines built HERE, not by a driver (the lane's M4): what these
+    // Three engines built HERE, not by a driver: what these
     // lines pin is the constructor plumbing. The driver-level readings that
     // pin the HAND-OFF follow further down.
     const QpEngine walk(qopts, kAskedFor, hven::linear::DensePolicy::kNever,
@@ -864,7 +821,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     // The hand-off itself (`SqpSolver::ssn_engine()` / `ipqp_engine()` passing
     // `opts_.common.threads`) is what these two blocks observe: the engine read
     // is the one the driver built at first use, so dropping either argument
-    // leaves a tier at 0 and fails here (astra I2 (a)).
+    // leaves a tier at 0 and fails here.
     for (const QpMode mode : {QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(::testing::Message() << "lazy tier, qp_mode " << static_cast<int>(mode));
         hven::test_support::Hs76Model tier_model;
@@ -895,24 +852,23 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     // every verdict-refine call, at `threads_` -- the construction rule covers
     // it on every path -- but no counter distinguishes its FACTORIZATION from
     // the reused factor at that site, so that branch is NOT asserted here:
-    // stated rather than hoped. The registered W6 construction observer is what
+    // stated rather than hoped. A construction observer is what
     // would measure both.
 }
 
 // THE EIGHTH FACTOR PATH, and the only DENSE one: the Schur border's
-// `DenseSymmetricFactor` over LAPACK dsytrf/dsytrs. Before the second commit of
-// M6 W5 T8.8 it sat inside NO thread scope at all and ran at whatever MKL's
+// `DenseSymmetricFactor` over LAPACK dsytrf/dsytrs. It once sat inside NO thread scope at all and
+// ran at whatever MKL's
 // process default was, which made "reaches EVERY factor path" false as written.
 //
 // It is observable at the boundary through the same hot handle the K0 factor
 // is: `BorderState::schur` is the complement the walk solved through.
 //
-// BOTH DENSE PINS RUN IN kWalk ONLY, and deliberately (the lane's M5): the
+// BOTH DENSE PINS RUN IN kWalk ONLY, and deliberately: the
 // border is the walk tier's object -- the SSN and IPQP tiers build none -- so
 // "every tier" is not a claim either of them makes.
 //
-// AND BOTH STATE THEIR PREMISE (M6 W5 T8.8 fix1, astra I2 (d) / the lane's
-// I2(d)): `schur.has_value()` alone would establish CONSTRUCTION only, since
+// AND BOTH STATE THEIR PREMISE: `schur.has_value()` alone would establish CONSTRUCTION only, since
 // `rebuild_schur()` returns at dimension zero and would leave a border that was
 // never factorized. `dim() > 0` is the premise that makes the reading below a
 // statement about a dense factorization that actually ran. On this fixture the
@@ -981,8 +937,8 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
         EXPECT_EQ(mkl_get_max_threads(), kCallerOverride);
     }
 
-    // THE RESTORATION, AND EXACTLY WHAT THIS OBSERVES (M6 W5 T8.8 fix1, astra
-    // I2 (b)). The sub-driver's engines are unreachable from outside the
+    // THE RESTORATION, AND EXACTLY WHAT THIS OBSERVES. The sub-driver's engines are unreachable
+    // from outside the
     // driver, and the `driver_k0_num_threads(sol)` reading below is the PARENT
     // driver's own K0 handle -- not the sub-driver's factor, which no boundary
     // reaches. What this pins is therefore two things and not a third:
@@ -997,8 +953,8 @@ TEST(Threads, TheCallersThreadSettingSurvivesEveryTierAndTheRestoration) {
     // trust_region_max, max_iter) name no `common` field.
     InfeasibleCircleLineModel restoring;
     SqpOptions ropts = base_options(QpMode::kWalk, kAskedFor);
-    // M7 W2 E2: on this knife-edge model the entry repair's trajectory ends
-    // with no hot handle in Debug; the premise is the pre-E2 walk's.
+    // On this knife-edge model the entry repair's trajectory ends
+    // with no hot handle in Debug; the premise is the earlier walk's.
     ropts.qp.independent_working_set = false;
     SqpSolver driver(ropts);
     const SqpResult sol =
@@ -1040,7 +996,7 @@ TEST(Threads, ZeroAndOneProduceIdenticalHistoriesAndCounters) {
     NlpModel *models[] = {&hs6, &hs7, &hs76};
     const char *names[] = {"HS6", "HS7", "HS76"};
 
-    // ALL THREE qp_modes (M6 W5 T8.8 fix1): the count is threaded through each
+    // ALL THREE qp_modes: the count is threaded through each
     // tier's own construction site, so each tier's plumbing is its own claim.
     // The status is COMPARED rather than required to be optimal -- identity is
     // the claim, and a mode that stops on a budget must stop identically.
@@ -1063,8 +1019,7 @@ TEST(Threads, ZeroAndOneProduceIdenticalHistoriesAndCounters) {
 // (5) THE DRIVER REFUSES A NEGATIVE COUNT BEFORE IT BUILDS ANYTHING
 // ===========================================================================
 
-// M6 W5 T8.8 fix1 (astra I1 / the lane's I1). A10 asks that the constructor
-// path not bypass `validate`, and at T8.8 as first written it did:
+// The constructor path must not bypass `validate`, and it once did:
 // both constructors built their `QpEngine` in the mem-initializer list and
 // called `validate` in the BODY, so the count reached
 // `SymmetricFactor`'s own validator first and the caller saw

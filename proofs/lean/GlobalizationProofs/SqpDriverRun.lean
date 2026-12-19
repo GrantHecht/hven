@@ -27,7 +27,7 @@ on a Lean theorem (`notes/sqp-driver-p1p2-statements.md` §3).
 * `restoReq cfg a s` is the restoration request the path makes (requester state and candidate),
   if any; `RestoAnsOk` admits `ra` by the `Sub` oracle at that request, exactly as `Resto` does.
 * One branch, `Br.junk`, is an accepted verdict without a trial point. It is unreachable on
-  admitted answers under QP-14 (`accept_has_step`); its value is arbitrary and no theorem reads
+  admitted answers under BX-8 (`accept_has_step`; QP-14 before the bounds re-pin); its value is arbitrary and no theorem reads
   it.
 
 ## Tolerance gaps (PROCESS rule 7)
@@ -52,7 +52,7 @@ variable {σ : Sig}
 
 /-- One leaf of the cascade with the data the cascade selected: one constructor per `Major`
 constructor (26), plus `junk` (an accepted verdict without a trial point, unreachable under
-QP-14). -/
+BX-8). -/
 inductive Br (σ : Sig)
   | n1 (r : Snap σ)
   | t1
@@ -89,9 +89,10 @@ theorem F1g_isSome {cfg : Cfg} {s : DState σ} {a : Ans σ} (h : F1g cfg s a) :
   simp [hv]
 
 /-- `NF`'s three leaves (S:11469-11514): the floor exit T10, the feasible-point exit T11, the
-routed restoration F3. -/
+routed restoration F3. The floor exit reads the RECORDED `predFl` of the projected step (BX-7,
+S:11762-11767 at `af040ad00`), as `Major`'s three floor-exit constructors do. -/
 def brNF (cfg : Cfg) (s : DState σ) (a : Ans σ) (nr : NoRung) : Br σ :=
-  if FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.qs.pred else .nan) then
+  if FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.predFl else .nan) then
     .t10 nr
   else if FF cfg a.qs a.within then .t11 nr
   else .f3 nr
@@ -239,7 +240,7 @@ def finish (cfg : Cfg) (a : Ans σ) (ra : RestoAns σ) (s : DState σ) : Br σ �
     (.failureStep (f1J cfg s a).1 sfx,
       let sF := { dispS cfg s a with qpFail := 0, rungs := ∅, pending := none, fp := none }
       if sfx = .stopped then .term .commitStopped (stoppedState sF a (f1J cfg s a).2.2)
-      else .cont (commitState cfg sF a ((dispS cfg s a).x + v) a.qs.seed true
+      else .cont (commitState cfg sF a (σ.clamp ((dispS cfg s a).x + v)) a.qs.seed true
                    a.qs.regionLimited (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
                    (decide ((f1J cfg s a).1 = .acceptH)) (f1J cfg s a).2.2))
   | .t10 nr => (.floorExitRouted nr, .term .qpFailure (contState (routedState cfg s a) a))

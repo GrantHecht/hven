@@ -153,7 +153,7 @@ TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
         const QpDump d = hven::test_support::load_qp_dump(path);
         EXPECT_EQ(d.experimental.converged_refinement, xo.converged_refinement) << mask;
         EXPECT_EQ(d.experimental.strict_row_certificate, xo.strict_row_certificate) << mask;
-        // Version 2 (step 9e): the two keys are on the `experimental` line, never switch tokens
+        // Version 2: the two keys are on the `experimental` line, never switch tokens
         // on the result line.
         EXPECT_EQ(d.version, 2);
         EXPECT_EQ(d.result.find("cr="), std::string::npos) << d.result;

@@ -1,5 +1,288 @@
 # Changelog
 
+## 0.2.2 — exact bounds, termination and reporting
+
+#### QP
+
+- **Changed: the QP solvers refuse non-finite problem data and out-of-range options when called
+  directly.** The active-set, SSN and interior-point QP solvers (`detail::QpEngine`,
+  `detail::SsnEngine`, `detail::IpqpEngine`) checked a problem's shapes but not its values, so a
+  caller passing NaN or infinity got a garbage answer, a NaN iterate or a solve that ran to its
+  iteration cap. Each now throws `std::invalid_argument`, naming the argument, the index and the
+  value, for: a non-finite entry in the Hessian, either constraint matrix, the gradient or either
+  right-hand side; a NaN bound, a lower bound at +inf or an upper bound at -inf; a non-finite
+  entry in a warm start's point (and, for the SSN solver, its multipliers), or a bound-state hint
+  that is not one of the enumerators; a QP feasibility or optimality tolerance that is not finite
+  and positive; an infinite primal or dual regularization; and, for the active-set solver, a Schur
+  condition ceiling that is not finite and at least 1, a negative Schur border dimension, or an
+  out-of-range working-set algebra. The SSN solver also refuses an infinite `fb_tol` (which
+  certified any start point) or `prox_sigma_init`, and a negative or NaN stored
+  `primal_regularization` or `dual_regularization` (its own options, not only the per-call
+  overrides). Every refused value was already outside the option's documented range or produced no
+  usable answer. Absent bounds (infinite or beyond `infinite_bound`), fixed variables and crossed
+  finite bounds are still accepted. Messages about a per-call override name it
+  `QpSolveOverrides.<field>` in all three solvers, and a refusal inside
+  `QpEngine::refine_on_face` names that function; it refuses bad options before it reads the
+  face it is given. A refused SSN call leaves the solver as it was.
+
+  The SQP solver does not reach these refusals. It validates its options before the first major
+  iteration, passes a QP solver only finite warm-start points (either checked or written by a QP
+  engine; it zeroes the remembered step and starts the SSN solver cold in any block of a
+  remembered answer that is not finite), and checks every
+  subproblem it builds before it calls a QP solver: the major iteration's subproblem (and, under
+  the quasi-Newton Hessian, the lifted problem the QP solver actually receives), each elastic rung,
+  and each second-order correction. A major subproblem that fails the check ends the solve with
+  status `kNumericalError`, or rolls back to the last good iterate where the solver already does
+  that for a non-finite subproblem. The exit message names the first non-finite entry of the data,
+  says that a variable bound shifted by the iterate overflows (an illegal box), or, for the
+  quasi-Newton lift, says that a quasi-Newton model entry is non-finite; the note recorded with a
+  rollback says the same. A failed elastic rung or correction is
+  treated as that QP solve failing numerically, and the solver takes the route it already takes for
+  that failure (see the SQP section).
+
+- **Fixed: the active-set QP solver's face re-solves no longer move a variable out of its bounds.**
+  The re-solves on the final working set (the refinement before an inertia verdict, the terminal
+  refinement without regularization, and the re-solve the optimality certificate runs) moved the
+  point without a ratio test. The first and the last did not look at the variable bounds at all, and
+  the terminal refinement accepted a point up to the feasibility tolerance past a bound. Each now
+  keeps its point only if no free variable ends further outside its bounds than before; otherwise
+  the point is left where the walk put it.
+
+- **Fixed: the refinement of an SSN or interior-point QP answer checks variables held by the trust
+  region.** In the experimental QP modes (`qp_mode` `kSsn` and `kIpqp`) the active-set solver
+  re-solves the answer on the active set the other engine found and certifies the result before it
+  is used. A variable that engine reported at the trust-region bound was held at its value during
+  that re-solve and the check treated it as fixed, so it did not look at how far the variable was
+  from the bound or whether its multiplier had the right sign. A refined answer could be reported
+  optimal with the variable up to the other engine's tolerance inside the bound, or with a
+  multiplier of the wrong sign there (the objective was pulling the variable away from the bound, so
+  the bound was not active). On the benchmark problem sets this happened to 14 refined answers in 8
+  problems. The check now reads such a variable at its trust-region bound like any other active
+  bound: its multiplier sign and its multiplier times its distance from the bound are checked. A
+  refined answer whose multiplier has the wrong sign is not used, and neither is one whose
+  complementarity is past the SQP's acceptance budget; the solver proceeds as for any other rejected refinement
+  (it keeps the SSN answer, or, in the interior-point mode, passes the subproblem to the SSN stage).
+  The default QP mode is unchanged. The SSN answers kept in that case are within a small constant
+  factor of the SSN engine's own tolerance; see [known-limitations.md](docs/known-limitations.md), item 19.
+
+#### SQP
+
+- **Fixed: a subproblem the SQP solver derives from finite data but whose values leave the double
+  range no longer makes `SqpSolver::solve` throw.** With the QP solvers' new value checks, a model
+  whose constraint is near the largest double at some iterate could make an elastic rung's penalty
+  gradient (the penalty times the constraint violation) or a second-order correction's right-hand
+  side overflow to infinity, and the QP solver's refusal escaped `SqpSolver::solve` as
+  `std::invalid_argument`. Each of these subproblems is now checked before the QP solve; one that
+  fails is a failed QP solve (`kNumericalError`): a failed elastic rung ends the elastic ladder as
+  any failed rung does, and a failed correction is rejected like any other. In 0.2.1 such
+  subproblems were passed to the QP solver unchecked.
+
+- **Fixed: a start point far outside a variable's bounds no longer gives a subproblem bound of
+  +inf.** With `project_start_point` off, a start point outside a bound by more than the double
+  range shifted that bound to an infinity of the wrong sign (a lower bound of +inf), which the QP
+  solvers now refuse. The shifted bound is held at the largest double instead; no trust region
+  lets a step reach it either way, and the solve goes on as in 0.2.1.
+
+- **Changed: the SQP solver refuses a variable fixed at an infinity.** A variable whose lower and
+  upper bounds are both +inf (or both -inf) describes no point. The interior-point solver already
+  refused it; `SqpSolver::solve` now throws `std::invalid_argument` naming the variable and its
+  bounds, before any evaluation. In 0.2.1 the SQP solver moved the start point onto the infinite
+  bound and returned `kNumericalError` ("non-finite Lagrangian gradient at the start point").
+
+- **Fixed: column scaling is not installed when it would push a bound or the start point out of
+  the double range.** Column scaling divides each variable's bounds and start value by its factor.
+  A factor below 1 applied to a positive lower bound or a negative upper bound near the largest
+  double gave an infinity on the wrong side of the bound, which the QP solvers now refuse. The
+  same factor applied to a start value near the largest double gave an infinite start value, for
+  which `SqpSolver::solve` threw `std::invalid_argument` ("x0 contains a NaN or infinite entry")
+  although the caller's start value was finite. When either would happen the solve now runs
+  unscaled, as with `column_scaling` off; `SqpResult::scaling.columns_active` reports it. A
+  negative lower or a positive upper bound that overflows becomes the infinity of its own side,
+  which is a dropped bound, and does not stop scaling. A warm-start point that overflows is not
+  ingested (as before) and the solve starts from the start point.
+
+- **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable
+  bounds.** Each trial point was the current point plus the step the QP subproblem returned, and
+  the QP solvers accept a step that crosses a bound by their own tolerance. A variable moving a
+  long way to a bound could therefore land just outside it: the model was evaluated there and the
+  point could be returned with status optimal. On the CUTEst and small dense benchmark sets the
+  largest such crossing was 9e-10 at the default options, 1e-3 with the quasi-Newton Hessian, 8e-7
+  with the SSN QP mode and 4e-8 with the interior-point QP mode; a 30-variable test problem
+  returned a variable at -5.9e-8 against a lower bound of 0, with status optimal. A model that is
+  undefined outside its bounds (a square root or a logarithm at a bound) would have returned NaN
+  there. Now every step is projected onto the bounds before the trial point is formed (each
+  component is clamped so that the point stays between its bounds, and a component that lands on
+  a bound is set to the bound itself), in every QP mode and Hessian mode: the ordinary step, the
+  second-order correction, the step of a failed subproblem, zero steps and the steps of the
+  restoration phase. A warm start's point outside its bounds is now projected like the start
+  point under `project_start_point` (it was evaluated where it stood), and the restoration
+  phase's second-order check evaluates its probe points, its escape point and its
+  finite-difference Jacobians inside the bounds. That check's differenced Hessian-vector products
+  (the large-problem tier without exact second derivatives) no longer difference along variables
+  held at a bound: before, a fixed variable shortened the differencing step to zero and left the
+  check without a verdict. Every point the model is evaluated at, every
+  accepted point and the returned point lie inside the bounds exactly, with one exception: with
+  `project_start_point = false`, a start point or warm-start point outside its bounds is evaluated
+  where the caller put it, and so are the column-scaling probes taken near it, which can lie
+  outside the bounds too. With that option off, a start point outside its bounds stays where it is until a step moves it, and a zero step there commits that point as it is. The predicted decrease, the step length and the other quantities read
+  from the step are those of the projected step; the multipliers are the subproblem's. A step that
+  was already a zero step and that the projection changed is taken as no step (the point itself);
+  a zero step the projection did not change is taken as before. A step above the zero-step
+  tolerance that the projection turns into a zero step (its outward components sat at variables
+  already on their bounds) is no longer accepted without judgement as a stationary point: when
+  the convergence test passes at the current point with the subproblem's multipliers it is taken
+  as no step and the solve ends there as converged; otherwise it is refused and handled as a
+  failed subproblem whose step is the projected one. A solve in which no step needs projecting is
+  unchanged bit for bit. Four new
+  experimental counters report it: `sqp.box_projected_steps` (trial points that were moved),
+  `sqp.box_projection_peak_change_eps` (the largest relative change to a step, in machine
+  epsilons), `sqp.box_projection_refused_steps` (subproblem answers refused as above) and
+  `sqp.box_projection_converged_steps` (projected zero steps that passed the convergence test and
+  were taken as no step).
+- **Changed: the SQP convergence test's complementarity measure is one-sided.** The test charged
+  each inequality multiplier against the row's value, `max_j |lambda_j c_j|`, on either side of the
+  bound. A row violated by less than the feasibility tolerance therefore failed the complementarity
+  test when its multiplier was large, although the violation already passed the feasibility test:
+  on HS88 and HS89 the single row was violated by about 5e-9 with a multiplier of about 1e3, so
+  complementarity read 2e-6 to 8e-6 against the 1e-6 tolerance, stationarity and feasibility passed,
+  and the solve ran to its iteration limit at a point that is a KKT point. Each multiplier is now
+  charged against its row's slack on the feasible side only, `max_j |lambda_j| max(0, -c_j)` for rows
+  `c_j(x) <= 0`, which is zero for a row at or beyond its bound; a violation counts once, in the
+  feasibility measure. This is consistent with the one-sided tests of SNOPT (`c_i pi_i <= tol` with
+  `c_i >= -tol`), Knitro (`min(lambda g, lambda, g)`) and the slack products of interior-point
+  methods, hven's own included; it is not identical to them (Knitro's test is more lenient on a
+  slack row with a tiny multiplier). A range row is measured as its two one-sided rows; equality
+  rows have no complementarity term, as before. The measure is read by the convergence test, the
+  acceptable tier, the restoration phase's own test, the full-step mode's watchdog (which ranks
+  iterates by it, so a user may see a different best iterate restored in that mode), the
+  multiplier-adoption gates (polish and Hessian-free), the zero-step convergence probe, and the
+  `complementarity` reported in `SqpResult::convergence` and in each iteration record. The
+  engine-neutral `SolveResult::complementarity`, which both engines report, is unchanged. A solve
+  can now end optimal at a point where a row is violated by less than the feasibility tolerance
+  while its multiplier is large; at any other point the test is unchanged. Because
+  `SolveResult::complementarity` and `IterationEvent::complementarity` are two-sided, they can
+  then read above `optimality_tol` at an optimal solve; `SqpResult::convergence.complementarity`
+  is the value the test compared.
+- **Changed: on a scaled SQP solve, `optimal` holds the convergence tolerances in your units.**
+  This affects only solves that run scaled: with the experimental `row_scaling` on, or when
+  `column_scaling` installs column factors (`kAuto` fires on a start Jacobian whose column factors
+  spread over 2^26 or more; it then also runs the row and objective scaling). An unscaled solve,
+  which includes every default-option solve where no column scaling fires, is unchanged bit for
+  bit. A column-scaled solve is unchanged when the complementarity in your units passes at the
+  iterate's and at any polished multipliers. The convergence test compares the scaled problem's
+  residuals with the tolerances, and the
+  objective scaling factor multiplies every stationarity and complementarity reading. Up to 0.2.1
+  only the feasibility was also checked in your units, plus, on a column-scaled solve, each
+  stationarity component. On a solve scaled by rows and the objective alone, a small objective
+  factor therefore let a point pass whose stationarity or complementarity in your units was far
+  above `optimality_tol`. Now every scaled solve also requires, in your units, each stationarity
+  component to be within `optimality_tol` either absolutely or relative to the size of the terms
+  it sums (`|grad f_j| + sum_i |J_ij lambda_i|`, the test the column-scaled case already applied),
+  and the complementarity (`max_j |lambda_j| max(0, -c_j)`) to be within `optimality_tol`. So an
+  SQP `optimal` on a scaled solve guarantees in your units: feasibility within `feasibility_tol`;
+  each stationarity component within `optimality_tol` absolutely or relative to its own terms;
+  complementarity within `optimality_tol`; inequality multipliers of the right sign. A point that
+  passes the scaled test and fails one of these is handled as the column-scaled case handled a
+  stationarity failure: the multipliers are re-estimated at the same point (adopted only when
+  every test passes; a point refused by complementarity alone is not polished, the estimate being
+  a stationarity fit), otherwise the refusal is counted in `scaled_convergence_refusals` and the
+  solve iterates on; if the point stops moving and the refusing measure stops falling for 10
+  iterations, the solve ends `stalled` with stop reason `caller_stationarity_stalled`, whose
+  message now names the measure that refused (stationarity, complementarity or both). The same
+  tests apply where the convergence test is read elsewhere: the first-order test without second
+  derivatives and the zero-step convergence probe. No evaluation is added. Measured on a
+  137-problem CUTEst test set: at the default options only one `optimal` solve is scaled at all
+  (SAWPATH), and it passes; with `row_scaling` on, 6 of 120 `optimal` results did not hold the
+  stationarity test in your units (HS64, SPANHYD and four STEENBR problems, two of which,
+  STEENBRB and STEENBRD, had objectives 0.9% and 1.4% above the best known value), and none failed
+  the complementarity test. Outcome of the change on that set: at the default options every
+  result is identical (the change acts only when a scaling is active). With `row_scaling` on, those
+  six results are refused at least once. Five take one further iteration and end `optimal`
+  (HS64, STEENBRB, STEENBRC, STEENBRD, STEENBRE). One, SPANHYD, ends `acceptable` at the same
+  objective, because its stationarity in your units stays at 5e-5: the objective scale factor there
+  is about 1e-6, and the scaled iteration does not resolve multipliers below that. This is not a
+  fix for wrong answers: none of the six changes its final objective by more than 1.2e-7 relative.
+- **Changed: after a restoration phase the funnel width is at least the violation of the point
+  handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
+  violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a
+  restoration resume it is now `max((1 - kappa) h + kappa width, h)`, so the resumed point lies
+  inside its funnel. The warm-start ingest of a remembered funnel width and the full-step mode's
+  watchdog keep the previous update. This was never observed in the benchmark runs.
+
+#### Termination (both engines)
+
+- **Changed: the acceptable tier is tighter, and it holds in your units.** The default values of
+  the acceptable tolerances change on both engines, and the interior-point window is shorter:
+
+  | Option | Engine | Old default | New default |
+  | --- | --- | --- | --- |
+  | `termination.acceptable_iterations` | interior point | 50 | 15 |
+  | `termination.acceptable_stationarity_tol` | both | 1e-2 | 1e-4 |
+  | `termination.acceptable_equality_tol` | both | 1e-3 | 1e-4 |
+  | `termination.acceptable_inequality_tol` | both | 1e-3 | 1e-4 |
+  | `termination.acceptable_complementarity_tol` | both | 1e-3 | 1e-4 |
+
+  The new values are 100 times the default convergence tolerances, which is Ipopt's ratio between
+  its `acceptable_tol` (1e-6) and `tol` (1e-8), and 15 is Ipopt's `acceptable_iter`. The old values
+  had no recorded evidence behind them. In addition, an `acceptable` point now meets the acceptable
+  tolerances in your units on a scaled solve. (What an `optimal` point guarantees in your units on
+  a scaled solve: on the SQP engine, feasibility within `feasibility_tol`, each stationarity
+  component within `optimality_tol` either absolutely or relative to the size of the terms it
+  sums, complementarity within `optimality_tol`, and inequality multipliers of the right sign; see
+  the SQP entry above. On the interior-point engine, Ipopt's fixed bounds: stationarity 1,
+  constraint violation 1e-4, complementarity 1e-4.)
+  Under the experimental `ipm.gradient_scaling` the interior-point acceptable test compared your
+  units only with Ipopt's loose unscaled caps (stationarity 1e10, constraint violation 1e-2,
+  complementarity 1e-2), so a solve could end `acceptable` at a point whose stationarity in your
+  units was well above the acceptable tolerance: three such solves of the STEENBR problems ended
+  `acceptable` 4.5% to 8.2% above the best known objective. Each iterate of the window now has to
+  pass the four acceptable tolerances in your units too (stationarity and complementarity divided
+  by the objective factor, the equality and inequality rows' violation). On a row- or
+  column-scaled SQP solve, a failure exit is now labelled `acceptable` only when the point also
+  passes `acceptable_stationarity_tol` componentwise in your units (the test the convergence
+  test's caller-unit guard applies at `optimality_tol`) and `acceptable_complementarity_tol` in
+  your units; this costs one model evaluation at such an exit (counted in `evals_full`; if it
+  fails, the exit keeps its status and the failure is counted in `evaluation_errors`), and the
+  restoration exit that returns the feasibility problem's own multipliers is no longer labelled
+  `acceptable` on a scaled solve. What you may observe: a solve that ended `acceptable` at a
+  point with residuals between the old and the new tolerances now ends with the status of the
+  exit it took (`stalled`, `numerical_error` or `iteration_limit`), or goes on to `optimal`; the
+  interior-point window can fire after 15 iterates instead of 50, and its message now says how
+  many consecutive iterates it read. With column scaling, an SQP solve stopped by the caller-unit
+  stationarity guard at a point between the old and new acceptable tolerances now ends `stalled`
+  instead of `acceptable`. Measured on a 137-problem CUTEst test set at default options:
+  on the interior-point engine two problems still end `acceptable`, at correct points, and BT8
+  reaches its `acceptable` exit seven iterations sooner; SAWPATH ends `stalled` instead of
+  `acceptable`, at the same correct point (its stationarity is 4.3e-4, above the new tolerance);
+  no problem that ended `optimal` before is lost; the SQP engine's results are unchanged. With the
+  experimental `ipm.gradient_scaling` on, the three STEENBR problems that ended `acceptable` at
+  objectives 4.5% to 8.2% above the best known value now run to the iteration limit.
+- **Changed: an acceptable tolerance below its convergence tolerance is no longer refused.** Both
+  engines refused one with `std::invalid_argument`, so with the tighter defaults a program that
+  raised `common.optimality_tol` or `common.feasibility_tol` above 1e-4 would have had to raise the
+  acceptable tolerances too. Now each acceptable tolerance in effect is the larger of its own value
+  and its convergence tolerance: stationarity and complementarity with `common.optimality_tol`
+  (on the interior-point engine complementarity with `termination.complementarity_tol` when it is
+  set), equality and inequality with `common.feasibility_tol`. The acceptable tier is never
+  tighter than convergence in the solvers' scaled measures; in your units (on a scaled solve) it
+  reads the same acceptable tolerances, which can be tighter than the convergence tier's fixed
+  caller-unit bounds (interior point: stationarity 1, constraint violation 1e-4, complementarity
+  1e-4, as in Ipopt). A program that ran on 0.2.1 still runs. An options dump prints the
+  values you set. At the default options the larger value is the acceptable tolerance itself
+  (1e-4 against 1e-6), so default behaviour does not change.
+
+#### Known regressions
+
+Measured against 0.2.1 on a 137-problem CUTEst test set. The SQP solver at its default options has none; these are the others:
+
+- With the quasi-Newton Hessian mode (`hessian_mode` `kLbfgsDamped`), YORKNET no longer ends
+  `optimal`.
+- With the interior-point QP mode (`qp_mode` `kIpqp`), BRITGAS ends with `numerical_error` where it
+  ended `optimal`.
+- With the interior-point solver (at its default options), SAWPATH ends `stalled` where it ended
+  `acceptable`. The point is correct; its stationarity is 4.3e-4, above the new acceptable
+  tolerance (see the acceptable-tier entry above).
+
 ## 0.2.1 — the published interior-point line search
 
 ### Interior point
@@ -385,7 +668,7 @@ over the problems both settings solve). The SQP keys below did not pass it and s
 
 ## 0.2.0 — M8: the interface break and the final API round
 
-This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final
+This release carries the M8 interface break (groups B1-B8), the interface groups that follow it, the final
 API round and the solver work of M8. How to move code written against an earlier hven is in
 `docs/migration-0.2.md`.
 
@@ -652,7 +935,7 @@ round's entry for the removal of the QPD degeneracy arms.
   unchanged; `sizeof` grows by the 1040-byte store only (`SqpCounters` 2256 -> 3296, `QpCounters`
   1544 -> 2584, `IpmCounters` 144 -> 1184). `SqpSolveRecord`'s flat duplicates keep their names.
 - **`IpmStepLengthRule::kEqualityMultipliersDual` and `kEqualityMultipliersMaximum` removed**
-  (options dump `advanced.step_length_rule`; v0.2.0 truth pass, selectable-strategies audit retire).
+  (options dump `advanced.step_length_rule`; retired by the v0.2.0 audit of selectable strategies).
   No preset, example, test or bench cell selected either and no selection event ever justified
   them. Their two branches of the fraction-to-boundary step split are deleted; `kEqualityMultipliersPrimal`
   (the default) and `kAllMinimum` are unchanged and keep their integers (0, 1). Naming either is a
@@ -660,22 +943,22 @@ round's entry for the removal of the QPD degeneracy arms.
   enumerator. Stable-tier enumerators carry no
   experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
 - **`IpmSolvePhaseMode::kOptimizeWithoutObjective` removed** (options dump
-  `advanced.solve_phase_mode`; v0.2.0 truth pass, selectable-strategies audit retire: zero
+  `advanced.solve_phase_mode`; retired by the v0.2.0 audit of selectable strategies: zero
   references). The engine's internal `AlgorithmMode::kOptNo`, which only it selected, is removed
   with its KKT-assembly arm and its three disjuncts (the feasibility-stall test, the line search's
   objective scale, the warm seed's phase choice). `kOptimize` and `kSolveEquations` (the default)
   are unchanged and keep their integers (0, 2); the integer 1 is a hole that `validate()` refuses
   naming `kOptimizeWithoutObjective`. Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 - **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
-  truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
+  audit: rejected at the M7 review that ratified the experimental options). Its attempt-0 sizing is deleted from
   the SSN engine: the residual rule now always waits for the ladder to arm, as `kResidualArmed`
   always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is a hole
   that `validate()` refuses naming `kResidualAlways`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
   the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
   enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 - **`SsnHintRule::kWatchdog` removed, and with it the one-valued `SsnHintRule` selector and
-  `SqpAdvancedOptions::ssn_hint_rule`** (options dump `advanced.ssn_hint_rule`; v0.2.0 truth pass:
-  the M7 W3 ratification rejected R2). Removing kWatchdog left one value, and a one-valued selector
+  `SqpAdvancedOptions::ssn_hint_rule`** (options dump `advanced.ssn_hint_rule`; v0.2.0
+  audit: rejected at the M7 review that ratified the experimental options). Removing kWatchdog left one value, and a one-valued selector
   is an option that does nothing (design principles section 8), so the selector goes too: the
   hinted first SSN step always takes the iteration-0 exemption, the old default, bit for bit.
   Removed with them (library-internal): the SSN engine's watchdog state and judgement,
@@ -686,14 +969,14 @@ round's entry for the removal of the QPD degeneracy arms.
   arm64: 424 -> 416, 760 -> 752; Linux x86-64: 432 -> 424, 768 -> 760). Record:
   docs/migration-0.2.md's "Retired option values".
 - **`SqpRestorationCurvature::kRegularized` removed** (options dump `advanced.restoration_curvature`;
-  v0.2.0 truth pass, selectable-strategies audit retire: the whole-phase regularized curvature
+  retired by the v0.2.0 audit of selectable strategies: the whole-phase regularized curvature
   converges only linearly and was never a selection). The regularized model itself stays: it is
   what `kModelThenRegularized` (the default, unchanged) restarts the phase on at its first failed
   subproblem. Removed with it: the first sub-solve's regularized-wrapper construction and its forced
   exact-Hessian path; under `kLbfgsDamped`, `eval_hess_calls` is now always 0.
   `kModel` and `kModelThenRegularized` keep their integers (0, 2); the integer 1 is a hole that
   `validate()` refuses naming `kRegularized`. Naming the enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
-- **Option enums are never renumbered** (v0.2.0 truth pass fixup). `IpmSolvePhaseMode` and
+- **Option enums are never renumbered** (v0.2.0 audit follow-up). `IpmSolvePhaseMode` and
   `SqpRestorationCurvature` carry explicit integers again (`kSolveEquations = 2`,
   `kModelThenRegularized = 2`, as before their removals); a removed enumerator's integer is a hole
   (`detail::EnumHoles`) that `validate()` refuses with a message naming the removed value, the
@@ -932,7 +1215,7 @@ table is `docs/notes/2026-11-m8-ap2-b8-naming.md`.
   `SqpOptions::tr_init`). After: one namespace `hven` (internals in `hven::detail`), the umbrella
   `<hven/hven.h>`, words for acronyms, `kPascalCase` enumerators, bare public data members, option
   names on one rule, and the raw-protocol headers named for what they declare.
-- **B8 riders — the names freeze.** Before: bare interior-point option enums beside `Sqp`-prefixed
+- **B8 follow-up — the names freeze.** Before: bare interior-point option enums beside `Sqp`-prefixed
   ones (`AcceptanceMode`, `KktOrdering`), `kMaxIter` and `kIterationCap` for one fact, abbreviated
   `advanced` tiers (`rho_init`, `enable_soc`, `qn_*`) and result records (`IpmTiming::pre`,
   `SqpScalingReport::col_spread`), internals declared in `hven`, and a public struct whose layout
@@ -944,7 +1227,7 @@ table is `docs/notes/2026-11-m8-ap2-b8-naming.md`.
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
-### The AP-5 interface groups
+### The interface groups after the break
 
 Migration lines for these groups: `docs/migration-0.2.md`.
 
@@ -979,9 +1262,9 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   adopted. It ran outside the per-solve minor cap (`max_iterations = 5` returned 10 minors), the
   ledger record and QP dump described the first walk while the second walk's answer was returned,
   most counters of the walk not kept were dropped, and it re-walked stagnation stops the SQP
-  declines to retry (external flip review B3, B5, S6, S8). It was adopted only on QPs the default
-  walk already solves (QP oracle harness, on arm: 16 / 5 / 2 of 221 / 212 / 36 triggers). Every
-  public solve is now one walk under one cap, with one ledger record and one dump. Harness on arm
+  declines to retry (findings of an external review of the default flip). It was adopted only on QPs the default
+  walk already solves (QP oracle harness, with the option on: 16 / 5 / 2 of 221 / 212 / 36 triggers). Every
+  public solve is now one walk under one cap, with one ledger record and one dump. Harness with the option on
   (A default / A sqp-qn / MM): correct optima 2204 -> 2189, 2598 -> 2594, 74 -> 72 (exactly the
   adopted QPs; base arm 2081 / 2525 / 66), correct infeasibility verdicts 547 -> 546, 742 -> 741,
   no false answer; minors -19.6 % / -15.8 % / -27.6 %. The base arm is identical QP for QP.
@@ -1024,7 +1307,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8). Those NLP losses are closed by the
   two SQP entries that follow.
 - **SQP: an exhausted elastic ladder whose next exit would end the solve takes the retry rungs
-  first, in the main driver too.** RF-1's rule (a rung left at the iterate before the always-refused
+  first, in the main driver too.** The restoration phase's rule (a rung left at the iterate before the always-refused
   nested restoration request) applied only inside the restoration phase. The main driver now
   applies it wherever the exit after an exhausted ladder is terminal: the no-restoration-at-a-feasible-
   point rule (G2), a restoration request the entry rule would refuse, or restoration not allowed. A
@@ -1077,7 +1360,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   trigger never produces a refusal the old shrink route would not. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
   restoration trial refused by the phase funnel's ceiling is judged again with its slacks at their
   closed form and taken only if the PARENT problem's l1 violation falls below its value at the
-  current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. TRAIN 547: solved 484
+  current phase iterate; `RestorationModel::reset_slacks`), pending a decision on its default. TRAIN 547: solved 484
   -> 487 (HS99EXP in three configurations), none lost, 528 cells bit-identical, HS74/HS75/NET1/BT7
   and BURKEHAN's certificate in fewer majors, HS91 sqp-qn 141 -> 209 majors (optimal); five-start
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
@@ -1231,7 +1514,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   retry ladder or elastic ladder was spent, into feasibility restoration, which resumed at once,
   reset the radius and met the same failure, up to `max_restoration_entries` times. After: such a
   failure ends the solve with the subproblem failure (`StopReason::kSubproblemFailure`, or
-  `kSubproblemIterationLimit` with kStalled). RF-1's "a failure that promises a decrease requests
+  `kSubproblemIterationLimit` with kStalled). The earlier rule "a failure that promises a decrease requests
   restoration" is reversed.
 - **SQP restoration: a failed restoration no longer reports a worse point.** Before: a restoration
   that neither resumed nor certified reported its restored point even when that point's constraint
@@ -1331,7 +1614,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   `options-reference.md` (common options) and `getting-started.md`. The caller-unit stationarity
   ceiling (1, on column-scaled solves) is unchanged.
 
-#### QPC-S (the stationarity-witness reading)
+#### The stationarity-witness reading
 
 - **One new `QpOptions` field, default off.** `stationarity_witness_reading` (`bool`, default
   `false`; listed as `qp.stationarity_witness_reading` in `docs/options-reference.md`). When true,
@@ -1358,7 +1641,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   columns and the point are also unchanged, and 463 cells record at least one witness read. The 17
   cells that were deadline-truncated in earlier sweeps were excluded up front; no cell hit a time
   budget in this sweep. The four SSN start-price cells were not compared. The sweep is an identity check, not a
-  governed measurement round; evidence in `/home/ghecht/hvb-data/tmp/qpcs-r2-identity/`.
+  governed measurement round; its evidence was kept outside the repository.
 
 #### QPD (degeneracy options in the QP walk)
 
@@ -1396,12 +1679,12 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   produces it; the internal `MajorOutcome::kFinishInconsistentEqualities` is gone. Re-derived pins:
   `EqualityBasisModes.F2*` (x6) and `SqpSolverCertifiedFallback.E1*` now read the restoration's
   certified `kInfeasible`.
-- **The negligible-row predicate gains a coordinate-scale floor** (design v2, review N11): the
+- **The negligible-row predicate gains a coordinate-scale floor** (second design revision, after review): the
   reach is `sum_i |dc/dx_i| (|x_i| + |dx_i| + 1)` (one unit of the engine's column metric), so an
   affine row whose support stands at `x_i = 0` is no longer "negligible". Re-derived pin:
   `EqualityRowNegligible.TheVerdictIsRowAndColumnScaleInvariant` becomes
   `...TheVerdictIsRowScaleInvariant` (the floor is not column-scale invariant by design).
-- **A certificate of local infeasibility is checked to second order (design v3).** Before: a
+- **A certificate of local infeasibility is checked to second order (third design revision).** Before: a
   `kOptimal` restoration sub-solve at a point that still violated the constraints was certified
   `kInfeasible` on first-order stationarity alone, also at saddles and maxima of the violation
   (FLETCHER, LOOTSMA, HS88, HS92). After: at that event only, AFTER the existing first-order
@@ -1449,7 +1732,7 @@ Migration lines for these groups: `docs/migration-0.2.md`.
   still do not solve (unresolved). LEWISPOL under `sqp-qn` stays certified infeasible and passes
   (its critical cone has dimension 0). The large tier's behaviour on macOS/Accelerate is UNOBSERVED.
 
-#### TR-S1 (the trace prints what the tolerances test)
+#### The trace prints what the tolerances test
 
 - **Scaled measures in the trace; no legend.** Before: the console `stat feas comp` columns and the
   JSON `iter` keys `stationarity`/`feasibility`/`complementarity` printed the measures mapped to the

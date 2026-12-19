@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 //
-// THE PLATFORM-SOLVE RESPONSE (M8 sparse-equil-v4; detail/kkt/kkt_factor.h). The SQP
+// THE PLATFORM-SOLVE RESPONSE (detail/kkt/kkt_factor.h). The SQP
 // runs its sparse KKT factors on the platform session without matching or scaling; a
 // refined answer through platform numerics that perturbed pivots and still misses
 // kPlatformSolveFailureTol in the equilibrated metric requests a retake on the
@@ -41,7 +41,7 @@ namespace {
 using LMat = Eigen::Matrix<long double, Eigen::Dynamic, Eigen::Dynamic>;
 using LVec = Eigen::Matrix<long double, Eigen::Dynamic, 1>;
 
-// The coupled F3 fixture of test_qp_dense_arm.cpp (C341 F3): K = S K0 S at mu = 0,
+// The coupled F3 fixture of test_qp_dense_arm.cpp: K = S K0 S at mu = 0,
 // delta = 0, S = diag(1, 1, s | s, 1), x2 coupled to the unit block. The exact answer
 // is S^-1 K0^-1 (S rhs), K0 solved in long double.
 struct F3 {
@@ -436,7 +436,7 @@ TEST(QpPlatformRetake, AFailedRetakeLeavesThePlatformNumericsDisarmed) {
 #endif
 }
 
-// M6: the scaled solve checks its sizes itself (Eigen's assert is compiled out in Release).
+// The scaled solve checks its sizes itself (Eigen's assert is compiled out in Release).
 TEST(QpPlatformRetake, TheScaledSolveRefusesAMismatchedRightHandSide) {
     ArmedF3 t;
     ASSERT_TRUE(retake_in_place(t.k, t.a.K, PlatformRetake::kScaled));
@@ -447,7 +447,7 @@ TEST(QpPlatformRetake, TheScaledSolveRefusesAMismatchedRightHandSide) {
     EXPECT_THROW((void)retake_in_place(t.k, loose, PlatformRetake::kScaled), std::invalid_argument);
 }
 
-// M3 AND M4: the scaled session keeps its analysis while K's pattern holds (D K D has K's pattern),
+// The scaled session keeps its analysis while K's pattern holds (D K D has K's pattern),
 // and a session the current numerics do not live in is freed on request.
 TEST(QpPlatformRetake, TheScaledSessionIsAnalyzedOncePerPatternAndReleasedWhenIdle) {
     ArmedF3 t;
@@ -536,7 +536,7 @@ TEST(QpPlatformRetake, TheBorderedAnswerCarriesTheVerdict) {
 #endif
 }
 
-// I2: A PENDING K0 RETAKE IS NOT THE NO-OP LATCH. A border stack of pins over K0's own rows is the
+// A PENDING K0 RETAKE IS NOT THE NO-OP LATCH. A border stack of pins over K0's own rows is the
 // pins-only dead end rebuild_would_be_noop() latches on; a pending retake request makes the same
 // rebuild a refactorization on another session, so the pass rebuilds (taking the request) and no
 // conditioning latch is counted.
@@ -638,7 +638,7 @@ TEST(QpPlatformRetake, LakesQp0EscalatesOnTheEngineRefusal) {
 #endif
 }
 
-// S0 (the second-order report, spec r6 P6 / T4c / T8): a walk answer kInexact with reason
+// The second-order report: a walk answer kInexact with reason
 // second_order_unverified reports kUnverified, and the engine's ledger record of that raw kInexact
 // answer carries the same report. The report rules hold on every build; the route (qp26 ends
 // kInexact / second_order_unverified) is pinned on the reference build only, as

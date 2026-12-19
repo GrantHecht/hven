@@ -6,9 +6,9 @@
 // `solve(model, x0, const WarmStart &, budget)`. What is pinned here: the
 // no-completed-solve refusal, the declared-space mapping in both directions,
 // the stamp captured AS OF the exporting solve, the hand-over and solve-entry
-// checks, the multipliers-only seed form, and R5 determinism.
+// checks, the multipliers-only seed form, and determinism.
 //
-// M6 W5 T8.5 REPLACED STAGING WITH AN ARGUMENT. `stage_warm_start(p); solve(m,
+// THE WARM-START PAYLOAD REPLACED STAGING WITH AN ARGUMENT. `stage_warm_start(p); solve(m,
 // x0)` is `solve(m, x0, p)`, `solver.export_warm_start()` is
 // `result.export_warm_start()`, and `set_initial_multipliers(eq, iq)` is a
 // payload whose `primal_` is empty. Three families of test went with the
@@ -17,7 +17,7 @@
 // argument that the hazard it guarded is now unconstructible, and each replaced
 // by the positive statement of the new shape.
 //
-// The W2 section at the bottom adds the "hven.ipm.polish.v1" extension: the
+// The extension section at the bottom adds the "hven.ipm.polish.v1" extension: the
 // export that produces it, the hand-over that parses it (and refuses a corrupt
 // one loudly, naming the tag), the bound-dual seed it delivers, and the
 // crossover bridge it feeds.
@@ -223,7 +223,7 @@ Eigen::VectorXd warm_eq_start() {
 }
 
 // IpmSolver's one entry returns the whole result and BORROWS the
-// program for the call (M6 W5 T8.4). Wrapped so the pins below read as flag
+// program for the call. Wrapped so the pins below read as flag
 // comparisons, and so the program each pin solves is named at its own call
 // site rather than left implicit in a prior attach.
 //
@@ -240,7 +240,7 @@ hven::SolveStatus warm_optimize(hven::IpmSolver &opt, hven::detail::NonLinearPro
     return g_warm_result.status;
 }
 
-// THE PAYLOAD FORM (M6 W5 T8.5). Every test below that called
+// THE PAYLOAD FORM. Every test below that called
 // stage_warm_start(p) and then solved calls this instead: the payload is an
 // ARGUMENT to the solve it applies to, so there is no one-shot state between
 // the two calls and nothing to consume, disarm or leak.
@@ -253,7 +253,7 @@ hven::SolveStatus warm_optimize(hven::IpmSolver &opt, hven::detail::NonLinearPro
 /// The result of the most recent warm_optimize() call.
 const hven::IpmResult &warm_result() { return g_warm_result; }
 
-// THE EXPORT, OFF THE RESULT (M6 W5 T8.5). IpmSolver::
+// THE EXPORT, OFF THE RESULT. IpmSolver::
 // export_warm_start() is gone; the capture it served travels on the returned
 // value as a std::optional. This helper reads the LAST warm_optimize() call's
 // snapshot -- the same value that entry returned -- and throws the same
@@ -306,7 +306,7 @@ void expect_bit_identical(const Eigen::VectorXd &a, const Eigen::VectorXd &b, co
 
 // --- The no-completed-solve refusal ---
 //
-// DECLARED FLIP (M6 W5 T8.5): IpmSolver::export_warm_start() is gone,
+// DECLARED FLIP: IpmSolver::export_warm_start() is gone,
 // so "a fresh solver refuses to export" is now "a result no solve produced
 // carries no snapshot to export". The refusal moved from a throw at an entry
 // that no longer exists to a DISENGAGED std::optional on the value itself,
@@ -338,7 +338,7 @@ TEST(IpmWarmStart, AFreshSolverHasNoCompletedSolveAndNoResultToExportFrom) {
 // size validation, which fires at solve entry, after the variable-treatment
 // reconfiguration and before any phase runs.
 //
-// The seed arrives as a MULTIPLIERS-ONLY PAYLOAD (M6 W5 T8.5): an empty
+// The seed arrives as a MULTIPLIERS-ONLY PAYLOAD: an empty
 // primal_, the two row blocks, this problem's stamp. That is what replaced
 // set_initial_multipliers().
 TEST(IpmWarmStart, ASolveThatThrewIsNotACompletedSolve) {
@@ -461,8 +461,8 @@ TEST(IpmWarmStart, TheStampIsCapturedAtSolveCompletionNotAtExport) {
 // WHERE EACH ONE FIRES. A payload's own internal defects -- a non-finite
 // number, an unreadable extension, an extension whose blocks disagree with the
 // core blocks beside them -- are refused at the HAND-OVER, in the caller's own
-// frame, before the solve runs anything (M6 W5 T8.5, which turned the staging
-// call into the argument itself; the checks and their messages are the staging
+// frame, before the solve runs anything (the staging
+// call became the argument itself; the checks and their messages are the staging
 // call's, less the entry name). Everything that needs the PROBLEM -- the block
 // lengths, then the stamp -- waits for solve entry, where the program is bound.
 TEST(IpmWarmStart, TheSizeRefusalNamesTheBlockAndBothCountsAtSolveEntry) {
@@ -511,7 +511,7 @@ TEST(IpmWarmStart, TheHandOverRefusesANonFiniteBlock) {
         std::invalid_argument);
 }
 
-// THE CLEAR-FIRST RULE IS RETIRED WITH STAGING (M6 W5 T8.5), and so are the two
+// THE CLEAR-FIRST RULE IS RETIRED WITH STAGING, and so are the two
 // tests that pinned it -- `ARefusedStagingClearsTheValueStagedBeforeIt` and
 // `ARefusedStagingAlsoClearsAStagedMultiplierSeed`. Both were about the hazard
 // of a value SURVIVING a call: stage P1, get a refusal on P2, solve anyway, and
@@ -614,10 +614,10 @@ TEST(IpmWarmStart, ARebindToADifferentStructureRefusesAtSolveEntry) {
         wider.set_options(std::move(o));
     }
 
-    // THE RE-BIND IS THE SOLVE ITSELF (M6 W5 T8.4): the program is an argument,
+    // THE RE-BIND IS THE SOLVE ITSELF: the program is an argument,
     // so "this solver, that other program" is expressed by handing the other
-    // program to solve() rather than by an attach step in between -- and from
-    // T8.5 the payload rides the same call, so both are this call's arguments.
+    // program to solve() rather than by an attach step in between -- and the
+    // payload rides the same call, so both are this call's arguments.
     EXPECT_THROW(warm_optimize(solver, *wider_program, Eigen::VectorXd::Zero(3), warm),
                  std::invalid_argument);
 }
@@ -689,7 +689,7 @@ TEST(IpmWarmStart, APayloadAppliesToItsOwnCallAndTheNextSolveIsCold) {
     expect_bit_identical(probe.primal_, cold, "second solve is cold");
 }
 
-// R5: applying a warm payload is non-consuming and deterministic. Two solvers
+// Applying a warm payload is non-consuming and deterministic. Two solvers
 // from cold, the same payload handed to each, bit-identical first iterates --
 // and the payload itself is unchanged by being passed.
 TEST(IpmWarmStart, PassingTheSamePayloadTwiceFromColdGivesBitIdenticalFirstIterates) {
@@ -837,9 +837,9 @@ TEST(IpmWarmStart, MakeConstraintExportDropsTheTreatmentsInternalFixingRow) {
     ASSERT_FALSE(solver_program->is_reduced());
     ASSERT_EQ(solver_program->internal_fixed_constraints(), 1);
     ASSERT_EQ(solver_program->user_equal_cons_, 1);
-    // THE SPLIT (M6 W5 T8.4): the base's equality block is the DECLARED row
-    // exactly, and the treatment's own fixing row is reported beside it. Before
-    // T8.4 the block was the engine's two-row one and the currency trimmed it
+    // THE SPLIT: the base's equality block is the DECLARED row
+    // exactly, and the treatment's own fixing row is reported beside it. Formerly
+    // the block was the engine's two-row one and the currency trimmed it
     // on the way out; now the trim has already happened at the result seam and
     // the export is a straight copy.
     ASSERT_EQ(hven::detail::engine_rows(warm_result()).lambda_e.size(), 1)
@@ -854,8 +854,8 @@ TEST(IpmWarmStart, MakeConstraintExportDropsTheTreatmentsInternalFixingRow) {
     // the export is a head(), so the value is the reported one unchanged.
     EXPECT_EQ(std::bit_cast<std::uint64_t>(WarmStartAccess::eq(warm)[0]),
               std::bit_cast<std::uint64_t>(hven::detail::engine_rows(warm_result()).lambda_e[0]));
-    // A tail() would have carried this one instead, and the two differ. Since
-    // M6 W5 T8.4 the fixing row is not in `lambda_e` at all -- reading index 1
+    // A tail() would have carried this one instead, and the two differ. The
+    // fixing row is not in `lambda_e` at all -- reading index 1
     // there is out of bounds, which is what a Debug build catches -- so the
     // comparison is against the block that DOES carry it.
     EXPECT_NE(std::bit_cast<std::uint64_t>(WarmStartAccess::eq(warm)[0]),
@@ -869,7 +869,7 @@ TEST(IpmWarmStart, MakeConstraintExportDropsTheTreatmentsInternalFixingRow) {
     EXPECT_NEAR(WarmStartAccess::primal(warm)[2], 0.25, 1e-9);
 
     // AND THE FIXED COORDINATE'S BOUND PRICE IS THE ONE THE RESULT REPORTS
-    // (M6 W5 T8.4 fix1). The capture runs BEFORE the declared-space seam --
+    //. The capture runs BEFORE the declared-space seam --
     // it has to, because it reads the result's z at the SOLVER's reduced width
     // and does its own scatter -- so under MakeConstraint it carried the
     // reduced block's 0 on this coordinate while the result carried
@@ -987,7 +987,7 @@ TEST(IpmWarmStart, AnEliminatingExportStagesIntoAFreshEngineWithTheSameSettings)
 // and column narrower, and the claim stream is renumbered into the reduced
 // column space. MakeConstraint keeps it and APPENDS an internal equality row --
 // the solved system is one row and column wider, and the equality row space
-// grows. Those are two different systems, and the M4 layout key says so,
+// grows. Those are two different systems, and the layout key says so,
 // correctly, in both directions.
 //
 // THEY ARE THE SAME DECLARED PROBLEM, and the currency's stamp says THAT --
@@ -1061,7 +1061,7 @@ TEST(IpmWarmStart, AnExportUnderOneTreatmentStagesAndAppliesUnderAnother) {
 
 // --- Precedence over a multiplier seed ---
 //
-// THE PRECEDENCE QUESTION IS GONE (M6 W5 T8.5) and so are the two tests that
+// THE PRECEDENCE QUESTION IS GONE and so are the two tests that
 // pinned it: `StagingAWarmStartClearsAStagedMultiplierSeed` and
 // `ASeedStagedAfterAWarmStartIsDiscardedAtSolveEntry`. Both existed because a
 // solver could hold TWO armed sources at once -- a staged warm start and a
@@ -1290,7 +1290,7 @@ WarmStart without_extensions(WarmStart data) {
 // that is the converged one makes that residual small at iteration 0; the
 // fresh mu0/distance seed does not.
 //
-// M6 W5 T8.6: it read `IpmIterate::kkt_inf` from the late callback before
+// It read `IpmIterate::kkt_inf` from the late callback before
 // that callback was retired. The three assertions it feeds are INEQUALITIES
 // against a fixed threshold, so reading the declared residual in the engine's
 // place changes nothing about what they can catch. Counters and values only;
@@ -1513,8 +1513,8 @@ TEST(IpmWarmStart, ARelayThatEmptiesTheBoundSetLeavesNoBoundStoryOnTheSameInstan
 
     // --- Leg 2: the bound story is ABSENT, in all three places it is told.
     //
-    // (a) The result's own signed block is DECLARED-WIDTH AND ZERO (M6 W5
-    //     T8.4). The base's z is always the declared width -- an eliminated or
+    // (a) The result's own signed block is DECLARED-WIDTH AND ZERO.
+    //     The base's z is always the declared width -- an eliminated or
     //     unbounded coordinate reads 0, which is what "no price here" means in
     //     the caller's space -- so what this leg has to show is that the value
     //     is leg 2's and not leg 1's: zero everywhere, rather than the two
@@ -1551,7 +1551,7 @@ TEST(IpmWarmStart, ARelayThatEmptiesTheBoundSetLeavesNoBoundStoryOnTheSameInstan
 // inertia-correction ladder -- depends on the factorization backend's
 // numerics. An infeasible problem alone therefore enters restoration on one
 // backend and not on another, which is exactly what it did: MKL entered,
-// Accelerate did not, and the premise assertion below failed on the macOS lane
+// Accelerate did not, and the premise assertion below failed on the macOS CI job
 // rather than the pin.
 //
 // The anchor makes entry STRUCTURAL instead. Every trial point a line search
@@ -1725,10 +1725,10 @@ struct WarmInfeasibleSeededMultProblem : WarmInfeasibleBoundedProblem,
     std::string name() const override { return "WarmInfeasibleSeededMult"; }
 };
 
-// THE RESTORATION ENTRY READS THE RHS AND WRITES XSL AND MU -- STILL (M6 W5 T2).
+// THE RESTORATION ENTRY READS THE RHS AND WRITES XSL AND MU -- STILL.
 //
 // enter_feasibility_restoration wrote only XSL and mu while holding RHS by
-// MUTABLE reference; T2 made that parameter const. The signature is the
+// MUTABLE reference; that parameter is now const. The signature is the
 // compiler's business -- what is checked here is the BODY.
 //
 // On the one fixture that reaches the entry, its writes are the ones it made.
@@ -1737,8 +1737,8 @@ struct WarmInfeasibleSeededMultProblem : WarmInfeasibleBoundedProblem,
 // the entry: it fires at the top of every iteration, the entry happens during
 // iteration 0, and the fixture is capped at two.
 TEST(IpmWarmStart, ARestorationEntryZeroesTheEqualityMultipliersAndRaisesMuToTheEntryFloor) {
-    // The barrier ceiling, held BELOW the entry residuals on purpose (M6 W5 T2
-    // fix1): at the shipped 100 the outer-mu term wins entry_mu()'s max on this
+    // The barrier ceiling, held BELOW the entry residuals on purpose: at the
+    // shipped 100 the outer-mu term wins entry_mu()'s max on this
     // fixture, and a bound the outer term already satisfies survives deleting
     // the assignment being pinned. Capped at 1, a residual term wins.
     constexpr double kMuCeiling = 1.0;
@@ -1769,7 +1769,7 @@ TEST(IpmWarmStart, ARestorationEntryZeroesTheEqualityMultipliersAndRaisesMuToThe
         iq_resid_inf.push_back(rhs.tail(kIq).cwiseAbs().maxCoeff());
         return 0;
     });
-    // M6 W5 T8.6: the shared iteration callback's `mu` is the barrier parameter
+    // The shared iteration callback's `mu` is the barrier parameter
     // the iterate it describes was EVALUATED under.
     solver.set_iteration_callback([&](const hven::IterationEvent &ev) {
         late_mu.push_back(ev.ipm->mu);
@@ -1781,7 +1781,7 @@ TEST(IpmWarmStart, ARestorationEntryZeroesTheEqualityMultipliersAndRaisesMuToThe
     // THE PROBLEM'S OWN MULTIPLIER SEED, which this fixture is about: the
     // retired wrapper consulted starting_multipliers() and handed the result to
     // the payload overload, and declared_route.h's starting_multiplier_seed is
-    // that route spelled out (M6 W5 T8.9). warm_optimize is not used here, so
+    // that route spelled out. warm_optimize is not used here, so
     // the result is read from this call's own return value rather than from
     // that helper's stash.
     const hven::IpmResult result = hven_ipm_tests::solve_declared(solver, seeded_route, x0);
@@ -1808,12 +1808,12 @@ TEST(IpmWarmStart, ARestorationEntryZeroesTheEqualityMultipliersAndRaisesMuToThe
 
     // THE THIRD WRITE: mu <- entry_mu() = max(outer mu, ||h||_inf, ||g+s||_inf).
     // Two terms are the RHS constraint blocks the early callback is handed --
-    // the view T2 made read-only -- and the ceiling above holds the third below
+    // the view now read-only -- and the ceiling above holds the third below
     // them, so this is an EQUALITY: deleting `mu = entry_mu()` leaves mu at or
     // under 1 and fails it.
     //
-    // THE SECOND EVENT, NOT THE FIRST (M6 W5 T8.6, a DECLARED consequence of
-    // behaviour change (3), corrected from (2) at fix1 -- (2) of that list is
+    // THE SECOND EVENT, NOT THE FIRST (a DECLARED consequence of
+    // behaviour change (3), corrected from (2) -- (2) of that list is
     // kInterrupted on both engines). This fixture takes the POST-LINE-SEARCH
     // restoration seam, so `mu <- entry_mu()` is executed part-way through
     // iteration 0 -- after the event that describes iteration 0's own starting
@@ -2083,7 +2083,7 @@ TEST(IpmWarmStart, AForeignExtensionTagIsIgnoredAtTheHandOverAndAtSolve) {
     const WarmBoundedSolve solved;
     WarmStart foreign = solved.warm_;
     // Junk under a tag this engine does not know -- a capability downgrade,
-    // not corruption, so it is skipped in silence (R3).
+    // not corruption, so it is skipped in silence.
     WarmStartAccess::extensions(foreign).push_back(
         hven::WarmExtension{"some.other.producer", {std::byte{0xDE}, std::byte{0xAD}}});
 
@@ -2194,7 +2194,7 @@ TEST(IpmWarmStart, TheBridgeRefusesTheStampOfADifferentStructure) {
                  std::invalid_argument);
 }
 
-// --- R6: cold-vs-hot is never answer-observable ---
+// --- cold-vs-hot is never answer-observable ---
 //
 // THE ONLY HOT STATE THIS ENGINE CARRIES ACROSS SOLVES is the epoch-gated KKT
 // sparsity analysis (tests/ipm/test_structure_epoch_gating.cpp pins the

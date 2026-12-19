@@ -7,7 +7,7 @@
 // ssn_fixtures.h -- THE ANALYTIC QP FIXTURES OF PHASE-7 TASKS 3 AND 4
 // =============================================================================
 //
-// **SHARED, NOT COPIED** (review fix round 1, I5). These builders were defined
+// **SHARED, NOT COPIED**. These builders were defined
 // in tests/qp/test_ssn_engine.cpp's anonymous namespace, which made them
 // unreachable from a measurement binary -- so the safeguards note's trajectory
 // figures (docs/notes/2026-08-07-ssn-safeguards.md sections 3.4, 6 and 10.1)
@@ -148,7 +148,7 @@ inline QpProblem equality_only_qp() {
     return qp;
 }
 
-// --- The MIXED-BLOCK fixture (review fix round 1, I1) -----------------------
+// --- The MIXED-BLOCK fixture -----------------------
 //
 // **EVERY OTHER FIXTURE IN THIS FILE HAS AN EMPTY CONSTRAINT BLOCK**, and that
 // was a real coverage hole rather than an aesthetic one: (a)/(b)/M6/M12 and the
@@ -426,8 +426,8 @@ inline QpProblem indefinite_qp() {
     return qp;
 }
 
-// --- Fix-round-1 fixture (f): FEASIBLE, BADLY SCALED, AND FORMERLY REPORTED
-// --- INFEASIBLE (review fix round 1, I2; Fable review F2)
+// --- Fixture (f): FEASIBLE, BADLY SCALED, AND FORMERLY REPORTED
+// --- INFEASIBLE
 //
 //     min 1/2 x' [1.4 -0.8; -0.8 1.3] x + [6e5, -2.4e6]' x
 //     s.t. [-1.1 0.7; 0.9 1.1] x <= [-0.2, -2.1],   -3 <= x <= 3
@@ -441,7 +441,7 @@ inline QpProblem indefinite_qp() {
 // The first implementation therefore reported QpStatus::kInfeasible /
 // SsnEscape::kInfeasibleSuspect here, at 4 attempts, on the exhaustion route --
 // a WRONG ANSWER of the class the walk reserves for a certificate, and the
-// class the Fable review's F2 predicted from the code.
+// class a review predicted from the code.
 //
 // It was found by search rather than constructed: 16 636 instances of exactly
 // this shape (feasible, pre-fix false kInfeasible, post-fix kOptimal) exist in
@@ -658,7 +658,7 @@ inline QpProblem narrow_strip_feasible_qp() {
 // is made of. Drop the projection and the same cell reports kInfeasible again,
 // on evidence that is not evidence.
 //
-// **WHICH READING THOSE THREE NUMBERS ARE** (Phase-B review, minor 3): the
+// **WHICH READING THOSE THREE NUMBERS ARE**: the
 // 20 000-QP `routes` run, which is where this cell was FOUND. They are not the
 // committed arm's: `docs/notes/data/2026-08-10-task6b-phaseB/r4_farkas.txt`
 // reads 30 000 QPs and 56.5% -> 55.2% (16 940 -> 16 560 diagnosed). Same

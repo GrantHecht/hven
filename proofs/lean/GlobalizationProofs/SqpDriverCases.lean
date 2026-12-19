@@ -9,8 +9,10 @@ checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release ca
 `Major` is the graph of `runMajor` on admitted answers (`runMajor_cases`), in both directions:
 
 * `runMajor_sound`: on answers admitted by `AnsOk` and restoration answers admitted by
-  `RestoAnsOk`, `runMajor`'s leaf and outcome satisfy `Major`. It assumes contract row QP-14
-  (`pred` is not finite when the step is not), through `accept_has_step`, and nothing else.
+  `RestoAnsOk`, `runMajor`'s leaf and outcome satisfy `Major`. It assumes nothing beyond the
+  admissions: `accept_has_step` reads BX-8 (an `AnsOk` clause: the recorded `predT` is not finite
+  when the routed answer has no step). Until the bounds re-pin it read contract row QP-14 instead;
+  `hq : QP_14 O` was dropped as unused from this module's statements (2026-12-18, Part B).
 * `runMajor_complete`: every `Major` instance is `runMajor` on some admitted answers. It assumes
   nothing: the 26 constructors' guards are pairwise exclusive and select the cascade's branch.
 
@@ -32,7 +34,7 @@ open Classical
 
 variable {σ : Sig} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {a : Ans σ} {ra : RestoAns σ}
 
-/-! ## 1. The accepted trial point (QP-14) -/
+/-! ## 1. The accepted trial point (BX-8) -/
 
 /-- `judge` accepts only a context whose `pred` is finite (FC:51-55: the finite guard comes
 first). -/
@@ -45,8 +47,8 @@ theorem judge_accepts_fin {K : FunnelK} {F : FunnelSt} {c : JCtx}
   · simp [accepts] at h
 
 /-- The first verdict, after the override, accepts only with a step: a zero step has one, and a
-judged acceptance has a finite `pred`, hence (QP-14, as `hq`) a step. -/
-theorem v1_accepts_step {s₁ sO : DState σ} (hq : (qsE a).p = none → (qsE a).pred.fin = none)
+judged acceptance has a finite `pred` (the recorded `predT`), hence (BX-8, as `hq`) a step. -/
+theorem v1_accepts_step {s₁ sO : DState σ} (hq : (qsE a).p = none → a.predT.fin = none)
     (h : accepts (v1 cfg s₁ sO a) = true) : (qsE a).p.isSome = true := by
   simp only [v1] at h
   split_ifs at h with h1
@@ -62,7 +64,7 @@ theorem v1_accepts_step {s₁ sO : DState σ} (hq : (qsE a).p = none → (qsE a)
       | none => simp [mainCtx, hq hp] at hf
 
 /-- The verdict pipeline accepts only with a trial point (generic over the two states). -/
-theorem verdictPipe_xT {s₁ sO : DState σ} (hq : (qsE a).p = none → (qsE a).pred.fin = none)
+theorem verdictPipe_xT {s₁ sO : DState σ} (hq : (qsE a).p = none → a.predT.fin = none)
     (hv : accepts (verdictPipe cfg s₁ sO a).v = true) :
     (verdictPipe cfg s₁ sO a).xT.isSome = true := by
   by_cases hA : (verdictPipe cfg s₁ sO a).srAdmitted = true
@@ -81,34 +83,35 @@ theorem verdictPipe_xT {s₁ sO : DState σ} (hq : (qsE a).p = none → (qsE a).
       rw [ite_eq_right hA, ite_eq_right hS, Option.isSome_map]
       exact v1_accepts_step hq hv
 
-/-- QP-14 at the routed answer: on the optimal branch the answer routed on is admitted by the
-dispatch or (E3) by the ladder, so its `pred` is not finite when it has no step. -/
-theorem qsE_pred_none (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a) :
-    (qsE a).p = none → (qsE a).pred.fin = none := by
-  obtain ⟨hPqp, hE, -⟩ := hP
-  obtain ⟨-, hqp, hlad, -⟩ := hok
-  unfold qsE
-  split_ifs with h
-  · have hs3 : a.s3 = false := by
-      rcases hE with h' | h'
-      · simp [h'] at h
-      · exact h'.1
-    exact hq.2 _ _ _ (hlad ⟨hPqp, h.1, hs3⟩)
-  · exact hq.1 _ _ (hqp hPqp)
+/-- BX-8 at the routed answer (restated at the bounds re-pin, Part B, 2026-12-18): on the optimal
+branch, when the routed answer has no step the recorded `predT` is not finite. It is `AnsOk`'s
+last clause (BX-8 [R]: `pred_df` is computed only on a sized finite step, S:11871-11895 at
+`af040ad00`); it replaces QP-14 (the raw `pred`), and `hq : QP_14 O` is dropped. -/
+theorem qsE_pred_none (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a) :
+    (qsV cfg s a).p = none → a.predT.fin = none :=
+  hok.2.2.2.2.2.2 hP
+
+/-- BX-8 holds of an answer whose routed answer has a step (the witnesses' route to `AnsOk`'s last
+clause; bounds re-pin, Part B). -/
+theorem bx8_of_isSome (h : (qsE a).p.isSome = true) :
+    Popt0 cfg s a → (qsV cfg s a).p = none → a.predT.fin = none := fun _ hn => by
+  rw [show (qsE a).p = none from hn] at h
+  cases h
 
 /-- **`accept_has_step` (the QP-14 obligation of notes §3).** On admitted answers, an accepted
 verdict on the optimal branch has a trial point: `(vOut cfg s a).xT = some xC`. The SOC and the
 slack reset carry their own point; the first verdict's acceptance is a zero step (which has a
-step) or a judged one (finite `pred`, hence a step by QP-14). Model statement; QP-14 is [R]
-arithmetic with the size half on QP-2 ([R] at 907091f84). The code never takes a non-finite
+step) or a judged one (finite `pred`, the recorded `predT`, hence a step by BX-8). Model
+statement; BX-8 is [R] (bounds re-pin, Part B). Its QP-14 hypothesis (`hq : QP_14 O`) was
+dropped as unused (2026-12-18): BX-8 replaced QP-14 as its premise. The code never takes a non-finite
 optimal step to an accept: QP-15 is enforced by code since 69dd2182c (the answer guard S:10893
 demotes such an answer to `numError` before the zero-step test), so the model's `p = none`
 reading of it is never exercised. [reviewed 2026-12-16: review fix 3; QP-15 status updated at the
 907091f84 re-pin] Tolerance gaps: FP-11, FP-9, FP-15 as in the module
 docstring. -/
-theorem accept_has_step (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a)
+theorem accept_has_step (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a)
     (hv : accepts (vOut cfg s a).v = true) : ∃ xC, (vOut cfg s a).xT = some xC :=
-  Option.isSome_iff_exists.mp (verdictPipe_xT (qsE_pred_none hq hok hP) hv)
+  Option.isSome_iff_exists.mp (verdictPipe_xT (qsE_pred_none hok hP) hv)
 
 /-! ## 2. The cascade's prefixes -/
 
@@ -166,7 +169,7 @@ theorem sound_nf {nr : NoRung} (hR : RouteP cfg s a) (hRO : RO cfg s a) (hNF : N
     Major cfg O (finish cfg a ra s (brNF cfg s a nr)).1 s
       (finish cfg a ra s (brNF cfg s a nr)).2 := by
   by_cases hfe : FloorExit cfg a.within (dispS cfg s a).ev.f
-      (if a.qs.p.isSome then a.qs.pred else .nan)
+      (if a.qs.p.isSome then a.predFl else .nan)
   · rw [show brNF cfg s a nr = .t10 nr by rw [brNF, ite_eq_left hfe]]
     exact Major.floorExitRouted s a nr hok hR hRO hNF hfe
   · by_cases hff : FF cfg a.qs a.within
@@ -216,7 +219,7 @@ theorem sound_fail (hP : Pfail cfg s a) :
     · rw [show brFail cfg s a = brRoute cfg s a by rw [brFail, ite_eq_right hcs, dite_eq_right hF]]
       exact sound_route hok hra ⟨hP, hcs, hF⟩
 
-theorem sound_verdict (hq : QP_14 O) (hP : Popt cfg s a) :
+theorem sound_verdict (hP : Popt cfg s a) :
     Major cfg O (finish cfg a ra s (brVerdict cfg s a)).1 s
       (finish cfg a ra s (brVerdict cfg s a)).2 := by
   have hb := branch_popt hP
@@ -240,12 +243,12 @@ theorem sound_verdict (hq : QP_14 O) (hP : Popt cfg s a) :
           (by simp only [restoReq, hb, e])))
     · have hacc : accepts (vOut cfg s a).v = true := by
         cases h : (vOut cfg s a).v <;> simp_all [accepts]
-      obtain ⟨xC, hx⟩ := accept_has_step hq hok hP.1 hacc
+      obtain ⟨xC, hx⟩ := accept_has_step hok hP.1 hacc
       rw [show brVerdict cfg s a = .acc xC by
         rw [brVerdict, ite_eq_right hv, ite_eq_right hr]; simp only [hx]]
       exact Major.accept s a xC _ hok hP hacc hx rfl
 
-theorem sound_past (hq : QP_14 O) (hP : Pqp cfg (preludeState cfg s a) a) (hE : PastElastic a) :
+theorem sound_past (hP : Pqp cfg (preludeState cfg s a) a) (hE : PastElastic a) :
     Major cfg O (finish cfg a ra s (brPast cfg s a)).1 s
       (finish cfg a ra s (brPast cfg s a)).2 := by
   by_cases hst : (qsE a).status = .optimal
@@ -255,7 +258,7 @@ theorem sound_past (hq : QP_14 O) (hP : Pqp cfg (preludeState cfg s a) a) (hE : 
     · rw [ite_eq_left hz]
       exact Major.eqbHandoffZero s a hok hP0 hz.1 hz.2.1 hz.2.2
     · rw [ite_eq_right hz]
-      exact sound_verdict hok hra hq ⟨hP0, hz⟩
+      exact sound_verdict hok hra ⟨hP0, hz⟩
   · rw [brPast, ite_eq_right hst]
     exact sound_fail hok hra ⟨hP, hE, hst⟩
 
@@ -276,7 +279,7 @@ theorem sound_lad (hP : Pqp cfg (preludeState cfg s a) a) (heg : a.eg = true)
       exact Major.ladderRestoration s a _ hok hP heg hs3 hU hE' hff
         (resto_of_ok (hra (dispS cfg s a) (candE cfg s a) (by simp only [restoReq, hb, e])))
 
-theorem sound_qp (hq : QP_14 O) (hP : Pqp cfg (preludeState cfg s a) a) :
+theorem sound_qp (hP : Pqp cfg (preludeState cfg s a) a) :
     Major cfg O (finish cfg a ra s (brQp cfg s a)).1 s
       (finish cfg a ra s (brQp cfg s a)).2 := by
   by_cases heg : a.eg = true
@@ -286,12 +289,12 @@ theorem sound_qp (hq : QP_14 O) (hP : Pqp cfg (preludeState cfg s a) a) :
     · have hs3' : a.s3 = false := by simpa using hs3
       by_cases hU : a.lad.usable = true
       · rw [brQp_past (Or.inr ⟨hs3', hU⟩)]
-        exact sound_past hok hra hq hP (Or.inr ⟨hs3', hU⟩)
+        exact sound_past hok hra hP (Or.inr ⟨hs3', hU⟩)
       · rw [show brQp cfg s a = brLad cfg s a by rw [brQp, ite_eq_left heg, ite_eq_right hs3, ite_eq_right hU]]
         exact sound_lad hok hra hP heg hs3' (by simpa using hU)
   · have hE : PastElastic a := Or.inl (by simpa using heg)
     rw [brQp_past hE]
-    exact sound_past hok hra hq hP hE
+    exact sound_past hok hra hP hE
 
 omit hra in
 theorem sound_sub (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = false) :
@@ -322,11 +325,11 @@ end Sound
 
 /-- **`runMajor_sound`.** On answers admitted by `AnsOk` and restoration answers admitted at the
 path's request (`RestoAnsOk`), `runMajor`'s leaf and outcome are a `Major` instance. Assumes
-QP-14 only (for `accept_has_step`). MODEL statement: it says the cascade and the 26 constructors
+nothing more (`hq : QP_14 O` dropped as unused, 2026-12-18: `accept_has_step` reads BX-8). MODEL statement: it says the cascade and the 26 constructors
 agree, nothing about the code; model↔code completeness, for normal returns, is the push-site
 census plus the Linux replay (LBL-0). Tolerance gaps: FP-11 (width over ℝ), FP-9 (`h` over
 ℝ), FP-15 (NaN fails every comparison); `FunnelStrategy` only; production build only. -/
-theorem runMajor_sound (hq : QP_14 O) (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) :
+theorem runMajor_sound (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) :
     Major cfg O (runMajor cfg a ra s).1 s (runMajor cfg a ra s).2 := by
   show Major cfg O (finish cfg a ra s (branch cfg a s)).1 s (finish cfg a ra s (branch cfg a s)).2
   by_cases hkf : a.kf = true
@@ -348,7 +351,7 @@ theorem runMajor_sound (hq : QP_14 O) (hok : AnsOk cfg O s a) (hra : RestoAnsOk 
           · have hP : Pqp cfg (preludeState cfg s a) a :=
               ⟨hPt, hqf, by simpa using hs1, by simpa using hs2⟩
             rw [branch_qp hP]
-            exact sound_qp hok hra hq hP
+            exact sound_qp hok hra hP
       · have hqf' : a.qf = false := by simpa using hqf
         rw [branch_sub hPt hqf']
         exact sound_sub hok hPt hqf'
@@ -572,23 +575,23 @@ theorem runMajor_complete {c : Leaf} {r : Outcome σ} (h : Major cfg O c s r) :
       rw [branch_popt hP, brVerdict, ite_eq_right hnr, ite_eq_right hns]; simp only [hx]
     exact complete_nr hok hb (by simp only [restoReq, hb]) rfl
 
-/-- **`runMajor_cases` (the graph lemma, both directions).** Under contract row QP-14, `Major` is
+/-- **`runMajor_cases` (the graph lemma, both directions).** `Major` is
 exactly the graph of `runMajor` on admitted answers: `Major cfg O c s r` iff some answers
 admitted by `AnsOk` and restoration answers admitted at the path's request give
 `runMajor cfg a ra s = (c, r)`. MODEL statement: it proves that the cascade and the 26
 constructors agree and that every model path ends in exactly one leaf (match-completeness of a
 total function). It does NOT prove model↔code completeness; that, for normal returns
 (exception unwinding is out of scope, `SqpDriver.lean` "Exclusions"), rests on the push-site
-census (`Label.pushSite`) and the Linux conformance replay (worklist LBL-0). QP-14 is [R] arithmetic
-(S:1241-1249) with its size half on QP-2 ([R] at 907091f84). Tolerance gaps: FP-11, FP-9, FP-15; `FunnelStrategy`
+census (`Label.pushSite`) and the Linux conformance replay (worklist LBL-0). `hq : QP_14 O` was
+dropped as unused (2026-12-18, bounds re-pin Part B: the sound direction reads BX-8). Tolerance gaps: FP-11, FP-9, FP-15; `FunnelStrategy`
 only; production build only. -/
-theorem runMajor_cases (hq : QP_14 O) {c : Leaf} {r : Outcome σ} :
+theorem runMajor_cases {c : Leaf} {r : Outcome σ} :
     Major cfg O c s r ↔
       ∃ a ra, AnsOk cfg O s a ∧ RestoAnsOk cfg O s a ra ∧ runMajor cfg a ra s = (c, r) := by
   constructor
   · exact runMajor_complete
   · rintro ⟨a, ra, hok, hra, he⟩
-    have h := runMajor_sound hq hok hra
+    have h := runMajor_sound hok hra
     rw [he] at h
     exact h
 

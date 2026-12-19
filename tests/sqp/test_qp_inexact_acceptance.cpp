@@ -5,10 +5,10 @@
 // (detail/sqp/qp_inexact_acceptance.h; docs/notes/2026-12-qp-certificate-driver-contract.md
 // section 4.2 as ruled). Its edges: a reading exactly at its bound is accepted and the next
 // double above it is not; the bound is max(tau, 0.1 x the SQP tolerance) at the configured
-// QP tolerances; a failed sign conjunct is never accepted, whichever condition was named first
-// (R1), nor a dual-sign reading past the SQP's optimality_tol (R2'); an unverified
+// QP tolerances; a failed sign conjunct is never accepted, whichever condition was named
+// first, nor a dual-sign reading past the SQP's optimality_tol (R2'); an unverified
 // second order needs x'Hx >= 0; NaN never passes; and what the driver does with each verdict.
-// End to end (O1): an SQP solve whose rows carry raw kInexact QP answers hands each row's reason
+// End to end: an SQP solve whose rows carry raw kInexact QP answers hands each row's reason
 // and disposition to the iteration callback unchanged.
 
 #include <algorithm>
@@ -129,7 +129,7 @@ TEST(QpInexactAcceptance, ExactlyAtTheBoundIsAcceptedAndTheNextDoubleIsNot) {
               QpInexactVerdict::kRefusedSign);
 }
 
-// THE BLOCKER, AT THE RULE (review R1): the reading orders P before D, so an answer whose FIRST
+// THE BLOCKER, AT THE RULE: the reading orders P before D, so an answer whose FIRST
 // failure is a gray row inside its bound may carry a sign failure behind it. It is refused, on the
 // sign conjunct's own bit and on the sign reading, each alone.
 TEST(QpInexactAcceptance, AGrayRowFirstWithASignFailureBehindItIsRefused) {
@@ -674,8 +674,13 @@ TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
 // curvature along the step is not negative) and refuses others (refused_curvature). Every event
 // must equal its row on both fields, and every row satisfies the row identities. Which majors
 // meet such an answer is path-dependent (support/route_reference.h): an accepted row is pinned on
-// the reference build, a refused one on its Release build only (the run that chose the fixture
-// saw 2 accepted rows and 1 refused; the Debug build's path refuses none).
+// the reference build (the run that chose the fixture saw 2 accepted rows and 1 refused; the Debug
+// build's path refuses none). RE-DERIVED at 0.2.2 (declared): the trials are formed on the box,
+// which moves 12 of this solve's 13 trial points onto a bound: the step clamped where it crossed
+// one (the largest relative change to a step 469 eps, i.e. a clamp of the QP's crossing, not a
+// rounding of x + p); the Release path now meets 7 accepted rows and no refused one, so its
+// refused-row pin is dropped and the refused route is covered by the row-identity tests above
+// only (end-to-end coverage of a refused row through the iteration callback is lost).
 TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
     const test_support::QpDump d =
         test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
@@ -731,11 +736,7 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GE(accepted, 1) << "non-vacuous: an accepted kInexact row";
     EXPECT_GE(sol.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
-#if HVEN_TEST_RELEASE_BUILD
-    // Release's rounding only: the Debug build's path meets no refused answer (measured).
-    EXPECT_GE(refused, 1) << "non-vacuous: a refused kInexact row";
-    EXPECT_GE(sol.counters.diagnostics.qp_inexact_refused_curvature, 1);
-#endif
+    static_cast<void>(refused); // recorded off the reference route only
 #else
     test_support::record_off_reference_route(
         "QpInexactDisposition.TheIterationCallbackCarriesTheRowsReasonAndDisposition",
@@ -743,7 +744,7 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
 #endif
 }
 
-// S0 (the second-order report, spec r6 6.7 / T9) on the same fixture: the callback event, the
+// The second-order report (spec r6 6.7) on the same fixture: the callback event, the
 // history row and the trace line carry the same label and provenance; identity 7 holds on every
 // row; a kInexact second_order_unverified row reads kUnverified.
 TEST(QpSecondOrderRecords, EventRowAndTraceLineCarryTheSameReport) {
@@ -852,7 +853,7 @@ TEST(QpSecondOrderRecords, AStoppedSolveCountsOnlyTheRecordsItExposed) {
     }
 }
 
-// REPORT-BLIND ACCEPTANCE (T9; mutation M2): the driver's two acceptance functions return the
+// REPORT-BLIND ACCEPTANCE (mutation M2): the driver's two acceptance functions return the
 // same verdicts, statuses and counters on answers that differ only in their report.
 TEST(QpSecondOrderRecords, AcceptanceIsBlindToTheReport) {
     TerminalCertificate cert;

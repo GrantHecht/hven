@@ -3,15 +3,15 @@
 hven provides **thread-safe solves**. It does not provide a parallel-solve
 facility, and it will not grow one: handing N problems to N worker threads and
 collecting the results is orchestration, and orchestration belongs to the
-consumer. That is the owner's ruling of 2026-09-11
+consumer. That is the maintainers' decision of 2026-09-11
 (`docs/notes/2026-08-m6-ledger.md:4421-4431`), which also deleted
-`jet.h` (since deleted) — the header that used to carry a map of that shape —
-and registered this page and its one pin as the W6 item that states the terms (a
-SECOND pin, for the fan-out shape exception 1 describes, landed at M7 W0 T1).
+`jet.h` — the header that used to carry a map of that shape —
+and made this page and its one pin the statement of the terms (a
+SECOND pin, for the fan-out shape exception 1 describes, was added later).
 `jet.h` stays deleted.
 
 This page is the contract. Everything on it is verified against the tree, and
-where the ruling's own wording and the tree disagree the tree is what is written
+where the decision's own wording and the tree disagree the tree is what is written
 here, with the disagreement named.
 
 ## What a consumer may do
@@ -101,13 +101,13 @@ cross-thread case recorded in `docs/notes/data/2026-11-m8-ap5-g1/`.
   — "one sink serves one solve at a time on one thread"
   (`include/hven/trace/json_lines_trace_sink.h`, the class comment). One ledger and one sink per
   instance; merge afterwards.
-- **Expect a parallel-solve facility.** There is none, by ruling. No API here
+- **Expect a parallel-solve facility.** There is none, by design. No API here
   starts a thread, takes a thread count for solves-in-flight, or collects
   results from a fan-out.
 
 ## How identical: the pin's terms, and what it found
 
-The ruling's word is "bit-identical". The pin asserts the form that is
+The decision's word is "bit-identical". The pin asserts the form that is
 defensible everywhere and **records** the literal form as a finding, because the
 two are not the same claim:
 
@@ -121,7 +121,7 @@ two are not the same claim:
   carries the same caveat for the cross-process case.
 
 **On the reference box the literal bit-identity HELD**, and the pin records it
-every time it runs: on the W6 T4 landing read, all 56 counter/status columns and
+every time it runs: on the read that landed the pin, all 56 counter/status columns and
 all 42 measure columns were byte-equal between the concurrent and the serial run
 (Linux, clang 22.1.8, MKL-linked Release and Debug alike). Byte equality is the
 observed common outcome; the gate is what the pin *asserts*, and it engages only
@@ -129,8 +129,8 @@ on digits that provably vary.
 
 ## The process-global exceptions
 
-The ruling names three. Each is verified against the tree below, one is narrower
-than the ruling's phrasing and says so, and the audit that looked for a fourth
+The decision names three. Each is verified against the tree below, one is narrower
+than the decision's phrasing and says so, and the audit that looked for a fourth
 is described after them. **State outside these is per instance or per thread**:
 an instance's options, workspace, factor, session, ledger pointer and sink
 pointer are its own.
@@ -156,7 +156,7 @@ dispatching into one pool. A consumer running N workers should either set the
 evaluation width once, before the workers start, or arrange for its programs not
 to fan out at all.
 
-**That recipe is PINNED (M7 W0 T1, 2026-09-14).** N instances each fanning out
+**That recipe is PINNED (2026-09-14).** N instances each fanning out
 into the one process-global pool — the shape tycho's Jet map runs — no longer
 rests on the pool's own design statement alone (per-dispatch latches make
 concurrent dispatches from separate threads inherently safe; `thread_pool.h`, the
@@ -230,10 +230,10 @@ from a pool worker (`:704`, "nested dispatch from pool worker") or while
 `set_num_threads` is resizing (`:707`). Do not call a solve from inside a pool
 worker, and do not resize the pool while any solve is running.
 
-### 2. CNR — narrower in this tree than the ruling's phrasing
+### 2. CNR — narrower in this tree than the decision's phrasing
 
 MKL's conditional-numerical-reproducibility mode is the reason the measures above
-are gated, and the ruling names it as a process-global exception. **Verified at
+are gated, and the decision names it as a process-global exception. **Verified at
 source, hven's own CNR knob is per instance, not process-global.**
 `SymmetricFactor::Options::conditional_reproducibility_threads` is carried into that session's own
 `iparm[33]` (`src/linear/pardiso_session.cpp:313-322`) and `iparm_` is a member
@@ -326,11 +326,11 @@ Restoration on a **normal** exit is pinned by
 `ThreadScope.TheConfiguredCountReachesTheCallAndTheCallersOverrideIsBackAfterIt`
 and by `test_symmetric_factor.cpp`'s
 `APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOverride`. Restoration on
-an **exceptional** exit is pinned, since M6 W6 T4, by
+an **exceptional** exit is pinned by
 `ThreadScope.TheCallersOverrideIsRestoredWhenAThrowUnwindsTheScope` — a throw
 raised inside a scope and caught outside it, with the thread state read before,
 inside and after. It used to be argued rather than measured; `docs/testing.md`'s
-dated W6 note records why the seam that was registered to measure it through a
+dated note records why the seam that was proposed to measure it through a
 session was declined, and what measures it instead.
 
 On Apple this class is a no-op and stores nothing anywhere —
@@ -354,8 +354,7 @@ On Apple this class is a no-op and stores nothing anywhere —
   cover it. Running N instances at `threads = k > 1` oversubscribes the machine
   and the results above are not claimed for it.
 - **Anything about the shared evaluation pool beyond the dispatch itself.**
-  Exception 1's recipe for N instances fanning out into the one pool is pinned as
-  of M7 W0 T1, and what that pin measured is the concurrent DISPATCH: through
+  Exception 1's recipe for N instances fanning out into the one pool is pinned, and what that pin measured is the concurrent DISPATCH: through
   this adapter the user's callbacks still run on the dispatching thread, so
   concurrent evaluation of user code on pool workers is NOT what was measured and
   is not promised here. Nor is the pool's behaviour while `set_num_threads` is

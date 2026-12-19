@@ -3,11 +3,11 @@
 
 #pragma once
 
-// column_scaling.h — the SQP engine's VARIABLE (column) scaling (M7 W2 SCL).
+// column_scaling.h — the SQP engine's VARIABLE (column) scaling.
 //
 // WHAT IT IS. A diagonal change of variables x = D x~, D = diag(d) > 0, computed
 // once per solve from the constraint Jacobian at the start point and held fixed.
-// It is the half of problem scaling that problem_scaling.h (M6 W0.2) declares a
+// It is the half of problem scaling that problem_scaling.h declares a
 // non-goal: that layer puts the OBJECTIVE and each ROW into units and leaves the
 // variables alone; this one puts the VARIABLES into units. The two compose -- the
 // engine solves the column-scaled problem below and, when the row layer is on,
@@ -63,9 +63,15 @@
 // the factors (over columns that carry data) is at least the threshold. Below it the
 // solve is the unscaled solve plus the rule's one Jacobian probe (`evals_values`).
 //
-// OVERFLOW. Exactness holds barring overflow: a finite bound with
-// |l_j| / d_j > DBL_MAX (|l_j| beyond about 1.8e308 / factor_limit) maps to an
-// infinite one, i.e. that bound is dropped in x~.
+// OVERFLOW. A finite bound with |l_j| / d_j > DBL_MAX (|l_j| beyond about 1.8e308 /
+// factor_limit) would map to an infinite one: dropped for a negative lower or a positive
+// upper bound, and on the wrong side -- a bound no point satisfies -- for a positive lower
+// or a negative upper one; a start point the same size would map to a non-finite one. The
+// driver therefore installs no factor set under which a wrong-side bound or the start point
+// leaves the double range (SqpSolver's solve_column_scaled): such a solve runs unscaled. A
+// correct-side overflow is exactly a dropped bound and keeps scaling active; a warm-start point
+// that overflows is not ingested and the solve starts from x0. ColumnScaledModel itself still
+// divides as stated.
 //
 // WHAT IS SCALED IN UNITS OF WHAT -- the contract the driver keeps
 // (sqp/sqp_solver.h, SqpSolver::solve_column_scaled):

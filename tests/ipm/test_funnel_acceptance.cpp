@@ -468,7 +468,7 @@ TEST(FunnelAcceptance, EntryBeforeFirstCallStashesInfinityExitStaysWide) {
     EXPECT_TRUE(std::isinf(a.funnel_width()));
 }
 
-// θ_min/θ_max across a restoration phase (v0.2.1 E1), as for the filter: the original problem's
+// θ_min/θ_max across a restoration phase (v0.2.1), as for the filter: the original problem's
 // θ₀ = 5e4 (width 7.5e4, θ_max = 5e8), the nested phase's θ₀ = 0 (width τ̄ = 1, θ_max = 1e4). With
 // set_restore_switching_bounds_on_return the return restores the pair beside the width, and the
 // original problem's h-type trial 2e4 -> 1.5e4 (inside β times the re-based width) is accepted.
@@ -497,7 +497,7 @@ TEST(FunnelAcceptance, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
     EXPECT_FALSE(FunnelHType(a, 2.0e4, 1.5e4));
 }
 
-// Throw guards on mis-ordered transitions (T6): a second entry without an
+// Throw guards on mis-ordered transitions: a second entry without an
 // intervening exit, and an exit without a preceding entry, both throw.
 TEST(FunnelAcceptance, DoubleEntryThrows) {
     FunnelAcceptance a;

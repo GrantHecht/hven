@@ -215,18 +215,17 @@ for those two entries relies on — and records, without asserting, `iparm[18]`'
 
 The `notices/eigen-mpl2.txt` entry for that file records this modification too.
 
-### A third deviation, CONSIDERED AND DECLINED (2026-09-14, M6 W6 T4)
+### A third deviation, CONSIDERED AND DECLINED (2026-09-14, M6)
 
-**There are still two.** The `FactorSession` throw seam registered at M6 W5 T8.8
-(`docs/notes/2026-08-m6-ledger.md:4301-4307`, `:4329-4331`) was considered at W6
-and **declined** by the window's settler (`docs/notes/2026-09-m6-w6-plan.md` §0
-J.4). This note records the decision, its reasoning and what measures the
-property instead, so the registration is retired with evidence rather than
+**There are still two.** The `FactorSession` throw seam proposed at M6
+(`docs/notes/2026-08-m6-ledger.md:4301-4307`, `:4329-4331`) was considered later in M6
+and **declined** (`docs/notes/2026-09-m6-w6-plan.md`). This note records the decision, its reasoning and what measures the
+property instead, so the proposal is retired with evidence rather than
 forgotten.
 
 *What it would have been.* A `#ifdef HVEN_TESTING` point able to force a throw
 from **inside** `MklThreadScope`'s lifetime, so that the scope's restore-on-
-unwind could be observed through a real backend call. The ledger's name for the
+unwind could be observed through a real backend call. The notes' name for the
 site, "`FactorSession::call`", matches no member; the site is
 `FactorSession::run_phase`, `src/linear/pardiso_session.cpp:132-134`, where the
 scope is constructed on the line before `::pardiso` — which is to say, **inside
@@ -241,7 +240,7 @@ the MPL-derived session file**.
 2. The "How to use it for a new fault path" checklist's own first step refuses
    the improvisation: a failure reachable only from inside a session is a
    **raise-it** case, not a this-convention-applies case.
-3. It is not needed for the property. Since M6 W5 T8.8 the class itself lives in
+3. It is not needed for the property. Since M6 the class itself lives in
    the Apache-2.0 header `include/hven/detail/linear/thread_scope.h` and is
    directly constructible, so the destructor's behaviour on an unwind can be
    measured **at the class**, with no session, no seam and no derived file
@@ -267,12 +266,12 @@ which is the gap, in one line.
 construction and the call. That half remains true by construction, as the block
 comment above those tests says in as many words.
 
-### One target, two, or three (four since M7 W2 E1b: `hven_sqp_seam_tests`, below)
+### One target, two, or three (four since M7: `hven_sqp_seam_tests`, below)
 
 The sentence under "The shape" below says `HVEN_TESTING` is defined "target-wide,
 on exactly one CMake target". **That is stale, and has been since the IPQP tier
-seam landed. There are now THREE** (two recorded 2026-09-14, M6 W6 T4, plan §0
-J.4, A15; the third added 2026-09-21, M7 W2 M3b). `tests/CMakeLists.txt` says so
+seam landed. There are now THREE** (two recorded 2026-09-14, M6, plan §0
+J.4, A15; the third added 2026-09-21, M7). `tests/CMakeLists.txt` says so
 in its own words — "EXACTLY THREE TARGETS IN THIS TREE DEFINE HVEN_TESTING" —
 and the three definition sites are `hven_fault_injection_tests`,
 `hven_ipqp_seam_tests` and `hven_qp_walk_seam_tests`.
@@ -369,7 +368,7 @@ guarded by `#ifdef HVEN_TESTING`:
   read (`IpqpSeamTest.AnExactlySingularDenseFactorIsANumericReadNotASymbolicFailure`
   in `hven_qp_seam_tests`: every attempt exactly singular, which no assembled IPQP
   system reaches -- the tier regularizes both blocks).
-- `DenseSolveFaultInjector` (both backends; M8 dense gate, C341) — `active`,
+- `DenseSolveFaultInjector` (both backends; M8 dense gate) — `active`,
   `skip`, `scale`, `max_numerics`; read-outs `numerics_wounded`,
   `solves_wounded`. A WOUNDED DENSE FACTOR. Hooked in `SymmetricFactor::solve()`
   and `solve_single()` of both adapters, after the dense session's solve (the
@@ -485,13 +484,13 @@ where it does:
   ordinary one. Nothing about an existing session is touched, because nothing
   about an existing session has been replaced yet at that point.
 
-  The SQP's platform-solve retake sessions (M8 sparse-equil-v4 r2, `detail/kkt/kkt_factor.h`) are ordinary
+  The SQP's platform-solve retake sessions (M8 r2, `detail/kkt/kkt_factor.h`) are ordinary
   `SymmetricFactor`s, so arming it while K's own pattern is already analyzed fails exactly the retake session's
   analysis -- the scenario I1 of the r2 review names (a BackendError out of a retake must be a failed retake, not an
   escaped exception): `QpPlatformRetake.AFailedRetakeLeavesThePlatformNumericsDisarmed` (in place and by request, both
   tiers). Faithful for the same reason: the retake session is left as it was.
 
-  It is read at a second site in each adapter (M8 DN-1, review C270 finding 3):
+  It is read at a second site in each adapter (M8 review finding):
   the dense arm's fallback FORK, in place of the fork's symbolic phase and before
   the fork replaces anything. Faithful there for the same reason; it is the only
   way to reach that branch, which `factorize()` reports as `kBackendError` with
@@ -524,7 +523,7 @@ where it does:
   states this scope limit explicitly so a future editor does not assume more
   coverage than exists.
 
-  The same injector is read at a second site in each adapter (M8 DN-1): the
+  The same injector is read at a second site in each adapter (M8): the
   dense arm's fallback, where an exactly singular dense attempt hands the
   factorization to the platform session. It is read there and not on the dense
   attempt, which stays real. It is faithful there in the same one scenario: the
@@ -539,7 +538,7 @@ where it does:
   however many successful factorizations preceded it, so a test may establish
   real evidence first and still inject faithfully afterwards.
 
-  M8 PF-5 uses it OUTSIDE that scope, on purpose, and says so: a `KktFactor` keeps
+  M8 uses it OUTSIDE that scope, on purpose, and says so: a `KktFactor` keeps
   retained analyzed sessions and refactorizes into one when its pattern returns
   (`kkt_factor.h`, THE RETAINED ANALYSES), so the injected failure lands on a session
   that HAS succeeded (`tests/qp/seam/test_qp_retained_analyses.cpp`). What that test
@@ -631,7 +630,7 @@ without it the first half would rest on inspection.
 What it deliberately does NOT cover, and why that is acceptable: the final
 link, from the session's stored count to `mkl_set_num_threads_local`, is one
 unconditional line inside the MPL-derived session file (a `MklThreadScope`
-constructed in `FactorSession::run_phase`; since M6 W5 T8.8 the CLASS itself
+constructed in `FactorSession::run_phase`; since M6 the CLASS itself
 lives in the Apache-2.0 header `include/hven/detail/linear/thread_scope.h`, and
 only its use site is in that file). Reaching in there would be a deviation bought
 for a line that is already covered from the outside by
@@ -680,7 +679,7 @@ guarded by `#ifdef HVEN_TESTING`:
   *reads* for a factorization that really ran. The factorization itself is
   untouched: the backend session, the factor and `KktFactorization::info()` are
   all exactly what the real call produced. `skip_first` and `max_injections`
-  together make an injection WINDOW (M6 W1 T4b fix round 1): a fault injected
+  together make an injection WINDOW (M6): a fault injected
   forever can only ever be observed at a terminal state, so a window is what
   lets a fixture pin what the tier does AFTER the reading comes good again —
   which quantity a recovery step was built from, how many factorizations a
@@ -688,16 +687,15 @@ guarded by `#ifdef HVEN_TESTING`:
 - `IpqpInertiaReadObserver` — `active`, `reads`, `final_reads`, `last`,
   `last_final`, `last_injected`. NOT an injector; a read-only observer, the
   `PardisoIparmObserver` arrangement one layer up.
-- `IpqpFirstIterateObserver` (M6 W1 T9) — `active`, `captures`, and a verbatim
+- `IpqpFirstIterateObserver` (M6) — `active`, `captures`, and a verbatim
   copy of the first iterate's `x/s/ye/yi/zl/zu` plus its `mu`. NOT an injector.
-  `IpqpResult` publishes only the FINAL iterate, so T7's staged-split ingest
+  `IpqpResult` publishes only the FINAL iterate, so the staged-split ingest
   proof could compare two stagings only through a zero-repair invariant; with
   the first iterate in hand the pin is bitwise. FAITHFUL without qualification:
   it copies state the solve really holds and changes nothing.
-- `IpqpStepObserver` (M6 W1 T9) — `active`, `steps`, `min_step_inf`,
+- `IpqpStepObserver` (M6) — `active`, `steps`, `min_step_inf`,
   `res_at_min_step`, `met_target_at_min_step`, `last_step_inf`, `last_res`.
-  NOT an injector. Gate 9's per-step form (T4b C8/I6). WHAT IT MEASURES (fix
-  round 1, Codex 1): the EXECUTED iterate update — `max` over the primal blocks
+  NOT an injector. Gate 9's per-step form. WHAT IT MEASURES (as corrected in review): the EXECUTED iterate update — `max` over the primal blocks
   scaled by the step's own `alpha_p` and the dual blocks scaled by `alpha_d`,
   exactly the quantity `w.x += alpha_p * w.dx` and its five siblings apply —
   beside the regularized residual at the iterate the step was taken from, and
@@ -715,7 +713,7 @@ guarded by `#ifdef HVEN_TESTING`:
 - The IPQP tier's dense solve check is wounded through the linear layer's
   `DenseSolveFaultInjector` (above; `IpqpDenseSolveSeamTest.*`). Its private
   `IpqpDenseSolveInjector` (M8 DN-3a), which multiplied every solve of a
-  `solve_system` call inside a window by `scale`, was replaced by it in C341:
+  `solve_system` call inside a window by `scale`, was replaced by it later:
   the adapter's wound persists over the numerics rather than a call, which is
   what a broken factor does, and the four site fixtures read as before.
 
@@ -852,7 +850,7 @@ certification read's) passes through that one function, which is what makes one
 hook sufficient; the `final_read` argument separates the two KINDS of read
 because §2.2 gives them different policies.
 
-**Why it is needed.** M6 W1 task 4 could pin neither terminal inertia state the
+**Why it is needed.** M6 task 4 could pin neither terminal inertia state the
 IPQP specification's evidence-failure policy is written for:
 
 - a terminal **PERTURBED**-pivot report — MKL's static pivot perturbation fires
@@ -910,14 +908,14 @@ executable.
 compiled twice from the same path with the project's own Release command — once
 as shipped, once with the `#include` and the `#ifdef HVEN_TESTING` block
 textually removed — and the two objects are **byte-identical** (388864 bytes,
-`cmp` clean, re-verified 2026-09-01 after M6 W1 T8 fix round 2 changed this TU
+`cmp` clean, re-verified 2026-09-01 after M6 changed this TU
 again (R1 completion: `evidence_for_read`'s result now also feeds the
 `ipqp.iter` trace, an unconditional call outside the `#ifdef` block, so the
 byte count moved but the seam's own claim did not); clang 22.1.8, the
 project's own Release command for this TU, compiled twice from the same path
 so no embedded source path can differ. The recorded size moves with the TU --
 343336 bytes at the T5 measurement, 346344 at T4b round 1, 346696 at T4b's
-subsequent rounds through M6 W1 T8 fix round 1 -- and what the check asserts
+subsequent rounds through M6 -- and what the check asserts
 is the CMP, not the number).
 `nm -C libhven.a` reports no `IpqpInertia*` symbol. The production library and
 every ordinary executable are therefore exactly what they would be if this seam did not
@@ -1005,7 +1003,7 @@ decision. It declares, entirely under `#ifdef HVEN_TESTING` and in
 
 **Why it is needed.** `QpEngine` has no trace sink at all. Its finest public
 instrument is the per-SOLVE `Ledger` record — one `QpCounters` per subproblem —
-so the finest public granularity is the subproblem and never the minor. M7 W2
+so the finest public granularity is the subproblem and never the minor. M7
 M3a addendum F read exactly that instrument on STEENBRB and YORKNET at
 `trust_region_initial = inf` and found the first QP spending its whole iteration cap (4680
 and 2560 minors) in what the counters describe as long degenerate active-set
@@ -1164,7 +1162,7 @@ expectations were transcribed from.
 
 ## A fourth seam, on the active-set walk's CERTIFICATE: an injector
 
-`hven/detail/qp/walk/certificate_seam.h` (M7 W2 E4 fix round 1) is an INJECTOR on
+`hven/detail/qp/walk/certificate_seam.h` (M7) is an INJECTOR on
 the same terms as the walk observer above: declared entirely under
 `#ifdef HVEN_TESTING`, included only from inside `walk_trace.h`'s own
 `#ifdef HVEN_TESTING` block, per-thread, and exercised only by
@@ -1173,7 +1171,7 @@ presented `x` and `z`, a `presentations` count and the effective `dual_regulariz
 `feasibility_tol` the certificate ran under; `qp_certificate_present` is its one hook.
 
 **Where, and what it replaces.** One call in `src/qp/walk/walk_engine.cpp`, on the
-would-be-`kOptimal` branch, immediately before the certificate's BOUND HALF (E4)
+would-be-`kOptimal` branch, immediately before the certificate's BOUND HALF
 reads `x` and `z`. Armed, it swaps in the fixture's pair; the bound test, the
 status it assigns and the export that follows are the production statements,
 unmodified. Unarmed it returns without touching anything.
@@ -1192,7 +1190,7 @@ box QP with one bound violated by an exact `v`, and assert the verdict for `v`
 inside the margin, on it, past it, below and at the residue floor, and far
 outside, on the lower and the upper side, on both working-set algebras and at two
 `dual_regularization`. Each case asserts that the seam fired exactly once.
-The sign half (M7 W2 SDL, RDV-5) is asserted through the same hook
+The sign half (M7 SDL, RDV-5) is asserted through the same hook
 (`QpCertificateSign.*`): a lower pin presented at `z = -1.25e12`, an upper pin
 wrong-signed, a NaN, and both sides of the `optimality_tol * scale` tolerance; with the
 sign half removed, every refusal case comes back `kOptimal` with the presented `z`.
@@ -1205,7 +1203,7 @@ Debug only `walk_engine.cpp.o`'s debug sections move (its own `.cpp` lines below
 the hook shifted); `nm -C libhven.a` finds no seam symbol. No `notices/` entry:
 no session file is touched.
 
-### The repair-path injector (M8 kopt-1x r2)
+### The repair-path injector (M8)
 
 `certificate_seam.h` also holds `QpRepairSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
 only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). Two hooks in `src/qp/walk/walk_engine.cpp`:
@@ -1220,9 +1218,9 @@ NOT pin, by measurement: on RDV_YORKNET_qp5 the 373 passes after the repair abso
 units on the first read (`YorknetQp5CertifiedGrayRowIsReturnedToTheWalk*`), red on the base engine (ratio 6.88,
 one gray exit counted, the Intel numbers: residual 2.082e-7, row scale 30.26, lambda 0.198474).
 
-### The data half's presentations and its verdict observer (M8 QPC)
+### The data half's presentations and its verdict observer (M8)
 
-The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` only, per-thread, no deviation, no
+The same header carries two walk-certificate extensions, on the same terms (`HVEN_TESTING` only, per-thread, no deviation, no
 `notices/` entry: no session file is touched).
 
 * `QpCertificateSeam::lambda_e` / `lambda_i`: OPTIONAL multipliers presented with `x` and `z` by the same hook
@@ -1232,7 +1230,7 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   `lambda_e` now).
 * `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(true)`, THE EXIT SEAM: one `#ifdef HVEN_TESTING`
   block in `src/qp/walk/walk_engine.cpp` at the walk's single kOptimal site, immediately after
-  `status = QpStatus::kOptimal;` (the extracted `terminal_certificate_gate` returned `kNone`). Since QPC shipped C1
+  `status = QpStatus::kOptimal;` (the extracted `terminal_certificate_gate` returned `kNone`). Since the walk-certificate work shipped its first part
   alone (191b6d310) nothing in production refuses there, so the block is the certified-exit verdict: it numbers
   every verdict on the thread (`gate_reads`) and, armed, forces the refusal of the reads whose ordinal is in
   `[refuse_from, refuse_to)` by setting `status = QpStatus::kNumericalError` (the status the bound and sign refusals
@@ -1246,14 +1244,14 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   Its second knob, `stamp_witness` and the hook
   `qp_certificate_stamp_witness(counters.diagnostics.experimental)` in the same block, adds 1 to every
   `qp.witness_*` experimental counter (and marks it written) at every exit-seam verdict, whether or not the
-  reading's key is on (M8 QPC-S): the fold fixtures run with the key OFF, so every witness counter they see is
+  reading's key is on (M8): the fold fixtures run with the key OFF, so every witness counter they see is
   pure stamp, and they assert each folded counter equals `gate_reads` at all five sites together. Since step 9a
   the five folds are the experimental store's `+=`, so these fixtures are also what catches a dropped
   QP -> SQP experimental fold.
   `tests/qp/seam/test_qp_witness_seams.cpp` (`hven_qp_seam_tests`, `QpWitnessSeam.*`) holds the walk-level
   fixtures on the same seams: the C2 guard (a point the reverted data half refused is certified kOptimal).
 
-### The stationarity-witness reading's tests and mutation dry run (M8 QPC-S)
+### The stationarity-witness reading's tests and mutation dry run (M8)
 
 `tests/qp/test_stationarity_witness.cpp` (in `hven_qp_tests`, ordinary build, no seam) holds the reading's
 fixtures: reading-level ones hand a hand-built exported point to `detail::stationarity_witness_reading` and
@@ -1274,17 +1272,17 @@ fails loudly), compiled with the real TU's flags and linked AHEAD of `libhven.a`
 and a mutation is KILLED when at least one of its named killer tests fails under it (SURVIVED otherwise). A
 BASELINE run of the unmutated executable comes first and aborts the script if any named killer fails there, so a
 kill is never a failure of clean code. The link command is the single `&&`-separated segment of ninja's
-`-t commands` output that writes the test executable. Nothing in the tree is modified. Run it under `box-lane`.
-The exit-reading mutations ME1-ME5 (AMENDMENT-QPCS-M8 section 3.5) are listed with their reading-level killers;
+`-t commands` output that writes the test executable. Nothing in the tree is modified. Run it alone on the machine.
+The exit-reading mutations ME1-ME5 (section 3.5 of the walk-certificate amendment) are listed with their reading-level killers;
 FX3 and the five SQP fold-drop mutations of that amendment's section 5 row 8 (named MF1-MF5 there, a name clash with
 the flip mutations MF1/MF2 below) need the seam executables and are not run by this runner.
-The row-snap mutations (MS*, MF1; settler C621 amendment) and the completeness mutations C3/C4 are completeness or
+The row-snap mutations (MS*, MF1; per the amendment) and the completeness mutations C3/C4 are completeness or
 reading mutations, not soundness ones: a snap only generates candidates, and every verdict is the from-scratch check
 of the snapped vector. C3/C4's killers (FH, FR) read the winning candidate, not the tier: stage 2 repairs a stage-1
 accuracy loss one solve later, and a fixture on which the tier moves needs a conditioning that makes it move under
 rounding too.
 
-### The zero-motion cap's size (QPD rider N4)
+### The zero-motion cap's size
 
 `certificate_seam.h` also holds `QpZeroMotionCapSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
 only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One point in
@@ -1302,13 +1300,13 @@ differs from the pre-macro commit only in the line numbers of `walk_engine.cpp.o
 immediates and `.debug_line`; the macro form occupies fewer physical lines than the `#ifdef` form that faked the
 numbering with `#line`). Against the same source with the macro replaced by `(derived)` textually, the code and data
 are byte-identical and only four `.debug_line` column entries on the cap's own line differ (the macro call's column);
-`nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+`nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment, section 2.5) it is
 reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
 cap's ending of the solve had no fixture that holds in every build. What it pins: `QpZeroMotionCap.EndsTheSolve`
 (mutant M-N4-4). What it does NOT pin: the cap's size, which `QpZeroMotionCap.CountsRepairReReleases` pins
 on a natural walk (mutants M-N4-1, M-N4-2).
 
-## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
+## A fifth seam, in the SQP driver: the equality basis (M7)
 
 `hven/detail/sqp/equality_basis_testing.h` declares
 `hven::detail::testing::EqualityBasisSeam`, `#ifdef HVEN_TESTING` only,
@@ -1326,7 +1324,7 @@ Apache-2.0 file this repository wrote; no deviation):
   own estimate check does (`SqpEqualityBasisSeam.T7FailedProxCentreLiftIsCountedAndRefusesTheBasis`). It
   is a tolerance override, not an injected result: the estimate compared is the one
   the backend solve produced.
-- `warm_probe_forward_tol` (E1b fix round 1, settler F3) — when positive, the warm
+- `warm_probe_forward_tol` — when positive, the warm
   structural probe's projection is accepted only if its own inflated a-posteriori
   estimate is `≤` this (absolute); a rejected one restores the unreduced probe QP,
   which is exactly `reduce()`'s own failure contract (false, `qp` untouched)
@@ -1346,7 +1344,7 @@ read off the `hven` target itself, the link line the other seam targets' own —
 That makes FOUR targets defining `HVEN_TESTING`; the property that matters, no
 `hven::hven` link, holds of all four.
 
-## A sixth seam, in the SQP driver: the ladder (M7 W2 ladder round)
+## A sixth seam, in the SQP driver: the ladder (M7 ladder round)
 
 `hven/detail/sqp/ladder_testing.h` declares
 `hven::detail::testing::SqpLadderSeam`, `#ifdef HVEN_TESTING` only, read at
@@ -1356,7 +1354,7 @@ It ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems th
 way the engine's own N3 exit ends one — `kNumericalError`, multipliers cleared, the
 iterate kept, and (by default) `dep_blocker_terminations = 1` — optionally only once
 the solve's one restoration has resumed. The restoration sub-driver is touched
-only by the two M7 W2 RST knobs below. Two knobs added at M7 W2 R2 fix 1: `pass_walk_qps` lets that many kOptimal
+only by the two M7 RST knobs below. Two knobs added at M7: `pass_walk_qps` lets that many kOptimal
 walk subproblems through before the first forced exit, and a non-empty
 `forced_point` makes the forced exit's iterate the step to that point (in the
 engine's variables, so its fixtures turn scaling off) -- a walk that stopped
@@ -1368,17 +1366,16 @@ elastic route at every `h`, without one its E2-termination routing (the shrink l
 feasible iterate). One knob added at SDL-6: `as_row_refusal` stamps the exit
 `certificate_row_refusals = 1`, the certificate's row-half refusal (a structural row
 violation with no verified Farkas certificate), routed the same way. One knob added
-at M7 W2 RST: `fail_restoration_walk_qps` ends that many kOptimal walk subproblems of
+at M7 RST: `fail_restoration_walk_qps` ends that many kOptimal walk subproblems of
 the RESTORATION SUB-DRIVER the same way (no E2 stamp) -- with its companion below, the
 only knobs that touch the sub-driver -- so the phase's curvature switch
 (`SqpOptions::restoration_curvature == kModelThenRegularized`) has a fixture; the
 nonconvex restoration QPs it stands in for (BRITGAS's, NET3's) are far too large for a
-unit test. Its companion `exhaust_restoration_elastic` (RST rider M1) makes that many of
+unit test. Its companion `exhaust_restoration_elastic` makes that many of
 those forced exits read `kInfeasible` instead and ends their elastic ladder unusable, so
 the switch's second trigger -- the exhausted tier's nested restoration request, refused
-inside a phase -- has a fixture too. A third, `restoration_as_row_refusal` (RF-1 ruling
-F-1), stamps those forced exits `certificate_row_refusals = 1`, so the rule that a row refusal
-on the phase's curvature-switch run takes the switch, not RF-1's any-h elastic route, has a
+inside a phase -- has a fixture too. A third, `restoration_as_row_refusal`, stamps those forced exits `certificate_row_refusals = 1`, so the rule that a row refusal
+on the phase's curvature-switch run takes the switch, not the any-h elastic route, has a
 fixture. A companion of `fail_restoration_walk_qps`, `pass_restoration_walk_qps` (RF-1b), lets that many
 of the sub-driver's walk subproblems through first, so a phase takes steps (and captures points)
 before its curvature switch: the fixture of the rule that the switch run's switch exit hands back
@@ -1420,6 +1417,22 @@ nothing about how the walk produces such a step). Fixture:
 `SqpLadderSeam.ZeroStepANoiseStepTheWalkReadsAsNoMotionIsAZeroStepToTheDriver`, three QP modes
 by both dense arms; it fails with the driver's pre-fix 1e-12 threshold
 (`docs/notes/data/2026-11-m8-zero-step/`).
+
+A fifth knob, `replace_optimal_walk_steps` with `replacement_step` (v0.2.2, the trial's box),
+is read in the same block, before the fourth: it replaces the step of the next kOptimal walk
+answers of the TOP-LEVEL driver's main subproblem by a chosen vector, status and multipliers
+kept. It stands in for a step that crosses a variable bound by a chosen amount, which the
+engines produce only through their own rounding (so on one platform or build and not another:
+on macOS/Accelerate Debug the SSN mode never crossed on `SqpBoxTrials`' regression fixture). It
+is faithful for one question: what the driver does with a given step at the trial (the
+projection, its counters, the projected-zero-step rules); the replaced step is not a solution
+of the subproblem, so it says nothing about the engines. Its elastic twin,
+`replace_elastic_answers` (same `replacement_step`, counted in `replaced_elastic_answers`),
+replaces the step of the next usable elastic answers of the top-level driver at a violation
+within the feasibility tolerance, the one place the driver tests an elastic answer's projection,
+multipliers kept; it is faithful for the same question on that tier (the elastic refusal and its
+exhausted ladder). Fixtures: `SqpBoxTrialsSeam.*` in
+`tests/sqp/seam/test_sqp_ladder_seams.cpp`.
 
 It is an INJECTED result, and faithful for the one question it serves: how the
 driver routes a failed QP (L1's refused-request spelling, L3's E2-termination
@@ -1567,7 +1580,7 @@ policy the factor layer supports and the IPM shipped until DN-3b, and changes
 nothing else. Compiled into `hven_ipm_seam_tests`. No new target, no
 `notices/` entry.
 
-## An eighth seam, on the stop polls (M8 AP-5 G4)
+## An eighth seam, on the stop polls (M8)
 
 `hven/detail/core/stop_poll.h` declares `hven::detail::testing::StopPollSeam`,
 `#ifdef HVEN_TESTING` only, inside `detail::poll_stop` -- the one function every
@@ -1638,7 +1651,7 @@ stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_sol
 three solves). Cost to production: none; the injector and its reads compile only under
 `HVEN_TESTING`.
 
-## An eleventh seam, in the experimental-options registry: the registry probe (M8 API round step 7)
+## An eleventh seam, in the experimental-options registry: the registry probe (M8 step 7)
 
 `detail/core/experimental_registry.h` gains test-only rows under `#if defined(HVEN_TESTING)`
 (`HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS`, `_TEST_OPTIONS`, `_TEST_REMOVED`): a live `test.probe`
@@ -1736,7 +1749,7 @@ Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSea
 `hven_ipm_seam_tests`). Cost to production: none; the struct and both reads compile only under
 `HVEN_TESTING`.
 
-## The linear injectors through the public handles (M8 B5 riders)
+## The linear injectors through the public handles (M8)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),
 compiled into `hven_solver_seam_tests`, arms the two existing linear injectors around
@@ -2023,7 +2036,7 @@ written at all):
   asserted on MKL, reported on Apple). An unobserved Apple value stays
   `UNOBSERVED` — never zero-filled, never interpolated from the MKL arm.
 
-**The reference build, for route pins** (M7 WX; register M3-8, M3-9, W-1). An
+**The reference build, for route pins** (M7; register M3-8, M3-9, W-1). An
 exact *route* pin -- minors, factorizations, `dep_*` / certificate / saddle /
 latch counters, the status of a capped or knife-edge fixture -- is a statement
 about one build: Linux, x86-64, clang, MKL Pardiso at its AUTO dispatch **on
@@ -2137,8 +2150,8 @@ header/TU structure of the SQP layer — relocated out of the now-retired
 `include/hven/detail/sqp/` and `src/sqp/` by M3 phase C's R-batches, and
 today spread across `include/hven/{core,qp,model,drivers}/`,
 `include/hven/detail/{kkt,qp,warmstart,globalization}/` and `src/kkt/` — is
-still under active decision in that phase (task U0, the flag-regime ruling,
-and tasks T1–T9, the TU splits and the PCH-membership/source-count
+still under active decision in that phase (the flag-regime change,
+and the TU splits and the PCH-membership/source-count
 tripwire), and the entry that describes it is deliberately deferred to those
 tasks rather than pre-written against a structure that is not yet ruled.
 What is written above is the suite as it stands and does not depend on that
@@ -2583,8 +2596,8 @@ expected result is:
 > — `155` here, and the `51 + 16 + 1 = 68` Mac arithmetic below — are STALE:
 > the rig-scoped Linux count at the M6 close head (`15f97cae`) is **84**
 > (five arms × 16 `Arms/*` cases, plus 3 `FailByDesignControl` and 1
-> `GoldenRigAudit`; the no-seam tree's same scope is 50), moved by the W5 T8
-> restructure and the W6 test additions since this was written. The SUBSTANCE
+> `GoldenRigAudit`; the no-seam tree's same scope is 50), moved by the M6
+> restructure and later test additions since this was written. The SUBSTANCE
 > reproduces exactly at that head: not all-green, exactly one failure, that
 > entry (`P5`/`sqp-old@mkl`), all three Linux controls green
 > (`docs/notes/data/2026-09-m6-close-gate/rig/`). The Mac arithmetic is
@@ -2739,8 +2752,7 @@ measured `2.8421709430404007e-14` against the original `1e-14` bound — a
 different FMA-contraction decision for the same source expression than the
 machine the migration ran on, not a correctness regression. The same task
 swept `tests/ipm/*.cpp` for sibling absolute comparisons at `1e-14` or
-tighter, found 30, and parked all 30 untouched as a watch item (M2 Task 3
-report, `.superpowers/sdd/2026-08-10-hven-m2-plan/task-3-report.md`).
+tighter, found 30, and parked all 30 untouched as a watch item (M2).
 
 hven M2.5 Task 3 dispositioned that watch list. Route: recovered the
 inventory from the M2 report (it lists the 30 sites by file:line) rather than
@@ -2852,9 +2864,9 @@ one ever does (or if an ordinary executable defines `HVEN_TESTING`). Everything 
 executable that replaced it. The four whole-library seam executables (qp, solver, ipm, sqp) do not each recompile the
 library: the `HVEN_TESTING` build of every source of the `hven` target is compiled ONCE, as the OBJECT library
 `hven_testing_library` (defined on first use in `tests/CMakeLists.txt`), and each executable links those objects beside its
-own test sources (owner ruling Q9). `hven_check_seam_targets()` fails the configure if a whole-library seam compiles a
+own test sources (by design). `hven_check_seam_targets()` fails the configure if a whole-library seam compiles a
 library TU of its own or lacks the shared objects, or if a narrow seam (`LIBRARY_SOURCES`, linear and kkt) recompiles more than half
-the library. The cost is measured in `docs/notes/data/2026-11-m8-rs/gates/RS-6a/` (Q9; the -r6 declaration's re-measure).
+the library. The cost is measured in `docs/notes/data/2026-11-m8-rs/gates/RS-6a/` (the re-measure of the sixth declaration).
 
 
 ## History: per-directory CMakeLists banners as of RS-6a
@@ -2891,7 +2903,7 @@ became one rule per directory.
 # The former hven_sqp_tests sources: UNIX-only (its subprocess wall-deadline tests drive the
 # corpus runner, whose deadline enforcement is fork/exec orchestration, and the suite has never
 # been built or derived on Windows; RS-6b is the stage that lifts the gate).
-# The dense arm's allocation-free hot path (M8 DN-1, T9): its own executable, because the test replaces the global operator new for the binary it links into.
+# The dense arm's allocation-free hot path (M8, T9): its own executable, because the test replaces the global operator new for the binary it links into.
 # On Linux it also wraps the C allocator at link time (--wrap: every object in this static link, hven and MKL included), counting in the test's wrappers; see the test's header for what that does not reach.
 # Fault-injection tests (docs/testing.md: the test-seam convention this repository uses for backend fault paths no real fixture can provoke, and for internal state no boundary observation can reach).
 # A SEPARATE, standalone executable that recompiles the platform's own backend session TU (pardiso_session.cpp / accelerate_session.cpp) plus the platform's own adapter TU
@@ -2963,7 +2975,7 @@ became one rule per directory.
 # A frontend that worded it differently would make this check a no-op on that
 # lane rather than a false failure.
 # probe name -> which authored prefix pins it
-# DEPRECATION PROBES (M6 W5 T3).
+# DEPRECATION PROBES (M6).
 #
 # The six by-value NlpModel evaluations carry [[deprecated]]. That attribute is
 # the whole migration notice, and a warning nobody looks at is not a pin -- so
@@ -3012,7 +3024,7 @@ became one rule per directory.
 # reads KktFactorization::inertia_evidence(): section 6's boundary preference is satisfied with NO deviation (no session file is touched, nothing MPL-derived, the production object is byte-identical with the seam removed).
 # WALK: QpEngine has no trace sink; its finest public instrument is one QpCounters per SOLVE. Which BRANCH of the walk a minor took, which constraint and which SIDE, by which drop ROUTE, and what the working SET was
 # live inside one iteration of one loop and leave no trace outside it. The hooks are in src/qp/walk/walk_engine.cpp (Apache-2.0, this repository's; no deviation, no notices/ entry).
-# SSN: test_dense_solve_wound_seams drives the SSN tier's dense solve gates under a wounded factor (DenseSolveFaultInjector; C341).
+# SSN: test_dense_solve_wound_seams drives the SSN tier's dense solve gates under a wounded factor (DenseSolveFaultInjector).
 # The E2-D4 dump fixtures (qp/support/qp_dump.h loads them) are read in place, absolute so ctest's working directory is irrelevant.
 ```
 
@@ -3039,8 +3051,8 @@ became one rule per directory.
 # Compiled at -O1 in Release, as the retired interior/drivers/model targets compiled them
 # (compile time; the sources of the former hven_tests and hven_sqp_tests were not).
 # Shared-engine seam tests (docs/testing.md; HVEN_TESTING). Both sources drive BOTH engines through the public handles, so this executable takes every source of the hven target from hven_testing_library (compiled once with HVEN_TESTING, shared by all whole-library seam executables)
-# with HVEN_TESTING defined (taken from the target itself) and does not link hven::hven. test_backend_error_seams: the backend-failure half of the exception contract (M8 B5 riders), on the linear
-# layer's analyze/factorize injectors. test_stop_poll_seams: the intra-iteration stop polls (M8 AP-5 G4; StopPollSeam, detail/core/stop_poll.h).
+# with HVEN_TESTING defined (taken from the target itself) and does not link hven::hven. test_backend_error_seams: the backend-failure half of the exception contract (M8), on the linear
+# layer's analyze/factorize injectors. test_stop_poll_seams: the intra-iteration stop polls (M8; StopPollSeam, detail/core/stop_poll.h).
 ```
 
 #### tests/trace/CMakeLists.txt (RS-6a)
@@ -3075,12 +3087,12 @@ became one rule per directory.
 ```
 # The SQP engine's own test suite, hven_sqp_tests -- migrated whole at M3 (phase A), laid out by component at RS-2 and reduced at RS-6a to the sources of this directory: the SQP engine's own contract
 # (the QP dispatch, the lift oracle, the continuation, the predictor, the quasi-Newton models, the hs battery). Same test names, same GoogleTest fixtures. UNIX-only (see the gate below).
-# COMPILE FLAGS: ${COMPILE_FLAGS}, like every other target in this repository (the owner's uniform-flags ruling, CLAUDE.md section 7, executed at phase-C U0).
+# COMPILE FLAGS: ${COMPILE_FLAGS}, like every other target in this repository (the uniform-flags policy, CLAUDE.md section 7).
 # Sorted, like every other source list in this tree.
 # The former hven_sqp_tests sources: UNIX-only (its subprocess wall-deadline tests drive the
 # corpus runner, whose deadline enforcement is fork/exec orchestration, and the suite has never
 # been built or derived on Windows; RS-6b is the stage that lifts the gate).
-# The driver TU test_qp_mode_sites.cpp SCANS (M6 W4 T5). It reads the source text -- it does not parse C++ -- and requires every kernel invocation in it to be covered by a nearby `qp.mode` emit or to
+# The driver TU test_qp_mode_sites.cpp SCANS (M6). It reads the source text -- it does not parse C++ -- and requires every kernel invocation in it to be covered by a nearby `qp.mode` emit or to
 # carry an explicit `// trace:` marker, so the schema's per-site list cannot go stale as the driver grows call sites. Absolute, so the test does not depend on ctest's working directory; the test asserts the
 # file exists and contains the invocations it expects, so a wrong path fails loudly rather than scanning nothing.
 # test_elastic_witness_start.cpp reads the E2-D4 dump fixtures (qp/support/qp_dump.h loads them) in place, absolute as for the QP seam executable.
@@ -3088,12 +3100,11 @@ became one rule per directory.
 #     ./tests/sqp/hven_sqp_tests --gtest_filter='ScaleF7Slow.*'
 # WHEN THEY MUST RUN: in the phase-gate Debug sweep and in Release CI runs of the M3 gate -- the exclusion is from the per-commit cadence, not from the phase gate. See the banners in
 # test_scale_smoke.cpp and test_hs_sweeps.cpp for each member's measured cost.
-# Continuation.ProbeBudgetBoundsAFailingProposal drives F7CollocationChain(100, ...) through four arms with a cap-pinned QP (1002 minors on the failing proposal) and takes ~780 s in Debug (R6 report,
-# task-c-r6-report.md section 4). The default ctest timeout (600 s, the CI Release lane's value) is too small for this one Debug test and produces a spurious Timeout. gtest_discover_tests() tests do not
+# Continuation.ProbeBudgetBoundsAFailingProposal drives F7CollocationChain(100, ...) through four arms with a cap-pinned QP (1002 minors on the failing proposal) and takes ~780 s in Debug (in the review of the M3 gate). The default ctest timeout (600 s, the CI Release lane's value) is too small for this one Debug test and produces a spurious Timeout. gtest_discover_tests() tests do not
 # exist at CMake-configure time (they are added by a generated script included via the directory's TEST_INCLUDE_FILES property at ctest time), so a plain set_tests_properties() call here would fail to find
 # the test. Append a second include file, appended after gtest_discover_tests()'s own, that raises just this one test's TIMEOUT once it has been defined.
 # Not under Windows: hven_sqp_tests does not exist there, and the file names a test that would be absent.
-# SQP seam tests (docs/testing.md: the HVEN_TESTING convention; M7 W2 E1b), and since the M7 W2 ladder round the SQP ladder seam's (hven/detail/sqp/ladder_testing.h, the sixth seam). Both seams
+# SQP seam tests (docs/testing.md: the HVEN_TESTING convention; M7), and since the M7 ladder round the SQP ladder seam's (hven/detail/sqp/ladder_testing.h, the sixth seam). Both seams
 # (the first is hven/detail/sqp/equality_basis_testing.h) sit in sqp_solver.cpp, whose transitive closure is the whole library, so this target takes EVERY source of the hven target from hven_testing_library (compiled once, shared by all whole-library seam executables) with
 # HVEN_TESTING defined, taking hven's own sources, include directories and compile definitions from the target itself (derived, not carried), and does not link hven::hven: libhven.a's objects and these
 # define the same symbols.
@@ -3128,11 +3139,11 @@ became one rule per directory.
 #   * The gate battery's two artifacts (the kSsn arm IS the phase-7 verdict) and the post-D0-repair
 #     re-sweep of BOTH arms (CSV schema 37; the three above are schema 14/31 and deliberately NOT
 #     regenerated, which the reader's optional-tail contract exists for).
-#   * M6 W1 T9 fix round 1: the DECLARED schema-76 kIpqp baseline over the 27-cell U0 replay set,
-#     re-pointed by T10b at the measured ipqp_init_mu's own dated dir.
-#   * M6 W5 T8.1: the TOP-LEVEL interior-point leg's baseline (--engine interior, 19 columns); M8 B7
-#     (C238 (1)) re-pointed it at the file re-derived at the absent-bound threshold's default; M8
-#     AP-5 G1 re-pointed it at the file re-derived through the declared stop-reason column map; the
+#   * M6: the DECLARED schema-76 kIpqp baseline over the 27-cell U0 replay set,
+#     re-pointed at the measured ipqp_init_mu's own dated dir.
+#   * M6: the TOP-LEVEL interior-point leg's baseline (--engine interior, 19 columns); M8
+#     re-pointed it at the file re-derived at the absent-bound threshold's default; M8
+#     re-pointed it at the file re-derived through the declared stop-reason column map; the
 #     B7 and flip files are frozen.
 # The SNOPT bridge's referee gate adds FOUR tests ONLY when SNOPT was detected, so the suite size is a
 # function of the machine, deliberately; the gate includes ../../bench/snopt_f7_driver.h by relative

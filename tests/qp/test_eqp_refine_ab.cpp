@@ -14,9 +14,9 @@
 // mechanism, or is it compensation for under-refinement? Measured across the
 // full cross product, the answer was that the symmetric flag is INERT and
 // adaptive-mu is the only live lever -- confirmed independently on Apple
-// Accelerate by the port audit, which is what carried R-1 to its ruling.
+// Accelerate by the port audit, which is what carried R-1 to its conclusion.
 //
-// QpOptions::eqp_refine has since been DELETED (Task 3b; see the DISPOSITION
+// QpOptions::eqp_refine has since been DELETED (see the DISPOSITION
 // section of docs/notes/2026-07-29-eqp-refinement-ab.md), so its lever is gone
 // from the cross product and the harness measures what is still variable:
 //
@@ -365,7 +365,7 @@ class ScaledRowModel : public NlpModel {
 };
 
 // =====================================================================
-// R-4: THE SECOND, INDEPENDENT CEILING FIXTURE (Phase-5 Task 4).
+// R-4: THE SECOND, INDEPENDENT CEILING FIXTURE.
 //
 // docs/notes/2026-07-29-eqp-refinement-ab.md's R-4 records that the WHOLE
 // quantitative answer above rests on ONE 2-variable fixture (ScaledRowModel),
@@ -469,7 +469,7 @@ void f7_ceiling_sweep(Index nodes, double p, double scale, double tol) {
         opts.common.optimality_tol = tol;
         opts.common.feasibility_tol = tol;
         opts.common.max_iterations = 60;
-        opts.qp.max_iterations = 5000; // the wide window needs it (scale-study note S5)
+        opts.qp.max_iterations = 5000; // the wide window needs it
         opts.advanced.adaptive_dual_regularization = c.adaptive_mu;
         opts.qp.working_set_algebra = c.algebra;
         SqpSolver driver(opts);
@@ -667,7 +667,7 @@ TEST(EqpRefinementAb, DISABLED_FullBattery) {
     sweep(Regime{"shipped", 1e-6});
     sweep(Regime{"tight", 1e-10});
     scaled_row_sweep(1e-3, 1.5, 1e-10);
-    // R-4's second, independent ceiling fixture (Phase-5 Task 4). Same four
+    // R-4's second, independent ceiling fixture. Same four
     // cells, same reported quantity, a fixture with nothing in common with
     // ScaledRowModel but the ceiling itself -- see ObjectiveInflatedF7.
     for (const double scale : {1.0, 1e3, 1e4, 1e6}) {
@@ -680,15 +680,15 @@ TEST(EqpRefinementAb, DISABLED_FullBattery) {
 // came from (its first subproblem is what Task 11b's iterated bordered
 // refinement fixed), so a lever combination that breaks it breaks the thing
 // this file exists to measure.
-// R-4 DISCHARGED: THE SECOND, INDEPENDENT CEILING FIXTURE (Phase-5 Task 4).
+// R-4 DISCHARGED: THE SECOND, INDEPENDENT CEILING FIXTURE.
 //
 // docs/notes/2026-07-29-eqp-refinement-ab.md closes with R-4: every
 // quantitative claim in that note rests on ONE 2-variable fixture
 // (ScaledRowModel), because it was the only thing in this project that
-// exhibited the fixed-mu accuracy ceiling at all, and "a ruling that CHANGES a
-// default should wait for" a second, independent one. ObjectiveInflatedF7
+// exhibited the fixed-mu accuracy ceiling at all, and a decision that changes a
+// default should wait for a second, independent one. ObjectiveInflatedF7
 // above is that fixture -- see its block comment for the four ways in which it
-// is independent -- and THIS test is the verification that the note's ruling
+// is independent -- and THIS test is the verification that the note's conclusion
 // (keep adaptive_mu on; keep the shipped footprint stopping rule; the deleted
 // eqp_refine flag stays deleted) holds on it.
 //
@@ -755,10 +755,10 @@ TEST(EqpRefinementAb, SecondCeilingFixtureReproducesTheAdaptiveMuRuling) {
             EXPECT_EQ(sol.status, SolveStatus::kOptimal);
             EXPECT_LT(err, 1e-10) << "observed 5.9218e-12";
         } else {
-            // RE-PREMISED AT M7 W2 E4 FIX ROUND 2, AND THE CEILING IS GONE. This arm
+            // RE-PREMISED, AND THE CEILING IS GONE. This arm
             // pinned the FIXED-mu accuracy ceiling -- kIterationLimit and a relative error of
             // 4.4062e-06 -- which is the dual regularization's own footprint on the
-            // subproblem answers. E4's UNREGULARIZED POLISH (fix round 1, E4-11) backs
+            // subproblem answers. the UNREGULARIZED POLISH backs
             // that footprint out of every EQP answer, so the fixed-mu arm now certifies
             // at the SAME accuracy as the adaptive one. MEASURED: kOptimal with
             // err 9.7980412186621743e-16. The A/B this test runs still runs, and what it

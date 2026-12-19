@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The dense arm's hot path allocates nothing (M8 DN-1, design §8 and §13 T9): counters armed
+// The dense arm's hot path allocates nothing: counters armed
 // across 100 factorize() + solve() calls on a warmed dense session. Its own executable,
 // because both counters are global to the binary it links into.
 //

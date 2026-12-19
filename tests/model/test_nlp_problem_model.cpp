@@ -11,7 +11,7 @@
 #include <hven/detail/model/nlp_problem_model.h>
 // The adapter above only FORWARD-DECLARES NonLinearProgram, and this file
 // dereferences one (the previous unity batch happened to supply the definition
-// from a neighbouring TU; M6 W4 T4 re-batched the suite and exposed it).
+// from a neighbouring TU; re-batching the suite exposed it).
 #include <hven/core/compiler.h>
 #include <hven/detail/model/non_linear_program.h>
 
@@ -366,10 +366,10 @@ TEST(NlpProblemModelTest, TheDeclaredLowerTriangleBecomesTheNativeUpperTriangle)
     }
 }
 
-// M8 B7: at the default CommonOptions::infinite_bound (1e20) these bounds are
+// At the default CommonOptions::infinite_bound (1e20) these bounds are
 // ABSENT (tests/solver/test_infinite_bound.cpp pins that side); with the
 // threshold at infinity every finite value is a real bound, which is what this
-// test pins -- the pre-B7 convention, now an explicit setting.
+// test pins -- the previous convention, now an explicit setting.
 TEST(NlpProblemModelTest, LargeFiniteBoundsStayBoundsUnderAnInfiniteThreshold) {
     auto problem = std::make_shared<NpmLargeBoundProblem>();
     NlpProblemModel model(problem, kNpmInf);

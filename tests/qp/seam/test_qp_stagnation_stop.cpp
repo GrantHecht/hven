@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_stagnation_stop.cpp -- M7 W2 SNX, on the walk seam (docs/testing.md): THE STAGNATION
+// test_qp_stagnation_stop.cpp -- SNX, on the walk seam (docs/testing.md): THE STAGNATION
 // READING (walk_engine.h, section 4). A run of ordinary full steps keeps the working set fixed;
 // when it stops making progress the next pass is a KKT point of the working set for the drop rule
 // alone, and with nothing to drop (or the readings spent) the walk ends kIterationLimit at the
@@ -18,7 +18,7 @@
 // The QpE2Fix9StandstillRetreat, QpNc2FlatFace and QpBpsBorderCertificate fixtures are the
 // complementary case: idle runs a drop resolves, certified as before.
 //
-// ARMS UNCOVERED BY FIXTURES (declared mutants, M7 W2 SNXR2): (a) the refine-then-drop arm (the
+// ARMS UNCOVERED BY FIXTURES (declared mutants, SNXR2): (a) the refine-then-drop arm (the
 // mu-free adoption whose refined multipliers release a member); (b) an adoption with the resume
 // spent that the guard alone would let step on (a working inequality row on its slack side above
 // the floor) -- the spent-resume fixture below stops on the rows-met clause either way, so the

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// THE WALK UNDER THE DENSE ARM (M8 DN-1, design §13 T13). Two behavioural facts the dense arm
+// THE WALK UNDER THE DENSE ARM. Two behavioural facts the dense arm
 // changes, pinned so they are tested rather than merely argued:
 //
 //   1. A K0 Pardiso perturbs (the walk reads kSuspect) is read kOk by the dense arm, which has
@@ -14,12 +14,12 @@
 //      and dep_inertia_reread_flips are pinned.
 //
 // NO FIRING FIXTURE for the dense R-C' flip itself: a dense-taken kOk at mu = 0 that flips a
-// kWrong WITHOUT the confirming read at the pass's mu (design §5.3) is not reached by either
+// kWrong WITHOUT the confirming read at the pass's mu (design section 5.3) is not reached by either
 // fixture below -- the saddle's kWrong stands and the singular PSD face's re-reads behave as
-// pinned. That path is argued, not tested here; DN-1's S3 leg (dep_inertia_reread_flips per
-// cell, kNever vs kAlways, over DN-0's roster) is its first observation.
+// pinned. That path is argued, not tested here; its first observation is the per-cell
+// dep_inertia_reread_flips census (kNever vs kAlways).
 //
-// In hven_qp_walk_seam_tests for the E2-D4 dump fixtures; the C341 fixtures at the end arm the
+// In hven_qp_walk_seam_tests for the D4QP dump fixtures; the wound-seam fixtures at the end arm the
 // dense-solve wound seam (DenseSolveFaultInjector).
 
 #include <algorithm>
@@ -59,7 +59,7 @@ double objective(const QpProblem &qp, const Vec &x) {
 // H = [[1, 1, 0], [1, h, 0], [0, 0, 1]], g = -1, x2 = 0, box [-1, 1]^3, with
 // h = 1e-10 - delta + 1/(1 + delta) for the default primal regularization delta = 1e-8: K0's
 // leading block [[1 + delta, 1], [1, h + delta]] has a second pivot of 1e-10 after the first is
-// eliminated. MEASURED: Pardiso perturbs it (perturbed_pivots 1, counts 3/1) at 1e-9 .. 1e-14,
+// eliminated. MEASURED: Pardiso perturbs it (perturbed_pivots 1, counts 3/1) at 1e-9 . 1e-14,
 // and leaves an isolated diagonal pivot down to 1e-24 unperturbed; Bunch-Kaufman takes it with
 // the same counts. 1e-10 is six orders above roundoff, so the dense read is decidable.
 QpProblem tiny_pivot_qp() {
@@ -83,7 +83,7 @@ QpProblem tiny_pivot_qp() {
     return qp;
 }
 
-// M8 DN-1d: every SQP factor built by sqp_kkt_options reports under a dense policy, and only
+// Every SQP factor built by sqp_kkt_options reports under a dense policy, and only
 // there (the factor layer refuses kReport under kNever).
 TEST(QpDenseArm, SqpKktOptionsReportUnderADensePolicyOnly) {
     using hven::linear::DenseSingularPolicy;
@@ -104,9 +104,9 @@ SpMatRM upper_of(const Eigen::MatrixXd &m) {
     return A;
 }
 
-// THE HS90 ROW (E0 roster, HS90 factorization 5, eqp site, mu = 0): a working row 1.5e-17 x e_2
+// THE HS90 ROW (HS90 factorization 5, eqp site, mu = 0): a working row 1.5e-17 x e_2
 // against an rhs of -0.13. Raw, it reads singular to working precision; equilibrated, the row is
-// a unit row and the matrix is well conditioned -- singular by SCALE only, so the detector (M8
+// a unit row and the matrix is well conditioned -- singular by SCALE only, so the detector (the
 // dense gate) does not flag it: the raw factor answers, exactly (the row's huge multiplier is
 // the system's own answer). Under DN-1d this was the response's first fixture.
 TEST(QpDenseArm, TheHs90RowIsSingularOnlyByScaleAndIsNotFlagged) {
@@ -181,7 +181,7 @@ TEST(QpDenseArm, FactorizeCheckedShiftsAFlaggedFactor) {
     ASSERT_TRUE(cd.inertia.perturbed_pivots.has_value());
     EXPECT_FALSE(cd.inertia.numerically_singular);
     EXPECT_EQ(inertia_verdict(cd.inertia, 2, 2), InertiaVerdict::kSuspect);
-    EXPECT_EQ(dense_count, 2); // the flagged factorization and its shifted refactor (M8 DN-3)
+    EXPECT_EQ(dense_count, 2); // the flagged factorization and its shifted refactor
     EXPECT_EQ(flagged, 1);
     EXPECT_EQ(refactors, 1);
     EXPECT_EQ(retakes, 0);
@@ -352,8 +352,8 @@ EqpRun eqp_on(DensePolicy policy, const QpProblem &qp, const QpOptions &opts) {
 // A RANK-DEFICIENT WORKING SET at mu = 0: duplicated rows, consistent and inconsistent. The dense
 // factor is flagged and shifted (its inertia reads kSuspect); the consistent answer solves K and is
 // the sparse arm's. The inconsistent one misses its rows by O(1) with multipliers ~1/sigma: its
-// backward error is ~sigma, inside the shifted gate (M8 dense gate; DN-1d's rho refused it), and
-// the walk's own row-residual check refuses it. Nothing reaches the platform.
+// backward error is ~sigma, inside the shifted gate (the dense gate; the earlier rho-based test
+// refused it), and the walk's own row-residual check refuses it. Nothing reaches the platform.
 TEST(QpDenseArm, ARankDeficientWorkingSetAtMuZeroIsShiftedAndVerified) {
     QpOptions opts;
     opts.dual_regularization = 0.0;
@@ -587,12 +587,12 @@ TEST(QpDenseArm, TheMuFreeRereadCertifiesASingularPsdFaceOnBothArms) {
     }
 }
 
-// THE ALLINITC SHAPE (E0 roster: SQP ALLINITC's mu-free systems, K11 -> 2.7e9 against a working
+// THE ALLINITC SHAPE (SQP ALLINITC's mu-free systems, K11 -> 2.7e9 against a working
 // row ~1.3e-8): H = [[2^31, -9.5], [-9.5, 13]], one row a e_1 with a = 2^-26, at mu = 0 -- the
 // polish's own system. Singular to working precision raw, for SCALING only (D K D is well
-// conditioned): the detector judges the equilibrated matrix (M8 dense gate) and does not flag it
-// (DN-1d flagged and shifted it), and the raw factor answers the system it was handed. The
-// reference is K's own solution in long double.
+// conditioned): the detector judges the equilibrated matrix (the dense gate) and does not flag it
+// (the earlier rho-based test flagged and shifted it), and the raw factor answers the system it was
+// handed. The reference is K's own solution in long double.
 TEST(QpDenseArm, TheAllinitcShapeMuFreeSystemIsAnsweredOnTheDenseArm) {
     const double h11 = std::ldexp(1.0, 31);
     const double a = std::ldexp(1.0, -26);
@@ -644,7 +644,7 @@ TEST(QpDenseArm, TheAllinitcShapeMuFreeSystemIsAnsweredOnTheDenseArm) {
 // refinement step contracts that component ~9x): ||rhs - K y||inf is the big row's roundoff floor
 // from the first step on and stalls, refusing an answer whose equilibrated residual is still
 // ~1e-3; ||D (rhs - K y)||inf keeps falling to roundoff. K is singular by scale only, so the
-// detector no longer flags it (M8 dense gate): the response is applied here directly, as
+// detector no longer flags it (the dense gate): the response is applied here directly, as
 // factorize_checked() applies it to a flagged K.
 TEST(QpDenseArm, TheUnscaledMonitorStallsWhereTheEquilibratedOneConverges) {
     const double t = 1.234e-18;
@@ -701,7 +701,7 @@ namespace {
 // row to 5e-10 -- inside feas_tol = 1e-9 at the rows' unit scale. DN-1d's rho (the residual
 // against the rhs, ~5e-7) refused it; its normwise backward error is ~sigma, inside
 // kDenseShiftedBackwardErrorTol: the answer to a system within 1e-8 of K, as the platform
-// session's perturbed pivots give, and used (M8 dense gate).
+// session's perturbed pivots give, and used (the dense gate).
 QpProblem near_inconsistent_qp() {
     Eigen::MatrixXd Ae(2, 3);
     Ae << 1.0, 1.0, 0.0, 1.0, 1.0, 0.0;
@@ -776,7 +776,7 @@ TEST(QpDenseArm, TheTerminalPolishJudgesAnAcceptedShiftedAnswerByItsOwnTest) {
 // THE BORDER PATH ON THE SAME FACE (the walk's default algebra): K0 is the face's whole KKT
 // matrix, exactly singular, so it holds shifted numerics. DN-1d's per-block rho refused the
 // bordered answer (~5e-7) and the eliminated path's too, and the walk ended kNumericalError at the
-// exhausted ladder. Its backward error is ~sigma (M8 dense gate): accepted on both algebras,
+// exhausted ladder. Its backward error is ~sigma (the dense gate): accepted on both algebras,
 // nothing falls back, nothing is refused, and the walk ends where the sparse arm's does with the
 // rows met.
 TEST(QpDenseArm, AShiftedK0BorderAnswerOnANearlyInconsistentFaceIsUsed) {
@@ -894,7 +894,7 @@ TEST(QpDenseArm, TheBorderRefinementKeepsAShiftedFirstStepOnlyWhileItFalls) {
 }
 
 // THE BORDERED BACKWARD ERROR, directly: one normwise backward error of the whole bordered system
-// in D' = diag(D, 1) (M8 dense gate; DN-1d read two blocks against their own rhs).
+// in D' = diag(D, 1) (the dense gate; the earlier test read two blocks against their own rhs).
 // K0 = I (2x2), D = 0.5 I, one border e_1 with d = 0: K_b = [[1, 0, 1], [0, 1, 0], [1, 0, 0]], and
 // D' K_b D' = [[0.25, 0, 0.5], [0, 0.25, 0], [0.5, 0, 0]] has ||.||inf = 0.75.
 TEST(QpDenseArm, TheBorderedShiftedBackwardErrorIsTheWholeSystemsInTheShiftsMetric) {
@@ -1010,7 +1010,7 @@ TEST(QpDenseArm, AShiftedK0AnswerWithLiveBordersMeetingRhoIsUsed) {
 // THE BORDER GATE WITH LIVE BORDERS ON AN INCONSISTENT SYSTEM: the bordered inequality row
 // x0 + x1 <= 1 - 1e-6, held at equality, contradicts the consistent duplicated rows K0 holds by
 // 1e-6. DN-1d's per-block rho refused the answer; it is the shifted system's answer with backward
-// error ~sigma, inside the gate (M8 dense gate), and the bordered residual check (the rows'
+// error ~sigma, inside the gate (the dense gate), and the bordered residual check (the rows'
 // 0.1 (1 + ||rhs||) scale) does not read a 1e-6 contradiction either: the answer is used.
 TEST(QpDenseArm, AShiftedK0AnswerWithLiveBordersOnAnInconsistentSystemPassesTheGate) {
     QpProblem qp = rows_plus_ineq_qp(1.0, 1.0, 1.0 - 1e-6);
@@ -1068,7 +1068,7 @@ TEST(QpDenseArm, AShiftedK0OnTheSameRowsIsFactoredOnce) {
 // and the face row x0 + x1 = 1 is left open by its single shifted solve (~1e-9 against a target
 // of ~1e-11 at feasibility_tol = 1e-15). One verdict-site step closes that row (the premise,
 // checked below on the eliminated twin's own system). DN-1d's rho (~3e-7) refused the replay at
-// both gates; its backward error is ~sigma (M8 dense gate), so both gates pass it and the
+// both gates; its backward error is ~sigma (the dense gate), so both gates pass it and the
 // verdict-site step is taken.
 namespace {
 
@@ -1142,7 +1142,7 @@ TEST(QpDenseArm, TheVerdictRefinementsTakeAShiftedReplayTheGateAccepts) {
 // 1e-3 (held at equality) and the pin x2 = 0.25 are nearly parallel, so the Schur complement is
 // ill-conditioned (its guard is raised here). DN-1d's per-block rho read the FIRST Schur solve at
 // ~1e-7 and refused it at the gate's placement (before refinement); its backward error is ~6e-11
-// (M8 dense gate), so the first solve passes, and with large multipliers (g0 = g1 = 1e8) keeping
+// (the dense gate), so the first solve passes, and with large multipliers (g0 = g1 = 1e8) keeping
 // the face rows open at the refinement's noise floor, the verdict step closes them and is taken
 // (x0, x1 ~ -332, 333). The placement is no longer distinguishable on this fixture (registered).
 TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardError) {
@@ -1153,6 +1153,12 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     qp.g(0) = 1e8;
     qp.g(1) = 1e8;
     qp.upper(2) = 0.25;
+    // The verdict step carries x0, x1 to about -332, 333; the box rule for face re-solves
+    // (walk_engine.h) refuses a step past a free variable's bound, so their bounds are opened.
+    for (Index i = 0; i < 2; ++i) {
+        qp.lower(i) = -1e3;
+        qp.upper(i) = 1e3;
+    }
     QpOptions o = mu_free_opts();
     o.schur_condition_max = 1e16;
     o.feasibility_tol = 1e-15; // the face rows' target stays tight enough to leave the face open
@@ -1185,11 +1191,23 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     EXPECT_TRUE(QpEngineTestAccess::border_verdict_refine(engine, qp, ws, x, border, counters, o));
     EXPECT_NEAR(x(2), 0.25, 1e-12);
     EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 1);
+    {
+        // With the fixture's bounds of +-10 the same step is refused and x does not move.
+        QpProblem boxed = qp;
+        boxed.lower.head(2).setConstant(-10.0);
+        boxed.upper.head(2).setConstant(10.0);
+        Vec xb = Vec::Zero(3);
+        QpCounters cb;
+        EXPECT_FALSE(
+            QpEngineTestAccess::border_verdict_refine(engine, boxed, ws, xb, border, cb, o));
+        EXPECT_EQ(xb, Vec::Zero(3));
+        EXPECT_EQ(cb.diagnostics.verdict_refine_steps, 0);
+    }
 }
 
 // THE TERMINAL POLISH WHERE ITS ADOPTION TEST SUCCEEDS: the incumbent carries multipliers large
 // enough that the polish's adoption test takes the shifted answer (checked directly). DN-1d's rho
-// rejection kept it out; the backward-error gate accepts it (M8 dense gate), so it is adopted.
+// rejection kept it out; the backward-error gate accepts it (the dense gate), so it is adopted.
 TEST(QpDenseArm, TheTerminalPolishAdoptsAnAcceptedShiftedAnswerWhereAdoptionSucceeds) {
     const QpProblem qp = near_inconsistent_qp();
     const QpOptions opts;
@@ -1361,7 +1379,7 @@ TEST(QpNanGates, TheVerdictFaceMeasureKeepsANaNInALaterRow) {
 }
 
 // ---------------------------------------------------------------------------
-// THE SHIFTED GATES UNDER A WOUNDED FACTOR (C341, the dense-solve wound seam). After the M8 dense
+// THE SHIFTED GATES UNDER A WOUNDED FACTOR (the dense-solve wound seam). After the dense
 // gate no correct shifted factorization's answer misses its backward error, so the refusal routes
 // are reached through DenseSolveFaultInjector (hven/detail/linear/fault_injection.h): a wounded
 // set of numerics answers every solve times `scale`, refinement solves included. A sign flip
@@ -1631,7 +1649,7 @@ F3 f3_qp(double s, bool coupled) {
 }
 } // namespace
 
-// THE RAW FACTORS OF A SCALE-CLEARED KKT ARE ACCURATE IN EVERY BLOCK (C341 F3). The detector clears
+// THE RAW FACTORS OF A SCALE-CLEARED KKT ARE ACCURATE IN EVERY BLOCK. The detector clears
 // K = S K0 S (raw rcond ~ 1/s^2, screened and raw-flagged, equilibrated rcond K0's) and the dense
 // arm keeps dsytrf_rook's factors of the RAW matrix. Rook LDL^T's backward error is relative to
 // ||K||, so the concern was a unit-scale block carrying u * s error. MEASURED, s = 1e8, 1e10, 1e12,
@@ -1950,7 +1968,7 @@ TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
     }
 }
 
-// S0 (the second-order report, spec r6 P2 / P3 / T4d): the report's deciding shifts on ACOPP57's
+// The second-order report: the report's deciding shifts on ACOPP57's
 // singular PSD face. The refactorize walk reads kOk directly at the pass's shifts. On the border
 // path (reference build, MEASURED) both passes read kWrong and their mu-free re-reads flip -- to
 // kSuspect, not kOk, so no mu-free read decides; the certificate's one fresh re-read at the pass's

@@ -91,7 +91,8 @@ struct SqpMajorRow {
     double stationarity = 0.0;
     /// @brief max(||cE||inf, max(cI)+, bound violation).
     double feasibility = 0.0;
-    /// max_j |lambda_i(j) * cI_j(x)|. GATED at kkt_tol by the convergence test
+    /// max_j |lambda_i(j)| * max(0, -cI_j(x)): each price against its row's feasible-side slack
+    /// (a violated row is charged to feasibility only). GATED at kkt_tol by the convergence test
     /// on every major, beside stationarity and feasibility.
     double complementarity = 0.0;
     /// The same three measures in the ENGINE's (scaled) units: the quantities the convergence
@@ -164,7 +165,7 @@ struct SqpMajorRow {
     ///        inexact_reason / inexact_disposition, taken from the same QpSolution).
     std::optional<QpInexactReason> qp_inexact_reason;
     std::optional<QpInexactDisposition> qp_inexact_disposition;
-    /// @brief The second-order report of the same QP answer (S0): present iff the answer's
+    /// @brief The second-order report of the same QP answer: present iff the answer's
     ///        effective status is kOptimal or its raw status was kInexact, absent on a
     ///        fallback-reported row. Reporting only: no driver decision reads it.
     std::optional<detail::QpSecondOrderReport> qp_second_order;

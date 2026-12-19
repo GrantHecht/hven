@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// PHASE-5 TASK 7: THE NONCONVEX SWEEP CORPUS and
+// THE NONCONVEX SWEEP CORPUS and
 // the policy adjudications it exists to produce.
 //
 // STEP 1 (this file's first half) is the TRANSCRIPTION GUARD on
 // tests/model/support/hs_sweeps.h: derivative checks and pattern-invariance checks
-// on every corpus member at several parameter values, plus the T6 contract
+// on every corpus member at several parameter values, plus the contract
 // checks on set_parameters. Nothing in the second half means anything if a
 // wrapper reports a gradient its own objective does not have.
 //
@@ -15,13 +15,13 @@
 // docs/notes/2026-07-31-nonconvex-sweep-adjudications.md reports.
 //
 // =====================================================================
-// WHAT THIS CORPUS FOUND FIRST (B-1), AND WHAT PHASE-5 TASK 7b DID ABOUT IT
+// WHAT THIS CORPUS FOUND FIRST (B-1), AND WHAT ITS REPAIR DID ABOUT IT
 //
-// AS SHIPPED IN TASK 7: **A WARM-STARTED SOLVE COULD REPORT kOptimal, IN ZERO
+// AS FIRST SHIPPED: **A WARM-STARTED SOLVE COULD REPORT kOptimal, IN ZERO
 // MAJORS, AT A POINT THAT IS NOT A KKT POINT OF THE PROBLEM IT WAS ASKED TO
 // SOLVE.** Three of the six corpus problems reproduced it, and this file pinned
-// the wrong answers exactly as observed (the Phase-3 HS26 precedent) so that a
-// repair would FAIL these tests and have to come back. TASK 7b IS THAT REPAIR
+// the wrong answers exactly as observed (the HS battery's HS26 precedent) so that a
+// repair would FAIL these tests and have to come back. THE B-1 REPAIR IS THAT REPAIR
 // AND THIS IS THAT COMING BACK: `kDefectiveWarmArms` is now EMPTY and all six
 // problems are in `kSoundWarmArms`.
 //
@@ -30,7 +30,8 @@
 //      when a warm ingest resolves -- i.e. from a solve of a DIFFERENT problem.
 //   2. The convergence test (line ~3549) was
 //      `kkt.stationarity <= kkt_tol && kkt.feasibility <= feas_tol`. NLP
-//      complementarity was measured but NOT gated (it is gated since WX-R1).
+//      complementarity was measured but NOT gated (it is gated now; see A QP-PRICED
+//      MULTIPLIER IS NOT A CERTIFICATE EITHER below).
 //   3. sqp_solver.h's CONVERGENCE TEST note justified (2) by
 //      "|lambda_i(j) cI_j| = |lambda_i(j) (Ji p)(j)| = O(||lambda_i|| ||p||),
 //      which goes to zero with the step". THAT ARGUMENT PRESUPPOSES A
@@ -83,7 +84,7 @@
 // An earlier version of this banner and of the note scoped the defect by
 // convexity; that was wrong and is corrected in the note's §1.4.
 //
-// THE CONSEQUENCE FOR THE ADJUDICATIONS. Task 7 delivered (a), the full-step
+// THE CONSEQUENCE FOR THE ADJUDICATIONS. The corpus as first shipped delivered (a), the full-step
 // (Kungurtsev-Diehl) lever, as a PARTIAL result, because the three problems
 // with inequality constraints -- which are also the three where the funnel
 // fights hardest -- performed no warm solves at all under the defect. THAT GAP
@@ -163,7 +164,7 @@ Vec perturbed(const Vec &x0) {
 
 // Multipliers for assert_hessian. NONZERO ON EVERY ROW, because the Lagrangian
 // Hessian's constraint blocks are exactly what a zero multiplier would hide --
-// and hiding them is the failure mode nlp_model.h's Phase-5 Task 0 clause was
+// and hiding them is the failure mode nlp_model.h's zero-multiplier pattern clause was
 // added for.
 Vec ramp(Index m, double first) {
     Vec v(m);
@@ -245,7 +246,7 @@ TEST(HsSweepModels, SparsityPatternIsIndependentOfBothXAndP) {
         EXPECT_EQ(reference, pattern_signature(*model, x1, le, li))
             << spec.name << ": x-dependence";
         // Same x and p, ZERO multipliers and a zero objective scale -- the
-        // clause nlp_model.h added in Phase-5 Task 0, and the one the driver's
+        // clause nlp_model.h added for that case, and the one the driver's
         // warm-start ingest/emission probes rely on.
         EXPECT_EQ(reference, pattern_signature(*model, x0, zero_e, zero_i))
             << spec.name << ": lambda-dependence";
@@ -402,7 +403,7 @@ void fold(SweepCell &c, const SqpSolveRecord &r) {
     case StartLevel::kCold:
         ++c.n_cold;
         break;
-    // PHASE-6 TASK 5. Folded into n_warm, for the same reason
+    // Folded into n_warm, for the same reason
     // test_warm_start_battery.cpp's own aggregator does: every warm arm here
     // chains hand-offs from the SAME model object, so the hash matches and
     // this case is unreachable -- and folding rather than dropping keeps the
@@ -432,9 +433,9 @@ void fold(SweepCell &c, const SqpSolveRecord &r) {
 // dual_mu) pair to be byte-identical across them. Holding it off on the cold
 // arm too is what makes the arms differ in exactly one thing.
 //
-// THE TOLERANCES ARE THE PHASE-3 BATTERY'S (1e-6), not the Phase-4 battery's
+// THE TOLERANCES ARE THE HS BATTERY'S (1e-6), not the warm-start battery's
 // 1e-8. These are the published Hock-Schittkowski problems, two of which
-// (HS26's degenerate quartic, HS30's weakly-active row) the Phase-3 battery
+// (HS26's degenerate quartic, HS30's weakly-active row) the HS battery
 // measured as tolerance-limited at 1e-6 already; asking for 1e-8 would be
 // asking the corpus to spend its majors on a convergence tail rather than on
 // the globalization behaviour the adjudications are about.
@@ -448,7 +449,7 @@ SqpOptions sweep_options(StartLevel level, bool full_step, bool enable_soc, Inde
     opts.common.start_level = level;
     opts.advanced.warm_full_step = full_step;
     opts.advanced.second_order_correction = enable_soc;
-    // THE FAILED-SUBPROBLEM STEP IS OFF (M7 W2 R2, declared). It is gated off in
+    // THE FAILED-SUBPROBLEM STEP IS OFF (a declared choice). It is gated off in
     // the full-step mode by design -- the full-step funnel accepts every trial
     // unjudged -- so with it on the KD lever would differ in TWO things, not one.
     // MEASURED with it on: the only cell that moves is HS15's warm KD-off arm
@@ -689,7 +690,7 @@ const ProblemCells &problem(const char *name) {
     }
     // FATAL rather than a fall-through to corpus().front(), which would
     // silently compare everything against HS10 and bury the real failure under
-    // a cascade of misleading diffs (project rule T6: the name it could not
+    // a cascade of misleading diffs (the project rule is that the name it could not
     // find is in the message).
     throw std::invalid_argument(fmt::format("HsSweeps: no problem named '{}' in the corpus", name));
 }
@@ -727,7 +728,7 @@ std::string corpus_table() {
     return s;
 }
 
-// EVERY corpus member's warm arm is sound as of Phase-5 Task 7b's B-1 repair.
+// EVERY corpus member's warm arm is sound as of the B-1 repair.
 // kDefectiveWarmArms is kept, empty, rather than deleted: it is the shape a
 // future regression would be recorded in, and an empty list is a stronger
 // statement than a missing one.
@@ -876,10 +877,10 @@ void check_every_cell_traversed_its_grid() {
 //
 // WHAT IS LOAD-BEARING HERE. **EVERY CELL, warm and cold, is now compared
 // against a grid rebuilt from the spec by spec_grid() with no reference to
-// anything any driver did.** Phase-5 Task 7b's I-3 decoupling is what makes
-// that true of the cold rows: through Task 7 run_cold_grid was HANDED its
+// anything any driver did.** The I-3 decoupling (see corpus()) is what makes
+// that true of the cold rows: before it run_cold_grid was HANDED its
 // matched warm cell's pgrid, so the cold rows could not disagree and this
-// check was narrower than its name (Task-7 review, M-3, which disclosed
+// check was narrower than its name (a review finding disclosed
 // exactly that). They are load-bearing now.
 //
 // A TRUNCATED warm arm (kTruncatedWarmArms) walks a PREFIX of the spec grid,
@@ -924,7 +925,7 @@ void check_every_arm_visited_the_same_grid() {
 //
 // IT RUNS ON THE DIRECT WARM CHAIN, not on the sweep cells, for the reason
 // run_warm_chain's own note gives: ContinuationStep carries no multipliers, so
-// the sweep vehicle CANNOT compute a complementarity at all. Task 7 hit that
+// the sweep vehicle CANNOT compute a complementarity at all. The original measurement hit that
 // same wall and reported the defect's decimals from a hand-built chain for
 // exactly this reason (the note's §1.3 footnote); this section makes that
 // vehicle a permanent assertion instead of a one-off diagnostic.
@@ -982,8 +983,8 @@ void check_every_warm_solve_is_a_genuine_kkt_point() {
 // two arms are asserted to agree while they are on the same branch and to
 // DIVERGE, with both points certified, once they are not.
 //
-// UNTIL TASK 7b THIS SECTION WAS THE DEFECT PIN, holding the three broken arms
-// to a WRONG answer exactly as observed (the Phase-3 HS26 precedent,
+// UNTIL THE B-1 REPAIR THIS SECTION WAS THE DEFECT PIN, holding the three broken arms
+// to a WRONG answer exactly as observed (the HS battery's HS26 precedent,
 // docs/notes/2026-07-29-hs-battery-results.md's "Deviations from the brief"
 // item 4) so that a repair would fail it and have to come back. It did, and
 // this is the updated form.
@@ -1064,18 +1065,18 @@ void check_the_cold_arm_is_a_clean_kkt_oracle() {
 
 // ---------------------------------------------------------------------
 // (5) THE FULL-STEP (KUNGURTSEV-DIEHL) A/B -- ADJUDICATION (a)'s DATA, NOW ON
-// THE WHOLE CORPUS (Phase-5 Task 7b's re-adjudication).
+// THE WHOLE CORPUS (re-adjudicated after the B-1 repair).
 //
 // WHAT IS MEASURED: on every one of the six problems, the lever is flipped with
 // the grid pinned and every ledger count compared. The result REPLICATES THE
-// PHASE-4 BATTERY'S NULL and Task 7's own partial one: the mode ENGAGES
+// WARM-START BATTERY'S NULL and this corpus's own earlier partial one: the mode ENGAGES
 // (41-75 % of majors) and its watchdog NEVER fires, and NOT ONE OBSERVED COUNT
 // MOVES.
 //
-// WHY THIS RUN IS THE ONE THAT SETTLES IT. Task 7 could only measure the three
+// WHY THIS RUN IS THE ONE THAT SETTLES IT. The first run could only measure the three
 // equality-constrained members, because B-1 left the other three doing no warm
 // solves at all -- and it named that as the gap, precisely because both of
-// Task-5-P4's arguments for and against the rule (mispriced duals; misleading
+// the arguments for and against the rule (mispriced duals; misleading
 // linearizations) live where elastic activations and rejected trials live,
 // i.e. in the three problems the defect had removed. THOSE THREE ARE NOW
 // MEASURED: HS10's warm arm carries 8 elastic activations and 48 rho
@@ -1112,21 +1113,20 @@ void check_full_step_lever_on_the_sound_warm_arms() {
         EXPECT_EQ(0, off.watchdog) << name;
     }
     // The engagement rates the note quotes, pinned so "the mode engaged" is a
-    // measured claim rather than a remembered one. RE-MEASURED, Phase-5 Task 7b
-    // (the B-1 repair): HS10/HS15/HS33 are new rows -- under the defect their
-    // warm arms performed no majors past their first point and so had no
-    // engagement to report -- and HS26/HS40/HS77 are UNCHANGED, which is the
+    // measured claim rather than a remembered one. RE-MEASURED after the B-1 repair: HS10/HS15/HS33
+    // are new rows -- under the defect their warm arms performed no majors past their first point
+    // and so had no engagement to report -- and HS26/HS40/HS77 are UNCHANGED, which is the
     // control saying the repair did not disturb the equality-only third.
-    // RE-DERIVED, M8 DN-3 flip (a DECLARED default event, docs/notes/data/2026-11-m8-dn3/
+    // RE-DERIVED (a DECLARED default event, docs/notes/data/2026-11-m8-dn3/
     // DECLARATION-r4.md): SqpLinearOptions::dense_policy moved kNever -> kAuto, so
     // every HS factor is now on the dense arm. HS10's warm arm is CONFIG-SPLIT from here:
     // Release reads 28 / 42 (was 26 / 40), Debug holds at 26 / 40.
     // macOS (Accelerate) Release reads the Debug column here: 26 / 40, observed on CI run
     // 43485700149 (dense_factorizations nonzero, so the dense arm IS selected there).
-    // OFF THE REFERENCE BUILD (MKL, not macOS): a route pin since the DN-3 flip put HS10 on
-    // the dense arm, whose LAPACK kernels MKL picks per CPU. AVX-512 Intel runners (CI runs
+    // OFF THE REFERENCE BUILD (MKL, not macOS): a route pin since the dense-default change put HS10
+    // on the dense arm, whose LAPACK kernels MKL picks per CPU. AVX-512 Intel runners (CI runs
     // 43501262925, 43655190606: Xeon 6973P-C / 6975P-C, mkl_auto_branch 14) read the Debug
-    // column, 26 / 40, in Release. Recorded, not pinned (WX design section 2.1); the corpus's
+    // column, 26 / 40, in Release. Recorded, not pinned; the corpus's
     // portable contract -- every warm solve a genuine KKT point, the warm arm's objective
     // against the cold oracle, the lever neutral in every count -- is asserted above.
 #if !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
@@ -1136,9 +1136,9 @@ void check_full_step_lever_on_the_sound_warm_arms() {
                     problem("HS10").cell[kArmWarm][kOn][kOn].full_step_majors,
                     problem("HS10").cell[kArmWarm][kOn][kOn].majors));
 #else
-    // M8 kopt-1x r2: the first kopt-1x fix moved Release to 26 / 40 because its row measure read a
-    // working inequality row two-sided (slack counted as a violation); the one-sided read restores
-    // the earlier config split.
+    // The first version of the gray kOptimal-exit fix moved Release to 26 / 40 because its row
+    // measure read a working inequality row two-sided (slack counted as a violation); the one-sided
+    // read restores the earlier config split.
 #if defined(NDEBUG) && !defined(USE_ACCELERATE_SPARSE)
     // qp-cert-contract (declared mover; docs/notes/2026-12-qp-certificate-driver-contract.md
     // section 3.4): the terminal certificate's face re-solve repairs priced slack rows on main QPs
@@ -1151,7 +1151,7 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     EXPECT_EQ(40, problem("HS10").cell[kArmWarm][kOn][kOn].majors);
 #endif
 #endif
-    // RE-DERIVED, M7 W2 M1 (a DECLARED break, CLAUDE.md section 7): 21/28 ->
+    // RE-DERIVED (a DECLARED break, CLAUDE.md section 7): 21/28 ->
     // 23/30. The shipped `SqpOptions::max_consecutive_qp_failures` moved from 1 to 3 on
     // the CUTEst TRAIN reading (docs/notes/data/2026-09-m7-w2-m1-qp-cap/), and
     // HS15's warm arm is the one cell in this corpus that routes a subproblem
@@ -1160,11 +1160,12 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // steps -- before the elastic tier engages as it did before. NOTHING ELSE IN
     // THE CORPUS MOVES, which is the control that says this is the routing gate
     // and not a trajectory change: HS10, HS26, HS33, HS40 and HS77 hold at their
-    // Task-7b values, and every cold arm is untouched.
-    // RF-1 A+B2 (declared mover): 23/30 -> 22/40. The arm's failing chain at p = 1 (the LICQ
-    // point) now takes the retry rungs and a restoration before the same kNumericalError; the
-    // status, the stop point and every objective are unchanged (section (1) and (3b) hold).
-    // CONFIG-SPLIT: Debug reads 21/39, and so do the off-reference Release lanes (macOS and
+    // B-1-repair values, and every cold arm is untouched.
+    // The QP-failure retry ladder (declared mover): 23/30 -> 22/40. The arm's failing chain at
+    // p = 1 (the LICQ point) now takes the retry rungs and a restoration before the same
+    // kNumericalError; the status, the stop point and every objective are unchanged (section (1)
+    // and (3b) hold).
+    // CONFIG-SPLIT: Debug reads 21/39, and so do the off-reference Release jobs (macOS and
     // Windows, CI run 44991274789); the reference Release build reads 22/40. A Linux Release
     // runner whose MKL dispatch probe says OFF-REFERENCE (AMD, avx512, mkl_auto_branch=2; CI run
     // 45036848180) also reads 22/40, so Linux Release is pinned to that column whatever the probe
@@ -1172,11 +1173,12 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // AND AN INTEL ONE READS 21/39 (Xeon 6975P-C, avx512, mkl_auto_branch=14; CI run 45064036804):
     // off the reference build the two Linux columns are both observed, so either is accepted
     // there and the pair is recorded; the reference build keeps 22/40 exactly.
-    // resto-mono G2 (declared mover): 22/40 -> 22/29 on the reference build. The failing chain
-    // at p = 1 stands on a FEASIBLE iterate, so its spent retry ladder no longer requests the
-    // restoration RF-1 added there (it resumed at once and only reset the radius): the chain
-    // ends with the same kNumericalError eleven majors sooner, every objective unchanged. The
-    // off-reference and Debug columns move by the same restoration (40 -> 29, 39 -> 28).
+    // The feasible-start G2 exit (declared mover): 22/40 -> 22/29 on the reference build. The
+    // failing chain at p = 1 stands on a FEASIBLE iterate, so its spent retry ladder no longer
+    // requests the restoration the retry ladder added there (it resumed at once and only reset the
+    // radius): the chain ends with the same kNumericalError eleven majors sooner, every objective
+    // unchanged. The off-reference and Debug columns move by the same restoration (40 -> 29,
+    // 39 -> 28).
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     // qp-cert-contract (declared mover, the same repair): 22 / 29 -> 21 / 28.
     // qp-degen D3 (declared mover): 21 / 28 -> 23 / 30, Release and Debug measured. The chain at
@@ -1203,17 +1205,17 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     EXPECT_EQ(23, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
     EXPECT_EQ(30, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
 #endif
-    // HS26's TWO COLUMNS ARE CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2 (declared).
+    // HS26's TWO COLUMNS ARE CONFIG-SPLIT (declared).
     // MEASURED: Release holds at 12 / 29 and Debug reads 13 / 30 -- one more major, a
     // full step, on the warm arm. This problem is rank-deficient at its solution
     // (`WarmStart.BudgetModeOffMatchesMaxIterExactly`'s own note says so and its `f`
-    // pin moved at fix round 1 for the same reason), so which side of the KKT test the
+    // pin moved for the same reason), so which side of the KKT test the
     // last pass falls on is exactly the kind of thing -O0 against -O3 under
     // `-ffast-math` decides differently. Every other problem in this read-out --
     // HS15, HS33, HS40, HS77 and all five cold arms -- holds in BOTH configurations,
     // which is the control that says this is one cell's rounding and not a routing
     // change.
-    // RE-DERIVED, M8 DN-3 flip (declared, as HS10 above): on the dense arm the split
+    // RE-DERIVED (declared, as HS10 above): on the dense arm the split
     // swaps -- Release reads 13 / 30 (was 12 / 29), Debug 12 / 29 (was 13 / 30).
     // macOS (Accelerate) Release reads the Debug column here: 12 / 29, observed on CI run
     // 43485700149.
@@ -1240,7 +1242,7 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     EXPECT_EQ(16, problem("HS40").cell[kArmWarm][kOn][kOn].majors);
     EXPECT_EQ(13, problem("HS77").cell[kArmWarm][kOn][kOn].full_step_majors);
     EXPECT_EQ(25, problem("HS77").cell[kArmWarm][kOn][kOn].majors);
-    // THE GAP TASK 7 NAMED IS CLOSED: the lever is now measured on warm arms
+    // THE GAP THE FIRST RUN NAMED IS CLOSED: the lever is now measured on warm arms
     // where the ELASTIC TIER runs and where a trial is REJECTED, which is where
     // both of the rule's competing mechanisms were argued to live.
     EXPECT_GT(problem("HS10").cell[kArmWarm][kOn][kOn].elastic_activations, 0);
@@ -1260,7 +1262,7 @@ void check_full_step_lever_on_the_sound_warm_arms() {
 // The cells read here are the whole cold arm plus every warm arm. UNDER B-1
 // THIS SECTION READ ONLY THE COLD ARM AND THE THREE SOUND WARM ARMS, because
 // the three defective warm arms performed no majors past their first solve and
-// so could not attempt a correction. The B-1 repair (Phase-5 Task 7b) makes
+// so could not attempt a correction. The B-1 repair makes
 // all six warm arms real, and THE OUTCOME PARTITION DID NOT MOVE: the three
 // repaired arms attempt no correction either (a correction is attempted only
 // on a rejected trial that INCREASED the violation, and HS10/HS33's warm arms
@@ -1268,15 +1270,15 @@ void check_full_step_lever_on_the_sound_warm_arms() {
 // (b)'s population is still 9 attempts and still the same 9.
 //
 // THAT POPULATION IS NO LONGER CONTINGENT ON HS15's TRUNCATION POINT, and it
-// briefly was (Task-7b review, I-3). Two of the nine attempts are HS15 cold
+// briefly was (review finding I-3). Two of the nine attempts are HS15 cold
 // solves, and while run_cold_grid was handed the warm cell's grid they survived
 // only because they sit at p <= 1, i.e. at exactly where the warm arm dies. The
 // cold arm is now on the spec's own grid (corpus()), so a warm arm that stopped
 // earlier -- on another backend, say -- can no longer shorten this population.
 //
-// THE PHASE-3 PRIOR IS CONTRADICTED, and this is the section that does it.
+// THE HS BATTERY'S PRIOR IS CONTRADICTED, and this is the section that does it.
 // docs/notes/2026-07-29-hs-battery-results.md carried forward a "~70 % of SOC
-// re-solves come back kInfeasible" figure from Phase-3 Task 7's own fixtures
+// re-solves come back kInfeasible" figure from the second-order correction's own fixtures
 // (sqp_solver.h's own note puts it at 79 % of 19). ZERO of this corpus's
 // attempts return kInfeasible: every one of them re-solves to kOptimal and is
 // then REJECTED BY THE FUNNEL on the corrected point.
@@ -1352,35 +1354,35 @@ void check_soc_costs_what_it_costs() {
             }
         }
     }
-    // M8 kopt-1x: the gray-zone census (`optimal_row_gray_exits`: a kOptimal walk exit whose
+    // The gray-zone census (`optimal_row_gray_exits`: a kOptimal walk exit whose
     // equality or working row is past 1x of its tolerance after the hold and the polish). Over the
     // battery (every arm and lever cell) Release reads 4 -- HS15's warm arm, one exit in each of
     // its four lever cells, the arm that also carries the corpus's one failing solve -- and Debug
     // reads 0 (HS15's warm route differs there). A route census, pinned on the reference build
     // only.
 #if HVEN_TEST_ROUTE_REFERENCE
-    // M8 kopt-1x r2 (declared mover): 4 -> 0 in Release. The four exits were an artifact of the
-    // first fix's row measure, which read a working inequality row two-sided (HS15's warm arm holds
-    // a zero-multiplier working row with slack); read one-sided, the corpus has no gray exit.
+    // Declared mover: 4 -> 0 in Release. The four exits were an artifact of the
+    // first version's row measure, which read a working inequality row two-sided (HS15's warm arm
+    // holds a zero-multiplier working row with slack); read one-sided, the corpus has no gray exit.
     EXPECT_EQ(0, gray_exits) << corpus_table();
 #else
     hven::test_support::record_off_reference_route("HsSweepCorpus.gray_exits",
                                                    fmt::format("gray_exits={}", gray_exits));
 #endif
-    // UNCHANGED BY THE B-1 REPAIR (Phase-5 Task 7b), and that is a result
+    // UNCHANGED BY THE B-1 REPAIR, and that is a result
     // rather than an accident: every SOC attempt in this corpus is on a cell
     // the repair does not touch (the cold arm) or on HS77's warm arm, which was
     // sound all along.
 #if HVEN_TEST_ROUTE_REFERENCE
-    // M7 W2 E2 step 2 (declared mover, S20): 23 -> 22 extra minors and 4 -> 3
+    // Declared mover: 23 -> 22 extra minors and 4 -> 3
     // extra factorizations. The majors stay identical in every cell (asserted
     // above); the SOC-on walks are shorter under the add-site exchange and the
     // zero-motion re-entry rule, so what SOC costs shrinks with them.
     EXPECT_EQ(22, extra_minors) << corpus_table();
     EXPECT_EQ(3, extra_factorizations) << corpus_table();
 #else
-    // OFF THE REFERENCE BUILD (WX B6): the SOC cost numerator is a route pin. The macOS lane
-    // reads 22 / 3 here (the reference values; the stale pre-E2 23 / 4 arm that stood here was
+    // OFF THE REFERENCE BUILD: the SOC cost numerator is a route pin. The macOS job
+    // reads 22 / 3 here (the reference values; the stale 23 / 4 arm that stood here was
     // never observed and is retired). The portable contract is the per-cell bookkeeping
     // asserted above (majors identical with SOC off; SOC on never cheaper than SOC off).
     hven::test_support::record_off_reference_route(
@@ -1392,46 +1394,45 @@ void check_soc_costs_what_it_costs() {
     // The denominator the note's percentage is computed against, pinned so the
     // percentage is reproducible rather than recomputed by hand.
     //
-    // RE-MEASURED, Phase-5 Task 7b (the B-1 repair): 3571 -> 3719. The three
+    // RE-MEASURED after the B-1 repair: 3571 -> 3719. The three
     // repaired warm arms now perform real work. The increment is +148, and it
     // is what each arm ADDED rather than what it now totals: HS10 218 -> 271
     // (+53), HS15 37 -> 92 (+55), HS33 16 -> 56 (+40), and 53 + 55 + 40 = 148
     // is what closes 3571 -> 3719. (An earlier version of this comment quoted
-    // the three TOTALS as though they were the increments -- Task-7b review
-    // round 2, N-3.) HS15's cold arm is UNCHANGED at 1160 because the I-3
-    // decoupling (see corpus()) keeps it on the spec's own grid rather than on
-    // the warm arm's truncated one. THE SOC NUMERATOR ABOVE DOES NOT MOVE AT
+    // the three TOTALS as though they were the increments; a review caught it.) HS15's cold arm is
+    // UNCHANGED at 1160 because the I-3 decoupling (see corpus()) keeps it on the spec's own grid
+    // rather than on the warm arm's truncated one. THE SOC NUMERATOR ABOVE DOES NOT MOVE AT
     // ALL. 23/3719 = 0.62 %.
     //
-    // (An intermediate reading of 3654 exists in this task's own history, taken
+    // (An intermediate reading of 3654 exists in this file's history, taken
     // before the decoupling, when HS15's cold arm was still shortened to 1095
     // minors by its warm arm's truncation. It is superseded and appears only in
     // the note's revision history.)
 #if HVEN_TEST_ROUTE_REFERENCE
-    // RE-DERIVED, M7 W2 M1 (a DECLARED break): 3719 -> 3737, +18, all of it
+    // RE-DERIVED (a DECLARED break, the routed-failure budget 1 -> 3): 3719 -> 3737, +18, all of it
     // HS15's warm arm (92 -> 110) for the reason given at the engagement pins
     // above -- two more routed failures, two more majors. The SOC numerator does
     // not move (23 and 4 are unchanged two blocks up), so 23/3737 = 0.62 % still
     // rounds as the note quotes it.
-    // RE-DERIVED, M7 W2 E2 (a DECLARED break): 3737 -> 3725, -12, all of it
+    // RE-DERIVED (a DECLARED break, the dependent-seed detector): 3737 -> 3725, -12, all of it
     // HS15: cold 1160 -> 1157 and 1154 -> 1151 (-3), warm 110 -> 101 (-9);
     // factorizations and every other cell's row identical. The detector
     // resolves dependent seeds and re-checks (structural pinned-row check,
     // un-gated inverse iteration). independent_working_set = false
     // reproduces 3737. UNOBSERVED on Accelerate (the arm above).
-    // RE-DERIVED, M7 W2 E2 step 2 (declared mover, S20): 3725 -> 3371, -354.
+    // RE-DERIVED (declared mover): 3725 -> 3371, -354.
     // Cause: the add-site exchange replaces admit-then-remove for a dependent
     // blocker, and the zero-motion re-entry rule stops release/re-entry churn
     // at fixed points; the majors are unchanged in every SOC pair (asserted
     // above) and every status holds. 22/3371 = 0.65 %.
-    // RE-DERIVED, M7 W2 NC1 (declared mover): 3371 -> 3365, -6, all of it
+    // RE-DERIVED (declared mover): 3371 -> 3365, -6, all of it
     // HS15's warm arm (99 -> 93 minors, 38 -> 31 factorizations in each KD/SOC
     // cell). Three of its QPs (n 2, two rows) take a null-space-vetoed ride
     // whose EQP step re-enters the released constraint: the drop is now undone
     // (walk_engine.h 4c, THE DECLINED RIDE) instead of the ordinary step, and each
     // ends kNumericalError at 4 minors instead of 6 -- the same status. Majors,
     // statuses and every other row identical. 22/3365 = 0.65 %.
-    // RE-DERIVED, M7 W2 E4 fix round 1 (declared mover): 3365 -> 3340, -25, and it
+    // RE-DERIVED (declared mover): 3365 -> 3340, -25, and it
     // is the same event that CLOSED this test's B-1 assertion at line 938 (the
     // complementarity term read 0.177 under c46485d8 and reads beneath 1e-6 here).
     // Cause: the UNREGULARIZED POLISH (eqp_solve.h's polish_eqp_core) takes the
@@ -1439,42 +1440,43 @@ void check_soc_costs_what_it_costs() {
     // pass per face it used to cost is gone, and the TERMINAL POLISH (walk_engine.h
     // section 5) re-solves a certified point mu-free on its final face. Majors,
     // statuses and every KKT column hold. 22/3340 = 0.66 %.
-    // RE-DERIVED, M7 W2 E2 FIX ROUND 8 (declared mover; settler S40, THE BOUNDED REPAIR):
+    // RE-DERIVED (declared mover; THE BOUNDED TEMPORARY-VERTEX REPAIR):
     // 3340 -> 3342, +2, ALL OF IT HS15's COLD ARM (1067 -> 1069 in the two SOC-on KD/SOC
     // cells, 1062 -> 1064 in the two SOC-off cells; every other problem/arm row is
     // byte-identical, and on HS15 cold the majors 86, factorizations 185, acc/rej 70/16,
     // SOC 0/0/2/2, elastic 48/288, restoration 0, watchdog 0, levels 7/0/0 and fail 0 all
     // hold).
     // CAUSE, measured to the mechanism: HS15's sub-QPs have n = 2, so the integer screen
-    // (me + |W| + 1 > n) fires on the FIRST repair candidate -- and until fix8 it skipped
-    // BOTH of them, so the temporary-vertex repair pinned NOTHING and failed. The screen
+    // (me + |W| + 1 > n) fires on the FIRST repair candidate -- and until the bounded repair it
+    // skipped BOTH of them, so the temporary-vertex repair pinned NOTHING and failed. The screen
     // proves the family {A_W, e_i} dependent, not e_i in span(A_W), and at n = 2 that
     // distinction is the whole of it. Now the first candidate is TRIED (inside the repair's
     // budget, max(kRepairPinFloor, ceil(n/2)) = 8 pins there), ONE pin repairs the inertia,
     // and the walk spends two more minors on the face it can now certify. Six such repairs
-    // over the sweep, all HS15, all n = 2: base FAIL tried=0 screen_pins=2, fix8 OK tried=1
-    // screen_pins=1 (the RPX measurement, .scratch/e2fix8/rpx/). The other rule of the
-    // round, fix7's un-run verdict, moves NO cell of this corpus at all -- measured by
-    // running each rule off on its own. 22/3342 = 0.66 %.
-    // M7 W2 BPS (declared mover): 3342 -> 3340 (Release). The bordered answer's certificate
+    // over the sweep, all HS15, all n = 2: base FAIL tried=0 screen_pins=2, repaired OK tried=1
+    // screen_pins=1 (measured). The other rule changed alongside it, the un-run verdict, moves NO
+    // cell of this corpus at all -- measured by running each rule off on its own. 22/3342 = 0.66 %.
+    // Declared mover: 3342 -> 3340 (Release). The bordered answer's certificate
     // (bordered_eqp.h) refines answers whose step is undecided at the zero-motion scale; the
     // corpus total moves by 2 minors and every status in the table is unchanged.
     // Debug's corpus does not move: CONFIG-SPLIT from here.
-    // M8 DN-3 flip (declared; the corpus now factors on the dense arm): Release 3340 -> 3347,
-    // Debug 3342 -> 3338. Every other assertion of this test, statuses included, holds.
-    // M8 walk cap (declared mover, docs/notes/data/2026-11-m8-walk-cap/): Release 3347 -> 3355,
-    // Debug 3338 -> 3346, +8 in both, ALL OF IT HS15's COLD ARM (Release table: 1062 -> 1070
-    // minors in the SOC-off KD/SOC cells, 1067 -> 1075 in the SOC-on ones; majors 86,
-    // factorizations 184, acc/rej 70/16, elastic 48/288 and every status unchanged). An elastic
-    // rung whose row residual the uncapped footprint once excused is now refined before its
-    // verdict: more QP work on the same answers.
-    // M8 kopt-1x r2: the first kopt-1x fix's re-pin (Release 3355 -> 3359, Debug 3346 -> 3355) is
-    // withdrawn: it came from the two-sided read of a working inequality row; read one-sided the
-    // corpus total is bit-identical to the base before kopt-1x.
-    // RF-1 A+B2 (declared mover): Release 3355 -> 3406, all of it HS15's warm arms (the rungs and
-    // the restoration of the failing chain at p = 1); Debug 3346 -> 3392.
-    // resto-mono G2 (declared mover): that restoration was requested at a feasible iterate and is
-    // gone; Release 3406 -> 3355, the total before RF-1; Debug 3392 -> 3341.
+    // Declared (dense_policy kNever -> kAuto); the corpus now factors on the dense arm: Release
+    // 3340 -> 3347, Debug 3342 -> 3338. Every other assertion of this test, statuses included,
+    // holds.
+    // Declared mover (the elastic-rung residual cap; docs/notes/data/2026-11-m8-walk-cap/):
+    // Release 3347 -> 3355, Debug 3338 -> 3346, +8 in both, ALL OF IT HS15's COLD ARM (Release
+    // table: 1062 -> 1070 minors in the SOC-off KD/SOC cells, 1067 -> 1075 in the SOC-on ones;
+    // majors 86, factorizations 184, acc/rej 70/16, elastic 48/288 and every status unchanged).
+    // An elastic rung whose row residual the uncapped footprint once excused is now refined before
+    // its verdict: more QP work on the same answers.
+    // The first version of the gray kOptimal-exit fix re-pinned this (Release 3355 -> 3359, Debug
+    // 3346 -> 3355); that is withdrawn: it came from the two-sided read of a working inequality
+    // row; read one-sided the corpus total is bit-identical to the total before that fix.
+    // The QP-failure retry ladder (declared mover): Release 3355 -> 3406, all of it HS15's warm
+    // arms (the rungs and the restoration of the failing chain at p = 1); Debug 3346 -> 3392.
+    // The feasible-start G2 exit (declared mover): that restoration was requested at a feasible
+    // iterate and is gone; Release 3406 -> 3355, the total before the retry ladder; Debug
+    // 3392 -> 3341.
     // qp-cert-contract (declared mover, the repairs above): Release 3355 -> 3343.
     // qp-degen D3 (declared mover): +12, all of it HS15's warm arms (the rungs taken before the
     // G2 exit, above): Release 3343 -> 3355, Debug 3341 -> 3353.
@@ -1484,10 +1486,9 @@ void check_soc_costs_what_it_costs() {
     EXPECT_EQ(3353, total_minors) << corpus_table();
 #endif
 #else
-    // OFF THE REFERENCE BUILD (WX B6): the corpus total is a route pin (the macOS lane reads
+    // OFF THE REFERENCE BUILD: the corpus total is a route pin (the macOS job reads
     // 3338 against the reference 3340; the retired Accelerate arm's 3717 was an unobserved
-    // pre-E2 value). Recorded, not pinned. (The D17 comment that stood here is in git history
-    // at c1cc9891.)
+    // value). Recorded, not pinned. (The comment that stood here is in git history at c1cc9891.)
     hven::test_support::record_off_reference_route("HsSweepCorpus.total_minors",
                                                    fmt::format("total_minors={}", total_minors));
     EXPECT_GT(total_minors, 0);
@@ -1538,9 +1539,9 @@ void check_soc_costs_what_it_costs() {
 // ---------------------------------------------------------------------
 // THE THIRD NEAR-IDENTICAL RECORDING STRATEGY IN THE TEST TREE
 // (test_sqp_solver.cpp's RecordingStrategy, test_sqp_restoration.cpp's), and
-// the Task-7 review is right that it belongs in tests/sqp/support/ (M-6). It is
+// a review is right that it belongs in tests/sqp/support/. It is
 // left here deliberately: hoisting it means editing two other test files, which
-// is a refactor rather than a fix and does not belong in this task's fix round.
+// is a refactor rather than a fix and does not belong in this change.
 // Carried in the note's §5. It compiles cleanly as it stands -- all three live
 // in anonymous namespaces in separate TUs.
 struct JudgeLog {
@@ -1643,7 +1644,7 @@ TEST(HsSweepCorpus, Corpus) {
     std::cout << corpus_table() << std::endl;
 }
 
-// THE HOLD-OFF ABOVE, MEASURED (M7 W2 R2 fix 1, RIDER-6): HS15's warm KD-off arm
+// THE HOLD-OFF ABOVE, MEASURED: HS15's warm KD-off arm
 // with the shipped `qp_failure_step = true`, beside the corpus's held-off cell. The
 // failed subproblems' own steps cost majors here and change neither the answers nor
 // the status count.
@@ -1663,11 +1664,11 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
                            c.factorizations, c.rejected, c.status_failures);
     };
     SCOPED_TRACE("held off: " + row(off) + " | default: " + row(on));
-    // RF-1 A+B2 (declared mover). The held-off arm's failing chain at p = 1 now takes the rungs
-    // and a restoration before the same honest kNumericalError: 30 -> 40 majors, the stop point
-    // (x = (-2.3e-5, -6.1e-3), f = 1.0038, not a KKT point: a cold re-solve from it fails with
-    // stationarity 2 -- the LICQ point argued at kTruncatedWarmArms) and the failure count
-    // unchanged. The STEP arm, at the same p = 1, is now RESCUED: its failed-subproblem steps
+    // The QP-failure retry ladder (declared mover). The held-off arm's failing chain at p = 1 now
+    // takes the rungs and a restoration before the same honest kNumericalError: 30 -> 40 majors,
+    // the stop point (x = (-2.3e-5, -6.1e-3), f = 1.0038, not a KKT point: a cold re-solve from it
+    // fails with stationarity 2 -- the LICQ point argued at kTruncatedWarmArms) and the failure
+    // count unchanged. The STEP arm, at the same p = 1, is now RESCUED: its failed-subproblem steps
     // carry it off the singular branch to x = (0.5, 0.25), f = 0.25 -- a KKT point (a cold
     // re-solve from it converges in 0 majors with every residual 0: x1 at its bound 0.5, both
     // swept rows slack) -- and the sweep reaches p1 = 1.5 there (f = 0.25 at p = 1.25 and 1.5,
@@ -1677,17 +1678,17 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
     // 4, and its stop near the origin reads f = 1.00343 (Release 1.00378): where the failing chain
     // stops on the singular branch is a rounding matter, so the stop is pinned to its
     // neighbourhood.
-    // The off-reference Release lanes (macOS, Windows; CI run 44991274789) read Debug's 39; the
+    // The off-reference Release jobs (macOS, Windows; CI run 44991274789) read Debug's 39; the
     // off-reference Linux Release runner of CI run 45036848180 reads the reference 40, and the
     // off-reference Intel runner of CI run 45064036804 reads 39: either, off the reference build.
-    // resto-mono G2 (declared mover). The held-off arm's chain at p = 1 stands on a FEASIBLE
-    // iterate: its spent rungs no longer request the restoration RF-1 added (it resumed at once and
-    // reset the radius), so it ends 11 majors sooner (40 -> 29, 39 -> 28), at the same stop. AND
-    // THE STEP ARM IS NO LONGER RESCUED: its rescue ran through that same restoration -- the radius
-    // it reset let the failed-subproblem steps carry the iterate off the singular branch -- so it
-    // now stops with the held-off arm, on the same 29 majors, and the old pin that the step arm
-    // differs is replaced by this reading. A real cost of the rule, recorded in
-    // docs/notes/2026-12-restoration-invariant.md.
+    // The feasible-start G2 exit (declared mover). The held-off arm's chain at p = 1 stands on a
+    // FEASIBLE iterate: its spent rungs no longer request the restoration the retry ladder added
+    // (it resumed at once and reset the radius), so it ends 11 majors sooner (40 -> 29, 39 -> 28),
+    // at the same stop. AND THE STEP ARM IS NO LONGER RESCUED: its rescue ran through that same
+    // restoration -- the radius it reset let the failed-subproblem steps carry the iterate off the
+    // singular branch -- so it now stops with the held-off arm, on the same 29 majors, and the old
+    // pin that the step arm differs is replaced by this reading. A real cost of the rule, recorded
+    // in docs/notes/2026-12-restoration-invariant.md.
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     // qp-cert-contract (declared mover): one major fewer, 29 -> 28, at the same stop.
     // qp-degen D3 (declared mover): 28 -> 30, Release and Debug measured: the exhausted ladder at
@@ -1732,8 +1733,8 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
 // stationarity EXACTLY, FOR EVERY p. Raising p makes the row strictly slack at
 // that point without disturbing stationarity at all.
 //
-// **UNTIL PHASE-5 TASK 7b THIS TEST PINNED THE BUG**, as observed, with an
-// explicit marker (the Phase-3 HS26 precedent): the p = 0.5 warm solve returned
+// **UNTIL THE B-1 REPAIR THIS TEST PINNED THE BUG**, as observed, with an
+// explicit marker (the HS battery's HS26 precedent): the p = 0.5 warm solve returned
 // kOptimal in ZERO majors at the p = 0 solution, with stationarity 4.19e-08,
 // primal 0 and COMPLEMENTARITY 0.25 -- an 18 % objective error reported as
 // success -- and the whole sweep then froze from f = -1 at p = 0 to a claimed
@@ -1806,7 +1807,7 @@ TEST(HsSweepRepair, WarmSolveOnAReleasedRowNoLongerCertifiesTheOldPoint) {
 }
 
 // ---------------------------------------------------------------------
-// WX-R1: A QP-PRICED MULTIPLIER IS NOT A CERTIFICATE EITHER. The B-1 repair
+// A QP-PRICED MULTIPLIER IS NOT A CERTIFICATE EITHER. The B-1 repair
 // above clears the INGESTED price on a released row, and that clear works here
 // too -- but on HS10's warm chain at dp = 0.25 the solve at p = 2.25 then got
 // the same stale point back from its own first QP: a zero step, priced at
@@ -1816,7 +1817,7 @@ TEST(HsSweepRepair, WarmSolveOnAReleasedRowNoLongerCertifiesTheOldPoint) {
 // multipliers were ingested or carried, the next major certified that point:
 // kOptimal in ONE major at the p = 2 optimum f = -sqrt(3), complementarity
 // 0.0722, against a truth of -sqrt(3.25). MEASURED ON MKL, before the fix; the
-// macOS lane's HS10 p = 3 false optimum (complementarity 0.1336, dp = 0.5) is the
+// macOS job's HS10 p = 3 false optimum (complementarity 0.1336, dp = 0.5) is the
 // same signature on the corpus's own grid.
 //
 // The truth along the whole grid is analytic: HS10 widened by p has its optimum

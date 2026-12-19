@@ -251,7 +251,7 @@ output (clang, Release, `MKL_NUM_THREADS=1`), reproduced by
 the program above plus the verbosity line:
 
 ```
-hven 0.2.1 -- interior-point engine
+hven 0.2.2 -- interior-point engine
 problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absent bounds 0
 engine     KKT dim 7, nnz 22 · inertia classic · restoration l1_nested · phases 1
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
@@ -278,7 +278,7 @@ The four header lines say what the solver was asked to do before it did it:
 
 | line | read it for |
 | --- | --- |
-| `hven 0.2.1 -- interior-point engine` | the version and the engine |
+| `hven 0.2.2 -- interior-point engine` | the version and the engine |
 | `problem` | the census of the problem it saw: variables and how they are bounded (`boxed 4` = four variables with both bounds), constraint rows by kind (`equality 1, lower 1` = one equality row and one lower-bounded row), and `absent bounds 0` = how many declared bounds it read as infinite. A row count that disagrees with what you meant is the first thing to check |
 | `engine` | the engine's own settings: the KKT matrix size (`KKT dim 7, nnz 22`), the inertia and restoration modes, the phase count |
 | `tolerances` | the tolerances the convergence test uses and the iteration cap |
@@ -356,17 +356,17 @@ Every code, every SQP-only column and the verdict letters are in
 ### The SQP engine on the same problem
 
 ```
-hven 0.2.1 -- SQP engine
+hven 0.2.2 -- SQP engine
 problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absent bounds 0
 engine     QP mode walk (schur_border) · Hessian exact · row scaling off · column scaling auto
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
     0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00        - 1.00e+00 1.20e+01     -    - -
-    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73e-01 1.00e+00 1.00e+00 2.38e+00     6   15 H b
-    2 W  1.6179839e+01 4.10e-01 1.46e+00 7.67e-01 2.94e-01 1.00e+00 1.68e+00     5    1 H
-    3 W  1.7003778e+01 1.79e-02 2.18e-02 6.75e-03 9.98e-02 1.00e+00 3.41e-02     2    1 H
-    4 W  1.7013955e+01 5.85e-05 9.21e-05 5.09e-05 7.55e-03 1.00e+00 1.65e-04     2    1 H
-    5 W  1.7014017e+01 9.71e-10 3.83e-09 1.41e-09 4.39e-05 1.00e+00 6.39e-09     2    1 H
+    1 W  1.6500000e+01 2.80e+00 1.25e+00 0.00e+00 1.00e+00 1.00e+00 2.38e+00     6   15 H b
+    2 W  1.6179839e+01 4.10e-01 1.46e+00 0.00e+00 2.94e-01 1.00e+00 1.68e+00     5    1 H
+    3 W  1.7003778e+01 1.79e-02 2.18e-02 0.00e+00 9.98e-02 1.00e+00 3.41e-02     2    1 H
+    4 W  1.7013955e+01 5.85e-05 9.21e-05 0.00e+00 7.55e-03 1.00e+00 1.65e-04     2    1 H
+    5 W  1.7014017e+01 9.71e-10 3.83e-09 0.00e+00 4.39e-05 1.00e+00 6.39e-09     2    1 H
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
 iterations  5 · restoration entries 0 · factorizations 19
 objective   1.70140173e+01

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_activity_telemetry.cpp -- M6 W4 task 3: the mode-selection telemetry.
+// test_activity_telemetry.cpp -- the mode-selection telemetry.
 // `IterationRecord`'s six activity fields and the four `SqpCounters` folds, in two
 // families.
 //
@@ -451,7 +451,7 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
 }
 
 TEST(ActivityTelemetry, TheTieFixtureIsFlaggedByBothReadingsForDifferentReasons) {
-    // THE M6 REGISTER'S TIE (test_ssn_engine.cpp's
+    // THE WEAKLY-ACTIVE TIE FIXTURE (test_ssn_engine.cpp's
     // WeaklyActiveRowFinishesUncertain) through the DRIVER at kSsn.
     //
     // Row 1 sits at s == 0 with lambda == 0, so both readings fire, for the

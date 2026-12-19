@@ -7,8 +7,8 @@
 // HERE AS LITERALS -- not read off a default-constructed Settings -- so this
 // table keeps its mechanism meaning independently of the struct's own defaults.
 //
-// That independence stopped being hypothetical at M7 W2 D1 (2026-09-18), the
-// declared IPM-default event: IpmOptions{} moved to filter acceptance over the
+// That independence stopped being hypothetical at v0.2.0, the
+// release that changed the IPM defaults: IpmOptions{} moved to filter acceptance over the
 // monitored governor with max_iters = 1000, and `classic` did NOT move with it.
 // The table is therefore the thing that keeps the old default REACHABLE:
 // ipm_preset("classic") with max_iters = 500 reconstructs it exactly, and
@@ -58,8 +58,8 @@ struct InteriorPointSolverPresetEntry {
 
 // clang-format off
 inline constexpr std::array<InteriorPointSolverPresetEntry, 5> kInteriorPointSolverPresets = {{
-    // classic — the pre-2026-09-18 default, pinned as literals. It was the
-    // stock Settings{} baseline until M7 W2 D1 moved the struct's own defaults;
+    // classic — the pre-v0.2.0 default, pinned as literals. It was the
+    // stock Settings{} baseline until v0.2.0 moved the struct's own defaults;
     // it is pinned here (not read off Settings{}) so it keeps that mechanism
     // meaning, and with max_iters = 500 written on it, it reconstructs the old
     // default path bit-identically.

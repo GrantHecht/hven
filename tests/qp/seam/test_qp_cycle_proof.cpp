@@ -10,7 +10,8 @@
 //   Ad_NET3_d1_m0_main    optimal -302.56103364   m8: a period-4 loop at the optimum to 13325
 //   Ad_STEENBRB_m5_main   optimal -6048233777.8   m8: a monotone tie march, no cycle
 //   Ad_ACOPR118_m1_main   optimal -2399.0337851   m8: optimal in 3008 minors (a slow feasibility
-//   phase) Ad_NET3_m11_main      local 0.10989 (IPOPT)   a cycle stop after QPD-P activations (exit
+// phase) Ad_NET3_m11_main local 0.10989 (IPOPT) a cycle stop after degeneracy-perturbation
+// activations (exit
 //   re-price)
 // (Ad_SPANHYD_m43_main and Ad_CRESC50_m207_soc, which pinned the removed one-step fallback's
 // counter sum here, now serve test_qp_walk_degen.cpp's one-walk cap test.)
@@ -141,8 +142,8 @@ void expect_cycle_ended(const QpDump &d, const Traced &t, Index m8_minors, Index
         const double xs = std::max(1.0, s.x.lpNorm<Eigen::Infinity>());
         EXPECT_LE(std::max({k.eq, k.ineq, k.box}) / xs, 1e-4) << route(d, s);
         // THE EXACT DATA (qp-degen D2): the point a cycle stop returns sits on its pins' exact
-        // bounds and inside the exact box, whatever QPD-P shifts were in force when its best
-        // iterate was recorded.
+        // bounds and inside the exact box, whatever degeneracy-perturbation shifts were in force
+        // when its best iterate was recorded.
         Index off_pin = 0;
         Index off_box = 0;
         for (Index i = 0; i < d.qp.n(); ++i) {
@@ -270,7 +271,7 @@ TEST(QpCycleProof, ADegenerateVertexIsCertifiedWithNoCycleEvent) {
 // ---------------------------------------------------------------------------------------------
 // THE HISTORY'S TWO INVARIANTS (qp-degen review, finding 1): a working set's leave level and its
 // re-entry level are one function L(x, S) of the point and THAT working set, and levels recorded
-// on different data (a QPD-P activation) are never compared.
+// on different data (a degeneracy-perturbation activation) are never compared.
 // ---------------------------------------------------------------------------------------------
 namespace {
 
@@ -339,10 +340,11 @@ TEST(QpCycleProof, AWorkingSetLeftWithASlackRowIsComparedUnderItself) {
     }
 }
 
-// INVARIANT (ii): S is left and, before it is re-entered at the level it was left at, a QPD-P
-// activation moves row 0's bound (a new data epoch). The two levels were read on different QPs:
-// no event (the reviewed code compared them, and counted one). Within the new epoch the history
-// works as before: S, left again and re-entered at no lower level after motion, is an event.
+// INVARIANT (ii): S is left and, before it is re-entered at the level it was left at, a
+// degeneracy-perturbation activation moves row 0's bound (a new data epoch). The two levels were
+// read on different QPs: no event (the reviewed code compared them, and counted one). Within the
+// new epoch the history works as before: S, left again and re-entered at no lower level after
+// motion, is an event.
 TEST(QpCycleProof, ARevisitAcrossAPerturbationEpochIsNotACycleEvent) {
     QpProblem qp = one_row_qp();
     const Vec ae = row_norms(qp, true);
@@ -408,10 +410,11 @@ TEST(QpCycleProof, Acopr118Major1sFeasibilityPhaseIsNotACycle) {
 
 // THE EXIT RE-PRICE (qp-degen review, finding 2). NET3 default major 11 (nonconvex; local
 // 0.10989, IPOPT; the main QP of the TRAIN cell's major 11, section 8.4) ends at a cycle stop after
-// QPD-P activations: the best iterate's pins are re-seated on their exact bounds, which moves x
-// after its pass priced it (before the fix its exported z missed the re-priced value by up to 5e4 x
-// the floor below). Every bound multiplier the walk exports on a pinned column is the re-priced one
-// at the exported x, z_i = (Hx + g + Ae'lambda_e + Ai'lambda_i)_i, to the column's rounding floor.
+// degeneracy-perturbation activations: the best iterate's pins are re-seated on their exact bounds,
+// which moves x after its pass priced it (before the fix its exported z missed the re-priced value
+// by up to 5e4 x the floor below). Every bound multiplier the walk exports on a pinned column is
+// the re-priced one at the exported x, z_i = (Hx + g + Ae'lambda_e + Ai'lambda_i)_i, to the
+// column's rounding floor.
 TEST(QpCycleProof, ACycleStopsReseatedPointExportsRepricedBoundMultipliers) {
     const QpDump d = fixture("Ad_NET3_m11_main.txt");
     const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
@@ -456,15 +459,15 @@ TEST(QpCycleProof, ACycleStopsReseatedPointExportsRepricedBoundMultipliers) {
     EXPECT_GT(pinned, 0);
 }
 
-// THE HISTORY'S TOLERANCE IS THE FEASIBILITY FLOOR (qp-degen review fix round, ruling on option
-// 1). NET3 default major 42's main QP, dumped on the review head: the walk crosses a near-feasible
-// stretch (rows ~6e-8 x row scale off) trading objective for rows. With the multiplier-free
-// tolerance at the footprint's CAP those points read as ON the rows, where only f is compared: a
-// working set re-entered with its rows 8% lower and f 1.2e-2 higher was a cycle event, QPD-P was
-// armed, the infeasibility certificate was reached on perturbed data and dropped, and the walk
-// ended kNumericalError after 98 minors (the dump's own result line) -- the SQP then took the
-// failed subproblem's step instead of the elastic tier, and NET3 was lost on TRAIN. At the floor
-// the row fall is progress: no event, and the walk returns the verified kInfeasible, as d3f did.
+// THE HISTORY'S TOLERANCE IS THE FEASIBILITY FLOOR (review fix). NET3 default major 42's main QP,
+// dumped on the review head: the walk crosses a near-feasible stretch (rows ~6e-8 x row scale off)
+// trading objective for rows. With the multiplier-free tolerance at the footprint's CAP those
+// points read as ON the rows, where only f is compared: a working set re-entered with its rows 8%
+// lower and f 1.2e-2 higher was a cycle event, degeneracy-perturbation was armed, the infeasibility
+// certificate was reached on perturbed data and dropped, and the walk ended kNumericalError after
+// 98 minors (the dump's own result line) -- the SQP then took the failed subproblem's step instead
+// of the elastic tier, and NET3 was lost on TRAIN. At the floor the row fall is progress: no event,
+// and the walk returns the verified kInfeasible, as d3f did.
 TEST(QpCycleProof, Net3Major42sNearFeasibleStretchIsNotACycle) {
     const QpDump d = fixture("Ad_NET3_m42_main.txt");
     ASSERT_NE(d.result.find("status=3 minors=98"), std::string::npos)

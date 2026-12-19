@@ -5,8 +5,8 @@
 
 ///////////////////////////////////////////////////////////////////////////////
 // declared_route.h -- the transcription chain and the multipliers-only seed,
-// spelled out once for the suites in this directory that need both (M6 W5
-// T8.9, in place of the retired NLPSolver wrapper).
+// spelled out once for the suites in this directory that need both (in place of
+// the retired NLPSolver wrapper).
 //
 // Nothing here is a solver and nothing here is behaviour: `transcribe` is the
 // three public calls make_nlp_program(problem) makes, kept apart only because

@@ -279,7 +279,7 @@ TEST(IpmPhases, TrailingSolveIsConditionalOnThePrecedingOptimize) {
 }
 
 // THE PER-PHASE VERDICT, which is the whole of the defect design §2.3
-// registered for this task. Before T8.4 the stop reason was phase-scoped and
+// describes. The stop reason used to be was phase-scoped and
 // the verdict was per CALL, so a later phase that left without assigning one
 // reported the EARLIER phase's answer. The engine resets the verdict at every
 // phase start now, so the two cannot disagree.
@@ -292,7 +292,7 @@ TEST(IpmPhases, EachPhaseCarriesItsOwnVerdict) {
     // optimize phase leaves the feasibility phase's own verdict standing beside
     // it rather than overwriting it.
     o.phases = {hven::IpmPhase::kSolve, hven::IpmPhase::kOptimize};
-    // RE-DERIVED at M7 W2 D1 (2026-09-18), the declared IPM-default event: 10
+    // RE-DERIVED at the declared IPM-default event (2026-09-18): 10
     // became 7. The cap here is an instrument, not a claim -- it exists to stop
     // the optimality phase while leaving the feasibility phase's own verdict
     // standing -- and the trajectory it is tuned against moved. Measured
@@ -681,7 +681,7 @@ TEST(SolveBudget, SqpRestorationIsBudgetedFromTheEffectiveCap) {
     // that reached only some of them would let a capped solve enter restoration
     // it has no budget for.
     //
-    // ON A RESTORATION FIXTURE (M6 W5 T8.4 fix1). T8.4 ran this on HS7, which
+    // ON A RESTORATION FIXTURE. This once ran on HS7, which
     // never restores, so the two reads a partial sweep would have missed were
     // never exercised and the test could not tell a swept implementation from
     // an unswept one. This model's equality is blocked by its box, so the
@@ -736,7 +736,7 @@ TEST(SolveBudget, SqpRestorationIsBudgetedFromTheEffectiveCap) {
 }
 
 // ===========================================================================
-// (6) EVALUATION PROVENANCE (M6 W5 T8.4 fix1).
+// (6) EVALUATION PROVENANCE.
 //
 // The four shared diagnostics are a statement about the RETURNED point of the
 // DECLARED problem. Three things can be true of the evaluation an engine has
@@ -807,12 +807,12 @@ Eigen::VectorXd two_var_start(double a, double b) {
 } // namespace
 
 TEST(SolveResult, AFeasibilityOnlyLastPhaseReportsStationarityUnmeasured) {
-    // THE SETTLER'S S1 / the lane's Critical, pinned on both sides.
+    // A CRITICAL DEFECT, pinned on both sides.
     //
     // A `{kSolve}` call runs the feasibility phase alone. That phase evaluates
     // through eval_soe at objective scale 0.0 and then zeroes both primal
     // blocks, so the right-hand side it leaves behind carries NO declared
-    // objective gradient at all -- and the T8.4 result assembly nevertheless
+    // objective gradient at all -- and the result assembly nevertheless
     // divided that vector by the objective scale and reported it as a measured
     // declared stationarity. On the bench leg's `infeas2_spike` cell that
     // printed 0.000000000e+00 for a problem whose objective is f = x[1] and
@@ -884,8 +884,8 @@ TEST(SolveResult, AnActiveRestorationExitEmptiesTheResidualBlocks) {
     // (eval_nlp's nested arm), so an exit taken while it was active carries
     // rows that are not the declared ones: this fixture's declared equality is
     // x0^2 + x1^2 + 1, which is >= 1 EVERYWHERE, while the copied row is a
-    // tiny condensed number that reads as a nearly feasible point. T8.4
-    // reported the four diagnostics as NaN here and then copied those rows
+    // tiny condensed number that reads as a nearly feasible point. The
+    // result reported the four diagnostics as NaN here and then copied those rows
     // anyway. Empty is the contract's word for unmeasured; a zero-length
     // vector cannot be misread the way a copied one can.
     hven::IpmOptions o;
@@ -913,7 +913,7 @@ TEST(SolveResult, AnActiveRestorationExitEmptiesTheResidualBlocks) {
 }
 
 TEST(SolveResult, ReturnBestReportsTheBestIterateSObjective) {
-    // THE INHERITED MISMATCH, fixed here because IpmResult is T8.4's. The
+    // THE INHERITED MISMATCH, fixed here because IpmResult is the solver's own. The
     // return_best_ substitution replaces XSL and RHS with the BEST iterate's
     // pair, so x, the multipliers and the residuals all describe that point --
     // while `f` was taken from iters.back(), the LAST one. On a solve whose
@@ -1012,7 +1012,7 @@ TEST(SolveResult, ReturnBestAtAnActiveRestorationExitReportsTheBestIteratesDecla
 }
 
 TEST(IpmIntrospection, AnalysisIdentityOutlivesTheAnalysingSolver) {
-    // THE LIFETIME HOLE T8.4's fourth conjunct left open. That conjunct
+    // THE LIFETIME HOLE the fourth conjunct of the layout stamp left open. That conjunct
     // compared a captured value-array ADDRESS, which answers "did I lay this
     // program's tables" only while no other solver can be handed the same
     // address. Here solver A analyses the program and DIES; solver B is
@@ -1101,10 +1101,9 @@ TEST(SolveResult, TheIpmClockRunsFromThePublicEntry) {
 }
 
 TEST(SolveBudget, TheSqpTakesABudgetOnEveryPublicOverload) {
-    // Design section 2.2 puts the budget on EVERY public overload. T8.4 left
-    // the cold and bridge entries hardcoding SolveBudget{}, which meant a
-    // STAGED warm start could not be budgeted at all: the warm-start overloads
-    // refuse to run beside a staged value.
+    // Design section 2.2 puts the budget on EVERY public overload. The cold and bridge entries once
+    // hardcoded SolveBudget{}, which meant a
+    // warm start could not be budgeted at all.
     const auto p = hven::test_support::make_hs(7);
     hven::SqpOptions o = quiet_sqp();
     o.common.max_iterations = 200;
@@ -1117,8 +1116,8 @@ TEST(SolveBudget, TheSqpTakesABudgetOnEveryPublicOverload) {
     EXPECT_EQ(capped.status, hven::SolveStatus::kIterationLimit);
 
     // The bridge-taking form, and a PAYLOAD riding it -- the combination that
-    // had no budgeted door at all before T8.4, and which T8.5 turned from a
-    // staged value into an argument on this same overload family.
+    // had no budgeted door at all before, and which is now an argument on
+    // this same overload family rather than a staged value.
     hven::SqpSolver bridge_driver(o);
     // The borrow idiom this suite's bench neighbours use: a shared_ptr with an
     // EMPTY owner, so the bridge names a model it does not own.
@@ -1148,12 +1147,12 @@ TEST(SolveBudget, TheSqpTakesABudgetOnEveryPublicOverload) {
 }
 
 // ===========================================================================
-// (12) The boundary refusals, and the finiteness gate (M6 W6 T2).
+// (12) The boundary refusals, and the finiteness gate.
 // ===========================================================================
 //
 // Every throw in solve_result.cpp is a SIZE check at the public boundary --
 // CLAUDE.md §4's rule that Eigen's own asserts, compiled out under NDEBUG, must
-// never be the only guard. The W6 T0 coverage read found all of them cold
+// never be the only guard. A coverage read found all of them cold
 // (src/solver/solve_result.cpp was the lowest-read driver TU, 66.67 % lines,
 // and 33 of its 33 missed lines are these checks plus the finiteness gate).
 //
@@ -1820,7 +1819,7 @@ TEST(DeclaredDiagnosticsActivity, InfiniteBounds) {
                                                     vec_of({-kInf}), vec_of({10.0}), 1e-6);
     EXPECT_EQ(no_lower.stationarity, 3e-7);
     EXPECT_EQ(no_lower.complementarity, 0.0);
-    // The mirror (M8 step 12c, kills the dropped absent-UPPER charge): lower bound finite
+    // The mirror (kills the dropped absent-UPPER charge): lower bound finite
     // and inactive, no upper bound, a negative price -- an upper-bound price on a bound that
     // does not exist.
     const DeclaredDiagnostics no_upper = bound_diag(vec_of({5.0}), vec_of({-3e-7}), vec_of({-3e-7}),

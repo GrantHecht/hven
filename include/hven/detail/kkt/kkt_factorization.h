@@ -94,7 +94,7 @@ class KktFactorization {
     int num_threads() const { return opts_.threads; }
 
     /// The LIVE backend session's own count, read through
-    /// SymmetricFactor::threads() (M6 W5 T8.8). Distinct from
+    /// SymmetricFactor::threads(). Distinct from
     /// num_threads() above, which answers "what is this object configured
     /// with"; this one answers "what will the next backend call apply", which
     /// is what a boundary observation of the factor wants. The two agree
@@ -141,10 +141,9 @@ class KktFactorization {
     /// that needs a number monotone across those events must accumulate one
     /// ITSELF, at the site that calls `reconfigure()` -- see
     /// `IpmSolver::set_qp_params()` and the ledger's `factorizations`
-    /// (M6 W5 T8.7 fix1). Deliberately not a member here: this class is
+    /// Deliberately not a member here: this class is
     /// embedded in `IpqpEngine`, so a field added to it moves every QP kernel
-    /// object's member offsets, and this round's P-SYM gate is that those
-    /// objects are byte-identical.
+    /// object's member offsets, and those objects must stay byte-identical.
     const Counters &counters() const { return factor_.counters(); }
 
     /// Solve against the current factorization. `x` must already be sized.

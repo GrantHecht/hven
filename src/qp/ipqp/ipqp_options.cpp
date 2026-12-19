@@ -159,7 +159,7 @@ void validate(const IpqpOptions &opts) {
                         "consecutive escapes\" is not a count, it disables the tier outright",
                         opts.max_consecutive_escapes));
     }
-    // A2 (M7-37): the two shipped values only; any out-of-range cast is refused by name.
+    // The two shipped values only; any out-of-range cast is refused by name.
     // `mu_residual_floor` is a bool: it has no refusable value and therefore no predicate.
     enum_in_range(opts.barrier_initial_rule, IpqpBarrierInitialRule::kComplementarity,
                   "advanced.ipqp.barrier_initial_rule");
@@ -174,7 +174,7 @@ void validate(const IpqpOptions &opts) {
             "SqpSolver: advanced.ipqp.max_factorizations ({}) must be empty (derived) or >= 1",
             *opts.max_factorizations));
     }
-    // A3 (M7-38): 0 is legal (skip whenever a memory exists); a count cannot be negative.
+    // 0 is legal (skip whenever a memory exists); a count cannot be negative.
     if (!(opts.ladder_skip_after >= 0)) {
         throw std::invalid_argument(fmt::format(
             "SqpSolver: advanced.ipqp.ladder_skip_after ({}) must be >= 0; it counts consecutive "

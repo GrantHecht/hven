@@ -29,7 +29,7 @@ REM is confirmed by the strongest evidence there is: across five real CI
 REM runs, the component installed, libiomp5md.lib resolved at configure
 REM time under C:\Program Files (x86)\Intel\oneAPI\compiler\latest\lib
 REM exactly where FindMKL.cmake expects it, and every test binary that
-REM links it loaded and ran. See docs/ci.md's Windows lane section.
+REM links it loaded and ran. See docs/ci.md's Windows section.
 REM
 REM Usage: scripts\install_windows_mkl.bat
 REM Requires: curl (bundled with Windows 10 1803+ and the windows-latest

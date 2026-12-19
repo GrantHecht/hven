@@ -73,7 +73,7 @@ theorem vOut_plainS {σ : Sig} {cfg : Cfg} {s : DState σ} {a : Ans σ} (hsoc : 
     (vOut cfg s a).v =
         (judge cfg.K (optS cfg s a).funnel (mainCtx (preludeState cfg s a) (optS cfg s a) a)).1 ∧
       (vOut cfg s a).socApplied = false ∧ (vOut cfg s a).srAdmitted = false ∧
-      (vOut cfg s a).xT = (qsE a).p.map (fun v => (optS cfg s a).x + v) ∧
+      (vOut cfg s a).xT = (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x) ∧
       (vOut cfg s a).rc =
         (judge cfg.K (optS cfg s a).funnel (mainCtx (preludeState cfg s a) (optS cfg s a) a)).2.1 := by
   have hR : ¬ socRanP cfg (preludeState cfg s a) (optS cfg s a) a := fun h => by
@@ -157,6 +157,17 @@ theorem w_build (c : Fin 2 → ℝ) : BuildBox wB c c := by
 /-- BX-3 for the wrapper box. -/
 theorem w_clamp : ClampSpec wB := fun y => by
   refine w_inBox.mpr ⟨⟨?_, ?_⟩, ?_⟩ <;> simp
+
+/-- BX-3′ for the wrapper box (bounds re-pin, Part B): the clamp is coordinatewise. -/
+theorem w_clampExact : ClampExact wB := fun y i => by
+  fin_cases i
+  · show ((min (max (y 0) 0) 1 : ℝ) : EReal) =
+      max ((0 : ℝ) : EReal) (min ((y 0 : ℝ) : EReal) ((1 : ℝ) : EReal))
+    rw [ereal_min_coe, ereal_max_coe, EReal.coe_eq_coe_iff]
+    simp only [max_def, min_def]
+    split_ifs <;> linarith
+  · show ((max (y 1) 0 : ℝ) : EReal) = max ((0 : ℝ) : EReal) (min ((y 1 : ℝ) : EReal) ⊤)
+    rw [min_top_right, ereal_max_coe, max_comm]
 
 /-- The wrapper problem's evaluation: `f' = t`, `h' = |1 - x - t|`. -/
 def wEval (y : Vec wSig.n) : Vals wSig := ⟨rv (y 1), rv |cmC (y 0) - y 1|, true, ()⟩
@@ -245,7 +256,8 @@ def wA : Ans wSig :=
     qctx := ![1 / 2, 1 / 2], qf := true, b2 := none, eqbB := false, dropB := false, hf := none,
     s1 := false, s2 := false, s3 := false, qs := wQs, inBoxTol := false, eg := false,
     lad := ⟨false, false, none, wQs⟩, warmNonempty := false, regDiffers := false,
-    evF1 := wEval ![1, 0], evT := wEval ![1, 0], eqbOn := false, eqbSuspect := false,
+    evF1 := wEval ![1, 0], evT := wEval ![1, 0], zeroed := false, predT := rv (1 / 2),
+    predF1 := rv (1 / 2), predFl := rv (1 / 2), eqbOn := false, eqbSuspect := false,
     eqbZ := false, ovr := false, socA := ⟨.optimal, none, wEval ![1 / 2, 1 / 2], (), 0, 0⟩,
     srX := ![1, 0], srEv := wEval ![1, 0], srParentOk := false, eqbRung := none, tokC := false,
     evC := wEval ![1, 0], lamC := (0, 0), cb := false }
@@ -286,7 +298,7 @@ theorem w_judge :
       (.acceptF, .none, ⟨100, 100, true, true, false⟩) := by
   obtain ⟨-, hF, hE, -⟩ := w_optS
   simp only [mainCtx, hF, hE, w_prelude]
-  simp [judge, wA, w0, wEval, qsE, wQs, wCfg, subRunCfg, subCfg, cmCfg, cmK, cmC]
+  simp [judge, wA, w0, wEval, wQs, wCfg, subRunCfg, subCfg, cmCfg, cmK, cmC]
   norm_num
 
 theorem w_popt : Popt wCfg w0 wA := by
@@ -298,6 +310,11 @@ theorem w_popt : Popt wCfg w0 wA := by
 theorem w_add : (![1 / 2, 1 / 2] : Vec wSig.n) + ![1 / 2, -1 / 2] = ![1, 0] := by
   ext i
   fin_cases i <;> simp <;> norm_num
+
+/-- The sub-major's trial is in the wrapper box, so its clamp is itself (bounds re-pin, Part B;
+`clamp_of_inBox` with `w_clampExact`). -/
+theorem w_clamp_trial : wSig.clamp (![1, 0] : Vec wSig.n) = ![1, 0] :=
+  clamp_of_inBox w_clampExact (w_inBox.mpr ⟨⟨by simp, by simp⟩, by simp⟩)
 
 /-- The certificate's scale of the sub-major's step is at most `1` (2026-12-17). -/
 theorem w_scale : ScaleLe wB ![1 / 2, 1 / 2] ‖(![1 / 2, -1 / 2] : Vec wSig.n)‖ 1 := by
@@ -319,15 +336,16 @@ theorem w_ansOk : AnsOk wCfg wO w0 wA := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [wA, wQs], by simp [wA, wQs], by simp [wA, wQs],
       fun v _ hv => ?_⟩, fun h => absurd h.2.1 (by simp [wA]),
     fun h => absurd h.2.1 (by simp [wCfg, subRunCfg, subCfg, cmCfg]), fun _ v hv => ?_,
-    fun h => absurd h.2.2.1 (by simp [wCfg, subRunCfg, subCfg, cmCfg])⟩
+    fun h => absurd h.2.2.1 (by simp [wCfg, subRunCfg, subCfg, cmCfg]), bx8_of_isSome rfl⟩
   · simp only [wA, wQs, Option.some.injEq] at hv
     subst hv
     rw [show (qpIn (preDispS wCfg w0 wA)).ctx = ![1 / 2, 1 / 2] from buildState_qp _]
     refine ⟨w_inStep.mpr ⟨⟨?_, ?_⟩, ?_⟩, w_scale⟩ <;> simp <;> norm_num
-  · simp only [qsE, wA, wQs, Bool.false_eq_true, false_and, ↓reduceIte, Option.some.injEq] at hv
+  · simp only [qsV, qsE, wA, wQs, Bool.false_eq_true, false_and, ↓reduceIte,
+      Option.some.injEq] at hv
     subst hv
-    show wA.evT = wEval ((dispS wCfg w0 wA).x + ![1 / 2, -1 / 2])
-    rw [w_optS.2.2.2.2.2, w_add]
+    show wA.evT = wEval (wSig.clamp ((dispS wCfg w0 wA).x + ![1 / 2, -1 / 2]))
+    rw [w_optS.2.2.2.2.2, w_add, w_clamp_trial]
     rfl
 
 /-- The sub-major's committed point `(½, ½) + (½, -½) = (1, 0)`. -/
@@ -356,11 +374,16 @@ theorem wMajor : MajorBox wB wCfg wO (.accept .f .commit) w0 (.cont w1) := by
       ite_eq_right w_notZero, ite_eq_right (by rw [w_optS.2.2.2.2.1]; simp), h1]
     rfl
   have h := majorBox_acc (B := wB) (O := wO) (xC := wX1) w_ansOk w_popt (by rw [h1]; rfl)
-    (by rw [hx]; rfl) hC0
+    (by
+      rw [hx]
+      show Option.map (fun v => wSig.clamp ((optS wCfg w0 wA).x + v)) (some ![1 / 2, -1 / 2]) =
+        some wX1
+      rw [Option.map_some, w_optS.1, w_add, w_clamp_trial, ← w_X1]) hC0
     ⟨by
       rw [show (buildState (preludeState wCfg w0 wA) wA).x = ![1 / 2, 1 / 2] from w_optS.2.2.2.2.2]
       exact w_build _,
-     fun h => (by cases h), fun x ev h => (by cases h), fun ε _ hε _ _ => by
+     fun h => (by cases h), fun x ev h => (by cases h), fun x ev h => (by cases h),
+     fun ε _ hε _ _ => by
       refine w_inBox.mpr ⟨⟨?_, ?_⟩, ?_⟩ <;> simp [wA] <;> linarith⟩
   rw [hk] at h
   exact h
@@ -481,9 +504,9 @@ theorem p3b_sub : wCfg.Valid ∧ wCfg.role = .sub ∧ (Leaf.accept .f .commit).r
   have hx0 : InBoxε wB εW w0.x := w_inBox.mpr ⟨⟨by norm_num [w0]; linarith [εW_pos],
     by norm_num [w0]; linarith [εW_pos]⟩, by norm_num [w0]; linarith [εW_pos]⟩
   have hs := sub_box_reach hrole εW_pos.le w_subOk.2.2.1 w_clamp (w_qpBox εW_pos.le)
-    (mul_one εW).le w_init hx0 w_reach
-  exact ⟨hv, hrole, sub_no_resume hrole (MajorBox.major w_qp14 wMajor), hs,
-    returned_inBox hrole εW_pos.le w_clamp (w_qpBox εW_pos.le) (mul_one εW).le hs (Or.inl rfl)⟩
+    w_init hx0 w_reach
+  exact ⟨hv, hrole, sub_no_resume hrole (MajorBox.major wMajor), hs,
+    returned_inBox hrole εW_pos.le w_clamp (w_qpBox εW_pos.le) hs (Or.inl rfl)⟩
 
 /-- **Non-vacuity of `subChain_inBox`** on both chains, and of `rs19_of_subRefines` (RESTATED
 2026-12-17, at `ε = εW`). -/

@@ -17,9 +17,8 @@ Runs on `ubuntu-latest`. Steps:
 
 1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`).
 2. Install `clang` and `ninja-build` via apt.
-3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (M7 WX
-   B0, WX-R7: the lane is the reference build for the exact route pins, so
-   it names its MKL; 2026.1 and 2026.2 are bit-identical on every WX cell)
+3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (the lane is the reference build for the exact route pins, so
+   it names its MKL; 2026.1 and 2026.2 are bit-identical on every route-pin cell)
    via the Intel oneAPI apt repository, then export `ONEAPI_ROOT` and `MKLROOT` into
    `$GITHUB_ENV` so `cmake/FindMKL.cmake` is not limited to its three
    hardcoded fallback paths for libiomp5's directory (the piece most prone
@@ -33,7 +32,7 @@ Runs on `ubuntu-latest`. Steps:
    compiles the pinned arms; any other runner compiles the portable arms. The
    hosted pool mixes CPU models, so this is per-run: run 40985070468 passed on
    one runner and moved 39 route cells on an AVX-512 one, same commit and
-   image (WX-R13). A run that lands off-reference is green on the portable
+   image. A run that lands off-reference is green on the portable
    contract, not a pin check.
    Then "Runner CPU and MKL dispatch" prints `lscpu` and
    `build/tests/hven_mkl_dispatch.txt` (the signature and the verdict) every
@@ -90,8 +89,8 @@ Runs on `macos-latest` (Apple Silicon). Steps:
 5. Build (`cmake --build build-macos`).
 6. Test (`ctest --test-dir build-macos --output-on-failure`) — the one lane
    whose run asserts committed float rows rather than reporting them as
-   context-mismatched. The step sets `VECLIB_MAXIMUM_THREADS=1` (M7 WX B0,
-   ruling R-4; register M3-8): two runs of identical code differed on 19 of 68
+   context-mismatched. The step sets `VECLIB_MAXIMUM_THREADS=1` (to make
+   Accelerate's results run-to-run deterministic): two runs of identical code differed on 19 of 68
    failing cells while Accelerate's threading was unpinned. The library respects a pre-set value
    (`ensure_accelerate_initialized` uses `setenv(..., 0)`). Accelerate values recorded
    unpinned are re-observed under it.
@@ -288,10 +287,10 @@ is superseded — `SAFER_FAST` now runs under every golden-rig trace at 1e-14
 relative tolerances on Linux, macOS, and Windows alike, this section's
 feature-detection evidence included; nothing left to decide.
 
-## Coverage lane (`linux-clang-coverage` job) — added M6 W6 T7, 2026-09-14
+## Coverage lane (`linux-clang-coverage` job) — added 2026-09-14
 
 `.github/workflows/ci.yml:30` carries a fourth job the three sections above do
-not describe: a **report-only** coverage lane (owner directive, 2026-08-25). It
+not describe: a **report-only** coverage lane (a maintainer decision, 2026-08-25). It
 runs the suite under LLVM source-based coverage through
 `scripts/run_coverage.sh`, publishes the per-file table and the HTML as an
 artifact, and puts the totals row in the job summary. It has **no percentage
@@ -302,9 +301,9 @@ Everything it produces is an **instrument tree** reading: never a pin, never a
 baseline, never a timing.
 
 **The instrument-tree exclusion hook.** `scripts/run_coverage.sh` owns the whole
-configure/build/ctest/report path so CI and local runs cannot drift, and since
-M6 W6 T0 it also owns the disposition M5 registered for the three cells that
-failed under CI's first coverage run. The hook is a ctest `-E` regex inside the
+configure/build/ctest/report path so CI and local runs cannot drift, and it also
+owns the disposition for the three cells that failed under CI's first
+coverage run. The hook is a ctest `-E` regex inside the
 script (`COVERAGE_EXCLUDE_REGEX`, overridable in the environment for a one-off
 run) under a **two-condition rule**: a cell is named there only if (i) it is
 *observed* to fail under the instrument tree — the coverage flags change codegen,
@@ -314,15 +313,15 @@ matters because a failing gtest still writes its `.profraw`: tolerating a failur
 keeps that cell's coverage, while `-E` drops it. A cell that fails instrumented
 but covers paths nothing else reaches is therefore *tolerated*, not excluded.
 **The list ships EMPTY**, and that is the finding rather than an omission — all
-three M5 candidates ran and passed on the W6 T0 and T2 reads of this box. Every
+three candidates ran and passed on later reads of the box. Every
 run prints the regex in force beside its ctest status, so a report read later
 cannot mistake an empty exclusion for a wide one.
 
 **`COVERAGE_TOLERATE_FAILURES=1`** stays as CI's escape hatch and is what the
 lane sets: the report still comes from whatever ran, and the failure signal is
-preserved separately in the job summary. It is no longer the *mechanism* for the
-M5 trio — the hook above is — but it remains the right answer for a foreign
-runner microarchitecture, which is where M5's observation was made.
+preserved separately in the job summary. It is no longer the *mechanism* for those
+three cells — the hook above is — but it remains the right answer for a foreign
+runner microarchitecture, which is where the original observation was made.
 
 **A known reporting effect: the PCH under-read.** Library headers whose inline
 bodies are compiled inside a TU that consumes the precompiled header can report
@@ -339,14 +338,14 @@ that experiment before concluding the code is untested. A future read that wants
 those rows right can take the reduced PCH-off arm beside the main read, at the
 cost of one extra build.
 
-**Codecov is the owner's item.** The upload step no-ops until the
+**Codecov is the maintainers' item.** The upload step no-ops until the
 `CODECOV_TOKEN` secret exists, and `codecov.yml` pins both status checks
 informational — the service displays coverage and never gates a merge. The one
-outstanding piece is **path mapping**: the M5 close recorded that the first
+outstanding piece is **path mapping**: the first
 upload succeeded and that "any dashboard oddity is a path-mapping config item"
 (`docs/notes/2026-08-m5-ledger.md:625-627`). That is a dashboard-side
-configuration owned by the repository owner, not a lane change, and W6 did not
-touch it.
+configuration owned by the repository owner, not a CI change, and it has not
+been touched.
 
 ## Build and test presets: what CI actually exercises
 
@@ -566,7 +565,6 @@ columns in `tests/bench/test_corpus_cells.cpp`, the ones the divergence register
 reports rather than asserts on Accelerate — put their values in these files,
 which is what makes a reported value re-readable from a named run rather than
 lost. (The Test step's own comment also names `test_ssn_engine.cpp` here; that
-file's Accelerate readings were *pinned* as assertions at gate B, register
-entry M3-4, and it records no properties today.) It is
+file's Accelerate readings were *pinned* as assertions, and it records no properties today.) It is
 diagnostic, never an assertion: nothing in the gate reads it, and a value that
 only exists in one of these XML files has been reported, not pinned.

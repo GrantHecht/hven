@@ -4,14 +4,14 @@
 #pragma once
 
 /// @file
-/// @brief QPD-P: the walk's lazy data perturbation, armed by THE CYCLE-PROOF MEMORY's first cycle
+/// @brief The walk's lazy data perturbation, armed by THE CYCLE-PROOF MEMORY's first cycle
 ///        event (walk_engine.h, section 4), with its frozen constants and the pure helpers the
 ///        engine and the tests share.
 ///
 /// The perturbation reads the ratio test's near-tie set: the candidates within a bound-band width
-/// of the step's minimum ratio. The constants are the pre-freeze G1 picks
-/// (docs/notes/data/2026-11-m8-qpd/readings/G1.txt on branch qpd) and are not options. The QPD arms
-/// R1a-R1d and the perturbation's own option were removed in 0.2.0 (docs/migration-0.2.md).
+/// of the step's minimum ratio. The constants were fixed by a measurement taken before the 0.2.0
+/// freeze and are not options. The experimental degeneracy arms and the perturbation's own option
+/// were removed in 0.2.0 (docs/migration-0.2.md).
 
 #include <cmath>
 #include <cstddef>
@@ -36,14 +36,14 @@ struct BandState {
     double ftol = 0.0;
 };
 
-/// QPD-P: a member of the near-tie set a ratio test reports to the perturbation.
+/// A member of the near-tie set a ratio test reports to the perturbation.
 struct PerturbMember {
     bool is_ineq = false;
     Index idx = -1;
     bool upper = false; ///< a bound: the upper side (else the lower)
 };
 
-/// QPD-P: shift scale, as a fraction of feasibility_tol times the constraint's scale at solve
+/// The shift scale, as a fraction of feasibility_tol times the constraint's scale at solve
 /// start: eps = ftol * s0 * (kPerturbLo + kPerturbSpan * frac(phi_g * k)); a bound's is further
 /// capped at kPerturbBoundCap * ftol * colcap.
 constexpr double kPerturbLo = 1e-3;
@@ -53,8 +53,8 @@ constexpr double kPerturbBoundCap = 1e-2;
 /// frac(phi_g * k) for the golden ratio conjugate phi_g = (sqrt(5) - 1) / 2: the Weyl sequence.
 double perturb_weyl(Index k);
 
-/// QPD-P's per-solve state. `work` is the copy of the problem the walk reads (through its `qp`
-/// reference); `exact` is the data it restores. Each constraint activates at most once.
+/// The perturbation's per-solve state. `work` is the copy of the problem the walk reads (through
+/// its `qp` reference); `exact` is the data it restores. Each constraint activates at most once.
 struct PerturbState {
     bool enabled = false;
     bool disabled = false; ///< after a restoration: activation is off for the rest of the solve

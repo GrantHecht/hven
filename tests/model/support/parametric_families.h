@@ -142,7 +142,7 @@ make_jac(Index m, Index n, const std::vector<Eigen::Triplet<double>> &triplets) 
 
 // ParametricNlpModel precondition 2 (nlp_model.h): a wrong-sized parameter
 // vector is a caller error and throws, with the family named in the message
-// so the throw identifies its own source (project rule T6).
+// so the throw identifies its own source.
 inline void check_parameter_size(const Vec &p, Index expected, const char *family) {
     if (p.size() != expected) {
         throw std::invalid_argument(
@@ -834,8 +834,8 @@ class F3SpringChain : public ParametricNlpModel {
     // two bound vectors sized from them exist: Vec::Constant(n, ...) with a
     // negative n trips an Eigen assertion (Debug) or allocates nonsense
     // (Release) long before a constructor body could report anything, so a
-    // body check would be a diagnostic that never fires (project rule T6:
-    // the throw must be the thing that reports).
+    // body check would be a diagnostic that never fires (the throw
+    // must be the thing that reports).
     static Index checked_n(Index n) {
         if (n < 2) {
             throw std::invalid_argument(

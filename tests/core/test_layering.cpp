@@ -20,9 +20,9 @@
 // hven vendors (Eigen, fmt), and OTHER core/ headers. Nothing else under hven/.
 //
 // WHY IT EXISTS, stated because a rule with no failure story is decoration. Before
-// M3 phase-C S2, core/ledger.h included sqp/sqp_solver_types.h and, through it,
+// an earlier refactor, core/ledger.h included sqp/sqp_solver_types.h and, through it,
 // detail/globalization/ and detail/warmstart/ -- core/ depending upward on
-// drivers/. S2 eliminated that by moving the counters, the two status enums and
+// drivers/. That refactor eliminated it by moving the counters, the two status enums and
 // StartLevel into core/ homes. Nothing then stopped it coming back: the property
 // was asserted once, by hand, with `clang++ -H` in a report, and a single
 // `#include <hven/sqp/sqp_solver_types.h>` added to a core/ header would compile
@@ -31,11 +31,11 @@
 //
 // TWO CONCRETE ROUTES BACK IN, both live:
 //   * core/ledger.h's private section used to carry a note asserting the very
-//     dependency S2 deleted. It has been corrected and now says the opposite,
+//     dependency that refactor deleted. It has been corrected and now says the opposite,
 //     but a reader who wants a status-rendering helper is exactly the reader who
 //     reaches for sqp/sqp_solver_types.h.
 //   * core/start_level.h once re-declared `using Index = Eigen::Index;` rather
-//     than including qp/qp_types.h for it (S2); S2c deleted that alias and the
+//     than including qp/qp_types.h for it; a later change deleted that alias and the
 //     header now takes `Index` from core/types.h. A later "simplification" that
 //     reaches for qp/qp_types.h from any core/ header is still the inversion.
 //
@@ -161,7 +161,7 @@ std::string violation_reason(std::string path) {
         if (tier == "detail" && rest.compare(0, 12, "detail/core/") == 0) {
             return {};
         }
-        // The experimental key LISTS (`hven/experimental/*_list.h`, M8 API round step 7) are
+        // The experimental key LISTS (`hven/experimental/*_list.h`, an options-API addition) are
         // core-level: one X-macro each, no include at all, expanded by the core registry. The
         // tag headers beside them (`options.h`, `counters.h`) are not: they include solver/.
         if (tier == "experimental" && rest.size() > 7 &&
@@ -248,19 +248,20 @@ TEST(CoreLayering, TheScanActuallyReadsTheCoreHeaders) {
     // Index re-declaration a future simplification is most likely to "fix" by
     // including qp/qp_types.h. If either is ever renamed, this test is the place
     // that says so out loud instead of quietly scanning less.
-    // THE COUNT (RS-1a): 11 public headers and 7 internal ones (the seventh: M8 AP-4 G1's
+    // THE COUNT: 11 public headers and 7 internal ones (the seventh: the
     // detail/core/options_registry.h, the options registry's vocabulary -- ranges, field metadata,
     // rendering and the table-check macros -- which every layer's options table includes, so it
     // sits at the bottom), so a new core file has to be acknowledged here, in the same commit,
     // with the reason for it. It is asserted inside this
     // test, not as a test of its own, so the gtest list stays what it was. The eighth internal one
-    // (M8 API round step 7): detail/core/experimental_registry.h, the experimental options'
+    // (an options-API addition): detail/core/experimental_registry.h, the experimental options'
     // metadata tables, which the QP layer's resolved struct (detail/qp/qp_experimental.h) expands,
     // so it sits at the bottom with the options registry it extends. The twelfth public one and
-    // the ninth internal one (M8 API round step 8): core/experimental_counters.h, the experimental
+    // the ninth internal one (a later options-API addition): core/experimental_counters.h, the
+    // experimental
     // counter store every counters object nests, and detail/core/experimental_counter_registry.h,
     // its registry, which the QP layer's activation pass expands.
-    // The thirteenth public one (M8 S0): core/qp_second_order.h, the QP second-order report's
+    // The thirteenth public one: core/qp_second_order.h, the QP second-order report's
     // public types, which the ledger's SolveRecord and the SQP iteration record carry.
     EXPECT_EQ(headers_under(core_dir()).size(), 13U)
         << "include/hven/core/ gained or lost a header: acknowledge it here";

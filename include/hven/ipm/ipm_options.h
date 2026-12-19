@@ -121,7 +121,12 @@ struct IpmLinearOptions {
 ///
 /// The convergence tier reads `common.optimality_tol` (KKT and, unless
 /// `complementarity_tol` is set, barrier) and `common.feasibility_tol` (equality
-/// and inequality). Each tier's tolerances must not exceed the next tier's.
+/// and inequality). Neither a convergence nor an acceptable tolerance may exceed its divergence
+/// tolerance; an acceptable tolerance below its convergence tolerance is legal, and the tier reads
+/// the larger of the two. The acceptable
+/// tier reports `kAcceptable` after `acceptable_iterations` consecutive iterates inside its four
+/// tolerances (or at one such iterate where the solve cannot continue); under
+/// `ipm.gradient_scaling` each of those iterates meets them in the caller's units too.
 ///
 /// Member comments are generated from `HVEN_IPM_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct IpmTerminationOptions {
@@ -134,16 +139,42 @@ struct IpmTerminationOptions {
     /// Consecutive iterates that must sit inside the acceptable tolerances before kAcceptable.
     ///
     /// Consecutive iterates that must all sit inside the acceptable tolerances
-    /// before a solve reports `kAcceptable`. Default 50. Must be >= 1.
-    Index acceptable_iterations = 50;
-    /// Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-2.
-    double acceptable_stationarity_tol = 1.0e-2;
-    /// Acceptable-level equality tolerance. Default 1e-3.
-    double acceptable_equality_tol = 1.0e-3;
-    /// Acceptable-level inequality tolerance. Default 1e-3.
-    double acceptable_inequality_tol = 1.0e-3;
-    /// Acceptable-level complementarity tolerance. Default 1e-3.
-    double acceptable_complementarity_tol = 1.0e-3;
+    /// before a solve reports `kAcceptable`. Default 15 (Ipopt's acceptable_iter).
+    /// Must be >= 1.
+    Index acceptable_iterations = 15;
+    /// Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-4
+    /// (100 times the default optimality_tol, Ipopt's ratio of acceptable_tol to
+    /// tol). The options dump and the trace print the value as set; the tier reads
+    /// the larger of it and the convergence tolerance `common.optimality_tol`. Under
+    /// `ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure
+    /// and in the caller's units.
+    double acceptable_stationarity_tol = 1.0e-4;
+    /// Acceptable-level equality tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level equality tolerance. Default 1e-4. The options dump and the
+    /// trace print the value as set; the tier reads the larger of it and the
+    /// convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`
+    /// an acceptable iterate meets it in the scaled measure and in the caller's
+    /// units (the equality rows' violation).
+    double acceptable_equality_tol = 1.0e-4;
+    /// Acceptable-level inequality tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level inequality tolerance. Default 1e-4. The options dump and the
+    /// trace print the value as set; the tier reads the larger of it and the
+    /// convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`
+    /// an acceptable iterate meets it in the scaled measure and in the caller's
+    /// units (the inequality rows' violation).
+    double acceptable_inequality_tol = 1.0e-4;
+    /// Acceptable-level complementarity tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level complementarity tolerance. Default 1e-4. The options dump and
+    /// the trace print the value as set; the tier reads the larger of it and the
+    /// convergence tolerance (`complementarity_tol`, else `common.optimality_tol`).
+    /// Under `ipm.gradient_scaling` an acceptable iterate meets it in the scaled
+    /// measure and in the caller's units.
+    double acceptable_complementarity_tol = 1.0e-4;
 
     /// Divergence threshold on stationarity.
     ///
@@ -478,7 +509,7 @@ inline double effective_complementarity_tol(const IpmOptions &o) noexcept {
 ///
 /// Every per-field condition stated on the fields above, the cross-field
 /// orderings (`barrier_min <= barrier_initial <= barrier_max`; each convergence
-/// tolerance <= its acceptable tolerance <= its divergence tolerance), the two
+/// tolerance and each acceptable tolerance <= its divergence tolerance), the two
 /// governor guards (`kFunnel`/`kFilter` over `kClassicAdaptive` without
 /// `never_monotone`; `never_monotone` with `kMonitored`), every enum in range,
 /// and the reserved dense-arm values.

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W2 E2 step 1: the working-set dependency test and the entry detector
+// step 1: the working-set dependency test and the entry detector
 // (detail/qp/walk/ws_independence.h), on constructed QPs, in both ws_algebra modes.
 
 #include <cmath>
@@ -163,7 +163,7 @@ TEST_P(WsIndependence, CleanStartIsUntouched) {
     EXPECT_EQ(s.counters.minor_iters, s0.counters.minor_iters);
 }
 
-// E2 fix1, D2: the equality chain x0 - x1 = 0, x1 - x2 = 0 with x0 FIXED at 0
+// D2: the equality chain x0 - x1 = 0, x1 - x2 = 0 with x0 FIXED at 0
 // and x2's lower pin (optional) is dependent: eq0 + eq1 - e0 + e2 = 0. On the
 // eliminated path the pins are not constraint components of the factor; the
 // support must still name them (their coefficient is A_W^T y_hat at the pinned
@@ -236,7 +236,7 @@ TEST(WsIndependenceDetector, TheEliminatedSupportNamesThePinsTheDependencyUses) 
     EXPECT_FALSE(other);
 }
 
-// E2 fix1b (E2-D2): THE REMOVAL CERTIFICATE. Two working rows on x0, x1 that
+// THE REMOVAL CERTIFICATE. Two working rows on x0, x1 that
 // are dependent to eta = 1e-7 on the free columns, each touching the pinned
 // x2 with +-kEps = 1e-5. y_hat = (1, -1)/sqrt2 has residual ~eta/sqrt2 (a
 // found dependency) and gives x2's pin the coefficient ~sqrt2 * kEps: above
@@ -294,7 +294,7 @@ TEST(WsIndependenceDetector, APinInTheSupportByASmallCoefficientIsNotOfferedForR
 
 TEST(WsIndependenceDetector, WithNoRemovableMemberCertifiedTheBestCertifiedOneIsOfferedAlone) {
     // The same rows as MANDATORY equalities: the pin is the only removable
-    // member and is not certified, so it is offered alone (the E2 fix1 D2
+    // member and is not certified, so it is offered alone (the D2
     // behaviour: a dependency is never attributed to mandatory rows only).
     const QpProblem qp = near_dependent_rows_qp(/*as_equalities=*/true);
     WorkingSet ws(3, 0);
@@ -449,7 +449,7 @@ TEST(WsIndependenceCalibration, RefinedStatisticSeparatesBordered) {
 }
 
 // ---------------------------------------------------------------------------
-// E2 fix2 (settler S23, S24): the dependency test's landed contract, on both
+// The dependency test's landed contract, on both
 // algebras. `rows_view` factors K0 over `k0_rows` and borders `border_rows`
 // onto it (the Schur path), or factors the eliminated KKT over every row.
 // ---------------------------------------------------------------------------
@@ -508,7 +508,7 @@ struct RowsView {
         return detail::dependency_test(qp, ws, view(), a, o);
     }
 
-    // R-E's re-read (E2 fix6): the refinement run to its end on the same factor.
+    // The grey re-read: the refinement run to its end on the same factor.
     detail::DepTest reread(const Vec &a) const {
         return detail::certificate_coefficients(qp, ws, view(), a, o);
     }
@@ -658,7 +658,7 @@ TEST(WsIndependenceCalibration, AConvergedRhoBetweenKDepTolAndKDepUndecidableIsI
     }
 }
 
-// R-E (E2 fix6, settler S33): the grey re-read never flips a candidate farther than kDepTol from
+// The grey re-read never flips a candidate farther than kDepTol from
 // the span, and it certifies a grey dependent. For EVERY coefficient vector v, rho(v) = ||(a -
 // A_W^T v)_free|| / ||a|| >= the true relative distance, so the re-read rho' (plus its rounding
 // floor, kDepRereadKappa) <= kDepTol is a certificate. (i) S24's candidates (1, e, 0) at exact
@@ -852,7 +852,7 @@ TEST_P(WsIndependence, DependentShiftAddIsRefused) {
 }
 
 // ===========================================================================
-// M7 W2 E2 FIX ROUND 7 (settler E4-37(b)): AN UN-RUN TEST IS NOT A VERDICT OF
+// AN UN-RUN TEST IS NOT A VERDICT OF
 // DEPENDENCE. A pass whose factor does not hold its working set gives the test
 // nothing to solve with -- no factor, no solve, rho at its NaN default -- and
 // the verdict is then the integer screen's alone. `DepTest::unrun` says so, and
@@ -958,7 +958,7 @@ TEST_P(WsIndependence, AUsableFactorIsNeverAnUnrunTest) {
 }
 
 // ===========================================================================
-// THE DEAD-END RANK REPAIR's analysis (M7 W2 RDV; ws_independence.h, rank_repair), on constructed
+// THE DEAD-END RANK REPAIR's analysis (RDV; ws_independence.h, rank_repair), on constructed
 // working sets: the release set, its orientation on an inconsistent face, the mandatory rows'
 // own dependence, the stuck case, and the block path past kRankDenseRows rows.
 // ===========================================================================
@@ -1197,7 +1197,7 @@ TEST(WsRankRepair, BlockPathFindsTwoInconsistentDirections) {
                 released(r, detail::WsMember::Kind::kPin, 3));
 }
 
-// THE GRAM FACTOR'S DENSE COUNT (M8 DN-3): the block path factors G + tI once, on the dense arm
+// THE GRAM FACTOR'S DENSE COUNT: the block path factors G + tI once, on the dense arm
 // under kAlways (counted), on the platform session under kNever, and on the platform session
 // under kAuto too -- the block path runs only past kRankDenseRows rows, far above the SQP's
 // threshold -- with the same decision on every policy.

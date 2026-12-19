@@ -2,9 +2,9 @@
 // (see LICENSE).
 
 // The correctness gate for
-// bench/crossover_legs.h, the M5 W5 measurement instrument.
+// bench/crossover_legs.h, the crossover measurement instrument.
 //
-// The bench binary that produces the W5 artifact
+// The bench binary that produces the crossover artifact
 // (docs/notes/data/2026-08-m5-w5-crossover/) is not ctest-registered: a full
 // sweep of the dual-bindable census runs for hours. This file gates it under
 // the standing rule that a measurement binary's gate SHARES ITS
@@ -118,7 +118,7 @@ TEST(CrossoverAdapter, StatesTheSameProblemAsTheModelItWraps) {
     ASSERT_EQ(converted.me(), model->me());
     ASSERT_EQ(converted.mi(), model->mi());
     // Read verbatim, then through the absent-bound rule at the default threshold
-    // (M8 B7): the model's +/-1e20 free states are absent, and laid as infinities.
+    // (the absent-bound rule): the model's +/-1e20 free states are absent, and laid as infinities.
     EXPECT_EQ(converted.raw_lower(), model->lower());
     EXPECT_EQ(converted.raw_upper(), model->upper());
     Vec lower_read = model->lower();
@@ -272,7 +272,7 @@ TEST(CrossoverLegs, TheExportStagesIntoBothWarmLegs) {
     }
     const hven::IpmResult ipm_result = ipm.solve(hven::detail::problem_ref(*ipm_program), x0);
     ASSERT_EQ(ipm_result.status, hven::SolveStatus::kOptimal);
-    // THE EXPORT, OFF THE RESULT (M6 W5 T8.5).
+    // THE EXPORT, OFF THE RESULT.
     const WarmStart snapshot = ipm_result.warm_start;
     ASSERT_TRUE(!snapshot.empty());
     const WarmStart exported = snapshot;
@@ -289,7 +289,7 @@ TEST(CrossoverLegs, TheExportStagesIntoBothWarmLegs) {
     opts.common.feasibility_tol = 1e-8;
     opts.advanced.adaptive_dual_regularization = false;
 
-    // THE ARGUMENT FORM (M6 W5 T8.5): `stage(p); solve(b, x0)` is
+    // THE ARGUMENT FORM: `stage(p); solve(b, x0)` is
     // `solve(b, x0, p)`, and the cold arm is simply the overload without one.
     const auto solve_with = [&](const WarmStart *payload) {
         NlpModelAssembly bridge(converted);
@@ -381,7 +381,7 @@ TEST(CrossoverLegs, RunningANonDualBindingCellIsRefused) {
 // separate condition -- a margin needs both its legs -- which is what makes
 // "absent margin" and "failed leg" different statements.
 //
-// Pinned because the first W5 sweep stamped one cell-level `dnf_budget` across
+// Pinned because the first crossover sweep stamped one cell-level `dnf_budget` across
 // all four status columns when a cell was killed at its wall deadline,
 // contradicting the artifact's own per-leg CSVs on exactly the cells the
 // headline finding rests on.
@@ -422,7 +422,7 @@ TEST(CrossoverLegs, AKilledCellsAggregateRowReportsEachLegsOwnOutcome) {
     const std::string row = hven::crossover::margins_row(legs);
 
     // The legs that RAN say what they did. The interior-point flag's spelling
-    // moved in M6 W5 T8.4 (`CONVERGED` -> `optimal`), declared: with
+    // moved (`CONVERGED` -> `optimal`): with
     // ConvergenceFlags gone the leg reports SolveStatus's display names.
     EXPECT_NE(row.find("optimal"), std::string::npos)
         << "the interior-point leg converged and the aggregate must say so: " << row;
@@ -516,7 +516,7 @@ TEST(CrossoverLegs, MarginsAreColdMinusWarmAndAbsentWhenUndefined) {
 HVEN_SUPPRESS_DEPRECATED_END
 
 // ===========================================================================
-// M6 W5 T8.9 -- PARTITIONS THROUGH THE ADAPTER, ON A FIXTURE BIG ENOUGH TO
+// PARTITIONS THROUGH THE ADAPTER, ON A FIXTURE BIG ENOUGH TO
 // ADOPT TWO OF THEM
 // ===========================================================================
 //
@@ -533,7 +533,7 @@ HVEN_SUPPRESS_DEPRECATED_END
 // partition, run inline on the calling thread. So two partitions over an
 // Nlp is ONE empty partition plus the whole problem evaluated serially:
 // LAYOUT, not parallel evaluation. Genuine partitioned evaluation over an
-// Nlp needs per-partition cores and is registered for the M7
+// Nlp needs per-partition cores and is deferred to a later
 // ClaimStreamSource widening.
 //
 // The pin is therefore: the ADOPTED count is what was asked for, and the solve

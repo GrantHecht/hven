@@ -2,11 +2,12 @@
 // (see LICENSE).
 
 // witness_replay -- leg L4 of the stationarity-witness reading round (design v3 delta, section 7;
-// settler C601 A12). A TEST-ONLY tool: it loads QPCSDUMP files (the p7 corpus: a QP, its exported
+// A12). A TEST-ONLY tool: it loads QPCSDUMP files (the p7 corpus: a QP, its exported
 // point (x, lambda_e, lambda_i, z) and working set), runs the library's
 // `detail::stationarity_witness_reading` on each, and prints one tab-separated line per dump for
 // `compare_l4.py` to set against the offline reference (`witness_eval_aligned.py`). It is not
-// linked into hven::hven and registers no ctest: L4 is a leg, run by hand under box-lane.
+// linked into hven::hven and registers no ctest: L4 is a leg, run by hand, serialized on a quiet
+// machine.
 //
 // usage: hven_witness_replay <out.tsv> <dump-file-or-dir>...
 //        HVEN_REPLAY_PROBE=<column> in the environment also prints, on stderr, that column's
@@ -17,8 +18,8 @@
 // the failing-column count F, the component size C (columns) and U (rows), rho(lambda^), the tier
 // and component-only bucket, the winning candidate, rho of the winning candidate, and the three
 // witness flags, the cost, the snapped rows, the report-only exact/floor residual columns
-// (see PassResidual), and the last column `exit_data_half_refusal` (AMENDMENT-QPCS-M8 section 3:
-// the certificate's data half read on the exported point and multipliers, whatever the tier).
+// (see PassResidual), and the last column `exit_data_half_refusal`
+// (the certificate's data half read on the exported point and multipliers, whatever the tier).
 // Doubles are written %.17g so nothing is lost to the text.
 
 #include <algorithm>
@@ -216,7 +217,7 @@ constexpr const char *kHeader =
     "rho_loc\tdcol\tr_over_exact\tr_over_floor\trounding_excused\tmagnitude_dependent\tclean\t"
     "exit_data_half_refusal";
 
-// The exact/floor sub-classification report (settler ruling on L4, option (a)): exact vs floor is a
+// The exact/floor sub-classification report ( on L4, option (a)): exact vs floor is a
 // rounding-level split of PASS, reported and not asserted across builds, listed with the winning
 // candidate's residual against BOTH allowances. The library exposes rho (beyond the exact allowance
 // c u m*) but not rho_loc (beyond c u m* + kappa_w u mA*), so this recomputes both from scratch at

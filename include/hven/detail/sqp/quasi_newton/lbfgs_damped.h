@@ -27,9 +27,9 @@ namespace hven::detail {
 // Eigen-columns with |theta| <= truncation_tol*sigma are dropped; the truncated form is the
 // OPERATIONAL B (apply(), the Powell damping test and the lift data all read it).
 //
-// MIXED-LIFT DATA (ruling C30 BLOCKING-2): Theta is split by sign,
+// MIXED-LIFT DATA: Theta is split by sign,
 //   B = sigma*I + Up*Theta_p*Up^T - V*V^T,   V = Um*diag(sqrt(-theta_i)).
-// SCALES (ruling C30 BLOCKING-1): kappa_i = 2*||Up_i||_1 for each Up column and
+// SCALES: kappa_i = 2*||Up_i||_1 for each Up column and
 // kappa_i = 2*||V_i||_1 for each V column. Under a box ||p||_inf <= Delta the lifted
 // auxiliary u_i = Up_i^T p (resp. w_i = V_i^T p) is bounded by ||col_i||_1*Delta, so
 // auxiliaries divided by kappa_i stay within Delta/2 of the window.
@@ -91,7 +91,7 @@ struct LbfgsDampedCounters {
 };
 
 /// The mixed-lift data: B = S + u_plus diag(theta_plus) u_plus^T - v v^T, where the SCALAR
-/// PART S is sigma I unless `diag` is set, and then diag(diag) + base (M7 QN quality: the
+/// PART S is sigma I unless `diag` is set, and then diag(diag) + base (the
 /// nonlinear-variables-only restriction puts zeros on `diag`; a full-memory B rides in `base`).
 struct MixedLiftData {
     double sigma = 1.0;
@@ -105,7 +105,7 @@ struct MixedLiftData {
     Eigen::VectorXd kappa_v;           // q, 2*||v_i||_1
 };
 
-/// The quasi-Newton model the driver and the lift bridge read (M7 QN quality): the damped
+/// The quasi-Newton model the driver and the lift bridge read: the damped
 /// compact L-BFGS below, the full-memory damped BFGS and the nonlinear-variables-only
 /// restriction (qn_models.h). Every model is positive definite on the variables it acts on.
 class QnModel {

@@ -4,8 +4,7 @@
 #ifndef HVEN_TESTS_SUPPORT_CONSOLE_CAPTURE_H
 #define HVEN_TESTS_SUPPORT_CONSOLE_CAPTURE_H
 
-// The console-capture helper the live console pins share (M6 W5 T8.7 fix1,
-// astra's I2).
+// The console-capture helper the live console pins share.
 //
 // THE DIRECTORY IS `tests/support/`: fixtures owned by no component. Every suite
 // reaches this file as `"support/console_capture.h"` through the tests include
@@ -106,7 +105,7 @@ class StdoutCapture {
     /// @brief True when the redirection is actually in place; false only if the
     ///        platform refused a temporary file.
     ///
-    /// EVERY CAPTURE SITE CHECKS IT (M6 W5 T8.7b, the lane's second rider). The
+    /// EVERY CAPTURE SITE CHECKS IT. The
     /// doc used to say callers "should" and none did, so a platform that
     /// refused `std::tmpfile()` would have turned every console pin into a
     /// comparison of two empty strings that passes. The check is `EXPECT_TRUE`

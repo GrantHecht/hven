@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_saddle_exit.cpp -- M7 W2 NC3: THE SADDLE EXIT (walk_engine.h section 4c), on the walk
+// test_qp_saddle_exit.cpp -- THE SADDLE EXIT (walk_engine.h section 4c), on the walk
 // seam (docs/testing.md). A trusted-kWrong dead end -- a stationary point of a face whose
 // reduced Hessian is indefinite, nothing left to drop -- used to end the solve kNumericalError
 // (the certification branch of section 4b). The exit searches the face for a VERIFIED
 // negative-curvature direction and rides it; nothing is certified by the exit itself.
 //
-// The dumps are the C10 census's (tests/qp/fixtures/e2-d4/C10_*, the E2-D4 format; the
+// The dumps are (tests/qp/fixtures/e2-d4/C10_*, the D4QP format; the
 // `result` line is the in-cell outcome at m7 1f8d3118, `site=1335` the dead end's exit). The
 // elastic QPs of STEENBRB/D/E are feasible and their final face carries negative curvature
 // (dense oracle in docs/notes/data/2026-10-m7-w2-nc3-saddle-exit/REPORT.md: Z'HZ minima -12.3 /
@@ -264,7 +264,7 @@ void expect_no_ride(const char *file, QpWorkingSetAlgebra alg) {
 // (-0.05, 0), a saddle, where nothing can be dropped. The two local minimizers are (1, 0) at
 // f = -1.1 and (-1, 0) at f = -0.9; the exit's direction is +/-e0 and either is a correct answer.
 //
-// PREMISE WRITTEN OUT (M7 W2 W1). From x = 0 the EQP step to the saddle ASCENDS
+// PREMISE WRITTEN OUT. From x = 0 the EQP step to the saddle ASCENDS
 // ((Hx + g)'p = +0.005, p'Hp = -0.005) and THE ASCENT GUARD (4c) now rides -p instead, so that
 // walk never reaches the saddle; the solve SEEDED AT the saddle is the dead end this test is
 // about, and is what it now solves. The unseeded walk's reading is the guard's, asserted below.
@@ -374,10 +374,10 @@ TEST(QpNc3SaddleExit, SteenbreElasticQp1Refactorize) {
 
 // THE ZERO-CURVATURE DEAD END IS NEVER RIDDEN. STEENBRB qp3 is a restoration LP (H == 0) whose
 // walk stops AT its optimum (oracle f* = -48) and reads a FALSE kWrong there. There is no
-// curvature to find, so the exit must not ride. Since M7 W2 NC4 the point does not even reach the
+// curvature to find, so the exit must not ride. Since the point does not even reach the
 // search: THE CONVEX CERTIFICATE (section 4c) overrules the misread first, and the walk's own
-// first-order tests certify it (test_qp_convex_certificate.cpp holds the full battery). Until NC4
-// this test pinned the search's miss and the kNumericalError that followed it.
+// first-order tests certify it (test_qp_convex_certificate.cpp holds the full battery). Until the
+// convex certificate this test pinned the search's miss and the kNumericalError that followed it.
 TEST(QpNc3SaddleExit, AZeroCurvatureDeadEndIsNotRiddenSteenbrbRestorationLpQp3) {
     const QpDump d = hven::test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) +
                                                       "/C10_STEENBRB_qp3.txt");

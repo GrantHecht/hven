@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared assertion script for hven's install-tree ABI export contract, run
-# identically on all three CI lanes (linux/macos/windows -- via bash on
-# every lane, see .github/workflows/ci.yml) against that lane's own
+# identically on all three CI jobs (linux/macos/windows -- via bash on
+# every job, see .github/workflows/ci.yml) against that job's own
 # installed hvenTargets.cmake.
 #
 # Verifies the exact contract documented above the platform-macro and
@@ -198,8 +198,9 @@ DETAIL_STRAYS="$(cd "${INCLUDE_ROOT}/detail" && find . -mindepth 1 -maxdepth 1 -
 ${DETAIL_STRAYS}"
 echo "-- every include/hven and include/hven/detail directory is a known component"
 
-# The umbrella <hven/hven.h> includes every public header outside experimental/ (M8 B8; the M8 API
-# round step 7): a public header it does not name is a header no "#include <hven/hven.h>" consumer
+# The umbrella <hven/hven.h> includes every public header outside experimental/ (added with the
+# API-surface round): a public header it does not name is a header no "#include <hven/hven.h>"
+# consumer
 # can see. experimental/ is the explicit opt-in to unstable keys, so the umbrella names none of it.
 [ -f "${INCLUDE_ROOT}/hven.h" ] || fail "no umbrella header at ${INCLUDE_ROOT}/hven.h"
 MISSING_FROM_UMBRELLA="$(

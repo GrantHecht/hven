@@ -7,7 +7,7 @@
 // 2^-1075) leaves w and |A|'|y| short by an amount neither covers, and a bound of up to
 // infinite_bound magnifies it. Every fixture below is FEASIBLE by construction (a feasible point
 // is named, and its feasibility checked exactly in rational arithmetic outside this file:
-// /home/ghecht/hvb-data/tmp/farkas-underflow/variants2.py), so any `true` is a wrong answer; the
+// a separate script), so any `true` is a wrong answer; the
 // rounded test alone returned true on T1-T5 and T8 (same script, a line-by-line replay).
 //
 // Sign convention (farkas_unbounded's): rows Ae x = be, Ai x <= bi, y_i >= 0; w = Ae'y_e + Ai'y_i;
@@ -182,7 +182,7 @@ TEST(ExactAccumulator, AFactorCountOutsideOneToThreeRefuses) {
 
 // ---- farkas_certifies: feasible QPs the rounded test certified ----------------------------------
 
-// T1, the reviewer's (codex-review-r2 R7-B1): 1e-26 x = -5e-8, |x| <= 1e19, feasible at x = -5e18.
+// T1, the reviewer's: 1e-26 x = -5e-8, |x| <= 1e19, feasible at x = -5e18.
 // fl(1e-26 * 1e-298) = 0, so w = |w| = 0 and y'b ~ -5e-306 beats the margin ~1e-306; exactly the
 // box minimum is ~ -1e-305 < y'b.
 TEST(FarkasUnderflow, TheReviewersCounterexampleIsNotACertificate) {
@@ -290,9 +290,9 @@ TEST(FarkasUnderflow, TheExactValueMustClearTheMarginNotJustZero) {
 // underflows nor overflows); be_j is that product, bi_j = fl(a_jc 2^k + s) with s >= 0 (>= the
 // exact product, rounding being monotone), and the box is widened around x* by rounded offsets in
 // the outward direction. Any y the verifier accepts is a wrong answer. Multipliers span 2^-1074
-// .. 2^60 (subnormal ones included: the margin underflows with them). The same generator, run
-// against a line-by-line replay of the pre-fix rounded test (variants2.py's sibling,
-// /home/ghecht/hvb-data/tmp/farkas-underflow/property_old.py), finds false certificates.
+// . 2^60 (subnormal ones included: the margin underflows with them). The same generator, run
+// against a line-by-line replay of the pre-fix rounded test (that script's sibling,
+// a property-test script), finds false certificates.
 TEST(FarkasUnderflow, PropertyNoMultiplierCertifiesAFeasibleQp) {
     std::mt19937_64 g(0xFA4C5);
     std::uniform_real_distribution<double> u(0.5, 2.0);

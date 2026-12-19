@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// second_order_certificate.cpp -- the restoration certificate's second-order check, design v3
+// second_order_certificate.cpp -- the restoration certificate's second-order check
 // (detail/sqp/globalization/second_order_certificate.h; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md).
 
@@ -215,6 +215,11 @@ class Checker {
             }
         }
     }
+    // Every point the checker evaluates lies inside the variable bounds exactly (as every point
+    // the SQP driver evaluates does): each probe point x + t d is formed with t inside the box's
+    // room, but the sum can round past a bound, so it is clamped onto the box, which moves no
+    // coordinate of a point already inside it.
+    Vec on_box(const Vec &y) const { return y.cwiseMax(lo_).cwiseMin(up_); }
     double h_at(const Vec &xp) {
         poll();
         ++res_.value_evals;
@@ -231,7 +236,7 @@ class Checker {
         return g;
     }
 
-    // ---- exact decision curvatures (ruling V3-1a) -------------------------------------------
+    // ---- exact decision curvatures --------------------------------------------------------
     SpMatRM hessian_with(const Vec &le, const Vec &li);
     void ensure_curvatures(const Vec &d);
 
@@ -578,11 +583,12 @@ bool Checker::clean_direction(Vec &d) const {
 }
 
 // THE COMPOSITE READING (design note section 3): q_k = d' grad^2 c_k d for every row that enters
-// h''(x; d), then h''(x; d) row by row. EXACT mode (ruling V3-1a): the model's own second
+// h''(x; d), then h''(x; d) row by row. EXACT mode: the model's own second
 // derivatives -- the violated rows' sigma-weighted sum from one Hessian evaluation, each kink row's
 // q_k from its own (ensure_curvatures) -- so h''(x; d) < 0 on a critical d is a proof of a local
 // decrease. DIFFERENCED mode: one forward difference of the Jacobian along d (x + eps d stays in
-// the box; a centred difference would leave it on the weak-bound coordinates), whose truncation
+// the box, clamped onto it against rounding; a centred difference would leave it on the
+// weak-bound coordinates), whose truncation
 // error has no a-priori bound: a reading, never a proof.
 Composite Checker::composite(const Vec &d, double t_box) {
     const bool exact = in_.exact_hessian;
@@ -599,7 +605,7 @@ Composite Checker::composite(const Vec &d, double t_box) {
         if (!(eps > 0.0)) {
             throw NumericalFailure{};
         }
-        jac_at(x_ + eps * d, Je1, Ji1);
+        jac_at(on_box(x_ + eps * d), Je1, Ji1);
     }
     const double qform_err = 2.0 * static_cast<double>(n_) * kEpsD; // a quadratic form's rounding
     const Vec dabs = d.cwiseAbs();
@@ -702,7 +708,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
     }
     double h_far = kInf;
     for (const double t : {4.0 * t1, 2.0 * t1, t1}) {
-        const double ht = h_at(x_ + t * d);
+        const double ht = h_at(on_box(x_ + t * d));
         if (in_.exact_hessian) {
             if (!(res_.h0 - ht > cr.e0 + t * cr.eps1)) {
                 return false;
@@ -718,7 +724,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
         }
     }
     res_.probe_step = t1;
-    Vec best = x_ + 4.0 * t1 * d;
+    Vec best = on_box(x_ + 4.0 * t1 * d);
     double h_best = h_far;
     const double cap = kEscapeCapRel * (1.0 + xinf_);
     double t = 4.0 * t1;
@@ -727,7 +733,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
         if (t > cap) {
             break;
         }
-        const Vec y = (x_ + t * d).cwiseMax(lo_).cwiseMin(up_);
+        const Vec y = on_box(x_ + t * d);
         const double hy = h_at(y);
         if (!(hy < h_best) || !(res_.h0 - hy >= kEscapeArmijo * 0.5 * kappa * t * t)) {
             break;
@@ -821,7 +827,7 @@ void Checker::run_dense() {
     const Index k0 = Z0.cols();
     res_.cone_dim = k0;
     if (k0 == 0) {
-        // THE CONE IS {0} (ruling V3-7, correcting V3-2): a FIRST-order fact. The strong rows come
+        // THE CONE IS {0}: a FIRST-order fact. The strong rows come
         // from the exact Jacobian at x and the sub-solve's prices (classify()), their rank from
         // this SVD; no second derivative -- exact or differenced -- has been evaluated, so the
         // second-order necessary condition holds vacuously and the pass stands in BOTH modes.
@@ -869,6 +875,7 @@ void Checker::run_dense() {
             }
             Vec xp = x_;
             xp(i) += sign * step;
+            xp = on_box(xp); // the room test above is in floating point; the sum can round past
             SpMatRM Je1, Ji1;
             jac_at(xp, Je1, Ji1);
             ++res_.hv_products;
@@ -992,8 +999,8 @@ void Checker::run_dense() {
     }
     if (!in_.exact_hessian) {
         // DIFFERENCED: an enumeration that finds nothing found no negative curvature at the
-        // differencing resolution -- a symmetric difference bias can erase true curvature (v3
-        // review finding 2), so it is never a pass (ruling V3-2).
+        // differencing resolution -- a symmetric difference bias can erase true curvature,
+        // so it is never a pass.
         limited(SecondOrderLimitedReason::kDifferencedNoProof);
         return;
     }
@@ -1089,7 +1096,7 @@ void Checker::run_large() {
         return out.inertia.negative;
     };
 
-    // THE CONE IS {0} (ruling V3-7, correcting V3-2): n strong rows of full row rank -- the true
+    // THE CONE IS {0}: n strong rows of full row rank -- the true
     // projector [I S'; S 0] factors cleanly with exactly n negative pivots -- leave no critical
     // direction. A FIRST-order fact (the exact Jacobian at x and the sub-solve's prices, no second
     // derivative evaluated), so it passes in BOTH modes. A projector that does not factor cleanly
@@ -1126,6 +1133,15 @@ void Checker::run_large() {
         }
     }
     const Vec g0 = exact ? Vec() : jt_m(Je_, Ji_);
+    // Every coordinate this tier holds under differences: the strong-bound ones and the weak-bound
+    // ones added to `base` above. The projected Lanczos vector carries only roundoff on each, so
+    // the difference zeroes it there and roundoff outward does not force the split difference.
+    std::vector<char> held_all = strong_bound_;
+    for (std::size_t i = 0; i < held_all.size(); ++i) {
+        if (held_bound[i] != 0) {
+            held_all[i] = 1;
+        }
+    }
     double qn_scale = 0.0;
     const auto apply_h = [&](const Vec &v) -> Vec {
         ++res_.hv_products;
@@ -1133,16 +1149,24 @@ void Checker::run_large() {
             poll();
             return Hu.selfadjointView<Eigen::Upper>() * v;
         }
-        const double vn = v.lpNorm<Eigen::Infinity>();
-        if (!(vn > 0.0)) {
-            return Vec::Zero(n_);
+        // THE DIFFERENCE INSIDE THE BOX (v0.2.2; box_differenced_hv). v is zeroed on the held
+        // coordinates first, as clean_direction holds the strong-bound ones: the Lanczos
+        // vectors are projected numerically and carry roundoff there, and a fixed variable
+        // (l = u) has no room either way, so a nonzero v_i on it would leave no step at all.
+        const BoxDifferencedProduct d =
+            box_differenced_hv(x_, lo_, up_, held_all, v, std::sqrt(kEpsD) * std::max(1.0, xinf_),
+                               g0, [&](const Vec &y) {
+                                   SpMatRM Je1, Ji1;
+                                   jac_at(y, Je1, Ji1);
+                                   return Vec(jt_m(Je1, Ji1));
+                               });
+        if (d.hv.size() != n_) {
+            throw NumericalFailure{};
         }
-        const double eps = std::sqrt(kEpsD) * std::max(1.0, xinf_) / vn;
-        SpMatRM Je1, Ji1;
-        jac_at(x_ + eps * v, Je1, Ji1);
-        Vec y = (jt_m(Je1, Ji1) - g0) / eps;
-        qn_scale = std::max(qn_scale, y.norm() / v.norm());
-        return y;
+        if (d.t > 0.0) {
+            qn_scale = std::max(qn_scale, d.hv.norm() / v.norm());
+        }
+        return d.hv;
     };
     // Faces: the held rows plus a set of weak rows (the two branches a direction leaving the
     // cone opens), at most kSecondOrderLargeMaxFaces.
@@ -1335,11 +1359,11 @@ void Checker::run_large() {
 
 void Checker::run() {
     res_.outcome = SecondOrderOutcome::kLimited;
-    // A LIMIT ALREADY IN FORCE AT ENTRY (ruling V3-3b): a stop request, a deadline or an exhausted
+    // A LIMIT ALREADY IN FORCE AT ENTRY: a stop request, a deadline or an exhausted
     // factorization budget -- the check does no work at all (no callback, no decomposition) and is
     // LIMITED, so the first-order certificate stands as for any other LIMITED. Limits arriving
     // later are honoured before every operation (kStopped); one arriving DURING the operation that
-    // completes a verdict leaves that verdict standing ("converged beats stop", ruling V3-3a).
+    // completes a verdict leaves that verdict standing ("converged beats stop").
     if (in_.poll) {
         const SecondOrderLimit l = in_.poll();
         if (l != SecondOrderLimit::kNone) {
@@ -1396,6 +1420,85 @@ void Checker::run() {
 }
 
 } // namespace
+
+BoxDifferencedProduct box_differenced_hv(const Vec &x, const Vec &lo, const Vec &up,
+                                         const std::vector<char> &held, const Vec &v_in,
+                                         double t_scale, const Vec &g0,
+                                         const std::function<Vec(const Vec &)> &grad) {
+    // THE DIFFERENCE INSIDE THE BOX (header note). By linearity H v = H v_F + H v_B, each part
+    // differenced toward the interior; one evaluation when v_B = 0, which is then exactly the
+    // forward difference along v.
+    const Index n = x.size();
+    if (lo.size() != n || up.size() != n || v_in.size() != n || g0.size() != n ||
+        static_cast<Index>(held.size()) != n) {
+        throw std::invalid_argument(fmt::format(
+            "box_differenced_hv: x, lower, upper, v, g0 and held must all have the same length "
+            "(x {}, lower {}, upper {}, v {}, g0 {}, held {})",
+            n, lo.size(), up.size(), v_in.size(), g0.size(), held.size()));
+    }
+    BoxDifferencedProduct out;
+    Vec v = v_in;
+    for (Index i = 0; i < n; ++i) {
+        if (held[static_cast<std::size_t>(i)] != 0) {
+            v(i) = 0.0;
+        }
+    }
+    const double vn = n > 0 ? v.lpNorm<Eigen::Infinity>() : 0.0;
+    if (!(vn > 0.0)) {
+        out.hv = Vec::Zero(n);
+        return out;
+    }
+    // The nominal step, shortened for a coordinate that fits neither way to half the larger of
+    // its two rooms: after the loop every nonzero coordinate fits forward or backward.
+    double t = t_scale / vn;
+    for (Index i = 0; i < n; ++i) {
+        const double vi = v(i);
+        if (vi == 0.0) {
+            continue;
+        }
+        const double room_up = up(i) - x(i), room_lo = x(i) - lo(i);
+        const double fwd = vi > 0.0 ? room_up : room_lo;
+        const double bwd = vi > 0.0 ? room_lo : room_up;
+        if (t * std::abs(vi) > std::max(fwd, bwd)) {
+            t = 0.5 * std::max(fwd, bwd) / std::abs(vi);
+        }
+    }
+    if (!(t > 0.0)) {
+        return out;
+    }
+    out.t = t;
+    // FORWARD iff t |v_i| is within the forward room: the same test as the shortening above, so a
+    // coordinate goes backward only when its forward room is short, and then its backward room
+    // holds t |v_i|. The clamp below absorbs only the rounding of x_i +- t v_i.
+    Vec v_fwd = Vec::Zero(n), v_bwd = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        const double vi = v(i);
+        if (vi == 0.0) {
+            continue;
+        }
+        const double fwd = vi > 0.0 ? up(i) - x(i) : x(i) - lo(i);
+        if (t * std::abs(vi) <= fwd) {
+            v_fwd(i) = vi;
+        } else {
+            v_bwd(i) = vi;
+        }
+    }
+    const auto on_box = [&](const Vec &y) -> Vec { return y.cwiseMax(lo).cwiseMin(up); };
+    if (v_bwd.lpNorm<Eigen::Infinity>() == 0.0) {
+        out.hv = (grad(on_box(x + t * v)) - g0) / t;
+        out.gradient_evals = 1;
+        return out;
+    }
+    out.split = true;
+    out.hv = Vec::Zero(n);
+    if (v_fwd.lpNorm<Eigen::Infinity>() > 0.0) {
+        out.hv += (grad(on_box(x + t * v_fwd)) - g0) / t;
+        ++out.gradient_evals;
+    }
+    out.hv += (g0 - grad(on_box(x - t * v_bwd))) / t;
+    ++out.gradient_evals;
+    return out;
+}
 
 double restoration_violation_l1(const NlpModel &model, const Vec &x) {
     try {

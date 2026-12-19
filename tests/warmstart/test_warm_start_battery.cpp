@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// PHASE-4 TASK 13: THE WARM-START
-// BENCHMARK BATTERY, the evidence generator the whole phase exists to feed.
+// THE WARM-START
+// BENCHMARK BATTERY, the evidence generator the warm-start work exists to feed.
 // Everything Tasks 0-12 built is composed here into one sweep grid and
 // MEASURED; the numbers this file pins are the ones
 // docs/notes/2026-07-30-warm-start-battery-results.md reports and the ones
-// Phase 6 has to beat the IPM engine with.
+// the later comparison has to beat the IPM engine with.
 //
 // =====================================================================
 // THE GRID
@@ -17,18 +17,18 @@
 //                        K0 at all) and the model's own generic start_point(),
 //                        through the 2-arg solve() that has no warm object to
 //                        resolve. Run on the WARM arm's parameter grid. This is
-//                        the baseline a user without any of Phase 4 pays.
+//                        the baseline a user without any of the warm-start machinery pays.
 //     warm               run_continuation with SqpOptions::common.start_level = kWarm
 //                        and ContinuationOptions::use_predictor = false.
-//     warm+predictor     the same with use_predictor = true (Task 9).
-//     hot                the same with start_level = kHot (Task 4).
-//     cold@pred          FIX ROUND 1. The cold-each-step arm again, on the
+//     warm+predictor     the same with use_predictor = true.
+//     hot                the same with start_level = kHot.
+//     cold@pred          The cold-each-step arm again, on the
 //                        PREDICTOR's own parameter grid -- which is not always
 //                        the warm arm's. See the ArmIdx note below for the
 //                        framing defect this exists to repair; it is the
 //                        comparator every PER-SOLVE predictor figure uses.
 //
-//   x FULL-STEP (2)      SqpOptions::warm_full_step on/off -- Task 5's
+//   x FULL-STEP (2)      SqpOptions::warm_full_step on/off -- the
 //                        Kungurtsev-Diehl rule, the OPEN QUESTION this battery
 //                        was built to answer (see FULL-STEP DECISION INPUT).
 //
@@ -53,7 +53,7 @@
 // =====================================================================
 // EVERY COUNT IN THIS FILE COMES OFF A LEDGER, NOT OFF AN AD-HOC COUNTER.
 // That is the brief's explicit requirement and it is what makes these numbers
-// the same numbers a Phase-6 comparison will read. Concretely, `collect()`
+// the same numbers a later comparison will read. Concretely, `collect()`
 // below reads ONLY:
 //
 //   - Ledger::sqp_records() -- one SqpSolveRecord per driver solve()
@@ -74,7 +74,7 @@
 //
 // MUTATION-VERIFIED (each mutation run against the whole battery, then
 // reverted; the file was green before and after; all three RE-RUN after fix
-// round 1 added the grid section and the fifth arm, with identical results):
+// the grid section and the fifth arm were added later, with identical results):
 //   M1  collect() sums `r.counters.qp_minor_iters` into s.majors where it sums
 //       `r.counters.major_iters` -- i.e. the aggregation reads the WRONG
 //       LEDGER FIELD. Six of the corpus sections below fail: the ledger/driver
@@ -90,7 +90,7 @@
 //       fresh linearizations and pay real factorizations, which is exactly why
 //       the hot claim is about the first one and why the walk has to partition
 //       the QP records correctly to make it.
-//   M4  PHASE-5 TASK 0, and the one mutation of the DRIVER rather than of this
+//   M4  The one mutation of the DRIVER rather than of this
 //       file's own aggregation: make_warm_start's zero-major probe is skipped
 //       and the old `structure_hash = 0` restored. Four tests fail across the
 //       suite -- this file's chain section and its ZeroMajorStep pin,
@@ -98,7 +98,7 @@
 //       test_continuation.cpp's zero-budget sweep -- i.e. the repair is pinned
 //       at the corpus level, at the unit level and at the sweep level, none of
 //       them redundantly.
-//   M5  the same task's FIX ROUND 1, in the opposite direction: the probe is
+//   M5  the same area, in the opposite direction: the probe is
 //       re-enabled on the UNEVALUABLE start-point exit (which it must not
 //       cover -- see sqp_solver.h's THE UNEVALUABLE EXIT). Exactly one test
 //       fails, test_sqp_solver.cpp's
@@ -131,7 +131,7 @@
 //   way below 1 is 0 -- by the start point ALREADY satisfying the tolerance,
 //   so that no subproblem is built at all.
 //
-//   THAT CASE IS REACHABLE AND THIS FILE MEASURES IT (fix round 1 correction:
+//   THAT CASE IS REACHABLE AND THIS FILE MEASURES IT (corrected:
 //   an earlier version of this note said "no fixture can move it", which is
 //   false as written). F1/warm+pred spends 1 major over 5 solves, because the
 //   predictor is EXACT on F1's affine middle branch and hands each step a
@@ -148,7 +148,7 @@
 //   nothing on F1", which is wrong.
 //
 //   F2 IS A FIXTURE ARTIFACT, and F2far is the control that proves it. F2's
-//   start_point() is (0.5, 0.5) -- chosen in Task 8 to be strictly feasible
+//   start_point() is (0.5, 0.5) -- chosen to be strictly feasible
 //   and off the path, NOT to be a realistic generic start -- and it is within
 //   one Newton step of x*(p) for every p the sweep visits, so the cold arm is
 //   already nearly as cheap as it can be. F2far changes THAT ONE FUNCTION and
@@ -164,7 +164,7 @@
 // attached.
 //
 // =====================================================================
-// FULL-STEP DECISION INPUT (Task 5's parked question, in one line here and at
+// FULL-STEP DECISION INPUT (the parked question, in one line here and at
 // length in the results note). Across the warm/hot cells the lever changes NO
 // observed count: majors, QP minors, factorizations, factorizations_saved, the
 // border-refinement count and the resolved-level histogram are identical with
@@ -194,10 +194,10 @@
 // iterations, each of them a border update on a 1001-row system with Eigen's
 // Debug asserts armed. Running it landed the file at roughly 35 s in Debug,
 // OVER the brief's budget, so the skip was required rather than merely
-// convenient (independently measured by the Task-13 review on its own machine).
+// convenient (independently measured by a review on its own machine).
 //
-// THAT COST IS GONE AS OF PHASE-5 TASK 6 (the ratio-tested predictor path,
-// predictor.h). The surviving F3n1000 / warm+predictor cell now reports 27
+// THAT COST IS GONE SINCE the ratio-tested predictor path
+// (predictor.h). The surviving F3n1000 / warm+predictor cell now reports 27
 // minors where it reported 220, and its Release wall time fell 0.306 s ->
 // 0.021 s. THE OMISSION IS THEREFORE NO LONGER FORCED -- which is exactly what
 // the results note's open item O-5 said would happen when O-2 was fixed -- but
@@ -221,14 +221,15 @@
 // the full-step neutrality comparison, on the one cell where that comparison
 // costs more than the rest of the file.
 //
-// WHERE THAT LEAVES THE FILE. BEFORE Phase-5 Task 6: ~1.3 s in Release and
-// ~16.4 s in Debug on the author's machine; the Task-13 review measured 19.8 s
-// in Debug on its own, for the file as it stood before fix round 1's fifth arm
+// WHERE THAT LEAVES THE FILE. BEFORE the ratio-tested predictor path: ~1.3 s in Release and
+// ~16.4 s in Debug on the author's machine; an independent review measured 19.8 s
+// in Debug on its own, for the file as it stood before the fifth arm
 // (which costs ~0.5 s). That was variance on ONE dominant cell, not a
 // measurement disagreement -- the F3n1000 / warm+predictor cell alone was ~15 s
 // of either figure and the other 57 cells shared the rest.
 //
-// AFTER Task 6 that cell is no longer dominant at all: 0.64 s Release / 3.0 s
+// AFTER the ratio-tested predictor path that cell is no longer dominant at all: 0.64 s Release /
+// 3.0 s
 // Debug for the WHOLE file (re-measured on the author's machine, clang++, MKL).
 // The prediction that "anything that makes that one cell cheaper makes this
 // whole file cheap" is what happened, and the file now has an order of
@@ -282,6 +283,7 @@
 
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/route_reference.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -300,7 +302,7 @@ using test_support::F7CollocationChain;
 
 Vec p_vec(double p) { return Vec::Constant(1, p); }
 
-// F2 with a GENERIC start point instead of the near-optimal one Task 8 gave
+// F2 with a GENERIC start point instead of the near-optimal one the fixture gave
 // it. The only override; see this file's WHY THE COLD BASELINE NEEDS A CONTROL
 // note for what it is measuring and why it is a control rather than a family.
 class FarStartF2 : public F2CircleNlp {
@@ -371,7 +373,7 @@ struct CellStats {
     Index n_cold = 0, n_warm = 0, n_hot = 0;
     Index status_failures = 0;
     Index qp_records = 0;
-    // PHASE-6 TASK 1 -- the retry-cost split (continuation.h's
+    // The retry-cost split (continuation.h's
     // ContinuationResult note), zero on every healthy cell in this file and
     // read only by the failure-economics cell at the bottom.
     // `failed_minors` is the share of `minors` spent on attempts that did not
@@ -384,7 +386,7 @@ struct CellStats {
     Index predictor_calls = 0, predictor_degradations = 0, predictor_used = 0;
     Index res_total_majors = 0; // ContinuationResult's own sum; cross-checked
     // THE PARAMETER VALUES THIS ARM ACTUALLY VISITED, in order. Recorded per
-    // arm (fix round 1) because the arms do NOT all visit the same ones -- see
+    // arm because the arms do NOT all visit the same ones -- see
     // the ArmIdx note -- and every ratio in the results note depends on which
     // grid it was computed across. check_grids_are_what_the_ratios_assume()
     // pins the relationships.
@@ -415,7 +417,7 @@ CellStats collect(const Ledger &ledger, const ContinuationResult &res) {
         case StartLevel::kCold:
             ++s.n_cold;
             break;
-        // PHASE-6 TASK 5. Folded into n_warm on purpose: every arm of this
+        // Folded into n_warm on purpose: every arm of this
         // battery feeds a hand-off from a solve of the SAME model object, so
         // the hash matches and this case is unreachable here -- but folding
         // rather than dropping means that if it ever DID fire, the arm's
@@ -483,7 +485,7 @@ SqpOptions battery_options(StartLevel level, bool full_step) {
 }
 
 // The three continuation arms.
-// PHASE-6 TASK 4 (M6) added the last parameter, `tune`, and DEFAULTED IT TO
+// A later change added the last parameter, `tune`, and DEFAULTED IT TO
 // IDENTITY so every one of this file's existing call sites is unchanged: it is
 // a hook for a cell that needs one SqpOptions field moved off battery_options'
 // value (today exactly one does -- the failure-economics cell, which restores
@@ -587,7 +589,7 @@ FamilyCells run_family(const char *name, Index n, Factory make, const Vec &p0, c
             auto m = make();
             fc.cell[f][kArmCold] = run_cold_grid(m, warm_grid, fs);
         }
-        // THE MATCHED BASELINE (fix round 1): the same from-scratch arm, run on
+        // THE MATCHED BASELINE: the same from-scratch arm, run on
         // the PREDICTOR's own grid, so `pred` vs `cold@pred` is a per-solve
         // comparison at identical parameter values. Skipped exactly when the
         // predictor cell it is matched to was skipped -- it has no grid to run
@@ -635,10 +637,10 @@ const FamilyCells &family(const char *name) {
             return f;
         }
     }
-    // FATAL rather than ADD_FAILURE-and-fall-through (fix round 1). Returning
+    // FATAL rather than ADD_FAILURE-and-fall-through. Returning
     // battery().front() on a mistyped name silently compared everything against
     // F1 and buried the real failure under a cascade of misleading diffs.
-    // Project rule T6: the throw carries the name it could not find.
+    // The throw carries the name it could not find.
     throw std::invalid_argument(
         fmt::format("WarmStartBattery: no family named '{}' in the corpus", name));
 }
@@ -738,7 +740,7 @@ void check_ledger_agrees_with_the_driver() {
 // says a later kCold "means the hand-off silently broke, which is invisible in
 // the answers and is the single most useful thing in this record".
 //
-// PHASE-5 TASK 0 RE-MEASUREMENT (O-1's repair). It used to be broken in two
+// RE-MEASUREMENT after a repair. It used to be broken in two
 // cells and that was PINNED here rather than papered over: F1/warm+pred
 // resolved kCold on 4 of its 5 solves and F3stress/warm+pred on 2 of 5,
 // because a step that converged at ZERO majors emitted a hand-off carrying
@@ -753,7 +755,7 @@ void check_cold_first_then_warm() {
     for (const FamilyCells &f : battery()) {
         for (int fi = 0; fi < 2; ++fi) {
             // The two cold arms are all-cold by design and are excluded by name
-            // rather than by an index range (fix round 1: kArmColdPred sits
+            // rather than by an index range (kArmColdPred sits
             // ABOVE kArmHot, so the old `a = kArmWarm; a < kArmCount` range
             // would have swept it in).
             for (int a : {kArmWarm, kArmPred, kArmHot}) {
@@ -791,7 +793,7 @@ void check_cold_first_then_warm() {
     // left to the loop above -- they are the ones a regression would show up
     // in first, and naming them is what makes this a positive statement about
     // the repair instead of a silent absence. Re-measured (MKL Pardiso,
-    // clang++) after Phase-5 Task 0: 4 -> 1 on F1/warm+pred (its predictor is
+    // clang++) after the repair: 4 -> 1 on F1/warm+pred (its predictor is
     // EXACT on the affine middle branch, so three of its four steps converge
     // at zero majors and USED to poison the next step's hand-off) and 2 -> 1
     // on F3stress/warm+pred.
@@ -803,7 +805,7 @@ void check_cold_first_then_warm() {
 }
 
 // ---------------------------------------------------------------------
-// (3c) THE GRIDS THE RATIOS ARE COMPUTED ACROSS -- fix round 1, and the fix to
+// (3c) THE GRIDS THE RATIOS ARE COMPUTED ACROSS -- the fix to
 // the one framing defect the first release of this battery shipped.
 //
 // THE DEFECT: the note's headline predictor figure divided the predictor arm's
@@ -970,7 +972,7 @@ void check_predictor_never_costs_more_majors() {
             EXPECT_LE(pred.majors, f.cell[fi][kArmWarm].majors) << corpus_table();
             // vs the MATCHED cold baseline: identical parameter values, so this
             // is the PER-SOLVE claim, and it is the one the results note's
-            // §2 (a) column reports. Before fix round 1 this compared against
+            // §2 (a) column reports. Previously this compared against
             // kArmCold, whose grid is the WARM arm's -- on F3n1000 a 4-point
             // sweep against a 6-point one (see check_grids_are_what_the_ratios
             // _assume).
@@ -986,7 +988,7 @@ void check_predictor_never_costs_more_majors() {
 }
 
 // ---------------------------------------------------------------------
-// (5b) ...AND, SINCE PHASE-5 TASK 6, IT IS NOT PAID FOR IN MINORS EITHER.
+// (5b) ...AND, SINCE THE RATIO-TESTED PREDICTOR PATH, IT IS NOT PAID FOR IN MINORS EITHER.
 //
 // WHAT THIS SECTION USED TO ASSERT, because it matters that the reversal is
 // deliberate and not a loosened test: on the two largest cells the predictor
@@ -999,7 +1001,7 @@ void check_predictor_never_costs_more_majors() {
 // defect (`pred.minors > warm.minors`) precisely so that its repair could not
 // land unnoticed.
 //
-// IT LANDED (Task 6, predictor.h's RATIO TEST section): the same step now costs
+// IT LANDED (predictor.h's RATIO TEST section): the same step now costs
 // ONE major and TWO minors, because the prediction pins the one variable the
 // far side actually has on its ceiling instead of ninety. So the ASSERTION IS
 // INVERTED, in the same currency, on the same two cells -- the predictor must
@@ -1215,7 +1217,7 @@ struct FamilyPin {
 // activations. Row order matches ArmIdx: cold, warm, warm+pred, hot,
 // cold@pred.
 //
-// RE-MEASURED, M7 W2 BPS (declared mover): the `border_refine` column ONLY, 23 cells across
+// RE-MEASURED (declared mover): the `border_refine` column ONLY, 23 cells across
 // F1/F2/F2far/F3n50/F3n1000/F3stress, every move upward (F2far cold 149 -> 184 the largest).
 // Steps, majors, minors, factorizations and every other column hold on every row, in both
 // configs. Cause: the bordered answer's certificate (bordered_eqp.h) refines an answer whose
@@ -1240,7 +1242,7 @@ const FamilyPin kPins[] = {
       {5, 7, 14, 7, 0, 6, 1, 4, 0, 4, 14, 0},
       {5, 8, 17, 8, 0, 7, 1, 4, 0, 0, 17, 0},
       {5, 8, 16, 8, 0, 0, 5, 0, 0, 0, 17, 0}}},
-    // RE-MEASURED, M7 W2 E2 step 2 (declared mover, S20): minors and
+    // RE-MEASURED (declared mover): minors and
     // border_refine only, every arm -- cold and cold@pred 158/159 -> 148/149,
     // warm and hot 45/45 -> 43/43, warm+pred 42/42 -> 40/40. Steps, majors,
     // factorizations, the level histogram, predictor calls and elastic
@@ -1253,8 +1255,8 @@ const FamilyPin kPins[] = {
       {5, 10, 43, 11, 0, 7, 1, 4, 0, 0, 51, 1},
       {5, 19, 148, 24, 0, 0, 5, 0, 0, 0, 184, 5}}},
     // ===========================================================================
-    // THE E4 RE-MEASUREMENT OF THE THREE F3 FAMILIES (M7 W2 E4 fix round 2, ruling
-    // E4-21(a)) -- A DECLARED COST, WITH ITS CAUSE MEASURED AND A CAP SEARCH BEHIND IT
+    // THE RE-MEASUREMENT OF THE THREE F3 FAMILIES
+    // -- A DECLARED COST, WITH ITS CAUSE MEASURED AND A CAP SEARCH BEHIND IT
     // ===========================================================================
     //
     // THIRTEEN cells across F3n50, F3n1000 and F3stress read MORE MINORS, and
@@ -1289,7 +1291,7 @@ const FamilyPin kPins[] = {
     // answer from a DIFFERENT answer on a nearly dependent face; at 1e-6 the polish
     // step on the F3 spring-chain faces is refused as too large, the answer keeps its
     // O(primal_delta) bias, and the walk pays one more pass per major to reach the
-    // point. The search over the three cap values the ruling names, at this round's
+    // point. The search over the three cap values considered, at this
     // engine, Release, one process per pinned core at MKL_NUM_THREADS=1:
     //
     //   cap    F3n50 minors        F3n1000 minors       ACOPR57_def/qp4   STEENBRB_def/qp2
@@ -1305,14 +1307,14 @@ const FamilyPin kPins[] = {
     // Losing a certified cell is not a trade a warm-start cost may make, so 1e-6
     // ships and the thirteen rows are re-derived here. The cap that would do both --
     // one that scales with the face's own conditioning rather than a fixed relative
-    // size -- is REGISTERED (fix round 1's item 7 and this round's).
+    // size -- is a registered follow-up.
     //
     // F3n1000's and F3stress's moves are NOT the cap: they do not return to their pins
     // at any cap value above, and they are 1 to 5 minors on trajectories of 20 to 162.
-    // They are the TERMINAL POLISH's own extra pass (E4-11): the certified point is
+    // They are the TERMINAL POLISH's own extra pass: the certified point is
     // re-solved mu-free, the better point costs the walk one further pass to stand on,
     // and the same +1 appears on five U0 walk cells and on
-    // `F7ColdScaleSmoke`/`PredictorRatioTest`, re-derived at fix round 1.
+    // `F7ColdScaleSmoke`/`PredictorRatioTest`, re-derived since.
     {"F3n50",
      {
 #ifdef NDEBUG
@@ -1343,7 +1345,7 @@ const FamilyPin kPins[] = {
 #else
          {6, 53, 162, 53, 0, 0, 6, 0, 0, 0, 164, 0},
 #endif
-// PHASE-5 TASK 2's bench harness HARD-CODES A COPY of this exact
+// The bench harness HARD-CODES A COPY of this exact
 // warm-arm (kArmWarm) row as its --self-check correctness gate --
 // bench/bench_scale.cpp's kF3n1000WarmPin (~line 356) and
 // run_self_check() (~line 369). If this row is ever re-measured/re-
@@ -1356,8 +1358,8 @@ const FamilyPin kPins[] = {
 #else
          {6, 30, 89, 25, 0, 22, 1, 5, 0, 0, 93, 0},
 #endif
-// RE-MEASURED, Phase-5 Task 6 -- THE O-2 CELL, and the headline of that
-// task: 15 majors / 220 minors / 14 factorizations -> 10 / 27 / 9, with
+// RE-MEASURED after the ratio-tested predictor path -- THE O-2 CELL, and the headline of
+// that change: 15 majors / 220 minors / 14 factorizations -> 10 / 27 / 9, with
 // full_step_majors 7 -> 2 and wall time 0.306 s -> 0.021 s. The
 // pre-Task-6 predictor pinned NINETY variables on the ceiling at the one
 // step crossing p_act = 0.5, where the true far-side active set is
@@ -1374,10 +1376,10 @@ const FamilyPin kPins[] = {
 #else
          {6, 30, 89, 25, 5, 22, 1, 0, 5, 0, 93, 0},
 #endif
-// THE MATCHED BASELINE, and the number fix round 1 turns on: solving the
+// THE MATCHED BASELINE, and the number the comparison turns on: solving the
 // predictor's OWN four parameter values from scratch costs 35 majors /
 // 103 minors / 35 factorizations, against the predictor's 10 / 27 / 9
-// (Phase-5 Task 6; it was 15 / 220 / 14, which is where the 2.14x minor
+// (after the ratio-tested predictor path; it was 15 / 220 / 14, which is where the 2.14x minor
 // TAX the results note reported came from -- it is now a 0.26x saving).
 // The six-point cold arm's 53 / 156 / 53 in the row above is a LONGER
 // TRAVERSAL and is not the per-solve comparator.
@@ -1398,7 +1400,7 @@ const FamilyPin kPins[] = {
 #else
          {5, 15, 39, 11, 0, 10, 1, 4, 0, 0, 43, 0},
 #endif
-// RE-MEASURED, Phase-5 Task 0 (O-1's repair). The only row in the corpus
+// RE-MEASURED after a repair. The only row in the corpus
 // where accepting a zero-major hand-off changes WORK and not just the
 // level histogram: 2/3/0 -> 1/4/0, and with the reseeded working set and
 // multipliers the step that used to re-solve cold now costs one fewer
@@ -1407,7 +1409,7 @@ const FamilyPin kPins[] = {
 // warm-resolved solve arms the full-step rule for its own first major.
 // Majors (11) and the step count are unchanged.
 //
-// RE-MEASURED AGAIN, Phase-5 Task 6 (the ratio-tested predictor path):
+// RE-MEASURED AGAIN (the ratio-tested predictor path):
 // 11 majors / 93 minors / 10 factorizations -> 7 / 18 / 6, with
 // full_step_majors 6 -> 2. Same shape as the F3n1000 row above -- this
 // family is the same ceiling crossing at n = 200 with dp pinned at 0.5,
@@ -1430,7 +1432,7 @@ const FamilyPin kPins[] = {
 #ifdef NDEBUG
          {5, 8, 21, 6, 0, 3, 1, 4, 0, 4, 23, 0},
 #else
-         // E4 fix round 2 (declared, the SAME event the note above describes): this
+         // Declared (the SAME event the note above describes): this
          // config-split row's minors and border_refine move 18 -> 19, one minor where
          // Release's moved one too. Majors (7) and every other column hold.
          {5, 7, 19, 6, 0, 2, 1, 4, 0, 4, 20, 0},
@@ -1449,8 +1451,7 @@ const FamilyPin kPins[] = {
 
 // Shared by check_pinned_corpus_totals() (below) and the F7 scale cell's own
 // pin check -- both compare a measured CellStats against a hand-transcribed
-// Pin on the same twelve counters. Extracted per review M-5
-// (task-5-review.md, fix round 1): before this, both call sites carried
+// Pin on the same twelve counters. Extracted so that before this, both call sites carried
 // their own copy of the same twelve EXPECT_EQs, so a future Pin field
 // addition had two places to update; now it has one. `table` is the
 // caller's own table-dump string (corpus_table() or f7_scale_table()),
@@ -1476,7 +1477,8 @@ void check_pin(const CellStats &c, const Pin &p, const std::string &table,
 void check_pinned_corpus_totals() {
     for (const FamilyPin &fp : kPins) {
         const FamilyCells &f = family(fp.name);
-        // M8 DN-3 flip (declared): F3n50's KKT patterns are below the SQP's kAuto threshold,
+        // Dense-arm default flip (declared): F3n50's KKT patterns are below the SQP's kAuto
+        // threshold,
         // so the shipped default factors them on the dense arm, and on MKL border_refine is
         // NOT stable across processes of one binary there: Release read the warm and hot
         // cells at 34 in five stand-alone runs and one ctest run and at the pinned 35 in
@@ -1484,12 +1486,12 @@ void check_pinned_corpus_totals() {
         // 57. Recorded, not pinned, on every F3n50 arm on every platform (registered with
         // the flip; Accelerate's dense-arm reading is UNOBSERVED); every other column of
         // every cell is still asserted, and the pins stay the sparse arm's readings. This
-        // subsumes M7 WX B1's Accelerate-only exemption (settler C149/C150: F3n50 cold /
-        // cold@pred read 57 on the Accelerate lane's sparse arm against the pinned 58,
-        // macOS run 40905599627; TODO(register M3-8/WX-R6) stays open for that arm).
+        // subsumes the earlier Accelerate-only exemption (F3n50 cold /
+        // cold@pred read 57 on the Accelerate job's sparse arm against the pinned 58,
+        // macOS run 40905599627; a TODO stays open for that arm).
         const bool dense_unpinned = std::string(fp.name) == "F3n50";
         // F3n1000 AND F3stress: border_refine CONVERTED FROM PER-CONFIG PIN TO INVARIANT
-        // (declared, 2026-12-12, the Mac Debug portability pass). M7 W2 BPS already found
+        // (declared, 2026-12-12, the Mac Debug portability pass). An earlier change already found
         // that "Release and Debug round those extra steps differently" on these rows -- the
         // extra steps being the certificate's zero-motion-undecided refinement passes
         // (bordered_eqp.h) -- and the first Accelerate Debug measurement shows the rounding
@@ -1504,7 +1506,7 @@ void check_pinned_corpus_totals() {
         // minors from above (open item O-6) by at most one undecided pass per sweep solve,
         // and the hot arm -- the warm trajectory plus K0 reuse, same run -- reads the same
         // count as the warm arm. Every other column of every cell is still pinned exactly,
-        // in both configs, including F3stress warm+pred's genuine U0/E4 config split in
+        // in both configs, including F3stress warm+pred's genuine config split in
         // majors/minors (which Accelerate Debug reproduces: 7/19).
         const bool refine_unpinned =
             std::string(fp.name) == "F3n1000" || std::string(fp.name) == "F3stress";
@@ -1534,7 +1536,7 @@ void check_pinned_corpus_totals() {
             // future change routing work through either says so here instead
             // of absorbing it into the aggregate counts. (eqp_refine_steps
             // reads 0 corpus-wide for a structural reason as well as an
-            // empirical one: Task 0's R-1 removed the refinement loop that
+            // empirical one: an earlier change removed the refinement loop that
             // incremented it. border_refine_steps, the border-mode
             // counterpart, is very much alive -- it tracks QP minors closely
             // -- and is pinned above rather than at zero.)
@@ -1623,7 +1625,7 @@ TEST(WarmStartBattery, Corpus) {
 // than about a trajectory. It runs no part of the grid, so it is cheap enough
 // to keep as its own test.
 //
-// WHAT IT USED TO PIN (Task 13, the defect). sqp_solver.h's make_warm_start
+// WHAT IT USED TO PIN (the original defect). sqp_solver.h's make_warm_start
 // ended with
 //
 //     w.structure_hash = qp_built ? detail::structural_hash(qp) : 0;
@@ -1638,7 +1640,7 @@ TEST(WarmStartBattery, Corpus) {
 // the better the predictor got the more often the chain broke. This test was
 // written to make that defect EXECUTABLE evidence rather than prose.
 //
-// WHAT IT PINS NOW (Phase-5 Task 0, repair A). make_warm_start PROBES the
+// WHAT IT PINS NOW (the repair). make_warm_start PROBES the
 // model's structure at the exit point when no subproblem was ever built --
 // the same build_subproblem/structural_hash machinery the ordinary path uses,
 // at the same recipe (zero multipliers) the INGEST side's own probe uses -- so
@@ -1689,7 +1691,7 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
 }
 
 // =====================================================================
-// PHASE-5 TASK 5 -- WARM-START ECONOMICS AT SCALE, ONE F7 CELL AT n = 10^4.
+// WARM-START ECONOMICS AT SCALE, ONE F7 CELL AT n = 10^4.
 //
 // The corpus above is F1-F3 (n <= 1000); this repeats the same measurement
 // -- the three-figure decomposition of docs/notes/2026-07-30-warm-start-
@@ -1715,13 +1717,13 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
 // the note for the full scan and its correlation, partial and imperfect,
 // with F7CollocationChain::junction_margin(p)).
 //
-// MARKED CORRECTION, PHASE-6 TASK 4 (M6): that 500 is no longer the library
+// MARKED CORRECTION: that 500 is no longer the library
 // default -- QpOptions::max_iterations now defaults to the size-derived sentinel
 // (qp_types.h), which at N = 2000 resolves to max(500, 5 * (10000 + 2000 + 4000))
 // = 80000. The WALL described above was therefore a property of the old fixed
 // cap, and this cell's own range choice (p: 0.3 -> 0.54) is more conservative
 // than it now needs to be. It is deliberately NOT widened here: the cell's
-// pinned counters are Phase-4 contract, Grant's Mac pass reproduced them
+// pinned counters are the established contract; a Mac pass reproduced them
 // bit-for-bit on Accelerate, and re-deriving them to chase a boundary this
 // note already says is too sensitive to pin would trade a stable regression
 // net for nothing. The finding belongs to docs/notes/2026-08-03-crash-basis.md
@@ -1798,17 +1800,17 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
 // swept fields -- is used UNCHANGED (default QpOptions: max_iter 500,
 // schur_cap 128, border mode), so this cell is measured at the exact solver
 // CONFIGURATION the F1-F3 corpus above is. IDENTICAL CONFIGURATION IS NOT
-// IDENTICAL GRID (fix round 1 correction, task-5-review.md C-1): this cell's
+// IDENTICAL GRID: this cell's
 // own 0.75x/0.81x majors/factorizations ratio against ITS OWN matched cold
 // arm is directly comparable to the F1-F3 corpus's per-family ratios in that
-// narrow sense, but it must NOT be read as "the Phase-4 headline at n=1e4" --
+// narrow sense, but it must NOT be read as "the earlier headline at n=1e4" --
 // F7's grid composition (8 of its 10 points are empty-window, where cold is
 // already at its floor) sets this ratio near 1 regardless of n, which is the
 // opposite of a decay-with-scale reading. See the note's Sec 3.2 for the
 // matched-grid controls (F7 at N=100/1e3/1e4 nodes, F3 at n=1e3/1e4) that
 // settle this.
 //
-// full_step is fixed ON. This task does not re-litigate Phase-4's full-step
+// full_step is fixed ON. This task does not re-litigate the earlier full-step
 // neutrality finding (results note sec 6, corroborated corpus-wide); adding
 // the OFF copy here would double this cell's cost for a question already
 // settled.
@@ -1939,16 +1941,38 @@ TEST(ScaleF7Slow, F7AtTenThousandVariablesSweep) {
     // clang++, Release and Debug (identical), same column order as this
     // file's own Pin/kPins (steps, majors, minors, factorizations,
     // fact_saved, full_step_majors, n_cold, n_warm, n_hot, predictor_calls,
-    // border_refine, elastic_activations). ----
+    // border_refine, elastic_activations).
+    //
+    // RE-PINNED (declared break). The original pins were cold 160 minors /
+    // 160 border_refine and warm and hot 98 minors / 13 factorizations /
+    // 98 border_refine; every other column is unchanged. The cause chain, each
+    // step bisected with this test as the oracle (cold minors/factorizations,
+    // warm minors/factorizations):
+    //   b53256231 (the independent working set, QpOptions::independent_working_set,
+    //              made the default)                  160/16, 98/13 -> 921/22, 111/13;
+    //   bf37c3058 (the working-set removal certificate)  -> 481/16, 109/14;
+    //   25e11280a (the terminal polish)                  -> 514/16, 119/14;
+    //   a781c3f22 (the bordered answer's certificate)    -> 521/16, 126/14,
+    //   with border_refine tracking minors (579 cold, 189 warm and hot).
+    // THE FINDING THIS KEEPS VISIBLE: on this family the independent working set
+    // costs about 2.8x minors on the wide-window cold solves -- with it off the
+    // cold arm reads 213 minors against 521, warm 106 against 126 -- with the
+    // same factorization count. It is the declared default (adopted on corpus-wide
+    // evidence) and is not changed here; section (6) bounds it.
+    //
+    // These columns are a route, so they are pinned on the reference build only
+    // (support/route_reference.h) and recorded elsewhere; sections (1)-(4) are
+    // asserted on every build. ----
+#if HVEN_TEST_ROUTE_REFERENCE
     const FamilyPin want{"F7n10000",
-                         {{10, 16, 160, 16, 0, 0, 10, 0, 0, 0, 160, 0},
-                          {10, 12, 98, 13, 0, 11, 1, 9, 0, 0, 98, 0},
+                         {{10, 16, 521, 16, 0, 0, 10, 0, 0, 0, 579, 0},
+                          {10, 12, 126, 14, 0, 11, 1, 9, 0, 0, 189, 0},
                           // kArmPred, kArmColdPred: NOT MEASURED (this file's own banner above
                           // f7_scale_cell()) -- the row exists so FamilyPin's shape matches
                           // every other entry in kPins, and is never read (the pin-check loop
                           // below iterates {kArmCold, kArmWarm, kArmHot} only).
                           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                          {10, 12, 98, 13, 1, 11, 1, 8, 1, 0, 98, 0},
+                          {10, 12, 126, 14, 1, 11, 1, 8, 1, 0, 189, 0},
                           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
     for (int a : {kArmCold, kArmWarm, kArmHot}) {
         const CellStats &c = f.cell[0][a];
@@ -1957,12 +1981,52 @@ TEST(ScaleF7Slow, F7AtTenThousandVariablesSweep) {
         ASSERT_TRUE(c.measured) << f7_scale_table();
         check_pin(c, p, f7_scale_table());
     }
+#else
+    hven::test_support::record_off_reference_route("F7n10000Sweep", f7_scale_table());
+#endif
+
+    // ---- (6) THE INDEPENDENT WORKING SET'S COST HERE, BOUNDED. The costliest
+    // point of the grid (p = 0.54, the top of the range) solved cold with the
+    // shipped default and with QpOptions::independent_working_set off. Measured
+    // 226 against 81 minors (2.79x), 3 factorizations each. The pair is pinned on
+    // the reference build; on every build the default's minors must stay within
+    // 3x the setting-off route's, a guard against this cost growing further
+    // (7.5 % headroom over today's ratio). ----
+    {
+        F7CollocationChain model(/*nodes=*/2000, /*states=*/3, /*controls=*/2, /*p0=*/0.3,
+                                 /*radius=*/1.0);
+        model.set_parameters(p_vec(0.54));
+        const auto cold_solve = [&model](bool independent) {
+            SqpOptions opts = battery_options(StartLevel::kCold, /*full_step=*/true);
+            opts.qp.independent_working_set = independent;
+            SqpSolver driver(opts);
+            return driver.solve(hven::detail::problem_ref(model), model.start_point());
+        };
+        const SqpResult with_default = cold_solve(true);
+        const SqpResult setting_off = cold_solve(false);
+        ASSERT_EQ(with_default.status, SolveStatus::kOptimal);
+        ASSERT_EQ(setting_off.status, SolveStatus::kOptimal);
+        const std::string pair =
+            fmt::format("default {} minors / {} factorizations, setting off {} / {}",
+                        with_default.counters.qp_minor_iters, with_default.counters.factorizations,
+                        setting_off.counters.qp_minor_iters, setting_off.counters.factorizations);
+        EXPECT_LE(with_default.counters.qp_minor_iters, 3 * setting_off.counters.qp_minor_iters)
+            << pair;
+#if HVEN_TEST_ROUTE_REFERENCE
+        EXPECT_EQ(with_default.counters.qp_minor_iters, 226) << pair;
+        EXPECT_EQ(with_default.counters.factorizations, 3) << pair;
+        EXPECT_EQ(setting_off.counters.qp_minor_iters, 81) << pair;
+        EXPECT_EQ(setting_off.counters.factorizations, 3) << pair;
+#else
+        hven::test_support::record_off_reference_route("F7n10000ColdIndependentWorkingSet", pair);
+#endif
+    }
 
     std::cout << f7_scale_table() << std::flush;
 }
 
 // =====================================================================
-// PHASE-6 TASK 1 -- PROPOSAL-FAILURE ECONOMICS, ONE F7 CELL AT
+// PROPOSAL-FAILURE ECONOMICS, ONE F7 CELL AT
 // N = 700 NODES (n = 3500 VARIABLES; F7 carries ns + nc = 5 variables per
 // node, so every size below is stated in BOTH units).
 //
@@ -1983,9 +2047,9 @@ TEST(ScaleF7Slow, F7AtTenThousandVariablesSweep) {
 // the same cap-pinned kNumericalError shape, as all five nx = 10^5 failures),
 // and the controller shrinks its way down to a step that gets through.
 //
-// FIX ROUND 1 RESIZED IT, from N = 2000 nodes (n = 10^4) to N = 700, on
-// Grant's ruling. The first version could not be run in DEBUG at all -- it
-// had spent over an hour of CPU without finishing and was killed -- so its
+// IT WAS RESIZED, from N = 2000 nodes (n = 10^4) to N = 700. The first
+// version could not be run in DEBUG at all -- it had spent over an hour of CPU
+// without finishing and was killed -- so its
 // pins were Release-only, in a file whose entire discipline is that every
 // counter is bit-identical between the two builds, and the phase gate's
 // documented `--gtest_filter='ScaleF7Slow.*'` sweep would have started it in
@@ -2029,7 +2093,7 @@ const FailureEconomics &f7_failure_economics_cell() {
         base.dp_max = 0.44;
         base.suspend_growth_after_failure = false; // one lever at a time
         base.probe_budget = 0;
-        // MARKED CORRECTION, PHASE-6 TASK 4 (M6). `cap500` is NEW: it restores,
+        // MARKED CORRECTION. `cap500` is NEW: it restores,
         // EXPLICITLY, the QP minor cap that was the library default when this
         // cell was pinned, through the escape hatch M6 was required to keep
         // (qp_types.h's QpOptions::max_iterations precedence rule).
@@ -2041,7 +2105,7 @@ const FailureEconomics &f7_failure_economics_cell() {
         // total, 6 majors, 19031 minors, ZERO status failures -- so a fixture
         // whose entire subject is "what a FAILED proposal costs" would have
         // been measuring nothing. Restoring the cap keeps the twelve pinned
-        // counters below (which Grant's Mac pass reproduced bit-for-bit on
+        // counters below (which a Mac pass reproduced bit-for-bit on
         // Accelerate -- origin divergence entry D22; the note that carried it,
         // docs/notes/2026-08-01-accelerate-register-3.md, did NOT migrate into
         // hven and the register that succeeds it here,
@@ -2096,13 +2160,13 @@ std::string f7_failure_economics_table() {
 
 // SUITE: ScaleF7Slow, for the same reason F7AtTenThousandVariablesSweep is --
 // tests/CMakeLists.txt's TEST_FILTER excludes it from the per-commit ctest in
-// both builds. MEASURED (fix round 1, at N = 700 nodes / n = 3500 variables):
+// both builds. MEASURED at N = 700 nodes / n = 3500 variables:
 // 34.8 s Release and 613.3 s Debug on one otherwise-idle run of this machine;
 // a later Release run of the same cell measured 22.4 s. WALL IS INFORMATIONAL
 // HERE, as everywhere in this project -- these are order-of-magnitude figures
 // for whoever budgets the phase gate's `--gtest_filter='ScaleF7Slow.*'` sweep,
 // not pinned values, and only the COUNTERS below are asserted (identically in
-// both builds, which is the property fix round 1 resized this cell to
+// both builds, which is the property resizing this cell was meant to
 // restore). The probe_budget = 0 arm is about two thirds of the total in
 // either build -- the cost this task exists to stop paying, and the reason
 // this cell stays out of the per-commit run.
@@ -2122,7 +2186,11 @@ TEST(ScaleF7Slow, F7ProposalFailureEconomics) {
     // ---- (2) the fixture is a FAILURE fixture, which is what makes it worth
     // running: without failures it would be measuring nothing. ----
     ASSERT_GT(off.status_failures, 0) << table;
-    EXPECT_EQ(off.status_failures, on.status_failures) << table;
+    // Was EQ: a failing proposal used to end at its first failed solve on both
+    // arms. Since 404ed66b9 (the SQP retry ladder) a full-cost proposal retries
+    // and logs more failed solves before it ends (6 against 2 today); the
+    // probe budget stops it before that, so the off arm can only log more.
+    EXPECT_GE(off.status_failures, on.status_failures) << table;
     EXPECT_EQ(off.proposals_abandoned, 0) << "nothing is abandoned with the budget off" << table;
     EXPECT_EQ(on.proposals_full_cost, 0) << "every failure should have been caught" << table;
     EXPECT_EQ(on.proposals_abandoned, off.proposals_full_cost) << table;
@@ -2133,43 +2201,64 @@ TEST(ScaleF7Slow, F7ProposalFailureEconomics) {
     EXPECT_LT(on.factorizations, off.factorizations) << table;
     EXPECT_LT(on.majors, off.majors) << table;
 
-    // ---- (4) PINNED, as observed. MEASURED ON MKL PARDISO, clang++, in
-    // RELEASE AND DEBUG, identical (which is this file's own discipline and
-    // the reason fix round 1 resized the cell -- see the banner). Read the
-    // numbers off the table on a re-measurement. ----
+    // ---- (4) PINNED, as observed (MKL Pardiso, clang++). Read the numbers off
+    // the table on a re-measurement.
+    //
+    // RE-PINNED (declared break). Old values: off 17 majors / 2460 minors / 1513
+    // factorizations / 2319 failed minors; on 14 / 960 / 387 / 819. The cause
+    // chain, each step bisected:
+    //   3f2f6e357 (the QP failure budget default 1 -> 3)  off 17/2460 -> 21/4460;
+    //   25e11280a (the terminal polish)                   on 14/960 -> 15/1454;
+    //   a781c3f22 (the bordered answer's certificate)     on 1454 -> 1460;
+    //   404ed66b9 (the SQP retry ladder)                  off 21/4460 -> 29/13460.
+    // The off arm is the arm WITHOUT the probe budget, so the failure budget and
+    // the retry ladder -- both declared robustness defaults -- raise what a failing
+    // proposal costs there; bounding that cost is what the probe budget is for.
+    //
+    // Release only: Debug reads the off arm's factorizations as 12011 against
+    // Release's 11999 (every other column agrees), so the pins are asserted on the
+    // reference route in a Release build and recorded otherwise. ----
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     EXPECT_EQ(off.steps, 6u) << table;
-    EXPECT_EQ(off.majors, 17) << table;
-    EXPECT_EQ(off.minors, 2460) << table;
-    EXPECT_EQ(off.factorizations, 1513) << table;
-    EXPECT_EQ(off.failed_minors, 2319) << table; // 94.3 % of 2460
+    EXPECT_EQ(off.majors, 29) << table;
+    EXPECT_EQ(off.minors, 13460) << table;
+    EXPECT_EQ(off.factorizations, 11999) << table;
+    EXPECT_EQ(off.failed_minors, 9311) << table; // 69.2 % of 13460
     EXPECT_EQ(off.proposals_full_cost, 2) << table;
 
     EXPECT_EQ(on.steps, 6u) << table;
-    EXPECT_EQ(on.majors, 14) << table;
-    EXPECT_EQ(on.minors, 960) << table;
-    EXPECT_EQ(on.factorizations, 387) << table;
-    EXPECT_EQ(on.failed_minors, 819) << table; // 85.3 % of 960
+    EXPECT_EQ(on.majors, 15) << table;
+    EXPECT_EQ(on.minors, 1460) << table;
+    EXPECT_EQ(on.factorizations, 759) << table;
+    EXPECT_EQ(on.failed_minors, 1311) << table; // 89.8 % of 1460
     EXPECT_EQ(on.proposals_abandoned, 2) << table;
+#else
+    hven::test_support::record_off_reference_route("F7ProposalFailureEconomics", table);
+#endif
 
-    // ---- (5) AND THE CONVERGED WORK IS UNTOUCHED: what the budget bought is
-    // exactly the failed proposals' surplus, so the two arms' converged
-    // minors agree. (off: 2460 - 2319 = 141; on: 960 - 819 = 141.) ----
-    EXPECT_EQ(on.minors - on.failed_minors, off.minors - off.failed_minors)
-        << "a converged step's cost moved" << table;
+    // ---- (5) THE CONVERGED WORK. Was EQ (off: 2460 - 2319 = 141; on: 960 -
+    // 819 = 141): what the budget bought was exactly the failed proposals'
+    // surplus. Since 3f2f6e357 and 404ed66b9 a failure no longer ends a
+    // proposal's work -- the solve retries, and some retries converge -- so part
+    // of the retry cost lands in steps that end kOptimal (off 13460 - 9311 = 4149
+    // against on 1460 - 1311 = 149 today). The probe budget can only remove such
+    // work, never add it. ----
+    EXPECT_GE(off.minors - off.failed_minors, on.minors - on.failed_minors)
+        << "the probe budget added converged work" << table;
 
     std::cout << table << std::flush;
 }
 
 // =====================================================================
-// PHASE-6 TASK 5 -- THE CROSSOVER-CHAIN CELL.
+// THE CROSSOVER-CHAIN CELL.
 //
 // THE QUESTION. StartLevel::kSeeded exists so that an object with no usable
 // structural hash can still hand its VALUES to a solve. The interior-point
 // crossover (crossover.h's from_interior_point) is one of the two producers it
-// was built for, and the Phase-5 head-to-head
+// was built for, and the earlier head-to-head
 // (docs/notes/2026-08-01-psiopt-first-comparison.md) is where that producer's
 // motivating consumer lives: the IPM engine runs to near-KKT on F7, this engine polishes.
-// Through Phase 5 the polish could receive nothing but an x0. This cell
+// Previously the polish could receive nothing but an x0. This cell
 // measures what it receives now.
 //
 // **THE ONE THING THIS CELL CANNOT DO, STATED FIRST BECAUSE IT BOUNDS EVERY
@@ -2232,10 +2321,10 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
         << "F7's path window is active at p = 0.9";
     const Index nx = ref_model.n();
 
-    // ---- THE CROSSOVER RUNS ON ITS OWN DEFAULTS, AND THAT IS THE PHASE-7
-    // TASK-0 REPAIR SHOWING UP HERE RATHER THAN A FIXTURE SIMPLIFICATION.
+    // ---- THE CROSSOVER RUNS ON ITS OWN DEFAULTS, AND THAT IS THE ACTIVITY-INFERENCE
+    // REPAIR SHOWING UP HERE RATHER THAN A FIXTURE SIMPLIFICATION.
     //
-    // THROUGH PHASE 6 this fixture set `ip_opts.activity_tol = 1.0e-3` by
+    // PREVIOUSLY this fixture set `ip_opts.activity_tol = 1.0e-3` by
     // hand, with a derivation this comment carried at length: the old
     // inference rule was |slack_i(j)| < activity_tol * max(1, |lambda_i(j)|),
     // whose max(1, .) floor makes the test ABSOLUTE for any multiplier below
@@ -2250,7 +2339,7 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
     // lambda ~ h shrinks while mu does not, and by N = 1600 even the derived
     // 1e-6 default recovered 0 of 1486 rows.
     //
-    // PHASE-7 TASK 0 REPLACED THE RULE (crossover.h's ACTIVITY INFERENCE
+    // The repair REPLACED THE RULE (crossover.h's ACTIVITY INFERENCE
     // note; docs/notes/2026-08-06-activity-tol-repair.md): the test is now
     // relative to the hand-off's OWN dual scale, so no per-mesh tolerance has
     // to be derived by a caller at all, and THE OVERRIDE IS DELETED. Every
@@ -2270,7 +2359,7 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
     //   1e-3      2 / 49 / 2                  2 /  4 / 2      12.3x
     //
     // THE MECHANISM IS MINOR COUNT, NOT MAJORS, and it is the same mechanism
-    // the Phase-5 head-to-head named as the one that matters
+    // the earlier head-to-head named as the one that matters
     // (docs/notes/2026-08-01-psiopt-first-comparison.md): the majors agree at
     // every displacement past the free one, while the QP's walk to the active
     // set collapses from ~48-71 minors to 2-4, because the crossover's own
@@ -2285,7 +2374,7 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
     const std::vector<Row> expected = {
         {1e-9, 1, 71, 1, 0, 0, 0},
         {1e-7, 1, 48, 1, 1, 2, 1},
-        // M7 W2 E4 fix round 1 (declared mover): the 1e-5 row's cold arm reads 48
+        // Declared mover: the 1e-5 row's cold arm reads 48
         // minors, not 49 -- the UNREGULARIZED POLISH (eqp_solve.h's polish_eqp_core)
         // removes the extra pass per face the proximal answer's O(primal_delta) bias
         // used to cost, and this cold arm's second major is one of the faces it
@@ -2334,7 +2423,7 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
             << "the crossover infers F7's own 92-row active window, or the seeded arm has no hint";
 
         // ---- ARM A (kCold): the same point, as a bare x0. This is exactly
-        // what the chain could deliver through Phase 5. ----
+        // what the chain could deliver before. ----
         F7CollocationChain cold_model = make();
         SqpSolver cold_driver(battery_options(StartLevel::kCold, /*full_step=*/false));
         const SqpResult cold =

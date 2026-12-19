@@ -229,8 +229,8 @@ struct SqpAdvancedOptions {
     /// subproblem itself, never from a fresh eval_ci call.
     bool crash_basis = false;
 
-    /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit
-    /// criterion demands, under which it ships off.
+    /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win required
+    /// to ship it on, under which it ships off.
     /// Which engine solves the elastic ladder's rungs. Default `kWalk`: the
     /// active-set walk hot-chains rung to rung, which a tier-solved rung cannot
     /// (it costs a second symbolic analysis). `kTier` hands each rung to the
@@ -275,7 +275,7 @@ struct SqpAdvancedOptions {
     /// Which walk solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
 
-    /// EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.
+    /// EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.
     /// Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.
     ///
     /// Read the proximal carry off an ingested SqpWarmStart.
@@ -314,9 +314,9 @@ struct SqpAdvancedOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool ssn_certify_from_face = false;
 
-    /// EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3
-    /// ratification as a bounded-downside option; that ratification's promotion terms are not yet
-    /// met.
+    /// EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted after a benchmark
+    /// comparison as a bounded-downside option; the terms for promoting it to the default are not
+    /// yet met.
     /// The SSN regularization (sigma) rule.
     ///
     /// The two SSN rule levers. Forwarded verbatim onto the SsnOptions every
@@ -326,8 +326,8 @@ struct SqpAdvancedOptions {
     /// iteration's own setting.
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
 
-    /// EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation the M7
-    /// W3 ratification ordered has not been run.
+    /// EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the re-derivation of its 1e-4
+    /// threshold, required before it can be promoted, has not been run.
     /// What turns an SSN infeasibility suspicion into an exit.
     ///
     /// What turns an SSN infeasibility suspicion into an exit; see
@@ -441,7 +441,7 @@ struct SqpAdvancedOptions {
 
     /// Sufficient-reduction resume fraction of the entry violation. 0 is off.
     ///
-    /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).
+    /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1.
     /// At k > 0 the restoration phase also resumes at a point with
     /// `h_r <= k * restoration_h_in` and its box held, when the sub-solve certified
     /// nothing (kNumericalError, kStalled, the phase's own work limit, or a kOptimal inside
@@ -455,10 +455,10 @@ struct SqpAdvancedOptions {
     /// by 10% over this many factorizations and at least five passes; a window of 0 means after
     /// five passes.
     ///
-    /// The restoration phase's stall window, in factorizations (RF-1); >= 0, default 5000.
+    /// The restoration phase's stall window, in factorizations; >= 0, default 5000.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
     /// by at least 10% over the last this-many factorizations, measured against a reference at
-    /// least five passes back (RF-1c): a stall verdict rests on at least six passes of the
+    /// least five passes back: a stall verdict rests on at least six passes of the
     /// current run, so a window of 0 means "after five passes". A regularized restart starts a
     /// fresh window but keeps the best. A stalled phase ends at its best-h point; one the
     /// resume tests refuse ends the solve kStalled beside StopReason::kRestorationStalled.
@@ -546,7 +546,7 @@ struct SqpAdvancedOptions {
 
     /// Second-order escapes from a refuted restoration certificate allowed per entry.
     ///
-    /// Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;
+    /// Second-order ESCAPES allowed per restoration entry. Default 3;
     /// must be >= 0.
     ///
     /// A kOptimal restoration sub-solve at a point that still violates the constraints is
@@ -608,20 +608,45 @@ struct SqpAdvancedOptions {
 /// restoration request that was refused or failed -- reports `kAcceptable` instead of
 /// `kNumericalError` or `kStalled` when the point it returns passes all four: stationarity and
 /// complementarity as the convergence test measures them, the equality and inequality (box
-/// included) residuals in caller units. Each must be >= its convergence tolerance.
+/// included) residuals in caller units. On a scaled solve (row or column scaling) the point must
+/// also pass the stationarity and complementarity tolerances in the caller's units: stationarity
+/// componentwise, as the convergence test's caller-unit guard reads `optimality_tol`. Each tier
+/// tolerance in effect is the larger of the acceptable tolerance and its convergence tolerance
+/// (stationarity and complementarity: `optimality_tol`; equality and inequality:
+/// `feasibility_tol`), so the tier is never tighter than convergence in the solver's scaled
+/// measures; in the caller's units it reads the same tolerances, which can be tighter than what the
+/// convergence test checks there (a row-scaled solve's convergence test reads the scaled
+/// stationarity and complementarity only).
 ///
 /// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {
     /// Acceptable-level stationarity tolerance a failure exit's point is labelled against.
     ///
-    /// Acceptable-level stationarity tolerance. Default 1e-2.
-    double acceptable_stationarity_tol = 1.0e-2;
-    /// Acceptable-level equality tolerance. Default 1e-3.
-    double acceptable_equality_tol = 1.0e-3;
-    /// Acceptable-level inequality tolerance (bounds included). Default 1e-3.
-    double acceptable_inequality_tol = 1.0e-3;
-    /// Acceptable-level complementarity tolerance. Default 1e-3.
-    double acceptable_complementarity_tol = 1.0e-3;
+    /// Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default
+    /// optimality_tol). The options dump prints the value as set; the tier reads the
+    /// larger of it and the convergence tolerance `common.optimality_tol`. On a scaled
+    /// solve the labelled point also passes it in the caller's units, componentwise
+    /// as the convergence test's caller-unit guard reads optimality_tol.
+    double acceptable_stationarity_tol = 1.0e-4;
+    /// Acceptable-level equality tolerance (caller units). Default 1e-4.
+    ///
+    /// Acceptable-level equality tolerance (caller units). Default 1e-4. The options
+    /// dump prints the value as set; the tier reads the larger of it and the
+    /// convergence tolerance `common.feasibility_tol`.
+    double acceptable_equality_tol = 1.0e-4;
+    /// Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.
+    ///
+    /// Acceptable-level inequality tolerance (bounds included; caller units). Default
+    /// 1e-4. The options dump prints the value as set; the tier reads the larger of it
+    /// and the convergence tolerance `common.feasibility_tol`.
+    double acceptable_inequality_tol = 1.0e-4;
+    /// Acceptable-level complementarity tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level complementarity tolerance. Default 1e-4. The options dump
+    /// prints the value as set; the tier reads the larger of it and the convergence
+    /// tolerance `common.optimality_tol`. On a scaled solve the labelled point also
+    /// passes it in the caller's units.
+    double acceptable_complementarity_tol = 1.0e-4;
 };
 
 /// @brief The SQP engine's factorization settings.
@@ -631,7 +656,7 @@ struct SqpLinearOptions {
     /// When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order
     /// n <= 105, the sparse backend above, so one solve can use both.
     ///
-    /// When the dense factorization arm is used: `kAuto` (the default; M8 DN-3):
+    /// When the dense factorization arm is used: `kAuto` (the default):
     /// the dense arm for each analyzed pattern of order n <= 105, the library's
     /// threshold for this engine, the sparse backend above it, so one solve can
     /// use both; `kNever`: the sparse backend always; or `kAlways`, which
@@ -753,13 +778,18 @@ struct SqpOptions {
     /// When on, the contract differs, not only the performance: the convergence test gates on
     /// the SCALED residuals, while `SqpResult`'s four terminal KKT fields, its
     /// `f`, its multiplier blocks and every history row report CALLER-scale
-    /// values. Those two can differ, so a kOptimal solve may report a
-    /// caller-scale `kkt_residual` above `common.optimality_tol`; `SqpScalingReport` carries
-    /// both the factors and the scaled residual the gate actually read. One
-    /// exception, the caller-unit feasibility guard: a kOptimal also
-    /// needs each row residual over its row factor to be <= common.feasibility_tol, so its
-    /// caller-scale `sqp_feasibility` is within common.feasibility_tol
-    /// (SqpCounters::scaled_convergence_refusals counts the refusals).
+    /// values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each
+    /// row residual over its row factor <= common.feasibility_tol; each caller-unit
+    /// stationarity component r_j within common.optimality_tol either absolutely or relative
+    /// to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity
+    /// over the objective factor <= common.optimality_tol (refusals counted in
+    /// SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a
+    /// kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`
+    /// (its stationarity part, and then only through the relative arm: a stationarity
+    /// component whose own terms are larger than it by at least 1 / common.optimality_tol;
+    /// the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries
+    /// both the
+    /// factors and the scaled residual the scaled test read.
     bool row_scaling = false;
 
     /// The inf-norm the scaled objective gradient and each scaled Jacobian row
@@ -805,17 +835,21 @@ struct SqpOptions {
     /// crosses as x / d, z * d; its radius, regularization, hot factorization and prox centre are
     /// not carried (they are scaled-space state).
     ///
-    /// A kOptimal on a column-scaled solve also needs every caller-unit stationarity
-    /// component r_j to pass |r_j| <= common.optimality_tol or, relative to its own terms,
-    /// |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard
-    /// against a factor that hides an O(1) gradient; no quantity of another component enters
-    /// component j's test). A point it refuses has its row prices re-estimated at the same x
-    /// (SqpCounters::diagnostics.stationarity_polishes, adopted only when both tests pass);
-    /// otherwise the
+    /// A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also
+    /// needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol
+    /// or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=
+    /// common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity
+    /// of another component enters component j's test), and the complementarity over the
+    /// objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has
+    /// its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,
+    /// adopted only when every test passes; a point refused by complementarity alone is not
+    /// polished, the estimate being a stationarity fit); otherwise the
     /// refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of
     /// kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level
-    /// (componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% ends
-    /// the solve kStalled (StopReason::kCallerStationarityStalled); a moving iterate, or the entry
+    /// (componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the refusing measure did not fall by
+    /// 10% ends
+    /// the solve kStalled (StopReason::kCallerStationarityStalled; the message names the measure
+    /// that refused); a moving iterate, or the entry
     /// of an elastic/restoration phase, restarts the window. The polish is polled against
     /// common.max_factorizations before it factorizes and each factorization is charged to
     /// SqpCounters::factorizations. A rule that
@@ -876,10 +910,10 @@ struct SqpOptions {
     /// returns `kNumericalError` in zero majors.
     ///
     /// It does not weaken the finiteness refusal (a NaN has no projection) or the
-    /// non-finite-iterate exit, and it projects the `x0` argument only: a warm
-    /// solve starts at `warm.x`, so on the warm route (including the
-    /// multipliers-only seed) the raw point is used. Not a curvature source
-    /// (docs/counters.md).
+    /// non-finite-iterate exit. A warm solve starts at `warm.x` (including the
+    /// multipliers-only seed), which since 0.2.2 is projected the same way at true
+    /// and taken verbatim at false; `start_point_clamps` counts the `x0` argument
+    /// only. Not a curvature source (docs/counters.md).
     bool project_start_point = true;
 
     /// The curvature source of the subproblems.

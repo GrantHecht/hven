@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""QPD must-kill mutation runner (design v3.1 section 5).
+"""Must-kill mutation runner for the QP walk engine's default-path code.
 
 Each mutation is an exact-once text replacement in one source file. The runner:
   1. BASELINE: builds the unmutated tree and runs the union of every named killer; ABORTS (exit 2)
@@ -14,11 +14,12 @@ Each mutation is an exact-once text replacement in one source file. The runner:
 Usage: qpd_mutations.py --root ROOT --build BUILD_DIR [--exe PATH] [--target hven_qp_tests]
                         [--seam-exe PATH] [--seam-target hven_qp_seam_tests]
                         [--ids M1d-1,M1d-2] [--jobs N] [--out FILE]
-Run it under box-lane (BOX_LANE_JOBS gives -j). The tree must have no uncommitted change in a
-mutated file. Mutations name `killers` as gtest filters (colon-joined patterns) run on the ordinary
-executable, and `seam` killers the same on the seam executable (the walk's own records). Every
-killer must RUN at least one test (zero tests matched is a failure, in the baseline and per
-mutation), every subprocess has a timeout, and the log goes under .scratch of the root.
+Run it serialized on a quiet machine (BOX_LANE_JOBS gives -j). The tree must have no uncommitted
+change in a mutated file. Mutations name `killers` as gtest filters (colon-joined patterns) run on
+the ordinary executable, and `seam` killers the same on the seam executable (the walk's own
+records). Every killer must RUN at least one test (zero tests matched is a failure, in the
+baseline and per mutation), every subprocess has a timeout, and the log goes under .scratch of the
+root.
 """
 import argparse, os, re, subprocess, sys, time
 
@@ -33,21 +34,22 @@ MUTATIONS = {}
 def mut(id, what, file, old, new, killers, seam=""):
     MUTATIONS[id] = dict(what=what, file=file, old=old, new=new, killers=killers, seam=seam)
 
-# The QPD arms R1a-R1d (and their mutations) were removed in 0.2.0 (M8 step 9b). What survives is
-# default-path code: the zero-motion cap (killer in seam/test_qp_zero_motion_cap.cpp) and the QPD-P
-# perturbation the cycle-proof memory arms.
+# The degeneracy arms R1a-R1d (and their mutations) were removed in 0.2.0. What survives is
+# default-path code: the zero-motion cap (killer in seam/test_qp_zero_motion_cap.cpp) and the
+# degeneracy perturbation the cycle-proof memory arms.
 
-# ---- rider N4 (the zero-motion cap) -------------------------------------------------------------
+# ---- the zero-motion cap -------------------------------------------------------------
 # M-R1-1, M-R1-2 (the rank repair's per-solve budget) and M-N4-1, M-N4-2 (the cap's size) are not
-# registered since step 9b: their killers were seam tests whose QPs reach the repair loop only under
-# QPD R1a, which was removed; no default-path killer is known for them.
+# registered since the 0.2.0 removal: their killers were seam tests whose QPs reach the repair
+# loop only under degeneracy arm R1a, which was removed; no default-path killer is known for them.
 mut("M-N4-4", "no zero-motion cap", WE,
     "        if (eff_opts.independent_working_set &&\n            seen.pt_events >\n                HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
     "        if (false && eff_opts.independent_working_set &&\n            seen.pt_events >\n                HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
     "", seam="QpZeroMotionCap.EndsTheSolve")
 
-# ---- QPD-P ------------------------------------------------------------------------------------
-# M-P1 (no restoration at a KKT point reached on perturbed data) is not registered since step 9b:
+# ---- degeneracy perturbation
+# ------------------------------------------------------------------------------------ M-P1 (no
+# restoration at a KKT point reached on perturbed data) is not registered since the 0.2.0 removal:
 # its killer (Perturb.TerminalRestores) reached that site only through the removed
 # degeneracy_perturbation option, and no default-path test (QpCycleProof.* included) reaches it.
 mut("M-P2", "restoration leaves the pins at the perturbed bounds", WE,

@@ -40,7 +40,7 @@ inline constexpr double kFunnelPublishedInfeasibilityFactor = 1.25;
 /// hooks; theta_min/theta_max ceiling, switching condition, and F-type Armijo
 /// live in SwitchingAcceptance. The solver builds it only when
 /// IpmOptions::advanced.acceptance_mode is IpmAcceptanceMode::kFunnel, which no
-/// ipm_preset() sets; the default since M7 W2 D1 is kFilter, which builds
+/// ipm_preset() sets; the default since v0.2.0 is kFilter, which builds
 /// FilterAcceptance on the same switching skeleton.
 ///
 /// ProgressMeasures mapping: current/trial .infeasibility = h(x) at z_k /

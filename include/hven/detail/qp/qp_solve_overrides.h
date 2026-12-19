@@ -43,7 +43,9 @@ namespace hven::detail {
 /// would silently cross lo_eff/up_eff behind a Release-compiled-out assert,
 /// and this is checked explicitly because the radius is per-solve DRIVER INPUT.
 /// primal_regularization/dual_regularization keep the negative-means-sentinel convention; NaN is
-/// rejected for both.
+/// rejected for both, and the walk and the SSN engine also refuse a RESOLVED value (this field
+/// when >= 0, else the stored QpOptions field) that is +inf. The interior-point tier validates
+/// the two regularization fields for NaN and does not read them.
 struct QpSolveOverrides {
     double trust_region_radius =
         std::numeric_limits<double>::infinity(); ///< +inf = use opts_.trust_region_radius.

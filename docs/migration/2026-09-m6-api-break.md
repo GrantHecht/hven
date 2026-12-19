@@ -1,26 +1,26 @@
-# Migrating across hven's M6 W5 API break
+# Migrating across hven's M6 API break
 
 This is the one document a consumer reads to move a tree from the hven that
-existed before the M6 W5 window to the hven that exists after it. It is
+existed before the M6 window to the hven that exists after it. It is
 organised by **what you have to change**, not by the task that changed it.
 
-**Scope.** W5 is hven's API break window: one declared event, a commit sequence
-on `m6`, opened after the W4 close and closed by the ledger entry this guide
+**Scope.** The M6 API break is one declared event, a commit sequence
+on the `m6` branch, closed by the milestone-notes entry this guide
 ships with. Everything described here has already landed. Nothing here is
 speculative and nothing here is scheduled.
 
 **Provenance — read this before quoting anything.** Every sentence below is
-drawn from a per-task entry in `docs/notes/2026-09-m6-w5-migration-guide.md` (the
-window's record, written WITH each breaking task and retained unchanged) or from
-a close line in `docs/notes/2026-08-m6-ledger.md`. **This document makes no new
+drawn from a per-change entry in `docs/notes/2026-09-m6-w5-migration-guide.md` (the
+break's record, written WITH each breaking change and retained unchanged) or from
+a closing line in `docs/notes/2026-08-m6-ledger.md`. **This document makes no new
 claim and states no new number.** Where a number appears it is the one the
-per-task entry states, and the pointer beside it names the entry to check it
-against. Where the two documents disagree, the per-task entry is the authority
+per-change entry states, and the pointer beside it names the entry to check it
+against. Where the two documents disagree, the per-change entry is the authority
 and this one is wrong.
 
-**What is NOT here.** The reasoning, the proofs, the P-SYM transcripts, the
-correction records and the review history. Those are the per-task entries and
-the ledger. This guide carries the before, the after, and the rewrite.
+**What is NOT here.** The reasoning, the proofs, the symbol-comparison transcripts, the
+correction records and the review history. Those are the per-change entries and
+the milestone notes. This guide carries the before, the after, and the rewrite.
 
 ---
 
@@ -52,7 +52,7 @@ left alone — `SqpDriverContract`, `InteriorPointSolverPresetFields`,
 corpus cell id `InteriorPointSolver_PolarLT_256seg` all still read the way they
 read before.
 
-*Per-task entry: the guide's `## T8.10` §§1–4.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 1.1 Types and functions
 
@@ -157,13 +157,13 @@ new paths a consumer includes: **`hven/drivers/trace.h`** (§4) and
 Each alias was a spelling group 1 kept so its own task would not have to sweep
 the call sites. This is that sweep.
 
-1. **`SqpSolution` is gone; say `SqpResult`.** Same type since T8.4.
-2. **`WarmStart` is gone; say `SqpWarmStart`.** Same struct since T8.5, which
+1. **`SqpSolution` is gone; say `SqpResult`.** Same type since the M6 break.
+2. **`WarmStart` is gone; say `SqpWarmStart`.** Same struct since the M6 break, which
    moved it to `warmstart/sqp_warm_start.h`. **The 51 gtest suites literally
    named `WarmStart` were NOT renamed** — a suite name is a different
    identifier from a type.
 3. **`validate_sqp_options(o)` is gone; say `validate(o)`.** Same check since
-   T8.3; the one-line forwarder is removed and the contract its doc carried now
+   the M6 break; the one-line forwarder is removed and the contract its doc carried now
    sits on `validate(const SqpOptions &)`.
 4. **`InteriorPointSolver::kSeededIqMultFloor` and `::kSeededMultInitMax` are
    gone; say `hven::solvers::kSeededIqMultFloor` /
@@ -173,7 +173,7 @@ the call sites. This is that sweep.
 
 **And the fifth thing: `SqpOptions::start_level` is folded into
 `common.start_level`.** The field is deleted from `SqpOptions`;
-`CommonOptions::start_level` — carried beside it and unread since T8.3 — is now
+`CommonOptions::start_level` — carried beside it and unread since the M6 break — is now
 the ceiling the SQP engine caps a warm start with, and carries the SQP's own
 contract in its doc. Both engines now read the same field. The default is
 unchanged (`StartLevel::kWarm`), the ceiling semantics are unchanged, and
@@ -205,7 +205,7 @@ A residual is a CLASSIFIED decision, never a leftover. The classes:
   table and its copy in `docs/build.md` name TUs *as they were named when the
   sweep ran*, and say so in their own words.
 * **The console banner's label stays `InteriorPointSolver`.**
-  `tests/drivers/console_sink_base_transcript.inc` is the pre-T8.7b printer's
+  `tests/drivers/console_sink_base_transcript.inc` is the pre-break printer's
   own capture; renaming the label would move a pin that cannot be re-derived.
 * **Compound identifiers are different identifiers** — the gtest suite names,
   the preset table's own `InteriorPointSolverPresetFields` /
@@ -251,7 +251,7 @@ protocol, one iteration callback, an attachable ledger and console, and
 `common.threads`. **This whole section is a source break: rebuild against the
 new headers. There is no deprecation shim for any of it.**
 
-*Per-task entries: the guide's `## T8.2` … `## T8.9` and `## T8 group 1`.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.1 `SolveStatus` — one status vocabulary
 
@@ -302,9 +302,9 @@ resolving a verdict it obtained some other way.
 `kRestorationLocallyInfeasible`, `kStageStalled`, `kInterrupted` — is readable
 per phase on `r.phases[i].stop_reason`, and `IpmSolver::last_stop_reason()` is
 KEPT (a callback has no result yet). **A consumer switching over that enum
-without a `default` will need the `kInterrupted` arm**, which T8.6 added.
+without a `default` will need the `kInterrupted` arm**, which the M6 break added.
 
-*Per-task entries: `## T8.2` (incl. both fix rounds), `## T8.4` "`hven::ConvergenceFlags` is gone".*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.2 Options are values
 
@@ -312,7 +312,7 @@ without a `default` will need the `kInterrupted` arm**, which T8.6 added.
 `hven::solvers::IpmOptions` in the new public header
 `hven/drivers/ipm_solver_types.h`: same 65 knobs, same declaration order, same
 defaults **as of the M6 API break**, **trailing underscores dropped**. (Three of
-those defaults have moved SINCE, at M7 W2 D1 on 2026-09-18 — `acceptance_strategy`
+those defaults have moved SINCE, at M7 on 2026-09-18 — `acceptance_strategy`
 to `filter`, `barrier_governor` to `monitored`, `max_iters` to 1000 — as one
 declared re-derivation event. The pre-break behaviour is still reachable, and
 bit-identically: `ipm_preset("classic")` with `max_iters = 500`. One behaviour
@@ -357,7 +357,7 @@ Reading a setting: `solver.settings().max_iters_` becomes
 by replacing the whole value.
 
 **The complete `set_*()` → field table is below**, carried row for row from the
-per-task entry (`## T8.3`, "The setter → field table, in the header's own
+detailed entry ("The setter → field table, in the header's own
 order"). The mechanical rule `set_foo(v)` → `o.foo = v` holds for the
 single-argument setters whose field keeps the setter's name; **every other row
 is in the table** — the two that move to `common`, the five multi-argument
@@ -422,7 +422,7 @@ named above: the six mode rows each carry both spellings.
 | `set_accel_pivot_tolerance(v)` | `o.accel_pivot_tolerance = v (Accelerate builds)` |
 | `set_accel_zero_tolerance(v)` | `o.accel_zero_tolerance = v (Accelerate builds)` |
 
-*The table above is verbatim from `## T8.3`; the `(str)` overloads it names have
+*The table above is verbatim from the detailed entry; the `(str)` overloads it names have
 no replacement — see the mode-enum paragraph below.*
 
 **The presets are free functions returning a full value.**
@@ -459,12 +459,12 @@ replacement: name the enumerator.
    exactly as the default constructor always did. A count written AFTER
    construction is the caller's explicit word and is taken verbatim.
 
-**T8.3's twelve-field refusal is GONE.** T8.3 refused a change to the twelve
-transcription-time backend fields while a program was attached. T8.4 removed
+**The earlier twelve-field refusal is GONE.** An earlier revision of the break refused a change to the twelve
+transcription-time backend fields while a program was attached. A later revision removed
 "attached" as a state (§2.4), so the change is ACCEPTED and marked, and the
 next solve re-transcribes under the new value. Nothing is refused and nothing
 is silently ignored. If you wrote the release/replace/re-attach recovery
-sequence T8.3's entry describes, delete it.
+sequence the earlier entry describes, delete it.
 
 **Hot-handle reuse is keyed on the producing engine's options.** `HotState`
 carries an `engine_options_hash` from
@@ -480,7 +480,7 @@ whose signature mentions one — 27 declarations. Every spelling in your source
 still compiles. **Rebuild; do not mix objects compiled against two different
 hven header sets.**
 
-*Per-task entry: `## T8.3`, and `## T8.4` "`set_options()`: the twelve-field refusal is gone".*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.3 One result core: `SolveResult`, `SolveBudget`, the shared diagnostics
 
@@ -577,7 +577,7 @@ on the SQP (restoration budgeted from that cap), and `min(budget, opts.max_iters
 per PHASE on the interior-point engine, which IGNORES `minor_budget` and
 documents that it has no minor loop. `SolveBudget{}` is the identity.
 
-*Per-task entry: `## T8.4`, including "T8.4 fix round 1 — six contract changes a consumer can see".*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.4 The program is an argument; the phase sequence is an option
 
@@ -626,7 +626,7 @@ beside this phase's reason.
 used to come from the last iterate while `x`, the multipliers and the residuals
 came from the best one.
 
-*Per-task entry: `## T8.4` "The interior-point engine: one entry, the model borrowed".*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.5 Warm start: one payload protocol
 
@@ -660,7 +660,7 @@ the plausibility gate, the object resolved `kCold` and the multipliers were
 silently DROPPED. **A polish extension on a seed is IGNORED and COUNTED**
 (`SqpCounters::polish_ignored` / `IpmResult::polish_ignored`).
 
-**The kIpm refusal — M5 ruling 4 is RETIRED for this case.** Under
+**The kIpm refusal — the earlier rule that a mismatched payload is cold-graded is RETIRED for this case.** Under
 `SqpOptions::qp_mode == QpMode::kIpm`, a payload whose block lengths or
 declaration stamp did not match was COLD-GRADED — silently discarded, the solve
 running cold — where `kWalk` and `kSsn` threw. **It now throws in every mode**,
@@ -685,7 +685,7 @@ that names its argument's type. The ONE ambiguous SPELLING is a BRACED third
 argument, `solver.solve(bridge, x0, {})`, which is a compile error rather than a
 silent precedence. Write `SolveBudget{}` (or the type you meant).
 
-*Per-task entry: `## T8.5`, including its fix-round corrections.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.6 The iteration callback
 
@@ -767,13 +767,12 @@ to the parent's status: it stays **TRUE** when the restoration phase ran to its
 own `kOptimal` at an infeasible point even if the callback stopped on that
 phase's converged terminal row — a real proof is not withheld — and **FALSE**
 when the sub-solve was itself stopped before it got there, because a phase the
-caller interrupted has proved nothing about the model (per-task `## T8.6`,
-`:1983-1989`).
+caller interrupted has proved nothing about the model.
 
 **Setting or clearing from inside a callback is safe** — the change DEFERS to
 the statement after the invocation returns, so a callback may disarm itself and
 go on touching its own captures. **From anywhere else while a solve runs —
-which since T8.7b means a SINK METHOD — the change lands at the NEXT solve's
+which since the M6 break means a SINK METHOD — the change lands at the NEXT solve's
 entry**, and the solve in progress is bitwise the solve it would have been. A
 caller who relied on installing from a sink mid-solve installs from the callback
 instead. **One slot per setter, and the last write wins.** A DIRECT call also
@@ -790,7 +789,7 @@ the SQP engine does not have. The interior-point engine's nested restoration
 sub-solver receives NO callback; the SQP's does, through a forwarder that stamps
 `depth`.
 
-*Per-task entry: `## T8.6`, with the deferral rules amended in `## T8.7b` §5.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.7 The ledger and the console
 
@@ -808,7 +807,7 @@ std::string table = ledger.ipm_summary_table();
 `total_time`, `factorizations`, `analyses`, `soc_steps_taken`,
 `watchdog_activations` and `wall_seconds` — there is no "before", the type
 arrives with this window — and `attach_ledger` resets the counter, so the labels
-are `"ipm_0"`, `"ipm_1"`, … (per-task `## T8.7`, `:2081-2086`).
+are `"ipm_0"`, `"ipm_1"`, ….
 
 One record per public `solve()` that RETURNS; a call that leaves by an exception
 writes nothing and consumes no label number. Three deliberate differences from
@@ -860,10 +859,10 @@ release the borrowed model, the solver stays usable and destructible, and
 refactorizes on the REUSED analysis** and is bitwise the solve a freshly
 constructed solver runs on the same model, with `kkt_analyses_this_call == 0`
 on the retry. Throwing is still not a supported way to stop a solve; the
-iteration callback's `kStop` is (per-task `## T8.7b`, `:2390-2409`).
+iteration callback's `kStop` is.
 
 **Two consequences for a sink author.** `TraceSink` gained six non-pure
-virtuals with empty defaults — `on_ipm_restoration_exit_row` plus T8.7b's five
+virtuals with empty defaults — `on_ipm_restoration_exit_row` plus the break's five
 (`ipm.phase.begin`/`.end`, `ipm.kkt_analysis`, `ipm.phase.exit`, `ipm.message`)
 — so a sink written before the window keeps compiling and simply ignores them.
 And `hven/drivers/sqp_solver.h` no longer includes
@@ -871,7 +870,7 @@ And `hven/drivers/sqp_solver.h` no longer includes
 `ConsoleTraceSink` or `fmt/color.h` THROUGH `sqp_solver.h` must include
 `hven/drivers/console_trace_sink.h` itself.**
 
-*Per-task entries: `## T8.7` and `## T8.7b`. The trace schema's own additions are §4.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.8 `common.threads`
 
@@ -911,7 +910,7 @@ the interior-point solver's process-wide `accelerate_set_num_threads()`, which
 is never restored. No Apple value is estimated, interpolated or zero-filled
 anywhere.
 
-*Per-task entry: `## T8.8`.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.9 `NLPSolver` is retired
 
@@ -1007,7 +1006,7 @@ one partition per 1000 KKT elements), so **read the adopted count off the
 returned program**, never off your request. A non-positive request is refused by
 name.
 
-*Per-task entry: `## T8.9`.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 2.10 The fifteen declared behaviour changes
 
@@ -1031,7 +1030,7 @@ Everything outside this list is identity. With the section that describes each:
 | 14 | restoration budgeted from the effective cap | §2.3 |
 | 15 | an option change during a solve is REFUSED rather than deferred | §2.2 |
 
-*Per-task entry: `## T8 group 1`, "The fourteen behaviour changes named in the design's §2.7" plus (15).*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ---
 
@@ -1067,7 +1066,7 @@ this->init_partitions();   // num_partitions_ = default_num_partitions();
 `hven::hven` usage requirement, and `hven::utils::get_core_count()` is still
 `hven/detail/interior/utils/get_core_count.h`. **Dropping `override` is
 required, not cosmetic**: with no base there is nothing to override, and
-`override` on a non-overriding member is an error. The per-task entry carries
+`override` on a non-overriding member is an error. The detailed entry carries
 the full before/after of a real derived class.
 
 `std::shared_ptr<OptimizationProblemBase>` and `OptimizationProblemBase *` have
@@ -1083,7 +1082,7 @@ transitively; a TU that uses any of them should include it itself.**
 `<stdexcept>` is the one to check: catching the `std::invalid_argument` these
 entry points throw is the normal use of this surface.
 
-*Per-task entry: `## T1`.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 3.2 The six by-value `NlpModel` evaluations are `[[deprecated]]`
 
@@ -1152,8 +1151,7 @@ HVEN_SUPPRESS_DEPRECATED_END
 `hven/core/compiler.h` is a new public header. The pair is a scoped push/pop
 with clang, gcc and MSVC branches; **the MSVC branch is UNOBSERVED.**
 
-*Per-task entry: `## T3`, whose tycho table shows how a real tree's sites split
-between warn and silent by static type.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ### 3.3 The interior-point early callback's three vectors are read-only
 
@@ -1204,11 +1202,10 @@ class precisely so that no `KKTVector` consumer's mangled name moves.
 `dispatch_restoration_entry`, the last two now taking `const Eigen::VectorXd &`
 where they took a mutable reference. They are private, so this is **not a source
 break for any consumer of the public API**; it is named here because a FRIEND
-TEST HARNESS that reaches them sees the change, and tycho keeps such harnesses
-for other members (per-task `## T2`, `:317-322`).
+TEST HARNESS that reaches them sees the change, and a consumer may keep such harnesses
+for other members.
 
-*Per-task entry: `## T2`. (The setter's own rename — `set_early_callback` →
-`set_kkt_hook` — is §2.6.)*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ---
 
@@ -1269,44 +1266,42 @@ by a DECLARED ADDITIVE TRAILING KEY, never otherwise". Two lists follow — the
 additive changes, which include declared re-derivations that DID move a golden
 line by a trailing key, and the changes a consumer must handle as a change of
 meaning. **That document is the document of record for both**; where it and a
-per-task entry disagree, it wins.
+detailed entry disagree, it wins.
 
 **(a) Additive — new events, new keys, new enum strings.**
 
 | what the stream gained | declared in |
 |---|---|
-| `ipm.restoration_exit_row`, a NEW line: the restoration-locally-infeasible exit door marks the row it hands back, carrying `iter`, `phase`, `theta` and `threshold`. `TraceSink::on_ipm_restoration_exit_row` is non-pure with an empty default, so no existing sink is touched by its arrival; `ConsoleTraceSink` renders nothing for it. | `## T8.7` §4; schema §8 row `ipm.restoration_exit_row` (frozen since **W5 T8.7**) |
-| Five NEW events — `ipm.phase.begin`, `ipm.phase.end`, `ipm.kkt_analysis`, `ipm.phase.exit`, `ipm.message` — and three new enum vocabularies (`IpmPhase`, `IpmKktFactorStatus`, `IpmMessageKind`). `TraceSink` gains five virtuals, all non-pure with empty defaults; none of them moves a `depth`. | `## T8.7b` §2; schema §8 rows (frozen since **W5 T8.7b**) |
-| **EIGHT trailing keys on `ipm.solve.begin`**: `acc_kkt_tol`, `acc_econ_tol`, `acc_icon_tol`, `acc_bar_tol`, `wide_console`, `kkt_dim`, `kkt_nnz`, `internal_fixed_rows`. `internal_fixed_rows` is NOT `vars_fixed` — that is the declared box's census, which equals the fixing-row count only under the MakeConstraint treatment. **This is a declared additive re-derivation and it MOVES a golden line**: `JsonLinesTraceSink.GoldenLineIpmSolveBegin`, once, by the eight keys appended in one step. | `## T8.7` §4; `tests/sqp/test_trace_writer.cpp` `GoldenLineIpmSolveBegin` ("RE-DERIVED AT M6 W5 T8.7") |
-| **FIVE trailing keys on `sqp.solve.end`**: `scaling_active`, `obj_scale`, `row_scale_min`, `row_scale_max`, `scaled_kkt_residual` — `SqpResult::scaling`'s own values. **Declared additive re-derivation; it MOVES both `sqp.solve.end` golden lines**, `GoldenLineSqpSolveEndWithEveryCounterDistinct` and `GoldenLineSqpSolveEndWritesTheAbsenceSentinelsAsNull`. | `## T8.7` §4; `tests/sqp/test_trace_writer.cpp`, both tests ("RE-DERIVED AT M6 W5 T8.7") |
-| **ONE key at the end of `sqp.solve.end`'s counters object**, `polish_ignored`, between `near_active_peak` and `ssn` — `SqpCounters` gained it appended LAST, so no existing field offset moved. **Declared; it MOVES the same two golden lines.** | `## T8.5` ("Declared; the two golden lines in `tests/sqp/test_trace_writer.cpp` are re-derived") |
+| `ipm.restoration_exit_row`, a NEW line: the restoration-locally-infeasible exit door marks the row it hands back, carrying `iter`, `phase`, `theta` and `threshold`. `TraceSink::on_ipm_restoration_exit_row` is non-pure with an empty default, so no existing sink is touched by its arrival; `ConsoleTraceSink` renders nothing for it. | the migration-guide entry; schema §8 row `ipm.restoration_exit_row` (frozen since **W5 T8.7**) |
+| Five NEW events — `ipm.phase.begin`, `ipm.phase.end`, `ipm.kkt_analysis`, `ipm.phase.exit`, `ipm.message` — and three new enum vocabularies (`IpmPhase`, `IpmKktFactorStatus`, `IpmMessageKind`). `TraceSink` gains five virtuals, all non-pure with empty defaults; none of them moves a `depth`. | the migration-guide entry; schema §8 rows (frozen since the M6 break) |
+| **EIGHT trailing keys on `ipm.solve.begin`**: `acc_kkt_tol`, `acc_econ_tol`, `acc_icon_tol`, `acc_bar_tol`, `wide_console`, `kkt_dim`, `kkt_nnz`, `internal_fixed_rows`. `internal_fixed_rows` is NOT `vars_fixed` — that is the declared box's census, which equals the fixing-row count only under the MakeConstraint treatment. **This is a declared additive re-derivation and it MOVES a golden line**: `JsonLinesTraceSink.GoldenLineIpmSolveBegin`, once, by the eight keys appended in one step. | the migration-guide entry; `tests/sqp/test_trace_writer.cpp` `GoldenLineIpmSolveBegin` ("RE-DERIVED AT M6") |
+| **FIVE trailing keys on `sqp.solve.end`**: `scaling_active`, `obj_scale`, `row_scale_min`, `row_scale_max`, `scaled_kkt_residual` — `SqpResult::scaling`'s own values. **Declared additive re-derivation; it MOVES both `sqp.solve.end` golden lines**, `GoldenLineSqpSolveEndWithEveryCounterDistinct` and `GoldenLineSqpSolveEndWritesTheAbsenceSentinelsAsNull`. | the migration-guide entry; `tests/sqp/test_trace_writer.cpp`, both tests ("RE-DERIVED AT M6") |
+| **ONE key at the end of `sqp.solve.end`'s counters object**, `polish_ignored`, between `near_active_peak` and `ssn` — `SqpCounters` gained it appended LAST, so no existing field offset moved. **Declared; it MOVES the same two golden lines.** | the migration-guide entry ("Declared; the two golden lines in `tests/sqp/test_trace_writer.cpp` are re-derived") |
 
-No golden line that predates T8.7b moves by one byte at that task: it adds
-events and enum strings only (`## T8.7b` §2; the schema document's **"M6 W5
-T8.7b MOVES NO GOLDEN LINE AT ALL"**).
+No golden line that predates the interior-point trace additions moves by one byte: they add
+events and enum strings only (the schema document's **"M6
+MOVES NO GOLDEN LINE AT ALL"**).
 
 **(b) Not additive — handle these as a change of MEANING.**
 
 | what a consumer must handle | declared in |
 |---|---|
-| The interior-point `status` field on `ipm.solve.end` spells `SolveStatus` now: `converged` → `optimal`, `not_converged` → `max_iter` or `stalled`, `singular_kkt` → `numerical_error`. This is an EXISTING value whose vocabulary changed, not a new one — a reader that switched on the old spellings stops matching. | `## T8.2` (the status map); `## T8.4`; schema §4.13 and §8's `ipm.solve.end` row, "**T8.4** (the `SolveStatus` vocabulary in place of `ConvergenceFlags`')" |
-| A consumer counting `ipm.iter` lines on a solve that ends `IpmStopReason::kRestorationLocallyInfeasible` sees **ONE MORE line than before** — that exit now emits the row it returns. It always kept the record it pushed (`IpmResult::iterations` counts it) and emitted no line for it, so the stream was one row short of the iterations the result reported. No CSV column, counter or golden moves, because no artifact traces that exit. | `## T8.6` §3 |
-| `ipm.phase.exit` **LOST its `selected_iter` key** (T8.7b fix1) — the only removal in the schema document's re-derivations column. It was withdrawn in the review round of the very task that added the record, before any tree outside this one had seen the event, so **it never shipped to an external consumer**; the freeze is not broken. It moves exactly one golden line, `JsonLinesTraceSink.GoldenLineIpmPhaseExit`, and no line that predates T8.7b. If you copied the event during the window, drop the key: the join to the selected row's `ipm.iter` line is (`phase`, `iter`), **a join and not an adjacency** — under `return_best` the selected row is an EARLIER row of the phase. | `## T8.7b` §8; schema §8 "T8.7b fix1's ONE REMOVAL, and why it is not a freeze break", and §4.18 |
+| The interior-point `status` field on `ipm.solve.end` spells `SolveStatus` now: `converged` → `optimal`, `not_converged` → `max_iter` or `stalled`, `singular_kkt` → `numerical_error`. This is an EXISTING value whose vocabulary changed, not a new one — a reader that switched on the old spellings stops matching. | the migration-guide entry (the status map); the migration-guide entry; schema §4.13 and §8's `ipm.solve.end` row, "**M6** (the `SolveStatus` vocabulary in place of `ConvergenceFlags`')" |
+| A consumer counting `ipm.iter` lines on a solve that ends `IpmStopReason::kRestorationLocallyInfeasible` sees **ONE MORE line than before** — that exit now emits the row it returns. It always kept the record it pushed (`IpmResult::iterations` counts it) and emitted no line for it, so the stream was one row short of the iterations the result reported. No CSV column, counter or golden moves, because no artifact traces that exit. | the migration-guide entry|
+| `ipm.phase.exit` **LOST its `selected_iter` key** (a review fix) — the only removal in the schema document's re-derivations column. It was withdrawn in the review round of the very change that added the record, before any tree outside this one had seen the event, so **it never shipped to an external consumer**; the freeze is not broken. It moves exactly one golden line, `JsonLinesTraceSink.GoldenLineIpmPhaseExit`, and no line that predates it. If you copied the event during the window, drop the key: the join to the selected row's `ipm.iter` line is (`phase`, `iter`), **a join and not an adjacency** — under `return_best` the selected row is an EARLIER row of the phase. | the migration-guide entry; schema §8 "M6's ONE REMOVAL, and why it is not a freeze break", and §4.18 |
 
 **Two counting rules that are easy to get wrong**: `ipm.kkt_analysis` is NOT one
 per phase (the identity is `1 + #{phases that ran, were not the last step, and
 did not break}`), and several `ipm.message` lines per iteration are normal. The
 whole-stream arithmetic is `lines = 2 + 3P + A + R + M + D`.
 
-*Per-task entries: `## T4`, plus the schema deltas in `## T8.5`, `## T8.6` §3,
-`## T8.7` §4 and `## T8.7b` §§2–3, §8, and the status vocabulary in `## T8.2`
-and `## T8.4`. `docs/trace-schema-v0.md` is the document of record.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ---
 
 ## 5. What did NOT change for a consumer
 
-**The SQP driver's kernels TU (T6): proposed, measured, and abandoned.** A cut
+**The SQP driver's kernels TU: proposed, measured, and abandoned.** A cut
 that moved six definitions out of the driver TU into a new
 `src/drivers/sqp_kernels.cpp` landed on `m6` and was **reverted** — an
 experiment with a veto from the day it was designed. `run_elastic_ladder` and
@@ -1319,9 +1314,9 @@ guards keep INTERNAL linkage — they had external linkage and no declaration
 anywhere, an accident rather than a surface, and nothing could legally have
 named either. This entry exists because a consumer who saw the intermediate
 commits, or a symbol table taken from one of them, should be able to find out
-what they were looking at. *Per-task entry: `## T6`.*
+what they were looking at. *Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
-**The header comment cleanup (T7): nothing changed for you.** No API break, no
+**The header comment cleanup: nothing changed for you.** No API break, no
 behaviour change, no symbol change: ten headers had their comments rewritten —
 operative contracts stay beside their declarations in terse Doxygen, and the
 discussion prose moved, verbatim and stamped with its source commit, path and
@@ -1330,22 +1325,22 @@ are looking for exactly what a comment used to say, the authority is
 `git diff 1997159 -- <path>`, which is immutable; the archive is where the
 *reasoning* went. One non-comment change rode it: thirteen dead `friend`
 declarations naming test harnesses and gtest classes that no longer exist were
-removed, and a friend declaration emits nothing. *Per-task entry: `## T7`.*
+removed, and a friend declaration emits nothing. *Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*
 
 ---
 
 ## 6. The runtime declaration
 
-**The rulings first, then the numbers, each with its pointer.** The window's
+**The decisions first, then the numbers, each with its pointer.** The break's
 restructure and its interface unification were each measured once under
-CLAUDE.md §7's serial rule, and **what the owner ruled is two different
-things.** On the restructure, the ruling was **KEEP on its cut (a)** — the
+CLAUDE.md §7's serial rule, and **what the maintainers decided is two different
+things.** On the restructure, the decision was **KEEP on its cut (a)** — the
 `prepare_solve` extraction — with the LAYOUT-MOVED amendment written into the
-ownership doc (`## T6.a`; ledger `docs/notes/2026-08-m6-ledger.md:3239`,
-`:3248-3249`); its cut (d), the kernels TU, was **ABANDONED** by the owner
+ownership doc (ledger `docs/notes/2026-08-m6-ledger.md:3239`,
+`:3248-3249`); its cut (d), the kernels TU, was **ABANDONED** by the maintainers
 (ledger `:3464-3465`), and the whole-window restructure reading in the first
-row below needed **no ruling at all** — it came in inside the bar (ledger
-`:3536-3537`). On the interface unification (group 1), the ruling was **KEEP**,
+row below needed **no decision at all** — it came in inside the bar (ledger
+`:3536-3537`). On the interface unification (group 1), the decision was **KEEP**,
 restated and confirmed on the corrected reading (ledger `:4473-4474`). On the
 SQP corpus leg the interface work is FLAT in all three modes, with the counters
 byte-identical between the arms; on the top-level interior-point leg it is not
@@ -1355,18 +1350,18 @@ across this window knows what has already been measured, and how.
 
 | reading | figure | what it is |
 |---|---|---|
-| the driver restructure (T6), post-T3 → the revert head — ledger `:3536-3544`, NOT the per-task entry | ipm **1.0023**, ssn **1.0015**, walk **0.9993** | inside the ±0.5 % corpus bar in every mode, FLAT per cell, 0/27 outside 0.99–1.01; no owner ruling needed |
-| the interface unification (group 1), post-T7 → the group-1 head, SQP corpus leg | ipm **1.00062**, ssn **0.99924**, walk **1.00014** | **FLAT**; 0/27 cells outside 0.99–1.01 in every mode; counters byte-identical, 27 × 75 × 3 × 3 |
+| the driver restructure, post-options-fields → the revert head — ledger `:3536-3544`, NOT the detailed entry | ipm **1.0023**, ssn **1.0015**, walk **0.9993** | inside the ±0.5 % corpus bar in every mode, FLAT per cell, 0/27 outside 0.99–1.01; no owner ruling needed |
+| the interface unification (group 1), post-comment-cleanup → the group-1 head, SQP corpus leg | ipm **1.00062**, ssn **0.99924**, walk **1.00014** | **FLAT**; 0/27 cells outside 0.99–1.01 in every mode; counters byte-identical, 27 × 75 × 3 × 3 |
 | the same, instructions | **+0.03…0.13 %** | ONE quantity, attributed entirely to the shared declared diagnostics computed once per call — the cost of the shared result core (§2.3) |
 | the same, the top-level interior-point leg IN THE LEG PROCESS | **1.0249** | 29/29 banded rows outside the band, 28 slower in all three rounds — **MOVED**, carrier UNIDENTIFIED; one commit's, inside the result-core task |
 | the carrier pair in a SINGLE-ROW process, on the solve bracket | **+1.10 %**, informational | at instruction counts flat within the instrument; the whole process unchanged at +0.04 % — a bracket boundary move |
 
-**The owner's KEEP (2026-09-11, restated and confirmed on the corrected
+**The maintainers' KEEP (2026-09-11, restated and confirmed on the corrected
 reading)** rests on those grounds: one solve per process is flat on the SQP; the
 instruction increase is the declared per-call diagnostics the shared result core
 was for; and the top-level interior-point step is one commit's, whose carrier
 six legs refuted rather than found. A many-solves-per-process leg on both
-engines is REGISTERED for M7.
+engines is planned for M7.
 
 **The field fold of §1.4 is a LAYOUT change, and is declared as one.**
 Deleting `SqpOptions::start_level` shrinks the struct and moves every field
@@ -1382,15 +1377,11 @@ attached were executed zero times. **Apple/Accelerate, Windows and the Intel
 pass-B events are UNOBSERVED.** Every wall-clock figure above is informational
 under CLAUDE.md §7; the asserted currency is counters.
 
-*Per-task entries: `## T6` "Why it was abandoned", `## T8 group 1` "T8.9r — the
-runtime reading", and `## T8.10` §6 for the fold. **The first row's three
-figures are the ledger's, not the per-task entry's**: they come from the T6
-CLOSED line, `docs/notes/2026-08-m6-ledger.md:3536-3544` (the reading and its
-per-mode table), which the head paragraph's provenance rule permits as a source.
-`## T6` "Why it was abandoned" carries cut (d)'s numbers — 1.0098, 1.0121 — and
-those are a different reading; do not read one against the other. The T8.9r
-evidence artifact is `docs/notes/data/2026-09-m6-w5-t8-runtime/` — read its
-`PROVENANCE.txt` first.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`. The first row's three figures are the
+milestone ledger's, not the detailed entry's (`docs/notes/2026-08-m6-ledger.md:3536-3544`, the reading
+and its per-mode table). The detailed entry on the abandoned kernels TU carries that cut's own numbers
+-- 1.0098, 1.0121 -- which are a different reading; do not read one against the other. The runtime
+evidence artifact is `docs/notes/data/2026-09-m6-w5-t8-runtime/`; read its `PROVENANCE.txt` first.*
 
 ---
 
@@ -1399,17 +1390,17 @@ evidence artifact is `docs/notes/data/2026-09-m6-w5-t8-runtime/` — read its
 | you want | read |
 |---|---|
 | the reasoning behind any line above | `docs/notes/2026-09-m6-w5-migration-guide.md`, the entry this guide points at |
-| what closed each task, and on what evidence | `docs/notes/2026-08-m6-ledger.md`, the W5 section |
+| what closed each change, and on what evidence | `docs/notes/2026-08-m6-ledger.md`, the API-break section |
 | the trace schema | `docs/trace-schema-v0.md` |
-| the W5 acceptance evidence | `docs/notes/data/2026-09-m6-w5-acceptance/` |
-| the T8 runtime protocol's own artifact | `docs/notes/data/2026-09-m6-w5-t8-runtime/` |
-| the prose lifted out of the headers at T7 | `docs/notes/2026-09-header-prose-archive.md` |
+| the API-break acceptance evidence | `docs/notes/data/2026-09-m6-w5-acceptance/` |
+| the runtime protocol's own artifact | `docs/notes/data/2026-09-m6-w5-t8-runtime/` |
+| the prose lifted out of the headers | `docs/notes/2026-09-header-prose-archive.md` |
 
 ---
 
-## Addendum (M6 W6 T5, 2026-09-14): `claim_stream_dimensions()`
+## Addendum (M6, 2026-09-14): `claim_stream_dimensions()`
 
-**Not part of the W5 break.** This is the one API change W6 makes, it is
+**Not part of the M6 API break.** This is the one API change made after it, it is
 purely ADDITIVE, and nothing above it moves: no existing accessor, view,
 layout, refusal or epoch changes its meaning, and no virtual joins
 `ClaimStreamSource`. A consumer that ignores this section keeps compiling and
@@ -1464,6 +1455,4 @@ An elimination-only re-lay — the case the retained stream exists for — leave
 these unmoved, because the declared widths the stream is stated in did not move
 either. An accepted re-lay at new widths moves the epoch and these together.
 
-*Per-task record: `docs/notes/2026-09-m6-w6-plan.md` §1 W6.T5 and §0 J.10; the
-pin is `ClaimStreamState.ThePublishedDimensionsAreTheOnesTheStreamWasBuiltAgainst`
-in `tests/model/test_claim_stream_state.cpp`.*
+*Further detail: `docs/notes/2026-09-m6-w5-migration-guide.md`.*

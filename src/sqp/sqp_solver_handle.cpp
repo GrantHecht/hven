@@ -81,7 +81,7 @@ void finish_result(const SqpSolverImpl &engine, const Problem &problem, const So
         result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
 }
 
-// THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED (M8 B5); see the
+// THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED; see the
 // interior-point handle's twin. Runs inside the catch clause and must not throw:
 // a failure leaves the bare partial, with the status and the fixed message.
 void finish_interrupted_result(SqpSolverImpl &engine, const Problem &problem,
@@ -118,7 +118,7 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
         // A returned solve leaves last_result() empty: the value is the caller's.
         return result;
     } catch (...) {
-        // PROPAGATED UNCHANGED (M8 B5): the same exception object, after the
+        // PROPAGATED UNCHANGED: the same exception object, after the
         // partial result is finished and kept. Nothing here wraps it.
         engine.abort_trace_solve();
         SqpResult partial = engine.take_interrupted_result();

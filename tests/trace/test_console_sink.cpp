@@ -329,7 +329,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
     // reached; every step column describes the step that REACHED its row); the footer's five lines.
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.1 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
+        "hven 0.2.2 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
         " (equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia cla"
         "ssic · restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 "
         "· max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step  lg"
@@ -354,7 +354,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
 TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kSummary)),
-        "hven 0.2.1 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+        "hven 0.2.2 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
         "(equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia classic · "
         "restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 · max "
         "iterations 1000\nexit        Optimal (none) -- converged: optimality and feasibility "
@@ -366,17 +366,17 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
     EXPECT_EQ(
         sqp_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.1 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
+        "hven 0.2.2 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
         ", lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · Hessian exact ·"
         " row scaling off · column scaling auto\ntolerances optimality 1e-06 · feasibility 1e-0"
         "6 · max iterations 100\n iter t      objective stat_scl feas_scl comp_scl     step   r"
         "adius    h(l1) qp_it qp_fa v codes\n    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00 "
-        "       - 1.00e+00 1.20e+01     -    - -\n    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73"
-        "e-01 1.00e+00 1.00e+00 2.38e+00     6   15 H b\n    2 W  1.6179839e+01 4.10e-01 1.46e+"
-        "00 7.67e-01 2.94e-01 1.00e+00 1.68e+00     5    1 H\n    3 W  1.7003778e+01 1.79e-02 2"
-        ".18e-02 6.75e-03 9.98e-02 1.00e+00 3.41e-02     2    1 H\n    4 W  1.7013955e+01 5.85e"
-        "-05 9.21e-05 5.09e-05 7.55e-03 1.00e+00 1.65e-04     2    1 H\n    5 W  1.7014017e+01 "
-        "9.71e-10 3.83e-09 1.41e-09 4.39e-05 1.00e+00 6.39e-09     2    1 H\nexit        Optima"
+        "       - 1.00e+00 1.20e+01     -    - -\n    1 W  1.6500000e+01 2.80e+00 1.25e+00 0.00"
+        "e+00 1.00e+00 1.00e+00 2.38e+00     6   15 H b\n    2 W  1.6179839e+01 4.10e-01 1.46e+"
+        "00 0.00e+00 2.94e-01 1.00e+00 1.68e+00     5    1 H\n    3 W  1.7003778e+01 1.79e-02 2"
+        ".18e-02 0.00e+00 9.98e-02 1.00e+00 3.41e-02     2    1 H\n    4 W  1.7013955e+01 5.85e"
+        "-05 9.21e-05 0.00e+00 7.55e-03 1.00e+00 1.65e-04     2    1 H\n    5 W  1.7014017e+01 "
+        "9.71e-10 3.83e-09 0.00e+00 4.39e-05 1.00e+00 6.39e-09     2    1 H\nexit        Optima"
         "l (none) -- converged: optimality and feasibility tolerances met\niterations  5 · rest"
         "oration entries 0 · factorizations 19\nobjective   1.70140173e+01\ndiagnostics station"
         "arity 9.7e-10 · feasibility 3.8e-09 · complementarity 1.4e-09   (declared)\ncounters  "
@@ -385,7 +385,7 @@ TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
 
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(sqp_transcript(fmt_of(Verbosity::kSummary)),
-              "hven 0.2.1 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+              "hven 0.2.2 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
               "(equality 1, lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · "
               "Hessian exact · row scaling off · column scaling auto\ntolerances optimality 1e-06 "
               "· feasibility 1e-06 · max iterations 100\nexit        Optimal (none) -- converged: "
@@ -813,7 +813,7 @@ TEST(ConsoleColumns, TheColumnHeaderRepeatsEveryTwentyRowsAndAfterAMessageLine) 
 }
 
 TEST(ConsoleColumns, TheStatFeasCompColumnsPrintTheTestedValuesNotTheCallerOnes) {
-    // TR-S1: the three columns are what the convergence test compares with the tolerances.
+    // The three columns are what the convergence test compares with the tolerances.
     // A record whose tested and caller-unit values differ prints the tested ones; the caller
     // values never reach the console.
     const IpmCounters counters;

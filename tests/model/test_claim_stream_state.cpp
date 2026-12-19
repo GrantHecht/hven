@@ -490,7 +490,7 @@ TEST(ClaimStreamState, ARelayThatThrowsLeavesThePreviouslyPublishedViewsStanding
 // ---------------------------------------------------------------------------
 
 TEST(ClaimStreamState, ThePublishedDimensionsAreTheOnesTheStreamWasBuiltAgainst) {
-    // THE CASE THE STAMP EXISTS FOR (M6 W6 T5), in three steps. A re-lay
+    // THE CASE THE STAMP EXISTS FOR, in three steps. A re-lay
     // captures its new dimensions BEFORE it restates the claim stream, so a
     // re-lay the restatement REFUSES leaves the program reporting the NEW
     // declaration's widths while the retained stream still names coordinates in

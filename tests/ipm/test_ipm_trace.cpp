@@ -42,8 +42,8 @@
 #include <Eigen/SparseCore>
 #include <gtest/gtest.h>
 
-// The portable stdout capture both console suites share (M6 W5 T8.7 fix1,
-// astra's I2): this file used to carry its own copy, which included <unistd.h>
+// The portable stdout capture both console suites share: this file used to carry its own copy,
+// which included <unistd.h>
 // and called the POSIX descriptor functions unconditionally -- source that
 // cannot be compiled on Windows, where this target is also built.
 #include <hven/core/ledger.h>
@@ -147,8 +147,8 @@ struct Hs071Problem : Nlp {
 /// @brief A second program with a DIFFERENT structure: two variables, one
 /// inequality row, a diagonal Hessian. Nothing about its KKT pattern can be
 /// HS071's, so a solver that has just solved HS071 must lay a fresh analysis to
-/// solve this one -- which is the situation M6 W5 T8.7 fix1's L3 pins the
-/// per-call factorization delta across.
+/// solve this one -- which is the situation the per-call factorization
+/// delta pin is built around.
 struct TwoVarProblem : Nlp {
     hven::NlpDimensions dimensions() const override {
         return {num_vars(), num_cons(), num_jac_nonzeros(), num_hess_nonzeros()};
@@ -195,8 +195,7 @@ struct TwoVarProblem : Nlp {
     std::string name() const override { return "TwoVarProblem"; }
 };
 
-/// @brief THE DETERMINISTIC FACTOR-TIME MESSAGE FIXTURE (M6 W5 T8.7b fix1,
-/// astra's I2 with the lane's section 2.2 ruling).
+/// @brief THE DETERMINISTIC FACTOR-TIME MESSAGE FIXTURE.
 ///
 /// A two-variable box-constrained problem whose objective is CONCAVE --
 /// `f = -50 (x0^2 + x1^2)`, so the Hessian is `-100 I` at every point and the
@@ -266,7 +265,7 @@ Eigen::VectorXd nonconvex_start() {
 }
 
 /// A solver over `NonconvexProblem` with the empty ladder and no console, with
-/// the program it solves (M6 W5 T8.9: declared_route.h's IpmCase). On the v0.2.0 search: the
+/// the program it solves (declared_route.h's IpmCase). On the v0.2.0 search: the
 /// empty ladder is its inertia ladder (the 0.2.1 default's Algorithm IC does not read the cap).
 hven_ipm_tests::IpmCase nonconvex_solver() {
     hven_ipm_tests::IpmCase c{hven::detail::make_nlp_program(std::make_shared<NonconvexProblem>()),
@@ -381,7 +380,7 @@ class TinySqpModel : public NlpModel {
 };
 
 // ===========================================================================
-// Stream helpers -- the writer's layout is ASSUMED, exactly as the T1 pins do
+// Stream helpers -- the writer's layout is ASSUMED, exactly as the other stream pins do
 // ===========================================================================
 
 std::vector<std::string> split_lines(const std::string &s) {
@@ -510,7 +509,7 @@ struct RecordOracle : public TraceSink {
 };
 
 /// @brief Records every event the SHARED ITERATION CALLBACK is handed -- the
-/// oracle (M6 W5 T8.6; it recorded `IpmIterate` from the late callback until
+/// oracle (it recorded `IpmIterate` from the late callback until
 /// that callback was retired). Installed alongside the sink so both observe the
 /// same iterations.
 ///
@@ -593,8 +592,8 @@ TEST(IpmTrace, EveryIterLineIsTheRecordTheCallbackSawInTheSameOrder) {
     ASSERT_EQ(iter_lines.size(), records.seen.size());
     ASSERT_FALSE(iter_lines.empty());
 
-    // (a) EVERY FIELD OF EVERY LINE, byte for byte (M6 W5 T8.6 fix1, astra item
-    //     6). The recorded record is re-serialized through the SAME writer, so
+    // (a) EVERY FIELD OF EVERY LINE, byte for byte. The recorded
+    //     record is re-serialized through the SAME writer, so
     //     this covers the whole key list -- the two `null` conventions included
     //     -- and not a subset chosen by hand.
     for (std::size_t k = 0; k < iter_lines.size(); ++k) {
@@ -649,8 +648,8 @@ TEST(IpmTrace, TheLastIterLineEqualsTheLastRecordTheCallbackSaw) {
     const std::vector<std::string> iter_lines = lines_of_event(os.str(), "iter");
     ASSERT_FALSE(iter_lines.empty());
     ASSERT_FALSE(oracle.seen.empty());
-    // THE TERMINAL ROW FIRES TOO (M6 W5 T8.6's `IpmTerminalRowStillFires`, read
-    // from the trace's side): the last event describes the last line.
+    // THE TERMINAL ROW FIRES TOO (the trace-side twin of `IpmTerminalRowStillFires`): the last
+    // event describes the last line.
     EXPECT_EQ(std::stoll(field(iter_lines.back(), "iteration")), oracle.seen.back().iteration);
     EXPECT_EQ(std::stod(field(iter_lines.back(), "f")), oracle.seen.back().f);
 }
@@ -798,7 +797,7 @@ TEST(IpmTrace, ThePerturbedPivotCountIsTheBackendsOwnAndNeverAFabricatedZero) {
     // the factorization's own optional instead of repeating that 0.
     //
     // BOTH ARMS ARE COMPILED FROM ONE SOURCE and the backend picks which runs,
-    // so the macOS lane executes the Accelerate arm without an edit here.
+    // so the macOS CI job executes the Accelerate arm without an edit here.
     const auto program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
     hven::IpmSolver solver;
     hven::IpmResult result;
@@ -806,7 +805,7 @@ TEST(IpmTrace, ThePerturbedPivotCountIsTheBackendsOwnAndNeverAFabricatedZero) {
         auto o = solver.options();
         o.common.verbosity = hven::Verbosity::kSilent;
         // The count is the PLATFORM backend's own, so the sparse arm on purpose
-        // (M8 DN-3 flip: HS071 is below kAuto's threshold; the dense arm reports none).
+        // (HS071 is below kAuto's threshold; the dense arm reports none).
         o.linear.dense_policy = hven::linear::DensePolicy::kNever;
         solver.set_options(std::move(o));
     }
@@ -829,7 +828,7 @@ TEST(IpmTrace, ThePerturbedPivotCountIsTheBackendsOwnAndNeverAFabricatedZero) {
         ++factorized;
 #if defined(USE_ACCELERATE_SPARSE)
         // Accelerate reports NO perturbed-pivot count at all, so every
-        // factorized line is `null` too. UNOBSERVED here; the macOS lane runs
+        // factorized line is `null` too. UNOBSERVED here; the macOS CI job runs
         // this arm.
         EXPECT_EQ(field(l, "perturbed_pivots"), "null") << l;
 #else
@@ -929,7 +928,7 @@ TEST(IpmTrace, SolveBeginCarriesHs071sDimensionsCensusAndSettings) {
     EXPECT_EQ(field(b, "restoration_mode"), "\"l1_nested\""); // the default since 0.2.1
 }
 
-// THE ENGINE BLOCK'S ROW COUNTS ON A PROBLEM WHOSE TWO COUNTS DIFFER (M8 step 12c). HS071
+// THE ENGINE BLOCK'S ROW COUNTS ON A PROBLEM WHOSE TWO COUNTS DIFFER. HS071
 // has one equality and one inequality, so a writer that swapped the two engine-block members
 // passed every HS071 test; HS43 has none and three. Read from inside the `ipm` / `sqp` block:
 // the top-level census also carries an `equality_rows` key, which a whole-line lookup finds
@@ -969,7 +968,7 @@ TEST(IpmTrace, SolveBeginEngineBlockRowCountsOnUnequalCounts) {
     }
 }
 
-// SOLVE.END'S IPM TIMINGS ARE IpmResult::timing, FIELD FOR FIELD (M8 step 12c), read off the
+// SOLVE.END'S IPM TIMINGS ARE IpmResult::timing, FIELD FOR FIELD, read off the
 // event a capture sink receives: a member filled from the wrong clock (other_seconds from
 // print_seconds, say) differs from the result's own field. Wall-clock values are compared for
 // identity of source, not asserted as measurements.
@@ -1400,7 +1399,7 @@ TEST(IpmTrace, TheLocallyInfeasibleDoorWritesRestorationExitedWithSourceLocallyI
 }
 
 // ===========================================================================
-// M6 W5 T8.7 -- THE LEDGER ON THE INTERIOR-POINT ENGINE, and the console the
+// THE LEDGER ON THE INTERIOR-POINT ENGINE, and the console the
 // engine now attaches for itself.
 // ===========================================================================
 
@@ -1410,8 +1409,7 @@ namespace {
 /// builds its own console and gives it `stdout`, and the print sites this task
 /// left direct write there too. `hven::testing::StdoutCapture`
 /// (tests/support/console_capture.h) is that redirection, in one portable
-/// place -- this file used to carry its own copy of it (M6 W5 T8.7 fix1,
-/// astra's I2).
+/// place -- this file used to carry its own copy of it.
 using hven::testing::StdoutCapture;
 
 /// Every line carrying a wall-clock reading, replaced by a marker.
@@ -1440,8 +1438,7 @@ std::string strip_timing(const std::string &text) {
     return out;
 }
 
-/// Replaces every WALL-CLOCK value in a JSON-lines stream with a fixed token
-/// (M6 W5 T8.7b).
+/// Replaces every WALL-CLOCK value in a JSON-lines stream with a fixed token.
 ///
 /// WHY A MASK RATHER THAN A DROPPED LINE. Two runs of one solve differ in
 /// every `_s` field by construction -- CLAUDE.md section 7 makes those
@@ -1492,12 +1489,12 @@ TEST(IpmLedger, OneRecordPerSolveCarryingThatCallsOwnCounters) {
     auto solver = silent_hs071();
     Ledger ledger;
     solver.engine->attach_ledger(&ledger, "ipm");
-    // EACH RECORD AGAINST ITS OWN CALL'S RESULT (M6 W5 T8.7 fix1, astra's
-    // Minor): each call's result is held in its own value, so record 0 is
+    // EACH RECORD AGAINST ITS OWN CALL'S RESULT (each call's result is held in its own value, so
+    // record 0 is
     // compared against the call that wrote it. Comparing record 0 against the
     // SECOND result would pass on this fixture only because the two calls
     // agree, and would go on passing if the record were written from the wrong
-    // call. (M6 W5 T8.9: the engine returns its result by value, so this is
+    // call. (the engine returns its result by value, so this is
     // simply the two return values.)
     const IpmResult first_result =
         solver.engine->solve(hven::detail::problem_ref(*solver.program), hs071_start());
@@ -1563,7 +1560,7 @@ TEST(IpmLedger, FactorizationsAndAnalysesArePerCallNotLifetime) {
 }
 
 TEST(IpmLedger, ThePerCallDeltaSurvivesAReAnalysisInsideTheCall) {
-    // M6 W5 T8.7 fix1 (the lane's M3). `FactorizationsAndAnalysesArePerCallNot
+    // `FactorizationsAndAnalysesArePerCallNot
     // Lifetime` pins the delta on a solver REUSED ON ONE PROGRAM, where the
     // analysis is reused too. What it does not reach is the other reuse: the
     // same solver handed a DIFFERENT program, which re-lays the analysis inside
@@ -1571,14 +1568,14 @@ TEST(IpmLedger, ThePerCallDeltaSurvivesAReAnalysisInsideTheCall) {
     // is monotone across a re-analysis, and this says so out loud rather than
     // assuming it.
     //
-    // (M6 W5 T8.7b, the lane's first rider: a sentence here used to add
+    // (a sentence here used to add
     // "nothing in `linear/` resets it", which the premise block below
     // CONTRADICTS -- the re-lay replaces the engine and its per-instance
     // counters restart. What is monotone is `KktFactorization`'s own
-    // accumulator, which is exactly what T8.7 fix1 added and what this pins.)
+    // accumulator, which is exactly what the per-call delta added and what this pins.)
     auto hs = silent_hs071();
     // The second program, laid out and ready to be BORROWED by the first
-    // solver: since M6 W5 T8.4 a program is an argument of solve(), so one
+    // solver: a program is an argument of solve(), so one
     // solver may be handed two.
     const auto other_program = hven::detail::make_nlp_program(std::make_shared<TwoVarProblem>());
 
@@ -1599,7 +1596,7 @@ TEST(IpmLedger, ThePerCallDeltaSurvivesAReAnalysisInsideTheCall) {
     // (`set_qp_params()` calls `KktFactorization::reconfigure()`), the engine
     // counters in the result went BACKWARDS across the two calls. That second
     // fact is the defect this pin was asked for: differencing THOSE counters
-    // (which is what the record did until M6 W5 T8.7 fix1) reports a negative
+    // (which is what the record once did) reports a negative
     // number of factorizations.
     EXPECT_GT(second_result.counters.symbolic_analyses, 0)
         << "premise: a different program must re-lay the analysis";
@@ -1626,7 +1623,7 @@ TEST(IpmLedger, ThePerCallDeltaSurvivesAReAnalysisInsideTheCall) {
 }
 
 TEST(IpmLedger, AMultiPhaseCallCountsOnlyThePhasesThatRan) {
-    // M6 W5 T8.7 fix1 (astra's Minor). `phases_run` is the count of
+    // `phases_run` is the count of
     // `result.phases[i].ran`, which is NOT `phases.size()`: a sequence whose
     // first phase is stopped never runs the second. Both halves are pinned
     // here, on the same two-phase sequence.
@@ -1672,7 +1669,7 @@ TEST(IpmLedger, AMultiPhaseCallCountsOnlyThePhasesThatRan) {
 }
 
 TEST(IpmLedger, ACallbackThatThrowsAfterWorkBeganWritesNoRecord) {
-    // M6 W5 T8.7 fix1 (astra's Minor). `ARefusedCallRecordsNothingAndConsumes
+    // `ARefusedCallRecordsNothingAndConsumes
     // NoLabel` covers the throw that happens ABOVE the funnel, at the argument
     // check. This is the other one: a call that got as far as iterating and
     // then left by an exception raised in CALLER code. The record is written
@@ -1826,7 +1823,7 @@ TEST(IpmTrace, SolveBeginCarriesTheEngineFactsTheConsoleHeaderNeeds) {
 }
 
 // ===========================================================================
-// M6 W5 T8.7b -- THE PHASE EVENTS ON A LIVE SOLVE.
+// THE PHASE EVENTS ON A LIVE SOLVE.
 //
 // The engine's last direct prints are events. These pin the SHAPE of the
 // stream they make -- the per-phase bracket, the analysis count, the embedded
@@ -1886,9 +1883,9 @@ TEST(IpmPhaseEvents, TheLineCountIsTheDeclaredArithmeticOnThreePhaseShapes) {
     // `phase.end`), A the KKT analyses, R the `iter` rows and M the messages.
     // (The v0 restoration-door marker is a `message` in v1, so it is in M.)
     //
-    // A IS NOT P, and that is the one place this differs from the brief's §5
-    // A2, which lists `kkt_analysis` among the four things "per phase ran".
-    // The brief's own §2 says "+1 per KKT analysis", which is what the engine
+    // A IS NOT P, and that is the one place this differs from the stated
+    // `2 + 4P` formula, which lists `kkt_analysis` among the four things "per phase ran".
+    // The same specification's own rule says "+1 per KKT analysis", which is what the engine
     // does: `init_impl` runs once before the loop and once more at the END of
     // every phase body that is not the last STEP -- ahead of the next
     // iteration's conditional-skip test. So a sequence whose second phase is
@@ -1897,9 +1894,8 @@ TEST(IpmPhaseEvents, TheLineCountIsTheDeclaredArithmeticOnThreePhaseShapes) {
     //     A = 1 + #{phases that ran, were not the last step, and did not break}
     //
     // On the two arms where every requested phase runs, A == P and the formula
-    // reduces to A2's `2 + 4P` exactly. The third arm below is the one that
-    // separates them. DECLARED, not changed silently -- see
-    // `.superpowers/w5-t8-7b-progress.md` §1b.
+    // reduces to the stated `2 + 4P` exactly. The third arm below is the one that
+    // separates them. DECLARED, not changed silently.
     auto run = [](int which) {
         const auto program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
         hven::IpmSolver solver;
@@ -1941,7 +1937,7 @@ TEST(IpmPhaseEvents, TheLineCountIsTheDeclaredArithmeticOnThreePhaseShapes) {
         EXPECT_EQ(sh.analysis, 1);
         const Index p = sh.phase_begin;
         EXPECT_EQ(sh.lines, 2 + 3 * p + sh.analysis + sh.iter + sh.message);
-        // A2's own form, which holds here because A == P.
+        // The stated form, which holds here because A == P.
         EXPECT_EQ(sh.analysis, p);
         EXPECT_EQ(sh.lines, 2 + 4 * p + sh.iter + sh.message);
         // `phases` REQUESTED, read off the begin line rather than assumed equal
@@ -1966,7 +1962,7 @@ TEST(IpmPhaseEvents, TheLineCountIsTheDeclaredArithmeticOnThreePhaseShapes) {
     // (c) `{kOptimize, kSolve}`: the trailing kSolve is CONDITIONAL on the
     // optimize phase not converging. HS071 converges, so it is skipped -- and
     // the inter-phase re-initialization has ALREADY run and written its
-    // analysis by then. P = 1, A = 2, and A2's `2 + 4P` is one line short.
+    // analysis by then. P = 1, A = 2, and the stated `2 + 4P` is one line short.
     {
         const StreamShape sh = run(2);
         EXPECT_EQ(field(lines_of_event(sh.text, "solve.begin").front(), "phases"), "2")
@@ -2171,9 +2167,9 @@ TEST(IpmTrace, AWholeHs071StreamHasOneLinePerRecordKindAndNoUnknownSpelling) {
 }
 
 // ===========================================================================
-// THE DEFERRAL, PINNED FROM A FACTOR-TIME MESSAGE (M6 W5 T8.7b fix1)
+// THE DEFERRAL, PINNED FROM A FACTOR-TIME MESSAGE
 //
-// WHAT THE T8.7b PINS DID NOT ESTABLISH (astra's I2). The installing sink
+// WHAT THE EARLIER PINS DID NOT ESTABLISH. The installing sink
 // below used to install from `on_iter` AS WELL, and its premise asserted
 // only that ROWS were seen -- so on HS071, where no factor-time warning is
 // reached, the whole pin ran through the iteration fallback and proved nothing
@@ -2198,9 +2194,9 @@ TEST(IpmTrace, AWholeHs071StreamHasOneLinePerRecordKindAndNoUnknownSpelling) {
 // ===========================================================================
 
 TEST(IpmDeferral, AHookInstalledFromInsideAFactorTimeMessageReachesTheNEXTSolve) {
-    // M6 W5 T8.7b (the lane's Q5). The six setters DEFER while a solve is in
+    // The six setters DEFER while a solve is in
     // flight. Before this task a `set_kkt_hook` made from inside a SINK method
-    // -- which since T8.7b fires from inside a factorization -- took the direct
+    // -- which fires from inside a factorization -- took the direct
     // branch and armed the hook mid-iteration; now it lands at the next solve's
     // entry, and THIS solve is bitwise the solve it would have been.
     struct HookInstallingSink final : TraceSink {
@@ -2271,7 +2267,7 @@ TEST(IpmDeferral, TheSolveIsBitwiseUnchangedByASinkThatSetsAHookMidSolve) {
     // a JSON sink records is IDENTICAL whether or not a second sink beside it
     // installs a hook mid-solve -- wall-clock masked, as everywhere else.
     //
-    // FROM A FACTOR-TIME MESSAGE (M6 W5 T8.7b fix1, astra's I2). This pin used
+    // FROM A FACTOR-TIME MESSAGE. This pin used
     // to install from `on_iter` on HS071, which is BETWEEN factorizations;
     // the case the deferral exists for is a set made from INSIDE one, so it
     // installs from `on_message` over the `inertia_exhausted` fixture now.
@@ -2339,7 +2335,7 @@ namespace {
 ///
 /// The stream carries no vector (schema section 2's rule), so the vectors are
 /// compared here off `IpmResult` and the per-row/per-phase fields are compared
-/// through the masked JSON stream beside it. Together they are the T8.6 reuse
+/// through the masked JSON stream beside it. Together they are the reuse
 /// enumeration: status, iterations, the objective, the four engine residuals,
 /// the primal point, all three multiplier blocks, and both constraint vectors.
 struct IpmAnswer {
@@ -2452,8 +2448,7 @@ struct ThrowingMessageSink final : TraceSink {
 } // namespace
 
 TEST(IpmMessageSink, ARetryAfterAThrowingFactorTimeSinkIsBitwiseAFreshSolve) {
-    // THE RECOVERY CONTRACT, AS THE CODE HAS IT (M6 W5 T8.7b fix1, astra's I1
-    // with the lane's section 2.1 ruling).
+    // THE RECOVERY CONTRACT, AS THE CODE HAS IT.
     //
     // WHAT THE DOCUMENTATION USED TO SAY: that after a message sink throws, the
     // next solve "re-analyzes rather than reusing" the factorization. It does
@@ -2542,7 +2537,7 @@ TEST(IpmMessageSink, ARetryAfterAThrowingFactorTimeSinkIsBitwiseAFreshSolve) {
 }
 
 TEST(IpmDeferral, TheLastWriteWinsWhenASinkAndACallbackBothSetInOneSolve) {
-    // ONE SLOT PER SETTER (M6 W5 T8.7b fix1, the lane's M3). A sink-origin park
+    // ONE SLOT PER SETTER. A sink-origin park
     // and an invocation-origin call in the SAME solve share one
     // `std::optional`: the second overwrites the first, value AND origin flag,
     // so the sink's value is LOST and the callback's lands post-invocation.
@@ -2682,10 +2677,10 @@ TEST(IpmConsole, TheConsoleDoesNotDisplaceAUserSink) {
     // The fan-out's invariant on the interior-point side: the caller's stream
     // is byte-identical with printing on and off.
     //
-    // ONE THROWAWAY SOLVE FIRST (M6 W5 T8.7b), for the reason
+    // ONE THROWAWAY SOLVE FIRST, for the reason
     // `AttachTraceDuringASolveIsRefusedAndTheConsoleRunsOnUnbroken` states and
     // this test now shares: the process-global initialization runs on the
-    // FIRST solve of the process and, since T8.7b, writes an
+    // FIRST solve of the process and writes an
     // `ipm.message`/`solver_initialized` line when it does. Whichever arm below
     // ran first would carry a line the other does not, whatever either arm did
     // with its sink. Warming it makes the two arms' line structure identical by
@@ -2720,7 +2715,7 @@ TEST(IpmConsole, TheConsoleDoesNotDisplaceAUserSink) {
     // asserted, and two runs of one solve differ in them by construction --
     // console or no console.
     //
-    // A MASK RATHER THAN A DROPPED LINE (M6 W5 T8.7b). Until this task only
+    // A MASK RATHER THAN A DROPPED LINE. Formerly only
     // `ipm.solve.end` carried a `_s` field and the test simply removed that one
     // line; `ipm.kkt_analysis` and `ipm.phase.exit` now carry them too, and
     // dropping those lines would throw away the analysis's size and fill and
@@ -2748,7 +2743,7 @@ TEST(IpmConsole, TheConsoleDoesNotDisplaceAUserSink) {
 }
 
 TEST(IpmConsole, AttachTraceDuringASolveIsRefusedAndTheConsoleRunsOnUnbroken) {
-    // THE IN-FLIGHT RULE (M6 W5 T8.7 fix1, the lane's M1 / astra's I1), the
+    // THE IN-FLIGHT RULE (a reviewer-raised case), the
     // twin of `SqpConsole.AttachTraceDuringASolveIsRefused` on this engine.
     //
     // WHAT THE DEFECT WAS. `attach_trace` wrote `trace_` unconditionally, and
@@ -2826,7 +2821,7 @@ TEST(IpmConsole, AttachTraceDuringASolveIsRefusedAndTheConsoleRunsOnUnbroken) {
 }
 
 TEST(IpmConsole, ASinkThatDetachesItselfInsideOnIpmIterThrowsRatherThanCrashing) {
-    // THE NULL DEREFERENCE THIS CLOSES (astra's I1). The restoration door emits
+    // THE NULL DEREFERENCE THIS CLOSES. The restoration door emits
     // TWICE in a row -- the row's `iter` and then the door's own marker --
     // and the second emit re-read the member. A sink that called
     // `attach_trace(nullptr)` from inside `on_iter` therefore made the very
@@ -2942,13 +2937,12 @@ struct RetryCase {
 
 } // namespace
 
-// THE MULTI-ITERATION RETRY PIN (M6 W6 T2; registered at the W5 T8.7b fix1 lane
-// re-check, docs/notes/2026-08-m6-ledger.md:4263).
+// THE MULTI-ITERATION RETRY PIN (a follow-up to the single-iteration retry pin).
 //
 // `ARetryAfterAThrowingFactorTimeSinkIsBitwiseAFreshSolve` above pins the same
 // contract on a ONE-ITERATION fixture: `NonconvexProblem` with an empty ladder
 // reaches `inertia_exhausted` on iteration 0, which is the only reason that pin
-// can throw from a factor-time message at all. The lane's non-gating note was
+// can throw from a factor-time message at all. A review note was
 // that a one-iteration fixture leaves the interesting half untested — a solve
 // that has already ACCEPTED steps, moved its iterate, advanced mu and filled a
 // history when the throw lands. This is that fixture: HS071, a throw from the

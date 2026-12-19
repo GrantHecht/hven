@@ -8,8 +8,8 @@
 // ctest-registered (bench/CMakeLists.txt's own note). The bench BINARIES are
 // measurement instruments and their runtimes are measured in minutes, so
 // registering them would be registering a benchmark as a correctness gate.
-// The two helpers below are different: they are the CONTRACT the Task-9
-// cross-validation rests on -- one is a T6 error path (a --dump-solution path
+// The two helpers below are different: they are the CONTRACT the
+// cross-validation rests on -- one is an error path (a --dump-solution path
 // that cannot be opened must throw with the usage text folded in, never
 // silently drop the dump), the other is the FILE FORMAT that
 // the external comparison bridge's run_comparison.py parses. Both are pure functions
@@ -127,7 +127,7 @@ std::vector<double> parse_body(const std::string &text) {
 } // namespace
 
 // ---------------------------------------------------------------------
-// T6: the error path. A --dump-solution path that cannot be opened must throw
+// The error path. A --dump-solution path that cannot be opened must throw
 // std::invalid_argument naming the flag AND the path AND carrying the usage
 // text -- the project's rule that a library/CLI never prints a diagnostic it
 // does not also fold into the thrown exception's message.
@@ -200,7 +200,7 @@ TEST(BenchDump, BodyIsOneComponentPerLineAndRoundTripsExactly) {
     }
 }
 
-// M6 W1 T9 FIX ROUND 1: the version-2 MID-SOLVE QP dump. The format is a
+// The version-2 MID-SOLVE QP dump. The format is a
 // contract, so a round trip is asserted bit for bit and every malformation is
 // a throw, not a default -- the same discipline as the solution dump above.
 
@@ -329,7 +329,7 @@ TEST(BenchQpDumpV2, ACountThatDisagreesWithItsBlockIsRefused) {
 
 TEST(BenchQpDumpV2, AFractionalCoordinateIsRefusedRatherThanTruncated) {
     // A coordinate is an INDEX: `std::stod` read "0.5" as 0.5 and the old
-    // truncation silently made it row 0 (fix round 2, Codex).
+    // truncation silently made it row 0.
     std::string text = dumped_text(sample_dump());
     const std::size_t at = text.find("AI_NNZ 1\n0 0 -1");
     ASSERT_NE(at, std::string::npos) << text;

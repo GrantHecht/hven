@@ -24,7 +24,7 @@ apply IN THE WALK, i.e. on the exported multipliers (no least-squares re-pricing
   complementarity      gap_abs = sum li+ * (bi - Ai x)+ + sum z+ (x - lo)+ + sum z- (up - x)+
                        (the objective a slack priced row/bound hides); gap_rel = gap_abs/max(1,|f|);
                        slack_priced = worst slack/row scale over rows/bounds whose multiplier is not
-                       rounding-zero (the data half's C568 slack)
+                       rounding-zero (the data half's slack)
   data half  dh_*      detail::certificate_reading as walk_engine.h defines it (working set
                        approximated: rows with li != 0, bounds with z != 0 or x on the bound) and
                        its verdict certificate_data_half_holds at feas = opt = 1e-9.

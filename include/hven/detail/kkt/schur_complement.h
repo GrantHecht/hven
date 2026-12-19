@@ -118,13 +118,14 @@ class SchurComplement {
     /// @param kkt     The sparse K0 factor this complement borders.
     /// @param opts     The effective QP options (schur_cap / schur_cond_max).
     /// @param threads  The thread count in force for the DENSE border factor's
-    ///                 own LAPACK calls (M6 W5 T8.8) -- the same
+    ///                 own LAPACK calls -- the same
     ///                 SqpOptions::common.threads the sparse factors take,
     ///                 handed down by whoever builds this complement. A plain
     ///                 parameter and not a QpOptions field, exactly as the
     ///                 parametric predictor takes it: QpOptions deliberately
     ///                 carries no thread field. 0, the default and what every
-    ///                 pre-T8.8 construction site passed, leaves the backend's
+    ///                 construction site written before the count was threaded through passed,
+    /// leaves the backend's
     ///                 own default alone.
     SchurComplement(detail::KktFactor &kkt, const QpOptions &opts, int threads = 0)
         : kkt_(kkt), opts_(opts) {
@@ -691,7 +692,7 @@ class SchurComplement {
         // in the TU-1 pilot) or border value is enough. MKL's LAPACKE screens
         // the triangle and returns info < 0, which try_factorize throws;
         // Accelerate's dsytrf_ reports a zero pivot (observed on the macOS CI
-        // lane, M3 final review). Screening here gives MKL Accelerate's state,
+        // job). Screening here gives MKL Accelerate's state,
         // which needs_refactorization() reports and the walk answers with its
         // rebuild or the eliminated path, rather than a throw out of the QP.
         for (Index j = 0; j < m; ++j) {

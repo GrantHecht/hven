@@ -1,25 +1,25 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-5 G1: the cooperative stop token (core/stop.h, SolveBudget::stop) and the
+// The cooperative stop token (core/stop.h, SolveBudget::stop) and the
 // one StopReason vocabulary, on both engines. The cases are the interface
 // design's test plan rows (docs/notes/2026-11-m8-ap5-interface-design.md §3.6):
 //
-//   T1  a token stopped before solve() -> kInterrupted at the start, no step
+//   - a token stopped before solve() -> kInterrupted at the start, no step
 //       taken (SQP 0 iterations; IPM 1, its start row), kStopRequested; the
 //       start is NOT converged (a converged start would outrank the stop).
-//   T2  a cross-thread stop: the callback at event k signals a second thread,
+//   - a cross-thread stop: the callback at event k signals a second thread,
 //       which calls request_stop() and acknowledges; the returned x is the last
 //       delivered event's x. Deterministic (std::latch handshake, no sleeps, no
 //       jthread). Also the ThreadSanitizer case.
-//   T6  converged beats stop: a token requested on the converging row -> kOptimal.
-//   T8  precedence at one boundary: a stop with a work limit and a time limit
+//   - converged beats stop: a token requested on the converging row -> kOptimal.
+//   - precedence at one boundary: a stop with a work limit and a time limit
 //       also reached -> kInterrupted.
-//   T10 N solvers on N threads, one stopped, the others equal to serial.
-//   T13 multi-phase IPM: a token ends the sequence; the remaining phases have
+//   - N solvers on N threads, one stopped, the others equal to serial.
+//   - multi-phase IPM: a token ends the sequence; the remaining phases have
 //       ran == false.
 //
-// The orchestrator's ruling (G1): a token stop has its OWN console message
+// A token stop has its OWN console message
 // kinds, distinct from the callback's interrupt text -- pinned below on the
 // console sink for both stops, so neither borrows the other's words.
 //
@@ -189,7 +189,7 @@ TEST(StopToken, AMovedFromSourceHasNoStateLikeStdStopSource) {
 }
 
 // ---------------------------------------------------------------------------
-// T1: a token stopped before solve().
+// A token stopped before solve().
 // ---------------------------------------------------------------------------
 
 TEST(StopTokenSolve, T1ATokenStoppedBeforeTheSolveEndsItAtTheStart) {
@@ -234,7 +234,7 @@ TEST(StopTokenSolve, T1ATokenStoppedBeforeTheSolveEndsItAtTheStart) {
         } else {
             // The SQP's first event is row 0, delivered AFTER the first
             // subproblem was solved (that row records the accepted step the
-            // callback's kStop then declines, Q15): the callback stop has paid
+            // callback's kStop then declines): the callback stop has paid
             // for one subproblem. The token is polled at the exit conjunction
             // BEFORE the first subproblem, so it pays for none -- the same point
             // (asserted below), strictly less work.
@@ -250,7 +250,7 @@ TEST(StopTokenSolve, T1ATokenStoppedBeforeTheSolveEndsItAtTheStart) {
 }
 
 // ---------------------------------------------------------------------------
-// T2: a stop requested from another thread.
+// A stop requested from another thread.
 // ---------------------------------------------------------------------------
 
 TEST(StopTokenSolve, T2ACrossThreadStopReturnsTheLastDeliveredEventsPoint) {
@@ -305,7 +305,7 @@ TEST(StopTokenSolve, T2ACrossThreadStopReturnsTheLastDeliveredEventsPoint) {
 }
 
 // ---------------------------------------------------------------------------
-// T6: converged beats stop.
+// Converged beats stop.
 // ---------------------------------------------------------------------------
 
 TEST(StopTokenSolve, T6ATokenRequestedOnTheConvergingRowLosesToConvergence) {
@@ -340,7 +340,7 @@ TEST(StopTokenSolve, T6ATokenRequestedOnTheConvergingRowLosesToConvergence) {
 }
 
 // ---------------------------------------------------------------------------
-// T8: the stop outranks a work limit and a time limit reached at the same
+// The stop outranks a work limit and a time limit reached at the same
 // boundary (converged > interrupted > work > time > cap).
 // ---------------------------------------------------------------------------
 
@@ -397,7 +397,7 @@ TEST(StopTokenSolve, AnUnfiredTokenChangesNothing) {
 }
 
 // ---------------------------------------------------------------------------
-// T10: N solvers on N threads, one stopped, the others equal to serial.
+// N solvers on N threads, one stopped, the others equal to serial.
 // ---------------------------------------------------------------------------
 
 TEST(StopTokenSolve, T10OneOfNConcurrentSolvesStopsAndTheOthersMatchSerial) {
@@ -432,7 +432,7 @@ TEST(StopTokenSolve, T10OneOfNConcurrentSolvesStopsAndTheOthersMatchSerial) {
             if (t == kStopped) {
                 EXPECT_EQ(results[t].status, SolveStatus::kInterrupted);
                 EXPECT_EQ(results[t].stop_reason, StopReason::kStopRequested);
-                // No step taken (the IPM counts the start row; see T1).
+                // No step taken (the IPM counts the start row; see the pre-start stop test).
                 EXPECT_EQ(results[t].iterations, e == Engine::kIpm ? 1 : 0);
                 continue;
             }
@@ -454,7 +454,7 @@ TEST(StopTokenSolve, T10OneOfNConcurrentSolvesStopsAndTheOthersMatchSerial) {
 }
 
 // ---------------------------------------------------------------------------
-// T13: a token ends the interior-point phase sequence.
+// A token ends the interior-point phase sequence.
 // ---------------------------------------------------------------------------
 
 TEST(StopTokenSolve, T13ATokenEndsTheIpmPhaseSequence) {
@@ -489,7 +489,7 @@ TEST(StopTokenSolve, T13ATokenEndsTheIpmPhaseSequence) {
 }
 
 // ---------------------------------------------------------------------------
-// The SQP's post-push poll, pinned (G1 review): a stop requested by the event
+// The SQP's post-push poll, pinned: a stop requested by the event
 // of an ACCEPTED row ends the solve at that row's own point, the step untaken.
 // ---------------------------------------------------------------------------
 

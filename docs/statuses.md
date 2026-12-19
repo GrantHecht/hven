@@ -12,7 +12,7 @@ spellings, never integers: the numbers of retired values are not reused.
 | Status | Interior-point | SQP | Meaning |
 | --- | --- | --- | --- |
 | `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. |
-| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier. On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point. The stop reason is then `kNone` and the message names the exit. |
+| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier: the `termination.acceptable_*_tol` tolerances (default 1e-4 each, 100 times the default convergence tolerances; each tolerance in effect is the larger of the acceptable one and its convergence tolerance), met in your units as well as in the scaled problem's when the solve is scaled. The interior-point engine reports it after `termination.acceptable_iterations` (default 15) consecutive iterates inside those tolerances (the message gives the count), or when the iteration cannot continue from an iterate inside them (the message says what stopped it). On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point; on a scaled SQP solve the stationarity is read componentwise in your units, as the convergence test's caller-unit guard reads it. The stop reason is then `kNone` and the message names the exit. |
 | `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
 | `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
 | `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`. |
@@ -74,7 +74,7 @@ means no claim is made about the model.
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
 | `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
-| `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a column-scaled solve, converged in scaled units, the caller-unit stationarity guard kept refusing the point, which stopped moving ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
+| `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a scaled solve (row, objective or column scaling), converged in scaled units, the caller-unit stationarity guard or the caller-unit complementarity test kept refusing the point, which stopped moving; the message names the measure that refused ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)
 
@@ -218,7 +218,15 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   The result's `complementarity` field includes the bound products: each bound price is charged
   against its active bound, and a wrong-signed one is charged to `stationarity` instead
   (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
-  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
+  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a
+  scaled solve (row, objective or column scaling) the test passes in the scaled problem's units
+  and, since v0.2.2, in yours: the feasibility (rows and box) is within `feasibility_tol`; each
+  stationarity component is within `optimality_tol` either absolutely or relative to the size of
+  the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`; the relative arm is what lets a point
+  with large, cancelling terms pass at its rounding level); the one-sided complementarity is
+  within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
+  So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
+  a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
   the options reference's "What `optimality_tol` and `feasibility_tol` test".
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they

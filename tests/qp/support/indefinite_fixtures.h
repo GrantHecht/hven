@@ -155,8 +155,8 @@ inline QpProblem two_negative_eigenvalue_row_qp() {
     return qp;
 }
 
-// THE T4b GATE-9 BOX/EQUALITY FIXTURES, moved verbatim from
-// tests/qp/test_ipqp_certification.cpp (M7 W2 A3) so `hven_sqp_ipqp_e1_arm --ladder` solves the
+// THE GATE-9 BOX/EQUALITY FIXTURES, moved verbatim from
+// tests/qp/test_ipqp_certification.cpp so `hven_sqp_ipqp_e1_arm --ladder` solves the
 // same problems the gate asserts on. Built from (row, col, value) triplets exactly as that file's
 // `dense_upper` / `dense_rows` built them.
 inline SpMatRM fixture_sparse(Index rows, Index cols,
@@ -200,7 +200,7 @@ inline QpProblem saddle_qp() {
     return qp;
 }
 
-/// T4b close gate 7's fixture: min 1/2 (x0^2 + lam x1^2) s.t. x0 = 0.5, x in [-10, 10]^2. The
+/// Close gate 7's fixture: min 1/2 (x0^2 + lam x1^2) s.t. x0 = 0.5, x in [-10, 10]^2. The
 /// equality eliminates x0, so the REDUCED Hessian is the scalar `lam`, known analytically; `g1 =
 /// 0` and a symmetric box make the SADDLE `x1 = 0` an exact barrier KKT point at every `mu`.
 inline QpProblem equality_null_space_indefinite_qp(double lam) {

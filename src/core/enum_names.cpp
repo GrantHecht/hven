@@ -20,7 +20,7 @@
 
 namespace hven {
 
-// to_string(SqpStatus) stood here until M6 W5 T8.4, returning the CAPITALISED
+// to_string(SqpStatus) stood here until it was removed, returning the CAPITALISED
 // display names Optimal / MaxIter / Infeasible / NumericalError /
 // BudgetExhausted. SqpStatus is gone and to_string(SolveStatus)
 // (src/ipm/ipm_phase_status.cpp) spells its values in lower snake, so the
@@ -57,7 +57,7 @@ const char *to_string(SolveStatus status) {
         fmt::format("to_string(SolveStatus): unrecognized value ({})", static_cast<int>(status)));
 }
 
-// THE COUNTER'S OWN VOCABULARY (M7 W2 M3a fix1). Eleven spellings: the ten above,
+// THE COUNTER'S OWN VOCABULARY. Eleven spellings: the ten above,
 // byte for byte -- a consumer must be able to compare this key against the end
 // line's `status` without a translation table -- plus the `not_run` the enum
 // exists for. The switch is exhaustive and has no default arm, so an enumerator

@@ -3,26 +3,26 @@
 
 #pragma once
 
-// M7 W0 T4 -- THE DISPROVING VEHICLE.
+// -- THE DISPROVING VEHICLE.
 //
 // WHY THIS EXISTS. `ipqp_suspicion_disproved` counts fallback entries whose rung
 // A CLOSED the slacks -- a suspicion the tier raised and the elastic relaxation
-// then refuted. The counter has never been moved by a DRIVER fixture. M6 W2's
+// then refuted. The counter has never been moved by a DRIVER fixture. this release's
 // two unit tests reach it by handing `certified_feasibility_fallback` a
 // HAND-BUILT `IpqpInfeasibilityEvidence` block (test_sqp_solver.cpp's
 // `P2ClosedSlacksDisproveTheSuspicionAndCarryTheMultipliers`,
 // `P4bTheCeilingDeclineIsGONEUnderThePlacementBound` and
 // `ThePartitionOverFallbackEntriesIsCOMPLETEAndSumsToTheFiredOnes`), never by
 // letting the tier itself
-// escape on a subproblem the fallback then solves; M6 W1 T7's calibration reads
+// escape on a subproblem the fallback then solves; the calibration reads
 // 0 disproved over the whole HS corpus, and every frozen F7 artifact in
-// docs/notes/data/ reads 0 in the column. So the M6 ledger's Q-S3 (a) ruling --
+// docs/notes/data/ reads 0 in the column. So the rule --
 // "the K = 3 retirement tally is charged on a DISPROVAL too, because a disproved
 // suspicion is evidence that the tier's DETECTOR is unsuited to this problem" --
-// is a decision with no pin behind it. That is T8's registered rider, and this
+// is a decision with no pin behind it. That is a registered open item, and this
 // header is the vehicle it needs.
 //
-// WHAT IT IS, AND WHERE THE SHAPE COMES FROM. M7 W0 T3 measured the elastic rung
+// WHAT IT IS, AND WHERE THE SHAPE COMES FROM. measured the elastic rung
 // on the interior-point tier and found the tier's section 6.3 detector
 // FALSE-DECLINING 3 of 5 rungs of an elastic QP that is FEASIBLE BY CONSTRUCTION
 // (docs/notes/2026-09-m7-w0-t3-design.md section (ix)). That is the shape this
@@ -76,7 +76,7 @@
 namespace hven::test_support {
 
 /// @brief The disproving vehicle's parameters. The defaults ARE the shipped
-///        cell -- every pin and the T4 measurement use them unchanged.
+/// cell -- every pin and the measurement use them unchanged.
 struct DisprovedEntryCell {
     Index ne = 2;         ///< Curved "row" variables.
     Index ns = 2;         ///< Zero-curvature penalty columns (and equality rows).

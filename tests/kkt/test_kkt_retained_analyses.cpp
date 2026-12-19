@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 //
-// THE RETAINED ANALYSES (M8 PF-5; detail/kkt/kkt_factor.h). A KktFactor keeps up to
+// THE RETAINED ANALYSES (detail/kkt/kkt_factor.h). A KktFactor keeps up to
 // kRetainedAnalyses analyzed sessions besides its current one and refactorizes into one
 // of them, without a backend analysis, when K's pattern returns. These tests pin:
 //   - IDENTITY: a refactorization into a retained session reports the same status, arm,
 //     inertia and perturbed pivots as a fresh analysis plus factorization of the same K,
 //     and solves bit for bit the same -- on the sparse arm and on a dense-sized pattern.
-//     The check is backend-neutral: on the macOS CI lane it is the Accelerate
+//     The check is backend-neutral: on the macOS CI job it is the Accelerate
 //     observation of the same claim;
 //   - THE KEY: a retained entry whose hash equals K's but whose pattern does not is a
 //     miss (the exact comparison), never a hit;
@@ -289,7 +289,7 @@ TEST(RetainedAnalyses, TheListHoldsTheCapacitysWorthOfMostRecentlyUsedPatterns) 
     }
 }
 
-// THE CAP's adaptation. A stream that never revisits a pattern keeps the floor (the M8
+// THE CAP's adaptation. A stream that never revisits a pattern keeps the floor (the earlier
 // behaviour, and its memory); a cycle longer than the floor grows the capacity until
 // the whole cycle is retained, after which every refactorization is a hit; the
 // capacity never exceeds kRetainedAnalyses; release resets it.

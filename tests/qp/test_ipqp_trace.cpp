@@ -1,10 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_ipqp_trace.cpp -- M6 W1 task 8: the IPQP tier's ledger-record pin and
+// test_ipqp_trace.cpp -- the IPQP tier's ledger-record pin and
 // the seven schema v0 event-struct pins, via a small recording TraceSink,
-// plus W2 T5's driver-side eighth event (`fallback.verdict`).
-// See .superpowers/w1-t8-report.md FIX ROUND 1 for the falsifiability evidence.
+// plus the driver-side eighth event (`fallback.verdict`).
 
 #include <algorithm>
 #include <cstddef>
@@ -286,7 +285,7 @@ TEST(IpqpTrace, IterEventsCarryTheDriverSetMajorAndCrossCheckAgainstTheResult) {
         EXPECT_TRUE(ev.zero_derived) << "MKL Pardiso always derives n_zero by subtraction";
 #endif
 #ifdef USE_ACCELERATE_SPARSE
-        // M7 WX B1 (design section 2.3, class D): Accelerate's declared state is an absent pivot
+        // Accelerate's declared state is an absent pivot
         // count (`std::nullopt` by construction, symmetric_factor_accelerate.cpp).
         EXPECT_FALSE(ev.perturbed.has_value()) << "Accelerate reports no pivot count";
 #else
@@ -299,8 +298,7 @@ TEST(IpqpTrace, IterEventsCarryTheDriverSetMajorAndCrossCheckAgainstTheResult) {
     EXPECT_DOUBLE_EQ(min_alpha_p, first.counters.ipqp_alpha_p_min);
     EXPECT_DOUBLE_EQ(min_alpha_d, first.counters.ipqp_alpha_d_min);
     // Cold-start duals make res_c bit-exact against ipqp_init_mu here (x0 ==
-    // box centre, unit distances); a res_d/res_c swap breaks this. See
-    // .superpowers/w1-t8-report.md FIX ROUND 3.
+    // box centre, unit distances); a res_d/res_c swap breaks this.
     EXPECT_DOUBLE_EQ(sink.iters.front().res_c, IpqpOptions{}.barrier_initial)
         << "cold-start complementarity is exactly mu_0 by construction on this fixture";
     // `it` is a dense 1..N sequence, one entry per completed iteration.
@@ -312,7 +310,7 @@ TEST(IpqpTrace, IterEventsCarryTheDriverSetMajorAndCrossCheckAgainstTheResult) {
     EXPECT_DOUBLE_EQ(sink.iters.back().delta, first.delta);
     // IpqpResult is one more residual/mu probe past the last emitted event,
     // so it can only be MORE converged -- exact ordering, not a bound
-    // picked to pass. See w1-t8-report.md FIX ROUND 2 for the trace.
+    // picked to pass.
     EXPECT_LT(first.mu, sink.iters.back().mu);
     EXPECT_LT(first.residuals.stationarity, sink.iters.back().res_d);
     EXPECT_LT(first.residuals.complementarity, sink.iters.back().res_c);
@@ -417,7 +415,7 @@ TEST(IpqpTrace, RestartEventReportsTheGradeAndTheRepairFactsAsMeasured) {
     EXPECT_LE(rev.mu0, IpqpOptions{}.barrier_initial);
     // R3/R4: shift_p/shift_d recomputed from the SAY formula, not merely
     // bounded -- npd=4 and sum_d=upper-lower are dimension-derived; sum_z
-    // uses the seed's raw prices. See w1-t8-report.md FIX ROUND 2's derivation.
+    // uses the seed's raw prices.
     constexpr double kSayFraction = detail::kIpqpSayTargetFraction; // 0.5, ipqp_engine.h
     const double npd = 4.0;
     const double sum_d = 2.0 * (qp.upper(0) - qp.lower(0)); // both sides finite on both variables
@@ -491,12 +489,12 @@ TEST(IpqpTrace, EscapeEventCarriesTheFullEvidenceBlockVerbatim) {
         tier.attach_trace(&sink);
         const IpqpResult r =
             tier.solve(convex_qp(), nullptr, crawling_opts(1e-3), QpSolveOverrides{});
-        // T10b MOVED THIS CRAWL RATE TO 1e-4 AND FIX ROUND 1 MOVES IT BACK: on the REPAIRED
-        // fixture the second window improves 0.18% at the shipped `ipqp_init_mu` (0.25% at
-        // 0.1), both under 6.2's 1% floor. `.superpowers/w1-t10b-fix1-report.md` item A.
+        // THE MEASURED DEFAULT MOVED THIS CRAWL RATE TO 1e-4 AND A LATER FIX MOVED IT BACK: on the
+        // REPAIRED fixture the second window improves 0.18% at the shipped `ipqp_init_mu` (0.25% at
+        // 0.1), both under 6.2's 1% floor. item A.
         ASSERT_EQ(r.escape_reason, IpqpEscape::kStall);
         // AND ITS COST, so a drift back toward the budget escape fails here rather than
-        // silently re-reading the same reason off a different trajectory (Codex, medium 1).
+        // silently re-reading the same reason off a different trajectory.
         EXPECT_EQ(r.counters.ipqp_iters, 10);
         ASSERT_EQ(sink.escapes.size(), 1u);
         EXPECT_EQ(sink.escapes[0].reason, IpqpTraceEscapeReason::kStall);
@@ -584,15 +582,15 @@ TEST(IpqpTrace, DriverRouteAndQpModeEventsMatchTheRoutingCounters) {
     // R3: an exact fold-sum against the aggregated counter, not a per-event
     // bound -- every `uncertain` value is accounted for, not merely >= 0.
     EXPECT_EQ(uncertain_sum, total_uncertain);
-    // RE-DERIVED AT M6 W4 T2(b), AND AGAIN AT T5 (both declared, both additive).
-    // Until T2 the kIpqp arm was the only emitter, so `routes` and `modes` were
+    // RE-DERIVED TWICE (both declared, both additive).
+    // At first the kIpqp arm was the only emitter, so `routes` and `modes` were
     // the same length.
     //
-    // T2: the WALK writes its own `qp.mode` line at the invocation, so a
+    // First change: the WALK writes its own `qp.mode` line at the invocation, so a
     // subproblem the tier declines or retires past adds a walk line with no
     // route beside it.
     //
-    // T5: EVERY kernel call site writes one, tagged by `site`. Under kIpqp that
+    // Second change: EVERY kernel call site writes one, tagged by `site`. Under kIpqp that
     // adds the SSN WARM GRADE's own line -- mode `ssn`, site `ssn_warm_grade`,
     // which is NOT the kSsn arm -- and the elastic/fallback/SOC walks.
     //
@@ -647,8 +645,7 @@ TEST(IpqpTrace, DriverRouteAndQpModeEventsMatchTheRoutingCounters) {
     EXPECT_EQ(iters_sum, total_iters);
 }
 
-// Fix round 3 -- face_rows/face_bounds swap-falsifiability; see
-// .superpowers/w1-t8-report.md FIX ROUND 3.
+// face_rows/face_bounds swap-falsifiability.
 
 /// n=2, mi=0, box [-1,1]^2, unconstrained min (3,3) -- both bounds bind.
 /// face_rows is structurally 0 (no inequality row exists).
@@ -762,7 +759,7 @@ TEST(IpqpTrace, RouteEventFaceRowsAndFaceBoundsAreSwapFalsifiable) {
 }
 
 TEST(IpqpTrace, FallbackVerdictEventsReproduceThePartitionCountersWithoutAFilter) {
-    // THE EIGHTH EVENT, at the driver (W2 T5 fix round 1). Its `verdict` alone must reproduce the
+    // THE EIGHTH EVENT, at the driver. Its `verdict` alone must reproduce the
     // counters: kUnfired is the entry no rung A was entered for, and the four partition values
     // are the FIRED entries -- which is the escape counter's ACTIVATIONS minus the floor retries.
     RecordingTraceSink sink;

@@ -3,7 +3,13 @@
 # CHANGELOG). One line per member:
 #   header | member | old | new | dump key | dump old | dump new
 # Replace the lines at each release; an empty list declares no change.
-# 0.2.1
-include/hven/ipm/ipm_options.h | barrier_initial | 1.0e-3 | 0.1 | barrier_initial | 0.001 | 0.1
-include/hven/ipm/ipm_options.h | restoration_mode | IpmRestorationMode::kOff | IpmRestorationMode::kL1Nested | advanced.restoration_mode | kOff | kL1Nested
-include/hven/ipm/ipm_options.h | max_second_order_corrections | 0 | 4 | advanced.max_second_order_corrections | 0 | 4
+# 0.2.2
+include/hven/ipm/ipm_options.h | acceptable_iterations | 50 | 15 | termination.acceptable_iterations | 50 | 15
+include/hven/ipm/ipm_options.h | acceptable_stationarity_tol | 1.0e-2 | 1.0e-4 | termination.acceptable_stationarity_tol | 0.01 | 0.0001
+include/hven/ipm/ipm_options.h | acceptable_equality_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_equality_tol | 0.001 | 0.0001
+include/hven/ipm/ipm_options.h | acceptable_inequality_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_inequality_tol | 0.001 | 0.0001
+include/hven/ipm/ipm_options.h | acceptable_complementarity_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_complementarity_tol | 0.001 | 0.0001
+include/hven/sqp/sqp_options.h | acceptable_stationarity_tol | 1.0e-2 | 1.0e-4 | termination.acceptable_stationarity_tol | 0.01 | 0.0001
+include/hven/sqp/sqp_options.h | acceptable_equality_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_equality_tol | 0.001 | 0.0001
+include/hven/sqp/sqp_options.h | acceptable_inequality_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_inequality_tol | 0.001 | 0.0001
+include/hven/sqp/sqp_options.h | acceptable_complementarity_tol | 1.0e-3 | 1.0e-4 | termination.acceptable_complementarity_tol | 0.001 | 0.0001

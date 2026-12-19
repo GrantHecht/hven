@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // test_sqp_equality_basis_seams.cpp — SqpOptions::equality_basis through its
-// HVEN_TESTING seam (M7 W2 E1b; docs/testing.md). Compiled only into
+// HVEN_TESTING seam (docs/testing.md). Compiled only into
 // hven_sqp_seam_tests, which recompiles the library with HVEN_TESTING.
 //
 //   T6  F9's negative control: with the zero-step hand-off disabled, the inconsistent
@@ -95,9 +95,9 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
     x0 << 1.0005, 0.0;
     const QpAsNlpModel model(make_qp(A, b, h, g, Vec::Constant(2, -10.0), Vec::Constant(2, 10.0)),
                              x0);
-    // BOTH ARMS. M8 DN-3 flip: kNever was pinned because under kAuto every mode ended
-    // kIterationLimit after the hand-off; M8 WALK CAP (declared mover): a walk defect, fixed
-    // (see F9 in test_equality_basis_driver.cpp), so the default arm is the test again.
+    // BOTH ARMS. When the dense arm became the default, kNever was pinned because under kAuto
+    // every mode ended kIterationLimit after the hand-off: a walk defect, since fixed (see F9
+    // in test_equality_basis_driver.cpp), so the default arm is the test again.
     for (const auto policy : {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever})
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
@@ -114,7 +114,7 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
             EXPECT_TRUE(on.equality_basis.handed_off);
             EXPECT_LT(on.counters.major_iters, o.common.max_iterations);
 #else
-            // WX-R3: the ladder after the hand-off is not known to finish kInfeasible off the
+            // the ladder after the hand-off is not known to finish kInfeasible off the
             // reference build; record it, assert the hand-off, never bless kIterationLimit.
             hven::test_support::record_off_reference_route(
                 std::string("t6_control_") + std::to_string(static_cast<int>(mode)),

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W2 A2's two IPQP toggles:
+// A2's two IPQP toggles:
 // `IpqpOptions::ipqp_mu0_rule` (the complementarity-derived mu_0) and
 // `IpqpOptions::ipqp_mu_residual_floor` (A1-R1's residual-proportional floor).
 // Design and rule text: docs/notes/2026-10-m7-w2-a2-mu0-design.md sections 3-5.
@@ -362,7 +362,7 @@ TEST(IpqpBarrierInitialRule, AWarmStartIsUntouched) {
 // estimate's own ladder MUST climb, which is what makes the restore observable.
 TEST(IpqpBarrierInitialRule, AFallbackLeavesTheLadderMemoryAsOffFindsIt) {
     Index climbed = 0;
-    // The last fixture is the review's (M7-killer): a box half-width d = 0.01 < 0.1, where the
+    // The last fixture is the reviewer's: a box half-width d = 0.01 < 0.1, where the
     // unit-scaled cold Sigma = 1e-2 / d^2 exceeds 1 -- the high-water mark is then observable.
     QpProblem narrow = scalar_box_qp(-50.0, 1.0);
     narrow.lower = vec({-0.01});

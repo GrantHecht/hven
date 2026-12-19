@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_caller_step_limit_and_qp_dump.cpp -- M8 I17: SqpOptions::caller_step_limit on a synthetic
+// test_caller_step_limit_and_qp_dump.cpp -- SqpOptions::caller_step_limit on a synthetic
 // weak-column model (a thrust-direction vector d * u(RA, dec) in degrees, hven issue 17) and over
 // whole solves (convergence, SOC, the elastic ladder, an infeasible limited QP, restoration, the
 // declared-box corner cases), the separate column-amplification cap, and the public QP dump

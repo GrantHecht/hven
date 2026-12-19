@@ -25,7 +25,7 @@ shipped-tolerance prefix, `M = 3`), added and REVIEWED 2026-12-18. Neither has a
   Z0); the run invariants `p5_run_inv` (the mirror, `HNN`, the radius invariant `RadInv`);
   the combinatorics `stretch_split`.
 
-**CONDITIONAL SCHEMAS** (PROCESS rule 3). Every run-level theorem here rests on `PK`, QP-14,
+**CONDITIONAL SCHEMAS** (PROCESS rule 3). Every run-level theorem here rests on `PK`,
 QP-15, RS-22, `RefConform` (EV-4/EV-8), and on the regime hypothesis `Regime5`, which is
 **[I], pending `P5-RG5-CENSUS`** (`contracts/LINUX-WORKLIST.md`): whether its exclusions stop
 recurring on a run is a trace question. `TrialConformN` fixes the trial map only at the tried
@@ -62,6 +62,13 @@ given the constants (`P5-LROWS`). None of these is "proved for the solver".
    moves neither the point nor the width; so the majors of `[K₀, N)` that commit or resume are
    exactly the `M` majors `ι (j + 1) - 1`. These facts were already proved inside the proof
    (`stretch_split`, `p5_stay`); the proof now passes them through.
+
+## Bounds re-pin, Part A (2026-12-18, pin `af040ad00`)
+
+The restoration resume re-bases by `floorRebase` (Eq. (13) floored at the resumed point,
+`admit_restored_point`, S:8761-8763), so the resume field `r_coh'` reads `floorRebase` in place of
+the Eq. (13) `rebase` (statement text of the structure changed; every theorem here that reads it
+changes in meaning only, and its proof only where a helper unfolded the resume).
 
 ## Tolerance gaps (PROCESS rule 7)
 
@@ -124,12 +131,16 @@ def Regime5 (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
     (c.label = .REJECT_SHRINK → JudgedFin cfg s a)
 
 /-- The conformance of a trial map at erased point `j`: at every tried radius of the stretch, a
-rejected trial (with its step) and a committed trial are the map's values. -/
+rejected trial (with its step) and a committed trial are the map's values. Bounds re-pin, Part B
+(2026-12-18; review B4): a rejected trial is the main trial point `xTrialB` as recorded and its
+`pred` the recorded `predT`, the predicted decrease of the PROJECTED step (BX-7); the map is the
+projected radius-Δ step. -/
 def ConformAt (cfg : Cfg) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) (ans : ℕ → Ans σ)
     (ι : ℕ → ℕ) (T : TrialMap σ) (j : ℕ) : Prop :=
   ∀ k, ι j ≤ k → k < ι (j + 1) → ∀ r : ℝ, (seq k).Δ = (r : Radius) →
-    ((leaf k).label = .REJECT_SHRINK → ∃ v, (qsE (ans k)).p = some v ∧
-        T.trial j r = ((seq k).x + v, (ans k).evT) ∧ T.pred j r = (qsE (ans k)).pred.toR) ∧
+    ((leaf k).label = .REJECT_SHRINK → ∃ v, (qsV cfg (seq k) (ans k)).p = some v ∧
+        T.trial j r = (xTrialB σ (ans k).zeroed (seq k).x v, (ans k).evT) ∧
+        T.pred j r = (ans k).predT.toR) ∧
     ((leaf k).commits = true → T.trial j r = (proj (seq (k + 1))).x ∧
         T.pred j r = (vOut cfg (seq k) (ans k)).ctx.pred.toR)
 
@@ -144,7 +155,8 @@ def TrialConformN (cfg : Cfg) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) (a
   ∀ j < M, ConformAt cfg seq leaf ans ι T j
 
 /-- **A finite classified run** of length `N`: the fields of `CriticalityRun` on `k < N`, with the
-shipped resume's shape (the Eq. (13) re-base at the resumed point) in place of `r_coh`. -/
+shipped resume's shape (the floored re-base at the resumed point, `floorRebase`; re-pinned
+2026-12-18 to `af040ad00`, it was the Eq. (13) re-base at `907091f84`) in place of `r_coh`. -/
 structure CritPrefix {X : Type} (P : FunnelParams) (η : ℝ) (D : CritData X) (N : ℕ) where
   seq : ℕ → St X ℝ
   kind : ℕ → StepKind
@@ -159,7 +171,7 @@ structure CritPrefix {X : Type} (P : FunnelParams) (η : ℝ) (D : CritData X) (
       seq (k + 1) = ⟨D.toLS.trial (seq k).x (Δ k),
         P.klvUpdate (seq k).s (curM D.toLS (seq k)) (trialM D.toLS (seq k) (Δ k))⟩
   r_coh' : ∀ k < N, kind k = .restore → ∃ y : X,
-    seq (k + 1) = ⟨y, P.rebase (seq k).s (D.toLS.meas y).θ⟩
+    seq (k + 1) = ⟨y, P.floorRebase (seq k).s (D.toLS.meas y).θ⟩
 
 /-- The leaf of the major that ends the stretch of erased point `j`. -/
 def endLeaf (leaf : ℕ → Leaf) (ι : ℕ → ℕ) (j : ℕ) : Leaf := leaf (ι (j + 1) - 1)
@@ -414,20 +426,23 @@ theorem judge_reject_tests {K : FunnelK} {F : FunnelSt} {c : JCtx} {fo fn ho hn 
 /-- **One `REJECT_SHRINK` in the P5 regime** (X1, S:11790-11870): the routed answer has a step
 (QP-15), the judged trial with its recorded readings fails the published funnel's tests (every
 judged reading finite: `JudgedFin`), the projection is kept, and the radius halves off the floor.
+CHANGED at the bounds re-pin, Part B (2026-12-18; review B3): the judge reads `mainCtx`'s `pred`,
+the recorded `predT` (BX-7), so the conclusion reads `predT` and the routed answer `qsV`; `hq :
+QP_14 O` dropped as unused.
 MODEL statement. -/
-theorem p5_reject {P : FunnelParams} (hPK : PK P cfg.K) (hs : HNN s) (hq : QP_14 O)
+theorem p5_reject {P : FunnelParams} (hPK : PK P cfg.K) (hs : HNN s)
     (h15 : QP_15 O) {rc : Cause} {el : Bool} {s' : DState σ}
     (h : MajorRef cfg O (.rejectShrink rc el) s (.cont s') a) (hst : s.started = true)
     (hW : ¬ WdRev cfg s a) (hreg : Regime5 cfg (.rejectShrink rc el) s a) :
-    (∃ v, (qsE a).p = some v) ∧
+    (∃ v, (qsV cfg s a).p = some v) ∧
     ¬ ((measV a.evT).θ ≤ s.funnel.τ ∧
-      ((P.δ * (measV s.ev).θ ^ 2 ≤ (qsE a).pred.toR ∧
-          (measV a.evT).φ ≤ (measV s.ev).φ + cfg.K.σA * -(qsE a).pred.toR) ∨
-        (¬ P.δ * (measV s.ev).θ ^ 2 ≤ (qsE a).pred.toR ∧
+      ((P.δ * (measV s.ev).θ ^ 2 ≤ a.predT.toR ∧
+          (measV a.evT).φ ≤ (measV s.ev).φ + cfg.K.σA * -a.predT.toR) ∨
+        (¬ P.δ * (measV s.ev).θ ^ 2 ≤ a.predT.toR ∧
           (measV a.evT).θ ≤ P.β * s.funnel.τ))) ∧
     proj s' = proj s ∧ s'.Δ = shrunk cfg.Δmax s.Δ ∧ ¬ shrinkHitsFloor cfg.Δmin s.Δ := by
   obtain ⟨⟨ra, hok, hra, hrun⟩, hrc⟩ := h
-  have hM := MajorAns.major hq ⟨ra, hok, hra, hrun⟩
+  have hM := MajorAns.major ⟨ra, hok, hra, hrun⟩
   obtain ⟨-, hΔ, hfl⟩ := rejectShrink_frame hM
   obtain ⟨⟨hb2, -, -⟩, -, -, -, hsoc, hsr, -, hjf⟩ := hreg
   obtain ⟨hkf, hPo, hv, rfl⟩ := rej_shape hrun
@@ -497,13 +512,13 @@ theorem p5_reject {P : FunnelParams} (hPK : PK P cfg.K) (hs : HNN s) (hq : QP_14
       rw [e, hev] at h3; exact h3
     have hfn : a.evT.f.fin = some fn := h2
     have hhn : a.evT.h.fin = some hn := h4
-    have hp : (qsE a).pred.fin = some p := h5
+    have hp : a.predT.fin = some p := h5
     have hTn : ∀ h, a.evT.h.fin = some h → 0 ≤ h := hrc.hnn a.evT (Or.inl rfl)
     have eθ : (measV s.ev).θ = ho := measV_θ_of hho (hs.1 ho hho)
     have eφ : (measV s.ev).φ = fo := measV_φ_of hfo
     have eθ' : (measV a.evT).θ = hn := measV_θ_of hhn (hTn hn hhn)
     have eφ' : (measV a.evT).φ = fn := measV_φ_of hfn
-    have ep : (qsE a).pred.toR = p := by simp [Rd.toR, hp]
+    have ep : a.predT.toR = p := by simp [Rd.toR, hp]
     have eτ : (optS cfg s a).funnel.τ = s.funnel.τ := by
       show (dispS cfg s a).funnel.τ = _; rw [dF, hτ]
     obtain ⟨-, -, hβ, -, hδ⟩ := hPK
@@ -599,9 +614,9 @@ theorem radInv_major (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) {c : Leaf}
       rw [← h]; show RadOK cfg sPre.Δ; rw [hΔs]; exact hs.1
 
 /-- The radius invariant through a continuing major given by its answers. -/
-theorem radInv_step (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hq : QP_14 O) {c : Leaf}
+theorem radInv_step (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) {c : Leaf}
     {s' : DState σ} (hs : RadInv cfg s) (h : MajorAns cfg O c s (.cont s') a) : RadInv cfg s' :=
-  radInv_major hv hΔinit hs (h.major hq)
+  radInv_major hv hΔinit hs (h.major)
 
 /-- **The radius invariant on every reachable state** when `Δinit` is finite. MODEL statement. -/
 theorem radInv_reach {s₀ s : DState σ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤)
@@ -627,13 +642,13 @@ theorem regime5_clean {c : Leaf} (hreg : Regime5 cfg c s a) (hst : s.started = t
 /-- **One stay in the P5 regime** (X1, F2, E1, Z0): the projection is kept, and the radius is
 kept unless the leaf is `REJECT_SHRINK` (the shrink rungs are outside the regime). MODEL
 statement. -/
-theorem p5_stay {P : FunnelParams} (hPK : PK P cfg.K) (hr : RS_22 O) (hq : QP_14 O)
+theorem p5_stay {P : FunnelParams} (hPK : PK P cfg.K) (hr : RS_22 O)
     (hs : HNN s) (hm : Mirror s) {c : Leaf} {s' : DState σ} (h : MajorRef cfg O c s (.cont s') a)
     (hst : s.started = true) (hW : ¬ WdRev cfg s a) (hreg : Regime5 cfg c s a)
     (hc : c.commits = false) (hres : c.resumes = false) :
     proj s' = proj s ∧ (c.label = .REJECT_SHRINK ∨ s'.Δ = s.Δ) := by
   refine ⟨(sr2_major hPK hr hs hm h (regime5_clean hreg hst hW)).2.2 hc hres, ?_⟩
-  have hM := h.1.major hq
+  have hM := h.1.major
   obtain ⟨⟨ra, -, hra, hrun⟩, -⟩ := h
   rcases cont_shape hra hrun with ⟨-, hl, -⟩ | ⟨-, -, ⟨hl, -⟩ | ⟨hl, -⟩ | ⟨h', -⟩ | ⟨h', -⟩⟩
   · exact absurd (by rw [hl]; rfl) hreg.2.1
@@ -697,7 +712,7 @@ theorem stretch_split (isEnd : ℕ → Prop) (K₀ N : ℕ) (hKN : K₀ ≤ N) :
 
 /-- The invariants along a one-solve run: the mirror, `HNN`, the radius invariant. -/
 theorem p5_run_inv {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf : ℕ → Leaf}
-    {ans : ℕ → Ans σ} {N : ℕ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hq : QP_14 O)
+    {ans : ℕ → Ans σ} {N : ℕ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤)
     (hr : RS_22 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k)) :
     ∀ k ≤ N, Mirror (seq k) ∧ HNN (seq k) ∧ RadInv cfg (seq k) := by
@@ -710,8 +725,8 @@ theorem p5_run_inv {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf 
     simp [Mirror, hfs, hfull]
   | succ k ih =>
     obtain ⟨hm, hn, hR⟩ := ih (by omega)
-    exact ⟨mirror_step hm ((hrun k (by omega)).1.major hq), hnn_step hr hn (hrun k (by omega)),
-      radInv_step hv hΔinit hq hR (hrun k (by omega)).1⟩
+    exact ⟨mirror_step hm ((hrun k (by omega)).1.major), hnn_step hr hn (hrun k (by omega)),
+      radInv_step hv hΔinit hR (hrun k (by omega)).1⟩
 
 /-- The funnel's f-type test, unfolded. -/
 theorem fStep_unfold (P : FunnelParams) {X : Type} (η : ℝ) (D : LSData X) (st : St X ℝ)
@@ -760,7 +775,7 @@ majors of each stretch, and the majors of `[ι M, N)`) is a stay, commits and re
 keeps `proj` (the point and the width); and `proj (seq (ι M)) = proj (seq N)`. So the majors of
 `[K₀, N)` that commit or resume are exactly the `M` end majors.
 
-CONDITIONAL SCHEMA (PROCESS rule 3) on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`
+CONDITIONAL SCHEMA (PROCESS rule 3) on `PK`, QP-15, RS-22, `RefConform` and `Regime5`
 ([I], pending `P5-RG5-CENSUS`). The theorem fixes the trial map only at the tried radii; a
 consumer's L-rows are read only there (`SqpDriverP5Count`). Corrections 1-3 of 2026-12-17
 (`JudgedFin` in `Regime5`, `h15`, `hKN`); correction 4 of 2026-12-18 (the exported stays and
@@ -769,7 +784,7 @@ stretch ends; REVIEWED 2026-12-18 by check; rider of the 2026-12-18 witness revi
 production build only. -/
 theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤)
-    (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0))
+    (hPK : PK P cfg.K) (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0))
     (hnn0 : HNN (seq 0))
     (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
@@ -794,7 +809,7 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
             (R.Δstart j * (1 / 2) ^ i)) ∧
         (∀ j, j + 1 < M → R.kind j ≠ .restore → R.Δ j ≤ R.Δstart (j + 1)) ∧
         ((Finset.range M).filter (fun j => R.kind j = .restore)).card ≤ cfg.maxEntries := by
-  have hinv := p5_run_inv hv hΔinit hq hr h0 hnn0 hrun
+  have hinv := p5_run_inv hv hΔinit hr h0 hnn0 hrun
   have hstart : ∀ k, 1 ≤ k → k ≤ N → (seq k).started = true :=
     started_after_first h0 (fun k hk => (hrun k hk).1)
   -- the per-major facts on the regime
@@ -804,18 +819,18 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
   have hsty : ∀ k, K₀ ≤ k → k < N → (leaf k).commits = false → (leaf k).resumes = false →
       proj (seq (k + 1)) = proj (seq k) ∧
         ((leaf k).label = .REJECT_SHRINK ∨ (seq (k + 1)).Δ = (seq k).Δ) := fun k hk hkN hc hs =>
-    p5_stay hPK hr hq (hinv k hkN.le).2.1 (hinv k hkN.le).1 (hrun k hkN)
+    p5_stay hPK hr (hinv k hkN.le).2.1 (hinv k hkN.le).1 (hrun k hkN)
       (hstart k (by omega) hkN.le) (hwd k hk hkN) (hreg k hk hkN) hc hs
   have hres : ∀ k, K₀ ≤ k → k < N → (leaf k).resumes = true →
       ResumeStep P cfg.rrr (proj (seq k)) (proj (seq (k + 1))) := fun k hk hkN hs =>
     (sr2_major hPK hr (hinv k hkN.le).2.1 (hinv k hkN.le).1 (hrun k hkN)
       (regime5_clean (hreg k hk hkN) (hstart k (by omega) hkN.le) (hwd k hk hkN))).2.1 hs
   have hrej : ∀ k, K₀ ≤ k → k < N → (leaf k).label = .REJECT_SHRINK →
-      (∃ v, (qsE (ans k)).p = some v) ∧
+      (∃ v, (qsV cfg (seq k) (ans k)).p = some v) ∧
       ¬ ((measV (ans k).evT).θ ≤ (seq k).funnel.τ ∧
-        ((P.δ * (measV (seq k).ev).θ ^ 2 ≤ (qsE (ans k)).pred.toR ∧
-            (measV (ans k).evT).φ ≤ (measV (seq k).ev).φ + cfg.K.σA * -(qsE (ans k)).pred.toR) ∨
-          (¬ P.δ * (measV (seq k).ev).θ ^ 2 ≤ (qsE (ans k)).pred.toR ∧
+        ((P.δ * (measV (seq k).ev).θ ^ 2 ≤ (ans k).predT.toR ∧
+            (measV (ans k).evT).φ ≤ (measV (seq k).ev).φ + cfg.K.σA * -(ans k).predT.toR) ∨
+          (¬ P.δ * (measV (seq k).ev).θ ^ 2 ≤ (ans k).predT.toR ∧
             (measV (ans k).evT).θ ≤ P.β * (seq k).funnel.τ))) ∧
       (seq (k + 1)).Δ = shrunk cfg.Δmax (seq k).Δ ∧ ¬ shrinkHitsFloor cfg.Δmin (seq k).Δ := by
     intro k hk hkN hl
@@ -823,7 +838,7 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
     have hrk := hrun k hkN
     have hrg := hreg k hk hkN
     rw [he] at hrk hrg
-    obtain ⟨h1, h2, -, h4, h5⟩ := p5_reject hPK (hinv k hkN.le).2.1 hq h15 hrk
+    obtain ⟨h1, h2, -, h4, h5⟩ := p5_reject hPK (hinv k hkN.le).2.1 h15 hrk
       (hstart k (by omega) hkN.le) (hwd k hk hkN) hrg
     exact ⟨h1, h2, h4, h5⟩
   let isEnd : ℕ → Prop := fun k => (leaf k).commits = true ∨ (leaf k).resumes = true
@@ -917,10 +932,11 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
   -- the conforming map built from the run
   let dflt : Pt σ := ((seq 0).x, (seq 0).ev)
   let trialVal : ℕ → Pt σ := fun k =>
-    if (leaf k).label = .REJECT_SHRINK then ((seq k).x + (qsE (ans k)).p.getD 0, (ans k).evT)
+    if (leaf k).label = .REJECT_SHRINK then
+      (xTrialB σ (ans k).zeroed (seq k).x ((qsV cfg (seq k) (ans k)).p.getD 0), (ans k).evT)
     else (proj (seq (k + 1))).x
   let predVal : ℕ → ℝ := fun k =>
-    if (leaf k).label = .REJECT_SHRINK then (qsE (ans k)).pred.toR
+    if (leaf k).label = .REJECT_SHRINK then (ans k).predT.toR
     else (vOut cfg (seq k) (ans k)).ctx.pred.toR
   let pick : ℕ → ℝ → Option ℕ := fun j r =>
     if h : ∃ k, ι j ≤ k ∧ k < ι (j + 1) ∧ (seq k).Δ = (r : Radius) ∧ Cons k then
@@ -1009,7 +1025,7 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
       (proj (seq (ι (j + 1) - 1 + 1))).s⟩ := by
     intro j hj; rw [he1 j hj]
   have hRS : ∀ {st t : St (Pt σ) ℝ}, ResumeStep P cfg.rrr st t →
-      ∃ y, t = ⟨y, P.rebase st.s (measV y.2).θ⟩ := by
+      ∃ y, t = ⟨y, P.floorRebase st.s (measV y.2).θ⟩ := by
     intro st t h; cases h <;> exact ⟨_, rfl⟩
   -- the commit at the end of stretch `j`, on the erased point `j`
   have hfh : ∀ j < M, (leaf (ι (j + 1) - 1)).commits = true →
@@ -1147,7 +1163,7 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
   · -- the entry cap
     refine le_trans (Finset.card_le_card_of_injOn (fun j => ι (j + 1) - 1)
       (t := (Finset.range N).filter (fun k => (leaf k).resumes = true)) ?_ ?_)
-      (resume_count_le_max_prefix (fun k hk => (hrun k hk).1.major hq) h0.2.2.1)
+      (resume_count_le_max_prefix (fun k hk => (hrun k hk).1.major) h0.2.2.1)
     · intro j hj
       simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hj ⊢
       exact ⟨(hE j hj.1).2.1, (hkr j hj.1).mp hj.2⟩

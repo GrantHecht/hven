@@ -1,15 +1,15 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W2 M4: the out-of-box start
+// The out-of-box start
 // point, `SqpOptions::project_start_point`, and `SqpCounters::diagnostics.start_point_clamps`.
 //
 // WHAT THE FIXTURE REPRODUCES. CUTEst declares three problems (NET3, STEENBRD,
 // STEENBRE) whose own `x0` lies outside their own declared box, and whose
-// objective is not defined there: hven's SQP lane returns `numerical_error` with
+// objective is not defined there: hven's SQP solver returns `numerical_error` with
 // `f = nan` in 0 majors and 0 factorizations on all three
-// (docs/notes/2026-09-m7-w2-sqp-cutest-read.md section M4). `OutOfBoxSqrtModel`
-// below is the same shape at n = 2 -- a square-root objective that is NaN below
+// (docs/notes/2026-09-m7-w2-sqp-cutest-read.md, its section on the start-point projection).
+// `OutOfBoxSqrtModel` below is the same shape at n = 2 -- a square-root objective that is NaN below
 // its declared lower bound -- so the OFF pin here IS that behaviour, on a model
 // a unit test can carry.
 //
@@ -155,7 +155,7 @@ void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char
 TEST(StartPointProjection, OffTakesAnOutOfBoxStartVerbatimAndExitsNumericalErrorAtIterationZero) {
     // THE THREE CUTEst CELLS' ROW, reproduced: `numerical_error`, `f = nan`,
     // 0 majors, 0 factorizations. It is a RETURNED STATUS and not a throw --
-    // that distinction is the whole reason M4 exists.
+    // that distinction is the whole reason the projection exists.
     OutOfBoxSqrtModel model = unit_box_model();
     SqpSolver driver(quiet_options(/*project=*/false));
     SqpResult out;
@@ -327,7 +327,7 @@ TEST(StartPointProjection, TheOptionsValidatorAcceptsBothStatesAndTheDumpCarries
 }
 
 // ---------------------------------------------------------------------------
-// THE DEFAULT (M7 W2 ladder, L2 = proposal E5): ON
+// THE DEFAULT: ON
 // ---------------------------------------------------------------------------
 
 TEST(StartPointProjection, TheDefaultProjectsAndSolvesTheNanStartShape) {
@@ -346,7 +346,7 @@ TEST(StartPointProjection, TheDefaultProjectsAndSolvesTheNanStartShape) {
 }
 
 // ---------------------------------------------------------------------------
-// h READS THE BOX where it decides the ladder (L2): box_violation_l1
+// h READS THE BOX where it decides the ladder: box_violation_l1
 // ---------------------------------------------------------------------------
 
 TEST(StartPointProjection, TheBoxHalfOfHIsTheL1DistanceToTheBox) {

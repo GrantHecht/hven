@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_json_lines_trace_sink.cpp -- M6 W4 task 1: JsonLinesTraceSink, schema v0's
-// serializer. Four pin families, in the order the brief lists them.
+// test_json_lines_trace_sink.cpp -- JsonLinesTraceSink, schema v0's
+// serializer. Four pin families.
 //
 //   (i)   GOLDEN LINES, byte-exact, one per event struct (ten lines over the
 //         eight events: `ipqp.iter` twice for present/absent, `fallback.verdict`
@@ -52,8 +52,8 @@
 #include <hven/trace/console_trace_sink.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
-// The portable stdout capture both console suites share (M6 W5 T8.7 fix1,
-// astra's I2): this file used to carry its own copy, which included <unistd.h>
+// The portable stdout capture both console suites share: this file used to carry its own copy,
+// which included <unistd.h>
 // and called the POSIX descriptor functions unconditionally -- source that
 // cannot be compiled on Windows, where this target is also built.
 #include "model/support/hs_problems.h"
@@ -67,7 +67,7 @@ namespace {
 
 using test_support::HsProblem;
 using test_support::make_hs;
-// W5 T5: these four were replicas of test_sqp_solver.cpp's own W2 fixtures and
+// these four were replicas of test_sqp_solver.cpp's own fixtures and
 // now have ONE home. `w2_escaped_evidence` is gone: its consumers take the
 // evidence block by value off the full result.
 using test_support::PinnedVariableModel;
@@ -232,7 +232,7 @@ IpqpEscapeTraceEvent golden_escape() {
     i.farkas_gap = -3.5;
     i.least_infeasible_primal = 1.25;
     i.least_infeasible_mu = 0.001;
-    // NON-VACUITY for the settler's rule that v0 carries no vector-valued field
+    // NON-VACUITY for the rule that v0 carries no vector-valued field
     // anywhere: the five Vec members are POPULATED here, so the golden line
     // fails if any of them ever reaches the stream.
     i.least_infeasible_x = Vec::Constant(3, 7.0);
@@ -451,9 +451,9 @@ TEST(JsonLinesTraceSink, GoldenLineIpqpEscapeCarriesBothTypedEvidenceBlocksAndNo
 }
 
 TEST(JsonLinesTraceSink, GoldenLineQpMode) {
-    // RE-DERIVED AT M6 W4 T5 (DECLARED; settler ruling, brief addendum 3). This
-    // is the ONE W1/W2 golden line the window moves, and it moves by EXACTLY
-    // one trailing key: every byte before `,"site"` is T1's, unchanged.
+    // RE-DERIVED (DECLARED). This
+    // is the ONE golden line the window moves, and it moves by EXACTLY
+    // one trailing key: every byte before `,"site"` is unchanged.
     //
     // Rule 6 as clarified in docs/trace-schema-v0.md: a frozen event's golden
     // line moves only by a declared additive TRAILING key, never otherwise.
@@ -535,7 +535,7 @@ TEST(JsonLinesTraceSink, GoldenLineFallbackVerdictUnfiredWritesRhoZeroAsNull) {
 // therefore fails to COMPILE this file, and the spellings below are the ORACLE
 // the sink is checked against -- an independent copy, in the test.
 //
-// CLANG-FAMILY ONLY, which is every lane this project builds: linux clang,
+// CLANG-FAMILY ONLY, which is every CI job this project builds: linux clang,
 // AppleClang and clang-cl all define `__clang__`. On gcc or MSVC the net is
 // absent and an appended enumerator meets only the no-`"unknown"` assertion.
 #if defined(__clang__)
@@ -637,7 +637,7 @@ const char *spec_spelling(QpTraceMode v) {
     return kUnspelled;
 }
 
-/// M6 W4 T5's fifth alphabet on `qp.mode`.
+/// The fifth alphabet on `qp.mode`.
 const char *spec_spelling(QpTraceModeSite v) {
     switch (v) {
     case QpTraceModeSite::kDispatch:
@@ -672,7 +672,7 @@ const char *spec_spelling(QpStatus v) {
     return kUnspelled;
 }
 
-// spec_spelling(SqpStatus) stood here. SqpStatus is gone (M6 W5 T8.4) and the
+// spec_spelling(SqpStatus) stood here. SqpStatus is gone and the
 // SolveStatus overload below -- the one the interior-point end event already
 // used -- spells the five SQP-reachable values identically, so the two folded
 // into one.
@@ -743,7 +743,7 @@ const char *spec_spelling(SqpTraceFallbackVerdict v) {
     return kUnspelled;
 }
 
-// THE INTERIOR-POINT END EVENT'S STATUS SPELLINGS MOVED IN M6 W5 T8.4, and the
+// THE INTERIOR-POINT END EVENT'S STATUS SPELLINGS MOVED, and the
 // move is declared: with ConvergenceFlags gone the event carries SolveStatus,
 // whose display names are the ones below. `converged` -> `optimal`,
 // `not_converged` -> `max_iter` (and the exits the old vocabulary could not tell
@@ -774,7 +774,7 @@ const char *spec_spelling(hven::SolveStatus v) {
     return kUnspelled;
 }
 
-// M7 W2 M3a fix1. THE COUNTER'S TEN, in an independent copy like every other
+// THE COUNTER'S TEN, in an independent copy like every other
 // alphabet here: `not_run` plus SolveStatus's nine, spelled EXACTLY as the
 // overload above spells them -- written out again rather than forwarded,
 // because a forwarding "spec" would agree with the writer by construction and
@@ -817,7 +817,7 @@ const char *spec_spelling(IpmInertiaMode v) {
     return kUnspelled;
 }
 
-/// M6 W5 T8.7b's four alphabets: the phase vocabulary `ipm.phase.*` carries,
+/// The four phase alphabets: the phase vocabulary `ipm.phase.*` carries,
 /// the stop reason and the factorization status `ipm.phase.exit` carries, and
 /// the eleven message kinds.
 const char *spec_spelling(IpmPhase v) {
@@ -831,7 +831,7 @@ const char *spec_spelling(IpmPhase v) {
 }
 
 const char *spec_spelling(StopReason v) {
-    // M8 AP-5 G1: ONE vocabulary for both engines; the IPM's three limit
+    // ONE vocabulary for both engines; the IPM's three limit
     // reasons fold into `none` and `interrupted` became `callback_stop`.
     switch (v) {
     case StopReason::kNone:
@@ -999,7 +999,7 @@ const char *spec_spelling(IpmRestorationMode v) {
 TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     // The nine enums' 27 values, read off one line each and compared against
     // `spec_spelling` above -- the spec's strings in an independent copy, under
-    // a `-Wswitch`-as-ERROR region (R1(c)).
+    // a `-Wswitch`-as-ERROR region.
     //
     // The `static_assert`s are the third net: they pin each enum's hand-stated
     // enumerator COUNT through its last value, so an enumerator INSERTED among
@@ -1025,7 +1025,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     static_assert(static_cast<int>(IpmInertiaMode::kProximalRegularization) == 2 - 1,
                   "2 inertia modes");
     static_assert(static_cast<int>(IpmRestorationMode::kL1Nested) == 3 - 1, "3 restoration modes");
-    // M6 W5 T8.7b's four.
+    // The four phase alphabets.
     static_assert(static_cast<int>(IpmPhase::kSolve) == 2 - 1, "2 phases");
     static_assert(static_cast<int>(StopReason::kCallerStationarityStalled) == 19 - 1,
                   "19 stop reasons");
@@ -1126,7 +1126,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     outcome(QpTraceOutcome::kRouted);
     outcome(QpTraceOutcome::kEscaped);
 
-    // W4 T5's `site`, on the same event.
+    // The `site` alphabet, on the same event.
     const auto site = [](QpTraceModeSite v) {
         QpModeTraceEvent e;
         e.site = v;
@@ -1155,7 +1155,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     verdict(SqpTraceFallbackVerdict::kRungB);
     verdict(SqpTraceFallbackVerdict::kUnfired);
 
-    // W4 T2's three added alphabets, driven through `sqp.major`: the two new
+    // The three added alphabets, driven through `sqp.major`: the two new
     // QP modes, and the two DRIVER enums the row carries.
     const auto major_mode = [](QpTraceMode m) {
         IterationRecord r = default_sqp_record();
@@ -1209,7 +1209,8 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     qp_inexact(QpInexactReason::kSecondOrderUnverified, QpInexactDisposition::kRefusedCurvature,
                "second_order_unverified", "refused_curvature");
 
-    // S0's five alphabets: the stable label on `iter.sqp` and the four diagnostic enums inside
+    // The five second-order alphabets: the stable label on `iter.sqp` and the four diagnostic enums
+    // inside
     // `iter.diagnostics.sqp.qp_second_order_diagnostics`, spelled as docs/trace-schema-v1.md gives
     // them; then the whole provenance object of a fully populated indication, byte for byte.
     const auto label = [](QpSecondOrder v, const char *spelled) {
@@ -1306,7 +1307,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     step_verdict(StepVerdict::kReject);
     step_verdict(StepVerdict::kRestore);
 
-    // W4 T2 fix round 1 (R6): part (c)'s three alphabets, which shipped with a
+    // part (c)'s three alphabets, which shipped with a
     // `to_json` case and no net at all.
     const auto solve_status = [](SolveStatus st) {
         const SqpCounters counters;
@@ -1346,7 +1347,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
         EXPECT_EQ(raw_field(raw_field(os.str(), "sqp"), "start_level_used"), spec_spelling(lv))
             << "and in the `sqp` block";
     };
-    // M6 W5 T8.7b's four alphabets, driven through the two phase events and
+    // The four phase alphabets, driven through the two phase events and
     // `ipm.phase.exit`. The message kinds go through `message`.
     const auto ipm_phase = [](IpmPhase v) {
         std::ostringstream os;
@@ -1474,7 +1475,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     start_level(StartLevel::kWarm);
     start_level(StartLevel::kHot);
 
-    // M7 W2 M3a fix1's alphabet: the counters object's SECOND enum, all TEN
+    // The counters object's SECOND enum, all TEN
     // values including the `not_run` that is the reason the enum exists. Driven
     // through the same end event, so this covers the `key_value` overload the
     // field's own type selects.
@@ -1497,7 +1498,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     sub_status(hven::RestorationSubStatus::kWorkLimit);
     sub_status(hven::RestorationSubStatus::kInterrupted);
 
-    // W4 T4: the interior-point driver's three alphabets. `SolveStatus` is
+    // the interior-point driver's three alphabets. `SolveStatus` is
     // that driver's own exit status; the two mode selectors shape the run.
     const auto ipm_status = [](hven::SolveStatus st) {
         const IpmCounters counters;
@@ -1548,10 +1549,10 @@ TEST(JsonLinesTraceSink, StringEscapingIsRfc8259AndUtf8PassesThrough) {
 }
 
 TEST(JsonLinesTraceSink, SeqCountsFromOneAndTheSolvePairMovesTheEnvelope) {
-    // RE-POINTED AT THE BEGIN/END PATH (W4 T2 fix round 1, R3(c)), which is
+    // RE-POINTED AT THE BEGIN/END PATH, which is
     // the real mechanism now.
     //
-    // T1's `push_depth`/`pop_depth` are private: a caller moving `depth_`
+    // `push_depth`/`pop_depth` are private: a caller moving `depth_`
     // without the open-solve count would desynchronize the two permanently.
     std::ostringstream os;
     JsonLinesTraceSink sink(os);
@@ -1574,7 +1575,7 @@ TEST(JsonLinesTraceSink, SeqCountsFromOneAndTheSolvePairMovesTheEnvelope) {
     EXPECT_EQ(sink.lines_written(), 7);
     EXPECT_EQ(sink.depth(), 0) << "the pair is balanced";
 
-    // THE SATURATION LEG, restored at fix round 2 (F4(i)): T1 pinned that an
+    // THE SATURATION LEG, restored: an earlier pin showed that an
     // unbalanced POP cannot fabricate a negative depth. Through the begin/end
     // path the same statement is that a stray `end` leaves depth at 0, not -1.
     sink.on_solve_end(default_sqp_end(counters));
@@ -1803,7 +1804,7 @@ TEST(JsonLinesTraceSink, WholeSolveStreamCountsEqualTheCurrencyOnHS11AndHS38AtKI
     // entry NEVER FIRES, so it alone witnesses `unfired`. HS11 escapes twice
     // with both entries fired, so it alone witnesses `fired`.
     //
-    // One cell would leave a side of W2 T5's `unfired == entries - fired`
+    // One cell would leave a side of the `unfired == entries - fired`
     // reading 0 == 0.
     struct Leg {
         int hs;
@@ -1848,7 +1849,7 @@ TEST(JsonLinesTraceSink, WholeSolveStreamCountsEqualTheCurrencyOnHS11AndHS38AtKI
         EXPECT_EQ(at("ipqp.route"), tee.routes);
         EXPECT_EQ(at("qp.mode"), tee.modes);
 
-        // W2 T5's per-ENTRY rule: one event per entry, kUnfired included. A
+        // The per-ENTRY rule: one event per entry, kUnfired included. A
         // PINNED DECLINE routes to the walk without entering the fallback.
         const Index entries = sol.counters.diagnostics.ipqp.ipqp_to_walk -
                               sol.counters.diagnostics.ipqp.ipqp_declined_pinned;
@@ -1881,10 +1882,10 @@ TEST(JsonLinesTraceSink, WholeSolveStreamCountsEqualTheCurrencyOnHS11AndHS38AtKI
 // (iv) NULL SINK -- attaching the writer moves nothing, and writes nothing
 // ===========================================================================
 
-/// FIELD-COMPLETE BY GENERATION (W4 T3 fix round 1, review I-3). Driven off the
-/// three T2 X-macro tables rather than a hand list, so a counter added later
+/// FIELD-COMPLETE BY GENERATION. Driven off the
+/// three X-macro tables rather than a hand list, so a counter added later
 /// joins the null-sink claim by construction instead of falling outside it --
-/// which is how the four W4 T3 folds slipped past the hand list this replaced.
+/// which is how four folded counters slipped past the hand list this replaced.
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
 #define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
@@ -1905,7 +1906,7 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
 }
 
 TEST(JsonLinesTraceSink, OnAWalkCellTheSinkChangesNoCounterAndWritesOnlyRows) {
-    // A REPLAY-CLASS PIN. T1 recorded that the walk arm wrote NOTHING; the pin
+    // A REPLAY-CLASS PIN. an earlier version recorded that the walk arm wrote NOTHING; the pin
     // now records the whole line census beside the unchanged counters: a
     // `solve.begin`/`solve.end` pair, one `iter` line per history row and one
     // `qp.mode` line per major.
@@ -2194,7 +2195,7 @@ TEST(JsonLinesTraceSink, AnArmedExceptionMaskPropagatesOutOfTheSolveByDesign) {
 }
 
 // ===========================================================================
-// M7 W0 T5(c) -- flush(), and the destructor's guarded flush
+// flush(), and the destructor's guarded flush
 // ===========================================================================
 
 /// @brief A `streambuf` that COUNTS syncs and can be made to refuse them.
@@ -2364,7 +2365,7 @@ TEST(JsonLinesTraceSink, ThePinnedDeclineIsWhyTheEntryCountSubtractsDeclinedPinn
 }
 
 TEST(JsonLinesTraceSink, TheVerdictStreamReproducesTheWHOLEPartitionOnAFiveClassPopulation) {
-    // W2 T5's own five-class population (test_sqp_solver.cpp:9806), driven
+    // The five-class population (test_sqp_solver.cpp:9806), driven
     // through the sink the way the driver drives it (sqp_solver.cpp:3915: the
     // judge fills the out-param, the caller emits it).
     //
@@ -2438,7 +2439,7 @@ TEST(JsonLinesTraceSink, TheVerdictStreamReproducesTheWHOLEPartitionOnAFiveClass
     EXPECT_EQ(unfired_n, 1);
     EXPECT_EQ(retry_lines, 1) << "and the retry flag is on exactly the sixth entry";
 
-    // T5's identities, now with EVERY term non-zero.
+    // The identities, now with EVERY term non-zero.
     const Index fired = disproved_n + relaxed_n + exhausted_n + rung_b_n;
     const Index n = static_cast<Index>(entries.size());
     EXPECT_EQ(disproved_n, out.diagnostics.ipqp_suspicion_disproved);
@@ -2912,7 +2913,7 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
                                                                     : spec_spelling(mode)))
             << line;
     }
-    // TR-S1: the core keys are the tested (scaled) measures; the `_caller` keys are the
+    // The core keys are the tested (scaled) measures; the `_caller` keys are the
     // caller-unit ones.
     expect_double_field(line, "stationarity", r.stationarity);
     expect_double_field(line, "feasibility", r.feasibility);
@@ -2959,7 +2960,7 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         }
     }
     EXPECT_EQ(raw_field(line, "trust_region_binding"), opt_bool_text(r.sqp->trust_region_binding));
-    // S0: the second-order label (iter.sqp) and its provenance (iter.diagnostics.sqp), present
+    // the second-order label (iter.sqp) and its provenance (iter.diagnostics.sqp), present
     // together (row identity 7).
     EXPECT_EQ(raw_field(line, "qp_second_order"),
               r.sqp->qp_second_order ? std::string("\"") + to_string(*r.sqp->qp_second_order) + "\""
@@ -3099,7 +3100,7 @@ TEST(JsonLinesTraceSink, SqpIterCarriesTestedAndCallerUnitsOnAScaledSolve) {
     // THE UNITS CLAIM, and the only cell that can make it: the emit sits INSIDE
     // `push_history`, after its scaling map, so the stream must equal `history` field for
     // field even where the two spaces differ: `stationarity`/`feasibility`/`complementarity`
-    // are the scaled problem's (the tested) values, `*_caller` the mapped ones (TR-S1).
+    // are the scaled problem's (the tested) values, `*_caller` the mapped ones.
     SqpOptions opts;
     opts.row_scaling = true;
     opts.common.max_iterations = 60;
@@ -3129,7 +3130,7 @@ TEST(JsonLinesTraceSink, SqpIterCarriesTestedAndCallerUnitsOnAScaledSolve) {
 }
 
 // ===========================================================================
-// W4 T2 (b) -- `qp.mode` IN ALL THREE ARMS
+// `qp.mode` IN ALL THREE ARMS
 // ===========================================================================
 // ONE LINE PER KERNEL INVOCATION (the rule stated at `QpModeTraceEvent`), so a
 // hand-off writes two: the handing kernel's `routed` line and its successor's.
@@ -3223,7 +3224,7 @@ TEST(JsonLinesTraceSink, QpModeOnAKIpmCellNamesTheTierAndTheDeclineRoutesToTheWa
     // which runs its own walk INSIDE itself -- so `ipqp_to_walk` moves while the
     // dispatch's walk site never runs.
     //
-    // RE-DERIVED AT M6 W4 T5 (declared, additive): that walk is no longer
+    // RE-DERIVED (declared, additive): that walk is no longer
     // MISSING from the stream, it is TAGGED. The registered gap is closed.
     //
     // The line exists at `site` `fallback_rung_b` while the dispatch site still
@@ -3289,7 +3290,7 @@ TEST(JsonLinesTraceSink, QpModeOnAKIpmCellNamesTheTierAndTheDeclineRoutesToTheWa
 }
 
 // ===========================================================================
-// W4 T2 (d) -- THE COUNTERS FIELD TABLES
+// THE COUNTERS FIELD TABLES
 // ===========================================================================
 
 TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
@@ -3299,30 +3300,30 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // These read the same numbers back at run time, so a reader sees what they
     // are and a table edited to a different length is named here too.
     EXPECT_EQ(kSsnCountersFieldCount, 18u);
-    // 39 -> 42 at M7 W2 A2, which appended the three `ipqp_mu*` fire counters LAST in
+    // 39 -> 42, which appended the three `ipqp_mu*` fire counters LAST in
     // IpqpCounters: both golden lines below gain those three keys at the end of the `ipqp`
     // object, re-derived ONCE (docs/trace-schema-v0.md section 8: declared additive trailing
-    // keys). Nothing else moved. 42 -> 43 at M7 W2 A3 (`ipqp_ladder_zero_trial_skips`, the
+    // keys). Nothing else moved. 42 -> 43 (`ipqp_ladder_zero_trial_skips`, the
     // same route, one key).
     EXPECT_EQ(kIpqpCountersFieldCount, 43u);
-    // 37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` LAST -- after
+    // 37 -> 38, which appended `polish_ignored` LAST -- after
     // both nested aggregates -- so every pre-existing field offset is unmoved
     // and the two golden lines below gain exactly one key, at the end of the
     // SqpCounters object. DECLARED: the counters JSON is a trace surface.
     //
-    // 38 -> 39 at M7 W2 M4, which appended `start_point_clamps` the same way
+    // 38 -> 39, which appended `start_point_clamps` the same way
     // and for the same reason, and re-derived the same two golden lines by the
     // same one key. Equally DECLARED (docs/trace-schema-v0.md section 8: a
     // frozen event's golden line moves only by a declared additive TRAILING
     // key, which is what this is).
     //
-    // 39 -> 44 at M7 W2 M1, which appended the FIVE-field subproblem-exit group
+    // 39 -> 44, which appended the FIVE-field subproblem-exit group
     // (`qp_maxiter_exits`, `qp_numerical_exits`, `qp_failures_routed`,
     // `qp_failures_in_a_row_peak`, `qp_cap_retries`) the same way and for the
     // same reason, and re-derived the same two golden lines ONCE, by five keys
     // -- one re-derivation for the task, not one per field.
     //
-    // 44 -> 49 at M7 W2 M2, which appended the FIVE-field restoration excursion
+    // 44 -> 49, which appended the FIVE-field restoration excursion
     // record (`restoration_entries` and the four absolutes
     // `restoration_h_in`/`_h_out`/`_f_in`/`_f_out`) the same way and for the
     // same reason, and re-derived the same two golden lines ONCE, by five keys.
@@ -3330,7 +3331,7 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // `Index`es; the arity and offset asserts are indifferent to that, and the
     // count below is the same kind of statement it always was.
     //
-    // 49 -> 50 at M7 W2 M3a, which appended ONE field to that same restoration
+    // 49 -> 50, which appended ONE field to that same restoration
     // record -- `restoration_sub_status`, the feasibility sub-solve's own
     // terminal status -- the same way and for the same reason, and re-derived
     // the same two golden lines ONCE, by one key. It is the table's SECOND
@@ -3338,8 +3339,8 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // arity and offset asserts are indifferent to both, and the count below is
     // the same kind of statement it always was.
     //
-    // 50 -> 56 at M7 W2 E4 fix round 1, which appended the QP engine's six-field
-    // E4 GROUP -- `eqp_refine_iters`, `eqp_residual_refusals`, `eqp_polish_steps`,
+    // 50 -> 56, which appended the QP engine's six-field
+    // POLISH GROUP -- `eqp_refine_iters`, `eqp_residual_refusals`, `eqp_polish_steps`,
     // `terminal_polish_solves`, `terminal_polish_rejected`,
     // `terminal_polish_adopted` -- the same way and for the same reason, and
     // re-derived the same two golden lines ONCE, by six keys. They are `Index`
@@ -3347,7 +3348,7 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // offset asserts are indifferent and the count below is the same kind of
     // statement it always was.
     //
-    // 56 -> 57 at M7 W2 E4 fix round 2, which made that group SEVEN by appending
+    // 56 -> 57, which made that group SEVEN by appending
     // `eqp_row_drift_refusals` -- the same refusal in the STEP's currency -- on
     // the same DECLARED ADDITIVE TRAILING KEY route: it is last in the table and
     // last in the struct, so no existing key's value or bytes move and the two
@@ -3355,66 +3356,66 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // block. Its place in `QpCounters` is beside its residual twin, where the
     // meaning reads; the TABLE's order is what this count is about.
     //
-    // 57 -> 60 at M7 W2 R2, which appended `qp_failure_steps_judged`,
+    // 57 -> 60, which appended `qp_failure_steps_judged`,
     // `qp_failure_steps_accepted` and `nonfinite_subproblems` on the same DECLARED
     // ADDITIVE TRAILING KEY route, re-deriving the same two golden lines ONCE, by
     // three keys.
     //
-    // 60 -> 61 at M7 W2 W1, `nonfinite_box_projections`, the same route, by one key.
+    // 60 -> 61, `nonfinite_box_projections`, the same route, by one key.
     //
-    // 61 -> 63 at M7 W2 P1E, `elastic_last_rung_fallbacks` and
+    // 61 -> 63, `elastic_last_rung_fallbacks` and
     // `restoration_reduction_resumes`, the same route, by two keys.
     //
-    // 63 -> 77 at M7 QN stage 3, `eval_hess_calls` and the thirteen-field quasi-Newton
+    // 63 -> 77, `eval_hess_calls` and the thirteen-field quasi-Newton
     // group, the same route, by fourteen keys.
     //
     // 77 -> 78 at the QN stages 1-3 review, `qn_nonpd_seen`, the same route, by one key.
     //
     // 78 -> 79 at the QN-quality riders, `qn_dimension`, the same route, by one key.
     //
-    // 79 -> 80 at M7 W2 R2-1, `nonfinite_step_rollbacks`, the same route, by one key.
+    // 79 -> 80, `nonfinite_step_rollbacks`, the same route, by one key.
     //
-    // 80 -> 81 at M7 W2 SNR, `restoration_feas_out`, the same route, by one key.
+    // 80 -> 81, `restoration_feas_out`, the same route, by one key.
     //
-    // 81 -> 82 at M7 W2 SCL, `scaled_convergence_refusals`, the same route, by one key.
+    // 81 -> 82, `scaled_convergence_refusals`, the same route, by one key.
     //
-    // 82 -> 83 at M7 W2 RST, `restoration_curvature_switches`, the same route, by one key.
+    // 82 -> 83, `restoration_curvature_switches`, the same route, by one key.
     //
-    // 83 -> 85 at M8 DN-1, `inertia_suspect_verdicts` and `inertia_wrong_verdicts`, the same
+    // 83 -> 85, `inertia_suspect_verdicts` and `inertia_wrong_verdicts`, the same
     // route, by two keys.
     //
-    // 85 -> 86 at M8 DN-1c, `dense_platform_retakes`, the same route, by one key.
+    // 85 -> 86, `dense_platform_retakes`, the same route, by one key.
     //
-    // 86 -> 88 at M8 DN-1d, `dense_flagged_factorizations` and `dense_singular_refactors`, the
+    // 86 -> 88, `dense_flagged_factorizations` and `dense_singular_refactors`, the
     // same route, by two keys; 88 -> 89, `dense_shifted_solve_refusals`, by one key; 89 -> 90,
     // `dense_shifted_k0_fallbacks`, by one key; 90 -> 91, `dense_shifted_terminations`, by one key.
     //
-    // 91 -> 92 at M8 DN-3a, `dense_solve_residual_refusals`, the same route, by one key.
+    // 91 -> 92, `dense_solve_residual_refusals`, the same route, by one key.
     //
-    // 92 -> 93 at M8 DN-3, `dense_factorizations`, the same route, by one key.
+    // 92 -> 93, `dense_factorizations`, the same route, by one key.
     //
-    // 93 -> 94 at M8 kopt-1x, `optimal_row_gray_exits`, the same route, by one key.
+    // 93 -> 94, `optimal_row_gray_exits`, the same route, by one key.
     //
-    // 94 -> 95 at M8 AP-5 G7, `payload_ignored`, the same route, by one key.
+    // 94 -> 95, `payload_ignored`, the same route, by one key.
     //
-    // 95 -> 103 at M8 GL-0, the seven reject/accept-type counters and `rejection_run_histogram`.
+    // 95 -> 103, the seven reject/accept-type counters and `rejection_run_histogram`.
     //
-    // 103 -> 106 at M8 sparse-equil-v4, `sparse_scaled_retakes`, `sparse_matched_retakes` and
+    // 103 -> 106, `sparse_scaled_retakes`, `sparse_matched_retakes` and
     // `sparse_retake_refusals`, the same route, by three keys.
     //
-    // 106 -> 108 at M8 PF-4, `backend_symbolic_analyses` and `backend_symbolic_repeats`, the same
+    // 106 -> 108, `backend_symbolic_analyses` and `backend_symbolic_repeats`, the same
     // route, by two keys.
     //
-    // 108 -> 120 at M8 PF-2b, the twelve `backend_solve*` tally counters, the same route.
+    // 108 -> 120, the twelve `backend_solve*` tally counters, the same route.
     //
-    // 120 -> 121 at M8 PF-5, `symbolic_analysis_reuses`, appended after PF-2b's twelve, the
+    // 120 -> 121, `symbolic_analysis_reuses`, appended after PF-2b's twelve, the
     // same route, by one key.
     //
-    // 121 -> 129 at M8 RF-1 (A + B2), the four `qp_retry_rung_*` counters, `qp_retry_replays`,
+    // 121 -> 129 (A + B2), the four `qp_retry_rung_*` counters, `qp_retry_replays`,
     // `qp_failure_box_projections`, `trust_region_floor_exits` and `soc_qp_iteration_limits`,
     // appended after PF-5's one, the same route, by eight keys.
     //
-    // 129 -> 131 at M8 QPC, `converged_refinement_arms` and `certificate_gate_refusals`, appended
+    // 129 -> 131, `converged_refinement_arms` and `certificate_gate_refusals`, appended
     // after RF-1's eight, the same route, by two keys.
     //
     // 131 -> 139 at ainf-fix, the eight `restoration_second_order_*` counters, appended after
@@ -3424,23 +3425,23 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // 141 -> 152 at qp-cert-contract, the eleven `qp_inexact_*`, appended last among the direct
     // fields, the same route, by eleven keys; 152 -> 154 at qp-degen D2, `hessian_free_kkt_tests`
     // and `hessian_free_certifications`, appended after them, the same route, by two keys.
-    // 154 -> 21 core + 133 diagnostics at M8 step 8c (the core / diagnostics split: the history
-    // above is the diagnostics table's since then). 133 -> 132 SQP and 143 -> 136 QP at M8 step 9c
+    // 154 -> 21 core + 133 diagnostics (the core / diagnostics split: the history
+    // above is the diagnostics table's since then). 133 -> 132 SQP and 143 -> 136 QP
     // (`certificate_gate_refusals` removed from both; the six qp.converged_refinement counters
     // moved to the experimental store).
     EXPECT_EQ(kSqpCountersFieldCount, 21u);
-    // 138 -> 142 at M8 S0: the four `qp_second_order_*` record counters, appended last.
-    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 142u); // 132 -> 138 at M8 step 9b
+    // 138 -> 142: the four `qp_second_order_*` record counters, appended last.
+    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 142u); // 132 -> 138
     EXPECT_EQ(kQpCountersFieldCount, 4u);
-    EXPECT_EQ(kQpDiagnosticCountersFieldCount, 125u); // 136 -> 125 at M8 step 9b
+    EXPECT_EQ(kQpDiagnosticCountersFieldCount, 125u); // 136 -> 125
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<TerminalCertificateCounters>,
               kTerminalCertificateCountersFieldCount);
     EXPECT_EQ(kTerminalCertificateCountersFieldCount, 20u);
-    // PLUS FOUR: `ssn`, `ipqp`, (qp-cert-contract) `terminal_certificate` and (M8 step 8c)
-    // `experimental` are nested in the diagnostics block (M8 QPC-S's `witness` left at 9a, M8
-    // QPD's `qpd` at 9b), one initializer each; the core takes `diagnostics` as its PLUS ONE.
+    // PLUS FOUR: `ssn`, `ipqp`, (qp-cert-contract) `terminal_certificate` and
+    // `experimental` are nested in the diagnostics block (the `witness` and `qpd` groups were
+    // removed), one initializer each; the core takes `diagnostics` as its PLUS ONE.
     EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 1);
     EXPECT_EQ(::hven::detail::kAggregateArity<hven::SqpDiagnosticCounters>,
               kSqpDiagnosticCountersFieldCount + 4);
@@ -3450,7 +3451,7 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
 }
 
 // ===========================================================================
-// W4 T2 (c) -- `sqp.solve` begin/end
+// `sqp.solve` begin/end
 // ===========================================================================
 
 void expect_counter_field(const std::string &line, const char *k, Index v, bool absent) {
@@ -3635,8 +3636,8 @@ TEST(JsonLinesTraceSink, SqpSolvePartitionsTwoSolvesOnOneSinkAndSeqStaysContiguo
     }
     EXPECT_EQ(open, 0);
     EXPECT_EQ(pairs, 2);
-    // RE-DERIVED AT M6 W4 T5 (declared, additive): HS11 runs the elastic ladder,
-    // and since T5 each of its RUNGS writes a `qp.mode` line of its own.
+    // RE-DERIVED (declared, additive): HS11 runs the elastic ladder,
+    // and each of its RUNGS writes a `qp.mode` line of its own.
     //
     // The rung term is `elastic_activations + elastic_escalations` -- one walk
     // per ladder, plus one per escalation. HS24 contributes 0 to it.
@@ -3711,7 +3712,7 @@ TEST(JsonLinesTraceSink, OrderIsTheJoinKeyOnHS38AtKIpm) {
 ///
 /// WRITTEN HERE, NOT LIFTED. `tests/sqp/test_sqp_restoration.cpp` has a
 /// circle/line fixture of its own, and copying it would be a FOURTH replication
-/// of a driver fixture (T1's registered item). This one exists for two lines of
+/// of a driver fixture (a registered item). This one exists for two lines of
 /// the stream: the kInfeasible exit, and the nested restoration solve those two
 /// pins need.
 class CircleAndFarLineModel final : public NlpModel {
@@ -3821,7 +3822,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndFiresOnEveryExitPathIncludingTheOnesThatSkip
 }
 
 TEST(JsonLinesTraceSink, TheNestedSolvesFirstRowCountsAgainstItsOwnEmptySet) {
-    // W4 T3, pin 6. The restoration sub-solve is a SEPARATE sequence: its first
+    // pin 6. The restoration sub-solve is a SEPARATE sequence: its first
     // reporting row's `active_set_delta` is a count against the EMPTY set, not
     // against whatever the outer solve's last major left behind.
     //
@@ -3860,7 +3861,7 @@ TEST(JsonLinesTraceSink, TheNestedSolvesFirstRowCountsAgainstItsOwnEmptySet) {
 }
 
 TEST(JsonLinesTraceSink, TheNestedSolvesActivityChurnStaysOutOfTheOuterTotals) {
-    // W4 T3. `active_set_delta_total` is the OUTER solve's own sum: the
+    // `active_set_delta_total` is the OUTER solve's own sum: the
     // sub-solve's QP lives in the feasibility wrapper's variables and rows, so
     // folding its churn in would report a churn over a set that never existed.
     //
@@ -3963,7 +3964,7 @@ TEST(JsonLinesTraceSink, TheNestedRestorationSolveIsBracketedAtDepthOne) {
 }
 
 // ===========================================================================
-// W4 T2 fix round 1 -- the whole-solve line's own golden lines and pins
+// the whole-solve line's own golden lines and pins
 // ===========================================================================
 
 /// Assigns a DISTINCT value to each counter, so a swapped, duplicated or
@@ -3981,7 +3982,7 @@ void assign_distinct(StartLevel &field, Index &next) {
 }
 // An enum has no distinct integer to take, so it takes a value that is NOT its
 // default -- `kNotRun` is `restoration_sub_status`'s default (it was `kOptimal`
-// until M7 W2 M3a fix1 gave the field an enum with a not-run zero), and a
+// until the field was given an enum with a not-run zero), and a
 // golden line that could not tell the filled counters from the empty ones at
 // this key would pin nothing here. `kWorkLimit` is a non-default value
 // under BOTH enums.
@@ -4063,7 +4064,7 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginSqpBlock) {
         "3,\"boxed_variables\":4,\"fixed_variables\":1,\"constraints\":8,\"equality_rows\":3,\"lo"
         "wer_bounded_rows\":2,\"upper_bounded_rows\":1,\"range_rows\":1,\"free_rows\":1,\"absent_"
         "bounds\":5,\"optimality_tol\":9.9999999999999995e-07,\"feasibility_tol\":1.9999999999999"
-        "999e-06,\"max_iterations\":300,\"hven_version\":\"0.2.1\",\"sqp\":{\"equality_rows\":3,"
+        "999e-06,\"max_iterations\":300,\"hven_version\":\"0.2.2\",\"sqp\":{\"equality_rows\":3,"
         "\"inequality_rows\":5,\"qp_mode\":\"ssn\",\"working_set_algebra\":\"refactorize\",\"hess"
         "ian_mode\":\"lbfgs_damped\",\"row_scaling\":true,\"column_scaling\":\"always\"}}\n");
     EXPECT_EQ(sink.depth(), 0);
@@ -4071,7 +4072,7 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginSqpBlock) {
 
 /// The `counters` object of a `solve.end` line for `distinct_counters()`: the
 /// counters table's own bytes, which trace v1 left unchanged.
-// M8 step 8c: the object is split core / diagnostics, and the fill assigns the core table, then the
+// the object is split core / diagnostics, and the fill assigns the core table, then the
 // diagnostics table, so every value was re-derived from the writer (same 278 keys in the same order
 // inside each block, every value still distinct).
 std::string distinct_counters_json() {
@@ -4357,7 +4358,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndKeysAreExactlyTheTablesAndAllDistinct) {
     EXPECT_EQ(unique.size(), keys.size()) << "a key is emitted twice";
     EXPECT_EQ(unique.count("ssn"), 1u);
     EXPECT_EQ(unique.count("ipqp"), 1u);
-    EXPECT_EQ(unique.count("qpd"), 0u); // dissolved at M8 step 9b
+    EXPECT_EQ(unique.count("qpd"), 0u); // dissolved
     EXPECT_EQ(unique.count("witness"), 0u);
     EXPECT_EQ(unique.count("terminal_certificate"), 1u);
 }
@@ -4391,7 +4392,7 @@ TEST(JsonLinesTraceSink, SqpSolveEndReadsTheReturnedSolutionAndNotAMovedFromLoca
 }
 
 TEST(JsonLinesTraceSink, AnArmedMaskFailingOnTheVERYLASTLinePropagatesRatherThanTerminating) {
-    // THE LEG THAT WOULD HAVE CAUGHT IT. The T1 armed-mask pin's 4096-byte
+    // THE LEG THAT WOULD HAVE CAUGHT IT. The armed-mask pin's 4096-byte
     // budget fails MID-solve, on an ordinary emit.
     //
     // The `end` line is the last write of every solve, and written from a
@@ -4527,7 +4528,7 @@ TEST(JsonLinesTraceSink, AThrowingSolveLeavesTheSinkCleanForTheNextSolve) {
     ASSERT_GT(lines_after_throw, 0);
 
     // THE ACCEPTED MAJOR'S ROW IS ALREADY IN THE STREAM WHEN THE SECOND
-    // GRADIENT THROWS (M6 W5 T6 cut (c); ownership doc section 7).
+    // GRADIENT THROWS (ownership doc section 7).
     //
     // This is an ORDERING assertion and it is the only executable one there
     // is. The trace goldens, the row count and the `sqp.major` == history
@@ -4646,7 +4647,7 @@ TEST(JsonLinesTraceSink, TheRowsModeAndTheDispatchRecordDifferOnTheSsnWarmGrade)
         }
     }
     EXPECT_GT(rows_reading_ssn, 0) << "some row's step came from the warm grade";
-    // RE-DERIVED AT M6 W4 T5 (declared, additive). The grade now writes a line
+    // RE-DERIVED (declared, additive). The grade now writes a line
     // of its own, so "no ssn line exists" is no longer the right statement --
     // "no ssn DISPATCH line exists" is.
     //
@@ -4984,7 +4985,7 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginIpmBlock) {
         "3,\"boxed_variables\":4,\"fixed_variables\":1,\"constraints\":8,\"equality_rows\":3,\"lo"
         "wer_bounded_rows\":2,\"upper_bounded_rows\":1,\"range_rows\":1,\"free_rows\":1,\"absent_"
         "bounds\":5,\"optimality_tol\":9.9999999999999995e-07,\"feasibility_tol\":1.9999999999999"
-        "999e-06,\"max_iterations\":200,\"hven_version\":\"0.2.1\",\"ipm\":{\"reduced_variables\""
+        "999e-06,\"max_iterations\":200,\"hven_version\":\"0.2.2\",\"ipm\":{\"reduced_variables\""
         ":10,\"equality_rows\":6,\"inequality_rows\":7,\"internal_fixed_rows\":3,\"phases\":9,\"a"
         "cceptable_iterations\":25,\"barrier_initial\":0.001,\"objective_scale\":2.5,\"acceptable"
         "_stationarity_tol\":5.0000000000000004e-06,\"acceptable_complementarity_tol\":6.00000000"
@@ -5160,7 +5161,7 @@ TEST(JsonLinesTraceSink, EveryLineCarriesTheEnvelopeInItsOrder) {
 }
 
 // ===========================================================================
-// M6 W5 T8.7b -- THE FIVE ADDED GOLDEN LINES.
+// THE FIVE ADDED GOLDEN LINES.
 //
 // FIVE ADDED, NOTHING MOVED. No existing event struct gained or lost a field
 // this round, so no golden line that predates this task changes by one byte;
@@ -5242,7 +5243,7 @@ TEST(JsonLinesTraceSink, GoldenLineIpmPhaseExit) {
     // written; the selected row's own `ipm.iter` line carries the record's
     // other keys and is joined by (`phase`, `iter`).
     //
-    // NO `selected_iter` (M6 W5 T8.7b fix1, the lane's M4): the phase loop
+    // NO `selected_iter`: the phase loop
     // stamps `iter_` with the loop counter and pushes one row per iteration, so
     // the row's INDEX in the history is its `iter_` and the key was the same
     // number twice. Dropped before the record froze; this literal is the one
@@ -5743,7 +5744,7 @@ TEST(JsonLinesTraceSink, NoInteriorPointLineCarriesAnUnknownEnumString) {
 }
 
 // ===========================================================================
-// M6 W5 T8.7 -- THE SQP CONSOLE COMPOSITION.
+// THE SQP CONSOLE COMPOSITION.
 //
 // The driver now attaches a `ConsoleTraceSink` of its own when
 // `common.print_level` says printing is on, and hands a FAN-OUT over the
@@ -5928,7 +5929,7 @@ TEST(SqpConsole, ACountingSinkSeesTheSameEventsWithPrintingOnAndOff) {
 }
 
 TEST(SqpConsole, TheRestorationSubDriverIsTheOneDriverThatNeverPrints) {
-    // M6 W5 T8.7 fix1 (the lane's M2). The console composition used to be
+    // The console composition used to be
     // guarded on `allow_restoration_` -- "may I restore" -- where what it means
     // is "am I the restoration phase's own driver". The two coincide on the
     // shipped surface (the two-argument constructor is PRIVATE and the
@@ -5974,7 +5975,7 @@ TEST(SqpConsole, TheRestorationSubDriverIsTheOneDriverThatNeverPrints) {
 }
 
 TEST(SqpConsole, AttachTraceDuringASolveIsRefused) {
-    // THE IN-FLIGHT RULE `set_options` uses, extended to the sink (M6 W5 T8.7):
+    // THE IN-FLIGHT RULE `set_options` uses, extended to the sink:
     // the effective sink is fixed for the solve, so a mid-solve change could
     // not take effect in it. The refusal says so.
     HsProblem p = make_hs(38);

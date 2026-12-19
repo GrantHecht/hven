@@ -9,10 +9,10 @@
 //
 // The file test_recovery_dispatch_gate.cpp and test_watchdog.cpp have both
 // named "test_soc.cpp" as the home of the SOC policy tests since the engine
-// migration; until M6 W6 T2 no such file existed, and the whole SOC path was
+// migration; until this file no such file existed, and the whole SOC path was
 // cold — `soc.h` read 0/28 lines and `soc_should_trigger`'s call site
 // (`ipm_solver_globalization.cpp`, inside `SocRecovery::on_step_rejected`) read
-// 0 on the W6 T0 coverage read.
+// 0 on a coverage read.
 //
 // Three layers, each driven at the cheapest faithful level:
 //   - soc_should_trigger / soc_should_continue — pure predicates, truth-tabled.
@@ -227,11 +227,11 @@ struct SocTrialProblem : hven::Nlp {
     /// 1-based call index of eval_g that must throw; 0 disables the fault.
     int throw_on_call_ = 0;
     /// When true the fault is a FOREIGN exception (not an EvaluationError, not
-    /// even a std::exception), which no catch site absorbs (M8 B5).
+    /// even a std::exception), which no catch site absorbs.
     bool throw_unknown_ = false;
     /// When true the fault is not a throw at all: the constraint values come
     /// back non-finite, which the trial screen rejects as a thrown
-    /// EvaluationError would be (M8 B5).
+    /// EvaluationError would be.
     bool return_nan_ = false;
     /// Drops the inequality row, so the program has no slack block at all --
     /// the shape on which the correction's fraction-to-boundary guard is FALSE.
@@ -773,7 +773,7 @@ TEST(SocRecovery, ARejectionWithoutAnInfeasibilityReadingStopsTheLoop) {
 // The two trial-evaluation fault sites. The SEED evaluation is eval_g call 1
 // and the ACCUMULATION after the first rejected correction is call 2. Each site
 // absorbs an EvaluationError (the message is logged) and a non-finite value
-// (the screen's message is logged), and absorbs nothing else (M8 B5): a foreign
+// (the screen's message is logged), and absorbs nothing else: a foreign
 // exception propagates out of the link. The effect asserted on the absorbed
 // faults is the same: the link declines rather than unwinding the solve, and
 // the evaluation-error log carries exactly one record.

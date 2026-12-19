@@ -104,27 +104,6 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
         {"divergence_complementarity_tol zero",
          [](IpmOptions &o) { o.termination.divergence_complementarity_tol = 0.0; },
          "termination.divergence_complementarity_tol"},
-        {"optimality above acceptable stationarity",
-         [](IpmOptions &o) {
-             o.termination.acceptable_stationarity_tol = o.common.optimality_tol / 10.0;
-         },
-         "must be <= termination.acceptable_stationarity_tol"},
-        {"feasibility above acceptable inequality",
-         [](IpmOptions &o) {
-             o.termination.acceptable_inequality_tol = o.common.feasibility_tol / 10.0;
-         },
-         "termination.acceptable_inequality_tol"},
-        {"complementarity (defaulted) above acceptable",
-         [](IpmOptions &o) {
-             o.termination.acceptable_complementarity_tol = o.common.optimality_tol / 10.0;
-         },
-         "the complementarity tolerance"},
-        {"complementarity (explicit) above acceptable",
-         [](IpmOptions &o) {
-             o.termination.complementarity_tol = 1.0;
-             o.termination.acceptable_complementarity_tol = 0.5;
-         },
-         "termination.complementarity_tol"},
         {"acceptable equality above divergence",
          [](IpmOptions &o) {
              o.termination.divergence_equality_tol = o.termination.acceptable_equality_tol / 10.0;
@@ -141,6 +120,40 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.termination.divergence_complementarity_tol =
                  o.termination.acceptable_complementarity_tol / 10.0;
          },
+         "termination.divergence_complementarity_tol"},
+        // Convergence above divergence, with the acceptable tolerance legal below both (v0.2.2):
+        // the convergence ordering refuses it on its own.
+        {"optimality_tol above divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_stationarity_tol = 1e-8;
+             o.termination.divergence_stationarity_tol = 1e-7;
+         },
+         "common.optimality_tol (1e-06) must be <= termination.divergence_stationarity_tol"},
+        {"feasibility_tol above equality divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_equality_tol = 1e-8;
+             o.termination.divergence_equality_tol = 1e-7;
+         },
+         "common.feasibility_tol (1e-06) must be <= termination.divergence_equality_tol"},
+        {"feasibility_tol above inequality divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_inequality_tol = 1e-8;
+             o.termination.divergence_inequality_tol = 1e-7;
+         },
+         "common.feasibility_tol (1e-06) must be <= termination.divergence_inequality_tol"},
+        {"complementarity (optimality_tol) above divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_complementarity_tol = 1e-8;
+             o.termination.divergence_complementarity_tol = 1e-7;
+         },
+         "common.optimality_tol (the complementarity tolerance) (1e-06) must be <= "
+         "termination.divergence_complementarity_tol"},
+        {"complementarity_tol above divergence",
+         [](IpmOptions &o) {
+             o.termination.complementarity_tol = 1e-3;
+             o.termination.divergence_complementarity_tol = 1e-4;
+         },
+         "termination.complementarity_tol (0.001) must be <= "
          "termination.divergence_complementarity_tol"},
         {"barrier_initial nonpositive", [](IpmOptions &o) { o.barrier_initial = 0.0; },
          "barrier_initial"},
@@ -293,6 +306,36 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
     });
 }
 
+// v0.2.2: an acceptable tolerance below its convergence tolerance is legal in both engines (the
+// tier reads the larger of the two); the divergence orderings stay (convergence <= divergence and
+// acceptable <= divergence, IpmEveryRefusablePath). Loosened convergence
+// tolerances with the default acceptable tier, and an acceptable tier below convergence, are both
+// accepted.
+TEST(ValidateRefusals, AnAcceptableToleranceBelowConvergenceIsAccepted) {
+    IpmOptions ipm;
+    ipm.common.optimality_tol = 1e-3;
+    ipm.common.feasibility_tol = 1e-3;
+    EXPECT_NO_THROW(hven::validate(ipm));
+    ipm.termination.complementarity_tol = 1.0;
+    EXPECT_NO_THROW(hven::validate(ipm));
+    IpmOptions ipm_tight;
+    ipm_tight.termination.acceptable_stationarity_tol = 1e-12;
+    ipm_tight.termination.acceptable_equality_tol = 1e-12;
+    ipm_tight.termination.acceptable_inequality_tol = 1e-12;
+    ipm_tight.termination.acceptable_complementarity_tol = 1e-12;
+    EXPECT_NO_THROW(hven::validate(ipm_tight));
+    SqpOptions sqp;
+    sqp.common.optimality_tol = 1e-3;
+    sqp.common.feasibility_tol = 1e-3;
+    EXPECT_NO_THROW(hven::validate(sqp));
+    SqpOptions sqp_tight;
+    sqp_tight.termination.acceptable_stationarity_tol = 1e-12;
+    sqp_tight.termination.acceptable_equality_tol = 1e-12;
+    sqp_tight.termination.acceptable_inequality_tol = 1e-12;
+    sqp_tight.termination.acceptable_complementarity_tol = 1e-12;
+    EXPECT_NO_THROW(hven::validate(sqp_tight));
+}
+
 TEST(ValidateRefusals, SqpEveryRefusablePath) {
     run_rows<SqpOptions>({
         {"optimality_tol zero", [](SqpOptions &o) { o.common.optimality_tol = 0.0; },
@@ -320,19 +363,9 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
              o.qp.working_set_algebra = static_cast<hven::QpWorkingSetAlgebra>(77);
          },
          "qp.working_set_algebra"},
-        {"acceptable stationarity below convergence",
-         [](SqpOptions &o) {
-             o.termination.acceptable_stationarity_tol = o.common.optimality_tol / 10.0;
-         },
-         "common.optimality_tol"},
         {"acceptable equality nonpositive",
          [](SqpOptions &o) { o.termination.acceptable_equality_tol = 0.0; },
          "termination.acceptable_equality_tol"},
-        {"acceptable inequality below convergence",
-         [](SqpOptions &o) {
-             o.termination.acceptable_inequality_tol = o.common.feasibility_tol / 10.0;
-         },
-         "termination.acceptable_inequality_tol"},
         {"acceptable complementarity inf",
          [](SqpOptions &o) { o.termination.acceptable_complementarity_tol = kInf; },
          "termination.acceptable_complementarity_tol"},

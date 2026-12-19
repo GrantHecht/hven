@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The interior-point QP tier's barrier kernels (M6 W1 T3.b, ipqp_math.h). Each kernel MIRRORS a
+// The interior-point QP tier's barrier kernels (ipqp_math.h). Each kernel MIRRORS a
 // named barrier_math.h kernel: both are run and must agree to 4 ULP, and every pin is paired
 // with a non-vacuity check. The complementarity reduction has no mirror: see w1-t3-report.md.
 
@@ -215,7 +215,7 @@ TEST(IpqpMathTest, BoundDualTermsMirrorTheNlpKernel) {
 
 // I2(a). The kernel's grouping is part of the mirror: `gx += (zU - zL)` and `(gx + (-zL)) + zU`
 // differ (at gx = zL = 1e16, zU = 1 the fused form gives 0 where the mirror gives 1), and this
-// feeds a convergence decision, so the pin compares BITS. See `.superpowers/w1-t3-report.md` I2.
+// feeds a convergence decision, so the pin compares BITS.2.
 TEST(IpqpMathTest, BoundDualTermsReproduceTheMirrorsGroupingBitForBit) {
     Bounds b;
     b.n = 1;
@@ -250,7 +250,7 @@ TEST(IpqpMathTest, BoundDualTermsReproduceTheMirrorsGroupingBitForBit) {
 
 // I2(b). The one kernel whose NLP mirror is structurally immune to a stale multiplier -- it
 // walks index lists, so an unbounded variable is unreachable. A dense loop is not immune unless
-// it asks l/u, and T4.b's IpqpBounds may well hand through a reused buffer.
+// it asks l/u, and IpqpBounds may well hand through a reused buffer.
 TEST(IpqpMathTest, BoundDualTermsIgnoreWhateverSitsAtAnAbsentBound) {
     Bounds b = fixture();
     // var3 is free; var1 has no upper bound; var2 has no lower bound. Fill
@@ -400,7 +400,7 @@ TEST(IpqpMathTest, TheTwoReductionsComposeIntoOneUnionAggregate) {
 }
 
 // ---------------------------------------------------------------------------
-// The absent side (M8 B7: the tier's cutoff is the subproblem's own
+// The absent side (the tier's cutoff is the subproblem's own
 // QpProblem::infinite_bound, applied once by make_ipqp_box).
 // ---------------------------------------------------------------------------
 
@@ -421,7 +421,7 @@ TEST(IpqpMathTest, TheKernelsReadAnAbsentSideAsAnInfinityAlone) {
 }
 
 // ---------------------------------------------------------------------------
-// The section 2.2 item 4 read's critical-cone bound curvature (T4b fix round 1)
+// The section 2.2 item 4 read's critical-cone bound curvature
 // ---------------------------------------------------------------------------
 
 TEST(IpqpMathTest, TheCriticalConeSigmaDropsWeaklyActiveSidesAndNothingElse) {
@@ -479,14 +479,13 @@ TEST(IpqpMathTest, TheCriticalConeSigmaDropsWeaklyActiveSidesAndNothingElse) {
         << "index 0 has no upper bound and the upper loop must have skipped it";
 }
 
-// T4c fix round 2 (fold T2/T3): `ipqp_classify_barrier_noise` exercised
+// `ipqp_classify_barrier_noise` exercised
 // as a pure function, apart from any solve. See
-// `.superpowers/w1-t4c-report.md`.
 
 TEST(IpqpBarrierNoiseTest, ASideTrackingTheBarrierExactlyIsSuspectWithExponentOne) {
     // z = mu / s at a fixed box half-width s -- the gate-8 exposed member's
     // own identity -- so z_cur / z_prev == mu_cur / mu_prev exactly and
-    // e == 1 exactly, well inside T1's [0.9, 1.1] pin.
+    // e == 1 exactly, well inside the [0.9, 1.1] pin.
     const double s = 1.0e-5;
     const auto v = ip::ipqp_classify_barrier_noise(1.0e-6 / s, 1.0e-8 / s, 1.0e-6, 1.0e-8);
     EXPECT_EQ(v.cls, ip::IpqpBarrierNoiseClass::kSuspect);
@@ -495,7 +494,7 @@ TEST(IpqpBarrierNoiseTest, ASideTrackingTheBarrierExactlyIsSuspectWithExponentOn
 
 TEST(IpqpBarrierNoiseTest, ASideHoldingItsPriceIsPricedWithExponentNearZero) {
     // z ~ z* constant across a mu change: the HS-row e-pin, synthesized because
-    // no real HS row band-counts (T4c report, fix round 2).
+    // no real HS row band-counts.
     const auto v = ip::ipqp_classify_barrier_noise(0.5, 0.5, 1.0e-6, 1.0e-8);
     EXPECT_EQ(v.cls, ip::IpqpBarrierNoiseClass::kPriced);
     EXPECT_GE(v.exponent, -0.1);
@@ -522,7 +521,7 @@ TEST(IpqpBarrierNoiseTest, AMuRatioAboveOneHalfIsUninformative) {
 }
 
 TEST(IpqpBarrierNoiseTest, ASideThatJustBecameActiveIsUninformativeNeverSuspectNeverPriced) {
-    // T3: z_prev == 0 at k-1 with z_cur > 0 at k -- the side was NOT active
+    // z_prev == 0 at k-1 with z_cur > 0 at k -- the side was NOT active
     // one iterate ago, so there is no ratio to read.
     const auto v = ip::ipqp_classify_barrier_noise(0.0, 0.5, 1.0e-6, 1.0e-8);
     EXPECT_EQ(v.cls, ip::IpqpBarrierNoiseClass::kUninformative);
@@ -537,7 +536,7 @@ TEST(IpqpBarrierNoiseTest, NonfiniteInputsAreUninformative) {
               ip::IpqpBarrierNoiseClass::kUninformative);
 }
 
-// T4c fix round 3 (Codex re-review issue 1): a finite ratio that UNDERFLOWS
+// A finite ratio that UNDERFLOWS
 // to exactly 0.0 must not reach `log` -- it produced a finite `e` (a signed
 // zero) under the round-2 formula, misclassified as `kPriced`.
 
@@ -571,7 +570,7 @@ TEST(IpqpBarrierNoiseTest, BothRatiosUnderflowIsUninformative) {
     EXPECT_EQ(v.cls, ip::IpqpBarrierNoiseClass::kUninformative);
 }
 
-// T4c fix round 3 (settler ruling on T3/F2): `ipqp_barrier_noise_flag` is
+// `ipqp_barrier_noise_flag` is
 // the exact function `ipqp_engine.cpp`'s kOk branch calls, so this pins the
 // wiring directly rather than paralleling it.
 

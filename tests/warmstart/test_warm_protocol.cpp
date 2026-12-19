@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// THE WARM MATRIX (M6 W5 T8.5).
+// THE WARM MATRIX.
 //
 // One protocol, two identities (design 2.4). This file pins the PROTOCOL
 // itself, across BOTH engines and both routes, which is why it lives in the
@@ -15,7 +15,7 @@
 //
 //       IDENTITY MISMATCH REFUSES -- block lengths, then the stamp, both
 //       `std::invalid_argument`, on both engines, and on the SQP in EVERY
-//       `qp_mode` including kIpqp (M5 ruling 4's mode-local cold grade retired).
+//       `qp_mode` including kIpqp (the mode-local cold grade is retired).
 //       PATTERN MISMATCH DEGRADES -- a payload never saw a model, so it carries
 //       structure hash 0 and caps at kSeeded by construction. (That cap is the
 //       SQP's; the interior-point engine applies a WHOLE payload at a kWarm
@@ -28,7 +28,7 @@
 //
 //   THE NATIVE ROUTE -- `solve(bridge, x0, const SqpWarmState &, budget)`, the
 //   LABELLED SQP-ONLY entry. It carries no stamp, so nothing on it is ever
-//   refused for identity; every defect DEGRADES, exactly as before T8.5.
+//   refused for identity; every defect DEGRADES, exactly as before the unified protocol.
 //
 // AND THE MULTIPLIERS-ONLY SEED, the payload form whose `primal_` is EMPTY:
 // `x0` is the start, the multipliers travel, a polish extension is IGNORED and
@@ -199,7 +199,7 @@ WarmStart seed_form(const WarmStart &full) {
 }
 
 // ---------------------------------------------------------------------------
-// BITWISE COMPARISON OF TWO IpmResults (M6 W5 T8.5 fix round 1)
+// BITWISE COMPARISON OF TWO IpmResults
 //
 // The claim two pins below make is "the same solve, bit for bit in every
 // reported number". `EXPECT_EQ` on a double does not establish it: it is `==`,
@@ -373,7 +373,7 @@ TEST(WarmProtocol, PayloadStampMismatchRefusesOnBothEngines) {
 
     // --- The SQP engine, in EVERY mode ---
     //
-    // THE POINT OF THE LOOP (M6 W5 T8.5, owner ruling). Before this task kIpqp
+    // THE POINT OF THE LOOP. Previously kIpqp
     // COLD-GRADED exactly this case where kWalk and kSsn threw, so the answer to
     // "is this payload this problem's?" depended on which QP kernel the driver
     // was configured for. It does not any more.
@@ -390,7 +390,7 @@ TEST(WarmProtocol, PayloadStampMismatchRefusesOnBothEngines) {
 // The SAME refusal, not merely the same exception type: one identity check, one
 // message, whatever the kernel. Stated separately from the pin above because
 // "all three throw" would be satisfied by three different diagnostics, and the
-// ruling is that there is now ONE.
+// rule is that there is now ONE.
 TEST(WarmProtocol, KIpmModeNoLongerColdGradesAMismatch) {
     const Hs071Export exported;
     const auto three = std::make_shared<ThreeVarProblem>();
@@ -432,11 +432,11 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
 
     const Vec x0 = hs071_start();
 
-    // ACROSS ALL THREE QP MODES (M6 W5 T8.5 fix round 1). The empty-primal form
+    // ACROSS ALL THREE QP MODES. The empty-primal form
     // takes a MODE-SPECIFIC bypass on the way in -- under kIpqp `consume_payload`
     // additionally skips `build_ipqp_staged_seed`, leaving that tier's staged
-    // seed empty -- so pinning the seed under kWalk alone left the bypass this
-    // task added undefended in two of the three modes.
+    // seed empty -- so pinning the seed under kWalk alone left the bypass
+    // undefended in two of the three modes.
     for (const hven::QpMode mode : {hven::QpMode::kWalk, hven::QpMode::kSsn, hven::QpMode::kIpqp}) {
         SCOPED_TRACE("qp_mode ordinal " + std::to_string(static_cast<int>(mode)));
 
@@ -444,7 +444,7 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
         SqpSolver driver{quiet_sqp(mode)};
         const SqpResult out = driver.solve(hven::detail::problem_ref(*view.bridge), x0, seed);
 
-        // THE BEHAVIOUR CHANGE (design 2.7 item (5)): before T8.5 an empty
+        // THE BEHAVIOUR CHANGE (design 2.7 item (5)): previously an empty
         // `primal_` failed prepare_solve's plausibility gate, the object
         // resolved kCold and the multipliers were DROPPED. It resolves kSeeded
         // now, in every mode.
@@ -751,7 +751,7 @@ TEST(WarmProtocol, ColdCeilingIgnoresAndCountsThePayload) {
     // THE COUNT, which is the whole point of not ignoring it silently.
     EXPECT_EQ(ignored.counters.payload_ignored, 1);
     EXPECT_EQ(no_payload.counters.payload_ignored, 0);
-    // Nothing applied, so the level is kCold on both (M8 AP-5 G7).
+    // Nothing applied, so the level is kCold on both.
     EXPECT_EQ(ignored.counters.start_level_used, StartLevel::kCold);
     EXPECT_EQ(no_payload.counters.start_level_used, StartLevel::kCold);
     // Not `polish_ignored`: nothing of the payload was READ at this rung, and
@@ -778,7 +778,7 @@ TEST(WarmProtocol, ColdCeilingIgnoresAndCountsThePayload) {
                  std::invalid_argument);
 }
 
-// THE SQP ENGINE COUNTS AN IGNORED WARM START TOO (M8 AP-5 G7, R7): a non-empty
+// THE SQP ENGINE COUNTS AN IGNORED WARM START TOO: a non-empty
 // payload or native object under a kCold ceiling reads payload_ignored 1, and a
 // ceiling that admits it reads 0, as on the interior-point engine.
 TEST(WarmProtocol, SqpColdCeilingCountsTheIgnoredWarmStart) {
@@ -817,7 +817,7 @@ TEST(WarmProtocol, SqpColdCeilingCountsTheIgnoredWarmStart) {
     }
 }
 
-// THE STAMP CHECK AT A kCold CEILING, PINNED ON ITS OWN (M6 W5 T8.5 fix1).
+// THE STAMP CHECK AT A kCold CEILING, PINNED ON ITS OWN.
 //
 // The foreign-payload half of the pin above hands HS071's payload to a
 // three-variable problem, so it is refused for its BLOCK LENGTHS -- the check
@@ -930,7 +930,7 @@ TEST(WarmProtocol, TheIpmCeilingHasFourRungs) {
 // ONE NUMBER, THREE CONSUMERS: the trace, the result and the ledger
 // ===========================================================================
 
-// THE DEFECT THIS PINS (M6 W5 T8.5 fix round 1, astra I3).
+// THE DEFECT THIS PINS.
 //
 // `polish_ignored` is produced by `consume_payload`, which runs one frame ABOVE
 // `solve_impl`. It reached the returned result through `record_solve` -- which
@@ -1018,11 +1018,11 @@ TEST(WarmProtocol, ThePolishIgnoredCountAgreesAcrossTraceResultAndLedger) {
 // THE SOLVE FAMILY KEEPS ALL FOUR OF ITS SPELLINGS
 // ===========================================================================
 
-// T8.5 gave the retired wrapper's `run_nlp_solver` a third argument -- the
+// The retired wrapper's `run_nlp_solver` was once given a third argument -- the
 // optional multipliers-only seed -- with no default and no compatibility
-// overload, so every existing two-argument caller stopped compiling; the fix
-// round restored the two-argument entry and pinned it (astra I2). M6 W5 T8.9
-// retires the wrapper, and the property moves to its named replacement: the
+// overload, so every existing two-argument caller stopped compiling; a later fix
+// restored the two-argument entry and pinned it. The wrapper is now retired, and the property moves
+// to its named replacement: the
 // engine's own solve family, whose TWO overloads carry FOUR spellings --
 //
 //     solve(program, x0)                        the cold one, budget defaulted
@@ -1032,7 +1032,7 @@ TEST(WarmProtocol, ThePolishIgnoredCountAgreesAcrossTraceResultAndLedger) {
 //
 // -- and the old two-argument caller is the first of them.
 //
-// M6 W5 T8.9 FIX ROUND 1 (astra I1). The first version of this test compared
+// The first version of this test compared
 // `solve(program, x0)` against `solve(program, x0, SolveBudget{})` and called
 // that the payload pin. It is not: BOTH of those spellings resolve to the COLD
 // overload, the second merely supplying its default argument, so the payload

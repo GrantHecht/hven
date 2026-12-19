@@ -4,7 +4,7 @@
 // MUST NOT COMPILE.
 //
 // A local-block piece whose name() is not const. A name the layout cannot call is
-// not silently replaced by the default (C236 R6); the expected diagnostic is the
+// not silently replaced by the default; the expected diagnostic is the
 // one authored "hven local block:" message naming name().
 
 #include <string>

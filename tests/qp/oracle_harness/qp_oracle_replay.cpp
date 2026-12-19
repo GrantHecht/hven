@@ -256,9 +256,9 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("zero_motion_cap_hits",
                      static_cast<double>(c.diagnostics.zero_motion_cap_hits));
     o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
-    // The QPD-P perturbation (armed by the cycle-proof memory) and the cycle-proof memory again,
-    // in the order the removed QPD table printed them (the QPD arms' counters were removed in
-    // 0.2.0).
+    // The degeneracy perturbation (armed by the cycle-proof memory) and the cycle-proof memory
+    // again, in the order the removed degeneracy-arm table printed them (those arms' counters were
+    // removed in 0.2.0).
 #define HVEN_QPH_PUT(f) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
     HVEN_QPH_PUT(perturb_activations)
     HVEN_QPH_PUT(perturb_resets)
@@ -331,7 +331,7 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     HVEN_QPH_CERT(refusals)
     HVEN_QPH_CERT(bound_exports)
 #undef HVEN_QPH_CERT
-    // S0: the second-order label's integer (QpSecondOrder), appended after every pre-existing key.
+    // The second-order label's integer (QpSecondOrder), appended after every pre-existing key.
     o.k.emplace_back("cert_second_order",
                      static_cast<double>(static_cast<int>(s.second_order.value)));
 }

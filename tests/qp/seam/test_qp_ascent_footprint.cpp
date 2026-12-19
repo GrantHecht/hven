@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_ascent_footprint.cpp -- M8 WA-1: THE ASCENT GUARD's REGULARIZATION FOOTPRINT
+// test_qp_ascent_footprint.cpp -- THE ASCENT GUARD's REGULARIZATION FOOTPRINT
 // (walk_engine.h section 4c), on the walk seam (docs/testing.md).
 //
 // On a nearly dependent working set the refined dual_mu-regularized EQP step p leaves rows the
@@ -507,7 +507,7 @@ TEST(QpWa1AscentFootprint, SyntheticKWrongFaceTakesARungWhenTheBlockerIsPastTheB
                                  w.records[k].dual_mu * kDualRegDecreaseFactor);
             }
         }
-        // The release re-admission no longer lowers dual_mu (M8 QPC): the field is identically 0.
+        // The release re-admission no longer lowers dual_mu: the field is identically 0.
         EXPECT_EQ(w.solution.counters.diagnostics.dual_regularization_decreases, 0);
     }
 }
@@ -792,7 +792,7 @@ TEST(QpWa1AscentFootprint, YorknetQp26MatchedFaceBorder) { expect_qp26_m42(kBord
 
 TEST(QpWa1AscentFootprint, YorknetQp26MatchedFaceRefactorize) { expect_qp26_m42(kRefactorize); }
 
-// S0 (the second-order report, spec r6 P5 / T4d): after the footprint rung lowered the dual shift,
+// The second-order report: after the footprint rung lowered the dual shift,
 // the kIndicated report carries the shift of the matrix its deciding read was taken on -- the
 // value the engine formed, mu * kDualRegDecreaseFactor, compared == -- never the option's.
 TEST(QpWa1AscentFootprint, TheSecondOrderReportCarriesTheDualShiftTheRungFormed) {

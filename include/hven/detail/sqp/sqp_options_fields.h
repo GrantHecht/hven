@@ -27,7 +27,7 @@
       "When the dense factorization arm is used: kAuto takes it for each analyzed pattern of "     \
       "order n <= 105, the sparse backend above, so one solve can use both.\n"                     \
       "\n"                                                                                         \
-      "When the dense factorization arm is used: `kAuto` (the default; M8 DN-3):\n"                \
+      "When the dense factorization arm is used: `kAuto` (the default):\n"                         \
       "the dense arm for each analyzed pattern of order n <= 105, the library's\n"                 \
       "threshold for this engine, the sparse backend above it, so one solve can\n"                 \
       "use both; `kNever`: the sparse backend always; or `kAlways`, which\n"                       \
@@ -44,13 +44,30 @@
     X(acceptable_stationarity_tol, r_gt(0.0),                                                      \
       "Acceptable-level stationarity tolerance a failure exit's point is labelled against.\n"      \
       "\n"                                                                                         \
-      "Acceptable-level stationarity tolerance. Default 1e-2.")                                    \
+      "Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default\n"            \
+      "optimality_tol). The options dump prints the value as set; the tier reads the\n"            \
+      "larger of it and the convergence tolerance `common.optimality_tol`. On a scaled\n"          \
+      "solve the labelled point also passes it in the caller's units, componentwise\n"             \
+      "as the convergence test's caller-unit guard reads optimality_tol.")                         \
     X(acceptable_equality_tol, r_gt(0.0),                                                          \
-      "Acceptable-level equality tolerance. Default 1e-3.")                                        \
+      "Acceptable-level equality tolerance (caller units). Default 1e-4.\n"                        \
+      "\n"                                                                                         \
+      "Acceptable-level equality tolerance (caller units). Default 1e-4. The options\n"            \
+      "dump prints the value as set; the tier reads the larger of it and the\n"                    \
+      "convergence tolerance `common.feasibility_tol`.")                                           \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
-      "Acceptable-level inequality tolerance (bounds included). Default 1e-3.")                    \
+      "Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.\n"     \
+      "\n"                                                                                         \
+      "Acceptable-level inequality tolerance (bounds included; caller units). Default\n"           \
+      "1e-4. The options dump prints the value as set; the tier reads the larger of it\n"          \
+      "and the convergence tolerance `common.feasibility_tol`.")                                   \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
-      "Acceptable-level complementarity tolerance. Default 1e-3.")
+      "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
+      "\n"                                                                                         \
+      "Acceptable-level complementarity tolerance. Default 1e-4. The options dump\n"               \
+      "prints the value as set; the tier reads the larger of it and the convergence\n"             \
+      "tolerance `common.optimality_tol`. On a scaled solve the labelled point also\n"             \
+      "passes it in the caller's units.")
 
 #define HVEN_SQP_ADVANCED_OPTIONS_FIELDS(X, G)                                                     \
     X(second_order_correction, r_any(),                                                            \
@@ -159,8 +176,8 @@
       "exists. No extra model evaluation: both predicates are read off the first\n"                \
       "subproblem itself, never from a fresh eval_ci call.")                                       \
     X(elastic_rung_engine, r_any(),                                                                \
-      "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit "      \
-      "criterion demands, under which it ships off.\n"                                             \
+      "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win "         \
+      "required to ship it on, under which it ships off.\n"                                        \
       "Which engine solves the elastic ladder's rungs. Default `kWalk`: the\n"                     \
       "active-set walk hot-chains rung to rung, which a tier-solved rung cannot\n"                 \
       "(it costs a second symbolic analysis). `kTier` hands each rung to the\n"                    \
@@ -200,7 +217,7 @@
       "\n"                                                                                         \
       "Which walk solves are dumped; default `kOff`.")                                             \
     X(ssn_proximal_carry, r_any(),                                                                 \
-      "EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.\n"                        \
+      "EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.\n"              \
       "Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.\n"       \
       "\n"                                                                                         \
       "Read the proximal carry off an ingested SqpWarmStart.\n"                                    \
@@ -238,9 +255,9 @@
       "under\n"                                                                                    \
       "SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.")     \
     X(ssn_sigma_rule, r_any(),                                                                     \
-      "EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3 "        \
-      "ratification as a bounded-downside option; that ratification's promotion terms are not"     \
-      " yet met.\n"                                                                                \
+      "EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted after a benchmark "   \
+      "comparison as a bounded-downside option; the terms for promoting it to the default are "    \
+      "not yet met.\n"                                                                             \
       "The SSN regularization (sigma) rule.\n"                                                     \
       "\n"                                                                                         \
       "The two SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                    \
@@ -249,8 +266,8 @@
       "`qp_mode == QpMode::kWalk`, and each defaults to the shipped\n"                             \
       "iteration's own setting.")                                                                  \
     X(ssn_infeasibility_rule, r_any(),                                                             \
-      "EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation "      \
-      "the M7 W3 ratification ordered has not been run.\n"                                         \
+      "EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the re-derivation of its "    \
+      "1e-4 threshold, required before it can be promoted, has not been run.\n"                    \
       "What turns an SSN infeasibility suspicion into an exit.\n"                                  \
       "\n"                                                                                         \
       "What turns an SSN infeasibility suspicion into an exit; see\n"                              \
@@ -362,7 +379,7 @@
     X(restoration_resume_reduction, r_closed_open(0.0, 1.0),                                       \
       "Sufficient-reduction resume fraction of the entry violation. 0 is off.\n"                   \
       "\n"                                                                                         \
-      "The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).\n"      \
+      "The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1.\n"             \
       "At k > 0 the restoration phase also resumes at a point with\n"                              \
       "`h_r <= k * restoration_h_in` and its box held, when the sub-solve certified\n"             \
       "nothing (kNumericalError, kStalled, the phase's own work limit, or a kOptimal inside\n"     \
@@ -375,12 +392,12 @@
       "fallen by 10% over this many factorizations and at least five passes; a window of 0 "       \
       "means after five passes.\n"                                                                 \
       "\n"                                                                                         \
-      "The restoration phase's stall window, in factorizations (RF-1); >= 0, default 5000.\n"      \
+      "The restoration phase's stall window, in factorizations; >= 0, default 5000.\n"             \
       "The phase ends when its best parent violation (over every phase iterate) has not "          \
       "fallen\n"                                                                                   \
       "by at least 10% over the last this-many factorizations, measured against a reference "      \
       "at\n"                                                                                       \
-      "least five passes back (RF-1c): a stall verdict rests on at least six passes of the\n"      \
+      "least five passes back: a stall verdict rests on at least six passes of the\n"              \
       "current run, so a window of 0 means \"after five passes\". A regularized restart starts "   \
       "a\n"                                                                                        \
       "fresh window but keeps the best. A stalled phase ends at its best-h point; one the\n"       \
@@ -463,7 +480,7 @@
     X(max_restoration_escapes, r_ge(0.0),                                                          \
       "Second-order escapes from a refuted restoration certificate allowed per entry.\n"           \
       "\n"                                                                                         \
-      "Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;\n"   \
+      "Second-order ESCAPES allowed per restoration entry. Default 3;\n"                           \
       "must be >= 0.\n"                                                                            \
       "\n"                                                                                         \
       "A kOptimal restoration sub-solve at a point that still violates the constraints is\n"       \
@@ -585,13 +602,17 @@
       "When on, the contract differs, not only the performance: the convergence test gates on\n"   \
       "the SCALED residuals, while `SqpResult`'s four terminal KKT fields, its\n"                  \
       "`f`, its multiplier blocks and every history row report CALLER-scale\n"                     \
-      "values. Those two can differ, so a kOptimal solve may report a\n"                           \
-      "caller-scale `kkt_residual` above `common.optimality_tol`; `SqpScalingReport` carries\n"    \
-      "both the factors and the scaled residual the gate actually read. One\n"                     \
-      "exception, the caller-unit feasibility guard: a kOptimal also\n"                            \
-      "needs each row residual over its row factor to be <= common.feasibility_tol, so its\n"      \
-      "caller-scale `sqp_feasibility` is within common.feasibility_tol\n"                          \
-      "(SqpCounters::scaled_convergence_refusals counts the refusals).")                           \
+      "values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each\n"    \
+      "row residual over its row factor <= common.feasibility_tol; each caller-unit\n"             \
+      "stationarity component r_j within common.optimality_tol either absolutely or relative\n"    \
+      "to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity\n"   \
+      "over the objective factor <= common.optimality_tol (refusals counted in\n"                 \
+      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a\n"   \
+      "kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`\n"    \
+      "(its stationarity part, and then only through the relative arm: a stationarity\n"          \
+      "component whose own terms are larger than it by at least 1 / common.optimality_tol;\n"     \
+      "the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries both the\n"      \
+      "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \
       "The inf-norm the scaled objective gradient and each scaled Jacobian row\n"                  \
       "are aimed at. Default 100.0, following IPOPT's\n"                                           \
@@ -642,17 +663,21 @@
       "are\n"                                                                                      \
       "not carried (they are scaled-space state).\n"                                               \
       "\n"                                                                                         \
-      "A kOptimal on a column-scaled solve also needs every caller-unit stationarity\n"            \
-      "component r_j to pass |r_j| <= common.optimality_tol or, relative to its own terms,\n"      \
-      "|r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard\n"           \
-      "against a factor that hides an O(1) gradient; no quantity of another component enters\n"    \
-      "component j's test). A point it refuses has its row prices re-estimated at the same x\n"    \
-      "(SqpCounters::diagnostics.stationarity_polishes, adopted only when both tests pass); otherwise the\n"   \
+      "A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also\n"     \
+      "needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol\n" \
+      "or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=\n"           \
+      "common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity\n" \
+      "of another component enters component j's test), and the complementarity over the\n"       \
+      "objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has\n" \
+      "its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,\n" \
+      "adopted only when every test passes; a point refused by complementarity alone is not\n"    \
+      "polished, the estimate being a stationarity fit); otherwise the\n"                                                  \
       "refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of\n"          \
       "kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level\n"     \
-      "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% "      \
-      "ends\n"                                                                                     \
-      "the solve kStalled (StopReason::kCallerStationarityStalled); a moving iterate, or the "     \
+      "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the refusing measure did not fall by "  \
+      "10% ends\n"                                                                                 \
+      "the solve kStalled (StopReason::kCallerStationarityStalled; the message names the measure "   \
+      "that refused); a moving iterate, or the "                                                   \
       "entry\n"                                                                                    \
       "of an elastic/restoration phase, restarts the window. The polish is polled against\n"       \
       "common.max_factorizations before it factorizes and each factorization is charged to\n"      \
@@ -719,10 +744,10 @@
       "returns `kNumericalError` in zero majors.\n"                                                \
       "\n"                                                                                         \
       "It does not weaken the finiteness refusal (a NaN has no projection) or the\n"               \
-      "non-finite-iterate exit, and it projects the `x0` argument only: a warm\n"                  \
-      "solve starts at `warm.x`, so on the warm route (including the\n"                            \
-      "multipliers-only seed) the raw point is used. Not a curvature source\n"                     \
-      "(docs/counters.md).")                                                                       \
+      "non-finite-iterate exit. A warm solve starts at `warm.x` (including the\n"                  \
+      "multipliers-only seed), which since 0.2.2 is projected the same way at true\n"              \
+      "and taken verbatim at false; `start_point_clamps` counts the `x0` argument\n"               \
+      "only. Not a curvature source (docs/counters.md).")                                                                       \
     X(hessian_mode, r_any(),                                                                       \
       "The curvature source of the subproblems.\n"                                                 \
       "\n"                                                                                         \

@@ -45,7 +45,7 @@ inline thread_local bool g_is_pool_worker{false};
 /// `rethrow_if_exception()` rethrows ONE of them unchanged (the same object, its
 /// own type), preferring one that is not an EvaluationError.
 struct DispatchContext {
-    // 16 slots are searched for a foreign exception among concurrent lane
+    // 16 slots are searched for a foreign exception among concurrent worker
     // failures; one beyond them is counted, not kept. Storage is
     // per-DispatchContext on the dispatch caller's stack, so the size cost is
     // bounded.
@@ -79,10 +79,10 @@ struct DispatchContext {
     /// contract (core/errors.h) recognises a model's EvaluationError as a
     /// rejected trial and propagates every other exception a user callback
     /// throws exactly as thrown, so a dispatch must never compose its workers'
-    /// exceptions into a new one. When several lanes threw, one that is NOT an
-    /// EvaluationError is preferred -- a trial point some lanes could not
+    /// exceptions into a new one. When several workers threw, one that is NOT an
+    /// EvaluationError is preferred -- a trial point some workers could not
     /// evaluate is still only a rejected trial, but a foreign exception in any
-    /// lane must reach the caller: the first foreign one captured from the pool,
+    /// worker must reach the caller: the first foreign one captured from the pool,
     /// else the calling thread's own (@p inline_ex) when it is foreign, else the
     /// first pool EvaluationError, else the calling thread's. The rest are
     /// dropped. @p inline_ex is the exception the dispatching thread's own

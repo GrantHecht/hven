@@ -5,7 +5,7 @@
 
 // aggregate_arity.h -- the DECLARED FIELD COUNT of an aggregate, at compile
 // time, so a hand-written field TABLE can be pinned against the struct it
-// claims to enumerate (M6 W4 T2(d), plan amendment E).
+// claims to enumerate.
 //
 // NOT sizeof: sizeof is padding-dependent and moves for reasons that have
 // nothing to do with the field list.
@@ -63,7 +63,7 @@ constexpr bool aggregate_initializable_with(std::index_sequence<I...>) {
 /// count for an aggregate of scalars and nested aggregates -- the shape the
 /// counter structs have.
 ///
-/// WHAT IT DOES NOT SUPPORT, corrected at W4 T2 fix round 1 (co-review M-2): a
+/// WHAT IT DOES NOT SUPPORT: a
 /// struct with a REFERENCE member refuses N = 0 and so reads 0, not its field
 /// count (loud, since the assert then compares 0 against the table); a RAW
 /// ARRAY member overcounts through brace elision (`double v[3]` reads as

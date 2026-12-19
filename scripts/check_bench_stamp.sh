@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M7-16 guard: the bench binaries' `# binary:` provenance stamp is resolved at
+# Guard: the bench binaries' `# binary:` provenance stamp is resolved at
 # CMake configure time (bench/CMakeLists.txt). A tree configured clean and then
 # edited or committed would rebuild with the stale stamp. This compares the
 # stamp recorded at configure with a live `git describe` and fails loudly on

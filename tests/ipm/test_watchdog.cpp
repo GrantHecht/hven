@@ -980,7 +980,7 @@ TEST(WatchdogRestoration, TheFeasibilitySwitchCancelsAnOpenWindowInsteadOfEnteri
     EXPECT_EQ(d.resolved_depth, hven::detail::kRecoveryDepthRestoration);
 }
 
-// v0.2.1 E3: under the experimental `ipm.line_search_alpha_min` a nested strategy tries the soft
+// v0.2.1: under the experimental `ipm.line_search_alpha_min` a nested strategy tries the soft
 // restoration step before the entry test (Ipopt FindAcceptableTrialPoint), so it runs at a
 // near-feasible point the guard refuses: kMaxSoftRestoIters soft steps, then the refused entry
 // hands the rejection on unresolved. Off the key the guard comes first and no soft step runs.

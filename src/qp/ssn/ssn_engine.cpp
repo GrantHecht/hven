@@ -76,13 +76,38 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             "called). The pending verdict is evidence about a matrix this solve is about "
             "to overwrite");
     }
-    // No earlier solve's report survives into this one (S0; `*out = SsnResult{}` below resets
+    // No earlier solve's report survives into this one (`*out = SsnResult{}` below resets
     // it again on every path that reaches it). Below the pending check: that refusal leaves
     // `*out` untouched.
     out->second_order = {};
     qp.validate();
+    qp.validate_values("SsnEngine::solve");
     validate_options(sopts);
     validate_overrides(overrides);
+    // THE RESOLVED PAIR, on QpOptions' own domain (finite, >= 0): the stored field a sentinel
+    // override selects is not otherwise checked here, and +inf passes the overrides' NaN test.
+    // Both enter the Newton matrix's diagonal. Resolved into locals and checked, with the start,
+    // before anything below writes the engine's state: a refused call leaves it as it was.
+    const double base_delta = overrides.primal_regularization < 0.0
+                                  ? opts_.primal_regularization
+                                  : overrides.primal_regularization;
+    const double base_mu = overrides.dual_regularization < 0.0 ? opts_.dual_regularization
+                                                               : overrides.dual_regularization;
+    if (!(base_delta >= 0.0) || std::isinf(base_delta)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the primal regularization must be finite and >= 0 -- got {} from {}",
+            base_delta,
+            overrides.primal_regularization < 0.0 ? "QpOptions.primal_regularization"
+                                                  : "QpSolveOverrides.primal_regularization"));
+    }
+    if (!(base_mu >= 0.0) || std::isinf(base_mu)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the dual regularization must be finite and >= 0 -- got {} from {}",
+            base_mu,
+            overrides.dual_regularization < 0.0 ? "QpOptions.dual_regularization"
+                                                : "QpSolveOverrides.dual_regularization"));
+    }
+    validate_start(qp, start);
 
     // THE RETAINED ANALYSES (detail/kkt/kkt_factor.h): this solve's hits are counted
     // into `out`, and its retained sessions are freed at its exit, whichever way it
@@ -104,10 +129,8 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     // BASE pair is what the caller asked for; eff_* carries the proximal
     // increment on top of it and is what for_each_entry emits.
     const double tr_radius = overrides.trust_region_radius;
-    base_delta_ = overrides.primal_regularization < 0.0 ? opts_.primal_regularization
-                                                        : overrides.primal_regularization;
-    base_mu_ = overrides.dual_regularization < 0.0 ? opts_.dual_regularization
-                                                   : overrides.dual_regularization;
+    base_delta_ = base_delta;
+    base_mu_ = base_mu;
     const bool guarded = sopts.safeguards == SsnSafeguards::kFull;
     prox_sigma_ = guarded ? sopts.prox_sigma_init : 0.0;
     // The ladder's OWN monotone state, which is `prox_sigma_` exactly
@@ -122,10 +145,8 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     const Index me = qp.me();
     const Index mi = qp.mi();
 
-    validate_start(qp, start);
-
     *out = SsnResult{};
-    convexity_ = detail::qp_convexity_basis(qp); // the report's basis (S0, reporting only)
+    convexity_ = detail::qp_convexity_basis(qp); // the report's basis (reporting only)
     out->x = seed_vector(start.x, n, "x");
     // The bound rows depend on the START POINT through the trust region, so
     // they are built after the seed is resolved and before anything reads
@@ -223,7 +244,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         last_lb = wref_lb;
     }
 
-    // THE STOP POLL (M8 AP-5 G4), hoisted: null unless the SQP driver armed it.
+    // THE STOP POLL, hoisted: null unless the SQP driver armed it.
     const std::atomic<bool> *const stop = stop_flag_;
     detail::poll_stop_begin_solve(stop, detail::StopPollSite::kSsn);
     for (Index it = 0;; ++it) {
@@ -252,7 +273,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             if (!guarded) {
                 out->status = QpStatus::kOptimal;
                 out->escape_reason = SsnEscape::kNone;
-                // Bare mode reads no inertia: only a structural basis can stand (S0).
+                // Bare mode reads no inertia: only a structural basis can stand.
                 out->second_order = detail::make_second_order_report(
                     convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);
                 break;
@@ -521,7 +542,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             out->status = QpStatus::kOptimal;
             out->escape_reason = SsnEscape::kNone;
             out->certification_deferred = true;
-            // Nothing is read yet (S0): finish_deferred_certification rebuilds the report.
+            // Nothing is read yet: finish_deferred_certification rebuilds the report.
             out->second_order = detail::make_second_order_report(
                 convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);
             break;
@@ -616,7 +637,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // carry no information, so acting on them would be acting on
         // fabrication.
         // The verdict and its evidence, held for the second-order report of a verification exit
-        // below (S0, reporting only), with the shifts of the matrix they were read on.
+        // below (reporting only), with the shifts of the matrix they were read on.
         std::optional<detail::SsnInertia> so_verdict;
         std::optional<hven::linear::InertiaEvidence> so_evidence;
         double so_delta = 0.0;
@@ -682,7 +703,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             prox_sigma_ = verify_sigma >= 0.0 ? verify_sigma : prox_sigma_;
             out->status = QpStatus::kOptimal;
             out->escape_reason = SsnEscape::kNone;
-            // THE SECOND-ORDER REPORT (S0, reporting only): kOk is an agreeing read of the
+            // THE SECOND-ORDER REPORT (reporting only): kOk is an agreeing read of the
             // generalized-Jacobian KKT matrix; kSuspect stands on the structural basis alone.
             out->second_order = detail::make_second_order_report(
                 convexity_,
@@ -932,7 +953,7 @@ bool SsnEngine::finish_deferred_certification(SsnResult *out) {
     }
     deferred_pending_ = false;
     // The report is rebuilt from this read in both outcomes; the formulation a caller marked (the
-    // quasi-Newton bridge) is kept (S0, reporting only).
+    // quasi-Newton bridge) is kept (reporting only).
     const QpFormulation so_formulation = out->second_order.diagnostics.formulation;
     try {
         const detail::AnalysisDecision analysis = detail::analysis_decision(kkt_, k_);
@@ -1001,18 +1022,18 @@ void SsnEngine::discard_deferred_certification() {
 
 void SsnEngine::validate_overrides(const QpSolveOverrides &o) {
     if (std::isnan(o.trust_region_radius) || o.trust_region_radius < 0.0) {
-        throw std::invalid_argument(
-            fmt::format("SsnEngine::solve: overrides.trust_region_radius must be >= 0 (or the +inf "
-                        "sentinel), got {}",
-                        o.trust_region_radius));
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: QpSolveOverrides.trust_region_radius must be >= 0 (or the +inf "
+            "sentinel), got {}",
+            o.trust_region_radius));
     }
     if (std::isnan(o.primal_regularization)) {
         throw std::invalid_argument(
-            "SsnEngine::solve: overrides.primal_regularization must not be NaN");
+            "SsnEngine::solve: QpSolveOverrides.primal_regularization must not be NaN");
     }
     if (std::isnan(o.dual_regularization)) {
         throw std::invalid_argument(
-            "SsnEngine::solve: overrides.dual_regularization must not be NaN");
+            "SsnEngine::solve: QpSolveOverrides.dual_regularization must not be NaN");
     }
 }
 
@@ -1025,13 +1046,16 @@ void SsnEngine::validate_options(const SsnOptions &s) {
         throw std::invalid_argument(
             fmt::format("SsnEngine::solve: soft_budget must be >= 0, got {}", s.soft_budget));
     }
-    if (!(s.fb_tol > 0.0)) {
+    // +inf is refused too: an infinite fb_tol certifies the start point whatever it is, and an
+    // infinite prox_sigma_init puts an infinite term on the Newton matrix's diagonal.
+    if (!(s.fb_tol > 0.0) || std::isinf(s.fb_tol)) {
         throw std::invalid_argument(
-            fmt::format("SsnEngine::solve: fb_tol must be > 0, got {}", s.fb_tol));
+            fmt::format("SsnEngine::solve: fb_tol must be finite and > 0, got {}", s.fb_tol));
     }
-    if (!(s.prox_sigma_init >= 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "SsnEngine::solve: prox_sigma_init must be >= 0, got {}", s.prox_sigma_init));
+    if (!(s.prox_sigma_init >= 0.0) || std::isinf(s.prox_sigma_init)) {
+        throw std::invalid_argument(
+            fmt::format("SsnEngine::solve: prox_sigma_init must be finite and >= 0, got {}",
+                        s.prox_sigma_init));
     }
     // The upper bound is 1 EXCLUSIVE, and it is a real boundary:
     // |alpha - beta| = 1 at a strictly active or strictly inactive row, so
@@ -1082,6 +1106,12 @@ void SsnEngine::validate_start(const QpProblem &qp, const SsnStart &start) const
     check_size(start.slacks, qp.mi(), "slacks");
     check_size(start.prox_center_x, qp.n(), "prox_center_x");
     check_size(start.prox_center_lambda, qp.me() + qp.mi(), "prox_center_lambda");
+    // THE BLOCKS THE ITERATION READS are finite (the residual and the Newton matrix are formed
+    // from them); slacks and the proximal centres are never read, so only their size is checked.
+    check_finite(start.x, "x");
+    check_finite(start.lambda_e, "lambda_e");
+    check_finite(start.lambda_i, "lambda_i");
+    check_finite(start.z, "z");
     const SsnActivityHint &h = start.activity_hint;
     if (!h.ineq.empty() && static_cast<Index>(h.ineq.size()) != qp.mi()) {
         throw std::invalid_argument(
@@ -1094,6 +1124,16 @@ void SsnEngine::validate_start(const QpProblem &qp, const SsnStart &start) const
             fmt::format("SsnEngine::solve: activity_hint.bounds has size {}, expected {} "
                         "(= qp.n()) or 0",
                         h.bounds.size(), qp.n()));
+    }
+    detail::validate_bound_states(h.bounds, "SsnEngine::solve: start.activity_hint.bounds");
+}
+
+void SsnEngine::check_finite(const Vec &v, const char *what) {
+    for (Index i = 0; i < v.size(); ++i) {
+        if (!std::isfinite(v(i))) {
+            throw std::invalid_argument(
+                fmt::format("SsnEngine::solve: start.{}({}) = {} is not finite", what, i, v(i)));
+        }
     }
 }
 
@@ -1158,7 +1198,7 @@ bool SsnEngine::bound_hint_active(const std::vector<BoundState> &hint,
 
 Vec SsnEngine::split_bound_multipliers(const QpProblem &qp, const Vec &z) const {
     const Index n = qp.n();
-    // THE ROUND-OFF BAND (YKN-S1): a price at round-off level against the seed's own
+    // THE ROUND-OFF BAND: a price at round-off level against the seed's own
     // scale on an absent side is a zero that arithmetic did not land exactly (a
     // recombined or re-measured z), not a caller error. It has no row to go to, and
     // the split below never reads it; only a price above the band throws.

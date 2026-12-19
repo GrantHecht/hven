@@ -1349,7 +1349,7 @@ TEST(QpEngineIndefinite, RideWithNoBlockerReportsNumericalError) {
         // Reported PROMPTLY, from inside the loop -- not by running out of
         // iterations (which is what the pre-ride engine did here).
         EXPECT_EQ(sol.counters.minor_iters, 3);
-        // MARKED CORRECTION, PHASE-6 TASK 4 (M6): the comparison is now
+        // MARKED CORRECTION, PHASE-6 TASK 4: the comparison is now
         // against the EFFECTIVE cap rather than against opts.max_iter, whose
         // default is the size-derived SENTINEL (0) and not a cap at all. The
         // assertion's intent -- "this exit came from inside the loop, not from
@@ -1444,7 +1444,7 @@ TEST(QpEngineIndefinite, RideDeclinesADirectionThatLeavesTheWorkingSet) {
 // an exactly-PSD H whose curvature along the post-drop direction is zero.
 
 // A FLAT direction must DECLINE, not ride. Regression guard for the
-// strict-descent requirement in ride_sign (fix round 1).
+// strict-descent requirement in ride_sign.
 //
 // Exactly-PSD rank-1 H = m m' with m = (1, 1, -2, -3, 0) (eigenvalues
 // 0,0,0,0,15), g = (-1, 1, -2, -3, 0), two general rows, box +/-10. Convex, so
@@ -2072,7 +2072,7 @@ QpProblem random_indefinite(int n, int mi, unsigned seed) {
 // bounded rather than forbidden, because a kInfeasible on a feasible problem is
 // a known, rare engine limitation rather than a test bug: a ride that pins a
 // blocker can leave the next regularized EQP with a row residual that
-// violation_is_structural reads as structural (Task 7 fix round 2, seed 777
+// violation_is_structural reads as structural (seed 777
 // case 1613, landing residual 7.98e-6). kIterationLimit is likewise reachable on a
 // degenerate working set. Demanding zero would make this battery a flake
 // detector for a defect it is not the place to fix.
@@ -2209,7 +2209,7 @@ TEST(QpEngineIndefinite, RandomizedIndefiniteBatteryLandsOnLocalMinimizers) {
 // dead end (a probe-driven drop has been made, the loop cannot move, and the
 // reduced labeling reads a trusted kWrong) the engine spends a ONE-SHOT
 // temporary-vertex repair instead of reporting failure. That is the mechanism
-// Task 1's own review measured as recovering this fixture from a warm re-solve;
+// an earlier review measured as recovering this fixture from a warm re-solve;
 // the restart just reaches it without the caller having to re-enter. The loop
 // resumes from the repaired vertex and walks to the true minimizer.
 //
@@ -2536,7 +2536,7 @@ TEST(QpEngineIndefinite, WeaklyActiveGeneralRowIsNotCertifiedEither) {
 // 1 (the one the restart repaired) lands on its minimizer while block 0 is left
 // at its saddle, and the solve exits kNumericalError with the multipliers
 // cleared, in both algebra modes -- on the walk WITHOUT section 4c's SADDLE
-// EXIT (independent_working_set off). With it (the default, M7 W2 NC3), the
+// EXIT (independent_working_set off). With it (the default), the
 // second dead end is ridden off along negative curvature instead, so the solve
 // reaches both minimizers: the restart is still spent exactly once, and
 // saddle_exits == 1 is what says the second dead end was not a second restart.
@@ -2628,7 +2628,7 @@ TEST(QpEngineIndefinite, PostProbeRestartIsOneShotPerSolve) {
     }
 }
 
-// M6 W2 T7 fix 2. The verdict-site face key follows the FACTOR, not only the
+// fix 2. The verdict-site face key follows the FACTOR, not only the
 // working set: `probe_inertia` re-factorizes the loop's `kkt` for a
 // HYPOTHETICAL set, so a key that recorded only the set could still "hold".
 //
@@ -2674,7 +2674,7 @@ TEST(QpEngineIndefinite, T7Fix2TheFaceKeyIsInvalidatedByAnyRefactorizationOfKkt)
     EXPECT_FALSE(face.holds(ws, kkt));
 }
 
-// M6 W2 T7 fix 3 (Y-5). R5's first pin, read DIRECTLY off `probe_inertia`
+// fix 3 (Y-5). R5's first pin, read DIRECTLY off `probe_inertia`
 // rather than off its counter consequence: the key it leaves behind is either
 // captured on the PROBED set or disarmed, and never on the pre-probe one.
 TEST(QpEngineIndefinite, T7Fix3ProbeInertiaLeavesTheKeyOnTheProbedSetOrDisarmed) {
@@ -2752,8 +2752,8 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
 
     // The stale-key path needs the repair to PROBE, i.e. to pin x0. x0's pin
     // is dependent on Ae (both rows are e_0), so the independent working set
-    // (E2) skips it and never probes: the path is exercised with it off, and
-    // the on arm pins the skip.
+    // (the independent working set) skips it and never probes: the path is exercised with it off,
+    // and the on arm pins the skip.
     for (const bool independent : {false, true})
         for (const auto algebra :
              {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
@@ -2786,15 +2786,15 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             // pinnable candidate, so the repair probes exactly once.
             if (independent) {
                 EXPECT_GE(warm.counters.diagnostics.dep_pin_skips, 1);
-                // M7 W2 E2 fix3 (declared mover, settler S29): 1 -> 3. The kWrong
+                // fix3 (declared mover,): 1 -> 3. The kWrong
                 // start verdict is re-read mu-free and, reading kSuspect, a second
                 // time at dual_mu (R-C'): two local eliminated factorizations.
-                // M7 W2 E2 fix4 (declared mover): 3 -> 4. The terminal x0 = 0.5 reads
+                // fix4 (declared mover): 3 -> 4. The terminal x0 = 0.5 reads
                 // kInfeasible with the row footprint dual_mu * |lambda| open, so the
                 // face is re-solved mu-free once (one local factorization); the rows
                 // e_0 = 0 and e_0 = 1 are inconsistent, the refined point is not
                 // adopted, and the verdict and x stand.
-                // M7 W2 E2 fix9 (declared counter mover): border 4 -> 5. The rows are
+                // fix9 (declared counter mover): border 4 -> 5. The rows are
                 // inconsistent, so the walk stands still off them on a kWrong border face and
                 // takes THE STANDSTILL RETREAT; the redone pass factorizes once on the
                 // eliminated path. Status and x above are unchanged.
@@ -2856,7 +2856,7 @@ TEST(QpEngineIndefinite, T7Fix2DualMuZeroOnARankDeficientFaceDoesNotEscapeSolve)
     }
 }
 
-// M7 QN stage 2: QpOptions::hessian_known_convex is the ONE caller assertion the walk's convex
+// QpOptions::hessian_known_convex is the ONE caller assertion the walk's convex
 // certificate (section 4c) accepts in place of its structural test (a nonnegative DIAGONAL H).
 // The quasi-Newton lift's H is positive definite but not diagonal. The gate is read directly:
 // a trusted kWrong at a first-order point of a QP whose H = [[1,1],[1,1]] (PSD, off-diagonal).

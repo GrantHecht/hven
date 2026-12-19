@@ -25,14 +25,22 @@ What the code does, in order:
    phase's start iff its values are finite and its violation is strictly below the requesting
    iterate's. `SeedStart` over-approximates this (every code seed is a `SeedStart`; not
    conversely). The start point never enters the resume test.
-4. **The two arms** (`:8434-8447`), read at the phase's returned point `x_r` with `h_r =
-   constraint_violation_l1(ev_r)` (`:8384`): the FEASIBILITY arm `kkt_r.feasibility ≤ feas_tol`
-   (inf-norm over rows and box, `:8435`), and the REDUCTION arm (`:8441-8447`)
-   `restoration_resume_reduction > 0 ∧ ¬feasible ∧ box_r ≤ feas_tol ∧ h_r ≤ κ_r · excursion_h_in ∧`
-   (the sub-solve certified nothing). Both are refused for a stopped phase (`:8451`). The funnel
-   width appears in NEITHER test.
-5. **The re-base** (`:8479` → `src/sqp/globalization/funnel.cpp:129`): `τ⁺ = (1−κ)h_r + κτ`,
-   unconditionally, `κ = 0.5` (`include/hven/detail/sqp/globalization/funnel.h:113`).
+4. **The two arms** (re-pinned to `af040ad00`, 2026-12-18: `:8711-8728`), read at the phase's
+   returned point `x_r` with `h_r = constraint_violation_l1(ev_r)`: the FEASIBILITY arm
+   `feasible_resume = kkt_r.feasibility ≤ feas_tol` (inf-norm over rows and box, `:8712`), and the
+   REDUCTION arm (`:8718-8724`) `restoration_resume_reduction > 0 ∧ ¬feasible ∧ box_r ≤ feas_tol
+   ∧ h_r ≤ κ_r · excursion_h_in ∧` (the sub-solve certified nothing) (box `:8711`, `:8720`; gate
+   `:8721`; the certifies-nothing conjuncts `:8722-8724` with `optimal_claims` at `:8715-8717`),
+   with `excursion_h_in` the requesting iterate's violation (`:7613`). Both are refused for a
+   stopped phase (`:8728`). The funnel width appears in NEITHER test.
+5. **The re-base** (re-pinned to `af040ad00`, 2026-12-18): `resume_from_restoration(h_r)` (`:8756`
+   → `src/sqp/globalization/funnel.cpp:133`, `τ' = (1−κ)h_r + κτ`, `κ = 0.5`,
+   `include/hven/detail/sqp/globalization/funnel.h:113`), then, under
+   `dynamic_cast<FunnelStrategy*>`, `admit_restored_point(h_r)` (`:8761-8763` → `funnel.cpp:152`,
+   `τ⁺ = max(τ', h_r)`): Eq. (13) floored at the resumed point, `FunnelParams.floorRebase`. The
+   0.2.1 resume (pin `907091f84`) was the bare Eq. (13) re-base `FunnelParams.rebase`; the
+   statements about `rebase` below are facts of Eq. (13) alone. The floor is inactive under the
+   gate from inside the funnel (`gate_floor_inactive`), so they transfer there.
 6. **The watchdog caller** (`:9651-9708`, a different path: leaving warm full-step mode, not a
    restoration): re-base with `min(h_best, τ)` — `FunnelParams.clampRebase`. Armed only at funnel
    start (`:9568`) on a warm-state ingest (`:9607-9611`) and cleared on exit (`:9708`) or by a
@@ -48,7 +56,8 @@ Exact real arithmetic throughout, as in the rest of the development.
 changed).** Every `sqp_solver.cpp` citation in this module drifted between the two pins
 (+95 to +215 lines), as did `sqp_options.h:541-555` (now `:530-544`) and
 `sqp_options_fields.h:388-398` (now `:362-372`); `restoration.h:129-132`, `funnel.cpp:58-60`,
-`funnel.cpp:129`, `funnel.h:110` and `funnel.h:113` did not move. Each citation was located by
+`funnel.cpp:129` (the re-base; `funnel.cpp:133` at `af040ad00`, re-anchored 2026-12-18),
+`funnel.h:110` and `funnel.h:113` did not move. Each citation was located by
 content, and the cited lines are byte-identical at their new anchors, so every statement
 here still describes the code at f651ed1f8. Read at f651ed1f8, the OLD numbers land on
 different code, so an old-number reading would mislead: e.g. the entry rule's old `:7116-7122`
@@ -117,7 +126,8 @@ unchanged, statement still describes the code.] -/
 def ResumeEligible (O : ResumeObs X) (εf : ℝ) (y : X) : Prop :=
   ¬ O.feas y ≤ εf ∧ O.box y ≤ εf ∧ O.noClaim y ∧ O.unstopped y
 
-/-- **hven SQP's restoration resume** (`sqp_solver.cpp:8434-8502`). `εf` is
+/-- **hven SQP's restoration resume** (`sqp_solver.cpp:8711-8775` at `af040ad00`; re-pinned
+2026-12-18 with the floored re-base). `εf` is
 `common.feasibility_tol`; `κr` is `advanced.restoration_resume_reduction` (default 0.1, validated
 to `[0, 1)`, `include/hven/detail/sqp/sqp_options_fields.h:362-372`). The state before the step is
 the REQUESTING iterate with the width in force; the returned point is `y`. [ANCHOR-DRIFT
@@ -125,27 +135,37 @@ the REQUESTING iterate with the width in force; the returned point is `y`. [ANCH
 unchanged, statement still describes the code; module header.] -/
 inductive HvenResume (P : FunnelParams) (O : ResumeObs X) (εf κr : ℝ) (D : LSData X) :
     St X ℝ → St X ℝ → Prop
-  /-- The feasibility arm: `feasible_resume = kkt_r.feasibility <= feas_tol` (`:8435`), not
-  stopped (`:8451`); re-base `funnel.cpp:129` via `:8479`. -/
+  /-- The feasibility arm: `feasible_resume = kkt_r.feasibility <= feas_tol` (S:8712), not
+  stopped (S:8728); re-base S:8756 → FC:133, then the floor S:8761-8763 → FC:152. -/
   | feasibility (st : St X ℝ) (y : X) (hf : O.feas y ≤ εf) (hu : O.unstopped y) :
-      HvenResume P O εf κr D st ⟨y, P.rebase st.s (D.meas y).θ⟩
-  /-- The reduction arm: `restoration_resume_reduction > 0` (`:8442`), `ResumeEligible`
-  (`:8442-8447`, `:8451`), and `h_r <= restoration_resume_reduction * excursion_h_in` (`:8444`)
-  with `excursion_h_in` the REQUESTING iterate's violation (`:7364`); re-base as above. -/
+      HvenResume P O εf κr D st ⟨y, P.floorRebase st.s (D.meas y).θ⟩
+  /-- The reduction arm: `restoration_resume_reduction > 0` (S:8719), `ResumeEligible`
+  (S:8719-8724, S:8728), and `h_r <= restoration_resume_reduction * excursion_h_in` (S:8721) with
+  `excursion_h_in` the REQUESTING iterate's violation (S:7613); re-base and floor as above. -/
   | reduction (st : St X ℝ) (y : X) (hκ : 0 < κr) (he : ResumeEligible O εf y)
       (hred : (D.meas y).θ ≤ κr * (curM D st).θ) :
-      HvenResume P O εf κr D st ⟨y, P.rebase st.s (D.meas y).θ⟩
+      HvenResume P O εf κr D st ⟨y, P.floorRebase st.s (D.meas y).θ⟩
 
 /-- The reduction arm's content that the width argument uses: some `y` with
-`h(y) ≤ κr · h(requesting iterate)`, re-based by Eq. (13). A superset of the code's arm (the
-eligibility conditions are dropped), so positive results about it hold for the code's arm. -/
+`h(y) ≤ κr · h(requesting iterate)`, re-based by Eq. (13). A superset of the 0.2.1 code's arm
+(the eligibility conditions are dropped), so positive results about it held for that arm. This is
+the 0.2.1 (Eq. (13)) arm, kept for the historical statements; the shipped arm at `af040ad00` is
+floored (`ReductionArmF`), and from inside the funnel the two coincide
+(`reductionArm_of_memberF`). -/
 def ReductionArm (P : FunnelParams) (κr : ℝ) (D : LSData X) (st st' : St X ℝ) : Prop :=
   ∃ y, (D.meas y).θ ≤ κr * (curM D st).θ ∧ st' = ⟨y, P.rebase st.s (D.meas y).θ⟩
 
-/-- Every hven resume is a reduction-arm step or a feasibility-arm step. -/
+/-- The reduction arm with the shipped floored re-base (`af040ad00`, `floorRebase`). A superset
+of the code's arm (the eligibility conditions are dropped). -/
+def ReductionArmF (P : FunnelParams) (κr : ℝ) (D : LSData X) (st st' : St X ℝ) : Prop :=
+  ∃ y, (D.meas y).θ ≤ κr * (curM D st).θ ∧ st' = ⟨y, P.floorRebase st.s (D.meas y).θ⟩
+
+/-- Every hven resume is a reduction-arm step or a feasibility-arm step (both floored,
+`af040ad00`; definitional). -/
 theorem hvenResume_cases {P : FunnelParams} {O : ResumeObs X} {εf κr : ℝ} {D : LSData X}
     {st st' : St X ℝ} (h : HvenResume P O εf κr D st st') :
-    ReductionArm P κr D st st' ∨ ∃ y, O.feas y ≤ εf ∧ st' = ⟨y, P.rebase st.s (D.meas y).θ⟩ := by
+    ReductionArmF P κr D st st' ∨
+      ∃ y, O.feas y ≤ εf ∧ st' = ⟨y, P.floorRebase st.s (D.meas y).θ⟩ := by
   cases h with
   | feasibility y hf _ => exact Or.inr ⟨y, hf, rfl⟩
   | reduction y _ _ hred => exact Or.inl ⟨y, hred, rfl⟩
@@ -161,7 +181,10 @@ theorem ρr_lt_one {κr : ℝ} (hκr1 : κr < 1) : ρr P κr < 1 := by
   unfold ρr; nlinarith [mul_lt_mul_of_pos_left hκr1 (sub_pos.mpr P.hκ1)]
 
 /-- The re-base under the gate is bounded by its value at the gate: `τ⁺ ≤ (1−κ)κr·h_e + κτ`;
-equivalently `τ⁺ − τ ≤ (1−κ)(κr·h_e − τ)`. -/
+equivalently `τ⁺ − τ ≤ (1−κ)(κr·h_e − τ)`.
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. The floored form is `gate_floorRebase_bound`. -/
 theorem gate_rebase_bound (τ he hr κr : ℝ) (hg : hr ≤ κr * he) :
     P.rebase τ hr ≤ (1 - P.κ) * (κr * he) + P.κ * τ ∧
       P.rebase τ hr - τ ≤ (1 - P.κ) * (κr * he - τ) := by
@@ -172,7 +195,10 @@ theorem gate_rebase_bound (τ he hr κr : ℝ) (hg : hr ≤ κr * he) :
 /-- **Contraction from inside the funnel.** If the requesting iterate is inside the funnel
 (`h_e ≤ τ`) and `0 ≤ κr < 1`, every reduction resume keeps the resumed point inside the re-based
 funnel and contracts the width: `h_r ≤ τ⁺ ≤ (κ + (1−κ)κr)·τ`. At hven's defaults (`κ = 0.5`,
-`κr = 0.1`) the factor is `0.55`. -/
+`κr = 0.1`) the factor is `0.55`.
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. The floored form is `gate_contract_floor`. -/
 theorem gate_contract (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1) (he0 : 0 ≤ he)
     (hin : he ≤ τ) (hg : hr ≤ κr * he) :
     hr ≤ P.rebase τ hr ∧ P.rebase τ hr ≤ ρr P κr * τ := by
@@ -189,7 +215,11 @@ theorem gate_contract (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1)
 `κr = 0.1` that needs the REQUESTING iterate to carry `h_e > 10τ` — a point far outside its own
 funnel (reached, e.g., after a feasibility-arm resume with `h_r > τ`, a watchdog exit with
 `h_best > τ`, or a warm full-step commit), never merely a large candidate start. The widening is
-then at most `(1−κ)(κr·h_e − τ)` (`gate_rebase_bound`). -/
+then at most `(1−κ)(κr·h_e − τ)` (`gate_rebase_bound`).
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. The floored form is
+`gate_widen_iff_floor`. -/
 theorem gate_widen_iff (τ he κr : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) :
     (∃ hr, 0 ≤ hr ∧ hr ≤ κr * he ∧ τ < P.rebase τ hr) ↔ τ < κr * he := by
   constructor
@@ -201,7 +231,11 @@ theorem gate_widen_iff (τ he κr : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) :
 
 /-- **Uniform contraction, exactly.** For any `c`, every admissible `h_r ∈ [0, κr·h_e]` gives
 `τ⁺ ≤ (κ + (1−κ)c)·τ` iff `κr·h_e ≤ c·τ`. So the re-base never widens (`c = 1`) iff
-`κr·h_e ≤ τ`, and it contracts by `ρr` (`c = κr`) whenever `h_e ≤ τ`. -/
+`κr·h_e ≤ τ`, and it contracts by `ρr` (`c = κr`) whenever `h_e ≤ τ`.
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. The floored
+form is `gate_uniform_iff_floor` (for `c ≤ 1`, `0 ≤ τ` only). -/
 theorem gate_uniform_iff (τ he κr c : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) :
     (∀ hr, 0 ≤ hr → hr ≤ κr * he → P.rebase τ hr ≤ (P.κ + (1 - P.κ) * c) * τ) ↔
       κr * he ≤ c * τ := by
@@ -217,6 +251,68 @@ theorem gate_uniform_iff (τ he κr c : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he
     have hb := (gate_rebase_bound P τ he hr κr hg).1
     nlinarith [mul_le_mul_of_nonneg_left h hk.le]
 
+/-! ## The shipped floored re-base under the actual gate (pin `af040ad00`)
+
+`floorRebase τ h_r = max(rebase τ h_r, h_r)` (S:8756 then S:8761-8763; FC:133, FC:152). These are
+the `gate_*` facts carried over to it; the `rebase` forms above stay as facts of Eq. (13) alone. -/
+
+/-- **From inside the funnel the floor never acts**: a gated resume from a requester inside its
+funnel is Eq. (13) bit for bit. The hypothesis `0 ≤ κr` of the approved statement was dropped as
+unused (2026-12-18): `h_r ≤ κr·h_e ≤ h_e ≤ τ` needs only `κr ≤ 1` and `0 ≤ h_e`. -/
+theorem gate_floor_inactive {τ he hr κr : ℝ} (hκr1 : κr ≤ 1) (he0 : 0 ≤ he) (hin : he ≤ τ)
+    (hg : hr ≤ κr * he) : P.floorRebase τ hr = P.rebase τ hr :=
+  P.floorRebase_of_le (by nlinarith)
+
+/-- The floored re-base under the gate: `τ⁺ ≤ max((1−κ)κr·h_e + κτ, κr·h_e)`; equivalently
+`τ⁺ − τ ≤ max((1−κ)(κr·h_e − τ), κr·h_e − τ)`. -/
+theorem gate_floorRebase_bound (τ he hr κr : ℝ) (hg : hr ≤ κr * he) :
+    P.floorRebase τ hr ≤ max ((1 - P.κ) * (κr * he) + P.κ * τ) (κr * he) ∧
+      P.floorRebase τ hr - τ ≤ max ((1 - P.κ) * (κr * he - τ)) (κr * he - τ) := by
+  have h1 : P.floorRebase τ hr ≤ max ((1 - P.κ) * (κr * he) + P.κ * τ) (κr * he) :=
+    max_le_max (gate_rebase_bound P τ he hr κr hg).1 hg
+  refine ⟨h1, ?_⟩
+  have e : max ((1 - P.κ) * (κr * he - τ)) (κr * he - τ) =
+      max ((1 - P.κ) * (κr * he) + P.κ * τ) (κr * he) - τ := by
+    rw [← max_sub_sub_right]; congr 1; ring
+  rw [e]; linarith
+
+/-- **Contraction from inside the funnel, floored**: `h_r ≤ τ⁺ ≤ (κ + (1−κ)κr)·τ` (the floor is
+inactive there, `gate_floor_inactive`, so this is `gate_contract`). -/
+theorem gate_contract_floor (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1) (he0 : 0 ≤ he)
+    (hin : he ≤ τ) (hg : hr ≤ κr * he) :
+    hr ≤ P.floorRebase τ hr ∧ P.floorRebase τ hr ≤ ρr P κr * τ := by
+  rw [gate_floor_inactive P hκr1.le he0 hin hg]
+  exact gate_contract P τ he hr κr hκr0 hκr1 he0 hin hg
+
+/-- **When the floored re-base can widen, exactly**: as `gate_widen_iff`, some admissible
+`h_r ∈ [0, κr·h_e]` widens the funnel iff `τ < κr·h_e` (`floorRebase_widen_iff`). -/
+theorem gate_widen_iff_floor (τ he κr : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) :
+    (∃ hr, 0 ≤ hr ∧ hr ≤ κr * he ∧ τ < P.floorRebase τ hr) ↔ τ < κr * he := by
+  constructor
+  · rintro ⟨hr, _, hg, hw⟩
+    exact lt_of_lt_of_le ((P.floorRebase_widen_iff τ hr).mp hw) hg
+  · intro h
+    exact ⟨κr * he, mul_nonneg hκr0 he0, le_rfl, (P.floorRebase_widen_iff τ _).mpr h⟩
+
+/-- **Uniform contraction, floored.** The iff holds for the floored re-base only for `c ≤ 1` and
+`0 ≤ τ` (for `c > 1` an admissible `h_r = c·τ` exceeds `(κ + (1−κ)c)·τ`). -/
+theorem gate_uniform_iff_floor (τ he κr c : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he)
+    (hc1 : c ≤ 1) (hτ : 0 ≤ τ) :
+    (∀ hr, 0 ≤ hr → hr ≤ κr * he → P.floorRebase τ hr ≤ (P.κ + (1 - P.κ) * c) * τ) ↔
+      κr * he ≤ c * τ := by
+  have hk := sub_pos.mpr P.hκ1
+  constructor
+  · intro h
+    have h1 := le_trans (le_max_left _ _) (h (κr * he) (mul_nonneg hκr0 he0) le_rfl)
+    unfold FunnelParams.rebase at h1
+    by_contra hc
+    have hc' := not_le.mp hc
+    nlinarith [mul_pos hk (sub_pos.mpr hc')]
+  · intro h hr _ hg
+    have hb := (gate_rebase_bound P τ he hr κr hg).1
+    refine max_le (by nlinarith [mul_le_mul_of_nonneg_left h hk.le]) ?_
+    nlinarith [mul_nonneg (mul_nonneg P.hκ0.le (sub_nonneg.mpr hc1)) hτ]
+
 /-! ## The three candidate repairs under the actual gate -/
 
 /-- Repair 1, the clamp, is INACTIVE under the gate from inside the funnel: `min(h_r, τ) = h_r`,
@@ -224,7 +320,10 @@ so it equals the unclamped re-base and inherits `gate_contract`. (In hven the cl
 watchdog path only, `sqp_solver.cpp:9651-9708`, whose argument `h_best` is not gated: there it
 never widens, `clamp_le`, restores membership only if `h_best ≤ τ`, `clamp_member_iff`, and gives
 no contraction at `h_best = τ`, `clamp_no_contraction`.) [ANCHOR-DRIFT 2026-12-14: watchdog
-lines re-anchored from a1bcf9a30 `:9456-9513`; unchanged code.] -/
+lines re-anchored from a1bcf9a30 `:9456-9513`; unchanged code.]
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. -/
 theorem clamp_gate (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1) (he0 : 0 ≤ he)
     (hin : he ≤ τ) (hg : hr ≤ κr * he) :
     P.clampRebase τ hr = P.rebase τ hr ∧ hr ≤ P.clampRebase τ hr ∧
@@ -237,7 +336,10 @@ theorem clamp_gate (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1) (h
   exact ⟨rfl, gate_contract P τ he hr κr hκr0 hκr1 he0 hin hg⟩
 
 /-- Repair 3, FL02's cut `max(h_r, τ/10)`, under the gate from inside the funnel: membership and
-contraction by `max(κr, 1/10)`. -/
+contraction by `max(κr, 1/10)`.
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. -/
 theorem flCut_gate (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) (hin : he ≤ τ)
     (hg : hr ≤ κr * he) :
     hr ≤ FunnelParams.flCut τ hr ∧ FunnelParams.flCut τ hr ≤ max κr (1 / 10) * τ := by
@@ -247,7 +349,10 @@ theorem flCut_gate (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (he0 : 0 ≤ he) (hi
       mul_le_mul_of_nonneg_right (le_max_left κr (1 / 10)) hτ]
   · nlinarith [mul_le_mul_of_nonneg_right (le_max_right κr (1 / 10 : ℝ)) hτ]
 
-/-- ... and at `κr ≤ 1/10` (hven's default `0.1`) the cut is exactly `τ/10`. -/
+/-- ... and at `κr ≤ 1/10` (hven's default `0.1`) the cut is exactly `τ/10`.
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. -/
 theorem flCut_gate_eq (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr : κr ≤ 1 / 10) (he0 : 0 ≤ he)
     (hin : he ≤ τ) (hg : hr ≤ κr * he) : FunnelParams.flCut τ hr = τ / 10 := by
   have hτ : 0 ≤ τ := le_trans he0 hin
@@ -259,7 +364,10 @@ theorem flCut_gate_eq (τ he hr κr : ℝ) (hκr0 : 0 ≤ κr) (hκr : κr ≤ 1
 `κr ≤ β` (hven: `κr = 0.1 ≤ β = 0.99`, `funnel.h:110`): `h_r ≤ β·min(τ, h_e)`; so `klvExit`'s
 membership, contraction by `ρ` and interior margin hold as well. The two differ only when
 `h_e > τ`: KLV's test still bounds `h_r ≤ βτ` (contraction), hven's gate does not
-(`gate_widen_iff`). -/
+(`gate_widen_iff`).
+A fact about the bare Eq. (13) re-base; the shipped SQP resume is floored, and the floor is
+inactive under the gate from inside the funnel (`gate_floor_inactive`), so the fact transfers
+there. -/
 theorem gate_implies_klvExit (τ he hr κr : ℝ) (hκrβ : κr ≤ P.β) (he0 : 0 ≤ he) (hin : he ≤ τ)
     (hg : hr ≤ κr * he) : hr ≤ P.β * min τ he := by
   rw [min_eq_right hin]
@@ -278,7 +386,8 @@ bounded below: `h → 0`. No hypothesis on how often resumes recur: membership i
 kinds of step, so every resume contracts by `ρr` and `resume_contractive_theorem1` applies.
 Infinitely many resumes are not reachable in one shipped solve (the cap; see
 `sqp_capped_resume_outcome_of_reference_steps`); this says the reduction arm would be safe without
-the cap. -/
+the cap. This is the 0.2.1 (Eq. (13)) resume, `ReductionArm`; the shipped floored form is
+`reduction_theorem1_floor`. -/
 theorem reduction_theorem1 (hη : 0 < η) {κr : ℝ} (hκr0 : 0 ≤ κr) (hκr1 : κr < 1)
     {seq : ℕ → St X ℝ}
     (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
@@ -300,6 +409,43 @@ theorem reduction_theorem1 (hη : 0 < η) {κr : ℝ} (hκr0 : 0 ≤ κr) (hκr1
   · right
     rw [he]
     exact gate_contract P _ _ _ κr hκr0 hκr1 (curM D (seq k)).θ_nonneg (hmem k) hg
+
+/-- **A floored reduction step from inside the funnel is an Eq. (13) step**: the floor is
+inactive there (`gate_floor_inactive`), so the historical statements about `ReductionArm` apply to
+it. The hypothesis `0 ≤ κr` of the approved statement was dropped as unused (2026-12-18): the
+derivation `h_r ≤ κr·h_e ≤ h_e` reads only `θ ≥ 0` and `κr ≤ 1`. -/
+theorem reductionArm_of_memberF {κr : ℝ} {st st' : St X ℝ} (h_kr1 : κr ≤ 1)
+    (hin : (curM D st).θ ≤ st.s) (h : ReductionArmF P κr D st st') : ReductionArm P κr D st st' := by
+  obtain ⟨y, hg, he⟩ := h
+  refine ⟨y, hg, ?_⟩
+  rw [he, gate_floor_inactive P h_kr1 (curM D st).θ_nonneg hin hg]
+
+/-- **`reduction_theorem1` for the shipped floored re-base**: reference steps and floored
+reduction-arm resumes (`ReductionArmF`), started inside the funnel, `f` bounded below: `h → 0`.
+Proved as `reduction_theorem1`, with `gate_contract_floor` in place of `gate_contract` (the
+`_floor` run lemma `reduction_run_never_widens_floor` lives in `SqpResumeClamped`, which imports
+this module). -/
+theorem reduction_theorem1_floor (hη : 0 < η) {κr : ℝ} (hκr0 : 0 ≤ κr) (hκr1 : κr < 1)
+    {seq : ℕ → St X ℝ}
+    (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
+      ReductionArmF P κr D (seq k) (seq (k + 1)))
+    (h0 : (curM D (seq 0)).θ ≤ (seq 0).s) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) :
+    Tendsto (hSeq D seq) atTop (𝓝 0) := by
+  have hmem : ∀ k, (curM D (seq k)).θ ≤ (seq k).s := by
+    intro k
+    induction k with
+    | zero => exact h0
+    | succ n ih =>
+      rcases hstep n with hR | ⟨y, hg, he⟩
+      · exact (refStep_preserves P.klv_lawful ih hR).1
+      · rw [he]
+        exact (gate_contract_floor P _ _ _ κr hκr0 hκr1 (curM D (seq n)).θ_nonneg ih hg).1
+  refine resume_contractive_theorem1 P η D hη (ρr_lt_one P hκr1) (fun k => ?_) h0 hbdd
+  rcases hstep k with hR | ⟨y, hg, he⟩
+  · exact Or.inl hR
+  · right
+    rw [he]
+    exact gate_contract_floor P _ _ _ κr hκr0 hκr1 (curM D (seq k)).θ_nonneg (hmem k) hg
 
 /-- A predicate on indices whose every prefix has at most `M` members holds only finitely often. -/
 theorem eventually_of_count_le {R : ℕ → Prop} [DecidablePred R] (M : ℕ)

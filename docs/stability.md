@@ -5,7 +5,7 @@ reaches you. Each rule names the header, script or test that states or enforces 
 
 ## Releases
 
-hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.1; `project()` in `CMakeLists.txt`
+hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.2; `project()` in `CMakeLists.txt`
 carries the version, with CHANGELOG.md's heading).
 
 hven follows semantic versioning:

@@ -5,8 +5,8 @@
 #
 #   usage: awk -f scripts/psym_bin_pairs.awk <transcript>
 #
-# WHY IT EXISTS. A P-SYM transcript for a layout change (M6 W5 T1's
-# member-displacement shift, M6 W5 T6's TU split) is thousands of pairs of one
+# WHY IT EXISTS. A P-SYM transcript for a layout change (a
+# member-displacement shift, a TU split) is thousands of pairs of one
 # or two repeated shapes. "Every pair is the same -8 displacement" is a claim
 # that is only checkable against EVERY pair, and a claim checked by eye over
 # thousands of lines is not checked. This bins them mechanically; the report
@@ -31,7 +31,7 @@
 #   NOP     both sides are alignment padding of different length.
 #   REND    one side renders a control-transfer target absolutely and the other
 #           as SELF+off, because objdump's nearest-symbol label crossed the
-#           enclosing symbol's range. Since M6 W5 T1 fix2 bounded the SELF rule
+#           enclosing symbol's range. The SELF rule is bounded
 #           by the symbol's own SIZE and resolves an out-of-range bare target
 #           to the symbol containing it, this bin is empty on every comparison
 #           in this tree: it is kept because a symbol whose table entry carries
@@ -54,16 +54,15 @@
 #           records that class does not reach: a target that NAMES a data
 #           symbol keeps its addend verbatim, deliberately, so `_ZN4hven3tblE
 #           +0x28` -> `+0x30` arrives as an UNCLASSIFIED pair even though one
-#           inserted datum ahead of it is the whole story. Registered by the
-#           SQP lane at M6 W5 T5 (M1), whose ten non-caller DIFFERS symbols
+#           inserted datum ahead of it is the whole story. Found in an SQP
+#           transcript whose ten non-caller DIFFERS symbols
 #           were exactly this shape and were reported as "real".
 #
-#           POSITIVE EVIDENCE, NOT THE ABSENCE OF A `.text` PREFIX (M6 W5 T6
-#           commit 0 fix2, Codex Important 1). As first landed this bin excluded
+#           POSITIVE EVIDENCE, NOT THE ABSENCE OF A `.text` PREFIX As first landed this bin excluded
 #           only names matching `.text`, so a same-target NAMED FUNCTION whose
 #           addend moved, and any non-`.text` executable section such as `.init`,
 #           were binned RDATA -- which is the opposite of what the paragraph
-#           above claims and of what G4 requires. The admission now needs the
+#           above claims and of what the bin's contract requires. The admission now needs the
 #           target to be a section name on an ALLOWLIST of known non-executable
 #           sections; a NAMED target (no leading dot) and any section not on the
 #           list stay OTHER, where they must be explained rather than counted.
@@ -76,7 +75,7 @@
 #           one; the only differing-addend pairs that reach a transcript name a
 #           SYMBOL, and those are exactly the class this bin may no longer
 #           admit without knowing whether the symbol is code or data. The
-#           SQP lane's T5 M1 case -- `_ZN4hven3tblE+0x28` -> `+0x30`, one
+#           SQP case -- `_ZN4hven3tblE+0x28` -> `+0x30`, one
 #           inserted datum ahead of it -- therefore lands in OTHER again and is
 #           explained by hand.
 #
@@ -94,7 +93,7 @@
 #           rather than folded into RENAME.
 #   WIDTH   the same instruction TEXT at two encoding LENGTHS, read off the
 #           ` ;LEN=` annotation psym_compare.sh adds to every non-pad
-#           instruction since M6 W5 T6 commit 0 fix3: a relative control
+#           instruction: a relative control
 #           transfer re-encoded rel8 <-> rel32 because its target moved nearer
 #           or further. This is the term rule 5 of the merged-pad class now
 #           carries beside the pad byte delta, and it is binned separately --
@@ -102,7 +101,7 @@
 #           LAYOUT consequence and a reader must be able to count them.
 #   OTHER   anything else: a finding.
 #
-# THE ADDR BIN IS DELIBERATELY NARROW (M6 W5 T1 fix1). It used to be "the two
+# THE ADDR BIN IS DELIBERATELY NARROW. It used to be "the two
 # sides are equal once every hex literal is blanked", which is not an address
 # claim at all: a BASE-REGISTER member displacement that moved by any amount
 # other than -8 -- a real layout change, and precisely what a fold or a member
@@ -129,13 +128,13 @@ function norm(s) { gsub(/0x[0-9a-f]+/, "H", s); sub(/^(\t[a-z0-9]+ +)[0-9a-f]+$/
 function nreloc(s) { gsub(/hven::solvers::(OptimizationProblemBase|NLPSolver)/, "T", s)
                      gsub(/(OptimizationProblemBase|NLPSolver)::JetJobModes/, "T::JetJobModes", s); return s }
 # The trailing ` ;PAD=<n>` psym_compare.sh's flatten_symbols() annotates onto a
-# pad line (M6 W5 T6 commit 0 fix1) is part of the compared text, so it reaches
+# pad line is part of the compared text, so it reaches
 # this transcript; accept it here too, or every annotated pad pair falls to
 # OTHER. Kept in step with is_pad_line()/is_pad_f() there.
 function ispad(s) { sub(/[ \t];PAD=([0-9]+|\?)$/, "", s)
                     return s ~ /^\t((data16 |cs |rex[0-9a-z.]* )*nop[wl]?( +[^ ]+)?|nop|xchg +%ax,%ax)$/ }
 # The ` ;LEN=<n>` psym_compare.sh s flatten_symbols() annotates onto every
-# NON-pad instruction line (M6 W5 T6 commit 0 fix3) is part of the compared
+# NON-pad instruction line is part of the compared
 # text there, so it reaches this transcript too. Every bin below tests the
 # instruction, so the annotation is taken OFF first and kept in `lenb`/`lena`;
 # a pair that is equal once it is off, and differs only in it, is the WIDTH

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_column_scaling.cpp — the M7 W2 SCL column (variable) layer of problem
+// test_column_scaling.cpp — the column (variable) layer of problem
 // scaling (detail/sqp/column_scaling.h, SqpOptions::column_scaling) and the
 // caller-unit feasibility guard it brought into the convergence test.
 //
@@ -836,7 +836,7 @@ TEST(CallerStationarityGuard, AnInaccuratePriceOnASmallComponentIsRefused) {
         << "the same in engine units under obj d = 1e-4";
 }
 
-// THE MULTIPLIER POLISH (S3). SAWPATH's shape in two columns: a coefficient column `a` with a
+// THE MULTIPLIER POLISH. SAWPATH's shape in two columns: a coefficient column `a` with a
 // large entry K in the row that pins a point value `p` (entry -1), grad f = (-K lambda*,
 // lambda*). The point is the optimum; the price is off by 2.4e-6 (9e-4 of itself), which the
 // guard refuses. The polish re-estimates it at the same x.
@@ -1197,7 +1197,7 @@ TEST(CallerStationarityGuard, NoKOptimalWithAnOrderOneCallerResidual) {
 }
 
 // ===========================================================================
-// THE CRUSHED, UNPRICED COMPONENT: the bounded honest exit (S3). Variables (a, b, y, z);
+// THE CRUSHED, UNPRICED COMPONENT: the bounded honest exit. Variables (a, b, y, z);
 // one equality K a + b = 1 (K = 1e6: the gate fires, the confirmation read agrees, the
 // Jacobian is constant); f = G y + 0.5 b^2 - eps z with y >= 0 (active, priced G) and
 // z <= 1e6. The row layer's objective factor is ~100 / G, so z's engine gradient is
@@ -1280,16 +1280,54 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
         EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
         EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
         EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";
-        if (eps > SqpOptions{}.termination.acceptable_stationarity_tol) {
-            EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
-            EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
-        } else {
-            // Within the acceptable tier in the caller's units: the weaker status, the exit named.
-            EXPECT_EQ(SolveStatus::kAcceptable, sol.status) << eps;
-            EXPECT_EQ(StopReason::kNone, sol.stop_reason) << eps;
-            EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"));
-        }
+        // Both residuals are above the default acceptable_stationarity_tol (1e-4), so both solves
+        // keep the stall's status. At default options the eps = 1e-3 case is kStalled since
+        // v0.2.2; under the 0.2.1 default (1e-2) it was kAcceptable. The labelled side is
+        // AnUnresolvableRefusalInsideTheAcceptableTierIsLabelled, below.
+        ASSERT_GT(eps, SqpOptions{}.termination.acceptable_stationarity_tol);
+        EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
+        EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
+        EXPECT_EQ(sol.message,
+                  "stalled: the scaled iteration converged in its own units but not in yours: a "
+                  "stationarity component stayed above optimality_tol both absolutely and "
+                  "relative to its own terms")
+            << "the message names the refusing measure";
     }
+}
+
+// The guard's stall exit inside the acceptable tier: the eps = 1e-3 case above with
+// acceptable_stationarity_tol = 1e-2 is labelled kAcceptable, the exit named. The label's
+// caller-unit half re-measures the returned point (one evaluation, counted in evals_full): the
+// same solve with the tier at its default (1e-4, below the residual 1e-3) is refused by the
+// guard's own verdict before that measurement, so the labelled solve reads exactly one more
+// full evaluation and nothing else moves.
+TEST(CallerStationarityGuard, AnUnresolvableRefusalInsideTheAcceptableTierIsLabelled) {
+    const double eps = 1e-3;
+    CrushedComponentModel model(eps);
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    opts.common.max_iterations = 300;
+    const SqpResult tight =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    opts.termination.acceptable_stationarity_tol = 1e-2;
+    const SqpResult wide =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(wide.scaling.columns_active);
+    ASSERT_EQ(SolveStatus::kStalled, tight.status);
+    ASSERT_EQ(StopReason::kCallerStationarityStalled, tight.stop_reason);
+    EXPECT_EQ(SolveStatus::kAcceptable, wide.status) << wide.message;
+    EXPECT_EQ(StopReason::kNone, wide.stop_reason);
+    EXPECT_NE(std::string::npos, wide.message.find("caller_stationarity_stalled")) << wide.message;
+    EXPECT_EQ(tight.counters.evals_full + 1, wide.counters.evals_full)
+        << "the label's caller-unit re-measurement";
+    EXPECT_EQ(tight.counters.major_iters, wide.counters.major_iters);
+    EXPECT_EQ(tight.counters.factorizations, wide.counters.factorizations);
+    EXPECT_EQ(tight.counters.scaled_convergence_refusals,
+              wide.counters.scaled_convergence_refusals);
+    ASSERT_EQ(tight.x.size(), wide.x.size());
+    EXPECT_TRUE((tight.x.array() == wide.x.array()).all());
+    EXPECT_NEAR(eps, wide.convergence.stationarity, 1e-12 * eps);
 }
 
 // THE STASIS RULE (the 2026-12 re-review): the refusal window ends the solve only when x has
@@ -1521,7 +1559,7 @@ TEST(ColumnScaledModel, EveryEvaluationIsTheCallersReparametrized) {
     EXPECT_EQ(base.eval_f(x), f);
     EXPECT_TRUE(vce.isApprox(ce, 0.0));
 
-    // The box as the absent-bound rule reads it at the default threshold (M8 B7),
+    // The box as the absent-bound rule reads it at the default threshold,
     // divided by d: an absent side is an infinity and stays one.
     Vec lower_read = base.lower();
     Vec upper_read = base.upper();
@@ -2305,7 +2343,7 @@ void expect_three_consumers_agree(const SqpResult &sol, const EndSink &sink, con
     ASSERT_EQ(1u, ledger.sqp_records().size());
     const SqpCounters &t = sink.ends.back(); // the outer solve closes last
     const SqpCounters &l = ledger.sqp_records()[0].counters;
-    // The column pair rides the end line (M7 W2 SCW): fired or not, and the spread.
+    // The column pair rides the end line: fired or not, and the spread.
     EXPECT_EQ(sol.scaling.columns_active, sink.columns.back().first);
     EXPECT_EQ(sol.scaling.column_spread, sink.columns.back().second);
     EXPECT_EQ(sol.counters.evals_full, t.evals_full);
@@ -2658,7 +2696,7 @@ TEST(ScaledConvergenceGuard, ABoxViolationAColumnFactorHidIsRefused) {
 }
 
 // ===========================================================================
-// THE HIDDEN GRADIENT (M7 W2 SCW): min 3 x0 + x1^2 / 2 s.t. 1e16 x0 + x1 = 1. The
+// THE HIDDEN GRADIENT: min 3 x0 + x1^2 / 2 s.t. 1e16 x0 + x1 = 1. The
 // rule shrinks x0's column to ~2^-27, so its stationarity component is read through
 // that factor: a warm start at x* whose price is off by 2e-15 carries a caller-unit
 // gradient of 20 in x0 and passes the scaled test at major 0.
@@ -2701,7 +2739,7 @@ class HiddenGradientModel : public NlpModel {
     Vec upper_ = Vec::Constant(2, 1e20);
 };
 
-// The guard refuses the warm prices; the polish re-estimates them at the same x (S3) and the
+// The guard refuses the warm prices; the polish re-estimates them at the same x and the
 // solve ends kOptimal there, with the prices the certificate was read at.
 TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPolished) {
     HiddenGradientModel model;
@@ -2717,7 +2755,7 @@ TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPol
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     opts.column_scaling_factor_max =
-        1e12; // the premise needs a factor of 2^-26; the default clamp is 2^10 (M8 I17)
+        1e12; // the premise needs a factor of 2^-26; the default clamp is 2^10
     opts.common.start_level = StartLevel::kWarm;
     SqpSolver driver{opts};
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point(),
@@ -2738,7 +2776,7 @@ TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPol
 }
 
 // ===========================================================================
-// THE SHIPPED DEFAULT (M7 W2 SCW): kAuto at 2^26. Below the gate it is the kOff solve
+// THE SHIPPED DEFAULT: kAuto at 2^26. Below the gate it is the kOff solve
 // plus one Jacobian read per row block, bit for bit.
 // ===========================================================================
 TEST(ColumnScalingDefault, BelowTheGateTheDefaultIsTheOffSolvePlusTheProbe) {
@@ -2769,7 +2807,7 @@ TEST(ColumnScalingDefault, BelowTheGateTheDefaultIsTheOffSolvePlusTheProbe) {
 }
 
 // ===========================================================================
-// THE ENGAGED ROW LAYER DOES NOT AMPLIFY THE OBJECTIVE (M7 W2 SCW). kAuto's own
+// THE ENGAGED ROW LAYER DOES NOT AMPLIFY THE OBJECTIVE. kAuto's own
 // engagement takes IPOPT's one-sided objective rule; the explicit toggle keeps the
 // two-sided one.
 // ===========================================================================
@@ -2864,7 +2902,7 @@ TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPa
 }
 
 // ===========================================================================
-// THE DECISION TRAVELS WITH THE WARM START (M7 W2 SCW, SqpWarmState::column_factors).
+// THE DECISION TRAVELS WITH THE WARM START (SqpWarmState::column_factors).
 // ===========================================================================
 TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     PolyFitModel model;

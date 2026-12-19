@@ -28,7 +28,7 @@
  *     bound multiplier of the right sign (D reads it); reading its residual as stationarity
  *     instead would refuse a KKT point. Such a column is priced only when its residual exceeds
  *     tau_D x the data scale (else z = 0 and S reads it); a certified one is exported at its
- *     bound (certified_bound_export, ruling 5). The re-priced z is returned
+ *     bound (certified_bound_export). The re-priced z is returned
  *     through @p z_repriced when asked for; the input is never modified.
  *  P. Every equality row (two-sided), inequality row (one-sided) and bound, with NO
  *     regularization allowance: a row's violation beyond its rounding floor

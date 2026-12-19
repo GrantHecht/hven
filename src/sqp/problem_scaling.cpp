@@ -137,7 +137,7 @@ ProblemScaling compute_problem_scaling(const Vec &grad, const SpMatRM &Je, const
 }
 
 // ===========================================================================
-// THE COLUMN LAYER (M7 W2 SCL), declared in detail/sqp/column_scaling.h. In
+// THE COLUMN LAYER, declared in detail/sqp/column_scaling.h. In
 // this TU rather than one of its own for the reason the row layer is here: it
 // runs once per solve over the start point's derivatives, and ColumnScaledModel's
 // per-evaluation arithmetic is one multiply per stored entry beside the model call
@@ -343,7 +343,8 @@ ColumnScaledModel::ColumnScaledModel(const NlpModel &model, Vec d, double infini
         }
     }
     // inf / d is inf, so an absent bound stays absent. A finite bound whose quotient
-    // overflows becomes infinite (the banner's OVERFLOW note).
+    // overflows becomes infinite; the driver installs no such factor set (the banner's
+    // OVERFLOW note).
     lower_ = model_.lower();
     upper_ = model_.upper();
     normalize_bounds(lower_, infinite_bound);

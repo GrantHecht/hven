@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The second-order report (S0 spec r6) on a route no fixture reaches: the semismooth-Newton
-// engine's deferred certification whose finishing FACTORIZATION fails (T6e, P15). No real backend
+// The second-order report on a route no fixture reaches: the semismooth-Newton
+// engine's deferred certification whose finishing FACTORIZATION fails. No real backend
 // fails that factorization on a fixture here, so the linear layer's FactorizeFaultInjector
 // (hven/detail/linear/fault_injection.h, docs/testing.md) fails it.
 //

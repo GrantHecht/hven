@@ -26,7 +26,8 @@ off; **caller step limit off** (`caller_step_limit ≤ 0`; `limit_subproblem_ste
   minus Rg-Z with `HonestRL` on the tail, at `0 < qpFeasTol`, if plain commits recur the iterates
   do not converge), `regime5_plain_recur` (in `Regime5`, plain commits recur) and
   `regime5_not_converge` (so a run in `Regime5` with `HonestRL` on its tail does not converge at
-  `0 < qpFeasTol`).
+  `0 < qpFeasTol`). Both non-convergence theorems also carry, in the Part B tree of the bounds
+  re-pin, the interim [Hyp] `PlainProj` on the tail's plain commits (Part C replaces it by QP-17).
 
 **The readings.** `HonestRL` (the floor reading of `region_limited`) and the residual
 readings at an `ACCEPT/ZERO·COMMIT` (what the next major's convergence test sees) are
@@ -71,6 +72,19 @@ trust region", `include/hven/detail/sqp/sqp_solver_impl.h:1134-1135`).
   false, `region_limited` is false (S:11291-11292), and `HonestRL` holds vacuously. With a finite
   `qp.trust_region_radius` and `Δ = +inf` the pins sit at the QP option's radius, and `HonestRL` is
   the trace check. So the legal configuration `trust_region_initial = +inf` is back in scope.
+
+## Bounds re-pin, Part B (2026-12-18; `proofs/lean/notes/sqp-bounds-repin-statements.md` §B.4)
+
+At `af040ad00` the main trial is `xTrialB` (the clamp of `x + v`, or `x` on a zeroing; the
+RECORDED bit `Ans.zeroed`). `vOut_zeroStep`, `plain_commit_step` and `zero_step_leaf` (its interim
+Part B form) state the commit point as `xTrialB`; `HonestRL` reads the projected step `stepP`. A
+plain commit with `zeroed = true`, or one whose projection shrank a raw step above the zero-step
+tolerance to one at or below it, moves by less than the floor, and the pin's raw `ZeroStep`
+excludes neither; so D3 (`plain_commit_step_floor_core`, `plain_commit_step_floor`), its consumer
+`plain_commit_move` and D4's family (`sr2_zero_dichotomy`, `zero_dichotomy_not_converge`,
+`regime5_not_converge`) carry the INTERIM [Hyp] `PlainProj` in the Part B tree; Part C replaces it
+by QP-17. `hq : QP_14 O` is dropped as unused from D4's family and `regime5_plain_recur`
+(2026-12-18).
 
 ## Not covered
 
@@ -117,9 +131,25 @@ the earlier form "the inf-norm is at least the radius" is not what the code give
 with the default `qp.trust_region_radius = +inf` no window is built and the reading is vacuous.
 Scope: caller step limit off (`caller_step_limit ≤ 0`; `limit_subproblem_step`, S:7148-7152), so
 `release_step_limit_pins` (S:7128-7146) folds no pin into `tr_active`. The state argument is kept
-for the call sites; the reading does not read it. [I], pending `P4-ZS-READ`. -/
-def HonestRL (cfg : Cfg) (_s : DState σ) (a : Ans σ) : Prop :=
-  (qsE a).regionLimited = true → ∀ v, (qsE a).p = some v → min cfg.Δmin cfg.qpFeasTol ≤ ‖v‖
+for the call sites; the reading does not read it. [I], pending `P4-ZS-READ`. CHANGED at the
+bounds re-pin, Part B (2026-12-18): the committed displacement is the PROJECTED step, so the
+reading is on `stepP` of the post-dispatch point (it now reads the state). For the walk from an
+in-box `x` the projection never clamps a trust-region-pinned coordinate (pinned at the window
+bound, strictly inside the variable box, `src/qp/walk/walk_engine.cpp:4237-4239`), so `stepP = v`
+there; SSN and IPQP stay [I], pending `P4-ZS-READ`, which reads the projected `row.step_norm`
+(S:11877 at `af040ad00`). -/
+def HonestRL (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  (qsV cfg s a).regionLimited = true → ∀ v, (qsV cfg s a).p = some v →
+    min cfg.Δmin cfg.qpFeasTol ≤ ‖stepP σ (dispS cfg s a).x v‖
+
+/-- **INTERIM [Hyp] of the Part B landing only** (bounds re-pin, 2026-12-18; §B.4): at a plain
+commit the main trial was not zeroed, and a projection that changed the step left it above the
+zero-step tolerance. Not a code fact and not a contract row; Part C discharges it from QP-17 and
+its restated `ZeroStep` (`plainProj_of_qp17`) and removes it from every statement. -/
+def PlainProj (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  a.zeroed = false ∧ ∀ v, (qsV cfg s a).p = some v → (qsV cfg s a).regionLimited = false →
+    Chg σ (dispS cfg s a).x v →
+      cfg.qpFeasTol * max 1 ‖stepP σ (dispS cfg s a).x v‖ < ‖stepP σ (dispS cfg s a).x v‖
 
 section One
 
@@ -140,11 +170,12 @@ theorem branch_opt (hP : Popt0 cfg s a) : branch cfg a s = brOpt cfg s a := by
     · simp only [hs3, hu, Bool.false_eq_true, ↓reduceIte]
       unfold brPast; rw [ite_eq_left hst]
 
-/-- The verdict pipeline when the zero-step test fires. -/
+/-- The verdict pipeline when the zero-step test fires. CHANGED at the bounds re-pin, Part B
+(2026-12-18; review B4): the trial point is `xTrialB`; `hZ` is the pin's `ZeroStep`. -/
 theorem vOut_zeroStep (hZ : ZeroStep cfg (qsE a)) :
     (vOut cfg s a).v = (if elasticApplied a = true ∧ (preludeState cfg s a).ev.h.gtR cfg.feasTol
       then .restore else .acceptF) ∧
-    (vOut cfg s a).xT = (qsE a).p.map (fun v => (optS cfg s a).x + v) ∧
+    (vOut cfg s a).xT = (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x) ∧
     (vOut cfg s a).socApplied = false ∧ (vOut cfg s a).srAdmitted = false := by
   set s₁ := preludeState cfg s a
   set sO := optS cfg s a
@@ -164,7 +195,7 @@ theorem vOut_zeroStep (hZ : ZeroStep cfg (qsE a)) :
   · show (verdictPipe cfg s₁ sO a).v = _
     rw [pipe_v, ite_eq_right hsrA, hv2, hv1, hf]
   · show (if srAdmP cfg s₁ sO a then some a.srX else if socAppP cfg s₁ sO a then
-        a.socA.p.map (fun v => sO.x + v) else (qsE a).p.map (fun v => sO.x + v)) = _
+        a.socA.p.map (fun v => σ.clamp (sO.x + v)) else (qsE a).p.map (xTrialB σ a.zeroed sO.x)) = _
     rw [ite_eq_right hsrA, ite_eq_right hsocA]
   · show decide (socAppP cfg s₁ sO a) = false
     exact decide_eq_false hsocA
@@ -172,7 +203,9 @@ theorem vOut_zeroStep (hZ : ZeroStep cfg (qsE a)) :
     exact decide_eq_false hsrA
 
 /-- (D1) **One major**: where the zero-step test fires on a `P_opt` major, the leaf is the
-hand-off, the zero-elastic restoration, or the unjudged zero-step accept, with their writes. -/
+hand-off, the zero-elastic restoration, or the unjudged zero-step accept, with their writes.
+INTERIM Part B form (bounds re-pin, 2026-12-18): the zero-step accept commits the main trial point
+`xTrialB` (Part C restates it with `zeroPt` and QP-17). -/
 theorem zero_step_leaf {c : Leaf} {r : Outcome σ} (h : MajorAns cfg O c s r a)
     (hP : Popt0 cfg s a) (hZ : ZeroStep cfg (qsE a)) :
     (c = .eqbHandoffZero ∧ a.eqbOn = true ∧ a.eqbSuspect = true ∧
@@ -180,7 +213,7 @@ theorem zero_step_leaf {c : Leaf} {r : Outcome σ} (h : MajorAns cfg O c s r a)
       (∃ o, c = .restoreVerdict .zeroElastic o ∧ elasticApplied a = true ∧
         (preludeState cfg s a).ev.h.gtR cfg.feasTol) ∨
       (∃ v sfx, (qsE a).p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖ ∧ c = .accept .zero sfx ∧
-        (sfx = .commit → ∃ s', r = .cont s' ∧ s'.x = (optS cfg s a).x + v ∧
+        (sfx = .commit → ∃ s', r = .cont s' ∧ s'.x = xTrialB σ a.zeroed (optS cfg s a).x v ∧
           s'.Δ = (optS cfg s a).Δ ∧ s'.lamE = a.lamC.1 ∧ s'.lamI = a.lamC.2)) := by
   obtain ⟨ra, -, -, hrun⟩ := h
   unfold runMajor at hrun
@@ -233,11 +266,13 @@ theorem finish_of_converged {c : Leaf} {r : Outcome σ} (h : MajorAns cfg O c s 
   obtain ⟨rfl, rfl⟩ := hrun
   exact ⟨rfl, by simp⟩
 
-/-- The step of a plain commit: an f- or h-type `ACCEPT·COMMIT` moves the post-optimal point by
-the routed QP step, which is not a zero step. -/
+/-- The step of a plain commit: an f- or h-type `ACCEPT·COMMIT` commits the main trial point of
+the routed QP step, which is not a zero step. CHANGED at the bounds re-pin, Part B (2026-12-18;
+review B4): the commit point is `xTrialB` (the clamp, or `x` on a zeroing). -/
 theorem plain_commit_step {k : AcceptKind} {s' : DState σ}
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h) :
-    ∃ v, (qsE a).p = some v ∧ s'.x = (optS cfg s a).x + v ∧ ¬ ZeroStep cfg (qsE a) := by
+    ∃ v, (qsV cfg s a).p = some v ∧ s'.x = xTrialB σ a.zeroed (optS cfg s a).x v ∧
+      ¬ ZeroStep cfg (qsE a) := by
   obtain ⟨ra, -, -, hrun⟩ := h
   obtain ⟨-, -, -, hkk, xC, hx, rfl⟩ := acc_shape hrun
   have hsoc : (vOut cfg s a).socApplied = false := by
@@ -262,36 +297,49 @@ theorem plain_commit_step {k : AcceptKind} {s' : DState σ}
     intro hP; have e : (vOut cfg s a).srAdmitted = decide (srAdmP cfg (preludeState cfg s a)
       (optS cfg s a) a) := rfl
     rw [e, decide_eq_false_iff_not] at hsr; exact hsr hP
-  have hxT : (vOut cfg s a).xT = (qsE a).p.map (fun v => (optS cfg s a).x + v) := by
+  have hxT : (vOut cfg s a).xT = (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x) := by
     show (if srAdmP cfg (preludeState cfg s a) (optS cfg s a) a then some a.srX
       else if socAppP cfg (preludeState cfg s a) (optS cfg s a) a then
-        a.socA.p.map (fun v => (optS cfg s a).x + v)
-      else (qsE a).p.map (fun v => (optS cfg s a).x + v)) = _
+        a.socA.p.map (fun v => σ.clamp ((optS cfg s a).x + v))
+      else (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x)) = _
     rw [ite_eq_right hsrP, ite_eq_right hsocP]
   rw [hxT] at hx
   rcases hp : (qsE a).p with _ | v
   · rw [hp] at hx; cases hx
   · rw [hp] at hx
     simp only [Option.map_some, Option.some.injEq] at hx
-    exact ⟨v, rfl, by simp only [commitState]; rw [hx], hZ⟩
+    exact ⟨v, hp, by simp only [commitState]; rw [hx], hZ⟩
 
 /-- (D3, core) The step floor at a plain commit (corrected 2026-12-18: no radius hypothesis; the
-reading `HonestRL` gives the region-limited case). -/
+reading `HonestRL` gives the region-limited case). In the Part B tree of the bounds re-pin
+(2026-12-18) it carries the INTERIM [Hyp] `PlainProj` (undischarged until Part C replaces it by
+QP-17): the commit point is `xTrialB`, and a zeroed or projection-shrunk plain commit would move by
+less than the floor. -/
 theorem plain_commit_step_floor_core {k : AcceptKind} {s' : DState σ}
     (hqf : cfg.qpFeasTol < 1)
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
-    (hon : HonestRL cfg s a) :
+    (hon : HonestRL cfg s a) (hpp : PlainProj cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖ := by
   obtain ⟨v, hpv, hx, hZ⟩ := plain_commit_step h hk
-  rw [hx, add_sub_cancel_left]
+  have hstep : s'.x - (optS cfg s a).x = stepP σ (dispS cfg s a).x v := by
+    rw [hx]
+    simp only [xTrialB, hpp.1, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  have hfl : ∀ w : Vec σ.n, cfg.qpFeasTol * max 1 ‖w‖ < ‖w‖ → min cfg.Δmin cfg.qpFeasTol ≤ ‖w‖ :=
+    fun w hn => by
+      refine le_trans (min_le_right _ _) ?_
+      rcases le_or_gt ‖w‖ 1 with h1 | h1
+      · rw [max_eq_left h1] at hn; linarith
+      · linarith
+  rw [hstep]
   cases hRL : (qsE a).regionLimited
-  · -- not region-limited: the zero-step test failed on the norm
-    have hn : cfg.qpFeasTol * max 1 ‖v‖ < ‖v‖ := by
+  · -- not region-limited: the projection changed the step (`PlainProj`), or it did not and the
+    -- zero-step test failed on the norm
+    by_cases hc : Chg σ (dispS cfg s a).x v
+    · exact hfl _ (hpp.2 v hpv hRL hc)
+    · rw [stepP_of_not_chg hc]
+      refine hfl v ?_
       by_contra hle; push Not at hle; exact hZ ⟨hRL, v, hpv, hle⟩
-    refine le_trans (min_le_right _ _) ?_
-    rcases le_or_gt ‖v‖ 1 with h1 | h1
-    · rw [max_eq_left h1] at hn; linarith
-    · linarith
   · -- region-limited: the reading
     exact hon hRL v hpv
 
@@ -306,13 +354,15 @@ by the QP's step, and with an honest `regionLimited` that step is at least `min(
 (a statement carries only what it needs): the validity, the initial state and the reachability
 (`hv`, `h0`, `hreach`), which no step of the proof reads. Its region-limited case is exactly the
 `HonestRL` assumption, so only the not-region-limited case is derived (from the failed zero-step
-test). MODEL statement; `HonestRL` is [I], pending `P4-ZS-READ`. -/
+test). MODEL statement; `HonestRL` is [I], pending `P4-ZS-READ`. In the Part B tree of the bounds re-pin
+(2026-12-18) it carries the INTERIM [Hyp] `PlainProj` (undischarged until Part C replaces it by
+QP-17), and "the QP's step" is the projected step `stepP`. -/
 theorem plain_commit_step_floor {cfg : Cfg} {O : Oracles σ} {s s' : DState σ} {a : Ans σ}
     {k : AcceptKind} (hqf : cfg.qpFeasTol < 1)
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
-    (hon : HonestRL cfg s a) :
+    (hon : HonestRL cfg s a) (hpp : PlainProj cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖ :=
-  plain_commit_step_floor_core hqf h hk hon
+  plain_commit_step_floor_core hqf h hk hon hpp
 
 /-- (D4) **The convergent-tail dichotomy** on the budget-lifted run in the regime minus Rg-Z:
 either a tail major ends in a zero-step leaf (D1; then, at the next measured major, D2 reads the
@@ -327,15 +377,19 @@ zero-step leaves' terminal readings are [I], pending `P4-ZS-READ`. Scope: caller
 (supersedes that of 2026-12-17): `hΔinit` is dropped, as in D3. CONDITIONAL SCHEMA on P4's
 hypotheses (`sr2_h_tendsto`) and `HonestRL`. The run is the IDEALIZED budget-lifted run
 (`UMajorRef`): every major may carry its own iteration budget, and no shipped solve is an infinite
-run. -/
+run. In the Part B tree of the bounds re-pin (2026-12-18) it carries the INTERIM [Hyp] `PlainProj`
+on the tail's plain commits (Part C replaces it by QP-17 along the run); `hq : QP_14 O` dropped as
+unused. -/
 theorem sr2_zero_dichotomy {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hPK : PK P cfg.K) (hσA : 0 < cfg.K.σA) (hq : QP_14 O)
+    (hPK : PK P cfg.K) (hσA : 0 < cfg.K.σA)
     (hr : RS_22 O) (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → RegimeNZ cfg (leaf k) (seq k) (ans k))
-    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k)) (hqf : cfg.qpFeasTol < 1)
+    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k))
+    (hpp : ∀ k, K₀ ≤ k → (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit) →
+      PlainProj cfg (seq k) (ans k)) (hqf : cfg.qpFeasTol < 1)
     (hL1 : ∃ L, ∀ k, L ≤ (measV (seq k).ev).φ) :
     (∃ k, K₀ ≤ k ∧ ZeroLeaf (leaf k)) ∨
       ((∀ k, K₀ ≤ k → (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit) →
@@ -350,14 +404,18 @@ theorem sr2_zero_dichotomy {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq 
     ⟨(hreg k hk).1, fun he => hz k hk (by
       have e : leaf k = .accept .zero .commit := he
       rw [e]; trivial), (hreg k hk).2⟩
-  refine ⟨fun k hk hc => ?_, sr2_h_tendsto hv hΔmax hPK hσA hq hr on h0 hnn0 hrun heqb hregU hL1⟩
+  refine ⟨fun k hk hc => ?_, sr2_h_tendsto hv hΔmax hPK hσA hr on h0 hnn0 hrun heqb hregU hL1⟩
   choose Mb hMb using hrun
   have hMA := (hMb k).1
-  rcases hc with hc | hc <;> rw [hc] at hMA
-  · exact plain_commit_step_floor_core (cfg := { cfg with maxIter := Mb k }) hqf hMA
-      (Or.inl rfl) (hon k hk)
-  · exact plain_commit_step_floor_core (cfg := { cfg with maxIter := Mb k }) hqf hMA
-      (Or.inr rfl) (hon k hk)
+  rcases hc with hc | hc
+  · have hp := hpp k hk (Or.inl hc)
+    rw [hc] at hMA
+    exact plain_commit_step_floor_core (cfg := { cfg with maxIter := Mb k }) hqf hMA
+      (Or.inl rfl) (hon k hk) hp
+  · have hp := hpp k hk (Or.inr hc)
+    rw [hc] at hMA
+    exact plain_commit_step_floor_core (cfg := { cfg with maxIter := Mb k }) hqf hMA
+      (Or.inr rfl) (hon k hk) hp
 
 /-! ## Non-convergence (review rider of 2026-12-18) -/
 
@@ -376,12 +434,13 @@ theorem optS_x_eq {P : FunnelParams} {cfg : Cfg} {s : DState σ} {a : Ans σ} (h
 /-- **The move at a plain commit** (D3 read at the major-start point): from a started state with
 no watchdog revert and no B2 answer, an f- or h-type commit moves the iterate itself by at least
 `min(Δmin, qpFeasTol)`. MODEL statement; `HonestRL` is [I], pending `P4-ZS-READ`. Scope: caller
-step limit off. -/
+step limit off. In the Part B tree of the bounds re-pin (2026-12-18) it carries the INTERIM [Hyp]
+`PlainProj` (undischarged until Part C replaces it by QP-17). -/
 theorem plain_commit_move {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {s s' : DState σ}
     {a : Ans σ} {k : AcceptKind} (hPK : PK P cfg.K) (hs : HNN s) (hst : s.started = true)
     (hW : ¬ WdRev cfg s a) (hb2 : ¬ (a.kf = true ∧ a.b2.isSome = true))
     (hqf : cfg.qpFeasTol < 1) (h : MajorAns cfg O (.accept k .commit) s (.cont s') a)
-    (hk : k = .f ∨ k = .h) (hon : HonestRL cfg s a) :
+    (hk : k = .f ∨ k = .h) (hon : HonestRL cfg s a) (hpp : PlainProj cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - s.x‖ := by
   have hkf : a.kf = true := by
     obtain ⟨ra, -, -, hrun⟩ := h
@@ -390,7 +449,7 @@ theorem plain_commit_move {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {s s' 
     rcases hb : a.b2 with _ | p
     · rfl
     · exact absurd ⟨hkf, by simp [hb]⟩ hb2
-  have := plain_commit_step_floor_core hqf h hk hon
+  have := plain_commit_step_floor_core hqf h hk hon hpp
   rwa [optS_x_eq hPK hs hkf hb hst hW] at this
 
 /-- The budget-lifted run's bookkeeping facts: `HNN` at every index, started from index `1` on (the
@@ -449,13 +508,17 @@ least `min(Δmin, qpFeasTol) > 0` (`plain_commit_move`). `RegimeNZ` alone does n
 recurrence (it admits SOC, slack-reset and failure-step commits and resumes); `Regime5` does
 (`regime5_plain_recur`). CONDITIONAL SCHEMA on the IDEALIZATION `UMajorRef`, `PK`, RS-22,
 `RefConform`, `RegimeNZ` and `HonestRL` ([I], pending `P4-ZS-READ`). Scope: caller step limit off.
-Tolerance gaps: the zero-step test read exactly (FP-7); ℝ radius (FP-1); production build only. -/
+In the Part B tree of the bounds re-pin (2026-12-18) it carries the INTERIM [Hyp] `PlainProj` on
+the tail's plain commits (Part C replaces it by QP-17 along the run). Tolerance gaps: the
+zero-step test read exactly (FP-7); ℝ radius (FP-1); production build only. -/
 theorem zero_dichotomy_not_converge {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid)
     (hPK : PK P cfg.K) (hr : RS_22 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (hreg : ∀ k, K₀ ≤ k → RegimeNZ cfg (leaf k) (seq k) (ans k))
-    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k)) (hqf0 : 0 < cfg.qpFeasTol)
+    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k))
+    (hpp : ∀ k, K₀ ≤ k → (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit) →
+      PlainProj cfg (seq k) (ans k)) (hqf0 : 0 < cfg.qpFeasTol)
     (hqf : cfg.qpFeasTol < 1)
     (hplain : ∀ p, ∃ k, p ≤ k ∧ (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit)) :
     ∀ xs : Vec σ.n, ¬ Tendsto (fun k => (seq k).x) atTop (𝓝 xs) := by
@@ -470,11 +533,12 @@ theorem zero_dichotomy_not_converge {P : FunnelParams} {cfg : Cfg} {O : Oracles 
     have hKw' : Kw ≤ k := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hk
     have h1 : 1 ≤ k := le_trans (le_max_right _ _) hk
     have hMA := (hMb k).1
+    have hp := hpp k hK0 hc
     rcases hc with hc | hc <;> rw [hc] at hMA
     · exact plain_commit_move (cfg := { cfg with maxIter := Mb k }) hPK (hnn k) (hstart k h1)
-        (hKw k hKw') (hreg k hK0).1 hqf hMA (Or.inl rfl) (hon k hK0)
+        (hKw k hKw') (hreg k hK0).1 hqf hMA (Or.inl rfl) (hon k hK0) hp
     · exact plain_commit_move (cfg := { cfg with maxIter := Mb k }) hPK (hnn k) (hstart k h1)
-        (hKw k hKw') (hreg k hK0).1 hqf hMA (Or.inr rfl) (hon k hK0)
+        (hKw k hKw') (hreg k hK0).1 hqf hMA (Or.inr rfl) (hon k hK0) hp
   intro xs hT
   have h1 : Tendsto (fun k => (seq (k + 1)).x) atTop (𝓝 xs) :=
     hT.comp (tendsto_add_atTop_nat 1)
@@ -491,10 +555,10 @@ theorem zero_dichotomy_not_converge {P : FunnelParams} {cfg : Cfg} {O : Oracles 
 stretch of stays ends (the stays lower P4's potential, `phi_stay_lt`, EQ-9, `Δmax < ⊤`) in a commit
 or a resume; resumes occur at most `maxEntries` times; and a commit in `Regime5` past the last
 watchdog revert is plain (`p5_commit`). CONDITIONAL SCHEMA on the IDEALIZATION `UMajorRef`, `PK`,
-QP-14, RS-22, `RefConform`, EQ-9 (`EqbConform`) and `Regime5` ([I], pending `P5-RG5-CENSUS`). -/
+RS-22 (`hq : QP_14 O` dropped as unused, 2026-12-18), `RefConform`, EQ-9 (`EqbConform`) and `Regime5` ([I], pending `P5-RG5-CENSUS`). -/
 theorem regime5_plain_recur {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid)
-    (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O)
+    (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K) (hr : RS_22 O)
     (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
@@ -512,7 +576,7 @@ theorem regime5_plain_recur {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
       have hfs := h0.2.2.2.2.2.2.2.2.1
       have hfull := h0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
       simp [Mirror, hfs, hfull]
-    | succ k ih => exact mirror_step ih ((hMA k).major hq)
+    | succ k ih => exact mirror_step ih ((hMA k).major)
   set Kc := max (max K₀ Kw) 1 with hKc
   have hKc0 : ∀ k, Kc ≤ k → K₀ ≤ k := fun k hk => le_trans (le_trans (le_max_left _ _)
     (le_max_left _ _)) hk
@@ -547,7 +611,7 @@ theorem regime5_plain_recur {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
       induction n with
       | zero => simp
       | succ n ih =>
-        have hlt := phi_stay_lt (cfg := C (p + n)) hv hΔmax hq (hMA (p + n)) (heqbC (p + n))
+        have hlt := phi_stay_lt (cfg := C (p + n)) hv hΔmax (hMA (p + n)) (heqbC (p + n))
           (hstayL (p + n) (by omega) (hno (p + n) (by omega)))
         have : phi cfg on (seq (p + (n + 1))) < phi cfg on (seq (p + n)) := hlt
         omega
@@ -561,7 +625,7 @@ theorem regime5_plain_recur {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     | zero => simp [h0.2.2.1]
     | succ n ih =>
       rw [Finset.card_filter, Finset.sum_range_succ, ← Finset.card_filter, ih.1]
-      rcases book_step ((hMA n).major hq) with ⟨e, hadm, hc⟩ | ⟨e, hc⟩ | ⟨e, hc, -⟩
+      rcases book_step ((hMA n).major) with ⟨e, hadm, hc⟩ | ⟨e, hc⟩ | ⟨e, hc, -⟩
       · have := congrArg SqpRestorationGuards.Book.entries e
         simp only [DState.book] at this
         rw [this, ite_eq_left hc]
@@ -588,22 +652,26 @@ theorem regime5_plain_recur {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
 in `Regime5` from `K₀` with `HonestRL` on the tail, at `0 < qpFeasTol < 1`, the iterates converge
 to no point. So at the shipped tolerances (`qp.feasibility_tol = 1e-9`) P5'd speaks only of
 non-convergent runs; its convergent reading is the tolerance-zero one. CONDITIONAL SCHEMA on the
-IDEALIZATION `UMajorRef`, `PK`, QP-14, RS-22, `RefConform`, EQ-9, `Regime5` ([I], pending
-`P5-RG5-CENSUS`) and `HonestRL` ([I], pending `P4-ZS-READ`). Scope: caller step limit off.
+IDEALIZATION `UMajorRef`, `PK`, RS-22, `RefConform`, EQ-9, `Regime5` ([I], pending
+`P5-RG5-CENSUS`) and `HonestRL` ([I], pending `P4-ZS-READ`). Scope: caller step limit off. In the
+Part B tree of the bounds re-pin (2026-12-18) it carries the INTERIM [Hyp] `PlainProj` on the
+tail's plain commits (Part C replaces it by QP-17 along the run); `hq : QP_14 O` dropped as unused.
 Tolerance gaps: the zero-step test read exactly (FP-7); ℝ radius (FP-1); production build only. -/
 theorem regime5_not_converge {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid)
-    (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O)
+    (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K) (hr : RS_22 O)
     (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → Regime5 cfg (leaf k) (seq k) (ans k))
-    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k)) (hqf0 : 0 < cfg.qpFeasTol)
+    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k))
+    (hpp : ∀ k, K₀ ≤ k → (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit) →
+      PlainProj cfg (seq k) (ans k)) (hqf0 : 0 < cfg.qpFeasTol)
     (hqf : cfg.qpFeasTol < 1) :
     ∀ xs : Vec σ.n, ¬ Tendsto (fun k => (seq k).x) atTop (𝓝 xs) :=
   zero_dichotomy_not_converge hv hPK hr h0 hnn0 hrun
-    (fun k hk => ⟨(hreg k hk).1.1, (hreg k hk).1.2.2⟩) hon hqf0 hqf
-    (regime5_plain_recur hv hΔmax hPK hq hr on h0 hnn0 hrun heqb hreg)
+    (fun k hk => ⟨(hreg k hk).1.1, (hreg k hk).1.2.2⟩) hon hpp hqf0 hqf
+    (regime5_plain_recur hv hΔmax hPK hr on h0 hnn0 hrun heqb hreg)
 
 end
 

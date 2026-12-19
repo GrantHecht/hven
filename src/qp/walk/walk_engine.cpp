@@ -178,10 +178,10 @@ std::uint64_t detail::options_fingerprint(const QpOptions &opts, const QpExperim
     if (opts.hessian_known_convex) {
         fold(1);
     }
-    // Tags 2-6 were the five QPD arms' (removed in 0.2.0); they are not reused.
-    // Tag 7 was the stationarity-witness reading's (M8 QPC-S), now the experimental key
+    // Tags 2-6 were the five degeneracy-experiment arms' (removed in 0.2.0); they are not reused.
+    // Tag 7 was the stationarity-witness reading's, now the experimental key
     // `qp.stationarity_witness_reading`, folded with every resolved member below; 7 is not reused.
-    // Tags 8 and 9 were walk-degen's two switches, now the experimental keys
+    // Tags 8 and 9 were the two walk-degeneracy switches, now the experimental keys
     // `qp.converged_refinement` and `qp.strict_row_certificate`, folded with every resolved member
     // below; 8 and 9 are not reused.
     // EVERY resolved experimental member, in id order, as (id, type code, value bits): folding
@@ -235,10 +235,14 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     out.certificate = detail::TerminalCertificate{};
     // The input face's report never survives: every early failure below returns the default
-    // (nothing established); the two answer outcomes build their own (S0).
+    // (nothing established); the two answer outcomes build their own.
     out.second_order = {};
 
     qp_in.validate();
+    qp_in.validate_values("QpEngine::refine_on_face");
+    // The options are caller input too, refused before the face is read.
+    const QpOptions eff_opts =
+        resolve_effective_options(opts_, overrides, "QpEngine::refine_on_face");
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
@@ -248,8 +252,6 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         static_cast<Index>(face.ineq_active.size()) != mi || !face.x.allFinite()) {
         return QpStatus::kNumericalError;
     }
-
-    const QpOptions eff_opts = resolve_effective_options(opts_, overrides);
 
     // --- The face, transcribed into a WorkingSet ----------------------
     //
@@ -316,7 +318,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     }
 
     // --- One exact solve on that face ---------------------------------
-    // THE EQP-REFINE TEMPORARY, at this engine's thread count (M6 W5 T8.8).
+    // THE EQP-REFINE TEMPORARY, at this engine's thread count.
     // It dies inside this call, so no boundary observation can read its count;
     // what covers it is the CONSTRUCTION RULE (kkt_factor.h) plus this line.
     detail::KktFactor kkt(threads_, dense_policy_);
@@ -324,8 +326,8 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // THE PROXIMAL CENTRE for a re-solve OF THE CALLER'S OWN FACE is the point
     // the caller stopped at: this function re-solves the same subproblem from
     // there (eqp_solve.h states the system).
-    // WHAT THIS CALL PROMISES IS THE FACE'S EXACT ANSWER, and since M7 W2 E4 fix
-    // round 1 solve_eqp delivers it: its UNREGULARIZED POLISH (ruling E4-11,
+    // WHAT THIS CALL PROMISES IS THE FACE'S EXACT ANSWER, and
+    // solve_eqp delivers it: its UNREGULARIZED POLISH (
     // eqp_solve.h's polish_eqp_core) takes the regularization back out of the
     // answer wherever the face's own exact system has one, which is why this
     // function needs nothing of its own for it. `out.counters.eqp_polish_steps`
@@ -344,7 +346,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     out.counters.diagnostics.eqp_refine_iters += eqp.residual_refine_iters;
     out.counters.diagnostics.eqp_polish_steps += eqp.polish_steps;
     if (eqp.residual_refused) {
-        // THE EQP-SITE RESIDUAL CHECK (E4-4): the face's own solve does not solve
+        // THE EQP-SITE RESIDUAL CHECK: the face's own solve does not solve
         // its own system, so there is no refined point to offer the caller.
         ++out.counters.diagnostics.eqp_residual_refusals;
         if (eqp.retake_refused) {
@@ -356,7 +358,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         return QpStatus::kNumericalError;
     }
     // The evidence is captured once: the verdict reads it, and so does the second-order report of
-    // an answer (S0, reporting only).
+    // an answer (reporting only).
     const hven::linear::InertiaEvidence face_inertia = detail::kkt_inertia(kkt);
     if (detail::inertia_verdict(face_inertia, ws.num_free(), me + n_working) !=
         detail::InertiaVerdict::kOk) {
@@ -372,16 +374,20 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // subproblem: centred on the clamped origin and intersected with the
     // real box. Compared to `feas_tol`, so no new tolerance is
     // introduced.
-    for (Index i = 0; i < n; ++i) {
+    // One definition of the effective window, shared by this gate and by the certificate's
+    // reading of trust-region-pinned columns below, so the two cannot drift apart.
+    const auto effective_window = [&](Index i) {
         const double lo = qp_in.lower(i);
         const double up = qp_in.upper(i);
-        double lo_eff = lo;
-        double up_eff = up;
-        if (tr_enabled) {
-            const double c = std::min(std::max(0.0, lo), up);
-            lo_eff = std::max(lo, c - eff_opts.trust_region_radius);
-            up_eff = std::min(up, c + eff_opts.trust_region_radius);
+        if (!tr_enabled) {
+            return std::pair<double, double>{lo, up};
         }
+        const double c = std::min(std::max(0.0, lo), up);
+        return std::pair<double, double>{std::max(lo, c - eff_opts.trust_region_radius),
+                                         std::min(up, c + eff_opts.trust_region_radius)};
+    };
+    for (Index i = 0; i < n; ++i) {
+        const auto [lo_eff, up_eff] = effective_window(i);
         if (eqp.x(i) < lo_eff - eff_opts.feasibility_tol ||
             eqp.x(i) > up_eff + eff_opts.feasibility_tol) {
             return QpStatus::kNumericalError;
@@ -405,12 +411,32 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     Vec lambda_i = Vec::Zero(mi);
     Vec z = Vec::Zero(n);
     price(qp, ws, eqp, lambda_e, lambda_i, z);
+    // THE CERTIFICATE READS THE QP AS POSED. The solve held each trust-region-pinned column fixed
+    // at the caller's value; read so, the column is unsigned and at distance zero, and a
+    // wrong-signed price or an offset from the trust-region bound would pass unseen. For the
+    // reading each such column carries its effective bounds (box intersected with the gate's
+    // window) and is held at the nearer one, as run() holds a trust-region bound: its sign and its
+    // price times distance are read. No trust-region pin, no change.
+    if (any_tr_pin) {
+        for (Index i = 0; i < n; ++i) {
+            const auto si = static_cast<std::size_t>(i);
+            if (!face.tr_active[si]) {
+                continue;
+            }
+            const auto [lo_eff, up_eff] = effective_window(i);
+            tr_problem.lower(i) = lo_eff;
+            tr_problem.upper(i) = up_eff;
+            ws.bound_state()[si] = lo_eff == up_eff                         ? BoundState::kFixed
+                                   : eqp.x(i) - lo_eff <= up_eff - eqp.x(i) ? BoundState::kAtLower
+                                                                            : BoundState::kAtUpper;
+        }
+    }
     // THE TERMINAL CERTIFICATE, ENFORCED (stage B; terminal_certificate.h): this face's answer is
     // returned as an optimal one, so it passes the walk's certificate or is not returned -- read
-    // on the face's QP (TR pins fixed in place), z before the trust-region clearing, under the
-    // clean agreeing kOk verdict checked above. The face solve above IS the unregularized re-solve
-    // (solve_eqp's polish), so no repair is taken: a failed reading returns kInexact or
-    // kNumericalError (below) and the caller decides.
+    // on the QP as posed (above: trust-region-pinned columns at their effective bound), z before
+    // the trust-region clearing, under the clean agreeing kOk verdict checked above. The face solve
+    // above IS the unregularized re-solve (solve_eqp's polish), so no repair is taken: a failed
+    // reading returns kInexact or kNumericalError (below) and the caller decides.
     Vec z_cert;
     {
         const double cap = experimental_.converged_refinement
@@ -447,7 +473,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         }
         detail::count_terminal_certificate(out.counters, out.certificate);
     }
-    // qp-cert-contract: a failed reading on a reason that leaves a usable answer (a gray row, a
+    // A failed reading on a reason that leaves a usable answer (a gray row, a
     // sign, stationarity, complementarity) returns that answer kInexact, filled in below exactly as
     // a certified one, the reading attached; the caller decides whether to take it. A structural
     // row, a bound or the cap returns kNumericalError and the caller keeps its own answer.
@@ -460,7 +486,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         ++out.counters.diagnostics.terminal_certificate.inexact;
         outcome = QpStatus::kInexact;
     }
-    // THE SECOND-ORDER REPORT of the two answer outcomes (S0, reporting only): the face's KKT
+    // THE SECOND-ORDER REPORT of the two answer outcomes (reporting only): the face's KKT
     // matrix as factorized by solve_eqp, [H + delta I, A'; A, -mu I] at the effective shifts (its
     // polish refines the answer on that factor and refactorizes nothing), read kOk above.
     out.second_order = detail::make_second_order_report(
@@ -477,7 +503,8 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     z = std::move(z_cert);
     std::vector<BoundState> refined_bound_state = face.bound_state;
     {
-        // The local face's states (TR pins fixed) decide which columns are free; the caller's
+        // The local face's states (TR pins held at their effective bound, so not free) decide which
+        // columns are free; the caller's
         // view is updated only where the helper reported a column at its bound.
         std::vector<BoundState> local = ws.bound_state();
         out.counters.diagnostics.terminal_certificate.bound_exports +=
@@ -493,9 +520,10 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // Section 6's reporting exclusion, applied here for the same
         // reason `run()` applies it: a trust-region pin is not a bound of
         // the caller's problem, so it may not leave a price behind.
-        // The certificate read this face's effective problem (TR pins as bounds): stationarity of
-        // the returned point is certified off the TR-held columns, and on them the residual is the
-        // bound's multiplier, sign certified (see run()).
+        // The certificate read the posed problem (TR pins as bounds of the effective box, above):
+        // stationarity of the returned point is certified off the TR-held columns, and on them the
+        // residual is the bound's multiplier, its sign and its price times distance certified (see
+        // run()).
         for (Index i = 0; i < n; ++i) {
             if (face.tr_active[static_cast<std::size_t>(i)]) {
                 z(i) = 0.0;
@@ -508,7 +536,8 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     out.z = std::move(z);
     out.bound_state = std::move(refined_bound_state);
     // ineq_active/tr_active are the caller's OWN exports, carried verbatim, and so is
-    // bound_state outside ruling 5's columns: this solve did not change the face, it solved it.
+    // bound_state outside the certified-bound export's columns: this solve did not change the
+    // face, it solved it.
     if (outcome == QpStatus::kInexact) {
         out.status = QpStatus::kInexact;
         out.inexact_reason = detail::public_inexact_reason(out.certificate.reason);
@@ -517,31 +546,34 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
 }
 
 QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
-                                              const QpSolveOverrides &overrides) const {
+                                              const QpSolveOverrides &overrides,
+                                              const char *entry) const {
     if (std::isnan(overrides.trust_region_radius) || overrides.trust_region_radius < 0.0) {
         throw std::invalid_argument(
-            fmt::format("QpEngine::solve: SolveOverrides.trust_region_radius must be >= 0, or the "
+            fmt::format("{}: QpSolveOverrides.trust_region_radius must be >= 0, or the "
                         "+inf sentinel "
                         "for \"use opts_.trust_region_radius\" (qp_types.h) -- got {}",
-                        overrides.trust_region_radius));
+                        entry, overrides.trust_region_radius));
     }
     if (!std::isfinite(overrides.trust_region_radius) &&
         (std::isnan(opts.trust_region_radius) || opts.trust_region_radius < 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.trust_region_radius must be >= 0, or the +inf value that "
-            "disables the trust region (qp_types.h) -- got {}",
-            opts.trust_region_radius));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.trust_region_radius must be >= 0, or the +inf value that "
+                        "disables the trust region (qp_types.h) -- got {}",
+                        entry, opts.trust_region_radius));
     }
     if (std::isnan(overrides.primal_regularization)) {
-        throw std::invalid_argument(
-            "QpEngine::solve: SolveOverrides.primal_regularization must not be NaN (negative is "
+        throw std::invalid_argument(fmt::format(
+            "{}: QpSolveOverrides.primal_regularization must not be NaN (negative is "
             "the "
-            "documented sentinel for \"use opts_.primal_regularization\" -- see qp_types.h)");
+            "documented sentinel for \"use opts_.primal_regularization\" -- see qp_types.h)",
+            entry));
     }
     if (std::isnan(overrides.dual_regularization)) {
-        throw std::invalid_argument(
-            "QpEngine::solve: SolveOverrides.dual_regularization must not be NaN (negative is the "
-            "documented sentinel for \"use opts_.dual_regularization\" -- see qp_types.h)");
+        throw std::invalid_argument(fmt::format(
+            "{}: QpSolveOverrides.dual_regularization must not be NaN (negative is the "
+            "documented sentinel for \"use opts_.dual_regularization\" -- see qp_types.h)",
+            entry));
     }
     // The guard on each of these two is the EXACT NEGATION of the
     // corresponding resolution ternary's condition below, so "checked" and
@@ -551,39 +583,69 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
     if (!(overrides.primal_regularization >= 0.0) &&
         (std::isnan(opts.primal_regularization) || opts.primal_regularization < 0.0)) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.primal_regularization must be >= 0 (0 means no primal "
-            "regularization; negative is SolveOverrides' sentinel, never a stored value "
+            "{}: QpOptions.primal_regularization must be >= 0 (0 means no primal "
+            "regularization; negative is QpSolveOverrides' sentinel, never a stored value "
             "-- qp_types.h) -- got {}",
-            opts.primal_regularization));
+            entry, opts.primal_regularization));
     }
     if (opts.max_iterations && *opts.max_iterations < 1) {
         throw std::invalid_argument(
-            fmt::format("QpEngine::solve: QpOptions.max_iterations must be empty or >= 1 -- got {}",
+            fmt::format("{}: QpOptions.max_iterations must be empty or >= 1 -- got {}", entry,
                         *opts.max_iterations));
     }
     if (!(overrides.dual_regularization >= 0.0) &&
         (std::isnan(opts.dual_regularization) || opts.dual_regularization < 0.0)) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.dual_regularization must be >= 0 (0 means no dual "
-            "regularization; negative is SolveOverrides' sentinel, never a stored value "
+            "{}: QpOptions.dual_regularization must be >= 0 (0 means no dual "
+            "regularization; negative is QpSolveOverrides' sentinel, never a stored value "
             "-- qp_types.h) -- got {}",
-            opts.dual_regularization));
+            entry, opts.dual_regularization));
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
     // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
     // only where it is read (run(): qp.converged_refinement): inert fields are not refused
     // with the option off.
     if (experimental_.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
-            "for \"no cap\" (qp_types.h) -- got {}",
-            overrides.row_accuracy_cap));
+        throw std::invalid_argument(
+            fmt::format("{}: QpSolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
+                        "for \"no cap\" (qp_types.h) -- got {}",
+                        entry, overrides.row_accuracy_cap));
     }
     if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
-            "or >= 0 (qp_types.h) -- got {}",
-            overrides.row_accuracy_eq_rows));
+        throw std::invalid_argument(
+            fmt::format("{}: QpSolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
+                        "or >= 0 (qp_types.h) -- got {}",
+                        entry, overrides.row_accuracy_eq_rows));
+    }
+    // THE REST OF THE OPTIONS THE WALK READS, on their documented domains (qp_options_fields.h):
+    // each in the negated form, so NaN is refused. The SQP driver's options validation enforces
+    // the same domains on its own QpOptions before any engine is built.
+    if (!(opts.feasibility_tol > 0.0) || std::isinf(opts.feasibility_tol)) {
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.feasibility_tol must be finite and > 0 -- got {}", entry,
+                        opts.feasibility_tol));
+    }
+    if (!(opts.optimality_tol > 0.0) || std::isinf(opts.optimality_tol)) {
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.optimality_tol must be finite and > 0 -- got {}", entry,
+                        opts.optimality_tol));
+    }
+    if (!(opts.schur_condition_max >= 1.0) || std::isinf(opts.schur_condition_max)) {
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.schur_condition_max must be finite and >= 1 -- got {}",
+                        entry, opts.schur_condition_max));
+    }
+    if (opts.max_schur_border_dimension < 0) {
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.max_schur_border_dimension must be >= 0 -- got {}", entry,
+                        opts.max_schur_border_dimension));
+    }
+    if (opts.working_set_algebra != QpWorkingSetAlgebra::kRefactorize &&
+        opts.working_set_algebra != QpWorkingSetAlgebra::kSchurBorder) {
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.working_set_algebra ({}) is not a QpWorkingSetAlgebra "
+                        "enumerator",
+                        entry, static_cast<long long>(opts.working_set_algebra)));
     }
     QpOptions eff = opts;
     eff.trust_region_radius = std::isfinite(overrides.trust_region_radius)
@@ -594,6 +656,23 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
                                     : opts.primal_regularization;
     eff.dual_regularization = overrides.dual_regularization >= 0.0 ? overrides.dual_regularization
                                                                    : opts.dual_regularization;
+    // THE EFFECTIVE REGULARIZATION IS FINITE: +inf passes every >= 0 test above and would put an
+    // infinite diagonal in the KKT matrix. Read on the resolved value, so the message names the
+    // field that supplied it.
+    if (std::isinf(eff.primal_regularization)) {
+        throw std::invalid_argument(fmt::format(
+            "{}: the primal regularization must be finite -- got {} from {}", entry,
+            eff.primal_regularization,
+            overrides.primal_regularization >= 0.0 ? "QpSolveOverrides.primal_regularization"
+                                                   : "QpOptions.primal_regularization"));
+    }
+    if (std::isinf(eff.dual_regularization)) {
+        throw std::invalid_argument(fmt::format(
+            "{}: the dual regularization must be finite -- got {} from {}", entry,
+            eff.dual_regularization,
+            overrides.dual_regularization >= 0.0 ? "QpSolveOverrides.dual_regularization"
+                                                 : "QpOptions.dual_regularization"));
+    }
     return eff;
 }
 
@@ -625,7 +704,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // `border_` now points at still carries the numerics this identity
     // describes, not merely whether the PROBLEM still looks the same.
     //
-    // THE OPTIONS FINGERPRINT IS A FOURTH ADOPTION CONJUNCT (M6 W5 T8.3).
+    // THE OPTIONS FINGERPRINT IS A FOURTH ADOPTION CONJUNCT.
     // Conditions (a)-(e) below fingerprint the PROBLEM and the FACTOR OBJECT and
     // never the ENGINE OPTIONS the K0 was built under, so an engine with a
     // different schur_cap, ws_algebra or regularization would otherwise adopt a
@@ -707,15 +786,33 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // keep their negative-means-sentinel convention (qp_types.h); only
     // NaN is rejected for them. The SAME domain is enforced on
     // opts_.trust_region_radius whenever the +inf sentinel selects it.
-    QpOptions eff_opts = resolve_effective_options(opts_, overrides);
+    QpOptions eff_opts = resolve_effective_options(opts_, overrides, "QpEngine::solve");
 
     qp_in.validate();
+    // THE VALUES AND THE SEED, refused at the boundary (CLAUDE.md section 4): a non-finite entry
+    // reaches the dense factor or the ratio test as NaN arithmetic, and a non-finite seed point
+    // survives start_center's clamp. A seed block whose size does not match is not read (a cold
+    // start for that block, as before), so it is checked only where it is read.
+    qp_in.validate_values("QpEngine::solve");
+    if (seed != nullptr) {
+        if (seed->x.size() == qp_in.n() && !seed->x.allFinite()) {
+            Index bad = 0;
+            while (std::isfinite(seed->x(bad))) {
+                ++bad;
+            }
+            throw std::invalid_argument(
+                fmt::format("QpEngine::solve: seed.x({}) = {} is not finite", bad, seed->x(bad)));
+        }
+        if (static_cast<Index>(seed->bound_state.size()) == qp_in.n()) {
+            detail::validate_bound_states(seed->bound_state, "QpEngine::solve: seed.bound_state");
+        }
+    }
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
     if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
+            "QpEngine::solve: QpSolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
             overrides.row_accuracy_eq_rows, me));
     }
@@ -760,7 +857,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): taken at the kOptimal site below
     // and exported on QpSolution::certificate. A reading: nothing in this function reads it back.
     detail::TerminalCertificate terminal_certificate;
-    // THE SECOND-ORDER REPORT'S EVIDENCE (S0, reporting only): written beside the certificate at
+    // THE SECOND-ORDER REPORT'S EVIDENCE (reporting only): written beside the certificate at
     // its one assignment below, read by nothing but the report built at the export.
     bool so_clean_read = false;
     double so_delta = 0.0;
@@ -804,10 +901,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // kkt_assembly.h/eqp_solve.h/bordered_eqp.h -- sees the effective
     // bounds. That is the entire implementation of section 6's "TR bounds
     // participate exactly like real bounds".
-    // QPD-P perturbs the effective problem in place (restored exactly before any terminal verdict),
-    // so the walk reads a problem it owns: the trust-region copy, or else a copy of the caller's
-    // whenever QPD-P may run: THE CYCLE-PROOF MEMORY's first cycle event (section 4) arms it
-    // mid-solve on the independent walk.
+    // The lazy data perturbation acts on the effective problem in place (restored exactly before
+    // any terminal verdict), so the walk reads a problem it owns: the trust-region copy, or else a
+    // copy of the caller's whenever the perturbation may run: THE CYCLE-PROOF MEMORY's first cycle
+    // event (section 4) arms it mid-solve on the independent walk.
     const bool perturbation_armable = eff_opts.independent_working_set;
     QpProblem qp_work;
     if (!tr_enabled && perturbation_armable) {
@@ -985,7 +1082,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     bool start_pass = true;
     bool recheck_pending = false;
     // The member the last deferred add admitted (kind kEq = none): a re-check
-    // that removes it marks it known-dependent at that point (E2 fix1, D3(b)).
+    // that removes it marks it known-dependent at that point (the known-dependent refusal).
     detail::WsMember deferred_member;
     Index shift_adds_checked = 0;
     // THE BORDER RETREAT: set when the add site's no-admissible rule would
@@ -1007,10 +1104,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     double stagnation_r = 0.0;
     bool stagnation_r_over_floor = false;
     bool stagnation_read = false;
-    // The previous pass held a gray-zone terminal for the ordinary step (KOPT-1X).
+    // The previous pass held a gray-zone terminal for the ordinary step (the 1x row contract).
     bool gray_hold_next = false;
-    // KOPT-1X R2: a return from the certifying site (kGrayReturnBudget) forces the next KKT point's
-    // hold, and the returns left.
+    // THE GRAY RETURN: a return from the certifying site (kGrayReturnBudget) forces the next KKT
+    // point's hold, and the returns left.
     bool gray_return_pending = false;
     Index gray_returns_left = detail::kGrayReturnBudget;
     // A return is taken only if the previous one's ordinary step made structural progress (it added
@@ -1111,10 +1208,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     Vec cycle_best_lambda_i;
     Vec cycle_best_z;
     bool cycle_best_valid = false;
-    // An exit re-seated QPD-P pins on the exact data (THE EXIT RE-PRICE below the loop).
+    // An exit re-seated perturbation pins on the exact data (THE EXIT RE-PRICE below the loop).
     bool exit_pins_reseated = false;
-    // A bounded restart (start repair, post-probe restart, gray return, QPD-P restore): the point
-    // memory and the history start afresh.
+    // A bounded restart (start repair, post-probe restart, gray return, perturbation restore):
+    // the point memory and the history start afresh.
     const auto cycle_restart = [&] {
         pt_clear(seen);
         seen.pt_anchor = std::numeric_limits<double>::infinity();
@@ -1126,13 +1223,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
     QpStatus status = crossed_bounds ? QpStatus::kInfeasible : QpStatus::kIterationLimit;
 #ifdef HVEN_TESTING
-    // M7 W2 M5's DEGENERACY ARMS (degeneracy_arm.h). Clears the published
+    // THE DEGENERACY ARMS (degeneracy_arm.h). Clears the published
     // stationarity scale so this solve's first drop can never be judged
     // against the PREVIOUS solve's scale, re-arms an arm a previous solve
     // disarmed, and stamps the solve so no cached decomposition can be reused
     // across two problems; it arms nothing and starts nothing.
     detail::testing::QpDegeneracyArmState::begin_solve();
-    // ARM B1's ENTRY REPAIR (amendment A3), AND IT RUNS BEFORE THE OBSERVER
+    // ARM B1's ENTRY REPAIR, AND IT RUNS BEFORE THE OBSERVER
     // OPENS THIS SOLVE, deliberately. `ws` at this point is the set the walk
     // would start from -- the seed ingest and the seeding `refresh_shifts` are
     // both above -- and the repair is the last thing that can change it. Taking
@@ -1153,11 +1250,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // `ws` here is the set the first pass starts from: the seed ingest, the
     // seeding refresh_shifts and arm B1's entry repair are all above.
     detail::testing::QpWalkObserver::begin_solve(warm, n, me, mi, eff_max_iter, ws);
-    // M7 W2 M4's ANTI-CYCLING ARMS (anti_cycling_arm.h). With no arm armed
+    // THE ANTI-CYCLING ARMS (anti_cycling_arm.h). With no arm armed
     // this starts nothing and every hook below runs production's statements.
     // Armed, it begins EXPAND's first expanding sequence (§4.2) for this solve.
     detail::testing::QpAntiCycleArmState::begin_solve();
-    // M7 W2 M5's POST-DROP INERTIA DIAGNOSTIC owns its OWN factor and its OWN
+    // THE DEGENERACY ARMS' POST-DROP INERTIA DIAGNOSTIC owns its OWN factor and its OWN
     // face, and never the engine's. That is the whole of why it is bit-neutral
     // on every algebra path rather than only on the eliminated one: the
     // measurement is taken by calling `eliminated_candidate` directly on a
@@ -1196,7 +1293,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // Set when the footprint ride's add site passed its blocker over to a landing point outside
     // the row budget: the next pass (the same pass solved again) does not ride.
     bool footprint_ride_refused = false;
-    // THE STOP POLL (M8 AP-5 G4), hoisted: null unless the SQP driver armed it.
+    // THE STOP POLL, hoisted: null unless the SQP driver armed it.
     const std::atomic<bool> *const stop = stop_flag_;
     detail::poll_stop_begin_solve(stop, detail::StopPollSite::kWalk);
     // THE FACE EACH PASS'S EQP WAS SOLVED ON, kept beside the answer: its lambda_w is indexed by
@@ -1268,8 +1365,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // ARM E, EXPAND §4.2: `delta_k <- delta_{k-1} + tau` ((4.2)) at the
         // START of every minor, and §4.3's RESET once the expanding sequence
         // has RUN its K iterations -- so the K-th minor runs at delta_K and the
-        // reset falls at the (K+1)-th, which is §4.3's own order and was the
-        // review's Important 1. `begin_minor()` returns false for every arm but
+        // reset falls at the (K+1)-th, which is §4.3's own order.
+        // `begin_minor()` returns false for every arm but
         // E, and for E it returns true only after a sequence has completed.
         if (detail::testing::QpAntiCycleArmState::begin_minor()) {
             using Ac = detail::testing::QpAntiCycleArmState;
@@ -1307,7 +1404,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
 #endif
 
-        // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): a walk's releases and
+        // THE ZERO-MOTION CAP: a walk's releases and
         // re-entries at one iterate number at most 2 (n + mi + pt_repair_rereleases), the dead-end
         // repair's re-releases being counted and budgeted; only a repeat release by a mechanism
         // with no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches
@@ -1332,7 +1429,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
         detail::InertiaVerdict verdict = detail::InertiaVerdict::kOk;
         // The shifts this pass's matrix carries, and whether a mu-free re-read replaced this
-        // pass's verdict (S0, reporting only: the second-order report's deciding shifts). Set
+        // pass's verdict (reporting only: the second-order report's deciding shifts). Set
         // only by reread_mu_free below; no decision reads either.
         const double pass_delta = eff_opts.primal_regularization;
         const double pass_mu = eff_opts.dual_regularization;
@@ -1411,10 +1508,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // five A0_YORKNET cells and two certified Cs_STEENBRB cells at their first
         // refused pass. NO STEP IS TAKEN TOWARD A REFUSED ANSWER WHILE THE LADDER
         // HAS RUNGS; what an EXHAUSTED ladder does is below, and section 5 states
-        // the rule (E4-4 as amended). `counters.eqp_residual_refusals` carries the
+        // the rule. `counters.eqp_residual_refusals` carries the
         // reason.
         //
-        // THE STEP'S ROW-DRIFT CHECK (fix round 2) rides the SAME refusal, for
+        // THE STEP'S ROW-DRIFT CHECK rides the SAME refusal, for
         // the same reason and into the same ladder: lambda -- the size of the
         // drift -- scales as 1/primal_delta on the flat face that produces it. See
         // eqp_answer_drifts_off_met_rows for the measurement.
@@ -1445,8 +1542,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 continue;
             }
             // THE EXHAUSTED LADDER IS ADVISORY FOR BOTH REFUSALS, and TERMINAL ONLY
-            // FOR A NON-FINITE ANSWER OR A REFUSED SHIFTED ONE (E4-4 as amended,
-            // ruling E4-27; section 5 states the rule).
+            // FOR A NON-FINITE ANSWER OR A REFUSED SHIFTED ONE (section 5 states
+            // the rule).
             //
             // The exhaustion is itself evidence: three decades of primal_delta have
             // not brought the row residual down, so the residual is IRREDUCIBLE --
@@ -1458,15 +1555,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // not finished with, and on an ELASTIC RELAXATION (feasible by
             // construction) a mid-walk iterate violates rows it has not reached
             // yet: both alternatives were measured, one costing a certified status
-            // and the other producing false census certificates, so the step is
+            // and the other producing false certificates on the benchmark set, so the step is
             // taken, the refusals are counted, and the terminal site decides with
-            // the evidence it has always used. The cells and the numbers are in
-            // docs/notes/data/2026-09-m7-w2-e4-proximal-eqp/REPORT-fix2.md.
+            // the evidence it has always used.
             //
             // A NON-FINITE ANSWER STAYS TERMINAL. There the complaint is not about
             // accuracy at all: there is no step to take, and kNumericalError at the
-            // finite iterate the walk stands on is the honest exit (E4-4's two NaN
-            // cells).
+            // finite iterate the walk stands on is the honest exit (two measured
+            // cells produced NaN answers).
             //
             // SO DOES A REFUSED SHIFTED ANSWER. The exhaustion argument above reads
             // an irreducible residual as evidence about the ROWS; a shifted answer's
@@ -1520,11 +1616,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 counters.diagnostics.dep_uncertified_trims += det.uncertified_dropped ? 1 : 0;
                 counters.diagnostics.dep_uncertified_fallbacks += det.uncertified_fallback ? 1 : 0;
                 // A screen-positive set the detector did not resolve is never
-                // "independent": counted, and trimmed by count (R6).
+                // "independent": counted, and trimmed by count.
                 // A miss here (the detector stalls on an over-counted set) is a
                 // legitimate, COUNTED outcome, not an invariant: it is counted
-                // dep_untested_growth and trimmed by count (R6). It was
-                // Debug-asserted until E2 fix3 (settler S27): E2-D4 showed the
+                // dep_untested_growth and trimmed by count. It was
+                // once Debug-asserted, and a diagnosis showed the
                 // assert firing on the ACOPR57 dumps at the pre-rule walk, i.e.
                 // it asserted a property that is not one; the count is the
                 // observation.
@@ -1572,10 +1668,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
         const bool first_pass = start_pass;
         start_pass = false;
-        // R-C': a kWrong start verdict is re-read before it may repair.
+        // A kWrong start verdict is re-read mu-free before it may repair.
         if (first_pass && verdict == detail::InertiaVerdict::kWrong && !reread_mu_free()) {
-            // Whether this pass holds a factor for `ws` BEFORE the repair probes (E2 fix8,
-            // F7-1 below); read only by the independent-working-set walk.
+            // Whether this pass holds a factor for `ws` BEFORE the repair probes (THE
+            // REPAIR UNDID ITSELF below); read only by the independent-working-set walk.
             const bool view_before_repair = eff_opts.independent_working_set &&
                                             dep_factor_view(ws, kkt, face, *border_).usable();
             if (repair_temporary_vertex(qp, ws, x, kkt, face, *border_, counters, eff_opts)) {
@@ -1592,11 +1688,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                eff_opts);
                 continue;
             }
-            // E2 FIX8, F7-1: THE REPAIR UNDID ITSELF, AND THE PASS MAY NOT RUN ON WHAT IT
+            // THE REPAIR UNDID ITSELF, AND THE PASS MAY NOT RUN ON WHAT IT
             // LEFT BEHIND. `ws` and `x` are restored, but when the repair PROBED, `face` and
             // the border stack describe the last set it probed -- so this pass would run
             // every dependency test at its add site with no factor that holds its working
-            // set (which is how E2 fix7's un-run test was reached in the first place). Such
+            // set (which is how an un-run dependency test was reached in the first place). Such
             // a pass is SPENT instead: the next one re-establishes the factor by the
             // ordinary route -- a fresh factorization on the eliminated path, sync_borders
             // on the border path -- and `first_pass` is already false, so the repair cannot
@@ -1610,7 +1706,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // border path with no Schur complement yet) loses nothing to it -- spending
             // either would buy a pass, and on the eliminated path a factorization, for
             // nothing. Its dependency tests then run on what they would have run on anyway,
-            // and a test with no factor is fix7's un-run verdict, not a stale one.
+            // and a test with no factor is the un-run verdict, not a stale one.
             //
             // GATED ON independent_working_set, and the gate is the point. What a stale
             // `face` costs is a DEPENDENCY TEST with nothing to test against, and only the
@@ -1618,8 +1714,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // the next pass's own `face.holds` reuse check, which would fail on that state
             // anyway, so the option-off walk loses nothing by falling through and its every
             // counter stays byte-identical. That matters beyond tidiness -- the
-            // `independent-working-set-off` label is the declared CONTROL arm of every E2
-            // re-take, and a fix that moves the control is a fix that cannot be read.
+            // `independent-working-set-off` label is the declared CONTROL arm of every
+            // independent-walk measurement, and a fix that moves the control is a fix that cannot
+            // be read.
             if (view_before_repair && !dep_factor_view(ws, kkt, face, *border_).usable()) {
                 ++counters.diagnostics.dep_repair_restarts;
 #ifdef HVEN_TESTING
@@ -1716,7 +1813,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         lambda_e = cycle_best_lambda_e;
                         lambda_i = cycle_best_lambda_i;
                         z = cycle_best_z;
-                        // THE SWAPPED-IN BEST MAY CARRY QPD-P SHIFTS a later restore cleared
+                        // THE SWAPPED-IN BEST MAY CARRY PERTURBATION SHIFTS a later restore cleared
                         // (the restore sites at a perturbed KKT point or certificate resume
                         // with `active` = 0 and do not reset the best): when the perturbation
                         // was ever armed its pins are re-seated on the exact bounds here, and
@@ -1737,7 +1834,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                     break; // status is still kIterationLimit
                 }
-                // The solve's first event arms the least-index drop and the QPD-P
+                // The solve's first event arms the least-index drop and the lazy data
                 // perturbation and restarts the history:
                 // the armed walk is stopped only by a cycle of its own.
                 if (cycle_events_seen == 1) {
@@ -1774,7 +1871,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
         // THE FREE-BLOCK STATIONARITY RESIDUAL at the iterate this pass started
         // from, with the multipliers `price` just produced, and the largest term
-        // that went into it. PRODUCTION since M7 W2 E4: this is the walk's KKT-point
+        // that went into it. PRODUCTION: this is the walk's KKT-point
         // test (section 5), not a diagnostic -- the seam below reports these two
         // values rather than recomputing them, so the trace and the branch cannot
         // disagree.
@@ -1801,10 +1898,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
             // The UNREGULARIZED first-order residual over the free block and its
             // scale, as computed ABOVE, in production, for the KKT-point test.
-            // Reported, not recomputed (M7 W2 E4).
+            // Reported, not recomputed.
             r.stat_free_inf = stat_free_inf;
             r.stat_scale = stat_scale;
-            // M7 W2 M5, ARM A: the SAME scale, published for the drop rule.
+            // DEGENERACY ARM A: the SAME scale, published for the drop rule.
             // `drop_worst` multiplies `opt_tol` by this rather than deriving a
             // second scale of its own -- the internal-consistency argument the
             // arm rests on is that its threshold IS the quantity
@@ -1837,7 +1934,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
 #endif
         // ==================================================================
-        // THE KKT-POINT TEST (section 5, M7 W2 E4 ruling E4-2). Two disjuncts,
+        // THE KKT-POINT TEST (section 5). Two disjuncts,
         // and the SECOND is the test:
         //
         //   ZERO MOTION: ||p||inf <= step_tol. Kept exactly as it was, and kept
@@ -1847,7 +1944,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         //     proximal centring it cannot: on a flat face p = -(1/delta) P_Z g,
         //     so a reduced gradient of 1e-17 produces a step of 2.8e-09 against
         //     a step_tol of 1e-09, and 300 consecutive full steps were measured
-        //     around a point whose rows were met to 5e-14 (E3 §3e). delta*||p||
+        //     around a point whose rows were met to 5e-14. delta*||p||
         //     is the reduced gradient's size; ||p|| is not.
         //
         //   STATIONARY ON THE WORKING SET: the free-block stationarity residual
@@ -2017,11 +2114,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     break;
                 }
             }
-            // KOPT-1X: kOptimal's row contract is 1x of row_tolerance (the 10x margin is the
-            // infeasibility classifier's alone). A KKT point with nothing to drop whose equality
-            // or working row is past 1x takes the pass's ordinary step instead of certifying; one
-            // consecutive hold at most, so a step that cannot repair the row ends in the
-            // certificate, where the terminal polish repairs it.
+            // THE 1x ROW CONTRACT: kOptimal's row contract is 1x of row_tolerance (the 10x margin
+            // is the infeasibility classifier's alone). A KKT point with nothing to drop whose
+            // equality or working row is past 1x takes the pass's ordinary step instead of
+            // certifying; one consecutive hold at most, so a step that cannot repair the row ends
+            // in the certificate, where the terminal polish repairs it.
             const bool gray_hold =
                 !dropped_one && !stagnation_only && stationary_proper &&
                 (gray_return_pending ||
@@ -2033,8 +2130,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
             gray_hold_issued = gray_hold;
             if (!dropped_one && !stagnation_only && !gray_hold) {
-                // QPD-P: a KKT point reached on perturbed data is never classified there: the exact
-                // data and exact pins come back and the walk resumes, activation off.
+                // The lazy perturbation: a KKT point reached on perturbed data is never classified
+                // there: the exact data and exact pins come back and the walk resumes, activation
+                // off.
                 if (seen.perturb.active > 0) {
                     detail::perturb_restore(seen.perturb, ws, x);
                     ++counters.diagnostics.perturb_resets;
@@ -2081,7 +2179,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     worst = worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i,
                                                        ae_row_norm1, lambda_e, eff_opts);
                 }
-                // THE TERMINAL MU-FREE REFINEMENT (E2 fix4): before any
+                // THE TERMINAL MU-FREE REFINEMENT: before any
                 // kInfeasible-by-violation verdict, a residual the dual_mu
                 // footprint can explain is re-solved mu-free on the face; an
                 // adopted point satisfies every row and bound, carries its
@@ -2115,7 +2213,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 bool convex_overruled = false;
                 bool would_certify = false;
                 if (worst > 0.0) {
-                    // THE ROW HALF (SDL-6): a structural violation is the walk's evidence,
+                    // THE ROW HALF: a structural violation is the walk's evidence,
                     // not a proof -- kInfeasible only on a VERIFIED Farkas certificate.
                     if (verify_terminal_farkas(qp, ws, x, ai_row_norm1, ae_row_norm1,
                                                dep_factor_view(ws, kkt, face, *border_), counters,
@@ -2129,7 +2227,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 } else if (is_runaway(qp, x, ws, eff_opts)) {
                     status = QpStatus::kNumericalError;
                 } else if (verdict == detail::InertiaVerdict::kWrong &&
-                           // R-C': re-read; an overturned kWrong goes on to
+                           // The mu-free re-read; an overturned kWrong goes on to
                            // the suspect-stall gate below.
                            !reread_mu_free()) {
                     // THE POST-PROBE RESTART (section 4b). Reaching here
@@ -2277,7 +2375,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         }
                     }
                     probe.refresh(ws);
-                    // THE VERIFIED PROBE (walk-degen; section 4b): under EXACT FACE STEPS a
+                    // THE VERIFIED PROBE (section 4b): under EXACT FACE STEPS a
                     // probe drop is made real only on a VERIFIED direction of negative curvature
                     // of the reduced face (the saddle exit's own search).
                     // VERIFIED means USABLE: the saddle exit's direction, oriented as the exit
@@ -2371,7 +2469,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // counters.suspect_escalations carry the reason.
                         status = QpStatus::kNumericalError;
                     } else {
-                        // THE TERMINAL POLISH (M7 W2 E4 fix1, ruling E4-11). This
+                        // THE TERMINAL POLISH. This
                         // is the walk's ONE certified exit -- the 4b ladder's
                         // certified rung reaches it too, by falling through the
                         // stationarity gate above -- and it is where the final
@@ -2399,7 +2497,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // acceptance test refuses any candidate whose rows or
                         // bounds are worse than the incumbent's, or outside
                         // feas_tol where the incumbent met it. It does not read
-                        // signs: the sign half below does (RDV-5).
+                        // signs: the sign half below does.
                         //
                         // NOTHING ABOVE IS RE-DECIDED. The polish moves x by at
                         // most the bias it removes, does not touch the working set,
@@ -2439,7 +2537,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             }
                         }
                         // THE TERMINAL CERTIFICATE GATE (terminal_certificate_gate): the bound
-                        // half, the sign half (RDV-5) and the row contract (KOPT-1X R2), in that
+                        // half, the sign half and the row contract, in that
                         // order, judged on the exported point; no data half is read. This site
                         // keeps the walk-side actions: the polish revert, the gray return, the
                         // counters and the status. The seam hook presents (x, z) before every
@@ -2504,7 +2602,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // structural violation), which a gray row is not.
                             const bool strict_gray =
                                 gate.row_gray && experimental_.strict_row_certificate;
-                            // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
+                            // THE STATIONARITY-WITNESS READING, NON-ENFORCING, at every
                             // kOptimal exit (kind == kNone). Read before the status and before the
                             // testing exit seam can force a refusal, so a forced refusal is still
                             // read; written only to the qp.witness_* experimental counters. With
@@ -2542,7 +2640,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                         iter + 1 < eff_max_iter,
                                     iter + 1 < eff_max_iter, cert_budget, counters);
                             terminal_certificate = cert_out.cert;
-                            // THE SECOND-ORDER REPORT'S EVIDENCE (S0, reporting only): a clean
+                            // THE SECOND-ORDER REPORT'S EVIDENCE (reporting only): a clean
                             // agreeing read decided this certificate -- the pass's own (direct,
                             // Haynsworth, mu-free re-read, or the vacuous empty face) or
                             // enforcement's one fresh re-read -- and the exact shifts of the
@@ -2632,7 +2730,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                 continue;
                             }
                             if (cert_out.action == detail::TerminalCertAction::kInexact) {
-                                // The walk's own answer, uncertified (qp-cert-contract): kept with
+                                // The walk's own answer, uncertified: kept with
                                 // its multipliers, the reason on QpSolution::certificate.
                                 ++counters.diagnostics.terminal_certificate.inexact;
                                 status = QpStatus::kInexact;
@@ -2680,11 +2778,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
 #ifdef HVEN_TESTING
             // =================================================================
-            // M7 W2 M5's DIAGNOSTIC HALF, post-drop. The working set here has
+            // THE DEGENERACY ARMS' DIAGNOSTIC HALF, post-drop. The working set here has
             // the drop APPLIED -- it is exactly the set the next pass solves
             // over -- so both readings below describe the subspace the drop
-            // just opened, which is the object M4c §6 items 1 and 2 say the
-            // existing columns cannot reach.
+            // just opened, which is the object the
+            // existing trace columns cannot reach.
             // =================================================================
             if (dropped_one) {
                 using Adeg = detail::testing::QpDegeneracyArmState;
@@ -2702,7 +2800,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 });
 
                 // (2) THE POST-DROP INERTIA AND RANK EVIDENCE, gated, and the
-                // ONE thing in this round that is not free: one extra
+                // ONE thing in this diagnostic that is not free: one extra
                 // ASSEMBLE+FACTORIZE per drop pass, on a traced run only.
                 //
                 // WHY IT IS BIT-NEUTRAL. `eliminated_candidate` is called
@@ -2720,8 +2818,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // WHAT IT BUYS OVER THE EXISTING COLUMNS: the reading is the
                 // bound-ELIMINATED K's own backend triple against
                 // `(n_free, me + n_working)`, on EVERY configuration -- never
-                // K0's triple against a Haynsworth-adjusted expectation, which
-                // M4c §6 item 4 names as a limit of what the shipped trace can
+                // K0's triple against a Haynsworth-adjusted expectation, which is
+                // a limit of what the shipped trace can
                 // say.
                 if (Adeg::diag_post_drop_inertia && detail::testing::QpWalkObserver::capturing) {
                     if (!diag_kkt) {
@@ -2776,10 +2874,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
         // ==================================================================
         // THE RUNAWAY GUARD, IN THE ITERATE'S CURRENCY, ON A MOVING PASS
-        // (section 5, M7 W2 E4 ruling E4-3). `is_runaway` is the SAME predicate
+        // (section 5). `is_runaway` is the SAME predicate
         // the terminal classification asks -- a free component past
         // detail::unbounded_artifact_scale() on a side it is unbounded on -- and
-        // what E4 adds is asking it HERE, on a pass that is about to take
+        // what this site adds is asking it HERE, on a pass that is about to take
         // another step.
         //
         // WHY IT HAS TO BE ASKED HERE. Under the absolute centring the artifact
@@ -2788,7 +2886,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // and the classification below read the runaway off the iterate. Under
         // the proximal centring p is the STEP, so the same 1e+08-sized answer is
         // proposed again from the point it just reached, and again, and the walk
-        // burns its cap instead of reporting the artifact (E3 §3h: all three
+        // burns its cap instead of reporting the artifact (measured: all three
         // runaway fixtures fail). Asked here, the fixtures' own sequence is
         // restored exactly: the first pass takes the ridge step, and the pass
         // that would take a SECOND one reports kNumericalError at an iterate
@@ -2950,8 +3048,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // left to the ordinary add. THE REGULARIZATION FOOTPRINT (section 4c): a p that holds its
         // pins but leaves working rows by the dual_mu footprint.
         Vec footprint_ride_dir;      // non-empty: the footprint ride's direction (-p)
-        Vec ascent_saddle_dir;       // non-empty: THE ASCENT SADDLE RIDE's direction (walk-degen)
-        bool ascent_refused = false; // THE ASCENT REFUSAL (walk-degen)
+        Vec ascent_saddle_dir;       // non-empty: THE ASCENT SADDLE RIDE's direction
+        bool ascent_refused = false; // THE ASCENT REFUSAL
         if (eff_opts.independent_working_set && !ride_blocked) {
             const Vec gx = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
             const double slope = gx.dot(p);
@@ -3040,7 +3138,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             walk_obs.record().ascent_footprint =
                                 detail::testing::QpWalkFootprint::kDeclined;
 #endif
-                            // THE ASCENT SADDLE RIDE (walk-degen; section 4c): under EXACT FACE
+                            // THE ASCENT SADDLE RIDE (section 4c): under EXACT FACE
                             // STEPS the ordinary step along p is never taken as the verified
                             // ascent it is on this kWrong face (s > 0, p'Hp < 0) when the face
                             // carries a VERIFIED direction of negative curvature: that direction
@@ -3170,7 +3268,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             block_state = ride.state;
         }
 #ifdef HVEN_TESTING
-        // M7 W2 M5's ARM B1 may re-decide WHICH constraint blocks, and with it
+        // DEGENERACY ARM B1 may re-decide WHICH constraint blocks, and with it
         // the step, so the step is a MUTABLE local on this path; the `#else`
         // arm below is production's statement, `const` and all, token for
         // token, and the call here is the same call.
@@ -3179,7 +3277,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                  /*cap_at_unit=*/true, counters);
         // =================================================================
         // ARM B1 -- THE INDEPENDENCE-PRESERVING RATIO TEST
-        // (`degeneracy_arm.h`'s ARM B1 block, settler ruling R3).
+        // (`degeneracy_arm.h`'s ARM B1 block).
         //
         // IT RUNS HERE AND NOT INSIDE `ratio_test`, deliberately. The
         // dependency test needs the pass's EFFECTIVE options (the `delta`/`mu`
@@ -3196,7 +3294,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         detail::testing::QpB1Outcome b1;
         if (detail::testing::QpDegeneracyArmState::independent_add_on() && !ride_blocked &&
             kind != BlockKind::kNone) {
-            // THE ORACLE IS THE ARM'S OWN (amendment A1): a dense
+            // THE ORACLE IS THE ARM'S OWN: a dense
             // rank-revealing QR of the UNREGULARIZED active rows, built inside
             // `b1_select_blocker` from `qp` and `ws` alone. No `KktFactor` is
             // constructed, borrowed or passed in here, on any algebra path --
@@ -3205,7 +3303,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // local factor.
             //
             // `eff_opts.dual_mu` and the working multipliers the pass just
-            // priced are handed in rather than re-derived, because A5's leak
+            // priced are handed in rather than re-derived, because the strengthened leak
             // columns are expressed in units of `mu*||lambda_W||_inf` and two
             // derivations of the same quantity can drift.
             b1 = detail::testing::b1_select_blocker(
@@ -3231,8 +3329,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                  /*cap_at_unit=*/true, counters);
 #endif
 
-        // QPD-P: a ratio test with more than one near-tied blocker activates the tied members it
-        // has not yet relaxed, then runs production's rule again on the perturbed data.
+        // The lazy perturbation: a ratio test with more than one near-tied blocker activates the
+        // tied members it has not yet relaxed, then runs production's rule again on the perturbed
+        // data.
         if (seen.perturb.enabled && !seen.perturb.disabled && !ride_blocked &&
             kind != BlockKind::kNone) {
             std::vector<detail::PerturbMember> tied;
@@ -3256,7 +3355,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // THE ADD SITE (independent_working_set). The blocker is tested
         // against the factor this pass holds for `ws`. Independent: admitted.
         // Dependent and implied by the face on an ordinary step: passed over within its members'
-        // leak allowance, else the exchange it set aside (blocker_implied_by_face; QC-8 R1/R3).
+        // leak allowance, else the exchange it set aside (blocker_implied_by_face).
         // Dependent: exchanged for a member (ExchangePick); with no
         // admissible member, (N1) a VERIFIED Farkas certificate ends kInfeasible, else (N2) the
         // blocker is passed over when its predicted violation at the end of the step stays within
@@ -3267,10 +3366,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             enum class AddExit { kNone, kInfeasible, kToleranced, kRejected, kTerminate };
             AddExit add_exit = AddExit::kNone;
             std::vector<std::pair<bool, Index>> passed;
-            // Parallel to `passed`: an implied blocker's leak allowance (QC-8 R1), else -1
+            // Parallel to `passed`: an implied blocker's leak allowance, else -1
             // (N2's feas_tol * row_scale).
             std::vector<double> passed_allow;
-            // QC-8 R3: the sequence's first implied blocker whose exchange pick was set aside,
+            // The sequence's first implied blocker whose exchange pick was set aside,
             // with the step that reached it -- restored if a later N2 check fails.
             struct SetAside {
                 BlockKind kind;
@@ -3303,7 +3402,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             };
             bool undecidable_retreat = false;
             bool ride_first = ride_blocked;
-            // The sequence's first blocker when D3(b) refused it (THE REFUSED-BLOCKER EXCHANGE).
+            // The sequence's first blocker when it was refused as known dependent (THE
+            // REFUSED-BLOCKER EXCHANGE).
             struct RefusedBlocker {
                 BlockKind kind;
                 Index idx;
@@ -3317,7 +3417,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             while (kind != BlockKind::kNone) {
                 const bool is_ineq = kind == BlockKind::kIneq;
                 const bool moves = alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol;
-                // The exchange lock reads the point memory, which a moving step clears (QPD-A2:
+                // The exchange lock reads the point memory, which a moving step clears (
                 // whether or not the closing flag holds).
                 const bool moves_lock = moves;
                 // A declined ride's first blocker was tested inside the ride.
@@ -3326,8 +3426,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                                 block_idx, counters, eff_opts);
                 ride_first = false;
                 // A member the previous pass's re-check removed as a dependent
-                // deferred add, blocking again at this same point (E2 fix1,
-                // D3(b)): the detector's verdict was a proof, so only a
+                // deferred add, blocking again at this same point
+                // (the known-dependent refusal): the detector's verdict was a proof, so only a
                 // DECIDED dependent test (an exchange) may bring it back here.
                 const bool known_dependent =
                     !moves && (pt_flags(seen, is_ineq, block_idx) & kPtKnownDependent) != 0;
@@ -3338,14 +3438,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 bool implied = false;
                 double implied_allow = -1.0;
                 if (t.verdict == detail::DepVerdict::kUndecidable && pass_view.schur != nullptr) {
-                    // (D3(a)) THE BORDER RETREAT for an undecidable test: a
+                    // THE BORDER RETREAT for an undecidable test: a
                     // stalled refinement on the border path is the swamped-C
-                    // class (E2-F1), so the eliminated path's test decides.
+                    // class, so the eliminated path's test decides.
                     undecidable_retreat = true;
                     break;
                 }
                 if (t.verdict != detail::DepVerdict::kDependent) {
-                    // (D3(c)) An exact structural dependency -- a pin that
+                    // An exact structural dependency -- a pin that
                     // completes a member row on pinned columns, or a row on
                     // pinned columns only -- decides it, coefficients read
                     // off the row.
@@ -3357,7 +3457,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     }
                 }
                 if (t.verdict != detail::DepVerdict::kDependent && known_dependent) {
-                    // (D3(b)) Never re-admitted undecided at zero motion:
+                    // Never re-admitted undecided at zero motion:
                     // no coefficients, so no exchange and no certificate;
                     // the pass-over (N2), or at the end (N3) the refused-
                     // blocker exchange below.
@@ -3376,13 +3476,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // Screen-negative and unresolved -- a refinement that
                     // STALLED below kDepUndecidable. (A test with no factor
                     // for this pass's set never reaches here: it did not run,
-                    // and E2 fix7 makes it the screen's verdict alone.)
+                    // and its verdict is the screen's alone.)
                     // Nothing proves it dependent and no coefficient can pick
                     // an exchange.
                     // Admitted; the next pass's detector tests the grown set
                     // on its own factor, as for a shift add. Found dependent
                     // there, it is removed under dep_recheck_removals and
-                    // marked known-dependent at that point (D3(b)).
+                    // marked known-dependent at that point.
                     ++counters.diagnostics.dep_deferred_adds;
                     recheck_pending = true;
                     deferred_member = detail::WsMember{is_ineq ? detail::WsMember::Kind::kRow
@@ -3423,11 +3523,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         break; // the exchange
                     } else {
                         // (N1) The certificate, tried whenever no member is
-                        // admissible (E2 fix1, D1: a locked positive-coefficient
+                        // admissible (a locked positive-coefficient
                         // member leaves cond1 false, and the box-based
-                        // certificate never needed it; design amendment in the
-                        // E2 README). Verified before it may be returned, its
-                        // multipliers refined mu-free first (S25'). Only a
+                        // certificate never needed it). Verified before it may
+                        // be returned, its
+                        // multipliers refined mu-free first. Only a
                         // certificate within the rounding floor is a Farkas
                         // certificate for THIS QP => kInfeasible. One above it
                         // dropped a box_part coefficient on a coordinate
@@ -3435,7 +3535,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // term arbitrarily large: it proves the
                         // coefficient-perturbed QP infeasible, not this one =>
                         // kNumericalError where the walk stands, the toleranced
-                        // certificate kept (settler S25, S25').
+                        // certificate kept.
                         QpFarkasCertificate cert;
                         Index cert_solves = 0;
                         const bool verified =
@@ -3445,7 +3545,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         if (verified) {
                             add_exit = cert.residual <= cert.exact_tol ? AddExit::kInfeasible
                                                                        : AddExit::kToleranced;
-                            // THE ROUNDING CHECK (walk-degen): verify_farkas's inequality
+                            // THE ROUNDING CHECK: verify_farkas's inequality
                             // (implied - limit > margin) carries no rounding floor of its own,
                             // and on large data its implied bound is a sum of terms whose
                             // rounding can exceed the margin (MEASURED: MM QFFFFF80 and QSCFXM2,
@@ -3486,7 +3586,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // (N2) The pass-over: the step with this blocker (and every
                 // one passed over before it) excluded, if none of them ends
                 // it violated by more than feas_tol * row_scale (an implied
-                // blocker: its members' leak allowance, QC-8 R1).
+                // blocker: its members' leak allowance).
                 passed.emplace_back(is_ineq, block_idx);
                 passed_allow.push_back(implied_allow);
                 if (!pass_scan.has_value()) {
@@ -3506,7 +3606,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                             : sdir(pidx) > 0.0 ? BoundState::kAtUpper
                                                                : BoundState::kAtLower;
                     const Oriented po = oriented(pi, pidx, side);
-                    // An implied blocker's allowance is its members' absorbency (R1).
+                    // An implied blocker's allowance is its members' absorbency.
                     const double allow = passed_allow[q] >= 0.0
                                              ? passed_allow[q]
                                              : eff_opts.feasibility_tol * po.scale;
@@ -3515,12 +3615,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     }
                 }
                 if (!within) {
-                    // R-B: the rule would END the solve here (no admissible
+                    // THE LOCKED-VERTEX UNLOCK: the rule would END the solve here (no admissible
                     // member, no verified certificate, no pass-over): on a
                     // zero-motion step off the border path (the border retreat
                     // comes first there), unlock the members locked only by
                     // having entered at this point (ExchangePick's header).
-                    // QC-8 R3: an implied pass-over is a preference, never a new end -- the
+                    // An implied pass-over is a preference, never a new end -- the
                     // exchange it set aside comes back, at the step that reached it, before
                     // the unlock.
                     if (set_aside.has_value()) {
@@ -3639,7 +3739,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         pt_release(seen, row, m.idx);
                         // A consistent-case release is implied by the rest of the set: the
                         // regularized test's undecided answer must not re-admit it at this point
-                        // (D3(b) refuses it).
+                        // (it is refused as known dependent).
                         if (rr.release_consistent[&m - rr.release.data()] != 0) {
                             pt_mark(seen, row, m.idx, kPtKnownDependent);
                         }
@@ -3657,11 +3757,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             if (add_exit == AddExit::kTerminate && first_refused.has_value() &&
                 pass_view.eliminated != nullptr) {
                 // THE REFUSED-BLOCKER EXCHANGE (walk_engine.h, Degeneracy): the sequence's first
-                // blocker was refused by D3(b) -- known dependent at this point, its regularized
+                // blocker was refused as known dependent at this point, its regularized
                 // test undecided, so it carried no coefficients. They are derived mu-free on this
-                // pass's factor and the ordinary exchange (then the R-B unlock) is offered for it,
-                // at the step that reached it. None admissible: the end below, as before. Nothing
-                // is certified here.
+                // pass's factor and the ordinary exchange (then the locked-vertex unlock)
+                // is offered for it, at the step that reached it. None admissible: the end below,
+                // as before. Nothing is certified here.
                 const bool fr_ineq = first_refused->kind == BlockKind::kIneq;
                 Vec a_r = Vec::Zero(n);
                 if (fr_ineq) {
@@ -3690,7 +3790,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     block_state = first_refused->state;
                     alpha = first_refused->alpha;
                     // The pass-overs taken since the refusal are undone with it, as SetAside; the
-                    // step is the refused blocker's own, at zero motion (D3(b)).
+                    // step is the refused blocker's own, at zero motion.
                     assert(first_refused->alpha * sdir.lpNorm<Eigen::Infinity>() <= step_tol);
                     counters.diagnostics.dep_passovers = first_refused->passovers;
                     counters.diagnostics.dep_implied_passovers = first_refused->implied_passovers;
@@ -3700,8 +3800,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             if (add_exit != AddExit::kNone && seen.perturb.active > 0) {
-                // QPD-P: an infeasibility certificate (or any refusal) reached with a shift active
-                // is not read on perturbed data: restore and resume with activation off.
+                // The lazy perturbation: an infeasibility certificate (or any refusal) reached with
+                // a shift active is not read on perturbed data: restore and resume with activation
+                // off.
                 detail::perturb_restore(seen.perturb, ws, x);
                 ++counters.diagnostics.perturb_resets;
                 ++counters.diagnostics.perturb_resumes;
@@ -3711,7 +3812,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 cycle_restart();
                 continue;
             }
-            // THE DEAD-END ROW CERTIFICATE (walk_engine.h, Degeneracy; walk-degen): a dead end
+            // THE DEAD-END ROW CERTIFICATE (walk_engine.h, Degeneracy): a dead end
             // that would end kNumericalError on an iterate whose rows carry a structural
             // violation gets the terminal classification's own row-half certificate, verified on
             // the QP's data (a proof wherever it is read). Under EXACT FACE STEPS an inconsistent
@@ -3720,7 +3821,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // compromise point. Uncertified, the dead end is counted
             // (dead_end_uncertified_violations) and ends as before. Armed under
             // qp.converged_refinement only (the exact-step path): off it (the default) the
-            // add site ends exactly as it did before walk-degen.
+            // add site ends exactly as it does without the option.
             bool dead_end_certified = false;
             if (experimental_.converged_refinement &&
                 (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
@@ -3801,11 +3902,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             // =============================================================
-            // M7 W2 M5's DIAGNOSTIC HALF, per ADD. In exact arithmetic on an
+            // THE DEGENERACY ARMS' DIAGNOSTIC HALF, per ADD. In exact arithmetic on an
             // unregularized KKT a constraint linearly DEPENDENT on the working
             // set has `a^T p == 0` exactly -- `p` lies in the working set's
             // null space -- so it cannot block and `kEngineDenomTol` would
-            // screen it out. It blocks here anyway on 68.5 % of M4c's core
+            // screen it out. It blocks here anyway on 68.5 % of the trace study's core
             // units, and these three numbers are what decide WHY:
             //
             //   `add_a_dot_p`     the blocker's own a^T p;
@@ -3856,11 +3957,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 r.add_dep_residual = b1.chosen_dep_residual;
                 r.add_dep_verdict = b1.chosen_verdict;
                 r.dep_n = qp.n();
-                // AMENDMENT A2's READING, A8's THREE-MECHANISM SPLIT and
-                // A11's COST, per pass.
+                // THE RANK READING, THE THREE-MECHANISM SPLIT and
+                // THE COST, per pass.
                 r.add_b1_rank_rows = b1.rows;
                 r.add_b1_rank = b1.rank;
-                // RULE.md AMENDMENT 1, C4's statistic: the QR's own
+                // THE QR's own
                 // conditioning read for the decomposition this pass decided
                 // against. NaN when no decomposition was taken, which is
                 // `kAbsent`, so the assignment carries absence too.
@@ -3869,7 +3970,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 r.add_b1_screen_qr_passed = b1.screen_and_qr_passed;
                 r.add_b1_qr_only_passed = b1.qr_only_passed;
                 r.add_b1_disarmed = b1.disarmed ? 1 : 0;
-                // AMENDMENT A5's STRENGTHENED LEAK COLUMNS, for the candidate
+                // THE STRENGTHENED LEAK COLUMNS, for the candidate
                 // the arm ADMITTED plus the pass's own denominators. The
                 // per-candidate columns describe the chosen candidate; the
                 // pass-level ones (`max |A_W p|`, `mu*||lambda_W||_inf`) are
@@ -4010,7 +4111,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // can add a row of its own -- so both describe what the ARM did and
         // not what the pass did afterwards.
         //
-        //   * THE HARD INVARIANT (settler ruling R6): `me + |W| - n <= 0`
+        //   * THE HARD INVARIANT: `me + |W| - n <= 0`
         //     after every add the arm admitted. A positive value STOPS the
         //     arm; it is recorded and counted here, never absorbed.
         //   * THE PASSED-OVER CONSTRAINTS' VIOLATION at the iterate the walk
@@ -4022,9 +4123,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             if (kind != BlockKind::kNone) {
                 // THE INTEGER WITNESS, kept because it is free and because a
                 // positive value is a PROOF. It is no longer the invariant --
-                // amendment A2 made that `rank(R) == me + |W|`, which
+                // the amended design made that `rank(R) == me + |W|`, which
                 // `admit_if_independent` reads off the decomposition on the
-                // NEXT pass and which disarms the solve under A9 if it fails.
+                // NEXT pass and which disarms the solve if it fails.
                 // Recording the count here and the rank there is deliberate:
                 // the count after an add is decidable without a factorization,
                 // and the rank is not.
@@ -4034,7 +4135,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     std::max(Adeg::indep_rows_minus_n_max, rows_after - qp.n());
             }
             // THE PASSED-OVER CONSTRAINTS' VIOLATION at the iterate the walk
-            // actually moved to, and AMENDMENT A10's PRE-REGISTERED BOUND on
+            // actually moved to, and THE PRE-REGISTERED BOUND on
             // it, applied per constraint. A violation the leak cannot account
             // for means the pass-over was WRONG, which is a finding about the
             // rule; it is counted, not absorbed.
@@ -4110,14 +4211,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
         }
     }
-    // QPD-P: an exit that is not a certified KKT point with a shift still active reports the exact
-    // data and exact pins.
+    // The lazy perturbation: an exit that is not a certified KKT point with a shift still active
+    // reports the exact data and exact pins.
     if (seen.perturb.active > 0) {
         detail::perturb_restore(seen.perturb, ws, x);
         ++counters.diagnostics.perturb_resets;
         exit_pins_reseated = true;
     }
-    // THE EXIT RE-PRICE (qp-degen D1, review fix): a kIterationLimit exit whose pins were re-seated
+    // THE EXIT RE-PRICE: a kIterationLimit exit whose pins were re-seated
     // on the exact data above (a cycle stop's best iterate, or any exit with a shift in force)
     // moved x after its pass priced it, so z would describe the abandoned perturbed point. Every
     // pinned column's z is re-priced AT the exported x by the terminal certificate's step 0
@@ -4142,7 +4243,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // factorization, but the working set that produced it was never
     // certified. Reuses current_structural_hash/current_values_hash
     // computed above rather than re-hashing H/Ae/Ai.
-    // A kInexact exit commits too (qp-cert-contract): the walk ended on its own face, priced on
+    // A kInexact exit commits too: the walk ended on its own face, priced on
     // the K0 it built for that face, so the factorization is that face's whatever the reading.
     if (opts_.working_set_algebra == QpWorkingSetAlgebra::kSchurBorder &&
         (status == QpStatus::kOptimal || status == QpStatus::kInexact) && !eliminated_only) {
@@ -4192,14 +4293,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // is a property of the EXPORT, not of a status. Runs BEFORE section
     // 6's TR exclusion, which only clears MORE of `z`.
     //
-    // RULING 5 (stage B; terminal_certificate.h, step 0): on a CERTIFIED exit, z is the re-priced
-    // z the certificate read, and a column the working set leaves free that sits exactly on a
-    // bound carries a non-zero z only when its multiplier is not negligible and (by D) of the
-    // admissible sign. Such a column is EXPORTED AT THAT BOUND with that multiplier, so the
+    // THE CERTIFIED-BOUND EXPORT (stage B; terminal_certificate.h, step 0): on a CERTIFIED exit,
+    // z is the re-priced z the certificate read, and a column the working set leaves free that sits
+    // exactly on a bound carries a non-zero z only when its multiplier is not negligible and (by D)
+    // of the admissible sign. Such a column is EXPORTED AT THAT BOUND with that multiplier, so the
     // invariant holds on the point certified. Only the caller-facing view changes: the hot-start
-    // ledger below reads ws, the face K0 was built on.
-    // A kInexact exit exports the same way (qp-cert-contract): its multipliers are kept, and are
-    // the re-priced ones the reading was taken on.
+    // ledger below reads ws, the face K0 was built on. A kInexact exit exports the same way: its
+    // multipliers are kept, and are the re-priced ones the reading was taken on.
     std::vector<BoundState> reported_bound_state = ws.bound_state();
     std::vector<Index> bound_exports;
     if (status == QpStatus::kOptimal || status == QpStatus::kInexact) {
@@ -4263,7 +4363,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     if (status == QpStatus::kInexact) {
         out.inexact_reason = detail::public_inexact_reason(out.certificate.reason);
     }
-    // THE SECOND-ORDER REPORT (S0, reporting only): built on an answer whose certificate was read;
+    // THE SECOND-ORDER REPORT (reporting only): built on an answer whose certificate was read;
     // the default (nothing established) on every other exit, also when a read certificate
     // accompanies a non-answer status.
     {
@@ -4279,7 +4379,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     : std::nullopt,
                 out.certificate.weakly_active, eff_opts.hessian_known_convex);
         }
-        // The report and the legacy decision inputs agree (S0 spec r6, 6.1).
+        // The report and the legacy decision inputs agree.
         [[maybe_unused]] const detail::TerminalCertificate &c = out.certificate;
         assert(detail::second_order_report_well_formed(out.second_order));
         // The legacy flag's test is hessian_is_nonneg_diagonal || declared; the basis adds
@@ -4297,7 +4397,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         assert(status != QpStatus::kOptimal ||
                out.second_order.value != QpSecondOrder::kUnverified || !c.nonconvex);
     }
-    // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
+    // A kInexact exit carries it as a refusal did: a caller that refuses the
     // answer reads what it read before.
     if (farkas.present && (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError ||
                            status == QpStatus::kInexact)) {
@@ -4437,7 +4537,7 @@ void QpEngine::refresh_shifts(const QpProblem &qp, const Vec &x, const Vec &ai_r
                 continue;
             }
 #ifdef HVEN_TESTING
-            // ARM B1 AT THE SHIFT ADD SITE (amendment A3, site 4 of six).
+            // ARM B1 AT THE SHIFT ADD SITE (site 4 of six).
             //
             // The homotopy puts every row carrying a positive shift into the
             // working set, and it does so with no ratio test and no
@@ -4587,7 +4687,7 @@ QpEngine::terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, c
     // x against its own box -- the walk keeps it there, the certificate must not assume so. Each
     // bound is read as the row e_i (norm1 = 1, multiplier z(i)) under the rows' own test,
     // against `qp`'s box, so the TR window is included. A structural violation is
-    // kNumericalError, NEVER kInfeasible (SDL-4): the point is a KKT point of the working set,
+    // kNumericalError, NEVER kInfeasible: the point is a KKT point of the working set,
     // not of the QP, and x off its box is the walk's own invariant broken (a pass-over leak),
     // not evidence -- the box alone is feasible (crossed bounds exit at entry) and an
     // infeasible QP is the verified Farkas route's to prove (certificate_bound_refusals).
@@ -4604,7 +4704,7 @@ QpEngine::terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, c
             bound_worst = std::max(bound_worst, v);
         }
     }
-    // THE SIGN HALF (RDV-5). The drop rule reads the signs before the polish and exempts
+    // THE SIGN HALF. The drop rule reads the signs before the polish and exempts
     // re-entered members, so the exported multipliers are read again here: a wrong-signed one
     // past the KKT-point test's own relative tolerance is no certificate. Every working row is
     // read.
@@ -4622,7 +4722,7 @@ QpEngine::terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, c
         out.kind = detail::CertificateRefusal::kSign;
         return out;
     }
-    // KOPT-1X R2: the row contract is read with the multipliers it is handed.
+    // The row contract is read with the multipliers it is handed.
     if (!(worst_row_ratio(qp, ws, x, ai_row_norm1, lambda_i, ae_row_norm1, lambda_e, opts) <=
           1.0)) {
         if (defer_on_row_gray) {
@@ -4631,7 +4731,7 @@ QpEngine::terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, c
         }
         out.row_gray = true;
     }
-    // No data half is read: QPC shipped C1 alone (191b6d310), so a point that passes the three
+    // No data half is read: the certificate has none, so a point that passes the three
     // halves above is certified.
     out.holds = true;
     out.kind = detail::CertificateRefusal::kNone;
@@ -4740,7 +4840,8 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
         --budget.resolves_left;
         resolve_tried = true;
         EqpResult r;
-        if (certificate_face_resolve(qp, ws, x, r, counters, opts)) {
+        if (certificate_face_resolve(qp, ws, x, r, counters, opts) &&
+            !detail::moves_free_variable_out(qp, ws, x, r.x)) {
             resolve_solved = true;
             resolve_x = r.x;
             Vec le = Vec::Zero(qp.me());
@@ -4832,7 +4933,7 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
         out.cert.resolve_complementarity = resolve_cert.complementarity;
     }
     if (cert.holds) {
-        z = std::move(zr); // ruling 4: the multipliers the certificate was read on
+        z = std::move(zr); // the multipliers the certificate was read on
         out.action = A::kCertified;
         return out;
     }
@@ -4904,7 +5005,7 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             return out;
         }
     }
-    // (4) THE OUTCOME (qp-cert-contract). The walk stopped at its OWN answer -- a point of its
+    // (4) THE OUTCOME. The walk stopped at its OWN answer -- a point of its
     // final face, priced on that face -- and the repairs are spent. On a reason that leaves a
     // usable answer of the subproblem (a gray row, a sign, stationarity, complementarity, an
     // unverified second order) the answer is exported kInexact with the multipliers the reading
@@ -4965,7 +5066,7 @@ bool QpEngine::eqp_answer_drifts_off_met_rows(const QpProblem &qp, const Working
     // (e_0 = 0 beside e_0 = 1) the incoming iterate meets one row and cannot
     // meet the other, the step MUST leave the one it is on, and the walk's job
     // there is to reach its verdict rather than to hold a row closed. MEASURED:
-    // without this qualifier the pre-E2 arm of
+    // without this qualifier the option-off arm of
     // T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFactorization exits
     // the ladder at x0 = 0 instead of walking to the least-squares x0 = 0.5, and
     // ObjectiveInflatedMultiplier's option-off arm loses its point too. Both
@@ -5141,6 +5242,9 @@ bool QpEngine::refine_face_for_verdict(const QpProblem &qp, const WorkingSet &ws
     if (!(best_measure < before)) {
         return false; // strict decrease against the WALK's own point, or nothing
     }
+    if (detail::moves_free_variable_out(qp, ws, x, best_x)) {
+        return false; // the box rule (walk_engine.h): a refinement leaves free variables in bounds
+    }
     x = std::move(best_x);
     counters.diagnostics.verdict_refine_steps += steps;
     return true;
@@ -5260,7 +5364,7 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
     }
     {
         // solve_eqp's step rule: unconditional, or kept only while falling on a
-        // shifted factor (M8 DN-1d).
+        // shifted factor.
         const Vec stepped = best + detail::solve_vec(fac, residual_of(best));
         if (!fac.dense_shifted || detail::nan_sticky_inf_norm(residual_of(stepped)) <
                                       detail::nan_sticky_inf_norm(residual_of(best))) {
@@ -5289,6 +5393,9 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
         working_face_measure(qp, ws, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1, lambda_e, opts);
     if (!(best_measure < before)) {
         return false; // strict decrease against the WALK's own point, or nothing
+    }
+    if (detail::moves_free_variable_out(qp, ws, x, best_x)) {
+        return false; // the box rule (walk_engine.h): a refinement leaves free variables in bounds
     }
     x = std::move(best_x);
     counters.diagnostics.verdict_refine_steps += steps;
@@ -5361,7 +5468,7 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
     }
     ++counters.factorizations;
     EqpResult res = [&] {
-        // Counted on a throw too (DN-1c review F5).
+        // Counted on a throw too.
         const detail::DenseTallyScope tally(kkt, counters.dense_factorizations,
                                             counters.diagnostics.dense_flagged_factorizations,
                                             counters.diagnostics.dense_singular_refactors,
@@ -5377,7 +5484,7 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
     // EXTRA steps only, i.e. identically 0 (solver_counters.h): the eliminated path
     // takes its one mandatory step and has no iterated loop.
     counters.diagnostics.eqp_refine_steps += res.refine_steps;
-    // THE EQP-SITE RESIDUAL CHECK's cost and verdict (E4-4). A refusal here is
+    // THE EQP-SITE RESIDUAL CHECK's cost and verdict. A refusal here is
     // terminal for the pass -- the eliminated path IS the retreat the border path
     // falls back to, so there is nothing further to fall back to -- and the walk
     // reads it off the returned result (section 5).
@@ -5396,7 +5503,7 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
     // bound-ELIMINATED K, whose expected inertia is (n_free, me +
     // n_working, 0) -- the reduced form of the gate in section 4b.
 #ifdef HVEN_TESTING
-    // SINGLE READ (fix round 2). `inertia()` is not universally a cheap reread
+    // SINGLE READ. `inertia()` is not universally a cheap reread
     // of cached session fields: on MKL it is, but Accelerate's accessor makes a
     // genuine, independently fallible `SparseGetInertia` call. A record-only
     // seam may not add one, and evidence read a second time is not provably the
@@ -5509,7 +5616,7 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
                                               bool rebuilt, const QpOptions &opts) const {
 #ifdef HVEN_TESTING
     // The seam's record of the border stack as this call FOUND it: "marked for
-    // rebuild" is the fact the review asked for, and it is only observable
+    // rebuild" is the fact a reviewer needs, and it is only observable
     // here, before the branch below acts on it.
     {
         const bool marked = border.schur->needs_refactorization();
@@ -5581,7 +5688,7 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
         counters.diagnostics.eqp_refine_iters += res.residual_refine_iters;
         counters.diagnostics.eqp_polish_steps += res.polish_steps;
         if (res.residual_refused) {
-            // THE EQP-SITE RESIDUAL CHECK REFUSED the bordered answer (E4-4): it
+            // THE EQP-SITE RESIDUAL CHECK REFUSED the bordered answer: it
             // does not solve the system the Schur stack was handed. That is the
             // same class of failure -- a factor whose answer cannot be trusted --
             // this path already answers by degrading to the bound-eliminated form,
@@ -5611,7 +5718,7 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
             return eliminated_candidate(qp, ws, x_k, kkt, face, counters, verdict, opts);
         }
         if (res.border_uncertified) {
-            // THE BORDERED ANSWER'S CERTIFICATE FAILED (bordered_eqp.h; M7 W2 BPS): the
+            // THE BORDERED ANSWER'S CERTIFICATE FAILED (bordered_eqp.h): the
             // refinement stopped above its own target. The same retreat as the refusal
             // above, for the same reason -- an answer this factor cannot vouch for -- for
             // this pass only.
@@ -5681,7 +5788,7 @@ detail::InertiaVerdict QpEngine::border_inertia_verdict(const QpProblem &qp,
     const Index extra_neg = neg_c;
     const Index extra_pos = dim - neg_c;
 #ifdef HVEN_TESTING
-    // SINGLE READ (fix round 2), for the reason given at the eliminated path's
+    // SINGLE READ, for the reason given at the eliminated path's
     // own verdict site: one `inertia()` call, one object, both consumers. The
     // seam's record of the BORDER path's verdict evidence is therefore K0's own
     // backend triple AS COMPARED, with the expectation C's Haynsworth
@@ -5768,7 +5875,7 @@ bool QpEngine::probe_zero_multiplier_drops(
 
         const detail::InertiaVerdict verdict =
             probe_inertia(qp, ws, x_k, kkt, face, border, counters, opts);
-        // THE VERIFIED PROBE (walk-degen): a kWrong with no verified direction of negative
+        // THE VERIFIED PROBE : a kWrong with no verified direction of negative
         // curvature on the reduced face is restored as a kOk is.
         bool unverified = false;
         DropRecord probed;
@@ -5841,7 +5948,7 @@ bool QpEngine::probe_zero_multiplier_drops(
         // included). The only observable consequence is a few extra
         // schur_updates.
 #ifdef HVEN_TESTING
-        // ARM B1 AT THE ZERO-PROBE'S RESTORATION (amendment A3, site 5 of
+        // ARM B1 AT THE ZERO-PROBE'S RESTORATION (site 5 of
         // six) -- AND THIS ONE IS CHECK-ONLY, DELIBERATELY.
         //
         // The statement below puts BACK a member the probe removed for a
@@ -5849,9 +5956,9 @@ bool QpEngine::probe_zero_multiplier_drops(
         // probe's contract, and the walk would silently lose a constraint it
         // never decided to drop. So the predicate is asked, its verdict is
         // COUNTED, and the restoration proceeds either way. What stands behind
-        // this site is amendment A2's rank check at the next predicate call:
+        // this site is the rank check at the next predicate call:
         // if the restoration really did leave the set dependent, the next add
-        // site reads it and A9 disarms the solve.
+        // site reads it and the arm disarms the solve.
         //
         // It is also declared UNCOVERED-BY-FIXTURE in `degeneracy_arm.h`:
         // reaching it deliberately needs a probe that removes a member and
@@ -5897,7 +6004,7 @@ bool QpEngine::pin_at_best_bound(const QpProblem &qp, WorkingSet &ws, Vec &x, co
         return false;
     }
 #ifdef HVEN_TESTING
-    // ARM B1 AT THE REPAIR PINS (amendment A3, site 6 of six).
+    // ARM B1 AT THE REPAIR PINS (site 6 of six).
     //
     // `repair_temporary_vertex` pins variables until the inertia gate is
     // satisfied, and a pin is a unit row joining the working set with no
@@ -5966,7 +6073,7 @@ bool QpEngine::reread_wrong_inertia(const QpProblem &qp, const WorkingSet &ws, c
         return v;
     };
     detail::InertiaVerdict reread = read(0.0);
-    // R-C' (settler S26): a kSuspect mu-free read says nothing about the sign
+    // THE MU-FREE RE-READ: a kSuspect mu-free read says nothing about the sign
     // of the curvature -- a perturbed zero pivot at mu = 0 reads kSuspect on a
     // genuinely indefinite face too -- so it replaces the kWrong only when the
     // eliminated factor at the pass's own mu reads kOk (the border path's K0
@@ -6029,7 +6136,6 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
                                        Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
                                        const QpOptions &opts) const {
     ++counters.diagnostics.terminal_mu_refines;
-    const Index n = qp.n();
     const Index me = qp.me();
     QpOptions o = opts;
     o.dual_regularization = 0.0;
@@ -6046,12 +6152,12 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
         return false; // no mu-free solve: the existing classification stands
     }
     if (local.dense_shifted && r.residual_refused) {
-        return false; // a shifted factor's refused answer is not adopted (M8 DN-1d)
+        return false; // a shifted factor's refused answer is not adopted
     }
 
     // Up to kTerminalMuRefineSteps further steps against the residual of the
     // UNREGULARIZED system (primal_delta removed too), each kept only while
-    // that residual strictly falls. THE SHARED PRIMITIVE (M7 W2 E4 fix1):
+    // that residual strictly falls. THE SHARED PRIMITIVE:
     // eqp_solve.h's polish_eqp_unregularized, which this block was factored
     // into when the terminal polish needed the identical loop -- `o` already
     // carries dual_mu = 0, so what it backs out here is the primal delta, as
@@ -6060,8 +6166,11 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
         (void)polish_eqp_unregularized(qp, ws, local, o, detail::kTerminalMuRefineSteps, r);
     }
 
-    // ADOPTION: every row and every bound of `qp` within feas_tol * row_scale,
-    // and nothing non-finite.
+    // ADOPTION: every row of `qp` within feas_tol * row_scale, nothing non-finite, and the
+    // box rule (below): no free variable ends further outside [lower, upper] than at the walk's
+    // own point. A free variable inside its bounds must stay inside; one the walk left outside
+    // by more than feas_tol may be adopted where it moves no further out (until 0.2.2 every
+    // variable was tested against feas_tol * row_scale instead).
     if (!r.x.allFinite() || !r.lambda_e.allFinite() || !r.lambda_w.allFinite()) {
         return false;
     }
@@ -6086,14 +6195,19 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
             }
         }
     }
-    for (Index i = 0; i < n; ++i) {
-        const double below = qp.lower(i) - r.x(i);
-        const double above = r.x(i) - qp.upper(i);
-        const double bound = below >= above ? qp.lower(i) : qp.upper(i);
-        const double row_scale = std::max({1.0, std::abs(bound), xmag});
-        if (std::max(below, above) > opts.feasibility_tol * row_scale) {
-            return false;
-        }
+    // The bounds are exact, not toleranced: the box rule (walk_engine.h). Pinned coordinates
+    // carry their bound exactly (the face EQP substitutes it), which is what lets the rule skip
+    // them; asserted in Debug. A free one may not leave [lower, upper].
+#ifndef NDEBUG
+    for (Index i = 0; i < qp.n(); ++i) {
+        const BoundState b = ws.bound_state()[static_cast<std::size_t>(i)];
+        assert(b == BoundState::kFree || (b == BoundState::kAtLower && r.x(i) == qp.lower(i)) ||
+               (b == BoundState::kAtUpper && r.x(i) == qp.upper(i)) ||
+               (b == BoundState::kFixed && (r.x(i) == qp.lower(i) || r.x(i) == qp.upper(i))));
+    }
+#endif
+    if (detail::moves_free_variable_out(qp, ws, x, r.x)) {
+        return false;
     }
     x = r.x;
     price(qp, ws, r, lambda_e, lambda_i, z);
@@ -6131,7 +6245,7 @@ bool QpEngine::adopt_polished_candidate(const QpProblem &qp, const WorkingSet &w
     // merely different is refused, and `terminal_polish_rejected` counts a cost
     // and never a risk.
     //
-    // AND THE CANDIDATE MUST PASS THE WALK'S OWN KKT-POINT TEST (fix round 3): its
+    // AND THE CANDIDATE MUST PASS THE WALK'S OWN KKT-POINT TEST: its
     // relative stationarity within opt_tol, which IS free_block_is_stationary on
     // the candidate -- terminal_kkt has already divided that residual by the same
     // scale (walk_engine.h's TerminalKkt), so the test needs no second stationarity
@@ -6142,7 +6256,7 @@ bool QpEngine::adopt_polished_candidate(const QpProblem &qp, const WorkingSet &w
     // candidate improved complementarity instead. A rejection leaves the walk's own
     // point exactly as it was, which is the conservative side.
     //
-    // THE SLACK ON BOTH HALVES (fix round 2): kTerminalPolishWorseFactor, whose own
+    // THE SLACK ON BOTH HALVES: kTerminalPolishWorseFactor, whose own
     // note carries the measurement and the argument. "No worse" means no worse by
     // more than that factor and "strictly better" means better BY that factor, so
     // the decision is a margin on each side instead of a tie-break that one ulp of
@@ -6155,7 +6269,7 @@ bool QpEngine::adopt_polished_candidate(const QpProblem &qp, const WorkingSet &w
     const double slack = detail::kTerminalPolishWorseFactor;
     const bool feasible = after.rows <= std::max(opts.feasibility_tol, before.rows);
     const bool kkt_point = after.stationarity <= opts.optimality_tol;
-    // THE ROW CONTRACT (KOPT-1X R2), each side read with its own multipliers: the polish
+    // THE ROW CONTRACT, each side read with its own multipliers: the polish
     // acceptance above compares global residual summaries, which never see the dual_mu*|lambda|
     // footprint a re-priced multiplier set moves.
     Vec ai_norm1 = Vec::Zero(qp.mi());
@@ -6242,7 +6356,7 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     // and not in the loop because the acceptance test below reads every row and
     // every bound of the problem, which is what the ratio test the walk skips
     // would have protected, and because nothing happens afterwards.
-    // A row-triggered entry prefers a stage-1 candidate that closes every row (R2); one that
+    // A row-triggered entry prefers a stage-1 candidate that closes every row; one that
     // does not is kept as the fallback if stage 2 adopts nothing.
     //
     // ONLY ON THE FACE IT WAS SOLVED ON (`pass_ws`). The walk can reach here with a larger working
@@ -6292,7 +6406,7 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     // ability to see a LOST hot reuse at all. Nothing is hidden: the count is
     // `terminal_polish_solves`, one per solve entered, asserted and aggregated
     // into SqpCounters like every other counter, and a consumer that wants the
-    // total forms `factorizations + terminal_polish_solves` (ruling E4-17;
+    // total forms `factorizations + terminal_polish_solves` (
     // solver_counters.h and docs/trace-schema-v0.md state the contract).
     //
     // The EQP-level fields the local solve moves ARE folded back below: they
@@ -6355,7 +6469,7 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     if (local_face.factorized) {
         (void)polish_eqp_unregularized(qp, ws, local, o, detail::kTerminalPolishSteps, r);
     }
-    // A shifted factor's refused answer is not adopted (M8 DN-1d).
+    // A shifted factor's refused answer is not adopted.
     if (r.x.size() != qp.n() || !r.x.allFinite() || !r.lambda_e.allFinite() ||
         !r.lambda_w.allFinite() || (local.dense_shifted && r.residual_refused)) {
         if (stage1_fallback()) {
@@ -6402,7 +6516,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
     const std::vector<BoundState> saved_state = ws.bound_state();
     const Vec saved_x = x;
 
-    // THE REPAIR'S BUDGET (E2 fix8; the measured distribution and the constant are in
+    // THE REPAIR'S BUDGET (the measured distribution and the constant are in
     // walk_engine.h). The integer screen used to bound this loop by accident and at the wrong
     // place; this bounds it on purpose. It is a ceiling, not a cost: the pins a SUCCESSFUL
     // repair tries are p50 1, p90 1, p95 2 over the 838 measured repairs. It bounds the probe
@@ -6412,9 +6526,9 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
     // WITH independent_working_set OFF THERE IS NO BUDGET, and that is deliberate. The
     // option-off walk has neither screen nor dependency test, so it never had the accidental
     // bound this budget replaces -- bounding it now would be a NEW restriction on a path this
-    // round is not about, and that path is the declared CONTROL arm of every E2 re-take. Its
-    // repair stays exactly as unbounded as it has always been; that it is unbounded at all is
-    // registered, not fixed here.
+    // budget is not about, and that path is the declared CONTROL arm of every independent-walk
+    // measurement. Its repair stays exactly as unbounded as it has always been; that it is
+    // unbounded at all is a known limitation, not fixed here.
     const bool bounded = opts.independent_working_set;
     const Index pin_budget = detail::repair_pin_budget(n);
     bool budget_stopped = false;
@@ -6428,10 +6542,10 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
         }
         // A pin CERTIFIED dependent on the set leaves null(A_W), and so the inertia,
         // unchanged: skip it. With no factor for `ws` nothing is certified and the pin is
-        // tried (E2 fix7's rule, here); the run re-checks.
+        // tried (the un-run-test rule, here); the run re-checks.
         if (opts.independent_working_set) {
             // The integer screen, read for its telemetry and for the mandatory-dependence
-            // count only -- see E2 FIX8 below for why it does not decide here.
+            // count only -- see THE SCREEN MAY NOT SKIP below for why it does not decide here.
             const bool screen = qp.me() + static_cast<Index>(ws.active_ineq().size()) +
                                     (qp.n() - ws.num_free()) + 1 >
                                 qp.n();
@@ -6439,11 +6553,11 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             if (screen && counters.diagnostics.mandatory_dependent_entries > 0) {
                 ++counters.diagnostics.dep_screen_under_mandatory_dependence;
             }
-            // E2 FIX8, THE SCREEN MAY NOT SKIP A REPAIR PIN. It proves the FAMILY
+            // THE SCREEN MAY NOT SKIP A REPAIR PIN. It proves the FAMILY
             // {A_W, e_i} dependent, not that e_i lies in span(A_W) -- which is what "a
             // dependent pin leaves the inertia unchanged" needs -- and those coincide only
             // when A_W is itself independent, which a rank-deficient equality Jacobian
-            // denies (M5's Q1). At the ADD site the screen's reading is the SAFE
+            // denies. At the ADD site the screen's reading is the SAFE
             // direction: do not grow a set that cannot be independent. HERE it is the
             // unsafe one, because a skipped pin that would have cut the negative curvature
             // costs the solve. So a screen-positive candidate is decided by the EXACT
@@ -6574,7 +6688,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     }
     detail::DepTest t = detail::dependency_test(qp, ws, view, a, opts);
     ++counters.diagnostics.dep_tests;
-    // R-A (E2 fix3): an exact structural dependency overrules a numerical
+    // An exact structural dependency overrules a numerical
     // "independent" at every growth site (walk_engine.h, Degeneracy).
     if (t.verdict == detail::DepVerdict::kIndependent) {
         const detail::StructuralDependency sd = detail::structural_dependency(qp, ws, is_ineq, idx);
@@ -6585,7 +6699,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
             ++counters.diagnostics.dep_structural_first;
         }
     }
-    // R-E (E2 fix6): a CONVERGED "independent" in the grey band is re-read with
+    // THE GREY-BAND RE-READ: a CONVERGED "independent" in the grey band is re-read with
     // the refinement run to its end on the same factor; a certified rho' makes it
     // dependent with the re-read's coefficients (walk_engine.h, Degeneracy).
     if (t.verdict == detail::DepVerdict::kIndependent && !t.stall_admit &&
@@ -6622,8 +6736,8 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     if (t.stall_admit) {
         ++counters.diagnostics.dep_stall_admits;
     }
-    // E2 fix7: the test did not run (no factor held this pass's set), so the
-    // verdict above is the integer screen's alone. Counted after R-A, which
+    // The test did not run (no factor held this pass's set), so the
+    // verdict above is the integer screen's alone. Counted after the structural override, which
     // may have replaced it by an exact structural dependency -- that one DID
     // decide, so it is not an un-run test.
     if (t.unrun) {
@@ -6730,7 +6844,7 @@ bool QpEngine::pt_admit(WalkSeen &seen, QpCounters &counters, bool is_ineq, Inde
     if (seen.pt_ineq.empty() && seen.pt_bound.empty()) {
         return false;
     }
-    // h_first_entry (design amendment QPD-A2, section 2.3; Lean `firstEntry`): every exit from W at
+    // h_first_entry (Lean `firstEntry`): every exit from W at
     // a point is a release, so a member that entered at this point and is admitted again was
     // released in between.
     assert((pt_flags(seen, is_ineq, idx) & kPtEntered) == 0 ||
@@ -6792,7 +6906,7 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     const double tol = detail::kDepCoeffTol * vmax;
     for (std::size_t k = 0; k < aw.size(); ++k) {
         if (shift(aw[k]) > 0.0 && pk.v_w(static_cast<Index>(k)) != 0.0) {
-            pk.shifted_coeff = true; // QC-8 R2: any nonzero coefficient disqualifies
+            pk.shifted_coeff = true; // any nonzero coefficient disqualifies
         }
     }
     pk.cond1 = true;
@@ -6801,11 +6915,11 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     double best_scaled = 0.0;
     // The last-resort pool: admissible shift-driven rows, same rule.
     ExchangePick sh;
-    bool unshifted_admissible = false; // S1: shifted rows rank last
+    bool unshifted_admissible = false; // shifted rows rank last
     double sh_ratio = 0.0;
     double sh_m = 0.0;
     double sh_scaled = 0.0;
-    // `bland`: the unlock scan's rule (R-B) -- min ratio, ties to the first
+    // `bland`: the unlock scan's rule -- min ratio, ties to the first
     // candidate in scan order (the lowest index).
     bool bland = false;
     const auto consider = [&](bool row, Index member, double v, double scaled, double m,
@@ -6867,7 +6981,7 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
             consider(false, i, pk.v_pin(i), pk.v_pin(i), m, removable(false, i));
         }
     };
-    // THE LOCKED-VERTEX UNLOCK (R-B; ExchangePick's header comment) scans with
+    // THE LOCKED-VERTEX UNLOCK (ExchangePick's header comment) scans with
     // the locked members made removable and the Bland tie rule.
     bland = unlock && !moves;
     scan(bland);
@@ -6930,7 +7044,7 @@ double QpEngine::implied_leak_allowance(const QpProblem &qp, const WorkingSet &w
         // The border path's pin border carries -dual_mu (add_border(pin_variable, -dual_mu)),
         // so a pin leaks dual_mu |z_i| there; the eliminated path holds pins exactly. Capped
         // like the rows' (a pin's scale is max(1, ||x||inf)): left uncapped, a slack pin's
-        // O(1e8) multiplier at dual_mu 1e-4 would absorb a violation of 15 (T6b HIGH).
+        // O(1e8) multiplier at dual_mu 1e-4 would absorb a violation of 15.
         const double pin_scale = std::max(1.0, xmag);
         for (Index i = 0; i < qp.n(); ++i) {
             if (pick.v_pin(i) != 0.0) {
@@ -6974,7 +7088,7 @@ bool QpEngine::verify_farkas(const QpProblem &qp, const WorkingSet &ws,
     } else {
         c(idx) = 1.0; // unoriented, as the dependency test saw it
     }
-    // The multipliers, refined mu-free (S25'); rho == 0 is exact already.
+    // The multipliers, refined mu-free; rho == 0 is exact already.
     const bool refine = view.usable() && t.rho > 0.0;
     const detail::DepTest rt =
         refine ? detail::certificate_coefficients(qp, ws, view, c, opts) : detail::DepTest{};
@@ -7019,7 +7133,7 @@ bool QpEngine::verify_farkas(const QpProblem &qp, const WorkingSet &ws,
     // A single-row dependency (one member's scaled coefficient above
     // kDepCoeffTol of the largest): its EXACT coefficient, c's least-squares
     // fit on that row over the free columns, kept when it lowers the residual
-    // (S25'; the refinement's contraction is ~ mu ||H|| / ||a||^2 per step,
+    // (the refinement's contraction is ~ mu ||H|| / ||a||^2 per step,
     // slow on a short row).
     {
         const auto &bs = ws.bound_state();
@@ -7578,8 +7692,8 @@ void QpEngine::rebuild_k0(const QpProblem &qp, const WorkingSet &ws, BorderState
     // only schur_cap/schur_cond_max from `opts` -- both unaffected by
     // QpSolveOverrides -- so passing `opts` rather than opts_ changes
     // nothing observable; it keeps one consistent options value.
-    // The dense border factor takes this engine's thread count too (M6 W5
-    // T8.8), so the walk's Schur updates run at the width the sparse factors
+    // The dense border factor takes this engine's thread count too,
+    // so the walk's Schur updates run at the width the sparse factors
     // do rather than at whatever MKL's process default happens to be.
     border.schur.emplace(border.kkt, opts, threads_);
 }
@@ -7745,7 +7859,7 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     };
 
 #ifdef HVEN_TESTING
-    // M7 W2 M5, ARM A -- THE SCALED DROP TOLERANCE. M4c §4.2 read YORKNET's
+    // DEGENERACY ARM A -- THE SCALED DROP TOLERANCE. A trace study read YORKNET's
     // whole recurrent tail as this file's own documented asymmetry firing: the
     // two tests below compare a GRADIENT RESIDUAL against `opt_tol`
     // ABSOLUTELY, while `free_block_stationarity` / `free_block_is_stationary`
@@ -7890,13 +8004,13 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     // choice: the order decides only among the Dantzig TIE WINDOW. That is
     // strictly weaker than the rule above, which needs the least index over the
     // whole eligible set; `lex_full_pricing` selects that stronger form and is
-    // OFF by default. AND NEITHER FORM IS BLAND'S RULE (FIX ROUND 1, review
-    // Important 3): the full-pricing form is a BLAND-STYLE ANALOGUE of the two
+    // OFF by default. AND NEITHER FORM IS BLAND'S RULE:
+    // the full-pricing form is a BLAND-STYLE ANALOGUE of the two
     // least-index choices, and Bland's finiteness theorem -- stated for a
     // simplex BASIS moving by a single pivot -- does NOT cover this walk, which
     // has a working set over two index spaces, an EQP re-solve and a snap every
     // minor, a negative-curvature ride and recovery branches. The gap is
-    // declared in anti_cycling_arm.h and in the round's README; nothing here
+    // declared in anti_cycling_arm.h; nothing here
     // is reported as a finiteness guarantee.
     if (detail::testing::QpAntiCycleArmState::lex_on()) {
         using Ac = detail::testing::QpAntiCycleArmState;
@@ -8264,7 +8378,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
         return RideOutcome::kUnbounded;
     }
 #ifdef HVEN_TESTING
-    // ARM B1 AT THE RIDE'S ADD SITE (amendment A3, site 2 of six).
+    // ARM B1 AT THE RIDE'S ADD SITE (site 2 of six).
     //
     // IT IS ASKED HERE, BEFORE THE RIDE MUTATES ANYTHING. `x`, the counters
     // and the working set are all still untouched at this line, so a refusal
@@ -8323,8 +8437,8 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     } else {
         ws.bound_state()[static_cast<std::size_t>(block_idx)] = block_state;
 #ifdef HVEN_TESTING
-        // ARM E, §4.1's Cases 2 and 3 ON THE RIDE (FIX ROUND 1, review
-        // Important 2). The ride reaches its blocker through the SAME
+        // ARM E, §4.1's Cases 2 and 3 ON THE RIDE.
+        // The ride reaches its blocker through the SAME
         // `ratio_test` the ordinary add path uses, so armed with E it can be
         // handed an `alpha_min` FLOOR step here exactly as that path can; and
         // re-pinning the blocker exactly would undo the positive move the
@@ -8347,7 +8461,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
 #ifdef HVEN_TESTING
     // The blocker a RIDE admitted. QpCounters folds it into ws_adds with every
     // other addition (that field's own doc says so), which is one of the six
-    // mechanisms M3a addendum F could not separate.
+    // mechanisms the counters alone cannot separate.
     detail::testing::qp_walk_note([&](detail::testing::QpWalkMinorRecord &r) {
         r.block = kind == BlockKind::kBound ? detail::testing::QpWalkBlock::kBound
                                             : detail::testing::QpWalkBlock::kIneq;
@@ -8366,7 +8480,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
 
 #ifdef HVEN_TESTING
 // ===========================================================================
-// M7 W2 M4's TWO ANTI-CYCLING ARMS, entirely inside this `#ifdef` so a
+// THE TWO ANTI-CYCLING ARMS, entirely inside this `#ifdef` so a
 // production translation unit sees no token of them. Both are OFF by default;
 // the switch and the parameters are in
 // `include/hven/detail/qp/walk/anti_cycling_arm.h`, which states what each arm
@@ -8384,8 +8498,8 @@ namespace {
 using AcState = detail::testing::QpAntiCycleArmState;
 using AcKey = detail::testing::QpAntiCycleArmState::LexKey;
 
-/// EXPAND §4.5's `t` DEFAULTS TO hven's OWN engine threshold, BY CONSTRUCTION
-/// (FIX ROUND 1, review Important 5). `QpAntiCycleParams::negligible_pivot` is
+/// EXPAND §4.5's `t` DEFAULTS TO hven's OWN engine threshold, BY CONSTRUCTION.
+/// `QpAntiCycleParams::negligible_pivot` is
 /// now READ by `arm_candidates` below, so it has to be true, and not merely
 /// documented, that a default-parameter arm considers exactly the constraints
 /// production considers. `anti_cycling_arm.h` cannot name
@@ -8397,7 +8511,7 @@ static_assert(detail::testing::QpAntiCycleParams{}.negligible_pivot == detail::k
               "ARM E's default negligible-pivot tolerance must BE hven's own engine threshold: "
               "at the default the arms' candidate set is production's candidate set");
 
-/// AND THE SAME TIE FOR M7 W2 M5's ARM B1, for the same reason and in the same
+/// AND THE SAME TIE FOR DEGENERACY ARM B1, for the same reason and in the same
 /// place. `degeneracy_arm.h` cannot name these two constants either --
 /// `walk_engine.h` includes that file, through `walk_trace.h`, ABOVE its own
 /// declarations of them -- so the literals are tied together HERE, where both
@@ -8448,8 +8562,8 @@ struct ArmCandidate {
 /// default neither arm can block on a constraint production would not have
 /// considered; what an arm may do is choose a DIFFERENT one of them, and take
 /// a different step. A leg that sets a NON-default `t` is deliberately changing
-/// the eligible set, which is §4.5's own parameter doing §4.5's own job (FIX
-/// ROUND 1, review Important 5: the field used to be printed and ignored).
+/// the eligible set, which is §4.5's own parameter doing §4.5's own job (the
+/// field used to be printed and ignored).
 std::vector<ArmCandidate> arm_candidates(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                          const Vec &Aix, const Vec &p, double delta) {
     std::vector<ArmCandidate> out;
@@ -8485,7 +8599,7 @@ std::vector<ArmCandidate> arm_candidates(const QpProblem &qp, const WorkingSet &
             c.key = AcKey{i, 1, 1};
         } else if (p(i) < -AcState::params.negligible_pivot && qp.lower(i) > -qp.infinite_bound) {
             c.state = BoundState::kAtLower;
-            // The SIGNED-ZERO site the census named: with x(i) exactly on its
+            // The SIGNED-ZERO site a benchmark sweep named: with x(i) exactly on its
             // lower bound this is `min(0, 0)/negative` == -0.0, which neither
             // beats nor is beaten by a +0.0 earlier in the scan, so the just-
             // released bound blocks at a zero step and is re-pinned.
@@ -8749,6 +8863,21 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
     return std::min(1.0, best);
 }
 
+bool detail::moves_free_variable_out(const QpProblem &qp, const WorkingSet &ws, const Vec &from,
+                                     const Vec &to) {
+    for (Index i = 0; i < qp.n(); ++i) {
+        if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
+            continue;
+        }
+        const double was = std::max({0.0, qp.lower(i) - from(i), from(i) - qp.upper(i)});
+        const double now = std::max({0.0, qp.lower(i) - to(i), to(i) - qp.upper(i)});
+        if (now > was) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<double> detail::band_column_caps(const QpProblem &qp) {
     std::vector<double> cap(static_cast<std::size_t>(qp.n()),
                             std::numeric_limits<double>::infinity());
@@ -8828,7 +8957,7 @@ void QpEngine::perturb_near_ties(const QpProblem &qp, const WorkingSet &ws, cons
 }
 
 // ---------------------------------------------------------------------------------------------
-// QPD-P: lazy, index-keyed data perturbation
+// THE LAZY PERTURBATION: lazy, index-keyed data perturbation
 // ---------------------------------------------------------------------------------------------
 
 double detail::perturb_weyl(Index k) {

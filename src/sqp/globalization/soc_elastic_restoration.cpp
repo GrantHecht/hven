@@ -225,7 +225,7 @@ QpSolution detail::elastic_project(const ElasticQp &e, const QpProblem &qp, cons
     out.status = aug.status;
     out.counters = aug.counters;
     // The rung answer's report, verbatim: it describes the ELASTIC QP (the row's `elastic` flag
-    // says so). Reporting only (S0).
+    // says so). Reporting only.
     out.second_order = aug.second_order;
     out.x = aug.x.size() >= n ? Vec(aug.x.head(n)) : Vec::Zero(n);
     // z IS QUARANTINED WITH THE MULTIPLIERS, not carried independently: a
@@ -303,7 +303,7 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
     }
     n_ = nx_ + 2 * me_ + mi_;
 
-    // THE MODEL'S BOX AS THE ENGINE READS IT (M8 B7), for the two clamps below:
+    // THE MODEL'S BOX AS THE ENGINE READS IT, for the two clamps below:
     // through the absent-bound rule at the parent bridge's threshold, so a bound
     // absent to the engine never clamps the centre or the start. The wrapper's
     // own box repeats the model's as declared, like every NlpModel box; the
@@ -315,14 +315,14 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
 
     // COMPUTED ONCE, FROM DATA ALREADY IN HAND, and only when the term is on:
     // at the shipped OFF nothing is stored and nothing is copied. d_i =
-    // min(1, 1/|x_{k,i}|) is the interior-point lane's own per-coordinate
+    // min(1, 1/|x_{k,i}|) is the interior-point engine's own per-coordinate
     // scaling (detail/ipm/globalization/proximal_restoration.h): a coordinate with
     // |x_{k,i}| <= 1 is unscaled, a larger one shrinks in proportion to the
     // centre's magnitude so the proximal curvature stays bounded near a large
     // centre, and |x_{k,i}| == 0 takes the first branch without a division.
     if (proximity > 0.0) {
         zeta_ = proximity;
-        // THE CENTRE IS CLAMPED INTO THE BOX (M7 W2 ladder, L2), like the start
+        // THE CENTRE IS CLAMPED INTO THE BOX, like the start
         // below: a term pulling x toward an out-of-box point would pull it out.
         centre_ = x_centre.cwiseMax(box_lower).cwiseMin(box_upper);
         d_ = Vec::Ones(nx_);
@@ -358,8 +358,8 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
     // objective exactly h(x_start): put each row's whole violation into
     // the slack that absorbs it, in that slack's own units.
     //
-    // x_start IS x_entry CLAMPED INTO THE BOX (M7 W2 ladder, L2). An
-    // out-of-box entry (E2-D3: YORKNET's CUTEst x0, 40 components) made the
+    // x_start IS x_entry CLAMPED INTO THE BOX. An
+    // out-of-box entry (YORKNET's CUTEst x0, 40 components) made the
     // sub-solve's first QP box-infeasible. Only then are the rows re-evaluated,
     // once, at the clamped point; the sigmas stay the entry's. An in-box entry
     // takes the original arithmetic, with no model call.
@@ -406,7 +406,7 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
     for (Index j = 0; j < mi_; ++j) {
         start_(nx_ + 2 * me_ + j) = std::max(0.0, ci(j)) / sigma_i_(j); // si
     }
-    // THE REGULARIZED CURVATURE'S SCALING (M7 W2 RST): the proximity term's own d
+    // THE REGULARIZED CURVATURE'S SCALING: the proximity term's own d
     // when that term is on, else the same rule read at the start point -- a
     // coordinate with |x_i| <= 1 unscaled, a larger one in proportion, so the model
     // curvature is in the variable's own units. Computed once, O(n), no model call.
@@ -716,8 +716,8 @@ const Vec &RestorationModel::upper() const { return upper_; }
 
 Vec RestorationModel::start_point() const { return start_; }
 
-// COMPUTED, NOT INFERRED, AND THAT IS THE WHOLE POINT OF THIS FUNCTION (M7 W2
-// M2b, fix round 1). The first implementation gated the certificate on
+// COMPUTED, NOT INFERRED, AND THAT IS THE WHOLE POINT OF THIS FUNCTION. The
+// first implementation gated the certificate on
 // `||grad P||_inf` instead, on the identity that the two coincide at an EXACTLY
 // stationary point of the wrapper. A sub-solve returns kOptimal at a FINITE
 // tolerance, so what it delivers is `grad P + J^T lambda - z = e` with

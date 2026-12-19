@@ -5,12 +5,12 @@
 // PAYLOAD route `solve(bridge, x0, const WarmStart &, budget)`, the SQP
 // engine's half of the warm-start currency.
 //
-// M6 W5 T8.5 REPLACED STAGING WITH AN ARGUMENT. `stage_warm_start(p);
+// A WARM START IS AN ARGUMENT, NOT STAGED STATE. `stage_warm_start(p);
 // solve(b, x0)` is `solve(b, x0, p)`; the hand-over checks that ran at the
 // staging call run at the public entry, with the same messages under the
 // `SqpSolver::solve` name; and the against-the-problem checks (block lengths,
 // then the declaration stamp) still fire at solve entry -- now IN EVERY
-// `qp_mode`, kIpqp included (M5 ruling 4's mode-local cold grade RETIRED for
+// `qp_mode`, kIpqp included (the mode-local cold grade is RETIRED for
 // that case). Two families of test went with the staging state they were about
 // -- the clear-first rule and the two-warm-sources refusal -- each retired in
 // place with the argument that the hazard it guarded is unconstructible now,
@@ -692,7 +692,7 @@ TEST(SqpWarmCurrency, AForeignExtensionTagIsSkippedSilently) {
     EXPECT_EQ(out.counters.start_level_used, StartLevel::kSeeded);
 }
 
-// THE CLEARS-FIRST RULE IS RETIRED WITH STAGING (M6 W5 T8.5), and this test is
+// THE CLEARS-FIRST RULE IS RETIRED WITH STAGING, and this test is
 // its replacement rather than its deletion. It pinned the hazard of a value
 // SURVIVING a call: stage a good payload, get a refusal on a bad one, solve
 // anyway, and silently warm-start off the value the caller had moved on from.
@@ -819,7 +819,7 @@ TEST(SqpWarmCurrency, APayloadAppliesToItsOwnCallAndTheOneAfterIsCold) {
     EXPECT_EQ(second.counters.diagnostics.n_seeded, 0);
 }
 
-// THE TWO-SOURCES REFUSAL IS RETIRED (M6 W5 T8.5) and so is the test that
+// THE TWO-SOURCES REFUSAL IS RETIRED and so is the test that
 // pinned it, `AnExplicitWarmArgumentAndAStagedValueAreRefusedTogether`. It
 // existed because a driver could hold a STAGED payload while a call passed a
 // native `SqpWarmState` argument -- two warm-start sources for one solve, neither
@@ -992,7 +992,7 @@ TEST(SqpWarmCurrency, InteriorPointExportCrossesOverIntoTheSqpEngine) {
     const hven::IpmResult ipm_result = ipm.solve(hven::detail::problem_ref(*ipm_program), x0);
     ASSERT_EQ(ipm_result.status, hven::SolveStatus::kOptimal);
 
-    // THE EXPORT, OFF THE RESULT (M6 W5 T8.5): the solver-side
+    // THE EXPORT, OFF THE RESULT: the solver-side
     // export_warm_start() is gone and the snapshot travels on the returned
     // value.
     const WarmStart snapshot = ipm_result.warm_start;
@@ -1209,7 +1209,7 @@ void expect_same_counters(const SqpCounters &hot, const SqpCounters &cold) {
 
 } // namespace
 
-// M5 R6: hot-state reuse is never observable in answers -- the SQP side.
+// Hot-state reuse is never observable in answers -- the SQP side.
 //
 // SqpSolver carries no cross-solve NUMERIC state of its own; the one piece in
 // the picture is its QpEngine's border cache, consulted through the gate whose
@@ -1294,18 +1294,18 @@ TEST(SqpWarmCurrency, AWarmResolveOnAUsedDriverAnswersExactlyWhatAFreshDriverAns
 }
 
 // ===========================================================================
-// M6 W1 TASK 7 -- the preserved-seed ingest and the mode-local cold degrade
+// The preserved-seed ingest and the mode-local cold degrade
 // ===========================================================================
 //
-// PLAN RULING 4, HALF RETIRED. Under `QpMode::kIpqp` the interior-point tier's
+// THE MODE-LOCAL COLD GRADE, HALF RETIRED. Under `QpMode::kIpqp` the interior-point tier's
 // MAIN-subproblem seed is still built here, from the validated payload and its
 // polish extension, WITHOUT the signed-z flattening the crossover necessarily
 // performs. That half stands.
 //
-// WHAT WENT (M6 W5 T8.5, owner ruling; design 2.4): the MODE-LOCAL COLD DEGRADE.
-// M5 ruling 4 made a stamp or dimension mismatch a cold grade under kIpqp --
+// WHAT WENT (design 2.4): the MODE-LOCAL COLD DEGRADE.
+// It made a stamp or dimension mismatch a cold grade under kIpqp --
 // spec section 5.4 lists both as the cold grade -- where kWalk and kSsn threw.
-// The ruling is RETIRED FOR THAT CASE: identity mismatch REFUSES IN EVERY MODE.
+// That rule is RETIRED FOR THAT CASE: identity mismatch REFUSES IN EVERY MODE.
 // The reason is that the old shape made an IDENTITY answer depend on which QP
 // KERNEL the driver happened to be configured for, so the same payload against
 // the same problem was refused or silently discarded according to something
@@ -1456,7 +1456,7 @@ TEST(SqpWarmCurrency, ANonFiniteExtensionMuDegradesTheTierColdAndStagesInEveryMo
     EXPECT_GT(base.counters.diagnostics.ipqp.ipqp_restart_repairs, 0)
         << "but it is still a WARM restart -- the re-split's exact zeros are repaired";
 
-    // T9 HARDENING (T7 registered it): the `> 0` arms above are satisfiable by
+    // HARDENING: the `> 0` arms above are satisfiable by
     // any later cross-major carry that happens to repair once, so the two
     // discriminating counts are pinned EXACTLY as well.
 #ifdef USE_ACCELERATE_SPARSE
@@ -1479,7 +1479,7 @@ TEST(SqpWarmCurrency, ANonFiniteExtensionMuDegradesTheTierColdAndStagesInEveryMo
     EXPECT_EQ(cold_tier.counters.start_level_used, StartLevel::kSeeded);
 }
 
-// M5 R5, RESTATED FOR THE TIER (fixture A8's determinism half): the same
+// RESTATED FOR THE TIER (the fixture's determinism half): the same
 // payload staged twice from cold produces bit-identical first iterates AND
 // bit-identical tier counters. Compared with EXPECT_EQ throughout -- a
 // near-comparison would pass on a seed that had drifted.
@@ -1514,9 +1514,9 @@ TEST(SqpWarmCurrency, TheSamePayloadStagedTwiceGivesBitIdenticalKIpmSolves) {
               second.counters.diagnostics.ipqp.ipqp_mu_adopted);
 }
 
-// FIX ROUND 1, F1: the tier seed is cleared on EVERY solve entry, not only the
+// The tier seed is cleared on EVERY solve entry, not only the
 // path that arms it -- here a staged point that IS the solution, so no
-// subproblem is ever built. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+// subproblem is ever built.
 TEST(SqpWarmCurrency, AStagedTierSeedDoesNotSurviveIntoTheNextSolve) {
     const auto model = std::make_shared<CurrencyModel>();
     const auto bridge = make_bridge(model);
@@ -1552,7 +1552,7 @@ TEST(SqpWarmCurrency, AStagedTierSeedDoesNotSurviveIntoTheNextSolve) {
 
 // CODEX 8: the direct-construction zL/zU pin cannot see a flattening
 // introduced in the PAYLOAD path; this is that half, asserted through the
-// payload overload itself. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+// payload overload itself.
 TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
     const auto model = std::make_shared<CurrencyModel>();
     const auto bridge = make_bridge(model);
@@ -1567,8 +1567,7 @@ TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
 
     // A hand-rolled perturbation, not `perturbed_core`: both offsets avoid a
     // structural repair floor (the inequality's slack, x2's own lower bound)
-    // that would fire regardless of the payload. `.superpowers/w1-t7-report.md`
-    // FIX ROUND 2.
+    // that would fire regardless of the payload.
     const auto run = [&](bool with_extension) {
         WarmStart data = core_payload(sol, *bridge);
         WarmStartAccess::primal(data)(0) -= 0.2;
@@ -1576,7 +1575,7 @@ TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
         if (with_extension) {
             WarmStartAccess::extensions(data).push_back(polish_extension(polish));
         }
-        // THE CEILING IS THE FIXTURE'S OWN, not the shipped one: T10b's default
+        // THE CEILING IS THE FIXTURE'S OWN, not the shipped one: the default
         // (1e-2) sits BELOW this payload's `mu_`, so the section 5.3 clamp would
         // cap the adoption out of existence and the pin below would go vacuous.
         SqpOptions o = ipm_currency_options();
@@ -1592,11 +1591,11 @@ TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
     ASSERT_EQ(base.status, SolveStatus::kOptimal);
 
     // Precondition for the zero-repair proof below: no absent side (absent
-    // sides are zeroed without touching the counters). T7 fix round 3 report.
+    // sides are zeroed without touching the counters).
     ASSERT_TRUE(model->lower().array().isFinite().all());
     ASSERT_TRUE(model->upper().array().isFinite().all());
 
-    // With every present-side movement counted (fix round 1, F4), zero
+    // With every present-side movement counted, zero
     // repairs and zero shift prove the full grade ingested the split unmoved.
     EXPECT_EQ(full.counters.diagnostics.ipqp.ipqp_restart_repairs, 0);
     EXPECT_DOUBLE_EQ(full.counters.diagnostics.ipqp.ipqp_restart_shift_max, 0.0);
@@ -1608,7 +1607,6 @@ TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
 
 // FIX ROUND 1, F1(a): SECTION 5.3'S CEILING READ OFF THE ARITHMETIC, not off a fixture's
 // own knob -- one staged payload, two ceilings, and the ceiling is the ONLY variable.
-// `.superpowers/w1-t10b-fix1-report.md` item C.
 TEST(SqpWarmCurrency, APolishMuAboveTheShippedCeilingIsClampedOutOfAdoption) {
     const auto model = std::make_shared<CurrencyModel>();
     const auto bridge = make_bridge(model);

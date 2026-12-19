@@ -21,7 +21,7 @@
 // are the ones that have actually run against real Accelerate on real Mac
 // hardware, per the SQP engine's 2026-07-29 Accelerate audit results.
 // This file now compiles and executes against the real Accelerate framework
-// on every macOS CI run. The Linux stub lane remains a narrower structural
+// on every macOS CI run. The Linux stub job remains a narrower structural
 // check; see docs/testing.md for its exact claim ceiling.
 //
 // MPL-2.0 applies to THIS FILE only, as the license permits; the remainder of

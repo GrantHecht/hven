@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_standstill_retreat.cpp -- M7 W2 E2 FIX ROUND 9, on the walk seam (docs/testing.md):
+// test_qp_standstill_retreat.cpp -- on the walk seam (docs/testing.md):
 // THE STANDSTILL RETREAT (walk_engine.h). On the border path the independent walk could stand
 // still forever off its own equality rows: on an exactly rank-deficient face the border
 // factor's step and dependency coefficients are inaccurate, the inertia reads kWrong on a face

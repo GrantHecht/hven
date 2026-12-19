@@ -1,21 +1,21 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_release_readmission.cpp -- M8 PF-1, then M8 QPC, on the walk seam's target
+// test_qp_release_readmission.cpp -- on the walk seam's target
 // (docs/testing.md): THE RELEASE RE-ADMISSION (walk_engine.h, Degeneracy). A row released on its
 // dual_mu footprint is re-admitted by the shift refresh on the post-drop pass; from then on every
 // EQP solve of the walk converges its mu-free refinement (eqp_solve.h, THE CONVERGED REFINEMENT).
 //
-// The fixture is the census cell f7_n1000_path_corrupted's QP1 at m8 bdd797e3 (FORMAT.txt), which
-// ran to its 20000-minor cap in-cell. From minor 311 it cycles with period four: row 905 released
-// on a multiplier of -13.84 (the exact face's is -2.85), a full step of 0.06 along the row, the row
-// re-admitted 2.7e-8 off its bound, a step back -- the objective repeating to 1e-15 at the capped
-// endpoint `x_final`. The face is full rank but its smallest singular value is ~1e-6, below what
-// dual_mu = 1e-8 resolves in one step (measured contraction 0.74 per refinement step, P-1a D-1).
+// The fixture is the census cell f7_n1000_path_corrupted's QP1 at commit bdd797e3 (FORMAT.txt),
+// which ran to its 20000-minor cap in-cell. From minor 311 it cycles with period four: row 905
+// released on a multiplier of -13.84 (the exact face's is -2.85), a full step of 0.06 along the
+// row, the row re-admitted 2.7e-8 off its bound, a step back -- the objective repeating to 1e-15 at
+// the capped endpoint `x_final`. The face is full rank but its smallest singular value is ~1e-6,
+// below what dual_mu = 1e-8 resolves in one step (measured contraction 0.74 per refinement step).
 // Until QPC the walk answered with a dual_mu rung (1e-8 -> 1e-10 at minor 312, 4758 minors, 192
 // perturbed pivots in the next 87 passes: below the static-pivot floor). Under QPC the walk keeps
 // dual_mu = 1e-8 and reaches the same optimum, q = -3.2319e-3 (the dense unregularized EQP of its
-// final working set agrees to 1e-17, P-1a deciders), on both algebras.
+// final working set agrees to 1e-17), on both algebras.
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +42,7 @@ namespace {
 constexpr const char *kFixture = "PF1_f7_n1000_path_corrupted_qp1.txt";
 constexpr Index kMinors = 400;
 // The optimum: the walk's certified objective at the rung (both algebras) and the dense
-// unregularized EQP of the final working set, which agree to 9e-18 (P-1a deciders, fix1.txt).
+// unregularized EQP of the final working set, which agree to 9e-18.
 constexpr double kPf1Optimum = -3.231904984786688e-03;
 
 QpDump load_fixture() {

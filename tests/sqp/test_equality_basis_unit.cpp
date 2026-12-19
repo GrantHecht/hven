@@ -1,16 +1,16 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_equality_basis_unit.cpp — the independent equality basis component (M7 W2 E1),
+// test_equality_basis_unit.cpp — the independent equality basis component,
 // unit level: u1 two networks, u2 duplicates / zero row / scaled duplicate and the
 // coefficient-cap refusal, u3 a graded no-gap spectrum, u4 fixed-column elimination
 // and the gap bands, u5 lift/fold against a dense minimum-norm oracle, u6 the rhs
-// projection against the dense range projector, u7 determinism, plus verify(); fix
-// round 1: extreme scaling and non-finite entries, a Gram-hidden deficiency, the
-// I + C^T C solve check, and byte-identical groups; E1b (the production oracle
-// through hven::linear): t1 the adversarial Gram set, t2 the 1e10-scaled duplicate,
+// projection against the dense range projector, u7 determinism, plus verify(); then
+// extreme scaling and non-finite entries, a Gram-hidden deficiency, the
+// I + C^T C solve check, and byte-identical groups; the production oracle
+// (through hven::linear): t1 the adversarial Gram set, t2 the 1e10-scaled duplicate,
 // t3 the certificate's fast path and its fail-closed arm, t4 the near-cap lift, t8 the
-// numerical-rank contract (fix round 1). The oracle is dense
+// numerical-rank contract. The oracle is dense
 // (CompleteOrthogonalDecomposition / JacobiSVD) inside the test.
 
 #include <algorithm>
@@ -178,7 +178,7 @@ TEST(EqualityBasis, U3GradedNoGapSpectrumIsUndecidable) {
     EqualityBasis basis;
     basis.compute(Je, -free_box(n), free_box(n));
     EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kUndecidable);
-    // E1b (T3): a SAWPATH-like graded spectrum has eigenvalues on both sides of the
+    // A SAWPATH-like graded spectrum has eigenvalues on both sides of the
     // shifts' band, so the counts at t_hi and t_lo differ: no gap, never dependent.
     EXPECT_EQ(basis.refusal(), EqualityBasisRefusal::kSpectrum);
     EXPECT_GT(basis.deficiency_hi(), basis.deficiency_lo());
@@ -439,7 +439,7 @@ SpMatRM collocation_chain(Index kIntervals = 400) {
     return Je;
 }
 
-// T3 (E1b): the certificate's fast path and its fail-closed direction. A full-rank
+// T3: the certificate's fast path and its fail-closed direction. A full-rank
 // network and a banded collocation Jacobian are certified in ONE Gram factorization
 // (n_neg(G - t_hi I) = 0 on clean evidence); a network with a redundant balance row
 // takes the reducing path (t_hi, t_lo, the masked retained set at t_hi and at 0).
@@ -489,7 +489,7 @@ TEST(EqualityBasis, T3CertificateFastPathIsOneFactorization) {
     EXPECT_EQ(longc.min_retained_pivot(), std::sqrt(longc.shift_lo()));
 }
 
-// T3 (E1b), the fail-closed arm: a perturbed pivot is never evidence. A perturbation
+// T3, the fail-closed arm: a perturbed pivot is never evidence. A perturbation
 // exponent of 1 (a threshold of ~1e-1 ||A||) makes Pardiso perturb pivots of the
 // certificate factorization, and the split refuses with kCertificate. MKL only:
 // Accelerate's zeroTolerance at this exponent is 1e-1 eps and perturbs nothing
@@ -509,7 +509,7 @@ TEST(EqualityBasis, T3PerturbedPivotRefusesTheCertificate) {
 }
 #endif
 
-// T1 (E1b), the adversarial Gram set (fix round 1, I1): rows e1, e1 + d e2, e2 with
+// T1, the adversarial Gram set: rows e1, e1 + d e2, e2 with
 // d = 5e-4 are dependent (a1 = a0 + d a2 exactly), yet a Cholesky of the formed Gram
 // has every pivot above 1e-5. The eigenvalues of the equilibrated Gram are about
 // {0, 1, 2}, so the shifted inertia counts k = 1 at both shifts whatever the pivot
@@ -538,7 +538,7 @@ TEST(EqualityBasis, T1AdversarialGramSetIsDependentUnderTheCertificate) {
     EXPECT_LT(svd.singularValues()(2), 1e-12);
 }
 
-// T2 (E1b): a duplicate scaled by 1e10 is exact. Equilibrated, rows 1 and 3 are the
+// T2: a duplicate scaled by 1e10 is exact. Equilibrated, rows 1 and 3 are the
 // same unit vector: k = 1, they tie, row 3 is dropped with C~ = 1 and C = 1e10.
 TEST(EqualityBasis, T2ScaledDuplicateIsExact) {
     Eigen::MatrixXd A = Eigen::MatrixXd::Zero(4, 6);
@@ -573,7 +573,7 @@ TEST(EqualityBasis, T2ScaledDuplicateIsExact) {
     EXPECT_TRUE(t.allFinite());
 }
 
-// T4 (E1b): a multi-column lift with C = 2^26 [u1, u1 + 2^-26 u2], nearly parallel
+// T4: a multi-column lift with C = 2^26 [u1, u1 + 2^-26 u2], nearly parallel
 // columns in exactly representable powers of two. Rows b1 = e1, b2 = e2,
 // d1 = 2^26 e1, d2 = 2^26 e1 + e2: the tie rule drops rows 3 then 2 and the
 // coefficients are exact, C = [2^26 2^26; 0 1]. I + C^T C has eigenvalues ~2^53 and
@@ -640,7 +640,7 @@ TEST(EqualityBasis, T4NearCapMultiColumnLiftMeetsItsForwardEstimate) {
     EXPECT_LE((t - t_ref).norm(), C.norm() * pbound + 16.0 * kU * C.norm() * t.norm());
 }
 
-// T8 (E1b fix round 1, settler F1): THE NUMERICAL-RANK CONTRACT on the reviewer's pair,
+// T8: THE NUMERICAL-RANK CONTRACT on the reviewer's pair,
 // rows (1, 0) and (1, delta), full row rank for every delta > 0. On unit-norm rows
 // lambda_min(G) = 1 - 1/sqrt(1 + delta^2) ~ delta^2 / 2, the retained-row residual is
 // ~delta, and every delta below is built from the thresholds the code itself reports
@@ -669,7 +669,7 @@ TEST(EqualityBasis, T8NumericalRankContractOnTheTwoRowPair) {
     const double t_lo = probe.shift_lo();
     const double t_hi = probe.shift_hi();
     ASSERT_TRUE(tau_lo > 0.0 && tau_hi > tau_lo && t_lo > 0.0 && t_hi > t_lo);
-    // The contract's formulas, pinned (fix round 2, settler G1): eps is the double
+    // The contract's formulas, pinned: eps is the double
     // machine epsilon (2^-52 = 2u), m the nonempty rows, |F| the free columns, me the
     // equality rows and ||G||_inf the row Gram's infinity norm on the unit-norm rows,
     // all computed here from the fixture's own data. Each side evaluates the same
@@ -742,7 +742,7 @@ TEST(EqualityBasis, T8NumericalRankContractOnTheTwoRowPair) {
     }
 }
 
-// Extreme row scaling (fix round 1, C1): the row norms are scaled, so rows at
+// Extreme row scaling: the row norms are scaled, so rows at
 // 1e-160, 1e+160 and 1e-200 are independent and stay; a dependent pair at either
 // extreme keeps exactly one row; a non-finite entry makes the split undecidable.
 TEST(EqualityBasis, ExtremeScalingNeverDropsAnIndependentRow) {
@@ -794,7 +794,7 @@ TEST(EqualityBasis, ExtremeScalingNeverDropsAnIndependentRow) {
     }
 }
 
-// The lift system's check (fix round 1, I2; E1b: K with its inflated a-posteriori estimate): an
+// The lift system's check (K with its inflated a-posteriori estimate): an
 // acceptance below roundoff refuses the split at compute time (kLift); the default
 // accepts it and every solve passes.
 TEST(EqualityBasis, LiftSystemCheckRefusesTheSplit) {
@@ -826,7 +826,7 @@ TEST(EqualityBasis, LiftSystemCheckRefusesTheSplit) {
     EXPECT_EQ(same, Vec::LinSpaced(5, 1.0, -1.0));
 }
 
-// Group identity is byte identity (fix round 1, M1).
+// Group identity is byte identity.
 TEST(EqualityBasis, GroupBytesAreTheGroupsValues) {
     Eigen::MatrixXd A = Eigen::MatrixXd::Zero(2, 3);
     A.row(0) << 1.0, -1.0, 0.0;
@@ -840,7 +840,7 @@ TEST(EqualityBasis, GroupBytesAreTheGroupsValues) {
     EXPECT_NE(basis.group_bytes(to_sparse(A), 0), basis.group_bytes(to_sparse(B), 0));
 }
 
-// THE NEGLIGIBLE-ROW PREDICATE (ainf-fix, ruling C783.2): identically zero and negligible rows
+// THE NEGLIGIBLE-ROW PREDICATE: identically zero and negligible rows
 // are negligible; a unit row is not; the verdict survives a scaling of the row and of a column.
 TEST(EqualityRowNegligible, ZeroAndNegligibleRowsAreUnitRowsAreNot) {
     const std::vector<Index> cols = {0, 1};
@@ -866,7 +866,7 @@ TEST(EqualityRowNegligible, ZeroAndNegligibleRowsAreUnitRowsAreNot) {
 }
 
 // ROW-SCALE INVARIANT; column scale enters through the coordinate floor, which is one unit of
-// the ENGINE's column metric (ainf-fix v2, review N11), so a column rescaled behind the engine's
+// the ENGINE's column metric, so a column rescaled behind the engine's
 // back may move a borderline verdict -- documented on the predicate, not asserted invariant.
 TEST(EqualityRowNegligible, TheVerdictIsRowScaleInvariant) {
     const std::vector<Index> cols = {0, 1};

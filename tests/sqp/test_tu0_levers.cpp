@@ -137,7 +137,7 @@ TEST(Tu0TrustRegionGrowth, TheArmReachesTheDriverAndMovesTheRadius) {
 }
 
 // ---------------------------------------------------------------------------
-// SCL-R2: row factors rounded to a power of two
+// Row factors rounded to a power of two
 // ---------------------------------------------------------------------------
 
 bool is_power_of_two(double v) {
@@ -251,7 +251,7 @@ TEST(Tu0RowScalingPowerOfTwo, TheOptionReachesTheDriversInstalledFactors) {
 }
 
 // ---------------------------------------------------------------------------
-// M7-15: the adaptive dual-regularization schedule's ceiling
+// The adaptive dual-regularization schedule's ceiling
 // ---------------------------------------------------------------------------
 
 TEST(Tu0AdaptiveDualRegularizationMax, TheFirstMajorsMuIsTheCeilingQuantizedToADecade) {

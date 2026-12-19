@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the replay or the oracle over a list of dumps, co-run: one process pinned per physical
-core of the box lane (BOX_LANE_PHYS), MKL_NUM_THREADS=1, a per-QP wall cap (`timeout`). Counters
+core of the machine (BOX_LANE_PHYS), MKL_NUM_THREADS=1, a per-QP wall cap (`timeout`). Counters
 and statuses only; wall-clock from such a run is informational (CLAUDE.md section 7).
 
 usage: run_pool.py replay LISTFILE CORPUSROOT RUNDIR ARMS [CAP_S]

@@ -5,10 +5,10 @@
 
 // Test-support only, NOT part of the public
 // library surface. THE PHASE-5 SCALE GENERATOR: one parametric family, F7,
-// shaped like the workload tycho actually runs (a direct-collocation optimal
+// shaped like the workload a trajectory-optimization consumer runs (a direct-collocation optimal
 // control transcription) and carrying a MANUFACTURED SOLUTION that is exact in
-// closed form at every problem size. Every scale study, policy ruling and the
-// IPM head-to-head in Phase 5 is measured against this family, so its
+// closed form at every problem size. Every scale study, policy decision and the
+// IPM head-to-head is measured against this family, so its
 // analytic surface -- x*(p), f*(p), the multipliers, the active set and the
 // activity junctions -- is DERIVED here in full rather than asserted, in the
 // same style as tests/model/support/parametric_families.h's F1-F6. This header
@@ -118,7 +118,7 @@
 //                                xi(p) = R/p - 1.                    (F7-JCT)
 //
 // xi is decreasing in p, so the window WIDENS with p -- the parameter controls
-// the active set, which is the property Phase 5's warm-start and activation
+// the active set, which is the property the warm-start and activation
 // studies need. The two ends of the sub-interval regime are exactly where xi
 // leaves (0,1):
 //
@@ -134,10 +134,10 @@
 // to [0,1], so both collapse to t = 1/2 there), at or above R it is the whole
 // horizon and the problem is degenerate.
 //
-// THE RANGE IS ENFORCED, ON THE ANALYTIC-PATH ACCESSORS ONLY (review round 1,
-// Q-1): x_star, f_star, lambda_e_star, lambda_i_star, z_star, active_set and
+// THE RANGE IS ENFORCED, ON THE ANALYTIC-PATH ACCESSORS ONLY: x_star, f_star, lambda_e_star,
+// lambda_i_star, z_star, active_set and
 // the three junction functions all throw std::invalid_argument outside
-// 0 < p < R, naming p and the range (project rule T6). set_parameters and the
+// 0 < p < R, naming p and the range. set_parameters and the
 // eval_* surface are deliberately NOT guarded, because the MODEL is total in p
 // -- it is the CLAIM "x_star(p) is the optimum" that is not -- and because the
 // pattern-invariance test legitimately drives the model to p = 1.4 to check
@@ -313,7 +313,7 @@
 //
 // all O(n), and every one of the three patterns is FIXED: it does not move
 // with x, with p, with obj_scale or with the lambda_e/lambda_i VALUES, as
-// nlp_model.h's STRUCTURAL PATTERN INVARIANCE (extended in Phase-5 Task 0 to
+// nlp_model.h's STRUCTURAL PATTERN INVARIANCE (extended to
 // cover eval_hess's arguments) requires of every implementer and as
 // ParametricNlpModel's precondition 1 additionally requires in p. Ji's entries
 // ARE the state values and are emitted even at y_k = 0, where every one of
@@ -488,7 +488,7 @@ class F7CollocationChain : public ParametricNlpModel {
     // (a mesh transfer, a predictor's finite difference, the IPM bridge's
     // problem dump) should read the vectors this family actually uses rather
     // than re-transcribe two formulas from the banner. Neither has a caller
-    // TODAY -- flagged in review round 1 (Q-8) so a later reader does not
+    // TODAY -- flagged here so a later reader does not
     // assume they are exercised.
     const Vec &state_direction() const { return e_; }   // the unit vector e
     const Vec &costate_direction() const { return s_; } // the vector s
@@ -589,7 +589,7 @@ class F7CollocationChain : public ParametricNlpModel {
     // arithmetic is the same arithmetic they use, pinned by the structure
     // tests and by the derivative checker at small N.
     double eval_f(const Vec &x) const override {
-        // Q-4, review round 1: the raw pointer below removes Eigen's per-access
+        // The raw pointer below removes Eigen's per-access
         // Debug bounds check, so the size precondition it silently relied on is
         // restored explicitly. Free in Release, and it costs nothing of the
         // 8.7x win because it is one comparison per CALL, not per element.
@@ -809,7 +809,7 @@ class F7CollocationChain : public ParametricNlpModel {
     // and used to fail SILENTLY: at p >= R node 0's path row goes active while
     // node 0's state is pinned by the initial-condition rows, so LICQ fails and
     // K0 is exactly singular (rank 39 of 40 at N = 10, ns = 3, nc = 2,
-    // p = 1.05, measured in review round 1) -- the geometry the Accelerate
+    // p = 1.05, measured) -- the geometry the Accelerate
     // standing rule forbids a fixture to present; at p < 0 the profile is not
     // even FEASIBLE (max cI(x*) = +0.209 at p = -0.6, measured), so f_star
     // would be a number about nothing. The two ENDS of the range are excluded
@@ -911,7 +911,7 @@ class F7CollocationChain : public ParametricNlpModel {
     // The suppression is TRAILING rather than NOLINTNEXTLINE because
     // NOLINTNEXTLINE applies to the next LINE, not the next statement: with
     // explanatory prose between it and the code it is inert and clang-tidy
-    // fires anyway (review round 1, Q-7 residue -- reproduced, then fixed here).
+    // fires anyway (reproduced, then fixed here).
     double m_max() const {
         return static_cast<double>((ns_ + nc_ - 1) / nc_); // NOLINT(bugprone-integer-division)
     }
@@ -1056,9 +1056,9 @@ class F7CollocationChain : public ParametricNlpModel {
         }
     }
 
-    // THE DESIGN-RANGE GUARD for every analytic-path accessor (review round 1,
-    // Q-1). Both ends are excluded STRICTLY and for different reasons, both
-    // named in the message so the throw is the thing that reports (T6):
+    // THE DESIGN-RANGE GUARD for every analytic-path accessor. Both ends are excluded
+    // STRICTLY and for different reasons, both named in the message so the throw is the
+    // thing that reports:
     // p >= R makes node 0's path row active while node 0's state is pinned by
     // the initial-condition rows, which costs LICQ and leaves K0 exactly
     // singular; p <= 0 collapses the profile and leaves x_star infeasible. The
@@ -1079,7 +1079,7 @@ class F7CollocationChain : public ParametricNlpModel {
     // before any vector is sized from the value it guards: a body check would
     // fire after Vec::Constant(n, ...) had already tripped an Eigen assertion
     // (Debug) or allocated nonsense (Release), i.e. it would be a diagnostic
-    // that never reports (project rule T6). F3SpringChain's reasoning, applied
+    // that never reports. F3SpringChain's reasoning, applied
     // to three arguments instead of two.
     static Index checked_nodes(Index nodes) {
         if (nodes < 3) {
@@ -1117,7 +1117,7 @@ class F7CollocationChain : public ParametricNlpModel {
 
     // cmap_[i] = i mod nc, C's row-to-column map, MATERIALIZED FOR eval_f
     // ALONE. Every other site recomputes i % nc_ inline, and that asymmetry is
-    // deliberate rather than an oversight (Q-9, review round 1): eval_f is the
+    // deliberate rather than an oversight: eval_f is the
     // one function the n = 10^4 finite-difference gate calls 20000 times, so it
     // is the one place a per-element integer division shows up in a measured
     // budget -- the same measurement that justifies its x.data() read. Two

@@ -17,7 +17,7 @@
 #
 # The summary's last line is the whole-library totals row. No threshold is
 # enforced here: gating on a percentage is a policy decision taken explicitly
-# (owner + ledger), not a default this script smuggles in.
+# by the maintainers, not a default this script smuggles in.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,9 +29,9 @@ LLVM_PROFDATA=${LLVM_PROFDATA:-llvm-profdata}
 LLVM_COV=${LLVM_COV:-llvm-cov}
 
 # ---------------------------------------------------------------------------
-# THE INSTRUMENT-TREE EXCLUSION LIST (taken at M6 W6 T0, 2026-09-13)
+# THE INSTRUMENT-TREE EXCLUSION LIST
 #
-# The disposition the M5 ledger registered and left open --
+# An earlier disposition was registered and left open --
 # docs/notes/2026-08-m5-ledger.md:440-461: three cells failed under the first
 # CI coverage run, "REGISTERED to characterize (likely disposition: a small
 # instrument-tree exclusion list or pin-relaxation ... decided at the next
@@ -55,38 +55,37 @@ LLVM_COV=${LLVM_COV:-llvm-cov}
 # therefore TOLERATED, not excluded, so the next reader knows the difference was
 # considered. TOLERATED is the state a FAILING-but-unique cell takes; it is NOT
 # the state of the three CANDIDATES named below, which PASSED instrumented on
-# the W6 T0 read and are therefore neither excluded nor tolerated -- they are
-# cells that passed. (Wording corrected in T0 fix round 1, 2026-09-13; the two
-# conditions, the empty list and every behaviour below are unchanged.)
+# the instrumented read and are therefore neither excluded nor tolerated -- they are
+# cells that passed.
 #
 # THE LIST IS EMPTY, and that is the finding, not an omission. The three
-# CANDIDATES -- the cells M5 saw fail (ledger :447-449; CI run 32924315809, a
+# CANDIDATES -- the cells seen to fail earlier (the registration above; a CI run on a
 # GitHub ubuntu-latest runner) --
 #     B1Gate.EqualityOnlyWarmSolvesAreBitIdenticalAcrossTheRepair
 #     CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers
 #     SsnEngineLocal.WeaklyActiveRowFinishesUncertain
-# -- all three survive W5's renames under those exact names, all three RAN in
-# the W6 T0 instrumented read at 7da77b5d, and all three PASSED; so did every
+# -- all three survive the renames under those exact names, all three RAN in
+# the instrumented read, and all three PASSED; so did every
 # other cell (2544 registered, 2542 executed, 0 failed, 2 disabled in the tree;
-# ctest exit 0), as at the W2 read
+# ctest exit 0), as at an earlier read
 # (docs/notes/data/2026-09-m6-w2-acceptance/coverage-areas.txt:4). None of them
 # meets condition (i) on this hardware, so none is excluded: excluding a cell
-# that passes would drop real coverage and buy nothing. M5's observation was on
-# a foreign runner microarch and the ledger says exactly that, so the remedy for
+# that passes would drop real coverage and buy nothing. The earlier observation was on
+# a foreign runner microarch and the registration says exactly that, so the remedy for
 # that machine stays what it already is -- COVERAGE_TOLERATE_FAILURES=1 in the
-# CI lane, which keeps both the report and the failure signal.
+# CI job, which keeps both the report and the failure signal.
 # Two of the three have their own history, worth having beside the names:
 #   * SsnEngineLocal.WeaklyActiveRowFinishesUncertain was made flake-immune by
-#     construction in M6 W0.4 (docs/notes/2026-08-m6-ledger.md:164-176) -- its
+#     construction (docs/notes/2026-08-m6-ledger.md:164-176) -- its
 #     per-backend exact pins are retired, so the L-1 route into it is gone.
 #   * CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers
 #     still has a byte-strict Debug-arm compare (tests/bench/test_corpus_cells.cpp
 #     :3866) where the Release arm already uses a 1e-5 residual gate (:3818).
-#     If it ever does fail here, that gate -- W6 T1's item -- is the remedy, not
+#     If it ever does fail here, relaxing that Debug-arm compare to the same gate is the remedy, not
 #     this list: the fix belongs at the compare, where it is visible to every
 #     tree, rather than in a coverage-only exclusion.
 #
-# PROVISIONAL: re-derived at W6 T2's close read. To exclude a cell, add its
+# PROVISIONAL: re-derived at each close read. To exclude a cell, add its
 # exact ctest name to the regex and write its two conditions above it.
 # COVERAGE_EXCLUDE_REGEX in the environment overrides this default for a
 # one-off run; it does not replace the record above.
@@ -101,7 +100,7 @@ if [[ "${1:-}" != "--report-only" ]]; then
     # One raw profile per test process; %p disambiguates ctest's children.
     # CTEST_ARGS: extra ctest flags (CI passes --timeout etc.).
     # COVERAGE_TOLERATE_FAILURES=1: keep reporting coverage from whatever
-    # ran even if cells failed -- a report-only CI lane wants the data and
+    # ran even if cells failed -- a report-only CI job wants the data and
     # the failure signal separately, not an aborted report. The ctest exit
     # status is preserved in the summary either way.
     CTEST_STATUS=0
@@ -123,13 +122,11 @@ if [[ "${1:-}" != "--report-only" ]]; then
     # unless the run says so here.
     # THE DEFAULT STRING BELOW SAYS WHAT IS TRUE: "no registered cell was
     # EXCLUDED". It is about the -E regex and nothing else -- a cell DISABLED in
-    # the tree (ctest prints "Not Run (Disabled)") does not run either, and the
-    # W6 T0 read had two, EqpRefinementAb.FootprintRuleProbe and
+    # the tree (ctest prints "Not Run (Disabled)") does not run either, and an
+    # instrumented read had two, EqpRefinementAb.FootprintRuleProbe and
     # EqpRefinementAb.FullBattery, so the string this used to emit ("every
-    # registered cell ran") was not literally true of such a run. T0 fix round 1
-    # (2026-09-13) was comment-only and could not change emitted evidence, so it
-    # recorded the correct reading here and left the bytes; W6 T2 makes the
-    # string itself say it. Artifacts taken before this change quote the old
+    # registered cell ran") was not literally true of such a run. The string was later
+    # changed to say it. Artifacts taken before this change quote the old
     # wording verbatim and are not rewritten (CLAUDE.md section 7).
     {
         echo "ctest exit status: $CTEST_STATUS"

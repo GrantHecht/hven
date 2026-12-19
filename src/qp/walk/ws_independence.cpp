@@ -119,7 +119,7 @@ struct DepSystem {
     // used unverified against the data: a dependent verdict is certified by
     // w = a - A_W' v formed from the data; an independent one needs residual()
     // -- the unshifted matrix -- to converge (otherwise undecidable, or the
-    // pre-E2 stall admission); and the saddle exit's negative-curvature
+    // original stall admission); and the saddle exit's negative-curvature
     // direction (face_negative_curvature), which IS ridden, is only a
     // proposal: it is kept only if q = d'Hd/d'd <= -curvature_tol on H itself
     // and ride_stays_in_working_set(d) holds on the working rows -- both formed
@@ -161,7 +161,7 @@ struct DepSystem {
         if (bordered) {
             // bordered_residual backs out the DUAL regularization and the borders'
             // own d_i, and leaves the primal delta in the model -- which is this
-            // function's contract exactly (M7 W2 E4; before it, this call had to
+            // function's contract exactly (before the proximal centring, this call had to
             // zero primal_delta in a local copy of `opts` to get the same object).
             return bordered_residual(f.k0->K, qp.n(), bsys.border_v, bsys.border_d, rhs, y, opts);
         }
@@ -224,7 +224,7 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
                            const Vec &a, const QpOptions &opts, double target,
                            const DepTest *first = nullptr) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     const Index n = qp.n();
     const std::vector<Index> &aw = ws.active_ineq();
     DepTest t;
@@ -246,16 +246,14 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
         return t;
     }
     if (!f.usable()) {
-        // AN UN-RUN TEST IS NOT A VERDICT OF DEPENDENCE (E2 fix7, settler
-        // E4-37(b)). There is no factor for this pass's set, so nothing was
-        // computed: rho stays at its NaN default and `solves` at 0. The
-        // integer screen is the only statement available, and it is exact --
-        // positive it PROVES dependence; negative it proves nothing, and the
-        // candidate is admitted as the pre-E2 walk admits it (S17). `unrun`
-        // says the verdict rests on the screen alone so the caller can count
-        // it (QpCounters::diagnostics.dep_unrun_tests) and so no reader mistakes the NaN
-        // rho for a measurement. R-A still runs at every growth site: an
-        // exact structural dependency needs no factor and overrules this.
+        // AN UN-RUN TEST IS NOT A VERDICT OF DEPENDENCE. There is no factor for this pass's set, so
+        // nothing was computed: rho stays at its NaN default and `solves` at 0. The integer screen
+        // is the only statement available, and it is exact -- positive it PROVES dependence;
+        // negative it proves nothing, and the candidate is admitted as the original walk admitted
+        // it. `unrun` says the verdict rests on the screen alone so the caller can count it
+        // (QpCounters::diagnostics.dep_unrun_tests) and so no reader mistakes the NaN rho for a
+        // measurement. R-A still runs at every growth site: an exact structural dependency needs no
+        // factor and overrules this.
         t.verdict = t.screen ? DepVerdict::kDependent : DepVerdict::kIndependent;
         t.unrun = true;
         return t;
@@ -340,7 +338,7 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
     }
     t.rho = std::sqrt(free_sq) / a_norm;
     const bool converged = res_norm <= std::max(target, 0.0);
-    // The landed contract (header, S23): a converged rho above kDepTol is
+    // The landed contract (header): a converged rho above kDepTol is
     // independent, including kDepTol < rho < kDepUndecidable; a stall below
     // kDepUndecidable is undecidable; a stall at or above it is admitted as
     // independent and flagged for the caller's dep_stall_admits.
@@ -400,7 +398,7 @@ double dependency_rounding_floor(const QpProblem &qp, const WorkingSet &ws, cons
 EntryDetection detect_dependency(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
                                  const QpOptions &opts) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     EntryDetection d;
     // STRUCTURAL: a member row whose nonzeros all sit at pinned columns is
     // spanned by those pins. Exact, no solve.
@@ -494,7 +492,7 @@ EntryDetection detect_dependency(const QpProblem &qp, const WorkingSet &ws, cons
         scaled[k] = std::abs(rhs(sys.comp_pos[k])) * member_norm(qp, sys.comp[k]);
         scaled_max = std::max(scaled_max, scaled[k]);
     }
-    // THE PINS' COEFFICIENTS (E2 fix1, D2). On the eliminated path the pins
+    // THE PINS' COEFFICIENTS. On the eliminated path the pins
     // are eliminated columns, not constraint components of the factor: the
     // null vector gives A_W^T y_hat = 0 on the free columns only, and its
     // value at a pinned column IS that pin's coefficient in the dependency
@@ -516,7 +514,7 @@ EntryDetection detect_dependency(const QpProblem &qp, const WorkingSet &ws, cons
         return d;
     }
     d.found = true;
-    // THE REMOVAL CERTIFICATE (E2 fix1b, E2-D2). From A_W^T y_hat = r,
+    // THE REMOVAL CERTIFICATE. From A_W^T y_hat = r,
     // dist(a_k, span{a_i, i != k}) <= ||r|| / |y_k|: rho_k = ||r|| / (|y_k|
     // ||a_k||) is an UPPER BOUND on member k's relative distance from the
     // others' span, so rho_k <= kDepRemovalTol is a SUFFICIENT numerical
@@ -529,7 +527,7 @@ EntryDetection detect_dependency(const QpProblem &qp, const WorkingSet &ws, cons
     // offered for removal; mandatory members (equalities, fixed pins) are
     // never removed and stay listed. With no removable member certified, the
     // uncertified one with the largest scaled coefficient is offered alone:
-    // a HEURISTIC fallback, kept (settler S24), counted by the caller as
+    // a HEURISTIC fallback, kept (no alternative measured better), counted by the caller as
     // dep_uncertified_fallbacks.
     const double resid = d.null_residual * row_max;
     const auto removable = [&](const WsMember &m) {
@@ -661,7 +659,7 @@ bool terminal_null_direction(const QpProblem &qp, const WorkingSet &ws, const De
                              const std::function<bool(const Vec &, const Vec &)> &accept,
                              Index &solves) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     if (!f.usable()) {
         return false;
     }
@@ -741,7 +739,7 @@ bool terminal_null_direction(const QpProblem &qp, const WorkingSet &ws, const De
 Vec face_solve(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f, const Vec &u,
                const QpOptions &opts, Index &solves) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     if (!f.usable() || ws.num_free() == 0) {
         return Vec();
     }
@@ -787,7 +785,7 @@ Vec face_solve(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f
 Vec face_negative_curvature(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
                             const QpOptions &opts, double curvature_tol, Index &solves) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     const Index n = qp.n();
     if (!f.usable() || ws.num_free() == 0) {
         return Vec();
@@ -895,7 +893,7 @@ RankRepair rank_repair(const QpProblem &qp, const WorkingSet &ws, const Vec &shi
                        const QpOptions &opts, int threads, double block_cap,
                        hven::linear::DensePolicy dense) {
     const hven::linear::detail::SolveContextScope solve_context(
-        hven::linear::detail::SolveContext::kDetector); // PF-2b
+        hven::linear::detail::SolveContext::kDetector); // tallied as a detector solve
     RankRepair out;
     const Index n = qp.n();
     const Index me = qp.me();

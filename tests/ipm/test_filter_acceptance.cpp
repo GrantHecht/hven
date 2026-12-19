@@ -31,7 +31,7 @@
 //        whose line search's last rejection was filter-caused; 5 such successive
 //        iterations clear the filter, ≤ 5 times; an accept whose last rejection
 //        was non-filter zeroes the run. A kMembership rejection is filter-caused
-//        only when the speculatively-evaluated, type-appropriate T1 (Armijo for
+//        only when the speculatively-evaluated, type-appropriate progress test (Armijo for
 //        an f-type trial, (1a) for an h-type one) PASSES — Ipopt-exact
 //        attribution; the four AttributionFails* tests below walk this truth
 //        table.
@@ -570,15 +570,15 @@ TEST(FilterAcceptance, ArmijoLastRejectionZeroesStreakOnAccept) {
 
 // ===========================================================================
 // (4) reset heuristic — REJECTION-CAUSE ATTRIBUTION on a membership rejection.
-// The base speculatively evaluates the type-appropriate progress test (T1:
+// The base speculatively evaluates the type-appropriate progress test (
 // Armijo for an f-type trial, the current-iterate test (1a) for an h-type
 // one) on every kMembership rejection and hands the verdict to
 // notify_trial_rejected() as trial_passed_progress_test; FilterAcceptance
 // sets last_rejection_was_filter_ = trial_passed_progress_test for that
-// cause (Ipopt-exact: a rejection is filter-caused only when T1 PASSED).
+// cause (Ipopt-exact: a rejection is filter-caused only when that progress test PASSED).
 // The four cases below walk the full truth table — H-type and F-type
-// trials, each either failing membership ONLY (T1 passes ⇒ filter-caused)
-// or failing BOTH membership AND T1 (T1 fails ⇒ not filter-caused).
+// trials, each either failing membership ONLY (progress test passes ⇒ filter-caused)
+// or failing BOTH membership AND the progress test (it fails ⇒ not filter-caused).
 // ===========================================================================
 
 // H-type, fails BOTH membership and (1a). Seed E = augment(θ_c=4, φ_c=20) =
@@ -626,9 +626,9 @@ TEST(FilterAcceptance, AttributionFailsMembershipOnlyHTypeIncrementsStreak) {
     EXPECT_EQ(a.filter_size(), 1u);                 // F-type accept did not augment; E intact
 }
 
-// F-type, fails BOTH membership and Armijo (T1). Switching holds (current
+// F-type, fails BOTH membership and Armijo. Switching holds (current
 // θ_c=1e-5 ≤ θ_min=4e-4, m_f=0.01 > 0: lhs=0.01^2.3≈2.511886e-05 >
-// rhs=(1e-5)^1.1≈3.162278e-06), so the speculative T1 is Armijo, not (1a).
+// rhs=(1e-5)^1.1≈3.162278e-06), so the speculative progress test is Armijo, not (1a).
 // Trial (θ_t=50, φ_t=30): membership fails (dominated by seed E, same trial
 // as the H-type case above) AND Armijo fails (φ_t=30 > φ_c(10) −
 // 1e-8·0.01 ≈ 9.9999999999) ⇒ trial_passed_progress_test = false. As in the
@@ -650,13 +650,13 @@ TEST(FilterAcceptance, AttributionFailsBothFTypeZeroesStreak) {
 }
 
 // F-type, fails membership ONLY. Switching holds as above (same current/
-// predicted_reduction), so T1 is Armijo. Uses a SEPARATE, smaller seed
+// predicted_reduction), so the progress test is Armijo. Uses a SEPARATE, smaller seed
 // E' = augment(θ_c=1, φ_c=1) = (φ_E' ≈ 0.99999999, θ_E' = 0.99999) (a fresh
 // prime, θ₀=1.0) so a trial can be dominated by E' (large φ relative to
 // φ_E') while still passing Armijo (small φ relative to φ_current=10):
 // trial (θ_t=2.0, φ_t=5.0).
 //   membership: θ_t=2.0 > 0.99999 AND φ_t=5.0 > 0.99999999 ⇒ dominated by E'.
-//   Armijo (T1): φ_t=5.0 ≤ φ_c(10) − 1e-8·0.01 ≈ 9.9999999999 ⇒ PASSES.
+//   Armijo: φ_t=5.0 ≤ φ_c(10) − 1e-8·0.01 ≈ 9.9999999999 ⇒ PASSES.
 // ⇒ trial_passed_progress_test = true ⇒ filter-caused ⇒ the following accept
 // INCREMENTS the (fresh) streak.
 TEST(FilterAcceptance, AttributionFailsMembershipOnlyFTypeIncrementsStreak) {
@@ -855,7 +855,7 @@ TEST(FilterRestoration, FreeModeHookKeepsTheStash) {
     EXPECT_EQ(a.stashed_filter_size(), stashed);
 }
 
-// θ_min/θ_max across a restoration phase (v0.2.1 E1). The nested l1 phase's first iterate is
+// θ_min/θ_max across a restoration phase (v0.2.1). The nested l1 phase's first iterate is
 // feasible for its own problem (θ₀ = 0), so the phase derives θ_max = 1e4; the original problem
 // stood at θ₀ = 5e4 (θ_max = 5e8). With set_restore_switching_bounds_on_return the return puts
 // the original pair back, and a trial of the original problem at θ = 1.5e4 -- an h-type
@@ -886,7 +886,7 @@ TEST(FilterRestoration, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
     EXPECT_FALSE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
 }
 
-// Under set_fixed_switching_bounds (experimental `ipm.line_search_alpha_min`, v0.2.1 E1) each
+// Under set_fixed_switching_bounds (experimental `ipm.line_search_alpha_min`) each
 // phase keeps its pair across mu events: the original problem's from θ₀ = 5e4, the restoration
 // phase's own from its θ₀ = 0 (Ipopt's restoration acceptor is initialized per restoration
 // call); the return restores the original pair and reset_phase() derives a new one.
@@ -1068,7 +1068,7 @@ TEST(FilterRestoration, TheNestedReturnAddsNoExitPair) {
 }
 
 // ===========================================================================
-// Phase-transition mis-wiring guards (T6): a second entry without an
+// Phase-transition mis-wiring guards: a second entry without an
 // intervening exit would run `stashed_filter_ = filter_` while filter_ holds
 // the FEASIBILITY working filter, silently clobbering the preserved
 // optimality stash; an exit without a preceding entry has no stash to

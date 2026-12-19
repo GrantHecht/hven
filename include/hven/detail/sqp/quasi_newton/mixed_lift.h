@@ -9,8 +9,7 @@
 
 namespace hven::detail {
 
-// The MIXED LIFT of a quasi-Newton Hessian into a QP the engines already solve (design
-// m7-qn-design.md section 2; rulings C30 BLOCKING-1/BLOCKING-2, AMEND-6/8/9).
+// The MIXED LIFT of a quasi-Newton Hessian into a QP the engines already solve.
 //
 // Given a QpProblem in p (n variables, its H IGNORED and replaced) and
 //     B = sigma I + Up diag(theta_p) Up^T - V V^T      (MixedLiftData, n_struct rows),
@@ -37,9 +36,9 @@ namespace hven::detail {
 //
 // is positive definite on the structural block iff sigma I - V V^T > 0, which is B > 0 on
 // span(V) -- B's own positive-definiteness; with it the walk's inertia gate reads kOk and the
-// repair / saddle machinery is dormant unconditionally (BLOCKING-2). Upper triangle only.
+// repair / saddle machinery is dormant unconditionally. Upper triangle only.
 //
-// WHY THE SCALES (BLOCKING-1). Every engine boxes EVERY variable, auxiliaries included, about
+// WHY THE SCALES. Every engine boxes EVERY variable, auxiliaries included, about
 // its start: |x_i - centre_i| <= Delta. For a step with ||p - p_ref||_inf <= Delta the shifted
 // auxiliary satisfies |u'_k| <= ||Up_k||_1 Delta / kappa_k <= Delta/2 when kappa_k >= 2
 // ||Up_k||_1 (likewise w'_j with kappa_j >= 2 ||V_j||_1), so the window never binds an
@@ -51,16 +50,16 @@ namespace hven::detail {
 // 0 outside [lower, upper] centres on the unclamped origin and is outside this contract; every
 // driver-produced subproblem has 0 inside its box.)
 //
-// THE PATTERN IS STABLE (AMEND-8): Up and V are stored structurally dense over the n_struct
+// THE PATTERN IS STABLE: Up and V are stored structurally dense over the n_struct
 // leading columns, so the lifted pattern depends only on (n, me, mi, n_struct, r+, r-), never on
 // the values of the current B.
 //
-// THE SCALAR PART'S REPLACEMENTS (M7 QN quality; MixedLiftData::diag / base / support). With
+// THE SCALAR PART'S REPLACEMENTS (MixedLiftData::diag / base / support). With
 // `diag` set, the structural block carries diag(diag) + base (upper triangle) in place of
 // sigma I -- zeros on the variables a nonlinear-variables-only B leaves without curvature,
 // and a full-memory B whole in `base` with no auxiliaries. With `support` set, the u_plus / V
 // entries are emitted on those rows only (the others must be zero); the pattern still depends
-// only on the sizes and the support, never on values (AMEND-8).
+// only on the sizes and the support, never on values.
 //
 // ORDER: the lift is the LAST transform before the engine call -- after elastic augmentation
 // and after the equality-basis reduction. Un-lift drops the auxiliaries and the r+ lift-row
@@ -98,7 +97,7 @@ class MixedLift {
     /// Drop auxiliaries and lift-row multipliers from a lifted solution; x, z, bound_state,
     /// tr_active, lambda_e and the Farkas certificate (y_e, box_part) return to the unlifted
     /// sizes. A bound-blocker certificate whose index fell on an auxiliary (never, under
-    /// BLOCKING-1) is reported absent. Throws on a wrongly sized lifted solution.
+    /// the scales above) is reported absent. Throws on a wrongly sized lifted solution.
     QpSolution unlift(const QpSolution &lifted) const;
 
     /// The component un-lifts, for engines whose results are not QpSolution (interior tier,

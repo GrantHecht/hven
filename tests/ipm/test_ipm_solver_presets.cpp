@@ -3,14 +3,14 @@
 
 // THE DEFAULT-DRIFT TRIPWIRE FIRED, AND THIS FILE IS THE DECISION IT ASKED FOR.
 //
-// Until M7 W2 D1 (2026-09-18) this file asserted that ipm_preset("classic")
+// Until the declared IPM-default event (2026-09-18) this file asserted that ipm_preset("classic")
 // equalled a fresh default-constructed IpmOptions{} over the nine globalization
 // fields, with a header saying that if a future change ever moved one of those
 // defaults the failure would force "a conscious decision about whether `classic`
 // should track the new default or keep its pinned meaning, rather than silently
 // drifting out of sync with what `classic` is documented to mean".
 //
-// That change is W2 D1, the declared IPM-default re-derivation event
+// That change is the declared IPM-default re-derivation event
 // (CLAUDE.md section 7; docs/notes/data/2026-09-m7-w2-d1-ipm-default/). Three
 // IpmOptions defaults moved:
 //
@@ -77,13 +77,15 @@ InteriorPointSolverPresetFields preset_fields_of(const IpmOptions &s) {
     };
 }
 
-// The value IpmOptions{} carried before M7 W2 D1, built the way a CONSUMER
+// The value IpmOptions{} carried before that event, built the way a CONSUMER
 // would have to build it today: the preset for the nine globalization fields,
 // and the one non-preset field the event also moved written on top. Nothing
 // else -- if reconstructing the old default needed a tenth write, this helper
 // would have to make it and the dump diff below would say so.
-// The D1 event is stated on the v0.2.0 search (0.2.1 moved the defaults again, below): the
-// pre-D1 default is `classic` + max_iters = 500 with the 0.2.1 defaults put back, and the default
+// The default-change event is stated on the v0.2.0 search (0.2.1 moved the defaults again, below):
+// the
+// pre-change default is `classic` + max_iters = 500 with the 0.2.1 defaults put back, and the
+// default
 // it is compared with is the v0.2.0 one.
 IpmOptions pre_d1_default() {
     IpmOptions o = hven::test_support::ipm_v020_keys(hven::ipm_preset("classic"));
@@ -130,13 +132,13 @@ void PresetGateExpectFieldsMatch(const IpmOptions &s, const InteriorPointSolverP
 } // namespace
 
 // Instrument 1: the nine preset fields. `classic` and the live default now
-// differ, and they differ in EXACTLY the two globalization fields W2 D1 moved
+// differ, and they differ in EXACTLY the two globalization fields that event moved
 // -- the other seven still match, which is what says the event was two fields
 // wide on this surface and not three or nine.
 TEST(InteriorPointSolverPresetsTest,
      PresetGateClassicDiffersFromTheDefaultInExactlyTheTwoGlobalizationFields) {
     const IpmOptions classic = hven::ipm_preset("classic");
-    const IpmOptions fresh = v020_default(); // the post-W2-D1, pre-0.2.1 default
+    const IpmOptions fresh = v020_default(); // the post-event, pre-0.2.1 default
 
     // The two that moved, asserted in both directions so a future revert of
     // either side fails here rather than passing quietly.

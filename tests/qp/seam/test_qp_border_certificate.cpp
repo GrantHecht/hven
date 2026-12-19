@@ -1,23 +1,23 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_border_certificate.cpp -- M7 W2 BPS: THE BORDERED ANSWER'S CERTIFICATE
+// test_qp_border_certificate.cpp -- THE BORDERED ANSWER'S CERTIFICATE
 // (bordered_eqp.h, refine_bordered_solve_iterated). On the Schur-border path the walk stood
 // still to its minor cap -- full steps back and forth on one working set, inertia kOk, on a
 // face the bound-eliminated path certifies in a handful of minors -- because the bordered
 // refinement's footprint stop left an answer far less accurate than the eliminated one:
-//   * BPS_ACOPR118_qp26 (F81's ACOPR118 arm lane, solve 26, in-cell kIterationLimit): the
+// * BPS_ACOPR118_qp26 (the ACOPR118 arm run, solve 26, in-cell kIterationLimit): the
 //   refinement
 //     DIVERGES along the face's soft direction and stops above its own target with the answer
 //     0.83 off; the walk takes ascending full steps of 0.12. TARGET MET fails, the pass takes
 //     the eliminated twin, and the face is certified in 3 minors.
-//   * BPS_ACOPR118_entry9 (LK's h5 lane, solve 9 at entry): the loop meets its target after
+// * BPS_ACOPR118_entry9 (the h5 run, solve 9 at entry): the loop meets its target after
 //     one step with the answer 3.3e-9 off -- exactly the full step it proposes, back and forth
 //     for 5 300 passes. STEP RESOLVED refines it past the footprint, the step falls below
 //     step_tol, and the walk certifies.
-//   * BPS_ACOPP57_entry1 (m7's ACOPP57 lane, solve 1 at entry; in-cell kOptimal after a
+// * BPS_ACOPP57_entry1 (the ACOPP57 run, solve 1 at entry; in-cell kOptimal after a
 //     569-pass full-step jitter at a 9.9e-6 equality-row residual, kOk): the regression check
-//     against E2 F8-1's candidate S, which retreated this solve and lost ACOPP57. The
+// against an earlier candidate rule, which retreated this solve and lost ACOPP57. The
 //     certificate never fires here (the jitter is off the equality rows, where the resolution
 //     reading is not asked, and every refinement meets its target).
 //

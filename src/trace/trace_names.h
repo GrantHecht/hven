@@ -203,7 +203,8 @@ inline const char *to_json(SqpTraceFallbackVerdict v) {
     return "unknown";
 }
 
-// The SQP end event's own to_json(SqpStatus) stood here until M6 W5 T8.4. Its
+// The SQP end event's own to_json(SqpStatus) stood here until it was folded into
+// to_string(SolveStatus). Its
 // five spellings were BYTE-IDENTICAL to to_string(SolveStatus)'s five --
 // optimal / max_iter / infeasible / numerical_error / budget_exhausted -- so
 // folding it into the one overload below moves no trace byte and the golden
@@ -235,11 +236,11 @@ inline const char *to_json(QpWorkingSetAlgebra v) {
     return "unknown";
 }
 
-// THE INTERIOR-POINT DRIVER'S OWN THREE (W4 T4). The exit status is
-// `SolveStatus` since M6 W5 T8.4 -- the engine's own `ConvergenceFlags` is gone
+// THE INTERIOR-POINT DRIVER'S OWN THREE. The exit status is
+// `SolveStatus` -- the engine's own `ConvergenceFlags` is gone
 // -- and the two mode selectors shape the run `ipm.solve.begin` announces.
 //
-// THE SPELLINGS MOVED WITH THE ENUM, and that is a DECLARED change (T8.4):
+// THE SPELLINGS MOVED WITH THE ENUM, and that is a DECLARED change:
 // `converged` -> `optimal`, `not_converged` -> `max_iter` (or `stalled` at the
 // stall and locally-infeasible-restoration exits, which the old vocabulary
 // could not tell apart at all), `singular_kkt` -> `numerical_error`;
@@ -252,7 +253,7 @@ inline const char *to_json(QpWorkingSetAlgebra v) {
 // traces do not move.
 inline const char *to_json(SolveStatus v) { return to_string(v); }
 
-// AND THE COUNTER'S OWN TEN (M7 W2 M3a fix1), forwarding for the same reason
+// AND THE COUNTER'S OWN TEN, forwarding for the same reason
 // the three above do: `to_string(RestorationSubStatus)` already spells them in
 // the schema's lower snake, and it spells its nine status values EXACTLY as
 // `to_string(SolveStatus)` spells the same names, so a second table here could
@@ -281,7 +282,7 @@ inline const char *to_json(IpmRestorationMode v) {
     return "unknown";
 }
 
-// M6 W5 T8.7b'S FOUR. Three of them FORWARD to core's `to_string` rather than
+// THE FOUR REMAINING. Three of them FORWARD to core's `to_string` rather than
 // keeping a second table: unlike `to_string(StartLevel)` -- which names a
 // printed COLUMN and is PascalCase -- these three already spell their values in
 // the schema's own lower snake, so a second copy could only drift. `IpmPhase`

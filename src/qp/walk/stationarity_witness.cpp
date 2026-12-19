@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The stationarity-witness reading (M8 QPC-S). The contract, the tier partition and the claim a
+// The stationarity-witness reading. The contract, the tier partition and the claim a
 // pass makes are in include/hven/detail/qp/walk/stationarity_witness.h; this file is the
 // algorithm. CLAUDE.md section 5: orchestration, not a hot path -- it runs once per walk exit and
 // only with the option on, so it lives in a translation unit of its own.
@@ -269,7 +269,7 @@ void expand(const Component &comp, Index me, const Vec &le0, const Vec &li0, con
     }
 }
 
-// R(lambda*) over C only (settler C601 A3), from scratch, with the three floors.
+// R(lambda*) over C only, from scratch, with the three floors.
 CandidateEval evaluate(const Fixed &f, const Component &comp, const Vec &le, const Vec &li,
                        const Vec &lam_u) {
     const Index nc = comp.nc();
@@ -499,7 +499,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
     out.lambda_i = lambda_i;
     out.z = z;
 
-    // THE SCALE-FLOOR READINGS (S4, plain relative-only form): every certified exit.
+    // THE SCALE-FLOOR READINGS (plain relative-only form): every certified exit.
     const double s_rel = stationarity_relative_scale(qp, x, lambda_e, lambda_i);
     if (s_rel < 1.0) {
         out.scale_floor_binds = true;
@@ -769,7 +769,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         out.tier = WitnessTier::kFloor;
     } else {
         // Component-only: SOME candidate has rho_comp <= 1; kappa_req is the minimum over the
-        // candidates (settler C601 A8), so the tier does not depend on which fails least.
+        // candidates, so the tier does not depend on which fails least.
         bool any_comp = false;
         double kappa = kInf;
         for (const Candidate &c : cands) {
@@ -780,7 +780,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
             out.tier = WitnessTier::kComponentOnly;
             out.bucket = kappa <= 1e4 ? 0 : (kappa <= 1e8 ? 1 : (kappa <= 1e16 ? 2 : 3));
         } else {
-            // Rowless is per failing column of the best candidate (A12): a column that fails and
+            // Rowless is per failing column of the best candidate: a column that fails and
             // touches no row of U cannot be helped by any multiplier.
             bool rowless = false;
             for (Index a = 0; a < comp.nc(); ++a) {
@@ -808,7 +808,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
             }
         }
     }
-    // z* on a touched pinned column is r(lambda*) from scratch (A1), never z^ + B dlambda.
+    // z* on a touched pinned column is r(lambda*) from scratch, never z^ + B dlambda.
     for (Index k = 0; k < n; ++k) {
         if (touched[static_cast<std::size_t>(k)]) {
             z_star(k) = read_column(f, k, le_star, li_star).r;
@@ -882,7 +882,7 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
                                                         const Vec &lambda_i, const Vec &z,
                                                         const QpOptions &opts) {
     StationarityWitnessReading out;
-    // ONE try block around the whole reading (settler C601 A10): a throw anywhere is exactly one
+    // ONE try block around the whole reading: a throw anywhere is exactly one
     // skip, a shape or logic bug is counted apart so it cannot hide as skips.
     try {
         read_body(qp, ws, x, lambda_e, lambda_i, z, opts, out);
@@ -914,7 +914,7 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
         err.factorization_work = out.factorization_work;
         return err;
     }
-    // THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): the certificate's data half read on
+    // THE EXIT DATA-HALF READING: the certificate's data half read on
     // the EXPORTED point and multipliers, on every reading that did not end in a contract error,
     // whatever its tier. Non-enforcing; a non-finite exported vector refuses (finite == false).
     try {

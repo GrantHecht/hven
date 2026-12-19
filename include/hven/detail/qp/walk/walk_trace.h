@@ -12,7 +12,7 @@
 // `IpqpInertiaReadObserver` / `IpqpFirstIterateObserver` (the IPQP tier).
 //
 // WHY IT EXISTS. `QpEngine`'s finest public instrument is the per-SOLVE
-// `Ledger` record: one `QpCounters` per subproblem. M7 W2 M3a addendum F read
+// `Ledger` record: one `QpCounters` per subproblem. An earlier study read
 // those counters on STEENBRB and YORKNET at `trust_region_initial = inf` and found the first
 // QP subproblem spending its whole iteration cap — 4680 and 2560 minors — in
 // what the counters describe as long degenerate active-set churn (2319 of 2344
@@ -41,7 +41,7 @@
 // working set at the same point" is decidable from the trace. Once per solve it
 // records the INCOMING (warm) working set's signature and size.
 //
-// WHAT FIX-ROUND 1 ADDED, and why. The first trace answered WHAT the walk does
+// WHAT THE SECOND VERSION ADDED, and why. The first trace answered WHAT the walk does
 // — an exact zero-motion period-2 tail on both cells — and could not answer
 // WHY, because four different causes produce that same tail: an indefinite
 // reduced Hessian the ordinary add/drop path never consults the verdict about;
@@ -138,19 +138,19 @@
 
 #include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
-// M7 W2 M4's ANTI-CYCLING EXPERIMENT, whose per-thread switch lives beside
+// THE ANTI-CYCLING EXPERIMENT, whose per-thread switch lives beside
 // this observer's arming and on the same conventions. Included from INSIDE
 // this file's own `#ifdef HVEN_TESTING` rather than from `walk_engine.h`, so no
 // production translation unit gains a line; see that file's own header note
 // for why it is a separate file and not more of this one.
 #include <hven/detail/qp/walk/anti_cycling_arm.h>
-// M7 W2 M5's DEGENERACY EXPERIMENT, whose per-thread switch, shared
+// THE DEGENERACY EXPERIMENT, whose per-thread switch, shared
 // stationarity scale and diagnostic switch live beside this observer's arming
 // and on the same conventions. Included from INSIDE this file's own
-// `#ifdef HVEN_TESTING` for the same reason M4's arm file is: no production
+// `#ifdef HVEN_TESTING` for the same reason the anti-cycling arm file is: no production
 // translation unit gains a line.
 #include <hven/detail/qp/walk/degeneracy_arm.h>
-// M7 W2 E4 fix round 1's CERTIFICATE SEAM, included from inside this file's
+// THE CERTIFICATE SEAM, included from inside this file's
 // own `#ifdef HVEN_TESTING` for the same reason: no production translation unit
 // gains a line.
 #include <hven/detail/qp/walk/certificate_seam.h>
@@ -170,7 +170,7 @@ enum class QpWalkAction : int {
     kUnset = 0,
     /// §4b's temporary-vertex START REPAIR at `iter == 0`.
     kStartRepair,
-    /// The same repair, having pinned and UNDONE itself (E2 fix8, F7-1): the pass is SPENT
+    /// The same repair, having pinned and UNDONE itself: the pass is SPENT
     /// rather than run on the `face`/border state the repair's probes left behind, and the
     /// next pass re-establishes a factor for the restored set. A pass with this action
     /// PRICED nothing and STEPPED nowhere.
@@ -195,7 +195,7 @@ enum class QpWalkAction : int {
     kAdd,
     /// The ordinary step, nothing blocking: the full step to the EQP point.
     kMoveOnly,
-    /// E2's border retreat: the pass is redone on the bound-eliminated path.
+    /// The border retreat: the pass is redone on the bound-eliminated path.
     kEliminatedRetreat,
     /// §4c's DECLINED RIDE: a vetoed ride's drop undone, the released
     /// constraint re-entering (`block`, `block_index`).
@@ -279,7 +279,7 @@ enum class QpWalkInertiaState : int {
 
 /// WHY §4c's negative-curvature ride did or did not move the iterate. The
 /// engine's own `RideOutcome` has three values and folds every refusal into
-/// `kDeclined`; the review's FIX-ROUND finding is precisely that "the ride did
+/// `kDeclined`; a review's finding is precisely that "the ride did
 /// not step" and "the ride was vetoed for reason R" are different facts and the
 /// first cannot stand in for the second. These are the branches
 /// `ride_negative_curvature` and `ride_sign` actually have.
@@ -360,7 +360,7 @@ inline Index qp_walk_ws_size(const WorkingSet &ws) {
 /// multiplier violates its sign condition by more than `opt_tol`, i.e. one the
 /// rule COULD have released on this pass. Recorded because the rule picks by
 /// LARGEST VIOLATION alone, with no regard for whether the post-drop subspace
-/// admits a usable direction — the review's still-plausible cause (1) — and the
+/// admits a usable direction — a still-plausible cause of the churn — and the
 /// identities and violations are the part of that candidate set observable
 /// WITHOUT the extra factorization a predicted post-drop inertia would need.
 struct QpWalkDropCandidate {
@@ -457,10 +457,10 @@ struct QpWalkMinorRecord {
     /// in", which is what a recurrence has to match for CYCLING PROPER.
     double x_inf = kAbsent;
     double x_l1 = kAbsent;
-    /// THE OBJECTIVE AT THE PASS'S INCOMING ITERATE, `g'x + 1/2 x'Hx` (M7 W2 E4 fix
-    /// round 2). Recorded so that the ORDINARY STEP'S DESCENT INVARIANT is decidable
+    /// THE OBJECTIVE AT THE PASS'S INCOMING ITERATE, `g'x + 1/2 x'Hx`.
+    /// Recorded so that the ORDINARY STEP'S DESCENT INVARIANT is decidable
     /// from the trace: without it the trace carries `alpha`, `p_inf` and `dx_inf` but
-    /// nothing about the model the step is supposed to reduce, and E4-7's invariant
+    /// nothing about the model the step is supposed to reduce, and the descent invariant
     /// ("no ordinary step ascends f on a flat face") could only be argued.
     ///
     /// ONE MAT-VEC PER PASS, into storage the loop never reads, which is exactly the
@@ -468,7 +468,7 @@ struct QpWalkMinorRecord {
     /// counter, no factorization and no linear solve. `kAbsent` on a pass whose hook
     /// did not run.
     double obj_in = kAbsent;
-    /// THE EQP DIRECTION'S SLOPE AND CURVATURE on EVERY pass (M7 W2 W1): `(Hx + g)ᵀp` at
+    /// THE EQP DIRECTION'S SLOPE AND CURVATURE on EVERY pass: `(Hx + g)ᵀp` at
     /// the incoming iterate and `pᵀHp`, `p = eqp.x - x`. Together they decide whether the
     /// ordinary step along `p` descends (`α·slope + α²/2·pᵀHp`). Record-only mat-vecs.
     double step_slope = kAbsent;
@@ -482,7 +482,7 @@ struct QpWalkMinorRecord {
     QpWalkFootprint ascent_footprint = QpWalkFootprint::kNotAsked;
 
     // =====================================================================
-    // FIX-ROUND 1 (M7 W2 M3b): THE DISCRIMINATING FIELDS.
+    // THE DISCRIMINATING FIELDS.
     //
     // Everything above answers WHAT the walk did. Everything below exists to
     // separate WHY, and only that: the first trace established an exact
@@ -628,12 +628,12 @@ struct QpWalkMinorRecord {
     /// `detail::free_block_stationarity` at the pass's STARTING iterate `x`
     /// with the multipliers `price` just produced: the UNREGULARIZED first-order
     /// residual `Hx + g + Aeᵀλe + Aiᵀλi` over the free block, and the largest
-    /// term that went into it (its scale). Since M7 W2 E4 these are the walk's
+    /// term that went into it (its scale). Since the proximal centring these are the walk's
     /// OWN KKT-point test (walk_engine.h §5) rather than a seam-only reading, so
     /// the columns report the quantity the loop branched on, not a recomputation.
     double stat_free_inf = kAbsent;
     double stat_scale = kAbsent;
-    /// THE EQP-SITE RESIDUAL CHECK (M7 W2 E4; `eqp_solve.h`), per pass: the
+    /// THE EQP-SITE RESIDUAL CHECK (`eqp_solve.h`), per pass: the
     /// accepted answer's own miss against the REGULARIZED system it came out of
     /// over the CONSTRAINT rows, the extra solves the check spent, and whether it
     /// REFUSED (1) the answer — a refusal that reaches the walk rides the
@@ -652,7 +652,7 @@ struct QpWalkMinorRecord {
     double active_res_inf = kAbsent;
 
     // =====================================================================
-    // M7 W2 M5 (the DEGENERACY ARMS): NEW COLUMNS ONLY.
+    // THE DEGENERACY ARMS: NEW COLUMNS ONLY.
     //
     // Nothing above is removed, renamed or repurposed. Everything below is
     // ABSENT unless the branch that owns it ran, on this record's own
@@ -699,17 +699,17 @@ struct QpWalkMinorRecord {
     // ---- THE POST-DROP INERTIA AND RANK EVIDENCE (gated, one extra
     //      factorization) ----------------------------------------------------
     //
-    // `walk_trace.h`'s own FIX-ROUND 1 note says these "would each need an
+    // This header's own earlier note said these "would each need an
     // extra factorization, so they are deliberately NOT recorded and are marked
-    // absent in the rule instead". M5 lifts that omission UNDER A SWITCH and
-    // pays the declared cost, because M4c §6 item 2 is explicit that class (c)
-    // "can never be settled on the released subspace specifically" without it.
+    // absent in the rule instead". The degeneracy experiment lifts that omission UNDER A
+    // SWITCH and pays the declared cost, because the trace study found that class (c)
+    // can never be settled on the released subspace specifically without it.
     //
     // THE READING IS PATH-INDEPENDENT BY CONSTRUCTION: the diagnostic forces
     // the ELIMINATED algebra on a LOCAL factor and a LOCAL face, so what it
     // reports is the bound-eliminated K's own backend triple against
     // `(n_free, me + n_working)` — never K0's triple against a
-    // Haynsworth-adjusted expectation, which M4c §6 item 4 names as a limit of
+    // Haynsworth-adjusted expectation, which the trace study named as a limit of
     // the existing columns.
     bool post_drop_factorized = false;
     /// `detail::InertiaVerdict` as an int (0 kOk / 1 kSuspect / 2 kWrong);
@@ -754,7 +754,7 @@ struct QpWalkMinorRecord {
     /// coefficient that chose it. `-1`/absent when no exchange was made.
     ///
     /// THESE TWO STAY ABSENT ON EVERY TRACE. They belong to arm b2, the
-    /// classical exchange, which settler ruling R3 made conditional and which
+    /// classical exchange, which rule R3 (degeneracy_arm.h) made conditional and which
     /// `degeneracy_arm.h`'s ARM B2 block registers as a production design
     /// item rather than building. A column that reads absent is the honest
     /// record of a rule that did not run.
@@ -795,7 +795,7 @@ struct QpWalkMinorRecord {
     /// over or nothing is violated.
     double add_b1_passed_violation = kAbsent;
 
-    // ---- PER ADD: THE AMENDED DESIGN (settler amendments A2, A5, A8-A11) ---
+    // ---- PER ADD: THE AMENDED DESIGN (degeneracy_arm.h, points A2, A5, A8-A11)
     //
     // The oracle is the rank-revealing QR of the UNREGULARIZED active rows
     // (A1), so these columns are about THAT decomposition and the leak
@@ -807,7 +807,7 @@ struct QpWalkMinorRecord {
     /// sufficient, and is kept as the free integer witness it is.
     Index add_b1_rank_rows = -1;
     Index add_b1_rank = -1;
-    /// RULE.md AMENDMENT 1 (settler, 2026-09-22), C4's STATISTIC, PER ADD:
+    /// THE CONDITIONING STATISTIC, PER ADD:
     /// `cond(R) = |R(0,0)| / |R(k-1,k-1)|` at rank `k`, off the SAME
     /// rank-revealing QR the dependency test used -- free, because the
     /// decomposition is already built. Absent (`kAbsent`) when the pass took
@@ -819,10 +819,10 @@ struct QpWalkMinorRecord {
     /// reaches through an ill-conditioned `A_W`. It NEVER EXCUSES one: an
     /// exceedance keeps that solve's b1 verdict UNSUPPORTED regardless.
     double add_b1_cond_r = kAbsent;
-    /// Rank-revealing QR decompositions this pass paid for -- amendment A11's
+    /// Rank-revealing QR decompositions this pass paid for -- point A11's
     /// declared cost, per pass rather than only per solve.
     Index add_b1_qr_builds = -1;
-    /// AMENDMENT A8's THREE-MECHANISM SPLIT, per pass: pass-overs where the
+    /// POINT A8's THREE-MECHANISM SPLIT, per pass: pass-overs where the
     /// integer screen ALSO fired, and pass-overs the QR reached with the
     /// screen silent. (The third mechanism, the ENTRY REPAIR, is per solve
     /// and lives in the counters, not in a minor's row.)
@@ -836,13 +836,13 @@ struct QpWalkMinorRecord {
     /// Read at the end of an ordinary pass: the number of constraints the point memory holds. -1
     /// on any pass that did not reach that point.
     Index pt_memory_end = -1;
-    /// AMENDMENT A5's PASS-LEVEL DENOMINATORS: `max |A_W p|` over the
+    /// POINT A5's PASS-LEVEL DENOMINATORS: `max |A_W p|` over the
     /// RETAINED rows -- what the rows already in the working set are
     /// themselves leaking -- and `mu * ||lambda_W||_inf`, the bound §B.0
     /// derives for that leak.
     double add_b1_max_retained_leak = kAbsent;
     double add_b1_leak_bound = kAbsent;
-    /// AMENDMENT A5's PER-CANDIDATE COLUMNS, for the FIRST constraint the arm
+    /// POINT A5's PER-CANDIDATE COLUMNS, for the FIRST constraint the arm
     /// passed over on this pass (the one whose refusal moved the choice):
     /// `a^T p`, the scale-free `a^T p / (||a|| ||p||)`, the ratio
     /// `a^T p / (mu ||lambda_W||_inf)` that says whether the blocking IS the
@@ -855,8 +855,8 @@ struct QpWalkMinorRecord {
     double add_b1_passed_leak_ratio = kAbsent;
     double add_b1_passed_residual = kAbsent;
     double add_b1_passed_coeff_residual = kAbsent;
-    /// AMENDMENT A10: passed-over constraints on this pass whose post-step
-    /// violation EXCEEDED the pre-registered leak bound. A nonzero value is a
+    /// POINT A10: passed-over constraints on this pass whose post-step
+    /// violation EXCEEDED the leak bound declared in advance. A nonzero value is a
     /// FINDING -- the candidate was not merely leaking -- and makes that
     /// solve's b1 verdict UNSUPPORTED.
     Index add_b1_leak_bound_exceeded = -1;
@@ -887,9 +887,9 @@ struct QpWalkEqpEvidence {
 
 /// THE OBSERVER. Static, like every other observer on this seam, because the
 /// engine is reached through a deep call chain and a fixture needs to read what
-/// it recorded after the solve returns — and, since FIX-ROUND 1, THREAD_LOCAL.
+/// it recorded after the solve returns — and THREAD_LOCAL.
 ///
-/// WHY THREAD_LOCAL (the review's Critical finding). Process-global mutable
+/// WHY THREAD_LOCAL. Process-global mutable
 /// state with no synchronization is a DATA RACE the moment two instrumented
 /// `QpEngine::run` calls overlap: two solves would share one `solves` counter,
 /// one `capturing` flag, one `records` vector and one `current` pointer, so one
@@ -914,7 +914,7 @@ struct QpWalkObserver {
     /// How many `QpEngine::run` calls have begun ON THIS THREAD since
     /// `reset()`.
     static inline thread_local Index solves = 0;
-    /// Which solve to record; `-1` records every one. M7 W2 M3b's measurement
+    /// Which solve to record; `-1` records every one. The trace study's measurement
     /// wants the FIRST subproblem of a driver solve and nothing else.
     static inline thread_local Index capture_solve = -1;
     /// A hard ceiling on `records`, so an observer left armed over a long run
@@ -1074,7 +1074,7 @@ class QpWalkMinorScope {
         // observer capable of ending a solve that would otherwise have
         // finished. Swallowed and reported through `allocation_failed`.
         //
-        // WHAT THAT BUYS, NARROWLY (fix round 2). It is a claim about THIS
+        // WHAT THAT BUYS, NARROWLY. It is a claim about THIS
         // `push_back` and nothing wider. Other observer-only work allocates
         // too -- the stationarity and active-row temporaries at the walk loop's
         // residual hooks, and the copied-and-sorted candidate vector at the
@@ -1190,7 +1190,7 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
 
 #endif // HVEN_TESTING
 
-// QPD rider N4: the zero-motion cap's SIZE in `walk_engine.cpp`'s cap test. Production: the
+// The zero-motion cap's SIZE in `walk_engine.cpp`'s cap test. Production: the
 // derived size itself, `(derived)`, so the test is the production expression and the seam
 // leaves no symbol. Under HVEN_TESTING: the per-thread override (certificate_seam.h). Defined
 // outside the HVEN_TESTING block, after it, so no line above it moves (docs/testing.md).
