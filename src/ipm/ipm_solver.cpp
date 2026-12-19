@@ -1542,7 +1542,8 @@ hven::detail::IpmSolverImpl::caller_convergence_bounds() {
 hven::detail::IpmSolverImpl::CallerUnitBounds
 hven::detail::IpmSolverImpl::caller_acceptable_bounds() const {
     // The one place the acceptable tolerances are read: each is the larger of its own value and
-    // its convergence counterpart, so the tier is never tighter than convergence.
+    // its convergence counterpart, so the tier is never tighter than convergence in the scaled
+    // measures (in the caller's units it can be tighter than caller_convergence_bounds()).
     const IpmTerminationOptions &t = opts_.termination;
     return {std::max(t.acceptable_stationarity_tol, opts_.common.optimality_tol),
             std::max(t.acceptable_equality_tol, opts_.common.feasibility_tol),
@@ -2428,7 +2429,10 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // Window not yet full of divergent iterates: fall through to the ordinary
         // convergence classification (below) and keep iterating. A residual past
         // the divergence threshold cannot satisfy the convergence or acceptable
-        // tolerances, so this necessarily yields NOTCONVERGED.
+        // tolerances (validate() orders each convergence and each acceptable
+        // tolerance <= its divergence tolerance, so the larger of the two, the
+        // acceptable tier's effective tolerance, is <= it too), so this
+        // necessarily yields NOTCONVERGED.
     }
 
     if (KKTFeas && EConFeas && IConFeas && BarFeas &&
@@ -6250,7 +6254,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // here both because the bypass only runs on a usable step direction
         // or on no direction at all (the !GoodStep override above excludes
         // both) and because an acceptable iterate is finite and inside the
-        // divergence thresholds (validate() enforces acc <= div). The
+        // divergence thresholds (validate() orders convergence <= divergence and
+        // acceptable <= divergence, so the effective acceptable tolerance, the
+        // larger of the two, is <= divergence). The
         // no-numerics dispatch sets it on the same terms, and says so in
         // stop_detail_ when this is the verdict reported.
         if (exit_at_acceptable && ExitCode == SolveStatus::kIterationLimit)

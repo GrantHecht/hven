@@ -45,28 +45,29 @@
       "Acceptable-level stationarity tolerance a failure exit's point is labelled against.\n"      \
       "\n"                                                                                         \
       "Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default\n"            \
-      "optimality_tol). Its effective value is the larger of this and the convergence\n"           \
-      "tolerance `common.optimality_tol`. On a scaled solve the labelled point also\n"             \
-      "passes it in the caller's units, componentwise as the convergence test's\n"                 \
-      "caller-unit guard reads optimality_tol.")                                                   \
+      "optimality_tol). The options dump prints the value as set; the tier reads the\n"            \
+      "larger of it and the convergence tolerance `common.optimality_tol`. On a scaled\n"          \
+      "solve the labelled point also passes it in the caller's units, componentwise\n"             \
+      "as the convergence test's caller-unit guard reads optimality_tol.")                         \
     X(acceptable_equality_tol, r_gt(0.0),                                                          \
       "Acceptable-level equality tolerance (caller units). Default 1e-4.\n"                        \
       "\n"                                                                                         \
-      "Acceptable-level equality tolerance (caller units). Default 1e-4. Its\n"                    \
-      "effective value is the larger of this and the convergence tolerance\n"                      \
-      "`common.feasibility_tol`.")                                                                 \
+      "Acceptable-level equality tolerance (caller units). Default 1e-4. The options\n"            \
+      "dump prints the value as set; the tier reads the larger of it and the\n"                    \
+      "convergence tolerance `common.feasibility_tol`.")                                           \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
       "Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.\n"     \
       "\n"                                                                                         \
       "Acceptable-level inequality tolerance (bounds included; caller units). Default\n"           \
-      "1e-4. Its effective value is the larger of this and the convergence tolerance\n"            \
-      "`common.feasibility_tol`.")                                                                 \
+      "1e-4. The options dump prints the value as set; the tier reads the larger of it\n"          \
+      "and the convergence tolerance `common.feasibility_tol`.")                                   \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
       "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
       "\n"                                                                                         \
-      "Acceptable-level complementarity tolerance. Default 1e-4. Its effective value\n"            \
-      "is the larger of this and the convergence tolerance `common.optimality_tol`. On\n"          \
-      "a scaled solve the labelled point also passes it in the caller's units.")
+      "Acceptable-level complementarity tolerance. Default 1e-4. The options dump\n"               \
+      "prints the value as set; the tier reads the larger of it and the convergence\n"             \
+      "tolerance `common.optimality_tol`. On a scaled solve the labelled point also\n"             \
+      "passes it in the caller's units.")
 
 #define HVEN_SQP_ADVANCED_OPTIONS_FIELDS(X, G)                                                     \
     X(second_order_correction, r_any(),                                                            \

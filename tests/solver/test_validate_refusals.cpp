@@ -121,6 +121,40 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
                  o.termination.acceptable_complementarity_tol / 10.0;
          },
          "termination.divergence_complementarity_tol"},
+        // Convergence above divergence, with the acceptable tolerance legal below both (v0.2.2):
+        // the convergence ordering refuses it on its own.
+        {"optimality_tol above divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_stationarity_tol = 1e-8;
+             o.termination.divergence_stationarity_tol = 1e-7;
+         },
+         "common.optimality_tol (1e-06) must be <= termination.divergence_stationarity_tol"},
+        {"feasibility_tol above equality divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_equality_tol = 1e-8;
+             o.termination.divergence_equality_tol = 1e-7;
+         },
+         "common.feasibility_tol (1e-06) must be <= termination.divergence_equality_tol"},
+        {"feasibility_tol above inequality divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_inequality_tol = 1e-8;
+             o.termination.divergence_inequality_tol = 1e-7;
+         },
+         "common.feasibility_tol (1e-06) must be <= termination.divergence_inequality_tol"},
+        {"complementarity (optimality_tol) above divergence",
+         [](IpmOptions &o) {
+             o.termination.acceptable_complementarity_tol = 1e-8;
+             o.termination.divergence_complementarity_tol = 1e-7;
+         },
+         "common.optimality_tol (the complementarity tolerance) (1e-06) must be <= "
+         "termination.divergence_complementarity_tol"},
+        {"complementarity_tol above divergence",
+         [](IpmOptions &o) {
+             o.termination.complementarity_tol = 1e-3;
+             o.termination.divergence_complementarity_tol = 1e-4;
+         },
+         "termination.complementarity_tol (0.001) must be <= "
+         "termination.divergence_complementarity_tol"},
         {"barrier_initial nonpositive", [](IpmOptions &o) { o.barrier_initial = 0.0; },
          "barrier_initial"},
         {"barrier_min nan", [](IpmOptions &o) { o.barrier_min = kNaN; }, "barrier_min"},
@@ -273,7 +307,8 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
 }
 
 // v0.2.2: an acceptable tolerance below its convergence tolerance is legal in both engines (the
-// tier reads the larger of the two); only the divergence ordering stays. Loosened convergence
+// tier reads the larger of the two); the divergence orderings stay (convergence <= divergence and
+// acceptable <= divergence, IpmEveryRefusablePath). Loosened convergence
 // tolerances with the default acceptable tier, and an acceptable tier below convergence, are both
 // accepted.
 TEST(ValidateRefusals, AnAcceptableToleranceBelowConvergenceIsAccepted) {

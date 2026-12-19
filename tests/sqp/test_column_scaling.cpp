@@ -1280,16 +1280,49 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
         EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
         EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
         EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";
-        if (eps > SqpOptions{}.termination.acceptable_stationarity_tol) {
-            EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
-            EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
-        } else {
-            // Within the acceptable tier in the caller's units: the weaker status, the exit named.
-            EXPECT_EQ(SolveStatus::kAcceptable, sol.status) << eps;
-            EXPECT_EQ(StopReason::kNone, sol.stop_reason) << eps;
-            EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"));
-        }
+        // Both residuals are above the default acceptable_stationarity_tol (1e-4), so both solves
+        // keep the stall's status. At default options the eps = 1e-3 case is kStalled since
+        // v0.2.2; under the 0.2.1 default (1e-2) it was kAcceptable. The labelled side is
+        // AnUnresolvableRefusalInsideTheAcceptableTierIsLabelled, below.
+        ASSERT_GT(eps, SqpOptions{}.termination.acceptable_stationarity_tol);
+        EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
+        EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
     }
+}
+
+// The guard's stall exit inside the acceptable tier: the eps = 1e-3 case above with
+// acceptable_stationarity_tol = 1e-2 is labelled kAcceptable, the exit named. The label's
+// caller-unit half re-measures the returned point (one evaluation, counted in evals_full): the
+// same solve with the tier at its default (1e-4, below the residual 1e-3) is refused by the
+// guard's own verdict before that measurement, so the labelled solve reads exactly one more
+// full evaluation and nothing else moves.
+TEST(CallerStationarityGuard, AnUnresolvableRefusalInsideTheAcceptableTierIsLabelled) {
+    const double eps = 1e-3;
+    CrushedComponentModel model(eps);
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    opts.common.max_iterations = 300;
+    const SqpResult tight =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    opts.termination.acceptable_stationarity_tol = 1e-2;
+    const SqpResult wide =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(wide.scaling.columns_active);
+    ASSERT_EQ(SolveStatus::kStalled, tight.status);
+    ASSERT_EQ(StopReason::kCallerStationarityStalled, tight.stop_reason);
+    EXPECT_EQ(SolveStatus::kAcceptable, wide.status) << wide.message;
+    EXPECT_EQ(StopReason::kNone, wide.stop_reason);
+    EXPECT_NE(std::string::npos, wide.message.find("caller_stationarity_stalled")) << wide.message;
+    EXPECT_EQ(tight.counters.evals_full + 1, wide.counters.evals_full)
+        << "the label's caller-unit re-measurement";
+    EXPECT_EQ(tight.counters.major_iters, wide.counters.major_iters);
+    EXPECT_EQ(tight.counters.factorizations, wide.counters.factorizations);
+    EXPECT_EQ(tight.counters.scaled_convergence_refusals,
+              wide.counters.scaled_convergence_refusals);
+    ASSERT_EQ(tight.x.size(), wide.x.size());
+    EXPECT_TRUE((tight.x.array() == wide.x.array()).all());
+    EXPECT_NEAR(eps, wide.convergence.stationarity, 1e-12 * eps);
 }
 
 // THE STASIS RULE (the 2026-12 re-review): the refusal window ends the solve only when x has

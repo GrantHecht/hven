@@ -266,7 +266,7 @@ SNOPT user guide:
 | hven `SolveStatus` | SNOPT INFO family |
 | --- | --- |
 | `kOptimal` | finished successfully (optimality conditions satisfied) |
-| `kAcceptable` | not reported by the SQP engine |
+| `kAcceptable` | reported by the SQP engine only when a failure exit returns a point inside the acceptable tier (`termination.acceptable_*_tol`, each read as the larger of it and its convergence tolerance; on a scaled solve also in the caller's units); the stop reason is then `kNone` and the message names the exit |
 | `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). `SolveResult::infeasibility_second_order` says whether the point also passed hven's second-order check (`kPassed`, exact second derivatives only, to the check's stated tolerance) or the certificate is first-order only (`kLimited`, what SNOPT itself reports; always the case under quasi-Newton second derivatives) |
 | `kInfeasible`, not certified (`kSubproblemFailure`, `kRestorationSecondOrderRefuted`) | infeasible family, weaker: no claim about the model. `kRestorationSecondOrderRefuted` means hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. |
 | `kIterationLimit` | iteration limit reached (major) |

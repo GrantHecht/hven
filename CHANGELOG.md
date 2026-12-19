@@ -125,13 +125,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   column-scaled SQP solve, a failure exit is now labelled `acceptable` only when the point also
   passes `acceptable_stationarity_tol` componentwise in your units (the test the convergence
   test's caller-unit guard applies at `optimality_tol`) and `acceptable_complementarity_tol` in
-  your units; this costs one model evaluation at such an exit (counted in `evals_full`), and the
+  your units; this costs one model evaluation at such an exit (counted in `evals_full`; if it
+  fails, the exit keeps its status and the failure is counted in `evaluation_errors`), and the
   restoration exit that returns the feasibility problem's own multipliers is no longer labelled
   `acceptable` on a scaled solve. What you may observe: a solve that ended `acceptable` at a
   point with residuals between the old and the new tolerances now ends with the status of the
   exit it took (`stalled`, `numerical_error` or `iteration_limit`), or goes on to `optimal`; the
   interior-point window can fire after 15 iterates instead of 50, and its message now says how
-  many consecutive iterates it read. Measured on the 137-problem training set at default options:
+  many consecutive iterates it read. With column scaling, an SQP solve stopped by the caller-unit
+  stationarity guard at a point between the old and new acceptable tolerances now ends `stalled`
+  instead of `acceptable`. Measured on a 137-problem CUTEst test set at default options:
   on the interior-point engine two problems still end `acceptable`, at correct points, and BT8
   reaches its `acceptable` exit seven iterations sooner; SAWPATH ends `stalled` instead of
   `acceptable`, at the same correct point (its stationarity is 4.3e-4, above the new tolerance);
@@ -145,7 +148,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   and its convergence tolerance: stationarity and complementarity with `common.optimality_tol`
   (on the interior-point engine complementarity with `termination.complementarity_tol` when it is
   set), equality and inequality with `common.feasibility_tol`. The acceptable tier is never
-  tighter than convergence, and a program that ran on 0.2.1 still runs. An options dump prints the
+  tighter than convergence in the solvers' scaled measures; in your units (on a scaled solve) it
+  reads the same acceptable tolerances, which can be tighter than the convergence tier's fixed
+  caller-unit bounds (interior point: stationarity 1, constraint violation 1e-4, complementarity
+  1e-4, as in Ipopt). A program that ran on 0.2.1 still runs. An options dump prints the
   values you set. At the default options the larger value is the acceptable tolerance itself
   (1e-4 against 1e-6), so default behaviour does not change.
 

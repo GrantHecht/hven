@@ -284,7 +284,8 @@ The declared problem's census, verbatim `ProblemStatistics`, then the options in
 `ipm`: `reduced_variables`, `equality_rows`, `inequality_rows`, `internal_fixed_rows`, `phases`,
 `acceptable_iterations`, `barrier_initial`, `objective_scale`, `acceptable_stationarity_tol`, `acceptable_complementarity_tol`,
 `acceptable_equality_tol`, `acceptable_inequality_tol`, `inertia_mode`, `restoration_mode`, `kkt_dimension`,
-`kkt_nonzeros`.
+`kkt_nonzeros`. The four `acceptable_*_tol` keys are the values as set; the acceptable tier reads each as the
+larger of it and its convergence tolerance.
 `sqp`: `equality_rows`, `inequality_rows`, `qp_mode`, `working_set_algebra`, `hessian_mode` (`exact`/`lbfgs_damped`), `row_scaling`
 (bool), `column_scaling` (`off`/`always`/`auto`).
 

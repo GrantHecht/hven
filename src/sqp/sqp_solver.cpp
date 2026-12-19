@@ -13721,7 +13721,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // passes the acceptable tier is reported kAcceptable, stop reason kNone, the exit it came
     // from named in the detail -- the IPM's shape (resolve_ipm_phase_status: a stall at an
     // acceptable iterate is kAcceptable). A label only: read here, after every field above is
-    // final, it moves no iterate and no counter. Stationarity and complementarity are the
+    // final, it moves no iterate; on a scaled solve its caller-unit half (below) takes one
+    // evaluation, counted in evals_full. Stationarity and complementarity are the
     // convergence test's own (engine) measure; the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
@@ -13767,8 +13768,14 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
         lambda_i.size() != seam.mi() || !x.allFinite()) {
         return false;
     }
-    const NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    // An EvaluationError here is a failed trial evaluation (trial_full: counted in
+    // evaluation_errors, the read charged to evals_full either way): the label fails closed and
+    // the exit keeps its failure status.
+    const NlpEval ev = trial_full(seam, x, lambda_e, lambda_i, out.evaluation_errors);
     ++out.counters.evals_full;
+    if (!ev.all_finite) {
+        return false;
+    }
     const SqpKkt k = measure_kkt(seam, ev, x, lambda_e, lambda_i);
     if (!k.finite) {
         return false;

@@ -730,8 +730,10 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
 /// @brief The acceptable tier as the engine reads it: SqpOptions::termination with each
 ///        acceptable tolerance raised to its convergence counterpart when below it
 ///        (stationarity and complementarity: common.optimality_tol; equality and inequality:
-///        common.feasibility_tol), so the tier is never tighter than convergence. The one place
-///        the acceptable tolerances are read; an options dump still prints the caller's values.
+///        common.feasibility_tol), so the tier is never tighter than convergence in the scaled
+///        measures (in the caller's units it can be tighter than what the convergence test
+///        checks there). The one place the acceptable tolerances are read; an options dump still
+///        prints the caller's values.
 SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts);
 
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1), in the
@@ -2451,9 +2453,14 @@ class SqpSolverImpl {
     /// The acceptable label's caller-unit half (RF-1): true on an unscaled solve; on a scaled one
     /// (row/objective or column layer), the point @p x at the engine prices @p lambda_e,
     /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
-    /// stationarity guard at `acceptable_stationarity_tol` and the caller-unit complementarity at
-    /// `acceptable_complementarity_tol`. False (fails closed) when the prices are caller-scale
-    /// prices of the restoration problem, or on a non-finite or mis-sized point.
+    /// stationarity guard at the effective `acceptable_stationarity_tol` and the caller-unit
+    /// complementarity at the effective `acceptable_complementarity_tol`
+    /// (effective_acceptable_tolerances). The prices are the engine multipliers handed to finish,
+    /// before the export's engine-to-caller map and sign sweep: the ones sqp_point_acceptable's
+    /// own measurement (finish's @p kkt) read, not the multipliers the result returns. False
+    /// (fails closed) when the prices are caller-scale prices of the restoration problem, on a
+    /// non-finite or mis-sized point, and when the evaluation fails (an EvaluationError or a
+    /// non-finite value, counted in `evaluation_errors` as at a failed trial evaluation).
     bool acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult &out, const Vec &x,
                                     const Vec &lambda_e, const Vec &lambda_i,
                                     bool multipliers_are_caller_scale);
@@ -2717,10 +2724,11 @@ class SqpSolverImpl {
     Index restoration_stall_offset_ = 0;
     bool restoration_stall_fired_ = false;
     // THE CALLER-UNIT GUARD'S STALL EXIT (StopReason::kCallerStationarityStalled): whether the
-    // point it stopped at passes the guard at `termination.acceptable_stationarity_tol`. The
-    // acceptable label reads it for that exit IN PLACE OF the engine stationarity, which the
-    // scaled test already passed there and which therefore says nothing. Set at the exit,
-    // reset at every solve's entry.
+    // point it stopped at passes the guard at the effective
+    // `termination.acceptable_stationarity_tol` (the larger of it and `common.optimality_tol`,
+    // effective_acceptable_tolerances). The acceptable label reads it for that exit IN PLACE OF
+    // the engine stationarity, which the scaled test already passed there and which therefore
+    // says nothing. Set at the exit, reset at every solve's entry.
     bool caller_guard_acceptable_ = false;
     // eval_hess calls make_warm_start's exit probe made, folded by `finish` (whose arguments
     // include that call, so the probe cannot write the result it is evaluated beside).

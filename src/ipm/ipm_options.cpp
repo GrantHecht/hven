@@ -219,14 +219,26 @@ void hven::validate(const IpmOptions &o) {
     pos_finite(t.divergence_inequality_tol, "termination.divergence_inequality_tol");
     pos_finite(t.divergence_complementarity_tol, "termination.divergence_complementarity_tol");
 
-    // --- Cross-field: acceptable tol <= divergence tol ---
+    // --- Cross-field: convergence tol <= divergence tol, acceptable tol <= divergence tol ---
     // An acceptable tolerance below its convergence tolerance is legal: the tier reads the larger
-    // of the two (IpmSolverImpl::caller_acceptable_bounds).
+    // of the two (IpmSolverImpl::caller_acceptable_bounds), which these two orderings keep <= the
+    // divergence tolerance. Every program valid on 0.2.1 (convergence <= acceptable <= divergence)
+    // meets both.
     const auto ordered = [](double lo, const char *lo_name, double hi, const char *hi_name) {
         if (lo > hi)
             throw std::invalid_argument(
                 fmt::format("{} ({}) must be <= {} ({})", lo_name, lo, hi_name, hi));
     };
+    ordered(o.common.optimality_tol, "common.optimality_tol", t.divergence_stationarity_tol,
+            "termination.divergence_stationarity_tol");
+    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.divergence_equality_tol,
+            "termination.divergence_equality_tol");
+    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.divergence_inequality_tol,
+            "termination.divergence_inequality_tol");
+    ordered(effective_complementarity_tol(o),
+            t.complementarity_tol ? "termination.complementarity_tol"
+                                  : "common.optimality_tol (the complementarity tolerance)",
+            t.divergence_complementarity_tol, "termination.divergence_complementarity_tol");
     ordered(t.acceptable_stationarity_tol, "termination.acceptable_stationarity_tol",
             t.divergence_stationarity_tol, "termination.divergence_stationarity_tol");
     ordered(t.acceptable_equality_tol, "termination.acceptable_equality_tol",

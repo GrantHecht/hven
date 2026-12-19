@@ -1451,7 +1451,9 @@ class IpmSolverImpl {
     /// acceptable tolerances, each the larger of the acceptable tolerance and its convergence
     /// counterpart (stationarity: optimality_tol; equality, inequality: feasibility_tol;
     /// complementarity: effective_complementarity_tol), not Ipopt's loose acceptable caps
-    /// (1e10, 1e-2, 1e-2), so an acceptable iterate meets them in the caller's units.
+    /// (1e10, 1e-2, 1e-2), so an acceptable iterate meets them in the caller's units. Never
+    /// tighter than convergence in the scaled measures; in the caller's units these same values
+    /// can be tighter than caller_convergence_bounds() (1, 1e-4, 1e-4, 1e-4).
     CallerUnitBounds caller_acceptable_bounds() const;
     /// The acceptable tier of one iterate: the scaled tolerances and, under
     /// `ipm.gradient_scaling`, the same tolerances in the caller's units.

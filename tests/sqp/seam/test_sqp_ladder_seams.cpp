@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -33,6 +34,7 @@
 #include <fmt/format.h>
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/ladder_testing.h>
@@ -1785,6 +1787,123 @@ TEST(Rf1RetryLadderSeam, AnAcceptableTierBelowConvergenceIsReadAtTheConvergenceT
     EXPECT_EQ(below.f, tight.f);
     ASSERT_EQ(below.x.size(), tight.x.size());
     EXPECT_TRUE((below.x.array() == tight.x.array()).all());
+}
+
+// THE CALLER'S UNITS ON A ROW-SCALED SOLVE (v0.2.2). The propagating failure under the row layer
+// with scaling_max_gradient 2e-5: the objective factor is 1e-5 (the start gradient's inf-norm
+// is 2), so the exit's point, whose stationarity is 2 in the caller's units, measures 2e-5 in the
+// engine's -- above the convergence tolerance (the start does not converge), inside the default
+// acceptable tier (1e-4). The engine-unit test alone would label it; the caller-unit half refuses
+// it, and the exit keeps its failure status. Under a tier wide enough for the caller-unit value
+// (10) the same exit is labelled, and nothing else moves.
+namespace {
+SqpResult row_scaled_failure_solve(double acceptable_stationarity,
+                                   const NlpModel *model = nullptr) {
+    SqpOptions o = quiet();
+    o.advanced.max_consecutive_qp_failures = 1;
+    o.row_scaling = true;
+    o.scaling_max_gradient = 2e-5;
+    o.termination.acceptable_stationarity_tol = acceptable_stationarity;
+    Seam::reset();
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    Seam::forced_point = {0.5, 1.5};
+    if (model == nullptr) {
+        return solve_line(vec2(0.0, 2.0), o);
+    }
+    SqpSolver driver(o);
+    return driver.solve(hven::detail::problem_ref(*model), model->start_point());
+}
+} // namespace
+
+TEST(Rf1RetryLadderSeam, ARowScaledExitInsideTheTierOnlyInEngineUnitsKeepsItsFailure) {
+    const SeamReset guard;
+    const double tier = SqpOptions{}.termination.acceptable_stationarity_tol;
+    const SqpResult sol = row_scaled_failure_solve(tier);
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_EQ(sol.scaling.objective, 1e-5) << "the fixture's objective factor";
+    // The premise: the engine-unit measure passes the tier and fails convergence; the
+    // caller-unit stationarity does not pass the tier.
+    EXPECT_GT(sol.scaling.scaled_kkt_residual, SqpOptions{}.common.optimality_tol);
+    EXPECT_LE(sol.scaling.scaled_kkt_residual, tier);
+    EXPECT_GT(sol.stationarity, tier);
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_EQ(sol.message,
+              "numerical error: the QP subproblem failed and its retry budget was spent");
+    EXPECT_EQ(sol.x(0), 0.0);
+    EXPECT_EQ(sol.x(1), 2.0);
+
+    const SqpResult wide = row_scaled_failure_solve(10.0);
+    EXPECT_EQ(wide.status, SolveStatus::kAcceptable) << wide.message;
+    EXPECT_EQ(wide.stop_reason, StopReason::kNone);
+    EXPECT_EQ(wide.counters.evals_full, sol.counters.evals_full)
+        << "both exits took the caller-unit re-measurement";
+    EXPECT_EQ(wide.counters.major_iters, sol.counters.major_iters);
+    EXPECT_EQ(wide.counters.factorizations, sol.counters.factorizations);
+    ASSERT_EQ(wide.x.size(), sol.x.size());
+    EXPECT_TRUE((wide.x.array() == sol.x.array()).all());
+}
+
+// The label's caller-unit re-measurement is a trial evaluation: an EvaluationError there fails
+// the label closed (the exit keeps its failure status) and is counted in evaluation_errors, the
+// read charged to evals_full, as at every other failed trial evaluation. The line model throws at
+// its fire_at-th gradient evaluation; the labelled solve above (tier 10) fixes the count, its last
+// gradient read being the label's own.
+namespace {
+class GradientFaultLineModel final : public NlpModel {
+  public:
+    explicit GradientFaultLineModel(Index fire_at)
+        : base_(line_model(vec2(0.0, 2.0))), fire_at_(fire_at) {}
+    Index n() const override { return base_.n(); }
+    Index me() const override { return base_.me(); }
+    Index mi() const override { return base_.mi(); }
+    double eval_f(const Vec &x) const override { return base_.eval_f(x); }
+    Vec eval_grad(const Vec &x) const override {
+        if (++calls_ == fire_at_) {
+            throw hven::EvaluationError("GradientFaultLineModel: cannot evaluate here");
+        }
+        return base_.eval_grad(x);
+    }
+    Vec eval_ce(const Vec &x) const override { return base_.eval_ce(x); }
+    Vec eval_ci(const Vec &x) const override { return base_.eval_ci(x); }
+    SpMatRM eval_hess(const Vec &x, double obj_scale, const Vec &lambda_e,
+                      const Vec &lambda_i) const override {
+        return base_.eval_hess(x, obj_scale, lambda_e, lambda_i);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override { return base_.eval_jac_e(x); }
+    SpMatRM eval_jac_i(const Vec &x) const override { return base_.eval_jac_i(x); }
+    const Vec &lower() const override { return base_.lower(); }
+    const Vec &upper() const override { return base_.upper(); }
+    Vec start_point() const override { return base_.start_point(); }
+    Index calls() const { return calls_; }
+
+  private:
+    QpAsNlpModel base_;
+    Index fire_at_;
+    mutable Index calls_ = 0;
+};
+} // namespace
+
+TEST(Rf1RetryLadderSeam, AnEvaluationErrorInTheLabelsCallerUnitMeasurementFailsClosed) {
+    const SeamReset guard;
+    const GradientFaultLineModel counting(-1);
+    const SqpResult ref = row_scaled_failure_solve(10.0, &counting);
+    ASSERT_EQ(ref.status, SolveStatus::kAcceptable) << ref.message;
+    ASSERT_EQ(ref.evaluation_errors.count, 0);
+    ASSERT_GE(counting.calls(), 2);
+    const GradientFaultLineModel faulty(counting.calls());
+    SqpResult sol;
+    ASSERT_NO_THROW(sol = row_scaled_failure_solve(10.0, &faulty));
+    EXPECT_EQ(faulty.calls(), counting.calls()) << "the fault is the last gradient read";
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_EQ(sol.evaluation_errors.count, 1);
+    EXPECT_NE(std::string::npos, sol.evaluation_errors.last_message.find("GradientFaultLineModel"));
+    EXPECT_EQ(sol.counters.evals_full, ref.counters.evals_full) << "charged either way";
+    EXPECT_EQ(sol.counters.major_iters, ref.counters.major_iters);
+    ASSERT_EQ(sol.x.size(), ref.x.size());
+    EXPECT_TRUE((sol.x.array() == ref.x.array()).all());
 }
 
 // RF-1 ruling S-1: a stalled phase ends kWorkLimit at its best-h point; the parent labels it

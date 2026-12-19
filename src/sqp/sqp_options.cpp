@@ -141,7 +141,7 @@ void validate(const SqpOptions &opts) {
                   "qp.working_set_algebra");
     // THE ACCEPTABLE TIER (RF-1): finite and > 0 each. One below its convergence tolerance is
     // legal: the tier reads the larger of the two (detail::effective_acceptable_tolerances), so
-    // it is never tighter than convergence.
+    // it is never tighter than convergence in the scaled measures.
     const SqpTerminationOptions &t = opts.termination;
     const auto acceptable = [](double v, const char *name) {
         if (!(v > 0.0) || std::isinf(v)) {

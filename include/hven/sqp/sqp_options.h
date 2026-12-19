@@ -613,35 +613,39 @@ struct SqpAdvancedOptions {
 /// componentwise, as the convergence test's caller-unit guard reads `optimality_tol`. Each tier
 /// tolerance in effect is the larger of the acceptable tolerance and its convergence tolerance
 /// (stationarity and complementarity: `optimality_tol`; equality and inequality:
-/// `feasibility_tol`), so the tier is never tighter than convergence.
+/// `feasibility_tol`), so the tier is never tighter than convergence in the solver's scaled
+/// measures; in the caller's units it reads the same tolerances, which can be tighter than what the
+/// convergence test checks there (a row-scaled solve's convergence test reads the scaled
+/// stationarity and complementarity only).
 ///
 /// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {
     /// Acceptable-level stationarity tolerance a failure exit's point is labelled against.
     ///
     /// Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default
-    /// optimality_tol). Its effective value is the larger of this and the convergence
-    /// tolerance `common.optimality_tol`. On a scaled solve the labelled point also
-    /// passes it in the caller's units, componentwise as the convergence test's
-    /// caller-unit guard reads optimality_tol.
+    /// optimality_tol). The options dump prints the value as set; the tier reads the
+    /// larger of it and the convergence tolerance `common.optimality_tol`. On a scaled
+    /// solve the labelled point also passes it in the caller's units, componentwise
+    /// as the convergence test's caller-unit guard reads optimality_tol.
     double acceptable_stationarity_tol = 1.0e-4;
     /// Acceptable-level equality tolerance (caller units). Default 1e-4.
     ///
-    /// Acceptable-level equality tolerance (caller units). Default 1e-4. Its
-    /// effective value is the larger of this and the convergence tolerance
-    /// `common.feasibility_tol`.
+    /// Acceptable-level equality tolerance (caller units). Default 1e-4. The options
+    /// dump prints the value as set; the tier reads the larger of it and the
+    /// convergence tolerance `common.feasibility_tol`.
     double acceptable_equality_tol = 1.0e-4;
     /// Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.
     ///
     /// Acceptable-level inequality tolerance (bounds included; caller units). Default
-    /// 1e-4. Its effective value is the larger of this and the convergence tolerance
-    /// `common.feasibility_tol`.
+    /// 1e-4. The options dump prints the value as set; the tier reads the larger of it
+    /// and the convergence tolerance `common.feasibility_tol`.
     double acceptable_inequality_tol = 1.0e-4;
     /// Acceptable-level complementarity tolerance. Default 1e-4.
     ///
-    /// Acceptable-level complementarity tolerance. Default 1e-4. Its effective value
-    /// is the larger of this and the convergence tolerance `common.optimality_tol`. On
-    /// a scaled solve the labelled point also passes it in the caller's units.
+    /// Acceptable-level complementarity tolerance. Default 1e-4. The options dump
+    /// prints the value as set; the tier reads the larger of it and the convergence
+    /// tolerance `common.optimality_tol`. On a scaled solve the labelled point also
+    /// passes it in the caller's units.
     double acceptable_complementarity_tol = 1.0e-4;
 };
 
