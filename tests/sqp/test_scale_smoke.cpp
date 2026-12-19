@@ -812,7 +812,13 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
     // is the point: on this arm the iteration count is SIZE-INDEPENDENT, so
     // everything the decade costs is linear algebra.
     EXPECT_EQ(sol.counters.major_iters, 1);
-    EXPECT_EQ(sol.counters.qp_minor_iters, 2);
+    // Re-pinned 2 -> 3 (declared break, re-derived in Release and Debug): the
+    // terminal polish of 25e11280a (the proximal EQP round) re-solves the certified
+    // point mu-free on its final face and the walk spends one more pass reaching it
+    // -- the same +1 that commit declared on the n = 10^4 sibling above. This test
+    // sits outside the per-commit run and was not re-measured then. `factorizations`
+    // is unmoved: the polish's own solve is charged to `terminal_polish_solves`.
+    EXPECT_EQ(sol.counters.qp_minor_iters, 3);
     EXPECT_EQ(sol.counters.factorizations, 1);
 
     RecordProperty(

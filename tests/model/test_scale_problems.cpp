@@ -67,6 +67,7 @@
 #include "model/support/derivative_check.h"
 #include "model/support/scale_problems.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "support/route_reference.h"
 
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -1237,7 +1238,8 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
 //
 // WHY N = 100 / p = 0.90 SPECIFICALLY. It is the exact cell the note's Sec. 2
 // dissects per subproblem, and it is the friendliest wide-window cell that
-// still exhibits the whole mechanism: 4 majors, 850 minors, of which the FIRST
+// still exhibits the whole mechanism: 4 majors, 850 minors (1027 since the
+// re-pin below), of which the FIRST
 // (and only crash-seedable) subproblem spends 2. So a seed that fires here
 // would be firing on the one QP that cannot pay for it, which is precisely the
 // finding worth protecting.
@@ -1253,13 +1255,22 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
 // OBSERVED VALUES (MKL Pardiso, clang++; raw in the CSV above): kOptimal,
 // 4 majors, 850 minors, 6 factorizations, x_err 2.592006e-09 -- IDENTICAL IN
 // RELEASE AND DEBUG, which is this file's own discipline for a counter pin.
-// ACCELERATE STANDING RULE: these are MKL figures and no
-// Apple observation exists for them yet -- the arm asserts the ON/OFF DELTA
-// (which is backend-independent by construction, since both arms run the same
-// backend) plus the two seed counts (which are pure driver arithmetic off the
-// subproblem's own bi/lower/upper and cannot vary by backend); the absolute
-// 850/6 are asserted too, and if THEY move on Accelerate the count belongs in
-// the divergence register.
+// RE-PINNED 850 / 6 -> 1027 / 7 (declared break; majors and x_err unchanged,
+// Release and Debug still identical). Four walk changes moved the cell while it
+// sat outside the per-commit run, each found by bisection with this test as the
+// oracle:
+//   67a3fde62 (the independent working set's exchange step) 850 / 6 -> 978 / 7;
+//   a53dbb88b (the converged grey band re-read to its end)  978 -> 976;
+//   25e11280a (the terminal polish)                         976 -> 1025;
+//   a781c3f22 (the bordered answer's certificate)           1025 -> 1027.
+// The first and third declared the same kind of move on the per-commit
+// wide-window and empty-window siblings. The two halves above are unaffected:
+// no seed fires and the arms agree bit for bit.
+// WHERE THE ABSOLUTES ARE ASSERTED: minors and factorizations are a route -- the
+// length of a ~1000-minor walk -- so they are pinned on the reference build only
+// (support/route_reference.h) and recorded elsewhere; majors, the seed counts and
+// the ON/OFF identity are asserted on every build. ACCELERATE STANDING RULE: no
+// Apple observation exists for these figures.
 //
 // WHY ScaleF7Slow AND NOT THE PER-COMMIT SUITE, with the Debug cost stated
 // because it is the number a phase-gate budget actually needs: 3.6 s in
@@ -1318,27 +1329,44 @@ TEST(ScaleF7Slow, CrashBasisIsInertOnAWideWindowColdSolve) {
     // The observed absolutes, so a trajectory change anywhere in this cell
     // surfaces here rather than only as a delta that happens to stay zero.
     EXPECT_EQ(off.counters.major_iters, 4);
-    EXPECT_EQ(off.counters.qp_minor_iters, 850);
-    EXPECT_EQ(off.counters.factorizations, 6);
     EXPECT_LT((off.x - model_off.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-8);
+#if HVEN_TEST_ROUTE_REFERENCE
+    EXPECT_EQ(off.counters.qp_minor_iters, 1027); // was 850; see the note above
+    EXPECT_EQ(off.counters.factorizations, 7);    // was 6
+#else
+    hven::test_support::record_off_reference_route(
+        "F7CrashBasisInert",
+        fmt::format("majors={} minors={} factorizations={}", off.counters.major_iters,
+                    off.counters.qp_minor_iters, off.counters.factorizations));
+#endif
 }
 
 // PHASE-6 TASK 4 (M6) -- THE SIZE-DERIVED CAP, END TO END.
 //
 // N = 50, p = 0.85 is the SMALLEST wide-window cell whose one substantive
 // subproblem demands more minors than the pre-M6 fixed default of 500: it
-// wants 629 (docs/notes/2026-08-03-crash-basis.md Sec. 4). So the same solve,
-// at the same tolerances, differs ONLY in QpOptions::max_iterations and differs in
-// OUTCOME -- which is the whole argument for the default change, made once,
-// as a test rather than only as a table.
+// wanted 629 when the cap changed (docs/notes/2026-08-03-crash-basis.md Sec. 4)
+// and wants 522 today. So the same solve, at the same tolerances, differs ONLY in
+// QpOptions::max_iterations.
+//
+// REWRITTEN (premise stale). This test used to claim that the old fixed cap LOSES
+// the solve: the capped run ended away from x*. Since bf37c3058 (the working-set
+// removal certificate) the capped run reaches kOptimal: its truncated subproblem
+// costs one extra major (5 against 4) and the solve recovers. The old outcome
+// assertion therefore failed for a reason that is not a regression. What is still
+// true, and is what the size-derived cap is for: the substantive subproblem
+// needs more than 500 minors, the derived cap lets it finish in ONE subproblem,
+// and the old cap truncates it. That is asserted below; the capped run's outcome
+// is recorded, not asserted, because recovering from a truncated subproblem is
+// the driver's failure handling, tested where that handling is.
 //
 // WHY HERE AND NOT IN THE PER-COMMIT SUITE. It costs ~1 s in Release and
 // several in Debug, and the POLICY it exercises is already pinned directly and
-// cheaply by tests/qp/test_walk_engine.cpp's QpEngineSizeDerivedCap battery (the
-// base, the coefficient, the floor and the precedence rule, all without
-// solving anything). This test adds the end-to-end consequence, which belongs
-// with the family that produces it and at the cadence this suite already runs.
-TEST(ScaleF7Slow, TheSizeDerivedCapRecoversASolveTheOldFixedDefaultLost) {
+// cheaply by the QpEngineSizeDerivedCap battery (the base, the coefficient, the
+// floor and the precedence rule, all without solving anything). This test adds
+// the end-to-end consequence, which belongs with the family that produces it and
+// at the cadence this suite already runs.
+TEST(ScaleF7Slow, TheSizeDerivedCapFinishesTheSubproblemTheOldFixedDefaultTruncates) {
     const double p = 0.85;
     F7CollocationChain model(50, 3, 2, p, 1.0);
 
@@ -1349,24 +1377,45 @@ TEST(ScaleF7Slow, TheSizeDerivedCapRecoversASolveTheOldFixedDefaultLost) {
     // qp.max_iterations deliberately LEFT AT THE LIBRARY DEFAULT -- the sentinel.
     ASSERT_LE(opts.qp.max_iterations, 0) << "the shipped default must BE the sentinel";
 
+    const auto largest_subproblem = [](const Ledger &ledger) {
+        Index most = 0;
+        for (const SolveRecord &r : ledger.records()) {
+            most = std::max(most, r.counters.minor_iters);
+        }
+        return most;
+    };
+
     SqpSolver derived(opts);
+    Ledger derived_ledger;
+    derived.attach_ledger(&derived_ledger, "derived_cap");
     const SqpResult good = derived.solve(hven::detail::problem_ref(model), model.start_point());
     EXPECT_EQ(good.status, SolveStatus::kOptimal);
     EXPECT_LT((good.x - model.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-8);
-    // OBSERVED: 4 majors / 635 minors, against a derived cap of
-    // max(500, 5 * (250 + 50 + 100)) = 2000.
-    EXPECT_GT(good.counters.qp_minor_iters, 500)
-        << "the fixture must actually exceed the old default, or this asserts nothing";
+    // OBSERVED: 4 majors / 528 minors, the substantive subproblem 522 of them, against
+    // a derived cap of max(500, 5 * (250 + 50 + 100)) = 2000.
+    EXPECT_GT(largest_subproblem(derived_ledger), 500)
+        << "the fixture must actually exceed the old default in ONE subproblem, or this "
+           "asserts nothing";
+    EXPECT_EQ(good.counters.diagnostics.qp_maxiter_exits, 0)
+        << "the derived cap must let that subproblem finish";
 
     // THE CONTROL: the same solve at the pre-M6 fixed cap, reached through the
-    // escape hatch. It fails, at a point nowhere near x* -- exactly what
-    // docs/notes/2026-07-30-scale-study-cold.md Sec. 5 recorded.
+    // escape hatch. The cap is honoured and truncates the substantive subproblem,
+    // and the truncation costs at least one extra major.
     SqpOptions old_default = opts;
     old_default.qp.max_iterations = 500;
     SqpSolver fixed(old_default);
-    const SqpResult bad = fixed.solve(hven::detail::problem_ref(model), model.start_point());
-    EXPECT_NE(bad.status, SolveStatus::kOptimal);
-    EXPECT_GT((bad.x - model.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-3);
+    Ledger fixed_ledger;
+    fixed.attach_ledger(&fixed_ledger, "fixed_cap");
+    const SqpResult capped = fixed.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_LE(largest_subproblem(fixed_ledger), 500);
+    EXPECT_GE(capped.counters.diagnostics.qp_maxiter_exits, 1)
+        << "the old fixed cap no longer truncates this subproblem";
+    EXPECT_GT(capped.counters.major_iters, good.counters.major_iters);
+    // OBSERVED: kOptimal in 5 majors, x error 2.3e-14.
+    RecordProperty("capped_status", std::string(hven::to_string(capped.status)));
+    RecordProperty("capped_x_error",
+                   fmt::format("{:.3e}", (capped.x - model.x_star(p)).lpNorm<Eigen::Infinity>()));
 }
 
 } // namespace
