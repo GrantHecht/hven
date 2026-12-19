@@ -727,6 +727,13 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
     return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
 }
 
+/// @brief The acceptable tier as the engine reads it: SqpOptions::termination with each
+///        acceptable tolerance raised to its convergence counterpart when below it
+///        (stationarity and complementarity: common.optimality_tol; equality and inequality:
+///        common.feasibility_tol), so the tier is never tighter than convergence. The one place
+///        the acceptable tolerances are read; an options dump still prints the caller's values.
+SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts);
+
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1), in the
 ///        engine's units (on a scaled solve the label also needs
 ///        SqpSolverImpl::acceptable_in_caller_units)?
@@ -734,7 +741,7 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
 ///                      its stationarity and complementarity are read.
 /// @param feasibility_e The declared equality residual at the point, caller units.
 /// @param feasibility_i The declared inequality residual (box included), caller units.
-/// @param t             The tier.
+/// @param t             The tier (effective_acceptable_tolerances()).
 /// @return False when @p kkt is not finite or any reading is NaN.
 bool sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
                           const SqpTerminationOptions &t);

@@ -206,10 +206,9 @@ void hven::validate(const IpmOptions &o) {
 
     // --- Termination ---
     // complementarity_tol, when empty, is optimality_tol: that is the value the
-    // barrier test reads and the one the ordering checks below compare.
+    // barrier test reads.
     if (t.complementarity_tol)
         pos_finite(*t.complementarity_tol, "termination.complementarity_tol");
-    const double comp_tol = t.complementarity_tol.value_or(o.common.optimality_tol);
     pos_int(t.acceptable_iterations, "termination.acceptable_iterations");
     pos_finite(t.acceptable_stationarity_tol, "termination.acceptable_stationarity_tol");
     pos_finite(t.acceptable_equality_tol, "termination.acceptable_equality_tol");
@@ -220,22 +219,14 @@ void hven::validate(const IpmOptions &o) {
     pos_finite(t.divergence_inequality_tol, "termination.divergence_inequality_tol");
     pos_finite(t.divergence_complementarity_tol, "termination.divergence_complementarity_tol");
 
-    // --- Cross-field: convergence tol <= acceptable tol <= divergence tol ---
+    // --- Cross-field: acceptable tol <= divergence tol ---
+    // An acceptable tolerance below its convergence tolerance is legal: the tier reads the larger
+    // of the two (IpmSolverImpl::caller_acceptable_bounds).
     const auto ordered = [](double lo, const char *lo_name, double hi, const char *hi_name) {
         if (lo > hi)
             throw std::invalid_argument(
                 fmt::format("{} ({}) must be <= {} ({})", lo_name, lo, hi_name, hi));
     };
-    ordered(o.common.optimality_tol, "common.optimality_tol", t.acceptable_stationarity_tol,
-            "termination.acceptable_stationarity_tol");
-    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.acceptable_equality_tol,
-            "termination.acceptable_equality_tol");
-    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.acceptable_inequality_tol,
-            "termination.acceptable_inequality_tol");
-    ordered(comp_tol,
-            t.complementarity_tol ? "termination.complementarity_tol"
-                                  : "common.optimality_tol (the complementarity tolerance)",
-            t.acceptable_complementarity_tol, "termination.acceptable_complementarity_tol");
     ordered(t.acceptable_stationarity_tol, "termination.acceptable_stationarity_tol",
             t.divergence_stationarity_tol, "termination.divergence_stationarity_tol");
     ordered(t.acceptable_equality_tol, "termination.acceptable_equality_tol",

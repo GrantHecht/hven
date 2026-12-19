@@ -1309,12 +1309,6 @@ TEST(WarmStartRowSpace, ToSqpWarmStartTakesTheBoundsAndTheKeyFromTheProblem) {
     rough.common.verbosity = hven::Verbosity::kSilent;
     rough.common.optimality_tol = 1e-3;
     rough.common.feasibility_tol = 1e-3;
-    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
-    // pre-0.2.2 defaults, which this test ran under.
-    rough.termination.acceptable_stationarity_tol = 1e-2;
-    rough.termination.acceptable_equality_tol = 1e-3;
-    rough.termination.acceptable_inequality_tol = 1e-3;
-    rough.termination.acceptable_complementarity_tol = 1e-3;
     IpmSolver ipm(rough);
     const IpmResult r = ipm.solve(problem, hs071_start());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
@@ -1337,6 +1331,30 @@ TEST(WarmStartRowSpace, ToSqpWarmStartTakesTheBoundsAndTheKeyFromTheProblem) {
     // A value taken under another problem is refused by its stamp.
     Problem other(std::make_shared<Box3>());
     EXPECT_THROW((void)to_sqp_warm_start(r.warm_start, other), std::invalid_argument);
+}
+
+// v0.2.2: loosened convergence tolerances above the default acceptable tier (1e-4) are legal in
+// both engines with every acceptable option left at its default; the tier then reads the
+// convergence tolerances.
+TEST(LoosenedConvergence, BothEnginesRunAtOneEMinusThreeWithTheDefaultAcceptableTier) {
+    Problem problem(hs071());
+    IpmOptions ipm_options;
+    ipm_options.common.verbosity = hven::Verbosity::kSilent;
+    ipm_options.common.optimality_tol = 1e-3;
+    ipm_options.common.feasibility_tol = 1e-3;
+    ASSERT_NO_THROW(IpmSolver{ipm_options});
+    IpmSolver ipm(ipm_options);
+    const IpmResult r = ipm.solve(problem, hs071_start());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+
+    SqpOptions sqp_options;
+    sqp_options.common.verbosity = hven::Verbosity::kSilent;
+    sqp_options.common.optimality_tol = 1e-3;
+    sqp_options.common.feasibility_tol = 1e-3;
+    ASSERT_NO_THROW(SqpSolver{sqp_options});
+    SqpSolver sqp(sqp_options);
+    const SqpResult s = sqp.solve(problem, hs071_start());
+    EXPECT_EQ(s.status, SolveStatus::kOptimal) << s.message;
 }
 
 } // namespace

@@ -139,28 +139,20 @@ void validate(const SqpOptions &opts) {
     }
     enum_in_range(opts.qp.working_set_algebra, QpWorkingSetAlgebra::kSchurBorder,
                   "qp.working_set_algebra");
-    // THE ACCEPTABLE TIER (RF-1): finite and > 0 each, and no tighter than the convergence tier,
-    // on the IPM's rule (ipm_options.cpp) -- an acceptable point a converged one would not be is
-    // the only order that makes the label weaker than kOptimal.
+    // THE ACCEPTABLE TIER (RF-1): finite and > 0 each. One below its convergence tolerance is
+    // legal: the tier reads the larger of the two (detail::effective_acceptable_tolerances), so
+    // it is never tighter than convergence.
     const SqpTerminationOptions &t = opts.termination;
-    const auto acceptable = [](double v, const char *name, double floor, const char *floor_name) {
+    const auto acceptable = [](double v, const char *name) {
         if (!(v > 0.0) || std::isinf(v)) {
             throw std::invalid_argument(
                 fmt::format("SqpSolver: termination.{} ({}) must be finite and > 0", name, v));
         }
-        if (!(floor <= v)) {
-            throw std::invalid_argument(fmt::format(
-                "SqpSolver: {} ({}) must be <= termination.{} ({})", floor_name, floor, name, v));
-        }
     };
-    acceptable(t.acceptable_stationarity_tol, "acceptable_stationarity_tol",
-               opts.common.optimality_tol, "common.optimality_tol");
-    acceptable(t.acceptable_equality_tol, "acceptable_equality_tol", opts.common.feasibility_tol,
-               "common.feasibility_tol");
-    acceptable(t.acceptable_inequality_tol, "acceptable_inequality_tol",
-               opts.common.feasibility_tol, "common.feasibility_tol");
-    acceptable(t.acceptable_complementarity_tol, "acceptable_complementarity_tol",
-               opts.common.optimality_tol, "common.optimality_tol");
+    acceptable(t.acceptable_stationarity_tol, "acceptable_stationarity_tol");
+    acceptable(t.acceptable_equality_tol, "acceptable_equality_tol");
+    acceptable(t.acceptable_inequality_tol, "acceptable_inequality_tol");
+    acceptable(t.acceptable_complementarity_tol, "acceptable_complementarity_tol");
     if (!(opts.qp.trust_region_radius >= 0.0)) { // +inf passes; NaN and negatives do not
         throw std::invalid_argument(fmt::format(
             "SqpSolver: qp.trust_region_radius ({}) must be >= 0 (+inf is legal and means none)",

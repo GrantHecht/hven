@@ -178,10 +178,11 @@ TEST(Options, IpmValidateRefusesWhatSettingsValidateRefused) {
         expect_refused(o, "common.optimality_tol");
     }
     {
-        // cross-field: convergence tol above its acceptable tol
+        // cross-field: a convergence tol above its acceptable tol is legal since v0.2.2 (the tier
+        // reads the larger of the two)
         IpmOptions o;
         o.termination.acceptable_equality_tol = o.common.feasibility_tol / 10.0;
-        expect_refused(o, "termination.acceptable_equality_tol");
+        EXPECT_NO_THROW(hven::validate(o));
     }
     {
         // cross-field: acceptable tol above its divergence tol

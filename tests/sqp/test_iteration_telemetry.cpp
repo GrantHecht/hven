@@ -525,12 +525,6 @@ TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {
     SqpOptions o = silent();
     o.common.optimality_tol = 5e-4;
     o.common.feasibility_tol = 5e-4;
-    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
-    // pre-0.2.2 defaults, which this test ran under.
-    o.termination.acceptable_stationarity_tol = 1e-2;
-    o.termination.acceptable_equality_tol = 1e-3;
-    o.termination.acceptable_inequality_tol = 1e-3;
-    o.termination.acceptable_complementarity_tol = 1e-3;
     o.advanced.second_order_correction = true;
     SqpSolver s(o);
     Tap tap;

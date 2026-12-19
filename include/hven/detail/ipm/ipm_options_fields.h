@@ -103,26 +103,30 @@
       "\n"                                                                                         \
       "Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-4\n"               \
       "(100 times the default optimality_tol, Ipopt's ratio of acceptable_tol to\n"               \
-      "tol). Under `ipm.gradient_scaling` an acceptable iterate meets it in the\n"                \
-      "scaled measure and in the caller's units.")                                                \
+      "tol). Its effective value is the larger of this and the convergence\n"                      \
+      "tolerance `common.optimality_tol`. Under `ipm.gradient_scaling` an acceptable\n"            \
+      "iterate meets it in the scaled measure and in the caller's units.")                         \
     X(acceptable_equality_tol, r_gt(0.0),                                                          \
       "Acceptable-level equality tolerance. Default 1e-4.\n"                                      \
       "\n"                                                                                         \
-      "Acceptable-level equality tolerance. Default 1e-4. Under\n"                                \
-      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"             \
+      "Acceptable-level equality tolerance. Default 1e-4. Its effective value is the\n"            \
+      "larger of this and the convergence tolerance `common.feasibility_tol`. Under\n"             \
+      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"              \
       "and in the caller's units (the equality rows' violation).")                                \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
       "Acceptable-level inequality tolerance. Default 1e-4.\n"                                    \
       "\n"                                                                                         \
-      "Acceptable-level inequality tolerance. Default 1e-4. Under\n"                              \
-      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"             \
+      "Acceptable-level inequality tolerance. Default 1e-4. Its effective value is the\n"          \
+      "larger of this and the convergence tolerance `common.feasibility_tol`. Under\n"             \
+      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"              \
       "and in the caller's units (the inequality rows' violation).")                              \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
       "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
       "\n"                                                                                         \
-      "Acceptable-level complementarity tolerance. Default 1e-4. Under\n"                         \
-      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"             \
-      "and in the caller's units.")                                                               \
+      "Acceptable-level complementarity tolerance. Default 1e-4. Its effective value\n"            \
+      "is the larger of this and the convergence tolerance (`complementarity_tol`,\n"              \
+      "else `common.optimality_tol`). Under `ipm.gradient_scaling` an acceptable\n"                \
+      "iterate meets it in the scaled measure and in the caller's units.")                         \
     X(divergence_stationarity_tol, r_gt(0.0),                                                      \
       "Divergence threshold on stationarity.\n"                                                    \
       "\n"                                                                                         \

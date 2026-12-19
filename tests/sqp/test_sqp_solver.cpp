@@ -5482,12 +5482,6 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
     SqpOptions opts;
     opts.common.optimality_tol = 5e-4;
     opts.common.feasibility_tol = 5e-4;
-    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
-    // pre-0.2.2 defaults, which this test ran under.
-    opts.termination.acceptable_stationarity_tol = 1e-2;
-    opts.termination.acceptable_equality_tol = 1e-3;
-    opts.termination.acceptable_inequality_tol = 1e-3;
-    opts.termination.acceptable_complementarity_tol = 1e-3;
     opts.advanced.second_order_correction = true;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -14440,28 +14434,50 @@ TEST(Rf1AcceptableLabel, EachTierIsReadInclusivelyAndANanFails) {
     EXPECT_FALSE(sqp_point_acceptable(nf, fe, fi, t)) << "a non-finite measurement";
 }
 
-TEST(Rf1AcceptableLabel, TheTierIsValidatedOnTheConvergenceTiersOrder) {
+// v0.2.2: the tier is validated finite and > 0 only. One below its convergence tolerance is legal
+// and is read at the convergence tolerance: each tolerance in effect is the larger of the two,
+// paired stationarity and complementarity with optimality_tol, equality and inequality with
+// feasibility_tol.
+TEST(Rf1AcceptableLabel, TheTierIsReadNoTighterThanConvergence) {
     const auto refuses = [](auto edit) {
         SqpOptions o;
         edit(o);
         EXPECT_THROW(validate(o), std::invalid_argument);
     };
-    refuses([](SqpOptions &o) { o.termination.acceptable_stationarity_tol = 1e-7; });
-    refuses([](SqpOptions &o) { o.termination.acceptable_equality_tol = 1e-7; });
-    refuses([](SqpOptions &o) { o.termination.acceptable_inequality_tol = 1e-7; });
-    refuses([](SqpOptions &o) { o.termination.acceptable_complementarity_tol = 1e-7; });
     refuses([](SqpOptions &o) {
         o.termination.acceptable_stationarity_tol = std::numeric_limits<double>::infinity();
     });
     refuses([](SqpOptions &o) {
         o.termination.acceptable_equality_tol = std::numeric_limits<double>::quiet_NaN();
     });
-    SqpOptions at_floor;
-    at_floor.termination.acceptable_stationarity_tol = at_floor.common.optimality_tol;
-    at_floor.termination.acceptable_equality_tol = at_floor.common.feasibility_tol;
-    at_floor.termination.acceptable_inequality_tol = at_floor.common.feasibility_tol;
-    at_floor.termination.acceptable_complementarity_tol = at_floor.common.optimality_tol;
-    EXPECT_NO_THROW(validate(at_floor)) << "the convergence tier itself is a legal floor";
+    refuses([](SqpOptions &o) { o.termination.acceptable_inequality_tol = 0.0; });
+    SqpOptions below;
+    below.common.optimality_tol = 1e-3;
+    below.common.feasibility_tol = 2e-3;
+    below.termination.acceptable_stationarity_tol = 1e-7;
+    below.termination.acceptable_equality_tol = 1e-7;
+    below.termination.acceptable_inequality_tol = 5e-3;
+    below.termination.acceptable_complementarity_tol = 1e-7;
+    EXPECT_NO_THROW(validate(below));
+    const SqpTerminationOptions t = hven::detail::effective_acceptable_tolerances(below);
+    EXPECT_EQ(t.acceptable_stationarity_tol, 1e-3);
+    EXPECT_EQ(t.acceptable_equality_tol, 2e-3);
+    EXPECT_EQ(t.acceptable_inequality_tol, 5e-3) << "above its convergence tolerance: unchanged";
+    EXPECT_EQ(t.acceptable_complementarity_tol, 1e-3);
+    // A failure exit's point that meets the convergence tolerances is labelled at the effective
+    // tier, which the caller's 1e-7 tier alone would refuse.
+    SqpKkt k;
+    k.stationarity = 5e-4;
+    k.complementarity = 5e-4;
+    EXPECT_FALSE(hven::detail::sqp_point_acceptable(k, 1e-3, 1e-3, below.termination));
+    EXPECT_TRUE(hven::detail::sqp_point_acceptable(k, 1e-3, 1e-3, t));
+    const SqpTerminationOptions d = hven::detail::effective_acceptable_tolerances(SqpOptions{});
+    EXPECT_EQ(d.acceptable_stationarity_tol, SqpTerminationOptions{}.acceptable_stationarity_tol)
+        << "the defaults are their own effective values";
+    EXPECT_EQ(d.acceptable_equality_tol, SqpTerminationOptions{}.acceptable_equality_tol);
+    EXPECT_EQ(d.acceptable_inequality_tol, SqpTerminationOptions{}.acceptable_inequality_tol);
+    EXPECT_EQ(d.acceptable_complementarity_tol,
+              SqpTerminationOptions{}.acceptable_complementarity_tol);
 }
 
 // The subproblem-failure exit under a wide tier (was here on the TwinSaddle fixture, which the

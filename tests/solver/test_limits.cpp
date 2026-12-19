@@ -220,8 +220,9 @@ TEST(Limits, IpmValidateRefusesTheTerminationAndLinearValues) {
     }
     {
         IpmOptions o;
-        o.termination.complementarity_tol = 1e-1; // above acceptable_complementarity_tol
-        expect_refused(o, "termination.acceptable_complementarity_tol");
+        // Above acceptable_complementarity_tol: legal since v0.2.2 (the tier reads the larger).
+        o.termination.complementarity_tol = 1e-1;
+        EXPECT_NO_THROW(hven::validate(o));
     }
     {
         IpmOptions o;

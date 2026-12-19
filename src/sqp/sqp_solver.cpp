@@ -1491,6 +1491,18 @@ bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
             reason == StopReason::kCallerStationarityStalled);
 }
 
+SqpTerminationOptions detail::effective_acceptable_tolerances(const SqpOptions &opts) {
+    SqpTerminationOptions t = opts.termination;
+    t.acceptable_stationarity_tol =
+        std::max(t.acceptable_stationarity_tol, opts.common.optimality_tol);
+    t.acceptable_equality_tol = std::max(t.acceptable_equality_tol, opts.common.feasibility_tol);
+    t.acceptable_inequality_tol =
+        std::max(t.acceptable_inequality_tol, opts.common.feasibility_tol);
+    t.acceptable_complementarity_tol =
+        std::max(t.acceptable_complementarity_tol, opts.common.optimality_tol);
+    return t;
+}
+
 bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
                                   const SqpTerminationOptions &t) {
     // Each comparison in the negation-safe form: a NaN reading fails it.
@@ -10283,7 +10295,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (st.guard_window.refuse(verdict.measure, st.x)) {
                     st.guard_stalled = true;
                     caller_guard_acceptable_ = guard(mj.kkt, st.lambda_e, st.lambda_i,
-                                                     opts_.termination.acceptable_stationarity_tol)
+                                                     detail::effective_acceptable_tolerances(opts_)
+                                                         .acceptable_stationarity_tol)
                                                    .accepted;
                 }
             }
@@ -13724,7 +13737,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
-                                     detail::engine_rows(out).feasibility_i, opts_.termination) &&
+                                     detail::engine_rows(out).feasibility_i,
+                                     detail::effective_acceptable_tolerances(opts_)) &&
         acceptable_in_caller_units(seam, out, x, lambda_e, lambda_i,
                                    multipliers_are_caller_scale)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));
@@ -13762,14 +13776,14 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     const double objf = sc.active ? sc.obj : 1.0;
     const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(seam.n());
     const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    const SqpTerminationOptions t = detail::effective_acceptable_tolerances(opts_);
     // The complementarity |lambda_j| max(0, -cI_j) is the caller's times the objective factor
     // (the row factors cancel; no column factor enters a row's value).
     return detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
                                              seam.upper(), opts_.common.feasibility_tol,
-                                             kkt_bound_tol_, objf, d,
-                                             opts_.termination.acceptable_stationarity_tol)
+                                             kkt_bound_tol_, objf, d, t.acceptable_stationarity_tol)
                .accepted &&
-           k.complementarity / objf <= opts_.termination.acceptable_complementarity_tol;
+           k.complementarity / objf <= t.acceptable_complementarity_tol;
 }
 
 // --- THE STOP REASON AND THE INTERRUPTED SOLVE (M8 B5) ----------------------

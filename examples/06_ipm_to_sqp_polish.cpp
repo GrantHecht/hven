@@ -88,12 +88,6 @@ int main() {
     IpmOptions ipm_options;
     ipm_options.common.optimality_tol = 1e-3;
     ipm_options.common.feasibility_tol = 1e-3;
-    // The acceptable tier may not be tighter than the convergence tolerances (the default 1e-4
-    // would be refused here): loosened with them.
-    ipm_options.termination.acceptable_stationarity_tol = 1e-3;
-    ipm_options.termination.acceptable_equality_tol = 1e-3;
-    ipm_options.termination.acceptable_inequality_tol = 1e-3;
-    ipm_options.termination.acceptable_complementarity_tol = 1e-3;
     IpmSolver ipm(ipm_options);
     const IpmResult rough = ipm.solve(problem, x0);
     const WarmStart &warm = rough.warm_start;

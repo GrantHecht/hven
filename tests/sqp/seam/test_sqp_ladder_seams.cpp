@@ -1684,6 +1684,23 @@ SqpResult propagating_failure_solve(QpWorkingSetAlgebra algebra, double acceptab
     Seam::forced_point = {0.5, 1.5};
     return solve_line(vec2(0.0, 2.0), o);
 }
+
+// The same exit with every acceptable tolerance set to @p acceptable as given (v0.2.2: legal
+// below convergence) and the convergence optimality_tol set to @p optimality_tol.
+SqpResult propagating_failure_solve_raw(double acceptable, double optimality_tol) {
+    SqpOptions o = quiet();
+    o.advanced.max_consecutive_qp_failures = 1;
+    o.common.optimality_tol = optimality_tol;
+    o.termination.acceptable_stationarity_tol = acceptable;
+    o.termination.acceptable_equality_tol = acceptable;
+    o.termination.acceptable_inequality_tol = acceptable;
+    o.termination.acceptable_complementarity_tol = acceptable;
+    Seam::reset();
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    Seam::forced_point = {0.5, 1.5};
+    return solve_line(vec2(0.0, 2.0), o);
+}
 } // namespace
 
 TEST(Rf1RetryLadderSeam, ARepeatedSubproblemFailureStillPropagates) {
@@ -1743,6 +1760,31 @@ TEST(Rf1RetryLadderSeam, ASubproblemFailureAtAnAcceptablePointIsLabelledAndNothi
     EXPECT_EQ(wide.f, tight.f);
     ASSERT_EQ(wide.x.size(), tight.x.size());
     EXPECT_TRUE((wide.x.array() == tight.x.array()).all());
+}
+
+// v0.2.2: an acceptable tier below convergence is legal and is read at the convergence
+// tolerances. The same failure exit with every acceptable tolerance 1e-12 runs exactly as with the
+// tier at the convergence tolerances (the `tight` solve above): its point (stationarity 2) fails
+// both, the failure stands, and nothing else moves. (On this fixture no convergence tolerance
+// admits the exit's point without the start point converging first, at optimality_tol 2; the
+// admission side is pinned on the predicate, Rf1AcceptableLabel.TheTierIsReadNoTighterThan
+// Convergence, and on the interior-point engine, UnscaledTermination.AnAcceptableTierBelow
+// ConvergenceIsReadAtTheConvergenceTolerances.)
+TEST(Rf1RetryLadderSeam, AnAcceptableTierBelowConvergenceIsReadAtTheConvergenceTolerances) {
+    const SeamReset guard;
+    const SqpResult tight = propagating_failure_solve(QpWorkingSetAlgebra::kSchurBorder, 0.0);
+    const SqpResult below =
+        propagating_failure_solve_raw(1e-12, SqpOptions{}.common.optimality_tol);
+    ASSERT_EQ(tight.status, SolveStatus::kNumericalError);
+    EXPECT_EQ(below.status, SolveStatus::kNumericalError) << below.message;
+    EXPECT_EQ(below.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_EQ(below.message, tight.message);
+    EXPECT_EQ(below.counters.major_iters, tight.counters.major_iters);
+    EXPECT_EQ(below.counters.factorizations, tight.counters.factorizations);
+    EXPECT_EQ(below.history.size(), tight.history.size());
+    EXPECT_EQ(below.f, tight.f);
+    ASSERT_EQ(below.x.size(), tight.x.size());
+    EXPECT_TRUE((below.x.array() == tight.x.array()).all());
 }
 
 // RF-1 ruling S-1: a stalled phase ends kWorkLimit at its best-h point; the parent labels it

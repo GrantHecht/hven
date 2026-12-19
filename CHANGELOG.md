@@ -131,12 +131,23 @@ reads the first level-2 heading as the release's version. At the release it beco
   point with residuals between the old and the new tolerances now ends with the status of the
   exit it took (`stalled`, `numerical_error` or `iteration_limit`), or goes on to `optimal`; the
   interior-point window can fire after 15 iterates instead of 50, and its message now says how
-  many consecutive iterates it read. Because each acceptable tolerance must be at least its
-  convergence tolerance, a program that raises `common.optimality_tol` or
-  `common.feasibility_tol` above 1e-4 (or `termination.complementarity_tol` on the interior-point
-  engine) must now raise the matching acceptable tolerances too, or `set_options` and the solver
-  constructor throw `std::invalid_argument` naming the pair; before, that happened only above
-  1e-3 (1e-2 for stationarity).
+  many consecutive iterates it read. Measured on the 137-problem training set at default options:
+  on the interior-point engine two problems still end `acceptable`, at correct points, and BT8
+  reaches its `acceptable` exit seven iterations sooner; SAWPATH ends `stalled` instead of
+  `acceptable`, at the same correct point (its stationarity is 4.3e-4, above the new tolerance);
+  no problem that ended `optimal` before is lost; the SQP engine's results are unchanged. With the
+  experimental `ipm.gradient_scaling` on, the three STEENBR problems that ended `acceptable` at
+  objectives 4.5% to 8.2% above the best known value now run to the iteration limit.
+- **Changed: an acceptable tolerance below its convergence tolerance is no longer refused.** Both
+  engines refused one with `std::invalid_argument`, so with the tighter defaults a program that
+  raised `common.optimality_tol` or `common.feasibility_tol` above 1e-4 would have had to raise the
+  acceptable tolerances too. Now each acceptable tolerance in effect is the larger of its own value
+  and its convergence tolerance: stationarity and complementarity with `common.optimality_tol`
+  (on the interior-point engine complementarity with `termination.complementarity_tol` when it is
+  set), equality and inequality with `common.feasibility_tol`. The acceptable tier is never
+  tighter than convergence, and a program that ran on 0.2.1 still runs. An options dump prints the
+  values you set. At the default options the larger value is the acceptable tolerance itself
+  (1e-4 against 1e-6), so default behaviour does not change.
 
 ## 0.2.1 — the published interior-point line search
 

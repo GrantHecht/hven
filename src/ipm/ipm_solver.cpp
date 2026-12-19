@@ -101,12 +101,12 @@ namespace {
 // alg_impl's un-evaluable-step bypass applies it to the current iterate to
 // decide whether a failed line search can exit at the acceptable level instead
 // of aborting. Both call sites must agree, so neither open-codes the four
-// comparisons.
-bool interior_point_iterate_acceptable(const hven::IpmIterate &it, const hven::IpmOptions &opts) {
-    return (it.kkt_inf < opts.termination.acceptable_stationarity_tol) &&
-           (it.econ_inf < opts.termination.acceptable_equality_tol) &&
-           (it.icon_inf < opts.termination.acceptable_inequality_tol) &&
-           (it.barr_inf < opts.termination.acceptable_complementarity_tol);
+// comparisons. @p bounds are the effective acceptable tolerances
+// (IpmSolverImpl::caller_acceptable_bounds()).
+bool interior_point_iterate_acceptable(const hven::IpmIterate &it, double stationarity,
+                                       double equality, double inequality, double complementarity) {
+    return (it.kkt_inf < stationarity) && (it.econ_inf < equality) && (it.icon_inf < inequality) &&
+           (it.barr_inf < complementarity);
 }
 
 } // namespace
@@ -1541,14 +1541,20 @@ hven::detail::IpmSolverImpl::caller_convergence_bounds() {
 
 hven::detail::IpmSolverImpl::CallerUnitBounds
 hven::detail::IpmSolverImpl::caller_acceptable_bounds() const {
+    // The one place the acceptable tolerances are read: each is the larger of its own value and
+    // its convergence counterpart, so the tier is never tighter than convergence.
     const IpmTerminationOptions &t = opts_.termination;
-    return {t.acceptable_stationarity_tol, t.acceptable_equality_tol, t.acceptable_inequality_tol,
-            t.acceptable_complementarity_tol};
+    return {std::max(t.acceptable_stationarity_tol, opts_.common.optimality_tol),
+            std::max(t.acceptable_equality_tol, opts_.common.feasibility_tol),
+            std::max(t.acceptable_inequality_tol, opts_.common.feasibility_tol),
+            std::max(t.acceptable_complementarity_tol, effective_complementarity_tol(opts_))};
 }
 
 bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const {
-    return interior_point_iterate_acceptable(it, opts_) &&
-           this->caller_unit_tests_pass(it, this->caller_acceptable_bounds());
+    const CallerUnitBounds bounds = this->caller_acceptable_bounds();
+    return interior_point_iterate_acceptable(it, bounds.stationarity, bounds.equality,
+                                             bounds.inequality, bounds.complementarity) &&
+           this->caller_unit_tests_pass(it, bounds);
 }
 
 std::string hven::detail::IpmSolverImpl::acceptable_window_detail() const {
