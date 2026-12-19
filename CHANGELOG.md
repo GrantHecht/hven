@@ -274,9 +274,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   values you set. At the default options the larger value is the acceptable tolerance itself
   (1e-4 against 1e-6), so default behaviour does not change.
 
-#### Known regressions on non-default configurations
+#### Known regressions
 
-Measured against 0.2.1:
+Measured against 0.2.1 on a 137-problem CUTEst test set. The SQP solver at its default options has none; these are the others:
 
 - With the quasi-Newton Hessian mode (`hessian_mode` `kLbfgsDamped`), YORKNET no longer ends
   `optimal`.
