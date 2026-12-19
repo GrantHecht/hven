@@ -1287,6 +1287,11 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
         ASSERT_GT(eps, SqpOptions{}.termination.acceptable_stationarity_tol);
         EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
         EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
+        EXPECT_EQ(sol.message,
+                  "stalled: the scaled iteration converged in its own units but not in yours: a "
+                  "stationarity component stayed above optimality_tol both absolutely and "
+                  "relative to its own terms")
+            << "the message names the refusing measure";
     }
 }
 

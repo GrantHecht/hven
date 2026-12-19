@@ -5355,6 +5355,9 @@ struct SqpSolverImpl::SolveState {
     // (enter_restoration).
     detail::RefusalWindow guard_window;
     bool guard_stalled = false;
+    // Which caller-unit test refused the major the stall exit ended on (its stop detail).
+    bool guard_stall_stationarity = false;
+    bool guard_stall_complementarity = false;
     // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
     // seam back to the identity for the length of one evaluation, and a
     // reference would alias the member being overwritten. Empty and free when
@@ -10209,7 +10212,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // solve iterating (it ends kOptimal at a point that passes both, or at the cap).
     // Stationarity is NOT held to the caller-unit ABSOLUTE tolerance alone: on a badly
     // scaled problem the caller's absolute grad-L floor is set by rounding in its largest
-    // columns. The column layer's guard below reads it componentwise instead.
+    // columns. The guard below reads it componentwise instead.
     // Unscaled solves never enter: the identity is untouched.
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
         !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
@@ -10218,35 +10221,36 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
     // THE CALLER-UNIT STATIONARITY GUARD (M7 W2 SCW; componentwise since 2026-12,
-    // docs/notes/2026-12-caller-stationarity-guard.md), column-scaled solves only. A column
-    // factor and the objective factor multiply each stationarity component, so a factor
-    // read where its column nearly vanishes can crush a component whose caller-unit grad L
-    // is O(1) under the scaled test. Each component must pass, in the caller's units,
-    // |r_j| <= optimality_tol or the componentwise relative backward error
+    // docs/notes/2026-12-caller-stationarity-guard.md) AND COMPLEMENTARITY (v0.2.2), on every
+    // scaled solve. The objective factor multiplies every stationarity and complementarity
+    // reading and a column factor each stationarity component, so a small objective factor, or
+    // a factor read where its column nearly vanishes, can pass the scaled test at a point whose
+    // caller-unit grad L or complementarity is O(1). Each stationarity component must pass, in
+    // the caller's units, |r_j| <= optimality_tol or the componentwise relative backward error
     // |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= optimality_tol (Oettli-Prager;
-    // detail::caller_stationarity_guard). Neither test reads a quantity of another component.
-    // Unscaled solves never enter.
+    // detail::caller_stationarity_guard, unit column factors when no column is scaled); neither
+    // test reads a quantity of another component. The one-sided complementarity over the
+    // objective factor must be <= optimality_tol (caller_optimal_verdict). Unscaled solves never
+    // enter.
     //
     // A REFUSAL MAKES PROGRESS OR ENDS (S3). First the multiplier polish: the prices
     // re-estimated by least squares at the same x in the guard's own weights
     // (detail::polish_stationarity_multipliers), re-measured from scratch and adopted only
-    // when the convergence test and the guard both pass at them -- the scaled iteration
+    // when the convergence test and both caller-unit tests pass at them -- the scaled iteration
     // resolves each engine component only to an absolute floor, so a price whose component
     // the scaling made small is left inaccurate by exactly what the guard reads. Otherwise
     // the major is refused and the solve iterates on; a window of refusals in which x has
-    // stopped (to rounding level) and the guard's measure stops falling ends the solve
-    // kStalled (kCallerStationarityStalled; detail::RefusalWindow). The polish factorizes, so
-    // it is polled against max_factorizations first and charged to `factorizations`.
-    if (mj.converged && column_units_ != nullptr) {
+    // stopped (to rounding level) and the refusing measure stops falling ends the solve
+    // kStalled (kCallerStationarityStalled, its detail naming the measure; detail::RefusalWindow).
+    // The polish factorizes, so it is polled against max_factorizations first and charged to
+    // `factorizations`.
+    if (mj.converged && caller_units_differ(st)) {
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
-        const auto guard = [&](const SqpKkt &k, const Vec &le, const Vec &li, double tol) {
-            return detail::caller_stationarity_guard(k, st.ev, le, li, st.x, seam.lower(),
-                                                     seam.upper(), opts_.common.feasibility_tol,
-                                                     kkt_bound_tol_, objf, *column_units_, tol);
-        };
-        const detail::CallerStationarityVerdict verdict =
-            guard(mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
-        if (!verdict.accepted) {
+        const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.n);
+        const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+        const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
+            st, seam, mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
+        if (!verdict.accepted()) {
             bool adopted = false;
             // THE WORK CEILING POLLS BEFORE THE POLISH FACTORIZES: at or over
             // CommonOptions::max_factorizations no polish is attempted and the refusal stands
@@ -10262,8 +10266,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ++st.out.counters.diagnostics.stationarity_polishes;
                 polished = detail::polish_stationarity_multipliers(
                     mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
-                    opts_.common.feasibility_tol, kkt_bound_tol_, objf, *column_units_,
-                    opts_.common.threads, opts_.linear.dense_policy, &polish_factorizations);
+                    opts_.common.feasibility_tol, kkt_bound_tol_, objf, d, opts_.common.threads,
+                    opts_.linear.dense_policy, &polish_factorizations);
                 st.out.counters.factorizations += polish_factorizations;
             }
             if (polished) {
@@ -10274,8 +10278,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 const detail::FeasibilityGates polished_gates{
                     k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
                 if (convergence_conjuncts(k, polished_gates) &&
-                    guard(k, polished->first, polished->second, opts_.common.optimality_tol)
-                        .accepted) {
+                    caller_optimal_verdict(st, seam, k, polished->first, polished->second,
+                                           opts_.common.optimality_tol)
+                        .accepted()) {
                     st.lambda_e = polished->first;
                     st.lambda_i = polished->second;
                     mj.kkt = k;
@@ -10289,15 +10294,20 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ++st.out.counters.scaled_convergence_refusals;
                 emit_note(MessageKind::kScaledConvergenceRefused, iter);
                 // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
-                // refused majors that left x unchanged to rounding level AND whose guard
+                // refused majors that left x unchanged to rounding level AND whose refusing
                 // measure has not fallen by kRefusalStallFactor. An iterate still moving is
                 // making progress the measure may not show yet; it restarts the window.
-                if (st.guard_window.refuse(verdict.measure, st.x)) {
+                if (st.guard_window.refuse(verdict.refusal_measure(), st.x)) {
                     st.guard_stalled = true;
-                    caller_guard_acceptable_ = guard(mj.kkt, st.lambda_e, st.lambda_i,
-                                                     detail::effective_acceptable_tolerances(opts_)
-                                                         .acceptable_stationarity_tol)
-                                                   .accepted;
+                    st.guard_stall_stationarity = !verdict.stationarity.accepted;
+                    st.guard_stall_complementarity = !verdict.complementarity_accepted;
+                    caller_guard_acceptable_ =
+                        detail::caller_stationarity_guard(
+                            mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),
+                            seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf, d,
+                            detail::effective_acceptable_tolerances(opts_)
+                                .acceptable_stationarity_tol)
+                            .accepted;
                 }
             }
         }
@@ -12777,12 +12787,28 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // the WARM SEEDING note for why it always still describes
             // this x rather than some earlier one.
             check_major_pushed_once(iter);
-            publish_stop_at(iter,
-                            !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)
-                            : !mj.converged && st.limit_exit == SolveStatus::kStalled
-                                ? StopReason::kCallerStationarityStalled
-                                : StopReason::kNone,
-                            std::string());
+            {
+                const bool guard_stall =
+                    !mj.converged && !mj.interrupted_exit && st.limit_exit == SolveStatus::kStalled;
+                // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
+                // complementarity, or both, at the major that completed the window.
+                std::string guard_detail;
+                if (guard_stall) {
+                    const char *stationarity = "a stationarity component stayed above "
+                                               "optimality_tol both absolutely and relative to "
+                                               "its own terms";
+                    const char *complementarity = "the complementarity stayed above optimality_tol";
+                    guard_detail = st.guard_stall_stationarity && st.guard_stall_complementarity
+                                       ? fmt::format("{}, and {}", stationarity, complementarity)
+                                   : st.guard_stall_complementarity ? std::string(complementarity)
+                                                                    : std::string(stationarity);
+                }
+                publish_stop_at(iter,
+                                !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)
+                                : guard_stall ? StopReason::kCallerStationarityStalled
+                                              : StopReason::kNone,
+                                std::move(guard_detail));
+            }
             if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
                 return finish_best(SolveStatus::kInterrupted);
             }
@@ -13733,7 +13759,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // complementarity are the caller's times the objective factor (and, for stationarity, the
     // column factor), so a scaled solve's labelled point must also pass both tolerances in the
     // caller's units -- stationarity componentwise, by the guard the convergence test applies
-    // at optimality_tol on a column-scaled solve, here at acceptable_stationarity_tol.
+    // at optimality_tol on a scaled solve, here at acceptable_stationarity_tol.
     if (!is_restoration_sub_driver_ &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
@@ -13853,16 +13879,14 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     // THE CONVERGENCE TEST ITSELF at the candidate (convergence_conjuncts, the one function every
     // reader of the four conjuncts calls), with the major's own feasibility gates (already within
     // feas_tol above; the candidate moves no primal quantity). Its dual-sign conjunct reads 0 by
-    // construction (hessian_free_multipliers returns only sign-feasible prices). The caller-unit
-    // stationarity guard of a column-scaled solve as well.
+    // construction (hessian_free_multipliers returns only sign-feasible prices). On a scaled
+    // solve, the optimal tier's caller-unit half as well (caller_optimal_verdict).
     if (!k.finite || !convergence_conjuncts(k, gates)) {
         return false;
     }
-    if (column_units_ != nullptr && !detail::caller_stationarity_guard(
-                                         k, st.ev, cand->first, cand->second, st.x, seam.lower(),
-                                         seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_,
-                                         objf, *column_units_, opts_.common.optimality_tol)
-                                         .accepted) {
+    if (caller_units_differ(st) &&
+        !caller_optimal_verdict(st, seam, k, cand->first, cand->second, opts_.common.optimality_tol)
+             .accepted()) {
         return false;
     }
     ++st.out.counters.diagnostics.hessian_free_certifications;
@@ -13897,19 +13921,35 @@ bool SqpSolverImpl::converges_with_answer(const SolveState &st, const MajorState
     if (!convergence_conjuncts(k, gates)) {
         return false;
     }
-    if ((st.solve_scaling.active || column_units_ != nullptr) &&
-        !gates.caller_within(opts_.common.feasibility_tol)) {
-        return false;
+    if (!caller_units_differ(st)) {
+        return true;
     }
-    if (column_units_ != nullptr) {
-        const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
-        return detail::caller_stationarity_guard(k, st.ev, lambda_e, qs.lambda_i, st.x,
-                                                 seam.lower(), seam.upper(),
-                                                 opts_.common.feasibility_tol, kkt_bound_tol_, objf,
-                                                 *column_units_, opts_.common.optimality_tol)
-            .accepted;
-    }
-    return true;
+    return gates.caller_within(opts_.common.feasibility_tol) &&
+           caller_optimal_verdict(st, seam, k, lambda_e, qs.lambda_i, opts_.common.optimality_tol)
+               .accepted();
+}
+
+bool SqpSolverImpl::caller_units_differ(const SolveState &st) const {
+    return st.solve_scaling.active || column_units_ != nullptr;
+}
+
+detail::CallerOptimalVerdict
+SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSeam &seam,
+                                      const SqpKkt &k, const Vec &lambda_e, const Vec &lambda_i,
+                                      double tol) const {
+    const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+    // Unit column factors when only the row/objective layer ran: the guard's two arms then read
+    // grad L over the objective factor, and its summands' row factors cancel against the prices'.
+    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.x.size());
+    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    detail::CallerOptimalVerdict v;
+    v.stationarity = detail::caller_stationarity_guard(
+        k, st.ev, lambda_e, lambda_i, st.x, seam.lower(), seam.upper(),
+        opts_.common.feasibility_tol, kkt_bound_tol_, objf, d, tol);
+    v.complementarity =
+        k.finite ? k.complementarity / objf : std::numeric_limits<double>::quiet_NaN();
+    v.complementarity_accepted = v.complementarity <= tol;
+    return v;
 }
 
 QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam) {

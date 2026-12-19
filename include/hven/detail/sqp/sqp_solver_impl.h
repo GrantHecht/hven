@@ -297,7 +297,34 @@ struct CallerStationarityVerdict {
     Index worst = -1;
 };
 
-/// @brief THE CALLER-UNIT STATIONARITY GUARD of a column-scaled solve: each component
+/// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER on a scaled solve (the row/objective layer,
+///        the column layer, or both): the stationarity guard's verdict (unit column factors
+///        when no column is scaled) and the one-sided NLP complementarity in the caller's
+///        units, the engine's over the objective factor (the row factors cancel in
+///        |lambda_j| max(0, -cI_j); no column factor enters a row's value).
+struct CallerOptimalVerdict {
+    CallerStationarityVerdict stationarity;
+    /// The complementarity in the caller's units; NaN when the measurement is not finite.
+    double complementarity = 0.0;
+    /// complementarity <= the tolerance it was read against.
+    bool complementarity_accepted = false;
+    bool accepted() const { return stationarity.accepted && complementarity_accepted; }
+    /// The refusal window's reading of a refused point: the stationarity guard's measure when
+    /// it alone refused, the caller-unit complementarity when it alone refused, the larger of
+    /// the two when both did (each is read against the same tolerance).
+    double refusal_measure() const {
+        if (complementarity_accepted) {
+            return stationarity.measure;
+        }
+        if (stationarity.accepted) {
+            return complementarity;
+        }
+        return std::max(stationarity.measure, complementarity);
+    }
+};
+
+/// @brief THE CALLER-UNIT STATIONARITY GUARD of a scaled solve (unit column factors when no
+///        column is scaled): each component
 ///        must pass an absolute or a componentwise (Oettli-Prager) test, each reading only
 ///        quantities of its own component.
 ///
@@ -355,7 +382,7 @@ inline constexpr double kStationarityPolishDelta = 1e-4;
 ///        first solve (the stationarity witness's count).
 inline constexpr int kStationarityPolishRefinementSteps = 2;
 
-/// @brief THE MULTIPLIER POLISH a refused column-scaled convergence takes before iterating on
+/// @brief THE MULTIPLIER POLISH a refused scaled convergence takes before iterating on
 ///        (S3): a least-squares re-estimate of the row prices at the SAME x, in the guard's own
 ///        per-component weights.
 ///
@@ -414,9 +441,10 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
                          const std::function<SqpKkt(const Vec &, const Vec &)> &measure,
                          Index *factorizations);
 
-/// @brief THE REFUSAL STALL WINDOW: a column-scaled solve whose convergence the caller-unit
-///        guard has refused for this many consecutive majors, with neither the guard's measure
-///        falling by kRefusalStallFactor nor a polish succeeding, AND with x unchanged to
+/// @brief THE REFUSAL STALL WINDOW: a scaled solve whose convergence the caller-unit tests
+///        (stationarity guard, complementarity) have refused for this many consecutive majors,
+///        with neither the refusing measure (CallerOptimalVerdict::refusal_measure) falling by
+///        kRefusalStallFactor nor a polish succeeding, AND with x unchanged to
 ///        rounding level (guard_x_stationary) across every one of them, ends kStalled with
 ///        StopReason::kCallerStationarityStalled (S3). The scaled iteration has converged
 ///        there and has stopped; what is left is below its resolution. An iterate that is
@@ -2662,12 +2690,25 @@ class SqpSolverImpl {
     bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
     /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): does the convergence test pass at the
     ///        major's x with the multipliers of the subproblem answer @p qs, as a committed zero
-    ///        step would present them at the next major (the conjuncts, the caller-unit
-    ///        feasibility guard of a scaled solve, the caller-unit stationarity guard of a
-    ///        column-scaled one)? No model call, no factorization, nothing written: the
-    ///        multiplier polish, which factorizes, is not tried.
+    ///        step would present them at the next major (the conjuncts and, on a scaled solve,
+    ///        the caller-unit feasibility guard and caller_optimal_verdict)? No model call, no
+    ///        factorization, nothing written: the multiplier polish, which factorizes, is not
+    ///        tried.
     bool converges_with_answer(const SolveState &st, const MajorState &mj,
                                const AssemblyEvalSeam &seam, const QpSolution &qs) const;
+    /// @brief Is this solve scaled (the row/objective layer installed, or column factors)? The
+    ///        optimal tier's caller-unit half applies exactly then; an unscaled solve's engine
+    ///        units are the caller's.
+    bool caller_units_differ(const SolveState &st) const;
+    /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER (v0.2.2) on a scaled solve, at the major's
+    ///        x and evaluation and the prices of @p k: the stationarity guard
+    ///        (detail::caller_stationarity_guard) with the column factors, unit ones when no
+    ///        column is scaled, and the complementarity over the objective factor, both against
+    ///        @p tol. No model call, no factorization.
+    detail::CallerOptimalVerdict caller_optimal_verdict(const SolveState &st,
+                                                        const AssemblyEvalSeam &seam,
+                                                        const SqpKkt &k, const Vec &lambda_e,
+                                                        const Vec &lambda_i, double tol) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard

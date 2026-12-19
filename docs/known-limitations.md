@@ -223,8 +223,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-    problem the tolerances are compared against ([options-reference.md](options-reference.md),
-    "What `optimality_tol` and `feasibility_tol` test").
+    problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
+    your units, with one relative arm: a stationarity component passes when it is within
+    `optimality_tol` relative to the size of the terms it sums, so a component of large,
+    cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
+    ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
+    test").
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
     ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
@@ -233,7 +237,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     in the non-default QP modes this can repeat until the iteration limit. The default mode was
     not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
     The SQP's stall exit for a point that has stopped
-    moving, `kCallerStationarityStalled`, applies only to column-scaled solves. *Today:* bound the solve with
+    moving, `kCallerStationarityStalled`, applies only to scaled solves. *Today:* bound the solve with
     `common.max_iterations` or `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported

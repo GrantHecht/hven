@@ -248,8 +248,14 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
               "back a point the resume tests refused");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kTrustRegionFloor),
                     "trust region reached its floor"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled),
-                    "stayed above optimality_tol both absolutely and relative to its own terms"));
+    // v0.2.2: the guard's stall covers every scaled solve and two measures; the engine names the
+    // one that refused in the detail, which the message carries.
+    EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled),
+              "stalled: the scaled iteration converged in its own units but not in yours");
+    EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled,
+                      "the complementarity stayed above optimality_tol"),
+              "stalled: the scaled iteration converged in its own units but not in yours: the "
+              "complementarity stayed above optimality_tol");
     EXPECT_EQ(sqp_msg(SolveStatus::kStalled), "stalled: the iteration stopped making progress");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }

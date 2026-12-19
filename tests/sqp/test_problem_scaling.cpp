@@ -37,6 +37,7 @@
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/warmstart/warm_start.h>
 
 #include "model/support/claim_stream_double.h"
 #include "model/support/hs_problems.h"
@@ -1317,6 +1318,224 @@ TEST(ProblemScalingRoundTrip, TheBoundPricesAreTheReMeasurementsNotADivideBack) 
     EXPECT_NEAR(d.feasibility_e, hven::detail::engine_rows(sol).feasibility_e, 1e-9);
     EXPECT_NEAR(d.feasibility_i, hven::detail::engine_rows(sol).feasibility_i, 1e-9);
     EXPECT_NEAR(d.complementarity, sol.complementarity, 1e-9);
+}
+
+// ---------------------------------------------------------------------------
+// THE OPTIMAL TIER IN THE CALLER'S UNITS ON A ROW-SCALED SOLVE (v0.2.2). Under the row layer
+// alone (row_scaling, no column factors) the engine's stationarity and complementarity are the
+// caller's times the objective factor, so a small factor passes the scaled test at a point that
+// is not a KKT point in the caller's units. With scaling_max_gradient 1e-7 the objective factor
+// is 1e-7 / ||grad f(x0)||_inf: the start point's engine stationarity is exactly 1e-7, inside
+// optimality_tol (1e-6), whatever its caller-unit stationarity.
+// ---------------------------------------------------------------------------
+namespace {
+
+// f = (x0 - a)^2 + (x1 - 2a)^2, a = 5e-4, on [-10, 10]^2 from (0, 0): grad f(x0) = (-1e-3, -2e-3),
+// so the objective factor is 1e-7 / 2e-3 = 5e-5.
+class OffsetQuadraticModel final : public NlpModel {
+  public:
+    static constexpr double kA = 5e-4;
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        return (x(0) - kA) * (x(0) - kA) + (x(1) - 2.0 * kA) * (x(1) - 2.0 * kA);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(2);
+        g << 2.0 * (x(0) - kA), 2.0 * (x(1) - 2.0 * kA);
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = 2.0 * s;
+        h.insert(1, 1) = 2.0 * s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Constant(2, 10.0);
+};
+
+SqpOptions tiny_objective_factor_options() {
+    SqpOptions o;
+    o.row_scaling = true;
+    o.scaling_max_gradient = 1e-7;
+    o.trust_region_initial = 10.0; // the Newton step from the start is not radius-limited
+    return o;
+}
+
+} // namespace
+
+// THE STATIONARITY GUARD WITH UNIT COLUMN FACTORS. The start point passes the scaled test (engine
+// stationarity 1e-7) with caller-unit stationarity 2e-3. Up to 0.2.1 the solve ended kOptimal
+// there, at major 0; now the guard refuses it (counted in scaled_convergence_refusals), the solve
+// iterates on, and it ends kOptimal at the minimizer, stationary in the caller's units.
+TEST(CallerUnitOptimalTier, ARowScaledStartTheScaledTestPassesIsRefusedUntilStationaryInYourUnits) {
+    OffsetQuadraticModel model;
+    const SqpOptions o = tiny_objective_factor_options();
+    const SqpResult sol = SqpSolver{o}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_FALSE(sol.scaling.columns_active) << "the row/objective layer alone";
+    ASSERT_DOUBLE_EQ(sol.scaling.objective, 1e-7 / 2e-3) << "the fixture's objective factor";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1) << "the start point was refused";
+    EXPECT_GE(sol.counters.major_iters, 1) << "not the start point";
+    EXPECT_LE(sol.convergence.stationarity, o.common.optimality_tol)
+        << "stationary in the caller's units";
+    EXPECT_NEAR(sol.x(0), OffsetQuadraticModel::kA, 1e-9);
+    EXPECT_NEAR(sol.x(1), 2.0 * OffsetQuadraticModel::kA, 1e-9);
+}
+
+// THE COMPLEMENTARITY IN THE CALLER'S UNITS. f = 1e3 x0 + x1^2 with x0 >= 0 written as the row
+// -x0 <= 0 (price 1e3) and the row x1^2 - 5e-7 <= 0, whose gradient vanishes at x1 = 0 and which
+// is slack there by 5e-7 -- within feasibility_tol, so a warm start's price on it is kept (the
+// ingest clears prices only on rows slack by more). A warm start at the minimizer (0, 0) seeds it
+// with price 100: stationarity is 0 in every unit, and the complementarity is 5e-5 in the
+// caller's units but 5e-5 times the objective factor (1e-5) in the engine's. Up to 0.2.1 the solve
+// ended kOptimal at major 0 with that price; now the caller-unit complementarity refuses it, the
+// next subproblem prices the row at 0, and the solve ends kOptimal at the same point.
+namespace {
+class InactivePricedRowModel final : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 2; }
+    double eval_f(const Vec &x) const override { return 1e3 * x(0) + x(1) * x(1); }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(2);
+        g << 1e3, 2.0 * x(1);
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        Vec c(2);
+        c << -x(0), x(1) * x(1) - 5e-7;
+        return c;
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &lambda_i) const override {
+        SpMatRM h(2, 2);
+        h.insert(1, 1) = 2.0 * s + 2.0 * lambda_i(1);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        SpMatRM j(2, 2);
+        j.insert(0, 0) = -1.0;
+        j.insert(1, 1) = 2.0 * x(1);
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Constant(2, 10.0);
+};
+} // namespace
+
+TEST(CallerUnitOptimalTier, ARowScaledPointWhoseComplementarityPassesOnlyScaledIsRefused) {
+    InactivePricedRowModel model;
+    auto problem = hven::detail::problem_ref(model);
+    // The prices in the row space's sign convention, from a cold unscaled solve: the active row's
+    // 1e3, and the slack row's 0 replaced by 100 of the same sign.
+    SqpOptions plain;
+    plain.row_scaling = false;
+    const SqpResult ref = SqpSolver{plain}.solve(problem, model.start_point());
+    ASSERT_EQ(ref.status, SolveStatus::kOptimal) << ref.message;
+    ASSERT_EQ(ref.lambda.size(), 2);
+    ASSERT_NEAR(std::abs(ref.lambda(0)), 1e3, 1e-6);
+    Vec lambda = ref.lambda;
+    lambda(1) = 100.0 * (ref.lambda(0) > 0.0 ? 1.0 : -1.0);
+    const WarmStart w = WarmStart::seed(problem, model.start_point(), lambda, Vec::Zero(2));
+
+    SqpOptions o;
+    o.row_scaling = true;
+    o.scaling_max_gradient = 1e-2; // objective factor 1e-2 / 1e3 = 1e-5
+    const SqpResult sol = SqpSolver{o}.solve(problem, model.start_point(), w);
+    ASSERT_NE(sol.counters.start_level_used, StartLevel::kCold) << "the warm prices are taken";
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_FALSE(sol.scaling.columns_active);
+    ASSERT_DOUBLE_EQ(sol.scaling.objective, 1e-5);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1) << "the seeded point was refused";
+    EXPECT_LE(sol.convergence.complementarity, o.common.optimality_tol)
+        << "complementary in the caller's units";
+    EXPECT_LE(sol.convergence.stationarity, o.common.optimality_tol);
+    EXPECT_NEAR(sol.x(0), 0.0, 1e-12);
+    EXPECT_NEAR(sol.x(1), 0.0, 1e-12);
+}
+
+// THE HESSIAN-FREE CERTIFICATE (qp-degen D2) ON A ROW-SCALED SOLVE. f = |x0|^1.5 + (x1 - 1)^2
+// from (0, 0), where the Hessian entry 0.75 |x0|^-0.5 is +inf, so no subproblem can be built:
+// the first-order test certifies the start point with least-squares prices or the solve ends
+// kNumericalError there. grad f = (0, -2): not stationary in the caller's units, but with the
+// objective factor 5e-8 (scaling_max_gradient 1e-7) its engine stationarity is 1e-7. The
+// convergence test's caller-unit half refuses the start; the certificate, read on a scaled
+// solve with that same half, refuses it too, and the solve ends kNumericalError at the start
+// point. Up to 0.2.1 it ended kOptimal there.
+namespace {
+class InfiniteCurvatureStartModel final : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        return std::pow(std::abs(x(0)), 1.5) + (x(1) - 1.0) * (x(1) - 1.0);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(2);
+        g << 1.5 * std::sqrt(std::abs(x(0))) * (x(0) < 0.0 ? -1.0 : 1.0), 2.0 * (x(1) - 1.0);
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * 0.75 / std::sqrt(std::abs(x(0))); // +inf at x0 = 0
+        h.insert(1, 1) = s * 2.0;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Constant(2, 10.0);
+};
+} // namespace
+
+TEST(CallerUnitOptimalTier, TheHessianFreeCertificateOnARowScaledSolveReadsYourUnits) {
+    InfiniteCurvatureStartModel model;
+    const SqpOptions o = tiny_objective_factor_options();
+    SqpResult sol;
+    ASSERT_NO_THROW(sol =
+                        SqpSolver{o}.solve(hven::detail::problem_ref(model), model.start_point()));
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_FALSE(sol.scaling.columns_active);
+    ASSERT_DOUBLE_EQ(sol.scaling.objective, 1e-7 / 2.0);
+    EXPECT_EQ(sol.counters.diagnostics.hessian_free_kkt_tests, 1) << "the certificate was read";
+    EXPECT_EQ(sol.counters.diagnostics.hessian_free_certifications, 0);
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart);
+    EXPECT_GT(sol.convergence.stationarity, o.common.optimality_tol);
+    EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the start point";
 }
 
 } // namespace hven

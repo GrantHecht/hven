@@ -602,13 +602,16 @@
       "When on, the contract differs, not only the performance: the convergence test gates on\n"   \
       "the SCALED residuals, while `SqpResult`'s four terminal KKT fields, its\n"                  \
       "`f`, its multiplier blocks and every history row report CALLER-scale\n"                     \
-      "values. Those two can differ, so a kOptimal solve may report a\n"                           \
-      "caller-scale `kkt_residual` above `common.optimality_tol`; `SqpScalingReport` carries\n"    \
-      "both the factors and the scaled residual the gate actually read. One\n"                     \
-      "exception, the caller-unit feasibility guard: a kOptimal also\n"                            \
-      "needs each row residual over its row factor to be <= common.feasibility_tol, so its\n"      \
-      "caller-scale `sqp_feasibility` is within common.feasibility_tol\n"                          \
-      "(SqpCounters::scaled_convergence_refusals counts the refusals).")                           \
+      "values. A kOptimal also needs the tolerances met in the caller's units (v0.2.2): each\n"    \
+      "row residual over its row factor <= common.feasibility_tol; each caller-unit\n"             \
+      "stationarity component r_j within common.optimality_tol either absolutely or relative\n"    \
+      "to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|); and the complementarity\n"   \
+      "over the objective factor <= common.optimality_tol (refusals counted in\n"                 \
+      "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a\n"   \
+      "kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`\n"    \
+      "only through the relative arm: a stationarity component whose own terms are larger\n"      \
+      "than it by at least 1 / common.optimality_tol. `SqpScalingReport` carries both the\n"      \
+      "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \
       "The inf-norm the scaled objective gradient and each scaled Jacobian row\n"                  \
       "are aimed at. Default 100.0, following IPOPT's\n"                                           \
@@ -659,17 +662,20 @@
       "are\n"                                                                                      \
       "not carried (they are scaled-space state).\n"                                               \
       "\n"                                                                                         \
-      "A kOptimal on a column-scaled solve also needs every caller-unit stationarity\n"            \
-      "component r_j to pass |r_j| <= common.optimality_tol or, relative to its own terms,\n"      \
-      "|r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard\n"           \
-      "against a factor that hides an O(1) gradient; no quantity of another component enters\n"    \
-      "component j's test). A point it refuses has its row prices re-estimated at the same x\n"    \
-      "(SqpCounters::diagnostics.stationarity_polishes, adopted only when both tests pass); otherwise the\n"   \
+      "A kOptimal on a scaled solve (column factors, the row/objective layer, or both) also\n"     \
+      "needs every caller-unit stationarity component r_j to pass |r_j| <= common.optimality_tol\n" \
+      "or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=\n"           \
+      "common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity\n" \
+      "of another component enters component j's test), and the complementarity over the\n"       \
+      "objective factor to be <= common.optimality_tol. A point they refuse has its row prices\n"  \
+      "re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes, adopted only\n" \
+      "when every test passes); otherwise the\n"                                                  \
       "refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of\n"          \
       "kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level\n"     \
-      "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% "      \
-      "ends\n"                                                                                     \
-      "the solve kStalled (StopReason::kCallerStationarityStalled); a moving iterate, or the "     \
+      "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the refusing measure did not fall by "  \
+      "10% ends\n"                                                                                 \
+      "the solve kStalled (StopReason::kCallerStationarityStalled; the message names the measure "   \
+      "that refused); a moving iterate, or the "                                                   \
       "entry\n"                                                                                    \
       "of an elastic/restoration phase, restarts the window. The polish is polled against\n"       \
       "common.max_factorizations before it factorizes and each factorization is charged to\n"      \

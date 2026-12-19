@@ -3003,6 +3003,48 @@ TEST(SqpBoxTrialsSeam, AProjectedZeroStepAtAStationaryPointEndsTheSolveConverged
               StepVerdict::kAcceptObjectiveStep);
 }
 
+// THE PROJECTED ZERO STEP ON A ROW-SCALED SOLVE (v0.2.2): the convergence test that decides first
+// (converges_with_answer) holds the optimal tier's caller-unit half on every scaled solve. The
+// corner fixture under the row layer alone with scaling_max_gradient 1e-7: the objective factor is
+// 5e-8 (grad f(x0) = (-1, 2)), so (0, 0) passes the scaled test (x0's component reads 5e-8, x1's
+// sits on its bound with a sign-feasible residual) while x0's component is 1 in the caller's units.
+// The convergence test's caller-unit half refuses the start; the first subproblem's step is
+// replaced by one pointing only out of x1's bound, which the projection zeroes. The answer's
+// multipliers do not make x stationary in the caller's units either, so the answer is refused and
+// routed. (Without the caller-unit half in converges_with_answer the zero step was committed as
+// converged.) The solve then approaches the optimum (0.5, 0); at an objective factor this small
+// the scaled iteration may not resolve x0's component to optimality_tol in the caller's units, in
+// which case it ends at the guard's stall exit, labelled acceptable -- never kOptimal short of it.
+TEST(SqpBoxTrialsSeam, ARowScaledProjectedZeroStepAtAPointStationaryOnlyScaledIsRefused) {
+    const SeamReset guard;
+    QpAsNlpModel model = box_corner_model();
+    Seam::replace_optimal_walk_steps = 1;
+    Seam::replacement_step = {0.0, -1.0e-7};
+    SqpOptions o = box_options();
+    o.row_scaling = true;
+    o.scaling_max_gradient = 1e-7;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_FALSE(sol.scaling.columns_active);
+    ASSERT_DOUBLE_EQ(sol.scaling.objective, 1e-7 / 2.0);
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1) << "the start was refused";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    if (sol.status == SolveStatus::kOptimal) {
+        EXPECT_LE(sol.convergence.stationarity, o.common.optimality_tol);
+    } else {
+        EXPECT_EQ(sol.status, SolveStatus::kAcceptable) << sol.message;
+        EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"))
+            << sol.message;
+        EXPECT_GT(sol.convergence.stationarity, o.common.optimality_tol);
+        EXPECT_LE(sol.convergence.stationarity, o.termination.acceptable_stationarity_tol);
+    }
+    EXPECT_EQ(sol.x(1), 0.0);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-4);
+}
+
 // A REFUSED ANSWER CARRIES ITS PROJECTED STEP. The replaced step leaves x1's bound by 1e-3, far
 // beyond the retry test's bound tolerance: the raw step would end the solve at the first failure
 // (qp_failure_is_retryable refuses an off-box iterate); the projected one (0, 0) is routed and

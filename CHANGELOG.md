@@ -91,6 +91,36 @@ reads the first level-2 heading as the release's version. At the release it beco
   `SolveResult::complementarity` and `IterationEvent::complementarity` are two-sided, they can
   then read above `optimality_tol` at an optimal solve; `SqpResult::convergence.complementarity`
   is the value the test compared.
+- **Changed: on a scaled SQP solve, `optimal` holds the convergence tolerances in your units.**
+  This affects only solves that run scaled: with the experimental `row_scaling` on, or when
+  `column_scaling` installs column factors (`kAuto` fires on a start Jacobian whose column factors
+  spread over 2^26 or more; it then also runs the row and objective scaling). An unscaled solve,
+  which includes every default-option solve where no column scaling fires, is unchanged bit for
+  bit. The convergence test compares the scaled problem's residuals with the tolerances, and the
+  objective scaling factor multiplies every stationarity and complementarity reading. Up to 0.2.1
+  only the feasibility was also checked in your units, plus, on a column-scaled solve, each
+  stationarity component. On a solve scaled by rows and the objective alone, a small objective
+  factor therefore let a point pass whose stationarity or complementarity in your units was far
+  above `optimality_tol`. Now every scaled solve also requires, in your units, each stationarity
+  component to be within `optimality_tol` either absolutely or relative to the size of the terms
+  it sums (`|grad f_j| + sum_i |J_ij lambda_i|`, the test the column-scaled case already applied),
+  and the complementarity (`max_j |lambda_j| max(0, -c_j)`) to be within `optimality_tol`. So an
+  SQP `optimal` on a scaled solve guarantees in your units: feasibility within `feasibility_tol`;
+  each stationarity component within `optimality_tol` absolutely or relative to its own terms;
+  complementarity within `optimality_tol`; inequality multipliers of the right sign. A point that
+  passes the scaled test and fails one of these is handled as the column-scaled case handled a
+  stationarity failure: the multipliers are re-estimated at the same point (adopted only when
+  every test passes), otherwise the refusal is counted in `scaled_convergence_refusals` and the
+  solve iterates on; if the point stops moving and the refusing measure stops falling for 10
+  iterations, the solve ends `stalled` with stop reason `caller_stationarity_stalled`, whose
+  message now names the measure that refused (stationarity, complementarity or both). The same
+  tests apply where the convergence test is read elsewhere: the first-order test without second
+  derivatives and the zero-step convergence probe. No evaluation is added. Measured on a
+  137-problem CUTEst test set: at the default options only one `optimal` solve is scaled at all
+  (SAWPATH), and it passes; with `row_scaling` on, 6 of 120 `optimal` results did not hold the
+  stationarity test in your units (HS64, SPANHYD and four STEENBR problems, two of which,
+  STEENBRB and STEENBRD, had objectives 0.9% and 1.4% above the best known value), and none failed
+  the complementarity test.
 - **Changed: after a restoration phase the funnel width is at least the violation of the point
   handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
   violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a
@@ -114,7 +144,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   The new values are 100 times the default convergence tolerances, which is Ipopt's ratio between
   its `acceptable_tol` (1e-6) and `tol` (1e-8), and 15 is Ipopt's `acceptable_iter`. The old values
   had no recorded evidence behind them. In addition, an `acceptable` point now meets the acceptable
-  tolerances in your units on a scaled solve, as an `optimal` one meets the convergence tests there.
+  tolerances in your units on a scaled solve. (What an `optimal` point guarantees in your units on
+  a scaled solve: on the SQP engine, feasibility within `feasibility_tol`, each stationarity
+  component within `optimality_tol` either absolutely or relative to the size of the terms it
+  sums, complementarity within `optimality_tol`, and inequality multipliers of the right sign; see
+  the SQP entry above. On the interior-point engine, Ipopt's fixed bounds: stationarity 1,
+  constraint violation 1e-4, complementarity 1e-4.)
   Under the experimental `ipm.gradient_scaling` the interior-point acceptable test compared your
   units only with Ipopt's loose unscaled caps (stationarity 1e10, constraint violation 1e-2,
   complementarity 1e-2), so a solve could end `acceptable` at a point whose stationarity in your
