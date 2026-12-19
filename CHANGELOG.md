@@ -96,7 +96,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   `column_scaling` installs column factors (`kAuto` fires on a start Jacobian whose column factors
   spread over 2^26 or more; it then also runs the row and objective scaling). An unscaled solve,
   which includes every default-option solve where no column scaling fires, is unchanged bit for
-  bit. The convergence test compares the scaled problem's residuals with the tolerances, and the
+  bit. A column-scaled solve is unchanged when the complementarity in your units passes at the
+  iterate's and at any polished multipliers. The convergence test compares the scaled problem's
+  residuals with the tolerances, and the
   objective scaling factor multiplies every stationarity and complementarity reading. Up to 0.2.1
   only the feasibility was also checked in your units, plus, on a column-scaled solve, each
   stationarity component. On a solve scaled by rows and the objective alone, a small objective
@@ -110,7 +112,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   complementarity within `optimality_tol`; inequality multipliers of the right sign. A point that
   passes the scaled test and fails one of these is handled as the column-scaled case handled a
   stationarity failure: the multipliers are re-estimated at the same point (adopted only when
-  every test passes), otherwise the refusal is counted in `scaled_convergence_refusals` and the
+  every test passes; a point refused by complementarity alone is not polished, the estimate being
+  a stationarity fit), otherwise the refusal is counted in `scaled_convergence_refusals` and the
   solve iterates on; if the point stops moving and the refusing measure stops falling for 10
   iterations, the solve ends `stalled` with stop reason `caller_stationarity_stalled`, whose
   message now names the measure that refused (stationarity, complementarity or both). The same

@@ -1471,6 +1471,8 @@ TEST(CallerUnitOptimalTier, ARowScaledPointWhoseComplementarityPassesOnlyScaledI
     ASSERT_DOUBLE_EQ(sol.scaling.objective, 1e-5);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
     EXPECT_GE(sol.counters.scaled_convergence_refusals, 1) << "the seeded point was refused";
+    EXPECT_EQ(sol.counters.diagnostics.stationarity_polishes, 0)
+        << "a complementarity-only refusal does not spend a factorization on the multiplier polish";
     EXPECT_LE(sol.convergence.complementarity, o.common.optimality_tol)
         << "complementary in the caller's units";
     EXPECT_LE(sol.convergence.stationarity, o.common.optimality_tol);

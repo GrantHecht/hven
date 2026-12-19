@@ -226,7 +226,7 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   with large, cancelling terms pass at its rounding level); the one-sided complementarity is
   within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
   So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
-  a component whose own terms are larger by at least the factor 1 / `optimality_tol`. Details in
+  a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
   the options reference's "What `optimality_tol` and `feasibility_tol` test".
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they

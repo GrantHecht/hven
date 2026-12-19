@@ -609,8 +609,9 @@
       "over the objective factor <= common.optimality_tol (refusals counted in\n"                 \
       "SqpCounters::scaled_convergence_refusals; the refusal route is column_scaling's). So a\n"   \
       "kOptimal solve may report a caller-scale `kkt_residual` above `common.optimality_tol`\n"    \
-      "only through the relative arm: a stationarity component whose own terms are larger\n"      \
-      "than it by at least 1 / common.optimality_tol. `SqpScalingReport` carries both the\n"      \
+      "(its stationarity part, and then only through the relative arm: a stationarity\n"          \
+      "component whose own terms are larger than it by at least 1 / common.optimality_tol;\n"     \
+      "the feasibility part is read against common.feasibility_tol). `SqpScalingReport` carries both the\n"      \
       "factors and the scaled residual the scaled test read.")                                     \
     X(scaling_max_gradient, r_gt(0.0),                                                             \
       "The inf-norm the scaled objective gradient and each scaled Jacobian row\n"                  \
@@ -667,9 +668,10 @@
       "or, relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=\n"           \
       "common.optimality_tol (a guard against a factor that hides an O(1) gradient; no quantity\n" \
       "of another component enters component j's test), and the complementarity over the\n"       \
-      "objective factor to be <= common.optimality_tol. A point they refuse has its row prices\n"  \
-      "re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes, adopted only\n" \
-      "when every test passes); otherwise the\n"                                                  \
+      "objective factor to be <= common.optimality_tol. A point whose stationarity they refuse has\n" \
+      "its row prices re-estimated at the same x (SqpCounters::diagnostics.stationarity_polishes,\n" \
+      "adopted only when every test passes; a point refused by complementarity alone is not\n"    \
+      "polished, the estimate being a stationarity fit); otherwise the\n"                                                  \
       "refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of\n"          \
       "kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level\n"     \
       "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the refusing measure did not fall by "  \

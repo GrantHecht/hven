@@ -79,6 +79,16 @@ namespace hven {
 
 namespace {
 
+// THE COLUMN FACTORS A CALLER-UNIT READING USES: the installed ones, or unit factors (held in
+// @p storage) when only the row/objective layer is scaled.
+const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
+    if (installed != nullptr) {
+        return *installed;
+    }
+    storage = Vec::Ones(n);
+    return storage;
+}
+
 // A face refinement's outcome as it enters the driver: THE ANSWER GUARD AT THE SOURCE
 // (qp_inexact_acceptance.h), after the seam's injector.
 QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
@@ -10246,8 +10256,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // `factorizations`.
     if (mj.converged && caller_units_differ(st)) {
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
-        const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.n);
-        const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+        Vec ones;
+        const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
         const detail::CallerOptimalVerdict verdict = caller_optimal_verdict(
             st, seam, mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
         if (!verdict.accepted()) {
@@ -10257,9 +10267,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // (the exit below then ends the solve kWorkLimit). Each factorization the polish does
             // take is charged to `factorizations`, the same deterministic work accounting the
             // ceiling reads.
+            // A refusal by complementarity alone is not polished: the polish is a least-squares
+            // fit on stationarity and cannot cure it, so it would only spend a factorization.
             const bool polish_allowed =
-                !opts_.common.max_factorizations ||
-                st.out.counters.factorizations < *opts_.common.max_factorizations;
+                !verdict.stationarity.accepted &&
+                (!opts_.common.max_factorizations ||
+                 st.out.counters.factorizations < *opts_.common.max_factorizations);
             std::optional<std::pair<Vec, Vec>> polished;
             if (polish_allowed) {
                 Index polish_factorizations = 0;
@@ -13807,8 +13820,8 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
         return false;
     }
     const double objf = sc.active ? sc.obj : 1.0;
-    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(seam.n());
-    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    Vec ones;
+    const Vec &d = column_factors_or_ones(column_units_, seam.n(), ones);
     const SqpTerminationOptions t = detail::effective_acceptable_tolerances(opts_);
     // The complementarity |lambda_j| max(0, -cI_j) is the caller's times the objective factor
     // (the row factors cancel; no column factor enters a row's value).
@@ -13861,8 +13874,8 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     }
     ++st.out.counters.diagnostics.hessian_free_kkt_tests;
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
-    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.n);
-    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    Vec ones;
+    const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
     Index factorizations = 0;
     const auto measure = [&](const Vec &le, const Vec &li) {
         return measure_kkt(seam, st.ev, st.x, le, li);
@@ -13940,8 +13953,8 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
     // Unit column factors when only the row/objective layer ran: the guard's two arms then read
     // grad L over the objective factor, and its summands' row factors cancel against the prices'.
-    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.x.size());
-    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    Vec ones;
+    const Vec &d = column_factors_or_ones(column_units_, st.x.size(), ones);
     detail::CallerOptimalVerdict v;
     v.stationarity = detail::caller_stationarity_guard(
         k, st.ev, lambda_e, lambda_i, st.x, seam.lower(), seam.upper(),
