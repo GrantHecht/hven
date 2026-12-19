@@ -1,5 +1,21 @@
 # Changelog
 
+### Unreleased (0.2.3)
+
+Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
+reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.3`.
+
+#### Build and dependencies
+
+- **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
+  v0.2.0, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
+  privately, installed as `liblusol.a` beside `libhven.a` and exported with hven's targets, so
+  `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; nothing calls it yet.
+- **Changed: the strict floating-point exception is a closed, checked list.** The QP kernel's
+  certificate translation units, `exact_sum.cpp`, their bit-reproducible tests and lusol-cpp
+  compile with no fast-math-class flag and no contraction; `cmake/hven_strict_fp.cmake` holds the
+  list and fails the configure if a listed unit loses its strict options or the list grows.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP
