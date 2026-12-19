@@ -67,9 +67,11 @@
 // factor_limit) would map to an infinite one: dropped for a negative lower or a positive
 // upper bound, and on the wrong side -- a bound no point satisfies -- for a positive lower
 // or a negative upper one; a start point the same size would map to a non-finite one. The
-// driver therefore installs no factor set under which a finite bound or the start point
-// leaves the double range (SqpSolver's solve_column_scaled): such a solve runs unscaled, so
-// exactness holds for every installed set. ColumnScaledModel itself still divides as stated.
+// driver therefore installs no factor set under which a wrong-side bound or the start point
+// leaves the double range (SqpSolver's solve_column_scaled): such a solve runs unscaled. A
+// correct-side overflow is exactly a dropped bound and keeps scaling active; a warm-start point
+// that overflows is not ingested and the solve starts from x0. ColumnScaledModel itself still
+// divides as stated.
 //
 // WHAT IS SCALED IN UNITS OF WHAT -- the contract the driver keeps
 // (sqp/sqp_solver.h, SqpSolver::solve_column_scaled):

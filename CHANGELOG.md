@@ -29,13 +29,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   face it is given. A refused SSN call leaves the solver as it was.
 
   The SQP solver does not reach these refusals. It validates its options before the first major
-  iteration, never passes a QP solver a warm-start point (it zeroes the remembered step and starts
-  the SSN solver cold in any block of a remembered answer that is not finite), and checks every
+  iteration, passes a QP solver only finite warm-start points (either checked or written by a QP
+  engine; it zeroes the remembered step and starts the SSN solver cold in any block of a
+  remembered answer that is not finite), and checks every
   subproblem it builds before it calls a QP solver: the major iteration's subproblem (and, under
   the quasi-Newton Hessian, the lifted problem the QP solver actually receives), each elastic rung,
   and each second-order correction. A major subproblem that fails the check ends the solve with
-  status `kNumericalError` naming the first bad entry, or rolls back to the last good iterate where
-  the solver already does that for a non-finite subproblem; a failed elastic rung or correction is
+  status `kNumericalError`, or rolls back to the last good iterate where the solver already does
+  that for a non-finite subproblem. The exit message names the first non-finite entry of the data,
+  says that a variable bound shifted by the iterate overflows (an illegal box), or, for the
+  quasi-Newton lift, says that a quasi-Newton model entry is non-finite; the note recorded with a
+  rollback says the same. A failed elastic rung or correction is
   treated as that QP solve failing numerically, and the solver takes the route it already takes for
   that failure (see the SQP section).
 
@@ -90,11 +94,15 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 - **Fixed: column scaling is not installed when it would push a bound or the start point out of
   the double range.** Column scaling divides each variable's bounds and start value by its factor.
-  A factor below 1 applied to a finite bound or start value near the largest double gave an
-  infinity: a positive lower bound became +inf, which the QP solvers now refuse, and a start value
-  became infinite, which ended the solve with `kNumericalError`. When any of these would happen the
-  solve now runs unscaled, as with `column_scaling` off; `SqpResult::scaling.columns_active`
-  reports it.
+  A factor below 1 applied to a positive lower bound or a negative upper bound near the largest
+  double gave an infinity on the wrong side of the bound, which the QP solvers now refuse. The
+  same factor applied to a start value near the largest double gave an infinite start value, for
+  which `SqpSolver::solve` threw `std::invalid_argument` ("x0 contains a NaN or infinite entry")
+  although the caller's start value was finite. When either would happen the solve now runs
+  unscaled, as with `column_scaling` off; `SqpResult::scaling.columns_active` reports it. A
+  negative lower or a positive upper bound that overflows becomes the infinity of its own side,
+  which is a dropped bound, and does not stop scaling. A warm-start point that overflows is not
+  ingested (as before) and the solve starts from the start point.
 
 - **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable
   bounds.** Each trial point was the current point plus the step the QP subproblem returned, and

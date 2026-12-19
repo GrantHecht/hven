@@ -452,6 +452,8 @@ TEST(QpBoundaryRefusals, SsnSolveRefusesEveryIllFormedInput) {
 
 // A REFUSED CALL LEAVES THE ENGINE AS IT WAS: every check runs before the engine writes its
 // state, so the solve after a refusal is the solve without it, bit for bit.
+// This guards the property; it also passed before the checks were moved ahead of the state
+// writes, as the order is not observable through the API.
 TEST(QpBoundaryRefusals, SsnRefusalLeavesTheEngineUnchanged) {
     const SsnCase good;
     SsnEngine fresh(good.opts, 0, hven::linear::DensePolicy::kNever);

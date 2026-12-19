@@ -156,20 +156,23 @@ Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper) {
     return -1;
 }
 
-// True when every finite bound of the bridge's box (read through its absent-bound threshold, as
-// ColumnScaledModel reads it), `x0` and `*warm_x` (when given) stay finite divided by their column
-// factors `d` (column_scaling.h, OVERFLOW).
-bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0, const Vec *warm_x,
-                                  const Vec &d) {
+// True when no bound of the bridge's box (read through its absent-bound threshold, as
+// ColumnScaledModel reads it) and no entry of `x0` leaves the double range on the wrong side when
+// divided by its column factor `d` (column_scaling.h, OVERFLOW). A negative lower or a positive
+// upper bound that overflows becomes the infinity of its own side, which is exactly a dropped
+// bound, so it is not a veto; a positive lower or a negative upper bound that overflows would
+// describe no point. A warm-start point is not checked: one that overflows is non-finite after
+// the division and the ingest gate then starts the solve from `x0` rather than throwing.
+bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0, const Vec &d) {
     const Vec &lower = bridge.model().lower();
     const Vec &upper = bridge.model().upper();
     const double threshold = bridge.infinite_bound();
     for (Index j = 0; j < d.size(); ++j) {
         const double lo = detail::normalize_bound(lower(j), threshold);
         const double up = detail::normalize_bound(upper(j), threshold);
-        if ((std::isfinite(lo) && !std::isfinite(lo / d(j))) ||
-            (std::isfinite(up) && !std::isfinite(up / d(j))) || !std::isfinite(x0(j) / d(j)) ||
-            (warm_x != nullptr && !std::isfinite((*warm_x)(j) / d(j)))) {
+        if ((std::isfinite(lo) && lo > 0.0 && !std::isfinite(lo / d(j))) ||
+            (std::isfinite(up) && up < 0.0 && !std::isfinite(up / d(j))) ||
+            !std::isfinite(x0(j) / d(j))) {
             return false;
         }
     }
@@ -4392,13 +4395,11 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     }
 
     // THE SCALED PROBLEM MUST STAY REPRESENTABLE (column_scaling.h, OVERFLOW): a factor set
-    // under which a finite bound or the start point (x0, and warm.x when the solve stands on it)
-    // divided by its factor leaves the double range is not installed, as a confirmation that
-    // cannot be made is not. Such a bound would otherwise become an infinity -- on the wrong
-    // side for a positive lower or a negative upper bound, which describes no point -- and
-    // such a start point a non-finite one.
-    if (cs.active &&
-        !column_factors_representable(bridge, x0, warm_point ? &warm.x : nullptr, cs.cols)) {
+    // under which a positive lower or a negative upper bound, or x0, divided by its factor leaves
+    // the double range is not installed, as a confirmation that cannot be made is not. Such a
+    // bound would otherwise become an infinity on the wrong side, which describes no point, and
+    // such an x0 a non-finite one (which the solve refuses).
+    if (cs.active && !column_factors_representable(bridge, x0, cs.cols)) {
         cs.active = false;
         cs.cols = Vec();
     }
@@ -9876,7 +9877,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // solved. BOUNDED: each rollback halves the radius and none is taken across the
     // floor; outside the full-step mode only. Otherwise -- no valid snapshot, the
     // floor, the mode -- the caller's exit stands.
-    auto roll_back_nonfinite_step = [&]() -> bool {
+    auto roll_back_nonfinite_step = [&](const std::string *cause = nullptr) -> bool {
         if (!st.rollback.valid || st.full_step_funnel != nullptr ||
             rejection_hits_floor(st.rollback.delta, st.rollback.step_inf)) {
             st.rollback.valid = false;
@@ -9885,8 +9886,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ++st.out.counters.nonfinite_step_rollbacks;
         // COUNTED AS A REJECTED EVALUATION (M8 B5), in the model's own words when
         // it threw.
-        note_evaluation_error(st.out.evaluation_errors, describe_nonfinite_point(st, iter) +
-                                                            "; the step to it was rolled back");
+        note_evaluation_error(st.out.evaluation_errors,
+                              (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
+                                  "; the step to it was rolled back");
         st.derivative_failure.clear();
         mj.row.qp_solved = false;
         mj.row.rolled_back = true;
@@ -10709,17 +10711,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 return MajorOutcome::kFinishCurrent;
             }
         }
-        if (roll_back_nonfinite_step()) {
+        // The subproblem's own data and box pass when the screen refused the quasi-Newton lift;
+        // the note a rollback records names that cause, not the Lagrangian gradient.
+        const std::string cause = subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
+                                      ? std::string("non-finite quasi-Newton model entry") +
+                                            (at_start_point(st) ? std::string(" at the start point")
+                                                                : fmt::format(" at major {}", iter))
+                                      : describe_nonfinite_point(st, iter);
+        if (roll_back_nonfinite_step(&cause)) {
             return MajorOutcome::kContinue;
         }
         st.exit_reason =
             at_start_point(st) ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate;
-        // The subproblem's own data and box pass: the screen refused the quasi-Newton lift.
-        st.exit_detail = subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
-                             ? std::string("non-finite quasi-Newton model entry") +
-                                   (at_start_point(st) ? std::string(" at the start point")
-                                                       : fmt::format(" at major {}", iter))
-                             : describe_nonfinite_point(st, iter);
+        st.exit_detail = cause;
         st.derivative_failure.clear();
         ++st.out.counters.diagnostics.nonfinite_subproblems;
         emit_message([&] {
@@ -13386,7 +13390,10 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // THE IPQP TIER EXPORTS SIGN-CONSISTENT PRICES (ipqp_engine.cpp: zl at kAtLower, zu at
     // kAtUpper, each only on a side `qp` has), so the projection must leave them untouched
     // here. One that fires on this route would be masking an IPQP export regression.
-    assert(start.z.size() == grade.z.size() && (start.z.array() == grade.z.array()).all() &&
+    // The one exemption: a non-finite price block is left empty (cold) by ssn_start_from_qp_seed,
+    // which is not the projection firing. lambda_e / lambda_i are not compared here.
+    assert(((start.z.size() == 0 && !grade.z.allFinite()) ||
+            (start.z.size() == grade.z.size() && (start.z.array() == grade.z.array()).all())) &&
            "the SSN start projection fired on an IPQP export");
     // ... AND THE PRIMAL, which section 2.3 item 4 asks for ("SSN from (x, lambda)") and
     // which the kSsn arm deliberately does NOT carry: its seed is the PREVIOUS major's answer
