@@ -142,14 +142,16 @@ for h in experimental/option_list.h experimental/options.h solver/experimental_o
 done
 echo "-- the experimental headers are installed"
 # The vendored sparse LU installs under hven's own archive name, so it cannot collide with a
-# separately installed lusol-cpp (liblusol.a) in the same prefix.
-lusol_found=$(find "${INSTALL_PREFIX}" -name 'libhven_lusol.a' | wc -l)
-lusol_upstream=$(find "${INSTALL_PREFIX}" -name 'liblusol.a' | wc -l)
+# separately installed lusol-cpp (liblusol.a) in the same prefix. The archive's file name follows
+# the toolchain: libhven_lusol.a with GNU-style tools, hven_lusol.lib with clang-cl/MSVC.
+lusol_found=$(find "${INSTALL_PREFIX}" \( -name 'libhven_lusol.a' -o -name 'hven_lusol.lib' \) | wc -l)
+lusol_upstream=$(find "${INSTALL_PREFIX}" \( -name 'liblusol.a' -o -name 'lusol.lib' \) | wc -l)
 if [ "${lusol_found}" -ne 1 ] || [ "${lusol_upstream}" -ne 0 ]; then
-    echo "FAIL: expected exactly one libhven_lusol.a and no liblusol.a under ${INSTALL_PREFIX}" >&2
+    echo "FAIL: expected exactly one libhven_lusol.a (hven_lusol.lib on Windows) and no liblusol.a" \
+        "(lusol.lib) under ${INSTALL_PREFIX}" >&2
     exit 1
 fi
-echo "-- the vendored LU installs as libhven_lusol.a"
+echo "-- the vendored LU installs under the hven_lusol archive name"
 
 echo "== configuring the smoke consumer against the installed package"
 cmake -S "${HVEN_ROOT}/tests/install_smoke" -B "${SMOKE_BUILD_DIR}" -G Ninja \
