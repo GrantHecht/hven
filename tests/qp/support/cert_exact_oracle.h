@@ -591,4 +591,30 @@ inline int cmp_double_vs_op(double z, double a, double b, char op) {
     }
 }
 
+// ---- exact dyadic arithmetic (the descent-certificate statements) -----------------------------
+// Every quantity those statements compare -- the model q(x) = g^T x + 1/2 x^T H x at stored
+// doubles, slopes, curvatures, step deviations -- is a sum of products of doubles, hence a dyadic
+// rational; these four operations and the comparison decide them exactly.
+
+inline Dyadic dy_zero() { return {BigInt(), 0}; }
+inline Dyadic dy_add(const Dyadic &a, const Dyadic &b) {
+    if (a.mant.is_zero()) {
+        return b;
+    }
+    if (b.mant.is_zero()) {
+        return a;
+    }
+    const std::int64_t e = std::min(a.exp, b.exp);
+    return {a.mant.shl(a.exp - e) + b.mant.shl(b.exp - e), e};
+}
+inline Dyadic dy_neg(const Dyadic &a) { return {-a.mant, a.exp}; }
+inline Dyadic dy_sub(const Dyadic &a, const Dyadic &b) { return dy_add(a, dy_neg(b)); }
+inline Dyadic dy_mul(const Dyadic &a, const Dyadic &b) { return {a.mant * b.mant, a.exp + b.exp}; }
+inline Dyadic dy_abs(const Dyadic &a) { return {a.mant.abs(), a.exp}; }
+inline int dy_sign(const Dyadic &a) { return a.mant.sign(); }
+/// sign(a - b), exactly.
+inline int dy_cmp(const Dyadic &a, const Dyadic &b) { return dy_sign(dy_sub(a, b)); }
+/// floor(log2 |a|) for a != 0.
+inline std::int64_t dy_log2_floor(const Dyadic &a) { return a.mant.bit_length() - 1 + a.exp; }
+
 } // namespace cert_oracle

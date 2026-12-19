@@ -308,9 +308,11 @@ no exceptions:
   `docs/notes/2026-08-15-m3-phase-c-plan.md` §0 and §6 U0.
 - **One exception to that regime: strict floating point** (owner ruling,
   2026-12-19). The closed list is exactly: the QP kernel's certificate
-  translation units `src/qp/kernel/fp_outward.cpp` and
-  `src/qp/kernel/rank_certificate.cpp`; their two test files
-  `tests/qp/test_rank_certificate.cpp` and `tests/qp/test_lusol_smoke.cpp`
+  translation units `src/qp/kernel/fp_outward.cpp`,
+  `src/qp/kernel/rank_certificate.cpp` and
+  `src/qp/kernel/descent_certificate.cpp`; their test files
+  `tests/qp/test_rank_certificate.cpp`,
+  `tests/qp/test_descent_certificate.cpp` and `tests/qp/test_lusol_smoke.cpp`
   (which must reproduce the arithmetic bit for bit); the exact Farkas
   recheck's summation `src/qp/walk/exact_sum.cpp` (the precedent, already
   strict); and the vendored LU library target `lusol` (`dep/lusol-cpp`).
@@ -321,7 +323,12 @@ no exceptions:
   `cmake/hven_strict_fp.cmake`, whose configure-time check fails if a
   listed unit loses its strict options or carries a forbidden flag, or if
   anything off the list is compiled strict. An addition needs the same
-  owner approval.
+  owner approval, with one standing approval (owner, 2026-12-19): a
+  further certificate module of the QP kernel, and the test file that
+  checks it, may be added to the list without a separate request. The
+  list stays closed and checked at configure time; such an addition is
+  still made explicitly in `cmake/hven_strict_fp.cmake` and in this list.
+  Anything outside that category still needs the owner's approval.
 
 ## 8. Process rules for agents
 

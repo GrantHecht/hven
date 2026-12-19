@@ -6,7 +6,9 @@
 # one vendored target are the exception: their correctness arguments assume IEEE binary64
 # round-to-nearest evaluation, one operation at a time, without contraction or reassociation, so
 # they are compiled strict. The list is _hven_strict_fp_closed_list below; adding to it needs the
-# same approval the exception itself had.
+# same approval the exception itself had, except that a further certificate module of the QP
+# kernel and its test file carry a standing approval (CLAUDE.md section 7); they are still
+# listed here explicitly.
 #
 #   hven_strict_fp_options(<out-var> [GROUP])
 #       The options that make a TU strict on this toolchain: /fp:strict under an MSVC-style
@@ -55,9 +57,12 @@ set(_hven_strict_fp_closed_list
     # The QP kernel's certificate translation units.
     "src/qp/kernel/fp_outward.cpp"
     "src/qp/kernel/rank_certificate.cpp"
+    "src/qp/kernel/descent_certificate.cpp"
     # The rank certificate's test: its case generators must give the same doubles in every
     # build and on every platform (its hash pins assert it).
     "tests/qp/test_rank_certificate.cpp"
+    # The descent certificate's test, for the same reason.
+    "tests/qp/test_descent_certificate.cpp"
     # The vendored sparse LU (dep/lusol-cpp), validated bit-for-bit with contraction off.
     "target:lusol"
     # The smoke test that calls it, compiled under the same regime.

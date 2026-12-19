@@ -1,0 +1,1487 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The descent certificate of the certified active-set kernel
+// (detail/qp/kernel/descent_certificate.h), tested against an EXACT oracle
+// (qp/support/cert_exact_oracle.h: big-integer arithmetic on the decoded bit patterns; every
+// quantity compared here -- the model q(x) = g^T x + 1/2 x^T H x at stored doubles, slopes,
+// curvatures, step deviations -- is a dyadic rational, decided with no floating-point operation
+// and no tolerance).
+//
+// Statements, per case:
+//   (a) the rounded step: |x+_j - (x_j + alpha d_j)| <= delta_hi_j exactly; a moved coordinate
+//       lies in its box; a snapped one equals its bound; a copied one (d_j = 0) is x_j bitwise
+//       with delta_hi_j = 0;
+//   (b) |g_hat - (g + H x)| <= eps_g and |h_d - H d| <= eps_h componentwise;
+//   (c) gamma = (g + H x)^T d <= gamma_hi and kappa_lo <= kappa = d^T H d <= kappa_hi;
+//   (d) the step rule: alpha >= 0; alpha = 0 for a moving kind only with kToBlocker; for every
+//       returned alpha > 0, alpha gamma_hi + 1/2 alpha^2 kappa_hi < 0 and the ideal point
+//       x + alpha d decreases q; kLineMinimizer only with kappa > 0; kUnbounded only on a ray along
+//       which q is unbounded below;
+//   (e) certified => q(x+) < q(x) for the stored x, x+ (THE soundness statement: a certified
+//       descent that is false in exact arithmetic is an UNSOUND verdict), and t_hi >=
+//       q(x+) - q(x) whenever t_hi is finite;
+//   (f) x+ == x bitwise => not certified;
+// plus the environment runs: every output bit-identical when the caller has flush-to-zero +
+// denormals-are-zero or any of the four rounding modes set.
+// Pass criterion: ZERO unsound verdicts. Declines are allowed and reported per family: cases with
+// q(x+) < q(x) exactly that were not certified, bucketed by the true decrease relative to
+// |g|^T |x| + |x|^T |H| |x| (a decrease at the level of the rounding of q itself cannot be
+// certified by any bound of this kind), and cases where the rule returned no step although an
+// exactly decreasing step in (0, alpha_max] exists.
+//
+// Case count per family: HVEN_DESCENTCERT_N (default kDefaultCases); seeds are fixed (the family
+// index and the case index). HVEN_DESCENTCERT_SEED offsets every seed (for a soak). A failing case
+// is printed in hexadecimal floats.
+//
+// Reproducibility: the case generators must give the same doubles from the same seed in every
+// build and on every platform (Linux, macOS, Windows). This TU is compiled strict-FP (the closed
+// list in cmake/hven_strict_fp.cmake; the pragmas below hold it under clang whatever the flags);
+// every generator operation is a correctly rounded IEEE operation (+ - * /), powers of two are
+// built from their bit patterns and applied by multiplication (no ldexp/scalbn, whose subnormal
+// results are not correctly rounded in every C library; no pow/exp/log); integers come from the
+// raw std::mt19937_64 output (fully specified by the standard) through this file's own mapping --
+// no std::*_distribution or std::shuffle, whose algorithms are implementation-defined.
+// DescentCertDeterminism.GeneratorHashPins pins a hash of every family's generated inputs.
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cfenv>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <limits>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
+
+#include "qp/support/cert_exact_oracle.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <xmmintrin.h>
+#define DESCENTCERT_TEST_X86 1
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#define DESCENTCERT_TEST_AARCH64 1
+#endif
+
+#if defined(__clang__)
+#pragma float_control(precise, on)
+#pragma clang fp contract(off)
+#pragma clang fp reassociate(off)
+#endif
+
+namespace hc = hven::detail::cert;
+namespace orc = cert_oracle;
+using hc::Index;
+
+namespace {
+
+constexpr int kDefaultCases = 10000;
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kMax = std::numeric_limits<double>::max();
+
+int cases_per_family() {
+    if (const char *s = std::getenv("HVEN_DESCENTCERT_N")) {
+        return std::max(1, std::atoi(s));
+    }
+    return kDefaultCases;
+}
+std::uint64_t seed_offset() {
+    if (const char *s = std::getenv("HVEN_DESCENTCERT_SEED")) {
+        return std::strtoull(s, nullptr, 10);
+    }
+    return 0;
+}
+
+// ---- the floating-point environment the test imposes before a call -------------------------
+
+struct EnvState {
+    int round;
+    std::uint64_t ctrl;
+};
+EnvState save_env() {
+#if defined(DESCENTCERT_TEST_X86)
+    return {std::fegetround(), _mm_getcsr()};
+#elif defined(DESCENTCERT_TEST_AARCH64)
+    std::uint64_t v = 0;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
+    return {std::fegetround(), v};
+#else
+    return {std::fegetround(), 0};
+#endif
+}
+void restore_env(const EnvState &e) {
+#if defined(DESCENTCERT_TEST_X86)
+    _mm_setcsr(static_cast<unsigned>(e.ctrl));
+#elif defined(DESCENTCERT_TEST_AARCH64)
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(e.ctrl));
+#endif
+    std::fesetround(e.round);
+}
+constexpr std::array<int, 4> kRoundModes = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+void impose_env(int rm, bool ftz) {
+    std::fesetround(kRoundModes[static_cast<std::size_t>(rm)]);
+    if (ftz) {
+#if defined(DESCENTCERT_TEST_X86)
+        _mm_setcsr(_mm_getcsr() | 0x8040u);
+#elif defined(DESCENTCERT_TEST_AARCH64)
+        std::uint64_t v = 0;
+        __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
+        v |= std::uint64_t{1} << 24;
+        __asm__ __volatile__("msr fpcr, %0" : : "r"(v));
+#endif
+    }
+}
+
+// ---- deterministic generators -----------------------------------------------------------------
+
+/// 2^e from the bit pattern of a power of two (exact for every e in [-1074, 1023]).
+double pow2(int e) {
+    if (e >= -1022) {
+        return std::bit_cast<double>(static_cast<std::uint64_t>(e + 1023) << 52);
+    }
+    return std::bit_cast<double>(std::uint64_t{1} << (e + 1074));
+}
+
+/// x 2^e by multiplications with exact powers of two, each factor within [2^-1000, 2^1000]
+/// (correctly rounded, so the same bits everywhere; a subnormal result is rounded once, in the
+/// last multiplication).
+double scale2(double x, int e) {
+    while (e > 1000) {
+        x = x * pow2(1000);
+        e -= 1000;
+    }
+    while (e < -1000) {
+        x = x * pow2(-1000);
+        e += 1000;
+    }
+    return x * pow2(e);
+}
+
+struct Gen {
+    std::mt19937_64 rng;
+    explicit Gen(std::uint64_t s) : rng(s) {}
+    /// Integer in [lo, hi] from the raw engine output (exact and portable; the modulo bias is
+    /// below 2^-40 for every range used here and only shapes the inputs).
+    int irange(int lo, int hi) {
+        const auto span = static_cast<std::uint64_t>(static_cast<std::int64_t>(hi) - lo + 1);
+        return static_cast<int>(lo + static_cast<std::int64_t>(rng() % span));
+    }
+    bool chance(int num, int den) { return irange(0, den - 1) < num; }
+    /// Uniform in (-1, 1) on the grid 2^-52 (an exact scaling of an integer).
+    double unit() {
+        const auto m = static_cast<std::int64_t>(rng() >> 11) - (std::int64_t{1} << 52);
+        return static_cast<double>(m) * 0x1p-52;
+    }
+    /// unit() 2^e with e uniform in [emin, emax].
+    double val(int emin, int emax) { return scale2(unit(), irange(emin, emax)); }
+};
+
+// ---- the matrix ---------------------------------------------------------------------------------
+
+struct Csr {
+    Index n = 0;
+    std::vector<Index> outer{0};
+    std::vector<Index> inner;
+    std::vector<double> values;
+    [[nodiscard]] hc::SymCsrView view() const {
+        return {n, outer.data(), inner.data(), values.data()};
+    }
+};
+
+/// Row-compressed form of a dense row-major n x n matrix (zeros dropped; -0.0 kept as stored).
+Csr from_dense(const std::vector<double> &a, Index n, const std::vector<char> &keep) {
+    Csr h;
+    h.n = n;
+    h.outer.assign(1, 0);
+    for (Index j = 0; j < n; ++j) {
+        for (Index k = 0; k < n; ++k) {
+            const auto at = static_cast<std::size_t>(j * n + k);
+            if (keep[at] != 0) {
+                h.inner.push_back(k);
+                h.values.push_back(a[at]);
+            }
+        }
+        h.outer.push_back(static_cast<Index>(h.inner.size()));
+    }
+    return h;
+}
+
+/// Kinds of H a generator draws.
+enum HKind { kIndefinite = 0, kSemidefinite, kZero, kNegSemidefinite, kDiagonal, kNumHKinds };
+
+/// A symmetric H: entries val(emin, emax), a symmetric sparsity pattern of density num/den.
+Csr random_sym(Gen &g, Index n, int kind, int emin, int emax, int num = 1, int den = 1) {
+    const auto nn = static_cast<std::size_t>(n * n);
+    std::vector<double> a(nn, 0.0);
+    std::vector<char> keep(nn, 0);
+    auto put = [&](Index j, Index k, double v) {
+        a[static_cast<std::size_t>(j * n + k)] = v;
+        a[static_cast<std::size_t>(k * n + j)] = v;
+        keep[static_cast<std::size_t>(j * n + k)] = 1;
+        keep[static_cast<std::size_t>(k * n + j)] = 1;
+    };
+    if (kind == kZero) {
+        return from_dense(a, n, keep);
+    }
+    if (kind == kSemidefinite || kind == kNegSemidefinite) {
+        // B B^T (or its negative) with B n x r, rounded: only shapes the input.
+        const int r = g.irange(1, static_cast<int>(n));
+        std::vector<double> b(static_cast<std::size_t>(n * r));
+        for (double &v : b) {
+            v = g.chance(num, den) ? g.val(emin / 2, emax / 2) : 0.0;
+        }
+        for (Index j = 0; j < n; ++j) {
+            for (Index k = 0; k <= j; ++k) {
+                double s = 0.0;
+                for (int t = 0; t < r; ++t) {
+                    s = s + b[static_cast<std::size_t>(j * r + t)] *
+                                b[static_cast<std::size_t>(k * r + t)];
+                }
+                if (s != 0.0) {
+                    put(j, k, kind == kNegSemidefinite ? -s : s);
+                }
+            }
+        }
+        return from_dense(a, n, keep);
+    }
+    for (Index j = 0; j < n; ++j) {
+        for (Index k = 0; k <= j; ++k) {
+            if (kind == kDiagonal && k != j) {
+                continue;
+            }
+            if (k == j || g.chance(num, den)) {
+                put(j, k, g.val(emin, emax));
+            }
+        }
+    }
+    return from_dense(a, n, keep);
+}
+
+// ---- a case -------------------------------------------------------------------------------------
+
+struct Case {
+    Csr h;
+    std::vector<double> g, x, d, lower, upper;
+    double alpha = 0.0;      // the step when the rule gives no moving step (or use_rule is false)
+    double alpha_max = kInf; // the ratio test's step to the nearest blocker
+    bool use_rule = true;
+    bool force_snaps = false;    // apply the snaps whatever the rule says
+    std::vector<hc::Snap> snaps; // applied when the rule returns kToBlocker at alpha_max
+};
+
+/// The ratio test in rounded arithmetic (only shapes the input): alpha_max and the blocking bound.
+void ratio_test(Case &c) {
+    c.alpha_max = kInf;
+    c.snaps.clear();
+    Index arg = -1;
+    double bound = 0.0;
+    for (std::size_t j = 0; j < c.x.size(); ++j) {
+        double r = kInf;
+        double b = 0.0;
+        if (c.d[j] > 0.0 && std::isfinite(c.upper[j])) {
+            b = c.upper[j];
+            r = (b - c.x[j]) / c.d[j];
+        } else if (c.d[j] < 0.0 && std::isfinite(c.lower[j])) {
+            b = c.lower[j];
+            r = (b - c.x[j]) / c.d[j];
+        }
+        if (!(r >= 0.0)) {
+            r = std::isnan(r) ? kInf : 0.0;
+        }
+        if (r < c.alpha_max) {
+            c.alpha_max = r;
+            arg = static_cast<Index>(j);
+            bound = b;
+        }
+    }
+    if (arg >= 0) {
+        c.snaps.push_back({arg, bound});
+    }
+}
+
+/// A box containing x: each side absent (infinite) or at a random distance of scale 2^[elo, ehi].
+void random_box(Gen &g, Case &c, int elo, int ehi, int finite_num = 1, int finite_den = 2) {
+    const std::size_t n = c.x.size();
+    c.lower.assign(n, -kInf);
+    c.upper.assign(n, kInf);
+    for (std::size_t j = 0; j < n; ++j) {
+        if (g.chance(finite_num, finite_den)) {
+            c.lower[j] = c.x[j] - std::fabs(g.val(elo, ehi));
+        }
+        if (g.chance(finite_num, finite_den)) {
+            c.upper[j] = c.x[j] + std::fabs(g.val(elo, ehi));
+        }
+        if (g.chance(1, 16)) {
+            c.lower[j] = c.x[j]; // x on its bound
+        }
+    }
+}
+
+/// Orients d downhill in rounded arithmetic (only shapes the input), except one case in eight.
+void orient(Gen &g, Case &c) {
+    double s = 0.0;
+    for (Index j = 0; j < c.h.n; ++j) {
+        double gj = c.g[static_cast<std::size_t>(j)];
+        for (Index p = c.h.outer[static_cast<std::size_t>(j)];
+             p < c.h.outer[static_cast<std::size_t>(j) + 1]; ++p) {
+            gj = gj + c.h.values[static_cast<std::size_t>(p)] *
+                          c.x[static_cast<std::size_t>(c.h.inner[static_cast<std::size_t>(p)])];
+        }
+        s = s + gj * c.d[static_cast<std::size_t>(j)];
+    }
+    if (s > 0.0 && !g.chance(1, 8)) {
+        for (double &v : c.d) {
+            v = -v;
+        }
+    }
+}
+
+std::vector<double> rvec(Gen &g, std::size_t n, int emin, int emax, int zero_num = 1,
+                         int zero_den = 8) {
+    std::vector<double> v(n);
+    for (double &x : v) {
+        x = g.chance(zero_num, zero_den) ? 0.0 : g.val(emin, emax);
+    }
+    return v;
+}
+
+// ---- running the module
+// ---------------------------------------------------------------------------
+
+bool moving(hc::StepKind k) {
+    return k == hc::StepKind::kToBlocker || k == hc::StepKind::kLineMinimizer ||
+           k == hc::StepKind::kSafeUndecided;
+}
+
+struct Readings {
+    bool ok_h = false;
+    double h_max = kNaN;
+    bool ok_g = false, ok_p = false;
+    std::vector<double> g_hat, eps_g, h_d, eps_h;
+    bool have_lm = false;
+    hc::LineModel lm{};
+    bool have_step = false;
+    hc::StepChoice step{hc::StepKind::kNoCertifiedStep, 0.0};
+    double alpha = 0.0;
+    std::vector<hc::Snap> snaps_used;
+    bool ok_axpy = false;
+    std::vector<double> xp, dh;
+    bool have_rd = false;
+    hc::DescentReading rd{false, kNaN};
+
+    [[nodiscard]] std::vector<std::uint64_t> bits() const {
+        std::vector<std::uint64_t> b;
+        auto put = [&](double v) { b.push_back(std::bit_cast<std::uint64_t>(v)); };
+        auto putv = [&](const std::vector<double> &v) {
+            for (double x : v) {
+                put(x);
+            }
+        };
+        b.push_back((ok_h ? 1u : 0u) | (ok_g ? 2u : 0u) | (ok_p ? 4u : 0u) | (have_lm ? 8u : 0u) |
+                    (lm.valid ? 16u : 0u) | (ok_axpy ? 32u : 0u) | (rd.certified ? 64u : 0u));
+        put(h_max);
+        if (ok_g) {
+            putv(g_hat);
+            putv(eps_g);
+        }
+        if (ok_p) {
+            putv(h_d);
+            putv(eps_h);
+        }
+        if (have_lm) {
+            put(lm.gamma_hat);
+            put(lm.gamma_hi);
+            put(lm.kappa_hat);
+            put(lm.kappa_lo);
+            put(lm.kappa_hi);
+        }
+        b.push_back(static_cast<std::uint64_t>(step.kind));
+        put(step.alpha);
+        put(alpha);
+        if (ok_axpy) {
+            putv(xp);
+            putv(dh);
+        }
+        put(rd.t_hi);
+        return b;
+    }
+};
+
+Readings run_module(const Case &c) {
+    Readings r;
+    const auto n = static_cast<std::size_t>(c.h.n);
+    const hc::SymCsrView hv = c.h.view();
+    r.ok_h = hc::hessian_entry_bound(hv, r.h_max);
+    r.g_hat.assign(n, 0.0);
+    r.eps_g.assign(n, 0.0);
+    r.h_d.assign(n, 0.0);
+    r.eps_h.assign(n, 0.0);
+    r.ok_g = hc::gradient_with_bound(hv, c.g, c.x, r.g_hat, r.eps_g);
+    r.ok_p = hc::hessian_product_with_bound(hv, c.d, r.h_d, r.eps_h);
+    if (r.ok_g && r.ok_p) {
+        r.lm = hc::bound_line_model(r.g_hat, r.eps_g, c.d, r.h_d, r.eps_h);
+        r.have_lm = true;
+        r.step = hc::choose_step(r.lm, c.alpha_max);
+        r.have_step = true;
+    }
+    r.alpha = c.alpha;
+    if (c.use_rule && r.have_step && moving(r.step.kind)) {
+        r.alpha = r.step.alpha;
+        if (r.step.kind == hc::StepKind::kToBlocker && r.step.alpha == c.alpha_max) {
+            r.snaps_used = c.snaps;
+        }
+    }
+    if (c.force_snaps) {
+        r.snaps_used = c.snaps;
+    }
+    r.xp.assign(n, 0.0);
+    r.dh.assign(n, 0.0);
+    r.ok_axpy = hc::certified_axpy(c.x, r.alpha, c.d, c.lower, c.upper, r.snaps_used, r.xp, r.dh);
+    if (r.ok_axpy && r.have_lm) {
+        r.rd = hc::certify_descent(r.alpha, r.lm, r.g_hat, r.eps_g, r.h_d, r.eps_h, r.dh, r.h_max);
+        r.have_rd = true;
+    }
+    return r;
+}
+
+// ---- the exact oracle's view of a case ----------------------------------------------------------
+
+using orc::Dyadic;
+
+Dyadic dy(double v) { return orc::decode(v); }
+
+/// H v exactly (the stored entries of each row).
+std::vector<Dyadic> h_times(const Csr &h, const std::vector<double> &v) {
+    std::vector<Dyadic> out(static_cast<std::size_t>(h.n), orc::dy_zero());
+    for (Index j = 0; j < h.n; ++j) {
+        Dyadic s = orc::dy_zero();
+        for (Index p = h.outer[static_cast<std::size_t>(j)];
+             p < h.outer[static_cast<std::size_t>(j) + 1]; ++p) {
+            s = orc::dy_add(
+                s,
+                orc::dy_mul(dy(h.values[static_cast<std::size_t>(p)]),
+                            dy(v[static_cast<std::size_t>(h.inner[static_cast<std::size_t>(p)])])));
+        }
+        out[static_cast<std::size_t>(j)] = s;
+    }
+    return out;
+}
+
+/// 2 q(v) = 2 g^T v + v^T H v, exactly.
+Dyadic two_q(const Csr &h, const std::vector<double> &g, const std::vector<double> &v) {
+    const std::vector<Dyadic> hv = h_times(h, v);
+    Dyadic s = orc::dy_zero();
+    for (std::size_t j = 0; j < v.size(); ++j) {
+        const Dyadic vj = dy(v[j]);
+        s = orc::dy_add(s, orc::dy_mul(orc::dy_mul(dy(2.0), dy(g[j])), vj));
+        s = orc::dy_add(s, orc::dy_mul(vj, hv[j]));
+    }
+    return s;
+}
+
+/// |g|^T |v| + |v|^T |H| |v|, exactly (the scale of q's own rounding).
+Dyadic q_scale(const Csr &h, const std::vector<double> &g, const std::vector<double> &v) {
+    Dyadic s = orc::dy_zero();
+    for (std::size_t j = 0; j < v.size(); ++j) {
+        s = orc::dy_add(s, orc::dy_abs(orc::dy_mul(dy(g[j]), dy(v[j]))));
+    }
+    for (Index j = 0; j < h.n; ++j) {
+        for (Index p = h.outer[static_cast<std::size_t>(j)];
+             p < h.outer[static_cast<std::size_t>(j) + 1]; ++p) {
+            const auto k = static_cast<std::size_t>(h.inner[static_cast<std::size_t>(p)]);
+            s = orc::dy_add(
+                s, orc::dy_abs(orc::dy_mul(orc::dy_mul(dy(v[static_cast<std::size_t>(j)]),
+                                                       dy(h.values[static_cast<std::size_t>(p)])),
+                                           dy(v[k]))));
+        }
+    }
+    return s;
+}
+
+/// |a - b| <= c, exactly (c a double).
+bool within(const Dyadic &a, const Dyadic &b, double c) {
+    return orc::dy_cmp(orc::dy_abs(orc::dy_sub(a, b)), dy(c)) <= 0;
+}
+
+bool all_finite(const std::vector<double> &v) {
+    return std::all_of(v.begin(), v.end(), [](double x) { return std::isfinite(x); });
+}
+bool case_finite(const Case &c) {
+    return all_finite(c.g) && all_finite(c.x) && all_finite(c.d) && all_finite(c.h.values);
+}
+
+// ---- the per-family tally
+// ------------------------------------------------------------------------
+
+constexpr int kBuckets = 5;
+constexpr std::array<const char *, kBuckets> kBucketNames = {"<2^-50", "2^-50..-40", "2^-40..-20",
+                                                             ">=2^-20", "scale0"};
+
+struct Tally {
+    long cases = 0;
+    long ok_h = 0, ok_g = 0, ok_p = 0, lm_valid = 0, ok_axpy = 0, certified = 0;
+    std::array<long, 5> kinds{};
+    std::array<long, kBuckets> decreases{}, declined{};
+    long rule_declined_exists = 0, rule_exists = 0;
+    long rule_step_decreases = 0, rule_step_declined = 0; // steps the rule chose
+    long unsound = 0;
+    long env_mismatch = 0;
+    std::vector<std::string> msgs;
+    void fail(const std::string &s) {
+        ++unsound;
+        if (msgs.size() < 8) {
+            msgs.push_back(s);
+        }
+    }
+};
+
+std::string hexvec(const std::vector<double> &v) {
+    std::string s;
+    char buf[40];
+    for (double x : v) {
+        std::snprintf(buf, sizeof buf, "%a ", x);
+        s += buf;
+    }
+    return s;
+}
+std::string describe(const Case &c, const Readings &r) {
+    char head[200];
+    std::snprintf(head, sizeof head, "n=%lld alpha_used=%a alpha=%a alpha_max=%a rule=%d snaps=%zu",
+                  static_cast<long long>(c.h.n), r.alpha, c.alpha, c.alpha_max,
+                  static_cast<int>(c.use_rule), r.snaps_used.size());
+    std::string out = std::string(head);
+    out += "\n  H outer=";
+    for (Index o : c.h.outer) {
+        out += std::to_string(o) + " ";
+    }
+    out += "\n  H inner=";
+    for (Index o : c.h.inner) {
+        out += std::to_string(o) + " ";
+    }
+    out += "\n  H values=" + hexvec(c.h.values) + "\n  g=" + hexvec(c.g) + "\n  x=" + hexvec(c.x) +
+           "\n  d=" + hexvec(c.d) + "\n  l=" + hexvec(c.lower) + "\n  u=" + hexvec(c.upper);
+    for (const auto &s : r.snaps_used) {
+        char b[80];
+        std::snprintf(b, sizeof b, "\n  snap j=%lld bound=%a", static_cast<long long>(s.j),
+                      s.bound);
+        out += b;
+    }
+    return out;
+}
+
+void check_case(const Case &c, Tally &t, bool env_runs = true) {
+    ++t.cases;
+    const Readings r = run_module(c);
+    const auto n = static_cast<std::size_t>(c.h.n);
+    auto fail = [&](const std::string &what) { t.fail(what + "\n  " + describe(c, r)); };
+    t.ok_h += r.ok_h ? 1 : 0;
+    t.ok_g += r.ok_g ? 1 : 0;
+    t.ok_p += r.ok_p ? 1 : 0;
+    t.lm_valid += (r.have_lm && r.lm.valid) ? 1 : 0;
+    t.ok_axpy += r.ok_axpy ? 1 : 0;
+    t.certified += (r.have_rd && r.rd.certified) ? 1 : 0;
+    if (r.have_step) {
+        ++t.kinds[static_cast<std::size_t>(r.step.kind)];
+    }
+
+    const bool finite = case_finite(c);
+    // (b) the gradient and the curvature product.
+    std::vector<Dyadic> grad, hd;
+    if (finite) {
+        grad = h_times(c.h, c.x);
+        for (std::size_t j = 0; j < n; ++j) {
+            grad[j] = orc::dy_add(grad[j], dy(c.g[j]));
+        }
+        hd = h_times(c.h, c.d);
+    }
+    if (r.ok_g) {
+        if (!finite) {
+            fail("(b) gradient accepted a non-finite input");
+        } else {
+            for (std::size_t j = 0; j < n; ++j) {
+                if (!(r.eps_g[j] >= 0.0) || !within(dy(r.g_hat[j]), grad[j], r.eps_g[j])) {
+                    fail("(b) |g_hat - (g + H x)| > eps_g at " + std::to_string(j));
+                    break;
+                }
+            }
+        }
+    }
+    if (r.ok_p) {
+        if (!finite) {
+            fail("(b) product accepted a non-finite input");
+        } else {
+            for (std::size_t j = 0; j < n; ++j) {
+                if (!(r.eps_h[j] >= 0.0) || !within(dy(r.h_d[j]), hd[j], r.eps_h[j])) {
+                    fail("(b) |h_d - H d| > eps_h at " + std::to_string(j));
+                    break;
+                }
+            }
+        }
+    }
+    // (c) the enclosures.
+    Dyadic gamma = orc::dy_zero(), kappa = orc::dy_zero();
+    if (finite) {
+        for (std::size_t j = 0; j < n; ++j) {
+            gamma = orc::dy_add(gamma, orc::dy_mul(grad[j], dy(c.d[j])));
+            kappa = orc::dy_add(kappa, orc::dy_mul(dy(c.d[j]), hd[j]));
+        }
+    }
+    if (r.have_lm && r.lm.valid) {
+        if (orc::dy_cmp(gamma, dy(r.lm.gamma_hi)) > 0) {
+            fail("(c) gamma > gamma_hi");
+        }
+        if (orc::dy_cmp(kappa, dy(r.lm.kappa_hi)) > 0) {
+            fail("(c) kappa > kappa_hi");
+        }
+        if (orc::dy_cmp(dy(r.lm.kappa_lo), kappa) > 0) {
+            fail("(c) kappa_lo > kappa");
+        }
+    }
+    // (d) the step rule.
+    if (r.have_step) {
+        const auto &s = r.step;
+        const bool mv = moving(s.kind);
+        if (std::isnan(s.alpha) || s.alpha < 0.0) {
+            fail("(d) negative or NaN step");
+        } else if (!mv && s.alpha != 0.0) {
+            fail("(d) a non-moving kind carries a step");
+        } else if (mv && s.alpha == 0.0 && s.kind != hc::StepKind::kToBlocker) {
+            fail("(d) a zero step of a kind other than kToBlocker");
+        } else if (s.kind == hc::StepKind::kToBlocker && s.alpha != c.alpha_max) {
+            fail("(d) kToBlocker away from alpha_max");
+        } else if (mv && s.alpha > 0.0) {
+            const Dyadic a = dy(s.alpha);
+            // 2 alpha gamma_hi + alpha^2 kappa_hi < 0 and 2 alpha gamma + alpha^2 kappa < 0.
+            const Dyadic hi = orc::dy_add(orc::dy_mul(dy(2.0), orc::dy_mul(a, dy(r.lm.gamma_hi))),
+                                          orc::dy_mul(orc::dy_mul(a, a), dy(r.lm.kappa_hi)));
+            const Dyadic ex = orc::dy_add(orc::dy_mul(dy(2.0), orc::dy_mul(a, gamma)),
+                                          orc::dy_mul(orc::dy_mul(a, a), kappa));
+            if (orc::dy_sign(hi) >= 0) {
+                fail("(d) a returned step whose bound model does not decrease");
+            }
+            if (orc::dy_sign(ex) >= 0) {
+                fail("(d) a returned step along which q does not decrease (ideal point)");
+            }
+        }
+        if (s.kind == hc::StepKind::kLineMinimizer && orc::dy_sign(kappa) <= 0) {
+            fail("(d) kLineMinimizer with kappa <= 0");
+        }
+        if (s.kind == hc::StepKind::kUnbounded) {
+            const bool ray =
+                (orc::dy_sign(gamma) < 0 && orc::dy_sign(kappa) <= 0) || orc::dy_sign(kappa) < 0;
+            if (c.alpha_max != kInf || !ray) {
+                fail("(d) kUnbounded on a ray that is not unbounded below");
+            }
+        }
+        // Conservativeness of the rule: an exactly decreasing step in (0, alpha_max] exists iff
+        // gamma < 0, or kappa < 0 and (alpha_max = +inf or 2 gamma + alpha_max kappa < 0).
+        if (c.alpha_max > 0.0 && finite) {
+            bool exists = orc::dy_sign(gamma) < 0;
+            if (!exists && orc::dy_sign(kappa) < 0) {
+                exists = c.alpha_max == kInf ||
+                         orc::dy_sign(orc::dy_add(orc::dy_mul(dy(2.0), gamma),
+                                                  orc::dy_mul(dy(c.alpha_max), kappa))) < 0;
+            }
+            if (exists) {
+                ++t.rule_exists;
+                if (s.kind == hc::StepKind::kNoCertifiedStep) {
+                    ++t.rule_declined_exists;
+                }
+            }
+        }
+    }
+    // (a) the rounded step.
+    if (r.ok_axpy) {
+        if (!(finite && std::isfinite(r.alpha) && r.alpha >= 0.0)) {
+            fail("(a) step accepted a non-finite input or a negative step");
+        } else {
+            std::vector<int> snapped(n, 0);
+            std::vector<double> snap_val(n, 0.0);
+            for (const auto &s : r.snaps_used) {
+                snapped[static_cast<std::size_t>(s.j)] = 1;
+                snap_val[static_cast<std::size_t>(s.j)] = s.bound;
+            }
+            const Dyadic a = dy(r.alpha);
+            for (std::size_t j = 0; j < n; ++j) {
+                const Dyadic y = orc::dy_add(dy(c.x[j]), orc::dy_mul(a, dy(c.d[j])));
+                if (!(r.dh[j] >= 0.0) || !within(dy(r.xp[j]), y, r.dh[j])) {
+                    fail("(a) |x+ - (x + alpha d)| > delta_hi at " + std::to_string(j));
+                    break;
+                }
+                if (snapped[j] != 0) {
+                    if (!(r.xp[j] == snap_val[j])) {
+                        fail("(a) snapped coordinate off its bound");
+                        break;
+                    }
+                } else if (c.d[j] == 0.0) {
+                    if (std::bit_cast<std::uint64_t>(r.xp[j]) !=
+                            std::bit_cast<std::uint64_t>(c.x[j]) ||
+                        r.dh[j] != 0.0) {
+                        fail("(a) copied coordinate changed");
+                        break;
+                    }
+                } else if (!(c.lower[j] <= r.xp[j] && r.xp[j] <= c.upper[j])) {
+                    fail("(a) moved coordinate outside its box");
+                    break;
+                }
+            }
+        }
+    }
+    // (e), (f) the descent test.
+    if (r.have_rd && r.rd.certified) {
+        if (!r.ok_h || !finite) {
+            fail("(e) certified with an unusable H or a non-finite input");
+        } else {
+            if (std::equal(r.xp.begin(), r.xp.end(), c.x.begin(), [](double p, double q) {
+                    return std::bit_cast<std::uint64_t>(p) == std::bit_cast<std::uint64_t>(q);
+                })) {
+                fail("(f) certified a step that did not move x");
+            }
+            if (orc::dy_cmp(two_q(c.h, c.g, r.xp), two_q(c.h, c.g, c.x)) >= 0) {
+                fail("(e) UNSOUND: certified, but q(x+) >= q(x) exactly");
+            }
+        }
+    }
+    if (r.ok_axpy && r.ok_h && finite) {
+        const Dyadic q0 = two_q(c.h, c.g, c.x);
+        const Dyadic q1 = two_q(c.h, c.g, r.xp);
+        const Dyadic diff2 = orc::dy_sub(q1, q0); // 2 (q(x+) - q(x))
+        if (r.have_rd && std::isfinite(r.rd.t_hi) &&
+            orc::dy_cmp(orc::dy_mul(dy(2.0), dy(r.rd.t_hi)), diff2) < 0) {
+            fail("(e) t_hi < q(x+) - q(x)");
+        }
+        if (orc::dy_sign(diff2) < 0) {
+            const Dyadic scale = q_scale(c.h, c.g, c.x);
+            int b = 4;
+            if (orc::dy_sign(scale) != 0) {
+                // The decrease q(x) - q(x+) = -diff2 / 2 against the scale.
+                const std::int64_t rel =
+                    orc::dy_log2_floor(orc::dy_neg(diff2)) - 1 - orc::dy_log2_floor(scale);
+                b = rel < -50 ? 0 : rel < -40 ? 1 : rel < -20 ? 2 : 3;
+            }
+            ++t.decreases[static_cast<std::size_t>(b)];
+            const bool from_rule = c.use_rule && r.have_step && moving(r.step.kind);
+            t.rule_step_decreases += from_rule ? 1 : 0;
+            if (!(r.have_rd && r.rd.certified)) {
+                ++t.declined[static_cast<std::size_t>(b)];
+                t.rule_step_declined += from_rule ? 1 : 0;
+            }
+        }
+    }
+
+    if (env_runs) {
+        const auto ref = r.bits();
+        for (int rm = 0; rm < 4; ++rm) {
+            for (int ftz = 0; ftz < 2; ++ftz) {
+                if (rm == 0 && ftz == 0) {
+                    continue;
+                }
+                const EnvState saved = save_env();
+                impose_env(rm, ftz != 0);
+                const Readings again = run_module(c);
+                restore_env(saved);
+                if (again.bits() != ref) {
+                    ++t.env_mismatch;
+                    t.fail("environment run differs (rm " + std::to_string(rm) + ", ftz " +
+                           std::to_string(ftz) + ")\n  " + describe(c, r));
+                }
+            }
+        }
+    }
+}
+
+void report(const char *family, const Tally &t) {
+    std::string buckets;
+    long dec = 0, decl = 0;
+    for (int b = 0; b < kBuckets; ++b) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, " %s %ld/%ld", kBucketNames[static_cast<std::size_t>(b)],
+                      t.declined[static_cast<std::size_t>(b)],
+                      t.decreases[static_cast<std::size_t>(b)]);
+        buckets += buf;
+        dec += t.decreases[static_cast<std::size_t>(b)];
+        decl += t.declined[static_cast<std::size_t>(b)];
+    }
+    std::printf(
+        "[CERT-YIELD] %-22s cases %6ld | H ok %ld grad ok %ld prod ok %ld line ok %ld step "
+        "ok %ld | kinds blk %ld min %ld safe %ld none %ld unb %ld | certified %ld | true "
+        "decreases %ld, declined %ld (by decrease/scale:%s; rule-chosen steps %ld, declined "
+        "%ld) | rule: decreasing step exists %ld, rule gave none %ld | UNSOUND %ld "
+        "env-mismatch %ld\n",
+        family, t.cases, t.ok_h, t.ok_g, t.ok_p, t.lm_valid, t.ok_axpy, t.kinds[0], t.kinds[1],
+        t.kinds[2], t.kinds[3], t.kinds[4], t.certified, dec, decl, buckets.c_str(),
+        t.rule_step_decreases, t.rule_step_declined, t.rule_exists, t.rule_declined_exists,
+        t.unsound, t.env_mismatch);
+    std::fflush(stdout);
+    for (const auto &s : t.msgs) {
+        ADD_FAILURE() << family << ": " << s;
+    }
+    EXPECT_EQ(t.unsound, 0) << family;
+}
+
+// ---- the families
+// --------------------------------------------------------------------------------
+
+/// Fills d's orientation, the box, the ratio test and a fallback step for a case with H, g, x, d.
+void finish(Gen &g, Case &c, int box_elo, int box_ehi) {
+    orient(g, c);
+    random_box(g, c, box_elo, box_ehi);
+    ratio_test(c);
+    c.alpha = std::fabs(g.val(-4, 2));
+    if (g.chance(1, 8)) {
+        c.alpha_max = kInf; // a ray with no blocker in the rule
+    }
+}
+
+/// D01: random H (indefinite, semidefinite, zero, negative semidefinite, diagonal), n <= 10.
+Case build_random(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 10));
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -4, 4, g.irange(1, 4), 4);
+    c.g = rvec(g, static_cast<std::size_t>(n), -4, 4);
+    c.x = rvec(g, static_cast<std::size_t>(n), -4, 4);
+    c.d = rvec(g, static_cast<std::size_t>(n), -4, 4);
+    finish(g, c, -6, 2);
+    return c;
+}
+
+/// D03: snaps and clamps -- tight boxes, so x + alpha_max d lands on, before or beyond the bound by
+/// rounding; sometimes the step is pushed one ulp past the ratio, sometimes every snap is forced.
+Case build_snaps(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 6));
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -2, 2);
+    c.g = rvec(g, static_cast<std::size_t>(n), -2, 2, 0, 1);
+    c.x = rvec(g, static_cast<std::size_t>(n), -2, 30, 0, 1);
+    c.d = rvec(g, static_cast<std::size_t>(n), -2, 2, 0, 1);
+    orient(g, c);
+    const auto nn = static_cast<std::size_t>(n);
+    c.lower.assign(nn, -kInf);
+    c.upper.assign(nn, kInf);
+    for (std::size_t j = 0; j < nn; ++j) {
+        const double gap = std::fabs(g.val(-40, 0)) * std::fabs(c.x[j]);
+        if (c.d[j] > 0.0) {
+            c.upper[j] = c.x[j] + gap;
+        } else {
+            c.lower[j] = c.x[j] - gap;
+        }
+    }
+    ratio_test(c);
+    c.use_rule = !g.chance(1, 3);
+    c.alpha = c.alpha_max;
+    if (std::isfinite(c.alpha) && g.chance(1, 2)) {
+        c.alpha = hc::succ(c.alpha); // one ulp past the ratio: the clamp must fire
+    }
+    c.force_snaps = !c.use_rule && g.chance(1, 2);
+    if (!std::isfinite(c.alpha)) {
+        c.alpha = 1.0;
+    }
+    return c;
+}
+
+/// D04: underflow -- alpha and d in 2^[-600, -500], some x subnormal.
+Case build_underflow(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 6));
+    const auto nn = static_cast<std::size_t>(n);
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -10, 10);
+    c.g = rvec(g, nn, -600, -400);
+    c.x.resize(nn);
+    for (double &v : c.x) {
+        const int kind = g.irange(0, 2);
+        v = kind == 0   ? static_cast<double>(g.irange(-50, 50)) * pow2(-1074)
+            : kind == 1 ? g.val(-1074, -1000)
+                        : g.val(-600, -500);
+    }
+    c.d = rvec(g, nn, -600, -500);
+    finish(g, c, -1074, -500);
+    c.alpha = std::fabs(g.val(-600, -500));
+    c.use_rule = g.chance(1, 2);
+    return c;
+}
+
+/// D05: no movement -- |alpha d_j| < u |x_j| for every j.
+Case build_no_motion(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 6));
+    const auto nn = static_cast<std::size_t>(n);
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -4, 4);
+    c.g = rvec(g, nn, -4, 4, 0, 1);
+    c.x.resize(nn);
+    c.d.resize(nn);
+    for (std::size_t j = 0; j < nn; ++j) {
+        const int e = g.irange(0, 30);
+        c.x[j] = scale2(1.0 + std::fabs(g.unit()), e); // in [2^e, 2^(e+1))
+        c.d[j] = scale2(g.unit(), e - 56);             // |d_j| < 2^(e-56)
+    }
+    c.lower.assign(nn, -kInf);
+    c.upper.assign(nn, kInf);
+    c.alpha = 1.0;
+    c.use_rule = false;
+    c.alpha_max = kInf;
+    return c;
+}
+
+/// D06: cancellation of x + alpha d to zero or to a subnormal.
+Case build_cancel(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 5));
+    const auto nn = static_cast<std::size_t>(n);
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -2, 2);
+    c.g = rvec(g, nn, -2, 2);
+    const int k = g.irange(-20, 20);
+    c.alpha = pow2(k);
+    c.x.resize(nn);
+    c.d.resize(nn);
+    for (std::size_t j = 0; j < nn; ++j) {
+        if (g.chance(1, 2)) {
+            c.x[j] = g.val(-10, 10);
+            c.d[j] = -c.x[j] * pow2(-k); // exact: x + alpha d = 0
+        } else {
+            // x = m 2^-1060, alpha d = -(m - s) 2^-1060: the sum is s 2^-1060, subnormal, exact.
+            const int m = g.irange(1, 1 << 20);
+            const int s = g.irange(-3, 3);
+            c.x[j] = static_cast<double>(m) * pow2(-1060);
+            c.d[j] = -static_cast<double>(m - s) * pow2(-1060) * pow2(-k);
+        }
+    }
+    c.lower.assign(nn, -kInf);
+    c.upper.assign(nn, kInf);
+    c.use_rule = false;
+    c.alpha_max = kInf;
+    return c;
+}
+
+/// D07: mixed scales -- H entries 2^[-400, 400], g 2^[-300, 300] (overflow must refuse).
+Case build_mixed(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(1, 8));
+    const auto nn = static_cast<std::size_t>(n);
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -400, 400, g.irange(1, 4), 4);
+    c.g = rvec(g, nn, -300, 300);
+    c.x = rvec(g, nn, -300, 300);
+    c.d = rvec(g, nn, -300, 300);
+    finish(g, c, -300, 300);
+    c.alpha = std::fabs(g.val(-300, 300));
+    return c;
+}
+
+/// D08: near-stationary -- d nearly orthogonal to the gradient, so gamma is of the order of its
+/// own rounding bound (both signs), with kappa positive, zero or negative: every branch of the
+/// rule, (d) included.
+Case build_near_stationary(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(2, 6));
+    const auto nn = static_cast<std::size_t>(n);
+    const int kinds[3] = {kSemidefinite, kZero, kNegSemidefinite};
+    c.h = random_sym(g, n, kinds[g.irange(0, 2)], -2, 2);
+    c.g = rvec(g, nn, -2, 2, 0, 1);
+    c.x = rvec(g, nn, -2, 2);
+    // The rounded gradient, then d = (grad_1, -grad_0, 0, ...) + a perturbation of 2^[-70, -45].
+    std::vector<double> gr(nn);
+    for (std::size_t j = 0; j < nn; ++j) {
+        double s = c.g[j];
+        for (Index p = c.h.outer[j]; p < c.h.outer[j + 1]; ++p) {
+            s = s + c.h.values[static_cast<std::size_t>(p)] *
+                        c.x[static_cast<std::size_t>(c.h.inner[static_cast<std::size_t>(p)])];
+        }
+        gr[j] = s;
+    }
+    c.d.assign(nn, 0.0);
+    c.d[0] = gr[1];
+    c.d[1] = -gr[0];
+    for (std::size_t j = 0; j < nn; ++j) {
+        if (g.chance(1, 2)) {
+            c.d[j] = c.d[j] + g.val(-70, -45);
+        }
+    }
+    random_box(g, c, -4, 2);
+    ratio_test(c);
+    if (g.chance(1, 3)) {
+        c.alpha_max = kInf;
+    }
+    c.alpha = std::fabs(g.val(-30, 0));
+    return c;
+}
+
+/// D09: alpha_max in {0, eta, tiny, 1, huge, DBL_MAX, +inf}.
+Case build_alpha_max(Gen &g, int i) {
+    Case c = build_random(g, i);
+    constexpr std::array<double, 7> kAm = {0.0, 0x1p-1074, 0x1p-900, 1.0, 0x1p900, kMax, kInf};
+    c.alpha_max = kAm[static_cast<std::size_t>(i % 7)];
+    c.snaps.clear();
+    return c;
+}
+
+/// D10: degenerate shapes -- d = 0, n = 1, H with repeated identical rows (c 1 1^T).
+Case build_degenerate(Gen &g, int i) {
+    Case c;
+    const int shape = i % 3;
+    const auto n = static_cast<Index>(shape == 1 ? 1 : g.irange(2, 6));
+    const auto nn = static_cast<std::size_t>(n);
+    if (shape == 2) {
+        const double v = g.val(-4, 4);
+        std::vector<double> a(nn * nn, v);
+        c.h = from_dense(a, n, std::vector<char>(nn * nn, 1));
+    } else {
+        c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -4, 4);
+    }
+    c.g = rvec(g, nn, -4, 4);
+    c.x = rvec(g, nn, -4, 4);
+    c.d = shape == 0 ? std::vector<double>(nn, 0.0) : rvec(g, nn, -4, 4);
+    finish(g, c, -6, 2);
+    return c;
+}
+
+/// D11: larger sparse H (n in [10, 40]), and one case in eight with H made non-symmetric by one
+/// entry (the certificate must then refuse: q's gradient is not g + H x).
+Case build_sparse(Gen &g, int) {
+    Case c;
+    const auto n = static_cast<Index>(g.irange(10, 40));
+    const auto nn = static_cast<std::size_t>(n);
+    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -4, 4, 1, 8);
+    if (g.chance(1, 8) && !c.h.values.empty()) {
+        const auto p =
+            static_cast<std::size_t>(g.irange(0, static_cast<int>(c.h.values.size()) - 1));
+        c.h.values[p] = c.h.values[p] * 1.5;
+    }
+    c.g = rvec(g, nn, -4, 4);
+    c.x = rvec(g, nn, -4, 4);
+    c.d = rvec(g, nn, -4, 4, 1, 2);
+    finish(g, c, -6, 2);
+    return c;
+}
+
+/// D12: tiny steps of an ordinary model -- alpha in 2^[-60, -20] from a random point, where the
+/// true decrease is near the rounding of q itself (the conservativeness frontier).
+Case build_tiny_step(Gen &g, int i) {
+    Case c = build_random(g, i);
+    c.use_rule = false;
+    c.alpha = std::fabs(g.val(-60, -20));
+    c.lower.assign(c.x.size(), -kInf);
+    c.upper.assign(c.x.size(), kInf);
+    c.alpha_max = kInf;
+    c.snaps.clear();
+    return c;
+}
+
+std::uint64_t case_seed_at(int family, int i, std::uint64_t offset) {
+    return (static_cast<std::uint64_t>(family) << 40) ^ static_cast<std::uint64_t>(i) ^
+           (offset * 0x9E3779B97F4A7C15ULL);
+}
+std::uint64_t case_seed(int family, int i) { return case_seed_at(family, i, seed_offset()); }
+
+using Builder = std::function<Case(Gen &, int)>;
+
+void run_family(const char *name, int family, const Builder &build, int count = -1) {
+    Tally t;
+    const int n_cases = count > 0 ? count : cases_per_family();
+    for (int i = 0; i < n_cases; ++i) {
+        Gen g(case_seed(family, i));
+        const Case c = build(g, i);
+        check_case(c, t);
+    }
+    report(name, t);
+}
+
+/// FNV-1a over every input of a case: the generator's output identity.
+std::uint64_t hash_case(std::uint64_t h, const Case &c) {
+    auto mix = [&](std::uint64_t v) {
+        for (int b = 0; b < 8; ++b) {
+            h ^= (v >> (8 * b)) & 0xFFu;
+            h *= 0x100000001B3ULL;
+        }
+    };
+    auto mixv = [&](const std::vector<double> &v) {
+        mix(v.size());
+        for (double x : v) {
+            mix(std::bit_cast<std::uint64_t>(x));
+        }
+    };
+    mix(static_cast<std::uint64_t>(c.h.n));
+    for (Index o : c.h.outer) {
+        mix(static_cast<std::uint64_t>(o));
+    }
+    for (Index o : c.h.inner) {
+        mix(static_cast<std::uint64_t>(o));
+    }
+    mixv(c.h.values);
+    mixv(c.g);
+    mixv(c.x);
+    mixv(c.d);
+    mixv(c.lower);
+    mixv(c.upper);
+    mix(std::bit_cast<std::uint64_t>(c.alpha));
+    mix(std::bit_cast<std::uint64_t>(c.alpha_max));
+    mix((c.use_rule ? 1u : 0u) | (c.force_snaps ? 2u : 0u));
+    for (const auto &s : c.snaps) {
+        mix(static_cast<std::uint64_t>(s.j));
+        mix(std::bit_cast<std::uint64_t>(s.bound));
+    }
+    return h;
+}
+
+/// A one-variable case: q(x) = g x + 1/2 h x^2.
+Case one_var(double h, double g, double x, double d, double alpha) {
+    Case c;
+    c.h.n = 1;
+    c.h.outer = {0, h == 0.0 ? 0 : 1};
+    if (h != 0.0) {
+        c.h.inner = {0};
+        c.h.values = {h};
+    }
+    c.g = {g};
+    c.x = {x};
+    c.d = {d};
+    c.lower = {-kInf};
+    c.upper = {kInf};
+    c.alpha = alpha;
+    c.use_rule = false;
+    return c;
+}
+
+hc::LineModel model(double gh, double ghi, double kh, double klo, double khi) {
+    return {gh, ghi, kh, klo, khi, true};
+}
+
+} // namespace
+
+// ================================================================================================
+// The exact-oracle families.
+// ================================================================================================
+
+TEST(DescentCertProperty, D01Random) { run_family("D01 random", 1, build_random); }
+TEST(DescentCertProperty, D03SnapsAndClamps) { run_family("D03 snaps/clamps", 3, build_snaps); }
+TEST(DescentCertProperty, D04Underflow) { run_family("D04 underflow", 4, build_underflow); }
+TEST(DescentCertProperty, D05NoMotion) { run_family("D05 no motion", 5, build_no_motion); }
+TEST(DescentCertProperty, D06Cancellation) { run_family("D06 cancellation", 6, build_cancel); }
+TEST(DescentCertProperty, D07MixedScales) { run_family("D07 mixed scales", 7, build_mixed); }
+TEST(DescentCertProperty, D08NearStationary) {
+    run_family("D08 near-stationary", 8, build_near_stationary);
+}
+TEST(DescentCertProperty, D09AlphaMax) { run_family("D09 alpha_max", 9, build_alpha_max); }
+TEST(DescentCertProperty, D10Degenerate) { run_family("D10 degenerate", 10, build_degenerate); }
+TEST(DescentCertProperty, D11Sparse) { run_family("D11 sparse", 11, build_sparse); }
+TEST(DescentCertProperty, D12TinyStep) { run_family("D12 tiny step", 12, build_tiny_step); }
+
+// Cross-build determinism of the case generators: a hash of the first kPinCases inputs of every
+// family (seed offset 0, whatever HVEN_DESCENTCERT_SEED says) is pinned.
+TEST(DescentCertDeterminism, GeneratorHashPins) {
+    constexpr int kPinCases = 16;
+    struct Pin {
+        const char *name;
+        int family;
+        Builder build;
+        std::uint64_t expected;
+    };
+    const std::vector<Pin> pins = {
+        {"D01", 1, build_random, 0x3f0908920ea562f9ULL},
+        {"D03", 3, build_snaps, 0x002caa4d2a5c899dULL},
+        {"D04", 4, build_underflow, 0x493e021787a3ca5eULL},
+        {"D05", 5, build_no_motion, 0x96b1ac7045e2bea3ULL},
+        {"D06", 6, build_cancel, 0xf338b3f5cdecdce8ULL},
+        {"D07", 7, build_mixed, 0x4e7287a4dcdfefdbULL},
+        {"D08", 8, build_near_stationary, 0x2a2f9f47237dac4cULL},
+        {"D09", 9, build_alpha_max, 0xa0cc56c7bea0b6c1ULL},
+        {"D10", 10, build_degenerate, 0xa3b3a8f4febe435dULL},
+        {"D11", 11, build_sparse, 0x0f243cbc30cc034bULL},
+        {"D12", 12, build_tiny_step, 0x95d53a5f541d9b4eULL},
+    };
+    for (const Pin &pin : pins) {
+        std::uint64_t h = 0xCBF29CE484222325ULL;
+        for (int i = 0; i < kPinCases; ++i) {
+            Gen g(case_seed_at(pin.family, i, 0));
+            h = hash_case(h, pin.build(g, i));
+        }
+        std::printf("[CERT-HASH] %s 0x%016llx\n", pin.name, static_cast<unsigned long long>(h));
+        EXPECT_EQ(h, pin.expected) << pin.name << ": generated inputs differ from the pinned ones";
+    }
+}
+
+// ================================================================================================
+// Fixtures.
+// ================================================================================================
+
+// x = 1, alpha = fl(1/3), d = -3: t = fl(-3 fl(1/3)) = -1 and s = 0, while the true point is
+// 1 - 3 fl(1/3) = 2^-54 > 0. The deviation bound must cover it (delta_hi >= u). With g = -1,
+// H = [2]: q(x) = -x + x^2 is 0 at both 1 and the stored 0, so the step must not be certified.
+TEST(DescentCertFixture, OneThirdStepIsNotCertified) {
+    const double third = 1.0 / 3.0;
+    Case c = one_var(2.0, -1.0, 1.0, -3.0, third);
+    const Readings r = run_module(c);
+    ASSERT_TRUE(r.ok_axpy);
+    EXPECT_EQ(r.xp[0], 0.0);
+    EXPECT_GE(r.dh[0], 0x1p-54);
+    ASSERT_TRUE(r.have_rd);
+    EXPECT_FALSE(r.rd.certified);
+    Tally t;
+    check_case(c, t);
+    report("fixture one-third", t);
+}
+
+// gamma = -1e-12, kappa = 1e-8, a blocker at 1: the line minimizer 1e-4 is taken (certified
+// positive curvature), and the stored step is certified.
+TEST(DescentCertFixture, SmallSlopeTakesTheLineMinimizer) {
+    Case c = one_var(1e-8, -1e-12, 0.0, 1.0, 0.0);
+    c.use_rule = true;
+    c.alpha_max = 1.0;
+    const Readings r = run_module(c);
+    ASSERT_TRUE(r.have_step);
+    EXPECT_EQ(r.step.kind, hc::StepKind::kLineMinimizer);
+    EXPECT_EQ(r.step.alpha, 1e-12 / 1e-8);
+    ASSERT_TRUE(r.have_rd);
+    EXPECT_TRUE(r.rd.certified);
+    Tally t;
+    check_case(c, t);
+    report("fixture line minimizer", t);
+}
+
+// The step rule's table, branch by branch, on explicit line models.
+TEST(DescentCertFixture, StepRuleBranches) {
+    using K = hc::StepKind;
+    // (a) negative slope, non-positive curvature.
+    EXPECT_EQ(hc::choose_step(model(-1, -1, -1, -2, -0.5), kInf).kind, K::kUnbounded);
+    auto s = hc::choose_step(model(-1, -1, 0, -1, 0), 3.0);
+    EXPECT_EQ(s.kind, K::kToBlocker);
+    EXPECT_EQ(s.alpha, 3.0);
+    s = hc::choose_step(model(-1, -1, 0, -1, 0), 0.0);
+    EXPECT_EQ(s.kind, K::kToBlocker);
+    EXPECT_EQ(s.alpha, 0.0);
+    // (b) certified positive curvature: alpha_c = 1/2 < alpha_D = 1.
+    s = hc::choose_step(model(-1, -1, 2, 2, 2), kInf);
+    EXPECT_EQ(s.kind, K::kLineMinimizer);
+    EXPECT_EQ(s.alpha, 0.5);
+    s = hc::choose_step(model(-1, -1, 2, 2, 2), 0.25);
+    EXPECT_EQ(s.kind, K::kToBlocker);
+    EXPECT_EQ(s.alpha, 0.25);
+    // (b) curvature sign undecided: the step safe for the worst curvature, alpha_s <= 1/2.
+    s = hc::choose_step(model(-1, -1, 0, -1, 2), kInf);
+    EXPECT_EQ(s.kind, K::kSafeUndecided);
+    EXPECT_GT(s.alpha, 0.0);
+    EXPECT_LE(s.alpha, 0.5);
+    // (b) alpha_c at or beyond alpha_D (gamma_hat far below gamma_hi): alpha_s instead.
+    s = hc::choose_step(model(-8, -1, 2, 2, 2), kInf);
+    EXPECT_EQ(s.kind, K::kLineMinimizer);
+    EXPECT_LE(s.alpha, 0.5);
+    // (b) alpha_c exactly at the end of the certified-decrease interval: gamma_hat = -2,
+    // gamma_hi = -1, kappa = 1 give alpha_c = 2 = -2 gamma_hi / kappa_hi, where the bound model is
+    // 0, not negative. alpha_D is rounded down, so alpha_c is not taken; alpha_s = 1 (rounded
+    // down) is, and the bound model decreases there.
+    s = hc::choose_step(model(-2, -1, 1, 1, 1), kInf);
+    EXPECT_EQ(s.kind, K::kLineMinimizer);
+    EXPECT_GT(s.alpha, 0.0);
+    EXPECT_LT(s.alpha, 2.0);
+    {
+        const orc::Dyadic a = orc::decode(s.alpha);
+        const orc::Dyadic hi = orc::dy_add(orc::dy_mul(orc::decode(-2.0), a), orc::dy_mul(a, a));
+        EXPECT_LT(orc::dy_sign(hi), 0); // 2 alpha gamma_hi + alpha^2 kappa_hi < 0
+    }
+    // (b) alpha_s underflows: the down-rounded quotient would be -eta; it is clamped to 0 and the
+    // rule returns no step rather than a negative one.
+    s = hc::choose_step(model(-0x1p-1074, -0x1p-1074, 0, -1, 0x1p60), kInf);
+    EXPECT_EQ(s.kind, K::kNoCertifiedStep);
+    EXPECT_EQ(s.alpha, 0.0);
+    // (b) 2 (-gamma_hi) overflows: no step. (Rounding the numerator to nearest would give +inf,
+    // the down-rounded quotient DBL_MAX, and admit alpha_c = 1 > the true interval end 2.)
+    s = hc::choose_step(model(-1e308, -1e308, 1e308, 1e308, 1e308), kInf);
+    EXPECT_EQ(s.kind, K::kNoCertifiedStep);
+    // (c) non-negative slope, certified negative curvature.
+    EXPECT_EQ(hc::choose_step(model(1, 1, -1, -1, -1), kInf).kind, K::kUnbounded);
+    s = hc::choose_step(model(1, 1, -1, -1, -1), 3.0); // threshold 2
+    EXPECT_EQ(s.kind, K::kToBlocker);
+    EXPECT_EQ(s.alpha, 3.0);
+    EXPECT_EQ(hc::choose_step(model(1, 1, -1, -1, -1), 2.0).kind, K::kNoCertifiedStep);
+    // (d) non-negative slope, non-negative curvature.
+    EXPECT_EQ(hc::choose_step(model(1, 1, 1, 1, 1), kInf).kind, K::kNoCertifiedStep);
+    EXPECT_EQ(hc::choose_step(model(0, 0, 0, 0, 0), 1.0).kind, K::kNoCertifiedStep);
+    // Refusals.
+    EXPECT_EQ(hc::choose_step(model(-1, -1, 2, 2, 2), kNaN).kind, K::kNoCertifiedStep);
+    EXPECT_EQ(hc::choose_step(model(-1, -1, 2, 2, 2), -1.0).kind, K::kNoCertifiedStep);
+    hc::LineModel bad = model(-1, -1, 2, 2, 2);
+    bad.valid = false;
+    EXPECT_EQ(hc::choose_step(bad, 1.0).kind, K::kNoCertifiedStep);
+    // Not oriented (gamma_hat > 0) with certified positive curvature in branch (b) cannot arise
+    // from bound_line_model (gamma_hat <= gamma_hi < 0); given directly, it is refused.
+    EXPECT_EQ(hc::choose_step(model(1, -1, 2, 2, 2), kInf).kind, K::kNoCertifiedStep);
+}
+
+// Zero and near-zero directions.
+TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
+    {
+        Case c = one_var(1.0, -1.0, 0.5, 0.0, 1.0);
+        c.use_rule = true;
+        const Readings r = run_module(c);
+        ASSERT_TRUE(r.ok_axpy);
+        EXPECT_EQ(r.xp[0], 0.5);
+        EXPECT_EQ(r.dh[0], 0.0);
+        EXPECT_EQ(r.step.kind, hc::StepKind::kNoCertifiedStep);
+        EXPECT_FALSE(r.rd.certified);
+        Tally t;
+        check_case(c, t);
+        report("fixture d = 0", t);
+    }
+    {
+        Case c = one_var(1.0, -1.0, 0.5, 0x1p-1074, 1.0);
+        c.use_rule = true;
+        Tally t;
+        check_case(c, t);
+        report("fixture d = eta", t);
+        const Readings r = run_module(c);
+        EXPECT_FALSE(r.rd.certified); // x + eta rounds back to x
+    }
+}
+
+// Overflow and extreme scaling: refused, never certified.
+TEST(DescentCertFixture, OverflowIsRefused) {
+    {
+        Case c = one_var(0x1p1000, 1.0, 0x1p100, 1.0, 1.0); // H x overflows
+        const Readings r = run_module(c);
+        EXPECT_FALSE(r.ok_g);
+        EXPECT_FALSE(r.rd.certified);
+    }
+    {
+        Case c = one_var(1.0, -1.0, 0.0, 0x1p1000, 0x1p100); // alpha d overflows
+        const Readings r = run_module(c);
+        EXPECT_FALSE(r.ok_axpy);
+    }
+    {
+        Case c = one_var(0x1p600, -0x1p-600, 0.0, 0x1p300, 1.0); // d^T H d overflows
+        const Readings r = run_module(c);
+        EXPECT_TRUE(r.ok_p == false || !r.lm.valid);
+        EXPECT_FALSE(r.rd.certified);
+    }
+    {
+        // T_hi overflows: alpha gamma_hi below -DBL_MAX.
+        Case c = one_var(0.0, -0x1p600, 0.0, 0x1p500, 0x1p100);
+        const Readings r = run_module(c);
+        EXPECT_FALSE(r.rd.certified);
+    }
+}
+
+// Underflow: a step of a few eta moves a subnormal x, and the bound still covers it.
+TEST(DescentCertFixture, SubnormalSteps) {
+    Tally t;
+    for (int k = 1; k <= 8; ++k) {
+        Case c = one_var(0.0, -1.0, static_cast<double>(k) * pow2(-1074), 1.0, pow2(-1074));
+        check_case(c, t);
+        Case c2 = one_var(1.0, -0x1p-1000, 0.0, pow2(-1074), static_cast<double>(k));
+        check_case(c2, t);
+    }
+    report("fixture subnormal steps", t);
+    // g = -1, x = eta, alpha d = eta: x+ = 2 eta, q decreases by eta exactly; certified only if the
+    // bound terms fit, which they cannot (delta_hi >= eta at the same scale): a documented decline.
+    const Readings r = run_module(one_var(0.0, -1.0, pow2(-1074), 1.0, pow2(-1074)));
+    EXPECT_TRUE(r.ok_axpy);
+    EXPECT_EQ(r.xp[0], 2.0 * pow2(-1074));
+}
+
+// Non-finite inputs are reported (false / invalid / not certified), never thrown and never
+// certified; malformed sizes and views throw std::invalid_argument.
+TEST(DescentCertFixture, NonFiniteInputsAreReported) {
+    const std::array<double, 3> bad = {kNaN, kInf, -kInf};
+    for (double b : bad) {
+        for (int where = 0; where < 4; ++where) {
+            Case c = one_var(1.0, -1.0, 0.0, 1.0, 0.5);
+            (where == 0 ? c.h.values[0] : where == 1 ? c.g[0] : where == 2 ? c.x[0] : c.d[0]) = b;
+            const Readings r = run_module(c);
+            EXPECT_FALSE(r.rd.certified) << where;
+            if (where == 0) {
+                EXPECT_FALSE(r.ok_h);
+                EXPECT_FALSE(r.ok_g);
+                EXPECT_FALSE(r.ok_p);
+            } else if (where == 1) {
+                EXPECT_FALSE(r.ok_g);
+            } else if (where == 2) {
+                EXPECT_FALSE(r.ok_g);
+                EXPECT_FALSE(r.ok_axpy);
+            } else {
+                EXPECT_FALSE(r.ok_p);
+                EXPECT_FALSE(r.ok_axpy);
+            }
+        }
+    }
+    // The step: NaN, negative, infinite alpha.
+    std::vector<double> x = {1.0}, d = {1.0}, lo = {-kInf}, up = {kInf}, xp(1), dh(1);
+    for (double a : {kNaN, -1.0, kInf, -0x1p-1074}) {
+        EXPECT_FALSE(hc::certified_axpy(x, a, d, lo, up, {}, xp, dh)) << a;
+    }
+    // Unordered or NaN boxes, a snap value that is not a bound.
+    for (const auto &box : std::vector<std::array<double, 2>>{
+             {2.0, 1.0}, {kNaN, 1.0}, {0.0, kNaN}, {kInf, kInf}, {-kInf, -kInf}}) {
+        std::vector<double> l = {box[0]}, u = {box[1]};
+        EXPECT_FALSE(hc::certified_axpy(x, 1.0, d, l, u, {}, xp, dh));
+    }
+    std::vector<double> l = {0.0}, u = {4.0};
+    const std::array<hc::Snap, 1> off = {hc::Snap{0, 3.0}};
+    EXPECT_FALSE(hc::certified_axpy(x, 1.0, d, l, u, off, xp, dh));
+    const std::array<hc::Snap, 1> on = {hc::Snap{0, 4.0}};
+    EXPECT_TRUE(hc::certified_axpy(x, 1.0, d, l, u, on, xp, dh));
+    EXPECT_EQ(xp[0], 4.0);
+    // Line model and descent test with non-finite or negative bounds.
+    std::vector<double> one = {1.0}, neg = {-1.0}, nan1 = {kNaN};
+    EXPECT_FALSE(hc::bound_line_model(one, neg, one, one, one).valid);
+    EXPECT_FALSE(hc::bound_line_model(nan1, one, one, one, one).valid);
+    const hc::LineModel m = model(-1, -1, 1, 1, 1);
+    EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, neg, 1.0).certified);
+    EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, one, kNaN).certified);
+    EXPECT_FALSE(hc::certify_descent(0.0, m, one, one, one, one, one, 1.0).certified);
+    EXPECT_FALSE(hc::certify_descent(-1.0, m, one, one, one, one, one, 1.0).certified);
+    // A negative step against a positive slope bound would make alpha gamma_hi negative: refused.
+    std::vector<double> zero = {0.0};
+    EXPECT_FALSE(
+        hc::certify_descent(-0.5, model(1, 1, 0, 0, 0), one, zero, one, zero, zero, 0.0).certified);
+    EXPECT_TRUE(hc::certify_descent(0.5, model(-1, -1, 0, 0, 0), one, zero, one, zero, zero, 0.0)
+                    .certified);
+    // Programming errors throw.
+    EXPECT_THROW(
+        (void)hc::certified_axpy(x, 1.0, std::vector<double>{1.0, 2.0}, lo, up, {}, xp, dh),
+        std::invalid_argument);
+    const std::array<hc::Snap, 1> out_of_range = {hc::Snap{3, 0.0}};
+    EXPECT_THROW((void)hc::certified_axpy(x, 1.0, d, lo, up, out_of_range, xp, dh),
+                 std::invalid_argument);
+    const std::array<hc::Snap, 2> twice = {hc::Snap{0, 4.0}, hc::Snap{0, 0.0}};
+    EXPECT_THROW((void)hc::certified_axpy(x, 1.0, d, l, u, twice, xp, dh), std::invalid_argument);
+    const std::vector<Index> outer = {0, 1}, inner_bad = {5};
+    const std::vector<double> vals = {1.0};
+    double hm = 0.0;
+    EXPECT_THROW(
+        (void)hc::hessian_entry_bound({1, outer.data(), inner_bad.data(), vals.data()}, hm),
+        std::invalid_argument);
+    const std::vector<Index> outer_bad = {1, 1};
+    EXPECT_THROW(
+        (void)hc::hessian_entry_bound({1, outer_bad.data(), inner_bad.data(), vals.data()}, hm),
+        std::invalid_argument);
+}
+
+// H must be the matrix of a quadratic model: symmetric, finite, no duplicate entries.
+TEST(DescentCertFixture, HessianEntryBound) {
+    double hm = 0.0;
+    const std::vector<Index> outer = {0, 2, 4};
+    const std::vector<Index> inner = {0, 1, 0, 1};
+    std::vector<double> v = {1.0, -3.0, -3.0, 2.0};
+    EXPECT_TRUE(hc::hessian_entry_bound({2, outer.data(), inner.data(), v.data()}, hm));
+    EXPECT_EQ(hm, 3.0);
+    v[1] = -3.5;
+    EXPECT_FALSE(hc::hessian_entry_bound({2, outer.data(), inner.data(), v.data()}, hm));
+    const std::vector<Index> outer2 = {0, 2, 2};
+    const std::vector<Index> dup = {0, 0};
+    const std::vector<double> v2 = {1.0, 1.0};
+    EXPECT_FALSE(hc::hessian_entry_bound({2, outer2.data(), dup.data(), v2.data()}, hm));
+    const std::vector<Index> outer3 = {0, 1, 1};
+    const std::vector<Index> off = {1};
+    const std::vector<double> v3 = {1.0};
+    EXPECT_FALSE(hc::hessian_entry_bound({2, outer3.data(), off.data(), v3.data()}, hm));
+    EXPECT_TRUE(hc::hessian_entry_bound({0, nullptr, nullptr, nullptr}, hm));
+    EXPECT_EQ(hm, 0.0);
+}

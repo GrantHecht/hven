@@ -84,6 +84,7 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_engine.cpp
     qp/ipqp/ipqp_kkt_layout.cpp
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
+    qp/kernel/descent_certificate.cpp # detail/qp/kernel/descent_certificate.h: strict-FP TU, see below
     qp/kernel/fp_outward.cpp     # detail/qp/kernel/fp_outward.h: strict-FP TU, see below
     qp/kernel/rank_certificate.cpp # detail/qp/kernel/rank_certificate.h: strict-FP TU, see below
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
@@ -107,7 +108,8 @@ target_sources(hven PRIVATE
 hven_strict_fp_sources(TARGET_DIRECTORY hven SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/fp_outward.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/rank_certificate.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/rank_certificate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/descent_certificate.cpp")
 
 # --- warmstart: the warm-start currency and the hand-off bridges ----------------------------
 target_sources(hven PRIVATE
@@ -303,10 +305,11 @@ endif()
 # answer; the 0.2.2 QP boundary validation added qp/qp_problem.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(nnz) value check per QP engine entry; the QP kernel's rank
 # certificate added qp/kernel/fp_outward.cpp and qp/kernel/rank_certificate.cpp, OUT of the PCH:
-# both are compiled strict-FP like exact_sum.cpp). Every source since the 29th has stayed OUT of
+# both are compiled strict-FP like exact_sum.cpp; its descent certificate added
+# qp/kernel/descent_certificate.cpp, OUT of the PCH for the same reason). Every source since the 29th has stayed OUT of
 # the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
 # "History: the source count".
-set(_hven_expected_source_count 77)
+set(_hven_expected_source_count 78)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

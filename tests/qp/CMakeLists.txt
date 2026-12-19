@@ -7,13 +7,14 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level, except test_rank_certificate.cpp and test_lusol_smoke.cpp (strict-FP,
-# below).
+# Flags: the project's level, except test_rank_certificate.cpp, test_descent_certificate.cpp and
+# test_lusol_smoke.cpp (strict-FP, below).
 ################################################################################
 
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
     test_degeneracy_bands.cpp
+    test_descent_certificate.cpp
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
@@ -76,6 +77,10 @@ hven_add_test_executable(hven_qp_tests
 # flags, so it wins.
 hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/test_rank_certificate.cpp")
+# test_descent_certificate.cpp likewise: its case generators must give the same doubles in every
+# build and on every platform (its DescentCertDeterminism hash pins assert it).
+hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_descent_certificate.cpp")
 
 # test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly: hven links it
 # PRIVATE, so its headers reach this executable only through its own link. Compiled strict-FP
