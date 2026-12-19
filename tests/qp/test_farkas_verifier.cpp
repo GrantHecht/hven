@@ -51,6 +51,7 @@
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/walk/exact_sum.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 
 #include "qp/support/cert_exact_oracle.h"
 
@@ -1432,5 +1433,75 @@ TEST(FarkasVerifierFixed, UncompressedViewMatchesCompressed) {
         }
         const hc::FarkasReading b = hc::verify_farkas_exact(built.in);
         EXPECT_TRUE(same_reading(a, b)) << dump(p);
+    }
+}
+
+// ---- the engine on a box crossed within feasibility_tol -------------------------------------
+//
+// QpEngine::solve admits a box whose finite sides cross by at most feasibility_tol (its entry
+// screen reports a larger crossing kInfeasible at once) and runs the walk on it, trust-region
+// window included (start_center puts x on u_j, so the window keeps l_j > u_j). Its Farkas
+// candidates on such a box reach the exact reading, which the verifier refuses (kCrossedSides);
+// the engine then keeps its previous reading. Pinned: the outcome and the counters the engine
+// produced before the verifier existed (default and independent working set).
+
+namespace {
+hven::detail::QpProblem crossed_one_column(double lo, double up, double a, double b) {
+    hven::detail::QpProblem qp;
+    qp.H = Eigen::MatrixXd::Identity(1, 1).sparseView();
+    qp.g = Vec::Zero(1);
+    Eigen::MatrixXd ai(1, 1);
+    ai << a;
+    qp.Ai = ai.sparseView();
+    qp.bi = Vec::Constant(1, b);
+    qp.Ae.resize(0, 1);
+    qp.be = Vec(0);
+    qp.lower = Vec::Constant(1, lo);
+    qp.upper = Vec::Constant(1, up);
+    return qp;
+}
+hven::detail::QpSolution solve_walk(const hven::detail::QpProblem &qp, bool independent) {
+    hven::QpOptions o; // feasibility_tol 1e-9
+    o.independent_working_set = independent;
+    return hven::detail::QpEngine(o, 0, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{})
+        .solve(qp);
+}
+} // namespace
+
+// x <= 0 with x in [1, 1 - 1e-10]: infeasible by about 1 (not within tolerance), the box crossed
+// by 1e-10 < feasibility_tol. The certificate y = 1 reads S = 1 on the crossed sides.
+TEST(FarkasVerifierEngine, ACrossedBoxWithinToleranceKeepsThePreviousOutcome) {
+    const hven::detail::QpProblem qp = crossed_one_column(1.0, 1.0 - 1e-10, 1.0, 0.0);
+    {
+        const hven::detail::QpSolution s = solve_walk(qp, false);
+        EXPECT_EQ(s.status, hven::QpStatus::kInfeasible);
+        EXPECT_EQ(s.counters.minor_iters, 2);
+        EXPECT_EQ(s.counters.factorizations, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_farkas_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_row_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_test_solves, 0);
+        EXPECT_EQ(s.counters.diagnostics.farkas_rounding_refusals, 0);
+    }
+    {
+        const hven::detail::QpSolution s = solve_walk(qp, true);
+        EXPECT_EQ(s.status, hven::QpStatus::kInfeasible);
+        EXPECT_EQ(s.counters.minor_iters, 1);
+        EXPECT_EQ(s.counters.factorizations, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_certificate_toleranced, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_test_solves, 8);
+        EXPECT_EQ(s.counters.diagnostics.farkas_rounding_refusals, 0);
+    }
+}
+
+// 1000 x <= -9e-7 with x in [0, -9e-10]: feasible within tolerance at x = -9e-10 (the lower side
+// missed by 9e-10, the row met). The side reading on the crossed box gives S = 9e-7, far above
+// the engine's margin; the engine must not, and does not, call this problem infeasible.
+TEST(FarkasVerifierEngine, ACrossedBoxFeasibleWithinToleranceIsNotInfeasible) {
+    const hven::detail::QpProblem qp = crossed_one_column(0.0, -0.9e-9, 1000.0, -0.9e-6);
+    for (const bool independent : {false, true}) {
+        const hven::detail::QpSolution s = solve_walk(qp, independent);
+        EXPECT_NE(s.status, hven::QpStatus::kInfeasible) << independent;
     }
 }

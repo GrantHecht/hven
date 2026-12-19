@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include <fmt/format.h>
@@ -169,7 +170,7 @@ FarkasReading refused(FarkasRefusal why, Index column = -1) {
 } // namespace
 
 CsrView csr_view(const SpMatRM &a) {
-    static_assert(sizeof(SpMatRM::StorageIndex) == sizeof(int),
+    static_assert(std::is_same_v<SpMatRM::StorageIndex, int>,
                   "CsrView reads Eigen's int storage indices");
     CsrView v;
     v.rows = a.rows();

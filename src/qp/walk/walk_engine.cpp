@@ -70,6 +70,60 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     return s;
 }
 
+// THE ENGINE'S READING ON A CROSSED BOX. Step 0 of solve() admits a box whose finite sides cross
+// by no more than feasibility_tol (l_j > u_j within the tolerance: feasible within tolerance, not
+// an empty box), and the walk runs on it as given. The standalone verifier refuses such input --
+// on an empty box its side-by-side minimum is not a minimum over anything -- so on it the engine
+// keeps the reading it has always made, reproduced here unchanged: per column the exact sign of
+// w_j = sum_i a_ij y_i picks l_j (w_j > 0) or u_j (w_j < 0), and S = sum of the exact triple
+// products a_ij y_i c_j minus y'b minus the threshold must be positive. This keeps every engine
+// outcome on such a box what it was before the verifier existed; it is not a proof over the
+// tolerance-widened box (see the verifier's contract for what a proof is).
+bool crossed_box_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
+    const Index n = qp.n();
+    const Eigen::SparseMatrix<double> ae = qp.Ae; // column access
+    const Eigen::SparseMatrix<double> ai = qp.Ai;
+    detail::ExactAccumulator col;
+    detail::ExactAccumulator total;
+    for (Index i = 0; i < n; ++i) {
+        col.clear();
+        const auto each = [&](const auto &f) {
+            if (qp.me() > 0) {
+                for (Eigen::SparseMatrix<double>::InnerIterator it(ae, i); it; ++it) {
+                    f(it.value(), y_e(it.row()));
+                }
+            }
+            if (qp.mi() > 0) {
+                for (Eigen::SparseMatrix<double>::InnerIterator it(ai, i); it; ++it) {
+                    f(it.value(), y_i(it.row()));
+                }
+            }
+        };
+        each([&](double a, double y) { col.add_product({a, y}); });
+        const detail::ExactSign s = col.sign();
+        if (s == detail::ExactSign::kRefused) {
+            return false;
+        }
+        if (s == detail::ExactSign::kZero) {
+            continue;
+        }
+        const bool use_lower = s == detail::ExactSign::kPositive;
+        const double c = use_lower ? qp.lower(i) : qp.upper(i);
+        if (!(std::abs(c) < qp.infinite_bound)) {
+            return false; // the minimum is -inf: no certificate
+        }
+        each([&](double a, double y) { total.add_product({a, y, c}); });
+    }
+    for (Index j = 0; j < qp.me(); ++j) {
+        total.add_product({y_e(j), qp.be(j)}, /*negate=*/true);
+    }
+    for (Index j = 0; j < qp.mi(); ++j) {
+        total.add_product({y_i(j), qp.bi(j)}, /*negate=*/true);
+    }
+    total.add_product({threshold}, /*negate=*/true);
+    return total.sign() == detail::ExactSign::kPositive;
+}
+
 // THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the standalone verifier
 // (detail/qp/kernel/farkas_verifier.h) on this problem's data and box -- the EFFECTIVE box, since
 // `qp` is the walk's effective problem (trust-region window folded into lower/upper) -- with
@@ -78,7 +132,8 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
 // EXACTLY in integer arithmetic and certifies iff S > 0 (a needed side at or beyond
 // infinite_bound declines). Nothing there rounds, so no product that underflows, no cancellation
 // and no FP mode can make a non-certificate pass. An empty block's multiplier vector is not read
-// (the callers may pass one of any size there), as before.
+// (the callers may pass one of any size there), as before. A box with crossed finite sides, which
+// the verifier refuses, keeps the engine's previous reading (crossed_box_exceeds above).
 bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
     const auto as_span = [](const Vec &v) {
         return std::span<const double>(v.data(), static_cast<std::size_t>(v.size()));
@@ -98,7 +153,11 @@ bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, d
         in.y_i = as_span(y_i);
     }
     in.margin = threshold;
-    return detail::cert::verify_farkas_exact(in).verdict == detail::cert::FarkasVerdict::kCertified;
+    const detail::cert::FarkasReading r = detail::cert::verify_farkas_exact(in);
+    if (r.refusal == detail::cert::FarkasRefusal::kCrossedSides) {
+        return crossed_box_exceeds(qp, y_e, y_i, threshold);
+    }
+    return r.verdict == detail::cert::FarkasVerdict::kCertified;
 }
 
 } // namespace

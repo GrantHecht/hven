@@ -24,9 +24,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   infeasible over the box, and reports the gap it compared. It reads every value from its bit
   pattern, so neither fast-math compilation nor a flush-to-zero environment changes a verdict;
   input with bounds crossed after the absent-side cutoff is refused rather than read. The
-  active-set QP solver's exact infeasibility reading now calls it, with unchanged answers except
-  on a box whose finite bounds cross by no more than the feasibility tolerance (a larger crossing
-  is reported infeasible at entry, as before), where such a candidate is now declined.
+  active-set QP solver's exact infeasibility reading now calls it. No change in behaviour: on a
+  box whose finite bounds cross by no more than the feasibility tolerance (admitted at entry;
+  a larger crossing is reported infeasible there), which the verifier refuses, the solver keeps
+  its previous reading.
 
 ## 0.2.2 — exact bounds, termination and reporting
 
