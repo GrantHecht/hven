@@ -18,13 +18,13 @@
 /// that can name the data, the box and a candidate y = (y_E, y_I) can use it.
 ///
 /// The reading (every step exact; no floating-point operation is applied to a value):
-///   1. Validity (V0). The input is INVALID (verdict kInvalidInput) if any value is NaN; if any
+///   1. Validity. The input is INVALID (verdict kInvalidInput) if any value is NaN; if any
 ///      stored entry of A_E or A_I, or any entry of b_E, b_I, y_E, y_I, is infinite; if the margin
 ///      T is infinite or negative; if infinite_bound is NaN or not positive; if some l_j = +inf or
 ///      u_j = -inf; or if, after step 2, both sides of a column are finite and l_j > u_j (a column
 ///      with crossed sides: the box is empty, and the reading below would then not be the minimum
 ///      over it).
-///   2. Sides (V1). The lower side of column j is finite iff |l_j| < infinite_bound, the upper iff
+///   2. Sides. The lower side of column j is finite iff |l_j| < infinite_bound, the upper iff
 ///      |u_j| < infinite_bound; a side that is not finite is absent (this only enlarges the box).
 ///      infinite_bound = +inf is accepted: then exactly the infinite sides are absent.
 ///   3. y_I is replaced by max(y_I, 0) componentwise (a negative or zero entry contributes

@@ -135,7 +135,7 @@ void validate_size(std::size_t got, Index want, const char *what, const char *of
     }
 }
 
-// ---- value validation (V0; a verdict, not an exception) -----------------------------------
+// ---- value validation (a verdict, not an exception) -----------------------------------
 
 bool view_values_finite(const CsrView &m) {
     for (Index r = 0; r < m.rows; ++r) {
@@ -197,7 +197,7 @@ FarkasReading verify_farkas_exact(const FarkasInput &in) {
     validate_size(in.bi.size(), in.ai.rows, "b_I", "A_I");
     validate_size(in.y_i.size(), in.ai.rows, "y_I", "A_I");
 
-    // V0, the values.
+    // Validity of the values.
     const std::uint64_t big = load_bits(&in.infinite_bound);
     const std::uint64_t margin = load_bits(&in.margin);
     if (is_nan(big) || !is_positive(big)) {
@@ -216,7 +216,7 @@ FarkasReading verify_farkas_exact(const FarkasInput &in) {
         if (is_nan(l) || is_nan(u) || (is_inf(l) && !sign_set(l)) || (is_inf(u) && sign_set(u))) {
             return refused(FarkasRefusal::kNonFiniteBox, j);
         }
-        // V1 and the crossed-sides rule: both processed sides finite and l > u.
+        // The crossed-sides rule: both processed sides finite and l > u.
         if (abs_less(l, big) && abs_less(u, big) && greater(l, u)) {
             return refused(FarkasRefusal::kCrossedSides, j);
         }
@@ -273,7 +273,8 @@ FarkasReading verify_farkas_exact(const FarkasInput &in) {
         }
         const ExactSign s = col.sign();
         if (s == ExactSign::kRefused) {
-            return refused(FarkasRefusal::kNonFiniteData); // unreachable after V0
+            return refused(
+                FarkasRefusal::kNonFiniteData); // unreachable once the values are validated
         }
         if (s == ExactSign::kZero) {
             continue;
@@ -301,7 +302,7 @@ FarkasReading verify_farkas_exact(const FarkasInput &in) {
     total.add_product({in.margin}, /*negate=*/true);
     const ExactSign gs = total.sign();
     if (gs == ExactSign::kRefused) {
-        return refused(FarkasRefusal::kNonFiniteData); // unreachable after V0
+        return refused(FarkasRefusal::kNonFiniteData); // unreachable once the values are validated
     }
     FarkasReading r;
     r.verdict =
