@@ -70,13 +70,10 @@ hven_add_test_executable(hven_qp_tests
 # test_rank_certificate.cpp generates its cases with floating-point code (Householder, R^-1, least
 # squares) whose results must be bit-identical in every build type and on every platform -- its
 # RankCertDeterminism hash pins assert it -- so it is compiled strict-FP, like the module it tests
-# (src/CMakeLists.txt, _hven_strict_fp_sources). Appended after the target's flags, so it wins.
-if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
-    set_source_files_properties(test_rank_certificate.cpp PROPERTIES COMPILE_OPTIONS "/fp:strict")
-else()
-    set_source_files_properties(test_rank_certificate.cpp
-        PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
-endif()
+# (cmake/hven_strict_fp.cmake, the closed list of CLAUDE.md section 7). Appended after the target's
+# flags, so it wins.
+hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_rank_certificate.cpp")
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the

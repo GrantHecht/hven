@@ -306,6 +306,18 @@ no exceptions:
   one **declared event** — phase C's task U0 — governed by the protocol
   above, not an exception to it. See
   `docs/notes/2026-08-15-m3-phase-c-plan.md` §0 and §6 U0.
+- **One exception to that regime: strict floating point** (owner ruling,
+  2026-12-19). The QP kernel's certificate translation units (with the
+  exact Farkas recheck's summation, `exact_sum.cpp`, the precedent), the
+  tests that must reproduce their arithmetic bit for bit, and the vendored
+  LU library (`dep/lusol-cpp`) compile with no fast-math-class flag and no
+  contraction, because their correctness arguments assume IEEE binary64
+  round-to-nearest evaluation, one operation at a time, without
+  contraction or reassociation. The list is **closed**: it lives in
+  `cmake/hven_strict_fp.cmake`, whose configure-time check fails if a
+  listed unit loses its strict options or carries a forbidden flag, or if
+  anything off the list is compiled strict. An addition needs the same
+  owner approval.
 
 ## 8. Process rules for agents
 

@@ -98,22 +98,16 @@ target_sources(hven PRIVATE
 )
 # exact_sum.cpp's error-free transformations (TwoSum, the fma TwoProduct) are exact only under
 # strict IEEE arithmetic; the project default (SAFER_FAST) is -ffast-math, which reassociates them
-# into nonsense. This TU alone is compiled strict. Appended after the target's flags, so it wins.
-# (The TU's own float_control pragmas cover the HVEN_TESTING object library, a different directory
-# scope this property does not reach.)
-# The certified kernel's certificate TUs (design rev8 FP-ENV: outward-rounded bounds, each one IEEE
-# operation in the written order) take the same treatment for the same reason.
-set(_hven_strict_fp_sources
+# into nonsense. The certified kernel's certificate TUs (outward-rounded bounds, each one IEEE
+# operation in the written order) need the same. These TUs are compiled strict, the closed
+# exception of CLAUDE.md section 7 (cmake/hven_strict_fp.cmake: the list, the options, and the
+# configure-time check that they stick). The options are appended after the target's flags, so
+# they win. (Each TU's own float_control pragmas cover the HVEN_TESTING object library, a
+# different directory scope this property does not reach.)
+hven_strict_fp_sources(TARGET_DIRECTORY hven SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/fp_outward.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/rank_certificate.cpp")
-if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
-    set_source_files_properties(${_hven_strict_fp_sources}
-        TARGET_DIRECTORY hven PROPERTIES COMPILE_OPTIONS "/fp:strict")
-else()
-    set_source_files_properties(${_hven_strict_fp_sources}
-        TARGET_DIRECTORY hven PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
-endif()
 
 # --- warmstart: the warm-start currency and the hand-off bridges ----------------------------
 target_sources(hven PRIVATE

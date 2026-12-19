@@ -187,6 +187,13 @@ endif()
 include(cmake/hven_compile_options.cmake)
 hven_compile_options()
 
+# The one exception to that uniform regime (CLAUDE.md section 7): a closed list of translation
+# units and the vendored LU library compiled strict floating-point. The helpers mark and register
+# them; the check runs at the end of this directory, after src/ and tests/ have registered theirs,
+# and fails the configure if one lost its strict options or the list grew.
+include(cmake/hven_strict_fp.cmake)
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_check_strict_fp)
+
 message(STATUS "Floating-point mode: ${HVEN_FP_MODE}")
 if(HVEN_FP_MODE STREQUAL "STRICT")
     message(STATUS "IEEE 754 compliance: STRICT (no fast-math relaxations)")
