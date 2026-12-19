@@ -23,8 +23,8 @@ history is what the two exceptions below are about.
 - Public headers: `include/hven/`
 - CMake target: `hven::hven`, consumable either via `add_subdirectory`
   (tycho's mode) or as an installed CMake package: `cmake --install`
-  produces libhven.a, the flattened headers (hven's own plus its vendored
-  Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
+  produces libhven.a and the vendored lusol-cpp's liblusol.a, the flattened
+  headers (hven's own plus its vendored Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
   `<prefix>/lib/cmake/hven` (or `lib64/` on Linux via GNUInstallDirs), so `find_package(hven)` +
   `target_link_libraries(app hven::hven)` works against an install tree.
   See `scripts/check_install_smoke.sh` for the standalone install/consume
@@ -119,7 +119,7 @@ bindings/          reserved for the optional Python module (nothing builds yet)
 scripts/           gates and instruments (install smoke, export contract,
                     P-SYM, PCH neutrality, census and replay runners)
 cmake/             Find* modules, compile options, the package config template
-dep/               vendored submodules (Eigen, fmt)
+dep/               vendored submodules (Eigen, fmt, lusol-cpp)
 notices/           third-party license notices (protected: §6)
 docs/              engineering documentation; docs/notes/ holds frozen records
 ```

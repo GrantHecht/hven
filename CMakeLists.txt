@@ -217,7 +217,7 @@ endif()
 ###################### Find and set our dependencies ###########################
 ################################################################################
 
-foreach(_hven_dep eigen fmt)
+foreach(_hven_dep eigen fmt lusol-cpp)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/dep/${_hven_dep}/CMakeLists.txt")
         message(FATAL_ERROR
             "Bundled ${_hven_dep} not found at dep/${_hven_dep}/. "
@@ -243,6 +243,28 @@ target_include_directories(hven_dep_fmt SYSTEM INTERFACE
 )
 target_compile_definitions(hven_dep_fmt INTERFACE FMT_HEADER_ONLY)
 add_library(fmt::fmt-header-only ALIAS hven_dep_fmt)
+
+# lusol-cpp -- the sparse LU factorization (a C++ port of LUSOL), vendored at dep/lusol-cpp and
+# built from its own CMakeLists.txt as the static library `lusol` (alias lusol::lusol). Its tests,
+# examples and install rules stay off (they default off under add_subdirectory; set here so a
+# parent's cache cannot turn them on). hven links it PRIVATE: no public hven header includes it.
+# Because libhven.a is static, the link still reaches every consumer, so `lusol` is installed and
+# exported with hven's own targets (the install block below) as hven::lusol, a link-only target
+# nobody names: find_package(hven) and add_subdirectory(hven) consumers need nothing new.
+set(LUSOL_BUILD_TESTS OFF)
+set(LUSOL_BUILD_EXAMPLES OFF)
+set(LUSOL_INSTALL OFF)
+add_subdirectory(dep/lusol-cpp)
+# The strict floating-point exception (CLAUDE.md section 7): lusol-cpp's arithmetic is validated
+# bit-for-bit against the reference LUSOL with contraction off; it already compiles with
+# -ffp-contract=off and no fast-math flag of its own, and this pins it (on every frontend) and
+# registers it for the check.
+hven_strict_fp_target(lusol)
+# The exported target is link-only: its headers are not installed (no public hven header needs
+# them), so lusol-cpp's own $<INSTALL_INTERFACE:include> would name headers that are not there.
+# Keep its build-tree include directory only.
+set_property(TARGET lusol PROPERTY INTERFACE_INCLUDE_DIRECTORIES
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/dep/lusol-cpp/include>")
 
 # Set up external dependencies
 find_package(Threads REQUIRED)
@@ -359,6 +381,11 @@ target_link_libraries(hven PUBLIC
     $<BUILD_INTERFACE:fmt::fmt-header-only>
     $<BUILD_INTERFACE:Threads::Threads>
 )
+# lusol-cpp: PRIVATE and NOT BUILD_INTERFACE-wrapped. A static library's private dependency is
+# still on its consumers' link line ($<LINK_ONLY:hven::lusol> in hvenTargets.cmake), so the
+# target is exported with hven (the install block below) instead of re-attached by
+# hvenConfig.cmake.in.
+target_link_libraries(hven PRIVATE lusol::lusol)
 target_include_directories(hven PUBLIC $<BUILD_INTERFACE:${INCLUDE_DIRS}>)
 target_link_libraries(hven PUBLIC $<BUILD_INTERFACE:${LINK_LIBS}>)
 if(APPLE)
@@ -646,9 +673,10 @@ endif()
 # cmake/git-submodule-*.cmake and the FATAL_ERROR guards above, which run
 # the same regardless of who is the top-level project).
 #
-# Only the `hven` target itself is installed/exported. hven_dep_eigen and
-# hven_dep_fmt (the local INTERFACE targets ALIASed to Eigen3::Eigen /
-# fmt::fmt-header-only) are deliberately NOT part of hvenTargets: every link
+# Only the `hven` target and the vendored `lusol` library it links are
+# installed/exported. hven_dep_eigen and hven_dep_fmt (the local INTERFACE
+# targets ALIASed to Eigen3::Eigen / fmt::fmt-header-only) are deliberately
+# NOT part of hvenTargets: every link
 # to them on the `hven` target above is BUILD_INTERFACE-wrapped, so they
 # never appear in the exported target's usage requirements in the first
 # place, and install(EXPORT) never has to reason about exporting an ALIAS of
@@ -663,6 +691,17 @@ include(CMakePackageConfigHelpers)
 # DESTINATION on top of that duplicated the same path twice in the generated
 # hvenTargets.cmake's INTERFACE_INCLUDE_DIRECTORIES. One source of truth.
 install(TARGETS hven
+    EXPORT hvenTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+# lusol-cpp's static library (liblusol.a), in the same export set: libhven.a's link interface
+# names it, so install(EXPORT) requires it there, and hvenTargets.cmake defines it as
+# hven::lusol for that link line alone. Its headers are not installed (see the lusol-cpp block
+# above); its licence is in notices/.
+install(TARGETS lusol
     EXPORT hvenTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

@@ -15,7 +15,7 @@ newer commit lands on the same ref.
 
 Runs on `ubuntu-latest`. Steps:
 
-1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`).
+1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`, `dep/lusol-cpp`).
 2. Install `clang` and `ninja-build` via apt.
 3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (the lane is the reference build for the exact route pins, so
    it names its MKL; 2026.1 and 2026.2 are bit-identical on every route-pin cell)

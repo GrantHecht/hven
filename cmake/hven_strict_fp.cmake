@@ -8,12 +8,19 @@
 # they are compiled strict. The list is _hven_strict_fp_closed_list below; adding to it needs the
 # same owner approval the exception itself had.
 #
-#   hven_strict_fp_options(<out-var>)
+#   hven_strict_fp_options(<out-var> [GROUP])
 #       The options that make a TU strict on this toolchain: /fp:strict under an MSVC-style
 #       frontend, -fno-fast-math -ffp-contract=off otherwise. They are appended AFTER the
 #       target's own options (source-level options come last on the compile line, and a target's
 #       own options come after the directory's), so they override any fast-math flag given
 #       earlier: clang's -fno-fast-math resets every fast-math sub-flag set before it.
+#       De-duplication: CMake drops a repeated single option, keeping the FIRST copy. lusol-cpp
+#       sets -ffp-contract=off itself, so on its target a plain list would lose our later copy
+#       and leave -fno-fast-math last, whose effect on the contraction setting has differed
+#       between clang versions. GROUP returns the options as one SHELL: group, which is kept
+#       whole and in place; it is the form for target options. Source COMPILE_OPTIONS do not
+#       accept SHELL: (it reaches the compiler verbatim) and are not de-duplicated against the
+#       target's options (checked: both copies stay on the line), so sources take the plain list.
 #
 #   hven_strict_fp_sources(TARGET_DIRECTORY <target> SOURCES <absolute path>...)
 #       Compile these sources of <target> strict, and register them for the check.
@@ -27,12 +34,12 @@
 #         - something is registered that is not on the closed list, or a closed-list entry
 #           whose owner is configured (the library always, a test when its target exists)
 #           is not registered;
-#         - a registered source does not END with the strict options, or carries a forbidden
-#           flag in its own COMPILE_OPTIONS or COMPILE_FLAGS;
+#         - a registered source does not END with the strict options (each held once), or
+#           carries a forbidden flag in its own COMPILE_OPTIONS or COMPILE_FLAGS;
 #         - a registered library source (under src/) lacks the in-file pragmas that hold it
 #           strict in the HVEN_TESTING object library, a different directory scope the source
 #           property does not reach;
-#         - a registered target's COMPILE_OPTIONS do not END with the strict options, a library
+#         - a registered target's COMPILE_OPTIONS do not END with the strict group (held once), a library
 #           it links contributes compile options (they would land after the strict ones), or one
 #           of its sources carries a forbidden flag.
 #       It reads back what will be on the compile line rather than trusting that the helpers
@@ -51,20 +58,27 @@ set(_hven_strict_fp_closed_list
     # The rank certificate's test: its case generators must give the same doubles in every
     # build and on every platform (its hash pins assert it).
     "tests/qp/test_rank_certificate.cpp"
+    # The vendored sparse LU (dep/lusol-cpp), validated bit-for-bit with contraction off.
+    "target:lusol"
 )
 
 # Flags that must not appear in a registered source's or target's own options. The strict
 # options come last, so a forbidden flag earlier on the line is overridden; one in these
 # properties is refused anyway, because it states an intent the exception forbids.
 set(_hven_strict_fp_forbidden_regex
-    "(^|[ ;])(-ffast-math|-Ofast|-ffp-contract=(fast|on|fast-honor-pragmas)|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|-fno-signed-zeros|-ffinite-math-only|-fapprox-func|-ffp-model=(fast|aggressive)|-fno-honor-nans|-fno-honor-infinities|[/-]fp:fast|/clang:-ffast-math)($|[ ;])")
+    "(^|[ ;:])(-ffast-math|-Ofast|-ffp-contract=(fast|on|fast-honor-pragmas)|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|-fno-signed-zeros|-ffinite-math-only|-fapprox-func|-ffp-model=(fast|aggressive)|-fno-honor-nans|-fno-honor-infinities|[/-]fp:fast|/clang:-ffast-math)($|[ ;])")
 
 function(hven_strict_fp_options out)
     if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
-        set(${out} "/fp:strict" PARENT_SCOPE)
+        set(_opts "/fp:strict")
     else()
-        set(${out} "-fno-fast-math;-ffp-contract=off" PARENT_SCOPE)
+        set(_opts "-fno-fast-math;-ffp-contract=off")
     endif()
+    if("GROUP" IN_LIST ARGN)
+        list(JOIN _opts " " _opts)
+        set(_opts "SHELL:${_opts}")
+    endif()
+    set(${out} "${_opts}" PARENT_SCOPE)
 endfunction()
 
 function(hven_strict_fp_sources)
@@ -84,26 +98,39 @@ function(hven_strict_fp_sources)
 endfunction()
 
 function(hven_strict_fp_target target)
-    hven_strict_fp_options(_opts)
+    hven_strict_fp_options(_opts GROUP)
     target_compile_options(${target} PRIVATE ${_opts})
     set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_TARGETS "${target}")
 endfunction()
 
-# <opts> must end with the strict options and must not name a forbidden flag.
-function(_hven_strict_fp_require_tail what opts)
-    hven_strict_fp_options(_strict)
-    list(LENGTH _strict _ns)
+# <opts> must end with <strict> (a list), hold each of its entries once (an earlier copy would
+# be the one de-duplication keeps), and not name a forbidden flag.
+function(_hven_strict_fp_require_tail what opts strict)
+    list(LENGTH strict _ns)
     list(LENGTH opts _no)
     set(_tail "")
     if(_no GREATER_EQUAL _ns)
         math(EXPR _first "${_no} - ${_ns}")
         list(SUBLIST opts ${_first} ${_ns} _tail)
     endif()
-    if(NOT "${_tail}" STREQUAL "${_strict}")
+    set(_once TRUE)
+    foreach(_s IN LISTS strict)
+        set(_count 0)
+        foreach(_o IN LISTS opts)
+            if(_o STREQUAL _s)
+                math(EXPR _count "${_count} + 1")
+            endif()
+        endforeach()
+        if(NOT _count EQUAL 1)
+            set(_once FALSE)
+        endif()
+    endforeach()
+    if(NOT "${_tail}" STREQUAL "${strict}" OR NOT _once)
         message(FATAL_ERROR
             "hven: ${what} is on the strict floating-point list (CLAUDE.md section 7) but its "
-            "options do not end with the strict ones (${_strict}): '${opts}'. Something replaced "
-            "or appended to them; the strict options must come last.")
+            "options do not end with the strict ones '${strict}', each held once: '${opts}'. "
+            "Something replaced, duplicated or appended to them; the strict options must come "
+            "last.")
     endif()
     if("${opts}" MATCHES "${_hven_strict_fp_forbidden_regex}")
         message(FATAL_ERROR
@@ -155,7 +182,8 @@ function(hven_check_strict_fp)
         if(NOT _opts)
             set(_opts "")
         endif()
-        _hven_strict_fp_require_tail("${_rel} (target ${_tgt})" "${_opts}")
+        hven_strict_fp_options(_strict)
+        _hven_strict_fp_require_tail("${_rel} (target ${_tgt})" "${_opts}" "${_strict}")
         get_source_file_property(_flags "${_src}" TARGET_DIRECTORY ${_tgt} COMPILE_FLAGS)
         if(_flags)
             _hven_strict_fp_require_no_forbidden("${_rel} (target ${_tgt})" "${_flags}")
@@ -178,7 +206,8 @@ function(hven_check_strict_fp)
     foreach(_tgt IN LISTS _targets)
         list(APPEND _registered "target:${_tgt}")
         get_target_property(_opts ${_tgt} COMPILE_OPTIONS)
-        _hven_strict_fp_require_tail("target ${_tgt}" "${_opts}")
+        hven_strict_fp_options(_group GROUP)
+        _hven_strict_fp_require_tail("target ${_tgt}" "${_opts}" "${_group}")
         get_target_property(_libs ${_tgt} LINK_LIBRARIES)
         if(_libs)
             foreach(_l IN LISTS _libs)

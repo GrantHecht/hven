@@ -28,7 +28,8 @@ both.
   Accelerate** on macOS. hven's CMake finds MKL through `MKLROOT` or
   `ONEAPI_ROOT`; source your oneAPI environment first (`source
   /opt/intel/oneapi/setvars.sh`) or export one of them.
-- Eigen and fmt are vendored as git submodules under `dep/`; nothing else is
+- Eigen, fmt and lusol-cpp (a sparse LU factorization, built as a static
+  library) are vendored as git submodules under `dep/`; nothing else is
   downloaded to build the library.
 
 ### Build and install
@@ -42,8 +43,9 @@ cmake --install build --prefix <prefix>
 ```
 
 The configure step prints which backend it found. The install puts
-`libhven.a`, the headers (hven's own, plus the vendored Eigen and fmt it
-needs) and the CMake package files under `<prefix>/lib64/cmake/hven` (or
+`libhven.a` and `liblusol.a` (the vendored sparse LU, which `libhven.a`
+links), the headers (hven's own, plus the vendored Eigen and fmt it needs) and
+the CMake package files under `<prefix>/lib64/cmake/hven` (or
 `lib/cmake/hven`, depending on your platform's `GNUInstallDirs`).
 
 A build in tree also builds `examples/` and the test suite; pass
