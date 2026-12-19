@@ -228,7 +228,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `optimality_tol` relative to the size of the terms it sums, so a component of large,
     cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
     ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
-    test").
+    test"). With `row_scaling` and a very small objective scale factor (about 1e-6 or below) the
+    scaled iteration may be unable to reach `optimality_tol` in your units; such a solve ends at the
+    caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
     ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step

@@ -120,7 +120,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   (SAWPATH), and it passes; with `row_scaling` on, 6 of 120 `optimal` results did not hold the
   stationarity test in your units (HS64, SPANHYD and four STEENBR problems, two of which,
   STEENBRB and STEENBRD, had objectives 0.9% and 1.4% above the best known value), and none failed
-  the complementarity test.
+  the complementarity test. Outcome of the change on that set: at the default options every
+  result is identical (the change acts only when a scaling is active). With `row_scaling` on, those
+  six results are refused at least once. Five take one further iteration and end `optimal`
+  (HS64, STEENBRB, STEENBRC, STEENBRD, STEENBRE). One, SPANHYD, ends `acceptable` at the same
+  objective, because its stationarity in your units stays at 5e-5: the objective scale factor there
+  is about 1e-6, and the scaled iteration does not resolve multipliers below that. This is not a
+  fix for wrong answers: none of the six changes its final objective by more than 1.2e-7 relative.
 - **Changed: after a restoration phase the funnel width is at least the violation of the point
   handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
   violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a
