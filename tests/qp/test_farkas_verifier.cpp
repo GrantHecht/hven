@@ -37,7 +37,6 @@
 #include <cfenv>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <limits>
@@ -479,8 +478,23 @@ double pow2(int e) {
 
 /// x * 2^e as one correctly rounded multiplication with an exact power of two (std::ldexp is not
 /// used: its result in the subnormal range is not required to be correctly rounded).
-double scaled(double x, int e) { return x * pow2(e); }
+double scaled(double x, int e) {
+    if (e >= -1074) {
+        return x * pow2(e);
+    }
+    // Below the smallest power of two: step down by 2^-1000 first (exact for the generators'
+    // values, checked), so that the one rounding is the final multiplication, as std::ldexp rounds
+    // once.
+    const double t = x * pow2(-1000);
+    if (t / pow2(-1000) != x) {
+        throw std::out_of_range("scaled: the first step is not exact");
+    }
+    return t * pow2(e + 1000);
+}
 
+// One random draw per full expression: C++ does not specify the order in which the arguments of a
+// call, or the two operands of most operators, are evaluated, so an expression with two draws would
+// generate different inputs on different compilers. Every draw below is its own statement.
 struct Gen {
     std::mt19937_64 rng;
     explicit Gen(std::uint64_t seed) : rng(seed) {}
@@ -497,6 +511,13 @@ struct Gen {
             m = -m;
         }
         return scaled(static_cast<double>(m), e);
+    }
+    /// dyadic() with a mantissa of 1..53 bits (drawn first) and an exponent in [lo, hi] (drawn
+    /// second).
+    double dyadic_any(int lo, int hi) {
+        const int bits = static_cast<int>(in(1, 53));
+        const int e = static_cast<int>(in(lo, hi));
+        return dyadic(bits, e);
     }
     double small_int(int range) { return static_cast<double>(in(-range, range)); }
 };
@@ -536,10 +557,14 @@ double dyadic_to_double_trunc(const orc::Dyadic &d) {
         }
     }
     const auto e = static_cast<int>(std::clamp<std::int64_t>(d.exp + drop, -100000, 100000));
-    if (e < -1074 || e > 1023) {
-        return kNaN; // outside the exact power-of-two range: the caller drops the case
+    // Outside the range scaled() can reach, the result is what a single rounding gives: infinity
+    // above (m >= 1), zero below (m < 2^53).
+    double v = 0.0;
+    if (e > 1023) {
+        v = kInf;
+    } else if (e >= -2074) {
+        v = scaled(static_cast<double>(m), e);
     }
-    const double v = scaled(static_cast<double>(m), e);
     return d.mant.sign() < 0 ? -v : v;
 }
 
@@ -655,9 +680,7 @@ Problem build_ties(Gen &g, int) {
 // triple products far beyond the double range in both directions.
 Problem build_scaling(Gen &g, int) {
     Problem p = shape(g, 4, 3, 3);
-    const auto wild = [&](int lo, int hi) {
-        return g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(lo, hi)));
-    };
+    const auto wild = [&](int lo, int hi) { return g.dyadic_any(lo, hi); };
     for (double &v : p.ae) {
         v = g.coin(3) ? 0.0 : wild(-1074, 971);
     }
@@ -711,9 +734,7 @@ Problem build_underflow(Gen &g, int index) {
         return p;
     }
     Problem p = shape(g, 3, 2, 2);
-    const auto tiny = [&]() {
-        return g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(-1126, -1000)));
-    };
+    const auto tiny = [&]() { return g.dyadic_any(-1126, -1000); };
     for (double &v : p.ae) {
         v = g.coin(3) ? 0.0 : tiny();
     }
@@ -937,10 +958,10 @@ Problem build_feasible(Gen &g, int) {
         p.bi[static_cast<std::size_t>(r)] = scaled(static_cast<double>(ax + g.in(0, 2)), sc);
     }
     for (double &v : p.ye) {
-        v = g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(-700, 600)));
+        v = g.dyadic_any(-700, 600);
     }
     for (double &v : p.yi) {
-        v = g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(-700, 600)));
+        v = g.dyadic_any(-700, 600);
     }
     p.big = g.coin(2) ? 1e20 : kInf;
     p.margin = g.coin(2) ? 0.0 : pow2(static_cast<int>(g.in(-1074, -900)));
@@ -1027,7 +1048,7 @@ Problem build_infeasible(Gen &g, int) {
     const double num = static_cast<double>(g.in(1, 9));
     const double den = static_cast<double>(2 * g.in(1, 7) + 1);
     const int e = static_cast<int>(g.in(-30, 30));
-    const auto scaled = [&](std::int64_t v) {
+    const auto scale_y = [&](std::int64_t v) {
         // v num / den truncated to about 50 bits in integers (|v num| <= 27, so v num 2^50 fits),
         // then an exact power-of-two scaling.
         const std::int64_t q = (v * static_cast<std::int64_t>(num) * (std::int64_t{1} << 50)) /
@@ -1035,10 +1056,10 @@ Problem build_infeasible(Gen &g, int) {
         return scaled(static_cast<double>(q), e - 50);
     };
     for (std::size_t k = 0; k < ye.size(); ++k) {
-        p.ye[k] = scaled(ye[k]);
+        p.ye[k] = scale_y(ye[k]);
     }
     for (std::size_t k = 0; k < yi.size(); ++k) {
-        p.yi[k] = scaled(yi[k]);
+        p.yi[k] = scale_y(yi[k]);
     }
     p.big = g.coin(2) ? 1e20 : kInf;
     p.margin = g.coin(2) ? 0.0 : pow2(static_cast<int>(g.in(-60, -1)));
