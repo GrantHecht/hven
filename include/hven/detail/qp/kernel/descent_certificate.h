@@ -26,10 +26,15 @@
 /// statement are machine-checked (proofs/lean/QpKernelProofs/Descent.lean and DescentFp.lean,
 /// theorems certified_descent_fp, dense_descent_fp, axpy_coord_sound, gammaHi_sound,
 /// kappaHi_sound, kappaLo_sound, computed_stepRule_descent) in a model of binary64 round-to-nearest
-/// with gradual underflow and no overflow; this module refuses (reports invalid / not certified)
-/// whenever a value it would rely on is not finite, which covers the overflow cases that model
-/// leaves out. Rounding-error bounds follow Higham, Accuracy and Stability of Numerical Algorithms
-/// (2nd ed., 2002), section 3.1 (gamma_n) with an explicit absolute term for underflow.
+/// with gradual underflow and no overflow. Overflow is handled by the outward-rounded operations
+/// themselves (fp_outward.h: the bounds hold for overflowing results too): an overflow inside one
+/// can still give a valid finite bound (minus the largest finite number is still an upper bound
+/// on a result that overflowed to minus infinity, and the largest finite number a lower bound on
+/// one that overflowed to plus infinity), so such a case may still be certified, soundly. The
+/// module refuses (reports invalid / not certified) when an input is not finite and when a value it
+/// would rely on is not finite after rounding. Rounding-error bounds follow Higham, Accuracy and
+/// Stability of Numerical Algorithms (2nd ed., 2002), section 3.1 (gamma_n) with an explicit
+/// absolute term for underflow.
 ///
 /// Every routine runs its arithmetic in a strict-FP translation unit under FpEnvGuard (round to
 /// nearest, no flush-to-zero, no denormals-are-zero), one IEEE operation at a time and in the
