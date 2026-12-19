@@ -60,6 +60,8 @@ set(_hven_strict_fp_closed_list
     "tests/qp/test_rank_certificate.cpp"
     # The vendored sparse LU (dep/lusol-cpp), validated bit-for-bit with contraction off.
     "target:lusol"
+    # The smoke test that calls it, compiled under the same regime.
+    "tests/qp/test_lusol_smoke.cpp"
 )
 
 # Flags that must not appear in a registered source's or target's own options. The strict

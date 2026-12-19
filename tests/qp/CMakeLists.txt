@@ -7,7 +7,8 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level, except test_rank_certificate.cpp (strict-FP, below).
+# Flags: the project's level, except test_rank_certificate.cpp and test_lusol_smoke.cpp (strict-FP,
+# below).
 ################################################################################
 
 set(_hven_qp_sources)
@@ -30,6 +31,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
+    test_lusol_smoke.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
@@ -74,6 +76,13 @@ hven_add_test_executable(hven_qp_tests
 # flags, so it wins.
 hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/test_rank_certificate.cpp")
+
+# test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly: hven links it
+# PRIVATE, so its headers reach this executable only through its own link. Compiled strict-FP
+# like the library it calls (the closed list of CLAUDE.md section 7).
+target_link_libraries(hven_qp_tests PRIVATE lusol::lusol)
+hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_lusol_smoke.cpp")
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
