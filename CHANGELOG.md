@@ -1,9 +1,6 @@
 # Changelog
 
-### Unreleased (0.2.2)
-
-Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
-reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.2`.
+## 0.2.2 — exact bounds, termination and reporting
 
 #### QP
 

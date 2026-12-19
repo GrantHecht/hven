@@ -27,7 +27,7 @@ The contract: what each option, counter, trace record and status means.
 | [qp-subproblems.md](qp-subproblems.md) | The SQP engine's QP subproblem: its statuses per QP engine, the reasons a QP answer ends `kInexact`, and the rule by which the SQP engine accepts or refuses such an answer |
 | [concurrency.md](concurrency.md) | The concurrency contract: what N solvers on N threads may do and may not share, the process-global exceptions, and what is not promised |
 | [statuses.md](statuses.md) | Every `SolveStatus` and `StopReason` by engine, what certified and uncertified `kInfeasible` mean, `QpStatus` by producing QP engine with the multipliers each returns, the inexact reason and disposition, and what a status does not guarantee |
-| [known-limitations.md](known-limitations.md) | Known gaps in 0.2.1, grouped by the theme of the planned work: globalization soundness, termination and reporting, the QP engine, options and interface, tooling; with what you can do today |
+| [known-limitations.md](known-limitations.md) | Known gaps in 0.2.2, grouped by the theme of the planned work: globalization soundness, termination and reporting, the QP engine, options and interface, tooling; with what you can do today |
 | [assembly-protocol.md](assembly-protocol.md) | Building a problem from pieces (interior-point engine only): the declaration, handles, index maps and claims, the scatter and lock protocol, threading, evaluation failure |
 
 ## Guides for a specific use
