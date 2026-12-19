@@ -7,25 +7,25 @@
 usage: compare_l4.py <offline.tsv> <replay.tsv> [--name NAME] [--quiet] [--expect N]
                      [--instruments FILE]
 
-THE EXIT DATA-HALF FIELD (AMENDMENT-QPCS-M8 section 3 and section 5 row 12; DECLARATION-QPCS-legs-r3
-r3-4.8). `exit_data_half_refusal` (the certificate's data half read on the EXPORTED point and
-multipliers, whatever the tier) is ASSERTED: any dump on which the two sides disagree is a DISAGREE,
+THE EXIT DATA-HALF FIELD. `exit_data_half_refusal` (the certificate's data half read on the
+EXPORTED point and multipliers, whatever the tier) is ASSERTED: any dump on which the two sides
+disagree is a DISAGREE,
 rc 1, with no band tolerance (it is a verdict, not a rounding-scale sub-classification). Both inputs
 must carry the column, and exactly N dumps (`--expect`, default 1116: the p7 corpus), or the run is
 refused (rc 2, tokens FIELD and COUNT). The first output lines are the R-SELF blob line and a
-provenance stamp (r3-4.1 R-SELF; `--instruments` names the INSTRUMENTS.txt to check, default
+provenance stamp (R-SELF; `--instruments` names the INSTRUMENTS.txt to check, default
 legs-r3/INSTRUMENTS.txt of the repository; absent, the instrument reports UNPINNED and runs). The last
 line is `RESULT rc=<n> <tokens>`.
 
-Pass condition (design v3 delta section 7, L4; settler C601 A12; amended by the settler's ruling
-on the row-snap L4 result, option (a)): tier agreement on every dump outside the band rho in
+Pass condition (design v3 delta section 7, L4; amended after the
+row-snap L4 result): tier agreement on every dump outside the band rho in
 [0.5, 2], borderline cases listed, any other difference stops the round -- where EXACT vs FLOOR is
 a rounding-level sub-classification of PASS and is REPORTED, not asserted. What is asserted: pass
 vs non-pass, every non-pass tier (column_local is asserted as its own tier), the sign, flip and
 data-half readings and -- when both sides carry it, i.e. replay against replay (strict build
 against production build) -- `clean`, on EVERY dump, with the other fields below.
 
-THE PRINCIPLE (settler ruling after the qpcs_151312_00001 STOP, by DEFINITION, not by observed
+THE PRINCIPLE (by DEFINITION, not by observed
 agreement): a reading is asserted across builds unless it is defined by comparing a
 rounding-scale residual against a threshold (or depends on the exact/floor split); such readings
 are REPORTED. Reported: exact vs floor, snapped_rows (it counts rows the snap zeroed; a row an
@@ -74,7 +74,7 @@ import sys
 
 BAND = (0.5, 2.0)
 PASS_SUB = ("exact", "floor")
-# Named BEFORE the rerun under the ruling: the dumps the stage-1 PAMP=4 stress test (section 6.3)
+# Named BEFORE the rerun: the dumps the stage-1 PAMP=4 stress test (section 6.3)
 # moved exact <-> floor (150727_00021, 151002_00001, 151323_00001, 151385_00001) plus
 # 150945_00001, the shape-identical twin of 151323_00001 that section 6.3 names in the same
 # near-threshold family. Do not edit this set to absorb a result.
@@ -148,7 +148,7 @@ def fl(s):
 
 
 def cls_of(win):
-    """Candidate ids of the amended reading (settler C621): 0 lambda^, 1 snap(lambda^), 2 null,
+    """Candidate ids of the amended reading: 0 lambda^, 1 snap(lambda^), 2 null,
     3-5 stage 1, 6-8 stage 2 (each read through the snap)."""
     w = int(win)
     return {-1: "none", 0: "lambda_hat", 1: "snap_hat", 2: "null"}.get(w, "stage1" if 3 <= w <= 5 else "stage2")
@@ -272,7 +272,7 @@ def main():
     ef_border = [d for d in ef if d["band"]]
     ef_reported = [d for d in ef if not d["band"] and "exact_floor" in d["fields"]]
     ef_stop = [d for d in ef if not d["band"] and "exact_floor_unpredicted" in d["fields"]]
-    # Not asserted (the ruling's list is the asserted set): the rho-tied class, the exact/floor
+    # Not asserted (the asserted set is listed above): the rho-tied class, the exact/floor
     # split and its consequent class, snapped_rows (rider L4), and the WINNING CLASS of a read
     # (which candidate won, or was best among non-passing ones): it is not a verdict, and is
     # listed below.

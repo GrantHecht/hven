@@ -3,7 +3,7 @@
 
 #pragma once
 
-// ladder_testing.h — the SQP driver's ladder seam (M7 W2 ladder round, L1/L3).
+// ladder_testing.h — the SQP driver's ladder seam.
 // Compiles to nothing unless HVEN_TESTING is defined, which only the standalone
 // hven_sqp_seam_tests executable does (docs/testing.md, the sixth seam).
 
@@ -21,8 +21,9 @@ namespace hven::detail::testing {
 /// Ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems as
 /// the engine's own N3 exit does: status kNumericalError, multipliers cleared,
 /// the iterate kept, the walk's border cache invalidated (QpEngine::invalidate_hot_state). It
-/// stands in for a QP the engine does not solve (E2-D3: the DALLASM major-1 QP at a feasible point,
-/// the READING6 E2 terminations), which no small model reproduces. The restoration sub-driver is
+/// stands in for a QP the engine does not solve (the DALLASM major-1 QP at a feasible point, the
+/// dependency-blocker terminations of larger problems), which no small model reproduces. The
+/// restoration sub-driver is
 /// touched by `fail_restoration_walk_qps` and `exhaust_restoration_elastic`, and by the walk-cap
 /// knobs
 /// (`off_rows_rungs`, `off_rows_inloop_rungs`, `report_reads_slacks_only`), which apply to any
@@ -33,20 +34,20 @@ struct SqpLadderSeam {
     /// How many kOptimal walk subproblems to let through before the first forced exit.
     static inline int pass_walk_qps = 0;
     /// Non-empty: the forced exit's iterate is the step to THIS point (engine variables), a walk
-    /// that stopped somewhere other than the optimum (M7 W2 R2 fix 1). Empty: the solved
+    /// that stopped somewhere other than the optimum. Empty: the solved
     /// optimum is kept, as before.
     static inline std::vector<double> forced_point;
     /// Only once the solve's one restoration has resumed (the DALLASM shape).
     static inline bool only_after_resume = false;
-    /// Stamp the exit as an E2 termination (`dep_blocker_terminations` = 1).
+    /// Stamp the exit as a dependency-blocker termination (`dep_blocker_terminations` = 1).
     static inline bool as_e2_termination = true;
     /// Stamp the exit as a certificate bound-half refusal (`certificate_bound_refusals` = 1).
     static inline bool as_bound_refusal = false;
     /// Stamp the exit as a certificate row-half refusal (`certificate_row_refusals` = 1).
     static inline bool as_row_refusal = false;
-    /// RF-1: stamp the exit as a stagnation stop (`stagnation_stops` = 1).
+    /// Stamp the exit as a stagnation stop (`stagnation_stops` = 1).
     static inline bool as_stagnation_stop = false;
-    /// RF-1: zero the exit's minor and factorization counts, so two forced exits at the same
+    /// Zero the exit's minor and factorization counts, so two forced exits at the same
     /// forced point carry equal fingerprints (the replay guard's fixture).
     static inline bool as_replay = false;
     /// Spell the forced exit kIterationLimit instead of kNumericalError (the other solver
@@ -57,37 +58,37 @@ struct SqpLadderSeam {
     static inline int exhaust_main_elastic = 0;
     /// How many exits were forced (read by the test).
     static inline int forced = 0;
-    /// THE RESTORATION SUB-DRIVER'S OWN (M7 W2 RST): how many of ITS kOptimal walk
+    /// THE RESTORATION SUB-DRIVER'S OWN: how many of ITS kOptimal walk
     /// subproblems to end kNumericalError the same way (multipliers cleared, the iterate
-    /// kept, no E2 stamp); 0 = off. The knobs above never touch the sub-driver.
+    /// kept, no dependency-blocker stamp); 0 = off. The knobs above never touch the sub-driver.
     static inline int fail_restoration_walk_qps = 0;
-    /// RF-1b: how many of the sub-driver's kOptimal walk subproblems to let through BEFORE
+    /// How many of the sub-driver's kOptimal walk subproblems to let through BEFORE
     /// `fail_restoration_walk_qps` starts failing them, so a phase can take steps (and capture
     /// points) before its curvature switch. 0 = off.
     static inline int pass_restoration_walk_qps = 0;
     /// Of those forced exits, how many instead read kInfeasible and have their elastic
-    /// ladder end unusable (M7 W2 RST rider M1): the exhausted tier whose nested
+    /// ladder end unusable: the exhausted tier whose nested
     /// restoration request is refused. 0 = off.
     static inline int exhaust_restoration_elastic = 0;
-    /// RF-1: stamp the sub-driver's forced exits as certificate row-half refusals
+    /// Stamp the sub-driver's forced exits as certificate row-half refusals
     /// (`certificate_row_refusals` = 1).
     static inline bool restoration_as_row_refusal = false;
-    /// RF-1 (the M13 fixture): > 0 lets the restoration order capture at most this many
+    /// The capture-limit fixture: > 0 lets the restoration order capture at most this many
     /// points per solve; later improvements leave the incumbent where it is. 0 = off.
     static inline int restoration_capture_limit = 0;
     /// How many points the restoration order captured (read by the test).
     static inline int restoration_captures = 0;
     /// How many restoration sub-driver exits were forced (read by the test).
     static inline int forced_restoration = 0;
-    /// M8 WALK CAP: how many elastic ladders (any caller, either rung engine) have their
+    /// WALK CAP: how many elastic ladders (any caller, either rung engine) have their
     /// FINAL kOptimal rung replaced by the shape the uncapped footprint excuse produced --
     /// the original block at the rung's p_ref (a zero step), every slack 0, status kOptimal,
     /// the relaxed rows left violated; 0 = off.
     static inline int off_rows_rungs = 0;
-    /// M8 WALK CAP: the ladder's report judges `closed`/`reduced` on the slacks alone, the
+    /// WALK CAP: the ladder's report judges `closed`/`reduced` on the slacks alone, the
     /// verdict before the rung-residual bound, so the driver's zero-step guard has a fixture.
     static inline bool report_reads_slacks_only = false;
-    /// M8 WALK CAP: as `off_rows_rungs`, but each of the next N kOptimal rungs is replaced
+    /// WALK CAP: as `off_rows_rungs`, but each of the next N kOptimal rungs is replaced
     /// as the ladder runs, before its closure test, not only the final one; 0 = off.
     static inline int off_rows_inloop_rungs = 0;
     /// How many rungs `off_rows_rungs` / `off_rows_inloop_rungs` replaced (read by the test).

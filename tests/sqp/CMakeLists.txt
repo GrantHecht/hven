@@ -68,7 +68,7 @@ hven_add_test_executable(hven_sqp_tests
 # TEST_FILTER excludes the ScaleF7Slow suite from ctest REGISTRATION, so the per-commit `ctest` run
 # never executes it. The tests are built and ordinary gtests; run them directly with
 #     ./tests/sqp/hven_sqp_tests --gtest_filter='ScaleF7Slow.*'
-# They must run in the phase-gate Debug sweep and in Release CI runs of the M3 gate; see the
+# They must run in the phase-gate Debug sweep and in Release CI gate runs; see the
 # banners in test_scale_smoke.cpp and test_hs_sweeps.cpp for each member's measured cost.
 
 # Continuation.ProbeBudgetBoundsAFailingProposal takes ~780 s in Debug, above the default ctest
@@ -96,9 +96,9 @@ hven_add_seam_executable(hven_sqp_seam_tests
         seam/test_sqp_second_order_seams.cpp
         seam/test_sqp_witness_fold_seams.cpp)
 
-# hven_s0_ab_dump: the S0 second-order report's A/B regression dump (tools/s0_ab_dump.cpp's
+# hven_s0_ab_dump: the second-order report's A/B regression dump (tools/s0_ab_dump.cpp's
 # banner). Test-only, never registered with ctest: it writes every pre-existing result field of
-# its cells so a BASE build and an S0 build can be compared field by field.
+# its cells so a BASE build and a build with the report can be compared field by field.
 add_executable(hven_s0_ab_dump tools/s0_ab_dump.cpp)
 target_link_libraries(hven_s0_ab_dump PRIVATE hven::hven)
 target_compile_options(hven_s0_ab_dump PRIVATE ${COMPILE_FLAGS})

@@ -71,5 +71,5 @@ library.
 
 `docs/notes/` holds the internal engineering records, which are not part of the user
 documentation. They are the dated notes, plans and ledgers, the migration docket (`dockets/`), the
-historical retarget designs, the consumed-surface audit and its static scan (`audit/`), and agent
-plans (`superpowers/`). They keep the names and facts of their own dates.
+historical retarget designs, the consumed-surface audit and its static scan (`audit/`), and
+planning records. They keep the names and facts of their own dates.

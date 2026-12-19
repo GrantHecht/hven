@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_elastic_witness_start.cpp -- M7 W2 P1E: THE WITNESS START (elastic.h,
+// test_elastic_witness_start.cpp -- THE WITNESS START (elastic.h,
 // `place_elastic_seed_at_witness`; `SqpOptions::elastic_witness_start`).
 //
-// The dumps are the C11 census's major-0 pair of two TRAIN cells (scratch diagnostic build of
+// The dumps are the census's major-0 pair of two TRAIN cells (scratch diagnostic build of
 // m7 21369067): qp0 = the primary subproblem, kInfeasible inside its radius-1 window; qp1 = the
 // first elastic rung built from it (rho 1e2), whose walk started at (0, 0) -- off every relaxed
 // equality row -- and ended kNumericalError at the dependent-blocker terminal, still off them
@@ -106,7 +106,7 @@ void expect_premise(const Pair &p) {
 /// PSD), so a KKT point is a global minimizer.
 ///
 /// `route_pinned`: the cell's replay statuses and counters are a ROUTE (SAWPATH, an exactly
-/// rank-deficient equality block decided by Pardiso's pivot perturbation: WX-R2), pinned on the
+/// rank-deficient equality block decided by Pardiso's pivot perturbation), pinned on the
 /// reference build only (the reference arm below is the original text, byte for byte). Off that
 /// build a route-pinned cell records the route and asserts the portable contract: an honest
 /// status (the rung is feasible by construction, never kInfeasible), and, when the answer is
@@ -156,7 +156,7 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
                 k.eq, k.box, k.stationarity, k.sign, k.complementarity);
 
     // BEFORE: the dumped seed now solves. DECLARED CORRECTNESS MOVE (commit 77dbf843, the
-    // dead-end rank repair, ruling C58): this premise used to assert the defect -- the shipped
+    // dead-end rank repair): this premise used to assert the defect -- the shipped
     // seed ended status != kOptimal, off its own rows by > 1e-3. The repair removed it: the seed
     // is repaired (no dead-end exit, no false certificate) and ends on its rows to ~1e-13.
     // What the walk reaches after the repair is configuration-dependent for SAWPATH (see
@@ -241,7 +241,7 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
     // The normwise figure this used to assert, k.stationarity <= 1e-6, is below what double
     // precision resolves on SAWPATH's rung: one free component sums terms of 2.4e13 to a value
     // of 3.6e2, so its rounding floor is ~eps * 2.4e13 = 5e-3 absolute (1.5e-5 on k.scale 356),
-    // and the exported pair's residual there -- 1.8e-4 on the box, 3.0e-3 on the Windows lane
+    // and the exported pair's residual there -- 1.8e-4 on the box, 3.0e-3 on the Windows job
     // (CI run 44806571361: 8.38e-6 scaled) -- is beneath it: the same x on every build (f to 12
     // digits), certified at zero motion (||p|| 1.4e-11 against step_tol 1e-9), multipliers
     // that differ by rounding alone. The box itself straddles 1e-6 run to run (5.0e-7 and
@@ -320,7 +320,7 @@ LadderArms run_ladder_arms(const char *cell) {
 
 TEST(SqpElasticWitnessStart, YorknetMajor0RungSolvesFromItsWitness) {
     // Oracle: Clarabel Solved, f* = 1696529.72937, rows to 9e-13.
-    // Re-premised (declared correctness move, 77dbf843 dead-end rank repair, ruling C58): the
+    // Re-premised (declared correctness move, 77dbf843 dead-end rank repair): the
     // shipped seed used to end status != kOptimal, off its rows by > 1e-3. Now kOptimal with
     // off_rows 4.68e-13 (minors 614 / facts 668 Release, 605 / 659 Debug): identical in both
     // configs, so the seed is asserted kOptimal in Debug too.
@@ -328,9 +328,9 @@ TEST(SqpElasticWitnessStart, YorknetMajor0RungSolvesFromItsWitness) {
 }
 
 TEST(SqpElasticWitnessStart, SawpathMajor0RungSolvesFromItsWitness) {
-    // Oracle (the C11 census): Clarabel AlmostSolved, f* = -376.225617384 at a point 8e-4 off
+    // Oracle (the census): Clarabel AlmostSolved, f* = -376.225617384 at a point 8e-4 off
     // its rows -- a looser reading, so the band is 1e-3.
-    // Re-premised (declared correctness move, 77dbf843 dead-end rank repair, ruling C58): the
+    // Re-premised (declared correctness move, 77dbf843 dead-end rank repair): the
     // shipped seed used to end status != kOptimal, off its rows by > 1e-3. Now, Release: kOptimal,
     // off_rows 2.41e-13 (43 minors). Debug: the repair is taken but rounding leads the walk into
     // the known downstream two-pass cycle and the minor cap ends it (kIterationLimit, 6830 minors,
@@ -341,9 +341,9 @@ TEST(SqpElasticWitnessStart, SawpathMajor0RungSolvesFromItsWitness) {
 
 // YORKNET: every rung of the ladder solves from the shipped start and from the witness; the
 // last-rung option never fires. Re-premised (declared correctness move, 77dbf843 dead-end rank
-// repair, ruling C58): the shipped (0, 0) start's ladder used to be unusable (usable == false);
-// it is now usable, status kOptimal, reduced, 7 rungs, slack_l1 17032 -- the same as the witness
-// arms, in Release (678 minors) and Debug (685 minors) alike.
+// repair): the shipped (0, 0) start's ladder used to be unusable (usable == false); it is now
+// usable, status kOptimal, reduced, 7 rungs, slack_l1 17032 -- the same as the witness arms,
+// in Release (678 minors) and Debug (685 minors) alike.
 TEST(SqpElasticWitnessStart, YorknetMajor0LadderIsUsableFromTheShippedStartAndTheWitness) {
     const LadderArms a = run_ladder_arms("YORKNET");
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -378,10 +378,10 @@ TEST(SqpElasticWitnessStart, YorknetMajor0LadderIsUsableFromTheShippedStartAndTh
 }
 
 // SAWPATH: rung 1 solves from the witness, rung 2 fails from rung 1's own optimum (the
-// rank-deficient equality block, C11-5); the last optimal rung hands back rung 1.
+// rank-deficient equality block); the last optimal rung hands back rung 1.
 TEST(SqpElasticWitnessStart, SawpathMajor0LadderNeedsTheLastOptimalRung) {
     const LadderArms a = run_ladder_arms("SAWPATH");
-    // The failing rung 2, read for the C11-5 diagnosis (printed, never asserted).
+    // The failing rung 2, read for the diagnosis (printed, never asserted).
     const QpCounters &c2 = a.rep[1].qs_e.counters;
     Index pins = 0;
     for (const BoundState b : a.rep[1].qs_e.bound_state) {
@@ -408,7 +408,7 @@ TEST(SqpElasticWitnessStart, SawpathMajor0LadderNeedsTheLastOptimalRung) {
     EXPECT_EQ(a.out[2].diagnostics.elastic_last_rung_fallbacks, 1);
 #else
     // Which rung fails, and so whether the last-optimal-rung hand-back is needed, is the route
-    // (an exactly dependent equality block: WX-R2): recorded, not pinned. PORTABLE: every rung
+    // (an exactly dependent equality block): recorded, not pinned. PORTABLE: every rung
     // report is honest -- the elastic rung is feasible by construction, so none reads
     // kInfeasible, and a report that calls itself usable is a kOptimal one.
     for (int arm = 0; arm < 3; ++arm) {

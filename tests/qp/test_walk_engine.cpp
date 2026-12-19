@@ -873,7 +873,7 @@ TEST(QpEngine, EffectivelyInfiniteBoundsStillDetectTheRunaway) {
 }
 
 // The a = 1e-3 cell: kInfeasible by an EXACT Farkas certificate on the independent working
-// set (the default), and -- since the M8 walk cap -- kInfeasible on a verified certificate with
+// set (the default), and -- since the walk cap -- kInfeasible on a verified certificate with
 // the option off too. Shared by the two tests below.
 namespace {
 void expect_objective_inflated_1e3_cell(const QpOptions &base) {
@@ -888,7 +888,7 @@ void expect_objective_inflated_1e3_cell(const QpOptions &base) {
     off.independent_working_set = false;
     // The footprint miss, TRUSTWORTHY RANGE (ii): the violation route was kOptimal, which is
     // wrong; the SDL sign half then read the shifted row's wrong-signed multiplier and refused
-    // (kNumericalError). M8 WALK CAP (declared mover, an improvement): the gap (3e-4) is far past
+    // (kNumericalError). WALK CAP (declared mover, an improvement): the gap (3e-4) is far past
     // the margin, and the footprint excuse that hid it under 0.1*dual_mu*|lambda| is capped, so
     // the violation route now reaches the verdict -- kInfeasible, on a verified certificate.
     const QpSolution o =
@@ -918,19 +918,19 @@ TEST(QpEngine, ObjectiveInflatedMultiplierContradictionIsCertifiedOnTheIndepende
     // violation until the contradiction hid beneath it: at a = 1e-3 the violation
     // route read kOptimal, which is WRONG (TRUSTWORTHY RANGE (ii) in walk_engine.h,
     // the mirror of the false-kInfeasible direction pinned by
-    // IllScaledFeasibleRowsAreNotDeclaredInfeasible). The M8 walk cap removed that
+    // IllScaledFeasibleRowsAreNotDeclaredInfeasible). The walk cap removed that
     // excuse: with independent_working_set off the violation route now decides
     // kInfeasible on a verified certificate (expect_objective_inflated_1e3_cell).
     //
     // On the independent working set (the default) the inequality row is an
     // exact multiple of the equality. Its dependency test converges in the grey
     // band (rho between kDepTol and kDepUndecidable: the objective-inflated
-    // multiplier's footprint, not a distance), and until E2 fix6 it was admitted
+    // multiplier's footprint, not a distance), and it was admitted
     // as independent and the violation route decided. The grey re-read (R-E)
     // runs the refinement to its end and certifies it DEPENDENT; with no
     // admissible member the verified Farkas certificate is EXACT and the walk
     // ends kInfeasible -- the correct answer, an honest improvement over the
-    // earlier pinned kOptimal (E2 fix6 re-pin).
+    // earlier pinned kOptimal.
     EXPECT_EQ(
         QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
             .solve(objective_inflated_lambda_qp(1e-2, 3e-4))
@@ -945,11 +945,11 @@ TEST(QpEngine, ObjectiveInflatedMultiplierContradictionIsCertifiedOnTheIndepende
 }
 
 TEST(QpEngine, T6bObjectiveInflatedMultiplierBehavesTheSameInBothAlgebras) {
-    // M6 W2 T6b fix round 1: the (ii)-direction fixture, MODE-PAIRED. It carries no border at
+    // The (ii)-direction fixture, MODE-PAIRED. It carries no border at
     // the classified point, so the two algebras must agree cell for cell -- and this family is
     // where a widened tolerance would first certify a contradiction kOptimal. The a = 1e-3
-    // cell was pinned kOptimal (the footprint miss); since E2 fix6 both algebras certify it
-    // kInfeasible exactly through the grey re-read (above), and since the M8 walk cap the
+    // cell was pinned kOptimal (the footprint miss); both algebras certify it
+    // kInfeasible exactly through the grey re-read (above), and since the walk cap the
     // option-off arm does too, on its own verified certificate.
     for (const QpWorkingSetAlgebra alg :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
@@ -1293,7 +1293,7 @@ TEST(QpEngineExportInvariant, HoldsOnEveryBatteryFixtureAndEveryStatus) {
 }
 
 // =====================================================================
-// PHASE-6 TASK 4 (M6) -- THE SIZE-DERIVED max_iter.
+// PHASE-6 TASK 4 -- THE SIZE-DERIVED max_iter.
 //
 // QpOptions::max_iterations's default became a SENTINEL meaning "derive the cap
 // from this subproblem's size" (qp_types.h). The derivation is three small
@@ -1313,7 +1313,7 @@ TEST(QpEngineSizeDerivedCap, BaseCountsRealBoundsAndTheDerivationIsFloored) {
     EXPECT_EQ(detail::qp_cap_base(qp), 2 + 0 + 1) << "variable 0 is now free on both sides";
 
     // The FLOOR dominates every small problem, which is why no
-    // Hock-Schittkowski-sized fixture in this suite changes under M6.
+    // Hock-Schittkowski-sized fixture in this suite changes under the iteration cap.
     EXPECT_EQ(detail::derived_qp_max_iter(3), detail::kQpMaxIterFloor);
     EXPECT_EQ(detail::derived_qp_max_iter(detail::kQpMaxIterFloor / detail::kQpMaxIterCoeff),
               detail::kQpMaxIterFloor);
@@ -1359,7 +1359,7 @@ TEST(QpEngineSizeDerivedCap, AnExplicitCapWinsOutrightAndTheSentinelDerives) {
 
 // =====================================================================
 // TIER 3: QpEngine::refine_on_face -- THE STABLE-FACE REFINEMENT ENTRY
-// (Phase-7 Task 5, fix round 1)
+//
 // =====================================================================
 //
 // This is the entry for a kernel that identifies an active set to its own tolerance and

@@ -3,11 +3,11 @@
 
 #pragma once
 
-// column_scaling.h — the SQP engine's VARIABLE (column) scaling (M7 W2 SCL).
+// column_scaling.h — the SQP engine's VARIABLE (column) scaling.
 //
 // WHAT IT IS. A diagonal change of variables x = D x~, D = diag(d) > 0, computed
 // once per solve from the constraint Jacobian at the start point and held fixed.
-// It is the half of problem scaling that problem_scaling.h (M6 W0.2) declares a
+// It is the half of problem scaling that problem_scaling.h declares a
 // non-goal: that layer puts the OBJECTIVE and each ROW into units and leaves the
 // variables alone; this one puts the VARIABLES into units. The two compose -- the
 // engine solves the column-scaled problem below and, when the row layer is on,

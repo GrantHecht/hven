@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The M6 W1 task 4 pins for the
+// The task 4 pins for the
 // interior-point QP tier's cold solve, its clamp-centred box, its domain gate
 // and its (rho, delta) ladder.
 //
@@ -116,7 +116,7 @@ QpProblem scaled_qp(double S) {
     return qp;
 }
 
-/// Codex's C0 fixture: ONE variable, no rows, ABSENT bounds, `g = 0`. The origin
+/// The no-row fixture: ONE variable, no rows, ABSENT bounds, `g = 0`. The origin
 /// is stationary on iteration 0, so the solve converges with `rho_sched` still at
 /// `ipqp_rho_init`. `c` is the whole Hessian: negative makes the problem concave.
 QpProblem free_scalar_qp(double c) {
@@ -141,7 +141,7 @@ QpOptions tight_opts() {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// T4.a -- the immutable clamp-centred box
+// The immutable clamp-centred box
 // ---------------------------------------------------------------------------
 
 TEST(IpqpBoxTest, TheCentreIsRefineOnFacesOwnClampedOrigin) {
@@ -173,7 +173,7 @@ TEST(IpqpBoxTest, AnInfiniteRadiusReproducesTheDeclaredBoxExactly) {
     const QpProblem qp = box_qp(-1e20, 5.0);
     const IpqpBox box = make_ipqp_box(qp, kInf);
     // -1e20 is ABSENT under the problem's default cutoff (QpProblem::infinite_bound),
-    // and the box writes an absent side as an infinity (M8 B7); a real side is
+    // and the box writes an absent side as an infinity; a real side is
     // reproduced exactly.
     EXPECT_EQ(box.lo_eff(0), -std::numeric_limits<double>::infinity());
     EXPECT_DOUBLE_EQ(box.up_eff(0), qp.upper(0));
@@ -185,7 +185,7 @@ TEST(IpqpBoxTest, AnInfiniteRadiusReproducesTheDeclaredBoxExactly) {
 }
 
 TEST(IpqpBoxTest, MakeIpqpBoundsRefusesABoxWhoseBlocksDisagree) {
-    // FIX ROUND 1, CM2 / CLAUDE.md section 4. `make_ipqp_bounds` is PUBLIC and takes
+    // CLAUDE.md section 4. `make_ipqp_bounds` is PUBLIC and takes
     // an IpqpBox by reference, so blocks of different lengths can arrive; Eigen's own
     // assert is compiled out under NDEBUG, so the explicit guard is the only guard.
     IpqpBox box;
@@ -214,7 +214,7 @@ TEST(IpqpBoxTest, MalformedRadiiAreRefusedAtTheBoundary) {
 }
 
 // ---------------------------------------------------------------------------
-// T4.b -- the pinned-variable domain gate
+// The pinned-variable domain gate
 // ---------------------------------------------------------------------------
 
 TEST(IpqpDomainGateTest, ADeclarationPinnedVariableDeclinesAndIsNotAnEscape) {
@@ -354,21 +354,21 @@ TEST(IpqpLadderTest, AnIndefiniteSubproblemArmsTheLadderAndWalksToTheBound) {
     EXPECT_GT(r.counters.ipqp_iters_at_elevated_rho, 0);
     EXPECT_NE(r.status, QpStatus::kOptimal);
 
-    // THE LADDER IS NOT MONOTONE, AND THIS IS WHERE THAT IS PINNED (T4b). Algorithm
+    // THE LADDER IS NOT MONOTONE, AND THIS IS WHERE THAT IS PINNED. Algorithm
     // IC retries `rho_dem_last / 3` at every iteration, so the memory ends BELOW the
-    // solve's own peak. `.superpowers/w1-t4b-report.md`.
+    // solve's own peak.
     EXPECT_LT(r.counters.ipqp_rho_demanded_last, r.counters.ipqp_rho_demanded_max);
     EXPECT_GT(r.counters.ipqp_ladder_reclimbs, 0)
         << "and the /3 probe really is being refused and re-climbed here";
 
     // WHERE IT GOES: `H = diag(2, -1000)` with `g = (-2, -4)` on `[-10, 10]^2` has
-    // its minimizers at the ENDS of the negative-curvature coordinate. Before T4b
+    // its minimizers at the ENDS of the negative-curvature coordinate. Before the ladder separation
     // this fixture froze at a fixed point and burnt its budget (`kBudget`).
     EXPECT_NEAR(r.x(0), 1.0, 1e-6);
     EXPECT_NEAR(r.x(1), 10.0, 1e-9);
     // THE FIXTURE WHOSE MEASURED FAILURE MOTIVATED THE PERTURBED-PIVOT RE-ROUTE. What
     // is asserted is the OUTCOME, not the route counters: whether the backend reports
-    // a perturbed pivot here is flag-sensitive. `.superpowers/w1-t4b-report.md`.
+    // a perturbed pivot here is flag-sensitive.
     EXPECT_GT(r.counters.ipqp_iters, 0)
         << "the solve TAKES STEPS -- the pre-T4b rule's zero-iteration kNumerical is the failure "
            "the re-route exists to remove";
@@ -380,16 +380,16 @@ TEST(IpqpLadderTest, AnIndefiniteSubproblemArmsTheLadderAndWalksToTheBound) {
 
     // ... AND WHAT STOPS IT INSTEAD, pinned rather than described: the barrier
     // endgame ends at the strict-positivity guard once `u - x` falls below `ulp(u)`.
-    // A missed CERTIFICATE, not a wrong answer. `.superpowers/w1-t4b-report.md`.
+    // A missed CERTIFICATE, not a wrong answer.
     EXPECT_EQ(r.escape_reason, IpqpEscape::kNumerical);
     EXPECT_EQ(r.counters.ipqp_final_inertia_read, 0)
         << "no certifying exit was reached, so the required read was never paid";
 }
 
 TEST(IpqpLadderTest, TheICTrialIsRefusedAndTheReclimbIsCounted) {
-    // THIS REPLACES `TheMonotoneFloorRefusesADecreaseAndCountsItAsAFlap`: T4b deletes
-    // the monotone floor, so `ipqp_ladder_reclimbs` replaces `ipqp_rho_flaps`. The
-    // fixture is chosen flag-stable: `.superpowers/w1-t4b-report.md`.
+    // THIS REPLACES `TheMonotoneFloorRefusesADecreaseAndCountsItAsAFlap`: the ladder separation
+    // deletes the monotone floor, so `ipqp_ladder_reclimbs` replaces `ipqp_rho_flaps`. The
+    // fixture is chosen flag-stable.
     QpProblem qp = box_qp(-10.0, 10.0);
     qp.H = dense_upper({{2.0, 0.0}, {0.0, -1000.0}});
 
@@ -398,7 +398,7 @@ TEST(IpqpLadderTest, TheICTrialIsRefusedAndTheReclimbIsCounted) {
 
     // THE RECLIMBS, AS AN EXACT COUNT: eight iterations of this solve have a
     // `rho_dem_last / kIpqpLadderDown` value refused and re-escalate past it. A
-    // perturbed-driven escalation is NOT one. `.superpowers/w1-t4b-report.md`.
+    // perturbed-driven escalation is NOT one.
     EXPECT_EQ(r.counters.ipqp_pivot_reroute_dual_fallback, 0);
     EXPECT_GT(r.counters.ipqp_rho_demanded_max, 0.0);
 #ifdef USE_ACCELERATE_SPARSE
@@ -417,7 +417,7 @@ TEST(IpqpLadderTest, TheICTrialIsRefusedAndTheReclimbIsCounted) {
     // replacement, so the rejection count dominates it.
     EXPECT_LE(r.counters.ipqp_ladder_reclimbs, r.counters.ipqp_inertia_retries);
 
-    // THE T4b IDENTITY. Class (a) (a decrease the monotone floor refused) no
+    // THE SEPARATED-LADDER IDENTITY. Class (a) (a decrease the monotone floor refused) no
     // longer exists, so every gated advance is either a decrease or a class
     // (c) advance that moved nothing. This solve's advances all moved.
     EXPECT_EQ(r.counters.ipqp_prox_center_updates, r.counters.ipqp_reg_decreases);
@@ -439,7 +439,7 @@ TEST(IpqpLadderTest, TheICTrialIsRefusedAndTheReclimbIsCounted) {
 }
 
 TEST(IpqpLadderTest, TheABSOLUTEFloorIsNeitherADecreaseNorAnythingElse) {
-    // FIX ROUND 1, I2, RE-PINNED AT T4b: a gated advance whose quantities are already
+    // RE-PINNED: a gated advance whose quantities are already
     // on the absolute `ipqp_reg_floor` is a class (c) advance -- the prox centre
     // moves, nothing else does, and no counter fires. The fixture starts near it.
     IpqpOptions io;
@@ -457,14 +457,14 @@ TEST(IpqpLadderTest, TheABSOLUTEFloorIsNeitherADecreaseNorAnythingElse) {
     EXPECT_EQ(r.counters.ipqp_ladder_reclimbs, 0);
     EXPECT_DOUBLE_EQ(r.counters.ipqp_rho_demanded_max, 0.0);
 
-    // THE EXACT ACCOUNTING, pinned as numbers rather than as an inequality (fix round
-    // 2): five gated advances, the last three moving NOTHING, which is class (c). The
-    // advance counts are exact trajectory pins and are MKL-scoped (T4b F5).
+    // THE EXACT ACCOUNTING, pinned as numbers rather than as an inequality:
+    // five gated advances, the last three moving NOTHING, which is class (c). The
+    // advance counts are exact trajectory pins and are MKL-scoped.
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("t4b_absolute_floor_accelerate",
                    "UNOBSERVED -- the exact advance counts are MKL-only");
 #else
-    EXPECT_EQ(r.counters.ipqp_prox_center_updates, 5); // T10b: 4 at the 0.1 placeholder.
+    EXPECT_EQ(r.counters.ipqp_prox_center_updates, 5); // 4 at the 0.1 placeholder.
     EXPECT_EQ(r.counters.ipqp_reg_decreases, 2);
     // ... so the identity's residual IS the class-(c) count, and it is 2 here. The
     // section 7 counter table has no field for that class, so it is pinned by
@@ -524,9 +524,9 @@ TEST(IpqpLadderTest, TheFinalReadCatchesASaddleTheLadderWouldOtherwiseCertify) {
     // would have certified at.
     EXPECT_GT(r.counters.ipqp_rho_demanded_max, r.rho);
 
-    // FIX ROUND 1, I4: AN EXACT COUNT, not `> 0` -- every iteration takes its step
+    // AN EXACT COUNT, not `> 0` -- every iteration takes its step
     // with a nonzero inertia-demanded modification, so the counter equals the
-    // iteration count. Unmoved by fix round 2's N1: `.superpowers/w1-t4-report.md`.
+    // iteration count. Unmoved by the later fix.
 #ifndef USE_ACCELERATE_SPARSE
     EXPECT_EQ(r.counters.ipqp_iters, 3);
     EXPECT_EQ(r.counters.ipqp_iters_at_elevated_rho, 3);
@@ -535,9 +535,9 @@ TEST(IpqpLadderTest, TheFinalReadCatchesASaddleTheLadderWouldOtherwiseCertify) {
     // The gated advances are classified exactly once each (I2).
     EXPECT_EQ(r.counters.ipqp_prox_center_updates, r.counters.ipqp_reg_decreases);
 
-    // ALGORITHM IC'S OWN TRAJECTORY, PINNED RUNG BY RUNG (T4b): ten factorizations
+    // ALGORITHM IC'S OWN TRAJECTORY, PINNED RUNG BY RUNG: ten factorizations
     // and six rejections over three iterations, one backend's measurement and so
-    // MKL-scoped (T4b F5). Rung-by-rung: `.superpowers/w1-t4b-report.md`.
+    // MKL-scoped.
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("t4b_saddle_trajectory_accelerate",
                    "UNOBSERVED -- the exact ladder trajectory is MKL-only");
@@ -555,7 +555,7 @@ TEST(IpqpLadderTest, TheFinalReadCatchesASaddleTheLadderWouldOtherwiseCertify) {
 #endif
     // `ipqp_pivot_reroute_primal` is not pinned here: an exact count would pin the
     // backend's perturbation threshold (concern C3). The fallback needs two failed
-    // primal rungs, so it is structural. (T4b F4; `.superpowers/w1-t4b-report.md`.)
+    // primal rungs, so it is structural.
     EXPECT_EQ(r.counters.ipqp_pivot_reroute_dual_fallback, 0);
     EXPECT_DOUBLE_EQ(r.rho_mod, r.counters.ipqp_rho_demanded_last)
         << "`rho_mod` is the modification the LAST step ran at, which on this fixture is also "
@@ -576,7 +576,7 @@ TEST(IpqpLadderTest, TheFinalReadCatchesASaddleTheLadderWouldOtherwiseCertify) {
 }
 
 TEST(IpqpLadderTest, TheFinalReadDropsToTheSCHEDULEFLOORNotToWhereverTheScheduleStopped) {
-    // FIX ROUND 1, C0 (Codex critical): section 2.2 item 4's "the schedule's residual
+    // section 2.2 item 4's "the schedule's residual
     // level" is the level the schedule DECAYS TO, `ipqp_reg_floor`. Reading off
     // `H + rho_sched I` instead would certify a concave problem at its MAXIMUM.
     IpqpEngine tier(tight_opts());
@@ -612,9 +612,8 @@ TEST(IpqpLadderTest, TheFinalReadDropsToTheSCHEDULEFLOORNotToWhereverTheSchedule
 }
 
 TEST(IpqpBudgetTest, TheFactorizationCapIsCheckedBeforeEVERYFactorizationLadderRungsIncluded) {
-    // FIX ROUND 1, I6: the cap used to be consulted once per iteration, so a single
+    // the cap used to be consulted once per iteration, so a single
     // ladder could outrun it. A cap that a ladder can walk through is not a cap.
-    // `.superpowers/w1-t4-report.md`.
     QpProblem qp = box_qp(-10.0, 10.0);
     qp.H = dense_upper({{2.0, 0.0}, {0.0, -1.0e12}});
     IpqpOptions io;
@@ -629,7 +628,7 @@ TEST(IpqpBudgetTest, TheFactorizationCapIsCheckedBeforeEVERYFactorizationLadderR
     EXPECT_EQ(r.escape_reason, IpqpEscape::kBudget);
     EXPECT_EQ(r.status, QpStatus::kIterationLimit);
     EXPECT_EQ(r.counters.ipqp_iters, 0);
-    // FIX ROUND 2, N1, AND THIS IS ITS DISCRIMINATING FIXTURE: the ladder raised
+    // AND THIS IS ITS DISCRIMINATING FIXTURE: the ladder raised
     // `rho` and the cap then refused the rung's own factorization, so no step was
     // taken. The counter says "iterations TAKEN", and there were none: this is 0.
     EXPECT_EQ(r.counters.ipqp_iters_at_elevated_rho, 0);
@@ -643,9 +642,9 @@ TEST(IpqpBudgetTest, TheFactorizationCapIsCheckedBeforeEVERYFactorizationLadderR
     const IpqpResult r2 = tier2.solve(qp, nullptr, loose, QpSolveOverrides{});
     EXPECT_GT(r2.counters.ipqp_factorizations, 1);
     // WITHOUT the cap the same subproblem takes many steps and stops for a reason of its
-    // own, so the cap plainly changed the outcome. (Before T4b this read `kIndefinite`: the
-    // ladder was applied unscaled then. `.superpowers/w1-t4b-report.md`.)
-    // T10b: at the measured `ipqp_init_mu` this extreme fixture (H22 = -1e12) ends
+    // own, so the cap plainly changed the outcome. (Before the ladder separation this read
+    // `kIndefinite`: the ladder was applied unscaled then..)
+    // at the measured `ipqp_init_mu` this extreme fixture (H22 = -1e12) ends
     // kOptimal in Release and kNumericalError in Debug -- a knife-edge the status
     // cannot carry. What the mutation needs is that the CAP is not what stopped it.
     EXPECT_NE(r2.escape_reason, IpqpEscape::kBudget);
@@ -658,7 +657,7 @@ TEST(IpqpLadderTest, AnExhaustedLadderStopsAtTheCeilingExactlyAndReportsIndefini
     // Curvature no regularization below the 1e6 ceiling can dominate.
     qp.H = dense_upper({{2.0, 0.0}, {0.0, -1.0e12}});
 
-    // EQUILIBRATION OFF, AND THAT IS THE FIXTURE (T4b): the modification is a uniform
+    // EQUILIBRATION OFF, AND THAT IS THE FIXTURE: the modification is a uniform
     // shift of the RUIZ-SCALED system, so with equilibration ON the ladder never comes
     // near its ceiling and this test would be asserting nothing.
     IpqpOptions io;
@@ -675,7 +674,7 @@ TEST(IpqpLadderTest, AnExhaustedLadderStopsAtTheCeilingExactlyAndReportsIndefini
     EXPECT_GE(r.counters.ipqp_rho_demanded_max,
               io.regularization_max * (1.0 - detail::kSsnProxCapSlack));
 
-    // THE REFUSED CEILING RUNG DOES NOT ENTER IC'S MEMORY (fix round 1, CX3).
+    // THE REFUSED CEILING RUNG DOES NOT ENTER IC'S MEMORY ().
     // `ipqp_rho_demanded_last` is the shift the last SUCCESSFUL modified
     // factorization ran at; the ceiling produced none, so it must not be recorded.
     EXPECT_DOUBLE_EQ(r.counters.ipqp_rho_demanded_last, 0.0)
@@ -758,7 +757,7 @@ TEST(IpqpFactorizationTest,
 
     EXPECT_TRUE(r.certificate_downgraded);
     EXPECT_NE(r.status, QpStatus::kOptimal);
-    // FIX ROUND 1, I5 (settler ruling): a DOWNGRADE, NOT AN ESCAPE. Turning the read
+    // a DOWNGRADE, NOT AN ESCAPE. Turning the read
     // off to save a factorization must not manufacture a census entry or a section
     // 6.1 K = 3 charge. `3` is "not performed (option off)", kept apart from `2`.
     EXPECT_EQ(r.counters.ipqp_final_inertia_read, 3);
@@ -801,7 +800,7 @@ TEST(IpqpBudgetTest, TheFactorizationCapBindsIndependentlyOfTheIterationCap) {
 }
 
 TEST(IpqpBudgetTest, AFinalReadTheBudgetREFUSEDIsNotPerformedRatherThanUnreadable) {
-    // FIX ROUND 2, N2 (settler ruling): `2` is ATTEMPTED-and-unusable, so a
+    // `2` is ATTEMPTED-and-unusable, so a
     // certification factorization the cap refused belongs with the option-off case,
     // `3`. The cap is calibrated from the solve itself rather than hard-coded.
     const QpProblem qp = general_qp(true, true);
@@ -898,8 +897,8 @@ TEST(IpqpRuizTest, ABadlyScaledSubproblemStillAgreesWithTheWalk) {
 
 TEST(IpqpRuizTest, TheRelativeStoppingRuleIsFOLDEDGLOBALLYAndThatHasAMeasuredPrice) {
     // A DOCUMENTED LIMIT, PINNED SO A CHANGE TO IT IS VISIBLE -- not a bug: the ONE
-    // globally-folded `max(1, ...)` scale (plan ruling 5) lets a coordinate of tiny
-    // curvature stop far out in ABSOLUTE terms. `.superpowers/w1-t4-report.md`.
+    // globally-folded `max(1, ...)` scale (by design) lets a coordinate of tiny
+    // curvature stop far out in ABSOLUTE terms.
     QpProblem qp;
     qp.H = dense_upper({{2.0e6, 0.0}, {0.0, 2.0e-6}});
     qp.g = vec({-2.0e6, -4.0e-6});
@@ -975,7 +974,7 @@ TEST(IpqpFaceTest, ATrustRegionPinIsReportedThroughTrActiveAndNotThroughBoundSta
     EXPECT_DOUBLE_EQ(r.z(0), 0.0);
 }
 
-// THE TWO EXPORT INVARIANTS THIS TIER RE-DERIVES (M6 W1 task 6 fix round 1).
+// THE TWO EXPORT INVARIANTS THIS TIER RE-DERIVES.
 // `walk_engine.h`'s export contract says a third producer must RE-DERIVE rather than
 // inherit; these pin the re-derivation directly on the engine, not via a driver.
 TEST(IpqpFaceTest, AFreeVariableCarriesExactlyZeroAndAnAbsentBoundIsNeverPriced) {
@@ -1052,11 +1051,11 @@ TEST(IpqpBoundaryTest, MalformedOptionsAndOverridesAreRefused) {
     EXPECT_THROW(tier.solve(qp, nullptr, bad, QpSolveOverrides{}), std::invalid_argument);
 
     IpqpOptions bad2;
-    bad2.convergence_slack = 0.5; // below 1: the carried T1 band.
+    bad2.convergence_slack = 0.5; // below 1: the carried band.
     EXPECT_THROW(tier.solve(qp, nullptr, bad2, QpSolveOverrides{}), std::invalid_argument);
 
     IpqpOptions bad3;
-    bad3.primal_regularization_initial = 1e-20; // below ipqp_reg_floor: the carried T1 band.
+    bad3.primal_regularization_initial = 1e-20; // below ipqp_reg_floor: the carried band.
     EXPECT_THROW(tier.solve(qp, nullptr, bad3, QpSolveOverrides{}), std::invalid_argument);
 
     QpSolveOverrides ov;
@@ -1094,7 +1093,7 @@ TEST(IpqpBoundaryTest, TheLedgerRecordsOneRowPerSolveAndNoneForAThrow) {
     EXPECT_EQ(ledger.records()[1].label, "ipqp-1");
     EXPECT_EQ(again.status, QpStatus::kOptimal);
 
-    // FIX ROUND 1, I9: A DECLINE IS AN OUTCOME AND EMITS ITS ROW. It returns before
+    // A DECLINE IS AN OUTCOME AND EMITS ITS ROW. It returns before
     // the solve loop, but it returns NORMALLY, and the contract is one row per
     // non-throwing solve -- a decline that consumed no label would stop the count.
     QpSolveOverrides pinned;
@@ -1111,7 +1110,7 @@ TEST(IpqpBoundaryTest, TheLedgerRecordsOneRowPerSolveAndNoneForAThrow) {
 }
 
 TEST(IpqpCounterTest, TheRoutingAndWarmGroupsStayAtZeroBecauseTheyAreDriverScale) {
-    // T4 FIX ROUND 1, CM3: the routing and warm counter groups are left untouched by
+    // the routing and warm counter groups are left untouched by
     // this ENGINE, group-wide. Still true after task 6 -- routing is written by the
     // DRIVER's chain and the warm group by task 7's seed path.
     const QpProblem qp = general_qp(true, true);

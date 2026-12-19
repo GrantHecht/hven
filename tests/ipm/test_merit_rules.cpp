@@ -380,7 +380,7 @@ TEST(ModernMeritRestoration, EntryBeforeAnyAcceptStashesInfinity) {
     EXPECT_TRUE(a.is_infeasibility_sufficiently_reduced(pm(1.0, 0.0, 0.0), pm(1.0e6, 0.0, 0.0)));
 }
 
-// Throw guards on mis-ordered transitions (T6): a second entry without an
+// Throw guards on mis-ordered transitions: a second entry without an
 // intervening exit, and an exit without a preceding entry, both throw.
 TEST(ModernMeritRestoration, DoubleEntryThrows) {
     ModernMeritAcceptance a(IpmMeritPenaltyRule::kSinglePenalty);

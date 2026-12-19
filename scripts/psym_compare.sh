@@ -2,7 +2,7 @@
 # P-SYM: per-symbol disassembly identity between two builds, with the accepted
 # noise class classified mechanically rather than eyeballed.
 #
-# WHAT P-SYM IS. The phase-C proof vocabulary's per-batch default for a
+# WHAT P-SYM IS. The per-batch default for a
 # relocation commit is "the code the compiler emits did not change." A
 # relocation moves files, so object bytes are NOT expected to be identical --
 # `__FILE__` moves with the file and `__LINE__` moves with every inserted line,
@@ -37,7 +37,7 @@
 #     so the knob can affect the exit status only by declining to run at all,
 #     never by changing a comparison's outcome. It exists because a
 #     class of change whose whole transcript is one repeated instruction shape
-#     (M6 W5 T1's member-displacement shift) cannot be audited from a listing
+#     (a member-displacement shift) cannot be audited from a listing
 #     that hides all but five pairs per symbol -- a claim of "every pair is the
 #     same −8 displacement" is checkable only against every pair. A
 #     non-integer value is refused rather than silently defaulted.
@@ -78,8 +78,7 @@
 # the exceptions file). Any other difference exits 1 and is printed with the
 # offending instruction pair.
 #
-# THE OBJECT SET is the one the phase-C plan names for P-SYM, plus the five
-# targets M6 W5 T0 added and the one M6 W6 T5 added (see below): `libhven.a`,
+# THE OBJECT SET (see below for how it grew): `libhven.a`,
 # every `hven_sqp_tests`, `hven_interior_tests`, `hven_model_tests`,
 # `hven_tests` and `hven_drivers_tests` object, and the objects of the bench
 # binaries the asserted artifacts come from (`hven_sqp_corpus`,
@@ -94,9 +93,9 @@
 # shrink the instrument silently, and objects outside the instrument are
 # objects nobody guards.
 #
-# The last two of the original bench set joined in phase-C T6 (2026-08-19).
+# The last two of the original bench set joined later.
 # They were omitted originally because their artifacts are archived studies
-# rather than gated baselines -- but three consecutive T-tasks (T4, T5, T6)
+# rather than gated baselines -- but three consecutive changes
 # each had to declare them as objects their blast radius covered and the script
 # did not compare, and each had to reconcile that arithmetic by hand in its
 # report. A probe the instrument cannot see is a probe whose regressions nobody
@@ -107,25 +106,25 @@
 # changes -- only its coverage.
 #
 # `hven_interior_tests`, `hven_model_tests`, `hven_sqp_crossover`,
-# `hven_tests` and `hven_sqp_ipqp_e1_arm` joined in M6 W5 T0 (2026-09-05) for
-# the same reason one step further again: W5 changes the IPM callback surface,
+# `hven_tests` and `hven_sqp_ipqp_e1_arm` joined later for
+# the same reason one step further again: a planned change to the IPM callback surface,
 # the model layer's type names and the driver's TU structure, and the suites
 # that exercise those surfaces -- plus the crossover runner that links the
 # bench-side adapter -- were outside the instrument. `hven_tests` (core and
 # linear) joined with them: it is 11 cheap objects and it is the only cover
-# over the core/linear headers a W5 task touches. `hven_sqp_ipqp_e1_arm` joined
+# over the core/linear headers such a task touches. `hven_sqp_ipqp_e1_arm` joined
 # because the reason first given for excluding it was wrong -- it is the
-# producer of the A4 gate CSV that is compared cell-for-cell against
+# producer of the gate CSV that is compared cell-for-cell against
 # `docs/notes/data/2026-08-m6-w1-acceptance/a4-gate-mu1e-2.csv` at every task
 # that touches the QP engine, which is a gated artifact by any reading, and its
 # single object is the one thing a rename can move that `libhven.a` does not
 # cover.
 #
-# `hven_drivers_tests` joined in M6 W6 T5 (2026-09-14), and it is the one join
+# `hven_drivers_tests` joined later, and it is the one join
 # that corrects an OVERSIGHT rather than a judgement. The target did not exist
-# when W5 T0 drew the set: `tests/solver/CMakeLists.txt` was created later in
-# the same window (b74f8850, T8.2) and the suite grew TU by TU through
-# T8.3-T8.8, so it was never weighed for the set and never named in the
+# when the set was drawn for the engine-surface change: `tests/solver/CMakeLists.txt`
+# was created later in the same window and the suite grew TU by TU,
+# so it was never weighed for the set and never named in the
 # exclusion list below either -- absent from both lists is the one state the
 # file's own convention does not allow. It is the only cover over the SHARED
 # driver surface both engines meet (the status vocabulary, the result core, the
@@ -143,12 +142,12 @@
 #     6ea1fb3420738af0c72cc1b27a111c273c2bf3cfa7d9479dd144828b996e5c80
 #
 # (this file's own new sha256 cannot be written into this file -- writing it
-# would change it -- so the pair old/new is recorded in the task's report and
-# its ledger line, and the runner prints the new one on every compare). NO
+# would change it -- so the pair old/new is recorded in the change's report,
+# and the runner prints the new one on every compare). NO
 # COMMITTED CAPTURE IS A PINNED VALUE: a capture pins the tool sha it RAN
 # under, which stays true of every snapshot already taken; what the bump costs
 # is that both arms of any FUTURE comparison must be captured by this version.
-# The widening was calibrated exactly as W5 T0's was -- a no-op rebuild pair at
+# The widening was calibrated exactly as the previous widening was -- a no-op rebuild pair at
 # one absolute build path (0 differences, with `hven_drivers_tests`'s objects in
 # the roll) and one deliberate one-symbol rename (exactly one mapped match under
 # a symbol map, every other object identical).
@@ -166,7 +165,7 @@
 # Adding a target here WIDENS what must be identical, so it can only make the
 # instrument stricter, never laxer. A snapshot captured before such a change
 # has fewer entries in its `.psym-manifest` than one captured after. That used
-# to be a silent skip; since M6 W5 T0 it cannot be, on two counts: `compare`
+# to be a silent skip; it no longer can be, on two counts: `compare`
 # now walks BOTH manifests (an object present only in the after arm is a
 # finding, not an omission), and every capture records the sha256 of the script
 # that made it in `.psym-version`, which `compare` refuses to proceed past when
@@ -174,9 +173,9 @@
 # script; the runner stamps its own sha into the compare header so a report
 # says which version drew the line.
 #
-# Since M6 W5 T0 fix2 that refusal extends to the RUNNER: a pair of captures
+# That refusal also extends to the RUNNER: a pair of captures
 # whose stamp differs from the running script's own sha256 is REFUSED, not
-# merely noted. The rule it enforces is that EVERY ARM OF A W5 COMPARISON IS
+# merely noted. The rule it enforces is that EVERY ARM OF A COMPARISON IS
 # CAPTURED BY THE CURRENT TOOL, so the declared object set is the set that was
 # actually compared -- an old pair otherwise passes on an old, narrower
 # universe and this runner cannot say what that universe left out.
@@ -207,8 +206,8 @@
 #       moved, with every non-pad opcode and every relocation record identical,
 #       at most one shared control-transfer shift, and that shift accounted for
 #       by the pad bytes plus any control transfers the pad change itself
-#       re-encoded. Arrived at M6 W5 T6 commit 0 and widened to the re-encoding
-#       term at commit 0 fix3; the rule, its SEVEN conditions, its limit and its
+#       re-encoded. It includes the re-encoding
+#       term; the rule, its SEVEN conditions, its limit and its
 #       falsifiers are stated in full at PSYM_CLASSIFY_AWK.
 #
 # NORMALIZATION NOTE: `objdump -d --no-show-raw-insn` appends a trailing
@@ -237,9 +236,9 @@
 # target address and the mnemonic/operands untouched -- only the cosmetic
 # symbolization goes.
 #
-# RELOCATION TARGETS (M6 W5 T0 fix2). Until fix2 this script disassembled with
+# RELOCATION TARGETS. This script originally disassembled with
 # `objdump -d` and compared DEFINED symbols only, on both paths. That left one
-# hole, and it was the hole that matters most to what W5 is about. In a
+# hole, and it was the hole that matters most to a TU split or a rename. In a
 # relocatable object a direct call to a symbol outside the current section is
 # `e8 00 00 00 00` plus a relocation; `objdump -d` prints the zero placeholder
 # as an address labelled with the ENCLOSING symbol, and the callee's name
@@ -273,7 +272,7 @@
 #     symbol map and then either matches it or reports the pair. If that layer
 #     then compares ZERO relocation records, the transcript has contradicted
 #     itself -- the streams differ, yet nothing was compared -- and the run
-#     FAILS with a `RELOC-BLIND` line naming the cause (M6 W5 T0 fix3); the
+#     FAILS with a `RELOC-BLIND` line naming the cause; the
 #     likeliest cause is an objdump whose relocation-line format this script no
 #     longer parses. This is a
 #     DECLARED widening of what reaches the per-symbol layer, and it is the
@@ -296,7 +295,7 @@
 #       - AN EXECUTABLE SECTION (`.text`, `.text.startup`, `.text._Z...`,
 #         decided by objdump's own CODE flag and never by a name prefix) is
 #         NOT a datum, and this is the one class where neutralising the addend
-#         would mask code identity (M6 W5 T0 fix3). clang references a local
+#         would mask code identity. clang references a local
 #         symbol in ANOTHER section as section+offset, so a direct call to an
 #         INTERNAL-linkage function -- a `static` or anonymous-namespace helper
 #         called from a COMDAT template instantiation, a `__cxx_global_var_init`
@@ -322,7 +321,7 @@
 #         Where NO defined function sits at exactly that address -- or where two
 #         objects of a split's after arm define different functions there, which
 #         this script detects and refuses to guess between -- the target is
-#         rendered `<section>+<LITERAL addend>` instead. That is R17's stated
+#         rendered `<section>+<LITERAL addend>` instead. That is the stated
 #         fallback and the conservative direction: a layout shift then reports a
 #         false DIFFERS, never a masked one.
 #
@@ -338,7 +337,7 @@
 #
 #       - A COMPILER-LOCAL LABEL (`.L.str.137`, `.LCPI8_0`, `.Lswitch.table._Z...`)
 #         is compared by its FAMILY: the NUMERIC SUFFIX outside any embedded
-#         mangled name is stripped (M6 W5 T1 fix1; it used to replace every
+#         mangled name is stripped (it used to replace every
 #         digit RUN with `N`, which left the un-suffixed `.L.str` with nothing
 #         to replace, so it never compared equal to `.L.str.48` -- two members
 #         of one family), and the addend is neutralised as above. An
@@ -352,23 +351,23 @@
 #     THE STATED LIMIT of the two remaining neutralisations (they now apply to
 #     NON-executable sections and to compiler-local labels only): a change that
 #     makes a call site reference a DIFFERENT datum OF THE SAME KIND is not
-#     visible. Three cases, named because a reader of a W5 gate will ask about
+#     visible. Three cases, named because a reader of a layout-change gate will ask about
 #     all three: a different string literal; a different NUMERIC CONSTANT-POOL
 #     entry, so a tolerance change such as `1e-6` to `1e-4` is a NOISE-ONLY
 #     PASS with 0 relocation records compared; and a different internal-linkage
 #     DATA object (a local vtable or static table in `.bss`/`.data.rel.ro`).
-#     None of it was visible before fix2 either -- the content lives in a
+#     None of it was visible to the earlier version either -- the content lives in a
 #     non-executable section, which is class (b) -- so this is the existing
 #     coverage limit restated at a finer grain, not a new one. The EXECUTABLE
-#     class is no longer part of it: since fix3 an internal-linkage CALLEE is
+#     class is no longer part of it: an internal-linkage CALLEE is
 #     resolved to its symbol and compared by name.
 #
 #   * WHAT IT DOES FOR A SPLIT. A cross-half call whose callee already had
 #     EXTERNAL linkage is a PLT32 relocation on BOTH arms (clang does not
 #     resolve such a call intra-section even within one TU, measured), so the
 #     SELF rule neutralises the placeholder, the relocation records are
-#     literally equal, and the caller MATCHES across the split. The residue the
-#     fix1 header warned of is narrower than it said: it is a callee that was
+#     literally equal, and the caller MATCHES across the split. The residue an
+#     earlier version of this header warned of is narrower than it said: it is a callee that was
 #     INTERNAL-linkage (`static`, or in an anonymous namespace) before the
 #     split. There the assembler really did resolve the call with no relocation
 #     at all, and the split had to give the callee external linkage to move it.
@@ -399,15 +398,15 @@
 # are not compiled on Linux at all, so nothing here says anything about them.
 #
 # ---------------------------------------------------------------------------
-# M6 W5 T0: BIDIRECTIONAL COVERAGE, DEMANGLED-NAME MATCHING, MAPS, EXCEPTIONS
+# BIDIRECTIONAL COVERAGE, DEMANGLED-NAME MATCHING, MAPS, EXCEPTIONS
 # ---------------------------------------------------------------------------
 #
-# WHY. Up to W5 this script compared normalized listings POSITIONALLY within
+# WHY. This script originally compared normalized listings POSITIONALLY within
 # each object and walked only the BEFORE manifest. That is exactly right for a
 # relocation -- the same TU compiled from a moved file -- and exactly wrong for
-# the two things M6 W5 does: T6 SPLITS a translation unit (one old object's
+# the two things the engine-surface change does: it SPLITS a translation unit (one old object's
 # symbols land in two new objects, and every symbol's start address moves), and
-# T8 RENAMES types (every mangled name changes, and Itanium mangling encodes
+# it RENAMES types (every mangled name changes, and Itanium mangling encodes
 # identifier LENGTHS -- `17AggregateEvalSeam` becomes `16AssemblyEvalSeam` --
 # so no textual substitution on a mangled name can be trusted). Positional
 # pairing under either change reports STRUCTURAL noise and proves nothing.
@@ -427,14 +426,14 @@
 #     where that positional comparison FAILS, or where a map is in play -- so
 #     it can never turn a former PASS into anything else.
 #
-#     DECLARED CHANGE TO WHAT A NO-MAP PASS ASSERTS (M6 W5 T0 fix1). What the
+#     DECLARED CHANGE TO WHAT A NO-MAP PASS ASSERTS. What the
 #     sentence above does NOT say, and what is stated here rather than left to
 #     be inferred: a positional FAILURE now falls through to the per-symbol
 #     verdict EVEN WITH NO MAP IN PLAY, and that verdict is deliberately
 #     address-blind and trailing-padding-blind (see the two paragraphs on the
 #     per-symbol path below). So an object whose only difference is symbol
 #     REORDERING, an address shift, or an end-of-block alignment-nop run --
-#     which the pre-W5 script reported as `DIFFERS` and exit 1, because
+#     which the original script reported as `DIFFERS` and exit 1, because
 #     `normalize()` leaves the address on each `0000... <_Zsym>:` header line
 #     -- is now `DIFFERS` followed by a PASSING `PER-SYMBOL` line and exit 0.
 #     The same declaration covers the SELF-relative branch/call targets
@@ -454,13 +453,13 @@
 #     now pass, and CLAUDE.md section 7 requires such a change to be declared,
 #     not discovered.
 #
-#     DECLARED CHANGE, THE OTHER DIRECTION (M6 W5 T0 fix2). fix2 makes a
+#     DECLARED CHANGE, THE OTHER DIRECTION. Comparing relocations makes a
 #     no-map PASS STRICTER as well: relocation targets are compared, so an
 #     object that used to pass -- byte-different, instruction stream in the
 #     accepted noise class -- now FAILS if any call reaches a differently
 #     NAMED callee. Calibration (b) below is exactly that case: the two caller
-#     objects of the renamed function passed as NOISE-ONLY at fix1 and fail at
-#     fix2 without a symbol map. This is the whole point of the round, and it
+#     objects of the renamed function passed as NOISE-ONLY before relocations were compared and fail
+#     afterwards without a symbol map. This is the whole point of the change, and it
 #     is declared for the same reason the widening above is: a batch that
 #     passed before can now fail, and no one should have to discover that from
 #     a transcript.
@@ -533,12 +532,12 @@
 #     that fallback is symmetric: `ONLY-BEFORE`, `ONLY-AFTER` and `DIFFERS` all
 #     honour it. Writing the internal tagged form is never required, and the
 #     tag is an implementation detail this script is free to change. The OBJECT
-#     qualifier in front of it is not optional (M6 W5 T1 fix2); see FILE
+#     qualifier in front of it is not optional; see FILE
 #     FORMATS.
 #
 #     Why that symmetry matters, concretely: the thunk tag carries the
 #     ADJUSTMENT (`_ZThn8_` vs `_ZThn16_`), not just the fact of being a thunk.
-#     A change that removes or reorders a base class -- M6 W5 T1 -- moves a
+#     A change that removes or reorders a base class moves a
 #     thunk's adjustment, so the same function's thunk is a different mangled
 #     name and a different tag on the two arms, and it reports as an
 #     `ONLY-BEFORE` plus an `ONLY-AFTER` pair rather than as one `DIFFERS`.
@@ -551,12 +550,12 @@
 #     `STALE-MAP <old> (mapped to <new>; nothing used it)` and counted on the
 #     coverage line. Non-fatal, exactly like `STALE-EXCEPTION`: a dead map line
 #     is a claim that is no longer needed, not a difference. It is reported
-#     because a generated map (T8's will be) that drifts by one line against
+#     because a generated map that drifts by one line against
 #     its generator produces a wall of `ONLY-BEFORE`/`ONLY-AFTER` findings
 #     whose actual cause is the dead line, and the tempting repair -- an
 #     exceptions entry -- would bury a real rename.
 #
-#     The two map kinds have SEPARATE used-namespaces (M6 W5 T0 fix2): an old
+#     The two map kinds have SEPARATE used-namespaces: an old
 #     symbol name and an old object relpath are different sorts of string, and
 #     when they shared one namespace a coincidental equality between them let
 #     one map's consumption suppress the other's `STALE-MAP`. A symbol-map
@@ -598,7 +597,7 @@
 #     comparison lands in), and `libhven.a`, when it differs, is reported as
 #     `ARCHIVE` and counted in none of them.
 #
-#     One consequence of the relocation comparison, since fix2: an object whose
+#     One consequence of the relocation comparison: an object whose
 #     instruction stream is noise-class prints `NOISE-ONLY` and is counted in
 #     that bucket BEFORE its relocations are looked at. If they then disagree,
 #     a `RELOCATIONS` line says so, the `PER-SYMBOL` line below it is the
@@ -632,7 +631,7 @@
 #                   name for one that existed only before, and either for a
 #                   mapped pair.
 #
-#                   THE OBJECT QUALIFIER IS MANDATORY (M6 W5 T1 fix2). It is
+#                   THE OBJECT QUALIFIER IS MANDATORY. It is
 #                   the relpath as it appears in `.psym-manifest` -- the
 #                   BEFORE-arm one, which for a split is the old object whose
 #                   symbols are being accounted -- or the literal `*`, which is
@@ -657,17 +656,17 @@
 #
 #                   The KIND a key may also carry -- `[ONLY-BEFORE]`,
 #                   `[ONLY-AFTER]`, `[DIFFERS]`, `[SECTION]`,
-#                   `[LOCAL-FAMILY]` -- arrived with fix1 and is unchanged: the
+#                   `[LOCAL-FAMILY]` -- is unchanged: the
 #                   qualified form is tried first, a kindless entry still
 #                   excuses any kind, and a kindless entry SPENT on a section
 #                   move stops covering that symbol's body. Object specificity
 #                   is tried before kind specificity. A COMPILER-LOCAL FAMILY
 #                   name (`.L.str`, `GCC_except_table`) excuses a family whose
 #                   count changed IN THAT OBJECT -- the family rule is per
-#                   object, and since fix2 so is the exception that answers it.
+#                   object, and so is the exception that answers it.
 #
-# CALIBRATION, so a later run has a baseline to recognize. Phase-C task C0.3
-# (commit 6875712, a comments-and-docs-only change) was measured with exactly
+# CALIBRATION, so a later run has a baseline to recognize. A comments-and-docs-only
+# change was measured with exactly
 # this method: 60 objects, 54 byte-identical -- including all of `libhven.a`
 # and all of `bench/` -- and the 6 that differed were exactly the 6 directly
 # edited TUs, with identical instruction counts and all 885 changed
@@ -683,16 +682,14 @@
 # and re-comparing reports it as STRUCTURAL (the normalized listing gains
 # lines) and exits 1, with the other 59 objects still byte-identical.
 #
-# M6 W5 T0 re-calibrated the extended tool the same way, in both directions;
-# fix1 re-ran both calibrations against the wider object set, fix2 re-ran them
-# again with relocations compared, and fix3 re-ran them once more with
+# The extended tool was re-calibrated the same way, in both directions, against
+# the wider object set, again with relocations compared, and once more with
 # executable-section targets resolved: 129 objects and 125145 defined symbols.
-# The fix3 transcripts are pasted in `.superpowers/w5-t0-fix3-report.md`, and
-# they are byte-identical to fix2's -- the resolution moves no count on this
+# The transcripts are byte-identical across those steps -- the resolution moves no count on this
 # tree, because none of the three objects calibration (b) touches carries a
 # `.text`-relative relocation. What DID move is measured separately: a survey of
 # all 128 disassembled objects finds 27 executable-section targets (25 `.text`,
-# 2 `.text.startup`, 13 distinct callees), and fix3 resolves 27 of 27 to a
+# 2 `.text.startup`, 13 distinct callees), and the resolution maps 27 of 27 to a
 # symbol name, none falling back to the literal addend.
 #
 #   (a) a FULL rebuild of the same commit into the SAME absolute build path
@@ -708,64 +705,64 @@
 #       to `..._probe`, its declaration, its definition and both call sites,
 #       with the fmt string literals left alone so nothing but the name moves.
 #       WITHOUT a map: `ipqp_trace.cpp.o` reports exactly one `ONLY-BEFORE` and
-#       one `ONLY-AFTER`, and -- since fix2 -- the two CALLER objects, whose
+#       one `ONLY-AFTER`, and -- once relocations are compared -- the two CALLER objects, whose
 #       instruction streams are still identical, FAIL on the relocation target
 #       that names the renamed callee. WITH a one-line symbol map: all three
 #       pass, the definition through the symbol map and the callers through
 #       their relocations. The mutant was reverted; it is not committed.
 #
-#   The fix1 round additionally exercised, on purpose-built fixtures rather
-#   than on this tree: a plain-name exception excusing a TAGGED `ONLY-AFTER`;
+#   Purpose-built fixtures (rather than this tree) additionally exercised: a plain-name exception
+# excusing a TAGGED `ONLY-AFTER`;
 #   a stale symbol-map source and a stale object-map source (`STALE-MAP`, both
 #   non-fatal); an inline body emitted into BOTH halves of a split
 #   (`DUPLICATE-IDENTICAL`, PASS); and the ODR-violating variant of the same
-#   split (`DUPLICATE-DIFFERS`, exit 1). fix2 added, on the same fixtures: a
+#   split (`DUPLICATE-DIFFERS`, exit 1). On the same fixtures: a
 #   same-shape substitution of one external callee for another (silently PASSed
-#   before fix2, `DIFFERS` naming both relocation targets after it), the same
+#   before relocations were compared, `DIFFERS` naming both relocation targets after), the same
 #   substitution declared in a symbol map (PASS, matched through the map on the
 #   relocation), a split whose cross-half callee was already external (MATCHES)
 #   and one whose callee was `static` before the split (stated limit, DIFFERS),
 #   an object-map path and a symbol-map name that collide as strings (the stale
-#   symbol-map entry was suppressed before fix2 and is reported after it), and
+#   symbol-map entry was once suppressed and is now reported), and
 #   a capture pair stamped by a foreign tool version (REFUSED; PASS under
-#   `--allow-foreign-captures`). fix3 added two more: a `.text`-relative call to
+#   `--allow-foreign-captures`). Two more: a `.text`-relative call to
 #   an INTERNAL-linkage callee whose identity two arms swap, with the literal
-#   addends coinciding (fix2 reported PASS, 4 relocation records compared; fix3
-#   reports DIFFERS naming both resolved callees, and PASSes with 2 records
-#   through a symbol map that declares the swap), and an R-BLIND copy of the
+#   addends coinciding (the earlier tool reported PASS, 4 relocation records compared; the
+#   resolving tool reports DIFFERS naming both resolved callees, and PASSes with 2 records
+#   through a symbol map that declares the swap), and a RELOC-BLIND copy of the
 #   tool -- one whose relocation-record pattern never matches -- on the
-#   same-shape substitution pair (fix2 PASSed with a transcript that said both
+#   same-shape substitution pair (the earlier tool PASSed with a transcript that said both
 #   "the relocation targets are not literally equal" and "0 relocation records
-#   compared"; fix3 FAILs it with a `RELOC-BLIND` line).
+#   compared"; the current tool FAILs it with a `RELOC-BLIND` line).
 #
-#   M6 W5 T1 fix2 re-ran both calibrations at its own sha and added the two
+#   A later revision re-ran both calibrations at its own sha and added the two
 #   fixtures its own declared changes are answerable to:
 #
-#     * ADJACENT-SIBLING CALLEE SWAP (the SQP lane's `s_a`/`s_b`): one TU whose
+#     * ADJACENT-SIBLING CALLEE SWAP (the SQP fixture's `s_a`/`s_b`): one TU whose
 #       `caller` tail-jumps to an anonymous-namespace helper, with two helpers
 #       swapped in the layout between the arms so that `caller` reaches a
-#       DIFFERENT function at the SAME offset. fix1 reported `caller` IDENTICAL
-#       -- the hole this round closes; fix2 reports it DIFFERS, naming
+#       DIFFERENT function at the SAME offset. The earlier tool reported `caller` IDENTICAL
+#       -- the hole this closes; the current one reports it DIFFERS, naming
 #       `(anonymous namespace)::g(int)` against `(anonymous namespace)::h(int)`.
 #       In the same fixture, a second function that calls BOTH helpers in both
-#       arms is IDENTICAL under fix2 and DIFFERS under fix1, because the two
+#       arms is IDENTICAL under the current tool and DIFFERS under the earlier one, because the two
 #       calls now compare by callee NAME rather than by offset.
 #
 #     * SAME-NAME, SAME-KIND MUTATION IN A SECOND OBJECT: one weak COMDAT body
 #       defined in two objects, mutated in both arms, with an exception written
-#       about the FIRST object. fix1 PASSes (its plain key excused both); fix2
-#       FAILs, reporting the second object's `DIFFERS`, and PASSes only when the
+#       about the FIRST object. The earlier tool PASSes (its plain key excused both); the current
+#       one FAILs, reporting the second object's `DIFFERS`, and PASSes only when the
 #       entry is rewritten as an explicit `*::` wildcard -- which then prints
 #       `WILDCARD-USED ... 2 objects`. The same fixture shows the three refusals
-#       the loader now makes: a bare (fix1-format) key, a key whose qualifier
+#       the loader now makes: a bare (old-format) key, a key whose qualifier
 #       is not an object of the before manifest, and a duplicate key.
 
 # ---------------------------------------------------------------------------
-# M6 W5 T1 fix1: SECTION MOVES, AND THE COMPILER-LOCAL FAMILY RULE ONE LAYER UP
+# SECTION MOVES, AND THE COMPILER-LOCAL FAMILY RULE ONE LAYER UP
 # ---------------------------------------------------------------------------
 #
-# Two DECLARED changes to what a P-SYM verdict asserts, both found by T1's own
-# transcripts and ruled on before T6 (which splits a TU and would hit both at a
+# Two DECLARED changes to what a P-SYM verdict asserts, both found in
+# transcripts and settled before a TU split (which would hit both at a
 # larger scale). Each is stated here because CLAUDE.md section 7 makes a change
 # to a pinned instrument a declared event, not a discovery.
 #
@@ -806,7 +803,7 @@
 #     comparison is entitled to assert on. The census compared the same names
 #     LITERALLY, so any change that shifted a TU's emission order produced
 #     hundreds of `ONLY-BEFORE`/`ONLY-AFTER` findings with no code difference
-#     behind them (M6 W5 T1 measured 1744/1714 on a commit whose callers had no
+#     behind them (1744/1714 were measured on a commit whose callers had no
 #     source change) and needed a generated exception line per label to say
 #     nothing. The census now counts them PER OBJECT PER FAMILY and compares the
 #     counts, so a renumbering is silent and a family that GAINS or LOSES a
@@ -816,20 +813,20 @@
 #     digit-run rule could not express. Families covered: `.L*` and
 #     `GCC_except_table<n>`, both DATA.
 #
-#     `__cxx_global_var_init.<n>` was deliberately OUTSIDE that rule at fix1:
+#     `__cxx_global_var_init.<n>` was originally deliberately OUTSIDE that rule:
 #     it is a FUNCTION, and excusing a renumbering must never excuse a body. Its
 #     number is dropped in demangle_table() instead, which routed the family
 #     through the per-symbol layer's `[#n]` rank fallback so the bodies were
-#     compared pairwise. MEASURED, and corrected in fix2 (the fix1 text here
+#     compared pairwise. MEASURED (an earlier text here
 #     said this tree defines none): the tree defines 40 of them in 20 objects,
 #     and 38 carry a rank tag in every comparison -- the two objects with a
 #     single initialiser need none. On a stable TU the rank is emission order
 #     and the pairing is exact; across a TU SPLIT it is not, which is why the
 #     tool prints a `P-SYM warning:` when it mints one while a symbol map is in
-#     play, and why "T6 should key the family by the global each initialiser
-#     touches instead."
+#     play, and why the family should be keyed by the global each initialiser
+#     touches instead.
 #
-#     SUPERSEDED AT M6 W5 T6 COMMIT 0, which does exactly that. The per-symbol
+#     SUPERSEDED: the tool now does exactly that. The per-symbol
 #     layer now keys each initialiser by the global it touches, and the family
 #     therefore JOINED the census count rule -- see is_local_family() for why
 #     that is now sound and what each layer asserts.
@@ -840,17 +837,17 @@
 #   family whose count moved, or a moved body whose instructions differ.
 #
 # ---------------------------------------------------------------------------
-# M6 W5 T1 fix2: THE SELF RANGE IS THE SYMBOL'S OWN SIZE, AND AN EXCEPTION
+# THE SELF RANGE IS THE SYMBOL'S OWN SIZE, AND AN EXCEPTION
 # NAMES THE OBJECT IT IS ABOUT
 # ---------------------------------------------------------------------------
 #
-# Two more DECLARED changes, both closing a hole a REVIEWER found in fix1
+# Two more DECLARED changes, both closing a hole a REVIEWER found
 # rather than one a transcript showed, and both required before the next P-SYM
 # gate reads a comparison that can contain the case they cover.
 #
 #   * THE SELF RULE IS BOUNDED BY THE SYMBOL TABLE, AND AN OUT-OF-RANGE TARGET
-#     IS RESOLVED BY NAME. fix1 bounded the address-based limb by "last
-#     instruction + 16", argued that a sibling function was outside that range
+#     IS RESOLVED BY NAME. The address-based limb was first bounded by "last
+#     instruction + 16"; that was argued that a sibling function was outside that range
 #     by construction, and was WRONG: functions are 16-byte aligned, so the
 #     next one commonly starts inside that envelope, and two arms whose caller
 #     tail-jumped to two DIFFERENT adjacent siblings compared IDENTICAL. The
@@ -861,7 +858,7 @@
 #     compared BY NAME. See flatten_symbols() for the four limbs in order. The
 #     direction of this one is STRICTER on both counts: it removes an equation
 #     the tool used to make, and it also compares by name a class of target
-#     that even the PRE-fix1 tool compared by bare address -- a callee swap
+#     that even the earlier tool compared by bare address -- a callee swap
 #     that kept the address was masked then too.
 #
 #   * AN EXCEPTION KEY NAMES ITS OBJECT. `<object relpath>::<symbol> [KIND]`,
@@ -877,15 +874,15 @@
 #     never re-examined.
 #
 # ---------------------------------------------------------------------------
-# M6 W5 T2 commit 0: A SIZE-ZERO SYMBOL IS STILL A NAME, AND THE OBJECT WINS
+# A SIZE-ZERO SYMBOL IS STILL A NAME, AND THE OBJECT WINS
 # ---------------------------------------------------------------------------
 #
-# Four DECLARED changes, three of them from the reviewer re-check of fix2 and
-# one from the SQP lane. None moved a verdict on the population fix2 gated --
+# Four DECLARED changes, three of them from a reviewer re-check and
+# one from the SQP side. None moved a verdict on the population previously gated --
 # each is checked by its own falsifier, and both directions are stated.
 #
-#   * THE EXACT-START LOOKUP SEES A SIZE-ZERO FUNCTION. fix2 bounded the SELF
-#     rule by the symbol size and resolved an out-of-range target through the
+#   * THE EXACT-START LOOKUP SEES A SIZE-ZERO FUNCTION. The SELF rule was bounded
+#     rule by the symbol size and an out-of-range target was resolved through the
 #     symbols that CONTAIN it, but containment skips a size-zero row -- there
 #     is no range to be inside -- so two arms whose caller reached two
 #     DIFFERENT size-zero siblings at one offset still rendered the same bare
@@ -909,38 +906,36 @@
 #   * TRAILING-PAD PREFIXES ARE ORDER-FREE, matching psym_bin_pairs.awk. See
 #     is_pad().
 #
-#   * The usage synopsis states the object-qualified exception key fix2 made
+#   * The usage synopsis states the object-qualified exception key, now
 #     mandatory.
 
 # ---------------------------------------------------------------------------
-# M6 W5 T6 commit 0: WHAT A SPLIT NEEDS -- AN EMPTY BUILD DIRECTORY, A
+# WHAT A SPLIT NEEDS -- AN EMPTY BUILD DIRECTORY, A
 # PER-OBJECT RESOLUTION TABLE, INITIALISERS KEYED BY THEIR GLOBAL, AND A
 # MERGED ALIGNMENT PAD THAT IS NOT A FINDING
 # ---------------------------------------------------------------------------
 #
-# Five DECLARED changes, landed BEFORE the T6 driver restructure rather than
-# discovered inside it. Four are registered items (M6 W5 T0 F-D, T1 fix1's own
-# note, T2 fix1's class, the T3 ledger); one is the SQP lane's T5 M1, in
-# psym_bin_pairs.awk. Each carries its own falsifier, and both directions are
+# Five DECLARED changes, landed BEFORE the driver restructure rather than
+# discovered inside it. Four are previously registered items; one is an SQP-side
+# finding, in psym_bin_pairs.awk. Each carries its own falsifier, and both directions are
 # stated. The rules the fifth item states also apply to the audit script.
 #
 #   * A CAPTURE TAKEN AFTER A TU MOVE, RENAME OR DELETE MUST START FROM AN
 #     EMPTY BUILD DIRECTORY. The PRECONDITION block above says both arms must
 #     be built at the same absolute build-directory path, and that stands. This
-#     is the second half of it, and M6 W5 T4 (D2) is where it was learned the
+#     is the second half of it, and it was learned the
 #     expensive way. `ninja -t clean` removes the outputs of the CURRENT build
 #     graph, and a renamed, moved or deleted TU is not in it -- so its stale
 #     `.o` survives, `capture` enumerates it from the target directory, and the
-#     after arm carries an object the after source tree cannot produce. T4's
+#     after arm carries an object the after source tree cannot produce. That
 #     transcript is the record: one `ONLY-AFTER ... ipqp_trace.cpp.o`,
 #     `1 after-arm objects unaccounted for`, `P-SYM: FAIL`. The tool caught it
 #     THERE only because the object was gone from the before arm; a stale object
 #     present in BOTH arms is byte-identical and passes, while asserting
 #     something about a file that no longer exists.
 #
-#     MEASURED at M6 W5 T6 commit 0, on ninja 1.13.2, with a two-TU probe whose
-#     second TU is renamed (`.scratch/w5t6-0/ninja`, reproduced in that task's
-#     report). Objects present after the rename and a rebuild:
+#     MEASURED on ninja 1.13.2, with a two-TU probe whose
+#     second TU is renamed. Objects present after the rename and a rebuild:
 #
 #       no clean at all                        alpha.o  beta.o(STALE)  gamma.o
 #       ninja -t clean                         alpha.o  beta.o(STALE)  gamma.o
@@ -955,15 +950,15 @@
 #     differs takes the tool straight back to the first two rows.
 #
 #     THE RULE, which needs no version caveat: for any comparison whose change
-#     ADDS, MOVES, RENAMES or DELETES a translation unit -- every T6 landing
-#     from cut (d) on, and T4 and T8 besides -- `rm -rf` the build directory and
+#     ADDS, MOVES, RENAMES or DELETES a translation unit -- every such landing -- `rm -rf` the build
+# directory and
 #     CONFIGURE AGAIN for BOTH arms, at the same absolute path. A comparison
 #     whose change only edits existing TUs may rebuild in place as before. This
 #     script cannot check the rule for you, for the same reason it cannot check
 #     the path precondition: a snapshot records object bytes, not the history of
 #     the directory they came from.
 #
-#   * THE EXECUTABLE-SECTION RESOLUTION TABLE IS KEYED PER OBJECT (T0 F-D). A
+#   * THE EXECUTABLE-SECTION RESOLUTION TABLE IS KEYED PER OBJECT. A
 #     split arm is the UNION of several objects, and every relocatable object
 #     starts each of its sections at offset 0, so `.text+0x1cdc` names a
 #     different function in each half. Keyed by (arm, section, offset) alone the
@@ -978,9 +973,9 @@
 #     a comparison by NAME. Falsifier: a callee substituted across the split
 #     must still DIFFER (see the negative fixtures below).
 #
-#   * `__cxx_global_var_init.<n>` IS KEYED BY THE GLOBAL IT INITIALISES. T1
-#     fix1 recorded the need for this in its own text ("T6 should key the family
-#     by the global each initialiser touches instead"): the number is emission
+#   * `__cxx_global_var_init.<n>` IS KEYED BY THE GLOBAL IT INITIALISES. The
+#     need for this was recorded earlier (the family should be keyed
+#     by the global each initialiser touches): the number is emission
 #     order, each half of a split renumbers from zero, and the `[#n]` rank
 #     fallback then pairs two unrelated bodies. See the block above
 #     gvi_identities() for the identity, and for the two cases in which it is
@@ -994,12 +989,12 @@
 #     accepted noise class above gains a third member; the rule, its seven
 #     conditions, its stated limit and its falsifiers are written out in full at
 #     PSYM_CLASSIFY_AWK, because that is the ONE classifier both paths call and
-#     widening it must stay a single visible act. It answers the T3 ledger item:
+#     widening it must stay a single visible act. It answers a registered item:
 #     `require_claimed_nonzeros`, an UNEDITED file-local neighbour of an edited
 #     function, differed by one merged 16-byte pad with 307 non-pad opcodes and
 #     12 relocation records identical, and had to be excused by hand and audited
 #     from raw disassembly because the line COUNT moved and the classifier said
-#     STRUCTURAL. This also carries T2 fix1's trailing-pad class INWARD, which
+#     STRUCTURAL. This also carries the trailing-pad class INWARD, which
 #     is the registered "intra-function alignment-nop normalisation on the
 #     per-symbol path": the per-symbol layer already trimmed a TRAILING pad run
 #     before comparing, and now a pad run inside the body reaches the classifier
@@ -1010,10 +1005,10 @@
 #
 #   * `psym_bin_pairs.awk` GAINS AN RDATA BIN for a relocation record whose
 #     type and target are identical and whose addend differs, excluding an
-#     executable-section target. The SQP lane registered it at T5 (M1). Its
+#     executable-section target. It was found in an SQP transcript. Its
 #     reasoning and its stated limit are in that file.
 #
-#   * COMMIT 0 fix3: EVERY INSTRUCTION CARRIES ITS BYTE LENGTH, class (c) gains
+#   * EVERY INSTRUCTION CARRIES ITS BYTE LENGTH, class (c) gains
 #     a SIXTH condition, and rule 5 gains a re-encoding term. flatten_symbols()
 #     annotates every non-pad instruction line with ` ;LEN=<n>` beside the
 #     ` ;PAD=<n>` it already put on pads, and the `S` record carries the symbol
@@ -1025,11 +1020,11 @@
 #     of the class on a `-falign-loops=32` toolchain. `psym_bin_pairs.awk` gains
 #     a WIDTH bin for the pairs this makes visible. Direction: a former FAIL can
 #     pass (the widening term), AND a former pass can fail (rule 6, and any
-#     length change that used to be invisible). Registered by the SQP lane and
-#     by Codex at the T6.b review, from the `push_history` symbol that had to be
+#     length change that used to be invisible). Found in SQP and
+#     reviewer transcripts, from the `push_history` symbol that had to be
 #     excused by name on a hand audit.
 #
-#   * COMMIT 0 fix4: RULE 7 -- TARGET IDENTITY BY INSTRUCTION ORDINAL. fix3 s
+#   * RULE 7 -- TARGET IDENTITY BY INSTRUCTION ORDINAL. An earlier
 #     header claimed the contributing set was "the same instruction to the same
 #     LOGICAL target" and asserted rules 3 and 4 already said so. They did not:
 #     rule 4 asserts a DELTA. Each arm is now walked once from its own ` ;LEN=`
@@ -1037,10 +1032,9 @@
 #     in the non-pad stream, and every accepted control transfer -- shifted and
 #     UNSHIFTED alike -- must resolve to the SAME ordinal on both arms. An
 #     unresolvable target declines. Direction: strictly tightening; two
-#     pre-fix3 hand fixtures whose instruction lines carry no lengths now decline
+#     older hand fixtures whose instruction lines carry no lengths now decline
 #     as partial information, with annotated twins carrying their positives.
-#     Registered by Codex (Important 1) and the SQP lane (R3 residual, L4 cell)
-#     at the fix1 review.
+#     Found by reviewer probes of the earlier rule.
 #
 # THE CLAIM TEMPLATE. A P-SYM gate is a CLAIM made BEFORE the run and checked
 # against the transcript, not a transcript read afterwards for whatever it
@@ -1051,7 +1045,7 @@
 #      everything else identical -- AND ITS FILE-LOCAL NEIGHBOURS MAY SHIFT
 #      WITHIN `.text`."
 #
-# The last clause arrived with the T3 ledger and is part of the template, not a
+# The last clause was added later and is part of the template, not a
 # hedge. At `-O3`, without `-ffunction-sections`, every function of a TU shares
 # one `.text`: editing one function moves the ones after it, changes what
 # alignment padding the assembler inserts around them, and shifts every
@@ -1078,8 +1072,7 @@ OBJDUMP="${OBJDUMP:-objdump}"
 NM="${NM:-nm}"
 
 # ---------------------------------------------------------------------------
-# THE DISASSEMBLER IS PART OF THE INSTRUMENT, AND IT IS CHECKED (M6 W5 T6
-# commit 0 fix2, Codex Important 3).
+# THE DISASSEMBLER IS PART OF THE INSTRUMENT, AND IT IS CHECKED.
 #
 # `OBJDUMP` is configurable, and two of this script's parsers are written to
 # GNU binutils' exact output shapes: exec_sections() reads the `CODE` flag from
@@ -1385,7 +1378,7 @@ exec_sections() {
 # instantiation and a `.text` helper both sit at offset 0 of their own
 # sections.
 #
-# The SIZE column arrived with M6 W5 T1 fix2. It is what bounds the SELF rule
+# The SIZE column is what bounds the SELF rule
 # in flatten_symbols() to `[start, start + size)`, and what lets a bare target
 # OUTSIDE that range be resolved to the symbol that actually CONTAINS it
 # instead of being compared as a bare address. Both are the same fact read from
@@ -1458,12 +1451,12 @@ function redact(s) { gsub(/\$0x[0-9a-f]+/, "$IMM", s); return s }
 function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RLENGTH - 3); return "" }
 
 # ---- accepted noise class (c): A MERGED INTRA-FUNCTION ALIGNMENT PAD -------
-# M6 W5 T6 commit 0, from the T3 ledger. The assembler emits alignment padding
+# The assembler emits alignment padding
 # INSIDE a function (a loop or branch-target alignment) as well as between
 # functions, and the length of an intra-function run is decided by where the
 # preceding instructions happened to land -- so an edit ELSEWHERE in the same
 # `.text`, or a neighbour that grew, can merge two pad runs into one or split
-# one into two without changing a single opcode. T3 measured exactly that on
+# one into two without changing a single opcode. This was measured on
 # `require_claimed_nonzeros`, an UNEDITED file-local neighbour of an edited
 # function: 307 non-pad opcodes and 12 relocation records identical, one
 # 16-byte pad merged, 57 self-relative targets shifted by -0x10 and 4
@@ -1475,15 +1468,14 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # both sides:
 #
 #   1. the pad run actually CHANGED -- either its LINE COUNT moved, or its BYTE
-#      TOTAL did at an unchanged line count (M6 W5 T6.a fix1, from the SQP lane
-#      ruling and the Claude-substitute F-I2). The second half is a nop
+#      TOTAL did at an unchanged line count. The second half is a nop
 #      RE-ENCODING: the assembler picked `nopl 0x0(%rax)` at 7 bytes where it
 #      had picked it at 3, or the other way, and the line reads the same either
 #      way because objdump renders both the disp8 and the disp32 forms
-#      identically. T6.a met it in the `push_history` lambda of `solve_impl_body` --
+#      identically. It was met in the `push_history` lambda of `solve_impl_body` --
 #      201 instructions, ONE changed line, and that line a pad -- and had to
 #      excuse the whole symbol BY NAME, which is symbol-granular and would
-#      therefore swallow a real one-line change sitting beside it at cut (b).
+#      therefore swallow a real one-line change sitting beside it.
 #      Rule 5 is unchanged and still governs: with the count equal the byte
 #      delta is the only thing that moved, and every target shift must equal it.
 #      If NOTHING moved -- equal count AND equal byte total -- this is not the
@@ -1506,22 +1498,21 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #
 #   5. the shared nonzero shift EQUALS the BYTE-LENGTH CHANGE OF THE PAD RUN
 #      PLUS the summed BYTE-LENGTH CHANGE OF THE CONTROL TRANSFERS that were
-#      re-encoded (both sides AFTER minus BEFORE). Rule 5 is the tightening the
-#      SQP lane required at the T6.0 review, and it is what makes this a layout
+#      re-encoded (both sides AFTER minus BEFORE). Rule 5 is the tightening an
+#      SQP-side review required, and it is what makes this a layout
 #      rule rather than a licence. Without it rules 3 and 4 accept ANY single
-#      shared shift, and the lane exhibited the mask on its own listings: a
+#      shared shift, and the mask was exhibited on SQP listings: a
 #      function whose trailing pad lost one 3-byte nop and whose SOLE branch was
 #      retargeted by -32 passed as noise, and one whose 16-byte pad merged while
 #      both targets moved by -8 passed too. With rule 5 both are rejected
-#      (-32 != -3, -8 != -16) and the T3 shape is kept (-16 = -16).
+#      (-32 != -3, -8 != -16) and the original shape is kept (-16 = -16).
 #
-#      THE RE-ENCODING TERM ARRIVED AT COMMIT 0 fix3, on the SQP lane §6
-#      ruling and the Codex I2 at the T6.b review, and the reason it had to is the
+#      THE RE-ENCODING TERM WAS ADDED LATER, on review findings, and the reason it had to be is the
 #      MECHANISM the rule 5 text already named: retargeting -- or merely
 #      MOVING -- a branch can change its encoding length (rel8 <-> rel32), and a
 #      branch that widens then pushes everything after it further along, so the
 #      shift a listing shows is the pad delta AND the widening, not the pad
-#      delta alone. T6.b measured exactly that on `push_history`, an unedited
+#      delta alone. This was measured on `push_history`, an unedited
 #      lambda of the edited function: pad 7 -> 19 bytes (+12), ONE `je` re-encoded
 #      2 -> 6 bytes (+4), and -- AT THIS TOOL S OWN GRAIN -- 216 non-pad lines of
 #      which 196 are identical and 20 are control-transfer targets shifted +16.
@@ -1529,21 +1520,21 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #      unshifted self-targets; the extra four are rip-relative lines whose
 #      trailing `# addr <sym+off>` annotation also moved, and which this tool
 #      strips by design. The tool s own number is the one its PAD-MERGED line
-#      prints, and the one quoted here -- SQP lane M1 at the fix1 review.)
+#      prints, and the one quoted here.)
 #      12 + 4 = 16 closes; 12 alone does not, so the
-#      pre-fix3 rule declined and the symbol had to be excused BY NAME on a hand
+#      earlier rule declined and the symbol had to be excused BY NAME on a hand
 #      audit of all 223 instructions. A by-name exception is symbol-granular and
 #      does not scale to a cut that moves many lambdas at once.
 #
-#      "THE SAME LOGICAL TARGET", NOT "THE SAME RENDERED TARGET TEXT". The
-#      registration in the T6.b transcript said the contributing branches are
+#      "THE SAME LOGICAL TARGET", NOT "THE SAME RENDERED TARGET TEXT". An
+#      earlier registration said the contributing branches are
 #      those "whose rendered target text is unchanged"; taken literally that
 #      would have excluded the very `je` it was written about, whose rendered
 #      target moved `SELF+0x284` -> `SELF+0x294` with the rest of the body. What
-#      is unchanged is the target INSTRUCTION. **THAT IS RULE 7, AND UNTIL
-#      COMMIT 0 fix4 IT WAS ONLY A CLAIM.** fix3 said here that rules 3 and 4
-#      "are already exactly that assertion"; they are not, and Codex demonstrated
-#      it at the fix1 review with a read-only probe: rule 3 asserts the mnemonic
+#      is unchanged is the target INSTRUCTION. **THAT IS RULE 7, AND BEFORE IT
+#      EXISTED IT WAS ONLY A CLAIM.** The earlier text said that rules 3 and 4
+#      "are already exactly that assertion"; they are not, and a reviewer demonstrated
+#      it with a read-only probe: rule 3 asserts the mnemonic
 #      and the leading operands, rule 4 asserts the DELTA, and a branch retargeted
 #      to a DIFFERENT instruction that happens to sit exactly the shared shift
 #      away satisfies both. The probe -- a widened branch retargeted across the
@@ -1560,16 +1551,16 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #      without appearing in either term. Rule 6 is one of the bounds on the rule 5
 #      residual term: the residual may be paid by pads and by branches, by nothing
 #      else, and a length change anywhere else is a finding. **ITS OWN
-#      CONTRIBUTION IS NARROW, AND fix4 NARROWED IT FURTHER.** fix3 claimed rule 6
-#      "makes the widening term bounded rather than free"; the SQP lane corrected
-#      that at the fix1 review (M3) and rule 7 has now taken most of what was
+#      CONTRIBUTION IS NARROW, AND RULE 7 NARROWED IT FURTHER.** It was first claimed that rule 6
+#      "makes the widening term bounded rather than free"; SQP review corrected
+#      that and rule 7 has now taken most of what was
 #      left. A same-text re-encoding anywhere a target still points PAST it moves
 #      that target off an instruction start, and rule 7 declines without rule 6.
 #      What is left to rule 6 alone is a re-encoding that sits after the LAST
 #      thing any target points at -- including the end-of-body address a relocated
 #      tail call targets -- where nothing downstream can give it away. Ablation on
-#      the retained fixtures: with rule 6 deleted, W3, and the lane L3/L6/L7 all
-#      still decline (rule 7); only the R6 fixture, whose re-encoding sits after
+#      the retained fixtures: with rule 6 deleted, the retarget fixtures
+#      still decline (rule 7); only the re-encoding fixture, whose re-encoding sits after
 #      the last target in a body with no relocated tail call, PASSES. Rule 6 is
 #      kept because it is cheap, strictly tightening, fires FIRST, and names the
 #      cause directly instead of reporting the downstream symptom.
@@ -1590,14 +1581,14 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #      IT COVERS THE UNSHIFTED TRANSFERS TOO, and that is not incidental. A
 #      transfer whose rendered target did NOT move while the body around it
 #      shifted is either pointing at something before the growth point --
-#      legitimate -- or pointing at a different instruction. The lane registered
-#      that cell as L4 at the fix3 review and judged it inert; ordinal identity
-#      CLOSES it, and L4 is a retained negative fixture.
+#      legitimate -- or pointing at a different instruction. An SQP review registered
+#      that cell and judged it inert; ordinal identity
+#      CLOSES it, and it is a retained negative fixture.
 #
 #      IT RUNS ONLY WHERE A SHARED SHIFT EXISTS. With nothing shifted there is no
 #      shift for a target to be inconsistent with, no walk is needed, and a
 #      listing that carries no instruction lengths -- the POSITIONAL path, and
-#      every fixture written before fix3 -- keeps the verdict it had.
+#      every fixture written before the length annotation -- keeps the verdict it had.
 #
 #      PARTIAL INFORMATION IS A DECLINE, NOT A PASS. A target that renders as a
 #      bare absolute address (no symbol-relative offset to look up), or that is
@@ -1606,9 +1597,9 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #      with its own targets -- DECLINES. That is stricter than rule 5 s fallback,
 #      which drops the widening term and re-asserts the older equality; there is
 #      no older equality to fall back to here, so the only sound answer is to
-#      decline. Two hand-written pre-fix3 fixtures (P1, M5) decline for exactly
+#      decline. Two older hand-written fixtures decline for exactly
 #      this reason and are retained as the partial-information negatives, with
-#      consistently annotated twins (P1x, M5x) carrying the positive.
+#      consistently annotated twins carrying the positive.
 #
 # WHERE THE BYTE LENGTHS COME FROM. The byte length of an instruction is NOT
 # derivable from its rendered text: objdump prints both `0f 1f 40 00` (4 bytes)
@@ -1616,9 +1607,9 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # rel8 `je` and a rel32 `je` to one target identically too. It IS derivable in
 # flatten_symbols(), which has the address of each instruction -- the length of
 # a line is the address of the next minus its own, and for the last line of a
-# block it is the symbol end, where the symbol table gives a size. Since
-# M6 W5 T6 commit 0 fix1 it ANNOTATES every pad line with ` ;PAD=<n>`, and since
-# commit 0 fix3 every OTHER instruction line with ` ;LEN=<n>` (`?` in place of
+# block it is the symbol end, where the symbol table gives a size. It
+# ANNOTATES every pad line with ` ;PAD=<n>`, and every OTHER instruction line with ` ;LEN=<n>` (`?`
+# in place of
 # the number where the block gives no successor and no size). The pad annotation
 # is part of the compared text, which is a second, free strictness: two pads that
 # render identically but occupy different numbers of bytes DIFFER. The `;LEN=`
@@ -1631,9 +1622,9 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # PARTIAL INFORMATION IS NOT USED. Where a re-encoded control transfer carries
 # no length (`;LEN=?`, or an unannotated hand-written listing), the residual
 # term is dropped WHOLE and rule 5 falls back to the pad-only equality it
-# asserted before fix3. A listing cannot be told from one in which a second,
+# asserted before the length annotation. A listing cannot be told from one in which a second,
 # unseen re-encoding cancels the visible one, so half a sum is worth less than
-# none; the fallback is never weaker than the pre-fix3 rule.
+# none; the fallback is never weaker than the earlier rule.
 #
 # SO THE POSITIONAL PATH CANNOT TAKE THIS ROUTE WHENEVER RULE 5 HAS ANYTHING TO
 # SAY: its input is the listing normalize_raw() makes, which carries no
@@ -1641,11 +1632,11 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # `PAD-ROUTE DECLINED (no pad byte lengths...)` and falls through to the
 # per-symbol layer exactly as it does for every other positional failure -- and
 # the per-symbol layer, which has the annotation, is the verdict. That is the
-# conservative direction and it is what closes the mask the lane found, on the
-# path they demonstrated it on.
+# conservative direction and it is what closes the mask found in SQP review, on the
+# path it was demonstrated on.
 #
 # It is NOT true that the positional path can never take the route at all
-# (corrected by the SQP lane at the T6.0 fix1 review, M6): where the pad count
+# (corrected by SQP review): where the pad count
 # moved and NO target shifted, rule 5 has nothing to check -- there is no
 # observable consequence for the byte change to have to explain -- and rules 1-4
 # decide on their own, with or without the annotation. That case is a pad run
@@ -1654,19 +1645,19 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # THE RESIDUAL LIMIT, stated so that it is not re-discovered: after rule 5 a
 # retargeting is masked ONLY if its delta coincidentally EQUALS the NET RETAINED
 # INTERIOR-PAD DELTA PLUS THE NET CONTROL-TRANSFER WIDENING. The earlier gloss
-# "lands at the merged-pad boundary" was wrong and is corrected here (Codex
-# Minor, T6 commit 0 fix2): this code does not retain pad POSITIONS at all, and
+# "lands at the merged-pad boundary" was wrong and is corrected here: this code does not retain pad
+# POSITIONS at all, and
 # where a body has several interior pad runs it compares against their NET
 # total, so the residual is an arithmetic coincidence and not a positional one.
-# COMMIT 0 fix3 WIDENED THAT RESIDUAL BY EXACTLY ONE TERM: a retarget whose delta
+# THE RE-ENCODING TERM WIDENED THAT RESIDUAL BY EXACTLY ONE TERM: a retarget whose delta
 # happened to equal `pad delta + widening delta` was masked where before only
-# `pad delta` masked it. **COMMIT 0 fix4 CLOSES IT.** Rule 7 resolves both ends
+# `pad delta` masked it. **RULE 7 CLOSES IT.** Rule 7 resolves both ends
 # of every accepted control transfer to an instruction ORDINAL and requires them
 # equal, so a retarget is no longer masked by ANY delta, coincidental or not --
 # the shared shift included. The widening count, its byte total and the number of
 # targets resolved are PRINTED on the PAD-MERGED line.
 #
-# WHAT REMAINS IN THIS CLASS AFTER fix4, stated so it is not re-discovered:
+# WHAT REMAINS IN THIS CLASS AFTER RULE 7, stated so it is not re-discovered:
 #   * A retarget WITHIN one instruction -- a target that moves to an address
 #     that is not an instruction start -- declines rather than masks, so it is
 #     not a residual.
@@ -1678,7 +1669,7 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 #     and it is the standing one -- two instructions with the same mnemonic, the
 #     same leading operands and the same rendered target are compared EQUAL, so a
 #     difference this listing does not render (an operand-size prefix objdump
-#     prints identically, say) is invisible. `;LEN=` narrowed even that at fix3,
+#     prints identically, say) is invisible. `;LEN=` narrowed even that,
 #     since such a difference usually changes the encoding length. Nothing in the
 #     merged-pad class now excuses a control transfer that goes somewhere else.
 # Note also the SIGN, since one review stated it
@@ -1699,13 +1690,13 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # merge that ALSO changes one non-pad opcode (rule 3), one whose relocation
 # record names a different callee (rule 3), one with two distinct nonzero
 # shifts (rule 4), one that adds a non-pad instruction (rule 2), the two masks
-# the lane exhibited (rule 5), and -- since fix3 -- a widened branch whose
+# exhibited in SQP review (rule 5), and a widened branch whose
 # target ALSO moved to somewhere the shared shift does not explain (rules 4/5),
 # a NON-control-transfer length change (rule 6), and a widening sum that does
-# not close the residual (rule 5); and -- since fix4 -- a branch retargeted by
-# EXACTLY the shared shift to a different instruction (rule 7, the Codex probe at
-# the fix1 review), a widened branch whose rendered target did not move at all
-# while the body shifted (rule 7, the SQP lane L4), and a listing whose own byte
+# not close the residual (rule 5); and a branch retargeted by
+# EXACTLY the shared shift to a different instruction (rule 7, a reviewer probe),
+# a widened branch whose rendered target did not move at all
+# while the body shifted (rule 7), and a listing whose own byte
 # lengths cannot resolve a target (rule 7, partial information).
 #
 # THE ALIGNMENT DIAGNOSTIC. The PAD-MERGED and PAD-ROUTE DECLINED lines carry
@@ -1714,7 +1705,7 @@ function imm(s) { if (match(s, /\$0x[0-9a-f]+/)) return substr(s, RSTART + 3, RL
 # of this whole class on this toolchain: it builds with `-falign-loops=32`, so a
 # body whose absolute start moved off a 32-byte boundary needs a longer interior
 # pad run to land its loop back on one -- and it was the fact that took a hand
-# disassembly to establish at T6.b. It is a diagnostic and nothing is decided by
+# disassembly to establish. It is a diagnostic and nothing is decided by
 # it: no rule reads it, and a symbol whose starts are unknown classifies exactly
 # as it did.
 function is_pad_line(s) {
@@ -1729,8 +1720,8 @@ function pad_len(s) {
     return -1
 }
 # The byte length flatten_symbols() annotated onto a NON-pad instruction line
-# (M6 W5 T6 commit 0 fix3), or -1 for an unannotated line (the positional path,
-# and every hand-written fixture written before fix3) and -2 for an explicitly
+#, or -1 for an unannotated line (the positional path,
+# and every older hand-written fixture) and -2 for an explicitly
 # unknown one.
 function insn_len(s) {
     if (match(s, /[ \t];LEN=[0-9]+$/)) return substr(s, RSTART + 6, RLENGTH - 6) + 0
@@ -1749,7 +1740,7 @@ function is_ct_line(s) {
     if (s !~ /^\t(bnd[ \t]+|notrack[ \t]+|cs[ \t]+|ds[ \t]+)*(j[a-z]+|call[a-z]?|loop[a-z]*|xbegin)[ \t]/) return 0
     return s !~ /[ \t]\*/
 }
-# RULE 7 (M6 W5 T6 commit 0 fix4): the two rendered targets of a SHIFTED control
+# RULE 7: the two rendered targets of a SHIFTED control
 # transfer must be the SAME INSTRUCTION, not merely two offsets a shared delta
 # apart. Each side is resolved through its arm s offset walk to the ORDINAL of
 # the non-pad line that STARTS at that offset, and the ordinals must be equal.
@@ -1787,7 +1778,7 @@ function ct_target(s) {
 }
 function ct_key(s) { sub(/[ \t](SELF\+0x[0-9a-f]+|[0-9a-f]+)$/, " @T@", s); return s }
 function ct_val(t) { sub(/^SELF\+/, "", t); if (t !~ /^0x/) t = "0x" t; return strtonum(t) }
-# THE OFFSET WALK (M6 W5 T6 commit 0 fix4). Splits one arm into its pad and
+# THE OFFSET WALK. Splits one arm into its pad and
 # non-pad lines AND, in the same pass, accumulates each line s SYMBOL-RELATIVE
 # START OFFSET from the ` ;LEN=` / ` ;PAD=` annotations, in listing order. Every
 # INSTRUCTION line whose offset is known is recorded in `map[offset] = ordinal`,
@@ -1864,8 +1855,7 @@ function pad_only(   i, npb, npa, d, tb, ta, L, xb, xa, lb, la) {
             # An UNSHIFTED control transfer is collected for rule 7 too. Its
             # rendered target did not move; whether that is legitimate depends
             # on whether the instruction at that offset moved, and only the
-            # ordinal walk can say. This is the L4 cell the SQP lane registered
-            # at the fix3 review.
+            # ordinal walk can say. This case was registered in SQP review.
             tb = ct_target(xb)
             if (tb != "" && is_ct_line(xb)) { nct++; ctb[nct] = tb; cta[nct] = tb }
             continue
@@ -1896,7 +1886,7 @@ function pad_only(   i, npb, npa, d, tb, ta, L, xb, xa, lb, la) {
         # control transfer carries no length cannot be told from one in which
         # an unseen second re-encoding cancels the one that is visible, so the
         # residual term is dropped WHOLE and rule 5 falls back to the pad-only
-        # equality it asserted before fix3 -- never weaker than that.
+        # equality it asserted before the length annotation -- never weaker than that.
         padexp = (ctunlen > 0) ? padbytes : padbytes + ctdelta
         if (padshift != padexp) {
             if (ctunlen > 0)
@@ -1912,8 +1902,8 @@ function pad_only(   i, npb, npa, d, tb, ta, L, xb, xa, lb, la) {
         # the shift is a shift and not a retarget. Run only where a shared shift
         # EXISTS -- with nothing shifted there is no shift for a target to be
         # inconsistent with, no walk is needed, and a listing that carries no
-        # instruction lengths (the positional path, and every fixture written
-        # before fix3) keeps the verdict it had.
+        # instruction lengths (the positional path, and every older fixture)
+        # keeps the verdict it had.
         for (i = 1; i <= nct; i++) {
             if (!ct_ident(ctb[i], cta[i])) {
                 padreason = sprintf("a control transfer does not point at the same instruction on the two arms (rule 7): %s", ctidwhy)
@@ -1929,7 +1919,7 @@ function pad_only(   i, npb, npa, d, tb, ta, L, xb, xa, lb, la) {
 # CAUSE of the whole merged-pad class -- a body that starts 16 bytes off the
 # boundary needs 16 more pad bytes to land its interior loop on it -- and it is
 # printed so a reader sees that cause without disassembling anything
-# (M6 W5 T6 commit 0 fix3). Empty when the caller supplied no addresses, which
+#. Empty when the caller supplied no addresses, which
 # is every hand-written fixture and the positional path.
 function align_note(   vb, va) {
     if (sym_start_b == "" || sym_start_a == "") return ""
@@ -1972,7 +1962,7 @@ END {
         changed++
         # Class (a) is a TEXT class -- the same instruction to the same
         # destination with a different immediate -- so it reads both sides
-        # without the fix3 length annotation. A pair whose annotation ALSO
+        # without the length annotation. A pair whose annotation ALSO
         # moved is not equal after redaction on the length either, so it falls
         # through to the buffered pairs below and the pad route decides it.
         ilb = strip_len(b[i]); ila = strip_len(a[i])
@@ -1980,7 +1970,7 @@ END {
             d = strtonum("0x" imm(ila)) - strtonum("0x" imm(ilb))
             deltas[d]++
         } else {
-            # BUFFERED, not printed here (M6 W5 T6.a fix1). Rule 1 now admits an
+            # BUFFERED, not printed here. Rule 1 now admits an
             # equal-LINE-COUNT pad run whose BYTE TOTAL moved, and that case has
             # nb == na, so the pad route has to be tried AFTER this loop -- which
             # means this loop must not have printed a verdict it may not reach.
@@ -2060,7 +2050,7 @@ obj_symbols() {
              # compares SETS of names, so one entry is the right number.
              #
              # `__cxx_global_var_init` is the exception, and it is why this
-             # carries the object ordinal at all (M6 W5 T6 commit 0): each half
+             # carries the object ordinal at all: each half
              # of a split defines its OWN bare `__cxx_global_var_init`, and
              # those are two different functions initialising two different
              # globals, not one body emitted twice. Deduping them made the
@@ -2212,8 +2202,8 @@ reloc_names() {
 
 # ---------------------------------------------------------------------------
 # `__cxx_global_var_init.<n>` KEYED BY THE GLOBAL IT INITIALISES
-# (M6 W5 T6 commit 0, registered by M6 W5 T1 fix1: "T6 should key the family by
-# the global each initialiser touches instead").
+# (registered earlier: the family should be keyed by the global each
+# initialiser touches).
 #
 # These are per-TU static-initialiser FUNCTIONS whose NUMBER is emission order,
 # not identity. demangle_table() drops the number, which routes the family
@@ -2333,15 +2323,15 @@ function load_gvi(f, arr,   line, n1, n2) {
 # read; and their numbers therefore carry no information the census is entitled
 # to assert on. That is the SAME argument the RELOCATION layer has always made
 # for the same names ("A COMPILER-LOCAL LABEL ... is compared by its FAMILY"),
-# and until M6 W5 T1 fix1 the census did not make it -- so a header change that
+# and the census originally did not make it -- so a header change that
 # renumbered 1700 labels needed 1700 generated exception lines to say nothing.
 #
 # What the census asserts instead is the per-object per-family COUNT (a
 # multiset, not a set): a family that GAINS or LOSES a member is still a
 # finding, so a genuinely added string literal or a removed LSDA is still seen.
 #
-# `__cxx_global_var_init.<n>` JOINED THIS SET AT M6 W5 T6 commit 0, and the
-# reason it was excluded before is the reason it can join now. T1 fix1 kept it
+# `__cxx_global_var_init.<n>` JOINED THIS SET LATER, and the
+# reason it was excluded before is the reason it can join now. It was kept
 # out because these are FUNCTIONS and "a renumbering must never excuse a body"
 # -- true while the census was the only thing keeping the family accounted, and
 # while the per-symbol layer could only pair them by a RANK that a split
@@ -2373,13 +2363,13 @@ function famnum(s) {
 # manifest, which for a split is the one old object whose symbols are being
 # accounted). An entry meant to apply everywhere says so explicitly, as
 # `*::<symbol>`; there is no unqualified form, and load_exceptions() refuses
-# one. Both halves of that arrived with M6 W5 T1 fix2 (Codex I2), because
+# one. Both halves of that were added because
 # kind-qualification alone left the namespace GLOBAL across objects: the same
 # demangled name is one weak COMDAT body in twenty test objects, so an entry
 # written about the object that lost its copy also excused a mutated body of
 # the same name in the object that gained the strong one. A same-name,
-# same-kind mutation in a SECOND object is now a finding, and the falsifier
-# that proves it is in the fix2 report.
+# same-kind mutation in a SECOND object is now a finding, and a falsifier
+# fixture proves it.
 #
 # The key an entry may take, most specific first:
 #
@@ -2395,8 +2385,8 @@ function famnum(s) {
 # KIND is ONLY-BEFORE, ONLY-AFTER, DIFFERS, SECTION or LOCAL-FAMILY. Object
 # specificity is tried before kind specificity, so the entry written about THIS
 # object always wins over a wildcard, whichever kinds they carry -- the order
-# above IS that rule, and M6 W5 T2 commit 0 (Codex, T1 fix2 re-check, Minor 3)
-# is where the code was reordered to match it: a kind-qualified WILDCARD used
+# above IS that rule, and the code was
+# reordered to match it: a kind-qualified WILDCARD used
 # to be probed before an object-specific KINDLESS key, so the reason attached to
 # the WILDCARD could be printed for a finding an object-specific entry was
 # written about, leaving that entry stale. No gate moved -- every exception file this
@@ -2507,14 +2497,14 @@ function load_execsec(f, armn,   line, t) {
     }
     close(f)
 }
-# THE RESOLUTION TABLE IS KEYED PER OBJECT (M6 W5 T6 commit 0, from T0 F-D).
+# THE RESOLUTION TABLE IS KEYED PER OBJECT.
 # A split arm is the UNION of several objects, and every relocatable object
 # starts each of its sections at 0, so `.text+0x1cdc` names a DIFFERENT
 # function in each half of a split. Keyed by (arm, section, offset) alone, the
 # table saw two names for one key, correctly refused to guess between them, and
 # fell back to the LITERAL addend -- which then differed from the resolved name
 # the before arm produced, on EVERY internal-linkage call across the split. That is a
-# false DIFFERS per call site, on exactly the comparison T6 exists to make.
+# false DIFFERS per call site, on exactly the comparison a TU split makes.
 #
 # The key now carries the OBJECT the relocation was read from, so each target
 # is resolved in the object that carries it, exactly as it would be if that
@@ -2586,7 +2576,7 @@ function reloc_text(type, target, addend, is_before, selfmg, oid,   t, armn, rs)
         # layout, drop out; the callee'"'"'s NAME is what gets compared.
         if (rs != "") return "RELOC " type " " reldem_of(rs, is_before) " " (is_pcrel(type) ? "-0x4" : "+0x0")
         # Code, but nothing defined at that address (or two objects of a split
-        # arm disagree about it): compare the LITERAL addend. R17'"'"'s stated
+        # arm disagree about it): compare the LITERAL addend. The stated
         # fallback, in its stated direction -- a false DIFFERS, never a mask.
         return "RELOC " type " " render_reloc_target(strip_self_section(target, selfmg), is_before) " " (addend == "" ? "+0x0" : addend)
     }
@@ -2699,9 +2689,9 @@ function lit_replace(hay, needle, repl,   p, out) {
 # on the per-symbol path; padding INSIDE a function (loop alignment) is code and
 # is compared. The positional path is untouched by this.
 #
-# The prefix run is order-FREE (M6 W5 T2 commit 0, lane M1): the dominant
+# The prefix run is order-FREE: the dominant
 # multi-byte nop clang emits is `data16 data16 ... cs nopw 0x0(%rax,%rax,1)`,
-# which the fix2 shape -- `cs` only BEFORE `data16` -- did not match, while the
+# which an earlier shape -- `cs` only BEFORE `data16` -- did not match, while the
 # `ispad` in psym_bin_pairs.awk already accepted any order. The two now agree on
 # the same prefix set (`data16`, `cs`, `rex*`) in any order. Direction: a line
 # this recognises is TRAILING padding that gets trimmed, so recognising more of
@@ -2797,7 +2787,7 @@ END {
         # A SECTION MOVE is reported on its own line, is excusable BY NAME on
         # the same terms as DIFFERS -- and does NOT stop the body from being
         # compared. Moving a function out of line necessarily moves it from its
-        # COMDAT `.text.<SYM>` into plain `.text`, so before M6 W5 T1 fix1 no
+        # COMDAT `.text.<SYM>` into plain `.text`, so originally no
         # exception set could make such a commit pass however well understood
         # the move was, and the transcript said nothing about the instructions.
         # It now carries the instruction and relocation verdict beside the
@@ -2839,7 +2829,7 @@ END {
         close(fa)
         # The two ABSOLUTE symbol starts ride into the classifier so its
         # merged-pad verdict can name the alignment fact that CAUSED the pad to
-        # move (M6 W5 T6 commit 0 fix3). They are hex digits from flatten_symbols(),
+        # move. They are hex digits from flatten_symbols(),
         # so they need no quoting beyond this.
         cmd = "awk -v sym_start_b=" (bstart[k] == "" ? "\"\"" : bstart[k]) \
               " -v sym_start_a=" (astart[k] == "" ? "\"\"" : astart[k]) \
@@ -2954,7 +2944,7 @@ END {
 #   target survives, and a split that moves the callee reports a DIFFERS. That
 #   is the conservative direction -- a false finding, never a masked one.
 #
-#   THE LABEL IS NOT A RELIABLE WITNESS, AND SINCE M6 W5 T1 fix1 IT IS NOT THE
+#   THE LABEL IS NOT A RELIABLE WITNESS, AND IT IS NOT THE
 #   ONLY ONE. objdump names a target by the nearest symbol at or below its
 #   ADDRESS, and in a relocatable object every section starts at 0, so the
 #   nearest symbol by address can sit in a completely different section. A
@@ -2965,14 +2955,14 @@ END {
 #   `<SELF+off>`. That is a labelling artifact, not a code difference, and it
 #   is exactly what an inline-to-out-of-line move produces.
 #
-#   SO EVERY BARE TARGET IS DECIDED BY THE SYMBOL TABLE, NOT BY THE LABEL
-#   (M6 W5 T1 fix2). fix1 answered the artifact with an address range
+#   SO EVERY BARE TARGET IS DECIDED BY THE SYMBOL TABLE, NOT BY THE LABEL.
+#   The artifact was first answered with an address range
 #   `[symbol start, last instruction + 16]`, and that range was WRONG in the
 #   direction that matters: functions are 16-byte aligned, so the NEXT function
 #   commonly begins inside that 16-byte envelope, and a resolved tail
 #   `jmp`/`call` to it was rendered `SELF+off` -- equating two calls to two
 #   DIFFERENT adjacent functions whenever they sat at the same offset from
-#   their caller. Demonstrated on a fixture by the SQP lane, and fixed here by
+#   their caller. Demonstrated on an SQP fixture, and fixed here by
 #   reading the extent from the place that states it. Four limbs, in order:
 #
 #     1. IN RANGE. The range is `[start, start + size)` from this arm's own
@@ -2997,15 +2987,15 @@ END {
 #        (section, address) table the executable-section relocation class uses,
 #        and rendered `<demangled name>+off` through the symbol map, exactly as
 #        a relocation naming that callee would be. That is what makes the
-#        SQP lane's falsifier fail as it should -- two arms whose `caller`
+#        SQP fixture's falsifier fail as it should -- two arms whose `caller`
 #        tail-jumps to two different anonymous-namespace siblings now render
 #        two different NAMES -- and it also closes the OLDER hole in the same
-#        place: before fix1 such a target was compared as a bare ADDRESS, so a
+#        place: originally such a target was compared as a bare ADDRESS, so a
 #        callee swap that kept the address was equated too.
 #
 #     4. NOTHING RESOLVES. If the symbol table has no size for the enclosing
 #        symbol, a label naming the enclosing symbol is still honoured (the
-#        pre-fix1 rule, and the only one available without an extent).
+#        original rule, and the only one available without an extent).
 #        Otherwise the bare address survives untouched, exactly as before: a
 #        split that moves such a callee reports a DIFFERS. That is the
 #        conservative direction -- a false finding, never a masked one.
@@ -3028,8 +3018,8 @@ flatten_symbols() {
             return substr(gname, length(gname) - length(cur)) == "." cur
         }
         # THIS OBJECT s defined-function table: sizes for the SELF range, and
-        # a per-section list for the containment lookup limb 3 makes. Since
-        # M6 W5 T6 commit 0 the caller runs one flatten per OBJECT with that
+        # a per-section list for the containment lookup limb 3 makes. The
+        # caller runs one flatten per OBJECT with that
         # object s own table, rather than once per ARM over the union of a
         # split s objects -- every relocatable object starts each section at 0,
         # so the union made two halves of a split disagree about what sits at
@@ -3055,8 +3045,8 @@ flatten_symbols() {
         # exists for it. Two arms whose caller reached two DIFFERENT size-zero
         # siblings at one offset used to render the same bare address and
         # compare identical, because the containment limb below skips a
-        # zero-size row (there is no range to be inside). M6 W5 T2 commit 0
-        # (Codex, T1 fix2 re-check, Important 1) closes that: this runs FIRST,
+        # zero-size row (there is no range to be inside). This limb
+        # closes that: it runs FIRST,
         # so an exact hit names the target whatever its size.
         #
         # Candidates all share `addr` by construction. Same name (an alias row
@@ -3071,7 +3061,7 @@ flatten_symbols() {
         # that the containment limb below decides on its own (pre-existing)
         # terms, with its own ambiguity refusal. The tool never guesses which
         # of two disagreeing candidates a target meant, and this limb can
-        # therefore only ADD resolution, never take away a name the fix2 tool
+        # therefore only ADD resolution, never take away a name the earlier tool
         # already resolved.
         function exact_at(section, addr,   i, hit, hsz, nm) {
             hit = ""; hsz = 0
@@ -3110,7 +3100,7 @@ flatten_symbols() {
             chit_st = hst
             return hit
         }
-        # ALIGNMENT PADDING, and its BYTE LENGTH (M6 W5 T6 commit 0 fix1).
+        # ALIGNMENT PADDING, and its BYTE LENGTH.
         # The same predicate the classifier uses -- kept in step with
         # is_pad_line() there, and with ispad() in psym_bin_pairs.awk.
         function is_pad_f(s) {
@@ -3142,7 +3132,7 @@ flatten_symbols() {
             for (i = 1; i <= nbuf; i++) {
                 l = buf[i]
                 # The byte length of EVERY instruction, not only of a pad
-                # (M6 W5 T6 commit 0 fix3). Same derivation as before -- the
+                #. Same derivation as before -- the
                 # address of the next instruction of this block minus its own,
                 # falling back to the symbol end where the table gives a size --
                 # now computed once and annotated onto both kinds of line.
@@ -3211,8 +3201,8 @@ flatten_symbols() {
             # by the name alone merges them. The per-symbol layer reads the
             # SECTION from $3 and never slices an S record to end of line, so a
             # trailing field is invisible to it -- which is why the symbol s
-            # ABSOLUTE START can ride along as a FIFTH field (M6 W5 T6 commit 0
-            # fix3) for the merged-pad class s alignment diagnostic, without
+            # ABSOLUTE START can ride along as a FIFTH field for the merged-pad class s alignment
+            # diagnostic, without
             # disturbing anything that already read this record.
             printf "S\t%s\t%s\t%s\t%x\n", cur, sec, objid, sstart
             next
@@ -3375,7 +3365,7 @@ do_compare() {
         load_pairs "${exceptions}" " ## " "exceptions" > "${tmp}/exc.tsv"
         # Every key must be OBJECT-QUALIFIED, and no key may appear twice. See
         # the EXCEPTION LOOKUP block: an unqualified key is global across
-        # objects, which is the masking M6 W5 T1 fix2 closes, and a duplicate
+        # objects, which is the masking this closes, and a duplicate
         # key used to be silently overwritten by whichever line came last --
         # so a file could carry two different reasons for one key and print
         # the wrong one. Both are refused here, before any object is read.
@@ -3444,7 +3434,7 @@ do_compare() {
     fi
 
     : > "${tmp}/exc-used"
-    # R19: the two map kinds get SEPARATE used-namespaces. An old symbol name
+    # The two map kinds get SEPARATE used-namespaces. An old symbol name
     # and an old object relpath are different sorts of string, and sharing one
     # namespace let a coincidental equality between them suppress one map's
     # STALE-MAP report.
@@ -3691,7 +3681,7 @@ do_compare() {
             flatten_symbols "${tmp}/raw-a-${oi}.txt" "${tmp}/saddr-a-${oi}.tsv" "${oi}" \
                 >> "${tmp}/flat-a.tsv"
         done
-        # REFUSE-EMPTY (M6 W5 T6 commit 0 fix2). flatten_symbols() only walks
+        # REFUSE-EMPTY. flatten_symbols() only walks
         # `Disassembly of section` blocks, which for `objdump -d` are executable
         # sections, so EVERY `S` record it emits names a function in code and
         # must carry at least one `I` record. A symbol with none means the
@@ -3770,7 +3760,7 @@ do_compare() {
             # through the map. The object stays in the positional noise bucket
             # it was already counted in; it is not a per-symbol pass.
             #
-            # R23 (M6 W5 T0 fix3): unless NOTHING was compared. The
+            # Unless NOTHING was compared. The
             # `RELOCATIONS` line above asserts the two arms' raw relocation
             # streams are not equal; a per-symbol layer that then compared ZERO
             # relocation records has contradicted it, and the PASS it produced

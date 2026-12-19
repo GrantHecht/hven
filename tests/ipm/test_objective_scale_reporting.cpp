@@ -84,8 +84,8 @@ struct ObjScaleBoxedProblem : Nlp, hven_ipm_tests::MultiplierSeedHook {
         v.setConstant(obj_factor);
     }
     /// The seed the installation test relies on: a multiplier on the CALLER's
-    /// convention, handed over through the problem's own seed hook. Since M6 W5
-    /// T8.9 the CALLER consults it (declared_route.h's
+    /// convention, handed over through the problem's own seed hook. The CALLER consults it
+    /// (declared_route.h's
     /// starting_multiplier_seed, over NlpProblemModel::split_user_multipliers)
     /// and hands the result to the payload overload of solve(); a hook that
     /// returns false yields no payload at all.
@@ -305,7 +305,7 @@ struct ObjScaleUnconstrainedProblem : Nlp {
 // sign-constrained dual would come back with a sign its own convention rules
 // out.
 //
-// ONE door since M6 W5 T8.3: validate(), which set_options() runs over the whole
+// ONE door: validate(), which set_options() runs over the whole
 // value. The second door this test used to name -- the entry check catching a
 // scale written PAST the setter through the mutable settings() reference -- has
 // nothing left to catch: there is no mutable reference and no per-field setter,
@@ -379,7 +379,7 @@ TEST(ObjectiveScaleReporting, AnUnconstrainedCallReportsNoConstraintBlocks) {
         hven::detail::make_nlp_program(std::make_shared<ObjScaleUnconstrainedProblem>());
 
     // THE SAME ENGINE, THE OTHER PROGRAM -- expressed by handing the other
-    // program to solve() rather than by re-attaching (M6 W5 T8.4).
+    // program to solve() rather than by re-attaching.
     const Eigen::VectorXd x0 = Eigen::VectorXd::Constant(ObjScaleUnconstrainedProblem::kN, 0.6);
     const hven::IpmResult first = solver.solve(hven::detail::problem_ref(*unconstrained), x0);
     ASSERT_EQ(first.status, hven::SolveStatus::kOptimal);
@@ -399,7 +399,7 @@ TEST(ObjectiveScaleReporting, AnUnconstrainedCallReportsNoConstraintBlocks) {
 }
 
 // One call runs at one scale. The setting is taken at entry and read from there
-// by everything downstream, and since M6 W5 T8.3 a replacement attempted while
+// by everything downstream, and a replacement attempted while
 // the call is in flight is REFUSED outright (std::logic_error) rather than
 // deferred to the next call -- either way this call cannot be split between two
 // scales, which would report an objective and duals belonging to no problem.
@@ -460,7 +460,7 @@ TEST(ObjectiveScaleReporting, TheScaleACallRanAtIsTheScaleItsOutputsAreReportedO
     EXPECT_NEAR(result.f, 1.125, kObjScaleTol);
 }
 
-// TR-S1: the printed stat/feas/comp ARE the quantities the termination test compares with the
+// The printed stat/feas/comp ARE the quantities the termination test compares with the
 // tolerances. With the objective scaled by s the tested stationarity and complementarity are s
 // times the caller-unit ones; a trace that printed the caller-unit values hid why a solve
 // continued (printed 1e-11 while the test read 1e-6 at s = 1e5).

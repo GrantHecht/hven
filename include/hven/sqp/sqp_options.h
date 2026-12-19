@@ -229,8 +229,8 @@ struct SqpAdvancedOptions {
     /// subproblem itself, never from a fresh eval_ci call.
     bool crash_basis = false;
 
-    /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit
-    /// criterion demands, under which it ships off.
+    /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win required
+    /// to ship it on, under which it ships off.
     /// Which engine solves the elastic ladder's rungs. Default `kWalk`: the
     /// active-set walk hot-chains rung to rung, which a tier-solved rung cannot
     /// (it costs a second symbolic analysis). `kTier` hands each rung to the
@@ -275,7 +275,7 @@ struct SqpAdvancedOptions {
     /// Which walk solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
 
-    /// EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.
+    /// EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.
     /// Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.
     ///
     /// Read the proximal carry off an ingested SqpWarmStart.
@@ -314,9 +314,9 @@ struct SqpAdvancedOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool ssn_certify_from_face = false;
 
-    /// EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3
-    /// ratification as a bounded-downside option; that ratification's promotion terms are not yet
-    /// met.
+    /// EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted after a benchmark
+    /// comparison as a bounded-downside option; the terms for promoting it to the default are not
+    /// yet met.
     /// The SSN regularization (sigma) rule.
     ///
     /// The two SSN rule levers. Forwarded verbatim onto the SsnOptions every
@@ -326,8 +326,8 @@ struct SqpAdvancedOptions {
     /// iteration's own setting.
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
 
-    /// EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation the M7
-    /// W3 ratification ordered has not been run.
+    /// EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the re-derivation of its 1e-4
+    /// threshold, required before it can be promoted, has not been run.
     /// What turns an SSN infeasibility suspicion into an exit.
     ///
     /// What turns an SSN infeasibility suspicion into an exit; see
@@ -441,7 +441,7 @@ struct SqpAdvancedOptions {
 
     /// Sufficient-reduction resume fraction of the entry violation. 0 is off.
     ///
-    /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).
+    /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1.
     /// At k > 0 the restoration phase also resumes at a point with
     /// `h_r <= k * restoration_h_in` and its box held, when the sub-solve certified
     /// nothing (kNumericalError, kStalled, the phase's own work limit, or a kOptimal inside
@@ -455,10 +455,10 @@ struct SqpAdvancedOptions {
     /// by 10% over this many factorizations and at least five passes; a window of 0 means after
     /// five passes.
     ///
-    /// The restoration phase's stall window, in factorizations (RF-1); >= 0, default 5000.
+    /// The restoration phase's stall window, in factorizations; >= 0, default 5000.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
     /// by at least 10% over the last this-many factorizations, measured against a reference at
-    /// least five passes back (RF-1c): a stall verdict rests on at least six passes of the
+    /// least five passes back: a stall verdict rests on at least six passes of the
     /// current run, so a window of 0 means "after five passes". A regularized restart starts a
     /// fresh window but keeps the best. A stalled phase ends at its best-h point; one the
     /// resume tests refuse ends the solve kStalled beside StopReason::kRestorationStalled.
@@ -546,7 +546,7 @@ struct SqpAdvancedOptions {
 
     /// Second-order escapes from a refuted restoration certificate allowed per entry.
     ///
-    /// Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;
+    /// Second-order ESCAPES allowed per restoration entry. Default 3;
     /// must be >= 0.
     ///
     /// A kOptimal restoration sub-solve at a point that still violates the constraints is
@@ -656,7 +656,7 @@ struct SqpLinearOptions {
     /// When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order
     /// n <= 105, the sparse backend above, so one solve can use both.
     ///
-    /// When the dense factorization arm is used: `kAuto` (the default; M8 DN-3):
+    /// When the dense factorization arm is used: `kAuto` (the default):
     /// the dense arm for each analyzed pattern of order n <= 105, the library's
     /// threshold for this engine, the sparse backend above it, so one solve can
     /// use both; `kNever`: the sparse backend always; or `kAlways`, which

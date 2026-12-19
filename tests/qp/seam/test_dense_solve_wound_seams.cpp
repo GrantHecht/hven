@@ -1,15 +1,15 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// THE SSN TIER'S DENSE SOLVE GATES UNDER A WOUNDED FACTOR (C341, the dense-solve wound seam).
+// THE SSN TIER'S DENSE SOLVE GATES UNDER A WOUNDED FACTOR (the dense-solve wound seam).
 // No correct dense factorization produces a Newton step whose normwise backward error exceeds
-// 1e-8 (the M8 dense gate's argument), so the two refusal branches -- an unshifted step the dense
+// 1e-8 (the dense gate's argument), so the two refusal branches -- an unshifted step the dense
 // solve check refuses, a shifted step the shifted gate refuses -- and the proximal ladder that
 // answers both are reached through DenseSolveFaultInjector (hven/detail/linear/fault_injection.h):
 // a wounded set of numerics answers every solve times `scale`, the check's refinement solves
 // included, so refinement cannot heal it.
 //
-// Also here (C341 F4): a step from a shifted factor is never exempt from the merit test.
+// Also here: a step from a shifted factor is never exempt from the merit test.
 
 #include <gtest/gtest.h>
 
@@ -133,7 +133,7 @@ TEST_F(SsnDenseSolveWound, ARefusedShiftedStepTakesOneProximalRung) {
     EXPECT_LE((r.x - base.x).lpNorm<Eigen::Infinity>(), 1e-6);
 }
 
-// A STEP FROM A SHIFTED FACTOR FACES THE MERIT TEST (C341 F4), even where every other step is
+// A STEP FROM A SHIFTED FACTOR FACES THE MERIT TEST, even where every other step is
 // exempt: under SsnSafeguards::kBare no step is line-searched -- the sparse arm's solve of the
 // inconsistent duplicated rows (x0 + x1 + x2 = 1 and = 1.5) backtracks nothing -- but the dense
 // arm's steps on the same rows come from shifted factors, and they backtrack.

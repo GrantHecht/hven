@@ -9,8 +9,8 @@
 // =============================================================================
 // The interior-point engine's option validation and presets.
 //
-// This file was (retired path) src/drivers/interior_point_solver_settings.cpp until M6 W5
-// T8.3, when the options became a value: the ~50 validated set_*() methods, the
+// This file was (retired path) src/drivers/interior_point_solver_settings.cpp until
+// the options became a value: the ~50 validated set_*() methods, the
 // four strto_*() string-to-enum parsers and the six string-taking setter
 // overloads were DELETED, IpmSolver::Settings::validate() became the
 // free function validate(const IpmOptions &), and apply_preset() -- which
@@ -43,7 +43,7 @@
 using namespace hven::detail;
 
 namespace {
-// Validation helpers for validate() below. Until M6 W5 T8.3 every numeric-field
+// Validation helpers for validate() below. Until the options became a value every numeric-field
 // invariant was checked TWICE -- once in that field's set_*() method, once again
 // over the whole struct at run_phase_sequence() entry -- and these helpers
 // existed so the two call sites could not drift apart in condition or in
@@ -469,8 +469,9 @@ hven::IpmOptions hven::worker_options(IpmOptions base) {
 // prefixes, enumerator names, shortest round-trip doubles -- is documented once at the declaration
 // in ipm/ipm_options.h and is not restated here. The tables are checked against the structs at
 // compile time, below: a field added without a row, or a row out of declaration order, does not
-// compile. (M7 W0 T5(b) wrote the dump by hand, one line per field, pinned by a drift test; M8 AP-4
-// G1 replaced it with the tables.)
+// compile. (The dump was first written by hand, one line per field, pinned by a drift test; the
+// tables
+// replaced it.)
 // =============================================================================
 
 // -Wreorder-init-list is the order check below: a table whose rows are out of declaration order
@@ -492,7 +493,7 @@ HVEN_CHECK_OPTIONS_TABLE_G(IpmOptions, HVEN_IPM_OPTIONS_FIELDS)
 
 namespace {
 
-// CANONICAL BYTES, NOT THE CALLER'S FORMATTING (M7 W0 T5 fix round 1, sol Important 1). The
+// CANONICAL BYTES, NOT THE CALLER'S FORMATTING. The
 // declaration promises that the same value dumps the same bytes in any process. Composing a line
 // with `os << name << " = " << v` breaks that promise the moment the caller hands over a stream
 // it has configured: `std::hex` turns `max_iters = 1000` into `max_iters = 3e8`, `showpos` and

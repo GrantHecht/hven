@@ -5,7 +5,7 @@
 
 // The per-call thread scope both backend paths bracket their calls with.
 //
-// WHY IT LIVES HERE AND NOT WHERE IT WAS WRITTEN (M6 W5 T8.8). This class was
+// WHY IT LIVES HERE AND NOT WHERE IT WAS WRITTEN. This class was
 // written in `src/linear/pardiso_session.cpp`, which is MPL-2.0 *and* Intel
 // BSD-3-Clause derived from Eigen's PardisoSupport module. It is hven's own
 // code: it appears in no upstream module, and it is named in no line of that
@@ -25,7 +25,7 @@
 // THREAD-LOCAL, which is what lets N solver instances on N threads run without
 // seeing each other's count -- `docs/concurrency.md` is that contract. This
 // comment used to name a second such scope, `jet.h`'s `MklLocalPinGuard`; that
-// header was DELETED with the owner's jet ruling (2026-09-11) and is gone.
+// header was DELETED (hven provides no parallel-solve facility) and is gone.
 
 #if !defined(HVEN_USE_ACCELERATE_LAPACK)
 #include <mkl_service.h>
@@ -51,11 +51,11 @@ namespace hven::linear::detail {
 // backend calls this brackets are C entry points and cannot throw, and no
 // statement sits between a scope's construction and the call it guards -- so no
 // SOLVE in this tree can force a throw INSIDE the scope. The destructor's
-// restore on an unwind is measured anyway, AT THIS CLASS, since M6 W6 T4:
+// restore on an unwind is measured anyway, AT THIS CLASS:
 // `tests/linear/seam/test_fault_injection.cpp`'s
 // `ThreadScope.TheCallersOverrideIsRestoredWhenAThrowUnwindsTheScope` throws
 // inside a scope and catches outside it. The session throw seam once registered
-// for that job was declined and RETIRED -- `docs/testing.md`'s dated W6 note.
+// for that job was declined and RETIRED -- see `docs/testing.md`.
 //
 // ON APPLE THIS IS A NO-OP -- UNOBSERVED. Accelerate exposes no thread-local
 // equivalent that is restorable, and the process-wide

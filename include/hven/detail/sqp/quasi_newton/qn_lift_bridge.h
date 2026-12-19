@@ -29,7 +29,7 @@ inline constexpr Index kQnSkipResetStreak = 5;
 UpdateOutcome offer_pair_with_skip_reset(QnModel &qn, Index &skip_streak, const Vec &s,
                                          const Vec &y, double x_inf);
 
-// THE ENGINE-SIGNATURE DECORATOR of ruling C30 AMEND-3 (M7 QN stage 3). Under
+// THE ENGINE-SIGNATURE DECORATOR. Under
 // SqpHessianMode::kLbfgsDamped every QP engine call the SQP driver makes goes through one of
 // these members: the subproblem (its H ignored) is lifted through the current B (mixed_lift.h),
 // the warm seed is lifted with it, the engine runs on the lifted QP, and the answer is un-lifted

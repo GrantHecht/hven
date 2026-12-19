@@ -59,7 +59,7 @@ def classify(status, rd, truth, cls, so2, tol):
         if truth.get('status') == 'optimal' and rd.get('gap_rel') is not None and rd['gap_rel'] > tol:
             reasons.append('F')
         if reasons == ['F']:
-            # TOLERANCE-BAND (settler ruling, walk-degen round 2): x passes primal feasibility,
+            # TOLERANCE-BAND (walk-degenerate-faces note): x passes primal feasibility,
             # stationarity with sign-respecting multipliers on its active set (so multiplier signs
             # and complementarity too) within tol on the independent recomputation; only the
             # objective gap to the established optimum exceeds tol -- the stationarity residual

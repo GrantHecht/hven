@@ -4,7 +4,7 @@
 #pragma once
 
 // second_order_certificate.h -- the second-order check a restoration certificate of local
-// infeasibility must pass before it is certified (ainf-fix design v3). Defined in
+// infeasibility must pass before it is certified. Defined in
 // src/sqp/globalization/second_order_certificate.cpp; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md, which this note only summarizes.
 //
@@ -38,7 +38,7 @@
 //      d'Hd <= h''(x; d) for every critical d, it implies the second-order necessary condition
 //      max over the multiplier set to that tolerance. A cone of DIMENSION 0 (the strong rows have
 //      full rank n) passes in BOTH modes: it is a first-order fact -- the exact Jacobian and the
-//      multipliers, no second derivative -- and the condition holds vacuously (ruling V3-7).
+//      multipliers, no second derivative -- and the condition holds vacuously.
 //      Otherwise differenced mode NEVER passes on a curvature search: a symmetric difference bias
 //      can erase true curvature, so a search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
@@ -127,7 +127,7 @@ enum class SecondOrderLimitedReason {
                              ///< in force at entry: no work done (stopped_by names it)
     kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
                              ///< negative curvature at the differencing resolution, which proves
-                             ///< nothing (a cone {0} passes in both modes: V3-7)
+                             ///< nothing (a cone {0} passes in both modes)
     kCurvatureEvalBound,     ///< exact mode: the decision curvatures need more than
                              ///< kSecondOrderMaxCurvatureEvals Hessian evaluations
 };

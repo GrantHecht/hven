@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The SQP driver: Task 4's skeleton and Task 6's
-// trust-region major loop.
+// The SQP driver: the full-step skeleton and the trust-region major loop
+// built on it.
 //
 // Seven batteries:
 //
@@ -28,49 +28,51 @@
 //   SqpSolverWarmStart.*    -- (c) warm QP seeding: late majors cost <= 2
 //                              minor iterations, and the SAME subproblems
 //                              solved cold cost strictly more.
-//   SqpSolverGlobalization.* -- WAS "what full-step SQP does not do" (Task
-//                              5's motivation evidence). Task 6 turned each
-//                              of those measurements into its successor: the
+//   SqpSolverGlobalization.* -- WAS "what full-step SQP does not do" (the
+//                              evidence that motivated the funnel). The
+//                              trust-region loop turned each of those
+//                              measurements into its successor: the
 //                              funnel's actual guarantees on the same
 //                              fixtures, the HS5 cycle now converging, and
 //                              the kInfeasible propagation branch re-pinned
 //                              on a genuinely inconsistent NLP.
-//   SqpSolverTrustRegion.*  -- Task 6 proper: the predicted-decrease formula,
-//                              rejection + hot-started retry, radius growth
-//                              and its ceiling, the rejection count the
-//                              funnel's restoration gate reads, and strategy
+//   SqpSolverTrustRegion.*  -- the trust-region loop proper: the
+//                              predicted-decrease formula, rejection +
+//                              hot-started retry, radius growth and its
+//                              ceiling, the rejection count the funnel's
+//                              restoration gate reads, and strategy
 //                              pluggability.
-//   SqpSolverQpFailure.*    -- Task 6b: a subproblem that FAILED but returned
-//                              a usable iterate is a rejected step, not an
+//   SqpSolverQpFailure.*    -- a subproblem that FAILED but returned a
+//                              usable iterate is a rejected step, not an
 //                              abort -- the retryability predicate itself,
 //                              the shrink-retry on kNumericalError and on
 //                              kIterationLimit, the one-shot bound that still
 //                              propagates a repeated failure, and the mix of
 //                              routed vs judged evidence the funnel's
 //                              restoration gate ends up reading.
-//   SqpSolverSoc.*          -- Task 7: the second-order correction. The
+//   SqpSolverSoc.*          -- the second-order correction. The
 //                              classic Maratos fixture defeated (fewer majors
 //                              WITH the correction than without, on the exact
 //                              same problem -- the delta IS the test), the
 //                              gate that keeps it from firing when h did not
 //                              increase, and the routed-QP-failure path that
 //                              never reaches it at all.
-//   SqpSolverElastic.*      -- Task 8: the elastic tier. The augmented
+//   SqpSolverElastic.*      -- the elastic tier. The augmented
 //                              subproblem's construction unit-tested away
 //                              from any engine (which rows are relaxed, both
 //                              slack signs, the zero H block, the folded
 //                              window), the exact-penalty recovery of a
 //                              FEASIBLE QP's own solution (the structural
-//                              coverage of Phase 2's false-kInfeasible
+//                              coverage of the false-kInfeasible
 //                              carry-forward), a constructed feasible NLP
 //                              with an inconsistent linearization at its
 //                              start point converging anyway, the tier's
 //                              idleness on every clean fixture, and the
 //                              bounded rho ladder ending in the restoration
 //                              signal.
-//   SqpSolverAdaptiveMu.*   -- Task 10: the KKT-residual-driven dual_mu
-//                              schedule. A badly-scaled equality row (ported
-//                              from test_eqp_solve.cpp's refinement fixture)
+//   SqpSolverAdaptiveMu.*   -- the KKT-residual-driven dual_mu schedule.
+//                              A badly-scaled equality row (ported from
+//                              test_eqp_solve.cpp's refinement fixture)
 //                              recovering 1e-9-relative accuracy where a
 //                              fixed engine-default mu plateaus at a much
 //                              looser one; the recorded schedule's own
@@ -80,9 +82,9 @@
 //                              decade); and the lever's idleness when
 //                              disabled, byte-compared against the schedule
 //                              never having existed.
-//   SqpSolverDiagnostics.*  -- Task 12: the formalized per-major history
-//                              contract (the length invariant, and every
-//                              field the brief names -- KKT residual, h, f,
+//   SqpSolverDiagnostics.*  -- the formalized per-major history contract
+//                              (the length invariant, and every field the
+//                              contract names -- KKT residual, h, f,
 //                              Delta, verdict, QP counters -- populated on
 //                              every row), the fmt-based iteration printer,
 //                              and the Ledger's SqpSolveRecord (one aggregate
@@ -152,13 +154,13 @@ using hven::SpMatRM;
 using hven::Vec;
 using hven::test_support::HsProblem;
 using hven::test_support::make_hs;
-// TASK 11 MOVED THESE TWO to tests/sqp/support/nlp_kkt_check.h so that the
+// THESE TWO LIVE in tests/sqp/support/nlp_kkt_check.h so that the
 // Hock-Schittkowski battery can run the same check on 27 problems rather than
 // keep a second copy of it. The definitions are unchanged; only their home is.
 using hven::test_support::NlpKktResidual;
 using hven::test_support::self_check_kkt;
-// W5 T5 LIFTED THESE THREE to tests/qp/support/ipqp_test_support.h: the trace
-// suite replicated them, and the W2 acceptance record holds an archived copy.
+// THESE THREE LIVE in tests/qp/support/ipqp_test_support.h: the trace
+// suite replicated them, and the acceptance record holds an archived copy.
 using hven::test_support::w2_antiparallel_eq_qp;
 using hven::test_support::w2_box_blocked_qp;
 using hven::test_support::w2_escaped;
@@ -210,7 +212,7 @@ void record_history(const SqpResult &sol, const std::string &tag) {
 // checked against). The warm path is what drives the iterates forward, so
 // the replay follows the driver's own trajectory.
 //
-// TASK 6: THE RADII COME FROM THE DRIVER'S OWN HISTORY (`radii`), because the
+// THE RADII COME FROM THE DRIVER'S OWN HISTORY (`radii`), because the
 // radius is no longer constant across a solve. The replay still takes every
 // step it computes, so it reproduces a driver trajectory only on a fixture
 // where NOTHING WAS REJECTED -- callers must assert
@@ -319,7 +321,7 @@ class CountingModel : public NlpModel {
     std::unique_ptr<NlpModel> inner_;
 };
 
-// M3 FINAL REVIEW, S-1. A decorator that forwards everything to a real model
+// A decorator that forwards everything to a real model
 // except ONE callback, whose return it deliberately mis-SIZES -- the shape a
 // consumer-written model produces by getting me()/mi()/n() wrong in one place
 // and right everywhere else. Every arm is a size error and nothing else: the
@@ -460,8 +462,8 @@ TEST(SqpSolverContract, BuildSubproblemLinearizesTheModel) {
     // failed the norm bound. Equality comparisons carry no arithmetic to
     // reassociate.
     for (Index i = 0; i < qp.n(); ++i) {
-        // The box as the absent-bound rule reads it at the default threshold
-        // (M8 B7): HS76's +1e20 upper bounds are absent, i.e. +inf.
+        // The box as the absent-bound rule reads it at the default threshold:
+        // HS76's +1e20 upper bounds are absent, i.e. +inf.
         using hven::detail::kDefaultInfiniteBound;
         using hven::detail::normalize_bound;
         EXPECT_EQ(qp.lower(i), normalize_bound(m.lower()(i), kDefaultInfiniteBound) - x(i))
@@ -711,8 +713,8 @@ class NanPastRadiusModel : public NlpModel {
 // gate fires on a point where nothing was actually measured. The driver
 // returned kOptimal with f = nan after a single major.
 //
-// TASK 6 UPDATE, and it is a strict improvement rather than a relaxation.
-// Under Task 4's full-step loop the driver MOVED onto the NaN point and then
+// TRUST-REGION LOOP UPDATE, and it is a strict improvement rather than a relaxation.
+// Under the original full-step loop the driver MOVED onto the NaN point and then
 // had nothing to do but report kNumericalError. With globalization the trial
 // point is evaluated BEFORE it is adopted, and funnel.h rejects a
 // non-finite trial outright ("nothing has been measured, so nothing can be
@@ -781,9 +783,9 @@ TEST(SqpSolverContract, NanIterateIsNeverAdoptedOrCertified) {
     EXPECT_FALSE(k.stationarity <= 1e-6) << "a non-finite measure must not satisfy the gate";
 }
 
-// PHASE-5 TASK 0, FIX ROUND 1 -- THE RETRY. What a caller DOES after the
+// THE RETRY. What a caller DOES after the
 // exit above is retry from a corrected x0, and the hand-off that exit emits
-// must not sabotage that. It very nearly did: Task 0's first cut probed the
+// must not sabotage that. It very nearly did: the first cut of the retry probe probed the
 // model's structure on EVERY exit that built no subproblem, this one
 // included, so its SqpWarmState came back `valid` with a matching hash. Fed
 // back, it resolved kWarm -- and the 3-arg solve() takes its x FROM the warm
@@ -842,7 +844,7 @@ TEST(SqpSolverContract, UnevaluableStartPointEmitsAColdHandOffSoARetryIsHonoured
 
     // BIT-FOR-BIT the same run as the 2-arg cold solve -- the same standard
     // SqpWarmState.StaleWarmIsSafe holds a foreign object to, and asserted at
-    // that strength rather than described at it (fix round 2: the first cut
+    // that strength rather than described at it (the first cut
     // of this test claimed bit-identity while comparing `f` at 4 ULP and one
     // counter). `f` is EXPECT_EQ, not EXPECT_DOUBLE_EQ: these are two runs of
     // the SAME deterministic code path over the same inputs, so anything
@@ -902,7 +904,7 @@ TEST(SqpSolverContract, NonFiniteStartPointIsRejected) {
 // inf-norm 1.6 at a radius of 1.0, and the run ended kInfeasible two majors
 // later. Every step must respect the radius.
 //
-// TASK 6 UPDATE. The radius is no longer constant, so the bound is now the
+// TRUST-REGION LOOP UPDATE. The radius is no longer constant, so the bound is now the
 // PER-ROW radius (IterationRecord::tr_radius, the value actually handed to that
 // subproblem) rather than trust_region_initial -- against trust_region_initial the test would now
 // fail for the right reason (the radius legitimately GREW) and would go on failing for the wrong
@@ -911,7 +913,7 @@ TEST(SqpSolverContract, NonFiniteStartPointIsRejected) {
 // solve, so a driver that let seed.x carry the rejected step would re-center the shrunken box on
 // exactly the step it just rejected. HS1 and HS5-at-2.0 both take that path here.
 //
-// FIX ROUND 1 [C1]: HS5 AT trust_region_initial = 10 IS THE CASE THIS TEST WAS MISSING,
+// HS5 AT trust_region_initial = 10 IS THE CASE THIS TEST WAS MISSING,
 // and it failed. There the accepted/rejected steps run into the SUBPROBLEM'S
 // OWN REAL bounds (the box corner of HS5's [-1.5,4] x [-3,3]), so the seed
 // carries an honest kAtUpper/kAtLower hint at a bound FAR from p = 0 -- and
@@ -1032,7 +1034,7 @@ TEST(SqpSolverContract, RejectsUnusableOptionsAndStartPoints) {
         EXPECT_NO_THROW(SqpSolver{o});
     }
     {
-        // trust_region_max IS READ from Task 6 on (it caps the growth rule), so a
+        // trust_region_max IS READ by the trust-region loop (it caps the growth rule), so a
         // ceiling below the starting radius is a contradiction rather than an
         // ignored field.
         SqpOptions o;
@@ -1060,7 +1062,7 @@ TEST(SqpSolverContract, RejectsUnusableOptionsAndStartPoints) {
     }
 }
 
-// M3 FINAL REVIEW, S-1 (Critical). THE EVAL BOUNDARY CHECKS WHAT THE MODEL
+// THE EVAL BOUNDARY CHECKS WHAT THE MODEL
 // RETURNS, not just what the caller passed in. Before this, eval_nlp
 // size-checked `x` -- the one quantity it did not obtain from the model -- and
 // took all five callback returns on trust. A consumer model that mis-sizes one
@@ -1151,8 +1153,8 @@ TEST(SqpSolverContract, MisSizedCallbackReturnsAreRejectedByName) {
     EXPECT_NO_THROW((void)clean.solve(hven::detail::problem_ref(honest), honest.start_point()));
 }
 
-// M3 FINAL REVIEW, S-8 (round 2). THE THIRD DOOR INTO THE SAME BUNDLE.
-// upgrade_to_full is the eval boundary S-1 did not close: it takes
+// THE THIRD DOOR INTO THE SAME BUNDLE.
+// upgrade_to_full is the eval boundary the check above did not close: it takes
 // eval_grad/eval_jac_e/eval_jac_i exactly as eval_nlp does, and it is the one
 // an ACCEPTED trial comes through -- a values-only or SOC-corrected point the
 // funnel decided to keep is upgraded here, and the NlpEval that results is
@@ -1210,8 +1212,8 @@ TEST(SqpSolverContract, MisSizedUpgradeReturnsAreRejectedByName) {
     EXPECT_EQ(Eigen::MatrixXd(upgraded.Ji), Eigen::MatrixXd(fresh.Ji));
 }
 
-// MODEL EVALUATION IS THE COST THAT MATTERS on tycho's target workloads, so
-// the per-major budget is a pinned contract and not an implementation
+// MODEL EVALUATION IS THE COST THAT MATTERS on trajectory-optimization
+// workloads, so the per-major budget is a pinned contract and not an implementation
 // detail. The convergence test and the subproblem read the SAME five
 // derivative quantities at the same x; before NlpEval existed they each
 // evaluated them independently, costing ~12 virtual calls per major where 7
@@ -1225,8 +1227,8 @@ TEST(SqpSolverContract, MisSizedUpgradeReturnsAreRejectedByName) {
 // bundle and is never evaluated at the final iterate. Equalities are exact: a
 // "<=" here would pass on a double evaluation.
 //
-// TASK 6 RESTATES THE UNIT, NOT THE BUDGET. Globalization has to evaluate the
-// TRIAL point before adopting it, so the count is now one evaluation per
+// THE TRUST-REGION LOOP RESTATES THE UNIT, NOT THE BUDGET. Globalization has to
+// evaluate the TRIAL point before adopting it, so the count is now one evaluation per
 // TRIAL (plus the start point) rather than per accepted iterate -- which is
 // the same number, because there is exactly one history row per trial plus
 // one for the point the solve stopped at. What DOES change is eval_hess: the
@@ -1236,7 +1238,7 @@ TEST(SqpSolverContract, MisSizedUpgradeReturnsAreRejectedByName) {
 // meaningful) on a fixture that does reject; the three fixtures here happen
 // to reject nothing, which is itself asserted.
 //
-// PHASE-5 TASK 0 ADDS ONE EXCEPTION THIS FIXTURE CANNOT SEE, named so the
+// THERE IS ONE EXCEPTION THIS FIXTURE CANNOT SEE, named so the
 // identity below is not read as more universal than it is: a solve that
 // builds NO subproblem at all (converged at its start point, or a zero
 // budget) pays one eval_hess in make_warm_start's zero-major probe, with
@@ -1284,8 +1286,8 @@ TEST(SqpSolverContract, CallCountPerMajorIsBounded) {
         // why n_f/n_grad/n_ce/n_ci below carry no such term: a lay reads no
         // value callback at all.
         const Index lay = 1 + (model.me() > 0 ? 1 : 0) + (model.mi() > 0 ? 1 : 0);
-        // THE COLUMN RULE'S PROBE (SqpOptions::column_scaling, default kAuto since M7 W2
-        // SCW) is the other per-SOLVE term: one Jacobian read per row kind at the start
+        // THE COLUMN RULE'S PROBE (SqpOptions::column_scaling, default kAuto)
+        // is the other per-SOLVE term: one Jacobian read per row kind at the start
         // point, no value callback. None of these fixtures fires the gate.
         const Index probe = opts.column_scaling != SqpColumnScaling::kOff ? 1 : 0;
         ASSERT_FALSE(sol.scaling.columns_active) << tag;
@@ -1322,7 +1324,7 @@ TEST(SqpSolverContract, CallCountPerMajorIsBounded) {
     // SqpSolverTrustRegion.RejectedTrialsPayNoHessian.
 }
 
-// TASK 8 (the eval-economics carry): THE CEILING SHORT-CIRCUIT. A `warm`
+// THE CEILING SHORT-CIRCUIT. A `warm`
 // object that is `valid`, carries a nonzero structure_hash, and is
 // dimensionally plausible against `model` would normally make solve_impl
 // build a probe subproblem to test that hash -- UNLESS opts_.common.start_level is
@@ -1376,7 +1378,7 @@ TEST(SqpSolverContract, ColdCeilingSkipsTheWarmResolutionProbeEntirely) {
     EXPECT_EQ(ceiling_sol.counters.evals_full, plain_sol.counters.evals_full);
 }
 
-// TASK 8: THE WARM-RESOLUTION PROBE ITSELF IS VALUES-ONLY, plus explicit
+// THE WARM-RESOLUTION PROBE ITSELF IS VALUES-ONLY, plus explicit
 // Je/Ji -- never a gradient. Isolated the same way as the ceiling test just
 // above (two solves forced to the SAME resolved_level, hence the same
 // trajectory, so any call-count difference is the probe alone), except this
@@ -1387,7 +1389,7 @@ TEST(SqpSolverContract, ColdCeilingSkipsTheWarmResolutionProbeEntirely) {
 // trajectory to the CONTROL arm to compare against, with the probe's own
 // extra calls isolated on top.
 //
-// PHASE-6 TASK 5 CHANGED THE CONTROL ARM, NOT THE CLAIM. The claim is still
+// THE CONTROL ARM HAS CHANGED, NOT THE CLAIM. The claim is still
 // "the probe costs exactly one eval_hess + one eval_jac_e + one eval_values
 // and never an eval_grad", and it is still isolated by forcing two solves to
 // the same resolved level. What moved is WHICH level that is: a hash mismatch
@@ -1450,12 +1452,12 @@ TEST(SqpSolverContract, WarmResolutionProbeIsValuesOnlyNeverFetchesAGradient) {
     EXPECT_EQ(probed_sol.counters.evals_full, plain_sol.counters.evals_full);
 }
 
-// PHASE-6 TASK 5, THE CEILING SHORT-CIRCUIT'S NEW SETTING, pinned as its own
+// THE CEILING SHORT-CIRCUIT'S NEW SETTING, pinned as its own
 // statement rather than inferred from the test above: a driver capped at
 // StartLevel::kSeeded pays NO resolution probe even when the object it is fed
 // carries a PERFECTLY MATCHING hash -- the probe's only possible product is a
 // level the ceiling is about to discard, which is the identical argument the
-// kCold ceiling's short-circuit rests on (Task 8's own note in sqp_solver.h).
+// kCold ceiling's short-circuit rests on (the ceiling note in sqp_solver.h).
 // Isolated against a kSeeded-capped solve fed a hash-BROKEN copy of the same
 // object: both resolve kSeeded and run the same trajectory, so an equal call
 // count is the probe having been skipped in both.
@@ -1605,9 +1607,9 @@ TEST(SqpSolverEquality, QuadraticConvergenceOnHs7) {
 // converges at the DEFAULT radius; HS7 needs a larger one -- at trust_region_initial = 1.0
 // it ends kInfeasible, which GlobalizationEvidence below measures.
 TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
-    { // HS6 from (-1.2, 1) at the default radius. Observed (Task 6, fix
-      // round 1): 8 majors, 0 rejections, the radius growing 1 -> 2 on the
-      // first step and holding there. Task 4 measured 6 at a fixed radius.
+    { // HS6 from (-1.2, 1) at the default radius. Observed with the trust-region
+      // loop: 8 majors, 0 rejections, the radius growing 1 -> 2 on the
+      // first step and holding there. The full-step loop measured 6 at a fixed radius.
         const HsProblem p = make_hs(6);
         SqpOptions opts;
         SqpSolver driver(opts);
@@ -1620,18 +1622,18 @@ TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
         EXPECT_NEAR(sol.f, p.f_star, 1e-10);
         EXPECT_NEAR(sol.x(0), 1.0, 1e-7);
         EXPECT_NEAR(sol.x(1), 1.0, 1e-7);
-        // TASK 7, RE-MEASURED PER THE BRIEF'S RULE: HS6 has ZERO rejected
+        // RE-MEASURED WITH THE SECOND-ORDER CORRECTION: HS6 has ZERO rejected
         // trials here (radius only grows), so SOC's gate (which is only
         // reached from a kReject) is never even consulted. soc_steps == 0,
-        // unchanged from Task 6b.
+        // unchanged from before the correction existed.
         EXPECT_EQ(sol.counters.soc_steps, 0);
     }
-    { // HS7 from (2, 2). Observed (Task 6, fix round 1): 12 majors at
-      // trust_region_initial = 10 -- against Task 4's 8 at the same FIXED radius. The
-      // radius runs 10, 5, 10, 5, 2.5, ... : one early trial is rejected, the
+    { // HS7 from (2, 2). Observed: 12 majors at
+      // trust_region_initial = 10 -- against the full-step loop's 8 at the same FIXED
+      // radius. The radius runs 10, 5, 10, 5, 2.5, ... : one early trial is rejected, the
       // next is strong enough to win the radius back, and the sequence
       // settles at 2.5. Slower here, but this is the same rule that makes
-      // trust_region_initial = 1.0 converge at all (Task 4: kInfeasible).
+      // trust_region_initial = 1.0 converge at all (the full-step loop: kInfeasible).
         const HsProblem p = make_hs(7);
         SqpOptions opts;
         opts.trust_region_initial = 10.0;
@@ -1645,11 +1647,10 @@ TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_LE(sol.counters.major_iters, 20);
         EXPECT_NEAR(sol.f, p.f_star, 1e-7);
-        // TASK 7, RE-MEASURED PER THE BRIEF'S RULE: this fixture DOES hit
-        // the SOC gate 3 times, but NOT identically -- FIX ROUND 1
-        // corrected an earlier version of this comment that implied all 3
-        // reached a corrected point; measured (all values from this exact
-        // 12-major run), only ONE does:
+        // RE-MEASURED WITH THE SECOND-ORDER CORRECTION: this fixture DOES hit
+        // the SOC gate 3 times, but NOT identically (an earlier version of
+        // this comment implied all 3 reached a corrected point); measured (all values from this
+        // exact 12-major run), only ONE does:
         //   trial with h_old = 25, raw h_new = 141: the SOC re-solve
         //     reaches kOptimal, but its OWN corrected point is WORSE
         //     (h = 260.34, not smaller) -- a violation far too large for a
@@ -1660,7 +1661,7 @@ TEST(SqpSolverEquality, PublishedStartsAlsoConverge) {
         //     corrected point is ever computed, no eval_nlp is paid for
         //     either (sqp_solver.h's A FAILED SOC RE-SOLVE note).
         // All 3 attempts therefore fail to rescue anything, and the
-        // trajectory is BIT-IDENTICAL to Task 6b's: same 12 majors, same
+        // trajectory is BIT-IDENTICAL to the one without SOC: same 12 majors, same
         // rejected_steps. soc_steps == 3 is the honest count of attempts
         // (mostly cheap failures, one full-but-wasted re-solve), not a
         // claim that SOC helped here -- it does not have to, on every
@@ -1703,8 +1704,8 @@ void expect_solves_to(int number, const Vec &x_star, double x_tol, double f_tol,
     }
     EXPECT_EQ(sol.counters.qp_minor_iters, minor_sum);
     EXPECT_EQ(sol.counters.factorizations, fact_sum);
-    EXPECT_EQ(sol.counters.soc_steps, 0);         // Task 7 owns these
-    EXPECT_EQ(sol.counters.restoration_iters, 0); // Tasks 8-9 own these
+    EXPECT_EQ(sol.counters.soc_steps, 0);         // the SOC tests own these
+    EXPECT_EQ(sol.counters.restoration_iters, 0); // the restoration tests own these
 
     const NlpKktResidual chk = self_check_kkt(*p.model, sol, opts.common.feasibility_tol);
     EXPECT_LT(chk.stationarity, 1e-6) << "HS" << number;
@@ -1726,7 +1727,7 @@ void expect_solves_to(int number, const Vec &x_star, double x_tol, double f_tol,
 // -- three increases, one of them by a factor of 90, before the final
 // quadratic collapse.
 //
-// TASK 6 RE-MEASURED: 29 majors (5 of them rejected trials) and ZERO
+// RE-MEASURED WITH THE TRUST REGION: 29 majors (5 of them rejected trials) and ZERO
 // objective increases -- the funnel's f-type branch is the whole of HS1's
 // acceptance test, because h == 0 here. The count went UP, which is what
 // buying monotone descent on Rosenbrock costs: the lucky 90x excursion the
@@ -1745,12 +1746,13 @@ TEST(SqpSolverBounds, Hs1RosenbrockReachesTheSolution) {
 // HS3: f = x2 + 1e-5 (x2 - x1)^2 with x2 >= 0. x* = (0, 0), f* = 0, and the
 // bound at x2 is ACTIVE there carrying z2 = 1 -- so this is the fixture that
 // exercises the reduced stationarity measure's active-bound branch end to
-// end. Task 4 observed 10 majors at the default radius, the count tracking
-// 1/trust_region_initial exactly (40 at 0.25, 20 at 0.5, 10 at 1, 5 at 2, 2 at 5), because
+// end. The full-step loop observed 10 majors at the default radius, the count
+// tracking 1/trust_region_initial exactly (40 at 0.25, 20 at 0.5, 10 at 1, 5 at 2, 2 at 5),
+// because
 // the Newton step wants p1 ~ -10 and a FIXED radius truncated it to trust_region_initial
 // every major.
 //
-// TASK 6 RE-MEASURED: 4 majors. The radius is no longer fixed -- HS3's
+// RE-MEASURED WITH THE TRUST REGION: 4 majors. The radius is no longer fixed -- HS3's
 // objective is exactly quadratic, so every step is "very successful" by the
 // growth rule's ratio test and the radius runs 1, 2, 4, 8 until the step is
 // interior. SqpSolverTrustRegion.RadiusGrowsOnStrongSteps pins that sequence
@@ -1789,11 +1791,12 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
 // 4 majors at the default radius, f* matched to 12 digits.
 //
 // THE RADIUS SENSITIVITY THAT USED TO BE HERE IS GONE, and the prose that
-// described it was false in all three of its claims once Task 6 landed, so it
-// is replaced rather than annotated. Task 4 measured: kOptimal at trust_region_initial =
-// 0.25 .. 1.5; a permanent 2-CYCLE ending kIterationLimit at trust_region_initial = 2 and 3; and
+// described it was false in all three of its claims once the trust-region loop landed, so
+// it is replaced rather than annotated. The full-step loop measured: kOptimal at
+// trust_region_initial = 0.25 .. 1.5; a permanent 2-CYCLE ending kIterationLimit at
+// trust_region_initial = 2 and 3; and
 // convergence to a DIFFERENT stationary point (f = 1.228) at trust_region_initial = 5.
-// RE-MEASURED with globalization and radius management (fix round 1):
+// RE-MEASURED with globalization and radius management:
 //     trust_region_initial =  1 -> kOptimal, 4 majors, 0 rejected, radius held at 1
 //     trust_region_initial =  2 -> kOptimal, 6 majors, 1 rejected, radius down to 1
 //     trust_region_initial =  3 -> kOptimal, 6 majors, 1 rejected, radius down to 1.5
@@ -1807,7 +1810,7 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
 // Shrinking (trust_region_initial = 2) and TrustRegionIsCenteredOnTheCurrentIterate
 // (trust_region_initial = 10).
 //
-// SUCCESSOR NOTE (Task 5), DISCHARGED: the budget below is still calibrated
+// SUCCESSOR NOTE, DISCHARGED: the budget below is still calibrated
 // against a measurement -- 4 majors, 0 rejections, radius held at 1.0. Note
 // the radius is held by the RATIO conjunct here, not the tr_binding one: the
 // first step does reach the radius but is not strong enough to earn a bigger
@@ -1844,8 +1847,8 @@ TEST(SqpSolverBounds, Hs76ReachesItsInequalityConstrainedSolution) {
 // first costs 2 warm against 3 cold. On HS76: 6 cold / 6 warm on major 0
 // (the first solve IS cold), 6 cold / 3 warm on major 1.
 //
-// TASK 6: THE RADIUS IS DELIBERATELY PINNED (trust_region_max == trust_region_initial) so that this
-// fixture stays COUNTER-IDENTICAL to Task 4's measurement -- the numbers
+// THE RADIUS IS DELIBERATELY PINNED (trust_region_max == trust_region_initial) so that
+// this fixture stays COUNTER-IDENTICAL to the full-step loop's measurement -- the numbers
 // above are still the numbers, and what is being tested is warm SEEDING, not
 // radius management. Left free, HS3's radius doubles every major (its
 // objective is exactly quadratic, so every step is "very successful") and the
@@ -1860,7 +1863,7 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
     SqpOptions opts;
     opts.common.max_iterations = 60;
     opts.trust_region_max =
-        opts.trust_region_initial; // no growth: Task 4's fixed-radius trajectory
+        opts.trust_region_initial; // no growth: the full-step loop's fixed-radius trajectory
     SqpSolver driver(opts);
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
@@ -1875,7 +1878,7 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
         if (!h.sqp->qp_solved.value_or(false) || h.iteration == 0) {
             continue;
         }
-        // M7 W2 E4 fix round 1 (declared mover): 2 -> 3. The TERMINAL POLISH
+        // Declared pin move: 2 -> 3. The TERMINAL POLISH
         // (walk_engine.h section 5) re-solves each certified subproblem's point mu-free
         // on its final face, and trial 9's warm-seeded subproblem spends one more
         // pass reaching the better point. The claim -- that a warm-seeded major is
@@ -1900,7 +1903,7 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
     // IterationRecord::step_norm must be the displacement ACTUALLY APPLIED to the
     // iterate, not merely some norm the driver happened to record: the replay
     // measures ||x_{k+1} - x_k||inf from its own iterates and they must agree
-    // row for row. Task 5's acceptance test reads this field to decide
+    // row for row. The funnel's acceptance test reads this field to decide
     // whether a step was worth taking, so a drift between "recorded" and
     // "applied" would be silent and load-bearing.
     ASSERT_EQ(cw.warm_step_norm.size(), cw.warm.size());
@@ -1948,15 +1951,15 @@ TEST(SqpSolverWarmStart, WarmSeedingCarriesTheGeneralRowActiveSet) {
 
 // =========================================================================
 // SqpSolverGlobalization -- what the funnel guarantees, on the exact
-// fixtures where Task 4 measured that full-step SQP guaranteed nothing.
+// fixtures where full-step SQP was measured to guarantee nothing.
 // =========================================================================
 
 // THE SUCCESSOR TO FullStepIsNotMonotoneOnHs1, executed per that test's own
 // instruction ("DELETE the two 'increases > 0' assertions and replace them
-// with Task 5's actual monotonicity contract ... Keep the recorded trajectory
+// with the funnel's actual monotonicity contract ... Keep the recorded trajectory
 // properties either way").
 //
-// TASK 4 MEASURED, at the default radius: the objective ran 909, 52.3, 6.84,
+// FULL-STEP SQP MEASURED, at the default radius: the objective ran 909, 52.3, 6.84,
 // 6.12, 4.79, 6.41, 2.91, 26.3, 0.968, 86.9, 3.4e-4, ... -- three increases,
 // one of them by a factor of 90. That is now 0 increases; the trajectory
 // properties below record the replacement.
@@ -2090,27 +2093,27 @@ TEST(SqpSolverGlobalization, FunnelKeepsIteratesInsideItsWidth) {
 // a 4-major solve into a permanent 2-CYCLE. HS5 at trust_region_initial = 2.0 (against a
 // default of 1.0) alternates between two corners of its box forever: the
 // recorded residuals repeat with period 2 to the last bit. This is the
-// trust-region-update argument for Task 5 / Task 9, and it is why
+// trust-region-update argument for the funnel and its radius rule, and it is why
 // Hs5ReachesItsInteriorSolution above states its radius window explicitly.
 //
-// SUCCESSOR INSTRUCTION (Task 5, confirmed by Task 9). A radius update rule
+// SUCCESSOR INSTRUCTION, written before the funnel existed. A radius update rule
 // is exactly what breaks this cycle: the first rejected step shrinks the
 // radius into HS5's good window and the solve converges. So this test is
-// EXPECTED to fail with kOptimal once Task 5 lands. When it does: rewrite it
+// EXPECTED to fail with kOptimal once the funnel lands. When it does: rewrite it
 // as the positive statement -- HS5 from trust_region_initial = 2.0 now CONVERGES to
 // f* = -1.913222954981, in some bounded number of majors, having shrunk the
-// radius at least once (assert on whatever radius-history field Task 5/12
-// exposes). Do not simply raise trust_region_initial to keep the cycle alive; the cycle
-// is not worth preserving once the mechanism that prevents it exists.
+// radius at least once (assert on whatever radius-history field the funnel or the
+// diagnostics history exposes). Do not simply raise trust_region_initial to keep the cycle alive;
+// the cycle is not worth preserving once the mechanism that prevents it exists.
 // THE SUCCESSOR, executed exactly as instructed: the positive statement,
 // with the radius shrink asserted on IterationRecord::tr_radius (the field the
 // instruction anticipated). trust_region_initial is deliberately left at the cycling value
 // of 2.0 rather than raised.
 //
-// TASK 4 MEASURED: kIterationLimit after 20 majors, the residual sequence repeating
+// FULL-STEP SQP MEASURED: kIterationLimit after 20 majors, the residual sequence repeating
 // with period 2 to the last bit, f nowhere near f*. The mechanism that breaks
 // it is one rejection: the first trial from the box corner fails KLV Eq. (11),
-// the radius halves to 1.0 -- HS5's good window, where Task 4 already
+// the radius halves to 1.0 -- HS5's good window, where full-step SQP already
 // converged in 4 majors -- and the solve proceeds.
 TEST(SqpSolverGlobalization, Hs5ConvergesFromATooLargeRadiusAfterShrinking) {
     const HsProblem p = make_hs(5);
@@ -2163,28 +2166,29 @@ TEST(SqpSolverGlobalization, Hs5ConvergesFromATooLargeRadiusAfterShrinking) {
 // problem at trust_region_initial = 10 converges (PublishedStartsAlsoConverge), which is
 // precisely the point -- the failure is the fixed radius, not the problem.
 //
-// SUCCESSOR INSTRUCTION (Tasks 6b and 8). Neither of the two mechanisms that
-// will handle this exists yet: Task 6b's shrink-retry (re-solve the SAME
-// linearization at a smaller radius before giving up) and Task 8's elastic
-// mode (relax the linearized constraints with a penalty when no radius makes
+// SUCCESSOR INSTRUCTION, written before the shrink-retry and the elastic tier
+// existed. Neither of the two mechanisms that will handle this exists yet: the
+// shrink-retry (re-solve the SAME linearization at a smaller radius before giving
+// up) and elastic mode (relax the linearized constraints with a penalty when no radius makes
 // them consistent). Once EITHER lands this test must change, and the change
 // differs by which:
-//   - Task 6b alone: the expected status becomes kOptimal for this fixture
+//   - The shrink-retry alone: the expected status becomes kOptimal for this fixture
 //     (a smaller radius is exactly what makes HS7's linearization
 //     satisfiable here -- trust_region_initial = 1.0 fails while the SAME problem at
 //     trust_region_initial = 10 already converges today), and the assertion to keep is
 //     that the retry was RECORDED, not that the driver silently succeeded.
-//   - Task 8 alone: the status becomes kOptimal via an elastic major;
+//   - The elastic tier alone: the status becomes kOptimal via an elastic major;
 //     counters.restoration_iters -- asserted == 0 everywhere today -- becomes
 //     the thing to assert nonzero.
 // Either way, keep a fixture that still reaches the propagation branch (a
 // genuinely inconsistent NLP, not merely a badly sized radius), because the
 // branch itself must stay reachable and tested.
 //
-// ============================ TASK 6 UPDATE =============================
+// ============================ TRUST-REGION LOOP UPDATE =============================
 //
-// EXECUTED, and by an unanticipated route: neither Task 6b nor Task 8, but
-// Task 6's RADIUS GROWTH. HS7 from (2, 2) at trust_region_initial = 1.0 now converges
+// EXECUTED, and by an unanticipated route: neither the shrink-retry nor the elastic
+// tier, but the trust-region loop's RADIUS GROWTH. HS7 from (2, 2) at
+// trust_region_initial = 1.0 now converges
 // (kOptimal in 10 majors, observed) because the radius no longer stays at 1.0
 // -- the early steps are strong, it doubles past the value at which major 2's
 // linearization was unsatisfiable, and the run turns into the trust_region_initial = 10
@@ -2192,12 +2196,12 @@ TEST(SqpSolverGlobalization, Hs5ConvergesFromATooLargeRadiusAfterShrinking) {
 // "the FIXED radius, not the problem", exactly as this test said; it just
 // took the growth half of the radius rule rather than the shrink half.
 //
-// This is a DEVIATION FROM THE TASK-6 BRIEF'S EXPECTATION, which carried HS7
-// -at-the-default-radius forward as a known-kInfeasible fixture for Task 8.
+// This is a DEVIATION FROM THE ORIGINAL EXPECTATION, which carried HS7
+// -at-the-default-radius forward as a known-kInfeasible fixture for the elastic tier.
 // It is recorded rather than reverted: nothing here special-cases HS7, and
 // suppressing legitimate radius growth to preserve a failing fixture would be
 // exactly the "do not simply raise trust_region_initial to keep the cycle alive" mistake
-// the sibling test warns about. Task 8 needs a fixture reaching restoration,
+// the sibling test warns about. The elastic tier needs a fixture reaching restoration,
 // and SqpSolverTrustRegion.RejectionCountReachesTheRestorationGate is a
 // better one -- it is engineered to be radius-proof.
 //
@@ -2207,7 +2211,7 @@ TEST(SqpSolverGlobalization, Hs5ConvergesFromATooLargeRadiusAfterShrinking) {
 // constraint asks for x0 = 5 inside a box that ends at 1.
 TEST(SqpSolverGlobalization, Hs7AtTheDefaultRadiusNowConvergesByGrowingIt) {
     const HsProblem p = make_hs(7);
-    SqpOptions opts; // trust_region_initial = 1.0, the radius Task 4 could not survive here
+    SqpOptions opts; // trust_region_initial = 1.0: full-step SQP could not survive it here
     opts.common.optimality_tol = 1e-8;
     opts.common.feasibility_tol = 1e-8;
     SqpSolver driver(opts);
@@ -2242,7 +2246,7 @@ namespace {
 // test it serves has to keep alive: shrinking, growing, restoring or going
 // elastic will all still end here.
 //
-// TASK 8 CONFIRMED THE PREDICTION and made it precise. Going elastic DOES
+// THE ELASTIC TIER CONFIRMED THE PREDICTION and made it precise. Going elastic DOES
 // still end here -- but no longer at the first subproblem, and no longer with
 // a raw QP status: the tier relaxes the row, takes one h-reducing step to
 // x = (1, 0), finds that from THERE nothing helps at all, and exits through
@@ -2292,12 +2296,12 @@ class InconsistentBoundedModel : public NlpModel {
 
 } // namespace
 
-// TASK 8 RE-MEASURED AND RENAMED (was SubproblemInfeasibilityPropagates). A
+// RE-MEASURED AND RENAMED WITH THE ELASTIC TIER (was SubproblemInfeasibilityPropagates). A
 // kInfeasible subproblem no longer propagates -- the elastic tier owns it --
 // so the old name described behaviour that is gone. What SURVIVES, and is
 // what this test was really guarding, is (i) that this model still ends the
 // solve rather than being rescued by the new tier, and (ii) the two history
-// SHAPES, which Task 6b consumes on exactly this path.
+// SHAPES, which the shrink-retry consumes on exactly this path.
 //
 // The two row-level assertions that flipped are stated with their old values
 // in the comments below, since the flip IS the task's evidence:
@@ -2326,7 +2330,7 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
            "the ELASTIC re-solve, not a failing one";
     EXPECT_TRUE(last.sqp->elastic.value_or(false))
         << "this is where the kInfeasible is recorded now";
-    // M8 I17: the row keeps the MAIN QP's status; the final elastic rung's rides in `ladder`.
+    // The row keeps the MAIN QP's status; the final elastic rung's rides in `ladder`.
     ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
     EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
     EXPECT_EQ(last.sqp->qp_status.value_or(hven::QpStatus::kOptimal),
@@ -2346,7 +2350,7 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
     EXPECT_EQ(sol.x.size(), model.n());
     EXPECT_TRUE(std::isfinite(sol.f));
 
-    // THE HISTORY HAS A DIFFERENT SHAPE ON THIS PATH, and Task 6b consumes
+    // THE HISTORY HAS A DIFFERENT SHAPE ON THIS PATH, and the shrink-retry consumes
     // the history on exactly this path, so the shape is pinned here rather
     // than left to be rediscovered. 12b-2: a solve that stops ON a subproblem has a record per
     // major plus the TERMINAL record carrying that subproblem (at the same point), so
@@ -2373,14 +2377,14 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
 }
 
 // =========================================================================
-// SqpSolverTrustRegion -- Task 6: the trust-region major loop.
+// SqpSolverTrustRegion -- the trust-region major loop.
 //
-// Task 4's loop took every step the subproblem returned at a FIXED radius.
-// Task 6 wires Task 5's funnel in between: the trial point is evaluated, the
+// The full-step loop took every step the subproblem returned at a FIXED radius.
+// The trust-region loop wires the funnel in between: the trial point is evaluated, the
 // strategy judges it, and the radius moves -- x2 up to trust_region_max on a strong
 // accepted step whose radius was binding, /2 on a rejection, with the
 // rejected trial RE-SOLVED at the same iterate from the same H/g (hot-started
-// through QpSolveOverrides, which is what Task 2 built that API for).
+// through QpSolveOverrides, which exists for exactly this re-solve).
 //
 // Every constant in these tests is hand-derived from the fixture below and
 // stated in the comment that uses it; the iteration counts are observations.
@@ -2552,7 +2556,7 @@ class SecondOrderInfeasibleModel : public NlpModel {
 struct StepLog {
     double h0 = -1.0;
     Index resets = 0;
-    Index resumes = 0; // resume_from_restoration calls (Task 9)
+    Index resumes = 0; // resume_from_restoration calls
     std::vector<StepContext> ctx;
     std::vector<StepVerdict> verdict;
 };
@@ -2566,7 +2570,7 @@ class RecordingStrategy final : public GlobalizationStrategy {
         log_->h0 = h0;
         ++log_->resets;
     }
-    // TASK 9: A DECORATOR MUST FORWARD THIS EXPLICITLY. The base class's
+    // A DECORATOR MUST FORWARD THIS EXPLICITLY. The base class's
     // default is written in terms of reset(), so a wrapper that forwards only
     // reset() would have its INNER funnel re-initialized (Eq. (9), width back
     // to tau_bar) where the driver asked for a re-basing (Eq. (13)) -- and
@@ -2740,7 +2744,7 @@ TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
     EXPECT_NEAR(sol.x(1), 0.0, 1e-12);
     EXPECT_NEAR(sol.f, -0.75, 1e-12);
 
-    // --- THE HOT-START OBSERVATION (Task 2's whole point) ----------------
+    // --- THE HOT-START OBSERVATION (the whole point of QpSolveOverrides) ---------
     //
     // The retry re-solves the SAME QpProblem object (same H/g values, so the
     // values/structural hashes are unchanged) on the SAME engine with only
@@ -2784,7 +2788,7 @@ TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
 // step -- an unambiguous "strong step". Its Newton step wants x1 to move by
 // -10 against trust_region_initial = 1, so the radius binds and the growth rule fires.
 //
-// Task 4 measured 10 majors here at a FIXED radius of 1 (the count tracked
+// Full-step SQP measured 10 majors here at a FIXED radius of 1 (the count tracked
 // 1/trust_region_initial exactly). With doubling the radius runs 1, 2, 4, 8 and the fourth
 // step lands on x* interior to its own radius.
 TEST(SqpSolverTrustRegion, RadiusGrowsOnStrongSteps) {
@@ -2841,7 +2845,7 @@ TEST(SqpSolverTrustRegion, RadiusGrowsOnStrongSteps) {
 // Asserted on both sides: the COUNT SEQUENCE the strategy actually sees, and
 // the kRestore verdict that count unlocks on the fifth trial.
 //
-// ============================ TASK 9 UPDATE =============================
+// ============================ RESTORATION-PHASE UPDATE =============================
 //
 // THE COUPLING NOTE THIS TEST CARRIED HAS BEEN EXERCISED. kRestoreMinRejections
 // was re-derived from the shrink factor and MOVED, 3 -> 4 (funnel.h has
@@ -2892,7 +2896,7 @@ TEST(SqpSolverTrustRegion, RejectionCountReachesTheRestorationGate) {
             << "; a driver that never supplies it can only ever reject";
     }
 
-    // TASK 9 ROUTING: the verdict is recorded on the history row and the driver
+    // RESTORATION ROUTING: the verdict is recorded on the history row and the driver
     // now ACTS on it -- the restoration phase runs (this fixture's own recovery
     // and its second, capped request are tested in test_sqp_restoration.cpp;
     // what is pinned here is only that the gate handed the request over).
@@ -2942,7 +2946,7 @@ TEST(SqpSolverTrustRegion, RejectionCountResetsWhenTheIterateMoves) {
 }
 
 // The strategy is PLUGGABLE (SqpOptions::make_strategy). Pinned with a
-// strategy that accepts everything: the driver then reproduces Task 4's
+// strategy that accepts everything: the driver then reproduces the original
 // full-step behaviour exactly, including HS5's 2-cycle at trust_region_initial = 2.0 --
 // which is the cleanest available proof that the globalization, and not some
 // incidental change to the loop, is what fixed that fixture.
@@ -3007,12 +3011,12 @@ TEST(SqpSolverTrustRegion, RejectedTrialsPayNoHessian) {
     ASSERT_EQ(sol.counters.major_iters, 3);
 
     // One evaluation per history row: 3 trials + the converged iterate.
-    // f/cE/cI are read at every one of them regardless of verdict (Task 8's
+    // f/cE/cI are read at every one of them regardless of verdict (the values-only
     // NlpModel::eval_values, on this default-impl model, calls eval_f itself
     // exactly once per row -- same count eval_nlp always paid).
     EXPECT_EQ(model.n_f, static_cast<Index>(sol.history.size()));
     EXPECT_EQ(model.n_f, 4);
-    // TASK 8: n_grad is NOT 4 any more. funnel.h's judge() (this
+    // n_grad is NOT 4 any more. funnel.h's judge() (this
     // fixture's own two rejections) reads f/h only, so a rejected trial's
     // gradient is never fetched -- only the loop-top evaluation and the ONE
     // accepted trial pay for it (sqp_solver.h's UPGRADE TO FULL sites), i.e.
@@ -3035,7 +3039,7 @@ TEST(SqpSolverTrustRegion, RejectedTrialsPayNoHessian) {
     EXPECT_EQ(sol.counters.steps_accepted, sol.counters.major_iters - sol.counters.rejected_steps);
 }
 
-// FIX ROUND 1 [I1]: THE GROWTH RULE HAS TWO CONJUNCTS AND BOTH ARE PINNED
+// THE GROWTH RULE HAS TWO CONJUNCTS AND BOTH ARE PINNED
 // HERE. Before this test, deleting either `row.tr_binding` or
 // `actual_df >= kTrGrowThreshold * ctx.pred_df` from the radius update left
 // the whole suite green -- the rule was asserted only where it FIRES
@@ -3118,7 +3122,7 @@ TEST(SqpSolverTrustRegion, RadiusHoldsWhenEitherGrowthConjunctFails) {
     }
 }
 
-// FIX ROUND 1 [I2]: THE REJECTED SUBPROBLEM'S MULTIPLIERS ARE DISCARDED.
+// THE REJECTED SUBPROBLEM'S MULTIPLIERS ARE DISCARDED.
 // Leaking them (assigning lambda_e/lambda_i on the kReject path) left every
 // test green, so the discard was asserted nowhere.
 //
@@ -3139,7 +3143,7 @@ TEST(SqpSolverTrustRegion, RadiusHoldsWhenEitherGrowthConjunctFails) {
 //   (2) the RETURNED multipliers on an exit that never accepted a step, which
 //       must still be the zeros the solve started with.
 //
-// TASK 9: THE BUDGET IS WHAT KEEPS THE SOLVE AT ONE ITERATE. Before the
+// THE BUDGET IS WHAT KEEPS THE SOLVE AT ONE ITERATE. Before the
 // restoration phase existed, the kRestore verdict ENDED this solve and every
 // row was therefore at the start point. It no longer does, so max_iter is set
 // to exactly the number of trials the gate needs (kRestoreMinRejections + 1):
@@ -3188,10 +3192,10 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
 }
 
 // =========================================================================
-// SqpSolverQpFailure -- Task 6b: a failed subproblem that still handed back
+// SqpSolverQpFailure -- the shrink-retry: a failed subproblem that still handed back
 // a USABLE iterate is a REJECTED STEP, not an abort.
 //
-// Task 6 shipped the loop with a single rule for a non-kOptimal QpStatus:
+// The trust-region loop first shipped with a single rule for a non-kOptimal QpStatus:
 // stop, and map the status out. That is right for
 // kInfeasible -- there is no step and no radius at which one appears from a
 // linearization that has no feasible point at all -- and wrong for the two
@@ -3209,7 +3213,7 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
 // reproducibly, in both ws_algebra modes and both with and without that
 // engine feature. See the fixture comment for the hand algebra.
 //
-// THE PREMISE'S WALK (M7 W2 NC3). These fixtures need a subproblem that FAILS
+// THE PREMISE'S WALK. These fixtures need a subproblem that FAILS
 // at the larger radius. With independent_working_set on (the default), the
 // engine's SADDLE EXIT (walk_engine.h 4c) now leaves every copy's saddle and the
 // subproblem no longer fails. The failure is therefore taken from the walk
@@ -3222,7 +3226,7 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
 namespace {
 
 // The premise of every TwinSaddleModel fixture: the walk with no saddle exit,
-// and (M7 W2 R2) no failed-subproblem step -- these fixtures pin the ROUTING of a
+// and no failed-subproblem step -- these fixtures pin the ROUTING of a
 // failure, and the saddle step halves h from the start point, so the R2 default
 // would judge and take it (SqpSolverQpFailure.TheFailedSaddleStepIsTakenAsAnHStep).
 void twin_saddle_premise(SqpOptions &opts) {
@@ -3337,7 +3341,7 @@ class TwinSaddleModel : public NlpModel {
     Vec lo_, up_;
 };
 
-// THE DRIVER-LEVEL ARM OF THE SUSPECT-STALL FIXTURE (Task 3b fix round 1).
+// THE DRIVER-LEVEL ARM OF THE SUSPECT-STALL FIXTURE.
 // A QUADRATIC NLP whose first subproblem IS
 // test_walk_engine_indefinite.cpp's suspect_stall_qp(delta, 1e12), so the
 // engine's escalation ladder is reached through the driver rather than
@@ -3412,7 +3416,7 @@ class SuspectStallModel : public NlpModel {
 //   * kOptimal is not a failure at all and kInfeasible is not RETRYABLE --
 //     the linearization has no feasible point, and shrinking the radius only
 //     removes candidate points, so a smaller Delta cannot make one appear.
-//     (That branch stays exactly what Task 6 shipped: propagate.)
+//     (That branch stays exactly what the trust-region loop first shipped: propagate.)
 //   * a NON-FINITE iterate means the linear algebra produced nothing to seed
 //     from; the returned working set describes a point that does not exist.
 //   * a BOUND-INFEASIBLE iterate is the same thing said geometrically: the
@@ -3468,8 +3472,8 @@ TEST(SqpSolverQpFailure, RetryabilityIsFinitenessAndTheBox) {
     EXPECT_FALSE(qp_failure_is_retryable(qp, empty, tol));
 }
 
-// THE ROUTING, end to end. Task 6 returned SolveStatus::kNumericalError here in
-// one major without ever moving; the loop now shrinks and re-solves.
+// THE ROUTING, end to end. The first trust-region loop returned SolveStatus::kNumericalError here
+// in one major without ever moving; the loop now shrinks and re-solves.
 //
 // HAND-DERIVED TRAJECTORY (2 blocks, trust_region_initial = 3, both algebra modes):
 //
@@ -3534,7 +3538,7 @@ TEST(SqpSolverQpFailure, QpNumericalErrorShrinksInsteadOfAborting) {
     }
 }
 
-// THE SAME MODEL ON THE DEFAULT WALK (M7 W2 NC3): the saddle exit leaves every
+// THE SAME MODEL ON THE DEFAULT WALK: the saddle exit leaves every
 // copy's saddle inside the first subproblem, so no subproblem fails and the
 // first step lands on the minimizer -- for two copies and for three (three is
 // the copy count whose border walk once returned to a probed saddle vertex
@@ -3570,7 +3574,7 @@ TEST(SqpSolverQpFailure, TheSaddleExitLeavesTheTwinSaddleWithoutAFailure) {
     }
 }
 
-// AGGREGATION OF THE ENGINE'S SUSPECT-STALL LADDER (Task 3b fix round 1).
+// AGGREGATION OF THE ENGINE'S SUSPECT-STALL LADDER.
 //
 // QpCounters::diagnostics.suspect_escalations is the exhaustion diagnostic for the QP
 // engine's suspect-stall gate: nonzero means a would-be-kOptimal subproblem
@@ -3579,7 +3583,7 @@ TEST(SqpSolverQpFailure, TheSaddleExitLeavesTheTwinSaddleWithoutAFailure) {
 // point. A driver whose subproblem was refused for that reason has no other
 // way to tell its caller why, so the counter must ROLL UP -- exactly like the
 // two refinement counters beside it -- rather than dying at the QP boundary.
-// Task 7 reads it off SqpSolveRecord, which embeds SqpCounters wholesale.
+// It is also readable off SqpSolveRecord, which embeds SqpCounters wholesale.
 //
 // The model's first subproblem IS the engine-level stall fixture (see
 // SuspectStallModel), so this pins the whole path: engine spends a rung,
@@ -3592,7 +3596,7 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         SqpOptions opts;
-        // M8 DN-3 flip: the control below reads the platform backend's ratio-test rescue (MKL)
+        // The control below reads the platform backend's ratio-test rescue (MKL)
         // or its subspace-clean solves (Accelerate), so the sparse arm on purpose: kNever
         // explicitly. Under kAuto the MKL control spends 10 rungs, as Accelerate's does.
         opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
@@ -3652,12 +3656,12 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
     }
 }
 
-// THE RF-1 RUNGS RESCUE THE TWINSADDLE AT A BUDGET OF ONE (declared pin move, RF-1 A+B2).
-// Until RF-1 this fixture pinned the other half of the one-shot retry contract: at Delta = 4 and
-// Delta = 2 the window equals the box [-2, 2] and the shrink hands back the same unrepairable
-// saddle, so the second consecutive failure at x = 0 propagated (kNumericalError,
-// kSubproblemFailure, two rows). That statement -- a failure that no retry changes still
-// propagates -- now lives on a fixture that still fails,
+// THE RETRY-LADDER RUNGS RESCUE THE TWINSADDLE AT A BUDGET OF ONE (declared pin move).
+// Before the QP-failure retry ladder existed, this fixture pinned the other half of the
+// one-shot retry contract: at Delta = 4 and Delta = 2 the window equals the box [-2, 2] and the
+// shrink hands back the same unrepairable saddle, so the second consecutive failure at x = 0
+// propagated (kNumericalError, kSubproblemFailure, two rows). That statement -- a failure that no
+// retry changes still propagates -- now lives on a fixture that still fails,
 // Rf1RetryLadderSeam.ARepeatedSubproblemFailureStillPropagates (the seam executable). HERE the
 // ladder's first rung is R3, the other working-set algebra (R1 is skipped: the shrink would not
 // cut the failed walk; R2 is skipped: the solve was cold), its retry fails too, the budget is then
@@ -3707,7 +3711,7 @@ TEST(SqpSolverQpFailure, TheRungsRescueTheTwinSaddleAtABudgetOfOne) {
     }
 }
 
-// THE SHIPPED BUDGET'S OWN ROW (M7 W2 M1), AND WHAT THE TWO EXTRA RETRIES BUY
+// THE SHIPPED BUDGET'S OWN ROW, AND WHAT THE TWO EXTRA RETRIES BUY
 // ON THIS VERY FIXTURE. The test above writes `max_consecutive_qp_failures = 1` out
 // because it pins the ONE-retry mechanism: two failures in a row at one iterate
 // and the solve ends. This one leaves the field DEFAULTED, so it is the
@@ -3731,7 +3735,7 @@ TEST(SqpSolverQpFailure, TheShippedBudgetRoutesMoreAndThisFixtureThenSolves) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
-    // RF-1 A+B2 (declared pin move, 5 -> 6 rows): the routed failures now take the rungs --
+    // Declared pin move, 5 -> 6 rows: the routed failures now take the retry-ladder rungs --
     // R2 (cold) then R3 (algebra), neither shrinking -- and the third failure at x = 0 requests
     // restoration, which resumes; the solve then converges at the minimizer. Was: three shrinks,
     // the third small enough to pose a subproblem the kernel answers.
@@ -3740,7 +3744,7 @@ TEST(SqpSolverQpFailure, TheShippedBudgetRoutesMoreAndThisFixtureThenSolves) {
     EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
     EXPECT_EQ(sol.counters.restoration_entries, 1);
     EXPECT_NEAR(sol.f, -1.125, 1e-12);
-    // The routing half of M1's counter group reads the budget directly: the
+    // The routing half of the consecutive-failure counter group reads the budget directly: the
     // consecutive run this solve reached is what the raised budget admitted, and
     // it is above the 1 the old gate allowed -- which is the non-vacuous part.
     EXPECT_GT(sol.counters.diagnostics.qp_failures_in_a_row_peak, 1);
@@ -3757,7 +3761,7 @@ TEST(SqpSolverQpFailure, TheShippedBudgetRoutesMoreAndThisFixtureThenSolves) {
     EXPECT_GT(sol.counters.steps_accepted, 0) << "the solve moved, which is the point";
 }
 
-// THE kIterationLimit REVISIT (Task 6's ledger item). Task 6 mapped a QP kIterationLimit
+// THE kIterationLimit REVISIT. The first trust-region loop mapped a QP kIterationLimit
 // straight to SolveStatus::kNumericalError on the grounds that "an unconverged
 // subproblem's x is not a certified step, and this driver has no mechanism to
 // take a partial one safely". The first clause is still true and the second
@@ -3770,8 +3774,8 @@ TEST(SqpSolverQpFailure, TheShippedBudgetRoutesMoreAndThisFixtureThenSolves) {
 // second subproblem (at Delta = 2, after the first step grew the radius)
 // needs a fourth minor iteration and comes back kIterationLimit; retried at
 // Delta = 1 it converges in 3, and the solve reaches f* = 0 exactly.
-// Uncapped, HS6 converges in 8 majors with 0 rejections (Task 6's
-// measurement); capped it takes 7 majors with 1 rejection -- the retry is
+// Uncapped, HS6 converges in 8 majors with 0 rejections (measured with the
+// trust-region loop); capped it takes 7 majors with 1 rejection -- the retry is
 // visible in the counters, not hidden by them.
 TEST(SqpSolverQpFailure, QpMaxIterTakesTheSameShrinkRetryPath) {
     for (const auto algebra :
@@ -3782,7 +3786,7 @@ TEST(SqpSolverQpFailure, QpMaxIterTakesTheSameShrinkRetryPath) {
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 3;
         opts.qp.working_set_algebra = algebra;
-        // THE ROUTING, WRITTEN OUT (M7 W2 R2): this fixture pins what the driver
+        // THE ROUTING, WRITTEN OUT: this fixture pins what the driver
         // does with a capped subproblem it does NOT take a step from, so the R2
         // failed-subproblem step is off here; its own row is
         // TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultipliers below.
@@ -3815,7 +3819,7 @@ TEST(SqpSolverQpFailure, QpMaxIterTakesTheSameShrinkRetryPath) {
     }
 }
 
-// THE FAILED SUBPROBLEM'S OWN STEP (M7 W2 R2), on the fixture above with the
+// THE FAILED SUBPROBLEM'S OWN STEP, on the fixture above with the
 // shipped default. The capped walk stands on a point of its box; the strategy
 // judges it like any trial and the driver takes it, KEEPING the multipliers (the
 // capped solve's are not trusted) and NOT growing the radius. The solve reaches the
@@ -3919,7 +3923,7 @@ TEST(SqpSolverQpFailure, TheFailedSaddleStepIsTakenAsAnHStep) {
     }
 }
 
-// A NON-FINITE SUBPROBLEM (M7 W2 R2). f = |x0|^1.5 + (x1 - 1)^2 is finite with a
+// A NON-FINITE SUBPROBLEM. f = |x0|^1.5 + (x1 - 1)^2 is finite with a
 // finite gradient at x0 = 0, and its Hessian entry 0.75 |x0|^-0.5 is +inf there.
 // No kernel sees that subproblem: the solve ends kNumericalError at the start
 // point, counted, without a throw.
@@ -3966,7 +3970,7 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     SqpResult sol;
     ASSERT_NO_THROW(sol = driver.solve(hven::detail::problem_ref(model), (model).start_point()));
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
-    // The start point's own Hessian is infinite (M8 B5: named, at the start).
+    // The start point's own Hessian is infinite (named, at the start).
     EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart);
     EXPECT_EQ(sol.message,
               "numerical error: non-finite Lagrangian Hessian entry at the start point");
@@ -3980,7 +3984,7 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     EXPECT_EQ(sol.history[1].sqp->qp_solved, std::optional<bool>(false));
     EXPECT_EQ(sol.history[1].step_norm, std::optional<double>(0.0));
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the point it reached: the start";
-    // x0 = 0 is INSIDE [-10, 10]: an interior |t|^p point, not a box rounding (M7 W2 W1).
+    // x0 = 0 is INSIDE [-10, 10]: an interior |t|^p point, not a box rounding.
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 0);
     // The first-order test ran there without second derivatives (no row to price, so nothing
     // factorized) and refused: x1 = 0 is not stationary.
@@ -3988,7 +3992,7 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     EXPECT_EQ(sol.counters.diagnostics.hessian_free_certifications, 0);
 }
 
-// THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). f = x0 + |x0|^1.5 + (x1 - 3)^2
+// THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES. f = x0 + |x0|^1.5 + (x1 - 3)^2
 // on x0 >= 0 with c(x) = x1 - 1 <= 0 (and, in the second variant, the redundant 1 - x1 <= 0): the
 // solution is (0, 1) with price 4 on the first row (and 0 on the second) and bound price 1 on x0.
 // With both rows the minimum-norm least squares splits the price (3, -1): the negative row is
@@ -4074,7 +4078,7 @@ TEST(SqpSolverQpFailure, AKktPointWithANonFiniteHessianIsCertifiedWithoutSecondD
     }
 }
 
-// THE BOX-ROUNDING PROJECTION (M7 W2 W1). f = |x0|^1.5 + (x1 - 1)^4 with x0 >= 1e-16, from
+// THE BOX-ROUNDING PROJECTION. f = |x0|^1.5 + (x1 - 1)^4 with x0 >= 1e-16, from
 // (3, 0). The first subproblem pins x0's step at its bound, lo - x = 1e-16 - 3, which ROUNDS to
 // -3, so x + p is x0 = 0 -- one rounding below lo, where the Hessian entry 0.75 |x0|^-0.5 is
 // +inf. Up to 0.2.1 that point was accepted and then projected onto lo and re-evaluated by the
@@ -4146,7 +4150,7 @@ TEST(SqpSolverQpFailure, AnIterateOutsideItsBoxByRoundingIsProjectedNotEnded) {
     EXPECT_NEAR(sol.x(1), 1.0, 1e-2);
 }
 
-// THE NON-FINITE STEP ROLLBACK (M7 W2 R2-1). f = x0^1.5 - 1.5 x0 + c x0^0.75 + (x1 - 1)^2
+// THE NON-FINITE STEP ROLLBACK. f = x0^1.5 - 1.5 x0 + c x0^0.75 + (x1 - 1)^2
 // on x0 in [0, 10], from (9, 0). At x0 = 9 the model's curvature 0.75/sqrt(x0) is
 // small, so the Newton step overshoots the bound and the first subproblem pins x0 at 0
 // -- exactly 0, since 9 + (0 - 9) rounds to nothing. f(0) < f(9), so the funnel
@@ -4324,7 +4328,7 @@ TEST(SqpSolverNonfiniteRollback, NoRollbackIsTakenAcrossTheRadiusFloor) {
     SqpResult sol;
     ASSERT_NO_THROW(sol = driver.solve(hven::detail::problem_ref(model), (model).start_point()));
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
-    // An iterate a step reached, no rollback possible (M8 B5).
+    // An iterate a step reached, no rollback possible.
     EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteIterate);
     EXPECT_NE(sol.message.find("non-finite"), std::string::npos) << sol.message;
     EXPECT_NE(sol.message.find("at major 1"), std::string::npos) << sol.message;
@@ -4504,11 +4508,11 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     SqpOptions opts;
     opts.common.max_iterations = 60;
     opts.qp.max_iterations = 3;
-    // M7 W2 E2: the "needs more than 3 minors at every radius" premise is a
-    // property of the pre-E2 walk (Debug's walk finishes a retry inside the cap
-    // with the independent working set on).
+    // The "needs more than 3 minors at every radius" premise is a
+    // property of the walk without the independent working set (Debug's walk
+    // finishes a retry inside the cap with the independent working set on).
     opts.qp.independent_working_set = false;
-    // THE OLD GATE, WRITTEN OUT (M7 W2 M1). This fixture pins the
+    // THE OLD GATE, WRITTEN OUT. This fixture pins the
     // mechanism the ONE-retry gate has: the second consecutive failure at an
     // iterate ends the solve. The SHIPPED default is now
     // `max_consecutive_qp_failures = 3` (the CUTEst TRAIN reading,
@@ -4516,7 +4520,7 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     // the budget is written out here rather than defaulted -- the pins below
     // are unchanged and are still the statement about the mechanism.
     opts.advanced.max_consecutive_qp_failures = 1;
-    // ... and the routing written out likewise (M7 W2 R2): no failed-subproblem step.
+    // ... and the routing written out likewise: no failed-subproblem step.
     opts.advanced.qp_failure_step = false;
     SqpSolver driver(opts);
     const SqpResult sol =
@@ -4531,7 +4535,7 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
 // there. Same terminal contract, longer chain: the fixture's "needs more than
 // 3 minors at every radius" premise is Pardiso-specific.
 #ifdef USE_ACCELERATE_SPARSE
-    // RF-1 (declared pin move, -r1): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
     ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
     EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
@@ -4557,7 +4561,7 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     // UNCHANGED (the status pin did not move). Debug, whose arithmetic the
     // unification did not touch, still walks the original two-row chain (the
     // #else arm). Two fresh reproductions agreed.
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
     ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
     EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
@@ -4571,14 +4575,14 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     EXPECT_DOUBLE_EQ(sol.history[3].sqp->trust_radius, 0.5 * sol.history[2].sqp->trust_radius);
     EXPECT_EQ(sol.counters.rejected_steps, 2);
 #else
-    // M7 W2 E4 FIX ROUND 2 (declared): Debug now walks the SAME four-row chain Release
+    // Declared pin move: Debug now walks the SAME four-row chain Release
     // does, so the two arms of this split carry the same read-out. MEASURED:
     // `history.size()` 2 -> 4 in Debug, with the same alternation of kIterationLimit and
-    // kOptimal and the same two halvings. E4's QP answers get the middle subproblem
-    // through, which is the row that was missing. The split is KEPT rather than
+    // kOptimal and the same two halvings. The terminal polish's QP answers get the middle
+    // subproblem through, which is the row that was missing. The split is KEPT rather than
     // collapsed because the chain's length is build-arithmetic-dependent by the note
     // above and a future divergence needs somewhere to land.
-    // RF-1 (declared pin move, -r1): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
     ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
     EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
@@ -4630,21 +4634,21 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
 // nothing escaped. Nothing in KLV Lemma 5's hypothesis requires the shrink to
 // have been caused by a JUDGED trial. What is not defensible is claiming the
 // mix is bounded when it is not, so the mix is measured here instead.
-// TASK 8 RE-MEASURED THIS TEST, AND IT DID NOT MOVE -- reported rather than
+// RE-MEASURED WITH THE ELASTIC TIER, AND IT DID NOT MOVE -- reported rather than
 // assumed, because the elastic tier changed what a kInfeasible subproblem
 // causes and this test is about the RESTORATION GATE. Every failing solve in
 // the trajectory below returns kIterationLimit (the opts.qp.max_iterations = 2 cap), never
 // kInfeasible, so the tier never activates: all five rows, both algebra
-// modes, are bit-identical to Task 7's measurement.
+// modes, are bit-identical to the measurement taken before the tier existed.
 //
-// ============================ TASK 9 UPDATE =============================
+// ============================ RESTORATION-PHASE UPDATE =============================
 //
 // THE TRAJECTORY IS UNCHANGED AGAIN (re-measured: the same five rows, both
 // modes) AND ITS CONCLUSION IS NOT. This test used to be called
 // RoutedFailuresCanFillTheRestorationGate, and at kRestoreMinRejections = 3 it
 // was: the count above reaches exactly 3 with two of its three entries routed.
-// Task 9's re-derivation of that constant took it to 4 with THIS MEASUREMENT
-// AS ONE OF ITS TWO ARGUMENTS (funnel.h, argument (II)): because the
+// The re-derivation of that constant for the restoration phase took it to 4 with THIS
+// MEASUREMENT AS ONE OF ITS TWO ARGUMENTS (funnel.h, argument (II)): because the
 // shrink-retry is one-shot per chain, routed rows cannot be ADJACENT, so at
 // most ceil(r/2) of r consecutive rejections can be routed -- a MAJORITY only
 // at odd r, and 4 is the smallest count that rules it out. So this fixture now
@@ -4663,7 +4667,7 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 2;
         opts.qp.working_set_algebra = algebra;
-        // THE OLD GATE, WRITTEN OUT (M7 W2 M1). This fixture pins the
+        // THE OLD GATE, WRITTEN OUT. This fixture pins the
         // mechanism the ONE-retry gate has: the second consecutive failure at an
         // iterate ends the solve. The SHIPPED default is now
         // `max_consecutive_qp_failures = 3` (the CUTEst TRAIN reading,
@@ -4671,7 +4675,7 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         // the budget is written out here rather than defaulted -- the pins below
         // are unchanged and are still the statement about the mechanism.
         opts.advanced.max_consecutive_qp_failures = 1;
-        // ... and the routing written out likewise (M7 W2 R2): no failed-subproblem
+        // ... and the routing written out likewise: no failed-subproblem
         // step, so trials 1 and 3 stay UNJUDGED routed failures, which is what the
         // gate's arithmetic below is about.
         opts.advanced.qp_failure_step = false;
@@ -4679,7 +4683,7 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
 
-        // RF-1 A+B2 RE-DERIVATION (declared pin move). The routed failures now take the rungs,
+        // RE-DERIVED (declared pin move). The routed failures now take the retry-ladder rungs,
         // and R3 (the other algebra) does not shrink, so the trajectory is one row longer:
         //
         //   trial 0, Delta = 12   kOptimal, accepted
@@ -4740,12 +4744,13 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
                 << "rows " << k << "," << k + 1 << " are adjacent routed failures, which the "
                 << "one-shot chain must make impossible except on the terminating pair";
         }
-        // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+        // Declared pin move: a minor-cap exit is kStalled, was kNumericalError.
         EXPECT_EQ(sol.status, SolveStatus::kStalled);
         EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemIterationLimit);
 
-        // AND THE ELASTIC TIER NEVER ACTIVATED (fix round 1): every failure
-        // above is kIterationLimit, so this trajectory is bit-identical to Task 7's.
+        // AND THE ELASTIC TIER NEVER ACTIVATED: every failure
+        // above is kIterationLimit, so this trajectory is bit-identical to the one measured
+        // before the tier existed.
         // Pinned rather than asserted in prose, so that a future change which
         // routes some other status into the tier cannot silently rewrite what
         // this test is measuring.
@@ -4754,12 +4759,12 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
 }
 
 // =========================================================================
-// SqpSolverSoc -- Task 7: the second-order correction.
+// SqpSolverSoc -- the second-order correction.
 // =========================================================================
 
-// FIX ROUND 1, I1: build_soc_subproblem UNIT-TESTED DIRECTLY, away from any
+// build_soc_subproblem UNIT-TESTED DIRECTLY, away from any
 // engine or NLP model -- exactly the reason qp_failure_is_retryable is a
-// free function (Task 6b's own precedent). Before this test the inequality
+// free function (the shrink-retry's own precedent). Before this test the inequality
 // branch (sqp_solver.h:1270-1279 as of commit 13bb229) was exercised by
 // ZERO tests: every SOC-firing fixture in this file has mi() == 0. Two
 // mutations survived as a result -- flipping bi_soc's sign, and deleting the
@@ -5053,7 +5058,7 @@ TEST(SqpSolverSoc, SocDefeatsMaratos) {
     EXPECT_NEAR(log.ctx[2].h_new, 9.822740831166854e-06, 1e-12);
     EXPECT_NEAR(log.ctx[2].f_new, -0.9999851947563363, 1e-9);
 
-    // FIX ROUND 1, M4: pred_df is NOT recomputed from the SOC step -- it is
+    // pred_df is NOT recomputed from the SOC step -- it is
     // the ORIGINAL, REJECTED QP's pred_df, reused UNCHANGED (sqp_solver.h's
     // SECOND-ORDER CORRECTION note). Pinned as an EXACT equality between the
     // two judge() calls' own StepContext, not merely inferred from the
@@ -5251,11 +5256,11 @@ TEST(SqpSolverSoc, SocIsNotAttemptedWhenViolationDecreased) {
     EXPECT_NEAR(sol.x(1), 2.0, 1e-12);
 }
 
-// THE BRIEF'S TEST (c). A routed QP failure (Task 6b's SUBPROBLEM FAILURE
+// THE ROUTED-FAILURE CASE. A routed QP failure (the shrink-retry's SUBPROBLEM FAILURE
 // ROUTING) never even reaches the code that could attempt SOC: that branch
 // returns/continues before `verdict` is ever assigned from judge(), so the
 // gate `verdict == StepVerdict::kReject` is structurally unreachable there,
-// not merely false. Both routed statuses are exercised, reusing Task 6b's
+// not merely false. Both routed statuses are exercised, reusing the shrink-retry's
 // own fixtures verbatim with opts.enable_soc left ON (the default) to prove
 // the skip is not an artifact of the option being off.
 TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
@@ -5290,7 +5295,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
         opts.common.max_iterations = 60;
         opts.qp.max_iterations = 3;
         opts.advanced.second_order_correction = true;
-        opts.advanced.qp_failure_step = false; // that setup's premise, as there (M7 W2 R2)
+        opts.advanced.qp_failure_step = false; // that setup's premise, as there
         SqpSolver driver(opts);
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
@@ -5314,7 +5319,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
 
 namespace {
 
-// FIX ROUND 1, I1's INTEGRATION HALF: a real NLP, run through the real
+// build_soc_subproblem's INTEGRATION HALF: a real NLP, run through the real
 // driver, in which SOC's INEQUALITY branch fires on a genuinely CURVED,
 // ACTIVE row -- complementing BuildSocSubproblemShiftsRhsOnActiveRowsOnly's
 // isolated formula test with an end-to-end demonstration.
@@ -5460,7 +5465,7 @@ TEST(SqpSolverSoc, SocFiresOnACurvedActiveInequalityAndImprovesH) {
     EXPECT_NEAR(sol.x(1), 2.0, 1e-6);
 }
 
-// FIX ROUND 1, M5: the multipliers a SOC ACCEPTANCE carries out are the
+// The multipliers a SOC ACCEPTANCE carries out are the
 // RE-SOLVE'S OWN (qs_soc.lambda_e/lambda_i), not the ORIGINAL (rejected)
 // solve's -- sqp_solver.h's ACCEPT vs REJECT paragraph says so; this pins
 // it against a concrete number rather than leaving it asserted only by
@@ -5499,7 +5504,7 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
     EXPECT_NEAR(sol.f, -0.999985194756336, 1e-9);
 }
 
-// FIX ROUND 1, M2: extends SqpSolverContract.CallCountPerMajorIsBounded's
+// Extends SqpSolverContract.CallCountPerMajorIsBounded's
 // own n_hess == accepted identity to a SOC-FIRING fixture. That identity
 // would MISS a mutation that made the SOC path quietly rebuild the
 // subproblem (an extra eval_hess), because none of that test's own three
@@ -5508,12 +5513,12 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
 // eval_hess (sqp_solver.h's SECOND-ORDER CORRECTION note). n_f/n_ce gain
 // exactly ONE extra call beyond `rows` -- the ONE SOC re-solve that reached
 // kOptimal paid one extra values-only fetch at the corrected point (MODEL
-// EVALUATION's TASK 7 ADDS ONE MORE paragraph) -- so the original
+// EVALUATION's SOC paragraph) -- so the original
 // CallCountPerMajorIsBounded identity `total == per_row*rows + accepted`
 // does NOT hold unmodified here; this test states the SOC-aware version
 // instead of silently reusing the old one.
 //
-// TASK 8 (the eval-economics carry) CHANGES n_grad/n_jac_e's OWN IDENTITY,
+// THE VALUES/DERIVATIVES SPLIT CHANGES n_grad/n_jac_e's OWN IDENTITY,
 // and this is the fixture that catches it: n_grad/n_jac_e are NOT rows + 1
 // any more, because funnel.h's judge() reads f/h only, so a REJECTED
 // trial's gradient/Jacobian is never fetched, whether or not SOC was
@@ -5552,7 +5557,7 @@ TEST(SqpSolverSoc, SocRescuePaysNoExtraHessian) {
     EXPECT_EQ(model.n_f, rows + 1) << "the one successful SOC re-solve pays one extra values fetch";
     EXPECT_EQ(model.n_ce, rows + 1);
     EXPECT_EQ(model.n_grad, 1 + accepted);
-    // + 1 more under the default column_scaling (kAuto, M7 W2 SCW): the rule's one
+    // + 1 more under the default column_scaling (kAuto): the rule's one
     // Jacobian probe at the start point; MaratosModel does not fire the gate.
     const Index probe = opts.column_scaling != SqpColumnScaling::kOff ? 1 : 0;
     ASSERT_FALSE(sol.scaling.columns_active);
@@ -5564,7 +5569,7 @@ TEST(SqpSolverSoc, SocRescuePaysNoExtraHessian) {
     EXPECT_EQ(model.n_jac_i, 0);
 }
 
-// FIX ROUND 1, M3: WHY seed_soc.x.setZero() IS NOT OPTIONAL, isolated at the
+// WHY seed_soc.x.setZero() IS NOT OPTIONAL, isolated at the
 // ENGINE level exactly the way qp_engine_tr.cpp's
 // QpEngineTr.SeededOppositeBoundPinDoesNotRecenterTheWindow isolates the
 // IDENTICAL bug pattern for the plain rejection-retry path (that test's own
@@ -5585,8 +5590,8 @@ TEST(SqpSolverSoc, SocRescuePaysNoExtraHessian) {
 //     `seed_soc.x.setZero()`): the window RE-CENTERS on (6, 6), so the
 //     warm solve reports (6, 6) again, bit-identical to the far solve, AT
 //     EVERY RADIUS -- the SOC re-solve would silently ignore its own radius
-//     override entirely, exactly the corruption Task 6's C1 fix eliminated
-//     for the plain retry path.
+//     override entirely, exactly the corruption already eliminated for the plain
+//     retry path.
 TEST(SqpSolverSoc, SocSeedMustBeZeroedNotToRecenterTheWindow) {
     QpProblem qp;
     qp.H =
@@ -5632,7 +5637,7 @@ TEST(SqpSolverSoc, SocSeedMustBeZeroedNotToRecenterTheWindow) {
     EXPECT_GT(std::abs(mutant.x(0) - correct.x(0)), 1.0);
 }
 
-// PHASE-4, TASK 1: THE SOC OUTCOME BREAKDOWN. The HS battery's kappa_soc
+// THE SOC OUTCOME BREAKDOWN. The HS battery's kappa_soc
 // adjudication (docs/notes/2026-07-29-hs-battery-results.md, item 2) measured
 // SOC attempted exactly twice across all 27 HS problems -- both on HS77,
 // neither applied -- but could not say WHY the two attempts were not applied
@@ -5670,7 +5675,7 @@ TEST(SqpSolverSoc, SocOutcomeCountersPartitionAttemptsOnHs77) {
 }
 
 // =========================================================================
-// SqpSolverElastic -- Task 8: the elastic tier.
+// SqpSolverElastic -- the elastic tier.
 //
 // A QP that returns kInfeasible no longer ends the solve. The SAME
 // subproblem is reformulated with penalized slacks on its violated
@@ -5683,8 +5688,8 @@ TEST(SqpSolverSoc, SocOutcomeCountersPartitionAttemptsOnHs77) {
 
 namespace {
 
-// THE INCONSISTENT-LINEARIZATION FIXTURE (Task 8's test (a)), with the whole
-// algebra in this comment. Task 6's HS7-from-the-published-start is NOT this
+// THE INCONSISTENT-LINEARIZATION FIXTURE (the elastic tier's test (a)), with the whole
+// algebra in this comment. HS7 from the published start is NOT this
 // fixture -- it converges by growing the radius (Hs7AtTheDefaultRadiusNow-
 // ConvergesByGrowingIt) and never produces an inconsistent linearization at
 // all -- so the pressure has to be constructed.
@@ -5737,7 +5742,7 @@ namespace {
 //     From (1, 0) the linearization is consistent (p = 0 satisfies both rows)
 //     and the plain Newton step p = (1, 0) lands exactly on x* = (2, 0).
 //
-// THE CONSTRAINT SCALE IS A PARAMETER (fix round 1). Multiplying both cI rows
+// THE CONSTRAINT SCALE IS A PARAMETER. Multiplying both cI rows
 // by S changes neither the feasible set nor the solution -- it multiplies the
 // multipliers by 1/S and the linearized RESIDUALS, hence the SLACKS the
 // elastic tier needs, by S. That is the one axis along which the tier's own
@@ -5745,7 +5750,7 @@ namespace {
 // second near-copy of the model. See
 // SqpSolverElastic.ElasticSurvivesALargeConstraintScale.
 //
-// REPRODUCED FROM tests/sqp/test_sqp_restoration.cpp (Phase-5 Task 10, for
+// REPRODUCED FROM tests/sqp/test_sqp_restoration.cpp (for
 // SqpSolverElastic.EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly),
 // rather than shared, to keep this file's own fixture set self-contained --
 // same model, same constants, byte-for-byte. min x0 + x1 s.t.
@@ -5893,7 +5898,7 @@ class InconsistentLinearizationModel : public NlpModel {
 // row 0), and violation_l1 = 3 + 2 + 0.5 = 5.5 -- which is exactly the
 // VIOLATION vector of the FEASIBLE-BY-CONSTRUCTION point.
 //
-// THE COLUMNS ARE RESIDUAL-SCALED (fix round 1): sigma_j = max(1, |r_j|) =
+// THE COLUMNS ARE RESIDUAL-SCALED: sigma_j = max(1, |r_j|) =
 // (3, 2, 1) here, the coefficient is +/-sigma_j rather than +/-1, the penalty
 // entry is rho*sigma_j, and the slack VARIABLE is the row's violation in
 // units of sigma_j -- so the witness sits at s = (1, 1, 0.5) and its
@@ -6037,7 +6042,7 @@ TEST(SqpSolverElastic, ElasticConstructionRelaxesOnlyViolatedRows) {
            "driver's usability test compares an elastic solution against";
 }
 
-// TEST (d), THE PHASE-2 CARRY-FORWARD, made executable at the level where the
+// TEST (d), THE FALSE-kInfeasible CARRY-FORWARD, made executable at the level where the
 // class is reachable. The rare FALSE kInfeasible from the QP engine (the
 // ride-landing class Phase 2's ledger promised a second detection layer for)
 // lands in this tier, and the tier's answer is a second solve of a problem
@@ -6146,7 +6151,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
 
         // THE PIN THE BRIEF ASKS FOR: this solve went through the elastic
         // tier. Without it, trial 0's kInfeasible ends the solve (that is
-        // exactly Task 6b's behaviour) and none of the above is reached.
+        // exactly the shrink-retry's behaviour) and none of the above is reached.
         EXPECT_GE(sol.counters.elastic_activations, 1);
         EXPECT_EQ(sol.counters.elastic_activations, 1);
         EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 6)
@@ -6193,7 +6198,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         EXPECT_GT(sol.counters.qp_minor_iters, row_minors)
             << "the escalation re-solves' cost is folded into the aggregate only";
 
-        // FIX ROUND 1, [Important 2]: THE LADDER KEEPS THE HOT START. Only
+        // THE LADDER KEEPS THE HOT START. Only
         // g's slack block changes between rungs, so walk_engine.h's HOT-START
         // REUSE conditions (a)/(c) (H/Ae/Ai values and structure) and (d)
         // (the effective regularization pair) hold across the whole ladder by
@@ -6218,7 +6223,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
                         algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize",
                         sol.counters.factorizations));
         EXPECT_FALSE(sol.history[2].sqp->elastic.value_or(false));
-        // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared ROUNDING mover): the border
+        // RE-DERIVED (a declared ROUNDING pin move): the border
         // arm lands at 2.2204460492503131e-16 -- one ulp of 1 -- instead of exactly
         // 0. The claim is that the elastic step lands ON the feasible set, and at one
         // ulp it does; an exact-zero pin on a computed l1 violation is a pin on the
@@ -6237,7 +6242,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
     }
 }
 
-// FIX ROUND 1, [Important 1], AS CORRECTED IN ROUND 2: THE TIER'S ONE
+// THE TIER'S ONE
 // ARITHMETIC CEILING, and the COLUMN SCALING that keeps it above every scale
 // the engine itself can serve.
 //
@@ -6298,12 +6303,13 @@ TEST(SqpSolverElastic, ElasticSurvivesALargeConstraintScale) {
         InconsistentLinearizationModel model(1e8);
         SqpOptions opts; // trust_region_initial = 1.0, primal_delta = 1e-8 -> runaway limit 1e7
         opts.qp.working_set_algebra = algebra;
-        // The default (dense) arm since the M8 dense gate. At x0 the working rows are a
+        // The default (dense) arm since the dense default. At x0 the working rows are a
         // dependent opposite pair at scale 1e8: singular to working precision whatever the
         // scaling (equilibrated rcond 5e-17), so the detector flags it and the shift answers.
-        // Those answers miss the rhs by ~100% (rho = 1.0, which the DN-1d gate refused every
-        // time: kNumericalError, no elastic activation, so the DN-3 flip pinned this test to
-        // kNever) but their normwise backward error is ~4e-11, inside the gate.
+        // Those answers miss the rhs by ~100% (rho = 1.0, which the backward-error gate once
+        // refused every time: kNumericalError, no elastic activation, so the dense-default
+        // flip pinned this test to kNever) but their normwise backward error is ~4e-11, inside the
+        // gate.
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         record_history(sol, "scaled_1e8");
@@ -6420,13 +6426,13 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->violation_l1, 4.0) << "the elastic step reduced h";
 
         // The terminating row: the elastic tier's own exhaustion signal,
-        // routed through the SAME interim path Task 6 established for the
-        // funnel's kRestore. Task 9 consumes exactly this.
+        // routed through the SAME interim path the trust-region loop established for the
+        // funnel's kRestore. The restoration phase consumes exactly this.
         const IterationRecord &last = sol.history.back();
         EXPECT_TRUE(last.sqp->qp_solved.value_or(false));
         EXPECT_TRUE(last.sqp->elastic.value_or(false));
         EXPECT_EQ(last.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore);
-        // TASK 9: the signal is now SERVICED rather than exited on. The tier's
+        // The signal is now SERVICED rather than exited on. The tier's
         // own behaviour above is unchanged (same activations, same escalations,
         // same two rows); what follows the signal is the restoration phase,
         // which certifies this NLP infeasible at x = (1, 0) --
@@ -6437,7 +6443,7 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
 }
 
 // =========================================================================
-// Phase-5 TASK 10: SqpOptions::elastic_ladder_early_exit, an OPT-IN lever
+// SqpOptions::elastic_ladder_early_exit, an OPT-IN lever
 // (default false -- every test above runs unmodified and still spends the
 // full six-rung ladder). See sqp_solver_types.h's own note on the option, and
 // sqp_solver.h's ELASTIC TIER note (THE STALL EARLY-EXIT paragraph), for why
@@ -6448,14 +6454,13 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
 // EXACTLY CONSTANT on its whole feasible set (H === 0), every rung is
 // equally optimal and a LATER one can still return a DIFFERENT arbitrary
 // point of that set (an O(1) tie-break lost against rho's growing scale, not
-// a later rung finding real progress an earlier one missed -- fix round 1,
-// I-1). The two tests below pin the SAFE case; the third pins that the
-// UNSAFE case still reaches a correct final answer despite its reshaped
+// a later rung finding real progress an earlier one missed). The two tests below pin the SAFE case;
+// the third pins that the UNSAFE case still reaches a correct final answer despite its reshaped
 // trajectory.
 // =========================================================================
 
 // THE SAFE CASE, PART 1: InconsistentLinearizationRecovers's own fixture
-// (fix round 2, N-3: synced to the corrected, tolerance-based reading --
+// (synced to the corrected, tolerance-based reading --
 // see sqp_solver.h's STALL EARLY-EXIT note's WHAT THE EXIT ACTUALLY TESTS
 // paragraph). Its hand-derivation (this file's own comment on that test)
 // says the two antiparallel slack columns sit at the SAME corner "at every
@@ -6564,8 +6569,8 @@ TEST(SqpSolverElastic, EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly) 
     InfeasibleCircleLineModel model(1.0, 0.0);
     SqpOptions opts_off;
     opts_off.trust_region_min = 1e-10;
-    // M7 W2 E2 (S7): the fewer-majors premise belongs to the pre-E2 walk (Release reads 48 vs 44
-    // with it on; status and certificate hold either way).
+    // The fewer-majors premise belongs to the walk without the independent working set
+    // (Release reads 48 vs 44 with it on; status and certificate hold either way).
     opts_off.qp.independent_working_set = false;
     SqpOptions opts_on = opts_off;
     opts_on.advanced.elastic_ladder_early_exit = true;
@@ -6598,10 +6603,10 @@ TEST(SqpSolverElastic, EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly) 
     // this test's own banner and sqp_solver_types.h's note for the reading on
     // tests/model/support/hs_sweeps.h's HS15, which shows the same effect on an
     // unrelated published problem.
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover): `<` -> `<=`, measured
+    // RE-DERIVED (a declared pin move): `<` -> `<=`, measured
     // 2 majors on BOTH arms. The lever's counter-example was that the early-exit run
-    // reaches restoration in FAR fewer majors than the full ladder; E4's QP answers
-    // get the full ladder there in two majors as well, so on THIS fixture the lever
+    // reaches restoration in FAR fewer majors than the full ladder; the terminal polish's QP
+    // answers get the full ladder there in two majors as well, so on THIS fixture the lever
     // buys nothing rather than buying a shortened trajectory. Kept as `<=` so a
     // LONGER early-exit trajectory -- which would invert the lever's whole reading --
     // still fails here, and the effect's own evidence on an unrelated published
@@ -6614,7 +6619,7 @@ TEST(SqpSolverElastic, EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly) 
 }
 
 // =========================================================================
-// SqpSolverAdaptiveMu -- Task 10: the KKT-residual-driven dual_mu schedule.
+// SqpSolverAdaptiveMu -- the KKT-residual-driven dual_mu schedule.
 // See sqp_solver.h's ADAPTIVE DUAL REGULARIZATION note for the mechanism;
 // these tests pin the caller-visible contract.
 // =========================================================================
@@ -6622,7 +6627,7 @@ TEST(SqpSolverElastic, EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly) 
 namespace {
 
 // PORTED from tests/qp/test_eqp_solve.cpp's
-// FixedVariableWithEqualityRefinementImprovesAccuracy (Task 3's QP-level
+// FixedVariableWithEqualityRefinementImprovesAccuracy (the QP-level
 // refinement fixture), as an NlpModel:
 //
 //     min 1/2||x||^2  s.t.  a*x0 + a*x1 = 2a  (i.e. x0+x1=2, scaled by a),
@@ -6752,12 +6757,12 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
         SqpSolver driver(fixed_opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), x0);
 
-        // RE-PREMISED AT M7 W2 E4 FIX ROUND 2, AND THE CEILING IS GONE -- which is the
+        // RE-PREMISED, AND THE CEILING IS GONE -- which is the
         // whole finding, not a fixture inconvenience. The ceiling this arm pinned was
         // the DUAL REGULARIZATION'S FOOTPRINT at the engine's fixed default mu: the
         // subproblem answers carry an O(dual_mu * |lambda|) error that the schedule
-        // existed to shrink by shrinking mu. E4's UNREGULARIZED POLISH (fix round 1,
-        // E4-11) backs that footprint out of every EQP answer instead, so the FIXED-mu
+        // existed to shrink by shrinking mu. The terminal UNREGULARIZED POLISH
+        // backs that footprint out of every EQP answer instead, so the FIXED-mu
         // run now reaches the optimum: kIterationLimit -> kOptimal and the relative error
         // 3.100e-05 -> 0 (exactly, `sol.x == x_star` to the last bit on this model).
         //
@@ -6814,8 +6819,8 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
         // The QUANTIZATION claim -- every recorded mu is an exact power of ten -- is
         // asserted in the loop above and is what this half is named for; the "it moved"
         // half is re-derived as its absence so a returning move fails here.
-        // The count of distinct mu values is a route counter (WX B7: an AVX-512 MKL runner
-        // saw 2): reference-only. The decade quantization in the loop above and the accuracy
+        // The count of distinct mu values is a route counter (an off-reference AVX-512 MKL
+        // runner saw 2): reference-only. The decade quantization in the loop above and the accuracy
         // bar (err < 1e-9) are the portable claims; off the reference the count is recorded
         // below (RecordProperty) with a bound that every schedule value sits on the grid.
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -6839,7 +6844,7 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
 // impossible there. What IS demonstrable on HS7, and is checked first below,
 // is the schedule's own monotonicity and quantization.
 //
-// For "late-iteration reuse still fires" (Task 2's carry: quantize so late
+// For "late-iteration reuse still fires" (the reason mu is quantized: so late
 // iterations reuse), this test uses ScaledRowModel again -- its H/Ae are
 // iterate-INDEPENDENT, which is exactly the shape the carry is worried
 // about: WITHOUT quantization, a continuously-varying mu would force a
@@ -6896,7 +6901,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         x0 << -5.0, -5.0;
         ScaledRowModel model(a, lo, x0);
         SqpOptions opts;
-        // M8 DN-3 flip: this block's premise was measured on the sparse arm (the default
+        // This block's premise was measured on the sparse arm (the default
         // before the flip); kNever explicitly. Under kAuto Debug sees a decade drop.
         opts.linear.dense_policy = policy;
         opts.trust_region_initial = 0.01;
@@ -6954,7 +6959,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         }
 
         // The decade CHANGE (mu: 1e-8 -> 1e-11) is a real pair change and is
-        // expected to cost a refactorization -- this is Task 2's "safe
+        // expected to cost a refactorization -- this is the reuse key's "safe
         // direction" (refactorize more, never less) working as intended,
         // not a regression of the reuse this test just measured.
         bool saw_decade_drop = false;
@@ -6969,7 +6974,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
                     << "a genuine mu-decade change must force a refactorization, trial " << t;
             }
         }
-        // RE-PREMISED AT M7 W2 E4 FIX ROUND 2 (the same finding as
+        // RE-PREMISED (the same finding as
         // `AdaptiveMuRecoversTailAccuracy`'s: the polish removes the footprint the
         // schedule shrinks mu to remove, so mu does not move on this fixture). The
         // conditional assertion INSIDE the loop is the real claim -- a genuine decade
@@ -6996,7 +7001,7 @@ TEST(SqpSolverAdaptiveMu, MuScheduleIsQuantizedAndMonotone) {
     run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of SqpSolverAdaptiveMu.MuScheduleIsQuantizedAndMonotone. The kNever test
+// DENSE-ARM TWIN of SqpSolverAdaptiveMu.MuScheduleIsQuantizedAndMonotone. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm):
 // Release holds mu as the sparse arm does; Debug sees a decade drop. Exact readings are pinned on
 // the reference build only (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED)
@@ -7024,9 +7029,9 @@ TEST(SqpSolverAdaptiveMu, ScheduleIsIdleWhenDisabled) {
 
     // Byte-identical to QuadraticConvergenceOnHs7 (adaptive_mu defaults true
     // there but this fixture never needs mu to move at the default
-    // kkt_tol/feas_tol of THAT test; here the tighter 1e-8 is what Task 9's
-    // own HS7 test already used, so this is the same trajectory Task 9 left
-    // behind, unmodified).
+    // kkt_tol/feas_tol of THAT test; here the tighter 1e-8 is what the restoration phase's
+    // own HS7 test already used, so this is the same trajectory that test pins,
+    // unmodified).
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_LE(sol.counters.major_iters, 8); // observed: 7, same as pre-Task-10
 
@@ -7044,7 +7049,7 @@ TEST(SqpSolverAdaptiveMu, ScheduleIsIdleWhenDisabled) {
     EXPECT_GT(solved_rows, 0u);
 }
 
-// --- Task 12: driver diagnostics -----------------------------------------
+// --- Driver diagnostics ----------------------------------------------------------------
 //
 // The shared fixture below is deliberately IDENTICAL to
 // SqpSolverEquality.QuadraticConvergenceOnHs7's (same start point, same
@@ -7173,7 +7178,7 @@ TEST(SqpSolverDiagnostics, LedgerRecordsOneSqpSolveRecordPerDriverSolveAndQpReco
 }
 
 // =========================================================================
-// SqpSolverEvalEconomics -- Task 8: the values/derivatives split, measured.
+// SqpSolverEvalEconomics -- the values/derivatives split, measured.
 // =========================================================================
 //
 // THE FIXTURE: HS40 re-posed by tests/model/support/hs_sweeps.h's HsSweep (the
@@ -7201,7 +7206,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
     opts.common.max_iterations = 80;
     opts.trust_region_initial = 5.0;
     // The subject is the rejected-trial split, pinned against exact query counts; the
-    // column rule's start-point Jacobian probe (default kAuto since M7 W2 SCW) is one
+    // column rule's start-point Jacobian probe (default kAuto) is one
     // more `evals_values` with no value read, pinned in test_column_scaling.cpp.
     opts.column_scaling = SqpColumnScaling::kOff;
     SqpSolver driver(opts);
@@ -7210,15 +7215,15 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     // THE FIXTURE MUST ACTUALLY REJECT, or this whole battery measures
     // nothing -- this is the "rejection-heavy" precondition, pinned rather
-    // than assumed. It also engages the SECOND-ORDER CORRECTION (Task 7),
+    // than assumed. It also engages the SECOND-ORDER CORRECTION,
     // so this one fixture exercises BOTH of THE REJECTED-TRIAL FUNNEL
     // EVALUATION's values-only paths (the plain trial and the SOC-corrected
     // one).
     ASSERT_GT(sol.counters.rejected_steps, 0);
     ASSERT_GT(sol.counters.soc_steps, 0);
 
-    // BEFORE (Task 8 did not exist): every one of these queries -- the
-    // rejected ones included -- was a full eval_nlp, so the pre-Task-8
+    // BEFORE (no values/derivatives split): every one of these queries -- the
+    // rejected ones included -- was a full eval_nlp, so the pre-split
     // full-eval count is exactly what evals_full + evals_values reads today
     // (SqpCounters::evals_full's own note states this reading). AFTER: only
     // evals_full of them still are.
@@ -7279,7 +7284,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
 // i.e. reverting the ONE call to what it was pre-Task-8, with every
 // surrounding counter/upgrade statement left alone.
 //
-// FIX ROUND 1 CORRECTION: the first pass of this note reported the kill
+// CORRECTION: the first pass of this note reported the kill
 // list as scoped to THIS test's own four assertions, from a `--gtest_filter`
 // run. That was wrong, and the project's own standing rule is exactly why:
 // mutation runs are FULL-SUITE, never filtered to the test expected to move
@@ -7315,7 +7320,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
 // `CountingModel`-based cross-check (`n_grad`/`n_jac_e`/`n_f`/`n_ce`), rather
 // than trusting the driver's self-reported counters alone -- see
 // `SqpCounters::evals_full`'s own doc (sqp_solver_types.h) for the general
-// statement of this caveat, added in the same fix round as this correction.
+// statement of this caveat, added with this correction.
 // What dies is specifically the CLAIM this task exists to make -- that a
 // rejected trial no longer pays for a gradient it never uses -- confirmed
 // now by a genuine full-suite kill list rather than a filtered one.
@@ -7337,7 +7342,7 @@ TEST(SqpSolverEvalEconomics, HsSweepPoisonedHs40MatchesTheBaseProblemAtPZero) {
 }
 
 // =============================================================================
-// PHASE-6 TASK 1 -- THE PROBE BUDGET, the driver seam continuation.h's retry
+// THE PROBE BUDGET, the driver seam continuation.h's retry
 // economics is built on (this file's counterpart to sqp_solver.h's own PROBE
 // BUDGET note on the 4-argument solve()). Three properties, one test each,
 // because each one is separately load-bearing for the caller above:
@@ -7379,7 +7384,7 @@ TEST(SqpSolverProbeBudget, ZeroBudgetIsBitIdenticalToNoBudget) {
 }
 
 // (2) THE STOP. A budget of ONE minor on a problem that needs dozens ends the
-// solve at the top of the second major -- kWorkLimit (kIterationLimit before M8 AP-2 B3's
+// solve at the top of the second major -- kWorkLimit (kIterationLimit before the walk-cap fix's
 // declared relabel), probe_budget_stops == 1,
 // and (the property the controller pays for) far fewer majors than the
 // unbudgeted solve of the same problem.
@@ -7406,7 +7411,7 @@ TEST(SqpSolverProbeBudget, ExhaustedBudgetStopsAtAnIterateAndSaysSo) {
     // THE BUDGET IS NOT A HARD MINOR BOUND -- it is checked BETWEEN majors, so
     // the solve spends at least the budget and at most the budget plus the
     // minors of the ONE major that crossed it. **BOTH HALVES ARE NOW
-    // ASSERTED; until the final fix wave (W12) only the lower one was, while
+    // ASSERTED; an earlier version asserted only the lower one, while
     // this comment claimed both** -- and a reader of the counter would
     // otherwise be entitled to expect <= 1.
     EXPECT_GE(cut.counters.qp_minor_iters, 1);
@@ -7460,7 +7465,7 @@ TEST(SqpSolverProbeBudget, ConvergenceBeatsAnExhaustedBudget) {
 }
 
 // =====================================================================
-// PHASE-6 TASK 4 -- THE CRASH BASIS (SqpOptions::crash_basis).
+// THE CRASH BASIS (SqpOptions::crash_basis).
 //
 // The lever seeds a COLD solve's FIRST subproblem's working set from the
 // activity geometry at x0. Its value therefore depends entirely on TWO
@@ -7608,7 +7613,7 @@ TEST(SqpSolverCrashBasis, SeedsTheWholeAnalyticActiveSetAtABoundaryStart) {
     // AND THE POINT OF SEEDING THEM: the walk does not have to find them one
     // ratio test at a time. OBSERVED (MKL Pardiso, clang++, this machine, and
     // the value the RecordProperty below actually carries): 65 minors off,
-    // 1 on -- a 65x cut. (Fix round 1: this comment said "66 off, 2 on", which
+    // 1 on -- a 65x cut. (An earlier version of this comment said "66 off, 2 on", which
     // was an estimate written before the fixture was run and never corrected
     // against the recorded property.)
     EXPECT_LT(on.counters.qp_minor_iters, off.counters.qp_minor_iters / 4)
@@ -7654,7 +7659,7 @@ TEST(SqpSolverCrashBasis, AnOverGenerousSeedCostsMoreThanNoSeed) {
 
 // INGEST NON-INTERFERENCE. The seed is cold-only BY CONSTRUCTION (it is armed
 // on `!warm_ingest`), so a WARM solve must be bit-identical with the lever on
-// and off -- nothing about the Phase-5 Task 7b B-1 clear, the kWarm working-set
+// and off -- nothing about the warm-ingest working-set clear, the kWarm working-set
 // ingest or the zero-major hand-off may move. Asserted on a real warm chain
 // (solve, hand the warm object back, re-solve) rather than on a synthetic one.
 TEST(SqpSolverCrashBasis, IsInertOnAWarmIngest) {
@@ -7735,8 +7740,8 @@ TEST(SqpSolverCrashBasis, SeedBuilderReadsTheSubproblemsOwnGeometry) {
 }
 
 // =========================================================================
-// PHASE-6 TASK 5 x TASK 4: THE CRASH BASIS'S INTERACTION WITH THE kSeeded
-// INGEST LEVEL -- the ruling sqp_solver.h records at its seed-building block.
+// THE CRASH BASIS'S INTERACTION WITH THE kSeeded
+// INGEST LEVEL -- the rule sqp_solver.h records at its seed-building block.
 //
 // THE QUESTION. Through Phase 5 the crash basis was armed on `!warm_ingest`,
 // i.e. "cold only", and that was unambiguous because every ingest built a
@@ -7753,9 +7758,9 @@ TEST(SqpSolverCrashBasis, SeedBuilderReadsTheSubproblemsOwnGeometry) {
 // than an empty working set asserted as fact. A seeded object that DOES carry a
 // hint suppresses the crash basis exactly as a kWarm one does; the two seeds
 // are mutually exclusive by construction and neither can displace the other.
-// kCold/kWarm/kHot behaviour is byte-identical to Task 4's either way.
+// kCold/kWarm/kHot behaviour is byte-identical with the crash basis on or off.
 //
-// THE FIXTURE is Task 4's own BoundaryStartModel at n = 64, whose every row is
+// THE FIXTURE is the crash-basis tests' own BoundaryStartModel at n = 64, whose every row is
 // active at x* and whose start point sits ON all 64 of them -- the geometry
 // that makes the crash basis's contribution unmistakable (64 seeded rows, a
 // 65x minor cut) rather than a one-or-two-row nudge.
@@ -7820,7 +7825,7 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
 }
 
 // =====================================================================
-// PHASE-7 TASK 5 -- THE SEMISMOOTH-NEWTON QP MODE
+// THE SEMISMOOTH-NEWTON QP MODE
 // =====================================================================
 //
 // SqpOptions::qp_mode selects which kernel solves each subproblem. Everything
@@ -7850,13 +7855,13 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
 
 namespace {
 
-// An NLP whose subproblem is EXACTLY Task 4's `indefinite_qp` fixture
+// An NLP whose subproblem is EXACTLY the SSN kernel tests' `indefinite_qp` fixture
 // (tests/qp/support/ssn_fixtures.h), lifted to the driver:
 //
 //     min  1/2 x0^2 - x1^2 - c x0 + 1/4 x1     on [-1, 1]^2
 //
-// WHY THIS ONE AND NOT ANOTHER. It is the sharpest escape fixture Task 4
-// found, and its sharpness is a THEOREM rather than an observation: `F`
+// WHY THIS ONE AND NOT ANOTHER. It is the sharpest escape fixture the SSN kernel
+// tests found, and its sharpness is a THEOREM rather than an observation: `F`
 // vanishes at BOTH (c, -1) -- the solution, objective -1.375 at c = 0.5,
 // reached by riding negative curvature to the bound -- and at the interior
 // stationary point (c, 1/8), objective -0.109, which is a SADDLE of the same
@@ -7868,7 +7873,7 @@ namespace {
 // would land on the saddle and report -0.109.
 //
 // `c` parameterizes it into a family so a continuation chain can be built
-// (the proximal-carry arms below); c = 0.5 is Task 4's own instance.
+// (the proximal-carry arms below); c = 0.5 is the kernel tests' own instance.
 class IndefiniteBoxModel : public NlpModel {
   public:
     explicit IndefiniteBoxModel(double c = 0.5) : c_(c) {}
@@ -7996,7 +8001,7 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
             << "both kernels solve the same convex subproblem to the same unique step, so the "
                "driver's path cannot differ";
 
-        // 4b. PHASE-7 TASK 6b (docket D6) -- THE ESCAPE-REASON CENSUS
+        // 4b. THE ESCAPE-REASON CENSUS
         // PARTITIONS THE ESCAPE COUNT, asserted on all 27 problems rather than
         // on one fixture. This is the assertion that catches a NEW hand-off
         // route added without a census bucket, and specifically the one that
@@ -8025,10 +8030,10 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
         // row that needs the SOC one: 0 escapes, and still 4 walk minors, every
         // one of them an SOC re-solve.
         //
-        // FIX ROUND 1 ADDED RESTORATION, which the original enumeration missed
-        // (opus review I-3). It happens to fire on no corpus row, so the branch
+        // ADDED RESTORATION, which the original enumeration missed
+        // (found in review). It happens to fire on no corpus row, so the branch
         // below passed anyway -- but as a general rule it was UNSOUND, and this
-        // assertion is exactly the one a Task-6 reader will port to the scale
+        // assertion is exactly the one a reader will port to the scale
         // corpus, where restoration does fire.
         const bool the_walk_could_have_run =
             ssn.counters.diagnostics.ssn.ssn_escapes > 0 || ssn.counters.soc_steps > 0 ||
@@ -8038,7 +8043,7 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
                 << "no hand-off, no SOC, no elastic rung and no restoration means the walk never "
                    "ran at all";
         }
-        // 6. THE TIER-3 STABLE-FACE REFINEMENT (fix round 1). Every CERTIFYING
+        // 6. THE TIER-3 STABLE-FACE REFINEMENT. Every CERTIFYING
         // SSN exit is offered an exact solve on the face it identified, so the
         // two outcomes must account for every such exit; a solve that certified
         // nothing (HS25 converges in zero majors) offers none.
@@ -8098,7 +8103,7 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
 // `qs` may be the SSN's exported QpSolution. The BEHAVIOUR is sound -- the
 // walk's seed ingest consumes exactly bound_state/ineq_active/duals, all of
 // which the SSN exports under the shared conventions -- and this is GOOD news
-// for Task 6's fairness, because it means there is no capability gap to
+// for the SSN-vs-walk comparison's fairness, because it means there is no capability gap to
 // disclose: SOC is available in both modes. It is asserted here rather than
 // left to the corpus arm's disjunction, which only says the walk COULD have
 // run.
@@ -8181,8 +8186,8 @@ TEST(SqpSolverSsnMode, AnEscapedSubproblemLandsInTheWalkAndStillCertifies) {
 //
 // THE POINT OF THIS ARM IS THE MECHANISM, not just the destination. The SSN
 // kernel cannot certify infeasibility -- `SsnEscape::kInfeasibleSuspect` is a
-// diagnosis from behaviour and, since Task 4's fix round 1 traded recall for
-// precision, an infeasible subproblem escapes `kNoContraction`/`kBudget` more
+// diagnosis from behaviour and, since the kernel's suspicion test was tuned to trade
+// recall for precision, an infeasible subproblem escapes `kNoContraction`/`kBudget` more
 // often than it escapes `kInfeasibleSuspect` at all. So the driver does NOT
 // route a suspicion to the elastic tier. It routes the ESCAPE to the walk; the
 // walk returns its own `QpStatus::kInfeasible` CERTIFICATE; and the elastic
@@ -8329,7 +8334,7 @@ TEST(SqpSolverSsnMode, TheTightFinishIsReachedUnderKSsnExactlyAsUnderTheWalk) {
 // Both halves are asserted on the SAME model with the SAME options object, so
 // the only difference between the two rows is the mode. `IterationRecord::mu` is
 // the schedule's own diagnostic (sqp_solver_types.h) and reports the EFFECTIVE
-// dual_mu each trial was solved at, which is exactly the quantity the ruling
+// dual_mu each trial was solved at, which is exactly the quantity the rule
 // is about. See sqp_solver.h's WHY THE ADAPTIVE-mu SCHEDULE IS OFF UNDER kSsn.
 // =====================================================================
 TEST(SqpSolverSsnMode, TheAdaptiveMuScheduleIsDisabledUnderKSsn) {
@@ -8388,7 +8393,7 @@ TEST(SqpSolverSsnMode, TheAdaptiveMuScheduleIsDisabledUnderKSsn) {
 // on 8 of 13 -- i.e. its dominant measured effect is to damp the Newton step
 // hard enough that the SSN tier gives up and the WALK does the work. That buys
 // factorizations by disabling the kernel Phase 7 exists to use, so it is not a
-// default. Recorded here in the same shape Task 4 recorded its own null result
+// default. Recorded here in the same shape as the SSN safeguards' own null result
 // (docs/notes/2026-08-07-ssn-safeguards.md section 5): measured, reported, not
 // papered over.
 // =====================================================================
@@ -8405,7 +8410,7 @@ TEST(SqpSolverSsnMode, TheProximalCarryRoundTripsAndIsGatedOffByDefault) {
     EXPECT_TRUE(SqpWarmAccess::state(exporter.sqp_warm_start).has_prox_center);
     EXPECT_DOUBLE_EQ(SqpWarmAccess::state(exporter.sqp_warm_start).prox_sigma, 1e6)
         << "detail::kSsnProxMax -- this subproblem climbed the whole ladder";
-    // FIX ROUND 1: THE CENTRE IS EMPTY HERE, AND THAT IS THE REPAIR. This
+    // THE CENTRE IS EMPTY HERE, AND THAT IS THE REPAIR. This
     // fixture's only ladder climb ends in an ESCAPE, and an escaped iterate
     // certifies nothing (ssn_engine.h measures them at 133x-160x the trust
     // region). Before the repair the centre WAS that iterate, sized 2 and
@@ -8438,7 +8443,7 @@ TEST(SqpSolverSsnMode, TheProximalCarryLeverMovesTheLadderAndIsOffByDefault) {
     // trajectory's own shape held fixed (escapes 1 -> 1). That is what makes it
     // a lever test rather than a trajectory comparison.
     //
-    // FIX ROUND 1 CORRECTED WHAT THIS TEST USED TO CLAIM, and the correction is
+    // CORRECTED WHAT THIS TEST USED TO CLAIM, and the correction is
     // worth reading before the numbers below. It used to assert that
     // FACTORIZATIONS did not move either (26 -> 26), and offered that as the
     // isolation entitling the prox_updates reading to be attributed to the
@@ -8628,7 +8633,7 @@ TEST(SqpSolverSsnMode, CounterAggregationSumsFiveFieldsAndPeaksTheSixth) {
 }
 
 // =====================================================================
-// PHASE-7 TASK 6b (docket D6) -- THE ESCAPE-REASON CENSUS PARTITIONS THE
+// THE ESCAPE-REASON CENSUS PARTITIONS THE
 // ESCAPE COUNT.
 //
 // The census is only worth having if it is EXHAUSTIVE and DISJOINT: six
@@ -9239,7 +9244,7 @@ TEST(SqpSolverSsnMode, TheSsnBoundActivityReachesTheHandOff) {
 }
 
 // =====================================================================
-// FIX ROUND 1 (F-B). THE RESTORATION SUB-SOLVE STAYS ON THE WALK UNDER kSsn.
+// THE RESTORATION SUB-SOLVE STAYS ON THE WALK UNDER kSsn.
 //
 // THE DEFECT THIS PINS THE REPAIR OF. `SqpOptions ropts = opts_;` copied the
 // caller's `qp_mode` into the restoration sub-driver along with everything
@@ -9269,7 +9274,7 @@ TEST(SqpSolverSsnMode, RestorationStaysOnTheWalkUnderKSsn) {
     SecondOrderInfeasibleModel model;
     SqpOptions opts = ssn_mode_options(20);
     opts.trust_region_initial = 8.0;
-    // The M7 W2 RST restoration levers at their pre-RST values, so the figures below keep
+    // The restoration levers at their earlier (non-shipped) values, so the figures below keep
     // measuring the kernel reset alone (at the shipped levers `factorizations` reads 219,
     // observed).
     opts.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
@@ -9286,11 +9291,11 @@ TEST(SqpSolverSsnMode, RestorationStaysOnTheWalkUnderKSsn) {
     EXPECT_EQ(131, sol.counters.diagnostics.ssn.ssn_iters)
         << "OBSERVED. MKL, clang++, Release. THE PIN: this is the MAIN loop's SSN work and "
            "nothing else. A restoration sub-solve left on kSsn adds its own, reading 140.";
-    // M7 W2 E2 step 2 (declared mover, S20): 234 -> 218. The walk-side QPs of
+    // Declared pin move: 234 -> 218. The walk-side QPs of
     // this solve run fewer passes under the add-site exchange and the
     // zero-motion re-entry rule; ssn_iters (131, the pin this test exists
-    // for) does not move. The leaked-mode mutant's 247 is a pre-E2 reading
-    // and was not re-measured.
+    // for) does not move. The leaked-mode mutant's 247 was read before the independent
+    // working set and was not re-measured.
     EXPECT_EQ(218, sol.counters.factorizations)
         << "OBSERVED. MKL, clang++. The other side of the same reset: the sub-solve's "
            "factorizations ARE folded, so a kernel change inside it moves this too (247 with "
@@ -9304,7 +9309,7 @@ TEST(SqpSolverSsnMode, RestorationStaysOnTheWalkUnderKSsn) {
         << "sqp_solver_types.h's own invariant, which the unfolded nested counters used to break";
 }
 
-// THE SAME FIXTURE AT THE SHIPPED RESTORATION LEVERS (M7 W2 RST rider L4), no seam:
+// THE SAME FIXTURE AT THE SHIPPED RESTORATION LEVERS, no seam:
 // kModelThenRegularized and max_restoration_entries = 10. The phase's walk subproblems all
 // solve on the exact model, so the curvature switch never fires; the entry rule services a
 // second request after the resumed loop's accepted steps, and the solve then ends at the
@@ -9329,11 +9334,11 @@ TEST(SqpSolverSsnMode, AtTheShippedRestorationLeversThePhaseReEntersWithoutASwit
 }
 
 // =====================================================================
-// FIX ROUND 1 (F-D). THE PROBE BUDGET SEES SSN WORK.
+// THE PROBE BUDGET SEES SSN WORK.
 //
 // THE DEFECT THIS PINS THE REPAIR OF. The budget trips on `qp_minor_iters`,
 // and an SSN-solved subproblem contributes ZERO to it by design -- so under
-// kSsn a budgeted probe could never stop: Phase-6 Task 1's failed-proposal
+// kSsn a budgeted probe could never stop: the probe budget's failed-proposal
 // detector, the mechanism Phase 6 named its own priority #1, was silently void
 // in the one mode Phase 7 exists to measure. HS1 is the sharpest witness
 // available: under kSsn it spends 129 factorizations and exactly ZERO walk
@@ -9417,9 +9422,9 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
 }
 
 // =====================================================================
-// FIX ROUND 1 (F-E). THE CARRIED PROXIMAL CENTRE IS NEVER AN ESCAPED ITERATE.
+// THE CARRIED PROXIMAL CENTRE IS NEVER AN ESCAPED ITERATE.
 //
-// THE DEFECT THIS PINS THE REPAIR OF (Fable review I3, the Task-7b stale-state
+// THE DEFECT THIS PINS THE REPAIR OF (the stale-state
 // class). The centre was stamped in the same statement as the sigma, BEFORE
 // the usability gate -- and the subproblem that sets the max sigma is typically
 // an EXHAUSTED LADDER, i.e. an ESCAPED solve, whose x ssn_engine.h measures at
@@ -9493,7 +9498,7 @@ TEST(SqpSolverSsnMode, TheCarriedProximalCentreIsNeverAnEscapedIterate) {
            "solve-wide sigma mark instead of its own.";
 }
 
-// FIX ROUND 1. THE CENTRE'S HIGH-WATER MARK IS PER SOLVE, like the level's.
+// THE CENTRE'S HIGH-WATER MARK IS PER SOLVE, like the level's.
 //
 // A per-driver accumulator that is not cleared between solves leaks: the SECOND
 // solve on the same driver would have to BEAT the first solve's centre to stamp
@@ -9529,11 +9534,11 @@ TEST(SqpSolverSsnMode, TheCentresHighWaterMarkIsClearedBetweenSolves) {
         << "and it is the SAME point, not merely a nonempty one";
 }
 
-// FIX ROUND 1. AN ESCAPED SUBPROBLEM'S COST IS CHARGED IN BOTH FIELDS.
+// AN ESCAPED SUBPROBLEM'S COST IS CHARGED IN BOTH FIELDS.
 //
 // On a HAND-OFF the driver's `qs` becomes the WALK's solution, so the escaped
 // SSN attempt's own cost reaches no other accumulation path -- it was simply
-// LOST before fix round 1, which broke sqp_solver_types.h's documented
+// LOST, which broke sqp_solver_types.h's documented
 // `ssn_iters <= factorizations` outright (131 against 128 on
 // RestorationStaysOnTheWalkUnderKSsn). The rule is stated once, in a free
 // function, so BOTH fields are assertable rather than only the one the
@@ -9561,10 +9566,10 @@ TEST(SqpSolverSsnMode, TheEscapedSubproblemsCostIsChargedInBothFields) {
 }
 
 // =====================================================================
-// FIX ROUND 1 (F-A, second half). fb_tol TRACKS THE TIGHTER OF THE DRIVER'S
+// fb_tol TRACKS THE TIGHTER OF THE DRIVER'S
 // TWO TOLERANCES.
 //
-// THE DEFECT THIS PINS THE REPAIR OF (Fable review, minor M-a). `ssn_options`
+// THE DEFECT THIS PINS THE REPAIR OF. `ssn_options`
 // derived the kernel's FB threshold from `kkt_tol` alone. `feas_tol` and
 // `kkt_tol` are independent SqpOptions fields, so a caller may set
 // feas_tol < kkt_tol -- and then the SSN kept certifying subproblems whose own
@@ -9608,7 +9613,7 @@ TEST(SqpSolverSsnMode, TheSsnFbToleranceTracksTheTighterOfTheDriversTwoTolerance
 }
 
 // =====================================================================
-// PHASE-7 TASK 6b PHASE B -- R5's DECIDING MEASUREMENT, AS A PIN
+// THE FACE-CERTIFICATION LEVER'S DECIDING MEASUREMENT, AS A PIN
 // =====================================================================
 //
 // The research pass (docs/notes/research/
@@ -9732,7 +9737,7 @@ TEST(SqpSolverSsnMode, CertifyFromFaceIsInertAtTheWalkDefault) {
 }
 
 // =====================================================================
-// PHASE-B REVIEW FIX ROUND -- F3: R5's REFUSED-AND-WITHDRAWN PATH PAYS A
+// THE FACE-CERTIFICATION REFUSED-AND-WITHDRAWN PATH PAYS A
 // FACTORIZATION AND MUST BE SEEN TO PAY IT
 //
 // THE DEFECT. With `ssn_certify_from_face` on, the tier-3 face solve is
@@ -9742,7 +9747,7 @@ TEST(SqpSolverSsnMode, CertifyFromFaceIsInertAtTheWalkDefault) {
 // hoisted face solve's own factorization used to reach no counter at all:
 // not SqpCounters::factorizations, not `ssn_refine_factorizations`, not
 // `ssn_refine_refused`, and not the probe budget. One sparse factorization,
-// genuinely paid, invisible. It is the same vanishing-work class fix round 1
+// genuinely paid, invisible. It is the same vanishing-work class already
 // closed at the hand-off itself (see sqp_solver.h's note there), and the
 // review found it unexercised: zero withdrawals over the 27-problem HS battery
 // and all 57 corpus cells, and none anywhere in this suite.
@@ -9930,7 +9935,7 @@ TEST(SqpSolverSsnMode, TheRefusedFaceRefinementChargeIsFiveFieldsAndNoMore) {
 }
 
 // =====================================================================
-// M6 W0.3 -- THE R6 SIGN SWEEP ON EXPORTED FACE PRICES.
+// THE SIGN SWEEP ON EXPORTED FACE PRICES.
 //
 // The defect (pre-migration SQP record, accepted-with-disclosure as D2): a certifying
 // SSN exit's inequality prices are not sign-constrained where they are
@@ -10102,8 +10107,8 @@ TEST(SqpSolverSignSweep, TheCountersAreCumulativeAcrossCallsAndThePeakIsAPeak) {
 // mid-iteration vector, would still pass every assertion in the sweep's own
 // unit tests.
 //
-// THREE KERNELS SINCE M6 W1 TASK 6 (spec section 9's Amendment E), and the
-// extension IS the R6 registration's executable half: the interior-point tier
+// THREE KERNELS SINCE THE IPQP DISPATCH, and the extension IS the sign sweep's
+// executable half for that kernel: the interior-point tier
 // is the THIRD producer of exported inequality face prices, so the guard that
 // says "this driver has ONE export boundary and every producer passes through
 // it" has to be measured on three modes rather than two. The kIpqp arm reaches
@@ -10258,7 +10263,7 @@ TEST(SqpSolverContract, TheTerminalKktMeasurementOnACertifiedInfeasibleExitMeasu
 }
 
 // ===========================================================================
-// M6 W2 T2 -- the ladder's evidence-informed rho_0 and its WORKING-SET seed.
+// The ladder's evidence-informed rho_0 and its WORKING-SET seed.
 // ===========================================================================
 
 namespace {
@@ -10369,7 +10374,7 @@ double w2_final_rho(double rho_0, Index escalations) {
 
 } // namespace
 
-// M8 I17: the report names the penalty of the rung the ladder stopped on.
+// The report names the penalty of the rung the ladder stopped on.
 TEST(SqpSolverW2Fixtures, TheLadderReportCarriesTheFinalRungsRho) {
     for (const QpProblem &qp : {w2_box_blocked_qp(0.5), w2_row_blocked_qp()}) {
         const W2LadderRun run = w2_run_ladder(qp, nullptr);
@@ -10379,12 +10384,12 @@ TEST(SqpSolverW2Fixtures, TheLadderReportCarriesTheFinalRungsRho) {
     }
 }
 
-// W5 T5 -- ONE ENGINE INVOCATION PER `w2_escaped` CALL. The observable is the engine's
+// ONE ENGINE INVOCATION PER `w2_escaped` CALL. The observable is the engine's
 // `ipqp.restart` event (one per NON-DECLINED solve, cold included), NOT `IpqpCounters`:
 // `ipqp_solves` counts backend triangular solves and the result's counters are a per-call delta.
 // The qualifier is load-bearing: a pinned-domain decline returns at `ipqp_engine.cpp:~806`,
-// BEFORE the sole restart emission at ~:2597, and so emits nothing. These W2 calls are cold and
-// not declined.
+// BEFORE the sole restart emission at ~:2597, and so emits nothing. These `w2_escaped` calls
+// are cold and not declined.
 TEST(SqpSolverW2Fixtures, TheEscapeHelperInvokesTheTierExactlyOncePerCall) {
     class RestartCountingSink : public TraceSink {
       public:
@@ -10454,7 +10459,7 @@ TEST(SqpSolverW2Fixtures, TheEscapeHelperInvokesTheTierExactlyOncePerCall) {
 }
 
 TEST(SqpSolverElasticSeed, TheFirstRungsPenaltyIsFlooredAtTodaysStartAndPlacedByTheEvidence) {
-    // AMENDMENT H, Q-S4 AT c = 1. `rho_0 = max(kElasticRhoInit, dual_norm_start)`, moving BOTH
+    // THE FLOOR AT c = 1. `rho_0 = max(kElasticRhoInit, dual_norm_start)`, moving BOTH
     // hard-wired sites -- the construction's slack-block penalty AND the ladder's escalating
     // `rho` -- because a ladder that started at one and escalated from the other is not a ladder.
     const QpProblem qp = w2_box_blocked_qp(0.5);
@@ -10472,8 +10477,9 @@ TEST(SqpSolverElasticSeed, TheFirstRungsPenaltyIsFlooredAtTodaysStartAndPlacedBy
                      w2_final_rho(rho_0, placed.counters.diagnostics.elastic_escalations) *
                          placed.report.elastic.slack_scale(0));
 
-    // THE FLOOR, FROM THE OTHER SIDE: with no evidence arm the ladder is entered at exactly W1's
-    // penalty, which is what keeps every W1 call site's replay where it was.
+    // THE FLOOR, FROM THE OTHER SIDE: with no evidence arm the ladder is entered at exactly the
+    // unseeded ladder's penalty, which is what keeps every unseeded call site's replay where it
+    // was.
     const W2LadderRun w1 = w2_run_ladder(qp, nullptr);
     EXPECT_DOUBLE_EQ(w1.report.elastic.qp.g(w1.report.elastic.n_orig),
                      w2_final_rho(kElasticRhoInit, w1.counters.diagnostics.elastic_escalations) *
@@ -10643,8 +10649,8 @@ TEST(SqpSolverElasticSeed, TheWorkingSetIsClassifiedAgainstTheWINDOWCLAMPEDBound
 }
 
 TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
-    // C-F4, settled as a CAP -- W2 T5 DECLARED BREAK: the cap is now the TIGHTER of the
-    // escalation headroom (1e7) and the dual_mu safety margin (1e6), so this norm places at 1e6
+    // The cap, settled as a CAP -- DECLARED BREAK (placement bound): the cap is now the TIGHTER of
+    // the escalation headroom (1e7) and the dual_mu safety margin (1e6), so this norm places at 1e6
     // with two rungs above it where amendment H placed it at 1e8 with none.
     const QpProblem qp = w2_box_blocked_qp(0.5);
     const IpqpResult ires = w2_escaped(qp);
@@ -10670,7 +10676,7 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
     EXPECT_TRUE(headroom.report.rho0_ceiling_hit);
     EXPECT_DOUBLE_EQ(headroom.report.rho_0, kElasticRhoMax / kElasticRhoFactor);
 
-    // WHERE THE FLOOR OUTRANKS THE CAP, A FLOOR-PRICED BLOCK IS NOT A CLAMP (fix round 1): at
+    // WHERE THE FLOOR OUTRANKS THE CAP, A FLOOR-PRICED BLOCK IS NOT A CLAMP: at
     // dual_mu = 1e-3 the margin allows 1e1, under kElasticRhoInit, so this block's own price and
     // its placement are BOTH the floor -- `priced > cap` read TRUE on it, with nothing clamped.
     IpqpInfeasibilityEvidence cheap = ires.infeasibility_evidence;
@@ -10697,7 +10703,7 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
 }
 
 TEST(SqpSolverElasticSeed, TheEscalationHeadroomIsTheOptionsNumberOfRungsBelowTheCeiling) {
-    // TU-0 (M7-11): the headroom cap is kElasticRhoMax divided by kElasticRhoFactor
+    // TU-0: the headroom cap is kElasticRhoMax divided by kElasticRhoFactor
     // `elastic_rho_initial_headroom_rungs` times; 1 is the shipped one-rung headroom. dual_mu =
     // 1e-12 keeps the safety margin (1e10) out of the way, so the headroom is the binding cap, and
     // the floor outranks it where it reaches kElasticRhoInit (six rungs: 1e8 / 1e6 = 1e2).
@@ -10748,7 +10754,7 @@ TEST(SqpSolverElasticSeed, ABlockThatNeverFIREDIsW1sLadderWhateverItsFieldsSay) 
     const W2LadderRun w1 = w2_run_ladder(qp, nullptr);
     const W2LadderRun degraded = w2_run_ladder(qp, &unfired);
     EXPECT_FALSE(degraded.report.rho0_ceiling_hit);
-    // THE FLOOR, NOT THE 1e6: the ladder is entered at exactly W1's penalty.
+    // THE FLOOR, NOT THE 1e6: the ladder is entered at exactly the unseeded ladder's penalty.
     EXPECT_DOUBLE_EQ(
         degraded.report.elastic.qp.g(degraded.report.elastic.n_orig),
         w2_final_rho(kElasticRhoInit, degraded.counters.diagnostics.elastic_escalations) *
@@ -10766,9 +10772,10 @@ TEST(SqpSolverElasticSeed, ABlockThatNeverFIREDIsW1sLadderWhateverItsFieldsSay) 
 }
 
 TEST(SqpSolverElasticSeed, ADefaultConstructedEvidenceBlockIsW1sLadderExactly) {
-    // P5's shape, one task early: a caller with nothing to say gets W1's behaviour -- the same
+    // P5's shape: a caller with nothing to say gets the unseeded ladder's behaviour -- the same
     // penalty, the same (absent) seed, the same verdict, the same counters. An evidence arm that
-    // never fired can only be W1, or the fallback would have changed the tier it replaced.
+    // never fired can only be the unseeded ladder, or the fallback would have changed the tier it
+    // replaced.
     const QpProblem qp = w2_inconsistent_rows_qp();
     const IpqpInfeasibilityEvidence empty;
     const W2LadderRun w1 = w2_run_ladder(qp, nullptr);
@@ -10786,7 +10793,7 @@ TEST(SqpSolverElasticSeed, ADefaultConstructedEvidenceBlockIsW1sLadderExactly) {
 }
 
 // ===========================================================================
-// W2 T3 -- THE CERTIFIED FALLBACK'S CONTRACT: plan section 2's pins P1-P7, on hand-built inputs.
+// THE CERTIFIED FALLBACK'S CONTRACT: pins P1-P7, on hand-built inputs.
 // ===========================================================================
 
 namespace {
@@ -10810,7 +10817,7 @@ W2FallbackRun w2_run_fallback(const QpProblem &qp, const IpqpInfeasibilityEviden
                               double dual_mu = SqpOptions{}.qp.dual_regularization) {
     SqpOptions opts;
     opts.qp.trust_region_radius = engine_tr;
-    // THE SECOND CAP'S OWN LEVER (T5): the placement bound reads `dual_mu`, so a pin on that cap
+    // THE SECOND CAP'S OWN LEVER: the placement bound reads `dual_mu`, so a pin on that cap
     // must be able to move it -- the engine below is built from the same options object.
     opts.qp.dual_regularization = dual_mu;
     QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
@@ -10828,8 +10835,8 @@ W2FallbackRun w2_run_fallback(const QpProblem &qp, const IpqpInfeasibilityEviden
     return run;
 }
 
-/// W1's BODY, on its own engine: `engine.solve(qp, overrides)` and nothing else. P4 compares
-/// against this rather than against pinned literals.
+/// The unseeded ladder's BODY, on its own engine: `engine.solve(qp, overrides)` and nothing else.
+/// P4 compares against this rather than against pinned literals.
 QpSolution w2_cold_walk(const QpProblem &qp,
                         double engine_tr = std::numeric_limits<double>::infinity(),
                         bool prime = false) {
@@ -10842,8 +10849,8 @@ QpSolution w2_cold_walk(const QpProblem &qp,
     return engine.solve(qp, QpSolveOverrides{});
 }
 
-/// A FEASIBLE subproblem carrying a hand-built FIRED block: plan section 6's F-3a, the false
-/// suspicion. The point is a real interior one, the norm an ordinary mid-ladder value.
+/// A FEASIBLE subproblem carrying a hand-built FIRED block: the false-suspicion case.
+/// The point is a real interior one, the norm an ordinary mid-ladder value.
 IpqpInfeasibilityEvidence w2_hand_built_evidence() {
     IpqpInfeasibilityEvidence ev;
     ev.fired = true;
@@ -10854,7 +10861,7 @@ IpqpInfeasibilityEvidence w2_hand_built_evidence() {
     return ev;
 }
 
-/// THE ROW'S IDENTITY SET (T3-B): every SqpMajorRow field EXCEPT the two telemetry scalars the
+/// THE ROW'S IDENTITY SET: every SqpMajorRow field EXCEPT the two telemetry scalars the
 /// fallback copies from the evidence, which are asserted separately as pass-throughs.
 auto w2_row_identity(const SqpMajorRow &r) {
     return std::tie(r.trial, r.f, r.stationarity, r.feasibility, r.complementarity, r.kkt_residual,
@@ -10864,12 +10871,12 @@ auto w2_row_identity(const SqpMajorRow &r) {
                     r.watchdog_restored);
 }
 
-/// FIELD-COMPLETE IDENTITY (T3-B, X-4): every member of the output objects, and a
+/// FIELD-COMPLETE IDENTITY: every member of the output objects, and a
 /// handful-of-fields comparator would let an evidence-conditioned write to any other field
 /// through.
 ///
-/// GENERATED FROM THE T2 X-MACRO TABLES since W4 T3 fix round 1 (review I-3), not hand-listed
-/// in declaration order: the four W4 T3 counter folds fell outside the hand list, and a
+/// GENERATED FROM THE X-MACRO TABLES, not hand-listed
+/// in declaration order: four counter folds fell outside the hand list, and a
 /// generated comparator cannot fall behind the struct at all. Order is still the table's,
 /// which is still the declaration's (`solver_counters.h`'s `offsetof` assert).
 void w2_expect_same_ssn_counters(const SsnCounters &a, const SsnCounters &b,
@@ -11019,9 +11026,9 @@ double w2_last_rung_rho(const ElasticLadderReport &r) {
 } // namespace
 
 TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFloorAndTheCeiling) {
-    // P1 AT BOTH ENDS, W2 T5's rule: rho_0 = max(kElasticRhoInit, min(dual_norm_start, 1e7,
+    // P1 AT BOTH ENDS, the placement rule: rho_0 = max(kElasticRhoInit, min(dual_norm_start, 1e7,
     // kElasticRhoDualMuSafety / dual_mu)). The FLOOR keeps the fallback's ladder from being
-    // entered cheaper than W1's; the two caps are pinned by the clamped arm below.
+    // entered cheaper than the unseeded ladder; the two caps are pinned by the clamped arm below.
     const QpProblem feasible = w2_box_blocked_qp(10.0);
     IpqpInfeasibilityEvidence below = w2_hand_built_evidence();
     below.dual_norm_start = 1.0;
@@ -11042,7 +11049,7 @@ TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFlo
     EXPECT_FALSE(floored.report->rho0_ceiling_hit);
     EXPECT_FALSE(placed.report->rho0_ceiling_hit);
 
-    // THE CLAMPED ARM ON THE INFEASIBLE FIXTURE (W2 T5 DECLARED BREAK): the cap is the dual_mu
+    // THE CLAMPED ARM ON THE INFEASIBLE FIXTURE (a declared break): the cap is the dual_mu
     // safety margin, not kElasticRhoMax, so the ladder now STARTS at 1e6 and still has two rungs
     // above it -- where amendment H's ceiling placed it at 1e8 with no escalation possible.
     const QpProblem blocked = w2_box_blocked_qp(0.5);
@@ -11074,7 +11081,7 @@ TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFlo
 }
 
 TEST(SqpSolverCertifiedFallback, P2ClosedSlacksDisproveTheSuspicionAndCarryTheMultipliers) {
-    // P2 = plan section 6's F-3a, the FALSE suspicion, and it needs no driver and no provoked
+    // P2 is the FALSE suspicion, and it needs no driver and no provoked
     // escape: a demonstrably FEASIBLE subproblem with a hand-built fired block. Rung A shuts the
     // relaxation, so the answer IS the unrelaxed subproblem's -- the l1 exact-penalty property.
     const QpProblem qp = w2_box_blocked_qp(10.0);
@@ -11124,7 +11131,7 @@ TEST(SqpSolverCertifiedFallback, P2bOpenButReducedSlacksReturnKOptimalWithMultip
 }
 
 TEST(SqpSolverCertifiedFallback, P3AnExhaustedLadderCertifiesInfeasibleWithItsReportAttached) {
-    // P3 ON PLAN SECTION 6's F-1 SHAPE (antiparallel equality rows): the relaxation is still
+    // P3 ON THE ANTIPARALLEL-EQUALITY SHAPE: the relaxation is still
     // materially open at the ladder's ceiling, so the fallback returns the elastic tier's OWN
     // certificate class -- never the barrier kernel's signature promoted to one.
     const QpProblem qp = w2_antiparallel_eq_qp();
@@ -11160,7 +11167,8 @@ TEST(SqpSolverCertifiedFallback, P3TheEscapeBranchCONSUMESTheAttachedLadderRathe
 
     // THE DRIVER'S TERNARY ITSELF is verified by reading, not exercised here: no fixture
     // drives SqpSolver's escape branch onto an ATTACHED report (measured -- the ternary is
-    // reached only with an empty optional). Its driver-level pin is registered for T7.
+    // reached only with an empty optional). Its driver-level pin is
+    // T7TheEscapeBranchTernaryCONSUMESAnAttachedReport, further below.
     SqpOptions opts;
     QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     const ElasticSeedSource failed_arm{&run.qs, nullptr};
@@ -11171,19 +11179,21 @@ TEST(SqpSolverCertifiedFallback, P3TheEscapeBranchCONSUMESTheAttachedLadderRathe
 }
 
 TEST(SqpSolverCertifiedFallback, P4ARefusedRungAReturnsTheColdWalkCounterForCounter) {
-    // P4 = plan section 6's F-4, COUNTERS-identical rather than byte-identical (amendment C).
+    // P4 is COUNTERS-identical rather than byte-identical.
     // A finite ENGINE radius caps the elastic slacks too, so rung A comes back non-kOptimal on a
     // problem the walk itself can still judge -- the uncovered class sqp_solver.h names.
     const double engine_tr = 1.0e-3;
     const QpProblem qp = w2_box_blocked_qp(0.5);
     const IpqpResult ires = w2_escaped(qp);
     ASSERT_EQ(ires.escape_reason, IpqpEscape::kInfeasibleSuspect);
-    // AT THE FLOOR, so W2 T5's retry has nothing to retry and the identity is the one T3 landed:
-    // one activation, one decline, rung B. The retry arm is the second half of this test.
+    // AT THE FLOOR, so the floor retry has nothing to retry and the identity is the fallback's
+    // original one: one activation, one decline, rung B. The retry arm is the second half of this
+    // test.
     //
-    // THE DECLINE IS THE ENGINE'S OWN (W2 T6b): the finite radius caps the SLACKS too, so the
+    // THE DECLINE IS THE ENGINE'S OWN: the finite radius caps the SLACKS too, so the
     // elastic copy is genuinely infeasible inside the window and kInfeasible is the right
-    // answer -- this refusal pin never rested on the misfire T6b covers.
+    // answer -- this refusal pin never rested on the misfire the verdict-site face refinement
+    // covers.
     IpqpInfeasibilityEvidence floored = ires.infeasibility_evidence;
     floored.dual_norm_start = kElasticRhoInit;
     const W2FallbackRun run =
@@ -11200,7 +11210,7 @@ TEST(SqpSolverCertifiedFallback, P4ARefusedRungAReturnsTheColdWalkCounterForCoun
     EXPECT_EQ(run.counters.elastic_activations, 1);
     EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 0) << "already at the floor";
     EXPECT_EQ(run.counters.diagnostics.ipqp_fallback_rung_b, 1);
-    // FIX ROUND 1: the escape counter counts the ACTIVATIONS this route raised, so a declined
+    // The escape counter counts the ACTIVATIONS this route raised, so a declined
     // rung A is charged here as well -- the ENTRY it classifies is `ipqp_fallback_rung_b`'s.
     EXPECT_EQ(run.counters.diagnostics.elastic_from_ipqp_escape, 1);
     EXPECT_GT(walk.counters.minor_iters, 0);
@@ -11221,9 +11231,9 @@ TEST(SqpSolverCertifiedFallback, P4ARefusedRungAReturnsTheColdWalkCounterForCoun
 }
 
 TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBound) {
-    // W2 T5 DECLARED BREAK, AND THE LAW'S OWN PIN. T3's P4b entered rung A at kElasticRhoMax on
-    // a FEASIBLE fixture and the walk returned a FALSE kInfeasible on the elastic copy (the
-    // measured `dual_mu * rho` law). The bound caps that product, so rung A now SUCCEEDS.
+    // DECLARED BREAK (placement bound), AND THE LAW'S OWN PIN. P4b once entered rung A at
+    // kElasticRhoMax on a FEASIBLE fixture and the walk returned a FALSE kInfeasible on the elastic
+    // copy (the measured `dual_mu * rho` law). The bound caps that product, so rung A now SUCCEEDS.
     const QpProblem qp = w2_box_blocked_qp(10.0);
     IpqpInfeasibilityEvidence at_ceiling = w2_hand_built_evidence();
     at_ceiling.dual_norm_start = kElasticRhoMax;
@@ -11241,7 +11251,8 @@ TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBoun
     EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 0) << "nothing was declined";
     // AND THE ANSWER IS THE WALK'S TO THE PENALTY'S OWN ACCURACY, not to opt_tol: agreement
     // degrades with rho_0 -- 1e-9 at the floor (P2's placement), measured 3.2e-8 here at 1e6.
-    // MECHANISM NOT ESTABLISHED, the footprint attribution RETRACTED: T6b/T7 measure the grid.
+    // MECHANISM NOT ESTABLISHED, the footprint attribution RETRACTED; the census below measures
+    // the grid.
     ASSERT_EQ(walk.status, QpStatus::kOptimal);
     EXPECT_EQ(run.qs.status, QpStatus::kOptimal);
     ASSERT_EQ(run.qs.x.size(), walk.x.size());
@@ -11259,9 +11270,9 @@ TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBoun
 
     // WHERE THE MISFIRE WAS. This FEASIBLE fixture at rho_0 = 1e7 and the shipped dual_mu = 1e-8
     // read a FALSE kInfeasible off a copy it can solve, unreachable through the evidence under
-    // T5's bound but reachable through an override.
+    // the placement bound but reachable through an override.
     //
-    // DECLARED BREAK, M6 W2 T6b fix round 1: EXPECT_NE(kOptimal) -> EXPECT_EQ(kOptimal), and the
+    // DECLARED BREAK: EXPECT_NE(kOptimal) -> EXPECT_EQ(kOptimal), and the
     // ladder now CLOSES. The verdict-site face refinement removes border mode's own residue at
     // the classified point (row residual 6.5e-7 -> 1.7e-13, one refinement step).
     SqpOptions opts;
@@ -11278,7 +11289,7 @@ TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBoun
 }
 
 TEST(SqpSolverCertifiedFallback, AnOverriddenPlacementIsVALIDATEDAndClampedIntoTheLaddersRange) {
-    // THE OVERRIDE'S OWN BOUNDARY (fix round 1, CLAUDE.md section 4): it is CLAMPED rather than
+    // THE OVERRIDE'S OWN BOUNDARY: it is CLAMPED rather than
     // read, so an unvalidated NaN would resolve to the floor and look like an ordinary placement
     // -- the same failure mode `window` two lines above is validated against.
     const QpProblem qp = w2_box_blocked_qp(10.0);
@@ -11312,8 +11323,9 @@ TEST(SqpSolverCertifiedFallback, AnOverriddenPlacementIsVALIDATEDAndClampedIntoT
 }
 
 TEST(SqpSolverCertifiedFallback, P4OnAPrimedEngineCostsTheAnalysisRungADisplaces) {
-    // X-5: rung B runs on the engine rung A JUST MUTATED, while P4's W1 arm is a FRESH engine.
-    // On a PRIMED engine -- the state the driver's own is in -- W1 re-solves the retained pattern
+    // Rung B runs on the engine rung A JUST MUTATED, while P4's unseeded-ladder arm is a FRESH
+    // engine. On a PRIMED engine -- the state the driver's own is in -- the unseeded ladder
+    // re-solves the retained pattern
     // at zero analyses while rung B must re-analyse the original after rung A's augmented one.
     const double engine_tr = 1.0e-3;
     const QpProblem qp = w2_box_blocked_qp(0.5);
@@ -11328,22 +11340,24 @@ TEST(SqpSolverCertifiedFallback, P4OnAPrimedEngineCostsTheAnalysisRungADisplaces
     w2_expect_same_qp_counters(run.qs.counters, walk.counters, "P4 primed", /*skip_symbolic=*/true);
     EXPECT_LT((run.qs.x - walk.x).lpNorm<Eigen::Infinity>(), SqpOptions{}.qp.optimality_tol);
     // THE ONE COUNTER THAT DOES NOT MATCH, DECLARED rather than hidden: it is the contract's own
-    // cost -- rung A displaces the analysed pattern, so rung B pays one analysis W1 does not.
+    // cost -- rung A displaces the analysed pattern, so rung B pays one analysis the unseeded
+    // ladder does not.
     EXPECT_EQ(run.qs.counters.symbolic_analyses, 1);
     EXPECT_EQ(walk.counters.symbolic_analyses, 0);
-    // THE MEASURED PLACEMENT IS ABOVE THE FLOOR HERE, so T5's retry runs before rung B -- and
+    // THE MEASURED PLACEMENT IS ABOVE THE FLOOR HERE, so the floor retry runs before rung B -- and
     // the analysis claim above is unmoved by it (the retry re-installs the same elastic pattern).
     EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 1);
 }
 
 TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoActivations) {
-    // T3-A, ACCEPTED WITH DISCLOSURE. The refusal attaches no report, so a rung B that itself
-    // certifies kInfeasible leaves the driver's escape branch with an empty optional and it runs
-    // W1's own ladder -- differently seeded, at the FLOOR rho. Two activations, one subproblem.
+    // THE REFUSAL ROUTE, ACCEPTED WITH DISCLOSURE. The refusal attaches no report, so a rung B that
+    // itself certifies kInfeasible leaves the driver's escape branch with an empty optional and it
+    // runs the unseeded ladder -- differently seeded, at the FLOOR rho. Two activations, one
+    // subproblem.
     const double engine_tr = 1.0e-3;
     const QpProblem qp = w2_box_blocked_qp(0.5);
     const IpqpResult ires = w2_escaped(qp);
-    // PLACED AT THE FLOOR, so the count this pin is named for is still two: T5's retry adds a
+    // PLACED AT THE FLOOR, so the count this pin is named for is still two: the floor retry adds a
     // third activation on the measured placement, which the arm at the end of this test pins.
     IpqpInfeasibilityEvidence floored = ires.infeasibility_evidence;
     floored.dual_norm_start = kElasticRhoInit;
@@ -11362,8 +11376,8 @@ TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoA
     EXPECT_DOUBLE_EQ(second.elastic.qp.g(second.elastic.n_orig) / second.elastic.slack_scale(0),
                      w2_final_rho(kElasticRhoInit, run.counters.diagnostics.elastic_escalations));
 
-    // AND WHAT T5's RETRY COSTS ON THIS PATH: the MEASURED placement is above the floor, so the
-    // refusal spends a retry as well and the same disclosure becomes THREE activations.
+    // AND WHAT THE FLOOR RETRY COSTS ON THIS PATH: the MEASURED placement is above the floor, so
+    // the refusal spends a retry as well and the same disclosure becomes THREE activations.
     W2FallbackRun measured = w2_run_fallback(qp, ires.infeasibility_evidence,
                                              std::numeric_limits<double>::infinity(), engine_tr);
     ASSERT_EQ(measured.qs.status, QpStatus::kInfeasible);
@@ -11379,7 +11393,8 @@ TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoA
 
 TEST(SqpSolverCertifiedFallback, P5AnUnfiredEvidenceBlockNeverEntersRungAAtAll) {
     // P5 IS STRONGER THAN THE LADDER'S OWN FIRED GATE: not "rung A at the floor with no seed",
-    // but rung A NOT ENTERED -- no activation charged, no report, W1's single cold walk.
+    // but rung A NOT ENTERED -- no activation charged, no report, the unseeded ladder's single cold
+    // walk.
     const QpProblem qp = w2_antiparallel_eq_qp();
     const IpqpInfeasibilityEvidence unfired;
     ASSERT_FALSE(unfired.fired);
@@ -11494,7 +11509,7 @@ TEST(SqpSolverCertifiedFallback, P7TheVerdictReadsNothingFromTheEvidenceBeyondIt
             w2_expect_same_sqp_counters(base.counters, run.counters, tag);
             EXPECT_TRUE(w2_row_identity(base.row) == w2_row_identity(run.row)) << tag;
             // THE TWO TELEMETRY FIELDS ARE THE EXCEPTION, and they are PASS-THROUGHS: recorded
-            // from the mutated block itself, never judged (T3-B).
+            // from the mutated block itself, never judged.
             EXPECT_DOUBLE_EQ(run.row.ipqp_least_infeasible_primal, block.least_infeasible_primal)
                 << tag;
             EXPECT_EQ(run.row.ipqp_farkas_corroborated, block.farkas_corroborated) << tag;
@@ -11536,7 +11551,7 @@ TEST(SqpSolverCertifiedFallback, ANegativeOrNaNWindowIsREFUSEDAtBothPublicEntryP
 }
 
 // ===========================================================================
-// W2 T5 -- THE PARTITION, THE PLACEMENT BOUND AND THE RETRY: plan section 5's counters.
+// THE PARTITION, THE PLACEMENT BOUND AND THE RETRY: the fallback's counters.
 // ===========================================================================
 
 TEST(SqpSolverCertifiedFallback, ThePartitionOverFallbackEntriesIsCOMPLETEAndSumsToTheFiredOnes) {
@@ -11608,7 +11623,7 @@ TEST(SqpSolverCertifiedFallback, ThePartitionOverFallbackEntriesIsCOMPLETEAndSum
     EXPECT_EQ(out.diagnostics.ipqp_fallback_rung_b, 1);
     EXPECT_EQ(relaxed, 1);
     EXPECT_EQ(exhausted, 1);
-    // THE ENTRY PARTITION (fix round 1): the four arms sum to the FIRED entries, which is the
+    // THE ENTRY PARTITION: the four arms sum to the FIRED entries, which is the
     // activations this route raised MINUS the retries -- one activation per entry, plus a retry.
     EXPECT_EQ(out.diagnostics.ipqp_suspicion_disproved + relaxed + exhausted +
                   out.diagnostics.ipqp_fallback_rung_b,
@@ -11623,9 +11638,10 @@ TEST(SqpSolverCertifiedFallback, ThePartitionOverFallbackEntriesIsCOMPLETEAndSum
 }
 
 TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactlyOnce) {
-    // T3 F6, OWNER-BACKED. The evidence PRICED the rung; a price the engine declined is a failed
-    // hint, not a verdict on the reformulation, so W1's own penalty gets one attempt before rung
-    // B. Same fixture as P4, whose floor arm is the no-retry partner of this pin.
+    // The evidence PRICED the rung; a price the engine declined is a failed
+    // hint, not a verdict on the reformulation, so the unseeded ladder's own penalty gets one
+    // attempt before rung B. Same fixture as P4, whose floor arm is the no-retry partner of this
+    // pin.
     const double engine_tr = 1.0e-3;
     const QpProblem qp = w2_box_blocked_qp(0.5);
     const IpqpInfeasibilityEvidence measured = w2_escaped(qp).infeasibility_evidence;
@@ -11646,12 +11662,12 @@ TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactl
     EXPECT_EQ(run.verdict.verdict, SqpTraceFallbackVerdict::kRungB);
     EXPECT_FALSE(run.verdict.rho0_ceiling_hit) << "this fixture's own norm is under both caps";
 
-    // THE CLAMPED-AND-RETRIED ENTRY (fix round 1): the retry runs at an OVERRIDE placement, whose
+    // THE CLAMPED-AND-RETRIED ENTRY: the retry runs at an OVERRIDE placement, whose
     // own flag is always false -- so a flag read off the surviving ladder would drop the clamp on
     // exactly the entry the telemetry exists to find. It is THE ENTRY's clamp that is reported.
     // Pinned here for the EVENT and the COUNTER only: the ROW half needs a retry that SUCCEEDS at
-    // the floor (this fixture ends at rung B, where no row exists), which the bound forbids until
-    // T6b.
+    // the floor (this fixture ends at rung B, where no row exists), which the bound forbids without
+    // the verdict-site face refinement.
     IpqpInfeasibilityEvidence clamped = measured;
     clamped.dual_norm_start = 1.0e12;
     const W2FallbackRun clamped_retry =
@@ -11676,8 +11692,9 @@ TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactl
 }
 
 TEST(SqpSolverCertifiedFallback, TheFallbackVerdictEventDescribesEVERYEntryIncludingTheUnfiredOne) {
-    // THE TRACE EVENT (spec section 7's schema, W2's one addition). It is written on every entry,
-    // fired or not, and its `rho_0` is ABSENT rather than zero-filled where no rung A ran.
+    // THE TRACE EVENT (spec section 7's schema, the certified fallback's one addition). It is
+    // written on every entry, fired or not, and its `rho_0` is ABSENT rather than zero-filled where
+    // no rung A ran.
     const QpProblem feasible = w2_box_blocked_qp(10.0);
     IpqpInfeasibilityEvidence placed = w2_hand_built_evidence();
     placed.dual_norm_start = 1.0e5;
@@ -11732,7 +11749,7 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
         EXPECT_EQ(h.sqp->qp_minor_iterations.value_or(0), 2) << "trial " << h.iteration;
         EXPECT_FALSE(h.soc.value_or(false))
             << "trial " << h.iteration << ": SOC is gated on !elastic_applied";
-        // M8 I17 rider: the usable rung A's ladder rides on the row, beside the interior-point
+        // The usable rung A's ladder rides on the row, beside the interior-point
         // tier's own escape status.
         ASSERT_TRUE(h.diagnostics.sqp->ladder.has_value()) << "trial " << h.iteration;
         EXPECT_EQ(h.diagnostics.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
@@ -11744,12 +11761,13 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
 #endif
     }
     EXPECT_EQ(elastic_rows, 2) << "both rung-A-owned majors are marked as elastic rows";
-    // W2 T5 DECLARED BREAK, MEASURED AT THE DRIVER: this fixture's two escapes price 1.784e7 and
-    // 5.754e4, so the first row's placement is clamped to 1e6 and the second is not. T3's "0/5
-    // unclamped" was over the w2_* UNIT fixtures, whose largest placement is 5.556e5.
+    // DECLARED BREAK (placement bound), MEASURED AT THE DRIVER: this fixture's two escapes price
+    // 1.784e7 and 5.754e4, so the first row's placement is clamped to 1e6 and the second is not.
+    // The earlier "0/5 unclamped" reading was over the w2_* UNIT fixtures, whose largest placement
+    // is 5.556e5.
     EXPECT_EQ(clamped_rows, 1);
     EXPECT_EQ(sol.counters.diagnostics.elastic_rho0_ceiling_hits, 1);
-    // THE PARTITION AT THE DRIVER (plan section 6's F-1 expectation, on a real escape): two
+    // THE PARTITION AT THE DRIVER (the antiparallel-shape expectation, on a real escape): two
     // rung-A-owned rows, both RELAXED -- neither closed the slacks, neither fell through.
     EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape, 2);
     EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0);
@@ -11768,7 +11786,8 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
 TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS38sNeverFIRED) {
     // THE EVENT AT THE DRIVER, through the sink every other schema event uses, plus the UNFIRED
     // entry's driver-level shape: HS38 reaches the fallback once with a block that never fired,
-    // so it charges nothing in the partition and runs W1's cold walk (P5 at the driver).
+    // so it charges nothing in the partition and runs the unseeded ladder's cold walk (P5 at the
+    // driver).
     class Sink : public TraceSink {
       public:
         std::vector<SqpFallbackVerdictTraceEvent> fallbacks;
@@ -11816,7 +11835,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
         ASSERT_EQ(sol.counters.diagnostics.ipqp.ipqp_to_walk, 1);
         ASSERT_EQ(sink.fallbacks.size(), 1u);
         EXPECT_FALSE(sink.fallbacks[0].entered_rung_a);
-        // kUnfired, NEVER kRungB (fix round 1): summing the stream by `verdict` reproduces the
+        // kUnfired, NEVER kRungB: summing the stream by `verdict` reproduces the
         // partition counters, so an unfired entry may not share the rung-B arm's value.
         EXPECT_EQ(sink.fallbacks[0].verdict, SqpTraceFallbackVerdict::kUnfired);
         EXPECT_FALSE(sink.fallbacks[0].rho_0.has_value());
@@ -11828,7 +11847,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
 }
 
 // ===========================================================================
-// M6 W2 T6b fix round 1 -- the VERDICT-SITE FACE REFINEMENT, mode-paired.
+// The VERDICT-SITE FACE REFINEMENT, mode-paired.
 //
 // Every pin below asserts the SAME verdict under both `ws_algebra` values.
 // That invariant is the finding: the misfire this task removes existed only
@@ -11865,7 +11884,7 @@ QpProblem w2_stiff_consistent_qp(double c) {
 
 /// THE UNCONTAINED ROUTE'S fixture: an inconsistent pair on x2 that NO penalty closes (so the
 /// ladder climbs to the ceiling) beside the consistent `x0 + x1 = 5` that closes there. The walk
-/// certifies the subproblem kInfeasible, which is what puts W1's IN-BRANCH ladder on it.
+/// certifies the subproblem kInfeasible, which is what puts the unseeded IN-BRANCH ladder on it.
 QpProblem w2_mixed_blocked_consistent_qp() {
     QpProblem qp;
     qp.H = SpMatRM(3, 3);
@@ -11950,8 +11969,8 @@ struct W2ElasticWalk {
     double slack_l1 = 0.0;
     Index verdict_refine_steps = 0;
     Index border_refine_steps = 0;
-    Index unlocks = 0;           ///< dep_unlocks (E2 fix5 R-B)
-    Index implied_passovers = 0; ///< dep_implied_passovers (M7 W2 QC-8)
+    Index unlocks = 0;           ///< dep_unlocks (the locked-vertex unlock)
+    Index implied_passovers = 0; ///< dep_implied_passovers
     Vec x_orig;
 };
 
@@ -12000,9 +12019,9 @@ const std::vector<QpWorkingSetAlgebra> &w2_t6b_algebras() {
     return v;
 }
 
-/// The census's regularization set, extended UP from the T6b package's on the co-review's
-/// finding: the driver's own schedule stops at 1e-8 but `QpOptions::dual_regularization` is a
-/// caller setting, and 1e-3/1e-4 is where an unbounded absorbency would first bite.
+/// The census's regularization set, extended UP from the verdict-site refinement's own set on a
+/// review finding: the driver's own schedule stops at 1e-8 but `QpOptions::dual_regularization` is
+/// a caller setting, and 1e-3/1e-4 is where an unbounded absorbency would first bite.
 const std::vector<double> &w2_t6b_dual_mus() {
     static const std::vector<double> v{1.0e-3, 1.0e-4, 1.0e-5, 1.0e-6, 1.0e-8};
     return v;
@@ -12020,7 +12039,7 @@ const char *w2_t6b_mode_name(QpWorkingSetAlgebra alg) {
 } // namespace
 
 TEST(QpEngineStructuralViolation, T6bTrueInfeasibilityStillReadsKInfeasibleInBothAlgebras) {
-    // PIN 2, AND IT COMES FIRST (brief addendum 3): the population the fix must not touch is the
+    // PIN 2, AND IT COMES FIRST: the population the fix must not touch is the
     // one whose multipliers the data does NOT price. Every fixture here is genuinely infeasible
     // at every point of its box, and every cell reads kInfeasible under BOTH algebras.
     struct Fixture {
@@ -12072,7 +12091,7 @@ TEST(QpEngineStructuralViolation, T6bAFeasibleElasticCopyIsNoLongerCertifiedInfe
     // PIN 1, THE DEFECT ITSELF, and the mode-pairing that identifies it. At BASE the walk read
     // kInfeasible on 8 of the header's 30 border-mode cells and on NONE of the 30 refactorize
     // ones; after the verdict-site refinement the two algebras agree on all 30. This test runs
-    // the 9-cell mu x rho core of that grid plus the two T3 cells.
+    // the 9-cell mu x rho core of that grid plus the two certified-fallback cells.
     const QpProblem qp = w2_box_blocked_qp(10.0);
     const QpSolution walk = w2_cold_walk(qp);
     ASSERT_EQ(walk.status, QpStatus::kOptimal);
@@ -12090,21 +12109,21 @@ TEST(QpEngineStructuralViolation, T6bAFeasibleElasticCopyIsNoLongerCertifiedInfe
             }
         }
     }
-    // THE T3 CELLS, two-sided at the shipped dual_mu -- the exact pair the W2 T3 review measured
-    // as 6.5e-7 and 6.5e-6 kInfeasible. Border mode now lands within a factor 20 of refactorize's
-    // own residual instead of nine decades above it.
+    // THE CERTIFIED-FALLBACK CELLS, two-sided at the shipped dual_mu -- the exact pair the
+    // fallback's review measured as 6.5e-7 and 6.5e-6 kInfeasible. Border mode now lands within a
+    // factor 20 of refactorize's own residual instead of nine decades above it.
     for (const double rho : {1.0e7, 1.0e8}) {
         SCOPED_TRACE("T3 cell rho " + std::to_string(rho));
         const W2ElasticWalk bordered =
             w2_walk_elastic(qp, rho, 1.0e-8, QpWorkingSetAlgebra::kSchurBorder);
         EXPECT_EQ(bordered.status, QpStatus::kOptimal);
         EXPECT_LT(bordered.worst_resid, 1.0e-10);
-        // RE-PREMISED AT M7 W2 E4 FIX ROUND 2 (a declared event). The claim this
+        // RE-PREMISED (a declared event). The claim this
         // fixture makes -- the bordered elastic copy is NOT certified infeasible and
         // its row residual is below 1e-10 -- is asserted above and is unchanged. What
         // is gone is the attribution "and the refinement is what bought it": the
-        // VERDICT-SITE face refinement is not reached any more, because E4's
-        // UNREGULARIZED POLISH (fix round 1, E4-11) already refines every bordered
+        // VERDICT-SITE face refinement is not reached any more, because the terminal
+        // UNREGULARIZED POLISH already refines every bordered
         // answer against the face's own exact system inside the solve, so the residue
         // the verdict site used to remove is not there when the classifier looks.
         // MEASURED: `verdict_refine_steps` 0 on both rho cells, with the residual
@@ -12162,7 +12181,7 @@ TEST(QpEngineStructuralViolation, T6bTheInequalityBranchClosesWithItsResidueOnTh
         SCOPED_TRACE("signed residue at rho " + std::to_string(rho));
         const W2ElasticWalk bordered = w2_walk_elastic(qp, rho, SqpOptions{}.qp.dual_regularization,
                                                        QpWorkingSetAlgebra::kSchurBorder);
-        // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover, and a ROUNDING one):
+        // RE-DERIVED (a declared pin move, and a ROUNDING one):
         // the residue lands at +8.8817841970012523e-16 instead of exactly 0 or below.
         // The CLAIM is that the elastic route cannot drive
         // `worst_structural_violation`'s `v > 0` branch, and it needs the residue to
@@ -12170,7 +12189,7 @@ TEST(QpEngineStructuralViolation, T6bTheInequalityBranchClosesWithItsResidueOnTh
         // residue of 8.9e-16 on a row whose scale is O(10) is four ulps, and
         // `violation_is_structural` absorbs it at any dual_mu in this sweep. Pinned at
         // the rounding floor, which is also why this test read differently in Debug
-        // and Release at fix round 1 (the two configurations put the same expression
+        // and Release before (the two configurations put the same expression
         // on different sides of exact zero).
         EXPECT_LE(bordered.signed_ineq_resid, 1.0e-15);
         EXPECT_LE(bordered.worst_resid, 1.0e-15) << "so `v > 0` cannot reach the branch";
@@ -12264,18 +12283,19 @@ TEST(QpEngineStructuralViolation, T6bTheMisfireCensusOverBothPopulationsAndBothA
 }
 
 TEST(QpEngineStructuralViolation, T6bTheStiffBorderWalkAboveTheShippedDualMuReachesTheOptimum) {
-    // THE RESIDUE T6b DID NOT TOUCH, disclosed so the census's population reads honestly. Above
+    // THE RESIDUE THE VERDICT-SITE REFINEMENT DID NOT TOUCH, disclosed so the census's population
+    // reads honestly. Above
     // the shipped dual_mu a stiff elastic copy sent the BORDER walk to a box corner: the row was
     // off by 15 with the slack SHUT, and kInfeasible was read off a point, not off a tolerance
     // (byte-stable against 23e884a; kRefactorize walks elsewhere and says kOptimal).
     const QpProblem qp = w2_stiff_consistent_qp(1.0e3);
     //
-    // M7 W2 E2 (declared mover): the independent working set stopped reading kInfeasible off
+    // Declared pin move: the independent working set stopped reading kInfeasible off
     // that corner of a CONSISTENT problem; no member was admissible there and the walk ended at
     // kNumericalError (after the border retreat).
     //
-    // M7 W2 E2 FIX5 (declared mover, an IMPROVEMENT): at that vertex the members that block are
-    // locked only by having entered at the point; R-B (the locked-vertex unlock, ExchangePick)
+    // Declared pin move (an IMPROVEMENT): at that vertex the members that block are
+    // locked only by having entered at the point; the locked-vertex unlock (ExchangePick)
     // releases one under the min-ratio rule and the walk reaches the optimum of the consistent
     // problem, x = (2.5, 2.5) with the slack shut -- the answer the refactorize twin returns.
     // The row residual left is the dual_mu-regularized point's own (dual_mu * |lambda|,
@@ -12313,8 +12333,8 @@ TEST(SqpSolverElasticSeed, T6bAClimbingConsistentLadderClosesAtEveryRung) {
 
 TEST(SqpSolverElasticSeed, T6bTheLadderAboveLambda1e6ClosesToo) {
     // ADDENDUM 2's ITEM AS WRITTEN: |lambda*| >= 1e6, whose closing rung sits at 1e7 -- inside
-    // the band the T6b package could not cover and registered as an unfixable residue. It is
-    // covered now, because the refinement moves the POINT rather than widening a tolerance.
+    // the band the verdict-site refinement could not cover and recorded as an unfixable residue. It
+    // is covered now, because the refinement moves the POINT rather than widening a tolerance.
     const QpProblem qp = w2_stiff_consistent_qp(4.0e5);
     ASSERT_GT(std::abs(w2_cold_walk(qp).lambda_e(0)), 1.0e6);
     const W2LadderRun climbed = w2_run_ladder(qp, nullptr);
@@ -12327,8 +12347,8 @@ TEST(SqpSolverElasticSeed, T6bTheLadderAboveLambda1e6ClosesToo) {
 
 TEST(SqpSolverElasticSeed, T6bTheUncontainedInBranchRouteNoLongerDeclines) {
     // ADDENDUM 2's UNCONTAINED ROUTE. In the certified fallback a misfire is contained (decline
-    // -> floor retry -> rung B); on W1's IN-BRANCH route it is not -- walk kInfeasible -> ladder
-    // -> false DECLINE -> !usable -> restoration off a false signal.
+    // -> floor retry -> rung B); on the unseeded IN-BRANCH route it is not -- walk kInfeasible ->
+    // ladder -> false DECLINE -> !usable -> restoration off a false signal.
     //
     // BEFORE, MEASURED against the 23e884a binary rather than inferred: this ladder reported
     // qp_status kInfeasible and usable == false. The fields the driver actually branches on are
@@ -12352,11 +12372,12 @@ TEST(SqpSolverElasticSeed, T6bTheUncontainedInBranchRouteNoLongerDeclines) {
 }
 
 TEST(SqpSolverElasticSeed, T6bCoversTheBandWhereThePlacementMarginIsUnachievable) {
-    // ADDENDUM 2's LAST RESIDUE, NAMED HONESTLY. T5's bound is
+    // ADDENDUM 2's LAST RESIDUE, NAMED HONESTLY. The placement bound is
     // `kElasticRhoDualMuSafety / dual_mu` SUBJECT TO the kElasticRhoInit floor, so at
     // dual_mu >= 1e-4 the floor wins and the product is >= 1e-2 at the cheapest placement.
     //
-    // What T6b delivers there is the FIRST RUNG, measured: the ladder closes at the floor with a
+    // What the verdict-site refinement delivers there is the FIRST RUNG, measured: the ladder
+    // closes at the floor with a
     // row residual of 1.6e-6 (border) against 6.1e-4 at BASE. It does NOT make every rung of
     // that band usable -- see the disclosure pin below.
     const double mu = 1.0e-4;
@@ -12378,19 +12399,20 @@ TEST(SqpSolverElasticSeed, T6bCoversTheBandWhereThePlacementMarginIsUnachievable
 TEST(SqpSolverElasticSeed, T6bTheBandsHIGHRungsReachTheOptimum) {
     // THE DISCLOSURE the band pin must not swallow. At dual_mu >= 1e-4 and rho >= 1e7 the walk
     // took a different working set entirely and reported kOptimal on a point whose row was off
-    // by 15 with the slack SHUT -- condition (b)'s blind spot, not the misfire T6b covers (the
+    // by 15 with the slack SHUT -- condition (b)'s blind spot, not the misfire the verdict-site
+    // refinement covers (the
     // same cell read the same way at 23e884a).
     //
-    // M7 W2 E2 (declared mover): with the independent working set the walk stopped reporting
+    // Declared pin move: with the independent working set the walk stopped reporting
     // the false kOptimal; it stood at a vertex whose two slack pins entered at the point, no
     // member was admissible, and it ended at kNumericalError (after the border retreat).
     //
-    // M7 W2 E2 FIX5 (declared mover, an IMPROVEMENT): R-B (the locked-vertex unlock,
-    // ExchangePick) releases a pin locked only by having entered at that vertex under the
+    // Declared pin move (an IMPROVEMENT): the locked-vertex unlock
+    // (ExchangePick) releases a pin locked only by having entered at that vertex under the
     // min-ratio rule, and the walk reaches the optimum of the consistent problem, x = (2.5, 2.5)
     // with the slack shut and the row satisfied. The residue is gone, not relabelled.
-    // M7 W2 E4 FIX ROUND 2 (declared mover, and it went the OTHER WAY). E4's walk reached this
-    // cell's locked vertex by a different route and R-B's unlock did NOT fire, so the walk stood
+    // Declared pin move, and it went the OTHER WAY: with the terminal polish the walk reached this
+    // cell's locked vertex by a different route and the unlock did NOT fire, so the walk stood
     // at the box-blocked point x_orig = (10, 10) and reported kOptimal there with the slack shut
     // and the elastic row off by 15 -- CONDITION (b)'s BLIND SPOT: with rho = 1e+08 in the
     // objective the working multipliers are O(1e+08), and `violation_is_structural`'s former
@@ -12398,19 +12420,20 @@ TEST(SqpSolverElasticSeed, T6bTheBandsHIGHRungsReachTheOptimum) {
     // 1e-04 * 1e+08 = 1e+04 and called the violation noise.
     //
     // That disclosure argued production was protected because "the driver never places a rung
-    // here". That was wrong: T5's bound places only the FIRST rung; the ladder then escalates by
+    // here". That was wrong: the placement bound places only the FIRST rung; the ladder then
+    // escalates by
     // kElasticRhoFactor to kElasticRhoMax = 1e+08, so a climbing ladder reaches every rho of this
     // cell at any dual_mu. At the shipped dual_mu = 1e-08 the same blind spot opens past rho ~
     // 5e+05 for a 5e-04 gap, and it did: a false kOptimal at s = 0 on F9's inconsistent pair
     // (test_equality_basis_driver.cpp, the dense arm) that the driver then committed as a zero step
     // to kIterationLimit.
     //
-    // M8 WALK CAP (declared mover, the repair this fixture registered): the footprint condition
+    // Declared pin move, the repair this fixture called for: the footprint condition
     // is capped like row_tolerance's own (kInfeasibilityAbsorbTol * row_scale), which makes it
     // implied by the margin -- a residual of 15 is structural. The walk no longer stops at the
-    // box-blocked vertex: R-B's unlock fires (dep_unlocks 1) and the walk reaches the optimum of
-    // the consistent problem, x = (2.5, 2.5), the slack shut and the row met to 8.9e-16 -- the E2
-    // fix5 reading, restored.
+    // box-blocked vertex: the locked-vertex unlock fires (dep_unlocks 1) and the walk reaches the
+    // optimum of the consistent problem, x = (2.5, 2.5), the slack shut and the row met to
+    // 8.9e-16 -- the reading before the terminal polish, restored.
     const QpProblem qp = w2_box_blocked_qp(10.0);
     const W2ElasticWalk high =
         w2_walk_elastic(qp, 1.0e8, 1.0e-4, QpWorkingSetAlgebra::kSchurBorder);
@@ -12420,23 +12443,23 @@ TEST(SqpSolverElasticSeed, T6bTheBandsHIGHRungsReachTheOptimum) {
     EXPECT_LE(high.worst_resid, 1.0e-12) << "the row is met: the blind spot is closed";
     EXPECT_NEAR(high.x_orig(0), 2.5, 1.0e-9);
     EXPECT_NEAR(high.x_orig(1), 2.5, 1.0e-9);
-    // M7 W2 QC-8 (the implied blocker), pinned per the Fable review: the rule does NOT act
+    // The implied blocker, pinned: the rule does NOT act
     // on this cell (measured 0 in both configs, before and after the walk cap).
     EXPECT_EQ(high.implied_passovers, 0) << "the implied blocker passes over on this cell again";
 }
 
 // ===========================================================================
-// M6 W2 T7 -- the REGISTERED PINS. `.superpowers/w2-t7-report.md` section 2.
+// THE REGISTERED PINS: the certified fallback's open items, measured at the driver.
 // ===========================================================================
 
 namespace {
 
-/// THE DRIVER-LEVEL EXHAUSTION FIXTURE (T3's honest gap, Codex X-2). Antiparallel-in-VALUE
-/// equality rows scaled by `s`: both rows carry the gradient `(s, s)` while demanding
-/// `x0 + x1 = 2` and `x0 + x1 = -2`, so no step of any length satisfies both and no penalty
-/// closes the relaxation. At `s = 1e8` on the unit box from `(2.5, 2.5)` the IPQP tier escapes
-/// `kInfeasibleSuspect` and the certified fallback's rung A EXHAUSTS -- the one shape measured
-/// (2484 driver cells swept, `.superpowers/w2-t7-report.md` section 1) that puts an ATTACHED
+/// THE DRIVER-LEVEL EXHAUSTION FIXTURE (the certified fallback's acknowledged gap).
+/// Antiparallel-in-VALUE equality rows scaled by `s`: both rows carry the gradient `(s, s)` while
+/// demanding `x0 + x1 = 2` and `x0 + x1 = -2`, so no step of any length satisfies both and no
+/// penalty closes the relaxation. At `s = 1e8` on the unit box from `(2.5, 2.5)` the IPQP tier
+/// escapes `kInfeasibleSuspect` and the certified fallback's rung A EXHAUSTS -- the one shape
+/// measured (2484 driver cells swept) that puts an ATTACHED
 /// report into the escape branch's ternary.
 class W2T7ScaledInconsistentEqualitiesModel : public NlpModel {
   public:
@@ -12488,10 +12511,10 @@ class W2T7ScaledInconsistentEqualitiesModel : public NlpModel {
     mutable Vec lo_, up_;
 };
 
-/// THE T3-A ROUTE'S DRIVER FIXTURE: `s*(x0 - r) = 0` on the unit box, which the box forbids at
-/// any radius. At `s = 1e8`, `r = 5` from `(0.25, 0.25)` the fallback REFUSES on major 1 (rung A
-/// declined, rung B's walk certifies kInfeasible, so the escape branch runs W1's own second
-/// ladder) and EXHAUSTS on major 2. Byte-identical in both configs -- see the T7 report.
+/// THE REFUSAL ROUTE'S DRIVER FIXTURE: `s*(x0 - r) = 0` on the unit box, which the box forbids
+/// at any radius. At `s = 1e8`, `r = 5` from `(0.25, 0.25)` the fallback REFUSES on major 1 (rung A
+/// declined, rung B's walk certifies kInfeasible, so the escape branch runs the unseeded ladder as
+/// a second ladder) and EXHAUSTS on major 2. Byte-identical in both configs.
 class W2T7BoxBlockedRowModel : public NlpModel {
   public:
     W2T7BoxBlockedRowModel(double s, double r, double a) : s_(s), r_(r), a_(a) {}
@@ -12538,7 +12561,7 @@ class W2T7BoxBlockedRowModel : public NlpModel {
     double s_, r_, a_;
 };
 
-/// Collects `fallback.verdict` through the ordinary sink, as the T5 driver pins do.
+/// Collects `fallback.verdict` through the ordinary sink, as the placement-bound driver pins do.
 class W2T7FallbackSink : public TraceSink {
   public:
     std::vector<SqpFallbackVerdictTraceEvent> fallbacks;
@@ -12565,9 +12588,10 @@ Index w2t7_count(const std::vector<SqpFallbackVerdictTraceEvent> &fb, SqpTraceFa
 } // namespace
 
 TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedReportAtTheDriver) {
-    // T3'S REGISTERED GAP, CLOSED (Codex X-2). At T3 no fixture and no U0 cell drove SqpSolver's
-    // escape-branch ternary onto an ATTACHED report: instrumented over the 27 HS models at kIpqp
-    // plus the two inconsistent ones, it was reached nine times, always with an EMPTY optional.
+    // THE CERTIFIED FALLBACK'S REGISTERED GAP, CLOSED. When the fallback landed, no fixture and no
+    // corpus cell drove SqpSolver's escape-branch ternary onto an ATTACHED report: instrumented
+    // over the 27 HS models at kIpqp plus the two inconsistent ones, it was reached nine times,
+    // always with an EMPTY optional.
     //
     // `elastic_activations` IS the discriminator, because `++elastic_activations` lives inside
     // run_elastic_ladder: the two ENTERED rung As charge two, and a ternary that re-ran the
@@ -12578,7 +12602,7 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     // The swept shape starts at (2.5, 2.5), OUTSIDE its unit box, by design; projection
-    // (default ON since the M7 W2 ladder round, L2) would change the fixture.
+    // (default ON) would change the fixture.
     opts.project_start_point = false;
     W2T7ScaledInconsistentEqualitiesModel model(1.0e8, 1.0, 2.5);
     SqpSolver driver(opts);
@@ -12607,7 +12631,7 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     ASSERT_FALSE(sol.history.empty());
     const IterationRecord &last = sol.history.back();
     EXPECT_TRUE(last.sqp->elastic.value_or(false));
-    // M8 I17: the row keeps the main QP's status, the consumed ladder's final rung is in `ladder`.
+    // The row keeps the main QP's status, the consumed ladder's final rung is in `ladder`.
     ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
     EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
     EXPECT_EQ(last.diagnostics.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
@@ -12626,8 +12650,8 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     //
     // ACTIVATIONS == FIRED ENTRIES IS THE REFERENCE ROUTE'S, NOT A PORTABLE IDENTITY: an UNFIRED
     // entry runs one cold walk (certified_feasibility_fallback), and when that walk returns
-    // kInfeasible the driver's elastic branch -- with no report attached -- runs W1's ladder and
-    // charges a WALK-ROUTE activation, as SqpCounters documents (elastic_activations ==
+    // kInfeasible the driver's elastic branch -- with no report attached -- runs the unseeded
+    // ladder and charges a WALK-ROUTE activation, as SqpCounters documents (elastic_activations ==
     // <walk-route> + elastic_from_ipqp_escape). Reproduced on MKL: this fixture at s = 3e7 reads
     // the macOS shape exactly (2 unfired entries, 2 activations, 0 escapes). The consumption
     // claim is therefore pinned on the reference arm, where the walk route raises none.
@@ -12677,9 +12701,9 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePricedOne) {
-    // T3 REGISTERED, T5 MADE REACHABLE: HS11's FIRST escape prices 1.784456e7 above T5's
-    // dual_mu-aware cap, so the flag's TRUE arm means what it says -- the evidence priced the
-    // violation ABOVE what the placement rule allows. Provenance: T7 report section 2, item 3.
+    // REGISTERED, THE PLACEMENT BOUND MADE REACHABLE: HS11's FIRST escape prices 1.784456e7
+    // above the placement bound's dual_mu-aware cap, so the flag's TRUE arm means what it says --
+    // the evidence priced the violation ABOVE what the placement rule allows.
     SqpOptions opts;
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
@@ -12723,9 +12747,9 @@ TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePriced
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorpusIsZERO) {
-    // T5 REGISTERED, MEASURED END TO END: over all 27 HS models at kIpqp the fallback is entered
+    // REGISTERED, MEASURED END TO END: over all 27 HS models at kIpqp the fallback is entered
     // nine times, six with a FIRED block, and not one closes its slacks -- every fired entry is
-    // RELAXED. The mechanism and the population are in T7 report section 2, item 4.
+    // RELAXED.
     //
     // READ IT AS AN OBSERVATION, NOT AS A SPECIFICITY ESTIMATE: six fired entries on three
     // problems is "no false fire OBSERVED on HS". The detector does not fire at all on the F7
@@ -12756,13 +12780,13 @@ TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorp
         rung_b += w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kRungB);
         EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0) << "hs" << number;
     }
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared population move): 9 -> 8
+    // RE-DERIVED (a declared population move): 9 -> 8
     // fallback entries over the HS corpus, because one cell's subproblem no longer
-    // reaches the certified-fallback route at all -- E4's QP answers solve it. The
+    // reaches the certified-fallback route at all -- the terminal polish's QP answers solve it. The
     // CALIBRATION this test exists for is the ZERO on `disproved`, and it is
     // unchanged and is asserted per cell inside the loop as well as in the total.
     // `fired` and `relaxed` move with the population, one for one.
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared population move): 9 -> 8 fallback
+    // RE-DERIVED (a declared population move): 9 -> 8 fallback
     // entries over the HS corpus. MEASURED: `fired` and `relaxed` both hold at 6, so
     // the entry that went away is one that did NOT enter rung A and did not relax --
     // i.e. the population lost an entry the calibration never counted. The CALIBRATION
@@ -12777,9 +12801,9 @@ TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorp
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheDisplacedPatternCostsONEAnalysisOnTheFollowingMajor) {
-    // T3 REGISTERED, MEASURED AT THE DRIVER: an elastic major leaves the AUGMENTED pattern
+    // REGISTERED, MEASURED AT THE DRIVER: an elastic major leaves the AUGMENTED pattern
     // installed, so the next original-pattern solve pays one analysis. IterationRecord has no such
-    // field, so the per-major reading is PREFIX TRUNCATION -- T7 report section 2, item 5.
+    // field, so the per-major reading is PREFIX TRUNCATION.
     SqpOptions opts;
     opts.qp_mode = QpMode::kIpqp;
     std::vector<Index> per_major;
@@ -12799,7 +12823,7 @@ TEST(SqpSolverCertifiedFallback, T7TheDisplacedPatternCostsONEAnalysisOnTheFollo
 
     // THE MEASURED PROFILE: majors 1-3 are the escapes (the tier owns the original solve, so
     // only the elastic pattern is analysed), 4-8 the retired tier alternating both patterns at 2
-    // apiece, MAJOR 9 the registered number, 10-14 the retained pattern. T7 report, item 5.
+    // apiece, MAJOR 9 the registered number, 10-14 the retained pattern.
     const std::vector<Index> expected{2, 0, 0, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0};
     EXPECT_EQ(per_major, expected);
     EXPECT_EQ(previous, 13) << "and they sum to the whole solve's own counter";
@@ -12816,7 +12840,7 @@ TEST(SqpSolverCertifiedFallback, T7TheDisplacedPatternCostsONEAnalysisOnTheFollo
 }
 
 TEST(SqpSolverCertifiedFallback, T7AnInfiniteOverridePlacesTheLadderAtItsCeiling) {
-    // T5 Y-8: the `+inf` clause of `rho_0_override`'s boundary was pinned only through 1e30, so
+    // The `+inf` clause of `rho_0_override`'s boundary was pinned only through 1e30, so
     // a validation rewritten as `std::isfinite(*rho_0_override)` would have passed. A literal
     // infinity is LEGAL and clamps to kElasticRhoMax, exactly as the finite 1e30 arm does.
     const QpProblem qp = w2_box_blocked_qp(10.0);
@@ -12836,7 +12860,8 @@ TEST(SqpSolverCertifiedFallback, T7AnInfiniteOverridePlacesTheLadderAtItsCeiling
 
 namespace {
 
-/// test_walk_engine.cpp's `objective_inflated_lambda_qp`, transcribed for T6b's owed Z-8 pin:
+/// test_walk_engine.cpp's `objective_inflated_lambda_qp`, transcribed for the verdict-site
+/// refinement's owed pin:
 /// `a(x0+x1) = 1` against `a(x0+x1) <= 1 - gap`, infeasible by `gap` in row units while the
 /// multiplier is inflated by the OBJECTIVE as 1/(2a^2).
 QpProblem w2t7_objective_inflated_qp(double a, double gap) {
@@ -12859,8 +12884,8 @@ QpProblem w2t7_objective_inflated_qp(double a, double gap) {
 
 /// The ILL-SCALED FEASIBLE family (`1/2||x||^2` s.t. `a(x0+x1) <= -1`, exact `x0 = -1/(2a)`)
 /// PADDED with `npin` genuinely fixed variables. Past `schur_cap` those pins make border mode
-/// LATCH, so the iteration is served by the elimination path -- the route T7's first cut left
-/// refining neither way (fix round 1, R1).
+/// LATCH, so the iteration is served by the elimination path -- the route a first cut of the
+/// verdict-site refinement left refining neither way.
 QpProblem w2t7_padded_ill_scaled_qp(double a, Index npin) {
     const Index n = 2 + npin;
     QpProblem qp;
@@ -12928,9 +12953,9 @@ W2T7PlainWalk w2t7_plain_walk(const QpProblem &qp, double dual_mu, QpWorkingSetA
 
 TEST(QpEngineStructuralViolation,
      T7AUncertifiableInfeasibleExitRETURNSTheRefinedPointInBothAlgebras) {
-    // T6b Z-8, OWED AND NOW PINNED, and the DECLARED BREAK T7 item 11 spends on it: until this
-    // task only kSchurBorder refined, so the ELIMINATED oracle came back at 1.111111e-1 while
-    // border came back at 2.943550e-4 -- T6b disclosure (c), border out-refining its oracle.
+    // OWED AND NOW PINNED, and the DECLARED BREAK it carries: until this change only
+    // kSchurBorder refined, so the ELIMINATED oracle came back at 1.111111e-1 while border came
+    // back at 2.943550e-4 -- the disclosed case of border out-refining its oracle.
     //
     // BOTH ALGEBRAS NOW REFINE at the verdict site, so the point a caller receives is the same
     // point cell for cell -- the verdict is unchanged in both, which is what makes this an
@@ -12961,14 +12986,14 @@ TEST(QpEngineStructuralViolation,
     EXPECT_EQ(eliminated.verdict_refine_steps, 9) << "and so did its twin -- T7 item 11";
     EXPECT_NEAR(bordered.worst_resid, 2.943550e-4, 1.0e-9) << "the REFINED point came back";
     EXPECT_NEAR(eliminated.worst_resid, 2.943550e-4, 1.0e-9);
-    // A TOLERANCE, NOT BIT-EQUALITY (fix round 1, A7): 1e-10 is five orders below the UNREFINED
+    // A TOLERANCE, NOT BIT-EQUALITY: 1e-10 is five orders below the UNREFINED
     // 1.111111e-1 this pin excludes, and bit-agreement across two linear-algebra paths is not a
     // contract -- CLAUDE.md section 7's own caveat is that MKL's kernels are address-sensitive.
     EXPECT_NEAR(bordered.worst_resid, eliminated.worst_resid, 1.0e-10)
         << "neither path can out-refine the other at a dead end any more";
 
-    // AND THE FALLEN-BACK ROUTE IS MODE-PAIRED TOO (fix round 1, R1 + T8): 130 pins past
-    // the SHIPPED schur_cap = 128 latch border mode onto the elimination path, where T7's first
+    // AND THE FALLEN-BACK ROUTE IS MODE-PAIRED TOO: 130 pins past
+    // the SHIPPED schur_cap = 128 latch border mode onto the elimination path, where a first
     // cut refined NEITHER way and left the DEFAULT mode certifying a FEASIBLE problem infeasible.
     const QpProblem padded = w2t7_padded_ill_scaled_qp(1.0e-4, 130);
     const W2T7PlainWalk latched_border =
@@ -12981,10 +13006,10 @@ TEST(QpEngineStructuralViolation,
     EXPECT_EQ(latched_elim.verdict_refine_steps, 9);
     EXPECT_NEAR(latched_border.x0, -4.999972e3, 1.0e-1) << "the exact optimum is -1/(2a) = -5000";
     EXPECT_NEAR(latched_border.x0, latched_elim.x0, 1.0e-10) << "and the same point in both";
-    // THE REUSE RULE, PINNED AS A COST (fix round 1, R4): the twin solves through the incumbent
+    // THE REUSE RULE, PINNED AS A COST: the twin solves through the incumbent
     // factorization, so a latched dead end costs the SAME factorizations it cost before the
     // refinement was extended to this route. A regression to a fresh factor per entry reads 4.
-    // M7 W2 E4 fix round 1 (declared mover): 3 -> 4. One extra eliminated
+    // Declared pin move: 3 -> 4. One extra eliminated
     // factorization on the latched route, from the mu-free inertia re-read the
     // polished terminal point now reaches; every other assertion in this test
     // (verdict_refine_steps == 9 on both twins, the two x0/residual pins, the
@@ -12997,7 +13022,7 @@ TEST(QpEngineStructuralViolation,
     const W2T7PlainWalk uncapped =
         w2t7_plain_walk(padded, 1.0e-8, QpWorkingSetAlgebra::kSchurBorder, 1000);
     EXPECT_EQ(uncapped.status, QpStatus::kOptimal);
-    // M7 W2 BPS (declared mover): 9 -> 0. The border twin's own pass now refines its answer to
+    // Declared pin move: 9 -> 0. The border twin's own pass now refines its answer to
     // a decided step (bordered_eqp.h, the bordered answer's certificate), so the walk reaches
     // the optimum without the dead end the verdict-site refinement used to close; the point,
     // the status and the single factorization below are unchanged.
@@ -13007,13 +13032,14 @@ TEST(QpEngineStructuralViolation,
 }
 
 TEST(QpEngineStructuralViolation, T7TheFeasibleCensusHalfOverTheFULLDualMuSet) {
-    // T6b Z-4, OWED. The in-suite census runs its FEASIBLE half at dual_mu in {1e-6, 1e-8}, a
+    // OWED. The in-suite census runs its FEASIBLE half at dual_mu in {1e-6, 1e-8}, a
     // DECLARED narrowing; this runs it over the full set and says what is up there rather than
-    // widening the census's own zero. The cell-by-cell table is T7 report section 2, item 8.
+    // widening the census's own zero.
     //
     // THE DISCRIMINATOR IS THE SLACK, not the verdict: a kInfeasible whose relaxation is still
-    // OPEN is the misfire T6b removed, while a SHUT slack is the disclosed corner-point residue
-    // -- a point, not a tolerance. T7 item 11 closed two of the thirteen it used to hold.
+    // OPEN is the misfire the verdict-site refinement removed, while a SHUT slack is the disclosed
+    // corner-point residue -- a point, not a tolerance. Extending the refinement to the eliminated
+    // twin closed two of the thirteen it used to hold.
     struct Fixture {
         const char *name;
         QpProblem qp;
@@ -13050,26 +13076,27 @@ TEST(QpEngineStructuralViolation, T7TheFeasibleCensusHalfOverTheFULLDualMuSet) {
     EXPECT_EQ(cells, 120);
     EXPECT_EQ(open_relaxation_certified_infeasible, 0)
         << "the census's own claim, and it holds at every dual_mu";
-    // ASSERTED AS RESIDUE, NOT AS CLOSED (Z-4's own instruction). DECLARED BREAK, T7 item 11:
+    // ASSERTED AS RESIDUE, NOT AS CLOSED. DECLARED BREAK:
     // 13 before the eliminated twin landed, 11 after -- the two that left are stiff(4e5)'s
     // kRefactorize cells at dual_mu = 1e-6, FEASIBLE problems the oracle used to certify.
-    // M7 W2 E2 (declared mover): 11 -> 6 -- five cells that read kInfeasible on these FEASIBLE
+    // Declared pin move: 11 -> 6 -- five cells that read kInfeasible on these FEASIBLE
     // problems no longer do under the independent working set.
-    // M7 W2 E2 fix4 (declared mover): 6 -> 0 -- the six were stiff(4e5)'s kRefactorize cells at
+    // Declared pin move: 6 -> 0 -- the six were stiff(4e5)'s kRefactorize cells at
     // rho 1e7/1e8, dual_mu 1e-3/1e-4/1e-5: the terminal check read the dual_mu-regularized
     // stationary point (row residual dual_mu * lambda, lambda ~ 2e6) as structural; refined
     // mu-free they are the optimum (2.5, 2.5, 0). No residue remains on the census.
-    // M7 W2 E2 fix5 (R-B, the locked-vertex unlock): unchanged at 0 -- the six kSchurBorder
+    // The locked-vertex unlock: unchanged at 0 -- the six kSchurBorder
     // twins the unlock now walks on to the same mu-point are rescued by the same refinement
-    // (at fix round 3, before fix4, the unlock sent them to kInfeasible there: 6 -> 12).
+    // (before the terminal refinement existed, the unlock sent them to kInfeasible there:
+    // 6 -> 12).
     EXPECT_EQ(shut_slack_residue, 0);
 }
 
 namespace {
 
-/// E2 fix4's KKT read-back: the stationarity residual ||H x + g + Ae^T lambda_e + Ai^T lambda_i -
-/// z||_inf recomputed from the returned (x, multipliers), relative to max(1, ||g||_inf), and the
-/// equality residual ||Ae x - be||_inf.
+/// The terminal-refinement pins' KKT read-back: the stationarity residual
+/// ||H x + g + Ae^T lambda_e + Ai^T lambda_i - z||_inf recomputed from the returned
+/// (x, multipliers), relative to max(1, ||g||_inf), and the equality residual ||Ae x - be||_inf.
 struct W2Fix4Kkt {
     double stat_rel = 0.0;
     double eq = 0.0;
@@ -13100,7 +13127,7 @@ QpSolution w2_fix4_solve(const QpProblem &qp, double dual_mu, QpWorkingSetAlgebr
 } // namespace
 
 TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfeasibleVerdict) {
-    // M7 W2 E2 FIX4 (the R-B trace, .superpowers/m7-w2-e2-STATE.md "Fix3 successor 2"). The walk's
+    // THE DEFECT. The walk's
     // terminal check read the dual_mu-REGULARIZED stationary point of a face as a structural
     // violation: its equality residual is dual_mu * lambda with lambda ~ 2e6, i.e. O(1). The
     // QP is FEASIBLE (x0 + x1 + 5 s = 5 in a [-10, 10]^2 box: HiGHS phase-1 minimum violation 0)
@@ -13125,9 +13152,10 @@ TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfea
     EXPECT_NEAR(refac.lambda_e(0), -2.0e6, 1.0e-3);
     EXPECT_GT(refac.z(2), 0.0) << "the shut slack's bound multiplier has the right sign";
 
-    // kSchurBorder reached that point only through R-B (E2 fix5): at fix4 it ended at its
-    // zero-motion vertex (10, 10, 0), N3, with the terminal refinement never entered. The unlock
-    // releases the vertex, the walk reaches the same mu-point, and the refinement rescues it.
+    // kSchurBorder reached that point only through the locked-vertex unlock: before it, it ended at
+    // its zero-motion vertex (10, 10, 0), N3, with the terminal refinement never entered. The
+    // unlock releases the vertex, the walk reaches the same mu-point, and the refinement rescues
+    // it.
     const QpSolution border = w2_fix4_solve(e.qp, 1.0e-5, QpWorkingSetAlgebra::kSchurBorder);
     EXPECT_EQ(border.status, QpStatus::kOptimal);
     EXPECT_NEAR(border.x(0), 2.5, 1.0e-9);
@@ -13194,9 +13222,9 @@ TEST(QpEngineStructuralViolation, E2Fix4ARealTerminalViolationStillEndsInfeasibl
 }
 
 static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
-    // T6b REGISTERED: the verdict loop's cost AT SCALE. THE DISTRIBUTION, measured: 0 on
+    // REGISTERED: the verdict loop's cost AT SCALE. THE DISTRIBUTION, measured: 0 on
     // all 27 HS models at kIpm, 0 on the inconsistent-linearization and exhaustion fixtures, and
-    // 15 on the T3-A fixture in all three modes and both configs. T7 report section 2, item 10.
+    // 15 on the refusal-route fixture in all three modes and both configs.
     //
     // WHY THAT ONE: its elastic copies are the only driver-reachable subproblems here whose
     // BORDERED dead end classifies structural. 15 steps over two majors is under two full
@@ -13206,7 +13234,7 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
     // corpus sweep cells and 81 replay cells never enter the loop at all -- so what transfers is
     // the PER-ENTRY bound (`kMaxVerdictRefineSteps`), not this total.
     SqpOptions opts;
-    // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
+    // This fixture's route was pinned on the sparse arm (the default before the
     // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
     opts.linear.dense_policy = policy;
     opts.qp_mode = QpMode::kIpqp;
@@ -13219,8 +13247,8 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
 #endif
     (void)dense_release; // read on the reference build only
     // The verdict-refine step count is a route counter: 0 on the reference build, and 1 on an
-    // AVX-512 MKL runner (WX B7) -- whether the classifier's refinement loop is entered at all
-    // follows the factorization's rounding. Reference: pinned to 0 per fixture. Off it:
+    // off-reference AVX-512 MKL runner -- whether the classifier's refinement loop is entered at
+    // all follows the factorization's rounding. Reference: pinned to 0 per fixture. Off it:
     // recorded, with the portable bound this test is named for (the 15-step ceiling).
     auto expect_refine_cost = [&](const SqpResult &sol, const std::string &what, const char *msg) {
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -13267,9 +13295,9 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
             SqpSolver driver(m);
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(model), (model).start_point());
-            // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared counter move): 15 -> 0,
+            // RE-DERIVED (a declared counter move): 15 -> 0,
             // mode-independently, and for the same reason as
-            // `T6bAFeasibleElasticCopyIsNoLongerCertifiedInfeasible`'s -- E4's
+            // `T6bAFeasibleElasticCopyIsNoLongerCertifiedInfeasible`'s -- the terminal
             // UNREGULARIZED POLISH refines every bordered answer against the face's own
             // exact system inside the solve, so the residue the VERDICT-SITE refinement
             // was built to remove is not there when the classifier looks. The cost this
@@ -13300,7 +13328,7 @@ TEST(SqpSolverCertifiedFallback, T7TheVerdictRefineCostAtScaleIsFIFTEENStepsOnIt
     run_t7_verdict_refine_cost(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverCertifiedFallback.T7TheVerdictRefineCostAtScaleIsFIFTEENStepsOnItsWorstFixture. The
 // kNever test above is kept as it was; this one runs the same fixture on the default (kAuto, the
 // dense arm): in Release the box-blocked fixture pays one verdict-refinement step in every mode
@@ -13313,20 +13341,20 @@ TEST(SqpSolverCertifiedFallback,
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheT3ARouteIsREACHABLEAtTheDriverAndCostsOneExtraLadder) {
-    // T3-A, ACCEPTED WITH DISCLOSURE AT T3, REACHED AT THE DRIVER HERE, AND THE REGISTRATION
-    // REFUTED AT T7 (its registrant concurring): the fixture and the ruling travel together.
+    // THE REFUSAL ROUTE, ACCEPTED WITH DISCLOSURE, REACHED AT THE DRIVER HERE, AND THE REMEDY
+    // REGISTERED FOR IT REFUTED: the fixture and the rule travel together.
     // A refusal attaches no
     // report, so a rung B that itself certifies kInfeasible leaves the ternary an EMPTY optional
-    // and W1's own ladder runs -- one activation beyond the entered rung As.
+    // and the unseeded ladder runs -- one activation beyond the entered rung As.
     //
-    // AND WHY THE REGISTERED REMEDY WAS MEASURED THEN STOPPED (T7 item 6): the second ladder
+    // AND WHY THE REGISTERED REMEDY WAS MEASURED THEN STOPPED: the second ladder
     // SUCCEEDS here -- major 1 takes a relaxed step, h falls 4.75e8 -> 4.0e8 -- so routing to
-    // restoration on the refused report would replace it. `.superpowers/w2-t7-report.md`.
+    // restoration on the refused report would replace it.
     SqpOptions opts;
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
-    // M7 W2 E2: the route's premise (rung B's walk certifies kInfeasible on the
-    // box-blocked relaxation) belongs to the pre-E2 walk.
+    // The route's premise (rung B's walk certifies kInfeasible on the
+    // box-blocked relaxation) belongs to the walk without the independent working set.
     opts.qp.independent_working_set = false;
     W2T7BoxBlockedRowModel model(1.0e8, 5.0, 0.25);
     SqpSolver driver(opts);
@@ -13357,15 +13385,15 @@ TEST(SqpSolverCertifiedFallback, T7TheT3ARouteIsREACHABLEAtTheDriverAndCostsOneE
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheAttachedReportsRestorationOfferIsATROUNDINGNotAMargin) {
-    // T7 item 2, MEASURED AND REPORTED RATHER THAN PINNED AS A TAKE: T4 asked for a fixture
-    // seeding restoration from the ATTACHED report's point, and the sweep found no take that is
-    // config-stable. The structural reason is below; the sweep is T7 report section 2, item 2.
+    // MEASURED AND REPORTED RATHER THAN PINNED AS A TAKE: the elastic-site restoration offer
+    // asked for a fixture seeding restoration from the ATTACHED report's point, and the sweep
+    // found no take that is config-stable. The structural reason is below.
     //
     // A ladder EXHAUSTS only with the relaxation open at the ceiling, which here leaves the
     // iterate pressed against its bound: `p_elastic` is exactly ZERO (the zero-step pin's case)
-    // or, as here, at ROUNDING -- so T4's elastic-site offer has no wide-margin fixture.
+    // or, as here, at ROUNDING -- so the elastic-site offer has no wide-margin fixture.
     //
-    // ALL THREE TAKE-CELLS ARE NOW MEASURED IN BOTH CONFIGS (fix round 1, A9): every Release
+    // ALL THREE TAKE-CELLS ARE NOW MEASURED IN BOTH CONFIGS: every Release
     // take REFUSES the seed in Debug, so "no config-stable take" is 3 of 3, and the offers differ
     // between configs at the last bits (1.006140e-16 against 4.510281e-17) -- the mechanism.
     SqpOptions opts;
@@ -13374,7 +13402,7 @@ TEST(SqpSolverCertifiedFallback, T7TheAttachedReportsRestorationOfferIsATROUNDIN
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     // The swept shape starts at (2.5, 2.5), OUTSIDE its unit box, by design; projection
-    // (default ON since the M7 W2 ladder round, L2) would change the fixture.
+    // (default ON) would change the fixture.
     opts.project_start_point = false;
     W2T7ScaledInconsistentEqualitiesModel model(1.0e8, 1.0, 2.5);
     SqpSolver driver(opts);
@@ -13384,10 +13412,10 @@ TEST(SqpSolverCertifiedFallback, T7TheAttachedReportsRestorationOfferIsATROUNDIN
     const IterationRecord &requesting = sol.history.back();
     ASSERT_EQ(requesting.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore)
         << "the exhausted row raised the request";
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover). The claim is that the
+    // RE-DERIVED (a declared pin move). The claim is that the
     // exhausted rung's offer is A ROUNDING, not a margin -- a step whose norm is at
-    // rounding against a violation of 4e8, which is why no take of it is stable. E4's
-    // answers make it EXACTLY ZERO on this fixture (measured 0.0 in Release), which is
+    // rounding against a violation of 4e8, which is why no take of it is stable. The terminal
+    // polish's answers make it EXACTLY ZERO on this fixture (measured 0.0 in Release), which is
     // the same statement at its limit and a strictly cleaner one: the offer is the
     // requesting iterate itself. The upper bound is unchanged and the lower one is
     // re-derived to `>= 0`, so a step that becomes a real MARGIN -- which is the
@@ -13400,9 +13428,10 @@ TEST(SqpSolverCertifiedFallback, T7TheAttachedReportsRestorationOfferIsATROUNDIN
 }
 
 static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) {
-    // PLAN SECTION 6's F-1, AS ONE TEST ON ONE FIXTURE (T7 item 12's audit). T3/T5 landed F-1's
-    // shape at the QP level and its partition at the driver, but nothing asserted the THREE-MODE
-    // expectation together, and nothing asserted its counter comparison at all.
+    // THE ANTIPARALLEL-EQUALITY CASE, AS ONE TEST ON ONE FIXTURE. The certified fallback and its
+    // placement bound landed this case's shape at the QP level and its partition at the driver, but
+    // nothing asserted the THREE-MODE expectation together, and nothing asserted its counter
+    // comparison at all.
     //
     // THE ROUTES: kWalk certifies the subproblem kInfeasible and enters the tier; kSsn escapes
     // kInfeasibleSuspect to the walk, which does the same; kIpqp escapes to the certified
@@ -13417,7 +13446,7 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
         {QpMode::kWalk, "walk", {}}, {QpMode::kSsn, "ssn", {}}, {QpMode::kIpqp, "ipm", {}}};
     for (Arm &arm : arms) {
         SqpOptions opts;
-        // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
+        // This fixture's route was pinned on the sparse arm (the default before the
         // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
         opts.linear.dense_policy = policy;
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
@@ -13430,18 +13459,19 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
         arm.counters = sol.counters;
         arm.status = sol.status;
         SCOPED_TRACE(arm.name);
-        // RE-PINNED AT THE M7 W2 LADDER ROUND (L1). Release certifies (kInfeasible). In
+        // RE-PINNED (declared). Release certifies (kInfeasible). In
         // Debug the restoration sub-solve sticks (34 majors) and its nested request is
         // refused: an UNCERTIFIED kInfeasible at c1f1e704, kNumericalError now (observed).
         EXPECT_EQ(sol.status, sol.infeasibility_certified ? SolveStatus::kInfeasible
                                                           : SolveStatus::kNumericalError);
-        // M7 W2 E4 FIX ROUND 2 (declared): the CONFIG SPLIT IS RETIRED. Debug's
-        // restoration sub-solve no longer sticks -- E4's QP answers get it through -- so
+        // Declared pin move: the CONFIG SPLIT IS RETIRED. Debug's
+        // restoration sub-solve no longer sticks -- the terminal polish's QP answers get it
+        // through -- so
         // the nested request is serviced, the certificate is synthesized, and all three
         // modes read a CERTIFIED kInfeasible in BOTH configurations. MEASURED: status 3
         // (kInfeasible) with `infeasibility_certified` true on walk, ssn and ipm in
         // Debug as well as Release. The conjunction above, which ties the status to the
-        // certificate, is unchanged and is the claim L1 actually makes.
+        // certificate, is unchanged and is the claim the re-pin actually makes.
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible) << "the same answer in every mode";
         EXPECT_TRUE(sol.infeasibility_certified) << "in both configurations since E4 fix round 2";
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -13484,9 +13514,9 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
     EXPECT_EQ(ssn.restoration_iters, walk.restoration_iters);
     EXPECT_EQ(ipm.restoration_iters, walk.restoration_iters);
 
-    // F-1'S COUNTER COMPARISON, "one fewer walk solve than kWalk's path". There is NO walk-solve
+    // THE COUNTER COMPARISON, "one fewer walk solve than kWalk's path". There is NO walk-solve
     // counter: `symbolic_analyses` (the walk factor's PATTERN INSTALLS) is the PROXY, exact in the
-    // two relations below and only an INEQUALITY across modes -- T7 report item 12 for why.
+    // two relations below and only an INEQUALITY across modes.
     EXPECT_EQ(walk.symbolic_analyses, 2 * majors + 1)
         << "original and elastic, strictly alternating";
     EXPECT_EQ(ssn.symbolic_analyses, walk.symbolic_analyses + 1) << "plus the escaped subproblem";
@@ -13500,7 +13530,7 @@ TEST(SqpSolverCertifiedFallback, T7F1TheSameInconsistentLinearizationInAllThreeM
     run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverCertifiedFallback.T7F1TheSameInconsistentLinearizationInAllThreeModes. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm):
 // both arms reach the same certified kInfeasible and the same route counters; no pin differs, so
@@ -13514,7 +13544,7 @@ TEST(SqpSolverCertifiedFallback, T7F1TheSameInconsistentLinearizationInAllThreeM
 }
 
 // =====================================================================
-// M7 W0 T3 -- THE SAME INCONSISTENT LINEARIZATION WITH THE RUNG ON THE TIER.
+// THE SAME INCONSISTENT LINEARIZATION WITH THE RUNG ON THE TIER.
 //
 // The fixture above, unchanged, run again with `elastic_rung_engine = kTier`:
 // the elastic ladder's rungs go to the interior-point kernel instead of the
@@ -13524,7 +13554,7 @@ TEST(SqpSolverCertifiedFallback, T7F1TheSameInconsistentLinearizationInAllThreeM
 //
 // WHAT IT ALSO RECORDS, and this is a FINDING rather than a pin: on this
 // two-variable fixture the tier DECLINES its rungs and rung B -- the cold walk,
-// W1's own refusal path -- answers instead. Measured in the M7 W0 T3 artifact:
+// the unseeded ladder's own refusal path -- answers instead. Measured on this fixture:
 // every one of those declines is the tier's section 6.3 infeasible-suspect
 // escape firing on an elastic QP that is FEASIBLE BY CONSTRUCTION, i.e. a false
 // positive of exactly the kind the design page's section (iii) predicted. The
@@ -13535,7 +13565,7 @@ TEST(SqpSolverCertifiedFallback, T7F1TheSameInconsistentLinearizationInAllThreeM
 static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
     auto run = [policy](SqpElasticRungEngine rung) {
         SqpOptions opts;
-        // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
+        // This fixture's route was pinned on the sparse arm (the default before the
         // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
         opts.linear.dense_policy = policy;
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
@@ -13553,12 +13583,12 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
     const SqpCounters &e = tier_rung.counters;
 
     // -- THE VERDICT CLASS, WHICH IS THE POINT --
-    // RE-PINNED AT THE M7 W2 LADDER ROUND (L1): the tier arm's kInfeasible was the
+    // RE-PINNED (declared): the tier arm's kInfeasible was the
     // UNCERTIFIED spelling of a restoration request it could not service
     // (`tier_certified` 0 at c1f1e704, the finding below); that spelling is
     // kNumericalError now. The walk arm's CERTIFIED kInfeasible is unchanged, so the
     // asymmetry this test records as a finding is now visible in the status too.
-    // DEBUG DIFFERS, AND DID BEFORE THE ROUND: there the walk arm's restoration sub-solve
+    // DEBUG DIFFERS, AND DID BEFORE THE RE-PIN: there the walk arm's restoration sub-solve
     // also sticks (34 majors, its nested request refused), so it too was an uncertified
     // kInfeasible at c1f1e704 and is kNumericalError now (observed, scratch probe).
     for (const SqpResult *arm : {&walk_rung, &tier_rung}) {
@@ -13566,18 +13596,18 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
                                                             : SolveStatus::kNumericalError)
             << "kInfeasible is the certified arm's alone (L1)";
     }
-    // M7 W2 E4 FIX ROUND 2 (declared): the CONFIG SPLIT IS RETIRED here too, and for
+    // Declared pin move: the CONFIG SPLIT IS RETIRED here too, and for
     // the same reason as the fixture above -- Debug's restoration sub-solve no longer
     // sticks, so the walk arm certifies in both configurations. MEASURED: status 3
     // (kInfeasible), `infeasibility_certified` true, in Debug as well as Release.
     EXPECT_EQ(walk_rung.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(walk_rung.infeasibility_certified);
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared event, and an IMPROVEMENT). The
-    // claim L1 made was that the TIER never produces a certificate, so a tier-solved
+    // RE-DERIVED (a declared event, and an IMPROVEMENT). The
+    // re-pin's claim was that the TIER never produces a certificate, so a tier-solved
     // rung could only reach kNumericalError where the walk-solved one reaches a
     // certified kInfeasible. That is still true of the TIER -- it synthesizes no
-    // Farkas certificate -- but it is no longer what decides this solve: with E4's QP
-    // answers the DRIVER's own ladder reaches the slack-l1 evidence the certificate is
+    // Farkas certificate -- but it is no longer what decides this solve: with the terminal
+    // polish's QP answers the DRIVER's own ladder reaches the slack-l1 evidence the certificate is
     // synthesized from (spec section 6.3), so the tier arm lands on the SAME verdict
     // CLASS as the walk arm, which is what this test is named for. MEASURED:
     // kInfeasible with `infeasibility_certified` true on both arms.
@@ -13651,7 +13681,7 @@ TEST(SqpSolverCertifiedFallback, T3TheTierSolvedRungReachesTheSameVerdictOnTheSa
     run_t3_tier_rung_same_verdict(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverCertifiedFallback.T3TheTierSolvedRungReachesTheSameVerdictOnTheSameLinearization. The
 // kNever test above is kept as it was; this one runs the same fixture on the default (kAuto, the
 // dense arm): both arms reach the same certified kInfeasible and the same route counters; no pin
@@ -13664,12 +13694,12 @@ TEST(SqpSolverCertifiedFallback,
      T3TheTierSolvedRungReachesTheSameVerdictOnTheSameLinearizationDenseArm) {
     run_t3_tier_rung_same_verdict(hven::linear::DensePolicy::kAuto);
 }
-// THE BASIS PATH on the movers' premise (M7 W2 E1 S3): the tests above turn the equality
+// THE BASIS PATH on the movers' premise: the tests above turn the equality
 // basis OFF because their inconsistency is a dependent row pair. With it ON the
 // pair is split at x0, the dropped row's combination gap (4 s) is read at two distinct iterates
 // with identical Jacobian values -- in every QP mode.
 //
-// RE-DERIVED (ainf-fix, ruling C783.2): that evidence no longer ends the solve. It was the
+// RE-DERIVED: that evidence no longer ends the solve. It was the
 // basis's own kInfeasible exit with no elastic activation; now the evidence is reported and
 // every row handed back, the QP on both rows is inconsistent, the elastic ladder and the
 // restoration run, and the verdict is the restoration's certified kInfeasible (the
@@ -13702,7 +13732,7 @@ TEST(SqpSolverCertifiedFallback, E1TheDependentInconsistentPairIsCertifiedByTheE
 }
 
 // =============================================================================
-// SqpGl0 (M8 GL-0): where globalization spends work without progress. The cause split of
+// SqpGl0: where globalization spends work without progress. The cause split of
 // rejected steps, the f/h split of accepted steps, the run-length histogram and the
 // per-major switching ratio, each pinned on a fixture whose trajectory is derived above.
 // =============================================================================
@@ -14097,7 +14127,7 @@ TEST(SqpGl0, TheIdentitiesHoldAcrossTheHsBattery) {
 }
 
 // ---------------------------------------------------------------------------
-// RF-1 -- the acceptable label's two predicates, at their boundaries.
+// The failure exits' acceptable label -- its two predicates, at their boundaries.
 // ---------------------------------------------------------------------------
 
 TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
@@ -14129,7 +14159,7 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
     EXPECT_EQ(labelable, 8);
 }
 
-// RF-1 design 3.1: each rung's skip rule, and the order.
+// The QP-failure retry ladder: each rung's skip rule, and the order.
 TEST(Rf1RetryLadder, EachRungIsTakenOnlyWhenItChangesTheQp) {
     using hven::detail::choose_retry_rung;
     using hven::detail::RetryRung;
@@ -14178,7 +14208,7 @@ TEST(Rf1RetryLadder, EachRungIsTakenOnlyWhenItChangesTheQp) {
     EXPECT_DOUBLE_EQ(hven::detail::retry_regularization(1e-3), 1e-4);
 }
 
-// RF-1 ruling S-1 as amended by RF-1c: the phase's stall window. A flat best h is cut at the window
+// The restoration phase's stall window. A flat best h is cut at the window
 // AND only once the reference sample is kRestorationStallMinPasses passes back; a best h falling
 // by 10% per window never is; the comparison is inclusive at the 10% mark.
 TEST(Rf1RestorationStall, AFlatBestIsCutAtTheWindowAndTheFloorAndAFallingOneIsNot) {
@@ -14221,9 +14251,9 @@ TEST(Rf1RestorationStall, AFlatBestIsCutAtTheWindowAndTheFloorAndAFallingOneIsNo
     }
 }
 
-// RF-1c (the M1 must-kill): one pass costing more than the window must not fire it. The NET3 and
-// BRITGAS passes cost thousands of factorizations each; before the floor, the second observation
-// of a flat best was already a stall.
+// One pass costing more than the window must not fire it -- the case the minimum-passes floor
+// exists for. The NET3 and BRITGAS passes cost thousands of factorizations each; before the floor,
+// the second observation of a flat best was already a stall.
 TEST(Rf1RestorationStall, OnePassCostingMoreThanTheWindowIsNotAStall) {
     using hven::detail::kRestorationStallMinPasses;
     using hven::detail::RestorationStallWindow;
@@ -14239,7 +14269,7 @@ TEST(Rf1RestorationStall, OnePassCostingMoreThanTheWindowIsNotAStall) {
     EXPECT_TRUE(w.observe(f, 1.0)) << "the floor reached on a flat best";
 }
 
-// RF-1c: a new run keeps the running best but forgets the samples, so the restart's passes are
+// A new run keeps the running best but forgets the samples, so the restart's passes are
 // measured against the restart's own history.
 TEST(Rf1RestorationStall, ANewRunKeepsTheBestAndForgetsTheSamples) {
     using hven::detail::RestorationStallWindow;
@@ -14332,7 +14362,7 @@ TEST(Rf1RestorationStall, TheBestIsARunningMinimumAndTheWindowSlides) {
     EXPECT_TRUE(slide.observe(1100, 0.5)) << "reference = best at 100 (0.5)";
 }
 
-// RF-1 design 3.4: both conjuncts, inclusive, NaN-safe.
+// The trust-region-floor exit: both conjuncts, inclusive, NaN-safe.
 TEST(Rf1TrustRegionFloor, TheExitNeedsAFeasiblePointAndANoiseLevelPromise) {
     using hven::detail::trust_region_floor_exit_applies;
     const double eps = std::numeric_limits<double>::epsilon();
@@ -14350,16 +14380,17 @@ TEST(Rf1TrustRegionFloor, TheExitNeedsAFeasiblePointAndANoiseLevelPromise) {
     EXPECT_FALSE(trust_region_floor_exit_applies(feasible({0.0, nan, false}), 0.5, 101.0 * eps));
     EXPECT_FALSE(trust_region_floor_exit_applies(feasible({nan, nan, false}), f, 0.0));
     EXPECT_FALSE(trust_region_floor_exit_applies(feasible({0.0, nan, false}), f, nan));
-    // The caller-unit gate of a scaled solve is read too (follow-up to resto-mono B2): engine
-    // inside, caller outside refuses; both inside accepts; an unscaled solve ignores `caller`.
+    // The caller-unit gate of a scaled solve is read too (see the feasibility-gates test below):
+    // engine inside, caller outside refuses; both inside accepts; an unscaled solve ignores
+    // `caller`.
     EXPECT_FALSE(trust_region_floor_exit_applies(feasible({5e-7, 5e-5, true}), f, 0.0));
     EXPECT_TRUE(trust_region_floor_exit_applies(feasible({5e-7, 5e-7, true}), f, 0.0));
     EXPECT_FALSE(trust_region_floor_exit_applies(feasible({5e-7, nan, true}), f, 0.0));
     EXPECT_TRUE(trust_region_floor_exit_applies(feasible({5e-7, 5e-5, false}), f, 0.0));
 }
 
-// resto-mono G2: a solver failure (kNumericalError / kIterationLimit) at a point the convergence
-// test calls feasible, and never an answer (kOptimal, kInfeasible).
+// No restoration from a feasible point: a solver failure (kNumericalError / kIterationLimit) at a
+// point the convergence test calls feasible, and never an answer (kOptimal, kInfeasible).
 TEST(RestoMonoG2, NoRestorationForASolverFailureAtAFeasiblePoint) {
     using hven::detail::subproblem_failure_at_feasible_point_applies;
     EXPECT_TRUE(subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, true));
@@ -14369,8 +14400,8 @@ TEST(RestoMonoG2, NoRestorationForASolverFailureAtAFeasiblePoint) {
     EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kOptimal, true));
 }
 
-// resto-mono review B2: the convergence test's feasibility gates, one spelling for the no-worse
-// exit (I1), the retained-rows retry (R1) and the no-restoration rule (G2). Inclusive,
+// The convergence test's feasibility gates: one spelling for the no-worse
+// exit, the retained-rows retry and the no-restoration rule. Inclusive,
 // NaN-safe, and every active unit system is read: the engine inf-norm alone on an unscaled
 // solve, the engine AND the caller-unit measure on a scaled one (rows or columns).
 TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
@@ -14405,7 +14436,7 @@ TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
         (FeasibilityGates{3.0, 5e-7, true}).improves_on(FeasibilityGates{10.0, 1e-7, true}, tol));
 }
 
-// RF-1 design 3.2: the projection onto the box, window included where it meets it.
+// The retry ladder's projection onto the box, window included where it meets it.
 TEST(Rf1BoxProjection, TheIterateLandsInsideTheWindowedBox) {
     QpProblem qp;
     qp.lower = Vec::Constant(3, -10.0);
@@ -14502,7 +14533,7 @@ TEST(Rf1AcceptableLabel, TheTierIsReadNoTighterThanConvergence) {
 }
 
 // The subproblem-failure exit under a wide tier (was here on the TwinSaddle fixture, which the
-// RF-1 rungs now rescue): moved with its still-failing fixture to the seam executable,
+// retry-ladder rungs now rescue): moved with its still-failing fixture to the seam executable,
 // Rf1RetryLadderSeam.ASubproblemFailureAtAnAcceptablePointIsLabelledAndNothingElseMoves.
 
 HVEN_SUPPRESS_DEPRECATED_END

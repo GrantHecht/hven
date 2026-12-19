@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The stationarity-witness reading (M8 QPC-S), fixtures F1-F22 as amended by settler C601.
+// The stationarity-witness reading, fixtures F1-F22 as amended by.
 //
 // Two levels. The READING-LEVEL fixtures hand a hand-built exported point to
 // detail::stationarity_witness_reading and read the tier it lands in; the ENGINE-LEVEL fixtures
@@ -91,7 +91,7 @@ bool is_pass(WitnessTier t) {
     return t == WitnessTier::kColumnLocal || t == WitnessTier::kExact || t == WitnessTier::kFloor;
 }
 
-// THE PASS CONDITION, RE-DERIVED TEST-SIDE (review rider M4). For a pass tier, R(lambda*) is
+// THE PASS CONDITION, RE-DERIVED TEST-SIDE. For a pass tier, R(lambda*) is
 // recomputed here from the reading's exported lambda_e / lambda_i (the exported multipliers for
 // column_local) with the header's per-column formulas, independently of the library's evaluate():
 // every FREE column must have max(0, |r| - c u m [- kappa_w u mA for floor]) <= tau t in the
@@ -373,7 +373,7 @@ TEST(StationarityWitness, F6_StaleScaleIsARefusal) {
 // and one equality row with |lambda^| = 1e-16. The column's residual 1e-16 is its whole t, so
 // the column-local test fails. The row's only column carries no other term (T = 0), so the row is
 // rounding-zero and snap(lambda^) = 0 makes r = 0: an exact pass, won by candidate 1 (the v3
-// delta's F7 wording, restored with the snap by the C621 amendment).
+// delta's F7 wording, restored with the snap).
 // =============================================================================================
 TEST(StationarityWitness, F7_NoiseRowMultiplierIsExactViaSnap) {
     const QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {trip(0, 0, 1.0)}, 0, {});
@@ -816,7 +816,7 @@ TEST(StationarityWitness, F21_ProbeV6_EngineLevel) {
     }
 }
 
-// F1 at ENGINE level on probe W, both algebras (C606 item 6): H's documented false certificate
+// F1 at ENGINE level on probe W, both algebras: H's documented false certificate
 // leaves the start x = 0, which IS the QP's solution (x2 = x3 = 0 from the e1 / H balance, x0 = x1
 // by e0, and x0 + x1 <= 0 against g0 = g1 = -0.1 pins them at 0), so the status is kOptimal and
 // x = 0 exactly. The reading must not turn the exported multipliers into a pass tier (the hard
@@ -922,7 +922,7 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
             EXPECT_EQ(hven::test::witness_view(onn.counters.diagnostics.experimental)
                           .witness_contract_errors,
                       0);
-            // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
+            // The exit identity.
             EXPECT_LE(
                 hven::test::witness_view(onn.counters.diagnostics.experimental)
                     .witness_exit_data_half_refusals,
@@ -1005,7 +1005,7 @@ TEST(StationarityWitness, F22_ThreadInvariant) {
 }
 
 // =============================================================================================
-// F23 / M23 -- the check runs over C, not F (settler C601 A3; MUTATION KILLER M23). H = 0,
+// F23 / M23 -- the check runs over C, not F ( A3; MUTATION KILLER M23). H = 0,
 // g = (0, -1), row (1, 1), lambda^ = 1: F = {0} (r_0 = 1 against t_0 = 1), column 1 passes
 // (r_1 = 0). The null candidate zeroes column 0 and breaks column 1; a check over F alone would
 // pass it. Over C: refusal.
@@ -1070,7 +1070,7 @@ TEST(StationarityWitness, FoldWritesExactlyOneTierPerReading) {
     EXPECT_EQ(w.witness_clean_passes, 0);
     EXPECT_EQ(w.witness_sign_refusals, 1);
     EXPECT_EQ(w.witness_bound_sign_flips, 1);
-    // The exit identity (AMENDMENT-QPCS-M8 section 3.2) at fold level: `witness_reads` is the call
+    // The exit identity at fold level: `witness_reads` is the call
     // site's, so the readings folded here (one) stand in for it.
     EXPECT_LE(w.witness_exit_data_half_refusals, 1 - w.witness_contract_errors);
 }
@@ -1089,7 +1089,7 @@ TEST(StationarityWitness, CleanExactPassAndAllowanceReadings) {
 }
 
 // =============================================================================================
-// THE ROW SNAP (settler C621 amendment). Default options: otol 1e-6, tau = 1e-5; x = 0, H = 0.
+// THE ROW SNAP ( amendment). Default options: otol 1e-6, tau = 1e-5; x = 0, H = 0.
 // The rounding-zero set S is the fixed point of the header's rule (THE ROW SNAP); kappa_z u =
 // 100 u. Every expectation below is derived by hand and was checked on the offline port.
 // =============================================================================================
@@ -1271,7 +1271,7 @@ TEST(StationarityWitness, FN_NullWinsWhenTheRowIsVisible) {
 }
 
 // =============================================================================================
-// EXACT vs FLOOR AT THE ROUNDING BOUNDARY (settler ruling on the row-snap L4 result, option (a)).
+// EXACT vs FLOOR AT THE ROUNDING BOUNDARY ( on the row-snap L4 result, option (a)).
 // Exact and floor are a rounding-level sub-classification of PASS: they differ only in whether
 // the winning candidate's residual sits within c u m* or within c u m* + kappa_w u mA*. On a
 // self-relative column (g = Hx = 0, so t = |r|) balanced by order-10 multipliers the computed
@@ -1299,7 +1299,7 @@ std::pair<QpProblem, Pt> balanced_column(double l1, double l2, double l3, double
 }
 } // namespace
 
-// FB -- the boundary case is a PASS, either sub-tier (the ruling's unit fixture; asserted in
+// FB -- the boundary case is a PASS, either sub-tier (the unit fixture; asserted in
 // every build, allowing exact or floor). Leg 1, a least-squares landing: lambda^ = (-24.975,
 // -0.0999, l3) with l3 = 24.975 + 0.0999 + 11 ulp(25), so column 1's computed residual sits at
 // ~7 u m against the exact allowance c u m = 4 u m (c = 4: no e0 here) and the floor allowance
@@ -1354,7 +1354,7 @@ TEST(StationarityWitness, FBd_ResidualInsideTheExactAllowanceIsExact) {
 }
 
 // =============================================================================================
-// REVIEW RIDER M4 -- killers for each snap site the review found uncovered. Default options
+// KILLERS for each snap site the review found uncovered. Default options
 // (tau = 1e-5); x = 0 and H = 0 unless stated. Every expectation is derived by hand.
 // =============================================================================================
 
@@ -1541,7 +1541,7 @@ TEST(StationarityWitness, FF2_FlipNoiseShareOnAPinnedColumnWithPositiveScale) {
 }
 
 // =============================================================================================
-// THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): the certificate's data half read,
+// THE EXIT DATA-HALF READING: the certificate's data half read,
 // non-enforcing, on the EXPORTED point and multipliers, on every reading but a contract error. It
 // is not a tier and not a term of `clean`. L(c): min 1/2|x|^2 - c (x0 + x1) s.t. x0 + x1 = 1, the
 // box the whole line, both columns free; optimum x = (0.5, 0.5), lambda_e = c - 0.5. Column i's

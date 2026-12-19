@@ -38,7 +38,7 @@
 #                   TRUE enables IPO/LTO. Ignored when BUILD_HVEN_WHEEL forces
 #                   it on. FALSE/unset does NOT disable IPO -- it leaves
 #                   CMAKE_INTERPROCEDURAL_OPTIMIZATION exactly as the caller
-#                   left it (see the else() branch below, M5 F5).
+#                   left it (see the else() branch below).
 #   CLANG_MAX_INLINE_DEPTH
 #                   Value for Clang's -inline-threshold. Overwritten to 400 by
 #                   the wheel path; otherwise used as given.
@@ -126,11 +126,11 @@ if(BUILD_HVEN_WHEEL)
 
 else()
     # HVEN_SIMD_ARCH selects the SIMD target for non-wheel builds. The default,
-    # `native`, is the library's regime and the regime every U0-re-derived pin
-    # was derived under. CI lanes pass a FIXED baseline (`x86-64-v3` on the
-    # x86 lanes, `apple-m1` on the macOS lane) so each lane compiles ONE
+    # `native`, is the library's regime and the regime every re-derived pin
+    # was derived under. CI jobs pass a FIXED baseline (`x86-64-v3` on the
+    # x86 jobs, `apple-m1` on the macOS job) so each job compiles ONE
     # defined arithmetic instead of a per-runner `native` lottery — the CI
-    # flag posture decided at phase-C U0. Rationale, alternatives, and the
+    # flag posture decided with the uniform-flag-regime change. Rationale, alternatives, and the
     # L-1 flake-class evidence: docs/notes/2026-08-16-m3-u0-design.md §2 and
     # docs/notes/2026-08-15-linux-runner-divergence-register.md.
     set(HVEN_SIMD_ARCH "native" CACHE STRING
@@ -204,7 +204,7 @@ if(HVEN_LINK_TIME_OPT)
   endif()
 
 else()
-  # THIS BRANCH DELIBERATELY DOES NOTHING (M5 F5).
+  # THIS BRANCH DELIBERATELY DOES NOTHING.
   #
   # It used to `set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)`. Because this is a
   # macro, that set() landed in the caller's directory scope and SHADOWED the
@@ -212,8 +212,8 @@ else()
   # created: a project that turns IPO on for itself, includes hven, and leaves
   # HVEN_LINK_TIME_OPT alone had its IPO silently switched off -- for its own
   # targets too, since the variable is directory-scoped, not hven-scoped.
-  # Registered as F5 at the M5 close, docs/notes/2026-08-m5-ledger.md:559-563
-  # ("the same shadow class one level down"), and exercised at M6 W6 T3.
+  # It is the same shadow class one level down from the directory-scoped
+  # variable problem, and is exercised by the install/consume smoke check.
   #
   # Leaving the variable alone is the whole fix, and it changes nothing for the
   # default caller: with HVEN_LINK_TIME_OPT OFF and nothing else set,
@@ -271,7 +271,7 @@ if(NOT WIN32)
   # and data layout still move. Price: about 1.6% more archive.
   #
   # Derived and verified on Linux with clang; the 32 is Zen 3's fetch-window
-  # size. The macOS and Windows lanes have not been measured for it, and the
+  # size. The macOS and Windows jobs have not been measured for it, and the
   # Windows branch above does not carry it at all (MSVC-style frontends have
   # no equivalent switch).
   list(APPEND RELEASE_FLAGS "-falign-loops=32")

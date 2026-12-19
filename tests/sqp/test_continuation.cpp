@@ -1,11 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Phase-4 Task 10: the CONTINUATION DRIVER
-// (continuation.h), the sweep loop that composes everything the phase built --
-// warm ingest (Task 3), the hot handle (Task 4), the Kungurtsev-Diehl
-// full-step-first rule (Task 5), budgeted mode (Task 6) and the tangential
-// predictor (Task 9) -- into the workflow the whole subsystem exists for:
+// The CONTINUATION DRIVER
+// (continuation.h), the sweep loop that composes the warm-start machinery --
+// warm ingest, the hot handle, the Kungurtsev-Diehl
+// full-step-first rule, budgeted mode and the tangential
+// predictor -- into the workflow the whole subsystem exists for:
 // follow a solution path x*(p) from p0 to p1, paying one cold solve and then
 // only warm ones.
 //
@@ -50,7 +50,7 @@
 //       scalar times some axis.
 //
 //   (e) DegradedPredictionsAreCountedNotHidden. A model that rejects the
-//       predictor's PROBE point (Task 9's ProbeRejectingF1 pattern, narrowed
+//       predictor's PROBE point (test_predictor.cpp's ProbeRejectingF1 pattern, narrowed
 //       to a mid-sweep window) makes predict() return kDegraded -- the
 //       identity prediction -- for the steps inside that window. Three things
 //       must then hold at once: the sweep still completes (the fallback to the
@@ -75,7 +75,7 @@
 //       budget with return_best_on_max_iterations off, where the same exhaustions arrive as
 //       kIterationLimit and the retry moves the proposal back instead.
 //
-//   (j)/(k) FIX ROUND 1, the two Medium findings, both pinned on SolvedStartF2
+//   (j)/(k) Two review findings, both pinned on SolvedStartF2
 //       -- a fixture with max_iter = 0 whose cold solve converges at zero
 //       majors and whose every warm step fails at zero majors, so the
 //       trajectory is the step controller's ARITHMETIC with the solver held
@@ -88,11 +88,11 @@
 //       found dead in the suite.
 //
 //   ZeroLengthSweepIsJustTheColdSolve / ColdStepFollowsTheSameBudgetRule --
-//       fix round 1's two Minors: the p0 == p1 early return, and the cold step
+//       Two smaller review findings: the p0 == p1 early return, and the cold step
 //       participating in the budget rule exactly as every later p does (with a
 //       return_best_on_max_iterations-off control, since the difference is otherwise invisible).
 //
-//   (g)/(h) The two T6 contracts stated in the brief: a p0/p1 dimension
+//   (g)/(h) The two error-handling contracts: a p0/p1 dimension
 //       mismatch THROWS std::invalid_argument, and a run that cannot get
 //       through RETURNS with reached_p1 == false rather than throwing.
 //
@@ -255,7 +255,7 @@ class SolvedStartF2 : public F2CircleNlp {
 // the sweep itself does -- which is what makes the degradation mid-sweep
 // rather than fatal.
 //
-// This is Task 9's ProbeRejectingF1 pattern (tests/sqp/test_predictor.cpp), which
+// This is the ProbeRejectingF1 pattern of tests/sqp/test_predictor.cpp, which
 // rejected every parameter but its entry value; that shape cannot be swept at
 // all, so the rejection is narrowed to the probe here. It is still one of the
 // three cases predictor.h's VALIDATE-THEN-CATCH-EVERYTHING note names as
@@ -609,13 +609,13 @@ TEST(Continuation, ShrinkRetriesFromTheLastGoodWarm) {
     // PINNED (measured, MKL Pardiso). A long trajectory, and the most
     // backend-sensitive pin in the file: every entry is one max_iter = 2 solve
     // either converging or not. Re-measure off the failure message.
-    // FIX ROUND 1 (Q2) MOVED THESE: 15 steps / 26 majors before the shrink was
-    // retargeted at the clamped step. The step that vanished is the second of
+    // RETARGETING THE SHRINK AT THE CLAMPED STEP MOVED THESE: 15 steps / 26
+    // majors before. The step that vanished is the second of
     // two byte-identical `p = 1, dp = 0.25, MaxIter` attempts -- the repeat
     // this file's NearEndpointFailureDoesNotRepeatTheSameProposal now pins
     // against directly.
     //
-    // PHASE-6 TASK 1 MOVED THEM AGAIN, 14 steps / 24 majors -> 13 / 22, and
+    // THEY MOVED AGAIN, 14 steps / 24 majors -> 13 / 22, and
     // this is a MARKED CORRECTION rather than a regression: the sweep now
     // reaches p1 in one attempt and two majors FEWER. The lever responsible is
     // ContinuationOptions::suspend_growth_after_failure (default on), which
@@ -631,7 +631,7 @@ TEST(Continuation, ShrinkRetriesFromTheLastGoodWarm) {
     EXPECT_EQ(res.total_majors, 22) << "shrink trajectory changed:\n" << trajectory(res);
 #else
     // The total is the failed proposals' work along a shrink path; the exact figure is the
-    // reference build's route (WX design section 2.1). Portable: the 13-step sweep above, the
+    // reference build's route. Portable: the 13-step sweep above, the
     // structural contract below, and reaching p1.
     hven::test_support::record_off_reference_route("shrink_total_majors",
                                                    std::to_string(res.total_majors));
@@ -764,7 +764,7 @@ TEST(Continuation, BudgetExhaustionContinuesAtTheSameParameter) {
 }
 
 // ---------------------------------------------------------------------
-// (j) FIX ROUND 1, Q2: near p1 a failing proposal must not be REPEATED.
+// (j) near p1 a failing proposal must not be REPEATED.
 //
 //     The proposal is clamped to the remaining distance, so shrinking the
 //     CONTROLLER's dp need not shrink the STEP. The original rule did exactly
@@ -829,7 +829,7 @@ TEST(Continuation, NearEndpointFailureDoesNotRepeatTheSameProposal) {
         }
     }
     EXPECT_EQ(res.total_majors, 0) << "the fixture is supposed to spend no majors at all";
-    // RE-MEASURED, PHASE-5 TASK 0 (O-1's repair): these steps report
+    // RE-MEASURED: these steps report
     // level == kWarm. They used to report kCold, and the note here used to
     // explain why that was a property of the degenerate fixture rather than a
     // warm-ingest regression: a zero-budget solve builds no subproblem, so its
@@ -848,7 +848,7 @@ TEST(Continuation, NearEndpointFailureDoesNotRepeatTheSameProposal) {
 }
 
 // ---------------------------------------------------------------------
-// (k) FIX ROUND 1, Q1: the budget-continuation CAP, and its demotion.
+// (k) the budget-continuation CAP, and its demotion.
 //
 //     The cap is the loop's only guard against "continue at the same p"
 //     becoming an infinite loop, and the review found its demotion branch dead
@@ -920,9 +920,9 @@ TEST(Continuation, BudgetContinuationCapDemotesToAShrink) {
 }
 
 // ---------------------------------------------------------------------
-// (g)/(h) The two T6 contracts.
+// (g)/(h) The two contracts.
 // ---------------------------------------------------------------------
-// FIX ROUND 1, M3: the p0 == p1 early return -- a semantic claim ("the cold
+// The p0 == p1 early return -- a semantic claim ("the cold
 // solve IS the sweep") that no test executed.
 TEST(Continuation, ZeroLengthSweepIsJustTheColdSolve) {
     F1BoxQp model(0.3);
@@ -940,7 +940,7 @@ TEST(Continuation, ZeroLengthSweepIsJustTheColdSolve) {
     EXPECT_TRUE(res.final_warm.valid);
 }
 
-// M3 FINAL REVIEW, S-5 (round 2). A SEGMENT WHOSE SQUARE UNDERFLOWS IS NOT
+// A SEGMENT WHOSE SQUARE UNDERFLOWS IS NOT
 // "p1 == p0", AND IS NOT SILENTLY SWEPT EITHER. p0 = 0, p1 = 1e-300:
 // `segment.norm()` squares before it sums, so 1e-300 becomes 0 and the old
 // length test read that as "p1 == p0" -- returning reached_p1 == true after a
@@ -993,7 +993,7 @@ TEST(Continuation, SubnormalSegmentIsRefusedRatherThanCalledZeroLength) {
     EXPECT_EQ(ok.steps.back().p(0), 0.5) << trajectory(ok);
 }
 
-// M3 FINAL REVIEW, S-4. THE FAILED COLD SOLVE IS A FAILED ATTEMPT. The pair
+// THE FAILED COLD SOLVE IS A FAILED ATTEMPT. The pair
 // (proposals_abandoned, proposals_full_cost) is documented to sum to the number
 // of failed attempts in `steps`; on a sweep whose p0 never converged -- the one
 // case where every recorded step is a failure -- both used to come back 0.
@@ -1052,7 +1052,7 @@ TEST(Continuation, FailingInitialPointIsCountedAsAFailedAttempt) {
     }
 }
 
-// FIX ROUND 1, M1: the COLD step follows the same budget rule as every other
+// The COLD step follows the same budget rule as every other
 // parameter value -- an exhaustion at p0 is a continue, not a fatal.
 TEST(Continuation, ColdStepFollowsTheSameBudgetRule) {
     SqpOptions starved = sweep_options();
@@ -1101,7 +1101,7 @@ TEST(Continuation, ColdStepFollowsTheSameBudgetRule) {
 }
 
 // =============================================================================
-// PHASE-6 TASK 1 -- RETRY ECONOMICS (continuation.h's RETRY ECONOMICS note).
+// RETRY ECONOMICS (continuation.h's RETRY ECONOMICS note).
 //
 // THE FIXTURE, and why it is this one. F7CollocationChain
 // (tests/model/support/scale_problems.h) at N = 100 nodes (n = 500 variables),
@@ -1143,14 +1143,14 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         opts.advanced.adaptive_dual_regularization = false;
         opts.common.start_level = StartLevel::kWarm;
         opts.advanced.warm_full_step = true;
-        // MARKED CORRECTION, PHASE-6 TASK 4 (M6). This line is NEW and it
+        // MARKED CORRECTION (the size-derived QP minor cap). This line is NEW and it
         // restores, EXPLICITLY, the QP minor cap that was the library default
         // when this fixture was built. It is not a workaround -- it is the
-        // escape hatch M6 was required to keep (qp_types.h's QpOptions::max_iterations
-        // precedence rule), used for exactly the case it exists for.
+        // escape hatch the size-derived QP minor cap was required to keep (qp_types.h's
+        // QpOptions::max_iterations precedence rule), used for exactly the case it exists for.
         //
         // WHY IT IS NEEDED, and it is a RESULT rather than a maintenance
-        // chore: under M6's size-derived default this fixture's failing
+        // chore: under the size-derived default cap this fixture's failing
         // proposal (0.3 -> 0.7 at N = 100 nodes, base = 800, derived cap
         // 4000) simply CONVERGES -- 4 majors, kOptimal -- and the sweep
         // reaches p1 in three steps with nothing to abandon. The pathology
@@ -1160,7 +1160,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         // testing the PROBE BUDGET, which is what this test is about, on the
         // failure they were pinned against.
         opts.qp.max_iterations = 500;
-        // THE SAME CORRECTION AGAIN (RF-1 A+B2, declared fixture move). At 500 the RF-1 retry
+        // THE SAME CORRECTION AGAIN (a declared fixture move). At 500 the QP-failure retry
         // ladder RESCUES the failing proposal (R3, the other working-set algebra, then the
         // after-rungs elastic route: 0.3 -> 0.7 converges in 5 majors), so there is nothing left
         // for the probe budget to abandon. Arms A-C are about the PROBE BUDGET over a proposal
@@ -1168,14 +1168,14 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         // the proposal still fails (measured); the rescue at 500 is pinned on its own as ARM F.
         // Every arm-A/B/C number below is re-measured at 200.
         opts.qp.max_iterations = kFailingProposalCap;
-        // THE SAME CORRECTION, ONE TASK LATER (M7 W2 M1). This line is NEW for
+        // THE SAME CORRECTION, ONCE MORE. This line is NEW for
         // the same reason the one above is: the failure-routing gate's budget
         // was 1 when this fixture's numbers were pinned, and the CUTEst TRAIN
         // reading raised the SHIPPED default to 3
         // (docs/notes/data/2026-09-m7-w2-m1-qp-cap/). At 3 the failing proposal
         // costs 5 majors / 2002 minors instead of 3 / 1002 -- two more
         // shrink-and-retry passes at the same iterate -- which would move every
-        // "cap-pinned" number below and the M6-vs-OFF minor comparisons with
+        // "cap-pinned" number below and the default-vs-OFF minor comparisons with
         // them. This fixture is about the PROBE BUDGET, not about the routing
         // gate, so it writes the gate out at the value it was pinned against.
         opts.advanced.max_consecutive_qp_failures = 1;
@@ -1188,7 +1188,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         copts.dp_max = 0.4;
         copts.probe_budget = probe_budget;
         // Isolate the probe budget: the failure-history term is the OTHER
-        // lever this task added and has its own test below.
+        // lever added alongside the probe budget and has its own test below.
         copts.suspend_growth_after_failure = false;
         return copts;
     };
@@ -1201,9 +1201,10 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
 
     ASSERT_TRUE(off.reached_p1) << trajectory(off);
     ASSERT_EQ(off.steps.size(), 4u) << trajectory(off);
-    // RF-1 A+B2 (declared, at the 200 cap): the failed proposal routes one capped QP (R1, then
-    // R3), takes the after-rungs elastic route, enters restoration, and the phase fails there:
-    // kNumericalError (kRestorationFailed). At C (cap 500) it was the minor-cap exit, kStalled.
+    // With the QP-failure retry ladder (declared, at the 200 cap): the failed proposal routes one
+    // capped QP (R1, then R3), takes the after-rungs elastic route, enters restoration, and the
+    // phase fails there: kNumericalError (kRestorationFailed). At C (cap 500) it was the
+    // minor-cap exit, kStalled.
     EXPECT_EQ(off.steps[1].status, SolveStatus::kNumericalError) << trajectory(off);
     EXPECT_EQ(off.steps[1].counters.restoration_entries, 1) << trajectory(off);
     EXPECT_EQ(off.proposals_abandoned, 0) << "nothing can be abandoned with the budget off";
@@ -1212,8 +1213,9 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // proposal costs 3 majors / 1002 minors / 303 factorizations. 1002 is two
     // full QP minor caps (QpOptions::max_iterations = 500) plus two -- the shape
     // section 4.5(b) calls "cap-pinned".
-    // RF-1 A+B2 (declared): at the 200 cap, 3 majors / 1202 minors / 559 factorizations (the
-    // restoration phase's work folded in). The history below is the 500-cap fixture's.
+    // With the QP-failure retry ladder (declared): at the 200 cap, 3 majors / 1202 minors / 559
+    // factorizations (the restoration phase's work folded in). The history below is the
+    // 500-cap fixture's.
     EXPECT_EQ(off.steps[1].counters.major_iters, 3) << trajectory(off);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(off.steps[1].counters.qp_minor_iters, 1202) << trajectory(off);
@@ -1223,10 +1225,10 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     hven::test_support::record_off_reference_route(
         "probe_budget_arm_a_minors", std::to_string(off.steps[1].counters.qp_minor_iters));
 #endif
-    // PER-BACKEND, origin entry D19, re-adjudicated at M3 gate B and recorded
-    // as M3-2 in docs/notes/2026-08-14-accelerate-divergence-register.md. (The
+    // PER-BACKEND, origin entry D19, re-adjudicated and recorded
+    // in docs/notes/2026-08-14-accelerate-divergence-register.md. (The
     // origin note this used to cite, docs/notes/2026-08-01-accelerate-
-    // register-3.md from Grant's Mac pass at BASE fe47aef, did NOT migrate
+    // register-3.md from a Mac pass at BASE fe47aef, did NOT migrate
     // into hven; the register above is where the entry lives here, and it says
     // so.) This ONE counter is the whole of the Phase-6 Accelerate divergence
     // register: Apple Accelerate reads 304 here where MKL Pardiso reads 303 --
@@ -1241,30 +1243,30 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // https://github.com/GrantHecht/hven/actions/runs/31824897327 (6535566) --
     // and it re-adjudicated the same number every time. So the arm below is
     // written, still as a NUMBER on each backend rather than a widened
-    // inequality. D19's Debug half is not re-observed here: this lane has no
+    // inequality. D19's Debug half is not re-observed here: this job has no
     // Debug leg, and that claim stays on the pre-migration pass's authority.
     //
-    // PHASE-6 TASK 4 (M6) DID NOT MOVE IT. The cap this arm runs at is the
-    // pre-M6 500, restored explicitly in make_options above, so arms A-C are
+    // THE SIZE-DERIVED QP MINOR CAP DID NOT MOVE IT. The cap this arm runs at is the
+    // earlier fixed 500, restored explicitly in make_options above, so arms A-C are
     // the SAME trajectory the Mac pass measured; the 303/304 history therefore
     // still applies unchanged. Arms D and E below are NEW and are MKL-observed
     // only -- they have no Apple value yet and must not be given one until a
     // Mac pass produces it.
-    // M7 W2 E2 step 2 (declared mover, S20): 303 -> 200 on MKL. The failed,
+    // Declared pin change: 303 -> 200 on MKL. The failed,
     // cap-pinned proposal's walks are shorter under the add-site exchange and
     // the zero-motion re-entry rule. The Accelerate arm above keeps its
-    // pre-E2 observed 304: UNOBSERVED under E2 (CLAUDE.md section 6).
-    // E2 fix6 (declared mover): 200 -> 18 on MKL -- the grey re-read (R-E)
+    // earlier observed 304: the new value is UNOBSERVED (CLAUDE.md section 6).
+    // Declared pin change: 200 -> 18 on MKL -- the grey re-read
     // reads the cap-pinned QPs' converged grey admissions dependent; majors,
     // minors and statuses unchanged. Accelerate UNOBSERVED.
-    // RF-1 A+B2: CONFIG-SPLIT at the 200 cap -- Release 559, Debug 501 (the restoration phase's
-    // factorizations; majors, minors and the status agree).
+    // With the QP-failure retry ladder: CONFIG-SPLIT at the 200 cap -- Release 559, Debug 501 (the
+    // restoration phase's factorizations; majors, minors and the status agree).
     // macOS (Accelerate) Release reads 686 (CI run 44991274789); Windows Release reads 559.
     // An off-reference Intel Linux Release runner (Xeon 6975P-C, avx512, mkl_auto_branch=14; CI
     // run 45064036804) reads 558: off the reference build, 558 or 559 is accepted (recorded).
-    // RF-1b: a Windows Release runner (clang-cl, MKL 2026.1, off-reference; CI run 45090941397 at
-    // 6dea31140, reading from the run's gtest XML) reads 560 -- Windows flips run to run (WX-R11)
-    // and read 559 at r4. The reference build still reads 559 with RF-1b (this test passes at 559
+    // A Windows Release runner (clang-cl, MKL 2026.1, off-reference; CI run 45090941397 at
+    // 6dea31140, reading from the run's gtest XML) reads 560 -- Windows flips run to run
+    // and read 559 on an earlier run. The reference build still reads 559 (this test passes at 559
     // on the reference Linux runner of that run and on the box, Release and Debug 501): off the
     // reference build 558, 559 or 560 is accepted (recorded).
 #if defined(USE_ACCELERATE_SPARSE)
@@ -1287,9 +1289,9 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         << "MKL Pardiso (303 before M7 W2 E2); Accelerate observed 304 pre-E2 (origin D19, "
            "re-adjudicated as M3-2)\n"
         << trajectory(off);
-    // M7 WX B1 collapse (design section 2.4): the Accelerate arm (304; then 303 -> 18 UNOBSERVED
-    // under E2) is deleted -- macOS run 40905599627 (head 864f5814, Accelerate pinned to one
-    // thread) reads 18 here, MKL's value. Register entry M3-2 carries the LATER DISPOSITION.
+    // The Accelerate arm (304; then 303 -> 18 UNOBSERVED) is deleted -- macOS run 40905599627
+    // (head 864f5814, Accelerate pinned to one thread) reads 18 here, MKL's value. The
+    // divergence register's entry carries the LATER DISPOSITION.
     EXPECT_EQ(off.steps[1].counters.diagnostics.probe_budget_stops, 0);
 
     // ---- ARM B: the default probe budget ---------------------------------
@@ -1324,13 +1326,13 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // 200 -- the budget here is the floor (continuation_detail::
     // kProbeBudgetFloor = 200; the cold step at p = 0.3 costs 2 minors, so
     // the ratio term is 4), and the crossing major is a cap-pinned QP.
-    // M7 W2 E2 step 2 (declared mover, S20): factorizations 14 -> 11 (and the
+    // Declared pin change: factorizations 14 -> 11 (and the
     // arm-A comparator 303 -> 200), same cause as arm A; majors and minors
     // unchanged. MKL-observed; no Accelerate value exists for this line.
-    // E2 fix6 (declared mover): factorizations 11 -> 9 (the arm-A comparator
-    // 200 -> 18), the grey re-read (R-E); majors and minors unchanged.
-    // RF-1 A+B2 (declared, at the 200 cap): 2 majors / 202 minors / 5 factorizations -- one
-    // capped QP, its R1 retry crossing the 200-minor floor.
+    // Declared pin change: factorizations 11 -> 9 (the arm-A comparator
+    // 200 -> 18), the grey re-read; majors and minors unchanged.
+    // With the QP-failure retry ladder (declared, at the 200 cap): 2 majors / 202 minors / 5
+    // factorizations -- one capped QP, its R1 retry crossing the 200-minor floor.
     EXPECT_EQ(on.steps[1].counters.major_iters, 2) << trajectory(on);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.steps[1].counters.qp_minor_iters, 202) << trajectory(on);
@@ -1364,14 +1366,14 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // ... and the sweep moved the proposal BACK rather than repeating it.
     EXPECT_LT(bm.steps[2].p(0), bm.steps[1].p(0)) << trajectory(bm);
 
-    // ---- ARM D: THE SAME SWEEP AT THE SHIPPED DEFAULT CAP (M6) -----------
-    // PHASE-6 TASK 4. Arms A-C restore the pre-M6 fixed cap of 500 explicitly
+    // ---- ARM D: THE SAME SWEEP AT THE SHIPPED DEFAULT CAP -----------
+    // Arms A-C restore the earlier fixed cap of 500 explicitly
     // (see make_options). This arm removes that line and nothing else, so the
     // solve runs at the size-derived default -- base = n + mi + #bounded =
     // 500 + 100 + 200 = 800, cap = max(500, 5 * 800) = 4000 -- and the
     // proposal arms A-C spend 1002 minors failing is simply SOLVED.
     //
-    // THIS IS M6's WHOLE ARGUMENT, IN ONE ASSERTION, and it is the mutation
+    // THIS IS THE SIZE-DERIVED CAP'S WHOLE ARGUMENT, IN ONE ASSERTION, and it is the mutation
     // target for the cap formula: revert the coefficient or the sentinel and
     // this arm goes back to a kNumericalError at step 1.
     SqpOptions derived_cap = make_options();
@@ -1400,8 +1402,8 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // and a one-sided assertion here would be flattery. The recovered
     // proposal costs MORE minors than the capped failure it replaces -- 1417
     // against 1002 -- because 1002 was a REFUSAL, not a solve, and the demand
-    // at that proposal was always higher than the cap. What M6 buys is not a
-    // cheaper step; it is a step that ARRIVES, and therefore a sweep that does
+    // at that proposal was always higher than the cap. What the size-derived default buys is
+    // not a cheaper step; it is a step that ARRIVES, and therefore a sweep that does
     // not have to back off and re-cross the same range.
     Index m6_minors = 0, off_minors = 0;
     for (const auto &step : m6.steps) {
@@ -1414,18 +1416,17 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         << "a refusal is cheaper than a solve; that is not a defect\n"
         << trajectory(m6);
 
-    // ---- ARM E: M6's cap AND the probe budget together -------------------
+    // ---- ARM E: the size-derived cap AND the probe budget together ----------
     // AND THE UNCOMFORTABLE HALF, MEASURED RATHER THAN OMITTED. On THIS
     // fixture the whole capped sweep costs FEWER minors than the whole
     // recovered one (1053 against 1431, 1.36x) -- because the controller was
     // using the cap as a de facto probe budget: the refusal cost 1002, the
     // back-off to p = 0.5 then crossed the range on two cheap warm steps, and
-    // that path is cheaper than solving the long proposal outright. M6 removes
-    // the refusal and the controller then pays full price for the long
-    // proposal.
+    // that path is cheaper than solving the long proposal outright. The size-derived default
+    // removes the refusal and the controller then pays full price for the long proposal.
     //
     // THE TWO LEVERS ARE COMPLEMENTS, WHICH IS WHY THIS ARM EXISTS. Turn
-    // Task 1's probe budget on ALONGSIDE the size-derived cap and the
+    // the probe budget on ALONGSIDE the size-derived cap and the
     // controller gets its early stop back explicitly, from a budget that says
     // what it means, instead of implicitly from a cap that was refusing
     // solvable subproblems. See docs/notes/2026-08-03-crash-basis.md Sec. 6.3.
@@ -1450,8 +1451,8 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // size-derived / 1464 size-derived + budget. The budget still ENGAGES --
     // the long proposal is abandoned, exactly as arm B's is -- but the
     // back-off step it forces is itself expensive at the larger cap, so the
-    // sweep total does not come back down. Task 1's lever and M6 are not
-    // substitutes for each other on this fixture, and claiming they compose
+    // sweep total does not come back down. The probe budget and the size-derived default are
+    // not substitutes for each other on this fixture, and claiming they compose
     // would have been the comfortable reading rather than the measured one.
     EXPECT_EQ(both.proposals_abandoned, 1)
         << "the probe budget must still engage under the size-derived cap\n"
@@ -1459,10 +1460,10 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     EXPECT_GT(both_minors, off_minors) << "both=" << both_minors << " off=" << off_minors << "\n"
                                        << trajectory(both);
 
-    // ---- ARM F: THE RF-1 RESCUE OF THE 500-CAP PROPOSAL ------------------
-    // The fixture arms A-C were pinned on until RF-1: cap 500, where the proposal 0.3 -> 0.7
-    // failed at the minor cap. The retry ladder now rescues it, so the sweep reaches p1 in three
-    // steps with nothing to abandon, the failure rescued rather than bounded.
+    // ---- ARM F: THE RETRY LADDER'S RESCUE OF THE 500-CAP PROPOSAL --------
+    // The fixture arms A-C were pinned on before the QP-failure retry ladder: cap 500, where the
+    // proposal 0.3 -> 0.7 failed at the minor cap. The retry ladder now rescues it, so the sweep
+    // reaches p1 in three steps with nothing to abandon, the failure rescued rather than bounded.
     SqpOptions rescued = make_options();
     rescued.qp.max_iterations = 500;
     F7CollocationChain model_rescued(100, 3, 2, 0.3, 1.0);
@@ -1509,7 +1510,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
 // **THE 25-STEP / 298-MINOR FIGURE BELONGS TO THE LONGER p: 0.3 -> 1.05
 // VARIANT OF THE SAME EXPERIMENT** (4 steps / 63 minors -> 25 / 298, a 4.7x
 // regression), NOT to this 0.3 -> 0.9 sweep; this comment used to attribute it
-// here (final fix wave, W11). Both readings are in continuation.h's
+// here. Both readings are in continuation.h's
 // kProbeBudgetFloor note and `2026-08-02-controller-retry-economics.md` §2.3,
 // which say explicitly that the two ranges are one experiment at two lengths.
 TEST(Continuation, HealthySweepIsBitIdenticalUnderTheProbeBudget) {
@@ -1636,7 +1637,7 @@ TEST(Continuation, RejectsMismatchedDimensions) {
     bad.dp_init = 0.1;
     EXPECT_THROW(run_continuation(model, p_vec(0.0), p_vec(1.0), driver, bad),
                  std::invalid_argument);
-    // PHASE-6 TASK 1: a negative probe budget has no reading (0 is the
+    // A negative probe budget has no reading (0 is the
     // disable value), so it is a caller error rather than a silent clamp.
     ContinuationOptions negative_budget;
     negative_budget.probe_budget = -1;

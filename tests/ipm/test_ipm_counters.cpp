@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-5 G6: IpmCounters, the regrouped IpmResult (the per-phase diagnostics and
+// IpmCounters, the regrouped IpmResult (the per-phase diagnostics and
 // last_ran_phase) and IpmSolveRecord::counters. Every read below is of a value a
 // real solve produced; the wiring tests fail when a field is dropped or crossed.
 
@@ -165,7 +165,7 @@ TEST(IpmCounters, TheTableNamesEveryFieldOfTheGroup) {
     static_assert(sizeof(hven::IpmCounters) ==
                   (hven::kIpmCountersFieldCount + 4) * sizeof(hven::Index) +
                       sizeof(hven::IpmDiagnosticCounters));
-    // M8 step 8c: the diagnostics block holds only the experimental store (1040 bytes).
+    // The diagnostics block holds only the experimental store (1040 bytes).
     static_assert(sizeof(hven::IpmDiagnosticCounters) == sizeof(hven::ExperimentalCounters));
     static_assert(sizeof(hven::IpmCounters) == 1184);
     EXPECT_EQ(hven::kIpmDiagnosticCountersFieldCount, 0u);
@@ -202,7 +202,7 @@ TEST(IpmCounters, ASolveFillsTheWholeSolveGroupAndTheWorkAgrees) {
     EXPECT_EQ(r.counters.start_level_used, hven::StartLevel::kCold) << "no payload";
 }
 
-// M8 AP-5 G7 (Q7): the convergence block's feasibility summary is max(equality,
+// The convergence block's feasibility summary is max(equality,
 // inequality) of the same row, on a problem with both kinds of row.
 TEST(IpmConvergence, FeasibilityIsTheMaxOfTheEqualityAndInequalityResiduals) {
     hven::IpmOptions o;

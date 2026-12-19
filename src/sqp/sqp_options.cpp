@@ -139,7 +139,7 @@ void validate(const SqpOptions &opts) {
     }
     enum_in_range(opts.qp.working_set_algebra, QpWorkingSetAlgebra::kSchurBorder,
                   "qp.working_set_algebra");
-    // THE ACCEPTABLE TIER (RF-1): finite and > 0 each. One below its convergence tolerance is
+    // THE ACCEPTABLE TIER: finite and > 0 each. One below its convergence tolerance is
     // legal: the tier reads the larger of the two (detail::effective_acceptable_tolerances), so
     // it is never tighter than convergence in the scaled measures.
     const SqpTerminationOptions &t = opts.termination;
@@ -206,7 +206,7 @@ void validate(const SqpOptions &opts) {
                         "first trial is judged",
                         opts.trust_region_min, opts.trust_region_initial, opts.trust_region_max));
     }
-    // THE PROBLEM-SCALING RULE'S TWO PARAMETERS (M6 W0.2). Validated
+    // THE PROBLEM-SCALING RULE'S TWO PARAMETERS. Validated
     // UNCONDITIONALLY, not under `if (opts.row_scaling)`: an options object
     // is a value a caller may flip a bool on later, and a rule that is
     // nonsensical the moment the toggle moves was already nonsensical when it
@@ -242,7 +242,7 @@ void validate(const SqpOptions &opts) {
                                     "advanced.qp_dump_directory is empty; name the "
                                     "directory the dump files are written to");
     }
-    // THE COLUMN LAYER (M7 W2 SCL), validated unconditionally for the same reason.
+    // THE COLUMN LAYER, validated unconditionally for the same reason.
     enum_in_range(opts.column_scaling, SqpColumnScaling::kAuto, "column_scaling");
     if (!(opts.column_scaling_threshold >= 1.0) || std::isinf(opts.column_scaling_threshold)) {
         throw std::invalid_argument(fmt::format(
@@ -270,13 +270,13 @@ void validate(const SqpOptions &opts) {
     // UNCONDITIONALLY, at every mode: a field is out of range whether or not
     // this solve will read it.
 
-    // THE START-POINT PROJECTION (M7 W2 M4), in declaration position.
+    // THE START-POINT PROJECTION, in declaration position.
     //
     // `project_start_point` is a BOOL and has NO refusable value: both states
     // are honoured, both are meaningful, and neither can be ill-formed. There
     // is no companion field it can contradict either -- it reads the model's
     // own declared box and nothing on this struct. So this entry is a stated
-    // line rather than a predicate, which is what the W2 per-toggle contract
+    // line rather than a predicate, which is what the per-toggle contract
     // (docs/notes/2026-09-m7-w2-a0-signals-design.md section 2, clause 2) asks
     // for: the field is accounted for HERE, in its declaration position, so
     // that the next field added beside it is written with a predicate rather
@@ -284,7 +284,7 @@ void validate(const SqpOptions &opts) {
     // Inventing an always-true test to fill the slot would be dead code that
     // proves nothing and would have to be read as if it did.
 
-    // THE SUBPROBLEM-FAILURE BUDGET (M7 W2 M1), in declaration position. An
+    // THE SUBPROBLEM-FAILURE BUDGET, in declaration position. An
     // `Index`, so the direct form applies rather than this file's
     // negation-of-acceptance idiom's NaN reason -- but it is written in the
     // negated form anyway, as the contract asks, so that the predicate READS as
@@ -303,21 +303,21 @@ void validate(const SqpOptions &opts) {
             opts.advanced.max_consecutive_qp_failures));
     }
 
-    // THE CAP RETRY (M7 W2 M1), in declaration position and on
+    // THE CAP RETRY, in declaration position and on
     // `project_start_point`'s terms above: `qp_cap_retry` is a BOOL with no
     // refusable value and no companion field it can contradict, so its entry is
     // this stated line rather than an always-true predicate.
 
-    // THE FAILED SUBPROBLEM'S OWN STEP (M7 W2 R2): `qp_failure_step` is a BOOL
+    // THE FAILED SUBPROBLEM'S OWN STEP: `qp_failure_step` is a BOOL
     // on the same terms -- no refusable value, no companion it can contradict.
 
-    // THE RESTORATION PROXIMITY WEIGHT (M7 W2 M2b) is the experimental key
+    // THE RESTORATION PROXIMITY WEIGHT is the experimental key
     // `sqp.restoration_proximity`: its range (finite, >= 0; `!(w >= 0.0)` refuses NaN) is the
     // registry's, checked at `set` and again by validate_experimental above. An infinite weight
     // is not "the term, very heavy": it makes the wrapper's objective +inf at every point but
     // the centre. 0.0 is the term's OFF state and the default.
 
-    // THE SUFFICIENT-REDUCTION RESUME (M7 W2 P1E): a fraction of the entry's
+    // THE SUFFICIENT-REDUCTION RESUME: a fraction of the entry's
     // violation, so [0, 1); 0 is OFF. `!(k >= 0) || !(k < 1)` refuses NaN too.
     if (!(opts.advanced.restoration_resume_reduction >= 0.0) ||
         !(opts.advanced.restoration_resume_reduction < 1.0)) {
@@ -333,16 +333,16 @@ void validate(const SqpOptions &opts) {
                         opts.advanced.restoration_stall_factorizations));
     }
 
-    // THE CURVATURE SOURCE (M7 QN stage 3): the mode must be one of the two; the
+    // THE CURVATURE SOURCE: the mode must be one of the two; the
     // window must hold a pair; and the restoration wrapper's exact zeta D^2 term has
-    // no QN split shipped (ruling C30 AMEND-7), so the combination is refused.
+    // no QN split shipped, so the combination is refused.
     enum_in_range(opts.hessian_mode, SqpHessianMode::kLbfgsDamped, "hessian_mode");
     if (!(opts.lbfgs_memory >= 1)) {
         throw std::invalid_argument(
             fmt::format("SqpSolver: lbfgs_memory ({}) must be >= 1 (the L-BFGS window length)",
                         opts.lbfgs_memory));
     }
-    // The experimental key `sqp.restoration_proximity`'s cross-field rule (design 2.6: written by
+    // The experimental key `sqp.restoration_proximity`'s cross-field rule (written by
     // hand in the engine's validate()); its range was checked by validate_experimental above.
     if (opts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
         const double zeta =
@@ -364,7 +364,7 @@ void validate(const SqpOptions &opts) {
     }
     // `qn_update_on_reject` and `qn_nonlinear_only` are BOOLs with no refusable value.
 
-    // THE RESTORATION PHASE'S CURVATURE AND ENTRY COUNT (M7 W2 RST).
+    // THE RESTORATION PHASE'S CURVATURE AND ENTRY COUNT.
     hven::detail::refuse_removed_enumerator(opts.advanced.restoration_curvature,
                                             "advanced.restoration_curvature");
     enum_in_range(opts.advanced.restoration_curvature,
@@ -421,15 +421,15 @@ void validate(const SqpOptions &opts) {
             opts.advanced.adaptive_dual_regularization_max));
     }
 
-    // THE DENSE ARM: kNever, kAlways and kAuto (M8 DN-3: the dense arm for each analyzed
+    // THE DENSE ARM: kNever, kAlways and kAuto (kAuto: the dense arm for each analyzed
     // pattern whose order is at most the library's threshold,
     // detail::kSqpDenseSelectionThreshold). The threshold is not a caller's option yet.
     enum_in_range(opts.linear.dense_policy, hven::linear::DensePolicy::kAuto,
                   "linear.dense_policy");
 }
 
-// The SQP engine's named presets. "default" is the only one until M8's labeled
-// configs; it returns a default-constructed value, which is what every caller
+// The SQP engine's named presets. "default" is the only one until labeled
+// configs are added; it returns a default-constructed value, which is what every caller
 // that writes `SqpOptions{}` already gets. The refusal lists the valid names for
 // the same reason ipm_preset()'s does.
 SqpOptions sqp_preset(std::string_view name) {
@@ -454,8 +454,8 @@ SqpOptions worker_options(SqpOptions base) {
 // and missing from the metadata or the reverse. The contract -- order, prefixes, enumerator
 // names, shortest round-trip doubles -- is documented once at dump_options(const IpmOptions &,
 // std::ostream &) in ipm/ipm_options.h and is not restated here. The tables are checked against
-// the structs at compile time, below. (M7 W0 T5(b) wrote the dump by hand, one line per field,
-// pinned by a drift test; M8 AP-4 G1 replaced it with the tables.)
+// the structs at compile time, below. (The dump was once written by hand, one line per field,
+// pinned by a drift test; the tables replaced it.)
 //
 // NOTHING BELOW WEAKENS THIS FILE'S FP PREMISE. The dump performs no floating-point operation
 // either: every double it touches is handed to fmt::format for rendering, exactly as the
@@ -480,7 +480,7 @@ HVEN_CHECK_OPTIONS_TABLE_G(SqpOptions, HVEN_SQP_OPTIONS_FIELDS)
 
 namespace {
 
-// CANONICAL BYTES, NOT THE CALLER'S FORMATTING (M7 W0 T5 fix round 1, sol Important 1): every line
+// CANONICAL BYTES, NOT THE CALLER'S FORMATTING: every line
 // is rendered whole and handed to the stream by `write()`, an UNFORMATTED output function, so the
 // caller's flags, precision, width, fill and imbued locale reach no byte of the output. The
 // reasoning is recorded in full in src/ipm/ipm_options.cpp.

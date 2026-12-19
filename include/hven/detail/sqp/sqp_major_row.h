@@ -165,7 +165,7 @@ struct SqpMajorRow {
     ///        inexact_reason / inexact_disposition, taken from the same QpSolution).
     std::optional<QpInexactReason> qp_inexact_reason;
     std::optional<QpInexactDisposition> qp_inexact_disposition;
-    /// @brief The second-order report of the same QP answer (S0): present iff the answer's
+    /// @brief The second-order report of the same QP answer: present iff the answer's
     ///        effective status is kOptimal or its raw status was kInexact, absent on a
     ///        fallback-reported row. Reporting only: no driver decision reads it.
     std::optional<detail::QpSecondOrderReport> qp_second_order;

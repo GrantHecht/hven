@@ -24,7 +24,7 @@
 //       a NULL result: the mode ENGAGED on 67-88 % of warm/hot majors and its
 //       watchdog NEVER fired, yet not one observed count moved when the lever
 //       was flipped. Default-true was neither supported nor undermined, and
-//       the human ruling was to keep it and re-adjudicate on a corpus that can
+//       the decision was to keep it and re-adjudicate on a corpus that can
 //       discriminate.
 //   (b) kappa_soc -- the never-adopted magnitude gate on the SECOND-ORDER
 //       CORRECTION attempt: gate the attempt itself, not just its success, on
@@ -171,8 +171,8 @@ class HsSweep : public ParametricNlpModel {
   public:
     // `tilt` has size n(), `ce_shift` size me(), `ci_shift` size mi() -- all
     // three taken from the base problem, so a mis-sized vector is a
-    // construction-time error and cannot survive to a solve (project rule T6:
-    // the sizes are in the message).
+    // construction-time error and cannot survive to a solve (a diagnostic is folded
+    // into the thrown message: the sizes are in it).
     HsSweep(int hs_number, Vec tilt, Vec ce_shift, Vec ci_shift, double p_init)
         : number_(hs_number), base_(make_hs(hs_number).model), tilt_(std::move(tilt)),
           ce_shift_(std::move(ce_shift)), ci_shift_(std::move(ci_shift)), p_(p_init) {

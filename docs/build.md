@@ -10,7 +10,7 @@ target's translation units. It exists because this library's build time
 is dominated by header parsing, not by how much code any one file
 contains.
 
-It is enabled **only under Clang** (M7 W2 E4 fix round 4).
+It is enabled **only under Clang** (GCC builds get no PCH).
 `src/CMakeLists.txt` guards `target_precompile_headers()` on the compiler
 id, so a build with any other front end — notably the GCC that
 `scripts/check_install_smoke.sh`'s default arm picks up — configures with
@@ -62,13 +62,13 @@ Bar 2 is the one that matters most. The translation-unit section of
 presumed for anything touching engine code, and a byte-identical object
 is the strongest available proof: identical bytes cannot move a
 golden-rig row or a counter. With the current list, every object file the
-Linux build produces (28 of them: 21 after M3 phase-C T1/T2 added
-`sqp/sqp_print.cpp` and `core/ledger.cpp` and brought the
+Linux build produces (28 of them: 21 once
+`sqp/sqp_print.cpp` and `core/ledger.cpp` were added and brought the
 previously-unmeasured `kkt/kkt_factor.cpp` into the measurement table,
-then T3's `sqp/sqp_options.cpp` and `core/enum_names.cpp`, then
-T4's `sqp/globalization/funnel.cpp`, then T5's `sqp/sqp_solver.cpp`,
-then T6's `sqp/globalization/soc_elastic_restoration.cpp`, then
-T7's `warmstart/crossover.cpp`, then T8's
+then `sqp/sqp_options.cpp` and `core/enum_names.cpp`, then
+`sqp/globalization/funnel.cpp`, then `sqp/sqp_solver.cpp`,
+then `sqp/globalization/soc_elastic_restoration.cpp`, then
+`warmstart/crossover.cpp`, then
 `sqp/continuation.cpp`)
 *and* `libhven.a` itself
 are byte-identical with and without the PCH — which is what
@@ -152,7 +152,7 @@ enough to be worth stating precisely:
   GCC 16.2.1 with ccache 4.12.3: such an edit to
   `include/hven/core/solver_status.h` gets a `preprocessed_cache_hit`
   and a served `.gch` byte-identical to the pre-edit one. This is not a
-  hypothetical — it is what failed M7 W2 E4's install-smoke gate on
+  hypothetical — it is what failed the install-smoke gate on
   sources that build it green. Clang is unexposed because it records
   each input's size and mtime in the AST file and refuses one whose
   inputs moved, so the same stale artifact is a loud refusal rather than
@@ -185,8 +185,7 @@ them:
   and all three CI lanes use, so this was already outside the supported
   configuration — but it is a real boundary on the claim, not a
   rounding error. `scripts/check_pch_neutrality.sh` defaults to clang
-  for this reason and prints the compiler it used. As of M7 W2 E4 fix
-  round 4 the boundary is closed by construction rather than by
+  for this reason and prints the compiler it used. The boundary is closed by construction rather than by
   convention: no GCC build gets a PCH, so there is no GCC object whose
   identity is in question. Running that script with
   `-DCMAKE_CXX_COMPILER=g++` now fails its engagement assertion, and
@@ -246,13 +245,13 @@ code path differs and no iparm value changes. `SymmetricFactor::threads()` still
 reports the stored request, not an effective width. A consumer that needs
 multi-threaded Pardiso must build with `intel`.
 
-## LTO installs (M6 W6 T3, 2026-09-14)
+## LTO installs (2026-09-14)
 
-`HVEN_LINK_TIME_OPT` is **OFF by default** and W6 did not move that default.
+`HVEN_LINK_TIME_OPT` is **OFF by default** and that default was not moved.
 The reason it is off is older than this section — "thin-LTO was measured to buy
-this library nothing (M4 Task 9's bench legs)", `CMakeLists.txt:79-80` — and M6
-W6 T3 did **not** re-measure it: that task asserted no wall-clock number at all
-and says nothing about whether an LTO build is faster or slower. What T3 did do
+this library nothing (the M4 bench legs)", `CMakeLists.txt:79-80` — and the
+LTO-install work did **not** re-measure it: it asserted no wall-clock number at all
+and says nothing about whether an LTO build is faster or slower. What it did do
 is turn the option on once, end to end, and write down what turning it on does
 to an **install**. The evidence is `docs/notes/data/2026-09-m6-w6-lto/`
 (`README.md` sections 5 and 7 (b)-(d); `install-smoke.txt`, whose section (iii)
@@ -279,7 +278,7 @@ installs correctly; only that one consumer link fails. A clang consumer linking
 through `lld`, or through a `ld.bfd` that can load `LLVMgold.so`, was **not
 run** and nothing is claimed for it. Windows and Apple are **UNOBSERVED**.
 
-**Documented, not remedied.** W6 states the constraint and builds no fix, and
+**Documented, not remedied.** This section states the constraint and builds no fix, and
 the default posture is unchanged either way. The registered remedy candidate —
 for the next window that touches the exported target, and with tycho's consume
 input, since tycho is the consumer this would reach — is a **conditional
@@ -300,8 +299,8 @@ the front end whose arms pass. So the CI shape of that check does not exercise
 clang's LTO at all, and would stay green even if this constraint bit a clang
 consumer. A caller that needs a particular front end passes
 `-DCMAKE_CXX_COMPILER=...` as an argument to the script, which forwards every
-argument to both configures; that is how T3's two clang arms were taken. No CI
-matrix arm was added for LTO: it would duplicate a lane to guard a switch that
+argument to both configures; that is how the two clang arms were taken. No CI
+matrix arm was added for LTO: it would duplicate a CI job to guard a switch that
 is off, and it would go green at the GCC front end while the clang consume path
 stayed broken. If anything is added later, it is one smoke invocation with LTO
 on at the clang front end, **after** the remedy above is ruled on.
@@ -442,7 +441,7 @@ target_sources(hven PRIVATE
 #   - sqp/sqp_print.cpp: the printing surface.
 #
 #   - trace/json_lines_trace_sink.cpp: JsonLinesTraceSink, the machine-trace schema
-#     v0 serializer (M6 W4). Printing code by any reading -- one ostream, one
+#     v0 serializer (M6). Printing code by any reading -- one ostream, one
 #     line per event, no arithmetic on the values it formats -- so section 5
 #     selects a TU for it on exactly the ground sqp_print.cpp stands on. It is
 #     off by default: nothing in the library constructs one.
@@ -458,12 +457,12 @@ target_sources(hven PRIVATE
 #     everything it orchestrates), together with the free functions
 #     sqp/sqp_solver.h declares alongside the class. That TU's banner
 #     carries the counter-identity bar any redraw of the boundary must clear,
-#     and the ruling under which the TR update functions travel with the loop
+#     and the reason the TR update functions travel with the loop
 #     while the TR policy constants stay in globalization. The object-file
-#     evidence that the carve removed no inlining is in the W0.1c report, not
-#     in that banner.
+#     evidence that the carve removed no inlining is recorded in the
+#     engineering notes, not in that banner.
 #
-#   - sqp/problem_scaling.cpp: the W0.2 problem-scaling layer's factor
+#   - sqp/problem_scaling.cpp: the problem-scaling layer's factor
 #     computation. Options-shaped code that runs once per solve, so section 5
 #     selects a TU for it on the same ground sqp_options.cpp stands on; it
 #     carries the same `!(x > 0.0)` NaN-rejection idiom and names that file's
@@ -587,14 +586,14 @@ no longer exist.
 #     (this source has since moved to model/non_linear_program.cpp; the row
 #     above is left at its original path, recording the sweep as it ran)
 #   drivers/interior_point_solver_settings.cpp    4.00 -> 2.45  -1.55  identical
-#     (renamed to ipm/ipm_options.cpp at M6 W5 T8.3, which also deleted the
+#     (renamed to ipm/ipm_options.cpp, which also deleted the
 #     ~50 set_*() bodies and the four strto_*() parsers this row was measured
 #     over; the row is left as it ran, and the shrunken TU's own PCH benefit is
 #     UNMEASURED -- registered for the next measurement pass, not re-derived
 #     here)
 #   drivers/interior_point_solver_print.cpp       4.09 -> 2.56  -1.53  identical
 #   model/nlp_solver.cpp                          4.09 -> 2.56  -1.53  identical
-#     (this source was DELETED at M6 W5 T8.9 with the NLPSolver wrapper; the
+#     (this source was DELETED with the NLPSolver wrapper; the
 #      row is left as it ran)
 #   model/nlp_adapter.cpp                         4.61 -> 3.15  -1.46  identical
 #     ------ opted out, faster but NOT byte-identical ------
@@ -692,7 +691,7 @@ that file.
 # different order from the one src/hven_pch.h prefixes, and that property has
 # failed bar 2 for every SQP-side TU measured so far.
 #
-# 37 as of sqp/problem_scaling.cpp, the M6 W0.2 problem-scaling layer's
+# 37 as of sqp/problem_scaling.cpp, the problem-scaling layer's
 # factor computation. It stays OUT on the same footing as the eight above --
 # no measurement exists for it, and out is the unmeasured default. It is also
 # the cheapest TU in the target to compile: two standard headers and one
@@ -700,7 +699,7 @@ that file.
 # only core/types.h), so it shares none of src/hven_pch.h's prefix and has
 # almost nothing for a PCH to save.
 #
-# 38 as of qp/ipqp/ipqp_kkt_layout.cpp, the M6 W1 interior-point QP tier's KKT
+# 38 as of qp/ipqp/ipqp_kkt_layout.cpp, the interior-point QP tier's KKT
 # scatter plan. It stays OUT on the same footing as the nine above -- no
 # measurement exists for it, and out is the unmeasured default. Its include
 # set is small and shares little with src/hven_pch.h's prefix: its own header
@@ -710,7 +709,7 @@ that file.
 # blocks and their dimensions, not against QpProblem -- so there is even less
 # for a shared PCH to save here than for the SQP-side TUs above it.
 #
-# 39 as of qp/ipqp/ipqp_engine.cpp, the M6 W1 interior-point QP tier's iteration:
+# 39 as of qp/ipqp/ipqp_engine.cpp, the interior-point QP tier's iteration:
 # the clamp-centred box, the Mehrotra predictor-corrector, the monotone
 # (rho, delta) ladder and the relative-KKT stopping rule. It stays OUT on the
 # same footing as the ten above -- no measurement exists for it, and out is the
@@ -723,41 +722,41 @@ that file.
 # prefixes, and that property has failed bar 2 for every SQP-side TU measured
 # so far.
 #
-# 40 as of qp/ipqp_trace.cpp (M6 W1 task 8 fix round 1, R6; the file is
-# trace/trace.cpp since M6 W5 T4): one out-of-line defaulted destructor for
+# 40 as of qp/ipqp_trace.cpp (the file is
+# trace/trace.cpp now): one out-of-line defaulted destructor for
 # TraceSink, one include. Stays OUT on the same unmeasured-default footing as
 # the eleven above -- there is nothing here for a shared PCH to save.
 #
-# 41 as of trace/json_lines_trace_sink.cpp (M6 W4 task 1): the machine-trace schema v0
+# 41 as of trace/json_lines_trace_sink.cpp (the machine-trace schema v0
 # serializer. Stays OUT on the same unmeasured-default footing as the twelve
 # above. It includes its own header (core/types.h plus trace/trace.h),
 # fmt/format.h and four standard headers -- a different set in a different
 # order from the one src/hven_pch.h prefixes, which is the SQP-side prior that
 # has failed bar 2 for every such TU measured so far.
 #
-# 42 as of ipm/ipm_phase_status.cpp (M6 W5 T8.2): the shared status vocabulary's
+# 42 as of ipm/ipm_phase_status.cpp (the shared status vocabulary's
 # switches. Stays OUT on the same unmeasured-default footing as the thirteen
 # above. It includes its own header (core/solver_status.h plus the interior-point
 # forward header), fmt/format.h and <stdexcept> -- a different set in a different
 # order from the one src/hven_pch.h prefixes.
 #
-# 43 as of solver/solve_result.cpp (M6 W5 T8.4): the shared declared
+# 43 as of solver/solve_result.cpp (the shared declared
 # diagnostics' one definition. Stays OUT on the same unmeasured-default footing
 # as the fourteen above. It includes its own header (core/types.h,
 # warmstart/warm_start.h), fmt/format.h and
 # three standard headers -- a different set in a different order from the one
 # src/hven_pch.h prefixes.
 #
-# 44 as of trace/console_trace_sink.cpp (M6 W5 T8.7): both engines' console
+# 44 as of trace/console_trace_sink.cpp (both engines' console
 # tables, rendered from the trace stream. NOT a PCH source, on the same
 # unmeasured-default footing as the fifteen above -- it includes its own header
 # (trace/trace.h, fmt/color.h, <cstdio>), sqp/sqp_solver.h,
 # ipm/ipm_iterate.h and three standard headers, again a different
 # set in a different order from src/hven_pch.h's prefix.
 #
-# 43 as of M6 W5 T8.7b, which DELETED drivers/interior_point_solver_print.cpp.
-# That file held the interior-point console table; T8.7 moved all but three of
-# its functions into the sink above, and T8.7b moved those three
+# 43 as of the deletion of drivers/interior_point_solver_print.cpp.
+# That file held the interior-point console table; all but three of its
+# functions moved into the sink above, and those three moved
 # (print_beginning, print_finished, print_exit_stats) with the events that
 # carry them -- ipm.phase.begin, ipm.phase.end and ipm.phase.exit. It was a PCH
 # source (measured 4.09 -> 2.56 s, byte-identical, in the original sweep) and
@@ -767,70 +766,70 @@ that file.
 # engine has no printing TU left at all: there is no fmt::print anywhere in
 # src/ipm/ipm_solver.cpp.
 #
-# 43 as of sqp/equality_basis.cpp (M7 W2 E1): the SQP driver's independent
+# 43 as of sqp/equality_basis.cpp (the SQP driver's independent
 # equality basis. NOT a PCH source, on the same unmeasured-default footing as
 # the others outside the list: it includes its own header, Eigen's SparseQR,
 # OrderingMethods and SparseCholesky modules, fmt/format.h and four standard
 # headers, a different set from src/hven_pch.h's prefix.
 #
-# 44 as of qp/walk/ws_independence.cpp (M7 W2 E2): the QP walk's working-set
+# 44 as of qp/walk/ws_independence.cpp (the QP walk's working-set
 # dependency test and entry detector. NOT a PCH source, on the same
 # unmeasured-default footing.
 #
-# 45 as of sqp/quasi_newton/lbfgs_damped.cpp (M7 QN stage 1): the damped compact
+# 45 as of sqp/quasi_newton/lbfgs_damped.cpp (the damped compact
 # L-BFGS math class. NOT a PCH source, on the same unmeasured-default footing: it
 # includes its own header (Eigen/Dense), fmt/format.h and standard headers, a
 # different set from src/hven_pch.h's prefix.
 #
-# 46 as of sqp/quasi_newton/mixed_lift.cpp (M7 QN stage 2): the quasi-Newton mixed-lift QP
+# 46 as of sqp/quasi_newton/mixed_lift.cpp: the quasi-Newton mixed-lift QP
 # adapter. NOT a PCH source, on the same unmeasured-default footing: it includes its own
 # header, fmt/format.h and standard headers, a different set from src/hven_pch.h's prefix.
 #
-# 47 as of sqp/quasi_newton/qn_lift_bridge.cpp (M7 QN stage 3): the quasi-Newton engine-call
+# 47 as of sqp/quasi_newton/qn_lift_bridge.cpp: the quasi-Newton engine-call
 # decorator. NOT a PCH source, on the same unmeasured-default footing.
-# 48 as of sqp/quasi_newton/qn_models.cpp (M7 QN quality): the full-memory damped BFGS and
+# 48 as of sqp/quasi_newton/qn_models.cpp: the full-memory damped BFGS and
 # the nonlinear-variables-only restriction. NOT a PCH source, on the same unmeasured-default
 # footing.
-# 49 as of model/validation_errors.cpp (M8 AP-2 B1): the cold throw-message paths of the model
+# 49 as of model/validation_errors.cpp: the cold throw-message paths of the model
 # contract's inline checks. NOT a PCH source, on the same unmeasured-default footing: it
 # includes fmt and the four model headers, a different set from src/hven_pch.h's prefix.
 # 50, 51 as of ipm/ipm_solver_handle.cpp and sqp/sqp_solver_handle.cpp (M8 AP-2 B1):
 # the public IpmSolver / SqpSolver handles' forwarding bodies. NOT PCH sources, on the same
 # footing: each includes only its implementation header.
-# 52, 53 as of model/nlp.cpp and model/problem.cpp (M8 AP-2 B2): the Nlp contract's default
+# 52, 53 as of model/nlp.cpp and model/problem.cpp: the Nlp contract's default
 # members and the Problem every solve takes. NOT PCH sources, on the same unmeasured-default
 # footing: nlp.cpp includes its own header and fmt; problem.cpp the model transcription
 # headers in its own order, a different set from src/hven_pch.h's prefix.
-# 54 as of solver/common_options.cpp (M8 AP-2 B3): the one CommonOptions validator. NOT a PCH
+# 54 as of solver/common_options.cpp: the one CommonOptions validator. NOT a PCH
 # source, on the same unmeasured-default footing: it includes only its own header, fmt and
 # the standard library.
-# 55 as of solver/result_message.cpp (M8 AP-2 B4): the one-line stop message built by the
+# 55 as of solver/result_message.cpp: the one-line stop message built by the
 # public handles. NOT a PCH source, on the same footing: it includes only its own header,
 # the option and result headers, fmt and the standard library.
-# 56 as of solver/callback_rows.cpp (M8 AP-2 B4): the row-space compose of an iteration
+# 56 as of solver/callback_rows.cpp: the row-space compose of an iteration
 # event's multipliers. NOT a PCH source, on the same footing: it includes only its own header
 # and the problem access header.
-# 57 as of linear/dense_session.cpp (M8 DN-1): the dense arm behind SymmetricFactor. NOT a PCH
+# 57 as of linear/dense_session.cpp: the dense arm behind SymmetricFactor. NOT a PCH
 # source, on the same unmeasured-default footing: it includes its own header, fmt, the LAPACKE
 # header (or the Accelerate shim) and the standard library.
-# 58 as of solver/counters_dump.cpp (M8 TR-E): dump_counters for both results, written from the
+# 58 as of solver/counters_dump.cpp: dump_counters for both results, written from the
 # counters' X-macro tables. NOT a PCH source, on the same footing: it includes only the counter and
 # result headers, fmt and the standard library.
 # 57 as of RS-1a: util/color_text.cpp (enable_color_console, no caller) deleted with its private header.
-# 58 as of linear/matching_scaling.cpp (M8 sparse-equil-v4): the maximum-product matching and its
+# 58 as of linear/matching_scaling.cpp: the maximum-product matching and its
 # symmetric scaling. NOT a PCH source, on the same unmeasured-default footing: it includes its own
 # header, fmt and the standard library, a different set from src/hven_pch.h's prefix.
 # 59 as of RS-R1 (qp/ipqp/ipqp_options.cpp added; trace_writer.cpp renamed json_lines_trace_sink.cpp).
-# 60 as of qp/qp_dump_writer.cpp (M8 I17; recorded here by PF-4).
-# 61 as of linear/analysis_tally.cpp (M8 PF-4): the per-thread analysis tally both platform adapters
+# 60 as of qp/qp_dump_writer.cpp (recorded here for completeness).
+# 61 as of linear/analysis_tally.cpp: the per-thread analysis tally both platform adapters
 # record into. NOT a PCH source, on the same unmeasured-default footing: it includes the public factor
 # header and <unordered_set> only.
-# 62-64 as of M8 AP-4 G1 (the three option-enum-name TUs): switch tables run once per dump, NOT PCH
-# sources, on the same unmeasured-default footing (recorded here by the PF-4/AP-4 integration).
-# 65 as of M8 AP-4 G2 (the options-reference TU): runs once per reference, NOT a PCH source.
-# 66 as of ainf-fix (sqp/globalization/second_order_certificate.cpp, the restoration certificate's
+# 62-64 as of the three option-enum-name TUs: switch tables run once per dump, NOT PCH
+# sources, on the same unmeasured-default footing (recorded here for completeness).
+# 65 as of the options-reference TU: runs once per reference, NOT a PCH source.
+# 66 as of sqp/globalization/second_order_certificate.cpp (the restoration certificate's
 # second-order check): runs only at a would-be certificate of infeasibility, NOT a PCH source.
-# 67 as of ainf-fix v2 (linear/dense_spectral.cpp, LAPACK dsyev/dgesvd for that check's small
+# 67 as of linear/dense_spectral.cpp (LAPACK dsyev/dgesvd for that check's small
 # tier): runs only inside the check, NOT a PCH source.
 # 68-75, each OUT of the PCH on the unmeasured-default footing:
 #   qp/walk/stationarity_witness.cpp, the walk's stationarity-witness reading at a kOptimal exit;

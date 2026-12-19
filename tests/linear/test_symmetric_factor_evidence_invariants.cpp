@@ -263,7 +263,7 @@ TEST(SymmetricFactorThreadCount, AdoptReportsTheCountSetAfterTheAnalysis) {
            "adopter receives";
 }
 
-// M3 final review (FX-4): the reader reports the count THIS ENGINE'S NEXT CALL
+// The reader reports the count THIS ENGINE'S NEXT CALL
 // will run at, which on a shared session is the SESSION's current count -- not
 // a snapshot of the Options this engine was built from. The distinction is
 // invisible at adopt() time (adopt seeds Options from the session) and only

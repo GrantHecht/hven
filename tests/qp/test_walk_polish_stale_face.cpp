@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // THE TERMINAL POLISH ON A FACE THAT MOVED AFTER ITS EQP. Three small QPs, kept verbatim (exact
-// hex) from the QPD seeded random-QP search, on which the walk's certified exit reached the polish
+// hex) from the seeded random-QP search, on which the walk's certified exit reached the polish
 // with the pass's EQP answer solved on a SMALLER working set than the one it was about to be priced
 // on: the pass stood still (zero motion), snapped onto that answer, and the shift homotopy then
 // added the rows the snapped point violated -- so stage 1 indexed the answer's working-row

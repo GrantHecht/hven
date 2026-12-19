@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W0 T5(b): THE DRIFT PIN for dump_options(); re-derived at M8 AP-4 G1.
+// THE DRIFT PIN for dump_options().
 //
 // The dump is a walk over the per-struct options tables (detail/*/..._options_fields.h). Nothing in
 // the language stops a field being added to IpmOptions or SqpOptions without a row, so the
@@ -62,18 +62,8 @@ using hven::SqpOptions;
 // LINUX x86-64, clang, the project's own flag regime. These numbers are layout,
 // not contract: a different ABI, alignment or standard library legitimately
 // produces others, which is why the asserts are gated. Apple and Windows values
-// are UNOBSERVED and deliberately not guessed. IpmOptions re-observed at the M8 AP-5 G-RB rider
-// (472, one enum removed); SqpOptions at M8 RF-1 (760, `termination` added); SqpOptions and
-// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); IpmOptions,
-// IpmLinearOptions, SqpOptions and SqpLinearOptions at the M8 API round step 5c (456 / 40 / 768 /
-// 4, the reserved `linear.max_dense_dimension` removed); IpmOptions and SqpOptions at the M8 API
-// round step 7 (480 / 792, the `experimental` container added: one std::vector each); SqpOptions
-// and SqpAdvancedOptions at step 9d (768 / 432, `row_scaling_power_of_two`,
-// `restoration_proximity` and `restoration_slack_reset` became experimental keys); SqpOptions and
-// SqpAdvancedOptions at the v0.2.0 truth pass (760 / 424, `ssn_hint_rule` removed; observed on
-// Linux at 783c3e339 by hven-fedora; the current values). All other values re-observed at M8
-// AP-2 B3, which re-laid every options struct (the history of earlier values is in docs/notes and
-// in git).
+// are UNOBSERVED and deliberately not guessed. The values below were last re-observed on
+// Linux x86-64 at the v0.2.0 options layout (the history of earlier values is in git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
 static_assert(sizeof(IpmOptions) == 480, "IpmOptions' layout moved on Linux x86-64. If a field "
@@ -182,15 +172,14 @@ TEST(OptionsDump, SqpDumpsTheTu0LeversAtTheirOldConstants) {
     }
 }
 
-// SqpOptions::equality_basis is ON by default (M7 W2 E1b; off from E1 fix round 1 until
-// E1b moved the split onto the hven::linear backend -- a DECLARED dump move).
+// SqpOptions::equality_basis is ON by default (it was off until the split moved onto the
+// hven::linear backend -- a DECLARED dump move).
 TEST(OptionsDump, SqpDumpsTheEqualityBasisOn) {
     EXPECT_TRUE(has_line(dump_to_string(SqpOptions{}), "advanced.equality_basis = true"));
 }
 
-// SqpOptions::project_start_point is ON by default (M7 W2 ladder round, L2 = proposal E5;
-// off from M7 W2 M4 until then -- a DECLARED dump move, digest in
-// docs/notes/data/2026-09-m7-w2-ladder/README.md). The line count is unchanged.
+// SqpOptions::project_start_point is ON by default (it was off until then -- a
+// DECLARED dump move). The line count is unchanged.
 TEST(OptionsDump, SqpDumpsTheStartPointProjectionOn) {
     EXPECT_TRUE(has_line(dump_to_string(SqpOptions{}), "project_start_point = true"));
 }
@@ -214,7 +203,7 @@ TEST(OptionsDump, EnumsPrintEnumeratorNames) {
     EXPECT_TRUE(has_line(ipm, "advanced.optimize_barrier_mode = kLoqo")) << ipm;
     // 0.2.1 (declared): the default search runs the nested l1 restoration.
     EXPECT_TRUE(has_line(ipm, "advanced.restoration_mode = kL1Nested")) << ipm;
-    // M8 DN-3 flip (declared): the default moved from kNever to kAuto.
+    // (declared): the default moved from kNever to kAuto.
     EXPECT_TRUE(has_line(ipm, "linear.dense_policy = kAuto")) << ipm;
     EXPECT_TRUE(has_line(ipm, "common.verbosity = kSilent")) << ipm;
     EXPECT_TRUE(has_line(ipm, "phases = [kOptimize]")) << ipm;
@@ -222,7 +211,7 @@ TEST(OptionsDump, EnumsPrintEnumeratorNames) {
 
 // Declaration order, shortest round-trip doubles, optionals as `unset`, bools as
 // words: the head of the IPM dump verbatim, which is the cheapest way to pin the
-// format itself. RE-DERIVED at M8 AP-2 B3 (declared): the options were re-laid
+// format itself. RE-DERIVED (declared): the options were re-laid
 // into tiers, and doubles moved from `{:.17g}` (`9.9999999999999995e-07`) to the
 // shortest round-trip form (`1e-06`).
 TEST(OptionsDump, IpmDumpHeadIsVerbatim) {
@@ -245,7 +234,7 @@ TEST(OptionsDump, IpmDumpHeadIsVerbatim) {
     EXPECT_EQ(text.substr(0, head.size()), head) << text;
 }
 
-// M8 AP-5 G7 (Q7): the four termination tolerances print under their renamed keys
+// The four termination tolerances print under their renamed keys
 // (the field count, the layout and the line count above are unchanged by a rename).
 TEST(OptionsDump, TheTerminationTolerancesPrintUnderTheStationarityAndComplementarityNames) {
     const std::string text = dump_to_string(IpmOptions{});
@@ -301,7 +290,7 @@ TEST(OptionsDump, NoTrailingWhitespace) {
 }
 
 // ---------------------------------------------------------------------------
-// THE POISONED STREAM (M7 W0 T5 fix round 1, sol Important 1).
+// THE POISONED STREAM (sol Important 1).
 //
 // The declaration promises "the same value dumps the same bytes in any
 // process". A printer built out of `os << name << " = " << v` does not keep
@@ -386,7 +375,7 @@ TEST(OptionsDump, ReadsTheValueItWasGiven) {
 }
 
 // ---------------------------------------------------------------------------
-// THE REGISTRY vs THE HAND-WRITTEN DUMP IT REPLACED (M8 AP-4 G1).
+// THE REGISTRY vs THE HAND-WRITTEN DUMP IT REPLACED.
 //
 // tests/solver/fixtures/options_dump/ holds the bytes the hand-written printer produced at base
 // 0cecdc6d0, before it was re-implemented over the options tables: IpmOptions{}, each ipm_preset,

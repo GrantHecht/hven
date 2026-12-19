@@ -2,11 +2,11 @@
 // (see LICENSE).
 
 // The opt-in constraint-multiplier seed and apply_staged_multipliers -- the
-// path Nlp::starting_multipliers() feeds through, which since M6 W5
-// T8.9 is the caller's own: declared_route.h's starting_multiplier_seed over
+// path Nlp::starting_multipliers() feeds through, which is now the caller's
+// own: declared_route.h's starting_multiplier_seed over
 // NlpProblemModel::split_user_multipliers, handed to the payload overload.
 //
-// M6 W5 T8.5 REPLACED THE ENTRY, not the behaviour. IpmSolver::
+// THE PAYLOAD REPLACED THE ENTRY, not the behaviour. IpmSolver::
 // set_initial_multipliers()/clear_initial_multipliers() are gone; a seed is the
 // MULTIPLIERS-ONLY FORM of the shared payload -- a WarmStart with an EMPTY
 // `primal_` -- handed to `solve(model, x0, warm, budget)` as an argument. The
@@ -210,7 +210,7 @@ struct SeedEqOnlyProblem : Nlp {
     std::string name() const override { return "SeedEqOnlyProblem"; }
 };
 
-// THE MULTIPLIERS-ONLY SEED, built here (M6 W5 T8.5).
+// THE MULTIPLIERS-ONLY SEED, built here.
 // IpmSolver::set_initial_multipliers() is gone; a seed is now a
 // WarmStart whose `primal_` is EMPTY, carrying the two row blocks and the
 // program's declaration stamp, handed to `solve(model, x0, warm, budget)` as an
@@ -256,7 +256,7 @@ TEST(NLPMultiplierSeedingTest, SeedSizeMismatchThrowsAndTheNextSolveIsUnaffected
                                     seed_payload(*solver_route.program, bad_eq, bad_iq)),
                  std::invalid_argument);
 
-    // NOTHING SURVIVES THE THROW (M6 W5 T8.5): the refused seed was that call's
+    // NOTHING SURVIVES THE THROW: the refused seed was that call's
     // own argument, so a second, seedless solve converges normally by
     // construction rather than by a disarm-on-throw discipline. The check is
     // kept because the PROPERTY is what mattered, not the mechanism.
@@ -344,7 +344,7 @@ TEST(NLPMultiplierSeedingTest, NegativeIqSeedIsClamped) {
 
 // A problem that declines to seed produces no payload at all, so the solve
 // the problem's own route runs is the cold overload. Retitled from
-// `UnseededPathDoesNotConsultStaging` (M6 W5 T8.5): there is no staging left to
+// `UnseededPathDoesNotConsultStaging`: there is no staging left to
 // consult, and what is pinned is that the unseeded path still converges.
 TEST(NLPMultiplierSeedingTest, TheUnseededPathBuildsNoPayload) {
     const auto solver_route = hven_ipm_tests::transcribe(std::make_shared<SeedEqOnlyProblem>());
@@ -549,7 +549,7 @@ TEST(NLPMultiplierSeedingTest, SeededSolveWithMakeConstraintFixedVarConverges) {
     EXPECT_NEAR(x[1], 1.0, 1e-6);
 }
 
-// `DecliningProblemClearsStaleStaging` IS RETIRED (M6 W5 T8.5). It armed a
+// `DecliningProblemClearsStaleStaging` IS RETIRED. It armed a
 // poisoned seed directly on the solver, ran a solve through the wrapper for a
 // problem that declines to seed, and asserted the poison never reached the
 // engine -- a pin on `apply_starting_multipliers`'s early-return CLEAR. There
@@ -600,7 +600,7 @@ TEST(NLPMultiplierSeedingTest, NaNSeedThrows) {
     // point: it must reject a non-finite seed even from a caller that bypasses
     // starting_multiplier_seed's allFinite() guard entirely.
     //
-    // THE REFUSAL MOVED UP with the payload route (M6 W5 T8.5): a non-finite
+    // THE REFUSAL MOVED UP with the payload route: a non-finite
     // block is now refused at the HAND-OVER, in this frame, rather than at
     // validate_staged_multipliers inside the solve. Same exception type, same
     // call, one frame earlier.
@@ -721,9 +721,9 @@ TEST(NLPMultiplierSeedingTest, FixedVariableConstraintRowStaysOutOfTheReportedMu
     EXPECT_NEAR(x[1], 1.0, 1e-6);
 
     // The engine really did add a row, and the row is REPORTED SEPARATELY
-    // (M6 W5 T8.4): the base's equality block is the DECLARED one exactly, and
-    // the treatment's own fixing row lands in internal_fixed_lambda_e. Before
-    // T8.4 the block handed to this class was the engine's, one row longer than
+    //: the base's equality block is the DECLARED one exactly, and
+    // the treatment's own fixing row lands in internal_fixed_lambda_e. Formerly
+    // the block handed to this class was the engine's, one row longer than
     // the problem's, and this test asserted that length; the split is what
     // makes the report below correct by construction rather than by a trim.
     ASSERT_EQ(solver_route.model->me(), 1);

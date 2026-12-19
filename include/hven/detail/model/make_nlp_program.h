@@ -29,7 +29,7 @@ struct NlpAdapterCore;
 /// @param core The host whose patterns and bounds the program is laid over.
 /// @param num_partitions Requested evaluation-partition count; see the
 ///        LAYOUT-ONLY note below. Default 1, which is what every caller before
-///        M6 W5 T8.9 got.
+///        this parameter existed got.
 /// @return The program: the objective piece, the constraint pieces the row
 ///         counts call for, the staged variable bounds, and the layout.
 /// @param infinite_bound The program's absent-bound threshold
@@ -60,7 +60,7 @@ make_nlp_program(const std::shared_ptr<NlpAdapterCore> &core, int num_partitions
 /// @brief THE ONE-CALL TRANSCRIPTION: an Nlp to the program the
 ///        interior-point engine consumes.
 ///
-/// The named replacement for NLPSolver::transcribe() (M6 W5 T8.9), which is
+/// The named replacement for NLPSolver::transcribe(), which is
 /// what every former consumer of that wrapper re-derived by hand:
 /// NlpProblemModel(problem) -> NlpAdapterCore(model, problem->name()) -> the
 /// program. A caller that needs the intermediate model as well (to compose or

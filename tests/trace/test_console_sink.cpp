@@ -813,7 +813,7 @@ TEST(ConsoleColumns, TheColumnHeaderRepeatsEveryTwentyRowsAndAfterAMessageLine) 
 }
 
 TEST(ConsoleColumns, TheStatFeasCompColumnsPrintTheTestedValuesNotTheCallerOnes) {
-    // TR-S1: the three columns are what the convergence test compares with the tolerances.
+    // The three columns are what the convergence test compares with the tolerances.
     // A record whose tested and caller-unit values differ prints the tested ones; the caller
     // values never reach the console.
     const IpmCounters counters;

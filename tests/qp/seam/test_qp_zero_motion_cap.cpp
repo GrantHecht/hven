@@ -2,10 +2,10 @@
 // (see LICENSE).
 
 // test_qp_zero_motion_cap.cpp -- THE ZERO-MOTION CAP and the dead-end rank repair's per-solve
-// budget (walk_engine.h, design amendment QPD-A2 and riders R1, N4, N5) as the walk lives them on
-// the default path, on the walk seam (docs/testing.md). These tests ran under the QPD arms until
-// 0.2.0 removed the arms (tests/qp/seam/test_qpd_walk_seam.cpp, deleted with them); the cap and the
-// budget are default-path code, so their killers stay, re-taken on the default walk.
+// budget (walk_engine.h, design notes) as the walk lives them on
+// the default path, on the walk seam (docs/testing.md). These tests ran under the degeneracy arms
+// until 0.2.0 removed the arms (tests/qp/seam/test_qpd_walk_seam.cpp, deleted with them); the cap
+// and the budget are default-path code, so their killers stay, re-taken on the default walk.
 
 #include <algorithm>
 #include <cmath>

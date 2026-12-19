@@ -5,10 +5,10 @@
 // (detail/sqp/qp_inexact_acceptance.h; docs/notes/2026-12-qp-certificate-driver-contract.md
 // section 4.2 as ruled). Its edges: a reading exactly at its bound is accepted and the next
 // double above it is not; the bound is max(tau, 0.1 x the SQP tolerance) at the configured
-// QP tolerances; a failed sign conjunct is never accepted, whichever condition was named first
-// (R1), nor a dual-sign reading past the SQP's optimality_tol (R2'); an unverified
+// QP tolerances; a failed sign conjunct is never accepted, whichever condition was named
+// first, nor a dual-sign reading past the SQP's optimality_tol (R2'); an unverified
 // second order needs x'Hx >= 0; NaN never passes; and what the driver does with each verdict.
-// End to end (O1): an SQP solve whose rows carry raw kInexact QP answers hands each row's reason
+// End to end: an SQP solve whose rows carry raw kInexact QP answers hands each row's reason
 // and disposition to the iteration callback unchanged.
 
 #include <algorithm>
@@ -129,7 +129,7 @@ TEST(QpInexactAcceptance, ExactlyAtTheBoundIsAcceptedAndTheNextDoubleIsNot) {
               QpInexactVerdict::kRefusedSign);
 }
 
-// THE BLOCKER, AT THE RULE (review R1): the reading orders P before D, so an answer whose FIRST
+// THE BLOCKER, AT THE RULE: the reading orders P before D, so an answer whose FIRST
 // failure is a gray row inside its bound may carry a sign failure behind it. It is refused, on the
 // sign conjunct's own bit and on the sign reading, each alone.
 TEST(QpInexactAcceptance, AGrayRowFirstWithASignFailureBehindItIsRefused) {
@@ -744,7 +744,7 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
 #endif
 }
 
-// S0 (the second-order report, spec r6 6.7 / T9) on the same fixture: the callback event, the
+// The second-order report (spec r6 6.7) on the same fixture: the callback event, the
 // history row and the trace line carry the same label and provenance; identity 7 holds on every
 // row; a kInexact second_order_unverified row reads kUnverified.
 TEST(QpSecondOrderRecords, EventRowAndTraceLineCarryTheSameReport) {
@@ -853,7 +853,7 @@ TEST(QpSecondOrderRecords, AStoppedSolveCountsOnlyTheRecordsItExposed) {
     }
 }
 
-// REPORT-BLIND ACCEPTANCE (T9; mutation M2): the driver's two acceptance functions return the
+// REPORT-BLIND ACCEPTANCE (mutation M2): the driver's two acceptance functions return the
 // same verdicts, statuses and counters on answers that differ only in their report.
 TEST(QpSecondOrderRecords, AcceptanceIsBlindToTheReport) {
     TerminalCertificate cert;

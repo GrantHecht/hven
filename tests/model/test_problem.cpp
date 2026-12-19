@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-2 B2: one problem type. The pins docs/notes/2026-11-m8-ap1-api-review.md
-// section 13 names for group B2:
+// One problem type. The pins docs/notes/2026-11-m8-ap1-api-review.md
+// section 13 names for the unified problem type:
 //   * one Problem on both engines, and IPM alternation counted;
 //   * the EX-1 in-place parameter sweep (friction #23) correct on both engines;
 //   * an unchanged-bounds re-solve counter-identical to the internal route's re-solve;
@@ -1055,7 +1055,7 @@ TEST(Problem, AMovedFromProblemReportsEmptyAndRefusesASolve) {
 }
 
 // ---------------------------------------------------------------------------
-// M8 AP-2 B4 (S2): the warm start in the problem's row space
+// The warm start in the problem's row space
 // ---------------------------------------------------------------------------
 
 static_assert(!std::is_default_constructible_v<SqpWarmStart>,

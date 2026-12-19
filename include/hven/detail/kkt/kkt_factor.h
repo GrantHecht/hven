@@ -29,8 +29,8 @@ namespace hven::detail {
 /// @brief The SQP engine's linear configuration for its KKT factors.
 ///
 /// `threads` is the count SqpOptions::common.threads carries, handed down by
-/// whichever engine owns the factor (M6 W5 T8.8). 0 is the value every caller
-/// passed before that task and means "leave the backend's own default alone"
+/// whichever engine owns the factor. 0 is the value every caller
+/// passed before the count was threaded through and means "leave the backend's own default alone"
 /// -- so (0, kNever) is byte-for-byte the configuration this factory has
 /// always produced, and the process-wide MKL_NUM_THREADS pin stays the
 /// reproducibility mechanism at 0. A positive
@@ -174,14 +174,15 @@ struct RetainedAnalysis {
 
 struct KktFactor {
     /// @param threads The owning engine's thread count; 0 (what every
-    ///                pre-T8.8 construction site passed) leaves the
+    ///                construction site written before the count was threaded through passed)
+    /// leaves the
     ///                backend's own default alone. THE SOLE WAY a thread count
     ///                reaches a walk/SSN-tier factor: `factor` is configured
     ///                once, here, through sqp_kkt_options(), and no library
     ///                code default-constructs a KktFactor any more. The
-    ///                checkable form of that rule (M6 W5 T8.8 fix1 -- the
-    ///                earlier wording here claimed a grep that CANNOT be
-    ///                empty): `grep -rn 'KktFactor \w*;' src/` has no match, so
+    ///                checkable form of that rule (an earlier wording
+    ///                claimed a grep that CANNOT be empty): `grep -rn 'KktFactor \w*;' src/` has no
+    /// match, so
     ///                no local or temporary is default-constructed, and the two
     ///                matches the same grep makes over `include/` are MEMBER
     ///                DECLARATIONS -- walk_engine.h's `BorderState::kkt` and

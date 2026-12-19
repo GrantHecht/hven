@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_elastic_rung_vehicle.cpp -- M7 W0 T3 step 2a: the constructed cell that
+// test_elastic_rung_vehicle.cpp -- the constructed cell that
 // FIRES the elastic rung at F7 scale, and the WALK's measured cost on rung A.
 //
 // The vehicle and why it had to be built are in support/elastic_rung_vehicle.h.
@@ -98,8 +98,8 @@ std::vector<Index> sizes_for_this_process() {
 // "does rung A's cost grow with N?" question needs. It also satisfies CLAUDE.md
 // section 8's "no unbounded cells" outright.
 //
-// WHAT "ONE MAJOR" DOES NOT BUY, corrected 2026-09-16 (fix round 1, sol's
-// Minor 5): it is NOT one ladder per cell on both arms. The WALK arm is one
+// WHAT "ONE MAJOR" DOES NOT BUY, corrected 2026-09-16:
+// it is NOT one ladder per cell on both arms. The WALK arm is one
 // ladder -- `elastic_activations = 1`, six rungs, five of them escalations. The
 // TIER arm is not: three of its five rungs DECLINE, so the driver re-enters, and
 // the counters read `elastic_activations = 3`, 5 rungs, 2 escalations,
@@ -274,7 +274,7 @@ TEST(M7T3ElasticRungVehicle, TheAddedPairIsContradictoryAtEveryPoint) {
 }
 
 // =====================================================================
-// HAZARD 2's PIN (M7 W0 T3 design section viii): THE TIER RUNG IS IMMUNE TO
+// HAZARD 2's PIN: THE TIER RUNG IS IMMUNE TO
 // `QpOptions::trust_region_radius`.
 //
 // THE HAZARD. The walk ignores a trust-region override at this call site -- the

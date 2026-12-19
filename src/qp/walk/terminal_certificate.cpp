@@ -141,8 +141,8 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // it a multiplier of the right sign, and D reads that sign). A free column off its bounds
     // carries none.
     // A column the working set leaves FREE that sits exactly on a bound is priced only when its
-    // residual is NOT NEGLIGIBLE -- above the sign tolerance's scale tau_D x data scale -- or NaN
-    // (ruling 5 of stage B): a negligible one keeps z = 0 and S reads it, which it passes by
+    // residual is NOT NEGLIGIBLE -- above the sign tolerance's scale tau_D x data scale -- or NaN:
+    // a negligible one keeps z = 0 and S reads it, which it passes by
     // construction (S's tolerance is the same). A priced one of the admissible sign is exported
     // at its bound by the walk, so the export invariant "no multiplier on a kFree column" holds
     // on the point certified; a wrong-signed one fails D.
@@ -324,7 +324,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         }
     }
     out.sign = wrong / s_data;
-    // THE NLP-UNIT DUAL-SIGN READING (qp-cert-contract review, R2'): the same quantity the SQP's
+    // THE NLP-UNIT DUAL-SIGN READING (qp-cert-contract): the same quantity the SQP's
     // termination conjunct reads (SqpKkt::dual_sign), on the QP's own rows -- a wrong-signed row
     // price at its reach into stationarity, |lambda_j^-| max(1, ||a_j||inf), and a wrong-signed
     // bound price (a unit row) at |z_i^-| -- absolute, so no global data scale dilutes it.
@@ -399,7 +399,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     }
 
     // --- The verdict: the first condition that fails names the reason -----------------------
-    // and EVERY failing condition is recorded (R1): a consumer refusing on a sign must see it
+    // and EVERY failing condition is recorded: a consumer refusing on a sign must see it
     // behind a gray row too.
     using R = QpCertificateRefusal;
     const auto mark = [&out](R r) { out.failed |= 1u << static_cast<unsigned>(r); };

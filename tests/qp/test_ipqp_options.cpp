@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_ipqp_options.cpp -- M6 W1 task 1: the mode/options surface for the kIpqp tier. What this
+// test_ipqp_options.cpp -- task 1: the mode/options surface for the kIpqp tier. What this
 // file pins is IpqpOptions field validation in validate, one pin per predicate
 // class; the kIpqp dispatch pin now lives in tests/sqp/test_ipqp_dispatch.cpp (task 6 landed it).
 
@@ -38,7 +38,7 @@ TEST(IpqpOptions, TheFieldsAreValidatedAtEveryModeIncludingTheDefault) {
     bad_at_kwalk.advanced.ipqp.hard_max_iterations = 0;
     EXPECT_THROW(validate(bad_at_kwalk), std::invalid_argument);
 
-    // AND THE ENUMERATOR-COUNT SENTINEL IS NOT A MODE (fix round 3): a legal `QpMode` value that
+    // AND THE ENUMERATOR-COUNT SENTINEL IS NOT A MODE: a legal `QpMode` value that
     // names no kernel, existing so a fourth mode cannot be added without a dispatch arm. It is
     // refused here at construction, not at a dispatch it can then never reach.
     SqpOptions sentinel;
@@ -56,7 +56,7 @@ TEST(IpqpOptions, TheFieldsAreValidatedAtEveryModeIncludingTheDefault) {
     }
 }
 
-// M7 W0 T3. THE ELASTIC RUNG'S ENGINE: the default, and the sentinel refusal on
+// THE ELASTIC RUNG'S ENGINE: the default, and the sentinel refusal on
 // `qp_mode`'s own terms.
 //
 // THE DEFAULT IS PART OF THE CONTRACT, not an implementation detail: `kWalk` is
@@ -161,7 +161,7 @@ TEST(IpqpOptions, RegularizationFloorAndCeilingMustBeWellFormed) {
 }
 
 TEST(IpqpOptions, RhoInitMustStartInsideTheRegularizationBand) {
-    // primal_regularization_initial IS tied to the floor -- spec section 2.2's (M6 W1 T4b-deleted)
+    // primal_regularization_initial IS tied to the floor -- spec section 2.2's (since deleted)
     // monotone floor was
     // stated for rho.
     SqpOptions o;

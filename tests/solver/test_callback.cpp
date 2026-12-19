@@ -1,8 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// ONE PER-ITERATION CALLBACK, BOTH ENGINES
-// (M6 W5 T8.6).
+// ONE PER-ITERATION CALLBACK, BOTH ENGINES.
 //
 // `set_iteration_callback(IterationCallback)` / `clear_iteration_callback()`
 // exist on the interior-point solver and on the SQP driver, over ONE event type
@@ -26,7 +25,7 @@
 //   INTERIOR-POINT -- one event per `ipm.iter` row, fired at the TOP of the
 //   iteration that row belongs to, so the event describes the COMMITTED point
 //   of the previous step with the diagnostics of THAT point (behaviour change
-//   (3); (2) of that list is kInterrupted on both engines -- corrected at fix1);
+//   (3); (2) of that list is kInterrupted on both engines);
 //   a stop is honoured pre-factorization and ends the PHASE SEQUENCE.
 //
 //   BOTH -- an exception from the callback propagates out of solve(), the
@@ -98,7 +97,7 @@ constexpr double kInfBound = std::numeric_limits<double>::infinity();
 // ---------------------------------------------------------------------------
 using Seen = hven::IterationSnapshot;
 
-// set_iteration_callback's default mask (Q9): today's payload, not kAll.
+// set_iteration_callback's default mask: today's payload, not kAll.
 constexpr IterationPayload kDefaultMask = hven::kDefaultIterationPayload;
 
 Seen copy_of(const IterationEvent &e) { return hven::snapshot(e); }
@@ -250,7 +249,7 @@ class StalledValleyModel : public NlpModel {
 // MaratosModel; min 2(x0^2 + x1^2 - 1) - x0 s.t. x0^2 + x1^2 = 1, start on the
 // circle at angle theta). At theta = 0.1 the solve's SECOND major is a Maratos
 // rejection rescued by a second-order correction that is PROMOTED
-// (soc_applied == 1 on history[1]) -- the one stopping row on which G1's
+// (soc_applied == 1 on history[1]) -- the one stopping row on which the
 // post-push stop undo of `soc_applied` is observable.
 // ---------------------------------------------------------------------------
 class MaratosModel : public NlpModel {
@@ -425,7 +424,7 @@ struct Hs071View {
 };
 
 // A FIXED-VARIABLE PROBLEM, for the MakeConstraint arm of the interior-point
-// twin pin (M6 W5 T8.6 fix1, the SQP lane's M3): under that treatment the fixed
+// twin pin: under that treatment the fixed
 // coordinate is NOT eliminated, it becomes an internal fixing ROW, and the
 // declared bound price there is -lambda_fix. That fold, and the `excluded` set
 // the reduced gradient needs, are the two pieces of the declared-space seam a
@@ -506,7 +505,7 @@ bool same_scalar(double a, double b) {
 // solve and disagree on this one, so only this arm proves the caller-unit rule.
 // The test asserts the scaling really engaged before it reads anything.
 // ROW SCALING ALONE, so the column map is the identity here: a column-scaled solve's events
-// reported stationarity in the engine's variables until the M8 API round and this test could
+// reported stationarity in the engine's variables until the API-surface round and this test could
 // not see it. Every carrier under every scaling (none, rows, columns, both) is checked by
 // CallerUnitDiagnostics.* (test_caller_unit_diagnostics.cpp), against a reference written
 // there rather than the library's diagnostics helper.
@@ -542,7 +541,7 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
         EXPECT_TRUE(same_bits(e.step_norm, sol.history[k].step_norm));
         EXPECT_EQ(std::bit_cast<std::uint64_t>(e.sqp->trust_radius),
                   std::bit_cast<std::uint64_t>(sol.history[k].sqp->trust_radius));
-        // The SQP block is the row's own columns (G5).
+        // The SQP block is the row's own columns.
         EXPECT_TRUE(same_bits(e.sqp->violation_l1, sol.history[k].sqp->violation_l1));
         EXPECT_TRUE(same_bits(e.sqp->regularization_dual, sol.history[k].sqp->regularization_dual));
         EXPECT_EQ(e.sqp->qp_solved, sol.history[k].sqp->qp_solved);
@@ -561,7 +560,7 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
         EXPECT_FALSE(e.ipm.has_value()) << "ipm is the interior-point engine's block";
         EXPECT_EQ(e.x.size(), sol.x.size());
         // EVERY EVENT'S PRICES, ITS BOUND BLOCK AND ITS FOUR DIAGNOSTICS, not
-        // only the terminal event's (M6 W5 T8.6 fix1, astra item 6). The
+        // only the terminal event's. The
         // comparison is INDEPENDENT: the CALLER's own model is evaluated at the
         // event's own `x`, and the four shared diagnostics are recomputed from
         // that evaluation and the event's own three price blocks through the
@@ -637,8 +636,8 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
     EXPECT_TRUE(any_active_set);
 }
 
-// THE RESULT'S OWN DIAGNOSTICS AT A POINT WITH WRONG-SIGNED BOUND PRICES (M8 diagnostic fix;
-// kills a call site that drops the activity tolerance): an iteration limit of 0 returns
+// THE RESULT'S OWN DIAGNOSTICS AT A POINT WITH WRONG-SIGNED BOUND PRICES (kills a call site that
+// drops the activity tolerance): an iteration limit of 0 returns
 // hs071's start (1, 5, 5, 1), whose z = grad f = (12, 1, 2, 11) is wrong-signed at the two
 // active UPPER bounds (z2 = 1, z3 = 2). Charged to the bound each price sits on: stationarity
 // 2 (the dual-sign violation), complementarity 0 (every active distance is 0); the by-sign
@@ -697,8 +696,8 @@ TEST(Callback, SqpTerminalEventDiagnosticsAreTheResultsOwn) {
 
 TEST(Callback, SqpStopReturnsInterruptedAtTheCurrentPoint) {
     // THE STOP INDEX. The callback stops on the event of history row 1, an
-    // ACCEPTED step on this fixture. RE-DERIVED at M8 AP-5 G1 (ruling Q15, the
-    // declared behaviour change for callback-stopped SQP solves): the stop is
+    // ACCEPTED step on this fixture. RE-DERIVED when callback-stopped SQP solves
+    // changed (a declared behaviour change): the stop is
     // honoured right after that row is recorded, so the accepted step is never
     // committed and no further major runs. It was read at the NEXT major's exit
     // conjunction, one step later, which pushed a terminal row of its own.
@@ -837,13 +836,14 @@ TEST(Callback, SqpStopInsideRestorationLatchesAndReachesTheParent) {
     // (d) AND NO FURTHER TOP-LEVEL MAJOR: the parent's own subproblem count
     //     stops where the restoration request left it.
     //
-    //     RE-DERIVED at M8 AP-5 G1 (ruling Q15, declared): the forwarder hands the
+    //     RE-DERIVED (declared): the forwarder hands the
     //     kStop to the SUB-SOLVE too, and the sub-solve now honours it right after
     //     the stopped row (an accepted step there) instead of one row later, where
     //     its convergence used to outrank it. The sub-solve therefore returns its
     //     own kInterrupted -- route (a) -- and the parent leaves through the
     //     restoration-return exit of the major that requested restoration, with no
-    //     terminal row of its own: history.size() == major_iters. Before Q15 the
+    //     terminal row of its own: history.size() == major_iters. Before the callback-stop change
+    //     the
     //     sub-solve converged, the parent resumed, and the next major's exit
     //     conjunction pushed a terminal row (major_iters + 1). (c) above still
     //     holds: the restoration iterations are the reference's.
@@ -851,12 +851,12 @@ TEST(Callback, SqpStopInsideRestorationLatchesAndReachesTheParent) {
     // 12b-2: + the TERMINAL record of the restoration request that ended the solve (same point).
     EXPECT_EQ(static_cast<Index>(sol.history.size()), sol.counters.major_iters + 1);
 
-    // (e) RE-DERIVED at M8 AP-5 G2 (declared, stop path only): THE POINT RETURNED
+    // (e) RE-DERIVED (declared, stop path only): THE POINT RETURNED
     //     IS THE ONE RESTORATION WAS ENTERED FROM, not the restored point the
     //     sub-solve walked to. The requesting row's own event fires after the
     //     phase returns, at the entry point, so it is the LAST depth-0 event
-    //     delivered -- and the result is that event's point, bit for bit. Before
-    //     G2 the result was the restored point.
+    //     delivered -- and the result is that event's point, bit for bit. It used to
+    //     be the restored point.
     const Seen *requesting = nullptr;
     for (const Seen &e : seen) {
         if ((e.sqp ? e.sqp->depth : Index{0}) == 0) {
@@ -878,7 +878,7 @@ TEST(Callback, SqpStopInsideRestorationLatchesAndReachesTheParent) {
     }
 }
 
-// M8 AP-5 G3: kStopReturnBest on a depth-1 event. The parent's tracker is a
+// KStopReturnBest on a depth-1 event. The parent's tracker is a
 // caller-space iterate from before restoration; the exit returns it, not the
 // restoration-entry point a kStop gets.
 TEST(Callback, SqpStopReturnBestInsideRestorationReturnsTheParentsBestIterate) {
@@ -923,7 +923,7 @@ TEST(Callback, SqpStopReturnBestInsideRestorationReturnsTheParentsBestIterate) {
     EXPECT_TRUE(delivered);
 }
 
-// M8 AP-5 G3: kStopReturnBest on a row that records no accepted step is honoured at the next exit
+// KStopReturnBest on a row that records no accepted step is honoured at the next exit
 // test (the ordinary terminal exit), not by the post-push poll; the best comes back all the same.
 TEST(Callback, SqpStopReturnBestOnARowThatIsNotAnAcceptedStepReturnsTheBest) {
     StalledValleyModel model;
@@ -956,7 +956,7 @@ TEST(Callback, SqpStopReturnBestOnARowThatIsNotAnAcceptedStepReturnsTheBest) {
     EXPECT_TRUE(bit_equal(sol.lambda, sol.best_iterate->lambda));
 }
 
-// M8 AP-5 G3: kStopReturnBest on a depth-1 event of the certifying fixture: the parent's best,
+// KStopReturnBest on a depth-1 event of the certifying fixture: the parent's best,
 // no certificate, no restoration-entry flag.
 TEST(Callback, SqpStopReturnBestOnTheCertifyingRestorationReturnsTheBestAndNoCertificate) {
     InfeasibleCircleLineModel model;
@@ -1014,7 +1014,7 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     // THE SUB-SOLVE'S OWN VERDICT REACHES THE PARENT. Its point is still
     // infeasible, so the phase takes the "not feasible enough" exit and hands
     // back kInterrupted -- the case enter_restoration's status switch gained in
-    // M6 W5 T8.6. Without that case the switch (which has no `default`) would
+    // Without that case the switch (which has no `default`) would
     // fall through and the parent would report whatever the previous
     // restoration left in st.resto.status.
     EXPECT_EQ(sol.status, SolveStatus::kInterrupted);
@@ -1026,7 +1026,7 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     EXPECT_FALSE(sol.infeasibility_certified);
     EXPECT_TRUE(reference.infeasibility_certified);
 
-    // RE-DERIVED at M8 AP-5 G2 (declared, stop path only): the result is the
+    // RE-DERIVED (declared, stop path only): the result is the
     // restoration-ENTRY point -- the last depth-0 event's, which the requesting
     // row fires after the phase returns -- not the restored point. Recorded by a
     // second, identical run (the first installs no recorder).
@@ -1066,7 +1066,7 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
 // (2b) THE EVENT'S POINT IS THE ROW'S OWN POINT, ACROSS A RESTORATION
 // ===========================================================================
 
-// M6 W5 T8.6 fix1 -- the SQP lane's I1, measured on both restoration routes.
+// The restoration push-site hazard, measured on both restoration routes.
 //
 // Four of the ten push sites sit AFTER an `enter_restoration` call, and that
 // call REPLACES the driver's point before it returns (`st.x = x_r` on both
@@ -1167,7 +1167,7 @@ TEST(Callback, ASolveWithNoCallbackSnapshotsNothing) {
     EXPECT_GE(sol.counters.restoration_iters, 1);
 }
 
-// R1's SIBLING (M6 W5 T8.6 fix1). `SqpConvergedBeatsStop` pins the top of the
+// THE SIBLING of the converged-beats-stop pin. `SqpConvergedBeatsStop` pins the top of the
 // precedence order; this pins the bottom of it. A kStop returned on the PUBLIC
 // call's terminal row is a NO-OP whatever that row's verdict is, because the
 // exit and the verdict were both decided before the callback was shown the row:
@@ -1209,12 +1209,12 @@ TEST(Callback, SqpStopOnANonConvergedCapTerminalRowIsANoOp) {
     EXPECT_EQ(interrupted.status, SolveStatus::kInterrupted);
 }
 
-// RULING R4 (M6 W5 T8.6 fix1), the arm astra's review named, RE-DERIVED at M8
-// AP-5 G2 (C346 R1, declared, stop path only): a stop returned on the restoration
+// THE CONVERGED-TERMINAL-ROW ARM, RE-DERIVED (declared, stop
+// path only): a stop returned on the restoration
 // sub-solve's own CONVERGED terminal row. Converged beats stop inside the
 // sub-solve, so its stop is a no-op for that solve: the certified exit stays
 // kInfeasible at the restored point, with the certificate (x, lambda, z) the
-// phase earned, exactly as the unstopped run. (Before G2 the PARENT latched the
+// phase earned, exactly as the unstopped run. (It used to be that the PARENT latched the
 // stop and reported kInterrupted around the same certificate.)
 TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit) {
     InfeasibleCircleLineModel model;
@@ -1272,7 +1272,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
                           hven::detail::engine_rows(reference).lambda_e));
     EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_i,
                           hven::detail::engine_rows(reference).lambda_i));
-    // ainf-fix v3 (ruling V3-8): the callback's stop is in force when the restoration
+    // The callback's stop is in force when the restoration
     // certificate's second-order check starts, exactly as the token twin below: the check does
     // no work and is LIMITED; the first-order certificate stands (the status above is unchanged).
     ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
@@ -1285,7 +1285,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
         << sol.message;
 }
 
-// M8 AP-5 G2 -- T5, the TOKEN half. A requested stop token is forwarded into the
+// The TOKEN half. A requested stop token is forwarded into the
 // restoration sub-solve; the sub-solve honours it at its own boundary, and the
 // parent exits kInterrupted/kStopRequested at the point restoration was entered
 // from. Both restoration fixtures: the resuming one (whose sub-solve would
@@ -1389,7 +1389,7 @@ TEST(Callback, SqpTokenStopInsideRestorationReturnsTheEntryPointAndWithholdsTheC
         << r.sol.message;
 }
 
-// T5, the converged-beats-stop corner, RE-DERIVED at M8 AP-5 G2 (C346 R1 and R3):
+// The converged-beats-stop corner, RE-DERIVED (declared):
 // a token requested on the sub-solve's own converged terminal row. The phase had
 // already converged, so the request cuts nothing short: the solve ends exactly as
 // the unstopped run, kInfeasible at the restored point with the certificate, and
@@ -1443,7 +1443,7 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     EXPECT_TRUE(bit_equal(sol.z, reference.z));
     EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_e,
                           hven::detail::engine_rows(reference).lambda_e));
-    // ainf-fix v3 (ruling V3-3b): the stop is already in force when the restoration certificate's
+    // The stop is already in force when the restoration certificate's
     // second-order check starts, so the check does no work at all and is LIMITED; the first-order
     // certificate stands (a no-op on the status, as above).
     ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
@@ -1454,7 +1454,7 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
 }
 
-// C346 R1, the resuming half: a stop returned on the restoration sub-solve's
+// The resuming half: a stop returned on the restoration sub-solve's
 // converged terminal row when that phase hands back a FEASIBLE point. The phase
 // completed, so the solve resumes from the restored point and the latched stop
 // ends it there at its next boundary: the returned point is the restored one, not
@@ -1509,7 +1509,7 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowOfAResumingPhaseReturnsTheRes
     EXPECT_EQ(sol.counters.restoration_iters, reference.counters.restoration_iters);
 }
 
-// C346 R2: THE NEVER-RESUME GATE. A stop that cuts the restoration sub-solve short
+// THE NEVER-RESUME GATE. A stop that cuts the restoration sub-solve short
 // on a mid-phase row whose point already passes the resume test (feasible within
 // feasibility_tol, the phase not yet converged) must still end the solve at the
 // point restoration was entered from: the phase was stopped, so it hands nothing
@@ -1595,7 +1595,7 @@ TEST(Callback, SqpStopOnAMidPhaseRowWhosePointIsAlreadyFeasibleNeverResumes) {
     }
 }
 
-// T9, the SQP half: an armed-and-unfired solve through a restoration episode is
+// The SQP half: an armed-and-unfired solve through a restoration episode is
 // the unarmed solve, counter for counter (a read-only callback at
 // kIncludeRestoration, so the forwarder runs, plus a token that never fires).
 TEST(Callback, SqpArmedUnfiredSolveThroughRestorationIsTheUnarmedSolve) {
@@ -1644,7 +1644,7 @@ TEST(Callback, SqpArmedUnfiredSolveThroughRestorationIsTheUnarmedSolve) {
     }
 }
 
-// T12 (M8 AP-5 G5): a depth-1 SQP event under kAll carries the sub-problem's
+// A depth-1 SQP event under kAll carries the sub-problem's
 // own rows and bound sides (in its variables, elastic ones included), the SQP
 // block stamped depth 1, and nothing of the caller's row space.
 TEST(Callback, SqpRestorationEventsCarryTheSubProblemsRowsAndADepthOneBlock) {
@@ -1689,15 +1689,14 @@ TEST(Callback, SqpRestorationEventsCarryTheSubProblemsRowsAndADepthOneBlock) {
     }
 }
 
-// G1's post-push stop undoes the acceptance counters of the step it does not take
+// The post-push stop undoes the acceptance counters of the step it does not take
 // (`soc_applied`, and `qp_failure_steps_accepted` for a failure step). HS071 fires
-// neither on a stopping row, so G1's pin of the undo was weak. The Maratos circle
+// neither on a stopping row, so the pin of the undo was weak. The Maratos circle
 // at theta = 0.1 promotes a second-order correction on its second major
 // (history[1]): a stop on THAT row must leave `soc_applied` at 0 (the untaken
 // step's promotion is undone) while `soc_steps` still counts the attempt.
 // (A failure-step acceptance is not reachable from a small public fixture; its
-// undo is the sibling line in the same arm and is pinned by mutation, disclosed
-// in the G2 evidence.)
+// undo is the sibling line in the same arm and is pinned by mutation.)
 TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     MaratosModel model(0.1);
     SqpOptions opts = quiet_sqp();
@@ -1738,7 +1737,7 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     EXPECT_EQ(sol.counters.steps_accepted, 1) << "only the first step was committed";
 }
 
-// M1 (M6 W5 T8.6 fix1, the SQP lane's): a callback that CLEARS ITSELF from
+// A callback that CLEARS ITSELF from
 // inside its own invocation, and then touches a capture.
 //
 // `clear_iteration_callback()` assigns nullptr to the std::function, which
@@ -1827,7 +1826,7 @@ TEST(Callback, ClearingTheCallbackFromInsideItIsSafe) {
     }
 }
 
-// M6 W5 T8.7's RIDER (the SQP lane's M9, raised at the T8.6 fix1 re-check).
+// A DIRECT set/clear after a throw.
 //
 // THE RULE: a DIRECT set/clear -- one made while no callable is in flight --
 // SUPERSEDES any pending deferral.
@@ -1841,8 +1840,8 @@ TEST(Callback, ClearingTheCallbackFromInsideItIsSafe) {
 //
 // PINNED BOTH DIRECTIONS, on both engines and on the KKT hook: with a direct
 // call after the throw the NEW callable fires; with no direct call the deferred
-// clear still applies, which is the behaviour T8.6 fix1 installed and which
-// must not be lost to the fix.
+// clear still applies, which is the behaviour the deferral installed and which
+// must not be lost.
 TEST(Callback, ADirectSetAfterAThrownDeferralSupersedesIt) {
     // ---- the SQP ----
     {
@@ -2040,7 +2039,7 @@ TEST(Callback, IpmContinuingEventObservesTheCommittedPoint) {
     // EVERY LATER EVENT DESCRIBES THE COMMITTED POINT OF THE STEP BEFORE IT, so
     // the distance between consecutive events' points IS that event's
     // step_norm. This is the whole of behaviour change (3) (design section 2.7;
-    // (2) of that list is kInterrupted on both engines -- corrected at fix1): the old late
+    // (2) of that list is kInterrupted on both engines): the old late
     // callback fired below the factorization of the iterate it described, and
     // the diagnostics it carried were of the point before the commit.
     for (std::size_t k = 1; k < rec.seen.size(); ++k) {
@@ -2133,7 +2132,7 @@ TEST(Callback, IpmStopEndsThePhaseSequence) {
     // observed it -- the whole reason the interrupt is not folded into the
     // terminal conjunction.
     EXPECT_EQ(seen.size(), 2u) << "the solve stopped at the event that returned kStop";
-    // AND THE COUNTER SAYS SO (M6 W5 T8.6 fix1, astra item 3 -- the comment
+    // AND THE COUNTER SAYS SO (the comment
     // above claimed this proof and the test did not assert it). A second solve
     // of the same fixture, stopped one event LATER, must have spent exactly one
     // more factorization: that difference is what makes "the stopped iteration
@@ -2172,7 +2171,7 @@ TEST(Callback, IpmStopEndsThePhaseSequence) {
 // (3b) THE INTERIOR-POINT EVENT AND THE RESULT ARE ONE ARITHMETIC
 // ===========================================================================
 
-// M6 W5 T8.6 fix1 -- astra item 2's twin pin and the SQP lane's M3.
+// The SQP twin pin of the interior-point declared-space conversion.
 //
 // The declared-space conversion the event builder applies and the one
 // `run_phase_sequence`'s result seam applies are now ONE function, called
@@ -2239,8 +2238,8 @@ TEST(Callback, IpmTerminalEventDiagnosticsAreTheResultsOwn) {
     }
 }
 
-// THE EVENT'S OBJECTIVE OBEYS THE RESULT'S OWN PROVENANCE RULE (M6 W5 T8.6
-// fix1, astra item 1). `IpmIterate::prim_obj` is NOT the caller's objective on
+// THE EVENT'S OBJECTIVE OBEYS THE RESULT'S OWN PROVENANCE RULE.
+// `IpmIterate::prim_obj` is NOT the caller's objective on
 // a phase that never evaluates one: the FEASIBILITY phase (kSolve) leaves the
 // field at its initialised zero, and a zero objective reads as a measured one.
 // The result reports the true objective there only because it EVALUATES for it
@@ -2289,10 +2288,10 @@ TEST(Callback, IpmEventObjectiveIsNaNOnANonObjectiveBearingPhase) {
 }
 
 // THE TERMINAL EVENT DESCRIBES THE POINT THE PHASE RETURNS, `return_best`
-// INCLUDED (M6 W5 T8.6 fix1, astra item 3).
+// INCLUDED.
 //
-// The convergence-check early exit fires its terminal event; until fix1 it
-// fired ABOVE the `XSL = BestXSL` substitution, so on an acceptable or
+// The convergence-check early exit fires its terminal event; it
+// once fired ABOVE the `XSL = BestXSL` substitution, so on an acceptable or
 // diverging exit with `return_best` on the caller was shown a point the solve
 // then replaced. The dispatch is below the substitution now.
 //
@@ -2445,8 +2444,8 @@ TEST(Callback, ThrowingCallbackPropagatesAndTheSolverIsReusable) {
                      std::runtime_error);
 
         // NO RECORD OF THE ABANDONED SOLVE. The solve-begin/solve-end trace pair
-        // and the ledger record are deliberately NON-RAII (W2's fix-round ruling
-        // R1), so a throw out of the loop leaves a begin and no end.
+        // and the ledger record are deliberately NON-RAII by design,
+        // so a throw out of the loop leaves a begin and no end.
         const std::string text = os.str();
         EXPECT_NE(text.find("\"solve.begin\""), std::string::npos);
         EXPECT_EQ(text.find("\"solve.end\""), std::string::npos);
@@ -2465,9 +2464,9 @@ TEST(Callback, ThrowingCallbackPropagatesAndTheSolverIsReusable) {
         // and the borrowed model went with the frame that borrowed it, so the
         // next solve is bit-for-bit a fresh driver's.
         //
-        // EVERY DETERMINISTIC FIELD, NOT A SELECTION (M6 W5 T8.6 fix1, astra
-        // item 5: the report claimed this comparison and the test made a
-        // narrower one). The enumeration below is SqpResult's deterministic
+        // EVERY DETERMINISTIC FIELD, NOT A SELECTION (an earlier
+        // version of this test made a narrower comparison than it claimed). The enumeration below
+        // is SqpResult's deterministic
         // surface -- status, the point, the three price blocks, the objective,
         // the four shared diagnostics, the four work counters and the history
         // length. Timing is excluded, and only timing: `wall_seconds` and
@@ -2526,9 +2525,9 @@ TEST(Callback, ThrowingCallbackPropagatesAndTheSolverIsReusable) {
         EXPECT_EQ(text.find("\"solve.end\""), std::string::npos);
 
         // AND THE REUSED SOLVER'S NEXT SOLVE IS A FRESH ONE'S, FIELD FOR FIELD
-        // (M6 W5 T8.6 fix1, astra item 5: this arm asserted only kOptimal and
-        // constructed no reference solver at all). The enumeration is T8.5
-        // fix1's own, in test_warm_protocol.cpp's expect_same_reported_numbers
+        // (an earlier version asserted only kOptimal and
+        // constructed no reference solver at all). The enumeration is
+        // the one in test_warm_protocol.cpp's expect_same_reported_numbers
         // -- status, iterations, the point, the three price blocks, the two
         // constraint blocks, the objective, the four shared diagnostics and the
         // engine's own four residual columns.
@@ -2676,11 +2675,11 @@ TEST(Callback, ClearingTheCallbackStopsTheEvents) {
 }
 
 // ===========================================================================
-// THE PAYLOAD MASK (M7 W0 T2). `IterationPayload` lets a consumer DECLARE what
+// THE PAYLOAD MASK. `IterationPayload` lets a consumer DECLARE what
 // its callback reads, and the engine prepares nothing else.
 //
 // WHY IT EXISTS: the attached-only payload each engine prepares behind its
-// callback guard is O(n) PER EVENT, and W6 T6 measured it at +1.46 %/+1.71 %
+// callback guard is O(n) PER EVENT, and it was measured at +1.46 %/+1.71 %
 // instructions over the whole top-level interior-point corpus leg with the
 // cheapest possible callback attached
 // (docs/notes/data/2026-09-m6-w6-attached-cost/reading.md sections 3-4). The
@@ -2702,7 +2701,7 @@ using hven::IterationPayload;
 /// may not: `Seen` already carries both, so a mask comparison is a comparison
 /// of two `Seen` vectors -- AND the whole result, kept so the comparison can be
 /// over COMPLETE counter and trajectory state rather than a chosen few fields
-/// (M7 W0 T2 fix1, the sol review's second Important).
+/// (the sol review's second Important).
 struct MaskRun {
     std::vector<Seen> seen;
     std::optional<hven::IpmResult> ipm;
@@ -2767,7 +2766,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
 
 // ---------------------------------------------------------------------------
 // WHATEVER THE MASK IS, THE SOLVE IS THE SAME SOLVE -- ASSERTED OVER COMPLETE
-// STATE (M7 W0 T2 fix1, the sol review's second Important).
+// STATE (the sol review's second Important).
 //
 // Round 1 compared the status, the row count, the final `x` and `z`, and ONE
 // factorization counter, which is not the brief's "counters, statuses and the
@@ -2777,7 +2776,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
 // without extending the list fails to compile rather than silently escaping
 // the comparison.
 //
-// THE EXCLUSIONS, EVERY ONE NAMED (M7 W0 T2 fix1 re-check: an earlier draft of
+// THE EXCLUSIONS, EVERY ONE NAMED (an earlier draft of
 // this comment said "only wall readings", which was false). (1) Wall readings,
 // informational and never asserted (CLAUDE.md section 7): SolveResult's
 // `wall_seconds`, SqpResult's `timing.engine_seconds`, IpmResult's six `*_time`
@@ -2964,7 +2963,8 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(qp_second_order_indicated)                                                                   \
     X(qp_second_order_unverified)
 
-// The 18 fields of SsnCounters and the 42 of IpqpCounters (39 until M7 W2 A2), the two nested
+// The 18 fields of SsnCounters and the 42 of IpqpCounters (39 before the nested `ipqp_mu*` counters
+// were added), the two nested
 // groups SqpCounters carries.
 #define HVEN_T2_SSN_COUNTER_FIELDS(X)                                                              \
     X(ssn_iters)                                                                                   \
@@ -3035,60 +3035,11 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // The drift pin: Linux x86-64 clang. A new counter field moves this and the
     // list above must grow with it.
 #if defined(__linux__) && defined(__x86_64__)
-    // 760 -> 768 at M7 W2 M4, which appended `start_point_clamps`; 768 -> 808
-    // at M7 W2 M1, which appended the five-field subproblem-exit group; 808 ->
-    // 848 at M7 W2 M2, which appended the five-field restoration excursion
-    // record (one Index and four doubles, 8 bytes each); 848 -> 856 at M7 W2
-    // M3a, which appended `restoration_sub_status` to that record -- a 4-byte
-    // enum (`RestorationSubStatus` as of M3a fix1, `SolveStatus` before it, the
-    // SAME width) last in the struct, padded to a full slot by its alignment;
-    // 856 -> 904 at M7 W2 E4 fix round 1, which appended the QP engine's
-    // six-field E4 group (six `Index`, 8 bytes each) after it -- the 4-byte enum's
-    // padding is what the first of them lands in, so the growth is 6 * 8 with no
-    // new padding; 904 -> 912 at M7 W2 E4 fix round 2, which made that group
-    // SEVEN by inserting `eqp_row_drift_refusals` beside its residual twin (one
-    // more `Index`, and the padding was already spent, so plainly + 8); 912 ->
-    // 936 at M7 W2 R2, which appended three `Index` (the failed-subproblem step
-    // pair and `nonfinite_subproblems`); 936 -> 944 at M7 W2 W1
-    // (`nonfinite_box_projections`); 944 -> 960 at M7 W2 P1E
-    // (`elastic_last_rung_fallbacks`, `restoration_reduction_resumes`); 960 -> 1072 at
-    // M7 QN stage 3 (`eval_hess_calls` and the thirteen `qn_*` Index); 1072 -> 1080 at
-    // the QN stages 1-3 review (`qn_nonpd_seen`); 1080 -> 1088 at the QN-quality riders
-    // (`qn_dimension`); 1088 -> 1096 at M7 W2 R2-1 (`nonfinite_step_rollbacks`); 1096 ->
-    // 1104 at M7 W2 SNR (`restoration_feas_out`); 1104 -> 1112 at M7 W2 SCL
-    // (`scaled_convergence_refusals`); 1112 -> 1120 at M7 W2 RST
-    // (`restoration_curvature_switches`); 1120 -> 1144 at M7 W2 A2 (the three nested
-    // `ipqp_mu*` Index in IpqpCounters, 312 -> 336); 1144 -> 1152 at M7 W2 A3
-    // (`ipqp_ladder_zero_trial_skips`, IpqpCounters 336 -> 344); 1152 -> 1168 at M8 DN-1
-    // (`inertia_suspect_verdicts`, `inertia_wrong_verdicts`); 1168 -> 1176 at M8 DN-1c
-    // (`dense_platform_retakes`); 1176 -> 1192 at M8 DN-1d (`dense_flagged_factorizations`,
-    // `dense_singular_refactors`); 1192 -> 1200 at M8 DN-1d final (`dense_shifted_solve_refusals`);
-    // 1200 -> 1208 at M8 DN-1d r2 (`dense_shifted_k0_fallbacks`); 1208 -> 1216 at M8 DN-1d r3
-    // (`dense_shifted_terminations`); 1216 -> 1224 at M8 DN-3a (`dense_solve_residual_refusals`);
-    // 1224 -> 1232 at M8 DN-3 (`dense_factorizations`); 1232 -> 1240 at M8 kopt-1x
-    // (`optimal_row_gray_exits`); 1240 -> 1248 at M8 AP-5 G7 (`payload_ignored`); 1248 -> 1344 at
-    // M8 GL-0 (seven `Index` and the five-`Index` run histogram); 1344 -> 1368 at M8
-    // sparse-equil-v4 (`sparse_scaled_retakes`, `sparse_matched_retakes`,
-    // `sparse_retake_refusals`); 1368 -> 1384 at M8 PF-4 (`backend_symbolic_analyses`,
-    // `backend_symbolic_repeats`); 1384 -> 1480 at M8 PF-2b (the twelve `backend_solve*` tally
-    // counters); 1480 -> 1488 at M8 PF-5 (`symbolic_analysis_reuses`); 1488 -> 1552 at M8 RF-1
-    // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC
-    // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1632 at ainf-fix (the
-    // eight `restoration_second_order_*`); 1632 -> 1744 at M8 QPD (the nested `QpdCounters qpd`,
-    // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
-    // `hven::test::WitnessView witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
-    // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`); 1968 -> 2120 at
-    // qp-cert-contract (the nested `TerminalCertificateCounters terminal_certificate`, 19 `Index`,
-    // declared last); 2120 -> 2216 at qp-cert-contract's contract (`inexact` in the nested group
-    // and the eleven direct `qp_inexact_*` declared after it); 2216 -> 2256 at qp-degen D2 (the
-    // three cycle-proof `Index` in `qpd`, and `hessian_free_kkt_tests`,
-    // `hessian_free_certifications` declared last); 2256 -> 3296 at M8 step 8c (the core /
-    // diagnostics split moves no byte of a counter; the 1040-byte `ExperimentalCounters` store
-    // nested last in `diagnostics` is the whole growth); 3296 -> 3088 at M8 step 9a (the 26-word
-    // stationarity-witness group left for the experimental store); 3088 -> 3080 at M8 step 9c
-    // (`certificate_gate_refusals`, never written, removed); 3080 -> 2992 at M8 step 9b
-    // (the 17-word nested `qpd` dissolved: eleven arm counters removed, six direct `Index`);
-    // 2992 -> 3024 at M8 S0 (the four direct `qp_second_order_*` `Index`).
+    // Every counter is an 8-byte `Index` or double, so sizeof(SqpCounters) moves by 8 per
+    // field added or removed (the 4-byte `RestorationSubStatus` enum sits last in its record and
+    // is padded to a full slot by its alignment, so the group after it adds no new padding), and
+    // by the size of a nested group (the 1040-byte `ExperimentalCounters` store sits last in
+    // `diagnostics`). The value below is the current total; this pin moves with every such change.
     static_assert(sizeof(hven::SqpCounters) == 3024,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
@@ -3252,8 +3203,8 @@ namespace {
 void expect_same_event(const Seen &a, const Seen &b);
 } // namespace
 
-// The ONE-ARGUMENT overload is kVectors | kDiagnostics (Q9), on both engines:
-// the payload every consumer got before G5 widened kAll, and none of the new
+// The ONE-ARGUMENT overload is kVectors | kDiagnostics, on both engines:
+// the payload every consumer got before kAll was widened, and none of the new
 // views, so no existing default callback pays for them.
 TEST(CallbackPayload, TheOneArgumentOverloadDeliversTheVectorsAndTheDiagnostics) {
     for (const bool interior : {false, true}) {
@@ -3396,7 +3347,7 @@ TEST(CallbackPayload, ClearingResetsTheMask) {
 }
 
 // A MASK SET FROM INSIDE THE CALLBACK IS PARKED AND TAKES EFFECT AT THE NEXT
-// EVENT -- the T8.6 fix1 in-flight guard, which the mask rides. The event the
+// EVENT -- the in-flight guard, which the mask rides. The event the
 // widening call was made from still carries the OLD mask's payload; the one
 // after it carries the new mask's.
 TEST(CallbackPayload, AMaskSetFromInsideTheCallbackTakesEffectAtTheNextEvent) {
@@ -3486,7 +3437,7 @@ TEST(CallbackPayload, ANarrowingSetFromInsideTheCallbackEmptiesTheLaterEvents) {
 }
 
 // ===========================================================================
-// THE MASK AT DEPTH 1 (M7 W0 T2 fix1, the sol review's first Important).
+// THE MASK AT DEPTH 1 (the sol review's first Important).
 //
 // `enter_restoration` hands the sub-driver ONE copy of the parent's mask. A
 // consumer that changes the mask from inside a DEPTH-1 event would otherwise
@@ -3916,13 +3867,13 @@ TEST(CallbackRowSpace, TheEventCountsOnBothEngines) {
 }
 
 // ===========================================================================
-// M8 AP-5 G5 -- THE WIDENED PAYLOAD (design section 3.1, T12)
+// THE WIDENED PAYLOAD (design section 3.1)
 // ===========================================================================
 
 namespace {
 
 // MixedRowsNlp with a FREE row and three one-sided/two-sided boxes, so every
-// row kind and both bound sides reach the G5 views:
+// row kind and both bound sides reach the caller-space row views:
 //     min (x0-1)^2 + (x1-2)^2 + (x2-3)^2
 //     -1 <= x0 + x1 <= 2.5      (row 0, range)
 //     x0 + x1 + x2 = 4          (row 1, equality)
@@ -3973,7 +3924,7 @@ Vec all_rows_start() {
 
 bool near_rel(double a, double b) { return std::abs(a - b) <= 1e-12 * (1.0 + std::abs(b)); }
 
-// The G5 views of one caller-space event against AllRowKindsNlp's declaration.
+// The caller-space row views of one caller-space event against AllRowKindsNlp's declaration.
 void expect_all_rows_views(const Seen &s, bool exact_sides) {
     const double inf = std::numeric_limits<double>::infinity();
     const double gl[4] = {-1.0, 4.0, 3.5, -inf};
@@ -4485,7 +4436,7 @@ IpmBlockMax expect_ipm_block_matches_trace(std::shared_ptr<hven::Nlp> nlp, const
         max_trials = std::max<Index>(max_trials, *info.line_search_trials);
         max_corrections = std::max<Index>(max_corrections, *info.inertia_corrections);
     }
-    // M8 AP-5 G7: the counter is the rows' ladder counts summed (no row here is a
+    // The counter is the rows' ladder counts summed (no row here is a
     // -1 sentinel, and no iteration is abandoned).
     Index row_sum = 0;
     for (const hven::test::IpmRowView &row : sink.rows) {
@@ -4556,7 +4507,7 @@ TEST(CallbackPayload, TheFixedVariableMakeConstraintArmSplitsItsPriceIntoTheBoun
 }
 
 // ---------------------------------------------------------------------------
-// M8 AP-4 G6: IterationEvent::event_index -- the 0-based count of events delivered
+// IterationEvent::event_index -- the 0-based count of events delivered
 // earlier in the solve, monotone where `iteration` is not.
 // ---------------------------------------------------------------------------
 TEST(Callback, IpmEventIndexIsMonotoneAcrossAFullTwoPhaseSolve) {
@@ -4641,7 +4592,7 @@ TEST(Callback, EventIndexSurvivesSnapshotAndTheDefaultScopeStaysGapless) {
     }
 }
 
-// ainf-fix v3, ruling V3-8: ONE RULE FOR EVERY STOP SOURCE at the restoration certificate's
+// ONE RULE FOR EVERY STOP SOURCE at the restoration certificate's
 // second-order check. A callback kStop and a token stop, each raised on the restoration
 // sub-solve's own converged terminal row, are both in force when the check starts: the check does
 // no work and is LIMITED (a stop in force at entry), the first-order certificate stands, and the
@@ -5001,7 +4952,7 @@ TEST(SqpReachedRecord, TheHistoryIsTheSameWithNoSinkAndNoCallback) {
     }
 }
 
-// THE TERMINAL RECORD (12b-2 ruling) on a restoration phase that ENDS the solve: the infeasible
+// THE TERMINAL RECORD on a restoration phase that ENDS the solve: the infeasible
 // circle-line's phase exits (kInfeasible), and the attempt whose failure entered it is on the
 // solve's last record -- at the same point as the record before it, tier rest, verdict restore,
 // step 0, its QP facts present -- on the event and the trace line alike.

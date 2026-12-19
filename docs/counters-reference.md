@@ -6137,7 +6137,7 @@ Sum of ceil(N^3 / 3) over those factorizations.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6146,7 +6146,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6155,7 +6155,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6164,7 +6164,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Read verdicts, incremented at the call site independently of the tiers, so the tier
 partition can be audited against it.
@@ -6173,7 +6173,7 @@ partition can be audited against it.
 
 Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
 
---- amendments (settler C601; semantics defined by the reading that writes them) ---
+--- amendments (semantics defined by the reading that writes them) ---
 
 Reading-internal contract violations (never a pass).
 

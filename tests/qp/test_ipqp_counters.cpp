@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_ipqp_counters.cpp -- M6 W1 task 2: the IP-PMM tier's counters surface. Pins default
+// test_ipqp_counters.cpp -- task 2: the IP-PMM tier's counters surface. Pins default
 // construction, the fold rule for every field class (sum / max / min / overwrite), and the
-// five-way escape-census invariant's reusable helper. See `.superpowers/w1-t2-report.md`.
+// five-way escape-census invariant's reusable helper.
 
 #include <limits>
 
@@ -150,7 +150,7 @@ TEST(AccumulateIpqpCounters, RestartShiftMaxFoldsByMaxAcrossSubproblems) {
 }
 
 TEST(AccumulateIpqpCounters, TierRetiredAfterFoldsByMaxNotSumOrOverwrite) {
-    // Fix round 1 (Codex co-review I1): ipqp_tier_retired_after is a once-per-solve MAJOR INDEX,
+    // ipqp_tier_retired_after is a once-per-solve MAJOR INDEX,
     // so it folds by MAX -- not sum, not overwrite. Folding 4 then 7 rules out sum (11 is an
     // impossible major); folding a 0 third rules out overwrite. See w1-t2-report.md I1.
     IpqpCounters total;
@@ -270,8 +270,8 @@ TEST(AccumulateIpqpCounters, EveryOtherIndexFieldSumsAcrossSubproblems) {
     a.ipqp_mu_adopted = 1;
     a.ipqp_warm_restart_abandoned = 0;
     a.ipqp_declined_pinned = 7;
-    // ipqp_tier_retired_after deliberately NOT set here: it is max-folded, not summed (fix round
-    // 1), so TierRetiredAfterFoldsByMaxNotSumOrOverwrite above discriminates it rather than this
+    // ipqp_tier_retired_after deliberately NOT set here: it is max-folded, not summed, so
+    // TierRetiredAfterFoldsByMaxNotSumOrOverwrite above discriminates it rather than this
     // sum-only fixture.
     a.ipqp_face_uncertain = 12;
     a.ipqp_refine_accepted = 4;

@@ -34,7 +34,7 @@
 //       major's minor count 21 -> 6 against (c)'s x0-only arm.
 //   (d) CoarseningTransfer -- the reverse direction, fine -> a NON-NESTED,
 //       NON-UNIFORM coarse mesh, with its own counterfactual.
-//   (e) the T6 validation battery.
+//   (e) the validation battery.
 //
 // ACCELERATE STANDING RULE. THE ONLY BACKEND-SENSITIVE PINS IN THIS FILE ARE
 // (c)'s TWO MAJOR COUNTS (kColdMajors/kWarmMajors) AND (c')'s THREE MINOR
@@ -476,7 +476,7 @@ TEST(MeshTransfer, WarmSolveOnFineMeshBeatsCold) {
 // being CHEAP: 21 minor iterations down to 6, a 3.5x cut, because the
 // inherited activity hint seeds the working set the QP would otherwise have to
 // walk to one ratio test at a time, and the inherited costates mean it starts
-// from prices rather than from zero. That is the same mechanism the Phase-5
+// from prices rather than from zero. That is the same mechanism the earlier
 // head-to-head named as the one that matters ("the mechanism is minor COUNT,
 // not per-minor cost", docs/notes/2026-08-01-psiopt-first-comparison.md), and
 // it is the half the ingest gap was throwing away.
@@ -589,10 +589,10 @@ TEST(MeshTransfer, CoarseningTransferPreservesCostates) {
         << "transferred = " << transferred_err << ", raw = " << raw_err;
 }
 
-// ============================================================ (e) T6
+// ============================================================ (e) validation
 //
 // Every validation failure is a CALLER ERROR and throws with the offending
-// value in the message (project rule T6: never a diagnostic the exception
+// value in the message (never a diagnostic the exception
 // does not carry).
 TEST(MeshTransfer, RejectsMalformedInput) {
     const MeshTransfer transfer;

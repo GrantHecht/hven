@@ -44,7 +44,7 @@ QpSecondOrderReport make_second_order_report(std::optional<QpConvexityBasis> bas
 QpInertiaCounts make_inertia_counts(const hven::linear::InertiaEvidence &e, Index expected_positive,
                                     Index expected_negative);
 
-/// Invariant W (S0 spec r6, 3.3): every enum member a declared enumerator; never kCertified (no
+/// The well-formedness invariant: every enum member a declared enumerator; never kCertified (no
 /// 0.2.0 producer); convexity_basis present iff kConvex, indication present iff kIndicated;
 /// weak_working_members absent or >= 0, and absent on an SSN or IPQP matrix; the indication's
 /// matrix/diagonal pairing, finite nonnegative shifts, the IPQP-only fields present iff IPQP
@@ -54,7 +54,7 @@ QpInertiaCounts make_inertia_counts(const hven::linear::InertiaEvidence &e, Inde
 bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept;
 
 /// Folds a restoration sub-solve's qp_second_order_{certified,convex,indicated,unverified}
-/// counters into the parent's total (the four additions; S0 spec r6 6.8).
+/// counters into the parent's total (the four additions).
 void fold_qp_second_order_counters(SqpCounters &total, const SqpCounters &phase) noexcept;
 
 } // namespace hven::detail

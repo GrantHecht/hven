@@ -13,7 +13,7 @@
 // ipm_solver.h include below is deliberately one-directional:
 // ipm_solver.h does not include back into this directory, which keeps
 // every header below standalone-compilable without a circular-include trick.
-// (Before M6 W5 T8.3 the options were the nested IpmSolver::Settings,
+// (Once the options were the nested IpmSolver::Settings,
 // so the include was mandatory; the options are their own header now, but this
 // context still names the solver's other types.)
 #include <hven/detail/barrier/barrier_math.h>

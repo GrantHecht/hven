@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// PHASE-5 TASK 7b: THE REGRESSION CORPUS FOR THE B-1
+// THE REGRESSION CORPUS FOR THE B-1
 // REPAIR (sqp_solver.h's THE INGESTED MULTIPLIERS ARE MADE COMPLEMENTARY).
 //
 // =====================================================================
@@ -62,7 +62,7 @@
 //   4. A TRANSFER-PRODUCED SqpWarmState into the B-1 exit -- ESTABLISHED VACUOUS
 //      and pinned as such                                       -- (7) below.
 //   5. Equality-only controls: bit-identity across the repair    -- (8) below.
-//   6. LEGITIMATE zero-major exits (Phase-5 Task 0's O-1 feature) still
+//   6. LEGITIMATE zero-major exits (the O-1 zero-major hand-off) still
 //      certify, INCLUDING with a live inequality price          -- (9) below.
 //   7. A minimal problem where a RELAXING INEQUALITY is the SOLE thing p
 //      touches                                            -- (1)/(2)/(10) below.
@@ -73,7 +73,7 @@
 // The clear restores three of the four KKT conditions at the ingested point --
 // stationarity and feasibility are GATED by the convergence test,
 // complementarity is established BY CONSTRUCTION. **DUAL FEASIBILITY
-// (lambda_i >= 0) IS NOT RESTORED** -- and until qp-cert-contract's review (R3) it was not GATED
+// (lambda_i >= 0) IS NOT RESTORED** -- and until qp-cert-contract's review it was not GATED
 // either; it is now the convergence test's fourth conjunct (SqpKkt::dual_sign; pinned by
 // NlpDualSignConjunct at the end of this file). What follows is the pre-R3 account: evaluate_kkt
 // folds a sign-consistency residual into the reduced stationarity measure for BOUNDS only, and a
@@ -334,7 +334,7 @@ WarmLink warm_link(ParametricNlpModel &model, double p_from, double p_to, const 
 }
 
 // =====================================================================
-// PHASE-6 TASK 5: THE SEEDED ARMS.
+// THE SEEDED ARMS.
 //
 // StartLevel::kSeeded (start_level.h) ingests x, the duals and the activity hint
 // from an object with NO USABLE HASH -- a mesh transfer, an interior-point
@@ -621,7 +621,7 @@ TEST(B1Gate, F6TighteningStepWasNeverExposedAndIsUnchanged) {
 // THROUGH PHASE 5 IT WAS VACUOUS, BY DESIGN, and this test was the proof:
 // mesh_transfer.h §4 sets structure_hash == 0 unconditionally (a transferred
 // object's hash is UNKNOWN -- the destination is a different model -- as
-// opposed to merely uncomputed, which is what Phase-5 Task 0 repaired), and
+// opposed to merely uncomputed, the case the zero-major hand-off repair handles), and
 // sqp_solver.h's ingest required `warm.structure_hash != 0` before it would
 // resolve above kCold, so a transferred object could not reach ANY ingest path,
 // B-1's included. The test recorded its own trigger: "WHAT THIS TEST WOULD
@@ -629,7 +629,7 @@ TEST(B1Gate, F6TighteningStepWasNeverExposedAndIsUnchanged) {
 // ratification of the ingest gap) WITHOUT ALSO CARRYING THE B-1 REPAIR TO THAT
 // ROUTE. It fails loudly rather than silently widening."
 //
-// **PHASE-6 TASK 5 IS THAT CHANGE, AND THIS TEST IS NOW THE POSITIVE FORM OF
+// **THAT CHANGE HAS SINCE LANDED, AND THIS TEST IS NOW THE POSITIVE FORM OF
 // THE SAME GUARANTEE.** A transferred object resolves StartLevel::kSeeded, so
 // its multipliers DO reach the ingest -- and the assertion the old version made
 // about the route being unreachable is replaced by the assertion it was
@@ -728,7 +728,7 @@ TEST(B1Gate, TransferProducedWarmStartIsSeededAndTheB1ClearCarriesToIt) {
 // rather than a fresh pin: EXPECT_DOUBLE_EQ on the objective and exact
 // equality on every count, against numbers taken before the change existed.
 //
-// HS7 is the equality-only problem Phase-5 Task 0's own O-1 chain test uses
+// HS7 is the equality-only problem the O-1 chain test uses
 // (tests/warmstart/test_warm_start.cpp), HS26/HS40/HS77 are the nonconvex sweep corpus's
 // equality-only third, and hs_problems.h gives all four no finite bounds -- so
 // their KKT system genuinely is {cE = 0, grad f + Je^T lambda_e = 0} with no
@@ -782,17 +782,17 @@ TEST(B1Gate, EqualityOnlyWarmSolvesAreBitIdenticalAcrossTheRepair) {
     // U0 (2026-08-16): THE TRAP SPRANG, exactly where the paragraph above
     // said it would. Under the unified flag set's Apple form
     // (-ffast-math -mcpu=apple-m1; docs/notes/2026-08-16-m3-u0-design.md §2)
-    // HS77 f re-observed on the macOS lane as 0.24150512879002839 rather than
+    // HS77 f re-observed on the macOS job as 0.24150512879002839 rather than
     // 0.24150512879002822 -- one further ulp of drift in this dependency
     // chain, which is all the zero-margin 4-ulp gate had left. RE-OBSERVED,
     // NOT COMPUTED (CLAUDE.md §6 forbids fabricating an Apple value): the
-    // figure is bit-identical in TWO macOS lane runs, CI run 31985550447
+    // figure is bit-identical in TWO macOS job runs, CI run 31985550447
     // attempts 1 and 2 on commit 305e5a1, which is this project's two-run
     // bar. Two notes for the record. (i) The new Apple value is the SAME
     // value MKL Release re-derived under the same flag change (see the NDEBUG
     // arm below) -- the two backends' HS77 encodings, which used to differ,
     // now agree. (ii) The control's PURPOSE is untouched: `first.f ==
-    // second.f` across the repair held on both lane runs; only the encoding
+    // second.f` across the repair held on both job runs; only the encoding
     // this arm pins moved. Nothing else in this table moved on Apple.
     const std::vector<EqualityControl> controls = {
         {7, 9, 0, -1.7320508086422415, 3.4794942110708625e-10},
@@ -855,11 +855,11 @@ TEST(B1Gate, EqualityOnlyWarmSolvesAreBitIdenticalAcrossTheRepair) {
         EXPECT_EQ(StartLevel::kWarm, second.counters.start_level_used);
         EXPECT_EQ(SolveStatus::kOptimal, second.status);
         EXPECT_EQ(c.warm_majors, second.counters.major_iters);
-        // RE-PREMISED AT M7 W2 E4 FIX ROUND 2, and the claim is kept in the currency
+        // RE-PREMISED when the QP polish landed, and the claim is kept in the currency
         // CLAUDE.md section 7 prescribes. The pins here are the PRE-REPAIR readings of
         // f and x0, and "bit-identical" was the whole point: the B-1 repair must not
         // touch an equality-only solve, which has no inequality multiplier to price.
-        // That is still true of the repair, and E4 is not the repair: it changes every
+        // That is still true of the repair, and the polish is not the repair: it changes every
         // QP solve, so these two columns move in their last digits. MEASURED: HS7's x0
         // 3.4794942110750977e-10 -> 3.4794942110708625e-10 (1.2e-12 relative) and
         // HS26's f 2.282201458793485e-12 -> 2.2822012684305021e-12 with x0
@@ -886,7 +886,7 @@ TEST(B1Gate, EqualityOnlyWarmSolvesAreBitIdenticalAcrossTheRepair) {
 // =====================================================================
 // (9) CORPUS ELEMENT 6 -- LEGITIMATE ZERO-MAJOR EXITS MUST SURVIVE.
 //
-// Phase-5 Task 0 repaired the zero-major hand-off (O-1), and repair menu option
+// The zero-major hand-off (O-1) is a repaired feature, and repair menu option
 // 4 ("require major_iters >= 1") would have forfeited it outright. The gate
 // sits directly next to that machinery, so the feature is guarded here on the
 // case that actually stresses it: a warm ingest carrying a STRICTLY POSITIVE
@@ -970,7 +970,7 @@ TEST(B1Gate, TheActivityBoundaryIsFeasTolOnBothSides) {
 }
 
 // =====================================================================
-// (11) PHASE-6 TASK 5 -- THE SEEDED ARM OF CORPUS ELEMENTS 7, 3 AND 2.
+// (11) THE SEEDED ARM OF CORPUS ELEMENTS 7, 3 AND 2.
 //
 // The same three reproducers as (2), (3) and (5), fed through the kSeeded
 // route instead of the kWarm one. Each is checked against its own ANALYTIC
@@ -1059,15 +1059,15 @@ TEST(B1Gate, SeededIngestCarriesTheB1Repair) {
 }
 
 // =====================================================================
-// (12) PHASE-6 TASK 5 -- **O-1's LEGITIMATE ZERO-MAJOR EXIT, EXTENDED TO
+// (12) **O-1's LEGITIMATE ZERO-MAJOR EXIT, EXTENDED TO
 // SEEDED OBJECTS.** The seeded twin of (9), and the reason it must exist as a
 // separate test rather than as an extra arm of (9): the seeded level is
 // exactly where the pressure to over-tighten lands. Every defence added in this
 // task (the B-1 clear carried down a level, the `lambda_i >= 0` clamp, the
 // degrade-to-kCold) is a way of REFUSING an ingested certificate, and the
 // cheapest way to make all three "safe" would be to refuse the zero-major exit
-// outright -- which is repair menu option 4, the one Phase-5 Task 0's O-1
-// feature exists to have avoided.
+// outright -- which is repair menu option 4, the one the O-1 zero-major exit
+// exists to have avoided.
 //
 // SO THE GUARD IS THIS: a seeded object that genuinely IS a KKT point of the
 // posed problem, carrying a STRICTLY POSITIVE price on a row that is STILL
@@ -1116,7 +1116,7 @@ TEST(B1Gate, ASeededZeroMajorSolveWithALiveInequalityPriceStillCertifies) {
 }
 
 // =====================================================================
-// (13) PHASE-6 FINAL FIX WAVE (W1) -- **THE SCALED STALE PRICE**, i.e. the
+// (13) **THE SCALED STALE PRICE**, i.e. the
 // wrong-answer certificate the B-1 clear does NOT close, found by the
 // cross-vendor adversarial review (2026-08-05) and fixed in the same wave.
 //
@@ -1161,10 +1161,10 @@ TEST(B1Gate, ASeededZeroMajorSolveWithALiveInequalityPriceStillCertifies) {
 // ITSELF has an assertable answer: measured across S = 1e2 .. 1e12 on this
 // model, S <= 1e9 converges in ONE major, and S = 1e12 runs out of majors
 // (60/60, ending 1e-4 outside a row whose tolerance is 1e-6). THE S = 1e12 ARM
-// IS KEPT ANYWAY, asserting only what W1 is responsible for -- that the
-// certificate is not issued -- because the trade it makes is the point: a
+// IS KEPT ANYWAY, asserting only what the stale-price fix is responsible for --
+// that the certificate is not issued -- because the trade it makes is the point: a
 // refused certificate followed by kIterationLimit is a failure the CALLER CAN SEE,
-// while the pre-W1 kOptimal at f = 0 is one no caller can detect at all. That
+// while the kOptimal at f = 0 issued before the fix is one no caller can detect at all. That
 // this badly-scaled instance then defeats the iteration is a pre-existing
 // scaling limit of the driver, not something the gate introduced, and it is
 // reported as a carry rather than pinned as an outcome.
@@ -1217,7 +1217,7 @@ class B1ScaledStalePrice : public NlpModel {
 
 // A hand-assembled hash-less object -- the shape kSeeded exists to admit, and
 // the same helper tests/warmstart/test_warm_start.cpp's seeded arms use. The activity
-// hint is deliberately EMPTY: the B-1 clear and the W1 gate both read GEOMETRY,
+// hint is deliberately EMPTY: the B-1 clear and the stale-price gate both read GEOMETRY,
 // not the hint, so leaving it out keeps the fixture about the multiplier.
 hven::detail::SqpWarmState scaled_seed(const Vec &x, double lambda_i0) {
     hven::detail::SqpWarmState w;
@@ -1235,7 +1235,7 @@ hven::detail::SqpWarmState scaled_seed(const Vec &x, double lambda_i0) {
 
 TEST(B1Gate, AScaledStalePriceIsRefusedAtIngest) {
     // Complementarity 0.5 against kkt_tol = 1e-6, and an objective error of the
-    // same 0.5 under the pre-W1 certificate.
+    // same 0.5 under the certificate issued before the fix.
     B1ScaledStalePrice model(1e6, 5e-7);
     ASSERT_DOUBLE_EQ(0.5, model.complementarity_at_seed());
 
@@ -1256,7 +1256,7 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngest) {
            "and still 0.5 away from the truth";
     EXPECT_NEAR(model.x_star(), sol.x(0), 1e-8);
     EXPECT_NEAR(model.f_star(), sol.f, 1e-3) << "the truth is -0.5; the defect reported 0";
-    // AND THE SCOPE RULING, MEASURED RATHER THAN ARGUED. The point this solve
+    // AND THE SCOPE RULE, MEASURED RATHER THAN ARGUED. The point this solve
     // converges to and certifies carries complementarity 1.0e-4 -- three and a
     // half orders better than the ingest's 0.5, and still a hundred times
     // kkt_tol, because the QP lands x a few 1e-10 outside a row priced at 1e6.
@@ -1269,10 +1269,10 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngest) {
         std::abs(hven::detail::engine_rows(sol).lambda_i(0) * model.eval_ci(sol.x)(0));
     EXPECT_LT(converged_complementarity, 1e-3);
     EXPECT_LT(converged_complementarity, 1e-3 * model.complementarity_at_seed());
-    // RE-PREMISED AT M7 W2 E4 FIX ROUND 2 (a declared event). The scope ruling this
-    // line witnessed is UNCHANGED and is still the right ruling: a gate applied at
+    // RE-PREMISED (a declared event). The scope rule this
+    // line witnessed is UNCHANGED and is still the right rule: a gate applied at
     // EVERY major would price a residual that belongs to the step rather than to the
-    // ingested set. What is gone is THIS point as its witness. E4's UNREGULARIZED
+    // ingested set. What is gone is THIS point as its witness. The UNREGULARIZED
     // POLISH and TERMINAL POLISH take the regularization out of the converged answer,
     // so the complementarity at the certified point falls from 1.0e-04 -- which really
     // would have been refused by an every-major gate -- to
@@ -1288,7 +1288,7 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngest) {
            "counter-example is live again on this cell";
 }
 
-// THE REVIEW'S OWN SCALE, S = 1e12, asserting ONLY what W1 owns. See the
+// THE REVIEW'S OWN SCALE, S = 1e12, asserting ONLY what the stale-price fix owns. See the
 // fixture banner's ON THE SCALE THE ARMS USE paragraph: at this scale the
 // refused solve does not then converge either, and the honest reading is that a
 // visible failure replaced an invisible wrong answer.
@@ -1372,20 +1372,20 @@ TEST(B1Gate, TheComplementarityGateBoundaryIsKktTolOnBothSides) {
 }
 
 // =====================================================================
-// (14) PHASE-6 FINAL FIX WAVE, ROUND 2 (N2) -- **THE FULL-STEP WATCHDOG MUST
+// (14) **THE FULL-STEP WATCHDOG MUST
 // RESTORE THE GATE ALONG WITH THE MULTIPLIERS.**
 //
 // THE HOLE THIS PINS, and it is a wrong-answer hole rather than a quality one.
-// The W1 conjunct used to be armed by `duals_ingested`, which an accepted step
+// The stale-price conjunct used to be armed by `duals_ingested`, which an accepted step
 // cleared, so a full-step watchdog RESTORE of the ingested (x, lambda_e,
 // lambda_i) had to restore the flag with them or the convergence test would
-// certify the triple the gate refused. Since WX-R1 the conjunct is armed on
+// certify the triple the gate refused. The conjunct is now armed on
 // every major and there is no flag; the fixture keeps pinning the property
 // itself: a restored, refused triple is never certified.
 //
 // WHY THE RESTORE FIRES HERE, DETERMINISTICALLY, which is the whole trick:
 //   * The watchdog ranks by max(stationarity, feasibility, complementarity).
-//   * A W1-refused ingest has stationarity EXACTLY 0 and feasibility EXACTLY 0
+//   * A stale-price-refused ingest has stationarity EXACTLY 0 and feasibility EXACTLY 0
 //     -- that is what made its certificate false -- and every later major
 //     repeats its complementarity (see the re-premise note in the test), so no
 //     later iterate ranks strictly better.
@@ -1439,13 +1439,13 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
 
     ASSERT_EQ(StartLevel::kWarm, sol.counters.start_level_used);
 
-    // RE-PREMISED AT WX-R1 (declared). The complementarity conjunct is now armed on
+    // RE-PREMISED (declared). The complementarity conjunct is now armed on
     // EVERY major, so there is no flag left for a restore to carry: the property
     // this fixture pins -- a restore can never hand the convergence test a triple
     // the test refused -- now holds by construction, and the fixture shows it on
     // the restore it was built to provoke.
     //
-    // WHAT HAPPENED BEFORE WX-R1, MEASURED: the solve ended kOptimal in ONE major at
+    // WHAT HAPPENED BEFORE THAT CHANGE, MEASURED: the solve ended kOptimal in ONE major at
     // x = 0, f = 0 against a truth of -0.8, complementarity 0.8. Major 0 refused that
     // point (the ingest gate); major 1 certified the SAME point at the SAME price,
     // because major 0's QP had re-priced the multipliers and so disarmed the gate --
@@ -1455,10 +1455,10 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
     // tolerance, and a pinned 1e-07 radius cannot step past it.
     //
     // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
-    // driver-contract.md section 3.4; CHANGELOG). The kIterationLimit this fixture pinned after
-    // WX-R1 was the CONSEQUENCE OF A QP FALSE OPTIMUM: major 0's QP certified x = 0 with
-    // lambda_i = 1e6 on a row 8e-7 slack -- complementarity reading 0.80, 8e6x tau_C -- so every
-    // major repeated a zero step. The walk's terminal certificate now refuses that point and
+    // driver-contract.md section 3.4; CHANGELOG). The kIterationLimit this fixture pinned after the
+    // every-major arming was the CONSEQUENCE OF A QP FALSE OPTIMUM: major 0's QP certified x = 0
+    // with lambda_i = 1e6 on a row 8e-7 slack -- complementarity reading 0.80, 8e6x tau_C -- so
+    // every major repeated a zero step. The walk's terminal certificate now refuses that point and
     // releases the priced slack row (a bounded repair), the walk moves, and the solve converges to
     // the problem's unique KKT point x* = eps, f* = -S eps + eps^2/2, complementarity ~1e-12.
     // The PROPERTY this fixture exists for still holds and is still asserted: the watchdog
@@ -1475,12 +1475,12 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
 }
 
 // =====================================================================
-// PHASE-7 TASK 5: THE kSsn ARMS.
+// THE kSsn ARMS.
 //
 // SqpOptions::qp_mode selects which kernel solves each subproblem
 // (sqp_solver.h's THE SEMISMOOTH-NEWTON TIER note). **NOTHING IN THIS FILE'S
 // SUBJECT MATTER IS KERNEL-SPECIFIC** -- the B-1 geometric clear, the seeded
-// dual clamp and the W1 complementarity gate all run in solve_impl BEFORE the
+// dual clamp and the stale-price complementarity gate all run in solve_impl BEFORE the
 // first subproblem is built, and every one of them reads the model and the
 // ingested triple rather than any QP solution. So the repairs SHOULD carry to
 // kSsn untouched.
@@ -1553,7 +1553,7 @@ TEST(B1Gate, AFullyReleasedRowExitsWithAnExactlyZeroPriceUnderKSsn) {
     EXPECT_LT(r.complementarity, 1e-12);
 }
 
-// THE W1 REFUSAL CARRIES TO kSsn -- and this arm asserts ONLY that, because on
+// THE STALE-PRICE REFUSAL CARRIES TO kSsn -- and this arm asserts ONLY that, because on
 // this fixture (and only on this one, in this repository) kSsn's own
 // certificate is materially weaker than the walk's. The next test pins that
 // separately and in full; the split is deliberate, so that the refusal this
@@ -1583,7 +1583,7 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngestUnderKSsn) {
 // **THE REPAIR OF A NAMED LIMITATION OF kSsn, PINNED WHERE THE DEFECT USED TO
 // BE.** Formerly `KSsnCertifiesAWeakerPointThanTheWalkOnABrutallyScaledRow`,
 // which asserted the numbers below in their broken form. It is FLIPPED here
-// rather than deleted, on the HS10/HS15/HS33 precedent and Phase-5 Task 7b's:
+// rather than deleted, on the HS10/HS15/HS33 precedent and this corpus's own:
 // a fixture that pinned a defect is the right place to pin its repair, because
 // the two readings are then diffable against each other in one file.
 //
@@ -1610,9 +1610,9 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngestUnderKSsn) {
 // assumed. That note (sqp_solver.h's WHAT IS MEASURED BUT NOT GATED, since
 // retired) declined to gate NLP complementarity on the grounds that the
 // SUBPROBLEM's own complementarity is an EXACT identity -- true of an active-set
-// solve, false of a residual-tolerance one. (The driver gates it since WX-R1.)
+// solve, false of a residual-tolerance one. (The driver now gates it on every major.)
 //
-// **THE REPAIR, AND IT IS NOT A TOLERANCE.** Task 5's own brief named a
+// **THE REPAIR, AND IT IS NOT A TOLERANCE.** The tier's own specification named a
 // deliverable that had never been implemented: the tier-3 STABLE-FACE
 // REFINEMENT entry. Every certifying SSN exit now hands its identified face to
 // QpEngine::refine_on_face for one EXACT equality-constrained solve, which
@@ -1649,15 +1649,14 @@ TEST(B1Gate, KSsnMatchesTheWalksComplementarityOnceTheFaceIsRefined) {
     // AND SO DOES kSsn's, NOW. The numbers are pinned so a REGRESSION is
     // visible as a failure rather than as silence -- exactly as the defect's
     // numbers were.
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover, and in the right
-    // direction on both numbers). The pins were the REPAIRED arm's own readings at
-    // E2/W1: x(0) = 5.0010e-07 against the analytic 5e-07, and complementarity
-    // 1.0000e-04. E4's polishes reach the face's mu-free answer, so MEASURED now:
-    // x(0) = 5.000000000003228e-07 -- 2e-13 RELATIVE from x*, where the old pin sat
-    // 2e-04 relative away -- and complementarity 3.2282543202213381e-13, nine decades
-    // better. The tolerances are tightened with the values so the pins keep the power
-    // they had: a REGRESSION to the unrepaired arm's -1.310745e-07 (the wrong side of
-    // zero) or 6.311e-01 fails here by many decades either way.
+    // RE-DERIVED (a declared mover, and in the right direction on both numbers). The pins were the
+    // REPAIRED arm's own readings before the QP polish: x(0) = 5.0010e-07 against the analytic
+    // 5e-07, and complementarity 1.0000e-04. The unregularized and terminal polishes reach the
+    // face's mu-free answer, so MEASURED now: x(0) = 5.000000000003228e-07 -- 2e-13 RELATIVE from
+    // x*, where the old pin sat 2e-04 relative away -- and complementarity 3.2282543202213381e-13,
+    // nine decades better. The tolerances are tightened with the values so the pins keep the power
+    // they had: a REGRESSION to the unrepaired arm's -1.310745e-07 (the wrong side of zero) or
+    // 6.311e-01 fails here by many decades either way.
     EXPECT_NEAR(5.0e-07, ssn.x(0), 1e-15)
         << "OBSERVED. MKL, clang++, Release. x* = 5e-07. The unrepaired arm reported "
            "-1.310745e-07 -- the wrong side of zero.";

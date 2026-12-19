@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// PHASE-7 TASK 1: the replay corpus's own
+// The replay corpus's own
 // correctness gate. Shares bench/corpus_cells.h's implementation with
 // bench/bench_corpus.cpp rather than duplicating it (the SNOPT-gate
 // precedent tests/CMakeLists.txt already documents).
@@ -15,10 +15,9 @@
 // both subprocess tests: the wall-deadline arms drive the real binary on a
 // bound-arc cell (sub-second) with a forced budget.
 //
-// FIX ROUND 1 added the coverage the review found missing on the SCORED
-// surface (I5): the gate POPULATIONS, the G3 pairing, the DNF charge and the
-// offline --from-csv scoring path all now have direct tests, because all of
-// them decide a Task-6 verdict.
+// The SCORED surface has direct coverage: the gate POPULATIONS, the G3 pairing, the
+// DNF charge and the offline --from-csv scoring path all have direct tests, because
+// all of them decide a verdict.
 
 #include <algorithm>
 #include <cmath>
@@ -112,7 +111,7 @@ TEST(CorpusCells, CensusSizeIsTheDocumentedFiftySeven) {
 }
 
 TEST(CorpusCells, BuildAllCellsIsIdempotentAndDoesNotGrowTheIdPool) {
-    // FIX ROUND 1 (M5). The id pool used to be an append log, so every extra
+    // The id pool used to be an append log, so every extra
     // build_all_cells() call grew it without bound and handed out a fresh
     // pointer for an id that already existed. It is an INTERNER now: same
     // count, and the same id resolves to the same storage.
@@ -195,7 +194,7 @@ TEST(CorpusCells, ActivityOnlyAndFullWarmCellsHaveAProducer) {
     EXPECT_EQ(activity_only, 11);
     EXPECT_EQ(full_warm, 11);
 
-    // BEHAVIOURAL half (fix round 1, M8): a count is not an existence proof.
+    // BEHAVIOURAL half: a count is not an existence proof.
     // Replay a tiny cell of each of the two taxonomies and require a real row
     // back -- if either producer were missing, run_cell would throw the
     // "unrecognised StartTaxonomy" message instead.
@@ -232,8 +231,8 @@ TEST(CorpusCellsRunner, UnknownEngineNameThrows) {
 }
 
 TEST(CorpusCellsRunner, EngineSsnSelectsTheSemismoothKernelAndNothingElse) {
-    // PHASE-7 TASK 6. Task 1 shipped this name THROWING (no consumer for
-    // SqpOptions::qp_mode existed); this task wired it up, and the whole
+    // The name was first shipped THROWING (no consumer for
+    // SqpOptions::qp_mode existed); it is now wired up, and the whole
     // validity of the SSN-vs-walk comparison rests on the two arms differing
     // in exactly one field. Asserted directly on the option object, not
     // inferred from a counter.
@@ -334,7 +333,7 @@ TEST(CorpusCellsRunner, SsnEngineIsDeterministicOnEveryTaxonomy) {
 }
 
 TEST(CorpusCellsRunner, TheRefinementsOwnFactorizationCountIsBoundedByItsAttempts) {
-    // TASK 6 INSTRUMENT. `ssn_refine_factorizations` is a COST, not a count of
+    // `ssn_refine_factorizations` is a COST, not a count of
     // attempts, and the two are not equal: refine_on_face short-circuits an
     // empty face and fails its rank pre-screen BEFORE any factorization, so a
     // refusal can cost 0. The invariants that must hold either way --
@@ -366,7 +365,7 @@ TEST(CorpusCellsRunner, TheRefinementsOwnFactorizationCountIsBoundedByItsAttempt
 }
 
 TEST(CorpusCellsRunner, AnEscapeIsReportedFromTheDriversOwnCounterAndDragsTheWalkInWithIt) {
-    // TASK 6. `CorpusRow::escapes` is G4's numerator. Under the walk it is
+    // `CorpusRow::escapes` is G4's numerator. Under the walk it is
     // structurally zero (nothing to escape TO), so the field is only observable
     // on an SSN row that actually hands off -- and the census's own escaping
     // rows are N >= 1000 cells that run for seconds to minutes, far too heavy
@@ -386,7 +385,7 @@ TEST(CorpusCellsRunner, AnEscapeIsReportedFromTheDriversOwnCounterAndDragsTheWal
     EXPECT_EQ(ssn.escapes, 1) << "one subproblem handed off to the walk";
     EXPECT_GT(ssn.qp_minors, 0) << "and the walk really re-solved it";
     EXPECT_EQ(ssn.status, hven::SolveStatus::kOptimal);
-    // PHASE-7 TASK 6b (docket D6): and the row now carries WHY, not just how
+    // and the row now carries WHY, not just how
     // many. The census partitions `escapes` exactly -- the property
     // bench_corpus.cpp's reader enforces on every artifact row it scores.
     const auto census_sum = [](const SsnCounters &c) {
@@ -402,7 +401,7 @@ TEST(CorpusCellsRunner, AnEscapeIsReportedFromTheDriversOwnCounterAndDragsTheWal
 }
 
 TEST(CorpusCellsRunner, TheKktCheckRecordsTheRowsOwnScaleDenominators) {
-    // W3's denominators come off the RETURNED SOLUTION, not from a constant.
+    // The denominators come off the RETURNED SOLUTION, not from a constant.
     // On this corpus the multipliers happen to be O(1), so a mutation pinning
     // either denominator to 1.0 would be invisible on any real cell here --
     // `record_kkt_check` is therefore driven DIRECTLY on a hand-built solution
@@ -430,9 +429,9 @@ TEST(CorpusCellsRunner, TheKktCheckRecordsTheRowsOwnScaleDenominators) {
 }
 
 TEST(CorpusCellsRunner, EveryRowCarriesAModelLevelKktCheckUnderBothEngines) {
-    // INSTRUMENT REQUIREMENT 1 (Task-5 re-review NF-2), at its widest: the
+    // INSTRUMENT REQUIREMENT 1, at its widest: the
     // check is not an ssn-only path, because the WALK column is what calibrates
-    // the rule (W4). A negative residual is the "never measured" sentinel and
+    // the rule. A negative residual is the "never measured" sentinel and
     // must not appear on a row that finished.
     for (const char *engine : {"walk", "ssn"}) {
         SCOPED_TRACE(engine);
@@ -494,7 +493,7 @@ TEST(CorpusCellsRunner, WalkEngineIsDeterministic) {
 }
 
 TEST(CorpusCellsRunner, WalkEngineNeverReportsAnEscape) {
-    // The walk engine has nowhere to escape TO (Task 3+ is what makes this
+    // The walk engine has nowhere to escape TO (a later engine change is what makes this
     // field move); every taxonomy must report escapes == 0 under "walk".
     for (StartTaxonomy t :
          {StartTaxonomy::kNeutralCold, StartTaxonomy::kPhysicsInformed, StartTaxonomy::kCorrupted,
@@ -505,7 +504,7 @@ TEST(CorpusCellsRunner, WalkEngineNeverReportsAnEscape) {
 }
 
 TEST(CorpusCellsRunner, PerQpFactorizationsMatchTheIterateHistoryExactly) {
-    // FIX ROUND 1 (C3). G1/G2 are pre-registered PER QP, and this vector is
+    // G1/G2 are pre-registered PER QP, and this vector is
     // where that quantity comes from: one entry per history row with
     // `qp_solved`, carrying that row's own IterationRecord::qp_factorizations.
     // Checked against a solve run directly here, so a mutation that (say)
@@ -536,7 +535,7 @@ TEST(CorpusCellsRunner, PerQpFactorizationsMatchTheIterateHistoryExactly) {
 }
 
 TEST(CorpusCellsRunner, SetupCompleteFiresExactlyOncePerCell) {
-    // FIX ROUND 1 (I1). The runner restarts its wall deadline on this
+    // The runner restarts its wall deadline on this
     // callback, so "exactly once, on every taxonomy" is load-bearing: a
     // taxonomy that never fired it would be judged against the SETUP budget
     // for its whole life and DNF as `dnf_setup` no matter how fast its own
@@ -553,7 +552,7 @@ TEST(CorpusCellsRunner, SetupCompleteFiresExactlyOncePerCell) {
 }
 
 TEST(CorpusCellsRunner, ActivityOnlyStartsOffTheOptimumAndCarriesAnExactActivityHint) {
-    // FIX ROUND 1 (I2). The first issue of this task built the crossover at
+    // The first issue of this task built the crossover at
     // x = x*(p) EXACTLY, so every kActivityOnly cell certified optimality at
     // x0 and built no QP at all -- 11 of 57 cells measuring nothing, six of
     // them inside G1/G2's own population. Two properties are pinned here:
@@ -643,7 +642,7 @@ TEST(CorpusCellsRunner, KktResidualSentinelOnEmptyHistory) {
 }
 
 // =============================================================================
-// PHASE-7 TASK 2 (PIQP acquisition oracle): first_qp_for_cell, the cell's OWN
+// (PIQP acquisition oracle): first_qp_for_cell, the cell's OWN
 // designated hop's first QP subproblem, built but NOT solved.
 // =============================================================================
 
@@ -667,7 +666,7 @@ TEST(CorpusCellsRunner, FirstQpForCellMatchesBuildSubproblemOnNeutralCold) {
     EXPECT_TRUE(actual.g.isApprox(expected.g, 0.0)) << "g must match bit-for-bit";
     EXPECT_TRUE(actual.be.isApprox(expected.be, 0.0)) << "be must match bit-for-bit";
     EXPECT_TRUE(actual.bi.isApprox(expected.bi, 0.0)) << "bi must match bit-for-bit";
-    // Exact equality, not isApprox: an absent side is an infinity (M8 B7).
+    // Exact equality, not isApprox: an absent side is an infinity.
     EXPECT_TRUE(actual.lower.cwiseEqual(expected.lower).all()) << "lower must match bit-for-bit";
     EXPECT_TRUE(actual.upper.cwiseEqual(expected.upper).all()) << "upper must match bit-for-bit";
     EXPECT_EQ(actual.H.nonZeros(), expected.H.nonZeros());
@@ -727,7 +726,7 @@ TEST(CorpusCellsRunner, FirstQpForCellUnrecognisedTaxonomyThrows) {
 }
 
 // =============================================================================
-// THE WALL-BUDGET BAND (fix round 1, C2): a pure function, pinned against the
+// THE WALL-BUDGET BAND: a pure function, pinned against the
 // EVIDENCE it was derived from rather than against itself.
 // =============================================================================
 
@@ -848,7 +847,7 @@ TEST(CorpusCellsRunner, BudgetedSolveMatchesAnExplicitDriverCallAtTheSameBudget)
 
 TEST(CorpusCellsRunner, BudgetedSolveTruncatesIntoADnfRowRatherThanHanging) {
     // A tiny EXPLICIT budget (1 minor) on a fixture that genuinely needs more
-    // must stop at SolveStatus::kWorkLimit (kIterationLimit before M8 AP-2 B3's declared
+    // must stop at SolveStatus::kWorkLimit (formerly kIterationLimit, before the declared
     // relabel) with probe_budget_stops == 1 --
     // sqp_solver_types.h's own documented contract -- rather than run to completion
     // or hang.
@@ -951,7 +950,7 @@ constexpr double kResidualRelativeGate = 1.0e-5;
 // The corpus schema's floating-point measure columns, by index. The schema is 76 columns wide
 // and bench/bench_corpus.cpp is its authority: write_header at :879-899 names them; each
 // column's TYPE is fixed by write_outcome's format string at :938-946 TOGETHER WITH its
-// argument's own type (fix1 -- the format string alone was credited before). Twelve non-wall
+// argument's own type (the format string alone was credited before). Twelve non-wall
 // floats:
 //  12 kkt_residual
 //  15 kkt_stationarity   16 kkt_primal        17 kkt_dual_sign
@@ -963,19 +962,19 @@ constexpr double kResidualRelativeGate = 1.0e-5;
 // timing noise, never a regression contract. That is the whole float class: 13 of the 76. The
 // seven STRINGS (0 cell_id, 1 family, 3 window, 4 taxonomy, 6 status, 11 qp_fact_per_qp, 14
 // kkt_verdict) stay exact, and so do the remaining 56 INTEGER FIELDS -- fields, not "counters"
-// (fix1): most are counters, but `n_nodes` is input metadata and column 50 is categorical
+// -- most are counters, but `n_nodes` is input metadata and column 50 is categorical
 // (`ipqp_final_inertia_read`, solver_counters.h:378). COLUMNS 42 AND 43 READ ZERO IN EVERY
-// COMMITTED CSV (T6b's pinned scan: 80 files, 2160 rows), so the enumeration falsifier SEEDS
+// COMMITTED CSV (a pinned scan: 80 files, 2160 rows), so the enumeration falsifier SEEDS
 // both sides to 1e-4 to make the relative arm live -- a staged value, never an observed reading.
 //
-// CORRECTED AT M6 W6 T6b (settler ruling R-GATE, W6 close), and DECLARED because it relaxes a
+// CORRECTED, and DECLARED because it relaxes a
 // test rule. This comment used to end "Everything at 21 and above is an integer counter" and
 // this predicate gated 12 and 15-20 only. That was FALSE at source: `IpqpCounters` carries five
 // `double` members that write_outcome prints with `{:.9e}` --
 // include/hven/core/solver_counters.h:506 `ipqp_rho_demanded_max`, :516
 // `ipqp_rho_demanded_last`, :663 `ipqp_restart_shift_max`, :842 `ipqp_alpha_p_min`, :849
-// `ipqp_alpha_d_min` (:849 is the declaration; fix1 corrects :844, its doc comment's first
-// line). W6 T3's LTO replay then moved two of them on f7_n1000_path_warm -- ipqp_alpha_p_min by
+// `ipqp_alpha_d_min` (:849 is the declaration; :844 is its doc comment's first
+// line). The LTO replay then moved two of them on f7_n1000_path_warm -- ipqp_alpha_p_min by
 // 1.76e-10 relative and ipqp_alpha_d_min by 2.11e-9 -- while every counter and every status
 // stayed byte-identical (docs/notes/data/2026-09-m6-w6-lto/, frozen): the address-sensitivity
 // argued above, on columns the gate did not reach.
@@ -1020,7 +1019,7 @@ bool residual_columns_agree(const std::string &a, const std::string &b) {
         return false;
     }
     const double scale = std::max(std::abs(va), std::abs(vb));
-    // ... WITH THE ABSOLUTE FLOOR (M7 W2 E4 fix round 4). The rule the suite
+    // ... WITH THE ABSOLUTE FLOOR. The rule the suite
     // states is byte equality first, then kResidualRelativeGate RELATIVE *with a
     // 1e-13 absolute floor*, and this comparator carried only the relative half.
     // The floor is not a knob and not new: it is the same constant this file's
@@ -1070,7 +1069,7 @@ TEST(CorpusRunnerProcess, WallDeadlineEmitsADnfBudgetRowWhenTheSOLVEPhaseIsForce
     // failed to still be running when the parent looked.
     //
     // f7_n5000_bound_neutral, this test's original cell, was chosen against a
-    // measured ~150-270 ms and lost that race on the macOS CI lane: the Apple
+    // measured ~150-270 ms and lost that race on the macOS CI job: the Apple
     // runner solves it in 83.7 ms (row emitted at
     // https://github.com/GrantHecht/hven/actions/runs/31824897327, `Optimal`,
     // wall_s 0.083678334) and, with CI scheduler jitter stretching the
@@ -1101,7 +1100,7 @@ TEST(CorpusRunnerProcess, WallDeadlineEmitsADnfBudgetRowWhenTheSOLVEPhaseIsForce
     const std::vector<std::string> rows = runner_test::data_rows(csv);
     ASSERT_EQ(rows.size(), 1u);
     const std::vector<std::string> cols = runner_test::split_all(rows[0]);
-    // 14 Task-1 columns + Task 6's 17 + Task 6b's 6 + M6 W1 T9's 39 IPQP
+    // 14 base columns + 17 census columns + 6 escape-census columns + 39 IPQP
     // counters. A SCHEMA-GENERATION pin, moved deliberately with the schema.
     ASSERT_EQ(cols.size(), 76u) << rows[0];
     EXPECT_EQ(cols[0], "f7_n20000_bound_neutral");
@@ -1117,7 +1116,7 @@ TEST(CorpusRunnerProcess, WallDeadlineEmitsADnfBudgetRowWhenTheSOLVEPhaseIsForce
 }
 
 TEST(CorpusRunnerProcess, WallDeadlineEmitsADnfSetupRowWhenTheSETUPPhaseIsForcedTiny) {
-    // FIX ROUND 1 (I1). The distinguishing arm: a microscopic SETUP budget
+    // The distinguishing arm: a microscopic SETUP budget
     // with a full-band SOLVE budget must kill the child BEFORE it signals
     // setup-complete, and the row must say `dnf_setup` -- not `dnf_budget`,
     // which would attribute the cost to a hand-off that was never even built.
@@ -1132,7 +1131,7 @@ TEST(CorpusRunnerProcess, WallDeadlineEmitsADnfSetupRowWhenTheSETUPPhaseIsForced
     const std::vector<std::string> rows = runner_test::data_rows(csv);
     ASSERT_EQ(rows.size(), 1u);
     const std::vector<std::string> cols = runner_test::split_all(rows[0]);
-    // 14 Task-1 columns + Task 6's 17 + Task 6b's 6 + M6 W1 T9's 39 IPQP
+    // 14 base columns + 17 census columns + 6 escape-census columns + 39 IPQP
     // counters. A SCHEMA-GENERATION pin, moved deliberately with the schema.
     ASSERT_EQ(cols.size(), 76u) << rows[0];
     EXPECT_EQ(cols[6], "dnf_setup") << rows[0];
@@ -1150,7 +1149,7 @@ TEST(CorpusRunnerProcess, WallDeadlineDoesNotFireAtTheRealBudgetOnAFastCell) {
     const std::vector<std::string> rows = runner_test::data_rows(csv);
     ASSERT_EQ(rows.size(), 1u);
     const std::vector<std::string> cols = runner_test::split_all(rows[0]);
-    // 14 Task-1 columns + Task 6's 17 + Task 6b's 6 + M6 W1 T9's 39 IPQP
+    // 14 base columns + 17 census columns + 6 escape-census columns + 39 IPQP
     // counters. A SCHEMA-GENERATION pin, moved deliberately with the schema.
     ASSERT_EQ(cols.size(), 76u) << rows[0];
     EXPECT_EQ(cols[6], "Optimal") << rows[0];
@@ -1161,9 +1160,9 @@ TEST(CorpusRunnerProcess, WallDeadlineDoesNotFireAtTheRealBudgetOnAFastCell) {
 }
 
 TEST(CorpusCellsRunner, TheFastCellsEqualitySplitNeverRunsTheSparseQr) {
-    // With the equality basis on (the default since E1b; set explicitly), the rank
+    // With the equality basis on (the default; set explicitly), the rank
     // certificate settles every equality split this cell's solve computes without the
-    // reducing path. E1b moved the assertion from qr_factorizations == 0 to the Gram
+    // reducing path. The assertion moved from qr_factorizations == 0 to the Gram
     // factorization count (a DECLARED schema move).
     const CorpusCell *cell = find_cell("f7_n5000_bound_neutral");
     ASSERT_NE(cell, nullptr);
@@ -1181,7 +1180,7 @@ TEST(CorpusCellsRunner, TheFastCellsEqualitySplitNeverRunsTheSparseQr) {
 }
 
 TEST(CorpusRunnerProcess, EveryCsvCarriesAProvenanceHeader) {
-    // FIX ROUND 1 (M1). The reviewer's biggest cannot-verify on the first
+    // The reviewer's biggest cannot-verify on the first
     // baseline was that the CSV said nothing about which binary or which
     // budget table produced it.
     const std::string csv = runner_test::temp_path("corpus_provenance.csv");
@@ -1200,7 +1199,7 @@ TEST(CorpusRunnerProcess, EveryCsvCarriesAProvenanceHeader) {
 }
 
 TEST(CorpusRunnerProcess, AForcedTestBudgetIsStampedIntoTheProvenanceHeader) {
-    // FIX ROUND 1 (M9). The hidden levers are parsed in every invocation,
+    // The hidden levers are parsed in every invocation,
     // including production ones. They cannot be made unreachable without
     // breaking the tests that need them, so instead they are made
     // UNMISSABLE: a warning on stderr and a WARNING line in the artifact.
@@ -1260,7 +1259,7 @@ TEST(CorpusRunnerProcess, ScoreModelSurfaceWritesTheCensusArtifactAndLeavesTheMa
     // two rows come from separate PROCESSES. See runner_test::kResidualRelativeGate
     // above for the measurement that fixes the number.
     //
-    // M6 W6 T6b widened `is_residual_column` from seven columns to twelve, so
+    // `is_residual_column` was widened from seven columns to twelve, so
     // five columns that used to be byte-compared here -- 42, 43, 55, 72, 73, the
     // schema's ipqp `{:.9e}` columns -- now take the relative gate instead. That
     // is a RELAXATION of this pin on those five, and it is the right one: they
@@ -1316,7 +1315,7 @@ TEST(CorpusResidualGate, AcceptsEveryRecordedSpreadAndRefusesARealMove) {
     EXPECT_TRUE(runner_test::residual_columns_agree("1.234567890e-09", "1.234567890e-09"));
 
     // AND accepts the NEAR-ZERO readings the ABSOLUTE FLOOR exists for, which
-    // the relative arm alone refused until M7 W2 E4 fix round 4 (both pairs
+    // the relative arm alone refused until the floor was added (both pairs
     // measured, f7_n1000_bound_neutral, the same cell read by two processes).
     // These are the cases that made the CLI-inertness pin above fail on noise.
     EXPECT_TRUE(runner_test::residual_columns_agree("3.806354307e-19",
@@ -1357,7 +1356,7 @@ TEST(CorpusResidualGate, AcceptsEveryRecordedSpreadAndRefusesARealMove) {
     EXPECT_FALSE(runner_test::residual_columns_agree("1.000000000e-09", "inf"));
     EXPECT_FALSE(runner_test::residual_columns_agree("inf", "-inf"));
     EXPECT_TRUE(runner_test::residual_columns_agree("inf", "inf"));
-    // NaN is "unmeasured" (M1), not "equal to anything": it agrees only with
+    // NaN is "unmeasured", not "equal to anything": it agrees only with
     // itself, byte for byte.
     EXPECT_TRUE(runner_test::residual_columns_agree("nan", "nan"));
     EXPECT_FALSE(runner_test::residual_columns_agree("nan", "1.000000000e-09"));
@@ -1366,7 +1365,7 @@ TEST(CorpusResidualGate, AcceptsEveryRecordedSpreadAndRefusesARealMove) {
     EXPECT_FALSE(runner_test::residual_columns_agree("1.0e-9x", "1.0e-9"));
 
     // The gated set is exactly the schema's floating-point measure columns --
-    // ALL TWELVE of them since M6 W6 T6b, and this enumeration is what makes
+    // ALL TWELVE of them, and this enumeration is what makes
     // "exactly" a checked claim rather than a comment.
     EXPECT_TRUE(runner_test::is_residual_column(12)); // kkt_residual
     for (std::size_t i = 15; i <= 20; ++i) {
@@ -1425,7 +1424,7 @@ TEST(CorpusRunnerProcess, ScoreGatesRunsEndToEndOnRealCells) {
 }
 
 TEST(CorpusRunnerProcess, FromCsvRoundTripsAnArtifactAndOrdersItByCensus) {
-    // FIX ROUND 1 (I6/M1). --from-csv is both the offline re-score path AND
+    // --from-csv is both the offline re-score path AND
     // the merge step that produces the committed baseline out of a fan-out's
     // one-row files; before this there was no executable path from 57
     // per-cell CSVs to the artifact, and the merge script was not committed.
@@ -1472,7 +1471,7 @@ TEST(CorpusRunnerProcess, FromCsvRejectsAnInternallyInconsistentRow) {
 }
 
 TEST(CorpusRunnerProcess, FromCsvRejectsARowWhoseStoredKktVerdictContradictsItsOwnResiduals) {
-    // TASK 6. The artifact may not assert its own innocence: the stored
+    // The artifact may not assert its own innocence: the stored
     // verdict is RE-DERIVED from the stored residuals on read, and a
     // disagreement is a refusal to score, exactly as an inconsistent
     // qp_subproblems column is. Without this, "wrong-answer rows = 0" would be
@@ -1506,10 +1505,10 @@ TEST(CorpusRunnerProcess, FromCsvRejectsARowWhoseStoredKktVerdictContradictsItsO
 }
 
 // =====================================================================
-// PHASE-7 TASK 6b (docket D6) -- THE ESCAPE-REASON CENSUS's CSV SCHEMA.
+// THE ESCAPE-REASON CENSUS's CSV SCHEMA.
 //
 // The census adds six columns (schema 37). The committed artifacts are
-// schema 14 (Task 1's walk baseline) and schema 31 (the 2026-08-08 battery
+// schema 14 (the original walk baseline) and schema 31 (the 2026-08-08 battery
 // CSVs), they are PINNED evidence, and they are not regenerated -- so the
 // reader has to accept all three generations, and has to say "absent" rather
 // than "zero" for a census that was never measured.
@@ -1542,7 +1541,7 @@ TEST(CorpusRunnerProcess, FromCsvAcceptsBothSchemasAndCallsAnAbsentCensusAbsent)
 }
 
 TEST(CorpusRunnerProcess, FromCsvRefusesAWidthThatIsNoKnownSchema) {
-    // M6 W1 T9 FIX ROUND 1 (Codex 2). A `>=`-style generation test read any
+    // A `>=`-style generation test read any
     // width in [38, 75] as schema 37 and DISCARDED its partial IPQP tail,
     // re-emitting all 39 counters as absent. Exact widths only, or refuse.
     const std::string partial = runner_test::temp_path("corpus_partial_tail.csv");
@@ -1587,7 +1586,7 @@ TEST(CorpusRunnerProcess, FromCsvRejectsACensusThatDoesNotPartitionTheEscapeCoun
 }
 
 TEST(CorpusRunnerProcess, TheSsnArmGoesThroughTheSameWallDeadlineAsTheWalkArm) {
-    // TASK 6. Task 1 exempted --engine ssn from the deadline machinery because
+    // The runner originally exempted --engine ssn from the deadline machinery because
     // the name threw in-process. Now that it runs, an unbudgeted SSN arm would
     // be both a hang risk AND an unfair comparison against a budgeted walk
     // arm. Forced sub-millisecond solve budget on a real cell: the row must be
@@ -1607,9 +1606,9 @@ TEST(CorpusRunnerProcess, TheSsnArmGoesThroughTheSameWallDeadlineAsTheWalkArm) {
 }
 
 TEST(CorpusRunnerProcess, AnEngineThatTHROWSBecomesAScoredRowNotALostCell) {
-    // TASK 6, and it is not a hypothetical path: the kSsn arm THREW on four
-    // path-interface cells of this census (see the task report's section 2.1a
-    // for the mechanism). Task 1 treated an abnormally-exiting child as a hard
+    // It is not a hypothetical path: the kSsn arm THREW on four
+    // path-interface cells of this census. The runner originally treated an abnormally-exiting
+    // child as a hard
     // error that aborted the whole sweep -- correct while the only engine was
     // the walk, which cannot throw from inside a solve, and wrong now.
     //
@@ -1673,8 +1672,8 @@ TEST(CorpusRunnerProcess, AnEngineErrorRowRoundTripsThroughFromCsvAndIsStillChar
 }
 
 TEST(CorpusRunnerProcess, ASignalKilledChildIsAHardErrorAndNeverAMeasurement) {
-    // TASK 6. The engine_error path reads EXIT CODE 1 -- main()'s documented T6
-    // exit -- and nothing else. A signal is a runner failure, and turning it
+    // The engine_error path reads EXIT CODE 1 -- main()'s documented
+    // engine-error exit -- and nothing else. A signal is a runner failure, and turning it
     // into a scored row would let a crash masquerade as a measurement.
     //
     // Nothing else in the suite reaches this branch: the wall deadline SIGKILLs
@@ -1695,7 +1694,7 @@ TEST(CorpusRunnerProcess, ASignalKilledChildIsAHardErrorAndNeverAMeasurement) {
 }
 
 TEST(CorpusRunnerProcess, TheProxCarryLeverReachesTheSOLVEAndNotJustTheHeader) {
-    // TASK 6. The stamp test above proves the PROVENANCE records the lever; it
+    // The stamp test above proves the PROVENANCE records the lever; it
     // does not prove the lever reached SqpOptions. The mutant that drops
     // `opts.ssn_prox_carry = cfg.ssn_prox_carry` from options_for_cell survived
     // the first mutation pass for a real reason: the carry is PROVABLY INERT on
@@ -1728,7 +1727,7 @@ TEST(CorpusRunnerProcess, TheProxCarryLeverReachesTheSOLVEAndNotJustTheHeader) {
 }
 
 TEST(CorpusRunnerProcess, TheProxCarryLeverIsStampedIntoTheProvenanceHeader) {
-    // TASK 6 measurement arm. ssn_prox_carry is a real shipped option that
+    // ssn_prox_carry is a real shipped option that
     // ships OFF; a run that turns it on is an ARM and must never be mistaken
     // for a default-configuration artifact. Same discipline the hidden
     // wall-budget overrides already carry.
@@ -1739,8 +1738,8 @@ TEST(CorpusRunnerProcess, TheProxCarryLeverIsStampedIntoTheProvenanceHeader) {
     const std::string text = runner_test::slurp(csv);
     EXPECT_NE(text.find("# lever: ssn_prox_carry=true"), std::string::npos) << text;
     // AND THE CHILD REALLY RAN THE SSN KERNEL. The deadline machinery forks and
-    // re-execs, so the engine name has to be FORWARDED to the child; Task 1
-    // hard-coded "walk" there (correctly, since that was the only engine). A
+    // re-execs, so the engine name has to be FORWARDED to the child; it was
+    // originally hard-coded "walk" there (correctly, since that was the only engine). A
     // mutation restoring that literal produces a row with every SSN counter at
     // zero, and this is what sees it.
     const std::vector<std::string> arm_rows = runner_test::data_rows(csv);
@@ -1816,7 +1815,7 @@ TEST(CorpusRunnerProcess, FromCsvRefusesToBeCombinedWithScoreModelSurface) {
 }
 
 // =============================================================================
-// PHASE-7 TASK 2 (PIQP oracle): --dump-qp, driven as a subprocess (the CLI
+// (PIQP oracle): --dump-qp, driven as a subprocess (the CLI
 // wiring lives in bench_corpus.cpp, unreachable from a gtest linked only
 // against corpus_cells.h).
 // =============================================================================
@@ -1827,7 +1826,7 @@ namespace dump_test {
 // (bench_corpus.cpp) -- independent so a mutation to the WRITER's section
 // ordering or counts is caught by a reader that does not share its bug.
 //
-// FIX ROUND 1 (review I5). The first issue of this reader collected only
+// The first issue of this reader collected only
 // dims/nnz-counts/lengths, never a single numeric value, index or sign --
 // which the review demonstrated leaves a sign flip on `be`, a transposed
 // `Ae` index pair, or a precision truncation completely undetected (PIQP
@@ -2013,7 +2012,7 @@ TEST(CorpusRunnerProcess, DumpQpRequiresDumpQpOut) {
     // (rather than the flag itself) can still exit nonzero via an unrelated
     // exception (e.g. dereferencing the unset optional), which would pass a
     // bare exit-code assertion for the wrong reason. Pin the CLEAN usage
-    // message this project's own T6 convention requires.
+    // message this project's own convention requires.
     const std::string stdout_path = runner_test::temp_path("corpus_dump_no_out.stdout");
     EXPECT_NE(runner_test::run_binary("--dump-qp f7_n1000_bound_neutral", stdout_path), 0);
     const std::string output = runner_test::slurp(stdout_path);
@@ -2042,7 +2041,7 @@ TEST(CorpusGates, MedianAndP95AreNearestRankOnASmallVector) {
 }
 
 TEST(CorpusGates, PercentileAtQuantileZeroDoesNotUnderflow) {
-    // FIX ROUND 1 (M6). ceil(0 * n) - 1 underflows an unsigned index; the
+    // ceil(0 * n) - 1 underflows an unsigned index; the
     // gates only ever pass 0.5/0.95, but a silent wrap in a scored path is
     // not a thing to leave lying around.
     EXPECT_DOUBLE_EQ(detail::percentile({7.0, 1.0, 4.0}, 0.0), 1.0);
@@ -2121,7 +2120,7 @@ TEST(CorpusGates, EmptyInputsAreVacuouslyClean) {
 }
 
 // =============================================================================
-// THE GATE POPULATIONS AND THE DNF CHARGE (fix round 1, I3/I4/C1/C3/I5). This
+// THE GATE POPULATIONS AND THE DNF CHARGE. This
 // is the half of the verdict that used to live in untested runner glue.
 // =============================================================================
 
@@ -2165,7 +2164,7 @@ CorpusOutcome dnf(const CorpusCell *cell, DnfPhase phase = DnfPhase::kSolve) {
 } // namespace gate_population_test
 
 TEST(CorpusGatePopulation, G1G2ReadPathInterfaceWarmAndActivityCellsOnly) {
-    // PRE-REGISTRATION P1, tested as a predicate so the ruling is pinned
+    // A pre-registered rule, tested as a predicate so it is pinned
     // independently of any verdict arithmetic.
     using namespace gate_population_test;
     EXPECT_TRUE(in_g1_g2_population(
@@ -2363,8 +2362,8 @@ TEST(CorpusGatePopulation, G4ExcludesDegenerateCellsAndChargesADnfAsAllEscaping)
 }
 
 // =============================================================================
-// TASK 6: THE MODEL-LEVEL KKT GATE, AS ARITHMETIC. Hand-built rows, no solve
-// anywhere -- the rule W1-W3 states, pinned independently of any cell.
+// THE MODEL-LEVEL KKT GATE, AS ARITHMETIC. Hand-built rows, no solve
+// anywhere -- the rule, pinned independently of any cell.
 // =============================================================================
 
 namespace kkt_gate_test {
@@ -2391,9 +2390,9 @@ TEST(CorpusKktGate, AClaimedOptimumWithACleanQuadrupleIsOk) {
 }
 
 TEST(CorpusKktGate, EachOfTheThreeGatedQuantitiesCanFailOnItsOwn) {
-    // W2. THREE gated quantities, and complementarity is the one the whole
-    // requirement was written for (Task-5's kSsn certified at 0.631; Phase-5
-    // Task 7's warm solve certified kOptimal at a non-complementary point).
+    // THREE gated quantities, and complementarity is the one the whole
+    // requirement was written for (an earlier kSsn run certified at 0.631; an earlier
+    // warm solve certified kOptimal at a non-complementary point).
     using namespace kkt_gate_test;
     EXPECT_EQ(kkt_gate_verdict(row_with(1e-3, 1e-10, 0.0, 1e-10)), KktVerdict::kWrong)
         << "stationarity";
@@ -2404,8 +2403,8 @@ TEST(CorpusKktGate, EachOfTheThreeGatedQuantitiesCanFailOnItsOwn) {
 }
 
 TEST(CorpusKktGate, DualSignIsMeasuredAndReportedButIsNOTGATED) {
-    // W2's deliberate split (re-review NF-1 asked Task 6 to MEASURE dual sign
-    // at scale; NF-2 asked it to GATE stationarity/feasibility/complementarity).
+    // The deliberate split: dual sign is MEASURED at scale, while
+    // stationarity/feasibility/complementarity are GATED.
     // A row with a large sign violation and three clean conjuncts is `ok` AND
     // flags the counterfactual -- both halves matter: dropping the first turns
     // a telemetry request into an unratified gate, dropping the second hides
@@ -2417,7 +2416,7 @@ TEST(CorpusKktGate, DualSignIsMeasuredAndReportedButIsNOTGATED) {
     // discriminate "dual sign is not gated" from "dual sign is gated at 1e-6"
     // -- a mutant adding the conjunct survives them. Two rows DO exceed 1e-6
     // (f7_n20000_path_activity at 3.5075e-06 and f7_n800_path_physics at
-    // 1.0739e-06; corrected in fix round 1, the earlier comment here quoted
+    // 1.0739e-06; corrected; an earlier comment here quoted
     // 8.2e-07 as "the corpus's worst measured reading", which was a
     // partial-sweep figure and is neither the maximum nor the row it named),
     // but a fixture pinned to either of those would be discriminating by a
@@ -2439,11 +2438,11 @@ TEST(CorpusKktGate, DualSignIsMeasuredAndReportedButIsNOTGATED) {
     EXPECT_TRUE(dual_sign_would_fail(measured))
         << "at the HS battery's own 1e-9 this row would be a wrong answer, and Task 6 reports so";
     EXPECT_FALSE(dual_sign_would_fail(row_with(1e-10, 1e-10, 1e-12, 1e-10)));
-    // THE CORPUS MAXIMUM, pinned in fix round 1 so it cannot go stale again:
+    // THE CORPUS MAXIMUM, pinned so it cannot go stale again:
     // f7_n20000_path_activity reads 3.5075e-06 at dual_scale = 1.0, which is
     // ABOVE the gate's own 1e-6 bound -- and the shipped rule still calls the
-    // row `ok`, because dual sign is not one of W2's three conjuncts. That is
-    // the whole of docket D2: the reading is telemetry, and it crosses the
+    // row `ok`, because dual sign is not one of the three gated conjuncts. That is
+    // the whole point: the reading is telemetry, and it crosses the
     // threshold the gate would use if it ever became a conjunct.
     const CorpusRow corpus_max = row_with(1e-10, 1e-10, 3.5075e-6, 1e-10);
     EXPECT_EQ(kkt_gate_verdict(corpus_max), KktVerdict::kOk)
@@ -2454,11 +2453,11 @@ TEST(CorpusKktGate, DualSignIsMeasuredAndReportedButIsNOTGATED) {
 }
 
 TEST(CorpusKktGate, TheThresholdIsRELATIVEToTheRowsOwnScale) {
-    // W3. The relative form is the SAFE rule, not a load-bearing one on this
+    // The relative form is the SAFE rule, not a load-bearing one on this
     // corpus: every gated row of the committed battery reads
     // dual_scale = x_scale = 1.0, so the gate reduces to an absolute 1e-6
-    // there and no committed row is decided by the denominator (fix round 1;
-    // battery note §8.1). This test exercises the rule's intent with a
+    // there and no committed row is decided by the denominator (battery note §8.1). This test
+    // exercises the rule's intent with a
     // SYNTHETIC dual_scale = 1e6 row: under a genuinely large multiplier a
     // point feasible to 1e-8 carries |lambda * cI| ~ 1e-2, which the relative
     // form accepts and an absolute form would reject. The two denominators
@@ -2478,7 +2477,7 @@ TEST(CorpusKktGate, TheThresholdIsRELATIVEToTheRowsOwnScale) {
 }
 
 TEST(CorpusKktGate, OnlyRowsThatCLAIMOptimalAreJudged) {
-    // W1. An honest failure exit claims nothing about the point it returns;
+    // An honest failure exit claims nothing about the point it returns;
     // re-checking it would manufacture wrong answers out of honest errors.
     using namespace kkt_gate_test;
     for (const hven::SolveStatus st :
@@ -2495,7 +2494,7 @@ TEST(CorpusKktGate, OnlyRowsThatCLAIMOptimalAreJudged) {
 }
 
 TEST(CorpusGatePopulation, AWrongAnswerRowIsChargedTheWorstCaseExactlyAsADnfIs) {
-    // W5. The rule is P3's with one word changed, and this is the assertion
+    // The rule is the DNF charge with one word changed, and this is the assertion
     // that a fast wrong answer cannot buy a gate.
     using namespace gate_population_test;
     using namespace kkt_gate_test;
@@ -2556,8 +2555,8 @@ TEST(CorpusGatePopulation, AWrongAnsweringEngineNeverOutscoresACorrectOne) {
 TEST(CorpusGatePopulation, G1G2ReportBothKCorruptedReadingsFromTheSameRows) {
     // corpus-design.md section 5.1's REQUIREMENT on this task: P1's kCorrupted
     // exclusion is a post-hoc LOOSENING that moves the bar in the scored
-    // engine's favour, so both readings come out of the same rows and Grant
-    // ratifies against the numbers.
+    // engine's favour, so both readings come out of the same rows and the
+    // maintainers decide against the numbers.
     using namespace gate_population_test;
     const CorpusCell *warm =
         make_cell(1000, ConstraintFamily::kPathInterface, StartTaxonomy::kFullWarm);
@@ -2580,19 +2579,19 @@ TEST(CorpusGatePopulation, G1G2ReportBothKCorruptedReadingsFromTheSameRows) {
 }
 
 // =============================================================================
-// THE COMMITTED BASELINE, SCORED OFFLINE (fix round 1, I6). This is the
+// THE COMMITTED BASELINE, SCORED OFFLINE. This is the
 // artifact every later task cites; re-scoring it through the same evaluator
-// Task 6 will use pins BOTH the artifact and the evaluator against drift, and
+// the verdict will use pins BOTH the artifact and the evaluator against drift, and
 // costs milliseconds because nothing is re-solved.
 // =============================================================================
 
 TEST(CorpusBaseline, TheCommittedIpmBaselinePinsTheTwoWarmRestartAcceptanceRows) {
-    // M6 W1 T9 FIX ROUND 1 (review I2 / Codex 3). T7 measured the two
-    // path_warm cells' kIpqp cost and registered T9 as the owner of the pin;
-    // this is the pin, read off the committed schema-76 artifact itself.
-    // T10b RE-DERIVES both rows at the measured `ipqp_init_mu` (60/62 and
-    // 46/48 at the 0.1 placeholder) and re-points the define at its own dated
-    // baseline dir. `.superpowers/w1-t10b-report.md`.
+    // The kIpqp cost of the two
+    // path_warm cells was measured and this is the pin, read off the committed schema-76 artifact
+    // itself.
+    // The rows were re-derived at the measured `ipqp_init_mu` (60/62 and
+    // 46/48 at the 0.1 placeholder) and the define re-points at its own dated
+    // baseline dir.
     const std::string log = runner_test::temp_path("corpus_ipm_baseline_score.log");
     ASSERT_EQ(runner_test::run_binary(
                   fmt::format("--from-csv {} --score-gates", HVEN_SQP_IPM_BASELINE_CSV), log),
@@ -2630,8 +2629,8 @@ TEST(CorpusBaseline, TheCommittedIpmBaselinePinsTheTwoWarmRestartAcceptanceRows)
 }
 
 // =============================================================================
-// THE TOP-LEVEL INTERIOR-POINT LEG's BASELINE, READ OFFLINE (M6 W5 T8.1; the
-// abnormal-exit rows and the stop_reason column joined at T8.2). Its own reader:
+// THE TOP-LEVEL INTERIOR-POINT LEG's BASELINE, READ OFFLINE (the
+// abnormal-exit rows and the stop_reason column joined later). Its own reader:
 // the corpus's --from-csv path is bound to the 14/31/37/76 widths and refuses
 // this leg's 20-column schema by width.
 // =============================================================================
@@ -2712,7 +2711,7 @@ const std::vector<std::string> &expected_interior_cells() {
     return kCells;
 }
 
-// The four abnormal-exit rows (M6 W5 T8.2): the key, the verdict and the stop
+// The four abnormal-exit rows: the key, the verdict and the stop
 // reason each one exists to pin. MakeParameter only -- an exit is not a
 // treatment question.
 struct ExpectedExitRow {
@@ -2721,23 +2720,23 @@ struct ExpectedExitRow {
     const char *stop_reason;
 };
 
-// M6 W5 T8.4: the STATUS SPELLINGS moved with hven::ConvergenceFlags, which is
+// The STATUS SPELLINGS moved with hven::ConvergenceFlags, which is
 // gone. `CONVERGED` reads `optimal` and `NOTCONVERGED` reads `max_iter` -- or
 // `stalled` at the two exits the old vocabulary could not tell apart at all,
 // which is why `stop_reason` is what separates the last two rows below and is
 // LOAD-BEARING in this artifact rather than merely informative.
 //
-// The list also gains the two MULTI-PHASE rows T8.4 added: {kSolve, kOptimize}
+// The list also gains the two MULTI-PHASE rows added later: {kSolve, kOptimize}
 // on one F7 cell and on HS071, whose point is the per-phase account, not an
 // exit.
 const std::vector<ExpectedExitRow> &expected_interior_exit_rows() {
     static const std::vector<ExpectedExitRow> kRows{
-        // RE-DERIVED at M8 AP-5 G1 (2026-11-13): the stop reason was
+        // RE-DERIVED (2026-11-13): the stop reason was
         // `iteration_cap` and is `none` -- StopReason's kNone rule, under which
         // the status (`max_iter`) names the cap. The declared column map.
         {"f7_n1000_bound_neutral/MakeParameter/cap1", "max_iter", "none"},
         {"hs071_x1_fixed/MakeParameter/cap1", "max_iter", "none"},
-        // RE-DERIVED at M7 W2 D1 (2026-09-18): the stop reason was
+        // RE-DERIVED (2026-09-18): the stop reason was
         // `stage_stalled` and is `restoration_locally_infeasible`. The status
         // is still `stalled`. Under the shipped default (filter over the
         // monitored governor) this cell's restoration episode is classified
@@ -2748,19 +2747,19 @@ const std::vector<ExpectedExitRow> &expected_interior_exit_rows() {
         // that is what the bench artifact is a census of; the stage-stalled
         // door keeps its own coverage in the unit suite, which pins the
         // pre-event pair for exactly that reason.
-        // RE-DERIVED at M8 AP-5 G-S (2026-11-17): the status was `stalled` and is `infeasible`
+        // RE-DERIVED (2026-11-17): the status was `stalled` and is `infeasible`
         // (uncertified) -- the declared status event; the stop reason is unchanged.
         {"infeas2_spike/MakeParameter/stalled", "infeasible", "restoration_locally_infeasible"},
         {"infeas2_stationary/MakeParameter/resto_infeasible", "infeasible",
          "restoration_locally_infeasible"},
         {"f7_n1000_bound_neutral/MakeParameter/solve_optimize", "optimal", "none"},
         {"hs071_x1_fixed/MakeParameter/solve_optimize", "optimal", "none"},
-        // THE TWO WARM ROWS (M6 W5 T8.5): the same fixed-variable cell,
+        // THE TWO WARM ROWS: the same fixed-variable cell,
         // re-solved from the same x0 through the PAYLOAD entry after a
         // converged producing solve on a separate solver.
         {"hs071_x1_fixed/MakeParameter/warm_payload", "optimal", "none"},
         {"hs071_x1_fixed/MakeParameter/warm_multiplier_seed", "optimal", "none"},
-        // THE TWO PARTITIONED ROWS (M6 W5 T8.9): one F7 cell laid over TWO
+        // THE TWO PARTITIONED ROWS: one F7 cell laid over TWO
         // partitions, under two treatments -- the only variant that is not
         // MakeParameter-only, because a partitioning question is not an exit
         // question and the treatment is the only thing that can put work in a
@@ -2774,7 +2773,7 @@ const std::vector<ExpectedExitRow> &expected_interior_exit_rows() {
 
 // The 43 keys, in the order the leg writes them: eleven cells x three
 // treatments, then the four abnormal-exit rows, the two multi-phase ones, the
-// two warm-start ones (M6 W5 T8.5) and the two partitioned ones (M6 W5 T8.9).
+// two warm-start ones and the two partitioned ones.
 // Listed rather than derived, so a leg that stopped writing a cell fails this
 // rather than agreeing with itself.
 const std::vector<std::string> &expected_interior_keys() {
@@ -2953,7 +2952,7 @@ TEST(CorpusCells, InteriorBaselineRescoresOffline) {
     EXPECT_TRUE(violations.empty()) << interior_test::join_violations(violations);
 }
 
-// THE TWO WARM ROWS' CLAIMS, ASSERTED (M6 W5 T8.5).
+// THE TWO WARM ROWS' CLAIMS, ASSERTED.
 //
 // The leg is not linked by any test target, so its rows would otherwise be
 // evidence nobody checks. They are checked HERE, off the committed artifact, in
@@ -2974,7 +2973,7 @@ TEST(CorpusCells, InteriorBaselineRescoresOffline) {
 //                 Asserting an iteration improvement there would be asserting
 //                 something false.
 //
-// THE BRIEF'S A6 ASKED FOR MORE THAN THAT (M6 W5 T8.5 fix round 1) --
+// THE BRIEF'S A6 ASKED FOR MORE THAN THAT --
 // `iter_num(payload) < iter_num(seed) < iter_num(base)`, with the seed row
 // strictly between the other two. The measurement is 3 / 9 / 9. The criterion
 // was written before the rows existed; the measurement is the fact, and the
@@ -3049,9 +3048,9 @@ TEST(CorpusCells, TheWarmRowsShowThePayloadAndTheSeedReachedTheSolve) {
     EXPECT_LT(std::stod(field(payload, "kkt_inf")), 1e-7);
 }
 
-// THE FIXED-COORDINATE RULE, LIVE (M6 W5 T8.4, design §2.3).
+// THE FIXED-COORDINATE RULE, LIVE.
 //
-// THE TWO PARTITIONED ROWS' COMPARISON, ASSERTED (M6 W5 T8.9).
+// THE TWO PARTITIONED ROWS' COMPARISON, ASSERTED.
 //
 // The leg is linked by no test target, so its rows would otherwise be evidence
 // nobody checks. `make_nlp_program(problem, 2)` lays TWO partitions over the
@@ -3178,7 +3177,7 @@ TEST(CorpusCells, TheThreeTreatmentsAgreeOnTheDeclaredDiagnostics) {
     }
 }
 
-// THE MULTI-PHASE ROWS' PACKED ACCOUNT (M6 W5 T8.4). What the two
+// THE MULTI-PHASE ROWS' PACKED ACCOUNT. What the two
 // `/solve_optimize` rows exist to show: a {kSolve, kOptimize} call reports each
 // phase separately, both RAN (the second phase of that sequence is
 // unconditional -- only a kSolve AFTER a kOptimize is conditional), and the
@@ -3234,7 +3233,7 @@ TEST(CorpusCells, InteriorArtifactCheckRejectsAnIncompleteArtifact) {
     std::vector<std::string> rows;
     for (const std::string &row : interior_test::committed_data_rows()) {
         // The three BASE rows: none of the four variants of the same cell
-        // (M6 W5 T8.4 added /solve_optimize; T8.5 added the two warm ones).
+        // (/solve_optimize and the two warm ones were added later).
         if (row.rfind("hs071_x1_fixed/", 0) == 0 && row.find("/cap1,") == std::string::npos &&
             row.find("/solve_optimize,") == std::string::npos &&
             row.find("/warm_payload,") == std::string::npos &&
@@ -3248,7 +3247,7 @@ TEST(CorpusCells, InteriorArtifactCheckRejectsAnIncompleteArtifact) {
 
     const std::vector<std::string> violations =
         interior_test::interior_artifact_violations(interior_test::read_interior_csv(path));
-    // 36 -> 38 at M6 W5 T8.5 and 38 -> 40 at M6 W5 T8.9: two more expected keys
+    // 36 -> 38 and then 38 -> 40: two more expected keys
     // to be missing each time.
     EXPECT_EQ(violations.size(), 40u) << interior_test::join_violations(violations);
     EXPECT_NE(interior_test::join_violations(violations)
@@ -3287,7 +3286,7 @@ TEST(CorpusCells, InteriorArtifactCheckRejectsDuplicateAndMalformedRows) {
     std::remove(bad.c_str());
 }
 
-// M6 W5 T8.9r: THE SINGLE-ROW INTERIOR MODE writes the leg's own row.
+// THE SINGLE-ROW INTERIOR MODE writes the leg's own row.
 //
 // `--internal-run-one <cell> --engine interior --treatment T --internal-out
 // <path>` exists to put ONE interior row's work, and nothing else, inside one
@@ -3390,7 +3389,7 @@ TEST(CorpusBaseline, TheCommittedWalkBaselineScoresToItsDocumentedVerdict) {
     // DECLARED RE-DERIVATION (CLAUDE.md section 7: intentional breaks of a
     // pinned value are declared and re-derived explicitly, never silent). The
     // baseline row f7_n10000_path_physics was amended at gate B per the
-    // execution review's structured ruling -- dnf_budget with -1 counter
+    // execution review's structured decision -- dnf_budget with -1 counter
     // sentinels -> the fresh Optimal row -- both fresh rows byte-identical on
     // all 13 asserted columns; see docs/notes/2026-08-14-m3-gate-b-review-request.md
     // and the gate-A note's review-outcome postscript
@@ -3417,7 +3416,7 @@ TEST(CorpusBaseline, TheCommittedWalkBaselineScoresToItsDocumentedVerdict) {
 }
 
 // =============================================================================
-// PHASE-7 TASK 6: THE PHASE VERDICT, PINNED. Same pattern as the walk baseline
+// THE PHASE VERDICT, PINNED. Same pattern as the walk baseline
 // above, extended to the gate battery's own two artifacts. A verdict that lives
 // only in a note rots; re-scored here on every ctest invocation, it cannot.
 // =============================================================================
@@ -3443,8 +3442,8 @@ TEST(CorpusBaseline, TheCommittedSsnBatteryScoresToItsDocumentedVerdict) {
              "G2 p95 factorizations per QP    = 1000000.000  (<=25)  fail",
              "G3 median growth 5000->20000    = 1000000.000  (<=0)   fail",
              "G4 escape rate per QP           = 0.6890  (<0.02) fail",
-             // THE BOTH-WAYS kCorrupted READING, which Task 1's own section 5.1
-             // made a REQUIREMENT of this task rather than an option.
+             // THE BOTH-WAYS kCorrupted READING, which the corpus design's
+             // section 5.1 made a REQUIREMENT rather than an option.
              "--- G1/G2 WITH kCorrupted admitted (population = 12 cells) ---",
              // G4's measured figure, quoted separately from the charged one
              // exactly as the corpus-design note asked once the SSN arm had
@@ -3467,7 +3466,7 @@ TEST(CorpusBaseline, TheCommittedSsnBatteryScoresToItsDocumentedVerdict) {
 // of a pinned artifact are declared and re-derived explicitly, never silent).
 //
 // The committed walk baseline's f7_n10000_path_physics row was amended at gate B
-// per the execution review's structured ruling -- dnf_budget with -1 counter
+// per the execution review's structured decision -- dnf_budget with -1 counter
 // sentinels -> the fresh Optimal row -- and BOTH fresh reproductions (gate A,
 // serial and alone; gate B, run in the census's SOLO tier) are byte-identical on
 // all 13 asserted columns, differing only in wall_s, which every comparator here
@@ -3539,7 +3538,7 @@ TEST(CorpusBaseline, TheReSweptWalkArmIsCounterIdenticalToTheFrozenPreU0Baseline
                 << "the FROZEN re-sweep was edited -- it is evidence and must not be";
             continue;
         }
-        // Columns 0..12: everything Task 1 measured except wall_s (13).
+        // Columns 0..12: everything the original schema measured except wall_s (13).
         for (std::size_t k = 0; k < 13; ++k) {
             EXPECT_EQ(b[k], it->second[k])
                 << "cell " << b[0] << " column " << k << " moved between the committed baseline "
@@ -3550,7 +3549,7 @@ TEST(CorpusBaseline, TheReSweptWalkArmIsCounterIdenticalToTheFrozenPreU0Baseline
 }
 
 // =====================================================================
-// PHASE-7 TASK 6b -- THE POST-D0-REPAIR RE-SWEEP, PINNED ON BOTH ARMS.
+// THE POST-D0-REPAIR RE-SWEEP, PINNED ON BOTH ARMS.
 //
 // The repair (walk_engine.h's clause 6b: a free variable carries no bound
 // price) has exactly two empirical claims, and both are diffs between
@@ -3792,7 +3791,7 @@ TEST(CorpusTask6bRepair, TheKSsnArmMovesTheFourCrashingCellsAndNothingElse) {
 }
 
 // =====================================================================
-// PHASE-7 TASK 6b PHASE B -- THE LIVE BYTE-IDENTITY DETECTOR
+// PHASE B -- THE LIVE BYTE-IDENTITY DETECTOR
 // =====================================================================
 //
 // The three tests above diff COMMITTED ARTIFACTS against each other, which is
@@ -3933,7 +3932,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // claim. IT IS NOT ONE ON ACCELERATE: hven's Accelerate session stores
         // num_threads without applying it to any backend call, so nothing pins
         // the reduction order on that backend, and the observed values are not
-        // even stable run-to-run on the macOS CI lane -- f7_n1000_path_neutral's
+        // even stable run-to-run on the macOS CI job -- f7_n1000_path_neutral's
         // kkt_residual read 3.053657327e-10, 3.053661768e-10 and
         // 3.053663988e-10 on three separate runs (31817935342, 31824897327,
         // 31812442998), failing the two-run reproduction bar this project
@@ -3953,7 +3952,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             fmt::format("{:.9e}", row.kkt_complementarity));
 #ifndef USE_ACCELERATE_SPARSE
         // THE GATE'S TWO TERMS, HOISTED SO BOTH ASSERTING ARMS READ THE SAME
-        // ONES (M7 W0 T1). Until then the floor lived in the Debug arm only and
+        // ONES. Until then the floor lived in the Debug arm only and
         // the file declared the resulting asymmetry; it is now one gate, and one
         // gate is one place. (Not visible on the Accelerate arm, which asserts
         // nothing here -- see the M3-3 paragraph above -- and would only carry
@@ -3998,8 +3997,8 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             {"f7_n1000_bound_neutral",
              {"6.295832335e-14", "6.295832335e-14", "1.937883159e-14", "0.000000000e+00",
               "0.000000000e+00"}},
-            // R6 RE-PIN (M6 W0.3, 2026-08-27, hven m6 commit 2d82b13, owner
-            // ruling). This cell is one of the 14 the sign sweep repairs, so
+            // SIGN-SWEEP RE-PIN (2026-08-27, hven m6 commit 2d82b13). This cell is one of the 14
+            // the sign sweep repairs, so
             // two of its five residuals moved and are re-derived here from an
             // actual run of the fixed binary: `dual_sign` is now EXACTLY zero
             // because no negative price escapes the export any more, and
@@ -4012,10 +4011,11 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             // relative gate applies to these five, and every integer column
             // above stays byte-strict.
             //
-            // E4 RE-DERIVATION of the SAME row's `stationarity` (M7 W2 E4 fix round 2,
-            // declared): 3.220916799e-07 -> 3.220950474e-07, measured from an actual
-            // run of this tree exactly as the R6 re-pin was. M7 W2 E4 changes every QP
-            // solve, so the multipliers R6's clamp prices are a different set's, and
+            // RE-DERIVATION of the SAME row's `stationarity` (declared): 3.220916799e-07 ->
+            // 3.220950474e-07, measured from an actual
+            // run of this tree exactly as the sign-sweep re-pin was. The unregularized polish
+            // changes every QP
+            // solve, so the multipliers the sign sweep's clamp prices are a different set's, and
             // the drift is 1.045e-05 RELATIVE -- just outside the 1e-05 host gate,
             // which is why it is re-derived rather than absorbed. The other four
             // columns clear the gate against their existing strings and are UNCHANGED.
@@ -4037,21 +4037,21 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         //
         // WHY. A byte-compare of these five was already known not to be a
         // legitimate claim on Accelerate (the M3-3 paragraph above). The U0
-        // push showed it is not one ACROSS x86 HOSTS either: the Linux lane
+        // push showed it is not one ACROSS x86 HOSTS either: the Linux job
         // reproduced its own values bit-identically on two attempts (CI run
         // 31985550447 attempts 1 and 2, commit 305e5a1) and they differ from
         // the derivation machine's -- e.g. f7_n1000_path_neutral kkt_residual
-        // 3.053661768e-10 on the lane against 3.053665099e-10 locally, a
+        // 3.053661768e-10 on the job against 3.053665099e-10 locally, a
         // relative difference of 1.1e-6, with 1.7e-6 the largest of the ten.
-        // It is NOT the ISA: rebuilding locally with the lane's own
+        // It is NOT the ISA: rebuilding locally with the job's own
         // -march=x86-64-v3 reproduces the LOCAL values exactly (all 695 SQP
         // tests green). What is left is MKL kernel dispatch on the runner's
         // silicon -- the residual half of the L-1 flake class, which the U0
         // CI-flag posture explicitly did not claim to close (see the
-        // divergence register and 2026-08-16-m3-u0-design.md §2). The lane
+        // divergence register and 2026-08-16-m3-u0-design.md §2). The job
         // value is in fact the SAME value the register captured from L-1
         // occurrence 3, so the ISA pin did what it promised -- it turned a
-        // per-runner lottery into one stable lane arithmetic; it just is not
+        // per-runner lottery into one stable job arithmetic; it just is not
         // this machine's.
         //
         // WHY 1e-5 RELATIVE IS A REAL GATE AND NOT A SHRUG. These are KKT
@@ -4063,14 +4063,14 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // more orders below anything that could mean a lever actually did
         // something -- and a lever that did something would move an integer
         // column or the per-QP shape, every one of which stays BYTE-STRICT
-        // above on every lane. The subject of this test is untouched.
+        // above on every job. The subject of this test is untouched.
         const U0Residuals &exp9 = kU0ReleaseResiduals.at(id);
         ::testing::Test::RecordProperty(fmt::format("task6b_residuals_observed_{}", id), residuals);
         constexpr double kHostRelTol = 1e-5;
         const auto close = [&](double observed, const char *derived, const char *what) {
             const double want = std::stod(derived);
-            // A NON-FINITE VALUE NEVER REACHES THE ARITHMETIC BELOW (M6 W6 T1
-            // fix1). With `observed` infinite and `want` finite, |observed -
+            // A NON-FINITE VALUE NEVER REACHES THE ARITHMETIC BELOW. With `observed` infinite and
+            // `want` finite, |observed -
             // want| is inf and scale is inf, so the relative test would read
             // inf <= inf and PASS -- the loudest regression this column can
             // report, waved through. The Debug arm's gate refuses it at the
@@ -4083,7 +4083,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
                               << derived;
                 return;
             }
-            // THE SAME BOUND THE DEBUG ARM SELECTS, row for row (M7 W0 T1):
+            // THE SAME BOUND THE DEBUG ARM SELECTS, row for row:
             // the relative factor with the absolute floor everywhere except the
             // R6 re-pinned row, which keeps the bare relative form on BOTH arms.
             // Byte equality is not tested first here, as it is in the #else
@@ -4109,7 +4109,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // bytes exactly -- f7_n1000_bound_neutral matches 5 of 5, measured
         // 2026-08-27.
         //
-        // ONE EXCEPTION, AND IT IS THE R6 RE-PIN'S OWN (M6 W0.3). A cell whose
+        // ONE EXCEPTION, AND IT IS THE R6 RE-PIN'S OWN. A cell whose
         // artifact row was RE-DERIVED under Release cannot be byte-compared
         // here any more: the bytes on the left are Debug's, the bytes on the
         // right are now Release's. Measured on f7_n1000_path_neutral, Debug
@@ -4131,26 +4131,26 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // above uses, on the same argument. Widest gap here is 2.6e-6 relative
         // (kkt_stationarity) -- inside the gate with room, and still orders
         // below anything a lever could do. (This test iterates exactly TWO ids,
-        // at :3715. Until M6 W6 T1 the OTHER one -- f7_n1000_bound_neutral --
+        // at :3715. Until a later change the OTHER one -- f7_n1000_bound_neutral --
         // kept a byte-compare here; the block below says why that ONE ROW no
         // longer does, and why this one's bound is still the bare relative
         // form.) `kR6RePinnedRows` and `r6_repinned` are declared once, above
-        // the arm split (M7 W0 T1), because BOTH arms now read them.
-        // A DECLARED RELAXATION OF ONE DEBUG-ARM FLOAT PIN (M6 W6 T1, plan
-        // section 0 J.6) -- ONE ROW, f7_n1000_bound_neutral, of the two ids this
+        // the arm split, because BOTH arms now read them.
+        // A DECLARED RELAXATION OF ONE DEBUG-ARM FLOAT PIN -- ONE ROW, f7_n1000_bound_neutral, of
+        // the two ids this
         // test iterates (:3715). The byte-strict EXPECT_EQ that stood here is
         // now the Release arm's 1e-5 relative FACTOR plus the absolute floor of
         // 1e-13 this file derives at :3607-3617. It is written down because a
         // pin that moves silently is worse than one that moves.
         //
-        // IT IS LITERALLY THE SAME GATE THE RELEASE ARM APPLIES (M7 W0 T1,
-        // D49). The asymmetry this paragraph used to declare -- a FLOORLESS
+        // IT IS LITERALLY THE SAME GATE THE RELEASE ARM APPLIES. The asymmetry this paragraph used
+        // to declare -- a FLOORLESS
         // Release arm against a floored Debug one, "DEBUG IS THE LOOSER ARM" --
         // is RETIRED: the Release arm above now selects its bound by this same
         // rule, row for row, off the same two hoisted terms. The two arms differ
         // only in what they compare AGAINST (the frozen artifact here, the U0
         // re-derivation there), which is the config split at :3816-3822 and not
-        // a gate difference. That single rule is the suite's since M6 W6 T6b --
+        // a gate difference. That single rule is the suite's --
         // byte equality first, then 1e-5 relative with the 1e-13 absolute floor,
         // non-finite refused -- and is what scripts/census_compare.py:46-48,
         // scripts/compare_replay.py and tests/solver/test_concurrency.cpp state.
@@ -4167,7 +4167,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         //
         // WHY. This cell failed twice under full-suite Debug with unpinned
         // threading and passed in isolation each time, on a byte-for-byte
-        // residual compare -- observed 2026-08-30 at M6 W1 T2 and registered
+        // residual compare -- observed 2026-08-30 and registered
         // then (docs/notes/2026-08-m6-ledger.md:576-580) with "near-ulp gate or
         // thread self-pin" as the remedy. The self-pin at :3703 cannot work:
         // MKL reads its environment at first use in the PROCESS, and in a
@@ -4188,7 +4188,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // in one is a real regression. (This test compares NO kkt_verdict
         // column -- an earlier draft of this comment said it stayed byte-strict
         // here, which was false; the verdict comparison lives in
-        // CorpusTask6bRepair at :3628-3635. M6 W6 T1 fix1.) Byte equality is
+        // CorpusTask6bRepair at :3628-3635.) Byte equality is
         // still checked FIRST here and is still the common outcome; the gate
         // engages only on the digits that provably vary. Same rule, same
         // constants, as scripts/census_compare.py and
@@ -4198,7 +4198,7 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // is 2.6e-6 RELATIVE, and on its smallest column (complementarity,
         // 1.27e-13) the pair differs by 3.77e-20 against a relative bound of
         // 1.27e-18 -- about 34x of head-room, NOT the "three orders" an earlier
-        // draft of this comment claimed (M6 W6 T1 fix1). Adding the floor there
+        // draft of this comment claimed. Adding the floor there
         // would only loosen a pin that does not need it. It is for the rows whose
         // residuals sit BELOW it, where a purely relative test measures noise
         // against noise -- f7_n1000_bound_neutral's kkt_residual is 6.3e-14, so
@@ -4230,13 +4230,14 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
                     << " -- outside the 1e-5 relative gate (absolute floor 1e-13)";
                 return;
             }
-            // THE R6 ROW'S DEBUG GATE IS 2e-5 SINCE M7 W2 E4 FIX ROUND 2 (declared).
+            // THE SIGN-SWEEP ROW'S DEBUG GATE IS 2e-5 (declared).
             // This arm compares LIVE against the frozen artifact, which no round may
             // silently rewrite, so unlike the Release arm above it has no constant to
             // re-derive. MEASURED: Debug's `kkt_stationarity` on
             // f7_n1000_path_neutral reads 3.220951470e-07 against the artifact's
             // 3.220916799e-07 -- **1.076e-05 relative**, just outside the 1e-5 gate.
-            // E4 changes every QP solve, so the multipliers R6's clamp prices are a
+            // The unregularized polish changes every QP solve, so the multipliers the sign sweep's
+            // clamp prices are a
             // different set's, and Debug's arithmetic reaches a slightly different one
             // than Release (whose own live value, 3.220950474e-07, is re-derived in
             // this file's Release table). 2e-5 is one factor of two above what was

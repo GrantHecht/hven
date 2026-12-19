@@ -18,7 +18,7 @@ using hven::Vec;
 
 namespace {
 
-// Repeated verbatim from test_dense_oracle.cpp's simple_box_qp() (Task 5) --
+// Repeated verbatim from test_dense_oracle.cpp's simple_box_qp() (the SQP driver) --
 // this file deliberately does not include test_dense_oracle.cpp.
 QpProblem simple_box_qp() {
     // min 1/2(x0^2 + x1^2) - x0 - 2 x1  s.t. x0 + x1 <= 1, 0 <= x <= 10
@@ -81,7 +81,7 @@ TEST(EqpSolve, MatchesOracleOnItsOptimalWorkingSet) {
     WorkingSet ws = working_set_from_oracle(qp, oracle);
 
     detail::KktFactor kkt(0, hven::linear::DensePolicy::kNever);
-    // THE PROXIMAL CENTRE IS THE POINT UNDER TEST (M7 W2 E4; eqp_solve.h). The
+    // THE PROXIMAL CENTRE IS THE POINT UNDER TEST (eqp_solve.h). The
     // proximal EQP's fixed point is the face's EXACT KKT point -- p = 0 makes its
     // stationarity row the unregularized one, for any delta -- so centring at the
     // oracle's own answer is what makes "matches the oracle" a statement about the
@@ -99,7 +99,7 @@ TEST(EqpSolve, MatchesOracleOnEqualityOnlyProblem) {
     WorkingSet ws = working_set_from_oracle(qp, oracle);
 
     detail::KktFactor kkt(0, hven::linear::DensePolicy::kNever);
-    // THE PROXIMAL CENTRE IS THE POINT UNDER TEST (M7 W2 E4; eqp_solve.h). The
+    // THE PROXIMAL CENTRE IS THE POINT UNDER TEST (eqp_solve.h). The
     // proximal EQP's fixed point is the face's EXACT KKT point -- p = 0 makes its
     // stationarity row the unregularized one, for any delta -- so centring at the
     // oracle's own answer is what makes "matches the oracle" a statement about the
@@ -168,7 +168,7 @@ TEST(EqpSolve, FixedVariableWithEqualityRefinementImprovesAccuracy) {
     EXPECT_EQ(refined.refine_steps, 0);
 }
 
-// ---- THE CONVERGED REFINEMENT (M8 QPC; eqp_solve.h's header section) ----------------------------
+// ---- THE CONVERGED REFINEMENT (eqp_solve.h's header section) ----------------------------
 //
 // A near-dependent CONSISTENT face: rows a1 = (1, 0), a2 = (1, eps), b = (1, 1 + eps/2), so the
 // face is the single point x = (1, 0.5); H = I, g = 0, centred at x_k = 0. The multipliers are
@@ -289,7 +289,7 @@ TEST(EqpConvergedRefinement, UnborderedBorderedPathConvergesLikeTheEliminatedOne
 }
 
 // THE RATE RULE on the BORDERED path (qp.converged_refinement passes rate_rule = true to
-// refine_bordered_solve_iterated; the M8 9c review found no test that reaches it there). Over a
+// refine_bordered_solve_iterated; no other test reaches it there). Over a
 // family of near-dependent faces, the rule never keeps MORE steps than the loop without it, and on
 // at least one face (a slowly contracting refinement) it stops strictly earlier: a bordered path
 // that dropped the flag would keep the same steps on every face.
@@ -328,7 +328,7 @@ TEST(EqpConvergedRefinement, TheBorderedPathAppliesTheRateRule) {
     EXPECT_GE(stopped_earlier, 1);
 }
 
-// THE KEEP RULE of the converged loop (M8 QPC; pre-freeze review: the strict-decrease rule is
+// THE KEEP RULE of the converged loop (the strict-decrease rule is
 // a guard a ten-line unit test reaches, not an argued survivor). Scalar residual r(y) = 1 - y
 // with three solves: a contracting one keeps every step to the floor; a DIVERGING one (it
 // overshoots, so the residual grows) keeps nothing and leaves y and res untouched; a NaN one

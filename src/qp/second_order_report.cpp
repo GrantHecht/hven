@@ -108,7 +108,7 @@ bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept {
          (!declared(d.indication->matrix) || !declared(d.indication->diagonal)))) {
         return false;
     }
-    // (2) 0.2.0 has no certifying producer (S0 spec r6, 3.3 clause 2): relaxed when a certifying
+    // (2) 0.2.0 has no certifying producer: relaxed when a certifying
     // kernel lands.
     if (r.value == QpSecondOrder::kCertified) {
         return false;

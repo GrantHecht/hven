@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-2 B7: the absent-bound threshold, CommonOptions::infinite_bound.
+// The absent-bound threshold, CommonOptions::infinite_bound.
 //
 //   * a bound at or beyond the threshold is EXACTLY absent: a problem declared with
 //     +/-1e20 (and beyond) solves bit-identically to the same problem declared with
@@ -714,7 +714,7 @@ TEST(InfiniteBound, TheQpTierReadsTheSubproblemsOwnCutoff) {
 }
 
 // ---------------------------------------------------------------------------
-// M8 B7 riders (C238, C239).
+// Further absent-bound pins.
 // ---------------------------------------------------------------------------
 
 /// The `"key":value` of the first `ev` line in a trace, as text ("" when absent).
@@ -744,7 +744,7 @@ std::string sqp_begin_line(SqpSolver &sqp, Problem &problem) {
     return begin_line(os.str(), "solve.begin");
 }
 
-// R1, R7: a pre-laid program carries its model's count (the Nlp's seven values,
+// A pre-laid program carries its model's count (the Nlp's seven values,
 // read as absent by its NlpProblemModel before the program saw the box).
 TEST(InfiniteBound, APreLaidProgramReportsItsModelsAbsentCount) {
     Problem problem = detail::problem_from_program(make_nlp_program(large_finite()));
@@ -759,7 +759,7 @@ TEST(InfiniteBound, APreLaidProgramReportsItsModelsAbsentCount) {
     EXPECT_EQ(nlp_problem.statistics().absent_bounds, problem.statistics().absent_bounds);
 }
 
-// R6: a bridge's census counts its model's values too, as its sqp.solve.begin
+// A bridge's census counts its model's values too, as its sqp.solve.begin
 // event does.
 TEST(InfiniteBound, ABridgesCensusEqualsItsSolveBeginKey) {
     auto model = std::make_shared<NlpProblemModel>(large_finite());
@@ -771,7 +771,7 @@ TEST(InfiniteBound, ABridgesCensusEqualsItsSolveBeginKey) {
     EXPECT_NE(line.find("\"absent_bounds\":7"), std::string::npos) << line;
 }
 
-// R5: the program counts once per side of the MATERIALISED box, however many
+// The program counts once per side of the MATERIALISED box, however many
 // records declared it.
 TEST(InfiniteBound, ThePiecesCountIsOncePerSideOfTheMaterialisedBox) {
     AssemblyDeclaration d(3);
@@ -793,7 +793,7 @@ TEST(InfiniteBound, ThePiecesCountIsOncePerSideOfTheMaterialisedBox) {
     EXPECT_EQ(ProblemAccess::built_ipm_program(problem)->absent_bounds_, 2);
 }
 
-// R5: a value update counts the same box the same way as the first lay.
+// A value update counts the same box the same way as the first lay.
 TEST(InfiniteBound, AValueUpdateCountsAsTheFirstLayDoes) {
     auto inner = std::make_shared<NlpProblemModel>(large_finite(), kInfinity);
     auto core = std::make_shared<NlpAdapterCore>(std::make_shared<VerbatimBox>(inner), "verbatim");
@@ -810,7 +810,7 @@ TEST(InfiniteBound, AValueUpdateCountsAsTheFirstLayDoes) {
     EXPECT_EQ(program->x_lower_[0], 0.25);
 }
 
-// R2: a model that read its own declaration under one threshold is solved under
+// A model that read its own declaration under one threshold is solved under
 // that threshold alone; a refused solve leaves the Problem as it was.
 TEST(InfiniteBound, AModelReadUnderAnotherThresholdIsRefusedByName) {
     auto model = std::make_shared<NlpProblemModel>(large_finite(), kInfinity);
@@ -836,7 +836,7 @@ TEST(InfiniteBound, AModelReadUnderAnotherThresholdIsRefusedByName) {
               SolveStatus::kOptimal);
 }
 
-// C238 (4): a model problem whose solve a new threshold refuses (the threshold
+// A model problem whose solve a new threshold refuses (the threshold
 // empties a pair) is left exactly as it was: its census, its declaration key and
 // its laid interior-point program, and the next default solve is the earlier one.
 TEST(InfiniteBound, ARefusedModelSolveLeavesTheProblemAsItWas) {
@@ -870,7 +870,7 @@ TEST(InfiniteBound, ARefusedModelSolveLeavesTheProblemAsItWas) {
     EXPECT_EQ(r_after.counters.symbolic_analyses, r_before.counters.symbolic_analyses);
 }
 
-// R7: a WarmStart taken under one threshold, offered after the Problem was re-laid
+// A WarmStart taken under one threshold, offered after the Problem was re-laid
 // under another that reads a bound differently, describes another problem.
 TEST(InfiniteBound, AWarmStartFromAnotherThresholdIsRefused) {
     auto p = std::make_shared<Shifted>();
@@ -890,7 +890,7 @@ TEST(InfiniteBound, AWarmStartFromAnotherThresholdIsRefused) {
                    {"declaration key"});
 }
 
-// R7: a variable UPPER bound read as -infinity is refused by name, on the Nlp and
+// A variable UPPER bound read as -infinity is refused by name, on the Nlp and
 // the pieces routes.
 TEST(InfiniteBound, AnUpperBoundReadAsMinusInfinityIsRefusedByName) {
     auto p = std::make_shared<Shifted>();
@@ -905,7 +905,7 @@ TEST(InfiniteBound, AnUpperBoundReadAsMinusInfinityIsRefusedByName) {
                    {"variable 1", "no interval", "infinite_bound"});
 }
 
-// R3: the model-taking helpers read the box under the threshold they are passed.
+// The model-taking helpers read the box under the threshold they are passed.
 TEST(InfiniteBound, TheModelTakingHelpersReadTheBoxUnderTheirThreshold) {
     auto p = std::make_shared<Shifted>();
     p->xu[0] = 2e6;
@@ -931,7 +931,7 @@ TEST(InfiniteBound, TheModelTakingHelpersReadTheBoxUnderTheirThreshold) {
                  std::invalid_argument);
 }
 
-// C238 (3): the restoration wrapper's centre clamp and start clamp read the model's
+// The restoration wrapper's centre clamp and start clamp read the model's
 // box under the threshold (a bound at 2e6 is absent under 1e6); its own box
 // repeats the model's as declared, for the sub-solve's bridge to read.
 TEST(InfiniteBound, TheRestorationClampsReadTheBoxUnderTheThreshold) {
@@ -996,7 +996,7 @@ class TrackParameter final : public ParametricNlpModel {
     Vec upper_ = Vec::Constant(1, kUpper);
 };
 
-// C238 (3): the warm-start predictor reads the box under its threshold: a bound
+// The warm-start predictor reads the box under its threshold: a bound
 // at 2e6 the solve (under 1e6) does not have is never fixed at.
 TEST(InfiniteBound, ThePredictorReadsTheBoxUnderItsThreshold) {
     TrackParameter model(1.5e6);
@@ -1028,7 +1028,7 @@ TEST(InfiniteBound, ThePredictorReadsTheBoxUnderItsThreshold) {
 }
 
 // ---------------------------------------------------------------------------
-// Huge real bounds on the interior-point engine (M8 PF-HB). A real bound of huge
+// Huge real bounds on the interior-point engine. A real bound of huge
 // magnitude gives a slack pair whose KKT-solved multiplier step carries rounding
 // noise that s * lambda amplifies past the barrier parameter; the far pair takes
 // its step from its own complementarity equation instead. A bound at the top of the

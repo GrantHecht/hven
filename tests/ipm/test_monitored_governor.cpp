@@ -496,8 +496,7 @@ TEST(MonGovSequence, FiaccoMcCormickGateAdvancesOnSatisfyingCall) {
 }
 
 // -----------------------------------------------------------------------------
-// (8) BarrierGovernor::update_barrier_monotone -- the forced monotone schedule
-//     (M6 W6 T2).
+// (8) BarrierGovernor::update_barrier_monotone -- the forced monotone schedule.
 // -----------------------------------------------------------------------------
 //
 // This is the NON-VIRTUAL base-class member alg_impl calls INSTEAD of the
@@ -505,7 +504,7 @@ TEST(MonGovSequence, FiaccoMcCormickGateAdvancesOnSatisfyingCall) {
 // active (Ipopt's default restoration mu_strategy). It is a different function
 // from the monotone mode MonitoredBarrierGovernor runs inside its own
 // update_barrier, which sections (6) and (7) above drive -- and it was cold on
-// the W6 T0 coverage read, the fifth-largest uncovered region in
+// a coverage read, the fifth-largest uncovered region in
 // src/ipm/ipm_solver_globalization.cpp.
 //
 // Driven directly, at a real KKT layout: 2 primals, 2 slacks, 1 equality and 2

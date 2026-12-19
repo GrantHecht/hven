@@ -10,7 +10,7 @@
 /// `hven::linear`, and write nothing: no factorization, no ledger or border
 /// change. Gill & Wong (2015) §3, Result 3.3 is the dependency statement.
 //
-// DEPENDENCY TEST (the landed contract, settler S23; it replaces R2). For a
+// DEPENDENCY TEST (the landed contract; it replaces an earlier draft). For a
 // candidate row a, solve K_mu [u; v] = [a; 0], then at most kDepRefineSteps
 // refinement steps toward the mu-free system (delta kept; a step is kept only
 // if it lowers the residual). rho = ||(a - A_W^T v)_free|| / ||a||: scale-
@@ -23,14 +23,14 @@
 //     eliminated path, the eliminated path defers the add to the next pass's
 //     detector (walk_engine.h, Degeneracy);
 //   - WITH NO USABLE FACTOR the test does not run at all, and an un-run test is
-//     not a verdict of dependence (E2 fix7, settler E4-37(b)): the integer
+//     not a verdict of dependence: the integer
 //     screen is the only statement available and it is exact, so a POSITIVE
-//     screen is kDependent and a NEGATIVE one is kIndependent -- the pre-E2
-//     admission (settler S17), DepTest::unrun true, rho left at its NaN
+//     screen is kDependent and a NEGATIVE one is kIndependent -- the walk's
+//     original admission, DepTest::unrun true, rho left at its NaN
 //     default and solves at 0 so nothing reads a measurement that was never
 //     taken. It is counted QpCounters::diagnostics.dep_unrun_tests, and R-A (the exact
 //     structural dependency, which needs no factor) still overrules it at
-//     every growth site. Before fix7 this case returned kUndecidable, which
+//     every growth site. Formerly this case returned kUndecidable, which
 //     DepTest::dependent() reads as dependent: a blocker was then charged the
 //     deferred-add path (walk_engine.h, Degeneracy) on the strength of a rho
 //     that had never been computed;
@@ -39,7 +39,7 @@
 //     dep_stall_admits): not "stall => dependent";
 //   - otherwise (converged, rho > kDepTol) INDEPENDENT -- including
 //     kDepTol < rho < kDepUndecidable, where the walk's caller re-reads it
-//     (R-E, E2 fix6: QpEngine::test_candidate runs certificate_coefficients and
+//     (R-E: QpEngine::test_candidate runs certificate_coefficients and
 //     certifies a dependent when rho' + its rounding floor <= kDepTol; see
 //     kDepRereadKappa).
 // Pins take the residual at pinned columns as their coefficients.
@@ -51,21 +51,21 @@
 // * the largest member norm (a proof, whatever the amplification). The support is every member
 // whose scaled coefficient clears kDepCoeffTol of the largest; on the eliminated path a pin's
 // coefficient is (A_W^T y_hat) at its column (the pins are eliminated, not in the factor), so a
-// dependency an optional pin creates names that pin (E2 fix1, D2). A removable member is listed
-// only when y_hat certifies it (rho_k <= kDepRemovalTol, E2 fix1b, a sufficient certificate; see
+// dependency an optional pin creates names that pin. A removable member is listed
+// only when y_hat certifies it (rho_k <= kDepRemovalTol, a sufficient certificate; see
 // kDepRemovalTol), else -- a heuristic fallback -- the uncertified member with the largest scaled
 // coefficient alone. It can miss: -mu not separated
 // from the next eigenvalue (large mu), or a border path whose C is swamped by an ill-conditioned
 // K0. A miss on an over-counted set is never "independent"; the caller counts it as untested
 // growth and trims by count.
 //
-// STRUCTURAL DEPENDENCY OF A CANDIDATE (E2 fix1, D3). A candidate row whose nonzeros all sit at
+// STRUCTURAL DEPENDENCY OF A CANDIDATE. A candidate row whose nonzeros all sit at
 // pinned columns, or a candidate pin i that completes a member row (every nonzero of the row at a
 // pinned column or at i), is dependent EXACTLY, with coefficients read off the row: rho = 0, no
-// solve. It decides FIRST (R-A, E2 fix3): every growth site's candidate test (QpEngine::
+// solve. It decides FIRST (R-A): every growth site's candidate test (QpEngine::
 // test_candidate: the add site, the repair pins, the ride add) replaces a numerical "independent"
 // by it when it exists (dep_structural_first) -- the numerical test admitted exact structural
-// dependencies at rho 3e-6..1e18 on DALLASM/STEENBRB (E2-D4 class F1) -- and the add site still
+// dependencies at rho 3e-6..1e18 on DALLASM/STEENBRB -- and the add site still
 // uses it where the test is undecidable (dep_structural_exact).
 
 #include <cstdint>
@@ -90,16 +90,16 @@ constexpr Index kDepRefineSteps = 3;
 constexpr double kDepCoeffTol = 1e-6;
 constexpr Index kEntryDetectSolves = 4;
 // A detector support member is offered for removal only when the null vector certifies it:
-// ||A_W^T y_hat|| <= kDepRemovalTol * |y_k| ||a_k|| (E2 fix1b). From A_W^T y_hat = r,
+// ||A_W^T y_hat|| <= kDepRemovalTol * |y_k| ||a_k||. From A_W^T y_hat = r,
 // dist(a_k, span{a_i, i != k}) <= ||r|| / |y_k|, an UPPER BOUND: the ratio is a SUFFICIENT
 // numerical certificate of member k's dependence, not its distance. 1e-3 is a numerical-rank
 // POLICY, not the candidate test's dependent/independent boundary (a converged candidate with
 // kDepTol < rho < kDepUndecidable is independent there). With no removable member certified the
 // detector falls back HEURISTICALLY to the uncertified member with the largest scaled coefficient
-// (kept, settler S24: no fallback measured worse), counted
+// (kept: no alternative fallback measured better), counted
 // QpCounters::diagnostics.dep_uncertified_fallbacks.
 constexpr double kDepRemovalTol = kDepUndecidable;
-// THE GREY RE-READ'S ROUNDING FLOOR (R-E, E2 fix6; S25''s exact_tol style). The re-read rho' is
+// THE GREY RE-READ'S ROUNDING FLOOR (R-E). The re-read rho' is
 // computed as ||fl(a - A_W^T v)_free|| / ||a||. Standard model, fl(a op b) = (a op b)(1 + d), |d|
 // <= eps: each entry of a - A_W^T v sums at most m + 1 products, so its computed error is <= (m +
 // 1) eps (1 + ||v||_1) max_k ||a_k|| (a's own unit coefficient in the 1, max_k over a and the rows
@@ -113,7 +113,7 @@ constexpr double kDepRemovalTol = kDepUndecidable;
 // tolerance, not at kDepTol plus rounding.
 constexpr double kDepRereadKappa = 10.0;
 
-/// THE WORKING ROWS OF A ROW-MAJOR A, GATHERED ONCE (M7 W2 C13). The dependency
+/// THE WORKING ROWS OF A ROW-MAJOR A, GATHERED ONCE. The dependency
 /// test and the Farkas verification form A_i u and A_i^T lam with lam supported on
 /// the working rows; over the full matrix each costs O(nnz(A_i)) whatever |W| is,
 /// which on a problem with mi >> n (TAX: mi = 32 221 / 570 781, n = 360 / 1 512) is
@@ -189,7 +189,7 @@ struct DepTest {
     double rho = std::numeric_limits<double>::quiet_NaN();
     bool screen = false;
     // No usable factor: nothing was computed and the verdict is the integer
-    // screen's alone (E2 fix7; the caller counts it, QpCounters::
+    // screen's alone (the caller counts it, QpCounters::
     // dep_unrun_tests). `rho` is then the NaN default and `solves` is 0.
     bool unrun = false;
     // The refinement stalled and rho >= kDepUndecidable: admitted as independent
@@ -215,7 +215,7 @@ DepTest dependency_test(const QpProblem &qp, const WorkingSet &ws, const DepFact
 
 /// The same test with the refinement run to its end (until a step stops lowering the mu-free
 /// residual, at most kDepRefineSteps): the Farkas certificate's multipliers, mu-free up to
-/// rounding (settler S25'). Only the coefficients are meant to be read. `first`, when it holds a
+/// rounding. Only the coefficients are meant to be read. `first`, when it holds a
 /// first solve (DepTest::has_first, from dependency_test of the same `a` on the same factor), is
 /// resumed from rather than solved again; `solves` still counts it.
 DepTest certificate_coefficients(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
@@ -262,7 +262,7 @@ StructuralDependency structural_dependency(const QpProblem &qp, const WorkingSet
 Vec face_solve(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f, const Vec &u,
                const QpOptions &opts, Index &solves);
 
-/// THE TERMINAL NULL DIRECTION (M7 W2 SDL-6): inverse iteration on `f`, in correction form, from
+/// THE TERMINAL NULL DIRECTION: inverse iteration on `f`, in correction form, from
 /// the working rows' residual r at `x` (Ae x - be; Ai x - bi on W; 0 on pins). [0; y] with
 /// A_W^T y = 0 on the free columns is K_mu's eigenvector at -mu, so each step keeps r's component
 /// there and contracts the rest by mu / (lambda + mu): the Farkas direction of an inconsistent
@@ -292,7 +292,7 @@ constexpr Index kSaddleLanczosSteps = 24;
 Vec face_negative_curvature(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
                             const QpOptions &opts, double curvature_tol, Index &solves);
 
-// THE DEAD-END RANK REPAIR (M7 W2 RDV; walk_engine.h, Degeneracy). The working set's rows -- the
+// THE DEAD-END RANK REPAIR (walk_engine.h, Degeneracy). The working set's rows -- the
 // equality rows and the working inequality rows, each divided by its 2-norm -- restricted to the
 // free columns, M_F, and their numerical LEFT NULL SPACE {y : ||M_F^T y|| <= kRankNullTol *
 // ||M_F||}, read WITHOUT the walk's regularized KKT factor (whose delta- and mu-sized pivots are
@@ -317,9 +317,9 @@ Vec face_negative_curvature(const QpProblem &qp, const WorkingSet &ws, const Dep
 // takes G's own dense eigenpairs instead (the same squared resolution, one O(rows^3) eigensolve;
 // MEASURED: SAWPATH's graded equality block fills the block to every row, where the iteration's
 // multi-right-hand-side solves cost 2..7 s a repair). A block that would exceed kRankBlockCap
-// entries refuses. MEASURED (RDV battery, dense-SVD scratch twin): every outcome is the same for
-// any null tolerance in [1e-12, 3e-7]; the SHIPPED Gram path resolves singular values only down to
-// about sqrt(eps) ||M_F||, so its window is about [3e-8, 3e-7] *
+// entries refuses. MEASURED (a rank-repair battery against a dense-SVD twin): every outcome is
+// the same for any null tolerance in [1e-12, 3e-7]; the SHIPPED Gram path resolves singular
+// values only down to about sqrt(eps) ||M_F||, so its window is about [3e-8, 3e-7] *
 // ||M_F|| (the twin's lower end is not reachable); at 1e-6 the SAWPATH equality block's
 // graded spectrum (1e-11 .. 1e-5) reads as inconsistent and its dead end stands.
 //

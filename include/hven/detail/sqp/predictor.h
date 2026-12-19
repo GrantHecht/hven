@@ -380,13 +380,13 @@ inline ModelSample sample_model(const NlpModel &model, const Vec &x, const Vec &
 // is 1.0 on every non-degenerate call.
 //
 // `threads` is the thread count in force for the ONE factorization this
-// function takes (M6 W5 T8.8) -- SqpOptions::common.threads, handed down by
+// function takes -- SqpOptions::common.threads, handed down by
 // run_continuation from the driver it was given. It is a plain parameter and
 // NOT a PredictorOptions or QpOptions field: `QpOptions` deliberately carries
 // no thread field, because the count is folded into the engine options
 // fingerprint separately (qp_types.h's options_fingerprint). 0, the default
-// and what every pre-T8.8 caller passed, leaves the backend's own default
-// alone -- so a defaulted call is bit-for-bit the pre-T8.8 one. LAST in the
+// and what every caller passed before the parameter existed, leaves the backend's own
+// default alone -- so a defaulted call is bit-for-bit the earlier one. LAST in the
 // parameter list so no existing call site's arguments move.
 inline detail::SqpWarmState predict(ParametricNlpModel &model, const detail::SqpWarmState &warm,
                                     const Vec &dp, const PredictorOptions &opts = {},
@@ -623,7 +623,7 @@ inline detail::SqpWarmState predict(ParametricNlpModel &model, const detail::Sqp
         Vec dx = Vec::Zero(n);
 
         // On the platform session at every SqpLinearOptions::dense_policy:
-        // the predictor's one factorization stays sparse in M8 DN-1 (the
+        // the predictor's one factorization stays sparse (the
         // dense-arm plumbing reaches the walk/SSN/IPQP factors only).
         detail::KktFactor kkt(threads, hven::linear::DensePolicy::kNever);
         detail::factorize_checked(kkt, k0.K); // THE one factorization

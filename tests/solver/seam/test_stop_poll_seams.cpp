@@ -1,25 +1,25 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-5 G4: the intra-iteration stop polls, on the StopPollSeam
+// The intra-iteration stop polls, on the StopPollSeam
 // (hven/detail/core/stop_poll.h; docs/testing.md). The design page's test-plan rows
 // (docs/notes/2026-11-m8-ap5-interface-design.md section 3.6):
 //
-//   T3  a token stop between inertia-ladder attempts returns the iteration's start
+//   - a token stop between inertia-ladder attempts returns the iteration's start
 //       point. Pinned against the same solve stopped at the top of that iteration
 //       (the token requested from that iteration's event): every returned field is
 //       bit-equal, so the ladder's abandon point leaves the evaluation exact. (Inside
-//       restoration the exit is the same code as the iteration-top stop's, G2's stash
-//       included; no small fixture runs a ladder rung there.)
-//   T4  a token stop inside the main subproblem's minor loop (walk, SSN, IPQP) and
+//       restoration the exit is the same code as the iteration-top stop's, the
+//       restoration-entry stash included; no small fixture runs a ladder rung there.)
+//   - a token stop inside the main subproblem's minor loop (walk, SSN, IPQP) and
 //       inside an elastic re-solve: the stopped-at row for x_k (qp_solved false),
 //       history.size() == major_iters + 1, x == x_k. Pinned against the solve capped
 //       at the same major (SolveBudget::max_iterations), whose terminal row is the
-//       same row. Inside the SQP restoration sub-solve it composes with G2: the
-//       restoration-entry point.
-//   T9  armed and never fired, each QP mode: the unarmed solve, counter for counter.
+//       same row. Inside the SQP restoration sub-solve it composes with the
+//       restoration-entry stash: the restoration-entry point.
+//   - armed and never fired, each QP mode: the unarmed solve, counter for counter.
 //
-// With G3's best tracker (armed on every solve here: a token can fire): a ladder stop
+// With the best tracker (armed on every solve here: a token can fire): a ladder stop
 // scores its point into the tracker once, as the iteration-top stop does, and publishes
 // the same best_iterate; an SQP abandon publishes the capped twin's best_iterate, and a
 // callback's kStopReturnBest on the abandoned row is what it is on the exit test's
@@ -225,7 +225,7 @@ void expect_no_poll_after_the_stop() {
 }
 
 // ===========================================================================
-// T3: THE INERTIA LADDER
+// THE INERTIA LADDER
 // ===========================================================================
 
 // min x0 x1  s.t.  x0 + x1 = 2,  0 <= x <= 2. The Hessian's curvature along the
@@ -362,7 +362,7 @@ TEST(StopPollSeam, T3ATokenStopBetweenLadderAttemptsReturnsTheIterationsStartPoi
     }
 }
 
-// T3 with the best tracker (M8 AP-5 G3): a ladder stop scores the iteration's point into
+// With the best tracker: a ladder stop scores the iteration's point into
 // the tracker inside the shared stop exit, once, as the iteration-top stop does -- the
 // published best_iterate is the top-of-iteration twin's, field for field. On this
 // fixture the start point already satisfies the linear equality, so under criterion
@@ -421,7 +421,7 @@ TEST(StopPollSeam, T3ALadderStopScoresItsPointIntoTheBestTracker) {
 }
 
 // ===========================================================================
-// T4: THE SQP MAIN SUBPROBLEM'S MINOR LOOPS
+// THE SQP MAIN SUBPROBLEM'S MINOR LOOPS
 // ===========================================================================
 
 SqpOptions quiet_sqp(QpMode mode) {
@@ -619,7 +619,7 @@ std::vector<int> polls_per_solve_of(const SqpOptions &opts, StopPollSite site) {
     return polls;
 }
 
-// T4 on HS071 under `opts`: the stop fires inside the kernel's subproblem from major 1
+// On HS071 under `opts`: the stop fires inside the kernel's subproblem from major 1
 // on, at the middle poll of the longest one (`first_poll`: at its first poll instead).
 void t4_main_subproblem(const SqpOptions &opts, bool first_poll) {
     const QpMode mode = opts.qp_mode;
@@ -798,7 +798,7 @@ BestAskRun run_asking_best(const std::shared_ptr<Hs071StopOnHessian> &model, con
     return run;
 }
 
-// G3's kStopReturnBest around an abandon, each QP mode. Inside a major no callback runs
+// kStopReturnBest around an abandon, each QP mode. Inside a major no callback runs
 // between the exit test and the subproblem, so the abandon is always the token's and its
 // label is set before the abandoned row's event fires; a kStopReturnBest answered there is
 // what it is on the exit test's token-stopped row: the token's exit, x_k returned, the
@@ -1105,7 +1105,8 @@ TEST(StopPollSeam, T4ATokenStopInsideAnElasticResolveReturnsXk) {
     EXPECT_EQ(r.counters.restoration_iters, capped.result.counters.restoration_iters);
 }
 
-// A stop inside a subproblem of the restoration sub-solve composes with G2: the
+// A stop inside a subproblem of the restoration sub-solve composes with the restoration-entry
+// stash: the
 // sub-solve is cut short, so the parent returns the point restoration was entered from.
 TEST(StopPollSeam, T4AStopInsideARestorationSubproblemReturnsTheEntryPoint) {
     const SeamReset reset;
@@ -1203,7 +1204,7 @@ RestoAskRun run_resto_asking_best(const CircleLineStopOnJacobian &model, StopSou
 // The same inside the restoration sub-solve: a stop abandoning one of its subproblems,
 // with kStopReturnBest answered on the sub-solve's abandoned row (a depth-1 event), ends
 // the solve exactly as the stop seen at that sub-major's exit test does, with the same
-// callback. Both reach the sub-solve's one stop exit, and (M8 AP-5 G7) the sub-solve's own
+// callback. Both reach the sub-solve's one stop exit, and the sub-solve's own
 // label decides: the token ended it, so the answer is the no-op it is at depth 0 -- the
 // parent's exit is the token's and returns the restoration-entry point, not its best.
 TEST(StopPollSeam, T4ARestorationAbandonAnsweredWithKStopReturnBestIsTheExitTestStop) {
@@ -1266,7 +1267,7 @@ TEST(StopPollSeam, T4ARestorationAbandonAnsweredWithKStopReturnBestIsTheExitTest
     EXPECT_TRUE(bit_equal(r.lambda, t.lambda));
     EXPECT_TRUE(bit_equal(r.z, t.z));
     expect_same_best(r, t);
-    // G7: a token stop that already ended the sub-solve is not relabelled by the depth-1
+    // A token stop that already ended the sub-solve is not relabelled by the depth-1
     // answer, at any depth: the token's label and the restoration-entry point.
     EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
     EXPECT_FALSE(r.returned_best_iterate) << r.message;
@@ -1541,7 +1542,7 @@ TEST(StopPollSeam, TheAbandonedRowIsTracedWithTheConfiguredMode) {
               count_lines(capped.trace, {"\"ev\":\"iter\""}));
 }
 
-// T9: armed and never fired, each QP mode: the unarmed solve.
+// Armed and never fired, each QP mode: the unarmed solve.
 TEST(StopPollSeam, T9AnArmedUnfiredSolveIsTheUnarmedSolveOnEachQpMode) {
     const SeamReset reset;
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {

@@ -162,7 +162,7 @@ MixedLift::MixedLift(const QpProblem &qp, Index n_struct, const MixedLiftData &d
     for (Index j = 0; j < r_minus_; ++j) {
         const Index col = n + r_plus_ + j;
         t.emplace_back(col, col, kappa_v_(j) * kappa_v_(j));
-        for (const Index i : rows) { // structurally dense on the support (AMEND-8)
+        for (const Index i : rows) { // structurally dense on the support
             t.emplace_back(i, col, -kappa_v_(j) * v_(i, j));
         }
     }
@@ -298,7 +298,7 @@ QpSolution MixedLift::unlift(const QpSolution &l) const {
     out.inexact_reason = l.inexact_reason;
     out.inexact_disposition = l.inexact_disposition;
     out.bound_exports = l.bound_exports;
-    out.second_order = l.second_order; // verbatim (S0); the formulation mark is the bridge's
+    out.second_order = l.second_order; // verbatim; the formulation mark is the bridge's
     if (l.farkas.present) {
         if (!l.farkas.blocker_is_ineq && l.farkas.blocker >= n_orig_) {
             out.farkas = QpFarkasCertificate{}; // an auxiliary blocker: not expressible

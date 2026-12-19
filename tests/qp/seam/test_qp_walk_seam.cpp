@@ -101,7 +101,7 @@ QpProblem degenerate_qp() {
 /// and two general rows. It exists so neutrality is not proved only on
 /// two-variable problems.
 ///
-/// PARAMETERIZED IN `kN` (fix round 2) and in nothing else: every coefficient
+/// PARAMETERIZED IN `kN` and in nothing else: every coefficient
 /// is the same function of `i` it always was, and the two row right-hand sides
 /// are the same constants, so `many_minor_qp_n(24)` is the 24-variable problem
 /// this file has always built, coefficient for coefficient. The width is a
@@ -231,7 +231,7 @@ QpSolution run_case(const Case &c, const QpProblem &qp, QpEngine &engine) {
 /// stopped being a measurement of padding and the whole-object arm's behaviour
 /// would no longer be the one argued for here. Refusing is deliberate; an
 /// earlier wording of this comment said "degrades", which contradicted that
-/// fixture (fix round 2).
+/// fixture.
 const std::vector<bool> &counters_padding_mask() {
     static const std::vector<bool> mask = [] {
         alignas(QpCounters) unsigned char lo[sizeof(QpCounters)];
@@ -527,7 +527,7 @@ TEST(QpWalkSeam, TheObserverIsNeutralOnAWarmRESOLVETOO) {
 // each thread's solve COUNTER is its own (a shared one would read 2), and each
 // armed thread's trace is complete and contains only its own records.
 //
-// FIX ROUND 2 forces the overlap they are about. Both threads now block at a
+// The overlap they are about is forced: they are about. Both threads now block at a
 // `StartGate` until both have built their problem and their engine, and they
 // run problems of 96 and 48 variables rather than 24 and 2, so the solve the
 // gate releases them into lasts long enough for the two `QpEngine::run` calls
@@ -966,7 +966,7 @@ TEST(QpWalkSeam, EveryPassRecordsTheMainVerdictAndThePathThatProducedIt) {
     }
 }
 
-// THE SINGLE-READ PROPERTY (fix round 2), and what can and cannot be asserted
+// THE SINGLE-READ PROPERTY, and what can and cannot be asserted
 // about it here.
 //
 // The hooks at the two verdict sites in `walk_engine.cpp` now read
@@ -986,14 +986,14 @@ TEST(QpWalkSeam, EveryPassRecordsTheMainVerdictAndThePathThatProducedIt) {
 // hook is `InertiaQueryFaultInjector`
 // (`hven/detail/linear/fault_injection.h`), which SUBSTITUTES a return code and
 // carries no counter, and it is Accelerate-only; nothing else on the linear
-// seam counts calls. Inventing a counting seam is out of scope for a fix round
+// seam counts calls. Inventing a counting seam is out of scope here
 // and is not what the convention asks for. The property is therefore asserted
 // BY CONSTRUCTION, and the construction is checkable by reading eleven lines:
 // each of the two sites contains exactly one textual `inertia()` call inside
 // its `#ifdef HVEN_TESTING` arm, the `#else` arm is the production statement
 // verbatim, and neither arm is reachable from the other.
 //
-// WHAT THIS FIXTURE DOES ADD is the premise the "no re-trace" ruling rests on:
+// WHAT THIS FIXTURE DOES ADD is the premise the \"no re-trace\" decision rests on:
 // on the backend this build links, the accessor answers the SAME THING TWICE,
 // so the inertia columns of the traces taken under the old two-call form are
 // equal to the evidence those walks' own verdicts were computed from. That is a

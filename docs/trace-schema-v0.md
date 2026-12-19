@@ -1,6 +1,6 @@
 # hven machine-trace schema v0
 
-> **Superseded for new streams by `docs/trace-schema-v1.md` (M8 TR-A).** This page stays as the schema of
+> **Superseded for new streams by `docs/trace-schema-v1.md` (M8).** This page stays as the schema of
 > the frozen v0 artifacts under `docs/notes/data/**`. Correction to section 4.14: the locally-infeasible
 > restoration door has always emitted its row; the only unemitted counted record is the non-finite
 > evaluation abort.
@@ -41,7 +41,7 @@ moves on `sqp.solve` begin/end only; the `ipm.solve` pair does **not** move it
 **round-trip property of the text**, not a count of printed digits: `0.5` prints
 as `0.5`, and what is guaranteed is that parsing the text back yields the same
 binary64 (pinned over −0.0, a subnormal, 0.1, 1e-300 and DBL_MAX, plus a
-1,409,400-pattern sweep at W4 T1). JSON has no spelling for the non-finite
+1,409,400-pattern sweep at M6). JSON has no spelling for the non-finite
 values, so a double field's type is **"number, or one of the three strings
 `nan` / `inf` / `-inf`"** — a sentinel number would be a fabricated value.
 
@@ -72,8 +72,8 @@ test-side: `-Wswitch` is an ERROR over one exhaustive switch per enum in
 every whole-solve stream. `"unknown"` in an artifact means the producing build
 ignored a compiler warning.
 
-**Vectors.** Schema v0 carries **no vector-valued field anywhere** (settler
-ruling, W4 T1). `ipqp.escape` therefore carries spec §6.3's least-infeasible
+**Vectors.** Schema v0 carries **no vector-valued field anywhere** (decided
+at M6). `ipqp.escape` therefore carries spec §6.3's least-infeasible
 point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
@@ -130,7 +130,7 @@ nesting stuck open.
 | `vars_fixed` | integer | both finite and equal (a zero-width box) |
 | `qp_mode` | string `ipqp\|walk\|ssn` | the SETTING, not an outcome |
 | `ws_algebra` | string `refactorize\|schur_border` | `SqpOptions::qp.working_set_algebra` |
-| `absent_bounds` | integer | **M8 B7.** finite declared bound values the solve's `CommonOptions::infinite_bound` read as ABSENT (`b >= infinite_bound` is +inf, `b <= -infinite_bound` is -inf): variable sides (once per side of the box as laid, however many declarations named it), plus an Nlp problem's row sides -- on every route, a pre-laid program or a bridge counting its model's values too (B7 riders). The census above is taken AFTER the threshold, so a variable declared `[-1e20, 1e20]` counts in `vars_free` at the default threshold. 0 under `infinite_bound = kInfinity` |
+| `absent_bounds` | integer | **M8.** finite declared bound values the solve's `CommonOptions::infinite_bound` read as ABSENT (`b >= infinite_bound` is +inf, `b <= -infinite_bound` is -inf): variable sides (once per side of the box as laid, however many declarations named it), plus an Nlp problem's row sides -- on every route, a pre-laid program or a bridge counting its model's values too (the absent-bounds census). The census above is taken AFTER the threshold, so a variable declared `[-1e20, 1e20]` counts in `vars_free` at the default threshold. 0 under `infinite_bound = kInfinity` |
 
 **The five-way census is over VARIABLES, exhaustive and disjoint**: the five
 counts sum to `n`. There is **no row-kind census** on this contract and none is
@@ -145,20 +145,20 @@ derived here. That census is REGISTERED for M7's model-contract work.
 | `status` | string `optimal\|max_iter\|infeasible\|numerical_error` | `SqpStatus` |
 | `majors` | integer | `SqpCounters::major_iters` |
 | `counters` | object | the whole of `SqpCounters`, §5 |
-| `scaling_active` | bool | **M6 W5 T8.7.** `SqpResult::Scaling::active` — did the scaling layer run |
-| `obj_scale` | double | **M6 W5 T8.7.** `::obj`, the objective factor: multiply a caller-scale objective by it to reach the engine's, divide to come back. 1.0 when inactive |
-| `row_scale_min` | double | **M6 W5 T8.7.** `::row_min`, the smallest constraint-row factor over the equality and inequality blocks TOGETHER; 1.0 when the problem has no rows |
-| `row_scale_max` | double | **M6 W5 T8.7.** `::row_max`, the largest, same blocks; the two factors' RATIO is the row conditioning the layer removed |
-| `scaled_kkt_residual` | double | **M6 W5 T8.7.** `::scaled_kkt_residual` — the residual the convergence test actually read, the counterpart of `SqpResult::kkt_residual`, which is on the CALLER's scale. The same number on an inactive solve by construction; NaN whenever that one is, for the same reason (nothing was measured) |
-| `columns_active` | bool | **M7 W2 SCW.** `::columns_active` — did the COLUMN layer (`SqpOptions::column_scaling`) fire on this solve |
-| `col_spread` | double | **M7 W2 SCW.** `::col_spread` — max d / min d of the column factors the rule COMPUTED, written whether or not the gate fired; 1.0 when the rule did not run (`kOff`, or a refused call handed to the unscaled path). On a CARRIED decision (`SqpWarmStart::column_factors`) it is read over every variable, identity entries included, and a carried unscaled decision reports 1.0 |
+| `scaling_active` | bool | **M6.** `SqpResult::Scaling::active` — did the scaling layer run |
+| `obj_scale` | double | **M6.** `::obj`, the objective factor: multiply a caller-scale objective by it to reach the engine's, divide to come back. 1.0 when inactive |
+| `row_scale_min` | double | **M6.** `::row_min`, the smallest constraint-row factor over the equality and inequality blocks TOGETHER; 1.0 when the problem has no rows |
+| `row_scale_max` | double | **M6.** `::row_max`, the largest, same blocks; the two factors' RATIO is the row conditioning the layer removed |
+| `scaled_kkt_residual` | double | **M6.** `::scaled_kkt_residual` — the residual the convergence test actually read, the counterpart of `SqpResult::kkt_residual`, which is on the CALLER's scale. The same number on an inactive solve by construction; NaN whenever that one is, for the same reason (nothing was measured) |
+| `columns_active` | bool | **M7.** `::columns_active` — did the COLUMN layer (`SqpOptions::column_scaling`) fire on this solve |
+| `col_spread` | double | **M7.** `::col_spread` — max d / min d of the column factors the rule COMPUTED, written whether or not the gate fired; 1.0 when the rule did not run (`kOff`, or a refused call handed to the unscaled path). On a CARRIED decision (`SqpWarmStart::column_factors`) it is read over every variable, identity entries included, and a carried unscaled decision reports 1.0 |
 
-**THE TWO COLUMN KEYS (M7 W2 SCW) are a declared schema event**: appended after
+**THE TWO COLUMN KEYS (M7) are a declared schema event**: appended after
 `scaled_kkt_residual`, flat, so the end line now carries seven trailing keys. A
 reader that ignores unknown keys is unaffected; the two golden lines were
 re-derived with them.
 
-**THE FIVE SCALING KEYS ARE TRAILING AND FLAT (M6 W5 T8.7)** — after the
+**THE FIVE SCALING KEYS ARE TRAILING AND FLAT (M6)** — after the
 `counters` object, not inside it, and in the wire order above, which is **not**
 `SqpResult::Scaling`'s own declaration order (`row_scale_min` is written first;
 `row_max` is declared first). They ride the END event because the factors are
@@ -175,8 +175,8 @@ INACTIVE report's identity, so a reader never has to branch on `active` to use
 the numbers. (**These three line numbers were STALE BEFORE M4** — they read
 `:2970`, `:2932` and `:3023` against a file whose tests already stood at `:3017`
 and `:3073` at `279f31d0`, so they were roughly fifty lines out before this
-task touched anything. M4 fix1 re-read them rather than leave a wrong cite in a
-section it was editing; the staleness is not M4's and is recorded here so no
+task touched anything. The cites were re-read rather than left wrong in a
+section being edited; the staleness predates that edit and is recorded here so no
 reader has to work that out.)
 
 Written on every NORMAL exit. **A solve that leaves by an exception writes its
@@ -192,7 +192,7 @@ units (the event is emitted inside `push_history` after its scaling map), plus
 two trailing keys.
 
 **Except on a column-scaled solve** (`SqpOptions::column_scaling` fired,
-`SqpResult::scaling.columns_active`; M7 W2 SCL): the row layer's map is the only
+`SqpResult::scaling.columns_active`; M7): the row layer's map is the only
 one `push_history` applies, so the x-dependent columns -- `stationarity`,
 `step_norm`, `tr_radius` (an l-infinity radius in the scaled variables), and,
 when the row layer is off, `feasibility`, `violation_l1` and `kkt_residual` (a
@@ -216,7 +216,7 @@ variables. The terminal fields on `SqpResult` are the caller's, re-measured.
 | `active_set_delta` | integer | §6 (a) |
 | `weak_active_rows`, `near_active_rows` | integer | §6 (b) |
 | `active_rows`, `active_lower_sides`, `active_upper_sides` | integer | §6 (c) |
-| `rolled_back` | bool | **M7 W2 R2-1.** The row is a non-finite step rollback: an iterate the solve stood on and left without a subproblem (`qp_solved` false); may appear mid-history, several per solve; its residual columns may be `"nan"`. Appended after the census, ahead of `major`, per `watchdog_restored`'s precedent |
+| `rolled_back` | bool | **M7.** The row is a non-finite step rollback: an iterate the solve stood on and left without a subproblem (`qp_solved` false); may appear mid-history, several per solve; its residual columns may be `"nan"`. Appended after the census, ahead of `major`, per `watchdog_restored`'s precedent |
 | `major` | integer | this row's index in `SqpResult::history` — the stream and the vector share one numbering |
 | `mode` | string `ipqp\|walk\|ssn` | **THE DISPATCH ARM that produced this row's step** |
 
@@ -249,7 +249,7 @@ reader joining on `seq` must expect it.
 | `outcome` | string `optimal\|routed\|escaped` | the map below |
 | `facts` | string | opaque, always `""` |
 | `iters` | integer | this invocation's own minor count |
-| `site` | string `dispatch\|ssn_warm_grade\|fallback_rung_b\|elastic_rung\|soc_resolve\|cap_retry` | which CALL SITE ran it (M6 W4 T5; `cap_retry` added at M7 W2 M1) |
+| `site` | string `dispatch\|ssn_warm_grade\|fallback_rung_b\|elastic_rung\|soc_resolve\|cap_retry` | which CALL SITE ran it (M6; `cap_retry` added at M7) |
 
 **THE OUTCOME MAP, per kernel** — three kernels report three different objects:
 
@@ -275,7 +275,7 @@ an emit of its own or an explicit `// trace: qp.mode silent -- <reason>` marker.
 | `fallback_rung_b` | `certified_feasibility_fallback`'s cold walk, at both return sites | `== unfired entries + ipqp_fallback_rung_b` — the first term is a STREAM quantity, the `fallback.verdict` lines reading `unfired`, not a counter; §4.11 gives it in counters |
 | `elastic_rung` | `run_elastic_ladder`'s walk, ONCE PER RUNG | `== elastic_activations + elastic_escalations` |
 | `soc_resolve` | the second-order correction's re-solve | `== soc_steps` |
-| `cap_retry` | the cap retry's walk re-solve (M7 W2 M1), under `SqpOptions::qp_cap_retry` only | `== qp_cap_retries` |
+| `cap_retry` | the cap retry's walk re-solve (M7), under `SqpOptions::qp_cap_retry` only | `== qp_cap_retries` |
 
 `elastic_rung` is why `site` exists: a ladder's climb is UNBOUNDED per major, so
 no per-major reading can reconcile the walk invocations a solve made. (HS10 at
@@ -399,18 +399,18 @@ counters without also filtering on `entered_rung_a`.
 | `mi` | integer | the solver's inequality rows |
 | `vars_free`, `vars_lower_only`, `vars_upper_only`, `vars_ranged`, `vars_fixed` | integer | the SAME five keys, same order, same arithmetic as `sqp.solve.begin` — one census, one spelling |
 | `phases` | integer | phase steps this entry point REQUESTED; a conditional step later skipped still counts |
-| `max_iters`, `max_acc_iters` | integer | the per-phase cap, and the ACCEPTABLE run length. `max_iters`' library default became 1000 at M7 W2 D1 (2026-09-18, the declared IPM-default event); a trace recorded before that date and carrying no explicit cap was taken at 500 |
+| `max_iters`, `max_acc_iters` | integer | the per-phase cap, and the ACCEPTABLE run length. `max_iters`' library default became 1000 at M7 (2026-09-18, the declared IPM-default event); a trace recorded before that date and carrying no explicit cap was taken at 500 |
 | `kkt_tol`, `econ_tol`, `icon_tol`, `bar_tol`, `init_mu`, `obj_scale` | double | settings captured for this call |
 | `inertia_mode` | string `classic\|proximal_regularization` | |
 | `restoration_mode` | string `off\|proximal_switch\|l1_nested` | |
-| `acc_kkt_tol`, `acc_econ_tol`, `acc_icon_tol`, `acc_bar_tol` | double | **M6 W5 T8.7.** the four ACCEPTABLE-level tolerances (`IpmOptions::termination.acceptable_stationarity_tol` and its three siblings; the keys keep their names), one per column of the convergence band above: the UPPER half of the row colouring's five-band scale, which reads a target and an acceptable level per column |
-| `wide_console` | bool | **M6 W5 T8.7.** the LAYOUT WIDTH (`IpmOptions::wide_console`). It stays an interior-point OPTION — the solver hands it to its own console — and travels here so that a sink which is not the solver's own renders the same table |
-| `kkt_dim` | integer | **M6 W5 T8.7.** the assembled KKT system's dimension (`IpmSolver::kkt_dim_`). This is the PRINTED copy §4.17's join-key `kkt_dim` points at |
-| `kkt_nnz` | integer | **M6 W5 T8.7.** nonzeros in the assembled KKT matrix. **Mind the spelling**: `ipm.kkt_analysis`'s nonzero key is `nnz`, not `kkt_nnz` (§4.17) |
-| `internal_fixed_rows` | integer | **M6 W5 T8.7.** the INTERNAL equality rows the MakeConstraint fixed-variable treatment has installed (`NonLinearProgram::internal_fixed_constraints()`) — one per fixed variable, at the tail of the equality row space; the "(d declared + f fixing)" split in `me` above. Zero under every other treatment and whenever nothing is fixed. **NOT `vars_fixed`**, which is the DECLARED BOX's census and equals this count only under MakeConstraint |
-| `absent_bounds` | integer | **M8 B7.** the same count, same rule, as `sqp.solve.begin`'s `absent_bounds`: finite declared bound values the solve's `CommonOptions::infinite_bound` read as absent, variable sides plus an Nlp problem's row sides; the census keys above are taken after it |
+| `acc_kkt_tol`, `acc_econ_tol`, `acc_icon_tol`, `acc_bar_tol` | double | **M6.** the four ACCEPTABLE-level tolerances (`IpmOptions::termination.acceptable_stationarity_tol` and its three siblings; the keys keep their names), one per column of the convergence band above: the UPPER half of the row colouring's five-band scale, which reads a target and an acceptable level per column |
+| `wide_console` | bool | **M6.** the LAYOUT WIDTH (`IpmOptions::wide_console`). It stays an interior-point OPTION — the solver hands it to its own console — and travels here so that a sink which is not the solver's own renders the same table |
+| `kkt_dim` | integer | **M6.** the assembled KKT system's dimension (`IpmSolver::kkt_dim_`). This is the PRINTED copy §4.17's join-key `kkt_dim` points at |
+| `kkt_nnz` | integer | **M6.** nonzeros in the assembled KKT matrix. **Mind the spelling**: `ipm.kkt_analysis`'s nonzero key is `nnz`, not `kkt_nnz` (§4.17) |
+| `internal_fixed_rows` | integer | **M6.** the INTERNAL equality rows the MakeConstraint fixed-variable treatment has installed (`NonLinearProgram::internal_fixed_constraints()`) — one per fixed variable, at the tail of the equality row space; the "(d declared + f fixing)" split in `me` above. Zero under every other treatment and whenever nothing is fixed. **NOT `vars_fixed`**, which is the DECLARED BOX's census and equals this count only under MakeConstraint |
+| `absent_bounds` | integer | **M8.** the same count, same rule, as `sqp.solve.begin`'s `absent_bounds`: finite declared bound values the solve's `CommonOptions::infinite_bound` read as absent, variable sides plus an Nlp problem's row sides; the census keys above are taken after it |
 
-**THE LAST EIGHT KEYS ARE TRAILING, AND WERE ADDED IN ONE STEP (M6 W5 T8.7)**,
+**THE LAST EIGHT KEYS ARE TRAILING, AND WERE ADDED IN ONE STEP (M6)**,
 so this event's golden line moves ONCE. They are what the console's Problem
 Statistics block and its iteration table need and what nothing else carried:
 `n_reduced`, `me` and `mi` above are the rest of that statistics block. The four
@@ -426,8 +426,8 @@ re-derivation comment at `:3598`).
 
 `status` (`SolveStatus`, spelled as in §4.2 —
 `optimal\|acceptable\|max_iter\|infeasible\|stalled\|diverging\|numerical_error\|interrupted`;
-the old `ConvergenceFlags` vocabulary this paragraph named until M6 W5 T8.7b
-went with that enum at T8.4), `iters` (integer, `IpmResult::iterations` summed
+the old `ConvergenceFlags` vocabulary this paragraph named until M6
+went with that enum), `iters` (integer, `IpmResult::iterations` summed
 over the phases), then the driver's FULL timing set: `total_time_s`, `pre_time_s`,
 `func_time_s`, `kkt_time_s`, `print_time_s`, `solver_init_time_s`,
 `misc_time_s`. **Every `_s` field is wall-clock and INFORMATIONAL** (§7 below);
@@ -449,7 +449,7 @@ plus one trailing key.
 perturbation steps that iteration's factorization took, 0 when it needed none.
 (`IpmIterate` carries no doc comment for it; this is its first definition.)
 
-`phase` is additive (M6 W4 T4) and is the IPM's own `major`: `IpmIterate::iter`
+`phase` is additive (M6) and is the IPM's own `major`: `IpmIterate::iter`
 restarts at 0 in every phase, so on a multi-phase entry point it is not a key on
 its own.
 
@@ -484,8 +484,8 @@ writes no final record. That break is dead at the default
 
 ### 4.15 `ipm.restoration_exit_row`
 
-**M6 W5 T8.7 added this event and this section is its first entry** — the
-document did not follow the writer at that task and does so here (M6 W5 T8.7b).
+**M6 added this event and this section is its first entry** — the
+document did not follow the writer at that task and does so here (M6).
 
 | key | type | notes |
 |---|---|---|
@@ -551,15 +551,14 @@ give one analysis's size for another's.
 | `status` | string (`SolveStatus`, §4.2's spellings) | the embedded report's RESOLVED verdict |
 | `iterations` | integer | the embedded report's own count |
 | `phase_seconds` | double | the embedded report's; WALL-CLOCK, informational |
-| `stop_reason` | string `none\|callback_stop\|stop_requested\|stage_stalled\|restoration_locally_infeasible\|non_finite_start\|non_finite_iterate\|evaluation_failure\|exception` (the interior-point subset of `StopReason`) | the embedded report's; `exception` never reaches a line (an exception leaves the phase before its exit event). M8 AP-5 G1 (declared): one `StopReason` vocabulary for both engines -- `iteration_cap`, `work_limit` and `time_limit` became `none` (the `status` names them) and `interrupted` became `callback_stop`; `stop_requested` is new |
+| `stop_reason` | string `none\|callback_stop\|stop_requested\|stage_stalled\|restoration_locally_infeasible\|non_finite_start\|non_finite_iterate\|evaluation_failure\|exception` (the interior-point subset of `StopReason`) | the embedded report's; `exception` never reaches a line (an exception leaves the phase before its exit event). M8 (declared): one `StopReason` vocabulary for both engines -- `iteration_cap`, `work_limit` and `time_limit` became `none` (the `status` names them) and `interrupted` became `callback_stop`; `stop_requested` is new |
 | `ran` | bool | the embedded report's; always `true` on a line that exists |
 
 **`kkt_factor_status` IS PER PHASE.** `alg_impl` resets its factorization status
 to Success at each phase's entry, so the value on this line is that phase's own
-last non-Success factorization status and never an earlier phase's. (Through
-T8.7b this document, the event's field doc and the console's comment all said
-"this CALL (not this phase)"; all three are corrected at T8.7b fix1 — the lane's
-M1.)
+last non-Success factorization status and never an earlier phase's. (Earlier
+this document, the event's field doc and the console's comment all said
+"this CALL (not this phase)"; all three have been corrected.)
 
 **THE LAST SIX KEYS ARE `IpmPhaseReport` ITSELF, FLATTENED.** The event holds
 the object `IpmResult::phases[phase]` holds rather than a second copy of its
@@ -568,7 +567,7 @@ fields, so "one shape, no drift" is by construction and the live pin is
 
 **THE ROW IS NOT REPEATED**, on `ipm.restoration_exit_row`'s rule: the selected
 row's own `ipm.iter` line carries the record's other keys. **THE JOIN IS
-(`phase`, `iter`), NOT ADJACENCY** (M6 W5 T8.7b fix1, astra's §2). Unlike
+(`phase`, `iter`), NOT ADJACENCY** (M6). Unlike
 `ipm.restoration_exit_row`, whose row precedes it immediately and is pinned to,
 this line's row need not be the previous one: under `return_best` the selected
 row is an EARLIER row of the phase, and even for the terminal row an
@@ -577,8 +576,8 @@ row is an EARLIER row of the phase, and even for the terminal row an
 **NO `selected_iter` KEY.** The phase loop stamps each row's `iter` with the
 loop counter and pushes exactly one row per iteration, so a row's INDEX in the
 phase's history and its `iter` are the same number; the key existed on the
-record T8.7b first shipped and was dropped at T8.7b fix1, before the record left
-the branch (the lane's M4).
+record as first shipped and was dropped in review, before the record left
+the branch.
 
 **TWO CLOCKS, AND THEY ARE NOT THE SAME ONE.** `total_s` is the phase
 algorithm's own internal timer — what the console block prints as `Total Time`
@@ -614,8 +613,8 @@ two.
 | `interrupt_at_iteration` | `iter` = the row the callback stopped on |
 | `phase_diverged` | none |
 | `interrupt_skipping_phases` | none |
-| `stop_requested_at_iteration` | `iter` = the row a `SolveBudget::stop` token's request was honoured on (M8 AP-5 G1) |
-| `stop_requested_skipping_phases` | none; a token stop ending the phase sequence (M8 AP-5 G1) |
+| `stop_requested_at_iteration` | `iter` = the row a `SolveBudget::stop` token's request was honoured on (M8) |
+| `stop_requested_skipping_phases` | none; a token stop ending the phase sequence (M8) |
 
 **SEVERAL PER ITERATION ARE NORMAL.** `rank_deficiency` and
 `factorization_hard_error` are raised at THREE ladder sites inside one
@@ -637,19 +636,19 @@ aggregate-arity count plus an `offsetof`-monotone check, not a `sizeof`). The
 tables are therefore the authoritative field list and are not duplicated here.
 
 Shape: the 57 direct fields, then `"ssn": { 18 fields }`, then
-`"ipqp": { 39 fields }`. **The direct block was 37 until M6 W5 T8.5** appended
-`polish_ignored` (below), 38 until **M7 W2 M4** appended `start_point_clamps`
-(below), 39 until **M7 W2 M1** appended the five-field subproblem-exit group
-(below), 44 until **M7 W2 M2** appended the five-field restoration excursion
-record (below), 49 until **M7 W2 M3a** appended `restoration_sub_status` to
-that record (below) and 50 until **M7 W2 E4 fix round 1** appended the QP
-engine's six-field E4 GROUP (below) and 56 until **M7 W2 E4 fix round 2** made
+`"ipqp": { 39 fields }`. **The direct block was 37 until M6** appended
+`polish_ignored` (below), 38 until **M7** appended `start_point_clamps`
+(below), 39 until **M7** appended the five-field subproblem-exit group
+(below), 44 until **M7** appended the five-field restoration excursion
+record (below), 49 until **M7** appended `restoration_sub_status` to
+that record (below) and 50 until **M7** appended the QP
+engine's six-field EQP-restoration group (below) and 56 until **M7** made
 that group SEVEN with `eqp_row_drift_refusals` (below); this section carried the
-37 until W5 T9 fix2.
+stale count 37 until it was corrected.
 
-**THE `qpd` SUB-OBJECT (M8 QPD).** After `ipqp`, `counters` carries `"qpd": { 17 fields }`, generated
+**THE `qpd` SUB-OBJECT (M8).** After `ipqp`, `counters` carries `"qpd": { 17 fields }`, generated
 from `HVEN_QPD_COUNTERS_FIELDS`, a declared additive trailing key: no existing key moves. The
-fields are `QpCounters`' QPD fields (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
+fields are `QpCounters`' degeneracy-arm fields (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
 `ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
 `band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
 `exchange_leaver_residual_drops`, `perturb_activations`, `perturb_resets`, `perturb_resumes`, and
@@ -670,7 +669,7 @@ stage-B repair fields `terminal_cert_resolves` ... `terminal_cert_bound_exports`
 walk's at every QP solve the SQP folds and `refine_on_face`'s at its four call sites. Every value is
 an integer with no sentinel.
 
-**THE `witness` SUB-OBJECT (M8 QPC-S).** After `qpd`, `counters` carries
+**THE `witness` SUB-OBJECT (M8).** After `qpd`, `counters` carries
 `"witness": { 26 fields }`, generated from `HVEN_WITNESS_COUNTERS_FIELDS` like the other
 three, a declared additive trailing key: no existing key moves. Every value is an integer
 with no sentinel, 0 whenever `QpOptions::stationarity_witness_reading` is false (the
@@ -695,11 +694,11 @@ default) and, in the revision that added it, always (the reading itself lands la
 | `witness_scale_relative_witnessed` | `...witness_scale_relative_witnessed` | relative stationarity refusals whose tier is exact or floor |
 | `witness_factorizations` | `...witness_factorizations` | dense factorizations the search spent |
 | `witness_factorization_work` | `...witness_factorization_work` | sum of ceil(N^3/3) over those factorizations |
-| `witness_reads` | `...witness_reads` | read verdicts, counted at the call site independently of the tiers (settler C601) |
-| `witness_rounding_excused_passes` | `...witness_rounding_excused_passes` | pass classification counter (settler C601), 0 until the reading lands |
-| `witness_magnitude_dependent_passes` | `...witness_magnitude_dependent_passes` | pass classification counter (settler C601), 0 until the reading lands |
-| `witness_clean_passes` | `...witness_clean_passes` | pass classification counter (settler C601), 0 until the reading lands |
-| `witness_contract_errors` | `...witness_contract_errors` | reading-internal contract violations, never a pass (settler C601) |
+| `witness_reads` | `...witness_reads` | read verdicts, counted at the call site independently of the tiers (see the witness reading) |
+| `witness_rounding_excused_passes` | `...witness_rounding_excused_passes` | pass classification counter (see the witness reading), 0 until the reading lands |
+| `witness_magnitude_dependent_passes` | `...witness_magnitude_dependent_passes` | pass classification counter (see the witness reading), 0 until the reading lands |
+| `witness_clean_passes` | `...witness_clean_passes` | pass classification counter (see the witness reading), 0 until the reading lands |
+| `witness_contract_errors` | `...witness_contract_errors` | reading-internal contract violations, never a pass (see the witness reading) |
 | `witness_exit_data_half_refusals` | `...witness_exit_data_half_refusals` | readings whose EXPORTED point and multipliers fail the certificate's data half (non-enforcing; not a tier) |
 
 `witness_exact_passes` and `witness_floor_passes` are a rounding-level split of one pass class:
@@ -726,7 +725,7 @@ sentinel; only the stream maps it:
 | `ipqp.ipqp_alpha_d_min` | `+inf` | the same, dual side |
 | `ipqp.ipqp_tier_retired_after` | `0` | the tier was never retired (it is a 1-based MAJOR index, max-folded, so 0 cannot be a reading) |
 
-**THE NEWEST DIRECT COUNTER (M6 W5 T8.5).** The tables are the field list and
+**THE NEWEST DIRECT COUNTER (M6).** The tables are the field list and
 are not duplicated here, but this one entry arrived after the section was
 written and the section did not follow it:
 
@@ -734,7 +733,7 @@ written and the section did not follow it:
 |---|---|---|---|
 | `polish_ignored` | integer | `SqpCounters::polish_ignored` | a warm-start PAYLOAD's polish extension was dropped rather than used: the seed resolved MULTIPLIERS-ONLY, so the extension — whose bound duals and inequality values are stated at the EXPORTER's point — was IGNORED and COUNTED, and the solve stands at `x0`. 0 or 1 in practice (one payload per solve); always 0 on the NATIVE `SqpWarmStart` route, 0 on a cold solve, and 0 on a full payload, whose extension IS consumed |
 
-It was **LAST in the table and last in the struct** until M7 W2 M4 appended
+It was **LAST in the table and last in the struct** until M7 appended
 `start_point_clamps` after it (below), declared after both nested aggregates so
 that every field offset the struct already had is unmoved — so the
 counters object gains exactly one key, between `near_active_peak` and the `ssn`
@@ -742,21 +741,21 @@ object, and nothing else moves. Its absence reading is simply 0: it carries no
 sentinel and is not in the `null` table above. The table entry is
 `include/hven/core/solver_counters.h:1443` (the field at `:1369`); the two
 golden lines re-derived for it are `tests/trace/test_json_lines_trace_sink.cpp:3063` and
-`:3119`, marked "RE-DERIVED AT M6 W5 T8.5" at `:3029` and `:3095`. (Those five
-line numbers moved at M7 W2 M4, which added the field below and re-derived the
-same two lines. **M4 fix1 corrected the three into `test_json_lines_trace_sink.cpp`,
-which M4 had written six lines short** -- they were read before M4's own last
-edits to that file and not re-read after. All line numbers in this block and the
+`:3119`, marked "RE-DERIVED AT M6" at `:3029` and `:3095`. (Those five
+line numbers moved at M7, which added the field below and re-derived the
+same two lines. **The three cites into `test_json_lines_trace_sink.cpp` were corrected; they had
+been written six lines short** -- read before the last edits to that file and
+not re-read after. All line numbers in this block and the
 next are as of `003b5d89`, where each cited file last changed.)
 
 **THE VALUE ON THE LINE IS THE DRIVER'S, ASSIGNED IMMEDIATELY BEFORE THE
-EMISSION** (`src/sqp/sqp_solver.cpp:2654`, T8.5 fix1; the line moved at
-M7 W2 M4). Before that fix the
+EMISSION** (`src/sqp/sqp_solver.cpp:2654`; the line moved at
+M7). Before that fix the
 key read `0` on exactly the solves the returned result and the ledger both read
-`1`; `docs/notes/2026-09-m6-w5-migration-guide.md` `## T8.5` §5's correction
+`1`; `docs/notes/2026-09-m6-w5-migration-guide.md`'s correction
 gives the window, and a trace taken inside it is unreliable on this key alone.
 
-**THE DIRECT COUNTER M7 W2 M4 APPENDED.**
+**THE DIRECT COUNTER M7 APPENDED.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
@@ -771,16 +770,16 @@ in the `null` table above. The table entry is
 the line is assigned at `src/sqp/sqp_solver.cpp:2666`, on the same frame and
 immediately above the emission, for the reason the line above it is. The two
 golden lines re-derived for it are `tests/trace/test_json_lines_trace_sink.cpp:3063` and
-`:3119`, marked "RE-DERIVED AT M7 W2 M4" at `:3041` and `:3097`.
+`:3119`, marked "RE-DERIVED AT M7" at `:3041` and `:3097`.
 
-**THE DIRECT COUNTERS M7 W2 M1 APPENDED — FIVE, APPENDED TOGETHER.**
+**THE DIRECT COUNTERS M7 APPENDED — FIVE, APPENDED TOGETHER.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
 | `qp_maxiter_exits` | integer | `SqpCounters::qp_maxiter_exits` | subproblem exits with `QpStatus::kIterationLimit` — the subproblem spent its whole minor budget. A BUDGET fact, not a numerical one, and the only place the distinction survives into the result: the driver reports it as `SolveStatus::kNumericalError` like any other subproblem failure. Counted where the driver ACTS on the exit (the routing site), so an attempt `SqpOptions::qp_cap_retry` rescued is not here but in `qp_cap_retries`; the two sum to the capped subproblem exits that REACHED THE ROUTING SITE, which is not every capped subproblem the solve ran — a capped SOC re-solve or a capped elastic rung never reaches that site and is in neither field |
 | `qp_numerical_exits` | integer | `SqpCounters::qp_numerical_exits` | subproblem exits with `QpStatus::kNumericalError` — the subproblem's own linear algebra failed. The complement of the field above at the same site. `QpStatus::kInfeasible` is in NEITHER: the elastic tier consumes it one block earlier |
 | `qp_failures_routed` | integer | `SqpCounters::qp_failures_routed` | subproblem failures the driver ROUTED — shrank the radius, reseeded from the failed solve's own working set and continued — rather than ending the solve on. A SUBSET of `rejected_steps`, which is incremented at the same site and keeps its meaning |
-| `qp_failures_in_a_row_peak` | integer | `SqpCounters::qp_failures_in_a_row_peak` | the longest run of CONSECUTIVE routed failures the solve reached, folded with `max`. bounded by `SqpOptions::qp_failure_budget` by construction, so 0-3 at the shipped budget of 3 and 0 or 1 at a budget of 1 (the engine before M7 W2 M1). It counts ADMITTED failures, so the one that ENDS the solve is not in it |
+| `qp_failures_in_a_row_peak` | integer | `SqpCounters::qp_failures_in_a_row_peak` | the longest run of CONSECUTIVE routed failures the solve reached, folded with `max`. bounded by `SqpOptions::qp_failure_budget` by construction, so 0-3 at the shipped budget of 3 and 0 or 1 at a budget of 1 (the engine before M7). It counts ADMITTED failures, so the one that ENDS the solve is not in it |
 | `qp_cap_retries` | integer | `SqpCounters::qp_cap_retries` | capped subproblems re-solved ONCE at a doubled cap under `SqpOptions::qp_cap_retry` — the FIRED-COUNTER of that toggle, identically 0 at its OFF state. One per retry ATTEMPTED, whatever its outcome |
 
 All five are **LAST in the table and last in the struct**, appended after
@@ -788,17 +787,17 @@ All five are **LAST in the table and last in the struct**, appended after
 exactly five keys, between `start_point_clamps` and the `ssn` object, and
 nothing else moves. None carries a sentinel and none is in the `null` table
 above: every absence reading is simply 0. The two golden lines are re-derived
-ONCE for the five, not once per field, and both carry a "RE-DERIVED AT M7 W2 M1"
+ONCE for the five, not once per field, and both carry a "RE-DERIVED AT M7"
 note.
 
-**THE NEWEST DIRECT COUNTERS (M7 W2 M2) — FIVE, APPENDED TOGETHER, AND THE
+**THE NEWEST DIRECT COUNTERS (M7) — FIVE, APPENDED TOGETHER, AND THE
 FIRST `double`s IN THE DIRECT BLOCK.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
 | `restoration_entries` | integer | `SqpCounters::restoration_entries` | restoration phases that RAN and were MEASURED — the resume arm and the not-feasible-enough arm. NOT `restoration_iters`, which counts the sub-solve's majors: one entry of sixteen iterations reads `1` here and `16` there. The three refusals (nested, the entry rule -- `SqpOptions::max_restoration_entries` and its progress guard -- and no budget) and the non-finite exit move nothing |
 | `restoration_h_in` | number | `SqpCounters::restoration_h_in` | the l1 constraint violation `sum \|c_e\| + sum max(0, c_i)` at the iterate that REQUESTED the last measured entry — not at the seed the phase may have started from |
-| `restoration_h_out` | number | `SqpCounters::restoration_h_out` | the same quantity at the point that entry RETURNED. Not the resume test's reading since M7 W2 SNR (that is `restoration_feas_out`, the inf-norm); as an l1 sum it bounds the rows' inf-norm from above, so `restoration_h_out <= feas_tol` on an in-box point implies the entry resumed, not conversely |
+| `restoration_h_out` | number | `SqpCounters::restoration_h_out` | the same quantity at the point that entry RETURNED. Not the resume test's reading since M7 (that is `restoration_feas_out`, the inf-norm); as an l1 sum it bounds the rows' inf-norm from above, so `restoration_h_out <= feas_tol` on an in-box point implies the entry resumed, not conversely |
 | `restoration_f_in` | number | `SqpCounters::restoration_f_in` | the objective at the requesting iterate. An ABSOLUTE, never a ratio: a ratio is undefined near `f_in = 0` and meaningless across a sign change |
 | `restoration_f_out` | number | `SqpCounters::restoration_f_out` | the objective at the returned point — with `restoration_f_in`, the excursion the phase made. On the resume arm it is the `f` the solve carries forward, so the next `sqp.major` line's `f` is this value |
 
@@ -813,9 +812,9 @@ None carries a sentinel and none is in the `null` table above: all five read `0`
 on a solve that never restored, and **the absence reading is
 `restoration_entries == 0`** rather than a value in the other four, which have
 legal `0.0` observations. The two golden lines are re-derived ONCE for the five,
-not once per field, and both carry a "RE-DERIVED AT M7 W2 M2" note.
+not once per field, and both carry a "RE-DERIVED AT M7" note.
 
-**THE SIXTH FIELD OF THAT RECORD (M7 W2 M3a) — ONE, AND THE BLOCK'S SECOND
+**THE SIXTH FIELD OF THAT RECORD (M7) — ONE, AND THE BLOCK'S SECOND
 ENUM.**
 
 | counter | type | source | meaning |
@@ -828,10 +827,10 @@ exactly one key, between `restoration_f_out` and what follows it, and nothing
 else moved. It is written through a `key_value(…, RestorationSubStatus, …)`
 overload added beside the `StartLevel` one, so no other key's bytes move.
 
-**THE QP ENGINE'S E4 GROUP (M7 W2 E4 fix round 1), six `Index` keys, LAST in the
+**THE QP ENGINE'S EQP-RESTORATION GROUP (M7), six `Index` keys, LAST in the
 table and last in the struct**, appended after `restoration_sub_status` — so the
 counters object gains exactly six keys, between `restoration_sub_status` and the
-`ssn` object, and nothing else moves. **SEVEN since fix round 2**, which appended
+`ssn` object, and nothing else moves. **SEVEN since a later round**, which appended
 `eqp_row_drift_refusals` on the same route, again last in the table and last in
 the struct; in `SqpCounters`/`QpCounters` prose it reads beside
 `eqp_residual_refusals`, because that is where its meaning sits, but its TABLE
@@ -849,7 +848,7 @@ every QP solve the driver spent, exactly like `qp_minor_iters` and
 | `terminal_polish_adopted` | integer | `SqpCounters::terminal_polish_adopted` | candidates ADOPTED, over both stages. Stage 1 is free, so this can exceed `terminal_polish_solves` |
 | `eqp_row_drift_refusals` | integer | `SqpCounters::eqp_row_drift_refusals` | EQP answers refused by the STEP's ROW-DRIFT CHECK — the answer solved its own regularized system and still left a working row the incoming iterate was already on, by the dual regularization's own `dual_mu * |lambda|` term. Disjoint from `eqp_residual_refusals`; each refusal routes the pass to the suspect-stall ladder, and an EXHAUSTED ladder is ADVISORY for this refusal and for that one alike — the walk takes the step and the terminal site classifies the point it stops at, only a non-finite answer being terminal. 0 on the overwhelming majority, and never by itself a failure |
 
-**THE ACCOUNTING CONTRACT ON `factorizations` (ruling E4-17).** `factorizations`
+**THE ACCOUNTING CONTRACT ON `factorizations` (by design).** `factorizations`
 is the ACTIVE-SET SEARCH's cost and nothing else: every budget is written against
 it, the hot-handle contract is stated as `qp_factorizations == 0` on a reused
 `K0`, and the HS battery's cost tripwire reads it. The terminal polish's stage-2
@@ -859,11 +858,11 @@ the total spend adds the two. `terminal_mu_refines` predates this and keeps its
 own charging — its factorization IS in `factorizations` — so the two fields are
 asymmetric on purpose; that asymmetry is recorded, not repaired, here.
 
-**RE-DERIVED ONCE AT M7 W2 M3a fix1, AND DECLARED.** The key shipped carrying a
+**RE-DERIVED ONCE AT M7, AND DECLARED.** The key shipped carrying a
 bare `SolveStatus` whose zero — `optimal` — was also its default, so a solve
 that never restored wrote `"restoration_sub_status":"optimal"` onto its
 `sqp.solve.end` line. That is a legal success value standing in for an absence;
-the review called it a consumer hazard and the settler withdrew it. The value on
+the review called it a consumer hazard and it was withdrawn. The value on
 such a line is now `"not_run"`. **This is the only byte that moves**: the key's
 name, position and type (string) are unchanged, every other key is untouched,
 and on a solve that DID restore the spelling is what it always was. Both golden
@@ -877,9 +876,9 @@ has no "never entered" value, so the field takes the record's own absence rule
 instead — its default is the enum's zero, `optimal`, which is a legal observed
 value, and **the absence reading is `restoration_entries == 0`**, exactly as it
 is for the four `double`s. The two golden lines are re-derived ONCE for it, and
-both carry a "RE-DERIVED AT M7 W2 M3a" note.
+both carry a "RE-DERIVED AT M7" note.
 
-**THE DIRECT COUNTERS M7 W2 R2 APPENDED — THREE, APPENDED TOGETHER.**
+**THE DIRECT COUNTERS M7 APPENDED — THREE, APPENDED TOGETHER.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
@@ -892,9 +891,9 @@ All three are **LAST in the table and last in the struct**, after
 `eqp_row_drift_refusals` and the `ssn` object and the two nested tables' distinct
 values shift up by three; nothing else moves. None carries a sentinel. The two
 golden lines are re-derived ONCE for the three, and both carry a "RE-DERIVED AT
-M7 W2 R2" note.
+M7" note.
 
-**THE DIRECT COUNTER M7 W2 W1 APPENDED — ONE.**
+**THE DIRECT COUNTER M7 APPENDED — ONE.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
@@ -904,9 +903,9 @@ LAST in the table and last in the struct, after `nonfinite_subproblems`, so the
 counters object gains exactly one key between `nonfinite_subproblems` and the
 `ssn` object and the two nested tables' distinct values shift up by one; nothing
 else moves. No sentinel. The two golden lines are re-derived ONCE for it, and
-both carry a "RE-DERIVED AT M7 W2 W1" note.
+both carry a "RE-DERIVED AT M7" note.
 
-**THE DIRECT COUNTERS M7 W2 P1E APPENDED — TWO.**
+**THE DIRECT COUNTERS M7 P1E APPENDED — TWO.**
 
 | counter | type | source | meaning |
 |---|---|---|---|
@@ -917,7 +916,7 @@ LAST in the table and last in the struct, after `nonfinite_box_projections`, so
 the counters object gains exactly two keys between `nonfinite_box_projections`
 and the `ssn` object and the two nested tables' distinct values shift up by two;
 nothing else moves. No sentinel. The two golden lines are re-derived ONCE for
-them, and both carry a "RE-DERIVED AT M7 W2 P1E" note.
+them, and both carry a "RE-DERIVED AT M7 P1E" note.
 
 **THE DIRECT COUNTERS M7 QN STAGE 3 APPENDED — FOURTEEN** (the curvature-source
 group; `SqpOptions::hessian_mode`).
@@ -940,56 +939,56 @@ group; `SqpOptions::hessian_mode`).
 | `qn_kwrong_seen` | integer | `SqpCounters::qn_kwrong_seen` | lifted subproblem solves whose engine reported a wrong-inertia reading (a bug flag under a PD B). Folded |
 | `qn_nonpd_seen` | integer | `SqpCounters::qn_nonpd_seen` | lifts built while the quasi-Newton model did not read positive definite (a bug flag). Folded |
 | `qn_dimension` | integer | `SqpCounters::qn_dimension` | variables the quasi-Newton model carries curvature for: the structural count, or the nonlinear variables only under `SqpAdvancedOptions::lbfgs_nonlinear_only` (default off). Max-folded |
-| `nonfinite_step_rollbacks` | integer | `SqpCounters::nonfinite_step_rollbacks` | accepted steps rejected after the fact (M7 W2 R2-1): the first major after a commit found the committed point's gradient, `H`, `A` or `g` non-finite, restored the previous iterate (its evaluation and prices) and the funnel width, and shrank the radius the step was taken under; that major's row describes the abandoned point, `qp_solved` false. A rolled-back step stays in `steps_accepted`. Not taken across the radius floor, in the full-step mode, or at a point no commit reached -- those end through `nonfinite_subproblems` as before. Folded from the restoration sub-solve |
-| `restoration_feas_out` | number | `SqpCounters::restoration_feas_out` | the inf-norm violation, rows and box, at the point the last restoration entry RETURNED (M7 W2 SNR): the convergence test's own feasibility measure and the exact value the resume test compares against `CommonOptions::feasibility_tol`. So `restoration_feas_out <= feasibility_tol` iff that entry resumed -- unless an entry counted in `restoration_reduction_resumes` resumed above it. Same overwrite rule and units as `restoration_h_out`; not folded |
-| `scaled_convergence_refusals` | integer | `SqpCounters::scaled_convergence_refusals` | measured iterates at which the convergence test passed in the engine's SCALED units and was refused by the caller-unit feasibility guard (M7 W2 SCL): each row residual over its row factor, each box violation times its column factor, against `feasibility_tol`. 0 on a solve that ran unscaled; not folded (the restoration sub-solve runs unscaled) |
-| `restoration_curvature_switches` | integer | `SqpCounters::restoration_curvature_switches` | restoration sub-solves on the exact model stopped for the phase's curvature switch (M7 W2 RST, `SqpOptions::restoration_curvature = kModelThenRegularized`, the default): at their first failed walk subproblem, or at an exhausted elastic tier's nested restoration request. Counted at the stop; the phase then restarts there on the regularized model unless its budget is spent or the model is not finite there. At most one per restoration entry; 0 under `kModel`, `kRegularized` and `kLbfgsDamped`. Folded from the restoration sub-solve |
-| `dense_platform_retakes` | integer | `SqpCounters::dense_platform_retakes` | dense-arm factorizations (walk, SSN, IPQP tiers) the platform session retook as the dense singular response's LAST RESORT: flagged, then still flagged after the equilibrated shift and its one 256x retry (M8 DN-1d; M8 DN-1c's condition fallback before it). 0 under `DensePolicy::kNever`. Folded like `factorizations`. Follows `inertia_suspect_verdicts` and `inertia_wrong_verdicts` (M8 DN-1) |
+| `nonfinite_step_rollbacks` | integer | `SqpCounters::nonfinite_step_rollbacks` | accepted steps rejected after the fact (M7): the first major after a commit found the committed point's gradient, `H`, `A` or `g` non-finite, restored the previous iterate (its evaluation and prices) and the funnel width, and shrank the radius the step was taken under; that major's row describes the abandoned point, `qp_solved` false. A rolled-back step stays in `steps_accepted`. Not taken across the radius floor, in the full-step mode, or at a point no commit reached -- those end through `nonfinite_subproblems` as before. Folded from the restoration sub-solve |
+| `restoration_feas_out` | number | `SqpCounters::restoration_feas_out` | the inf-norm violation, rows and box, at the point the last restoration entry RETURNED (M7): the convergence test's own feasibility measure and the exact value the resume test compares against `CommonOptions::feasibility_tol`. So `restoration_feas_out <= feasibility_tol` iff that entry resumed -- unless an entry counted in `restoration_reduction_resumes` resumed above it. Same overwrite rule and units as `restoration_h_out`; not folded |
+| `scaled_convergence_refusals` | integer | `SqpCounters::scaled_convergence_refusals` | measured iterates at which the convergence test passed in the engine's SCALED units and was refused by the caller-unit feasibility guard (M7): each row residual over its row factor, each box violation times its column factor, against `feasibility_tol`. 0 on a solve that ran unscaled; not folded (the restoration sub-solve runs unscaled) |
+| `restoration_curvature_switches` | integer | `SqpCounters::restoration_curvature_switches` | restoration sub-solves on the exact model stopped for the phase's curvature switch (M7 RST, `SqpOptions::restoration_curvature = kModelThenRegularized`, the default): at their first failed walk subproblem, or at an exhausted elastic tier's nested restoration request. Counted at the stop; the phase then restarts there on the regularized model unless its budget is spent or the model is not finite there. At most one per restoration entry; 0 under `kModel`, `kRegularized` and `kLbfgsDamped`. Folded from the restoration sub-solve |
+| `dense_platform_retakes` | integer | `SqpCounters::dense_platform_retakes` | dense-arm factorizations (walk, SSN, IPQP tiers) the platform session retook as the dense singular response's LAST RESORT: flagged, then still flagged after the equilibrated shift and its one 256x retry (M8 DN-1d; M8 DN-1c's condition fallback before it). 0 under `DensePolicy::kNever`. Folded like `factorizations`. Follows `inertia_suspect_verdicts` and `inertia_wrong_verdicts` (M8) |
 | `dense_flagged_factorizations` | integer | `SqpCounters::dense_flagged_factorizations` | dense-arm factorizations `DenseSingularPolicy::kReport`'s detector flagged (rook D-ratio below 1e-15 and `dsycon_rook` rcond below 2^-53, or exactly singular), unshifted factorizations only (M8 DN-1d). 0 under `DensePolicy::kNever`. Folded like `factorizations` |
 | `dense_singular_refactors` | integer | `SqpCounters::dense_singular_refactors` | equilibrated-shift dense refactors the response ran (M8 DN-1d): one per flagged site factorization, two when the first stays flagged. 0 under `DensePolicy::kNever`. Folded like `factorizations` |
 | `dense_shifted_solve_refusals` | integer | `SqpCounters::dense_shifted_solve_refusals` | answers from a dense shifted factor refused because their equilibrated relative residual against K, ‖D(rhs − K y)‖∞/‖D rhs‖∞, exceeded 1e-8 or was NaN at gate time (M8 DN-1d): walk EQP solves (eliminated, and bordered through a shifted K0 against the unshifted bordered system) and SSN Newton steps. 0 under `DensePolicy::kNever`. Folded like `eqp_residual_refusals` |
 | `dense_shifted_k0_fallbacks` | integer | `SqpCounters::dense_shifted_k0_fallbacks` | border-mode walk passes whose bordered answer through a K0 holding dense shifted numerics was refused by the rho gate and the pass served by the eliminated path (M8 DN-1d r2); each is also in `dense_shifted_solve_refusals`. 0 under `DensePolicy::kNever`. Folded like `dense_shifted_solve_refusals` from the walk's solutions |
 | `dense_shifted_terminations` | integer | `SqpCounters::dense_shifted_terminations` | walk subproblems that ended `kNumericalError` because the pass's answer came from a dense shifted factor, was refused by the rho gate, and the suspect-escalation ladder was exhausted (M8 DN-1d r3); the refusal is also in `dense_shifted_solve_refusals`. 0 under `DensePolicy::kNever`. Folded like `dense_shifted_k0_fallbacks` |
 | `dense_solve_residual_refusals` | integer | `SqpCounters::dense_solve_residual_refusals` | step solves through UNSHIFTED dense numerics refused by the dense solve check (M8 DN-3a; name provisional): ρ = ‖K y − rhs‖∞/‖rhs‖∞ still above the consumer's threshold after refinement (refinement runs above 1e-8), or NaN. SSN Newton steps (threshold 1e-8; answered by the proximal ladder) and IPQP step solves on the factored, Ruiz-scaled system (threshold 1e-5; affine and corrector answered by the inertia ladder's perturbed-pivot remedy, the μ-estimate by its fallback). 0 under `DensePolicy::kNever`. Folded like `dense_shifted_solve_refusals` |
-| `dense_factorizations` | integer | `SqpCounters::dense_factorizations` | factorizations on the dense arm (M8 DN-3): `SymmetricFactor`'s `dense_factorize_count + dense_singular_count` deltas (taken, or reported exactly singular; shifted refactors included) over the walk's, the SSN's and the IPQP tiers' KKT factors and the rank repair's Gram factor. 0 under `DensePolicy::kNever`; under `kAuto`, 0 when every analyzed pattern was above the SQP's threshold (105). Folded like `dense_flagged_factorizations` |
-| `optimal_row_gray_exits` | integer | `SqpCounters::optimal_row_gray_exits` | walk subproblems whose would-be `kOptimal` exit had an equality or working-row residual still above 1x of its `row_tolerance` after the terminal polish and the gray returns (M8 kopt-1x): a gray-zone exit. Under `QpOptions::strict_row_certificate` (experimental, default off; walk-degen) the exit returns `kInexact` with reason `row_gray` for the inexact acceptance rule; without it, it is certified `kOptimal` when the terminal certificate holds. Counted either way. Folded like the other walk counters. No sentinel. |
-| `payload_ignored` | integer | `SqpCounters::payload_ignored` | 1 when a non-empty warm start (payload or native) was handed in and ignored because `common.start_level` is kCold, as `IpmCounters::payload_ignored` (M8 AP-5 G7). 0 on a cold solve and at every ceiling above kCold. No sentinel. |
-| `reject_funnel_ceiling` | integer | `SqpCounters::reject_funnel_ceiling` | rejected steps whose trial violated the funnel ceiling, KLV Eq. (8) (M8 GL-0). Not folded from a restoration sub-solve, as `rejected_steps`. No sentinel. |
-| `reject_f_armijo` | integer | `SqpCounters::reject_f_armijo` | rejected f-type steps (switching condition held) that failed the Armijo test, Eq. (11) (M8 GL-0). No sentinel. |
-| `reject_h_funnel` | integer | `SqpCounters::reject_h_funnel` | rejected h-type steps inside the funnel that failed the funnel sufficient decrease, Eq. (12) (M8 GL-0). No sentinel. |
-| `reject_qp_failed` | integer | `SqpCounters::reject_qp_failed` | rejected majors whose QP subproblem failed and was routed to a radius shrink; no trial judged, or the failed solve's own step was offered and refused (M8 GL-0). No sentinel. |
-| `reject_other` | integer | `SqpCounters::reject_other` | rejections of a non-finite trial, or by a caller's strategy that reports no cause (M8 GL-0). `rejected_steps` is the sum of these five. No sentinel. |
-| `accepted_f_type` | integer | `SqpCounters::accepted_f_type` | accepted steps with verdict `kAcceptObjectiveStep`, including the zero-step and full-step-mode accepts (M8 GL-0). No sentinel. |
-| `accepted_h_type` | integer | `SqpCounters::accepted_h_type` | accepted steps with verdict `kAcceptFeasibilityStep`; `steps_accepted` is the sum of the two (M8 GL-0). No sentinel. |
-| `rejection_run_histogram` | 5-integer array | `SqpCounters::rejection_run_histogram` | each rejection placed by its position in the run at one iterate: entry `k-1` counts rejections that were the `k`-th consecutive, the last entry 5 or more; the sum is `rejected_steps` (M8 GL-0). No sentinel. |
-| `sparse_scaled_retakes` | integer | `SqpCounters::sparse_scaled_retakes` | retake factorizations run (taken or not; none is in `factorizations`) of sparse platform KKT factorizations, on the maximum-product-matching scaled D K D after a refined walk answer through them missed `detail::kPlatformSolveFailureTol` (M8 sparse-equil-v4; `detail/kkt/kkt_factor.h`). Folded like `factorizations`. No sentinel. |
-| `sparse_matched_retakes` | integer | `SqpCounters::sparse_matched_retakes` | retake factorizations run on the weighted-matching session: scaled retakes that still perturbed pivots and failed again (backward error or the EQP-site residual check), escalated to the weighted-matching session (Pardiso only; 0 on Accelerate) (M8 sparse-equil-v4). Folded like `factorizations`. No sentinel. |
-| `sparse_retake_refusals` | integer | `SqpCounters::sparse_retake_refusals` | walk answers through retake numerics that the EQP-site residual check refused without an escalation (M8 sparse-equil-v4). Folded like `eqp_residual_refusals`. No sentinel. |
-| `backend_symbolic_analyses` | integer | `SqpCounters::backend_symbolic_analyses` | every symbolic analysis the platform (sparse) backend completed during the solve, on any factor, taken at the factor boundary (`hven::linear::AnalysisTally`); the restoration sub-solve's included by the tally itself, not folded (M8 PF-4). No sentinel. |
-| `backend_symbolic_repeats` | integer | `SqpCounters::backend_symbolic_repeats` | of those, the analyses whose key (pattern hash, order, stored entries, the factor options that reach the symbolic phase) an earlier one in the same solve carried (M8 PF-4). No sentinel. |
-| `backend_solves_ordinary` | integer | `SqpCounters::backend_solves_ordinary` | backend solve calls (a batched multi-RHS solve is one), every solve no component scope covers (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solves_detector` | integer | `SqpCounters::backend_solves_detector` | backend solve calls (a batched multi-RHS solve is one), issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solves_polish` | integer | `SqpCounters::backend_solves_polish` | backend solve calls (a batched multi-RHS solve is one), issued by the unregularized polish loops (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solves_border_refine` | integer | `SqpCounters::backend_solves_border_refine` | backend solve calls (a batched multi-RHS solve is one), issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_rhs_ordinary` | integer | `SqpCounters::backend_solve_rhs_ordinary` | right-hand-side columns those calls carried, every solve no component scope covers (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_rhs_detector` | integer | `SqpCounters::backend_solve_rhs_detector` | right-hand-side columns those calls carried, issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_rhs_polish` | integer | `SqpCounters::backend_solve_rhs_polish` | right-hand-side columns those calls carried, issued by the unregularized polish loops (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_rhs_border_refine` | integer | `SqpCounters::backend_solve_rhs_border_refine` | right-hand-side columns those calls carried, issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_refine_ordinary` | integer | `SqpCounters::backend_solve_refine_ordinary` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), every solve no component scope covers (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_refine_detector` | integer | `SqpCounters::backend_solve_refine_detector` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_refine_polish` | integer | `SqpCounters::backend_solve_refine_polish` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued by the unregularized polish loops (`hven::linear::SolveTally`, M8 PF-2b) |
-| `backend_solve_refine_border_refine` | integer | `SqpCounters::backend_solve_refine_border_refine` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8 PF-2b) |
-| `symbolic_analysis_reuses` | integer | `SqpCounters::symbolic_analysis_reuses` | symbolic analyses not paid because a QP-side KKT factor refactorized into a session it had already analyzed on the same pattern in the same QP solve (`detail/kkt/kkt_factor.h`, THE RETAINED ANALYSES); over the same scope as `backend_symbolic_analyses`; a sparse-arm hit is a platform analysis (a repeat) that `backend_symbolic_analyses` and `backend_symbolic_repeats` no longer count, a dense-arm hit replaces only the dense session's set-up (M8 PF-5). No sentinel. |
-| `qp_retry_rung_shrink` | integer | `SqpCounters::qp_retry_rung_shrink` | retry rung R1 taken: the radius shrunk with the failed working set as the seed, only when the shrink cuts the failed walk (M8 RF-1) |
-| `qp_retry_rung_cold` | integer | `SqpCounters::qp_retry_rung_cold` | retry rung R2 taken: the re-solve started cold (no seed), only after a warm-seeded failure with a non-empty working set (M8 RF-1) |
-| `qp_retry_rung_algebra` | integer | `SqpCounters::qp_retry_rung_algebra` | retry rung R3 taken: the re-solve ran on a walk engine with the other working-set algebra (M8 RF-1) |
-| `qp_retry_rung_regularization` | integer | `SqpCounters::qp_retry_rung_regularization` | retry rung R4 taken: the re-solve ran at 100x the primal regularization (capped at 1e-4), only after a dependent-blocker or zero-motion termination (M8 RF-1) |
-| `qp_retry_replays` | integer | `SqpCounters::qp_retry_replays` | routed failures whose outcome fingerprint equalled the attempt before them at the same iterate (status, minors, factorizations, termination counters, the iterate bitwise): not charged, the ladder moved on (M8 RF-1) |
-| `qp_failure_box_projections` | integer | `SqpCounters::qp_failure_box_projections` | failed subproblems ended by a stagnation stop whose iterate was projected onto the subproblem's box (trust-region window included) before the retryable test (M8 RF-1) |
-| `trust_region_floor_exits` | integer | `SqpCounters::trust_region_floor_exits` | solves ended at the trust-region floor at a feasible point whose last rejected step promised less than the objective's rounding floor (StopReason::kTrustRegionFloor) (M8 RF-1) |
-| `soc_qp_iteration_limits` | integer | `SqpCounters::soc_qp_iteration_limits` | second-order-correction re-solves that ended at their minor-iteration cap (QpStatus::kIterationLimit); observation only, SOC is unchanged (M8 RF-1) |
-| `converged_refinement_arms` | integer | `SqpCounters::converged_refinement_arms` | walk subproblems that re-admitted a released row and converged every EQP solve's mu-free refinement from then on (0 or 1 per walk; summed over every walk subproblem, restoration included) (M8 QPC) |
-| `certificate_gate_refusals` | integer | `SqpCounters::certificate_gate_refusals` | would-be kOptimal walk exits refused by the certificate's data half (rows past 10 feas_tol, the row-local complementarity product or a priced working row's / pinned bound's slack past 100 feas_tol, stationarity beyond rounding past 10 opt_tol, a multiplier off the working set, or a non-finite value -- read from the QP's data); each a kNumericalError (M8 QPC) |
+| `dense_factorizations` | integer | `SqpCounters::dense_factorizations` | factorizations on the dense arm (M8): `SymmetricFactor`'s `dense_factorize_count + dense_singular_count` deltas (taken, or reported exactly singular; shifted refactors included) over the walk's, the SSN's and the IPQP tiers' KKT factors and the rank repair's Gram factor. 0 under `DensePolicy::kNever`; under `kAuto`, 0 when every analyzed pattern was above the SQP's threshold (105). Folded like `dense_flagged_factorizations` |
+| `optimal_row_gray_exits` | integer | `SqpCounters::optimal_row_gray_exits` | walk subproblems whose would-be `kOptimal` exit had an equality or working-row residual still above 1x of its `row_tolerance` after the terminal polish and the gray returns (M8): a gray-zone exit. Under `QpOptions::strict_row_certificate` (experimental, default off; walk-degen) the exit returns `kInexact` with reason `row_gray` for the inexact acceptance rule; without it, it is certified `kOptimal` when the terminal certificate holds. Counted either way. Folded like the other walk counters. No sentinel. |
+| `payload_ignored` | integer | `SqpCounters::payload_ignored` | 1 when a non-empty warm start (payload or native) was handed in and ignored because `common.start_level` is kCold, as `IpmCounters::payload_ignored` (M8). 0 on a cold solve and at every ceiling above kCold. No sentinel. |
+| `reject_funnel_ceiling` | integer | `SqpCounters::reject_funnel_ceiling` | rejected steps whose trial violated the funnel ceiling, KLV Eq. (8) (M8). Not folded from a restoration sub-solve, as `rejected_steps`. No sentinel. |
+| `reject_f_armijo` | integer | `SqpCounters::reject_f_armijo` | rejected f-type steps (switching condition held) that failed the Armijo test, Eq. (11) (M8). No sentinel. |
+| `reject_h_funnel` | integer | `SqpCounters::reject_h_funnel` | rejected h-type steps inside the funnel that failed the funnel sufficient decrease, Eq. (12) (M8). No sentinel. |
+| `reject_qp_failed` | integer | `SqpCounters::reject_qp_failed` | rejected majors whose QP subproblem failed and was routed to a radius shrink; no trial judged, or the failed solve's own step was offered and refused (M8). No sentinel. |
+| `reject_other` | integer | `SqpCounters::reject_other` | rejections of a non-finite trial, or by a caller's strategy that reports no cause (M8). `rejected_steps` is the sum of these five. No sentinel. |
+| `accepted_f_type` | integer | `SqpCounters::accepted_f_type` | accepted steps with verdict `kAcceptObjectiveStep`, including the zero-step and full-step-mode accepts (M8). No sentinel. |
+| `accepted_h_type` | integer | `SqpCounters::accepted_h_type` | accepted steps with verdict `kAcceptFeasibilityStep`; `steps_accepted` is the sum of the two (M8). No sentinel. |
+| `rejection_run_histogram` | 5-integer array | `SqpCounters::rejection_run_histogram` | each rejection placed by its position in the run at one iterate: entry `k-1` counts rejections that were the `k`-th consecutive, the last entry 5 or more; the sum is `rejected_steps` (M8). No sentinel. |
+| `sparse_scaled_retakes` | integer | `SqpCounters::sparse_scaled_retakes` | retake factorizations run (taken or not; none is in `factorizations`) of sparse platform KKT factorizations, on the maximum-product-matching scaled D K D after a refined walk answer through them missed `detail::kPlatformSolveFailureTol` (M8; `detail/kkt/kkt_factor.h`). Folded like `factorizations`. No sentinel. |
+| `sparse_matched_retakes` | integer | `SqpCounters::sparse_matched_retakes` | retake factorizations run on the weighted-matching session: scaled retakes that still perturbed pivots and failed again (backward error or the EQP-site residual check), escalated to the weighted-matching session (Pardiso only; 0 on Accelerate) (M8). Folded like `factorizations`. No sentinel. |
+| `sparse_retake_refusals` | integer | `SqpCounters::sparse_retake_refusals` | walk answers through retake numerics that the EQP-site residual check refused without an escalation (M8). Folded like `eqp_residual_refusals`. No sentinel. |
+| `backend_symbolic_analyses` | integer | `SqpCounters::backend_symbolic_analyses` | every symbolic analysis the platform (sparse) backend completed during the solve, on any factor, taken at the factor boundary (`hven::linear::AnalysisTally`); the restoration sub-solve's included by the tally itself, not folded (M8). No sentinel. |
+| `backend_symbolic_repeats` | integer | `SqpCounters::backend_symbolic_repeats` | of those, the analyses whose key (pattern hash, order, stored entries, the factor options that reach the symbolic phase) an earlier one in the same solve carried (M8). No sentinel. |
+| `backend_solves_ordinary` | integer | `SqpCounters::backend_solves_ordinary` | backend solve calls (a batched multi-RHS solve is one), every solve no component scope covers (`hven::linear::SolveTally`, M8) |
+| `backend_solves_detector` | integer | `SqpCounters::backend_solves_detector` | backend solve calls (a batched multi-RHS solve is one), issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8) |
+| `backend_solves_polish` | integer | `SqpCounters::backend_solves_polish` | backend solve calls (a batched multi-RHS solve is one), issued by the unregularized polish loops (`hven::linear::SolveTally`, M8) |
+| `backend_solves_border_refine` | integer | `SqpCounters::backend_solves_border_refine` | backend solve calls (a batched multi-RHS solve is one), issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8) |
+| `backend_solve_rhs_ordinary` | integer | `SqpCounters::backend_solve_rhs_ordinary` | right-hand-side columns those calls carried, every solve no component scope covers (`hven::linear::SolveTally`, M8) |
+| `backend_solve_rhs_detector` | integer | `SqpCounters::backend_solve_rhs_detector` | right-hand-side columns those calls carried, issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8) |
+| `backend_solve_rhs_polish` | integer | `SqpCounters::backend_solve_rhs_polish` | right-hand-side columns those calls carried, issued by the unregularized polish loops (`hven::linear::SolveTally`, M8) |
+| `backend_solve_rhs_border_refine` | integer | `SqpCounters::backend_solve_rhs_border_refine` | right-hand-side columns those calls carried, issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8) |
+| `backend_solve_refine_ordinary` | integer | `SqpCounters::backend_solve_refine_ordinary` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), every solve no component scope covers (`hven::linear::SolveTally`, M8) |
+| `backend_solve_refine_detector` | integer | `SqpCounters::backend_solve_refine_detector` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued inside ws_independence.cpp (dependency tests, entry detector, certificate, face probes, rank repair) (`hven::linear::SolveTally`, M8) |
+| `backend_solve_refine_polish` | integer | `SqpCounters::backend_solve_refine_polish` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued by the unregularized polish loops (`hven::linear::SolveTally`, M8) |
+| `backend_solve_refine_border_refine` | integer | `SqpCounters::backend_solve_refine_border_refine` | iterative-refinement steps the backend reported inside those calls (Pardiso iparm[6]; dense arm and Accelerate report none), issued by the bordered answer's refinement (refine_bordered_solve_iterated) (`hven::linear::SolveTally`, M8) |
+| `symbolic_analysis_reuses` | integer | `SqpCounters::symbolic_analysis_reuses` | symbolic analyses not paid because a QP-side KKT factor refactorized into a session it had already analyzed on the same pattern in the same QP solve (`detail/kkt/kkt_factor.h`, THE RETAINED ANALYSES); over the same scope as `backend_symbolic_analyses`; a sparse-arm hit is a platform analysis (a repeat) that `backend_symbolic_analyses` and `backend_symbolic_repeats` no longer count, a dense-arm hit replaces only the dense session's set-up (M8). No sentinel. |
+| `qp_retry_rung_shrink` | integer | `SqpCounters::qp_retry_rung_shrink` | retry rung R1 taken: the radius shrunk with the failed working set as the seed, only when the shrink cuts the failed walk (M8) |
+| `qp_retry_rung_cold` | integer | `SqpCounters::qp_retry_rung_cold` | retry rung R2 taken: the re-solve started cold (no seed), only after a warm-seeded failure with a non-empty working set (M8) |
+| `qp_retry_rung_algebra` | integer | `SqpCounters::qp_retry_rung_algebra` | retry rung R3 taken: the re-solve ran on a walk engine with the other working-set algebra (M8) |
+| `qp_retry_rung_regularization` | integer | `SqpCounters::qp_retry_rung_regularization` | retry rung R4 taken: the re-solve ran at 100x the primal regularization (capped at 1e-4), only after a dependent-blocker or zero-motion termination (M8) |
+| `qp_retry_replays` | integer | `SqpCounters::qp_retry_replays` | routed failures whose outcome fingerprint equalled the attempt before them at the same iterate (status, minors, factorizations, termination counters, the iterate bitwise): not charged, the ladder moved on (M8) |
+| `qp_failure_box_projections` | integer | `SqpCounters::qp_failure_box_projections` | failed subproblems ended by a stagnation stop whose iterate was projected onto the subproblem's box (trust-region window included) before the retryable test (M8) |
+| `trust_region_floor_exits` | integer | `SqpCounters::trust_region_floor_exits` | solves ended at the trust-region floor at a feasible point whose last rejected step promised less than the objective's rounding floor (StopReason::kTrustRegionFloor) (M8) |
+| `soc_qp_iteration_limits` | integer | `SqpCounters::soc_qp_iteration_limits` | second-order-correction re-solves that ended at their minor-iteration cap (QpStatus::kIterationLimit); observation only, SOC is unchanged (M8) |
+| `converged_refinement_arms` | integer | `SqpCounters::converged_refinement_arms` | walk subproblems that re-admitted a released row and converged every EQP solve's mu-free refinement from then on (0 or 1 per walk; summed over every walk subproblem, restoration included) (M8) |
+| `certificate_gate_refusals` | integer | `SqpCounters::certificate_gate_refusals` | would-be kOptimal walk exits refused by the certificate's data half (rows past 10 feas_tol, the row-local complementarity product or a priced working row's / pinned bound's slack past 100 feas_tol, stationarity beyond rounding past 10 opt_tol, a multiplier off the working set, or a non-finite value -- read from the QP's data); each a kNumericalError (M8) |
 | `restoration_second_order_checks` | integer | `SqpCounters::restoration_second_order_checks` | would-be certificates of infeasibility (a kOptimal restoration sub-solve that claims, past the first-order certificate gate) at which the second-order check ran (ainf-fix v2); = passed + limited + escapes + refuted_stops + limit_stops |
 | `restoration_second_order_passed` | integer | `SqpCounters::restoration_second_order_passed` | checks that proved the single-multiplier second-order necessary condition on the critical cone by an exhaustive search: certified |
 | `restoration_second_order_limited` | integer | `SqpCounters::restoration_second_order_limited` | checks that could neither prove the condition nor refute the point: certified to first order only (`SolveResult::infeasibility_second_order` = limited) |
@@ -1029,30 +1028,30 @@ re-derived ONCE for it, and both carry a "RE-DERIVED AT the QN stages 1-3 review
 **THE DIRECT COUNTER THE QN-QUALITY RIDERS APPENDED — ONE** (`qn_dimension`, the table
 row above). LAST in the struct, after `qn_nonpd_seen`, same route: one key before the
 `ssn` object, the nested tables' distinct values up by one, no sentinel, both golden
-lines re-derived ONCE with a "RE-DERIVED AT the QN-quality riders" note.
+lines re-derived ONCE with a "RE-DERIVED AT the quasi-Newton quality round" note.
 
-**THE DIRECT COUNTER M7 W2 R2-1 APPENDED — ONE** (`nonfinite_step_rollbacks`, the table
+**THE DIRECT COUNTER M7 APPENDED — ONE** (`nonfinite_step_rollbacks`, the table
 row above). LAST in the struct, after `qn_dimension`, same route: one key before the
 `ssn` object, the nested tables' distinct values up by one, no sentinel, both golden
-lines re-derived ONCE with a "RE-DERIVED AT M7 W2 R2-1" note.
+lines re-derived ONCE with a "RE-DERIVED AT M7" note.
 
-**THE DIRECT COUNTER M7 W2 SNR APPENDED — ONE** (`restoration_feas_out`, the table
+**THE DIRECT COUNTER M7 APPENDED — ONE** (`restoration_feas_out`, the table
 row above). LAST in the struct, after `nonfinite_step_rollbacks`, same route: one key
 before the `ssn` object, the nested tables' distinct values up by one, no sentinel,
-both golden lines re-derived ONCE with a "RE-DERIVED AT M7 W2 SNR" note.
+both golden lines re-derived ONCE with a "RE-DERIVED AT M7" note.
 
-**THE DIRECT COUNTER M7 W2 SCL APPENDED — ONE** (`scaled_convergence_refusals`, the
+**THE DIRECT COUNTER M7 APPENDED — ONE** (`scaled_convergence_refusals`, the
 table row above). LAST in the struct, after `restoration_feas_out`, same route: one key
 before the `ssn` object, the nested tables' distinct values up by one, no sentinel,
-both golden lines re-derived ONCE with a "RE-DERIVED AT M7 W2 SCL" note. The scaling
+both golden lines re-derived ONCE with a "RE-DERIVED AT M7" note. The scaling
 block below the counters is UNCHANGED by that round: it carries the row/objective
 layer's five values only, and the column layer's factors are reported on
 `SqpResult::scaling` (`columns_active`, `col_min`, `col_max`, `col_spread`), not here.
 
-**THE DIRECT COUNTER M7 W2 RST APPENDED — ONE** (`restoration_curvature_switches`, the
+**THE DIRECT COUNTER M7 RST APPENDED — ONE** (`restoration_curvature_switches`, the
 table row above). LAST in the struct, after `scaled_convergence_refusals`, same route:
 one key before the `ssn` object, the nested tables' distinct values up by one, no
-sentinel, both golden lines re-derived ONCE with a "RE-DERIVED AT M7 W2 RST" note.
+sentinel, both golden lines re-derived ONCE with a "RE-DERIVED AT M7 RST" note.
 
 **THE DIRECT COUNTER M8 DN-1c APPENDED — ONE** (`dense_platform_retakes`, the table
 row above), after M8 DN-1's `inertia_suspect_verdicts` and `inertia_wrong_verdicts`,
@@ -1074,44 +1073,44 @@ row above), after `dense_shifted_terminations`, the same route: one key before t
 object, the nested tables' distinct values up by one, no sentinel, both golden lines
 re-derived ONCE with a "RE-DERIVED AT M8 DN-3a" note.
 
-**THE DIRECT COUNTER M8 DN-3 APPENDED — ONE** (`dense_factorizations`, the table row
+**THE DIRECT COUNTER M8 APPENDED — ONE** (`dense_factorizations`, the table row
 above), after `dense_solve_residual_refusals`, the same route: one key before the `ssn`
 object, the nested tables' distinct values up by one, no sentinel, both golden lines
 re-derived ONCE with a "RE-DERIVED AT M8 DN-3" note.
 
-**THE DIRECT COUNTER M8 kopt-1x APPENDED — ONE** (`optimal_row_gray_exits`, the table row
+**THE DIRECT COUNTER M8 APPENDED — ONE** (`optimal_row_gray_exits`, the table row
 above), after `dense_factorizations`, the same route: one key before the `ssn` object, the
 nested tables' distinct values up by one, no sentinel, both golden lines re-derived ONCE
 with a "RE-DERIVED AT M8 kopt-1x" note.
 
-**THE DIRECT COUNTER M8 AP-5 G7 APPENDED — ONE** (`payload_ignored`, the table row above),
+**THE DIRECT COUNTER M8 APPENDED — ONE** (`payload_ignored`, the table row above),
 after `optimal_row_gray_exits`, the same route: one key before the `ssn` object, the nested
 tables' distinct values up by one, no sentinel, both golden lines re-derived ONCE with a
-"RE-DERIVED AT M8 AP-5 G7" note.
+"RE-DERIVED AT M8 G7" note.
 
-**THE DIRECT COUNTERS M8 GL-0 APPENDED — EIGHT** (`reject_funnel_ceiling` through
+**THE DIRECT COUNTERS M8 APPENDED — EIGHT** (`reject_funnel_ceiling` through
 `rejection_run_histogram`, the table rows above), after `payload_ignored`, the same route: eight keys
 before the `ssn` object (the last an array, one table entry), the nested tables' distinct values up by
 eight, no sentinel, the golden lines re-derived ONCE with a "RE-DERIVED AT M8 GL-0" note.
 
-**THE DIRECT COUNTERS M8 sparse-equil-v4 APPENDED — THREE** (`sparse_scaled_retakes`,
+**THE DIRECT COUNTERS M8 APPENDED — THREE** (`sparse_scaled_retakes`,
 `sparse_matched_retakes`, `sparse_retake_refusals`, the table rows above), after
 `rejection_run_histogram`, the same route: three keys before the `ssn` object, the nested tables'
 distinct values up by three, no sentinel, both v1 golden `sqp.solve.end` lines
 (`tests/trace/golden/trace_v1/sqp_complete.jsonl`) and the two counters-object goldens of
 `tests/trace/test_json_lines_trace_sink.cpp` re-derived once.
 
-**THE DIRECT COUNTERS M8 PF-4 APPENDED — TWO** (`backend_symbolic_analyses`,
+**THE DIRECT COUNTERS M8 APPENDED — TWO** (`backend_symbolic_analyses`,
 `backend_symbolic_repeats`, the table rows above), after `sparse_retake_refusals`, the same route:
 two keys before the `ssn` object, the nested tables' distinct values up by two, no sentinel, both v1
 golden `sqp.solve.end` lines and the two counters-object goldens re-derived once.
 
-**THE DIRECT COUNTERS M8 PF-2b APPENDED — TWELVE** (`backend_solves_*`, `backend_solve_rhs_*`,
+**THE DIRECT COUNTERS M8 APPENDED — TWELVE** (`backend_solves_*`, `backend_solve_rhs_*`,
 `backend_solve_refine_*`, each over `ordinary`, `detector`, `polish`, `border_refine`, the table rows
 above), after `backend_symbolic_repeats`, the same route: twelve keys before the `ssn` object, the
 nested tables' distinct values up by twelve, no sentinel, both v1 golden `sqp.solve.end` lines and the
 two counters-object goldens re-derived once.
-**THE DIRECT COUNTER M8 PF-5 APPENDED — ONE** (`symbolic_analysis_reuses`, the table row above), after
+**THE DIRECT COUNTER M8 APPENDED — ONE** (`symbolic_analysis_reuses`, the table row above), after
 `backend_symbolic_repeats`, the same route: one key before the `ssn` object, the nested tables' distinct
 values up by one, no sentinel, both v1 golden `sqp.solve.end` lines and the two counters-object goldens
 re-derived once.
@@ -1203,7 +1202,7 @@ M6 reads them.
     digit count (§2).
 15. **v0 carries no vector-valued field** (§2).
 
-## 8. The freeze (plan §2 rule 6, as clarified at W4 T5)
+## 8. The freeze (as clarified at M6)
 
 v0 is **FROZEN**: no field is renamed, removed or retyped, and a frozen event's
 golden line **moves only by a DECLARED ADDITIVE TRAILING KEY, never otherwise**.
@@ -1213,56 +1212,56 @@ non-additive is v1.
 
 | `ev` | frozen since | declared additive re-derivations |
 |---|---|---|
-| `ipqp.iter` | W4 T1 | — |
-| `ipqp.reg` | W4 T1 | — |
-| `ipqp.restart` | W4 T1 | — |
-| `ipqp.route` | W4 T1 | — |
-| `ipqp.certify` | W4 T1 | — |
-| `ipqp.escape` | W4 T1 | — |
-| `fallback.verdict` | W4 T1 | — |
-| `qp.mode` | W4 T1 | T2 (the `walk` / `ssn` mode strings); **T5 (the trailing `site` key)**; **M7 W2 M1** (`site` gains the value `cap_retry` — a new ENUMERATOR on an existing key, not a new key: no line's SHAPE moves, and the two `qp.mode` golden lines are untouched because neither writes that value) |
-| `sqp.major` | **W4 T5** | added T2; T2 fix1 (the lower-snake enum spellings its `qp_status` / `verdict` keys share with `sqp.solve.end`); T3 (six activity fields, §6) |
-| `sqp.solve.begin` | **W4 T5** | added T2; T2 fix1 (the lower-snake enum spellings its `qp_mode` / `ws_algebra` keys carry); **M8 B7** (`absent_bounds`, one declared additive trailing key — `GoldenLineSqpSolveBegin`) |
-| `sqp.solve.end` | **W4 T5** | added T2; **T2 fix1** (the lower-snake enum spellings, `StartLevel` `cold\|seeded\|warm\|hot` included, over core's PascalCase display form; and the three absence sentinels serializing as `null` — §5); T3 (four folds, through the counters tables); **T8.5** (`polish_ignored`, appended LAST in the counters object — §5); **T8.7** (the five trailing scaling fields — §4.2). The last two move the SAME TWO golden lines, `GoldenLineSqpSolveEndWithEveryCounterDistinct` and `GoldenLineSqpSolveEndWritesTheAbsenceSentinelsAsNull`; **M7 W2 M4** (`start_point_clamps`, appended LAST in the counters object — §5), which moves those same two golden lines and no other; **M7 W2 M1** (the five-field subproblem-exit group, appended LAST in the counters object — §5), which moves those same two golden lines ONCE, by five keys, and no other; **M7 W2 M2** (the five-field restoration excursion record, appended LAST in the counters object — §5), which moves those same two golden lines ONCE, by five keys, and no other; **M7 W2 A2** (`ipqp_mu0_derived`, `ipqp_mu0_fallbacks`, `ipqp_mu_floor_binds`, appended LAST in the nested `ipqp` object — declared additive trailing keys), which moves those same two golden lines ONCE, by three keys, and no other; and **M7 W2 A3** (`ipqp_ladder_zero_trial_skips`, appended LAST in the nested `ipqp` object — a declared additive trailing key), which moves those same two golden lines ONCE, by one key, and no other |
-| `ipm.iter` | **W4 T5** | added T4; T4 fix1 (`p_pivots` and `h_facs` null sentinels) |
-| `ipm.solve.begin` | **W4 T5** | added T4; **T8.7** (eight trailing keys, appended in ONE step so the line moves once — §4.12; `GoldenLineIpmSolveBegin`); **M8 B7** (`absent_bounds`, one declared additive trailing key, same golden line) |
-| `ipm.solve.end` | **W4 T5** | added T4; **T8.4** (the `SolveStatus` vocabulary in place of `ConvergenceFlags`', §4.13) |
-| `ipm.restoration_exit_row` | **W5 T8.7** | added T8.7; **its §4 entry and this row are T8.7b's** — the document did not follow the writer at T8.7 and does now |
-| `ipm.phase.begin` | **W5 T8.7b** | added T8.7b |
-| `ipm.phase.end` | **W5 T8.7b** | added T8.7b |
-| `ipm.kkt_analysis` | **W5 T8.7b** | added T8.7b |
-| `ipm.phase.exit` | **W5 T8.7b** | added T8.7b; **T8.7b fix1** (`selected_iter` REMOVED — see below) |
-| `ipm.message` | **W5 T8.7b** | added T8.7b |
+| `ipqp.iter` | M6 | — |
+| `ipqp.reg` | M6 | — |
+| `ipqp.restart` | M6 | — |
+| `ipqp.route` | M6 | — |
+| `ipqp.certify` | M6 | — |
+| `ipqp.escape` | M6 | — |
+| `fallback.verdict` | M6 | — |
+| `qp.mode` | M6 | M6 (the `walk` / `ssn` mode strings); **M6 (the trailing `site` key)**; **M7** (`site` gains the value `cap_retry` — a new ENUMERATOR on an existing key, not a new key: no line's SHAPE moves, and the two `qp.mode` golden lines are untouched because neither writes that value) |
+| `sqp.major` | **M6** | added M6; M6 (the lower-snake enum spellings its `qp_status` / `verdict` keys share with `sqp.solve.end`); M6 (six activity fields, §6) |
+| `sqp.solve.begin` | **M6** | added M6; M6 (the lower-snake enum spellings its `qp_mode` / `ws_algebra` keys carry); **M8** (`absent_bounds`, one declared additive trailing key — `GoldenLineSqpSolveBegin`) |
+| `sqp.solve.end` | **M6** | added M6; **M6** (the lower-snake enum spellings, `StartLevel` `cold\|seeded\|warm\|hot` included, over core's PascalCase display form; and the three absence sentinels serializing as `null` — §5); M6 (four folds, through the counters tables); **M6** (`polish_ignored`, appended LAST in the counters object — §5); **M6** (the five trailing scaling fields — §4.2). The last two move the SAME TWO golden lines, `GoldenLineSqpSolveEndWithEveryCounterDistinct` and `GoldenLineSqpSolveEndWritesTheAbsenceSentinelsAsNull`; **M7** (`start_point_clamps`, appended LAST in the counters object — §5), which moves those same two golden lines and no other; **M7** (the five-field subproblem-exit group, appended LAST in the counters object — §5), which moves those same two golden lines ONCE, by five keys, and no other; **M7** (the five-field restoration excursion record, appended LAST in the counters object — §5), which moves those same two golden lines ONCE, by five keys, and no other; **M7 A2** (`ipqp_mu0_derived`, `ipqp_mu0_fallbacks`, `ipqp_mu_floor_binds`, appended LAST in the nested `ipqp` object — declared additive trailing keys), which moves those same two golden lines ONCE, by three keys, and no other; and **M7 A3** (`ipqp_ladder_zero_trial_skips`, appended LAST in the nested `ipqp` object — a declared additive trailing key), which moves those same two golden lines ONCE, by one key, and no other |
+| `ipm.iter` | **M6** | added M6; M6 (`p_pivots` and `h_facs` null sentinels) |
+| `ipm.solve.begin` | **M6** | added M6; **M6** (eight trailing keys, appended in ONE step so the line moves once — §4.12; `GoldenLineIpmSolveBegin`); **M8** (`absent_bounds`, one declared additive trailing key, same golden line) |
+| `ipm.solve.end` | **M6** | added M6; **M6** (the `SolveStatus` vocabulary in place of `ConvergenceFlags`', §4.13) |
+| `ipm.restoration_exit_row` | **M6** | added M6; **its §4 entry and this row are M6's** — the document did not follow the writer at M6 and does now |
+| `ipm.phase.begin` | **M6** | added M6 |
+| `ipm.phase.end` | **M6** | added M6 |
+| `ipm.kkt_analysis` | **M6** | added M6 |
+| `ipm.phase.exit` | **M6** | added M6; **M6** (`selected_iter` REMOVED — see below) |
+| `ipm.message` | **M6** | added M6 |
 
-**`qp.mode`'s T5 line is the ONE W1/W2 golden line M6 W4 moves**, and it moves by
-exactly one trailing key: every byte before `,"site"` is T1's, unchanged
-(settler ruling, 2026-09-04).
+**`qp.mode`'s M6 line is the ONE earlier golden line M6 moves**, and it moves by
+exactly one trailing key: every byte before `,"site"` is unchanged
+(decided 2026-09-04).
 
-**T8.7b fix1's ONE REMOVAL, and why it is not a freeze break.** `ipm.phase.exit`
-lost its `selected_iter` key in the fix round of the very task that added the
+**M6's ONE REMOVAL, and why it is not a freeze break.** `ipm.phase.exit`
+lost its `selected_iter` key in the review of the very change that added the
 record — the same review window, the same branch, before any tree outside this
 one had seen the event. The freeze binds a record from the moment it ships; a
 key withdrawn by the review that first read it never shipped. The rule stands
 unweakened for every record above, and this is the only entry in this column
 that is a removal rather than an addition. It moves exactly one golden line,
-`JsonLinesTraceSink.GoldenLineIpmPhaseExit`, and no line that predates T8.7b.
+`JsonLinesTraceSink.GoldenLineIpmPhaseExit`, and no line that predates M6.
 
-**M6 W5 T8.7b MOVES NO GOLDEN LINE AT ALL.** It adds five events and three enum
+**M6 MOVES NO GOLDEN LINE AT ALL.** It adds five events and three enum
 vocabularies (`IpmPhase`, `IpmKktFactorStatus`, `IpmMessageKind`) and changes no
 field on any event that predates it. That is ADDITIVE by this section's own
 words — "new events, new enum strings, new trailing fields — stay v0 until the
 schema has an external consumer" — so **`v` stays 0**. A bump would be wrong
 under the rule as written, and is not a judgement call.
 
-**M6 W5 T9 fix2 (2026-09-13): §8 and §4 completed for T8.5's and T8.7's declared
+**M6 (2026-09-13): §8 and §4 completed for earlier declared
 re-derivations, which the document did not follow at the time.** Three
-re-derivations had moved golden lines without reaching this document: T8.5's
-`polish_ignored` inside `sqp.solve.end`'s counters object (§5, which also
-carried `37` where the direct block had been 38 since that task), T8.7's five
-trailing scaling fields on `sqp.solve.end` (§4.2) and T8.7's eight trailing keys
+re-derivations had moved golden lines without reaching this document: the
+`polish_ignored` field inside `sqp.solve.end`'s counters object (§5, which also
+carried `37` where the direct block had been 38 since that task), the five
+trailing scaling fields on `sqp.solve.end` (§4.2) and the eight trailing keys
 on `ipm.solve.begin` (§4.12). The re-derivations themselves were declared where
 they happened — in the per-task entries and in the golden tests' own
-"RE-DERIVED AT M6 W5 T8.5 / T8.7" comments — so nothing was ever a SILENT break
+"RE-DERIVED AT M6" comments — so nothing was ever a SILENT break
 of a pinned value; what was missing was this record, on the same footing as
 `ipm.restoration_exit_row`'s row above. No key, type or order changes here: the
 writer is unchanged and the document now says what it already emitted.

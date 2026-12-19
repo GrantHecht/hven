@@ -36,12 +36,12 @@ SpMatRM make_kkt3_different_pattern() {
 
 } // namespace
 
-// M6 W5 T8.8 MOVED THIS PIN, and the move is DECLARED: before that task
+// THIS PIN WAS MOVED, and the move is DECLARED: before the change
 // `sqp_kkt_options()` took no argument and hard-coded `num_threads = 0`, so the
 // pin read "the SQP exposes no per-instance thread control". It now reads "(0,
-// kNever) is still the pre-T8.8 configuration, and a count handed in is the
-// count that comes out" -- which is what makes the U0 replay at threads = 0 an
-// identity by construction. M8 DN-1 (review C270) removed the parameters'
+// kNever) is still the previous configuration, and a count handed in is the
+// count that comes out" -- which is what makes the replay at threads = 0 an
+// identity by construction. A later change removed the parameters'
 // defaults, so every caller states threads and the dense-arm policy. Every
 // OTHER field is asserted here exactly as it was.
 TEST(SqpKktOptions, MatchesTheApprovedKktConfiguration) {
@@ -67,7 +67,7 @@ TEST(SqpKktOptions, MatchesTheApprovedKktConfiguration) {
     EXPECT_FALSE(o.accelerate_zero_tol.has_value());
 }
 
-// The other half of the moved pin (M6 W5 T8.8): the count handed in is the
+// The other half of the moved pin: the count handed in is the
 // count that comes out, and nothing else in the configuration moves with it.
 // `sqp_kkt_options` is the SOLE options factory for `detail::KktFactor`, so
 // this plus `KktFactor`'s own constructor below is the whole plumbing the
@@ -75,7 +75,7 @@ TEST(SqpKktOptions, MatchesTheApprovedKktConfiguration) {
 // boundary observation can read their count, so CONSTRUCTION-RULE coverage
 // (this pin, plus the report's `grep -n 'KktFactor \w*;' src/ include/`, which
 // finds no library site that default-constructs one) is what covers them. An
-// HVEN_TESTING construction observer in walk_engine.cpp is REGISTERED for W6 if
+// HVEN_TESTING construction observer in walk_engine.cpp is deferred if
 // the temporaries are ever to be OBSERVED rather than argued.
 TEST(SqpKktOptions, TheThreadCountHandedInIsTheOneThatComesOut) {
     const hven::linear::SymmetricFactor::Options two =
@@ -211,13 +211,13 @@ TEST(KktFactor, NeedsAnalysisPreservesCallSiteCounting) {
     EXPECT_EQ(after_pattern_change.negative, 1);
 
     EXPECT_EQ(symbolic_analyses, 2);
-    // M8 PF-5: the changed pattern is analyzed on a fresh session (the first one is
+    // The changed pattern is analyzed on a fresh session (the first one is
     // retained), so the counts are the KktFactor's cumulative ones (kkt_counters()).
     EXPECT_EQ(kkt_counters(k).analyze_count, symbolic_analyses);
     EXPECT_EQ(kkt_counters(k).factorize_count, 3);
 }
 
-// M6 W2 T7, and the measurement that says NO decline exists on the eliminated
+// The measurement that says NO decline exists on the eliminated
 // twin's MISS branch: what an EXACTLY SINGULAR KKT (`dual_mu = 0`, a working
 // row dependent on the face, zero (2,2)) does under sqp_kkt_options().
 //

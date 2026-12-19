@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W1 task 5 pins for paths no LEGAL subproblem reaches on
+// task 5 pins for paths no LEGAL subproblem reaches on
 // this backend: section 2.2's evidence-failure policy and the two terminal inertia states the
-// item 4 certification read can report. Measurements: `.superpowers/w1-t4-report.md` F8.
+// item 4 certification read can report.8.
 //
 // RUNS ONLY ON THE `hven_ipqp_seam_tests` TARGET, which recompiles the tier with HVEN_TESTING
 // and does NOT link hven::hven; see docs/testing.md for the convention.
@@ -103,7 +103,7 @@ QpProblem convex_qp() {
     return qp;
 }
 
-/// T4c's gate-8 exposed member, local to this file per `convex_qp()` above: `H = diag(2, h)`,
+/// The gate-8 exposed member, local to this file per `convex_qp()` above: `H = diag(2, h)`,
 /// `g = 0`, a symmetric box of half-width `s` on `x1`. Full derivation of the family:
 /// `test_ipqp_certification.cpp`'s own copy.
 QpProblem weakly_active_indefinite_qp(double s, double h) {
@@ -119,7 +119,7 @@ QpProblem weakly_active_indefinite_qp(double s, double h) {
     return qp;
 }
 
-/// THE SAME FAMILY AT A TARGET `Sigma` (T4b: `Sigma = 2 mu_stop / s^2`), and this family's
+/// THE SAME FAMILY AT A TARGET `Sigma` (`Sigma = 2 mu_stop / s^2`), and this family's
 /// stopping `mu`, measured -- `x1 = 0` is an exact barrier KKT point at every `mu`, so one
 /// probe fixes it. A fixed half-width leaves the regime when the barrier default moves.
 QpProblem weakly_active_indefinite_qp_at(double sigma, double h, double mu_stop) {
@@ -162,7 +162,7 @@ InertiaEvidence perturbed(Index n_pos, Index n_neg) {
     return e;
 }
 
-/// R1 fix round 2: a minimal trace sink, this file's own (not
+/// A minimal trace sink, this file's own (not
 /// test_ipqp_trace.cpp's), so the seam pin below stays self-contained.
 class RecordingIterSink : public TraceSink {
   public:
@@ -220,7 +220,7 @@ TEST_F(IpqpSeamTest, WithNothingInjectedTheTierSolvesExactlyAsItDoesInProduction
     EXPECT_EQ(Observer::final_reads, 1);
     EXPECT_EQ(Observer::last_final.state, InertiaEvidence::State::kObserved);
 #ifdef USE_ACCELERATE_SPARSE
-    // M7 WX B1 (design section 2.3, class D): Accelerate's declared state is that it reports NO
+    // Accelerate's declared state is that it reports NO
     // pivot count (`std::nullopt` by construction, symmetric_factor_accelerate.cpp); asserting
     // that absence is the backend's own contract, not an observed value.
     EXPECT_FALSE(Observer::last_final.perturbed_pivots.has_value());
@@ -288,7 +288,7 @@ TEST_F(IpqpSeamTest, AnUnusableEvidenceStateStepsAtAConservativeFloorAndDowngrad
 TEST_F(IpqpSeamTest, TheConservativeFloorIsPaidOnceAndTheSolveStillFinishes) {
     // THE COST CLAIM, and why the policy is a step at a conservative floor rather than a ladder:
     // a ladder has no stopping criterion when the reading can never come back right. One extra
-    // factorization is the price. Derivation: `.superpowers/w1-t5-report.md`.
+    // factorization is the price.
     Injector::active = true;
     Injector::on_final_read = false;
     Injector::evidence = unusable(InertiaEvidence::State::kQueryFailed);
@@ -305,7 +305,7 @@ TEST_F(IpqpSeamTest, TheConservativeFloorIsPaidOnceAndTheSolveStillFinishes) {
 
     // THE FLOOR IS THE LADDER'S ABSOLUTE FIRST RUNG, and the solve still reaches the SAME ANSWER
     // as the clean one rather than the proximally biased point a level-proportional floor gives.
-    // Decision 1 and the `rho * 100` measurement behind it: `.superpowers/w1-t5-report.md`.
+    // Decision 1 and the `rho * 100` measurement behind it.
     EXPECT_DOUBLE_EQ(r.counters.ipqp_rho_demanded_max, detail::kIpqpEvidenceFailureRhoFloor);
     EXPECT_LT(r.counters.ipqp_iters, IpqpOptions{}.hard_max_iterations);
     EXPECT_NEAR(r.x(0), c.x(0), 1e-6);
@@ -367,7 +367,7 @@ TEST_F(IpqpSeamTest, AnAbsentPerturbedPivotCountReachesTheTierAsAbsentAndNotAsZe
 }
 
 // ---------------------------------------------------------------------------
-// The BOUNDED perturbed-pivot re-route (T4b fix round 1, settler ruling R2)
+// The BOUNDED perturbed-pivot re-route
 // ---------------------------------------------------------------------------
 
 /// An indefinite box QP whose ladder arms on the first iteration: `x1 = 0` is an exact KKT point
@@ -387,7 +387,7 @@ QpProblem armed_saddle_qp() {
 }
 
 TEST_F(IpqpSeamTest, AnUNCLEARABLEPerturbationFallsBackToTheDualShiftAfterTwoPrimalRungs) {
-    // T4b R2 -- THE RE-ROUTE'S BOUND: a perturbed pivot re-routes to the PRIMAL ladder while
+    // THE RE-ROUTE'S BOUND: a perturbed pivot re-routes to the PRIMAL ladder while
     // armed, but a DUAL cause is cleared by no primal rung, so the re-route is bounded. A seam,
     // not a QP: InertiaEvidence carries pivot COUNTS, no locations. w1-t4b-report.md has both.
     Injector::active = true;
@@ -408,7 +408,7 @@ TEST_F(IpqpSeamTest, AnUNCLEARABLEPerturbationFallsBackToTheDualShiftAfterTwoPri
            "retune is visible here";
 
     // ... AND THE FALLBACK COSTS EXACTLY TWO EXTRA FACTORIZATIONS over the
-    // pre-T4b always-dual rule, which is the price the ruling accepted.
+    // pre-separation always-dual rule, which is the accepted price.
     Injector::reset();
     Observer::reset();
     Injector::active = true;
@@ -423,8 +423,8 @@ TEST_F(IpqpSeamTest, AnUNCLEARABLEPerturbationFallsBackToTheDualShiftAfterTwoPri
     EXPECT_LE(r2.counters.ipqp_pivot_reroute_primal, detail::kIpqpPivotReroutePrimalMax);
 
     // A PERTURBATION AT AN UNARMED LADDER IS NOT RE-ROUTED AT ALL -- the
-    // pre-T4b dual rule, unchanged, and the reason the convex corpus is
-    // bit-identical across T4b. Neither route counter fires.
+    // pre-separation dual rule, unchanged, and the reason the convex corpus is
+    // bit-identical across the ladder separation. Neither route counter fires.
     Injector::reset();
     Observer::reset();
     Injector::active = true;
@@ -437,7 +437,7 @@ TEST_F(IpqpSeamTest, AnUNCLEARABLEPerturbationFallsBackToTheDualShiftAfterTwoPri
 }
 
 TEST_F(IpqpSeamTest, AStepTakenAfterADeltaEscalationIsBuiltFromTheSCHEDULEsDelta) {
-    // T4b R3 -- THE DUAL HALF OF THE 2.1 SEPARATION, pinned on a step that gets taken: the
+    // THE DUAL HALF OF THE 2.1 SEPARATION, pinned on a step that gets taken: the
     // escalated `delta` enters the DIAGONAL only, never `build_rhs`. `max_injections = 1` opens a
     // one-read window at the widest placement `skip_first = 4`. See w1-t4b-report.md.
     Injector::active = true;
@@ -465,7 +465,7 @@ TEST_F(IpqpSeamTest, AStepTakenAfterADeltaEscalationIsBuiltFromTheSCHEDULEsDelta
 
     // THE PIN IS THE INJECTED SOLVE'S EXACT TRAJECTORY, not the clean solve's -- `delta`
     // legitimately changes the recovering factorization's matrix. The round-1 wiring moves it;
-    // that mutation ran out of tree, with its numbers in `.superpowers/w1-t4b-report.md`.
+    // that mutation ran out of tree, with its numbers in.
     IpqpEngine clean_tier(tight_opts());
     Injector::reset();
     Observer::reset();
@@ -479,7 +479,7 @@ TEST_F(IpqpSeamTest, AStepTakenAfterADeltaEscalationIsBuiltFromTheSCHEDULEsDelta
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("t4b_r3_accelerate", "UNOBSERVED -- the exact injected trajectory is MKL-only");
 #else
-    // RE-DERIVED at T10b's measured `ipqp_init_mu` (11/13 at the 0.1 placeholder).
+    // RE-DERIVED at the measured `ipqp_init_mu` (11/13 at the 0.1 placeholder).
     EXPECT_EQ(r.counters.ipqp_iters, 10) << "the round-1 wiring (the ladder-settled delta in "
                                             "build_rhs) reaches a different count here";
     EXPECT_EQ(r.counters.ipqp_factorizations, 12);
@@ -513,7 +513,7 @@ TEST_F(IpqpSeamTest, ATerminalUNREADABLEFinalReadIsTwoAndEscapesNumerical) {
 }
 
 TEST_F(IpqpSeamTest, ATerminalPERTURBEDFinalReadIsAlsoTwoAndAlsoEscapesNumerical) {
-    // FIX ROUND 1'S C0b, PINNED END TO END. A perturbed factorization is not evidence about the
+    // PINNED END TO END. A perturbed factorization is not evidence about the
     // assembled matrix (spec 2.2), so it is NO reading rather than a disagreeing one: note (h)'s
     // `2` plus kNumerical. The counts injected are CORRECT, so this cannot pass by rejecting them.
     Injector::active = true;
@@ -528,9 +528,9 @@ TEST_F(IpqpSeamTest, ATerminalPERTURBEDFinalReadIsAlsoTwoAndAlsoEscapesNumerical
     EXPECT_TRUE(r.certificate_downgraded);
     EXPECT_EQ(r.escape_reason, IpqpEscape::kNumerical);
     EXPECT_EQ(r.counters.ipqp_escape_numerical, 1);
-    // AND EXACTLY ONE FACTORIZATION was spent on the read -- fix round 1 deleted the perturbed
-    // retry. This holds section 2.2 item 4's cost statement (+1 factorization per certified
-    // guarded solve) down on the perturbed path too.
+    // AND EXACTLY ONE FACTORIZATION was spent on the read -- the perturbed
+    // retry was deleted. This holds section 2.2 item 4's cost statement (+1 factorization per
+    // certified guarded solve) down on the perturbed path too.
     Injector::reset();
     IpqpEngine clean(tight_opts());
     const IpqpResult c = clean.solve(convex_qp(), nullptr, IpqpOptions{}, QpSolveOverrides{});
@@ -583,12 +583,12 @@ TEST_F(IpqpSeamTest, TheSkipCountLetsASolveConvergeBeforeItsLastReadingIsCorrupt
     EXPECT_LT(Injector::skip_first, 1000);
 }
 
-// T4c R2: `read_kept_tight` needs a certificate that STANDS at the end. The mid-solve-only
+// `read_kept_tight` needs a certificate that STANDS at the end. The mid-solve-only
 // injection (on_final_read=false) leaves the final read clean; the whole-solve downgrade must
-// still force the flag false with both counters populated. See `.superpowers/w1-t4c-report.md`.
+// still force the flag false with both counters populated.
 TEST_F(IpqpSeamTest, AMidSolveEvidenceFailureDowngradesReadKeptTightButLeavesTheCountersPopulated) {
     // MEASURED BEFORE THE INJECTOR IS ARMED, so the probe solve is clean: the member is the
-    // STRONGLY active one (`Sigma = 250`), whose final read stands (T10b).
+    // STRONGLY active one (`Sigma = 250`), whose final read stands.
     const QpProblem strong = weakly_active_indefinite_qp_at(250.0, -1.0, gate8_mu_stop());
     Injector::active = true;
     Injector::on_final_read = false;
@@ -607,7 +607,7 @@ TEST_F(IpqpSeamTest, AMidSolveEvidenceFailureDowngradesReadKeptTightButLeavesThe
 }
 
 // ---------------------------------------------------------------------------
-// R1 fix round 2 -- the ipqp.iter trace event's inertia/perturbed absence
+// The ipqp.iter trace event's inertia/perturbed absence
 // ---------------------------------------------------------------------------
 
 TEST_F(IpqpSeamTest, AnUnavailableMidSolveReadingReachesTheTraceAsAbsentAndNeighboursStayObserved) {
@@ -642,8 +642,7 @@ TEST_F(IpqpSeamTest, AnUnavailableMidSolveReadingReachesTheTraceAsAbsentAndNeigh
             EXPECT_FALSE(ev.zero_derived);
         } else {
             ++observed_count;
-            // perturbed is MKL-only (Accelerate: nullopt by design); see
-            // .superpowers/w1-t8-report.md FIX ROUND 3.
+            // perturbed is MKL-only (Accelerate: nullopt by design).
 #ifndef USE_ACCELERATE_SPARSE
             EXPECT_TRUE(ev.perturbed.has_value()) << "MKL always reports a pivot count";
 #else
@@ -656,8 +655,7 @@ TEST_F(IpqpSeamTest, AnUnavailableMidSolveReadingReachesTheTraceAsAbsentAndNeigh
     EXPECT_EQ(absent_count, 1) << "exactly one iteration's read was corrupted";
     EXPECT_GT(observed_count, 0) << "the rest of the solve used real reads -- non-vacuous";
 
-    // Neighbour existence asserted unconditionally, not skipped at an edge;
-    // see .superpowers/w1-t8-report.md FIX ROUND 3.
+    // Neighbour existence asserted unconditionally, not skipped at an edge.
     ASSERT_TRUE(absent_index.has_value());
     ASSERT_GT(*absent_index, 0u) << "need a real iteration before the injected one";
     ASSERT_LT(*absent_index + 1, sink.iters.size())
@@ -669,7 +667,7 @@ TEST_F(IpqpSeamTest, AnUnavailableMidSolveReadingReachesTheTraceAsAbsentAndNeigh
 }
 
 // ---------------------------------------------------------------------------
-// T9 item 8 -- the first-iterate observer: T7's staged-split proof, bitwise.
+// The first-iterate observer: the staged-split proof, bitwise.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -724,7 +722,7 @@ void expect_bitwise_equal(const Vec &a, const Vec &b, const char *what) {
 } // namespace
 
 TEST_F(IpqpSeamTest, StagingOneSeedTwiceFromColdGivesABitwiseIdenticalFirstIterate) {
-    // M5 R5 / spec A8, now asserted on the ITERATE rather than through T7's
+    // Now asserted on the ITERATE rather than through the
     // zero-repair invariant: the observer is the only thing that can see it.
     const QpProblem qp = convex_qp();
     IpqpEngine cold(tight_opts());
@@ -746,7 +744,7 @@ TEST_F(IpqpSeamTest, StagingOneSeedTwiceFromColdGivesABitwiseIdenticalFirstItera
 }
 
 TEST_F(IpqpSeamTest, AnUnrepairedSeedReachesTheFirstIterateWithItsBoundDualsUNTOUCHED) {
-    // The claim T7 could only make through repair counters: the first
+    // The claim that could otherwise only be made through repair counters: the first
     // iterate's zl/zu ARE the seed's, bit for bit, no signed-z flattening. A
     // MID-PATH seed, because at convergence the repair legitimately fires.
     const QpProblem qp = convex_qp();
@@ -764,7 +762,7 @@ TEST_F(IpqpSeamTest, AnUnrepairedSeedReachesTheFirstIterateWithItsBoundDualsUNTO
     IpqpEngine warm(tight_opts());
     const IpqpResult r = warm.solve(qp, &seed, no_repair, QpSolveOverrides{});
     ASSERT_EQ(FirstIterate::captures, 1);
-    // Repair OFF still VALIDATES (T7 ruling R1), so a full-warm grade here is
+    // Repair OFF still VALIDATES, so a full-warm grade here is
     // the proof the seed was consumed rather than degraded to cold.
     ASSERT_EQ(r.restart_grade, IpqpRestartGrade::kFullWarm);
     ASSERT_EQ(r.counters.ipqp_restart_repairs, 0);
@@ -773,7 +771,7 @@ TEST_F(IpqpSeamTest, AnUnrepairedSeedReachesTheFirstIterateWithItsBoundDualsUNTO
 }
 
 // ---------------------------------------------------------------------------
-// T9 item 9 -- gate 9's PER-STEP form (T4b C8/I6).
+// Gate 9's PER-STEP form.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -820,7 +818,7 @@ TEST_F(IpqpSeamTest, NoAcceptedStepIsAFixedPointTheStoppingGateCannotSee) {
     }
 }
 
-// A2 (MEDIUM-2, ruling C130 PAGE-LITERAL): the complementarity estimate is accepted only on a
+// A2 (MEDIUM-2 PAGE-LITERAL): the complementarity estimate is accepted only on a
 // usable reading. An unreadable one falls back to the kFixed start, and the evidence-failure
 // flag the estimate's ladder armed STAYS armed for the whole solve (never-disarm contract).
 TEST_F(IpqpSeamTest, AnUnreadableMu0EstimateFallsBackAndTheEvidenceFlagStaysArmed) {
@@ -919,9 +917,9 @@ TEST_F(IpqpSeamTest, AnExactlySingularDenseFactorIsANumericReadNotASymbolicFailu
 }
 
 // ---------------------------------------------------------------------------
-// THE DENSE SOLVE CHECK'S RESPONSE (M8 DN-3a): a wrong dense step solve, by site.
+// THE DENSE SOLVE CHECK'S RESPONSE: a wrong dense step solve, by site.
 // The wound is the linear layer's adapter seam (DenseSolveFaultInjector,
-// fault_injection.h; C341 replaced the tier's private one): a wounded set of
+// fault_injection.h): a wounded set of
 // numerics answers every solve times `scale`, refinement solves included.
 // ---------------------------------------------------------------------------
 
@@ -1031,7 +1029,7 @@ TEST_F(IpqpDenseSolveSeamTest, RefusalsUntilTheLadderIsExhaustedEndTheTierNumeri
 }
 
 // ---------------------------------------------------------------------------
-// S0 (the second-order report, spec r6 P16 / P17 / T7)
+// The second-order report
 // ---------------------------------------------------------------------------
 
 // Every downgrade class of the final read (option off; the factorization budget; a kWrong read;

@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Task 11: the Hock-Schittkowski battery, the
-// first WHOLE-SOLVER validation in this project. Every driver mechanism that
-// Tasks 4-10 landed (funnel trust region, second-order correction, elastic
+// The Hock-Schittkowski battery, the
+// first WHOLE-SOLVER validation in this project. Every driver mechanism
+// (funnel trust region, second-order correction, elastic
 // tier, restoration phase, adaptive dual regularization) runs together, from
 // each problem's PUBLISHED start point, over the 27 problems
 // tests/model/support/hs_problems.h ships.
@@ -53,9 +53,9 @@
 // when this file was written: HS26 was solved to f* in kRefactorize mode and
 // reported kInfeasible in kSchurBorder mode -- the DEFAULT mode -- because its
 // very first subproblem, feasible and bounded, came back kInfeasible from the
-// border path. Task 11b found the cause (one step of iterative refinement is
+// border path. The cause (one step of iterative refinement is
 // not enough when the border stack is what makes K0 invertible; see
-// bordered_eqp.h's LOAD-BEARING BORDERS note) and fixed it, which is why the
+// bordered_eqp.h's LOAD-BEARING BORDERS note) was found and fixed, which is why the
 // two tables below are now identical and the divergence set is empty.
 // BorderModeFalseInfeasible keeps the reduced 3-variable QP as a regression
 // test.
@@ -142,7 +142,7 @@ constexpr double kUseCitedFStar = std::numeric_limits<double>::quiet_NaN();
 //   HS15 7, HS22 2, HS24 3, HS25 0, HS26 17, HS27 4, HS28 3, HS30 11,
 //   HS33 4, HS35 1, HS38 49, HS39 9, HS40 4, HS43 7, HS45 3, HS76 2,
 //   HS77 12, HS79 4.
-// kRefactorize mode reproduces every one of these, HS26 included (Task 11b).
+// kRefactorize mode reproduces every one of these, HS26 included.
 // ---------------------------------------------------------------------
 std::vector<Expect> border_table() {
     return {
@@ -187,7 +187,7 @@ std::vector<Expect> border_table() {
         {25, SolveStatus::kOptimal, 60, 0, 32.834999999663594,
          "start point is a numerically exact stationary point: |grad f| ~ 1e-11 sits two "
          "orders below f's own roundoff floor, so f* = 0 is unreachable without rescaling"},
-        // THE TASK 11b ROW. This was the battery's one both-mode divergence:
+        // THE HS26 ROW. This was the battery's one both-mode divergence:
         // border mode got kInfeasible from the FIRST subproblem -- feasible,
         // bounded and convex -- routed it into the elastic tier, exhausted the
         // tier and stopped at the start point with f = 21.16, while
@@ -226,7 +226,7 @@ std::vector<Expect> border_table() {
 }
 
 // kRefactorize expects EXACTLY what kSchurBorder does -- there is currently no
-// divergence between the two modes at all (Task 11b closed the last one, HS26).
+// divergence between the two modes at all (the last one, HS26, is closed).
 // The function is kept as a copy-with-patch rather than collapsed into an alias
 // so that a future mode-specific expectation has an obvious, single place to be
 // written down, spelled out in code rather than left implicit.
@@ -305,7 +305,7 @@ void check_one(const Expect &e, QpWorkingSetAlgebra alg, const char *tag) {
         << "; source: " << p.source;
 
     // THE KKT SELF-CHECK, and it applies at a kOptimal exit only. Every row in
-    // these tables is kOptimal today (Task 11b closed the one that was not), so
+    // these tables is kOptimal today (the one that was not, HS26, is fixed), so
     // the guard is currently unconditional in effect; it is kept conditional
     // because a row that legitimately exits kInfeasible or kIterationLimit returns the
     // iterate the loop stopped at, and asserting a clean KKT quadruple there
@@ -382,7 +382,7 @@ TEST(HsBattery, RefactorizeMode) {
 }
 
 // =========================================================================
-// Mode divergence (carry item from Task 9: run the WHOLE battery in BOTH
+// Mode divergence (run the WHOLE battery in BOTH
 // modes and record any STATUS divergence per problem).
 // =========================================================================
 
@@ -392,7 +392,7 @@ TEST(HsBattery, RefactorizeMode) {
 // divergence in any of the 27 problems fails here rather than appearing
 // silently, and so does a stale expectation left behind by a fix.
 //
-// It was {HS26} until Task 11b: the border path's false kInfeasible on HS26's
+// It was {HS26} until the fix described above: the border path's false kInfeasible on HS26's
 // first subproblem was this battery's sole both-mode status divergence, and
 // closing it emptied the set. BorderModeFalseInfeasible below is the reduced
 // regression test for that fix.
@@ -417,7 +417,7 @@ TEST(HsBattery, ModeStatusDivergenceIsEmpty) {
            "docs/notes/2026-07-29-hs-battery-results.md";
 }
 
-// M8 QPC-S F19 -- the stationarity-witness reading's PARTITION IDENTITY across the whole battery,
+// The stationarity-witness reading's PARTITION IDENTITY across the whole battery,
 // with the option on, on both algebras: every read verdict lands in exactly one tier, so the tier
 // counters (plus the contract-error counter, which must be 0) sum to `witness_reads`, which the
 // walk's call site increments apart from them. The reading is non-enforcing, so the option on and
@@ -461,7 +461,7 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
                                 w.witness_numerical_skips;
             EXPECT_EQ(tiers + w.witness_contract_errors, w.witness_reads);
             EXPECT_EQ(w.witness_contract_errors, 0);
-            // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
+            // The exit identity (see the QP-certificate design).
             EXPECT_LE(w.witness_exit_data_half_refusals,
                       w.witness_reads - w.witness_contract_errors);
             // Every certified exit is read (m8 enforces no data half).
@@ -471,7 +471,7 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
     EXPECT_GT(total_reads, 0);
 }
 
-// TASK 11b'S REGRESSION TEST -- the bug that was, reduced away from the driver
+// THE HS26 FIX'S REGRESSION TEST -- the bug that was, reduced away from the driver
 // entirely: HS26's FIRST subproblem, transcribed by hand from the model at
 // x0 = (-2.6, 2, 2) with lambda_e = 0 and the default radius 1.
 //
@@ -491,9 +491,9 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
 // called that infeasibility. This test pinned the wrong behaviour until the
 // cause was found.
 //
-// THE CAUSE, for the record, because Task 11's first guess was wrong and the
+// THE CAUSE, for the record, because the first guess was wrong and the
 // wrong guess is instructive. It is NOT pivot spread across the H block and it
-// is NOT a scaling problem of the kind Task 8's elastic sigma-scaling fixed.
+// is NOT a scaling problem of the kind the elastic tier's sigma-scaling fixed.
 // It is that the border stack is LOAD-BEARING for K0's invertibility here:
 // null(H) and null(Ae) intersect along (32, 32, 5.4), so the seed K0 -- built
 // from the EMPTY working set, before either bound is pinned -- is EXACTLY
@@ -631,7 +631,7 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
     // 3 bordered EQP solves, 3 total steps -- the mandatory step only, zero
     // extra steps earned. Accelerate's LDLTTPP with inf-norm equilibration
     // solves the cancellation-prone stack to inside the regularization
-    // footprint immediately, so the Task 11b digit-loss this loop repairs on
+    // footprint immediately, so the HS26 digit-loss this loop repairs on
     // MKL (10 steps over 4 solves) does not manifest; BorderModeFalseInfeasible
     // passes unmodified. This is the opposite of the budget-exhaustion
     // symptom §(f) of the audit checklist watched for.
@@ -646,13 +646,13 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
     // solves means a baseline of 4 mandatory steps, so SIX of the ten are
     // extra steps the iterated loop earned -- and the loop's per-solve budget
     // is 10, so no single solve is anywhere near exhausting it.
-    // M7 W2 E4 (declared mover): 10 -> 6. `bordered_regularization` no longer
+    // Declared pin change: 10 -> 6. `bordered_regularization` no longer
     // reports the primal delta (bordered_eqp.h), so the iterated loop's footprint
     // stopping rule reads a different threshold and earns four fewer extra steps on
     // this stack; the answer, the status and `minor_iters` are unchanged, and the
-    // inequality below -- the whole content of the Task 11b fix -- still holds at 6
+    // inequality below -- the whole content of the HS26 fix -- still holds at 6
     // against 4.
-    // M7 W2 BPS (declared mover): 6 -> 8, both configs. The bordered answer's certificate
+    // Declared pin change: 6 -> 8, both configs. The bordered answer's certificate
     // (bordered_eqp.h) refines answers whose step is undecided at the zero-motion scale past
     // the footprint while the refinement contracts; status and minor_iters are unchanged.
     EXPECT_EQ(bor.counters.diagnostics.border_refine_steps, 8);
@@ -682,8 +682,8 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
 // mechanism they describe starts behaving differently.
 // =========================================================================
 
-// TASK 7's DEFERRED kappa_soc GATE, adjudicated on battery data (carry item
-// 2). Task 7 measured ~70% of SOC attempts returning kInfeasible on its OWN
+// THE DEFERRED kappa_soc GATE, adjudicated on battery data. The second-order
+// correction's own tests measured ~70% of SOC attempts returning kInfeasible on their OWN
 // constructed fixtures and deferred a magnitude gate pending this battery.
 //
 // THE BATTERY'S ANSWER IS "NOT ENOUGH DATA TO SET A THRESHOLD": across all 27
@@ -727,7 +727,7 @@ TEST(HsBattery, SocIsRareAndUnprofitableAcrossTheBattery) {
     EXPECT_EQ(problems_attempting, 1);
 }
 
-// TASK 8's ELASTIC TIER, measured across the battery (carry item 7's
+// THE ELASTIC TIER, measured across the battery (a
 // conditioning watch, and a tuning finding in its own right).
 //
 // FOUR PROBLEMS ACTIVATE THE TIER -- HS10 (8 activations), HS11 (2), HS15 (1)
@@ -739,7 +739,7 @@ TEST(HsBattery, SocIsRareAndUnprofitableAcrossTheBattery) {
 //
 // HS26 USED TO BE A FIFTH, with 2 activations that climbed no ladder at all:
 // its elastic subproblem was itself reported infeasible, because the border
-// path's false kInfeasible (Task 11b) had routed a feasible QP into the tier
+// path's false kInfeasible had routed a feasible QP into the tier
 // in the first place. With that fixed HS26 never reaches the tier, so the
 // counts here dropped from 5 problems / 14 activations to 4 / 12.
 //
@@ -749,8 +749,8 @@ TEST(HsBattery, SocIsRareAndUnprofitableAcrossTheBattery) {
 // means kElasticRhoInit is, on this evidence, six rungs too low for standard
 // problems -- HS10 spends 48 re-solves finding out something the first
 // activation already established. Recorded as an open tuning item; NOT
-// changed here, because the ladder's start value is Task 8's contract and
-// this task is a measurement task.
+// changed here, because the ladder's start value is the elastic tier's contract and
+// this file only measures.
 TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
     constexpr Index kLadderHeight = 6; // 1e2 -> 1e8 by decades
     Index problems_activating = 0, total_activations = 0;
@@ -773,7 +773,7 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
         // kRestore, which is the one shape that does not climb the ladder --
         // the elastic subproblem is itself reported infeasible, so there is
         // nothing to escalate. No battery row does that today (HS26 did, off
-        // the back of the Task 11b bug); the guard stays so that a row which
+        // the back of the border-path bug); the guard stays so that a row which
         // starts doing it fails the count below rather than this assertion.
         if (sol.status != SolveStatus::kOptimal) {
             continue;
@@ -788,8 +788,8 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
     EXPECT_EQ(total_activations, 12);
 }
 
-// TASK 10's ADAPTIVE mu SCHEDULE vs. THE SOC/ELASTIC RE-SOLVES (carry item
-// 6): those re-solves build their own default-mu QpSolveOverrides, so a major
+// THE ADAPTIVE mu SCHEDULE vs. THE SOC/ELASTIC RE-SOLVES: those
+// re-solves build their own default-mu QpSolveOverrides, so a major
 // whose main QP is solved at a SCHEDULED mu and whose SOC/elastic re-solve
 // runs at the ENGINE DEFAULT is a mismatch waiting to happen.
 //
@@ -802,7 +802,7 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
 // mu is still at the default. So the two mechanisms never share a major here
 // and the artifact has no opportunity to appear.
 //
-// HS26 JOINED THAT LIST IN TASK 11b, and it is the same fix's doing: before
+// HS26 JOINED THAT LIST WITH THE BORDER-PATH FIX, and it is that fix's doing: before
 // it, border mode never got past HS26's first subproblem, so the solve had no
 // convergence tail for the schedule to act in.
 //
@@ -863,7 +863,7 @@ TEST(HsBattery, AdaptiveMuNeverSharesAMajorWithSocOrElastic) {
            "interaction artifact Task 10 flagged is live -- see the results note";
 }
 
-// TASK 5's FUNNEL INITIALIZER tau_bar = 100 (carry item 5): it is loose, and
+// THE FUNNEL INITIALIZER tau_bar = 100: it is loose, and
 // the watch is for problems where the funnel accepts a WILD early step that
 // costs extra majors.
 //
@@ -937,7 +937,7 @@ TEST(HsBattery, FeasibleStartsEndFeasibleDespiteTheLooseFunnelWidth) {
 //
 // NOTHING IN THE BATTERY REACHES THE CERTIFICATE, which is the right outcome:
 // all 27 problems are feasible, so a certified local-infeasibility exit would
-// be a WRONG ANSWER, not a finding. Since Task 11b there is no kInfeasible exit
+// be a WRONG ANSWER, not a finding. Since the border-path fix there is no kInfeasible exit
 // in either table at all; while there was one (HS26 in border mode) it
 // correctly reported infeasibility_certified == FALSE -- the "could not make
 // progress" shape of that status, exactly as SolveStatus's own note requires,
@@ -991,7 +991,7 @@ TEST(HsBattery, AggregateCostIsRecordedAndBounded) {
     // iterations, 320 factorizations, 210 accepted steps, 18 rejected. The
     // bounds are ~25% headroom on each -- loose enough that a legitimate
     // re-tuning does not trip them, tight enough that a systemic regression
-    // does. They went UP at Task 11b, by exactly the 15 majors HS26 spends now
+    // does. They went UP with the border-path fix, by exactly the 15 majors HS26 spends now
     // that border mode solves it instead of stalling on the first subproblem;
     // kRefactorize's totals over the same 27 problems are 228/860/910/210/18,
     // i.e. identical but for the factorization count bordering exists to cut.
@@ -1003,7 +1003,7 @@ TEST(HsBattery, AggregateCostIsRecordedAndBounded) {
            "remain in this battery since Task 11b";
 }
 
-// PHASE-6 TASK 4 -- THE CRASH BASIS, MEASURED ACROSS THE WHOLE BATTERY.
+// THE CRASH BASIS, MEASURED ACROSS THE WHOLE BATTERY.
 //
 // SqpOptions::crash_basis seeds a COLD solve's first subproblem's working set
 // from the geometric activity at x0. This test is the corpus-wide on/off A/B,
@@ -1089,7 +1089,7 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
     // existed for these when they were pinned -- they were newer than the last
     // Mac pass -- so this comment said that if they moved on Accelerate the
     // counts belonged in the divergence register. TWO OF THEM MOVED, and they
-    // are in it: entry M3-1 of
+    // are in it: an entry of
     // docs/notes/2026-08-14-accelerate-divergence-register.md, with the
     // per-backend arm below.
     EXPECT_EQ(seeded_rows, 7);
@@ -1098,21 +1098,21 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
         << "HS25 sits on a bound at x0 but converges in 0 majors, so nothing is ever seeded";
     EXPECT_EQ(changed, (std::vector<int>{30, 33}))
         << "only BOUND seeds move a trajectory; every row seed is redundant with the homotopy";
-    // M7 W2 E2: HS24 spends one minor fewer in each arm (11 -> 10; answer
+    // HS24 spends one minor fewer in each arm (11 -> 10; answer
     // bit-identical): a re-check after shift adds finds two shifted rows and
     // a pin over-counted (3 > n = 2) and releases the pin. 862/859 before.
-    // UNOBSERVED on Accelerate: the arm above keeps its observed pre-E2 pin
-    // until the macOS lane reports.
-    // M7 W2 E2 step 2 (declared mover, S20): 861/858 -> 804/801 minors and
+    // UNOBSERVED on Accelerate: the arm above keeps its earlier observed pin
+    // until the macOS job reports.
+    // Declared pin change: 861/858 -> 804/801 minors and
     // 320/323 -> 267/270 factorizations, answers unchanged. Cause: the add-site
     // exchange (Gill & Wong 2015, Result 3.4(b)) swaps a dependent blocker for
     // a member instead of admitting it and paying a later removal, and the
     // zero-motion re-entry rule ends the release/re-entry churn at fixed
     // points; both shorten the walks.
-    // M7 W2 ladder round (L2, declared mover): 804/801 -> 802/799 minors. Cause:
+    // Declared pin change: 804/801 -> 802/799 minors. Cause:
     // HS45's x0 lies outside its box (one component, gap 1) and is projected by
     // default now; its answer is unchanged.
-    // M7 W2 E4 fix round 1 (declared mover): 802/799 -> 800/797, answers and
+    // Declared pin change: 802/799 -> 800/797, answers and
     // statuses unchanged. Cause: the UNREGULARIZED POLISH at the EQP site
     // (eqp_solve.h's polish_eqp_core) takes the proximal answer's O(primal_delta)
     // bias back out wherever the face's own exact system has an answer, so the
@@ -1122,14 +1122,14 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
     // `terminal_polish_solves`, not to `factorizations` (solver_counters.h).
     EXPECT_EQ(minors_off, 800);
     EXPECT_EQ(minors_on, 797);
-    // M7 W2 E2 fix3 (declared mover, settler S29): 267/270 -> 288/289
+    // Declared pin change: 267/270 -> 288/289
     // factorizations, minors and answers unchanged. Cause: the mu-free inertia
     // re-read (R-C') of a kWrong verdict at the start repair or the terminal
     // check costs one or two extra eliminated factorizations per read, counted
     // in `factorizations` whether or not the read overturns the kWrong.
-    // M7 W2 ladder round (L2, declared mover): 288/289 -> 287/288, HS45's projected
+    // Declared pin change: 288/289 -> 287/288, HS45's projected
     // start (above).
-    // M7 W2 RLA (declared mover): 287/288 -> 275/276, minors and answers unchanged
+    // Declared pin change: 287/288 -> 275/276, minors and answers unchanged
     // (both asserted above). Cause: THE LATCH AND ITS REASON (walk_engine.h, section
     // 4) -- a conditioning latch no longer releases, rebuilds K0 and re-latches at
     // every pass; each pass it holds is a K0 factorization not paid (274/275 in
@@ -1137,10 +1137,10 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
     // verified on a rebuilt one). Release and Debug agree.
     EXPECT_EQ(facts_off, 275);
     EXPECT_EQ(facts_on, 276);
-    // M7 WX B1 collapse (design section 2.4): the Accelerate arms (861/858 minors, 320/323
-    // factorizations, pre-E2 pins) are deleted -- macOS run 40905599627 (head 864f5814,
-    // Accelerate pinned to one thread) reads 800/797 and 275/276, MKL's values. Register entry
-    // M3-1 carries the LATER DISPOSITION.
+    // The Accelerate arms (861/858 minors, 320/323 factorizations, earlier pins) are
+    // deleted -- macOS run 40905599627 (head 864f5814, Accelerate pinned to one thread) reads
+    // 800/797 and 275/276, MKL's values. The divergence register's entry for these counts
+    // carries the LATER DISPOSITION.
 }
 
 // THE TABLE MUST COVER EVERY SHIPPED PROBLEM. Without this a problem added to

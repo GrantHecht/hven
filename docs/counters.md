@@ -152,19 +152,19 @@ qp-degen head, with the nested `QpdCounters` and `StationarityWitnessCounters`);
 records each size change, and the per-step history of the SQP table's growth is in the comment
 above `expect_counters_identical` in `tests/solver/test_threads.cpp`.
 
-QPD-P (the walk's lazy data perturbation, `detail/qp/walk/degeneracy_band.h`) counts in three
+The walk's lazy data perturbation (`detail/qp/walk/degeneracy_band.h`) counts in three
 `QpCounters` diagnostics fields: `perturb_activations` (constraints relaxed), `perturb_resets`
 (restorations of the exact data with shifts active) and `perturb_resumes` (restorations the walk
 resumed after). The perturbation has no option: THE CYCLE-PROOF MEMORY's first cycle event arms it
-on the default path (below), so the three are 0 on any walk with no cycle event. The QPD arms R1a-R1d
+on the default path (below), so the three are 0 on any walk with no cycle event. The earlier degeneracy arms
 and the perturbation's own option (`QpOptions::degeneracy_*`) were removed in step 9b of the final
 API round with their eleven counters (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
 `ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
 `band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
 `exchange_leaver_residual_drops`); docs/migration-0.2.md lists them.
 
-walk-degen (the walk on degenerate faces; `docs/notes/2026-12-walk-degenerate-faces.md`) appends
-six more `QpCounters` fields after the QPD group, all `Index` (eight when it landed; the one-step
+The walk-on-degenerate-faces work (`docs/notes/2026-12-walk-degenerate-faces.md`) appends
+six more `QpCounters` fields after the perturbation group, all `Index` (eight when it landed; the one-step
 fallback's two were removed with the fallback, below). Since step 9c of the final API round the
 five option-gated ones are experimental counters `qp.<name>` owned by the experimental key
 `qp.converged_refinement` (until then `QpOptions::converged_refinement`), written only when it is
@@ -292,7 +292,7 @@ read and the walk returns `kInexact` with reason `row_gray` (the reading's own f
 failed on its own), for the SQP's inexact acceptance rule. None of the six is folded into `SqpCounters`; a consumer reads them through the ledger's
 per-subproblem `QpCounters`.
 
-**THE PERTURBATION AND CYCLE-PROOF COUNTERS FOLD BY NAME** (M8 QPD, settler ruling C620 A-2; flat
+**THE PERTURBATION AND CYCLE-PROOF COUNTERS FOLD BY NAME** (flat
 since step 9b of the final API round). The six (`perturb_activations`, `perturb_resets`,
 `perturb_resumes`, `cycle_events`, `cycle_stops`, `point_memory_holds`) are direct
 `SqpCounters::diagnostics` fields, each with the name of the `QpCounters` field it sums, so a field
@@ -305,7 +305,7 @@ bound on the SQP field; the difference is the SOC, elastic and restoration QPs. 
 solves (`refine_on_face`) run no walk and contribute 0. The other walk groups (`zero_motion_*`,
 `dep_*`, `ride_*`) are not folded and still reach a consumer through the ledger alone.
 
-M8 final API round, S0 (`docs/qp-subproblems.md`, "Second-order evidence") appends four, all
+The final API round (`docs/qp-subproblems.md`, "Second-order evidence") appends four, all
 `Index`, to `SqpCounters::diagnostics`: `qp_second_order_certified`, `qp_second_order_convex`,
 `qp_second_order_indicated`, `qp_second_order_unverified` -- the public SQP iteration records
 (history, callback, trace) whose `qp_second_order` carries that label, counted when the record is
@@ -316,9 +316,8 @@ producer). Reporting only: no solver decision reads them. `TerminalCertificateCo
 unchanged.
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
-not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2
-M3a, two enums (`start_level_used`, a `StartLevel`, and `restoration_sub_status`,
-a `RestorationSubStatus`). A CATEGORICAL reading is a legitimate counter here
+not been for some time: `SqpCounters` carries four `double`s and two enums
+(`start_level_used`, a `StartLevel`, and `restoration_sub_status`, a `RestorationSubStatus`). A CATEGORICAL reading is a legitimate counter here
 when it is per-solve and overwritten rather than accumulated --
 `ipqp_rho_demanded_last` and `ipqp_final_inertia_read` are the precedent -- and
 each one's serializer overload lives beside the others in
@@ -335,11 +334,11 @@ keep `restoration_entries == 0` as their absence reading, because `0.0` is a
 legal violation and a legal objective and they have no spare value to spend;
 this field had one and spends it.
 
-*(M7 W2 M3a fix1 re-derivation.* The field shipped as a bare `SolveStatus`
+*(Re-derivation.* The field shipped as a bare `SolveStatus`
 defaulting to the enum's zero, `kOptimal`, with absence left to the count. That
 made a never-restored solve report `optimal` for a sub-solve it never ran -- a
 legal success value doing duty as an absence, which the review called a consumer
-hazard. The settler withdrew it. The replacement has the SAME underlying type
+hazard, so it was withdrawn. The replacement has the SAME underlying type
 and therefore the same width, so no pin below moves: 50 fields then, `sizeof` 856 then,
 and the only trace byte that changes is this key's own value on a solve that
 never restored, which now reads `"not_run"` instead of `"optimal"`.)

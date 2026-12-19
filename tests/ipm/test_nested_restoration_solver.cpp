@@ -461,7 +461,7 @@ double l1_violation(const Eigen::VectorXd &x) {
     return std::abs(x[0] * x[0] - x[1] - 1.0) + std::abs(x[0] - x[2] - 0.5);
 }
 
-// v0.2.1 E1: a nested return puts the original problem's theta_max back. The phase starts at its
+// v0.2.1: a nested return puts the original problem's theta_max back. The phase starts at its
 // own theta_0 = 0 (theta_max 1e4); left in force, its ceiling would refuse every original trial
 // above 1e4. Here the start is scaled so the original pair is not 1e4 itself.
 TEST(NestedRestorationSolver, TheReturnRestoresTheOriginalProblemsThetaMax) {
@@ -479,7 +479,7 @@ TEST(NestedRestorationSolver, TheReturnRestoresTheOriginalProblemsThetaMax) {
     }
 }
 
-// v0.2.1 E1: under ipm.line_search_alpha_min the original problem's theta_min/theta_max are fixed
+// v0.2.1: under ipm.line_search_alpha_min the original problem's theta_min/theta_max are fixed
 // for the phase of the solve (W&B 2006: from x_0; Ipopt: once per acceptor): its trials see one
 // theta_max through mu events and nested phases. Off the key every mu event re-derives it.
 TEST(NestedRestorationSolver, UnderTheAlphaMinKeyTheOriginalThetaMaxIsFixedForTheSolve) {
@@ -613,7 +613,7 @@ TEST(NestedRestorationSolver, TheLadderCurrentValueIsTheTrialFunctionAtZero) {
 std::vector<std::pair<std::string, hven::IpmOptions>> nested_configurations() {
     std::vector<std::pair<std::string, hven::IpmOptions>> out;
     // Each on the v0.2.0 keys (see run()); the two "new search" arms are the four-key arm of
-    // v0.2.1 E1, not the 0.2.1 default.
+    // v0.2.1, not the 0.2.1 default.
     for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"})
         out.emplace_back(preset, hven::test_support::ipm_v020_keys(hven::ipm_preset(preset)));
     for (const bool funnel : {false, true}) {
@@ -630,7 +630,7 @@ std::vector<std::pair<std::string, hven::IpmOptions>> nested_configurations() {
     return out;
 }
 
-// v0.2.1 E2, the experimental `ipm.primal_divergence_test`. With the unit multiplier start the new
+// v0.2.1, the experimental `ipm.primal_divergence_test`. With the unit multiplier start the new
 // search diverges on the infeasible circle (filter: f-type steps through x ~ 0, where J = 2x
 // vanishes, drive y past 1e15) and on the infeasible box (funnel: x pinned at (1, 1), full dual
 // steps drive the multipliers past 1e15), in both cases on the stationarity threshold, before any
@@ -1448,7 +1448,7 @@ TEST(NestedRestorationSolver, ThePhaseDirectionsSlackBlockUsesTheStepMu) {
     }
 }
 
-// S1: no second-order correction inside a nested l1 restoration phase (Waechter & Biegler 2006
+// No second-order correction inside a nested l1 restoration phase (Waechter & Biegler 2006
 // Sec. 3.3.1). soc_recovery_l1 (SOC 4) on the paper's example: the phase computes steps and its
 // line search rejects trials, yet no correction is attempted while the phase is active (before:
 // 7 attempts over these four starts). A
@@ -1468,7 +1468,7 @@ TEST(NestedRestorationSolver, NoSecondOrderCorrectionInsideTheNestedPhase) {
     EXPECT_GT(phase_steps, 0);
 }
 
-// S3: a second-order correction recomputes the native-bound multipliers' direction from its own
+// A second-order correction recomputes the native-bound multipliers' direction from its own
 // unscaled corrected dx (at the step's mu) before the fraction-to-boundary rule reads it, and a
 // correction that is not accepted leaves the rejected step's direction in place.
 Eigen::VectorXd stacked_dz(const hven::detail::BoundDualState &z) {
@@ -1606,7 +1606,7 @@ TEST(SecondOrderCorrection, RecomputesTheBoundMultiplierDirectionAndRestoresItOn
     }
 }
 
-// T2: the return test's reference is the restoration-ENTRY iterate's measures, the same for
+// The return test's reference is the restoration-ENTRY iterate's measures, the same for
 // every return test of the phase (Ipopt RestoConvergenceCheck: the original problem's current
 // iterate stays frozen at the entry point) -- not the previous phase iterate's, which a ratchet
 // against the last iterate would hand it. Every return test refused, the phase tests many points
@@ -1643,7 +1643,7 @@ TEST(NestedRestorationSolver, TheReturnTestsReferenceIsTheEntryIterateThroughout
     }
 }
 
-// S2: under ipm.line_search_alpha_min each corrected point is tested with the ORIGINAL direction's
+// Under ipm.line_search_alpha_min each corrected point is tested with the ORIGINAL direction's
 // first trial step alpha_{k,0} and slope per unit step (W&B 2006 Sec. 2.4 after Eq. (28); Ipopt
 // TrySecondOrderCorrection): the second-order correction hands the ladder the main ladder's own
 // a_max and slope, with ipm.barrier_model_slope on and off.
@@ -2045,7 +2045,7 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderA
     EXPECT_GE(bounded_runs, 1) << "a bounded start that tries a correction must run";
 }
 
-// v0.2.1 M1: the experimental `ipm.monotone_barrier` (WB06's monotone Fiacco-McCormick schedule
+// v0.2.1: the experimental `ipm.monotone_barrier` (WB06's monotone Fiacco-McCormick schedule
 // from the first iteration). A mechanism wrapper records, at every main step, the step's barrier
 // parameter, whether a nested phase is active, and the primal fraction-to-the-boundary step the
 // line search scaled the direction by, next to the steps the slack and bound blocks allow at

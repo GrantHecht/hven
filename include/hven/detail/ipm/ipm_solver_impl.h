@@ -125,11 +125,11 @@ struct FeasibilityStallDetector;
 /// driver does not use, and only `attach_trace`'s parameter and one member
 /// pointer name this type here. The .cpp takes the include.
 
-/// @brief Forward-declared for the same reason (M6 W5 T8.7b): the only place
+/// @brief Forward-declared for the same reason: the only place
 /// this header names the event is `emit_message`'s parameter, which is a
 /// reference, and the nine call sites that build one are all in the .cpp.
 
-/// The two composition sinks (M6 W5 T8.7, `trace/console_trace_sink.h`),
+/// The two composition sinks (`trace/console_trace_sink.h`),
 /// forward-declared for the same reason and held through `unique_ptr`s whose
 /// deleters are instantiated in the .cpp -- which is where the destructor is,
 /// so an incomplete type here is fine.
@@ -145,7 +145,7 @@ class IpmSolverImpl {
     // The options are hven::IpmOptions (ipm/ipm_options.h). Read it through
     // options(), replace it through set_options().
 
-    // The nested struct SolveResult that lived here is GONE (M6 W5 T8.4). Its
+    // The nested struct SolveResult that lived here is GONE. Its
     // replacement is hven::IpmResult in ipm/ipm_solver_types.h --
     // the same fields under the same names with the trailing underscores gone,
     // on top of the shared hven::SolveResult base that carries the
@@ -165,7 +165,7 @@ class IpmSolverImpl {
     using VectorXd = Eigen::VectorXd;
 
     /// @brief Type of the per-iteration KKT hook -- THE ONE INTERIOR-POINT-ONLY
-    ///        EXTENSION of the shared solver surface (M6 W5 T8.6).
+    ///        EXTENSION of the shared solver surface.
     ///
     /// LABELLED AS SUCH AND NOT INVENTED FOR THE SQP ENGINE. The shared
     /// per-iteration callback both engines carry is IterationCallback
@@ -173,9 +173,9 @@ class IpmSolverImpl {
     /// hook is a different thing entirely -- it hands out the ASSEMBLED,
     /// NOT-YET-FACTORIZED KKT matrix of the interior-point Newton system, which
     /// is a structure the SQP engine does not have. Nothing equivalent exists
-    /// there, deliberately (design section 2.5).
+    /// there, deliberately.
     ///
-    /// Semantics are UNCHANGED from W5 T2's early callback; only the name is
+    /// Semantics are UNCHANGED from the earlier "early callback"; only the name is
     /// new. See docs/notes/2026-09-m6-w5-migration-guide.md.
     ///
     /// The iterate, right-hand side and KKT matrix are the SOLVER's own, in its
@@ -207,11 +207,11 @@ class IpmSolverImpl {
         std::function<int(int, double, ConstEigenRef<VectorXd>, double, ConstEigenRef<VectorXd>,
                           ConstEigenRef<VectorXd>, Eigen::SparseMatrix<double, Eigen::RowMajor> &)>;
 
-    // LateCallBackType WENT in M6 W5 T8.6, and IpmIterate left the CALLBACK
+    // LateCallBackType WENT, and IpmIterate left the CALLBACK
     // surface with it -- it remains the trace row type in trace/trace.h,
     // which hands it out by reference as IpmIterTraceEvent::iterate exactly as
-    // the IPQP's trace event types are handed out, and T8.7's console sink
-    // renders from it (fix1, ruling R3: the earlier "left the public surface"
+    // the IPQP's trace event types are handed out, and the console sink
+    // renders from it (the claim that it "left the public surface"
     // was wrong -- a type reachable through an installed public header on a
     // public event is on the public surface). Its replacement ON THE CALLBACK
     // is the SHARED per-iteration callback
@@ -231,7 +231,7 @@ class IpmSolverImpl {
     /// @brief Constructs a solver over `opts`.
     ///
     /// A solver binds NO program. The program is an argument of solve() and is
-    /// borrowed for the duration of that call only (M6 W5 T8.4) -- the
+    /// borrowed for the duration of that call only -- the
     /// model-taking constructor, set_nlp() and release() are gone, and so is
     /// the shared_ptr this class used to hold. What DOES survive across calls
     /// is the cross-call reuse the engine earns on its own: the symbolic
@@ -273,8 +273,8 @@ class IpmSolverImpl {
     /// previous options in force and the solver usable. Legal BETWEEN solves
     /// only.
     ///
-    /// EVERY FIELD TAKES EFFECT ON THE NEXT SOLVE, and T8.3's twelve-field
-    /// refusal is GONE with the thing it protected against (M6 W5 T8.4).
+    /// EVERY FIELD TAKES EFFECT ON THE NEXT SOLVE, and the former twelve-field
+    /// refusal is GONE with the thing it protected against.
     ///
     /// The refusal existed because the `linear` fields that configure the
     /// factorization (ordering through conditional_reproducibility, and the two
@@ -322,9 +322,9 @@ class IpmSolverImpl {
     /// A stall coinciding with the cap reports kStageStalled: the stall is
     /// recorded first and both cap doors defer to a reason already in place.
     ///
-    /// THE VERDICT IT IS REPORTED BESIDE IS NOW PER PHASE TOO (M6 W5 T8.4).
+    /// THE VERDICT IT IS REPORTED BESIDE IS NOW PER PHASE TOO.
     /// The engine resets its verdict at every phase start, so the stale-verdict
-    /// defect design §2.3 registered for this task -- a later phase leaving
+    /// defect of a later phase leaving
     /// without assigning a verdict and reporting an earlier phase's -- is gone
     /// by construction. `IpmResult::phases` carries both per phase; this
     /// accessor reports the LAST RAN phase's reason and is kept because a
@@ -339,7 +339,7 @@ class IpmSolverImpl {
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
 
     /// @brief The result a solve an exception interrupted reached, finished
-    ///        into declared space (M8 B5): status kInterrupted, the iterations
+    ///        into declared space: status kInterrupted, the iterations
     ///        taken, the last committed iterate and its multipliers. A
     ///        default-constructed result when the exception arrived before the
     ///        first phase could record a point. Consumes it: a second call
@@ -368,7 +368,7 @@ class IpmSolverImpl {
     }
 
     // eval_error_log(), kkt_analysis_count() and kkt_factor_counters() are GONE
-    // (M6 W5 T8.4). Each answered a question about a solve after the fact, from
+    //. Each answered a question about a solve after the fact, from
     // a solver that had gone on living; the answers are now SNAPSHOT FIELDS on
     // the value solve() returns -- IpmResult::eval_error_log,
     // ::kkt_analyses_total, ::counters.symbolic_analyses and
@@ -379,7 +379,7 @@ class IpmSolverImpl {
     ///        was laid against, and no structural event has happened to it
     ///        since.
     ///
-    /// TAKES THE MODEL (M6 W5 T8.4, design §2.2). The no-argument form
+    /// TAKES THE MODEL. The no-argument form
     /// dereferenced a retained program; with the program borrowed only for the
     /// duration of a solve there is nothing to dereference between calls, so
     /// the caller names the program it is asking about. What is compared is the
@@ -400,7 +400,7 @@ class IpmSolverImpl {
 
     // --- The entry point ---
     //
-    // ONE, taking the program (M6 W5 T8.4). The five phase-named entries --
+    // ONE, taking the program. The five phase-named entries --
     // optimize(), solve(), solve_optimize(), optimize_solve() and
     // solve_optimize_solve() -- were five instances of one rule; the rule is
     // now IpmOptions::phases and the sequence is an option like any other. The
@@ -431,7 +431,7 @@ class IpmSolverImpl {
     /// @brief Runs the configured phase sequence over @p model from @p x0,
     ///        starting from the shared warm-start PAYLOAD @p warm.
     ///
-    /// THE PAYLOAD ROUTE, one protocol on both engines (design 2.4). @p warm is
+    /// THE PAYLOAD ROUTE, one protocol on both engines @p warm is
     /// the declared-space currency `WarmStart` -- the same value the SQP
     /// accepts through its own payload overload, and the same value
     /// `SolveResult::warm_start` carries. It is an ARGUMENT, not
@@ -445,7 +445,7 @@ class IpmSolverImpl {
     /// they always were.
     ///
     /// WHAT IS APPLIED depends on `IpmOptions::common.start_level`, which is a
-    /// CEILING on this route and has four rungs (design 2.6):
+    /// CEILING on this route and has four rungs:
     ///
     ///   kCold   the payload is IGNORED ENTIRELY and COUNTED
     ///           (`IpmResult::counters.payload_ignored == 1`). The call is then bitwise
@@ -498,31 +498,31 @@ class IpmSolverImpl {
 
     // The ~50 validated set_*() methods that lived here, the four static
     // strto_*() parsers above them and the six string-taking setter overloads
-    // among them were REMOVED in M6 W5 T8.3. Their replacement is one value:
+    // among them were REMOVED. Their replacement is one value:
     // read options(), write the fields, hand it back through set_options(),
     // which runs the same checks over the whole struct. The setter -> field
     // table for every removed method is in
     // docs/notes/2026-09-m6-w5-migration-guide.md.
 
-    // apply_preset() was REMOVED in M6 W5 T8.3: the preset is now the free
+    // apply_preset() was REMOVED: the preset is now the free
     // function hven::ipm_preset(name), which RETURNS a full IpmOptions
     // value rather than mutating a solver's settings in place. See
     // ipm/ipm_solver_types.h.
 
-    // --- The shared per-iteration callback (M6 W5 T8.6) ---
+    // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
     ///
     /// WHEN IT FIRES: once per `ipm.iter` trace row -- one event per iterate,
     /// at the TOP of the iteration that iterate starts, after its residuals
     /// have been measured and BEFORE its KKT matrix is factorized. So the event
     /// describes the COMMITTED point of the previous step, with the diagnostics
-    /// of that point (design section 2.7 behaviour change (3)); the last event
+    /// of that point ; the last event
     /// of a phase describes the point that phase RETURNS -- on every exit,
     /// including the ones that leave from below this dispatch: the
     /// convergence-check early exit and the restoration-locally-infeasible door
     /// each fire a TERMINAL event of their own, after any `return_best`
     /// substitution has chosen the point, so the event's `x` is the point the
-    /// phase hands back (M6 W5 T8.6 fix1; before it, that door fired no event
+    /// phase hands back (that door once fired no event
     /// at all and the caller never saw the iterate it got).
     ///
     /// ONE EXIT IS THE EXCEPTION, and it is stated rather than changed: a
@@ -539,7 +539,7 @@ class IpmSolverImpl {
     /// other, flagged `IterationEvent::recovering` and under either callback
     /// scope. A kStop returned on one ends the solve at the point it showed. A
     /// token stop (SolveBudget::stop) inside restoration returns the
-    /// restoration-entry stash instead (M8 AP-5 G2).
+    /// restoration-entry stash instead.
     ///
     /// WHAT kStop DOES: the solve ends at the point the event just described --
     /// pre-factorization, so no work is spent on an answer the caller no longer
@@ -551,7 +551,7 @@ class IpmSolverImpl {
     /// The callback may throw; the exception propagates out of solve(), no
     /// solve-end trace event is emitted, and this solver stays usable.
     ///
-    /// SETTING OR CLEARING FROM INSIDE THE CALLBACK IS SAFE (M6 W5 T8.6 fix1).
+    /// SETTING OR CLEARING FROM INSIDE THE CALLBACK IS SAFE.
     /// Either call made while the callback is on the stack is DEFERRED: the
     /// stored std::function is left alone until the invocation returns, and the
     /// change is applied at that point (and, failing that -- a callback that
@@ -578,11 +578,7 @@ class IpmSolverImpl {
     /// price, the two constraint blocks and the declared-diagnostics pass,
     /// which is O(n) PER EVENT.
     ///
-    /// WHAT THAT SAVES, AND WHAT IT DOES NOT (M7 W0 T2,
-    /// `docs/notes/data/2026-09-m7-w0-t2-callback-payload/reading.md`; the cost
-    /// it was built against is W6 T6's, sections 3-4 of
-    /// `docs/notes/data/2026-09-m6-w6-attached-cost/reading.md`, +1.46 %/
-    /// +1.71 %). On the same leg, a cheap callback at kAll costs
+    /// WHAT THAT SAVES, AND WHAT IT DOES NOT. On the same leg, a cheap callback at kAll costs
     /// +1.376 %/+1.401 % instructions and at kScalars costs +0.588 %/+0.618 %.
     ///
     ///   REMOVED: 57 % of it -- the vector/diagnostic work above, measured to
@@ -611,7 +607,7 @@ class IpmSolverImpl {
     /// default mask again. Set from INSIDE the callback it takes effect at the NEXT event, exactly
     /// as a replacement callable does. An empty callable passed here is a clear, and like a clear
     /// it resets the mask to the default mask whatever @p payload says -- normalised at the setter
-    /// rather than merely documented (M7 W0 T2 fix1).
+    /// rather than merely documented.
     ///
     /// @param cb      The callback. An empty std::function is the same as
     ///                clearing (and, like clearing, resets the mask).
@@ -620,8 +616,8 @@ class IpmSolverImpl {
     void set_iteration_callback(IterationCallback cb,
                                 IterationPayload payload = kDefaultIterationPayload,
                                 CallbackScope scope = CallbackScope::kTopLevel) {
-        // AN EMPTY CALLABLE NORMALISES THE MASK TO the default mask (M7 W0 T2 fix1, the sol
-        // review's fourth Minor). An empty std::function IS a clear, and a clear resets the mask --
+        // AN EMPTY CALLABLE NORMALISES THE MASK TO the default mask. An empty std::function IS a
+        // clear, and a clear resets the mask --
         // so storing a narrow mask beside one would leave this engine in a state its own contract
         // says cannot exist. Normalised rather than refused: a caller that always routes through
         // this overload with a stored mask may legitimately pass an empty callable to disarm, and a
@@ -634,24 +630,24 @@ class IpmSolverImpl {
             this->pending_callback_ = std::move(cb);
             this->pending_payload_ = effective;
             this->pending_scope_ = effective_scope;
-            // WHICH SAFE POINT APPLIES IT (M6 W5 T8.7b, the lane's Q5).
+            // WHICH SAFE POINT APPLIES IT.
             //
             // FROM INSIDE A CALLER-SUPPLIED INVOCATION -- the iteration
             // callback or the KKT hook -- the parked value is applied the
-            // statement after that invocation returns. That is T8.6's contract
+            // statement after that invocation returns. That is the standing contract
             // and it is unchanged: a callback may still arm a hook mid-solve
             // and see it fire in this solve, which
             // `StructureEpochGating.AnEarlyCallbackArmedFromInsideTheLate
             // CallbackVerifiesFromThatHandOutOn` pins.
             //
-            // FROM ANYWHERE ELSE WHILE A SOLVE RUNS -- and since T8.7b that
-            // means A SINK METHOD, which now fires from inside a factorization
+            // FROM ANYWHERE ELSE WHILE A SOLVE RUNS -- and that
+            // includes A SINK METHOD, which now fires from inside a factorization
             // -- the value is applied at the NEXT SOLVE'S ENTRY, so the solve
             // in progress is bitwise the solve it would have been. Before this
             // task such a call took the DIRECT branch below, mid-iteration.
             //
-            // ONE SLOT PER SETTER, AND THE LAST WRITE WINS (M6 W5 T8.7b fix1,
-            // the lane's M3). A sink-origin park followed IN THE SAME SOLVE by
+            // ONE SLOT PER SETTER, AND THE LAST WRITE WINS. A sink-origin park followed IN THE
+            // SAME SOLVE by
             // an invocation-origin call to this same setter overwrites both the
             // value and the flag: the callback's value lands when that
             // invocation returns and the sink's is gone. That is the rule a
@@ -664,8 +660,8 @@ class IpmSolverImpl {
                 !(this->callback_in_flight_ || this->kkt_hook_in_flight_);
             return;
         }
-        // A DIRECT CALL SUPERSEDES ANY PENDING DEFERRAL (M6 W5 T8.7, the SQP
-        // lane's M9). A callback that parked a deferral and then THREW never
+        // A DIRECT CALL SUPERSEDES ANY PENDING DEFERRAL. A callback that parked a deferral and
+        // then THREW never
         // reached the apply point, so the optional is still engaged; without
         // this reset the next solve entry would apply that stale value OVER the
         // callback just installed here.
@@ -687,7 +683,7 @@ class IpmSolverImpl {
     /// @brief The payload mask the installed callback declared, or
     ///        the default mask when none is installed.
     ///
-    /// AN OBSERVATION POINT (M7 W0 T2 fix1): read-only, and it exists so a
+    /// AN OBSERVATION POINT: read-only, and it exists so a
     /// consumer -- and the suite -- can see what this engine was told to
     /// prepare. It reads the ACTIVE mask, so a value parked from inside a
     /// callback is not visible here until the safe point applies it, which is
@@ -701,7 +697,7 @@ class IpmSolverImpl {
     ///
     /// THE MASK GOES BACK TO the default mask, so a later attach through
     /// the default-argument call delivers the full payload and no narrowing
-    /// survives a clear (M7 W0 T2).
+    /// survives a clear.
     void clear_iteration_callback() {
         if (this->callback_in_flight_ || this->solve_in_flight_) {
             this->pending_callback_ = IterationCallback{};
@@ -719,32 +715,32 @@ class IpmSolverImpl {
         this->iteration_scope_ = CallbackScope::kTopLevel;
     }
 
-    // --- The interior-point-only KKT hook (M6 W5 T8.6; W5 T2 semantics) ---
+    // --- The interior-point-only KKT hook ---
     /// Installs the per-iteration KKT hook. The vectors and matrix it receives
     /// are in the SOLVER's variable space, which is narrower than the caller's
     /// on a problem with bound-fixed variables -- see the space note on KktHook
     /// above. THIS IS THE ONE INTERIOR-POINT-ONLY EXTENSION; the SQP engine has
     /// nothing equivalent, by design.
     ///
-    /// SETTING FROM INSIDE THE HOOK IS SAFE (M6 W5 T8.6 fix1): the replacement
+    /// SETTING FROM INSIDE THE HOOK IS SAFE: the replacement
     /// is DEFERRED to the statement after the running hook returns, so the
     /// callable is never destroyed during its own invocation.
     void set_kkt_hook(const KktHook &f) {
         if (this->kkt_hook_in_flight_ || this->solve_in_flight_) {
             this->pending_kkt_hook_ = f;
             // See set_iteration_callback() for the two safe points. A hook
-            // installed from a SINK METHOD is the case T8.7b closes: it used
+            // installed from a SINK METHOD is the case the deferral closes: it used
             // to take the direct branch below and flip `kkt_hook_enabled_`
             // mid-iteration, from inside a factorization. (The pattern
             // VERIFICATION is not the exposure: the hand-out site arms
             // `verify_kkt_pattern_for_solve_` unconditionally beside the
             // hand-out itself, so a hook armed at any moment still verifies
-            // from its first hand-out on -- M6 W5 T2. What the deferral buys
+            // from its first hand-out on. What the deferral buys
             // is that a solve's own behaviour cannot be changed by a sink
             // watching it.)
             //
             // ONE SLOT, LAST WRITE WINS, exactly as on the callback pair above
-            // (M6 W5 T8.7b fix1, the lane's M3): this setter and
+            //: this setter and
             // clear_kkt_hook() share one `std::optional`, so a sink-origin park
             // followed by a hook-origin call in the same solve keeps only the
             // second, applied when that hook returns.
@@ -765,7 +761,7 @@ class IpmSolverImpl {
     /// what clear_iteration_callback() does, and nothing in the tree re-armed a
     /// disabled hook by calling the setter with no argument.
     ///
-    /// CLEARING FROM INSIDE THE HOOK IS SAFE (M6 W5 T8.6 fix1). That is what
+    /// CLEARING FROM INSIDE THE HOOK IS SAFE. That is what
     /// disable_early_callback() -- which only flipped a flag -- used to make
     /// safe for free, and what assigning nullptr to the std::function would
     /// otherwise have broken: the callable's storage, its captures included,
@@ -796,8 +792,8 @@ class IpmSolverImpl {
     /// @param sink The sink to attach, or `nullptr` to detach. Borrowed, not
     ///             owned.
     ///
-    /// THE SINK A SOLVE ACTUALLY WRITES TO IS COMPOSED AT SOLVE ENTRY (M6 W5
-    /// T8.7). When `common.print_level` says printing is on, the solver builds
+    /// THE SINK A SOLVE ACTUALLY WRITES TO IS COMPOSED AT SOLVE ENTRY. When `common.print_level`
+    /// says printing is on, the solver builds
     /// its own `ConsoleTraceSink` and fans out over BOTH -- this sink first,
     /// the console second -- so attaching a console never displaces a caller's
     /// sink, and a caller's stream is byte-identical with printing on and off
@@ -805,8 +801,7 @@ class IpmSolverImpl {
     /// fields is wall-clock, and two runs of one solve differ there by
     /// construction, console or no console).
     ///
-    /// @throws std::logic_error if a solve is in flight on this solver (M6 W5
-    ///         T8.7 fix1, the lane's M1 and astra's I1). The composition above
+    /// @throws std::logic_error if a solve is in flight on this solver. The composition above
     ///         is fixed for the solve, so a call made from inside an iteration
     ///         callback, a KKT hook or a sink's own method could not take
     ///         effect in it: before this refusal such a call replaced the
@@ -844,16 +839,16 @@ class IpmSolverImpl {
 
     // --- Constraint-multiplier seeding ---
     //
-    // THE TWO VALUES MOVED (M6 W5 T8.5) to `warmstart/seeding.h`, beside the
+    // THE TWO VALUES MOVED to `warmstart/seeding.h`, beside the
     // SQP's own seeded-dual band -- three policies, three derivations, one
-    // header, values DELIBERATELY NOT UNIFIED (design 2.4). M6 W5 T8.10 swept
-    // the call sites that spelled them on this class and dropped the aliases:
+    // header, values DELIBERATELY NOT UNIFIED. The call sites that spelled them on this class
+    // were swept and the aliases dropped:
     // `hven::kSeededInequalityMultiplierFloor` and `::kSeededMultiplierMax` are the
     // only names for these two values now.
 
     // set_initial_multipliers() / clear_initial_multipliers() and the three
-    // staged_*_mults_ / mults_staged_ members they armed were REMOVED in
-    // M6 W5 T8.5. The replacement is the MULTIPLIERS-ONLY SEED on the payload
+    // staged_*_mults_ / mults_staged_ members they armed were REMOVED. The replacement is the
+    // MULTIPLIERS-ONLY SEED on the payload
     // route: a WarmStart whose `primal_` is EMPTY carries multipliers and
     // nothing else, and `solve(model, x0, warm, budget)` applies them through
     // exactly the install site the staged seed used, with the same clamps and
@@ -877,7 +872,7 @@ class IpmSolverImpl {
     bool solve_completed_ = false;
 
     // stage_warm_start() / clear_staged_warm_start() and the staged_warm_ /
-    // warm_staged_ pair they armed were REMOVED in M6 W5 T8.5, together with
+    // warm_staged_ pair they armed were REMOVED, together with
     // this class's own export. Their replacements:
     //
     //   stage_warm_start(p); solve(m, x0)  ->  solve(m, x0, p)
@@ -895,7 +890,7 @@ class IpmSolverImpl {
 
     // --- Printing ---
     //
-    // THE CONSOLE TABLE LEFT THIS CLASS IN M6 W5 T8.7. `print_header()`,
+    // THE CONSOLE TABLE LEFT THIS CLASS. `print_header()`,
     // `print_banner()`, `print_stats()`, `print_last_iterate()`,
     // `print_timing_summary()` and `calculate_color()` are gone; what they
     // wrote is written by `ConsoleTraceSink` (`trace/console_trace_sink.h`)
@@ -903,7 +898,7 @@ class IpmSolverImpl {
     // itself when `common.print_level` says printing is on. `print_settings()`
     // was declared and defined with NO caller and is simply deleted.
     //
-    // AND M6 W5 T8.7b TOOK THE REST. The per-phase Beginning/Finished lines,
+    // AND THE REST MOVED TOO. The per-phase Beginning/Finished lines,
     // the KKT-analysis block, the per-PHASE exit statistics and the nine
     // messages are `ipm.phase.begin`/`.end`, `ipm.kkt_analysis`,
     // `ipm.phase.exit` and `ipm.message`; `interior_point_solver_print.cpp` is
@@ -949,7 +944,7 @@ class IpmSolverImpl {
     // unscale_reported_outputs divides it out.
     IpmResult result_;
     EvalErrorLog eval_error_log_;
-    // BORROWED, NOT OWNED (M6 W5 T8.4). Non-null only for the duration of one
+    // BORROWED, NOT OWNED. Non-null only for the duration of one
     // solve() call: bound after the argument checks and nulled on every exit,
     // a throw included, by a scope guard. Never dereferenced between calls --
     // the cross-call reuse this solver earns is keyed on the identity token
@@ -1027,7 +1022,7 @@ class IpmSolverImpl {
     void transcribe_bound_program();
 
     /// Whether the analysis in hand is the one @p model's current structure was
-    /// laid against -- the identity token of design §2.2, WITHOUT the
+    /// laid against -- the identity token, WITHOUT the
     /// option-staleness conjunct the public query adds.
     bool analysis_matches(const NonLinearProgram &model) const;
 
@@ -1261,7 +1256,7 @@ class IpmSolverImpl {
     // Lifetime count of KKT sparsity analyses; see kkt_analysis_count().
     Index kkt_analysis_count_ = 0;
 
-    // THE LIFETIME-SAFE IDENTITY TOKEN (M6 W5 T8.4, design §2.2). Which program
+    // THE LIFETIME-SAFE IDENTITY TOKEN. Which program
     // the analysis above belongs to, recorded as the program's own structural
     // identity rather than as its address -- the whole point being that the
     // address is gone between calls and a new program may reuse it. Read by
@@ -1298,11 +1293,11 @@ class IpmSolverImpl {
     // together, so the pair stays matched). Empty when no phase ran.
     Eigen::VectorXd exit_grad_lag_;
 
-    // THE PROVENANCE OF THAT RIGHT-HAND SIDE (M6 W5 T8.4 fix1). A captured
+    // THE PROVENANCE OF THAT RIGHT-HAND SIDE. A captured
     // vector is not a measurement until three things are true of the
     // EVALUATION that produced it, and not one of them can be read off the
     // vector's own size or off the restoration flag the exit happens to carry
-    // -- which is exactly what the T8.4 guard tried to do:
+    // -- which is exactly what an earlier guard tried to do:
     //
     //   (a) OBJECTIVE-BEARING. The feasibility phase evaluates through
     //       eval_soe at objective scale 0.0 and the SOE arm then
@@ -1351,14 +1346,14 @@ class IpmSolverImpl {
     ExitEvalProvenance exit_eval_prov_;
 
     /// The OBJECTIVE of the iterate stored in best_xsl_scratch_, snapshotted
-    /// beside it (M6 W5 T8.4 fix1). Without it a return_best_ exit reported
+    /// beside it. Without it a return_best_ exit reported
     /// `f` from iters.back() -- the LAST iterate -- beside x, multipliers and
     /// residuals from the BEST one, so the objective did not belong to the
     /// point being returned. Read only on the substituted path.
     double best_prim_obj_scratch_ = 0.0;
 
-    /// THE PROCESS-UNIQUE ID OF THIS SOLVER'S CURRENT ANALYSIS (M6 W5 T8.4
-    /// fix1), issued at each lay and NEVER reused -- not by this solver, not by
+    /// THE PROCESS-UNIQUE ID OF THIS SOLVER'S CURRENT ANALYSIS, issued at each lay and NEVER
+    /// reused -- not by this solver, not by
     /// another, not after this object dies. 0 until this solver has analysed.
     ///
     /// It replaces the analysis-identity conjunct that compared a captured
@@ -1380,7 +1375,7 @@ class IpmSolverImpl {
     std::uint64_t analyzed_owner_id_ = 0;
 
     // THE PER-PHASE ITERATION CEILING IN FORCE, which alg_impl reads in place
-    // of opts_.max_iters (M6 W5 T8.4). Written once per call by the solve
+    // of opts_.max_iters. Written once per call by the solve
     // entry: min(SolveBudget::max_iterations, opts_.max_iters) when the caller
     // named a budget, and opts_.max_iters otherwise -- so a caller can tighten
     // this engine's own limit and never loosen it. Equal to opts_.max_iters on
@@ -1483,8 +1478,8 @@ class IpmSolverImpl {
     KktHook kkt_hook_;
     bool kkt_hook_enabled_ = false;
 
-    /// THE IN-FLIGHT GUARDS AND THE DEFERRED CHANGES (M6 W5 T8.6 fix1, the SQP
-    /// lane's M1). Each flag is true for exactly the duration of one invocation
+    /// THE IN-FLIGHT GUARDS AND THE DEFERRED CHANGES. Each flag is true for exactly the duration
+    /// of one invocation
     /// of the callable beside it; a set_/clear_ made in that window parks its
     /// new value in the optional instead of assigning the std::function that is
     /// running -- which would destroy the callable's storage, and its captures,
@@ -1495,19 +1490,19 @@ class IpmSolverImpl {
     bool kkt_hook_in_flight_ = false;
     std::optional<IterationCallback> pending_callback_;
     std::optional<KktHook> pending_kkt_hook_;
-    // WHICH OF THE TWO SAFE POINTS the parked value belongs to (M6 W5 T8.7b).
+    // WHICH OF THE TWO SAFE POINTS the parked value belongs to.
     // False: the statement after the running callback/hook invocation returns
-    // (T8.6's contract, unchanged). True: the next solve's ENTRY, which is
+    // (the standing contract, unchanged). True: the next solve's ENTRY, which is
     // where a value parked by a SINK method -- or by anything else that
     // reaches a setter mid-solve with no invocation on the stack -- is
     // applied, so the solve in progress is unchanged bitwise.
     bool pending_callback_at_entry_ = false;
     bool pending_kkt_hook_at_entry_ = false;
-    /// The SHARED per-iteration callback (M6 W5 T8.6). No separate arming flag:
+    /// The SHARED per-iteration callback. No separate arming flag:
     /// an installed std::function is armed and an empty one is not, which is
     /// the whole of clear_iteration_callback().
     IterationCallback iteration_callback_;
-    /// WHAT THAT CALLBACK DECLARED IT READS (M7 W0 T2), and the only thing
+    /// WHAT THAT CALLBACK DECLARED IT READS, and the only thing
     /// fire_iteration_event prepares beyond the scalars. kVectors | kDiagnostics is what the
     /// default-argument set_iteration_callback() installs and what a clear resets
     /// to, so an engine with no callback carries no narrowing into the next
@@ -1541,7 +1536,7 @@ class IpmSolverImpl {
     /// The sink the CALLER attached, or null. Never owned; see attach_trace().
     TraceSink *user_trace_ = nullptr;
 
-    /// THE EFFECTIVE SINK FOR THE SOLVE IN FLIGHT, or null (M6 W5 T8.7).
+    /// THE EFFECTIVE SINK FOR THE SOLVE IN FLIGHT, or null.
     /// Composed at `run_phase_sequence` entry -- the caller's sink alone, the
     /// console alone, or a fan-out over both -- and every emit site in this
     /// class reads THIS, so a caller's stream is byte-identical whether or not
@@ -1562,7 +1557,7 @@ class IpmSolverImpl {
     /// movable, so the pointers it holds are stable.
     std::unique_ptr<FanOutTraceSink> fanout_;
 
-    // --- Instrumentation ledger (M6 W5 T8.7) ---
+    // --- Instrumentation ledger ---
     /// The attached ledger, or null. Never owned; see attach_ledger().
     Ledger *ledger_ = nullptr;
     /// The prefix every record's label is built from; see attach_ledger().
@@ -1573,7 +1568,7 @@ class IpmSolverImpl {
     Index solve_counter_ = 0;
 
     /// Numeric factorizations performed by KKT engines this solver has RETIRED
-    /// (M6 W5 T8.7 fix1, the lane's M3). `set_qp_params()` -- the one site that
+    ///. `set_qp_params()` -- the one site that
     /// calls `KktFactorization::reconfigure()`, and so the one site that
     /// REPLACES the linear engine -- adds the outgoing engine's count here
     /// before the replacement. Never reset while the solver lives.
@@ -1598,7 +1593,7 @@ class IpmSolverImpl {
 
     /// Factorizations on the dense arm (taken or reported exactly singular) since
     /// construction, monotone the same way; IpmResult::counters.dense_factorizations is the
-    /// difference of two readings (M8 DN-3).
+    /// difference of two readings.
     Index retired_dense_factorizations_ = 0;
     Index lifetime_dense_factorize_count() const {
         return retired_dense_factorizations_ + kkt_sol_.counters().dense_factorize_count +
@@ -1612,7 +1607,7 @@ class IpmSolverImpl {
     Index trace_phase_ = 0;
 
     /// The iteration `alg_impl` is currently on, written at the top of its loop
-    /// and read by `factor_impl`'s `ipm.message` emits (M6 W5 T8.7b).
+    /// and read by `factor_impl`'s `ipm.message` emits.
     ///
     /// A MEMBER FOR THE SAME REASON `trace_phase_` IS ONE, and for a second:
     /// `factor_impl` does not see the loop counter at all, and threading an
@@ -1621,8 +1616,8 @@ class IpmSolverImpl {
     /// which the message serializer writes as `null`.
     Index trace_iter_ = -1;
 
-    /// WHAT `alg_impl` LEAVES BEHIND for the `ipm.phase.exit` event (M6 W5
-    /// T8.7b), filled at its tail exactly where `print_exit_stats()` was called
+    /// WHAT `alg_impl` LEAVES BEHIND for the `ipm.phase.exit` event, filled at its tail exactly
+    /// where `print_exit_stats()` was called
     /// and read by `run_phase_sequence` one statement after `alg_impl` returns.
     ///
     /// A COPY OF THE ROW, not a reference: `iters` is an `alg_impl` local and
@@ -1632,7 +1627,7 @@ class IpmSolverImpl {
     /// integers, a bool and one record copy per PHASE -- not per iteration --
     /// and making it conditional would put a second predicate between the
     /// algorithm and its own bookkeeping for no measurable saving.
-    /// THE ROW'S INDEX IS NOT KEPT (M6 W5 T8.7b fix1, the lane's M4): the loop
+    /// THE ROW'S INDEX IS NOT KEPT: the loop
     /// stamps `Citer.iter_ = i` and pushes one row per iteration, so the index
     /// IS `row.iter_` and a second member would be the same number twice.
     struct PhaseExitScratch {
@@ -1651,8 +1646,7 @@ class IpmSolverImpl {
     // exit, a throw included. Read by set_options() and by attach_trace(), both
     // of which refuse to replace what a running solve is using.
     //
-    // NO RESTORATION MODE BUILDS A SECOND SOLVER (M6 W5 T8.7 fix1, astra's
-    // Minor; an earlier sentence here said one did). All three modes run IN
+    // NO RESTORATION MODE BUILDS A SECOND SOLVER. All three modes run IN
     // PLACE on this object: `off` builds no strategy at all, `proximal_switch`
     // builds a `ProximalSwitchRestoration` and `l1_nested` a
     // `NestedL1Restoration`, and both of those are STRATEGY objects that reuse
@@ -1670,14 +1664,14 @@ class IpmSolverImpl {
     /// call at run_phase_sequence's entry (NOT per phase -- a stop in phase 0
     /// has to reach the phase loop that decides whether phase 1 runs).
     ///
-    /// PLACED HERE, BEFORE last_stop_reason_, deliberately (M6 W5 T8.6): that
+    /// PLACED HERE, BEFORE last_stop_reason_, deliberately: that
     /// member is the LAST one on purpose, so that appending to this class moves
     /// no existing offset. This bool goes beside solve_in_flight_ instead, in
     /// the padding that flag's own word already had -- so the tail layout is
     /// unchanged and last_stop_reason_ stays last. sizeof() still moves (the
     /// std::function member above), which is named in this task's P-SYM set.
     bool interrupt_requested_ = false;
-    // THE INTERRUPTED SOLVE'S STATE (M8 B5): whether the phase loop is running
+    // THE INTERRUPTED SOLVE'S STATE: whether the phase loop is running
     // (an exception outside it leaves nothing to finish), whether alg_impl's
     // recorder took the committed point, and whether a finished partial result
     // waits in result_ for take_interrupted_result(). All reset at every call's
@@ -1685,12 +1679,12 @@ class IpmSolverImpl {
     bool in_phase_loop_ = false;
     bool interrupted_point_recorded_ = false;
     bool interrupted_result_ready_ = false;
-    // TRUE UNTIL A STEP MOVES THE POINT (M8 B5): an evaluation failure while it
+    // TRUE UNTIL A STEP MOVES THE POINT: an evaluation failure while it
     // holds is a failure AT THE START POINT -- an EvaluationError propagates,
     // a non-finite value ends the solve kNumericalError (kNonFiniteStart).
     bool solve_at_start_ = true;
-    // AN ENTRY FAILURE init_impl LEFT FOR THE PHASE'S FIRST ITERATE (M8 B5
-    // riders): a non-finite start-point (or re-initialization) evaluation, or
+    // AN ENTRY FAILURE init_impl LEFT FOR THE PHASE'S FIRST ITERATE: a non-finite start-point (or
+    // re-initialization) evaluation, or
     // an initial factorization that left no numerics. Nothing was factorized or
     // solved from it; alg_impl's first evaluation ends the phase kNumericalError
     // on it. Reset at every call's entry and consumed by the phase that reads it.
@@ -1733,16 +1727,16 @@ class IpmSolverImpl {
     /// except those stores' own kNone guards. LAST data member on purpose:
     /// appending it moves no existing member's offset.
     IpmPhaseStop last_stop_reason_ = IpmPhaseStop::kNone;
-    /// The call's `SolveBudget::stop` (M8 AP-5 G1), copied at run_phase_sequence's
+    /// The call's `SolveBudget::stop`, copied at run_phase_sequence's
     /// entry and polled at each iteration top beside `interrupt_requested_`.
     StopToken stop_token_;
-    /// Whether THIS call's stop was the token's rather than the callback's (M8
-    /// AP-5 G1, the orchestrator's ruling: a token stop has its own console
+    /// Whether THIS call's stop was the token's rather than the callback's (a token stop has its
+    /// own console
     /// message kinds). Set where the token stop latches `interrupt_requested_`,
     /// reset beside it at every call's entry; read only to pick the message
     /// kind.
     bool stop_requested_latched_ = false;
-    /// The callback's last action was kStopReturnBest (M8 AP-5 G3). Cleared at
+    /// The callback's last action was kStopReturnBest. Cleared at
     /// every call's entry; read at the stop exit.
     bool stop_return_best_ = false;
     /// The record of the iterate track_best_iterate stored in best_xsl_scratch_, built by
@@ -1750,7 +1744,7 @@ class IpmSolverImpl {
     IterationRecord best_record_scratch_;
     double best_elapsed_scratch_ = 0.0;
 
-    /// THE RESTORATION-ENTRY STASH (M8 AP-5 G2): the point feasibility
+    /// THE RESTORATION-ENTRY STASH: the point feasibility
     /// restoration was entered from, copied by dispatch_restoration_entry BEFORE
     /// the entry's multiplier initialisation, and only when the call's token
     /// `stop_possible()` (a callback stop never reads it). The same five
@@ -1821,8 +1815,8 @@ class IpmSolverImpl {
 
     // `payload` is the warm-start currency the three-argument public overload
     // was handed, or nullptr on the cold one. Borrowed for the call: this
-    // function copies what it needs and retains nothing (M6 W5 T8.5, which
-    // replaced the staged_warm_/warm_staged_ pair with this parameter).
+    // function copies what it needs and retains nothing (this parameter replaced the
+    // staged_warm_/warm_staged_ pair).
     IpmResult run_phase_sequence(NonLinearProgram &model, const Eigen::VectorXd &x,
                                  const std::vector<PhaseStep> &steps, SolveBudget budget,
                                  const WarmStart *payload);
@@ -1860,7 +1854,7 @@ class IpmSolverImpl {
     // what makes this checkable at staging while the stamp is not. Read off the
     // program, not this solver's cached copies. `entry` names the public entry.
     /// The AGAINST-THE-PROBLEM half: every block at the declared dimensions.
-    /// Needs a bound program, so it runs at solve entry (M6 W5 T8.4).
+    /// Needs a bound program, so it runs at solve entry.
     void validate_warm_start_dimensions(const WarmStart &data, const char *entry) const;
     /// The PAYLOAD'S-OWN half: every block a real number. Needs no program, so
     /// it runs at the staging call, where a caller can still act on it.
@@ -1922,7 +1916,7 @@ class IpmSolverImpl {
     // the ladder runs out of attempts with inertia still wrong. `base_singular`
     // declares the base matrix singular: no base attempt, delta_c engaged (when
     // available), the ladder entered at `ipurt`. `dc_applied` is set iff the call
-    // left delta_c in the KKT buffer. `stop` (M8 AP-5 G4) is polled between ladder
+    // left delta_c in the KKT buffer. `stop` is polled between ladder
     // attempts; a requested stop returns kLadderStopped with the iterate untouched
     // (only the KKT buffer's values moved). Null at the dense guard's re-run.
     static constexpr int kLadderStopped = -2;
@@ -2149,14 +2143,14 @@ class IpmSolverImpl {
                   EigenRef<VectorXd> GX, EigenRef<VectorXd> AGXS_FX,
                   Eigen::SparseMatrix<double, Eigen::RowMajor> &KKTmat, double mu);
 
-    // THE NON-FINITE SCREEN over one full evaluation (M8 B5): the objective
+    // THE NON-FINITE SCREEN over one full evaluation: the objective
     // value @p f, its gradient @p grad, the KKT matrix values and the
     // right-hand side @p rhs. nullptr when every value is finite, else the name
     // of the first block that is not, for a message.
     const char *nonfinite_quantity(double f, const Eigen::VectorXd &grad,
                                    const Eigen::VectorXd &rhs) const;
 
-    // THE INTERRUPTED SOLVE (M8 B5). record_interrupted_point runs while an
+    // THE INTERRUPTED SOLVE. record_interrupted_point runs while an
     // exception unwinds alg_impl, finish_interrupted_result while it unwinds
     // run_phase_sequence; see take_interrupted_result().
     void record_interrupted_point(const Eigen::VectorXd &xsl, Index rows) noexcept;
@@ -2198,7 +2192,7 @@ class IpmSolverImpl {
     // it needs in hand, and computing it here instead would add a reduction at
     // two of them.
     //
-    // M8 AP-5 G2: when a token can fire it also takes the restoration-entry stash
+    // When a token can fire it also takes the restoration-entry stash
     // (resto_stash_) from `entry_row` and the XSL/RHS/bound duals as they stand,
     // before anything is written. `newton_form_installed` says whether RHS's
     // primal block carries the mu-form bound terms (every door taken after the
@@ -2354,7 +2348,7 @@ class IpmSolverImpl {
     SolveStatus converge_check(std::vector<IpmIterate> &iters);
 
     /// @brief Builds ONE IterationEvent from the live iterate and hands it to
-    ///        the installed per-iteration callback (M6 W5 T8.6).
+    ///        the installed per-iteration callback.
     ///
     /// EVERY FIELD IS BUILT IN DECLARED SPACE AND CALLER UNITS, by the same
     /// arithmetic the declared-space seam in run_phase_sequence applies to the
@@ -2365,7 +2359,7 @@ class IpmSolverImpl {
     /// from_grad_lag through the `grad_lag` door -- no evaluation, so an armed
     /// callback moves no evaluation counter.
     ///
-    /// THE PROVENANCE RULE IS THE RESULT'S (T8.4 fix1): an event taken while
+    /// THE PROVENANCE RULE IS THE RESULT'S: an event taken while
     /// feasibility restoration is active reports all four diagnostics NaN with
     /// the two constraint blocks EMPTY, and an event from a feasibility phase
     /// (SOE) reports `stationarity` NaN alone -- exactly what the
@@ -2415,8 +2409,8 @@ class IpmSolverImpl {
     /// @brief The four shared diagnostics, from a REDUCED-space Lagrangian
     ///        gradient -- the one arithmetic the result and the event share.
     ///
-    /// FACTORED OUT AT M6 W5 T8.6 fix1 (astra item 2). T8.4's declared-space
-    /// seam in run_phase_sequence and T8.6's event builder had two copies of
+    /// FACTORED OUT of two places: the declared-space
+    /// seam in run_phase_sequence and the event builder had two copies of
     /// this conversion; a caller comparing an event against the result it
     /// eventually gets must not find two answers to one question, and two
     /// copies drift. The result path's numbers are unchanged by the move --
@@ -2490,7 +2484,7 @@ class IpmSolverImpl {
                             bool &recorded);
 
     /// True when the best tracker runs: a return-best option, an installed
-    /// callback or a stop token that can fire (M8 AP-5 G3). Latched at the
+    /// callback or a stop token that can fire. Latched at the
     /// call's entry, so a callback that uninstalls itself mid-solve does not
     /// stop the tracking. Tracking copies and never steers.
     bool best_tracking_armed() const noexcept { return best_tracking_armed_; }
@@ -2500,7 +2494,7 @@ class IpmSolverImpl {
     /// see analyzed_owner_id_.
     static std::uint64_t next_owner_id();
 
-    /// THE ONE LEDGER WRITE (M6 W5 T8.7), called from both public solve()
+    /// THE ONE LEDGER WRITE, called from both public solve()
     /// overloads after the entry clock has stopped and `wall_seconds` has been
     /// stamped -- the SQP driver's `record_solve` funnel in shape. Does nothing
     /// when no ledger is attached; a solve that leaves by an exception never
@@ -2511,7 +2505,7 @@ class IpmSolverImpl {
     ///        top of this call; the record's `factorizations` is the
     ///        difference, so a reused solver does not charge this record for a
     ///        previous call's work. That accessor and not
-    ///        `kkt_sol_.counters().factorize_count` (M6 W5 T8.7 fix1): the
+    ///        `kkt_sol_.counters().factorize_count`: the
     ///        latter counts per ENGINE INSTANCE and restarts at zero when
     ///        set_qp_params() replaces the engine, which a call on a DIFFERENT
     ///        program does -- and a difference taken across such a call is
@@ -2520,7 +2514,7 @@ class IpmSolverImpl {
 
     // --- Printing methods ---
     //
-    // NONE LEFT (M6 W5 T8.7b). `print_beginning`, `print_finished` and
+    // NONE LEFT. `print_beginning`, `print_finished` and
     // `print_exit_stats` were the last three, and
     // the retired `src/drivers/interior_point_solver_print.cpp` -- the file that held them
     // -- is deleted. What they wrote is written by `ConsoleTraceSink` from

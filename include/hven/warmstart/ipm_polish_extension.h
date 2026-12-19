@@ -45,7 +45,6 @@ struct IpmPolishData {
     /// Barrier parameter at exit, on the caller's objective scale. The
     /// crossover and the NLP engine refuse it; the SQP driver's IPQP tier
     /// adopts it as initial STATE only, through spec 5.3's clamp.
-    /// `.superpowers/w1-t7-report.md` FIX ROUND 2.
     double mu = 0.0;
     /// n, >= 0: prices lower(i) <= x(i). 0 where that side is not finite, where
     /// a fixed-variable treatment eliminated the variable, or where the side is

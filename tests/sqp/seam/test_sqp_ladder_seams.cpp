@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_sqp_ladder_seams.cpp — the M7 W2 ladder round's driver fixtures through the
+// test_sqp_ladder_seams.cpp — the failure-ladder driver fixtures through the
 // HVEN_TESTING ladder seam (hven/detail/sqp/ladder_testing.h; docs/testing.md,
 // the sixth seam). Compiled only into hven_sqp_seam_tests.
 //
@@ -11,13 +11,13 @@
 //   L3  READING6's shape: a QP ended by an E2 termination at h > feas_tol opens the
 //       elastic tier; at a feasible iterate the shrink ladder stays (the DALLASM
 //       major-1 guard); a plain kNumericalError keeps the shrink ladder; the guard's
-//       h reads the box (L2).
+//       h reads the box.
 //   SDL-4 a certificate bound-half refusal is routed as an E2 termination, and to the elastic
 //       tier at any h when its iterate is past the shrink ladder's box tolerance.
-//   CERT-1 (M7 W2 C12) a restoration that converges where every row is inside
-//       feas_tol but their l1 sum is not certifies nothing (BRITGAS under W1); since
-//       SNR it resumes, the resume test reading the convergence test's inf-norm.
-//   WC  (M8 walk cap) an elastic rung returned kOptimal OFF its rows at s = 0 -- what the
+//   CERT-1 a restoration that converges where every row is inside
+//       feas_tol but their l1 sum is not certifies nothing (BRITGAS's shape); it now
+//       resumes, the resume test reading the convergence test's inf-norm.
+//   WC an elastic rung returned kOptimal OFF its rows at s = 0 -- what the
 //       uncapped footprint excuse produced -- is not `closed` (the rung-residual bound),
 //       and a zero elastic step at h > feas_tol that a report DID call usable is
 //       exhaustion, not an unjudged accept: both route to restoration.
@@ -141,11 +141,11 @@ SqpOptions quiet() {
     SqpOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
     // THE SEAM'S FORCED FAILURE KEEPS THE OPTIMAL STEP in `qs.x` -- a failure no
-    // real walk hands back -- so the M7 W2 R2 failed-subproblem step would simply
+    // real walk hands back -- so the failed-subproblem step would simply
     // take it. These fixtures pin the ladder's ROUTING of a failure: it is off here.
     o.advanced.qp_failure_step = false;
     // These fixtures pin every row read against a counted query; the column rule's
-    // start-point Jacobian probe (default kAuto since M7 W2 SCW) is a counted query
+    // start-point Jacobian probe (default kAuto) is a counted query
     // that reads no row value, and is pinned in test_column_scaling.cpp.
     o.column_scaling = SqpColumnScaling::kOff;
     return o;
@@ -190,11 +190,11 @@ TEST(SqpLadderSeam, L1ARefusedRequestAtAFeasiblePointIsNeverInfeasible) {
     EXPECT_GE(sol.counters.qp_failures_routed, 1);
 }
 
-// resto-mono G2: every walk QP fails, at a FEASIBLE start (h = 0), as a plain numerical error
-// (no E2 stamp, so no elastic tier). The shrink ladder runs to the radius floor -- and there,
-// with nothing to restore, the solve ends with the subproblem failure at the start point instead
-// of entering restoration (which resumed at once and handed the same QP back, until the entry
-// rule refused: MESH/SPANHYD/MSS1's loop).
+// G2 (the feasible-start exit): every walk QP fails, at a FEASIBLE start (h = 0), as a plain
+// numerical error (no E2 stamp, so no elastic tier). The shrink ladder runs to the radius floor --
+// and there, with nothing to restore, the solve ends with the subproblem failure at the start point
+// instead of entering restoration (which resumed at once and handed the same QP back, until the
+// entry rule refused: MESH/SPANHYD/MSS1's loop).
 TEST(SqpLadderSeam, G2ASolverFailureAtAFeasiblePointIsNoRestorationRequest) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1000;
@@ -286,10 +286,10 @@ TEST(SqpLadderSeam, L3TheGuardReadsTheBox) {
     expect_line_optimum(sol);
 }
 
-// SDL-4: a certificate bound-half refusal (kNumericalError, formerly kInfeasible) whose iterate
-// stands off its box past feas_tol is no step the shrink ladder can retry; it opens the elastic
-// tier at every h -- here also at a FEASIBLE iterate, where an E2 termination would shrink.
-// Without the route the solve ends kNumericalError at the first major.
+// THE BOUND-REFUSAL ROUTE: a certificate bound-half refusal (kNumericalError, formerly kInfeasible)
+// whose iterate stands off its box past feas_tol is no step the shrink ladder can retry; it opens
+// the elastic tier at every h -- here also at a FEASIBLE iterate, where an E2 termination would
+// shrink. Without the route the solve ends kNumericalError at the first major.
 TEST(SqpLadderSeam, Sdl4ABoundRefusalOffItsBoxTakesTheElasticTierAtEveryH) {
     for (const Vec &x0 : {vec2(0.0, 2.0), vec2(0.0, 0.0)}) {
         const SeamReset guard;
@@ -311,8 +311,9 @@ TEST(SqpLadderSeam, Sdl4ABoundRefusalOffItsBoxTakesTheElasticTierAtEveryH) {
     }
 }
 
-// SDL-4's E2 guard: a bound refusal whose iterate the shrink ladder can retry (here the solved
-// step, in its box) is routed as an E2 termination -- at a feasible iterate the ladder stays.
+// The bound-refusal route's E2 guard: a bound refusal whose iterate the shrink ladder can retry
+// (here the solved step, in its box) is routed as an E2 termination -- at a feasible iterate the
+// ladder stays.
 TEST(SqpLadderSeam, Sdl4ARetryableBoundRefusalAtAFeasibleIterateKeepsTheShrinkLadder) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -328,9 +329,10 @@ TEST(SqpLadderSeam, Sdl4ARetryableBoundRefusalAtAFeasibleIterateKeepsTheShrinkLa
     expect_line_optimum(sol);
 }
 
-// SDL-4's `linearization_violated ||` disjunct: a bound refusal whose iterate the shrink ladder
-// can retry, at h = 2 > feas_tol, opens the elastic tier (a smaller box cannot cure a violated
-// linearization). Without the disjunct only the retryability test routes, and this one shrinks.
+// The bound-refusal route's `linearization_violated ||` disjunct: a bound refusal whose iterate the
+// shrink ladder can retry, at h = 2 > feas_tol, opens the elastic tier (a smaller box cannot cure a
+// violated linearization). Without the disjunct only the retryability test routes, and this one
+// shrinks.
 TEST(SqpLadderSeam, Sdl4ARetryableBoundRefusalAtAnInfeasibleIterateTakesTheElasticTier) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -348,9 +350,9 @@ TEST(SqpLadderSeam, Sdl4ARetryableBoundRefusalAtAnInfeasibleIterateTakesTheElast
     expect_line_optimum(sol);
 }
 
-// SDL-6: a certificate ROW-HALF refusal (kNumericalError, formerly kInfeasible without a verified
-// certificate) keeps its former route at an infeasible iterate: the elastic tier opens.
-// Without the route the plain kNumericalError takes the shrink ladder (L3's control).
+// THE ROW-REFUSAL ROUTE: a certificate ROW-HALF refusal (kNumericalError, formerly kInfeasible
+// without a verified certificate) keeps its former route at an infeasible iterate: the elastic tier
+// opens. Without the route the plain kNumericalError takes the shrink ladder (L3's control).
 TEST(SqpLadderSeam, Sdl6ARowRefusalAtAnInfeasibleIterateOpensTheElasticTier) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -368,9 +370,9 @@ TEST(SqpLadderSeam, Sdl6ARowRefusalAtAnInfeasibleIterateOpensTheElasticTier) {
     expect_line_optimum(sol);
 }
 
-// SDL-4 x R2: a retryable bound refusal at a feasible iterate is a step known past the
-// trust-region window; it is not offered as the failed subproblem's step (qp_failure_step ON),
-// so the shrink ladder routes it and nothing is judged.
+// The bound-refusal route with the failed-subproblem step on: a retryable bound refusal at a
+// feasible iterate is a step known past the trust-region window; it is not offered as the failed
+// subproblem's step (qp_failure_step ON), so the shrink ladder routes it and nothing is judged.
 TEST(SqpLadderSeam, Sdl4ABoundRefusalIsNotOfferedAsAFailureStep) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -389,10 +391,10 @@ TEST(SqpLadderSeam, Sdl4ABoundRefusalIsNotOfferedAsAFailureStep) {
     expect_line_optimum(sol);
 }
 
-// SDL-6's guard: at a FEASIBLE iterate the QP is feasible (d = 0), so a row refusal there is the
-// walk's, and the shrink ladder stays.
-// RF-1 design 3.3 (declared move of the SDL-6 pin): a row refusal at a feasible iterate goes to
-// the elastic tier, at any h, instead of the shrink ladder.
+// The row-refusal route's guard (superseded below): at a FEASIBLE iterate the QP is feasible
+// (d = 0), so a row refusal there is the walk's, and the shrink ladder stays.
+// The QP-failure retry ladder (declared move of the row-refusal pin): a row refusal at a feasible
+// iterate goes to the elastic tier, at any h, instead of the shrink ladder.
 TEST(SqpLadderSeam, Rf1ARowRefusalAtAFeasibleIterateGoesElastic) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -408,9 +410,9 @@ TEST(SqpLadderSeam, Rf1ARowRefusalAtAFeasibleIterateGoesElastic) {
     expect_line_optimum(sol);
 }
 
-// SDL-6 x R2: a row refusal at a feasible iterate is not a point of the subproblem's feasible
-// set; it is not offered as the failed subproblem's step (qp_failure_step ON), and nothing is
-// judged.
+// The row-refusal route with the failed-subproblem step on: a row refusal at a feasible iterate is
+// not a point of the subproblem's feasible set; it is not offered as the failed subproblem's step
+// (qp_failure_step ON), and nothing is judged.
 TEST(SqpLadderSeam, Sdl6ARowRefusalIsNotOfferedAsAFailureStep) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -424,14 +426,14 @@ TEST(SqpLadderSeam, Sdl6ARowRefusalIsNotOfferedAsAFailureStep) {
 
     EXPECT_EQ(Seam::forced, 1);
     EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
-    // RF-1 design 3.3: routed to the elastic tier, not the shrink ladder.
+    // Routed to the elastic tier, not the shrink ladder (the retry ladder's row-refusal route).
     EXPECT_EQ(sol.counters.elastic_activations, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
     expect_line_optimum(sol);
 }
 
 // ---------------------------------------------------------------------------
-// M7 W2 R2 fix 1 -- the failed subproblem's own step through the seam
+// The failed subproblem's own step through the seam
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -512,7 +514,7 @@ SqpOptions failure_step_options() {
 
 } // namespace
 
-// THE CARRIED PRICE IS NOT A CERTIFICATE (R2 review, BLOCKING-1). Major 0 prices
+// THE CARRIED PRICE IS NOT A CERTIFICATE. Major 0 prices
 // lambda = 1 at (0, 2) and steps to (0, 1). Major 1's walk fails standing on (0.3, 0):
 // pred = 0.2 > 0, f 0.5 -> 0.3, h stays 0, so the strategy takes it, keeping lambda = 1
 // -- priced at a point where the row was active, carried to one where it is not. There
@@ -552,15 +554,15 @@ TEST(SqpLadderSeam, R2ACarriedPriceIsNotACertificate) {
               o.common.optimality_tol);
 }
 
-// A JUDGED, REJECTED FAILURE STEP IS NOT CHARGED TO THE BUDGET (R2 review, RIDER-5).
-// Three forced failures keep the walk's solved step p = Delta at x = 0. RF-1 A (declared pin
-// move, design 3.1): the retry ladder takes R1 once (Delta 1 -> 0.5), then R3 (the other
+// A JUDGED, REJECTED FAILURE STEP IS NOT CHARGED TO THE BUDGET.
+// Three forced failures keep the walk's solved step p = Delta at x = 0. Declared pin
+// move: the retry ladder takes R1 once (Delta 1 -> 0.5), then R3 (the other
 // algebra) at the SAME radius, whose forced failure is the attempt before it again -- a replay,
 // counted and not charged (interpretation 1). So every trial (Delta = 1, 0.5, 0.5) raises f and
-// is rejected, routed and uncharged; the third failure has no rung left. resto-mono G2 (declared
-// pin move): the iterate is feasible (the model has no rows), so the floor rule no longer sends
-// it to a restoration that converged at once and only reset the radius; the solve ends with the
-// subproblem failure there. With the step off the same three failures charge two (the replay is
+// is rejected, routed and uncharged; the third failure has no rung left. The feasible-start G2 exit
+// (declared pin move): the iterate is feasible (the model has no rows), so the floor rule no longer
+// sends it to a restoration that converged at once and only reset the radius; the solve ends with
+// the subproblem failure there. With the step off the same three failures charge two (the replay is
 // not charged).
 TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
     for (const bool on : {true, false}) {
@@ -598,13 +600,14 @@ TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
 
 namespace {
 
-// CERT-1 (M7 W2 C12): K rows that each miss feasibility by miss_ < feas_tol (3e-7 default),
+// THE l1-SUM CERTIFICATE GUARD: K rows that each miss feasibility by
+// miss_ < feas_tol (3e-7 default),
 //
 //     min x1^2  s.t.  cE_k(x) = x0^2 + miss_ = 0 (k < K),  -3 <= x <= 3,
 //
 // so the l1 violation is at least K*miss_ = 3e-6 > feas_tol everywhere while the
 // inf-norm reading miss_ passes feas_tol at x0 = 0 -- and there the rows'
-// gradients vanish, BRITGAS's shape under the W1 guard (flows at their bounds,
+// gradients vanish, BRITGAS's shape (flows at their bounds,
 // the pipe rows' Jacobian zero, l1 4.49e-6, inf 4.23e-7, certified).
 class SpreadMissModel : public NlpModel {
   public:
@@ -655,7 +658,7 @@ class SpreadMissModel : public NlpModel {
 // Every walk QP of the top-level driver fails (a plain kNumericalError), and the elastic ladder
 // answers for it: its steps carry the parent toward x0 = 0 until a ladder comes back unusable and
 // the elastic requester (row verdict kRestore) sends the solve to restoration, whose own walk is
-// untouched and whose sub-solve converges at once at the point it was handed. SNR: the resume
+// untouched and whose sub-solve converges at once at the point it was handed. The resume
 // test reads the convergence test's inf-norm, so that point RESUMES; the resumed solve's QPs
 // still fail and the once-per-solve cap refuses its next request.
 TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate) {
@@ -690,10 +693,10 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
         static_cast<long>(sol.counters.elastic_activations),
         static_cast<long>(sol.counters.restoration_entries),
         static_cast<long>(sol.counters.diagnostics.trust_region_floor_exits), sol.x(0), sol.x(1));
-    // RF-1 A+B2 (declared, CONFIG-SPLIT): the after-rungs elastic route now answers every routed
-    // failure, and whether a ladder comes back unusable before x0 reaches 0 is decided by the last
-    // bits. Release (the reference build): 58 majors, 29 routed (R1 once, R3 28 times), one
-    // restoration at x0 = 2.3e-6 -- the premise below. Debug: 46 majors, 23 routed, the elastic
+    // Declared pin move (CONFIG-SPLIT): the retry ladder's after-rungs elastic route now answers
+    // every routed failure, and whether a ladder comes back unusable before x0 reaches 0 is decided
+    // by the last bits. Release (the reference build): 58 majors, 29 routed (R1 once, R3 28 times),
+    // one restoration at x0 = 2.3e-6 -- the premise below. Debug: 46 majors, 23 routed, the elastic
     // steps alone carry x0 to 1.1e-12 and the solve converges without a restoration. Both end
     // kOptimal with no claim; only the reference build reaches the premise, and the Debug route is
     // pinned as read.
@@ -722,7 +725,7 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
                 sol.counters.diagnostics.restoration_h_out,
                 sol.counters.diagnostics.restoration_feas_out);
 
-    // THE ENTRY RESUMED (SNR), located by the event stream rather than by a route's verdict:
+    // THE ENTRY RESUMED, located by the event stream rather than by a route's verdict:
     // every request site pushes its own row AFTER the sub-solve, so the first depth-0 event
     // after the depth-1 run is the requester's, and a second one exists only if the parent
     // resumed. The resumed rows stand on the restored point (every later QP fails).
@@ -743,7 +746,7 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
     // THE CLAIM IS WITHHELD: no certificate and no kInfeasible at a point this
     // solve's own convergence test calls feasible.
     EXPECT_FALSE(sol.infeasibility_certified);
-    // RF-1 A (declared pin move, design 3.1; was kAcceptable at C, kNumericalError before): the
+    // Declared pin move with the retry ladder (was kAcceptable at C, kNumericalError before): the
     // resumed solve's failed QPs no longer exhaust a shrink ladder into a refused second request.
     // With the rungs spent at a violated linearization they go to the elastic tier, whose steps
     // finish the solve at the restored point: kOptimal by the convergence test's own inf-norm
@@ -755,17 +758,18 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
         << "a feasible resume, not a reduction";
 }
 
-// M7 W2 P1E -- THE SUFFICIENT-REDUCTION RESUME. The model above, entered at x0 = (1, 1)
+// THE SUFFICIENT-REDUCTION RESUME. The model above, entered at x0 = (1, 1)
 // (h_in = 10): the first walk QP is forced to fail, and trust_region_min sits just under
 // trust_region_initial so the first shrink hits the floor. Each row misses by kNoClaimMiss >
 // feas_tol, so the sub-solve's point fails the resume test; it ends kNumericalError, certifying
-// nothing (SNR re-premise: CERT-1's inf <= feas_tol point, the fixture's point until SNR, now
-// resumes plainly). WHAT ENDS THE SUB-SOLVE: its rows bounce around x0 = 0, where their gradient
-// vanishes, until a rejected step's shrink crosses the inherited trust_region_min and its
-// radius-floor request, nested, is refused. Off: that exit makes no claim and ends the solve there.
-// At k = 0.5 it RESUMES, above feas_tol, and is counted. ARM UNCOVERED: the reduction resume's
-// other arm, a sub-solve kOptimal without a claim, is not reached by this model at any miss in
-// (feas_tol, 2 feas_tol] (the same exit ends it), so no fixture here exercises it.
+// nothing (the fixture used to start at the l1-sum guard's inf <= feas_tol point, which, now that
+// the resume test reads the inf-norm, resumes plainly). WHAT ENDS THE SUB-SOLVE: its rows bounce
+// around x0 = 0, where their gradient vanishes, until a rejected step's shrink crosses the
+// inherited trust_region_min and its radius-floor request, nested, is refused. Off: that exit makes
+// no claim and ends the solve there. At k = 0.5 it RESUMES, above feas_tol, and is counted. ARM
+// UNCOVERED: the reduction resume's other arm, a sub-solve kOptimal without a claim, is not reached
+// by this model at any miss in (feas_tol, 2 feas_tol] (the same exit ends it), so no fixture here
+// exercises it.
 namespace {
 constexpr double kNoClaimMiss = 1.5e-6;
 SqpResult reduction_resume_solve(double k) {
@@ -811,7 +815,7 @@ TEST(SqpLadderSeam, TheReductionResumeTakesTheNoClaimPointAndCountsIt) {
     }
     EXPECT_EQ(off.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(off.status, SolveStatus::kNumericalError) << "the sub-solve's no-claim exit";
-    // The sub-solve's own exit decides the parent's, and its words travel (M8 B5).
+    // The sub-solve's own exit decides the parent's, and its words travel.
     EXPECT_EQ(off.message, "numerical error: the feasibility restoration sub-solve failed: a "
                            "restoration request inside it could not be serviced");
     EXPECT_EQ(on.counters.diagnostics.restoration_reduction_resumes, 1);
@@ -819,7 +823,7 @@ TEST(SqpLadderSeam, TheReductionResumeTakesTheNoClaimPointAndCountsIt) {
     EXPECT_NE(on.status, SolveStatus::kInfeasible);
 }
 
-// RF-1 -- THE ACCEPTABLE LABEL IS THE PARENT'S ALONE. The reduction-resume fixture's off arm:
+// THE ACCEPTABLE LABEL IS THE PARENT'S ALONE. The reduction-resume fixture's off arm:
 // the sub-solve ends kNumericalError (its nested request refused) and the parent ends
 // restoration_failed at the entry point (h = 10). Under a tier wide enough to admit both points
 // the PARENT is labelled kAcceptable and the sub-solve is not: its status is read by the
@@ -834,7 +838,7 @@ TEST(SqpLadderSeam, Rf1ARestorationFailureIsLabelledAtTheTopLevelOnly) {
     o.common.max_iterations = 200;
     o.trust_region_initial = 1.0;
     o.trust_region_min = 0.75;
-    // The off arm's resume rule (RF-1 ruling B2): with the phase now handing back its best-h
+    // The off arm's resume rule: with the phase now handing back its best-h
     // point the default reduction resume (0.1) would fire, and the two arms must differ in the
     // tier only.
     o.advanced.restoration_resume_reduction = 0.0;
@@ -869,9 +873,9 @@ TEST(SqpLadderSeam, Rf1ARestorationFailureIsLabelledAtTheTopLevelOnly) {
 // The first walk QP is forced to fail and trust_region_min sits above half the initial radius, so
 // the retry ladder's R1 crosses the floor and restoration is entered at the start point; the
 // restart radius (max(trust_region_min, 0.1 x)) is the floor itself, and the resumed solve's QPs
-// all succeed. Both curvature sources. RF-1 A (declared re-premise, design 3.1): the old premise
-// -- seven forced failures, each halving the radius down to a floor of 0.01 -- no longer reaches
-// restoration at the start point, since the ladder has four rungs and then goes elastic.
+// all succeed. Both curvature sources. Declared change of premise with the retry ladder: the old
+// premise -- seven forced failures, each halving the radius down to a floor of 0.01 -- no longer
+// reaches restoration at the start point, since the ladder has four rungs and then goes elastic.
 namespace {
 QpAsNlpModel steep_line_model(const Vec &x0) {
     QpProblem qp;
@@ -933,7 +937,7 @@ TEST(SqpLadderSeam, QcOneASlackInsideFeasTolIsNotABoundAtAViolatedRow) {
     }
 }
 
-// THE ENTRY RULE'S PROGRESS GUARD (M7 W2 RST; SqpOptions::max_restoration_entries).
+// THE ENTRY RULE'S PROGRESS GUARD (SqpOptions::max_restoration_entries).
 // L1A's shape with the cap well above one: restoration resumes at a feasible point,
 // every QP after it fails, and the loop accepts NO step before it asks again. The
 // request comes from the point the phase has just restored, so it is refused exactly
@@ -960,7 +964,7 @@ TEST(SqpLadderSeam, ARequestWithNoAcceptedStepSinceTheResumeIsRefusedAtAnyCap) {
     }
 }
 
-// THE ENTRY RULE'S CAP (M7 W2 RST). After the first resume FIVE walk subproblems pass
+// THE ENTRY RULE'S CAP. After the first resume FIVE walk subproblems pass
 // (the loop accepts their steps) and every later one fails, so the loop asks again from a
 // point it has moved to: a cap of one refuses that request, a cap above one services
 // it, and the request after the second resume -- with no accepted step since -- is
@@ -987,7 +991,7 @@ TEST(SqpLadderSeam, ARequestAfterAnAcceptedStepIsServicedOnlyBelowTheCap) {
     }
 }
 
-// THE PHASE'S CURVATURE SWITCH (M7 W2 RST; SqpOptions::restoration_curvature). min x0 + x1
+// THE PHASE'S CURVATURE SWITCH (SqpOptions::restoration_curvature). min x0 + x1
 // s.t. x0^2 + x1^2 = 1, x0 + x1 = 2 is infeasible (test_sqp_restoration.cpp's fixture 1):
 // the phase certifies at (1/sqrt 2, 1/sqrt 2). The seam fails the phase's FIRST walk
 // subproblem. Under kModelThenRegularized that sub-solve stops there and the phase is
@@ -1094,7 +1098,7 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
     }
 }
 
-// A CONSUMER STOP ON THE SWITCH ROW IS HONOURED AT ONCE (M7 W2 RST-I1). The phase's first
+// A CONSUMER STOP ON THE SWITCH ROW IS HONOURED AT ONCE. The phase's first
 // walk subproblem is forced to fail, so the sub-solve's first row is its switch row; a
 // callback that returns kStop there must end the solve kInterrupted with no regularized
 // restart run after it -- no further depth-1 row, and the restart's own evaluation of
@@ -1148,11 +1152,11 @@ TEST(SqpLadderSeam, UnderTheQuasiNewtonModeAFailedPhaseSubproblemDoesNotSwitch) 
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
 }
 
-// THE SWITCH'S SECOND TRIGGER (M7 W2 RST rider M1). The phase's first walk subproblem is
+// THE SWITCH'S SECOND TRIGGER. The phase's first walk subproblem is
 // forced kInfeasible and its elastic ladder exhausted. Under kModelThenRegularized the
 // refusal of the nested request is the switch: the phase restarts from the unmoved iterate on
-// the regularized model and certifies the same infeasible point. RF-1 B2 (declared pin move,
-// design 4.3): under kModel the exhausted ladder is now a routed failure inside the phase -- a
+// the regularized model and certifies the same infeasible point. Declared pin move with the retry
+// ladder: under kModel the exhausted ladder is now a routed failure inside the phase -- a
 // rung is left at that iterate, so the phase goes on and certifies the same point (was: the
 // nested request refused, numerical_error, no claim).
 TEST(SqpLadderSeam, AnExhaustedElasticTierInsideThePhaseTakesTheRegularizedRestart) {
@@ -1183,7 +1187,7 @@ TEST(SqpLadderSeam, AnExhaustedElasticTierInsideThePhaseTakesTheRegularizedResta
     }
 }
 
-// THE EVALUATION IDENTITY WITH BOTH ROW KINDS (M7 W2 RST rider M5). min x0 + x1 s.t.
+// THE EVALUATION IDENTITY WITH BOTH ROW KINDS. min x0 + x1 s.t.
 // x0^2 + x1^2 = 1, 2 - x0 - x1 <= 0 is infeasible with the same h-minimizer as the
 // equality pair above. The regularized wrapper reads h at a point it has not evaluated
 // through BOTH eval_ce and eval_ci, and that is ONE values query: every row block of the
@@ -1515,7 +1519,7 @@ TEST(SqpLadderSeam, ZeroStepANoiseStepTheWalkReadsAsNoMotionIsAZeroStepToTheDriv
 }
 
 // ---------------------------------------------------------------------------
-// RF-1 -- the retry ladder, the stagnation projection and the floor exit (design 3.1-3.4)
+// The QP-failure retry ladder, the stagnation projection and the floor exit
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -1526,10 +1530,10 @@ Index rungs_taken(const SqpResult &r) {
            r.counters.diagnostics.qp_retry_rung_regularization;
 }
 
-// resto-mono G2 (declared pin move for the four fixtures below that end on spent rungs at the
-// FEASIBLE start (0, 2)): the floor rule no longer requests a restoration there -- it resumed at
-// once and only reset the radius, after which these fixtures' forced failures had run out and
-// the solve finished. The solve now ends with the subproblem failure, at the start point.
+// The feasible-start G2 exit (declared pin move for the four fixtures below that end on spent rungs
+// at the FEASIBLE start (0, 2)): the floor rule no longer requests a restoration there -- it
+// resumed at once and only reset the radius, after which these fixtures' forced failures had run
+// out and the solve finished. The solve now ends with the subproblem failure, at the start point.
 void expect_failure_at_line_start(const SqpResult &r) {
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
@@ -1549,8 +1553,9 @@ SqpResult solve_line(const Vec &x0, const SqpOptions &o = quiet()) {
 // Routed failures at one feasible iterate each take a different rung: R1 (the forced step reaches
 // past the shrunk radius), R3 (no seed to drop, so R2 is skipped), then none (R4 needs a dependent
 // or zero-motion exit), so the floor rule is reached -- at a feasible iterate, where it now ends
-// the solve (resto-mono G2) instead of requesting restoration. The forced iterate is the same point
-// each time and the shrink left the walk's counts unchanged: the second attempt is a replay.
+// the solve (the feasible-start G2 exit) instead of requesting restoration. The forced iterate is
+// the same point each time and the shrink left the walk's counts unchanged: the second attempt is a
+// replay.
 TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     const SeamReset guard;
     Seam::fail_walk_qps = 3;
@@ -1597,7 +1602,7 @@ TEST(Rf1RetryLadderSeam, AnIdenticalFailureIsCountedAsAReplayAndNotCharged) {
     expect_failure_at_line_start(sol);
 }
 
-// AFTER THE RUNGS, an infeasible linearization goes to the elastic tier (design 3.1).
+// AFTER THE RUNGS, an infeasible linearization goes to the elastic tier.
 TEST(Rf1RetryLadderSeam, SpentRungsAtAnInfeasibleIterateGoElastic) {
     const SeamReset guard;
     Seam::fail_walk_qps = 4;
@@ -1610,7 +1615,7 @@ TEST(Rf1RetryLadderSeam, SpentRungsAtAnInfeasibleIterateGoElastic) {
     expect_line_optimum(sol);
 }
 
-// THE STAGNATION PROJECTION (design 3.2): an off-box stagnation iterate is projected and routed.
+// THE STAGNATION PROJECTION: an off-box stagnation iterate is projected and routed.
 TEST(Rf1RetryLadderSeam, AnOffBoxStagnationIterateIsProjectedAndRouted) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;
@@ -1637,7 +1642,7 @@ TEST(Rf1RetryLadderSeam, AnOffBoxFailureOfAnotherKindIsNotProjected) {
     EXPECT_NE(sol.status, SolveStatus::kOptimal);
 }
 
-// THE FLOOR EXIT (design 3.4): failures that promise nothing at a feasible point end the solve
+// THE FLOOR EXIT: failures that promise nothing at a feasible point end the solve
 // stalled at the floor instead of entering a no-op restoration.
 TEST(Rf1RetryLadderSeam, ANoMotionFailureAtAFeasiblePointEndsAtTheFloor) {
     const SeamReset guard;
@@ -1652,8 +1657,9 @@ TEST(Rf1RetryLadderSeam, ANoMotionFailureAtAFeasiblePointEndsAtTheFloor) {
 }
 
 // ... and a failure that still promises a decrease no longer requests restoration at a feasible
-// point (resto-mono G2, reversing RF-1 design 3.4's "requests restoration as before"; renamed from
-// AFailureThatPromisesADecreaseStillRequestsRestoration): it ends with the subproblem failure.
+// point (the feasible-start G2 exit, reversing the retry ladder's original "requests restoration
+// as before"; renamed from AFailureThatPromisesADecreaseStillRequestsRestoration): it ends with
+// the subproblem failure.
 TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseAtAFeasiblePointEndsWithTheFailure) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1000;
@@ -1665,12 +1671,12 @@ TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseAtAFeasiblePointEndsWithTh
 }
 
 // THE FAILURE STILL PROPAGATES (moved here from SqpSolverQpFailure.RepeatedQpNumericalErrorStill
-// Propagates, whose TwinSaddle fixture the RF-1 rungs now rescue -- that rescue is pinned on its
-// own, SqpSolverQpFailure.TheRungsRescueTheTwinSaddleAtABudgetOfOne). Every walk QP is forced to
-// fail at a feasible iterate whose forced step still promises a decrease (so the floor exit does
-// not apply) with a budget of one routed failure: the first failure takes a rung, the second finds
-// the budget spent at h <= feas_tol and ends the solve kSubproblemFailure at the start point, in
-// both algebras.
+// Propagates, whose TwinSaddle fixture the retry ladder's rungs now rescue -- that rescue is pinned
+// on its own, SqpSolverQpFailure.TheRungsRescueTheTwinSaddleAtABudgetOfOne). Every walk QP is
+// forced to fail at a feasible iterate whose forced step still promises a decrease (so the floor
+// exit does not apply) with a budget of one routed failure: the first failure takes a rung, the
+// second finds the budget spent at h <= feas_tol and ends the solve kSubproblemFailure at the start
+// point, in both algebras.
 namespace {
 SqpResult propagating_failure_solve(QpWorkingSetAlgebra algebra, double acceptable) {
     SqpOptions o = quiet();
@@ -1906,8 +1912,8 @@ TEST(Rf1RetryLadderSeam, AnEvaluationErrorInTheLabelsCallerUnitMeasurementFailsC
     EXPECT_TRUE((sol.x.array() == ref.x.array()).all());
 }
 
-// RF-1 ruling S-1: a stalled phase ends kWorkLimit at its best-h point; the parent labels it
-// kRestorationStalled (kStalled), not the caller's kWorkLimit. RF-1c re-pin: a window no longer
+// A stalled phase ends kWorkLimit at its best-h point; the parent labels it
+// kRestorationStalled (kStalled), not the caller's kWorkLimit. Re-pin: a window no longer
 // cuts before the phase has made kRestorationStallMinPasses passes, so the circle/line fixture
 // (a phase of five passes) is not cut at any window, and the phase that is cut here is the
 // bouncing spread phase of TheStallExitTakesTheReductionResume, whose best h goes flat.
@@ -1950,9 +1956,9 @@ TEST(Rf1RestorationSeam, TheCallersCeilingInsideThePhaseStaysTheWorkLimit) {
     EXPECT_EQ(sol.status, SolveStatus::kWorkLimit);
 }
 
-// RF-1c re-pin of RF-1 ruling S-1's two edges on one phase. The circle/line phase is entered at
-// h_in = 1.0015 and certifies at h = 0.5858 in 5 majors; before RF-1c a window of 1 factorization
-// cut it after one major and a window of 2 let it run. The window now needs
+// Re-pin of the stalled-phase rule's two edges on one phase. The circle/line phase is entered at
+// h_in = 1.0015 and certifies at h = 0.5858 in 5 majors; before the pass floor a window of 1
+// factorization cut it after one major and a window of 2 let it run. The window now needs
 // kRestorationStallMinPasses + 1 observed passes, so a five-pass phase is never cut, at a window of
 // 0, 1 or 2 alike (the fall test itself is pinned on the window object, Rf1RestorationStall).
 TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
@@ -1981,9 +1987,9 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
     EXPECT_NEAR(none.x(1), t, 1e-5);
 }
 
-// RF-1 ruling F-1 (the CRESC50 must-kill): a row refusal on the phase's curvature-switch run
-// takes the switch, exactly as a plain failure does; RF-1's any-h elastic route would run the
-// elastic tier at the phase's feasible start instead and bypass the regularized restart.
+// The CRESC50 must-kill: a row refusal on the phase's curvature-switch run
+// takes the switch, exactly as a plain failure does; the retry ladder's any-h elastic route would
+// run the elastic tier at the phase's feasible start instead and bypass the regularized restart.
 TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
     const auto solve = [](bool row_refusal) {
         const SeamReset guard;
@@ -2006,7 +2012,7 @@ TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
     EXPECT_TRUE(refused.infeasibility_certified);
 }
 
-// RF-1 design 4.4 as extended (the M19 must-kill): the reduction resume reads the stall's
+// A must-kill: the reduction resume reads the stall's
 // kWorkLimit. reduction_resume_solve's fixture, its phase bouncing around x0 = 0 at h ~ 1e-5
 // (h_in = 10): with a window of 2 factorizations the phase stalls and hands back a point below
 // 0.1 h_in, which resumes and is counted. With the reduction resume off, the same stall ends
@@ -2039,7 +2045,7 @@ TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
     EXPECT_FALSE(on.infeasibility_certified);
 }
 
-// RF-1 design 4.2 / ruling B2-1 (the M13 must-kill): the sub-driver hands back the point its
+// A must-kill: the sub-driver hands back the point its
 // order holds, not its last one. One linear row x0 = 0 entered at x0 = 20: every walk QP of the
 // parent fails at its start point and every elastic ladder ends unusable (`off_rows_rungs`), so
 // the parent requests restoration at major 0 (h_in = 20). Every phase iterate is feasible for the
@@ -2101,7 +2107,7 @@ SqpResult linear_row_hand_back(int capture_limit) {
 }
 } // namespace
 
-// resto-mono I1 -- THE NO-WORSE EXIT. One variable, two rows that a single x cannot both meet:
+// I1 -- THE NO-WORSE EXIT. One variable, two rows that a single x cannot both meet:
 //
 //     cE_1 = 3 x,   cE_2 = 9.95 + 10/3 - x,   x0 = 10/3,  so cE(x0) = (10, 9.95), inf-norm 10.
 //
@@ -2153,7 +2159,7 @@ TEST(Rf1RestorationSeam, I1AFailedRestorationReportsNoWorseAPointThanItsEntry) {
     Seam::off_rows_rungs = 1000; // the main loop's elastic ladder ends unusable
     TwoRowsOneVariableModel model;
     SqpOptions o = quiet();
-    o.advanced.equality_basis = false; // both rows in the phase (no E1-R)
+    o.advanced.equality_basis = false; // both rows in the phase (no equality basis)
     o.common.max_iterations = 3;       // the budget ends the phase mid-way
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
@@ -2188,8 +2194,9 @@ TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     EXPECT_DOUBLE_EQ(limited.x(0), 19.0);
 }
 
-// RF-1b (ruling C481; the YORKNET 055-057 must-kill): the curvature-switch run's switch exit hands
-// back no best point, so the regularized restart starts from the SWITCH point, as before RF-1.
+// The YORKNET 055-057 must-kill: the curvature-switch run's switch exit hands
+// back no best point, so the regularized restart starts from the SWITCH point, as before the
+// phase handed back its best point.
 // linear_row_hand_back's phase (h 19, 17, 13 as the radius doubles), but its third walk subproblem
 // fails, so the first run switches after two steps: its last point is h = 17. With the seam's
 // capture limit of 1 the restoration order's best point is the first improvement (h = 19), worse
@@ -2245,7 +2252,7 @@ TEST(Rf1RestorationSeam, TheSwitchRunHandsBackItsSwitchPointNotItsBestPoint) {
     EXPECT_EQ(limited.x(1), free_run.x(1));
 }
 
-// RF-1c: a phase that keeps falling survives its window by the fall test, not by the pass floor
+// A phase that keeps falling survives its window by the fall test, not by the pass floor
 // (the pin the five-pass circle/line fixture could no longer give). LinearRowModel's phase, run to
 // its end from a small trust radius (0.25, doubling), takes eight passes with h falling 20 -> 0,
 // far more than 10% over any five passes. With a window of one factorization every pass spans the
@@ -2292,13 +2299,13 @@ TEST(Rf1RestorationSeam, AFallingPhaseSurvivesItsWindowByTheFallTest) {
     EXPECT_EQ(one.status, never.status);
 }
 
-// RF-1c (the M2 must-kill): a regularized restart starts a fresh window. LinearRowModel's phase
-// is the RF-1b fixture's; the spread phase here is the one whose best h goes flat. The first run
-// takes `pass` walk subproblems and fails the next, which switches to the regularized restart; the
-// stall window is one factorization, so only the pass floor holds the phase open. A restart that
-// inherited the first run's samples would be cut after the passes it needs to reach six in total;
-// a fresh window needs five passes of the restart's own: the rows after the switch are counted, so
-// a change to the first run cannot mask the mutant.
+// A must-kill: a regularized restart starts a fresh window. LinearRowModel's phase
+// is the switch-point fixture's; the spread phase here is the one whose best h goes flat. The first
+// run takes `pass` walk subproblems and fails the next, which switches to the regularized restart;
+// the stall window is one factorization, so only the pass floor holds the phase open. A restart
+// that inherited the first run's samples would be cut after the passes it needs to reach six in
+// total; a fresh window needs five passes of the restart's own: the rows after the switch are
+// counted, so a change to the first run cannot mask the mutant.
 TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     constexpr int kFirstRunPasses = 12;
     // Phase rows, in order: each row's subproblem status. The first run's failed subproblem (the
@@ -2322,8 +2329,8 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     solver.set_iteration_callback(
         [&statuses](const IterationEvent &e) {
             if (e.sqp && e.sqp->depth >= 1) {
-                // An unsolved row's status is absent (O5); it reads as not failed, as the
-                // pre-O5 default kOptimal did.
+                // An unsolved row's status is absent; it reads as not failed, as the
+                // earlier default kOptimal did.
                 statuses.push_back(e.sqp->qp_status.value_or(QpStatus::kOptimal));
             }
             return CallbackAction::kContinue;
@@ -2351,7 +2358,7 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// resto-mono review fixes (B1, B2, S3, S4): fixtures through the ladder seam.
+// Review fixes: fixtures through the ladder seam.
 namespace {
 
 // Every message the solve emitted, the per-kind string copied (the event holds a view).
@@ -2446,7 +2453,7 @@ template <class Model> double inf_rows(const Model &m, const Vec &x) {
 
 } // namespace
 
-// B1 (review): I1 exempts only a CERTIFIED kInfeasible. A second-order-refuted exit is kInfeasible
+// B1: I1 exempts only a CERTIFIED kInfeasible. A second-order-refuted exit is kInfeasible
 // and uncertified, and its restored point may be worse than the entry in the convergence test's
 // measure. Rows (3u, 9.95 + 10/3 - u, 1 - v^2) at (10/3, 0): the phase lowers the l1 sum by
 // lowering u (inf-norm up to 13.28) and stops at the v-saddle, which the check refutes with no
@@ -2487,7 +2494,7 @@ TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
-// B1 (review), the other uncertified route: the certificate gate refuses (restoration_proximity
+// B1, the other uncertified route: the certificate gate refuses (restoration_proximity
 // > 0 certified stationarity of h + P, not of h) on a convex pair whose restored point is worse in
 // the inf-norm than the entry.
 TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
@@ -2508,7 +2515,7 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
-// B2 (review): G2's "feasible" is the convergence test's whole feasibility test. One row of
+// B2: G2's "feasible" is the convergence test's whole feasibility test. One row of
 // gradient 1e4 (row factor 0.01) at residual 5e-5: the engine reads 5e-7 (inside 1e-6), the
 // caller's units 5e-5 (outside). The convergence test refuses that point under scaling, so a
 // solver failure there is not a failure at a feasible point and restoration is requested.
@@ -2578,7 +2585,7 @@ TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
         << "status " << static_cast<int>(sol.status) << ": " << sol.message;
 }
 
-// S4 (review): an exhausted elastic ladder at a feasible point (a row-half refusal routes there at
+// S4: an exhausted elastic ladder at a feasible point (a row-half refusal routes there at
 // any h) that then ends the solve through G2 is a counted, traced subproblem failure, exactly once
 // -- the same accounting the shared block gives every other failed subproblem.
 TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
@@ -2634,8 +2641,8 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
     }
 }
 
-// qp-degen D3: AN EXHAUSTED LADDER WHOSE NEXT EXIT ENDS THE SOLVE TAKES A RUNG FIRST, in the main
-// driver as in the phase (RF-1 design 4.3). The first walk subproblem ends through an E2
+// AN EXHAUSTED LADDER WHOSE NEXT EXIT ENDS THE SOLVE TAKES A RUNG FIRST, in the main
+// driver as in the phase. The first walk subproblem ends through an E2
 // termination at an iterate whose rows are inside feas_tol one by one but not in l1 (S4's
 // point): the elastic tier opens at once, its ladder is exhausted, and G2 refuses restoration
 // there. Before D3 the solve ended kNumericalError on that first failure with every rung unused
@@ -2669,7 +2676,7 @@ TEST(SqpLadderSeam, D3AnExhaustedLadderAtAFeasiblePointTakesARungBeforeTheG2Exit
                   sol.counters.diagnostics.qp_retry_rung_algebra +
                   sol.counters.diagnostics.qp_retry_rung_regularization,
               1);
-    // The rung-first exit is a failed subproblem like any other (review): one status-specific exit
+    // The rung-first exit is a failed subproblem like any other: one status-specific exit
     // (the E2 termination is a kNumericalError) and one traced `subproblem_failure`.
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 1);
@@ -2725,7 +2732,7 @@ TEST(SqpLadderSeam, D3AnExhaustedLadderTakesARungOnlyWhereRestorationWouldBeRefu
     }
 }
 
-// S3 (review): R1's retained-rows run and its all-rows retry are ONE restoration entry: one
+// S3: R1's retained-rows run and its all-rows retry are ONE restoration entry: one
 // `restoration_entered`, one `restoration_exited`, `restoration_entries` equal to both. Rows
 // (x - 5, 2x + 3) are parallel (the basis keeps one) and inconsistent; restoring the retained row
 // alone leaves the other worse than at the entry x = 0, so the all-rows retry runs.
@@ -3082,10 +3089,10 @@ TEST(SqpBoxTrialsSeam, ARefusedProjectedZeroStepIsNotOfferedAsAFailureStep) {
 }
 
 // THE ELASTIC TIER AT A FEASIBLE POINT: a row refusal sends the main subproblem to the elastic
-// tier at h = 0 (RF-1 design 3.3), whose answer's step is replaced by one pointing only out of
-// x1's bound. x = (0, 0) is not stationary (grad f = (-1, 2), x0 free), so the answer is refused:
-// counted, the ladder exhausted (an elastic row, not accepted), and the retry ladder routes the
-// failure; the next subproblem solves the problem.
+// tier at h = 0 (the retry ladder's row-refusal route), whose answer's step is replaced by one
+// pointing only out of x1's bound. x = (0, 0) is not stationary (grad f = (-1, 2), x0 free), so the
+// answer is refused: counted, the ladder exhausted (an elastic row, not accepted), and the retry
+// ladder routes the failure; the next subproblem solves the problem.
 TEST(SqpBoxTrialsSeam, AnElasticProjectedZeroStepAtAFeasiblePointIsAnExhaustedLadder) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1;

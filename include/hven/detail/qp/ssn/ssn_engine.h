@@ -720,15 +720,15 @@ class SsnEngine {
   public:
     /// @param opts    The QP options this tier solves under.
     /// @param threads The thread count in force -- SqpSolver passes
-    ///                SqpOptions::common.threads (M6 W5 T8.8). It configures
+    ///                SqpOptions::common.threads. It configures
     ///                THE ONE persistent factor this tier holds, at
     ///                construction; 0 leaves the backend's own default alone.
     ///                `QpOptions` deliberately carries no thread
     ///                field: the count is fingerprinted separately
     ///                (qp_types.h's options_fingerprint).
     /// @param dense   The dense-arm policy for `kkt_` (SqpOptions::linear.dense_policy,
-    ///                M8 DN-1); kNever is the configuration before the arm. Neither
-    ///                `threads` nor `dense` has a default (M8 DN-3).
+    ///                kNever is the configuration before the dense arm existed). Neither
+    ///                `threads` nor `dense` has a default.
     explicit SsnEngine(const QpOptions &opts, int threads, hven::linear::DensePolicy dense)
         : opts_(opts), kkt_(threads, dense) {}
 
@@ -813,8 +813,8 @@ class SsnEngine {
     // Whether this engine owes a caller one of the two calls above.
     bool has_deferred_certification() const { return deferred_pending_; }
 
-    /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
-    /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
+    /// The SQP driver's stop flag for this engine's minor-loop poll
+    /// (detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
     /// it before the flag's owner can go away. A requested stop leaves the solve
     /// through its iteration-budget exit, and the driver discards that answer.
     void set_stop_flag(const std::atomic<bool> *flag) noexcept { stop_flag_ = flag; }
@@ -1143,7 +1143,7 @@ class SsnEngine {
     bool deferred_pending_ = false;
     Index deferred_pos_ = 0;
     Index deferred_neg_ = 0;
-    // The second-order report's evidence (S0, reporting only; read by nothing else): the shifts
+    // The second-order report's evidence (reporting only; read by nothing else): the shifts
     // the pending verdict's matrix carries, and the last solve's structural convexity basis.
     double deferred_delta_ = 0.0;
     double deferred_mu_ = 0.0;

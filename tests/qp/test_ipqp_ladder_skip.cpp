@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W2 A3's IPQP lever
+// A3's IPQP lever
 // `IpqpOptions::ipqp_ladder_skip_after` (formerly `detail::kIpqpLadderSkipAfter`) and its fire
 // counter `ipqp_ladder_zero_trial_skips`. Design:
 // docs/notes/2026-10-m7-w2-a3-ipqp-levers-design.md.
@@ -47,7 +47,7 @@ struct Fixture {
     QpProblem qp;
 };
 
-/// The seven T4b gate-9 fixtures -- the population `--ladder` measures.
+/// The seven gate-9 fixtures -- the population `--ladder` measures.
 std::vector<Fixture> ladder_fixtures() {
     return {
         {"hs_indefinite_equality", test_support::indefinite_equality_qp()},
@@ -155,7 +155,7 @@ TEST(IpqpLadderSkip, TheCountTracksTheThresholdOnTheTwoNegativeEigenvalueRow) {
     const IpqpResult r2 = solve(qp, with_skip(2));
     const IpqpResult r3 = solve(qp, with_skip(3));
 #ifdef USE_ACCELERATE_SPARSE
-    // Exact trajectory pins are MKL-scoped (T4b F5); the ordering is the backend-neutral part.
+    // Exact trajectory pins are MKL-scoped; the ordering is the backend-neutral part.
     RecordProperty("a3_skip_counts_accelerate", "UNOBSERVED -- the exact counts are MKL-only");
     EXPECT_GE(r1.counters.ipqp_ladder_zero_trial_skips, r3.counters.ipqp_ladder_zero_trial_skips);
     return;

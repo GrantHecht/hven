@@ -58,7 +58,7 @@ TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
 // only, the bordered refinement), and the bordered refinement is silent on the refactorizing
 // algebra, which never forms a border. Pardiso reports refinement steps inside the solves (its
 // default), so on MKL each reached bucket carries them; Accelerate reports none (observed 0 on the
-// macOS lane, run 44880880598), and there the counters read 0 by construction.
+// macOS job, run 44880880598), and there the counters read 0 by construction.
 TEST(SqpBackendSolveTally, PartitionsTheSolvesAndEveryComponentIsReachable) {
     for (const auto algebra :
          {QpWorkingSetAlgebra::kRefactorize, QpWorkingSetAlgebra::kSchurBorder}) {

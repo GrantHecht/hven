@@ -1,6 +1,6 @@
-# Migrating to the 0.2 interface groups (M8 AP-5)
+# Migrating to the 0.2 interface groups (M8)
 
-The owner-approved interface design (`docs/notes/2026-11-m8-ap5-interface-design.md`)
+The approved interface design (`docs/notes/2026-11-m8-ap5-interface-design.md`)
 lands in groups G1-G7. It names no migration-guide location, so its migration
 lines collect here, one section per group, each line in the M6 guide's form:
 before, after, rewrite. Groups not yet landed have no section.
@@ -255,7 +255,7 @@ is the only kernel with a no-motion test; SSN and IPQP answers are accurate to t
 size, as in the walk (whose iterate is the step): for a step under the tolerance the
 tolerance is absolute, `qp.feasibility_tol`.
 
-## Walk kOptimal's row contract (M8 kopt-1x)
+## Walk kOptimal's row contract (M8)
 
 The QP walk's `kOptimal` promises that every equality row and every working inequality row is within 1x of
 `row_tolerance(row_scale, lambda)` (the tolerance still includes the `dual_mu * |lambda|` footprint). The 10x margin
@@ -283,7 +283,7 @@ What changed (`src/qp/walk/walk_engine.cpp`):
   kOptimal exits whose worst row is still past 1x. 0 is the contract; a later census decides whether a nonzero count
   becomes a hard `kNumericalError` refusal.
 
-Round 2 (M8 kopt-1x r2; `docs/notes/data/2026-11-m8-kopt-1x-r2/`). On an Intel AVX-512 runner YORKNET qp5 still certified
+Round 2 (M8; `docs/notes/data/2026-11-m8-kopt-1x-r2/`). On an Intel AVX-512 runner YORKNET qp5 still certified
 row 246 at 6.88x, so the repair paths changed (no hard `kNumericalError` gate; that waits for a census that finds the
 gray zone empty):
 
@@ -466,12 +466,12 @@ bitwise unchanged.
 | `IpmOptions::termination.divergence_kkt_tol` | `termination.divergence_stationarity_tol` | rename (Q7) |
 | `IpmOptions::termination.divergence_barrier_tol` | `termination.divergence_complementarity_tol` | rename (Q7) |
 | `SqpResult::engine_seconds` | `SqpResult::timing.engine_seconds` (`SqpTiming`) | prefix (R4); both results read `result.timing.*` |
-| `ipm_worker_options(o)` | `worker_options(o)` | rename (E4); a `worker_options(SqpOptions)` overload is new (threads 1, silent) |
-| `SqpSolver::ssn_tier_threads()`, `ipqp_tier_threads()` | `detail::SqpSolverAccess::ssn_tier_threads(solver)`, `ipqp_tier_threads(solver)` | moved off the public handle (E3); test introspection |
+| `ipm_worker_options(o)` | `worker_options(o)` | rename; a `worker_options(SqpOptions)` overload is new (threads 1, silent) |
+| `SqpSolver::ssn_tier_threads()`, `ipqp_tier_threads()` | `detail::SqpSolverAccess::ssn_tier_threads(solver)`, `ipqp_tier_threads(solver)` | moved off the public handle; test introspection |
 | (none) | `SqpCounters::payload_ignored` | new (R7): 1 when a non-empty warm start (payload or native) was ignored because `common.start_level` is kCold; appended last, so `sqp.solve.end`'s counters object gains one trailing key |
 | (none) | `IpmCounters::start_level_used` | new (R7): the level the payload was applied at -- kWarm (its point), kSeeded (multipliers only, set when the phase they seed is reached), else kCold |
 | (none) | `IpmCounters::inertia_corrections` | new (design 2.1): inertia-correction factorizations the iteration ladders took, whole solve |
-| SQP `last_result().z` empty | the bound multipliers at the returned point | E2: read off the iterate's last evaluation (no model call); empty when the solve holds none for that point |
+| SQP `last_result().z` empty | the bound multipliers at the returned point | read off the iterate's last evaluation (no model call); empty when the solve holds none for that point |
 
 Notes, so nobody looks for what is not there:
 
@@ -587,7 +587,7 @@ meaning. A solve with the option off (the default) is bitwise unchanged.
 | `IpmOptions::return_best = true` | `ipm.common.return_best = ReturnBest::kOnAnyNonOptimal` | break (Q5); `false` is `ReturnBest::kNever` |
 | `SqpOptions::return_best_on_max_iterations = true` | `sqp.common.return_best = ReturnBest::kOnLimit` | break (Q5); `false` is `ReturnBest::kNever` |
 | (none) | `hven::ReturnBest {kNever, kOnLimit, kOnAnyNonOptimal}`, `CommonOptions::return_best` | new; the dump prints `common.return_best` where `return_best` / `return_best_on_max_iterations` printed (line counts unchanged) |
-| `IpmOptions::best_iterate_criterion` (`IpmBestIterateCriterion` `kEquality` default, `kInequality`, `kKkt`, `kObjective`) | **removed**, with the enum (owner ruling 2026-11-17); the shared ordering below is always used, on both engines | break; delete the assignment. There is no single-measure override: the old default's pick (equality residual alone, `<=` ties) is not reproducible. The dump loses the `best_iterate_criterion` line (IPM dump 67 -> 66 lines); only a solve that tracks a best (return-best, a callback or a token) is affected |
+| `IpmOptions::best_iterate_criterion` (`IpmBestIterateCriterion` `kEquality` default, `kInequality`, `kKkt`, `kObjective`) | **removed**, with the enum (decided 2026-11-17); the shared ordering below is always used, on both engines | break; delete the assignment. There is no single-measure override: the old default's pick (equality residual alone, `<=` ties) is not reproducible. The dump loses the `best_iterate_criterion` line (IPM dump 67 -> 66 lines); only a solve that tracks a best (return-best, a callback or a token) is affected |
 
 What each value does, on both engines:
 
@@ -652,7 +652,7 @@ the same four records.
 | `on_ipm_message` | `on_message(const MessageTraceEvent &)` |
 | `on_ipm_restoration_exit_row` | removed; read `message{kind: restoration_exited, s: locally_infeasible}` in `on_message` |
 | `IpmMessageKind::kX` | `MessageKind::kX`; `kRestorationLocallyInfeasible` -> `kRestorationExited` with `s == "locally_infeasible"`; `kInterruptAtIteration`/`kStopRequestedAtIteration` -> `kStopAtIteration` with `s == "callback"`/`"token"` |
-| `ConsoleTraceSink::Format{wide, verbosity}` | `Format{verbosity, color, timing}` (the `legend` member was removed in TR-S1; the column reference is docs/trace-schema-v1.md section 8.1); delete the first initializer member |
+| `ConsoleTraceSink::Format{wide, verbosity}` | `Format{verbosity, color, timing}` (the `legend` member was removed earlier; the column reference is docs/trace-schema-v1.md section 8.1); delete the first initializer member |
 | `IpmOptions::wide_console` | removed (one console width) |
 | `format_iteration_table` and its five pieces | removed; attach a `ConsoleTraceSink` (or set `verbosity`) for live rows |
 | `Verbosity` | gains `kDetail` |
@@ -664,7 +664,7 @@ No API change. The SQP now writes `message` records (restoration entered/exited/
 elastic exhausted, inconsistent equalities, start point clamped, scaled convergence refused, stop at iteration),
 and the IPM writes `restoration_entered` and every `restoration_exited` value (`resumed`, `failed`, `non_finite`,
 `interrupted` as well as `locally_infeasible`). The IPM's non-finite evaluation abort now writes its `iter` row and
-fires its callback event (M7-19): a reader that counted one fewer row than `iterations` on that exit now sees them
+fires its callback event: a reader that counted one fewer row than `iterations` on that exit now sees them
 equal. Console output at `kWarnings` and above gains the warning lines; at `kIterations` the notices too.
 
 ## TR-D -- one iteration history for both engines
@@ -829,7 +829,7 @@ The v1 reader fixtures are three byte-exact streams under `tests/trace/golden/tr
 
 Consumer catch-up: `docs/notes/data/2026-11-m8-tr-e/CATCH-UP.txt`.
 
-## The options registry and the generated options reference (M8 AP-4 G1, G2)
+## The options registry and the generated options reference (M8)
 
 Additive; nothing is renamed or removed and no consumer has to change. Before the registry, the two
 `dump_options` functions were hand-written, one line per field. Each options struct now has one table
@@ -856,7 +856,7 @@ dump, the new metadata and the generated reference are walks over those tables.
 
 Rebuild: nothing changes size or layout.
 
-## Include paths (RS) -- the source and test restructure (M8 RS-1, RS-2)
+## Include paths -- the source and test restructure (M8)
 
 The source tree was reorganised by engine: public headers that lived in the
 `drivers/` catch-all now live with the component that owns them, the interior
@@ -1069,7 +1069,7 @@ rebuild against this version; mixed objects built against the old and new header
 
 Consumer catch-up: `docs/notes/data/2026-11-m8-gl0/CATCH-UP.txt`.
 
-## The platform-solve response of the SQP's sparse KKT factors (M8 sparse-equil-v4)
+## The platform-solve response of the SQP's sparse KKT factors (M8)
 
 Numerics only where a factorization fails; no interface change beyond three counters. The SQP factors its KKT matrices on
 the platform session without weighted matching or scaling (`sqp_kkt_options`). MKL Pardiso replaces a pivot it cannot
@@ -1100,7 +1100,7 @@ saddle-point K whose pivots must pair into 2x2 blocks -- and the walk now answer
 
 Rebuild: `QpCounters` and `SqpCounters` change size; code built against the old headers needs a rebuild.
 
-## `qp/qp_options.h` -- the QP-layer option types (M8 RS-R1)
+## `qp/qp_options.h` -- the QP-layer option types (M8)
 
 Additive. `IpqpOptions`, `IpqpBarrierInitialRule`, `QpMode`, `SsnSigmaRule`, `SsnHintRule` and
 `SsnInfeasibilityRule` moved verbatim from `hven/sqp/sqp_options.h` to the new public header
@@ -1110,7 +1110,7 @@ now include `qp_options.h` instead of the SQP types, and `validate(const IpqpOpt
 there: it is the code `validate(const SqpOptions &)` runs for `advanced.ipqp`, at the same position,
 with the same messages. No name, enumerator value or field changed.
 
-## The analysis tally and the batched Schur border solve (M8 PF-4)
+## The analysis tally and the batched Schur border solve (M8)
 
 Additive; no result moves (`docs/notes/data/2026-11-m8-pf4/`).
 
@@ -1123,18 +1123,18 @@ Additive; no result moves (`docs/notes/data/2026-11-m8-pf4/`).
   `sparse_retake_refusals`): the tally over one SQP solve. `symbolic_analyses` keeps its meaning -- the border/rebuild
   path's analyses and the IPQP's -- and reads far lower on a solve that uses the elimination path, whose short-lived EQP
   factors each pay an analysis the new counter sees.
-- New counters `SqpCounters::backend_solves_*`, `backend_solve_rhs_*`, `backend_solve_refine_*` (each over `ordinary`, `detector`, `polish`, `border_refine`; M8 PF-2b): the backend solves of one SQP solve split by the component that issued them (`hven::linear::detail::SolveTally`, `SolveContextScope`). Measurement only; twelve trace keys after `backend_symbolic_repeats`.
+- New counters `SqpCounters::backend_solves_*`, `backend_solve_rhs_*`, `backend_solve_refine_*` (each over `ordinary`, `detector`, `polish`, `border_refine`; M8): the backend solves of one SQP solve split by the component that issued them (`hven::linear::detail::SolveTally`, `SolveContextScope`). Measurement only; twelve trace keys after `backend_symbolic_repeats`.
 - `detail::SchurComplement`'s batch (`begin_batch`/`end_batch`, the walk's `sync_borders`) lands its borders with ONE
   multi-right-hand-side K0 solve (`detail::solve_mat`) instead of one solve per border.
 
 Rebuild: `SqpCounters` changes size; code built against the old headers needs a rebuild.
 
-## Symbolic-analysis reuse (M8 PF-5)
+## Symbolic-analysis reuse (M8)
 
 No trajectory moves; one counter is added (`docs/notes/data/2026-11-m8-pf5/`).
 
 - A QP-side KKT factor (`detail::KktFactor`) keeps up to `detail::kRetainedAnalyses` analyzed backend sessions besides
-  its current one (eight when PF-5 landed, 32 since M8 QP-LA raised it: see the constant in
+  its current one (eight when it landed, 32 since M8 raised it: see the constant in
   `include/hven/detail/kkt/kkt_factor.h` and `docs/notes/2026-12-qp-linear-algebra-cost.md`) and,
   when its pattern returns to one of them within a QP solve, refactorizes into that session's existing symbolic instead
   of paying a new analysis. A hit is keyed on the pattern hash, order and stored entries and confirmed by an exact
@@ -1148,7 +1148,7 @@ No trajectory moves; one counter is added (`docs/notes/data/2026-11-m8-pf5/`).
 
 Rebuild: `QpCounters` and `SqpCounters` change size; code built against the old headers needs a rebuild.
 
-## RF-1 -- the SQP's failure exits are labelled honestly (M8 RF-1)
+## The SQP's failure exits are labelled honestly (M8)
 
 A declared status event on the SQP engine; the IPM is unchanged. Points, iterations and counters are
 unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has the design.
@@ -1164,7 +1164,7 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
 - Restoration sub-solves are never relabelled (`restoration_sub_status` keeps its values).
 - A relabelled exit carries no `best_iterate`, as no kAcceptable does.
 
-## QPC -- the walk QP's release re-admission and its certificate (M8 QPC)
+## The walk QP's release re-admission and its certificate (M8)
 
 - A walk that re-admits the row its previous drop released no longer lowers `dual_regularization` (the x1e-2 rung,
   at most twice per solve). From that pass on, every EQP solve of the walk converges its mu-free iterative refinement
@@ -1178,9 +1178,9 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
 
 Rebuild: `QpCounters` and `SqpCounters` change size; code built against the old headers needs a rebuild.
 
-## QPD -- the QPD counters reach `SqpCounters` (M8 QPD)
+## The degeneracy-arm counters reach `SqpCounters` (M8)
 
-- New counters `QpdCounters` (`core/solver_counters.h`, 14 `Index` fields named as the `QpCounters` QPD fields),
+- New counters `QpdCounters` (`core/solver_counters.h`, 14 `Index` fields named as the `QpCounters` degeneracy-arm fields),
   nested as `SqpCounters::qpd` and summed over every QP solve the SQP performs (primary, retry, SOC, elastic rungs,
   restoration) by `detail::accumulate_qpd_counters`. Trace: a trailing `"qpd"` sub-object of `sqp.solve.end`'s
   `counters` (after `ssn` and `ipqp`); `dump_counters` gains `qpd.*` keys. All 0 with the `qp.degeneracy_*` options
@@ -1189,7 +1189,7 @@ Rebuild: `QpCounters` and `SqpCounters` change size; code built against the old 
 Rebuild: `SqpCounters` changes size (+112 bytes); code built against the old headers needs a rebuild. Aggregate
 initializers of `SqpCounters` take three nested aggregates now, not two.
 
-## QPC-S -- the stationarity-witness reading's scaffolding (M8 QPC-S)
+## The stationarity-witness reading's scaffolding (M8)
 
 - New option `QpOptions::stationarity_witness_reading` (default false; dumped as
   `qp.stationarity_witness_reading`; `docs/options-reference.md` regenerated). It folds into the hot-handle
@@ -1202,7 +1202,7 @@ initializers of `SqpCounters` take three nested aggregates now, not two.
 - The walk's kOptimal certification sequence is `QpEngine::terminal_certificate_gate` (a refactor; statuses,
   points and counters unchanged).
 
-Rebuild: `QpCounters`, `SqpCounters` and `QpOptions` change size (`SqpCounters` +208 bytes over the QPD
+Rebuild: `QpCounters`, `SqpCounters` and `QpOptions` change size (`SqpCounters` +208 bytes over the degeneracy-arm
 section's, `witness` declared after `qpd`); code built against the old headers needs a
 rebuild. Aggregate initializers of `SqpCounters` take four nested aggregates now (`ssn`, `ipqp`, `qpd`,
 `witness`), not three.
@@ -1239,7 +1239,7 @@ headers needs a rebuild. Aggregate initializers of `SqpCounters` take five neste
 
 Rebuild: `QpCounters` and `SqpCounters` change size (`SqpCounters` 2120 -> 2216 bytes).
 
-## Renames, moves and removals (M8 final API round, steps 1-8)
+## Renames, moves and removals (M8)
 
 Each row is a compile error at the old name, fixed by using the new one; values, defaults and
 behaviour are unchanged unless the row says otherwise. The CHANGELOG's "the M8 final API round"
@@ -1265,7 +1265,7 @@ section gives the reason for each.
 
 Rebuild: every options, counters and record struct named above changes size.
 
-## The QPD degeneracy arms are removed (M8 final API round, step 9b)
+## The degeneracy arms are removed (M8)
 
 The five opt-in degeneracy arms of the walk QP are removed. They were never evaluated as defaults,
 and the default walk handles degenerate cycling with the cycle-proof memory.
@@ -1280,7 +1280,7 @@ and the default walk handles degenerate cycling with the cycle-proof memory.
 | the QP replay tools' `rk`, `db`, `rb`, `eb`, `pt` arms | removed |
 
 `perturb_activations`, `perturb_resets` and `perturb_resumes` are not zero by construction: the
-cycle-proof memory's first cycle event arms the QPD-P perturbation on the default path.
+cycle-proof memory's first cycle event arms the lazy data perturbation on the default path.
 
 **Correction (a declared behaviour change, found after the round).** "The default walk" above is
 not exactly the walk that callers who left the arms `false` ran before this step, and "same
@@ -1297,7 +1297,7 @@ Rebuild: `QpOptions`, `SqpOptions`, `QpCounters` and `SqpCounters` change size; 
 old headers needs a rebuild. Aggregate initializers of `SqpDiagnosticCounters` take four nested
 aggregates now (`ssn`, `ipqp`, `terminal_certificate`, `experimental`).
 
-## Three SQP restoration and scaling levers become experimental keys (M8 final API round, step 9d)
+## Three SQP restoration and scaling levers become experimental keys (M8)
 
 The three opt-in SQP levers below are no longer options fields. Each is an experimental key of the
 SQP layer, set through `SqpOptions::experimental` and read back the same way; absent means the
@@ -1314,7 +1314,7 @@ Naming a removed field is a compile error; replace the assignment by the `set` c
 options object refuses the three keys as SQP-only. Rebuild: `SqpOptions` and `SqpAdvancedOptions`
 change size.
 
-## Why a QP subproblem ended `kInexact` (M8 final API round, step 10)
+## Why a QP subproblem ended `kInexact` (M8)
 
 New public types in `hven/core/solver_status.h`: `QpInexactReason` (the first condition of the
 QP's optimality test a `kInexact` answer fails) and `QpInexactDisposition` (what the SQP engine did
@@ -1338,7 +1338,7 @@ A reader of the trace that pins the `sqp` block's key count sees 38 keys (was 36
 counter is a compile error; use the new name. Rebuild: `SqpIterationInfo`, `SqpIterationRow` and
 `SolveRecord` change size.
 
-## Iteration records: one shape for both engines (M8 final API round, step 11, O5)
+## Iteration records: one shape for both engines (M8)
 
 `IpmIterationRow` and `SqpIterationRow` are removed. An `IterationRecord` (`IpmResult::history`,
 `SqpResult::history`, the trace `iter` row) carries the SAME engine block as the callback's
@@ -1381,7 +1381,7 @@ the event's `alpha_primal` / `alpha_dual` are the fraction-to-boundary maxima wh
 the lengths actually taken (identity 5 of `docs/trace-schema-v1.md`). On the SQP the event's block
 and the record's are equal, member for member.
 
-## Trace keys are the members' names (M8 final API round, step 12, O4)
+## Trace keys are the members' names (M8)
 
 A trace key is now the C++ member's name, and a duration is `<what>_seconds`. Key and member are
 renamed together; values, key order and meanings are unchanged.
@@ -1417,7 +1417,7 @@ three, and an IPM row joins its phase events on (`ipm.phase`, `iteration`). A re
 joins on `iteration`; the record NAME `iter` (`"ev":"iter"`) is unchanged. C++ code that read
 `MessageTraceEvent::iter` or `IpmIterate::iter` reads `::iteration` (the old names no longer compile).
 
-## Reported bound complementarity: a signed price belongs to its active bound (M8 final API round, diagnostic fix)
+## Reported bound complementarity: a signed price belongs to its active bound (M8)
 
 `SolveResult::stationarity` and `complementarity` (and the same three on `IterationEvent` and the
 best-iterate snapshot) are unchanged in meaning except for one input: which bound a signed bound
@@ -1483,7 +1483,7 @@ Rebuild after the `ssn_hint_rule` removal: `SqpAdvancedOptions` and `SqpOptions`
 (the field and the padding it forced; macOS arm64 measured 424 -> 416 and 760 -> 752, Linux
 x86-64 432 -> 424 and 768 -> 760).
 
-## The QP second-order report (M8 final API round, S0)
+## The QP second-order report (M8)
 
 New, no rewrite needed (reporting only; no solver behaviour changes):
 

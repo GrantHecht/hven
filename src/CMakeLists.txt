@@ -198,7 +198,7 @@ target_sources(hven PRIVATE
 # Linux -- so they are not on the opt-in list and are explicitly opted out on
 # that branch, like every other unlisted source.
 #
-# The T1-T8 addenda (per-TU PCH measurement provenance for the SQP-side carves)
+# The per-TU addenda (PCH measurement provenance for the SQP-side carves)
 # moved verbatim to docs/notes/2026-08-m3-phase-c-tu-carve-addenda.md.
 # That file also carries the 2026-08-25 re-prove of bar 2 under the Release
 # flag set that added -falign-loops=32, which recompiles every object here.
@@ -209,7 +209,7 @@ set(_hven_pch_sources
     model/nlp_adapter.cpp
 )
 
-# THE PCH IS CLANG-ONLY (M7 W2 E4 fix round 4). Under any other front end this
+# THE PCH IS CLANG-ONLY (release-prep install check). Under any other front end this
 # target configures with NO precompiled header, and the reason is a correctness
 # one on top of the measurement one this file and docs/build.md already carry.
 #
@@ -234,7 +234,7 @@ set(_hven_pch_sources
 # with ccache 4.12.3: such an edit to include/hven/core/solver_status.h gets a
 # `preprocessed_cache_hit` and a served .gch byte-identical to the pre-edit one,
 # and compiling src/ipm/ipm_solver.cpp against that .gch fails on every enum
-# in that header. That -- not the sources -- is what failed M7 W2 E4's install
+# in that header. That -- not the sources -- is what failed the install
 # smoke, whose default arm is the system compiler, i.e. GCC on this box and on
 # CI's Linux runner.
 #
@@ -242,7 +242,7 @@ set(_hven_pch_sources
 # and modification time in the AST file and REFUSES one whose inputs moved
 # ("file ... has been modified since the precompiled header was built"), so the
 # same stale artifact is a loud refusal rather than a silent re-parse. Clang is
-# also the toolchain CLAUDE.md documents, every preset selects and every CI lane
+# also the toolchain CLAUDE.md documents, every preset selects and every CI job
 # uses -- including the install smoke's second, `-DCMAKE_CXX_COMPILER=clang++`
 # arm, so the PCH path stays exercised end to end by the gate that broke.
 #
@@ -295,7 +295,8 @@ endif()
 # OUT of the PCH: two LAPACK calls the certificate's small tier makes; the M8 API round step 7 added
 # solver/experimental_options.cpp, OUT of the PCH: the experimental registry, run once per set,
 # validate or construction; step 8 added core/experimental_counters.cpp, OUT of the PCH: the
-# counter store's by-id and by-name lookups, run per read, never on a solve's hot path; M8 S0 added
+# counter store's by-id and by-name lookups, run per read, never on a solve's hot path; a later step
+# added
 # qp/second_order_report.cpp, OUT of the PCH: the QP second-order report's builders, one call per QP
 # answer; the 0.2.2 QP boundary validation added qp/qp_problem.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(nnz) value check per QP engine entry). Every source since

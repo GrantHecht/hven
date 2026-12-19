@@ -9,13 +9,13 @@
 # tests/linear/test_symmetric_factor_pardiso_only_options.cpp's
 # `#if defined(__APPLE__)` block, which covers ordering's all-values-accepted
 # path and weighted_matching's throw path). The test-file checks were added after
-# review of the Accelerate backend work: before this lane existed, the
+# review of the Accelerate backend work: before this check existed, the
 # Accelerate half of test_fault_injection.cpp -- the SparseGetInertia-failure
 # / kQueryFailed contract cell -- had never been seen by any compiler, on any
-# platform; this lane is what first raised its claim ceiling from "never
+# platform; this check is what first raised its claim ceiling from "never
 # compiled" to "syntax-checked against stubs", matching the two backend TUs
 # below. macOS CI now compiles and executes that same test against the real
-# Accelerate framework, so this lane's syntax check is no longer the only
+# Accelerate framework, so this syntax check is no longer the only
 # Apple-test evidence for that cell -- see docs/testing.md. None of the
 # three test files actually needs the Accelerate stub itself: all reach the
 # Apple-gated code purely through hven/linear/symmetric_factor.h's
@@ -23,7 +23,7 @@
 # checks below need real gtest headers but not the stub Accelerate.h.
 #
 # The two ports this backend follows were searched for an existing
-# "Apple-TU compile lane on Linux" trick and none was found: their own
+# "Apple-TU compile check on Linux" trick and none was found: their own
 # Accelerate hygiene canary (scripts/check_accelerate_warnings.sh) is
 # Apple-only and exits immediately on any other platform. So this script is
 # a `clang++ -fsyntax-only` pass against a minimal, hand-written stub of

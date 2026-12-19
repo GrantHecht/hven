@@ -69,7 +69,7 @@ namespace hven::detail::testing {
 // call produced.
 //
 // WHAT IS AND IS NOT FAITHFUL, stated per scenario rather than claimed for all
-// of them (co-review CM-1). The convention's own rule is that an injector is
+// of them. The convention's own rule is that an injector is
 // faithful only where the injection is indistinguishable from the real thing
 // on every observable being asserted, and that is worked out per fault path,
 // never assumed to transfer:
@@ -118,9 +118,9 @@ struct IpqpInertiaEvidenceInjector {
     // injected forever can only ever be observed at a terminal state, and the
     // interesting contracts (which quantity a recovery step was built from,
     // how many factorizations a bounded re-route spends before it gives up)
-    // are about what happens AFTER the reading comes good again. Added in M6
-    // W1 T4b fix round 1 for exactly two such pins; it costs the production
-    // build nothing, like the rest of this header.
+    // are about what happens AFTER the reading comes good again. Added for
+    // exactly two such pins; it costs the production build nothing, like the
+    // rest of this header.
     static inline Index max_injections = -1;
 
     // What the tier is told it read.
@@ -177,8 +177,8 @@ struct IpqpInertiaReadObserver {
     }
 };
 
-// THE FIRST ITERATE, VERBATIM -- an observer, not an injector (T9, registered
-// by T7). `IpqpResult` publishes only the FINAL iterate, so T7's staged-split
+// THE FIRST ITERATE, VERBATIM -- an observer, not an injector. `IpqpResult`
+// publishes only the FINAL iterate, so the staged-split
 // ingest proof was an invariant about repair shifts; this makes it bitwise.
 struct IpqpFirstIterateObserver {
     static inline bool active = false;
@@ -199,11 +199,12 @@ struct IpqpFirstIterateObserver {
     }
 };
 
-// GATE 9's PER-STEP FORM (T9, registered as T4b C8/I6): the EXECUTED map must
+// THE NO-HIDDEN-FIXED-POINT CHECK's PER-STEP FORM: the EXECUTED map must
 // have no fixed point the stopping gate cannot see. `min_step_inf` is the
-// ALPHA-SCALED iterate update, not the Newton direction (fix round 1).
+// ALPHA-SCALED iterate update, not the Newton direction.
 
-// NOT FAITHFUL FOR a re-introduced TOTAL shift (T4b mechanism 4): that freeze
+// NOT FAITHFUL FOR a re-introduced TOTAL shift (an RHS built from the
+// inertia-demanded modification instead of the schedule's): that freeze
 // shows as a budget exit with ordinary-sized steps, so this observer covers
 // the vanishing-step class alone. Numbers in docs/testing.md.
 struct IpqpStepObserver {

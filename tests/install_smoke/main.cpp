@@ -10,13 +10,13 @@
 // actually resolve) and run-time (the sparse backend the installed package
 // re-found is the real one) correctness -- not just "it configured".
 //
-// M6 W5 T8.9: THE CONSUMER IS GENERIC AND COMPILES AGAINST BOTH ENGINES.
-// `run_once` below is written once, against the SHARED SHAPE W5 T8 gives the
-// two solvers -- construction, `options()`/`set_options`, the solve family with
+// THE CONSUMER IS GENERIC AND COMPILES AGAINST BOTH ENGINES.
+// `run_once` below is written once, against the SHARED SHAPE the two solvers
+// share -- construction, `options()`/`set_options`, the solve family with
 // and without a warm-start payload, `set_iteration_callback`, `attach_trace`,
 // `attach_ledger`, and `warm_start` off the returned result -- and is
 // instantiated for `IpmSolver` and for `SqpSolver`, both over ONE `Problem`
-// (M8 AP-2 B2: the one problem type both engines solve). A shape that has
+// (the one problem type both engines solve). A shape that has
 // drifted apart on one engine fails to COMPILE here, against an installed
 // prefix, which is the whole point of the exercise.
 
@@ -113,7 +113,8 @@ constexpr double kHs071Optimum = 17.0140172;
 ///
 /// Written against the SHAPE and not against either engine: every call below is
 /// spelled the same way on `IpmSolver` and on `SqpSolver`, which is
-/// what W5 T8 set out to make true and what this instantiation pair checks from
+/// what the unified solver interface sets out to make true and what this instantiation pair checks
+/// from
 /// outside the project.
 ///
 /// @param solver The engine, already constructed with its own options type.
@@ -229,7 +230,7 @@ bool solve_pieces_problem() {
 }
 } // namespace
 
-// THE OPTIONS REGISTRY'S PUBLIC SURFACE (M8 AP-4 G2), through the installed header alone: the two
+// THE OPTIONS REGISTRY'S PUBLIC SURFACE, through the installed header alone: the two
 // metadata functions and the reference writer must resolve at link time and agree with the options
 // dump on the one line every consumer reads (the thread count).
 bool check_options_reference() {

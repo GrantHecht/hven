@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_certificate_sign.cpp -- M7 W2 SDL, RDV-5: THE CERTIFICATE'S SIGN HALF (walk_engine.h,
+// test_qp_certificate_sign.cpp -- SDL, RDV-5: THE CERTIFICATE'S SIGN HALF (walk_engine.h,
 // section 5). The walk's one certified exit read the iterate against its box (the bound half)
 // and the rows, but not the SIGNS of the multipliers it exports: those were judged by the drop
 // rule alone, before the terminal polish replaced them and with re-entered (exempt) members
@@ -168,7 +168,7 @@ TEST(QpCertificateSign, NanMultiplierIsRefused) {
 // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md section
 // 3.4): the property -- a presented sign inside the relative tolerance is certified, not refused --
 // holds. What moved is the EXPORTED z: a certified exit exports the bound multipliers the terminal
-// certificate re-priced at x (ruling 4 of stage B), which at x = (0, 0, 0.5) are the KKT
+// certificate re-priced at x, which at x = (0, 0, 0.5) are the KKT
 // multipliers z = (5, -5), not the presented pair. The old pin held that presentation artifact.
 TEST(QpCertificateSign, WrongSignInsideTheRelativeToleranceIsCertified) {
     SignSeamGuard guard;
@@ -259,7 +259,7 @@ TEST(QpCertificateSign, BoundHalfOnTheUnpolishedPathIsNumericalErrorNotInfeasibl
     }
 }
 
-// Inside the structural margin the bound half still tolerates the point (E4).
+// Inside the structural margin the bound half still tolerates the point.
 TEST(QpCertificateSign, BoundHalfInsideTheMarginStillCertifies) {
     SignSeamGuard guard;
     for (const auto alg : kAlgebras) {

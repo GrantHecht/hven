@@ -3,13 +3,13 @@
 
 #pragma once
 
-// E1's constructed-cell recipe, in tree: F7's own sparsity, a chosen `x*` and
-// active set, then `g`/`be`/`bi` BY KKT INVERSION.
+// The constructed-cell recipe of the acquisition generator, in tree: F7's own sparsity, a
+// chosen `x*` and active set, then `g`/`be`/`bi` BY KKT INVERSION.
 // See docs/notes/data/2026-08-m6-e1-acquisition/generator/e1_generate.cpp:453.
 
-// T9 adds two things E1 did not have: placement at F7's OWN junction indices
-// (A1) and simultaneous BOUND activity (A3), which E1 excluded by
-// construction. Reproduced rather than linked -- the generator writes files.
+// This file adds two things that generator did not have: placement at F7's OWN junction indices and
+// simultaneous BOUND activity, which the generator excluded by construction. Reproduced rather than
+// linked -- the generator writes files.
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +30,7 @@ using namespace hven::detail;
 
 namespace hven::test_support {
 
-/// E1's own bound-arc parameter: the pattern every constructed cell is cut
+/// The generator's bound-arc parameter: the pattern every constructed cell is cut
 /// from (`e1_generate.cpp`'s `kBoundArcP`, and `bench/corpus_cells.h`'s
 /// `kBoundArcP`).
 inline constexpr double kE1BoundArcP = 0.45;
@@ -46,12 +46,12 @@ struct E1Cell {
 };
 
 /// The construction's free choices. `active_rows` is given explicitly, because
-/// A1's whole point is WHERE the block sits; row 0 is rejected for the LICQ
-/// reason E1 records (node 0's state block is pinned by the IC rows).
+/// the junction-placement cells exist to test WHERE the block sits; row 0 is rejected for
+/// the LICQ reason the generator records (node 0's state block is pinned by the IC rows).
 struct E1Spec {
     std::string id = "e1_cell";
     Index nodes = 40;
-    double margin = 1e-2; ///< E1's margin class: {1e-2, 1e-4, 1e-6}.
+    double margin = 1e-2; ///< the generator's margin class: {1e-2, 1e-4, 1e-6}.
     std::uint64_t seed = 1;
     std::vector<Index> active_rows;
     std::vector<Index> active_lower; ///< Variable indices sitting AT their lower bound.
@@ -136,7 +136,7 @@ inline E1Cell make_e1_cell(const E1Spec &spec) {
         }
     }
 
-    // THE BOUND-ACTIVE COMPONENTS (A3). E1 kept the box inactive by
+    // THE BOUND-ACTIVE COMPONENTS. The generator kept the box inactive by
     // construction; a cell with bound activity puts `x*` ON the bound and
     // prices it, which is what the stationarity inversion below then carries.
     Vec zl = Vec::Zero(n);
@@ -158,7 +158,7 @@ inline E1Cell make_e1_cell(const E1Spec &spec) {
         zu(i) = u_li(rng);
     }
 
-    // THE BOX IS A PRECONDITION, not an implicit coupling (fix round 1, M6):
+    // THE BOX IS A PRECONDITION, not an implicit coupling:
     // the draw above is inside F7's control box today, but a change to either
     // must fail HERE rather than as a confusing face mismatch downstream.
     for (Index i = 0; i < n; ++i) {
@@ -180,7 +180,7 @@ inline E1Cell make_e1_cell(const E1Spec &spec) {
         is_active[static_cast<std::size_t>(j)] = 1;
     }
 
-    // E1's row scales, read in the units the margins are drawn in.
+    // The generator's row scales, read in the units the margins are drawn in.
     cell.row_scale = Vec::Zero(mi);
     for (Index r = 0; r < cell.qp.Ai.rows(); ++r) {
         for (SpMatRM::InnerIterator it(cell.qp.Ai, r); it; ++it) {
@@ -196,7 +196,7 @@ inline E1Cell make_e1_cell(const E1Spec &spec) {
         }
     }
 
-    // E1's margin ladder over the inactive rows: the nearest decile sits at
+    // The generator's margin ladder over the inactive rows: the nearest decile sits at
     // `margin` of row scale, the rest spread three decades above it, permuted
     // so the tight rows do not cluster in the collocation index.
     const Vec r_star = e1_detail::a_times(cell.qp.Ai, x_star);
@@ -243,8 +243,8 @@ inline E1Cell make_e1_cell(const E1Spec &spec) {
     return cell;
 }
 
-/// E1's two acquired-active-set rules, reported side by side with the ratio
-/// rule so A1's counts are comparable with E1's CSV
+/// The generator's two acquired-active-set rules, reported side by side with the ratio
+/// rule so the junction-placement counts are comparable with the generator's CSV
 /// (`docs/notes/data/2026-08-m6-e1-acquisition/README.md:120`).
 struct E1RuleCounts {
     Index rule_a = 0;    ///< slack <= 1e-8 * row_scale

@@ -721,7 +721,7 @@ TEST(QpEngineTr, OverrideValidationRejectsNaN) {
     EXPECT_THROW(eng.solve(qp, nan_mu), std::invalid_argument);
 }
 
-// (j2) PR #5 codex inline review: the SAME two rejections, reached through the
+// (j2) An inline review: the SAME two rejections, reached through the
 // PLAIN solve() overloads, which forward a default-constructed QpSolveOverrides
 // -- i.e. the +inf sentinel -- so the radius that actually reaches section 6
 // is the STORED opts_.tr_radius. Before the fix that branch copied opts_'s
@@ -957,7 +957,7 @@ TEST(QpEngineTr, StoredRegularizationValidationLeavesWellFormedValuesUntouched) 
     EXPECT_LT((zeroed.x - baseline.x).cwiseAbs().maxCoeff(), 1e-6);
 }
 
-// (k) Fix round 1 [M7]: the Task-6-shaped reuse case with a LIVE, non-empty
+// (k) The reuse case with a LIVE, non-empty
 // working set surviving a tr_radius override change -- companion to (f)
 // above, which deliberately kept the first solve's exit pin-free. Here the
 // pin is a REAL bound (not TR), tight enough (+/-0.6) to bind before either

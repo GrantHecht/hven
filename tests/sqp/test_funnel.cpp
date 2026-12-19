@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Task 5: the KLV funnel acceptance test, in
+// The KLV funnel acceptance test, in
 // ISOLATION (no driver, no NLP, no QP). Every fixture is a scripted
 // StepContext sequence whose expected verdict is HAND-DERIVED from the
 // transcribed rules, and every derivation cites the equation it comes from:
@@ -38,7 +38,7 @@
 //                            conjunct (e) exists to prevent.
 //   FunnelInvariant.*     -- funnel-width monotonicity across scripted mixed
 //                            sequences (Thm. 1), and reset() clearing state.
-//   FunnelFullStep.*      -- Phase-4 Task 5's full-step mode: what it accepts,
+//   FunnelFullStep.*      -- the full-step mode: what it accepts,
 //                            what it still refuses (a non-finite trial), and
 //                            that resume_from_restoration is its only exit.
 //                            NOT a KLV battery -- see funnel.h's THE
@@ -221,7 +221,7 @@ TEST(FunnelHType, AcceptanceShrinksTheWidthByEquationThirteen) {
     EXPECT_DOUBLE_EQ(s.width(), 425.0);
 }
 
-// THE RETRACTION (M7 W2 R2-1): the driver's non-finite step rollback rejects, after
+// THE RETRACTION: the driver's non-finite step rollback rejects, after
 // the fact, the step the most recent judge() accepted, and the width goes back to
 // where that call found it -- only that call's move, not the one before it. Before any
 // judge() (and after a re-base) it is a no-op.
@@ -731,7 +731,7 @@ TEST(FunnelInvariant, ResetClearsState) {
 }
 
 // =============================================================================
-// FunnelResume (Task 9) — the switch BACK from a restoration phase.
+// FunnelResume — the switch BACK from a restoration phase.
 //
 // KLV Algorithm 2 re-bases the width on exit from restoration by the ORDINARY
 // Eq. (13) update at the restored point. It does NOT re-initialize by Eq. (9),
@@ -885,7 +885,7 @@ TEST(FunnelInvariant, NonFiniteTrialIsRejected) {
     }
 }
 
-// The base-class handle is the interface Task 6 will hold.
+// The base-class handle is the interface the driver holds.
 TEST(FunnelInvariant, DrivesThroughTheGlobalizationStrategyInterface) {
     FunnelStrategy concrete;
     GlobalizationStrategy &s = concrete;
@@ -895,7 +895,7 @@ TEST(FunnelInvariant, DrivesThroughTheGlobalizationStrategyInterface) {
 }
 
 // =============================================================================
-// FunnelFullStep — the Phase-4 Task 5 mode, at the STRATEGY level. The driver
+// FunnelFullStep — the full-step mode, at the STRATEGY level. The driver
 // half (engagement, the watchdog, the counters) is
 // tests/warmstart/test_warm_start.cpp's; these four are the properties this class alone
 // is responsible for.
@@ -968,8 +968,8 @@ TEST(FunnelFullStep, ResetStartsANewSolveWithoutTheMode) {
 }
 
 // The mode is a state of a STARTED solve: arming it before reset() would leave
-// its eventual exit with no width to re-base, so it throws instead (T5/T6 --
-// the diagnostic lives only in the exception).
+// its eventual exit with no width to re-base, so it throws instead
+// (the diagnostic lives only in the exception).
 TEST(FunnelFullStep, ArmingBeforeResetThrows) {
     FunnelStrategy s;
     EXPECT_THROW(s.begin_full_step(), std::logic_error);

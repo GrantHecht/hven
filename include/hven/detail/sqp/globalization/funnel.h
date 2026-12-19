@@ -446,7 +446,7 @@ class FunnelStrategy final : public GlobalizationStrategy {
     double width() const { return width_; }
 
     /// @brief Puts the width back where the most recent judge() call found it
-    /// (M7 W2 R2-1). The driver's non-finite step rollback rejects, after the fact,
+    /// The driver's non-finite step rollback rejects, after the fact,
     /// a step that call accepted -- the committed point's derivatives were not
     /// finite -- and a rejected step never moves the width. Valid only while no
     /// judge() has run since the one being retracted, which the driver guarantees

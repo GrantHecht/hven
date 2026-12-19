@@ -31,7 +31,7 @@
 // though this box has no real Accelerate framework to link against, and
 // executed for real in macOS CI. Whether the accepted value is forwarded
 // to Accelerate's own zeroTolerance field EXACTLY is unobservable from
-// this environment: the Accelerate syntax-check lane
+// this environment: the Accelerate syntax-check job
 // (scripts/check_accelerate_syntax_linux.sh) compiles with `-fsyntax-only`
 // against a hand-written stub and never links or runs an executable, so
 // there is no seam here to assert a forwarded value against -- only
@@ -42,7 +42,7 @@
 // throw split; the `#else` half asserts the same values on the MKL platform,
 // which is the backend most of these options actually configure. The Apple
 // half is syntax-checked on Linux and also compiles and executes against the
-// real framework in macOS CI; see docs/testing.md for the syntax lane's
+// real framework in macOS CI; see docs/testing.md for the syntax job's
 // narrower claim ceiling.
 
 #include <limits>

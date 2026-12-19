@@ -8,7 +8,7 @@
 // path (the unregularized face re-solve recovers; once the repairs are spent a gray row, a sign,
 // stationarity, complementarity or an unverified second order exits kInexact, and a structural
 // row, a bound or the cap refuses), the
-// return-to-walk budgets, the second-order re-read, rulings 4 and 5 (the exported multipliers are
+// return-to-walk budgets, the second-order re-read, the rules that (the exported multipliers are
 // the certificate's; no multiplier on a kFree column), one case per false-optimum mechanism, and
 // QpEngine::refine_on_face's enforcement; the walk's own kInexact exit (QpEngine::solve) naming
 // its public reason on the oracle-harness fixtures that end there.

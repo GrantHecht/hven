@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W5 T8.3: options as values on both engines.
+// Options as values on both engines.
 //
 // What this file pins:
 //   * validate(const IpmOptions &) refuses everything
@@ -262,9 +262,9 @@ TEST(Options, IpmValidateRefusesWhatSettingsValidateRefused) {
     EXPECT_NO_THROW(hven::validate(IpmOptions{}));
 }
 
-// The defaults each engine's `common` carries. Silent on BOTH engines (owner
-// decision 4); the iteration cap and thread count are each engine's own.
-// M8 AP-5 G7 (E4): one worker preset name for both engines -- one backend thread and
+// The defaults each engine's `common` carries. Silent on BOTH engines; the iteration cap and thread
+// count are each engine's own.
+// One worker preset name for both engines -- one backend thread and
 // silent output, every other field carried through.
 TEST(Options, WorkerOptionsPreparesEitherEngineTheSameWay) {
     hven::IpmOptions ipm;
@@ -332,9 +332,9 @@ TEST(Options, IpmSetOptionsIsTransactional) {
 }
 
 // EVERY FIELD IS ACCEPTED, and the transcription-time twelve are not silently
-// inert (M6 W5 T8.4).
+// inert.
 //
-// T8.3's rule was a REFUSAL: twelve fields were read exactly once, inside
+// The earlier rule was a REFUSAL: twelve fields were read exactly once, inside
 // set_qp_params(), which ran from set_nlp(), so changing one on an attached
 // solver would have been silently inert until the next attach. There is no
 // attachment now -- the program is an argument of solve() and set_qp_params()
@@ -343,7 +343,7 @@ TEST(Options, IpmSetOptionsIsTransactional) {
 // taken, and the analysis laid under the old value stops counting as this
 // program's.
 TEST(Options, IpmEveryBackendFieldIsAcceptedAndTakesEffectAtTheNextSolve) {
-    // M6 W5 T8.9: the program is transcribed once, here, and handed to every
+    // The program is transcribed once, here, and handed to every
     // solve below as an argument -- the wrapper's lazy transcribe() is gone.
     const auto program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
     ASSERT_NE(program, nullptr);
@@ -352,7 +352,7 @@ TEST(Options, IpmEveryBackendFieldIsAcceptedAndTakesEffectAtTheNextSolve) {
         IpmOptions o = solver.options();
         o.common.verbosity = hven::Verbosity::kSilent;
         // The fields are the sparse backend's, conditional_reproducibility among them,
-        // which requires kNever: the sparse arm on purpose (M8 DN-3 flip).
+        // which requires kNever: the sparse arm on purpose.
         o.linear.dense_policy = hven::linear::DensePolicy::kNever;
         solver.set_options(std::move(o));
     }
@@ -432,7 +432,7 @@ TEST(Options, IpmEveryBackendFieldIsAcceptedAndTakesEffectAtTheNextSolve) {
         << "the treatment is part of the identity token: a change re-analyses";
 }
 
-// The T8.3 pin this replaced -- Options.IpmAnAttachOnlyFieldChangesThroughRelease
+// The pin this replaced -- Options.IpmAnAttachOnlyFieldChangesThroughRelease
 // ReplaceReattach, which executed the release() -> set_options() -> set_nlp()
 // recovery sequence the refusal pointed at -- is GONE with the three methods it
 // used. There is no attachment to release and no re-attach to make, and the
@@ -455,7 +455,7 @@ TEST(Options, IpmSetOptionsDuringASolveThrowsLogicError) {
     int attempts = 0;
     bool saw_logic_error = false;
     IpmSolver *engine = &solver;
-    // M6 W5 T8.6: the shared iteration callback, in place of the late callback
+    // The shared iteration callback, in place of the late callback
     // this test used to arm. Same assertions, same solve.
     engine->set_iteration_callback([&](const hven::IterationEvent &) {
         ++attempts;
@@ -583,8 +583,8 @@ TEST(Options, SqpValidateRefusesTheCommonFieldsAndWhatItAlwaysRefused) {
     {
         SqpOptions o;
         o.common.max_iterations = -1;
-        // The pre-T8.3 spelling was a one-line forwarder onto this same body;
-        // T8.10 removed it, so there is one name and one call to make.
+        // The earlier spelling was a one-line forwarder onto this same body;
+        // it is removed, so there is one name and one call to make.
         EXPECT_THROW(hven::validate(o), std::invalid_argument);
     }
     {
@@ -712,7 +712,7 @@ TEST(Options, SqpTheInFlightGuardClearsWhenAnExceptionLeavesTheSolve) {
     EXPECT_NO_THROW(d.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point()));
 }
 
-// THE LEDGER LABEL SEQUENCE CONTINUES ACROSS A REBUILD (A3; fix round 1).
+// THE LEDGER LABEL SEQUENCE CONTINUES ACROSS A REBUILD.
 //
 // set_options() replaces the QpEngine, and a fresh engine's own solve_counter_
 // starts at 0 -- so without the carry the QP records after a replacement would
@@ -764,7 +764,7 @@ TEST(Options, SqpAnOptionReplacementDoesNotRestartTheLedgerLabelSequence) {
 }
 
 // ---------------------------------------------------------------------------
-// The hot-handle options fingerprint (M6 W5 T8.3)
+// The hot-handle options fingerprint
 // ---------------------------------------------------------------------------
 
 // EVERY field of QpOptions, plus the thread count, must move the hash. A field
@@ -809,7 +809,8 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
 
     // And the thread count, which is not a QpOptions field but IS part of what a
     // factorization was built under. Carried and not applied by the SQP engine
-    // until T8.8; hashed from T8.3 so this pin's meaning does not change then.
+    // until threads were applied by that engine; hashed already so this pin's meaning does not
+    // change then.
     EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 1), h0) << "threads";
     EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 2),
               options_fingerprint(base, hven::detail::QpExperimental{}, 1))
@@ -844,7 +845,7 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
 }
 
 // ---------------------------------------------------------------------------
-// TU-0: the qp block's validation and the tuning levers' predicates
+// The qp block's validation and the tuning levers' predicates
 // ---------------------------------------------------------------------------
 
 namespace {

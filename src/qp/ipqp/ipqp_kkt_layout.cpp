@@ -164,7 +164,7 @@ bool IpqpKktLayout::sync(const SpMatRM &H, const SpMatRM &Ae, const SpMatRM &Ai,
     //
     // Everything is built into LOCALS and committed in one step, and the object is marked
     // planless FIRST: a throw from reserve()/setFromTriplets()/locate() then leaves this
-    // object on no plan and `k` untouched. See `.superpowers/w1-t3-report.md`.
+    // object on no plan and `k` untouched.
     // ---------------------------------------------------------------------
     has_structure_ = false;
 

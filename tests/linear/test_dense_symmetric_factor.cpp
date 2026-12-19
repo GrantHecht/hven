@@ -364,10 +364,10 @@ TEST(DenseSymmetricFactor, RefactorizeWithDifferentDimLeavesNoStaleState) {
     EXPECT_THROW({ f.solve(RHS_old_dim, X_old_dim); }, std::invalid_argument);
 }
 
-// --- The call-scoped thread count (M6 W5 T8.8) -------------------------
+// --- The call-scoped thread count -------------------------
 
 // The dense border factor gained the sparse surface's thread contract in
-// M6 W5 T8.8's second commit -- before it, its two LAPACK calls sat inside no
+// a later change -- before it, its two LAPACK calls sat inside no
 // scope at all and ran at whatever MKL's process default was.
 //
 // The default and the validation rule are backend-neutral and pinned here.

@@ -76,7 +76,7 @@ x_final n              then n lines
   solve's counter.
 - `result`: QpStatus `status` (0 optimal, 1 iteration limit, 2 infeasible, 3 numerical error),
   `minors` and `facts` (the solve's minor iterations and factorizations), `hkc`
-  (`QpOptions::hessian_known_convex`, 0/1) and `maxiter` (the cap again). The QPD switches `rk`,
+  (`QpOptions::hessian_known_convex`, 0/1) and `maxiter` (the cap again). The degeneracy-arm switches `rk`,
   `db`, `rb`, `eb` and `pt` (the five degeneracy arms) followed until step 9b of the final API round
   removed the arms: the writer no longer writes them, and a reader REFUSES a dump that carries one
   (`rk=1` and the others), naming the removal, since it recorded a solve under an arm that no longer

@@ -249,7 +249,7 @@ void AssemblyEvalSeam::lay() {
 
     const AssemblyDeclaration &declared = aggregate_->declaration();
 
-    // THE INSTALLED W0.2 FACTORS ARE INDEXED BY ROW, and a re-lay that changes a
+    // THE INSTALLED ROW-SCALING FACTORS ARE INDEXED BY ROW, and a re-lay that changes a
     // row count would leave every apply site reading past the end of a factor
     // block -- out of bounds in Release, where Eigen's own asserts are compiled
     // out (CLAUDE.md section 4). The factors are computed once, from the start
@@ -564,7 +564,7 @@ void AssemblyEvalSeam::publish_matrix(const ClaimBlock &block, const SpMatRM &pa
 }
 
 // ===========================================================================
-// THE W0.2 PROBLEM-SCALING LAYER'S APPLY SITES.
+// THE PROBLEM-SCALING LAYER'S APPLY SITES.
 //
 // detail/model/problem_scaling.h carries the transformation, its inverse and
 // the argument for both. What is here is only the applying, and it is here
@@ -794,7 +794,7 @@ QpProblem AssemblyEvalSeam::build_subproblem(const NlpEval &ev, const Vec &x, co
     this->require_bundle_matches_layout(ev, "build_subproblem");
 
     if (scaling_.active) {
-        // THE ONE STEP OF THE W0.2 LAYER THAT IS NOT A PLAIN MULTIPLY, and
+        // THE ONE STEP OF THE SCALING LAYER THAT IS NOT A PLAIN MULTIPLY, and
         // problem_scaling.h's THE HESSIAN paragraph carries the derivation.
         // The provider computes `w*hess(f) + sum_j mu_j*hess(c_j)` from an
         // objective weight and a multiplier block IN ITS OWN UNITS, so to get

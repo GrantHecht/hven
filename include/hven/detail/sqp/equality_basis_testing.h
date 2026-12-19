@@ -3,7 +3,7 @@
 
 #pragma once
 
-// equality_basis_testing.h — SqpOptions::equality_basis's test seam (M7 W2 E1b).
+// equality_basis_testing.h — SqpOptions::equality_basis's test seam.
 // Compiles to nothing unless HVEN_TESTING is defined, which only the standalone
 // hven_sqp_seam_tests executable does (docs/testing.md, the fifth seam).
 

@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The LIVE pins on the engine's own phase stop (detail::IpmPhaseStop, read through
-// IpmSolverAccess since M8 AP-5 G1 retired IpmSolver::last_stop_reason()): the two abnormal
+// IpmSolverAccess, since IpmSolver::last_stop_reason() is retired): the two abnormal
 // NOTCONVERGED doors and the stall-beats-cap tie. The mapping onto SolveStatus
 // is pinned in tests/ipm/test_ipm_phase_status.cpp; the iteration-cap pin is in
 // test_ipm_solver_entry.cpp, on HS071.
@@ -160,7 +160,7 @@ Eigen::VectorXd two_var_start(double a, double b) {
 // stage runs long enough to stall, without it the same fixture is DIVERGING in a
 // handful of iterations. See WithDefaultDivergenceThresholdsTheSameFixtureDiverges.
 //
-// M6 W5 T8.9: the retired wrapper used to own the program and the engine
+// The retired wrapper used to own the program and the engine
 // together, which is the only reason these builders return one object
 // (declared_route.h's IpmCase). Each fixture's PHASE SEQUENCE is written on the
 // options here rather than chosen by which entry point the test calls.
@@ -174,7 +174,7 @@ hven_ipm_tests::IpmCase make_stall_solver(int max_iters, bool lift_div_tols = tr
         o.phases = {hven::IpmPhase::kSolve}; // what solve() ran
         o.common.verbosity = hven::Verbosity::kSilent;
         o.common.threads = 1;
-        // M7 W2 D1 (2026-09-18): THE PRE-EVENT GLOBALIZATION, PINNED, because
+        // THE PRE-EVENT GLOBALIZATION, PINNED, because
         // this fixture is a tuned instrument for one door and the tuning is
         // trajectory-specific. The comment above says what the tuning is for in
         // so many words -- "the loosened tolerances keep that episode's exit the
@@ -242,7 +242,7 @@ struct TerminalIter {
 };
 
 void record_terminal_iter(hven_ipm_tests::IpmCase &c, TerminalIter &rec) {
-    // M6 W5 T8.6: the shared iteration callback in place of the late one. The
+    // The shared iteration callback in place of the late one. The
     // TERMINAL row's index is the same number either way -- one event per
     // `ipm.iter` row, and the last event is the last row.
     c.engine->set_iteration_callback([&rec](const hven::IterationEvent &ev) {
@@ -281,10 +281,10 @@ hven_ipm_tests::IpmCase make_locally_infeasible_solver(int max_iters) {
     return c;
 }
 
-// The SAME lever set on the PROXIMAL restoration strategy (M6 W6 T2). The
+// The SAME lever set on the PROXIMAL restoration strategy. The
 // engine's two restoration modes take two different arms of alg_impl's
-// post-subproblem classification, and only the nested l1 arm had a test: the W6
-// T0 coverage read found the proximal arm -- the 39-line
+// post-subproblem classification, and only the nested l1 arm had a test: a
+// coverage read found the proximal arm -- the 39-line
 // `ipm_solver.cpp:2884-2975` block that decides whether a converged/stalled
 // proximal subproblem is "near-feasible, resume the true objective" or "locally
 // infeasible" -- entirely cold, the third-largest uncovered region in
@@ -297,7 +297,7 @@ hven_ipm_tests::IpmCase make_proximal_locally_infeasible_solver(int max_iters) {
     return c;
 }
 
-// THE UN-EVALUABLE LINE SEARCH'S OWN FIXTURE (M6 W6 T2). Evaluates at the first
+// THE UN-EVALUABLE LINE SEARCH'S OWN FIXTURE. Evaluates at the first
 // point it is ever asked about and REFUSES every other one, so the very first
 // line search cannot evaluate a single trial -- the same device
 // `WarmInfeasibleBoundedProblem` (test_ipm_warm_start.cpp) uses, kept local
@@ -408,7 +408,7 @@ make_anchor_only_solver(bool acceptable_tier_contains_the_iterate, bool restorat
     return c;
 }
 
-// A sink that counts `ipm.iter` lines and nothing else (M6 W5 T8.6 fix1).
+// A sink that counts `ipm.iter` lines and nothing else.
 class IterCountingSink : public hven::TraceSink {
   public:
     hven::Index rows = 0;
@@ -427,9 +427,9 @@ class IterCountingSink : public hven::TraceSink {
     void on_fallback_verdict(const hven::SqpFallbackVerdictTraceEvent &) override {}
 };
 
-/// Splits a JSON-lines stream and reads one raw key off a line (M6 W5 T8.7b).
+/// Splits a JSON-lines stream and reads one raw key off a line.
 /// The same two helpers `TheDoorsMarkerFollowsItsOwnIterLineOnALiveSolve`
-/// builds inline; hoisted so the T8.7b pins below can share them.
+/// builds inline; hoisted so the pins below can share them.
 std::vector<std::string> stream_lines(const std::string &stream) {
     std::vector<std::string> lines;
     std::size_t pos = 0;
@@ -483,7 +483,7 @@ TEST(IpmStopReason, AStalledFeasibilityStageIsRecordedAsSuch) {
     const hven::IpmResult result = solver.engine->solve(hven::detail::problem_ref(*solver.program),
                                                         stop_reason_test::two_var_start(0.0, 0.0));
     const hven::SolveStatus flag = result.status;
-    // THE ENGINE RESOLVES THE SPLIT ITSELF NOW (M6 W5 T8.4): the phase's raw
+    // THE ENGINE RESOLVES THE SPLIT ITSELF NOW: the phase's raw
     // "ran out of iterations with nothing better to say" verdict is reconciled
     // against the stop reason at the phase's own exit, so the reported status IS
     // kStalled rather than a kIterationLimit a caller has to reinterpret.
@@ -533,7 +533,7 @@ TEST(IpmStopReason, ARestorationLocalInfeasibilityIsRecordedAsSuch) {
     const hven::IpmResult result = solver.engine->solve(hven::detail::problem_ref(*solver.program),
                                                         stop_reason_test::two_var_start(1.0, 1.0));
     const hven::SolveStatus flag = result.status;
-    // Resolved by the engine at the phase's exit (M6 W5 T8.4), like the stall
+    // Resolved by the engine at the phase's exit, like the stall
     // above: the locally-infeasible restoration return is the OTHER exit the
     // old vocabulary could not tell from the cap.
     EXPECT_EQ(flag, hven::SolveStatus::kInfeasible);
@@ -547,12 +547,12 @@ TEST(IpmStopReason, ARestorationLocalInfeasibilityIsRecordedAsSuch) {
               hven::SolveStatus::kInfeasible);
 }
 
-// THE LOCALLY-INFEASIBLE DOOR IS ON BOTH STREAMS (M6 W5 T8.6 fix1, the SQP
-// lane's I2). The twin of `Callback.IpmTerminalRowStillFires`, on the exit that
+// THE LOCALLY-INFEASIBLE DOOR IS ON BOTH STREAMS (the SQP
+// engine's counterpart). The twin of `Callback.IpmTerminalRowStillFires`, on the exit that
 // pin's HS071 fixture never takes.
 //
 // This door KEEPS the record pushed at the top of its iteration -- it neither
-// pops it nor continues -- so `result.iterations` counts it. Until fix1 it
+// pops it nor continues -- so `result.iterations` counts it. It previously
 // emitted no `ipm.iter` line for that row and fired no iteration event, so the
 // trace was one row short of the iterations the result reported and a caller
 // could not observe, let alone stop at, the point the phase actually returns.
@@ -596,7 +596,7 @@ TEST(IpmStopReason, TheLocallyInfeasibleDoorFiresItsRowOnBothStreams) {
     }
 }
 
-// THE DOOR'S MARKER, DRIVEN BY THE SOLVER (M6 W5 T8.7 fix1, astra's Minor).
+// THE DOOR'S MARKER, DRIVEN BY THE SOLVER.
 //
 // `JsonLinesTraceSink.TheRestorationExitRowIsAdjacentToItsOwnIterLine` calls
 // the two writer methods BY HAND, in the order the solver is supposed to use;
@@ -717,7 +717,7 @@ TEST(IpmStopReason, AStallOnTheCapIterationKeepsTheStallLabel) {
 }
 
 // ===========================================================================
-// M6 W5 T8.7b -- THE THREE DOORS' VERDICT LINE, AND THEIR MESSAGES.
+// THE THREE DOORS' VERDICT LINE, AND THEIR MESSAGES.
 //
 // The exit VERDICT the console prints used to key on `alg_impl`'s RAW exit
 // code, taken before `resolve_ipm_phase_status` ran; `ipm.phase.exit` carries
@@ -916,12 +916,12 @@ TEST(IpmStopReason, OnlyResolutionEverProducesStalledOrInterrupted) {
 }
 
 // ===========================================================================
-// The PROXIMAL restoration arm's own classification (M6 W6 T2).
+// The PROXIMAL restoration arm's own classification.
 // ===========================================================================
 
 // The engine's two restoration modes take two DIFFERENT arms of alg_impl's
-// post-subproblem classification, and only the nested l1 arm had a test: the W6
-// T0 coverage read found the proximal arm -- the 39-line
+// post-subproblem classification, and only the nested l1 arm had a test: a
+// coverage read found the proximal arm -- the 39-line
 // `ipm_solver.cpp:2884-2975` block that decides whether a converged or stalled
 // proximal subproblem is near-feasible enough to leave restoration for, or a
 // local-infeasibility declaration -- entirely cold, the third-largest uncovered
@@ -1003,7 +1003,7 @@ TEST(IpmStopReason, TheProximalArmReEntersRestorationOnlyAfterLeavingIt) {
 }
 
 // ===========================================================================
-// The un-evaluable-line-search bypass (M6 W6 T2).
+// The un-evaluable-line-search bypass.
 // ===========================================================================
 //
 // When no trial step can be evaluated at all, alg_impl does not turn a
@@ -1013,10 +1013,10 @@ TEST(IpmStopReason, TheProximalArmReEntersRestorationOnlyAfterLeavingIt) {
 // discarded (alpha = 0) and the iterate stays un-accepted. Only when the
 // iterate is NOT acceptable, and restoration cannot be entered, does the phase
 // end -- kNumericalError, IpmStopReason::kEvaluationFailure, with the latched
-// evaluation error in the stop detail (M8 B5: a status, no longer a thrown
+// evaluation error in the stop detail (a status, no longer a thrown
 // std::runtime_error).
 //
-// The W6 T0 coverage read found that first branch cold (`ipm_solver.cpp
+// A coverage read found that first branch cold (`ipm_solver.cpp
 // :3828-3858`, the fourth-largest uncovered region in `src/ipm/`). The two
 // tests below are the SAME fixture at the SAME start, differing only in whether
 // the acceptable tier contains the committed iterate -- so what is asserted is
@@ -1050,7 +1050,7 @@ TEST(IpmStopReason, AnUnevaluableStepAtAnUnacceptableIterateAbortsWithTheLatched
     // The SAME fixture, the SAME start: only the acceptable tier moved, and the
     // bypass's first branch no longer holds. With restoration off, the third
     // branch is all that is left -- and it ends the phase kNumericalError,
-    // labelled kEvaluationFailure (M8 B5: an evaluation failure is reported as a
+    // labelled kEvaluationFailure (an evaluation failure is reported as a
     // status, never thrown as a std::runtime_error).
     hven::IpmResult result;
     ASSERT_NO_THROW(result = solver.engine->solve(hven::detail::problem_ref(*solver.program), x0));
@@ -1142,9 +1142,9 @@ TEST(IpmStopReason, AStopOnTheTerminalEventDoesNotSkipTheNextPhase) {
 // recovery bucket. The same fixture and the same start as the two tests above;
 // restoration is the only thing added.
 //
-// WHAT ACTUALLY RUNS, and it is NOT the bypass's middle branch (M6 W6 T2 fix
-// round 1 -- this test was named and commented for that branch, and the close
-// read's retained `llvm-cov show` dump proves the branch never executed:
+// WHAT ACTUALLY RUNS, and it is NOT the bypass's middle branch (an earlier
+// revision of this test was named and commented for that branch, and a
+// coverage run's retained `llvm-cov show` dump proves the branch never executed:
 // ipm_solver.cpp:3834-3838 at count 0). The route is the chain's own:
 // FeasibilitySwitchRecovery wraps the whole chain whenever restoration_mode is
 // not off, and intercepts an UNRESOLVED ladder-exhausted kAcceptAsIs under
@@ -1196,7 +1196,7 @@ TEST(IpmStopReason, AnUnevaluableStepWithRestorationAvailableEntersItThroughTheR
 // `ls_l1` each wrap their trial evaluation in the same two catch arms
 // `ls_auglang` has, and treat a refused trial as a merit rejection that
 // continues down the alpha ladder with the infeasibility signal left at its
-// sentinel. The W6 T0 read found both variants cold as one run; selecting each
+// sentinel. A coverage read found both variants cold as one run; selecting each
 // on a model that refuses every trial reaches those arms, and the acceptable
 // tier is left WIDE so what is observed is the absorb-and-continue, not an
 // abort.
@@ -1237,8 +1237,8 @@ TEST(IpmStopReason, TheL1MeritVariantAbsorbsUnevaluableTrials) {
 }
 
 // ===========================================================================
-// M8 AP-5 G2 (T5, the two restoration-entry doors the driver-level fixtures do
-// not reach). A TOKEN stop inside restoration returns the point restoration was
+// The two restoration-entry doors the driver-level fixtures do
+// not reach: a TOKEN stop inside restoration returns the point restoration was
 // ENTERED from. Entry takes no step (alpha = 0), so the first recovering event's
 // primals are the entry point's: that is the oracle for a door whose entry
 // iterate no earlier event described.

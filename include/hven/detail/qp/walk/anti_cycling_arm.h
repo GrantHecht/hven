@@ -3,7 +3,7 @@
 
 #pragma once
 
-// anti_cycling_arm.h — M7 W2 M4's ANTI-CYCLING EXPERIMENT: two arms over the
+// anti_cycling_arm.h — THE ANTI-CYCLING EXPERIMENT: two arms over the
 // primal active-set walk's pivot rules, on the `HVEN_TESTING` test-seam
 // convention docs/testing.md describes and CLAUDE.md §8 mandates ("use this
 // convention for any new need rather than inventing another").
@@ -32,10 +32,10 @@
 // WHAT THE TWO ARMS ARE
 // ---------------------------------------------------------------------------
 //
-// M7 W2 M3c's default-path census found that 19 of 21 traced capped QP solves
+// A default-path trace study found that 19 of 21 traced capped QP solves
 // end in an exactly periodic, ZERO-MOTION drop/re-add tail of ONE bound
 // (period 2, sometimes 4), and that 92.9 % of all minors in those solves are
-// spent after the walk has begun repeating itself. Its review located the
+// spent after the walk has begun repeating itself. Its analysis located the
 // mechanism as classical degenerate active-set cycling instantiated by hven's
 // own conventions: `drop_worst` picks by Dantzig violation, then angle, then
 // first candidate; the post-drop direction points back through the released
@@ -57,7 +57,7 @@
 // re-projects the iterate onto its working bounds and restarts the tolerance
 // once the expanding sequence has RUN its K iterations (§4.3).
 //
-// THE PLACE OF THE RESET IN THE SEQUENCE (FIX ROUND 1, review Important 1).
+// THE PLACE OF THE RESET IN THE SEQUENCE.
 // §4.3 is entered "when k = K", AFTER the K-th iteration of the expanding
 // sequence has taken its step at the K-th (largest) tolerance: the sequence
 // delta_1 .. delta_K is what the K iterations RUN at, and the reset that
@@ -106,7 +106,7 @@
 // rule to the full eligible set. Which form ran is recorded per leg; no result
 // below is reported as a finiteness guarantee.
 //
-// AND NEITHER FORM IS BLAND'S RULE (FIX ROUND 1, review Important 3). The
+// AND NEITHER FORM IS BLAND'S RULE. The
 // full-pricing form is a BLAND-STYLE ANALOGUE of the rule's two least-index
 // choices, not the rule Bland's finiteness theorem is stated for, and the
 // theorem does NOT cover it. That proof is about a simplex BASIS moving to an
@@ -143,7 +143,7 @@ namespace hven::detail::testing {
 enum class QpAntiCycleArm : int { kOff = 0, kExpand = 1, kLexicographic = 2 };
 
 /// ARM E's parameters: PAPER-DERIVED AND ADAPTED, not the paper's own
-/// throughout (FIX ROUND 1, review Minor 3). `delta_0_factor`,
+/// throughout. `delta_0_factor`,
 /// `delta_max_factor`, `expand_k`, the `tau` they imply and `reset_nontrivial`
 /// are the paper's choices at the paper's own recommended values;
 /// `delta_master` DELIBERATELY replaces the paper's ~1e-6 with hven's
@@ -172,7 +172,7 @@ struct QpAntiCycleParams {
     /// §4.5's `t`: the tolerance below which a component of `p` is
     /// "negligible" and the constraint cannot block.
     ///
-    /// IT IS READ (FIX ROUND 1, review Important 5). Both arms' candidate
+    /// IT IS READ. Both arms' candidate
     /// sweep tests eligibility against THIS field, so a leg that sets it gets
     /// the eligibility it asked for rather than a printed value the code
     /// ignores. Its DEFAULT is hven's own engine threshold
@@ -294,7 +294,7 @@ struct QpAntiCycleArmState {
     /// sequence has ALREADY RUN its K iterations, so §4.3's reset is due BEFORE
     /// this minor rather than before the K-th one.
     ///
-    /// THE ORDER, AND WHY IT IS THIS ONE (FIX ROUND 1, review Important 1).
+    /// THE ORDER, AND WHY IT IS THIS ONE.
     /// §4.3 is entered "when k = K", i.e. after the K-th iteration of the
     /// expanding sequence has taken its step: the K iterations run at
     /// delta_1 .. delta_K and the reset follows the last of them. So the test
@@ -324,8 +324,8 @@ struct QpAntiCycleArmState {
     /// the drop/re-add pair move the iterate by nothing at all). It also
     /// COUNTS the event, so the count and the decision cannot disagree.
     ///
-    /// IT IS ONE FUNCTION BECAUSE THERE ARE TWO ADD PATHS (FIX ROUND 1, review
-    /// Important 2). `QpEngine::run`'s ordinary add and
+    /// IT IS ONE FUNCTION BECAUSE THERE ARE TWO ADD PATHS.
+    /// `QpEngine::run`'s ordinary add and
     /// `QpEngine::ride_negative_curvature`'s add both pin a blocking bound,
     /// both reach that bound through the same `ratio_test`, and the first
     /// implementation honoured the floor at the first and re-pinned at the

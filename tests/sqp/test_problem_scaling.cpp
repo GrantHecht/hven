@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_problem_scaling.cpp — the M6 W0.2 problem-scaling layer.
+// test_problem_scaling.cpp — the problem-scaling layer.
 //
 // WHAT THIS FILE PINS, in the order the task's own acceptance list gives:
 //
@@ -59,7 +59,7 @@ using hven::detail::ScalingRule;
 //     min  -S*x + x^2/2   s.t.  x - eps <= 0,  -1 <= x <= 1
 //
 // It is copied rather than shared because the two files pin different things
-// about it and a shared fixture would couple a W1 gate pin to a W0.2 scaling
+// about it and a shared fixture would couple a gate pin to a scaling
 // pin. THE SHAPE IS THE WHOLE POINT: the inequality Jacobian is the constant
 // [1], i.e. ALREADY perfectly row-equilibrated, so no amount of row scaling
 // touches this cell. What is 1e12 out of scale is the objective gradient
@@ -849,7 +849,7 @@ TEST(ProblemScalingRoundTrip, AScaledSolveReportsOnTheCallersScale) {
     ASSERT_EQ(sol.z.size(), independent.z.size());
     // TO THE SAME STANDARD AS THE FOUR RESIDUALS BESIDE IT, not a looser one:
     // `z` is a coordinate of the same `grad_lag` those were folded out of, and
-    // since fix round 1 it comes from the SAME caller-scale re-measurement
+    // it now comes from the SAME caller-scale re-measurement
     // rather than from a divide-back of the engine's own vector.
     for (Index i = 0; i < sol.z.size(); ++i) {
         EXPECT_DOUBLE_EQ(independent.z(i), sol.z(i)) << "bound price " << i;
@@ -1018,7 +1018,7 @@ TEST(ProblemScalingWarmStart, ACallerScaleSeedIsMappedInOnAScaledSolve) {
 }
 
 // ===========================================================================
-// FIX ROUND 1, FINDING 1: THE ITERATION HISTORY IS ON THE CALLER'S SCALE.
+// THE ITERATION HISTORY IS ON THE CALLER'S SCALE.
 //
 // `SqpResult::f` and the four terminal residuals were mapped back from the
 // first commit; the `history` rows were not, so a scaled solve printed a table
@@ -1085,7 +1085,7 @@ TEST(ProblemScalingHistory, AnUnscaledSolvesHistoryIsUntouched) {
 }
 
 // ===========================================================================
-// FIX ROUND 1, FINDING 2: THE ONE EXIT THAT DOES NOT ROUTE THROUGH finish().
+// THE ONE EXIT THAT DOES NOT ROUTE THROUGH finish().
 // ===========================================================================
 
 TEST(ProblemScalingHistory, TheNonFiniteIterateExitStillUnscalesAndReports) {
@@ -1116,7 +1116,7 @@ TEST(ProblemScalingHistory, TheNonFiniteIterateExitStillUnscalesAndReports) {
     EXPECT_TRUE(std::isnan(sol.convergence.kkt_residual));
     EXPECT_TRUE(hven::detail::engine_rows(sol).lambda_i.isZero(0.0));
 
-    // AND THE CURRENCY DROP IS THE ONE `finish` APPLIES (fix round 2). This
+    // AND THE CURRENCY DROP IS THE ONE `finish` APPLIES. This
     // exit builds its own SqpWarmState rather than routing through that boundary,
     // so the scaled-space state it may not export has to be dropped here too --
     // otherwise a scaled solve's failed-exit object carries a primal_delta and
@@ -1134,7 +1134,7 @@ TEST(ProblemScalingHistory, TheNonFiniteIterateExitStillUnscalesAndReports) {
 }
 
 // ===========================================================================
-// FIX ROUND 1, FINDING 3: THE RESTORATION SUB-SOLVE'S MULTIPLIERS ARE ALREADY
+// THE RESTORATION SUB-SOLVE'S MULTIPLIERS ARE ALREADY
 // THE CALLER'S, AND MUST NOT BE MAPPED A SECOND TIME.
 // ===========================================================================
 
@@ -1202,7 +1202,7 @@ TEST(ProblemScalingRestoration, TheAdoptedSelectorsAreNotMappedTwice) {
 }
 
 // ===========================================================================
-// FIX ROUND 1, FINDING 4: THE FACTORS ARE INDEXED BY ROW, SO A RE-LAY THAT
+// THE FACTORS ARE INDEXED BY ROW, SO A RE-LAY THAT
 // CHANGES A ROW COUNT UNDER THEM IS REFUSED RATHER THAN READ PAST.
 //
 // No in-tree provider can do this within one solve -- NlpModelAssembly re-lays
@@ -1263,7 +1263,7 @@ TEST(ProblemScalingSeam, AnUnscaledSeamStillAcceptsARowCountChange) {
 }
 
 // ===========================================================================
-// FIX ROUND 1, FINDING 5: THE BOUND PRICES COME FROM THE CALLER-SCALE
+// THE BOUND PRICES COME FROM THE CALLER-SCALE
 // RE-MEASUREMENT, NOT FROM A DIVIDE-BACK OF THE ENGINE'S OWN VECTOR.
 //
 // The four terminal residuals were already re-measured on the caller's model,
@@ -1301,14 +1301,12 @@ TEST(ProblemScalingRoundTrip, TheBoundPricesAreTheReMeasurementsNotADivideBack) 
     }
     EXPECT_EQ(independent.stationarity, sol.convergence.stationarity);
 
-    // AND THE SHARED FOUR ARE TAKEN AT THE VECTORS THIS CALL RETURNS (M6 W5
-    // T8.4 fix1, astra item 2). The scaled arm is the one place a caller-scale
-    // evaluation of the returned point exists, and T8.4 read its BOUND PRICE
-    // from that re-measurement while RETURNING a different one on the adopting
-    // restoration exit. They are now computed from `out.z` -- the price that
-    // leaves -- and from the POST-sweep multipliers, so an independent
-    // computation over the model at exactly the returned vectors reproduces
-    // them.
+    // AND THE SHARED FOUR ARE TAKEN AT THE VECTORS THIS CALL RETURNS. The scaled arm is the one
+    // place a caller-scale evaluation of the returned point exists, and an earlier version read its
+    // BOUND PRICE from that re-measurement while RETURNING a different one on the adopting
+    // restoration exit. They are now computed from `out.z` -- the price that leaves -- and from the
+    // POST-sweep multipliers, so an independent computation over the model at exactly the returned
+    // vectors reproduces them.
     const NlpEval ev_at_solution = eval_nlp(model, sol.x);
     const hven::detail::DeclaredDiagnostics d = hven::detail::compute_declared_diagnostics(
         sol.x, hven::detail::engine_rows(sol).lambda_e, hven::detail::engine_rows(sol).lambda_i,

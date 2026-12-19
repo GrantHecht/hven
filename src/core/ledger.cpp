@@ -79,7 +79,7 @@ std::string Ledger::sqp_summary_table() const {
     return result;
 }
 
-// THE INTERIOR-POINT TABLE (M6 W5 T8.7). Six columns, on sqp_summary_table()'s
+// THE INTERIOR-POINT TABLE. Six columns, on sqp_summary_table()'s
 // own shape and widths so the two read side by side; no timing column, for the
 // reason ipm_summary_table()'s declaration gives.
 std::string Ledger::ipm_summary_table() const {

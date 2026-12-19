@@ -1,17 +1,18 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_ascent_guard.cpp -- M7 W2 W1: THE ASCENT GUARD (walk_engine.h section 4c), on the walk
+// test_qp_ascent_guard.cpp -- THE ASCENT GUARD (walk_engine.h section 4c), on the walk
 // seam (docs/testing.md). An ordinary EQP step on a face whose reduced Hessian is indefinite
 // heads for the face's stationary point, a saddle; when its direction p holds the working set
 // and (Hx + g)'p > 0, the objective rises for every step in (0, 1]. The guard rides -p (descent,
 // negative curvature) to its first blocker instead.
 //
-// The dump is the C11 census's BRITGAS elastic qp1 (tests/qp/fixtures/e2-d4/C11_BRITGAS_qp1.txt;
-// `result` = the in-cell outcome at m7 21369067: kIterationLimit at the 6980-minor cap, site=667).
-// Its walk cycled through such steps (329 in-face ascending ordinary steps; the trace is in the W1
-// report). No global oracle exists for this nonconvex QP: the assertions are the descent of every
-// in-face step, the KKT battery, and a positive-definite reduced Hessian on the final face.
+// The dump is the BRITGAS elastic qp1 (tests/qp/fixtures/e2-d4/C11_BRITGAS_qp1.txt;
+// `result` = the in-cell outcome at commit 21369067: kIterationLimit at the 6980-minor cap,
+// site=667). Its walk cycled through such steps (329 in-face ascending ordinary steps; the trace is
+// in the original investigation). No global oracle exists for this nonconvex QP: the assertions are
+// the descent of every in-face step, the KKT battery, and a positive-definite reduced Hessian on
+// the final face.
 //
 // MINOR AND FACTORIZATION COUNTS ARE PRINTED, NEVER ASSERTED.
 

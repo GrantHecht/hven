@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// second_order_certificate.cpp -- the restoration certificate's second-order check, design v3
+// second_order_certificate.cpp -- the restoration certificate's second-order check
 // (detail/sqp/globalization/second_order_certificate.h; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md).
 
@@ -236,7 +236,7 @@ class Checker {
         return g;
     }
 
-    // ---- exact decision curvatures (ruling V3-1a) -------------------------------------------
+    // ---- exact decision curvatures --------------------------------------------------------
     SpMatRM hessian_with(const Vec &le, const Vec &li);
     void ensure_curvatures(const Vec &d);
 
@@ -583,7 +583,7 @@ bool Checker::clean_direction(Vec &d) const {
 }
 
 // THE COMPOSITE READING (design note section 3): q_k = d' grad^2 c_k d for every row that enters
-// h''(x; d), then h''(x; d) row by row. EXACT mode (ruling V3-1a): the model's own second
+// h''(x; d), then h''(x; d) row by row. EXACT mode: the model's own second
 // derivatives -- the violated rows' sigma-weighted sum from one Hessian evaluation, each kink row's
 // q_k from its own (ensure_curvatures) -- so h''(x; d) < 0 on a critical d is a proof of a local
 // decrease. DIFFERENCED mode: one forward difference of the Jacobian along d (x + eps d stays in
@@ -827,7 +827,7 @@ void Checker::run_dense() {
     const Index k0 = Z0.cols();
     res_.cone_dim = k0;
     if (k0 == 0) {
-        // THE CONE IS {0} (ruling V3-7, correcting V3-2): a FIRST-order fact. The strong rows come
+        // THE CONE IS {0}: a FIRST-order fact. The strong rows come
         // from the exact Jacobian at x and the sub-solve's prices (classify()), their rank from
         // this SVD; no second derivative -- exact or differenced -- has been evaluated, so the
         // second-order necessary condition holds vacuously and the pass stands in BOTH modes.
@@ -999,8 +999,8 @@ void Checker::run_dense() {
     }
     if (!in_.exact_hessian) {
         // DIFFERENCED: an enumeration that finds nothing found no negative curvature at the
-        // differencing resolution -- a symmetric difference bias can erase true curvature (v3
-        // review finding 2), so it is never a pass (ruling V3-2).
+        // differencing resolution -- a symmetric difference bias can erase true curvature,
+        // so it is never a pass.
         limited(SecondOrderLimitedReason::kDifferencedNoProof);
         return;
     }
@@ -1096,7 +1096,7 @@ void Checker::run_large() {
         return out.inertia.negative;
     };
 
-    // THE CONE IS {0} (ruling V3-7, correcting V3-2): n strong rows of full row rank -- the true
+    // THE CONE IS {0}: n strong rows of full row rank -- the true
     // projector [I S'; S 0] factors cleanly with exactly n negative pivots -- leave no critical
     // direction. A FIRST-order fact (the exact Jacobian at x and the sub-solve's prices, no second
     // derivative evaluated), so it passes in BOTH modes. A projector that does not factor cleanly
@@ -1359,11 +1359,11 @@ void Checker::run_large() {
 
 void Checker::run() {
     res_.outcome = SecondOrderOutcome::kLimited;
-    // A LIMIT ALREADY IN FORCE AT ENTRY (ruling V3-3b): a stop request, a deadline or an exhausted
+    // A LIMIT ALREADY IN FORCE AT ENTRY: a stop request, a deadline or an exhausted
     // factorization budget -- the check does no work at all (no callback, no decomposition) and is
     // LIMITED, so the first-order certificate stands as for any other LIMITED. Limits arriving
     // later are honoured before every operation (kStopped); one arriving DURING the operation that
-    // completes a verdict leaves that verdict standing ("converged beats stop", ruling V3-3a).
+    // completes a verdict leaves that verdict standing ("converged beats stop").
     if (in_.poll) {
         const SecondOrderLimit l = in_.poll();
         if (l != SecondOrderLimit::kNone) {

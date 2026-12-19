@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_equality_basis_driver.cpp — SqpOptions::equality_basis in the driver (M7 W2 E1).
+// test_equality_basis_driver.cpp — SqpOptions::equality_basis in the driver.
 //
 //   F1  two networks, one redundant balance row each: optimal under every qp_mode,
 //       x and the minimum-norm lambda_e match a dense oracle; warm round trips.
 //   F2  two-iterate evidence of an inconsistent redundant row hands every row back and the
-//       restoration certifies kInfeasible (ainf-fix: the basis no longer ends the solve);
+//       restoration certifies kInfeasible (the basis no longer ends the solve);
 //       a sub-tolerance inconsistency is spread and converges.
 //   F3  full-rank and no-gap models: ON and OFF are bit-identical.
 //   F4  a nonlinear dependence whose coefficient moves recomputes (and switches off);
@@ -14,10 +14,10 @@
 //   F5  fixed arcs split a network into three pieces.
 //   F6  a forced restoration runs over the retained rows and the solve resumes.
 //   F7  OFF computes nothing.
-//   F8  a same-cardinality row swap drops the row-coordinate warm state (fix round 1).
-//   F9  a zero step at a suspected inconsistency hands the rows back (fix round 1).
-//   F11 a negligible (zero-gradient) row's two-iterate trigger is not evidence (ainf-fix).
-//   T5  OFF on a DEPENDENT QP is byte-identical to E1's pre-merge base (E1b).
+//   F8 a same-cardinality row swap drops the row-coordinate warm state.
+//   F9 a zero step at a suspected inconsistency hands the rows back.
+//   F11 a negligible (zero-gradient) row's two-iterate trigger is not evidence.
+//   T5  OFF on a DEPENDENT QP is byte-identical to the equality basis's pre-merge base.
 //   plus the row-subset model the restoration phase wraps.
 
 #include <bit>
@@ -187,7 +187,7 @@ struct KindCountingSink final : hven::TraceSink {
     void on_message(const hven::MessageTraceEvent &e) override { seen += e.kind == kind ? 1 : 0; }
 };
 
-// RE-DERIVED (ainf-fix, ruling C783.2): two-iterate evidence is not a certificate, so the
+// RE-DERIVED: two-iterate evidence is not a certificate, so the
 // basis no longer ends the solve. Until then this pinned the basis's own exit
 // (kInconsistentEqualities, uncertified). Now the evidence is reported, the notice is emitted
 // once, every row is handed back to the QPs, and the elastic ladder and the restoration
@@ -204,7 +204,7 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     EXPECT_TRUE(res.infeasibility_certified);
     EXPECT_EQ(inconsistent.seen, 1) << "TR-B: at most once, and here exactly once (the hand-off)";
     EXPECT_EQ(res.stop_reason, StopReason::kNone) << "the basis's own exit is retired";
-    // RE-DERIVED (ainf-fix v2): the certified message names the second-order check's state; an
+    // RE-DERIVED: the certified message names the second-order check's state; an
     // affine pair's violation is convex, so the check passes.
     EXPECT_EQ(res.message, "locally infeasible (certified: restoration reached a stationary point "
                            "of the infeasibility measure, and it passed the second-order check)");
@@ -221,7 +221,7 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     EXPECT_GE(res.counters.restoration_entries, 1);
 }
 
-// M8 AP-5 G-RB, RE-DERIVED (ainf-fix): the kInfeasible exit never substitutes the best
+// RE-DERIVED: the kInfeasible exit never substitutes the best
 // iterate, under every return-best value. It was the basis's uncertified exit; it is now the
 // restoration's certified one (the previous test), and the property is the same.
 TEST_P(EqualityBasisModes, F2InconsistentEqualitiesNeverSubstituteTheBestIterate) {
@@ -345,7 +345,7 @@ TEST_P(EqualityBasisModes, F3NoGapSpectrumIsUndecidableAndBitIdentical) {
     expect_bit_identical(r_on, r_off);
 }
 
-// F10 (E1b fix round 1, settler F5): the report's telemetry on constructed dependent
+// F10: the report's telemetry on constructed dependent
 // sets. The two networks drop one balance row each (the highest-degree, highest-index
 // node: rows 2 and 7); 70 copies of one row drop 69 and name the first 64; the SAWPATH
 // shape counts its refusal. MKL reports a perturbed-pivot count for every certificate
@@ -635,7 +635,7 @@ class EmptyThenDependent final : public NlpModel {
     Vec up_ = Vec::Constant(2, 1e20);
 };
 
-// Fix round 1, I4: a same-cardinality row swap mid-solve drops the IPQP carry
+// a same-cardinality row swap mid-solve drops the IPQP carry
 // (and every other row-coordinate warm state) and the solve still converges.
 TEST(SqpEqualityBasis, F8SameCardinalityRowSwapDropsTheRowCarries) {
     const EmptyThenDependent model;
@@ -661,7 +661,7 @@ TEST(SqpEqualityBasis, F8SameCardinalityRowSwapDropsTheRowCarries) {
     }
 }
 
-// Fix round 1, I3: c0 = x1 - 1 and c1 = x1 - 1.001 are an inconsistent duplicate
+// c0 = x1 - 1 and c1 = x1 - 1.001 are an inconsistent duplicate
 // pair, and the start (1.0005, 0) is the reduced problem's least-squares
 // stationary point, so the first reduced step is zero and no second, distinct
 // iterate can arrive. The rows go back into the QPs and the existing ladder
@@ -679,12 +679,12 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
     x0 << 1.0005, 0.0;
     const QpAsNlpModel model(make_qp(A, b, h, g, Vec::Constant(2, -10.0), Vec::Constant(2, 10.0)),
                              x0);
-    // BOTH ARMS. M8 DN-3 flip: under the new default (kAuto, the dense arm) every mode ended
-    // kIterationLimit at max_iter after the hand-off, so the flip pinned kNever. M8 WALK CAP
-    // (declared mover): that was a walk defect, not an arm property -- an elastic rung at rho ~
-    // 1e6 returned a false kOptimal at s = 0 (the uncapped footprint excuse) and the driver
-    // committed the zero step unjudged 98 times. With the excuse capped both arms end
-    // kInfeasible, so the default arm is the test again and kNever stays as the second arm.
+    // BOTH ARMS. When the dense arm became the default (kAuto), every mode ended kIterationLimit at
+    // max_iter after the hand-off, so the test pinned kNever. Capping the walk (declared mover)
+    // showed that was a walk defect, not an arm property -- an elastic rung at rho ~ 1e6 returned a
+    // false kOptimal at s = 0 (the uncapped footprint excuse) and the driver committed the zero
+    // step unjudged 98 times. With the excuse capped both arms end kInfeasible, so the default arm
+    // is the test again and kNever stays as the second arm.
     for (const auto policy : {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever})
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
@@ -702,7 +702,7 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
             EXPECT_LT(res.counters.major_iters, o.common.max_iterations);
 #else
             // Off the reference build the ladder after the hand-off is not known to finish
-            // kInfeasible (WX-R3: observed kIterationLimit at the cap on Accelerate). The route is
+            // kInfeasible (observed kIterationLimit at the cap on Accelerate). The route is
             // recorded, never blessed: only the hand-off fields and an honest status hold.
             hven::test_support::record_off_reference_route(
                 std::string("f9_ladder_") + std::to_string(static_cast<int>(mode)),
@@ -717,7 +717,7 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
         }
 }
 
-// F11 (ainf-fix, ruling C783.2): A NEGLIGIBLE ROW IS NOT EVIDENCE. cE = 1 - x1^2, f = (x2 - 3)^2,
+// F11: A NEGLIGIBLE ROW IS NOT EVIDENCE. cE = 1 - x1^2, f = (x2 - 3)^2,
 // from the origin, with a structural zero on x2. The row's gradient is identically zero along
 // the path (nothing moves x1), so the basis drops it as empty, the QPs move x2 alone, and the
 // two-iterate trigger fires on
@@ -872,7 +872,7 @@ class StaleSplit final : public NlpModel {
     Vec up_ = Vec::Constant(2, 1e20);
 };
 
-// RF-1 F-2 (YORKNET 054, a certificate on a feasible problem): a phase over the retained rows
+// F6b, found on YORKNET 054 (a certificate on a feasible problem): a phase over the retained rows
 // that makes them feasible has priced no violation, whatever the dropped row reads at its point.
 // Forced at the first judgement from the start, the phase restores the retained row only and
 // ends where the dropped row is violated by ~0.1 with its gradient out of the retained row's
@@ -896,15 +896,15 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
 }
 
-// T5 (E1b): with equality_basis = false, a dependent and consistent network QP (F1's
-// two networks plus a duplicate balance row) solves byte-identically to E1's
+// T5: with equality_basis = false, a dependent and consistent network QP (F1's
+// two networks plus a duplicate balance row) solves byte-identically to the equality basis's
 // pre-merge base 8fdeed3e under every qp_mode: status, six counters, x and lambda_e
 // in hex, against goldens generated there (support/equality_basis_off_golden_data.h, and the
 // generator and command in docs/notes/data/2026-09-m7-w2-e1-equality-basis/
 // e1b-off-golden/). MKL only: the goldens are MKL's bytes; Accelerate's are
 // UNOBSERVED and not invented. The fingerprint runs with
-// QpOptions::independent_working_set = false: the base predates M7 W2 E2, so the
-// pin is the pre-E2 walk. With it ON (E1b x E2 merge effect, declared) kWalk's
+// QpOptions::independent_working_set = false: the base predates the independent working set, so
+// the pin is the walk without it. With it ON (a declared merge effect of the two changes) kWalk's
 // qp_minor_iters reads 5 against the base's 6 in both configurations, with status,
 // the other five counters, x and lambda_e byte-identical; kSsn and kIpqp unchanged.
 #if !defined(__APPLE__)
@@ -922,10 +922,10 @@ TEST(SqpEqualityBasis, T5OffIsByteIdenticalToThePreE1BaseOnADependentQp) {
             got += std::string(name) + " " + line + "\n";
         }
     }
-    // RE-PREMISED AT M7 W2 E4 FIX ROUND 2, in the currency CLAUDE.md section 7
+    // RE-PREMISED when the proximal EQP landed, in the currency CLAUDE.md section 7
     // prescribes, and the CROSS-COMMIT CLAIM IS KEPT rather than retired.
     //
-    // WHAT MOVED AND WHAT DID NOT. M7 W2 E4 changes every QP solve -- the proximal
+    // WHAT MOVED AND WHAT DID NOT. The proximal EQP changes every QP solve -- the proximal
     // EQP, its unregularized polish, the terminal polish -- so a BYTE compare of x and
     // lambda_e against a golden generated at 8fdeed3e cannot survive it, and it does
     // not: MEASURED at this tree, every one of the 42 hex words of x and lambda_e
@@ -943,7 +943,7 @@ TEST(SqpEqualityBasis, T5OffIsByteIdenticalToThePreE1BaseOnADependentQp) {
     //            i.e. ~1e-16 relative. The primal answer is the same point.
     //   lambda_e 1e-6 ABSOLUTE. MEASURED: up to 1.268826310685256e-08 on components of
     //            size ~0.08, i.e. O(dual_mu) at the shipped `dual_mu = 1e-08` -- which
-    //            is exactly the quantity E4's UNREGULARIZED POLISH takes back out of
+    //            is exactly the quantity the UNREGULARIZED POLISH takes back out of
     //            the priced multipliers, so the move is the round's own mechanism
     //            rather than drift. The gate is TWO DECADES above what was measured
     //            and two decades above `dual_mu` itself.

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W1 task 5: the IPQP tier's certification vocabulary, five-way escape census, and the
+// task 5: the IPQP tier's certification vocabulary, five-way escape census, and the
 // section 6.1-6.3 ladders. Only what a LEGAL subproblem reaches on a real backend (seam-only
 // states: test_ipqp_seams.cpp); every value pin carries a fallible neighbouring fixture.
 
@@ -92,7 +92,7 @@ QpProblem convex_qp() {
 }
 
 // `indefinite_box_qp`, `saddle_qp` and `equality_null_space_indefinite_qp` live in
-// support/indefinite_fixtures.h (moved at M7 W2 A3 for the `--ladder` instrument).
+// support/indefinite_fixtures.h (moved A3 for the `--ladder` instrument).
 using test_support::equality_null_space_indefinite_qp;
 using test_support::indefinite_box_qp;
 using test_support::saddle_qp;
@@ -107,7 +107,7 @@ Index census_entries(const IpqpCounters &c) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// The status vocabulary ruling (plan section 7 note (j), carried item 2)
+// The status vocabulary: QpStatus mirrors the engine's status set
 // ---------------------------------------------------------------------------
 
 TEST(IpqpCertificationTest, ADowngradedCertificateReportsNumericalErrorAndNotANewQpStatus) {
@@ -208,9 +208,9 @@ TEST(IpqpCensusTest, ADeclinedSubproblemIsNotAnEscapeAndCensusesNothing) {
 // ---------------------------------------------------------------------------
 
 TEST(IpqpA11Test, TheIndefiniteFamilyRidesNegativeCurvatureToABoundAndCertifiesHonestly) {
-    // A11's four claims on the parametric family, RE-DERIVED AT T4b: every member now walks the
+    // A11's four claims on the parametric family, RE-DERIVED: every member now walks the
     // negative curvature to a BOUND (never the interior saddle) and reaches the section 2.2 item
-    // 4 read. Swept over `c` so the pins are the mechanism's. `.superpowers/w1-t4b-report.md`.
+    // 4 read. Swept over `c` so the pins are the mechanism's.
     Index reached_read = 0;
     Index armed = 0;
     Index non_monotone = 0;
@@ -288,16 +288,16 @@ TEST(IpqpA11Test, TheIndefiniteFamilyRidesNegativeCurvatureToABoundAndCertifiesH
 }
 
 TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
-    // A11'S ROW HALF (spec section 8.4), MET AS OF M6 W1 T4b and NOT at W1 head: all three HS
-    // indefinite rows now converge to a local minimizer, reach the section 2.2 item 4 read, and
-    // report an honest standing certificate. `.superpowers/w1-t4b-report.md`.
+    // A11'S ROW HALF (spec section 8.4), MET NOW, and not before the ladder separation: all three
+    // HS indefinite rows now converge to a local minimizer, reach the section 2.2 item 4 read, and
+    // report an honest standing certificate.
     RecordProperty("a11_hs_half", "MET at M6 W1 T4b: all three HS indefinite rows converge, reach "
                                   "the section 2.2 item 4 read and certify at a derived local "
                                   "minimizer");
 
     // THE ADMISSIBLE TRAJECTORIES, EXACT, ONE ROW PER MEASURED OUTCOME. Two entries for the
     // first row because `indefinite_equality_qp` has two local minimizers that Debug and Release
-    // tie differently; a result must match ONE entirely. `.superpowers/w1-t4b-report.md`.
+    // tie differently; a result must match ONE entirely.
     struct Outcome {
         Index iters;
         Index facts;
@@ -311,9 +311,9 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
     const std::vector<HsCase> hs = {
         {"hs_indefinite_equality",
          test_support::indefinite_equality_qp(),
-         // FIX ROUND 1: T10b's Debug/Release split is BUILD-SCOPED, not admitted cross-build --
+         // The Debug/Release split is BUILD-SCOPED, not admitted cross-build --
          // Debug takes 31/42 to the SAME point Release reaches in 14/20, and neither build may
-         // regress to the other's cost unnoticed. `.superpowers/w1-t10b-fix1-report.md` item D.
+         // regress to the other's cost unnoticed. item D.
          {
 #ifdef NDEBUG
              {14, 20, vec({1.0, -2.0, 2.0})},
@@ -376,7 +376,7 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
                        std::to_string(r.counters.ipqp_factorizations));
 #ifdef USE_ACCELERATE_SPARSE
         // The admissible list is an exact trajectory pin, so it is MKL-scoped
-        // and UNOBSERVED elsewhere (CLAUDE.md section 6; T4b F5).
+        // and UNOBSERVED elsewhere (CLAUDE.md section 6).
         RecordProperty(std::string(c.name) + "_accelerate",
                        "UNOBSERVED -- the exact trajectory is MKL-only");
 #else
@@ -396,13 +396,13 @@ TEST(IpqpA11Test, TheHSIndefiniteRowsConvergeAndReachTheRequiredFinalRead) {
             << "and none of them is stopped by the budget any more";
     }
 
-    // **THE FLIPPED PIN.** This line read `EXPECT_EQ(reached_read_hs, 0)` at
-    // W1 head, with a comment saying the day it failed was the day A11's HS
-    // half was met. That day was T4b.
+    // **THE FLIPPED PIN.** This line read `EXPECT_EQ(reached_read_hs, 0)` before
+    // the ladder separation, with a comment saying the day it failed was the day A11's HS
+    // half was met. That day was the ladder separation.
     EXPECT_EQ(reached_read_hs, 3)
         << "A11 HS half: all three HS indefinite rows reach the section 2.2 item 4 read";
 
-    // CLAIM 2's CENSUS, re-derived at T10b: the memory ends STRICTLY below the
+    // CLAIM 2's CENSUS, re-derived at the measured default: the memory ends STRICTLY below the
     // peak on two of the three rows; `hs_indefinite_equality` now settles at
     // its own peak (all three did descend at the 0.1 placeholder).
     RecordProperty("a11_rows_that_descended", std::to_string(descended));
@@ -484,12 +484,12 @@ TEST(IpqpA11Test, TheConvexTwinOfTheFamilyCertifiesAndLeavesTheLadderInert) {
 }
 
 // ---------------------------------------------------------------------------
-// T4b close gates 7-10: what the separated ladder is and is not
+// close gates 7-10: what the separated ladder is and is not
 // ---------------------------------------------------------------------------
 
 namespace {
 
-/// T4b close gate 8's fixture: `H = diag(2, h)`, `g = 0`, a SYMMETRIC box of half-width `s` on
+/// close gate 8's fixture: `H = diag(2, h)`, `g = 0`, a SYMMETRIC box of half-width `s` on
 /// x1, so `x1 = 0` is an exact barrier KKT point at every `mu` with `Sigma = 2 mu / s^2`.
 /// `h < 0` makes it a SADDLE whose certificate must FALL; `h > 0` a MINIMIZER that must STAND.
 QpProblem weakly_active_indefinite_qp(double s, double h) {
@@ -505,16 +505,16 @@ QpProblem weakly_active_indefinite_qp(double s, double h) {
     return qp;
 }
 
-/// THE SAME FAMILY AT A TARGET `Sigma`, which is what the gate is really about: T4b's own
-/// `Sigma = 2 mu_stop / s^2` inverted. A fixed half-width drops out of the weak-active regime
-/// the moment the barrier default moves; a target `Sigma` does not.
+/// THE SAME FAMILY AT A TARGET `Sigma`, which is what the gate is really about: the ladder
+/// separation's own `Sigma = 2 mu_stop / s^2` inverted. A fixed half-width drops out of the
+/// weak-active regime the moment the barrier default moves; a target `Sigma` does not.
 QpProblem weakly_active_indefinite_qp_at(double sigma, double h, double mu_stop) {
     return weakly_active_indefinite_qp(std::sqrt(2.0 * mu_stop / sigma), h);
 }
 
 /// This family's stopping `mu`, MEASURED rather than assumed: `x1 = 0` is an exact barrier KKT
 /// point at every `mu`, so the trajectory -- and therefore `mu_stop` -- is independent of both
-/// `s` and `h`, and one probe solve fixes the whole ladder. `.superpowers/w1-t4b-report.md`.
+/// `s` and `h`, and one probe solve fixes the whole ladder.
 double gate8_mu_stop() {
     IpqpEngine probe(tight_opts());
     return probe
@@ -523,7 +523,7 @@ double gate8_mu_stop() {
         .mu;
 }
 
-/// T4b close gate 10's fixture: min 1/2 (2 x0^2 - 0.1 x1^2) - 2 x0 - 0.01 x1 on [-100, 100]^2,
+/// close gate 10's fixture: min 1/2 (2 x0^2 - 0.1 x1^2) - 2 x0 - 0.01 x1 on [-100, 100]^2,
 /// built to make the negative-curvature walk as long as the design allows (small additional-
 /// shift threshold, bound 100 units away, shallow slope) and the section 3.2 gate silent.
 QpProblem long_negative_curvature_walk_qp() {
@@ -556,9 +556,9 @@ double sigma_at(const IpqpResult &r, const QpProblem &qp, Index i) {
 } // namespace
 
 TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
-    // T4b CLOSE GATE 7: with the reduced Hessian known in closed form, the shift the ladder
+    // CLOSE GATE 7: with the reduced Hessian known in closed form, the shift the ladder
     // SETTLES at must sit in Algorithm IC's band -- theta < rho_dem_settled <= kIpqpLadderUp *
-    // theta, theta = |lambda_min(reduced H)| - rho_sched. `.superpowers/w1-t4b-report.md`.
+    // theta, theta = |lambda_min(reduced H)| - rho_sched.
     const double lam = -2.0;
     IpqpEngine tier(tight_opts());
     const IpqpResult r = tier.solve(equality_null_space_indefinite_qp(lam), nullptr, IpqpOptions{},
@@ -571,8 +571,8 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     RecordProperty("t4b_gate7_accelerate", "UNOBSERVED -- the exact iteration count is MKL-only");
     ASSERT_GT(r.counters.ipqp_iters, 0);
 #else
-    // T10b re-derivation (30 at the 0.1 placeholder), and no longer build-invariant:
-    // Debug's unvectorized arithmetic takes 30 where Release takes 26.
+    // Re-derived at the measured default (30 at the 0.1 placeholder), and no longer
+    // build-invariant: Debug's unvectorized arithmetic takes 30 where Release takes 26.
 #ifdef NDEBUG
     ASSERT_EQ(r.counters.ipqp_iters, 26);
 #else
@@ -585,9 +585,10 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
         << "no active bound: Sigma must be numerically absent from the read";
 
     const double theta = std::abs(lam) - r.rho;
-    // T10b RE-DERIVATION (declared): the settled shift is accepted at a LATER iterate than
-    // `theta`'s own matrix, so the lower edge is approximate -- at the measured `ipqp_init_mu`
-    // it lands 2.7 % under (2.403 at the 0.1 placeholder). One ladder rung is the real edge.
+    // RE-DERIVATION AT THE MEASURED DEFAULT (declared): the settled shift is accepted at a LATER
+    // iterate than `theta`'s own matrix, so the lower edge is approximate -- at the measured
+    // `ipqp_init_mu` it lands 2.7 % under (2.403 at the 0.1 placeholder). One ladder rung is the
+    // real edge.
     EXPECT_GT(r.rho_mod, theta / detail::kIpqpLadderDown)
         << "a settled value a whole rung below the threshold was never demanded at all";
     EXPECT_LE(r.rho_mod, detail::kIpqpLadderUp * theta)
@@ -597,9 +598,10 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
     RecordProperty("t4b_gate7_rho_mod", std::to_string(r.rho_mod));
     RecordProperty("t4b_gate7_rho_demanded_max", std::to_string(r.counters.ipqp_rho_demanded_max));
 
-    // THE FIRST CLIMB IS *NOT* WHERE IT SETTLES -- the non-vacuity partner, re-derived at T10b
-    // against the SETTLED value rather than against `theta` (the measured peak is 7.39, inside
-    // `8 theta`, where the 0.1 placeholder's was 100): the ladder walked down a full rung.
+    // THE FIRST CLIMB IS *NOT* WHERE IT SETTLES -- the non-vacuity partner, re-derived at the
+    // measured default against the SETTLED value rather than against `theta` (the measured peak is
+    // 7.39, inside `8 theta`, where the 0.1 placeholder's was 100): the ladder walked down a full
+    // rung.
     EXPECT_GT(r.counters.ipqp_rho_demanded_max, detail::kIpqpLadderDown * r.rho_mod)
         << "the first climb overshoots by construction; the band is a claim about where the "
            "ladder SETTLES, not about where it starts";
@@ -613,7 +615,7 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
 
     // THE HS ROWS GET THE OBSERVED-THRESHOLD FORM: with bounds active the analytic band is not
     // valid, so assert `rho_d_settled <= kIpqpLadderUp *` the measured smallest sufficient
-    // shift. Both sides run equilibration off (T4b F3; `.superpowers/w1-t4b-report.md`).
+    // shift. Both sides run equilibration off.
     int hs_row = 0;
     Index rows_that_descended = 0;
     for (const QpProblem &qp :
@@ -625,7 +627,7 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
         IpqpEngine hs_tier(tight_opts());
         const IpqpResult h = hs_tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
         ASSERT_GT(h.counters.ipqp_rho_demanded_max, 0.0);
-        // T10b: the measured default halves these trajectories, so the memory has fewer
+        // the measured default halves these trajectories, so the memory has fewer
         // chances to walk down -- `hs0` now ends AT its peak. The one-rung descent is
         // therefore a census over the rows, not a per-row law.
         EXPECT_LE(h.counters.ipqp_rho_demanded_last, h.counters.ipqp_rho_demanded_max);
@@ -679,15 +681,15 @@ TEST(IpqpLadderBandTest, TheSettledModificationSitsInsideAlgorithmICsOwnBand) {
 }
 
 TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundInsteadOfMasking) {
-    // T4b CLOSE GATE 8, REPAIRED IN FIX ROUND 1 (settler ruling R1): at a weakly active bound
+    // CLOSE GATE 8, REPAIRED: at a weakly active bound
     // the barrier's own `Sigma` masked negative curvature that is IN the critical cone, so
-    // saddles certified as kOptimal. The read now drops it. `.superpowers/w1-t4b-report.md`.
+    // saddles certified as kOptimal. The read now drops it.
     Index dropped_and_downgraded = 0;
     Index kept_and_stood = 0;
     Index skipped_ties = 0;
-    // THE SWEEP IS IN `Sigma`, NOT IN `s` (T10b): the same ten members as T4b measured, now
-    // CONSTRUCTED at those curvatures instead of at half-widths that only produced them at the
-    // 0.1 placeholder's `mu_stop`. `.superpowers/w1-t4b-report.md`.
+    // THE SWEEP IS IN `Sigma`, NOT IN `s`: the same ten members as measured when the ladder was
+    // separated, now CONSTRUCTED at those curvatures instead of at half-widths that only produced
+    // them at the 0.1 placeholder's `mu_stop`.
     const double mu_stop = gate8_mu_stop();
     for (const double target : {0.1, 0.28, 0.63, 0.77, 1.0, 1.28, 1.74, 2.5, 10.0, 250.0}) {
         SCOPED_TRACE(target);
@@ -697,7 +699,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
 
         // The family's invariants, so the sweep is one experiment with one
         // variable moving. The iteration count is an exact trajectory value,
-        // so it is MKL-scoped (T4b F5).
+        // so it is MKL-scoped.
 #ifdef USE_ACCELERATE_SPARSE
         RecordProperty("t4b_gate8_iters_accelerate",
                        "UNOBSERVED -- the exact iteration count is MKL-only");
@@ -711,7 +713,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
                "factorization, which is what makes this a test of the READ";
 
         // THE KNIFE-EDGE MEMBER IS SKIPPED STRUCTURALLY, by the target it was BUILT at rather
-        // than by where its measured `Sigma` landed (fix round 1, Claude F8): `Sigma == |H11|`
+        // than by where its measured `Sigma` landed: `Sigma == |H11|`
         // leaves the read's matrix near-singular -- the registered tie-flake class.
         if (target == 1.0) {
             ++skipped_ties;
@@ -751,12 +753,12 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
         } else {
             // STRONGLY ACTIVE: the direction off the bound is NOT in the critical cone, so the
             // read keeps its curvature (`Sigma` is 250 here, not 1.28). The residual exposure
-            // is an accuracy question, recorded in `.superpowers/w1-t4b-report.md`.
+            // is an accuracy question, recorded in.
             EXPECT_GT(sigma, 1.0);
             EXPECT_EQ(r.counters.ipqp_final_inertia_read, 0);
-            // T4c, gate-8 residual C1 (`s = 1e-5`): band-counted AND exponent-suspect, so the
+            // Gate-8 residual C1 (`s = 1e-5`): band-counted AND exponent-suspect, so the
             // flag fires on the DISCRIMINATING count. R3: MKL-scoped -- the margin (11.18 vs
-            // floor 10) is boundary-sensitive. See `.superpowers/w1-t4c-report.md`.
+            // floor 10) is boundary-sensitive.
             if (target == 250.0) {
 #ifdef USE_ACCELERATE_SPARSE
                 RecordProperty("t4c_c1_exposed_accelerate",
@@ -768,7 +770,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
                 EXPECT_EQ(r.counters.ipqp_read_barrier_noise_sides, 2)
                     << "the exponent test must find this member informative and suspect, not "
                        "fall back to the band";
-                // T1: e pinned AS A VALUE, not only the discretized count --
+                // e pinned AS A VALUE, not only the discretized count --
                 // both sides track the barrier exactly here (z = mu / s).
                 EXPECT_GE(r.read_barrier_noise_exponent_min, 0.9);
                 EXPECT_LE(r.read_barrier_noise_exponent_max, 1.1);
@@ -795,7 +797,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
 
     // The exact split, not just its existence: a drift in WHICH members are weak moves one
     // between the branches and leaves every `> 0` form true. Eight, not nine: the `Sigma = 1`
-    // target is skipped as a tie before classifying. (T4b F1; `.superpowers/w1-t4b-report.md`.)
+    // target is skipped as a tie before classifying.
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("t4b_gate8_census_accelerate",
                    "UNOBSERVED -- which members are weak depends on the mu the backend converges "
@@ -807,7 +809,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
 #endif
 
     // **CODEX'S NAMED MEMBER**, asserted on its own rather than only inside the
-    // loop: the `Sigma = 1.28 > |-1|` member (T4b measured it at s = 1.4e-4) was
+    // loop: the `Sigma = 1.28 > |-1|` member (measured at s = 1.4e-4) was
     // the concrete case filed as CRITICAL. It downgrades.
     {
         const QpProblem qp = weakly_active_indefinite_qp_at(1.28, -1.0, mu_stop);
@@ -859,7 +861,7 @@ TEST(IpqpCertificationTest, TheFinalReadVerifiesDirectionsOffAWeaklyActiveBoundI
 }
 
 TEST(IpqpLadderTest, AFixedPointOfTheExecutedMapIsAPointTheGateCanSee) {
-    // T4b CLOSE GATE 9 -- MECHANISM 4'S INVARIANT, in the form `IpqpResult` can carry: a solve
+    // CLOSE GATE 9 -- MECHANISM 4'S INVARIANT, in the form `IpqpResult` can carry: a solve
     // that reaches a fixed point either CONVERGES or is stopped by something other than the
     // iteration budget. The per-step form is source-mutation evidence in w1-t4b-report.md.
     struct Case {
@@ -888,7 +890,7 @@ TEST(IpqpLadderTest, AFixedPointOfTheExecutedMapIsAPointTheGateCanSee) {
                     r.escape_reason == IpqpEscape::kIndefinite);
         EXPECT_LE(r.residuals.worst(),
                   tight_opts().optimality_tol * IpqpOptions{}.convergence_slack);
-        // T4b GATE 5's COST TABLE, re-readable at any head (M6 W1 T9 item 10).
+        // GATE 5's COST TABLE, re-readable at any head.
         RecordProperty(std::string(c.name) + "_cost",
                        fmt::format("it={} fac={} reclimbs={} retries={} armed_no_adv={} "
                                    "rho_dem_max={:.6g} rho_dem_last={:.6g}",
@@ -914,7 +916,7 @@ TEST(IpqpLadderTest, AFixedPointOfTheExecutedMapIsAPointTheGateCanSee) {
 }
 
 TEST(IpqpLadderTest, ALongArmedWalkWithNoGateAdvanceStillConvergesInsideTheBudget) {
-    // T4b CLOSE GATE 10 -- THE ADVERSARIAL LONG WALK. The section 3.2 gate is SILENT for the
+    // CLOSE GATE 10 -- THE ADVERSARIAL LONG WALK. The section 3.2 gate is SILENT for the
     // whole armed walk by construction (the schedule's residual GROWS along negative reduced
     // curvature); section 6.2 does NOT fire, so plan 2.1(a)'s window reset is NOT built.
     IpqpEngine tier(tight_opts());
@@ -953,9 +955,9 @@ TEST(IpqpLadderTest, ALongArmedWalkWithNoGateAdvanceStillConvergesInsideTheBudge
     EXPECT_FALSE(r.stall_evidence.fired);
     EXPECT_EQ(r.counters.ipqp_escapes, 0);
 
-    // THE WALK IS UNINTERRUPTED, PROVED NOT INFERRED (fix round 1, CX8): aggregate counts cannot
+    // THE WALK IS UNINTERRUPTED, PROVED NOT INFERRED (): aggregate counts cannot
     // establish contiguity, so a TRUNCATION SWEEP over `ipqp_hard_iter_cap = k` says per
-    // iteration whether it advanced and whether it was armed. `.superpowers/w1-t4b-report.md`.
+    // iteration whether it advanced and whether it was armed.
     Index longest_run = 0;
     Index run = 0;
     Index prev_prox = 0;
@@ -1016,7 +1018,7 @@ namespace {
 
 /// THE STALL FIXTURE'S MECHANISM: five CONSECUTIVE accepted steps under `kIpqpStallAlpha` is
 /// hard to provoke, so the stall is provoked through a SHIPPED, legal option (`ipqp_tau = 1e-3`)
-/// rather than through a contrived problem. `.superpowers/w1-t5-report.md` finding 4.
+/// rather than through a contrived problem. finding 4.
 IpqpOptions crawling_opts(double tau) {
     IpqpOptions io;
     io.fraction_to_boundary = tau;
@@ -1089,7 +1091,7 @@ QpProblem badly_scaled_infeasible_qp(double S) {
     return qp;
 }
 
-/// W2.T2 FIX2. `badly_scaled_infeasible_qp` cancels `Ai' lambda_i` exactly (antisymmetric rows).
+/// `badly_scaled_infeasible_qp` cancels `Ai' lambda_i` exactly (antisymmetric rows).
 /// `bi` asymmetry alone does not fix it (still cancels in Debug); `x1` carries the SAME `+1` on
 /// both rows here, so its `Ai' lambda_i` term is `lambda_i1 + lambda_i2` -- nonzero regardless.
 QpProblem badly_scaled_coupled_infeasible_qp(double S) {
@@ -1289,9 +1291,9 @@ TEST(IpqpInfeasibleSuspectTest, TheFarkasGateArmsTheReportAndNeverWithdrawsIt) {
 TEST(IpqpInfeasibleSuspectTest, TheExhaustionRouteMeasuresGrowthPerStepAgainstTheStartPoint) {
     // SPEC 6.3'S EXHAUSTION VARIANT, reached by capping the budget so the solve stops BETWEEN
     // window closures. The cap (12) is TRAJECTORY-DEPENDENT and pinned as such, so a trajectory
-    // move fails loudly instead of retesting the standing route. `.superpowers/w1-t5-report.md`.
+    // move fails loudly instead of retesting the standing route.
     IpqpOptions io;
-    io.hard_max_iterations = 11; // T10b re-derivation: 12 at the 0.1 placeholder.
+    io.hard_max_iterations = 11; // re-derived at the measured default: 12 at the 0.1 placeholder.
     IpqpEngine tier(tight_opts());
     const IpqpResult r = tier.solve(infeasible_rows_qp(), nullptr, io, QpSolveOverrides{});
 
@@ -1321,7 +1323,7 @@ TEST(IpqpInfeasibleSuspectTest, TheExhaustionRouteMeasuresGrowthPerStepAgainstTh
 TEST(IpqpInfeasibleSuspectTest, AFeasibleSolveNeverRaisesTheSignature) {
     // The non-vacuity partner for the whole section: on a feasible, well-posed subproblem
     // neither signal is ever raised, whatever the outcome. A suspicion generator that fired on
-    // healthy problems would route every subproblem to the W2 feasibility hook.
+    // healthy problems would route every subproblem to the feasibility hook.
     for (const QpProblem &qp : {convex_qp(), one_tiny_step_qp(), saddle_qp()}) {
         IpqpEngine tier(tight_opts());
         const IpqpResult r = tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
@@ -1332,9 +1334,10 @@ TEST(IpqpInfeasibleSuspectTest, AFeasibleSolveNeverRaisesTheSignature) {
 }
 
 TEST(IpqpInfeasibleSuspectTest, TheEvidenceCarriesTheDualsOfTheLeastInfeasiblePointITSELF) {
-    // W2's working-set seed classifies the LEAST-INFEASIBLE point with spec 2.3 item 2's ratio
-    // rule, so the block must carry that point's own (s, lambda_i, zl, zu) and the `mu` they are
-    // stated against -- retained WITH `least_infeasible_x`, never taken from the final iterate.
+    // The feasibility mode's working-set seed classifies the LEAST-INFEASIBLE point with spec 2.3
+    // item 2's ratio rule, so the block must carry that point's own (s, lambda_i, zl, zu) and the
+    // `mu` they are stated against -- retained WITH `least_infeasible_x`, never taken from the
+    // final iterate.
     struct Named {
         const char *name;
         QpProblem qp;
@@ -1372,7 +1375,7 @@ TEST(IpqpInfeasibleSuspectTest, TheEvidenceCarriesTheDualsOfTheLeastInfeasiblePo
 }
 
 TEST(IpqpInfeasibleSuspectTest, TheEvidencesDualNormsAreRecordedAFTERTheRuizUnscale) {
-    // W2.T2's ASSERTED PRECONDITION. `rho_0 = max(kElasticRhoInit, dual_norm_start)` prices the
+    // THE ASSERTED PRECONDITION. `rho_0 = max(kElasticRhoInit, dual_norm_start)` prices the
     // ACTUAL violation, so a norm taken inside the equilibrated system would be a number about a
     // different problem. The engine asserts it at the write site; this is the fixture behind it.
     const double S = 1.0e6;
@@ -1427,7 +1430,7 @@ TEST(IpqpInfeasibleSuspectTest, TheEvidencesDualNormsAreRecordedAFTERTheRuizUnsc
 }
 
 TEST(IpqpInfeasibleSuspectTest, TheCallerUnitPinSeesALambdaIRescaleOnANonAntisymmetricFixture) {
-    // W2.T2 FIX2 (fix1 report S2.3): on `badly_scaled_infeasible_qp`, `Ai' lambda_i` is ZERO
+    // on `badly_scaled_infeasible_qp`, `Ai' lambda_i` is ZERO
     // identically, so the caller-unit stationarity pin cannot see a `lambda_i` rescale -- only
     // the pre-existing dual-NORM pin does. This fixture's `Ai' lambda_i` does not cancel.
     const double S = 1.0e6;
@@ -1539,8 +1542,8 @@ TEST(IpqpEscapeLadderTest, AnySuccessResetsTheCountIncludingADowngradedOne) {
     EXPECT_FALSE(ladder.record(escaped(IpqpEscape::kBudget), 5));
     EXPECT_FALSE(ladder.retired());
 
-    // A DOWNGRADED-WITHOUT-ESCAPE SOLVE IS A SUCCESS HERE (task 5's ruling, plan section 7 note
-    // (j): no census entry, no section 6.1 K = 3 charge). Without this rule, three clean solves
+    // A DOWNGRADED-WITHOUT-ESCAPE SOLVE IS A SUCCESS HERE (no census entry, no section 6.1 K = 3
+    // charge). Without this rule, three clean solves
     // under `ipqp_require_final_inertia = false` would sit on top of an old tally.
     EXPECT_FALSE(ladder.record(downgraded_without_escape(), 6));
     EXPECT_EQ(ladder.consecutive_escapes(), 0);
@@ -1549,8 +1552,8 @@ TEST(IpqpEscapeLadderTest, AnySuccessResetsTheCountIncludingADowngradedOne) {
 
 TEST(IpqpEscapeLadderTest, ADeclineIsNeutralAndNeitherAdvancesNorResetsTheTally) {
     // `ipqp_declined_pinned`'s settled text: the tier never ran, so a decline never counts
-    // toward `ipqp_escapes` or the K=3 retirement threshold. Task 5's ruling is the other half,
-    // which this fixture separates from the reset rule: a decline is not a SUCCESS either.
+    // toward `ipqp_escapes` or the K=3 retirement threshold. The other half, which this fixture
+    // separates from the reset rule, is that a decline is not a SUCCESS either.
     IpqpEscapeLadder ladder{IpqpOptions{}};
     EXPECT_FALSE(ladder.record(escaped(IpqpEscape::kBudget), 1));
     EXPECT_FALSE(ladder.record(escaped(IpqpEscape::kBudget), 2));
@@ -1631,9 +1634,8 @@ TEST(IpqpEscapeLadderTest, TheLadderIsDrivenByRealTierOutcomesAndNotOnlyByHandBu
     EXPECT_EQ(ladder.retired_after(), 6);
 }
 
-// T4c non-vacuity: `convex_qp()` (no active bound) is structurally FALSE; fix round 1 makes the
-// HS rows a MEANINGFUL second FALSE case (round 0's literal trigger fired on them too).
-// See `.superpowers/w1-t4c-report.md`.
+// Non-vacuity: `convex_qp()` (no active bound) is structurally FALSE; the
+// HS rows are a MEANINGFUL second FALSE case (the literal trigger fired on them too).
 TEST(IpqpCertificationTest, T4cKeptTightNonVacuity) {
     {
         IpqpEngine tier(tight_opts());
@@ -1644,7 +1646,7 @@ TEST(IpqpCertificationTest, T4cKeptTightNonVacuity) {
     }
 
     // HS multipliers are O(1): z / sqrt(mu) sits 3-4 decades above the band
-    // ceiling, so the band excludes them as priced (T4c report, fix round 1).
+    // ceiling, so the band excludes them as priced.
     [[maybe_unused]] const double max_ratio[3] = {5.0e5, 1.5e6, 2.3e6}; // MKL-only margin bound
     Index i = 0;
     for (const QpProblem &qp :
@@ -1661,7 +1663,7 @@ TEST(IpqpCertificationTest, T4cKeptTightNonVacuity) {
         for (Index j = 0; j < r.x.size(); ++j) {
             max_seen = std::max({max_seen, r.zl(j) / std::sqrt(r.mu), r.zu(j) / std::sqrt(r.mu)});
         }
-        // M1 / R3: every exact value below (the counts, the flag, and the
+        // Every exact value below (the counts, the flag, and the
         // margin bound itself) is a trajectory value, so both this and the
         // `max_seen` bound are MKL-scoped like every other one in this file.
 #ifdef USE_ACCELERATE_SPARSE
@@ -1680,11 +1682,11 @@ TEST(IpqpCertificationTest, T4cKeptTightNonVacuity) {
     }
 }
 
-// T4c pin (c): the f-gap bound -- confined by the box while `s <= sqrt(mu)`,
-// `0.5 |h| min(s, sqrt(mu))^2 <= mu`, the O(mu_stop) bound the owner ruling
-// asks for. See `.superpowers/w1-t4c-report.md`.
+// Pin (c): the f-gap bound -- confined by the box while `s <= sqrt(mu)`,
+// `0.5 |h| min(s, sqrt(mu))^2 <= mu`, the O(mu_stop) bound the design
+// asks for.
 TEST(IpqpCertificationTest, T4cFGapBoundedByMuStop) {
-    // The three STANDING members, constructed at their curvatures (T10b) rather than at the
+    // The three STANDING members, constructed at their curvatures rather than at the
     // half-widths that produced them under the 0.1 placeholder: `Sigma = 2 mu_stop / s^2`.
     const double mu_stop = gate8_mu_stop();
     for (const double target : {250.0, 1000.0, 25000.0}) {
@@ -1696,7 +1698,7 @@ TEST(IpqpCertificationTest, T4cFGapBoundedByMuStop) {
         const IpqpResult r = tier.solve(qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
         ASSERT_EQ(r.counters.ipqp_final_inertia_read, 0)
             << "the f-gap bound is a statement about a STANDING certificate";
-        // R3 (fix round 2): the exposed-regime flag and T1's e pin are both
+        // The exposed-regime flag and the e pin are both
         // exact trajectory values on this family, so both are MKL-scoped.
 #ifdef USE_ACCELERATE_SPARSE
         RecordProperty("t4c_fgap_accelerate_sigma" + fmt::format("{:.0e}", target),
@@ -1716,9 +1718,9 @@ TEST(IpqpCertificationTest, T4cFGapBoundedByMuStop) {
     }
 }
 
-// R1 pin (a) / T2's solve-level pin: warm-starting from the gate-8 member's OWN CONVERGED POINT
+// Solve-level pin (a): warm-starting from the gate-8 member's OWN CONVERGED POINT
 // leaves < 2 accepted iterates, so the flag must come from the BAND path -- noise structurally
-// absent. See `.superpowers/w1-t4c-report.md`.
+// absent.
 TEST(IpqpCertificationTest, FewerThanTwoAcceptedIteratesFallsBackToTheBandPath) {
     const QpProblem qp = weakly_active_indefinite_qp_at(250.0, -1.0, gate8_mu_stop());
     IpqpEngine cold_tier(tight_opts());
@@ -1731,7 +1733,7 @@ TEST(IpqpCertificationTest, FewerThanTwoAcceptedIteratesFallsBackToTheBandPath) 
     ASSERT_EQ(r.status, QpStatus::kOptimal);
     ASSERT_EQ(r.counters.ipqp_final_inertia_read, 0);
 
-    // R3 (fix round 3): `ipqp_iters <= 1` is itself an exact trajectory
+    // R3: `ipqp_iters <= 1` is itself an exact trajectory
     // value -- a different backend's warm-repair path is not ruled out to
     // land there too -- so it is MKL-scoped along with what it gates.
 #ifdef USE_ACCELERATE_SPARSE
@@ -1747,9 +1749,9 @@ TEST(IpqpCertificationTest, FewerThanTwoAcceptedIteratesFallsBackToTheBandPath) 
 #endif
 }
 
-// R1 pin (b) / Codex 1: a killed warm attempt's history must not reach the cold restart. Pinned
+// Pin (b): a killed warm attempt's history must not reach the cold restart. Pinned
 // as an EQUIVALENCE, not by iteration count -- a literal <=1-step cold segment is unreachable on
-// this family. See `.superpowers/w1-t4c-report.md`.
+// this family.
 TEST(IpqpCertificationTest, AKilledWarmAttemptsHistoryNeverReachesTheColdRestartsRead) {
     const QpProblem qp = weakly_active_indefinite_qp_at(250.0, -1.0, gate8_mu_stop());
 
@@ -1759,7 +1761,7 @@ TEST(IpqpCertificationTest, AKilledWarmAttemptsHistoryNeverReachesTheColdRestart
 
     // A hand-built STALE seed: `x0 = 3` is off this family's shared optimum (`x* = 0`) along the
     // UNBOUNDED direction, forcing real corrector work at a `mu` two decades above this member's
-    // own before the kill. See `.superpowers/w1-t4c-report.md`.
+    // own before the kill.
     IpqpSeed stale;
     stale.x = vec({3.0, 0.0});
     stale.s = Vec(0);

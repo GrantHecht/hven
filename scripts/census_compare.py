@@ -19,7 +19,7 @@ columns -- byte-identical behaviour and byte-identical output to the form this
 file has always had, which is what every existing invocation (CI, the census
 protocols, the frozen evidence that cites this script by path) keeps.
 
-THE QUALIFICATION, PRECISELY (M6 W6 T1 fix1).  That identity is the SUPPORTED,
+THE QUALIFICATION, PRECISELY.  That identity is the SUPPORTED,
 VALID INVOCATION CONTRACT -- two positional CSV paths -- and not every possible
 argv.  Two flag-absent calls differ from the pre-flag file:
   * an INVALID invocation (anything but exactly two positionals) prints the NEW
@@ -39,8 +39,7 @@ residual-class columns (15 kkt_stationarity, 16 kkt_primal, 17 kkt_dual_sign,
 18 kkt_complementarity, 19 dual_scale, 20 x_scale) lie beyond the 13 and are
 not compared here at all; scripts/compare_replay.py, which compares the whole
 76-column schema, gates ALL TWELVE of its floating measure columns -- those
-seven plus 42, 43, 55, 72, 73 (M6 W6 T6b widened it; this sentence said "all
-seven" until M6 W6 T6 fix1).
+seven plus 42, 43, 55, 72, 73.
 
 The rule is the suite's, not a new one: byte equality FIRST, and only if that
 fails, agreement to within `<rel>` RELATIVE with an ABSOLUTE FLOOR of 1e-13 --
@@ -48,18 +47,16 @@ fails, agreement to within `<rel>` RELATIVE with an ABSOLUTE FLOOR of 1e-13 --
     |a - b| <= max(rel * max(|a|, |b|), 1e-13)
 
 -- which is `tests/bench/test_corpus_cells.cpp:981-1037` (`residual_columns_agree`,
-which carried only the relative half until M7 W2 E4 fix round 4 and now applies
-the whole rule; its derivation of 1e-5 at :908-935) together with the floor's own
+which applies the whole rule; its derivation of 1e-5 at :908-935) together with the floor's own
 derivation in `CorpusTask6bRepair.TheKSsnArmMovesTheFourCrashingCellsAndNothingElse`
--- cited by TEST NAME because that :NNN cite had drifted again: these are residual norms formed by cancellation from
+-- cited by TEST NAME because a :NNN cite drifts: these are residual norms formed by cancellation
+from
 O(1) data, so their absolute accuracy is a few ulps of 1.0 no matter how small
 the norm is, and a purely relative test below ~1e-15 measures noise against
 noise).  Non-numeric and non-finite spellings NEVER pass the gate: they fall
 back to the byte comparison, so an `inf` or a `nan` is reported, not waved
-through (the suite's own reasoning, :998-1006).  (Those line numbers moved by
-+60 at M6 W6 T6b, whose second commit inserted 60 lines of schema comment above
-them, and are repaired here at M6 W6 T6 fix1; :908-935 sits above the insertion
-and did not move.)
+through (the suite's own reasoning, :998-1006).  (Line numbers are as of this writing
+and can drift.)
 
 WHY THE GATE EXISTS: CLAUDE.md section 7 -- MKL's kernels are address-sensitive,
 so a residual can differ in its last digits between two processes running
@@ -89,8 +86,7 @@ ASSERTED = 13  # cell_id .. kkt_residual; wall_s (14th) excluded
 
 # The corpus schema's floating-point measure columns, by index -- a SUBSET of
 # tests/bench/test_corpus_cells.cpp:974 (`is_residual_column`), carried here with
-# its schema comment (:937-973).  The cite was :944/:937-943 until M6 W6 T6b
-# moved the predicate down by 60 lines; repaired at M6 W6 T6 fix1:
+# its schema comment (:937-973):
 #   12 kkt_residual
 #   15 kkt_stationarity   16 kkt_primal        17 kkt_dual_sign
 #   18 kkt_complementarity 19 dual_scale       20 x_scale
@@ -99,8 +95,8 @@ ASSERTED = 13  # cell_id .. kkt_residual; wall_s (14th) excluded
 # Of these seven, only 12 is inside this comparator's 13 asserted columns.
 #
 # THIS COMMENT USED TO END "Everything at 21 and above is an integer counter".
-# That is FALSE at source and was corrected in the suite and in
-# scripts/compare_replay.py at M6 W6 T6b, and here at M6 W6 T6 fix1: five
+# That is FALSE at source and was corrected in the suite, in
+# scripts/compare_replay.py, and here: five
 # columns at or above 21 are `double` members of `IpqpCounters` printed with
 # `{:.9e}` -- 42 ipqp_rho_demanded_max, 43 ipqp_rho_demanded_last,
 # 55 ipqp_restart_shift_max, 72 ipqp_alpha_p_min, 73 ipqp_alpha_d_min
@@ -112,7 +108,7 @@ ASSERTED = 13  # cell_id .. kkt_residual; wall_s (14th) excluded
 # input metadata and column 50 is categorical.
 RESIDUAL_COLUMNS = frozenset([12, 15, 16, 17, 18, 19, 20])
 
-# tests/bench/test_corpus_cells.cpp:3618 (was :3558 before T6b's insertion).
+# tests/bench/test_corpus_cells.cpp:3618.
 RESIDUAL_ABS_FLOOR = 1e-13
 
 
@@ -123,8 +119,7 @@ def is_residual_column(i):
 def residual_columns_agree(a, b, rel):
     """True when two spellings are byte-equal or agree to within the gate.
 
-    Mirrors tests/bench/test_corpus_cells.cpp:981-1037, which as of M7 W2 E4 fix
-    round 4 carries the same absolute floor rather than the relative half alone.
+    Mirrors tests/bench/test_corpus_cells.cpp:981-1037, which carries the same absolute floor.
     A column that does not parse as a finite number is NOT quietly
     waved through: it falls back to the byte comparison the caller reports.
     """

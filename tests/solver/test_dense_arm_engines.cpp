@@ -1,11 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// BOTH ENGINES ON THE DENSE ARM (M8 DN-1, design §13 T12 and T14): kAlways solves as kNever
+// BOTH ENGINES ON THE DENSE ARM (design §13): kAlways solves as kNever
 // does on HS071 and on a problem whose KKT matrix is exactly singular (two identical equality
-// rows: the IPM's ladder answers the dense arm's singular report, M8 DN-3b); both validate()s
-// accept every policy (kAuto since M8 DN-3) and refuse an engaged threshold and (IPM) CNR with
-// the dense arm; the options dump carries the field. M8 DN-1b: the IPM's residual-ratio guard on a
+// rows: the IPM's ladder answers the dense arm's singular report); both validate()s
+// accept every policy (kAuto) and refuse an engaged threshold and (IPM) CNR with
+// the dense arm; the options dump carries the field. The IPM's residual-ratio guard on a
 // numerically singular dense factor, and its absence under kNever.
 
 #include <algorithm>
@@ -85,7 +85,7 @@ struct DuplicateRowsProblem final : hven::Nlp {
 // numerically singular -- and for this c the dense arm's Bunch-Kaufman factorization of both
 // the multiplier system [I A'; A 0] and the step system [2I A'; A 0] reads a pivot ~1e-33 of
 // the expected sign: inertia correct, no fallback, solve residual ratio ~0.4 (the ACOPP30
-// failure class, M8 DN-1b).
+// failure class).
 struct NearDuplicateRowsProblem final : hven::Nlp {
     static constexpr double kScale = 1.76;
     // Moves the second row's bound: a nonzero offset makes the rows inconsistent.
@@ -223,7 +223,7 @@ TEST(DenseArmEngines, IpmValidateAcceptsEveryPolicyAndNoThreshold) {
     validate_policies<hven::IpmOptions>();
     hven::IpmOptions cnr;
     cnr.linear.conditional_reproducibility = true;
-    // M8 DN-3 flip: the default is kAuto, so CNR alone is refused; with kNever it is accepted.
+    // The default is kAuto, so CNR alone is refused; with kNever it is accepted.
     EXPECT_NE(refusal(cnr).find("conditional_reproducibility"), std::string::npos);
     cnr.linear.dense_policy = DensePolicy::kNever;
     EXPECT_TRUE(refusal(cnr).empty()) << refusal(cnr);
@@ -268,7 +268,7 @@ hven::IpmResult solve_ipm(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
 
 } // namespace
 
-// M8 DN-1b: a numerically singular KKT the dense arm factorizes without a fallback and with
+// A numerically singular KKT the dense arm factorizes without a fallback and with
 // the expected inertia is caught by the solve's residual ratio and answered as singular; the
 // solve then ends where the sparse arm's does.
 TEST(DenseArmEngines, IpmResidualGuardRecoversANumericallySingularDenseFactor) {
@@ -390,7 +390,7 @@ struct IllConditionedDiagonalProblem final : hven::Nlp {
 
 } // namespace
 
-// M8 AP-5 G7: IpmCounters::inertia_corrections is the ladders' counts summed, the residual
+// IpmCounters::inertia_corrections is the ladders' counts summed, the residual
 // guard's re-runs included (they land in the row's h_facs too).
 TEST(DenseArmEngines, InertiaCorrectionsCountTheResidualGuardsReRuns) {
     Eigen::VectorXd x0(2);
@@ -408,7 +408,7 @@ TEST(DenseArmEngines, InertiaCorrectionsCountTheResidualGuardsReRuns) {
     EXPECT_EQ(dense.counters.inertia_corrections, row_sum);
 }
 
-// M8 DN-3b: an exactly singular dense KKT is reported, not retaken on the platform session; the
+// An exactly singular dense KKT is reported, not retaken on the platform session; the
 // ladder reads it singular, engages delta_c with its first delta_w rung, and refactors on the
 // dense arm, which then takes the factorization.
 TEST(DenseArmEngines, IpmLadderAnswersAnExactlySingularDenseKktOnTheDenseArm) {
@@ -434,10 +434,10 @@ TEST(DenseArmEngines, IpmLadderAnswersAnExactlySingularDenseKktOnTheDenseArm) {
     EXPECT_GT(rows[1].h_pert, 0.0);
 }
 
-// M8 DN-3b: the step solve's residual ratio (the DN-1b guard), not the detector's flag, decides
+// The step solve's residual ratio, not the detector's flag, decides
 // whether the system is treated as singular. diag(1, 1e-17) curvature is singular by SCALE only:
-// screened and raw-flagged, then cleared by the equilibrated re-estimate (M8 dense gate; DN-3b read
-// it flagged), and every solve is exact, so no rung of the ladder runs.
+// screened and raw-flagged, then cleared by the equilibrated re-estimate, and every solve is exact,
+// so no rung of the ladder runs.
 TEST(DenseArmEngines, IpmTrustsADenseFactorSingularOnlyByScale) {
     Eigen::VectorXd x0(2);
     x0 << 3.0, -1.0;
@@ -462,7 +462,7 @@ TEST(DenseArmEngines, IpmTrustsADenseFactorSingularOnlyByScale) {
 
 namespace {
 
-// M8 DN-1c: min 0.5 x'Hx - sum(x) on [-1, 1]^3 with H = [[1, 2^20, 0], [2^20, 2^40, 0],
+// Min 0.5 x'Hx - sum(x) on [-1, 1]^3 with H = [[1, 2^20, 0], [2^20, 2^40, 0],
 // [0, 0, 1]] (PSD, singular): the walk's K0 carries H + delta*I, singular to working precision
 // (rcond ~ 1e-20) although the pivot factorization takes it with nonzero pivots.
 struct NearSingularHessianProblem final : hven::Nlp {
@@ -544,7 +544,7 @@ hven::SqpResult solve_sqp(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
 
 // The walk's K0 on NearSingularHessianProblem reads rcond ~ 1e-20 raw, but equilibrated it is
 // [[1, 1], [1, 1]] + delta diag(1, 2^-40): singular by SCALE only (rcond ~ delta / 4), so the
-// detector does not flag it (M8 dense gate; DN-1d flagged and shifted it) and the raw factor's
+// detector does not flag it and the raw factor's
 // solve ends where the sparse arm's does.
 TEST(DenseArmEngines, SqpDoesNotFlagAKktSingularOnlyByScale) {
     const Eigen::VectorXd x0 = Eigen::VectorXd::Zero(3);
@@ -561,7 +561,7 @@ TEST(DenseArmEngines, SqpDoesNotFlagAKktSingularOnlyByScale) {
     EXPECT_GT(dense.counters.dense_factorizations, 0);
 }
 
-// The SQP's dense factors report (M8 DN-1d): the walk's K0, singular to working precision whatever
+// The SQP's dense factors report: the walk's K0, singular to working precision whatever
 // its scaling, is flagged and answered with the equilibrated shift on the dense arm -- every flag
 // answered, no platform retake -- counted in SqpCounters; the solve ends where the sparse arm's
 // does, and kNever counts nothing.
@@ -587,8 +587,8 @@ TEST(DenseArmEngines, SqpShiftsASingularKktOnTheDenseArm) {
 
 // THE SSN's NEWTON STEP through shifted numerics is refined against K and gated on its backward
 // error: on a nearly inconsistent duplicated row at mu = 0 (every row met to 5e-10) the shifted
-// step's backward error is ~sigma -- DN-1d's rho (~5e-7) refused it and the engine climbed its
-// proximal ladder -- so it is accepted and stepped on (M8 dense gate).
+// step's backward error is ~sigma -- a stricter residual gate (rho ~5e-7) would refuse it and
+// send the engine up its proximal ladder -- so it is accepted and stepped on.
 TEST(DenseArmEngines, TheSsnStepsOnAShiftedNewtonStepWithASmallBackwardError) {
     hven::detail::QpProblem qp;
     Eigen::MatrixXd Hd = Eigen::MatrixXd::Identity(3, 3);
@@ -625,8 +625,9 @@ TEST(DenseArmEngines, TheSsnStepsOnAShiftedNewtonStepWithASmallBackwardError) {
 // THE SSN's NEWTON STEP through UNSHIFTED dense numerics is checked per solve: H is
 // Q diag(1, 0.5, 0.25, 0.1, 0.01, 1e-13) Q' (no rows, no bounds, no regularization), the detector
 // passes its factorization, and the first step, along the small eigenvector, misses the rhs by
-// ~eps * cond relative to it -- DN-3a's rho refused it -- but its backward error is ~eps: a correct
-// step, accepted (M8 dense gate). The count reads 0 on both arms.
+// ~eps * cond relative to it -- a stricter residual gate would refuse it -- but its backward error
+// is ~eps: a correct
+// step, accepted. The count reads 0 on both arms.
 TEST(DenseArmEngines, TheSsnAcceptsABackwardStableUnshiftedDenseNewtonStep) {
     constexpr Eigen::Index n = 6;
     Eigen::MatrixXd S(n, n);

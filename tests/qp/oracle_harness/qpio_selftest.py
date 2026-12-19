@@ -147,7 +147,7 @@ check("predates experimental option 'qp.probe'" in
 check("predates experimental option 'qp.probe'" in refusal(text(1, R), keys=no_absent),
       'v1 kNoAbsent')
 
-# ---- version 2 from the real writer (step 9e) ----
+# ---- version 2 from the real writer ----
 # argv[2] is hven_qp_oracle_replay: with a DUMPDIR it has the library's QP dump writer record each
 # walk arm's solve (version 2). For a sample spanning the fixture families, each arm's written dump
 # must parse here as version 2 with the arm's configuration on its `experimental` line, carry the
@@ -200,7 +200,7 @@ def status_lines(body):
 
 
 def res_difference(v1, v2, limit=5):
-    """The first `limit` lines where two replay bodies differ, both routes shown, so a lane that
+    """The first `limit` lines where two replay bodies differ, both routes shown, so a machine that
     cannot be reproduced locally still names the cause."""
     out = []
     if len(v1) != len(v2):

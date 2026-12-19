@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_ipqp_dispatch.cpp -- M6 W1 task 6: the driver's kIpqp dispatch, the
+// test_ipqp_dispatch.cpp -- the driver's kIpqp dispatch, the
 // section 2.3 routing chain, and the tier's registration as the third producer
 // of exported inequality face prices.
 //
 // Pins: A7 structural inertness at the default, the section 2.3 routing table
 // (one row per measured fixture, both identities on every solve), 6.1 retirement
-// and reset, A9 symbolic analysis, R6 export. `.superpowers/w1-t6-report.md`.
+// and reset, A9 symbolic analysis, R6 export.
 
 #include <cmath>
 #include <limits>
@@ -68,8 +68,8 @@ SqpOptions walk_options() {
 // name. Compared against a DEFAULT-CONSTRUCTED IpqpCounters: the alphas are +inf.
 ::testing::AssertionResult every_ipqp_counter_is_at_its_default(const IpqpCounters &c) {
     // THE FIELD LIST BELOW IS HAND-WRITTEN, so the static_assert must fail when the
-    // struct grows: a W2 field added without a line here would drop silently out of
-    // A7's coverage. Field history: `.superpowers/w1-t4c-report.md`.
+    // struct grows: a field added without a line here would drop silently out of
+    // A7's coverage.
     static_assert(sizeof(IpqpCounters) == 43 * 8,
                   "IpqpCounters changed size: add the new field to "
                   "every_ipqp_counter_is_at_its_default below (A7's coverage is this list) and "
@@ -208,8 +208,8 @@ TEST(IpqpDispatch, EveryIpqpCounterIsStructurallyZeroAtKWalkAndKSsn) {
 }
 
 // ===========================================================================
-// THE MODE IS DISPATCHABLE: task 1's temporary refusal pin in
-// test_ipqp_options.cpp (KIpmIsNotYetDispatchable...) is replaced by this.
+// THE MODE IS DISPATCHABLE: this replaces the temporary refusal pin that stood in
+// test_ipqp_options.cpp (KIpmIsNotYetDispatchable...) before the dispatch existed.
 // ===========================================================================
 
 TEST(IpqpDispatch, KIpmValidatesAndSolves) {
@@ -271,7 +271,7 @@ TEST(IpqpDispatch, AZeroWidthEffectivePairDeclinesToTheWalkAndChargesNothing) {
 
 // ROWS 2-5 -- MEASURED COVERAGE OF THE WHOLE TABLE ACROSS THE HS BATTERY. Every
 // solve is asserted against both routing identities and the five-way census, and
-// the battery takes each row at least once. `.superpowers/w1-t6-report.md`.
+// the battery takes each row at least once.
 TEST(IpqpDispatch, TheRoutingTableIsExercisedAndItsIdentitiesHoldOnEverySolve) {
     Index refine_accepted = 0;
     Index refine_refused = 0;
@@ -314,9 +314,9 @@ TEST(IpqpDispatch, TheRoutingTableIsExercisedAndItsIdentitiesHoldOnEverySolve) {
     EXPECT_GT(retirements, 0) << "section 6.1 fired at least once";
 }
 
-// THE SECTION 6.3 EVIDENCE ARRIVES AT THE W2 HOOK, END TO END (fix round 3): a
+// THE SECTION 6.3 EVIDENCE ARRIVES AT THE FEASIBILITY HOOK, END TO END: a
 // real `kInfeasibleSuspect` exit's own evidence is what reaches it, not a rebuilt
-// block. HS10 produces such an exit (measured): `.superpowers/w1-t6-report.md`.
+// block. HS10 produces such an exit (measured).
 TEST(IpqpDispatch, AnInfeasibleSuspectExitsEvidenceReachesTheW2Hook) {
     auto p = make_hs(10);
     SqpSolver driver(ipm_options());
@@ -346,11 +346,11 @@ TEST(IpqpDispatch, AnInfeasibleSuspectExitsEvidenceReachesTheW2Hook) {
 
 // ROW 5 -- THE ESCAPED SUBPROBLEM'S ANSWER IS THE WALK'S AND ITS COST IS STILL
 // PAID: the answer no longer depends on the tier, and its factorizations are
-// CHARGED. That the walk is COLD is a gap -- `.superpowers/w1-t6-report.md`.
+// CHARGED. That the walk is COLD is a known gap.
 TEST(IpqpDispatch, AnEscapedSubproblemIsAnsweredByTheWalkAndItsCostIsStillCharged) {
     // HS10: measured to escape on EVERY major of a cold solve (three entries, all
     // three to the walk, none to SSN), so the whole solve is the escape route. The
-    // row moved here from HS24 at T4b: `.superpowers/w1-t4b-report.md`.
+    // row moved here from HS24.
     auto p = make_hs(10);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
@@ -393,8 +393,8 @@ TEST(IpqpDispatch, RetirementStopsEveryLaterMajorFromConsultingTheTier) {
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
 }
 
-// A SUCCESS RESETS THE TALLY, observed at the driver scale (task 5 pins the
-// ladder object's own rules). HS15 escapes twice but not CONSECUTIVELY, so with
+// A SUCCESS RESETS THE TALLY, observed at the driver scale (the ladder's unit tests pin
+// the object's own rules). HS15 escapes twice but not CONSECUTIVELY, so with
 // K = 2 the tier does not retire -- section 6.1's "any success resets the count".
 TEST(IpqpDispatch, ASuccessfulSubproblemResetsTheConsecutiveEscapeTally) {
     auto p = make_hs(15);
@@ -404,8 +404,8 @@ TEST(IpqpDispatch, ASuccessfulSubproblemResetsTheConsecutiveEscapeTally) {
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
-    // RE-PREMISED AT M7 W2 E4 FIX ROUND 2 (ruling E4-19's class): HS15 escapes ONCE
-    // now, not twice, because E4's QP answers solve the subproblem that used to produce
+    // RE-PREMISED when the proximal EQP and its polish landed: HS15 escapes ONCE
+    // now, not twice, because the polished QP answers solve the subproblem that used to produce
     // the second escape. With one escape the "K escapes in TOTAL but never
     // CONSECUTIVELY" reading is no longer available on this cell, so the non-vacuity
     // premise is re-derived to what it reads. THE RULE ITSELF IS STILL ASSERTED, and
@@ -461,8 +461,8 @@ TEST(IpqpDispatch, OneAnalysisPerSolveAndOneVerifyPerLaterTierEntry) {
 }
 
 // THE HOIST KEY IS PER SQP SOLVE, so a SECOND solve on the same driver analyses
-// again (settler ruling, fix round 1, C4): spec 4.1's "one symbolic analysis per
-// SQP solve" holds by construction. Reusing the engine cache is a T7/W3 item.
+// again: spec 4.1's "one symbolic analysis per
+// SQP solve" holds by construction. Reusing the engine cache across solves is not done.
 TEST(IpqpDispatch, EverySqpSolveAnalysesOnceOnItsOwnAccount) {
     auto p = make_hs(26);
     SqpSolver driver(ipm_options());
@@ -531,10 +531,10 @@ TEST(IpqpDispatch, TheSsnWarmGradeRouteIsReachableAndPricesOnlyRealBounds) {
 }
 
 // ===========================================================================
-// THE FIX-ROUND-1 SETTLER RULINGS (plan section 7 note q).
+// FOUR DESIGN DECISIONS REVISED AFTER REVIEW.
 // ===========================================================================
 
-// An NLP whose QP subproblem carries T4's diag(2, -1) SADDLE Hessian: convex
+// An NLP whose QP subproblem carries the diag(2, -1) SADDLE Hessian: convex
 // in x0, concave in x1, both variables inside a real box so the tier has an
 // interior to start from. Used for the kIndefinite route.
 class SaddleBoxModel : public NlpModel {
@@ -576,7 +576,7 @@ class SaddleBoxModel : public NlpModel {
 };
 
 // ROW 4 END TO END -- the saddle-suspect route through the driver, with a mutation
-// partner (fix round 1, C7a). The ladder ceiling is LOWERED because `kIndefinite`
+// partner. The ladder ceiling is LOWERED because `kIndefinite`
 // needs the ladder to run out of room; at the shipped max it stops on budget.
 TEST(IpqpDispatch, ASaddleSuspectExitRoutesToTheSsnWarmGradeAndNotToTheWalk) {
     SaddleBoxModel model;
@@ -607,7 +607,7 @@ TEST(IpqpDispatch, ASaddleSuspectExitRoutesToTheSsnWarmGradeAndNotToTheWalk) {
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
 }
 
-// T7 -- THE CROSS-MAJOR CARRY (spec 5.1 flow (b)) IS LIVE, AND IT PAYS. The
+// THE CROSS-MAJOR CARRY (spec 5.1 flow (b)) IS LIVE, AND IT PAYS. The
 // instrument is the warm budget's documented extreme: at 0 every warm entry is
 // killed before it can step, so the same solve runs the COLD trajectory.
 TEST(IpqpDispatch, TheTierCarriesItsStateAcrossTheMajorsOfOneSolve) {
@@ -643,9 +643,9 @@ TEST(IpqpDispatch, TheTierCarriesItsStateAcrossTheMajorsOfOneSolve) {
     EXPECT_LT(wc.ipqp_factorizations, cc.ipqp_factorizations);
 }
 
-// FIX ROUND 1, R3: the carry drops after EVERY genuine escape, `kIndefinite`
+// The carry drops after EVERY genuine escape, `kIndefinite`
 // included. Instrument: the warm budget's 0 extreme fires the kill on every WARM
-// entry, so a surviving carry shows as a later warm entry. w1-t7-report.md.
+// entry, so a surviving carry shows as a later warm entry.
 TEST(IpqpDispatch, AnIndefiniteEscapeDropsTheCarry) {
     SaddleBoxModel model;
     SqpOptions o = ipm_options();
@@ -696,7 +696,7 @@ TEST(IpqpDispatch, TheCarryDoesNotLeakBetweenSolvesOnOneDriver) {
               first.counters.diagnostics.ipqp.ipqp_restart_repairs);
 }
 
-// RULING 1 (decision 2, REVERSED IN PART): a converged `kBudget` exit whose
+// REVISION 1 (REVERSED IN PART): a converged `kBudget` exit whose
 // section 2.2 item 4 certification read the factorization budget refused is a
 // SUCCESS for the section 6.1 ladder; the CENSUS still counts it as an escape.
 TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
@@ -706,7 +706,7 @@ TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
     // Tight enough that the item 4 read is refused on a converged solve, loose
     // enough that the solve still converges -- the row's whole premise.
     o.advanced.ipqp.max_factorizations = 7;
-    // T7: THE FIXTURE IS HELD COLD ON EVERY MAJOR, through the documented extreme of
+    // THE FIXTURE IS HELD COLD ON EVERY MAJOR, through the documented extreme of
     // the warm budget (0 = every warm restart is killed on its first iteration).
     // Left warm, the carry converges the later majors and the premise disappears.
     o.advanced.ipqp.max_warm_iterations = 0;
@@ -767,7 +767,7 @@ TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
     EXPECT_TRUE(assert_ipqp_routing_partition(gc, tier_entries(gc)));
 }
 
-// RULING 2 (decision 3, REVERSED): a usable SSN warm-grade exit is refined on
+// REVISION 2 (REVERSED): a usable SSN warm-grade exit is refined on
 // its own face, exactly as the kSsn arm refines every certifying SSN exit.
 // PARITY WITH kSsn IS THE RULE, so the counters are the SSN tier's own pair.
 TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
@@ -785,7 +785,7 @@ TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
            "accepted/refused -- the kSsn arm's own discipline, applied to the same kernel reached "
            "through the kIpm chain (settler ruling, fix round 1)";
     EXPECT_GT(ssn.ssn_iters, 0) << "and the SSN tier really did the work";
-    // THE GRADE IS (x, lambda) IN THE TIER'S WINDOW (settler ruling, fix round 2):
+    // THE GRADE IS (x, lambda) IN THE TIER'S WINDOW:
     // `assert_ssn_warm_grade_window` THROWS unless the start carries the tier's
     // iterate AND its clamp-centred box centre. `SsnStart::box_center`: ssn tests.
     EXPECT_EQ(s.status, SolveStatus::kOptimal)
@@ -796,7 +796,7 @@ TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
 }
 
-// RULING 3 (decision 8, NARROWED): `adaptive_mu` is off only for the subproblems
+// REVISION 3 (NARROWED): `adaptive_mu` is off only for the subproblems
 // the TIER solves, so a model whose every major DECLINES must be bit-identical
 // under kIpqp and kWalk -- a mode selection may not disable a lever it never used.
 TEST(IpqpDispatch, ASolveTheTierNeverRunsIsTheWalkWithTheCallersOwnLevers) {
@@ -838,7 +838,7 @@ TEST(IpqpDispatch, ASolveTheTierNeverRunsIsTheWalkWithTheCallersOwnLevers) {
     }
 }
 
-// RULING 4 (decision 7b, REVERSED): the SSN warm grade participates in the
+// REVISION 4 (REVERSED): the SSN warm grade participates in the
 // proximal carry, because `sqp_warm_state.h` scopes `prox_sigma` to "the maximum
 // over any SSN subproblem" and one reached through this chain is one.
 TEST(IpqpDispatch, TheSsnWarmGradeExportsTheProximalCarry) {
@@ -896,7 +896,7 @@ TEST(IpqpDispatch, TheRoutingPartitionHelperHoldsOnTheRowsFixturesDoNotReach) {
     EXPECT_FALSE(assert_ipqp_routing_partition(mismatched, 3));
 }
 
-// THE W2 HOOK CARRIES SECTION 6.3's EVIDENCE (fix round 1, C2). A FREE function
+// THE FEASIBILITY HOOK CARRIES SECTION 6.3's EVIDENCE. A FREE function
 // for the reason the other seams are: it can be called without a driver, so the
 // seam's shape is pinnable rather than merely readable.
 TEST(IpqpDispatch, TheFeasibilityHookTakesTheEvidenceAndRunsItsTwoRungLadder) {
@@ -917,7 +917,7 @@ TEST(IpqpDispatch, TheFeasibilityHookTakesTheEvidenceAndRunsItsTwoRungLadder) {
     QpSolveOverrides overrides;
 
     // A POPULATED evidence block: the least-infeasible point and its
-    // corroboration, which is what makes W2's elastic reformulation possible.
+    // corroboration, which is what makes the elastic reformulation possible.
     IpqpInfeasibilityEvidence evidence;
     evidence.fired = true;
     evidence.least_infeasible_x = (Vec(1) << 0.25).finished();
@@ -957,7 +957,7 @@ TEST(IpqpDispatch, TheFeasibilityHookTakesTheEvidenceAndRunsItsTwoRungLadder) {
                                        seeded_counters, seeded_row, seeded_report, seeded_verdict);
     EXPECT_EQ(seeded.x, taken.x);
 
-    // AND THE EVIDENCE IS RECORDED, not merely accepted (fix round 3): the verdict reads none
+    // AND THE EVIDENCE IS RECORDED, not merely accepted: the verdict reads none
     // of it, so without these two a caller passing a default-constructed block would be
     // indistinguishable from one passing the real thing.
     EXPECT_DOUBLE_EQ(row.ipqp_least_infeasible_primal, evidence.least_infeasible_primal);
@@ -1026,8 +1026,8 @@ TEST(IpqpDispatch, TheQpSolutionMappingCarriesTheWholeFaceIncludingTrActive) {
     EXPECT_EQ(qs.counters.symbolic_analyses, r.counters.ipqp_symbolic_analyses);
 }
 
-// THE USABILITY GATE, ROW BY ROW -- including the routing hazard task 5 raised
-// (Claude co-review I-4), which is the one row where an ESCAPE still leaves a
+// THE USABILITY GATE, ROW BY ROW -- including the routing hazard raised in review,
+// which is the one row where an ESCAPE still leaves a
 // converged iterate in hand.
 TEST(IpqpDispatch, TheUsabilityGateAcceptsADowngradedCertificateAndARefusedFinalRead) {
     QpOptions qopts;
@@ -1050,7 +1050,7 @@ TEST(IpqpDispatch, TheUsabilityGateAcceptsADowngradedCertificateAndARefusedFinal
     // (read == 3) or a mid-solve evidence failure (read == 0). Plan section 7
     // note (j): a downgrade is not an escape, and the point converged.
     IpqpResult downgraded = clean;
-    downgraded.status = QpStatus::kNumericalError; // task 5's status ruling
+    downgraded.status = QpStatus::kNumericalError; // the status rule
     downgraded.certificate_downgraded = true;
     downgraded.counters.ipqp_final_inertia_read = 3;
     EXPECT_TRUE(ipqp_exit_is_a_usable_step(downgraded, qopts, iopts))
@@ -1133,9 +1133,9 @@ TEST(IpqpDispatch, KIpmAndKWalkAgreeOnTheAnswerAcrossTheHsBattery) {
             ipm_driver.solve(hven::detail::problem_ref(*ipm_p.model), (*ipm_p.model).start_point());
         ASSERT_EQ(ipm.status, SolveStatus::kOptimal);
 
-        // HS33 IS A DECLARED EXCEPTION, AND IT IS THE TIER WINNING (T4b): the tier
+        // HS33 IS A DECLARED EXCEPTION, AND IT IS THE TIER WINNING: the tier
         // stops at HS33's published optimum and the walk at a different local
-        // minimizer. `.superpowers/w1-t4b-report.md`.
+        // minimizer.
         if (number == 33) {
             EXPECT_NEAR(ipm.f, std::sqrt(2.0) - 6.0, 1e-6)
                 << "the kIpm arm reaches HS33's published optimum";

@@ -26,7 +26,7 @@ namespace {
 
 // THE ANALYTIC FIXTURES live in tests/qp/support/ssn_fixtures.h, shared with
 // bench/ssn_safeguard_probe.cpp so the safeguards note has a committed
-// reproduction vehicle (review fix round 1, I5). The banner that used to sit
+// reproduction vehicle. The banner that used to sit
 // here -- every iteration count below is an OBSERVED VALUE measured with
 // clang++ against MKL Pardiso, ============ MKL-OBSERVED. NOT YET
 // RE-VERIFIED ON APPLE ACCELERATE. ============ -- travels with them.
@@ -34,7 +34,7 @@ using namespace hven::test_support;
 
 QpOptions default_opts() { return QpOptions{}; }
 
-// **THE FACTORIZATION INVARIANT, IN ONE PLACE** (review fix round 1, C1). A
+// **THE FACTORIZATION INVARIANT, IN ONE PLACE**. A
 // CERTIFYING solve under kFull pays one factorization per accepted step plus
 // ONE more: the second-order verification read at the point it certifies
 // (ssn_engine.h section 7b). kBare issues no second-order certificate and pays
@@ -110,7 +110,7 @@ TEST(SsnEngineLocal, CorrectHintFromExactPrimalIsOneIteration) {
     // here (ssn_engine.h section 7b) -- it is not a step, so it cannot flip a
     // partition.
     EXPECT_EQ(res.counters.ssn_bulk_flips, 0);
-    // **THE COST OF THE CERTIFICATE, PINNED** (review fix round 1, C1). One
+    // **THE COST OF THE CERTIFICATE, PINNED**. One
     // accepted step and TWO factorizations: the step's own, and the
     // second-order verification at the point being certified. Under kBare --
     // which issues no second-order certificate at all -- it is one and one, and
@@ -139,10 +139,9 @@ TEST(SsnEngineLocal, CorrectHintFromExactPrimalIsOneIteration) {
 // the fixture above: it pins WHERE the test sits, which is what makes
 // "1 iteration" above mean "one step was needed".
 //
-// **AND IT PINS THE ONE FACTORIZATION THE CERTIFICATE COSTS** (review fix
-// round 1, C1). The safeguarded engine may not certify a point nothing has
-// looked at, so a zero-STEP exit is not a zero-FACTORIZATION exit any more:
-// it pays the second-order verification, and the symbolic analysis that the
+// **AND IT PINS THE ONE FACTORIZATION THE CERTIFICATE COSTS**. The safeguarded engine may not
+// certify a point nothing has looked at, so a zero-STEP exit is not a zero-FACTORIZATION exit any
+// more: it pays the second-order verification, and the symbolic analysis that the
 // first factorization of a new structure always carries. kBare, which makes no
 // second-order claim, still costs nothing at all -- and the gap between the two
 // arms below IS the price of the fix, stated as a number rather than as prose.
@@ -183,7 +182,7 @@ TEST(SsnEngineLocal, ExactPrimalDualSeedCostsNoStep) {
 }
 
 // =============================================================================
-// C1 (review fix round 1): NO kOptimal WITHOUT INERTIA EVIDENCE AT THE POINT
+// C1: NO kOptimal WITHOUT INERTIA EVIDENCE AT THE POINT
 // =============================================================================
 //
 // **THE DEFECT THIS PINS WAS A WRONG ANSWER, AND IT WAS REACHED BY THE EXACT
@@ -288,7 +287,7 @@ TEST(SsnEngineLocal, SaddleSeedIsNotCertifiedWithoutInertiaEvidence) {
 // the interior seed x = (0, 0) the active row has s_0 = 2 and lambda_0 = 0,
 // where phi(2, 0) = 0 exactly: a kernel that fed phi into the hinted row would
 // ask the step for NO primal motion at all and could not finish in one
-// iteration. (Named mutant M6 in the Task-3 report; this test is what kills
+// iteration. (A named mutant; this test is what kills
 // it.)
 TEST(SsnEngineLocal, CorrectHintFromInteriorSeedSnapsOntoTheConstraint) {
     const QpProblem qp = two_row_qp();
@@ -330,8 +329,8 @@ TEST(SsnEngineLocal, CorrectHintFromInteriorSeedSnapsOntoTheConstraint) {
 // x*, the "no rows active" hint, and no hint at all) -- is 6, and the cap here
 // is that measurement.
 //
-// THE MECHANISM IS STRUCTURAL AND PROVABLE (this wording is the review's, fix
-// round 1 M3; the earlier "the step HALVES the multiplier" was true only of
+// THE MECHANISM IS STRUCTURAL AND PROVABLE (this wording is the review's;
+// the earlier "the step HALVES the multiplier" was true only of
 // the first step -- the next moves by a factor 3.93 -- and the identity below
 // is both stronger and fixture-independent).
 //
@@ -365,7 +364,7 @@ TEST(SsnEngineLocal, CorrectHintFromInteriorSeedSnapsOntoTheConstraint) {
 // mu*|d lambda| of 0, 1.25e-08 and 1.25e-06 -- i.e. it tracks mu*|d lambda| to
 // every digit printed, over four orders of magnitude in mu.
 //
-// **THE SIGNED mu-FORM, supplied by the Fable kernel review (its O2)**, for
+// **THE SIGNED mu-FORM, found in review**, for
 // anyone who needs more than the magnitude. Carrying the hinted step's landing
 // slack s0 = -mu*d lambda_1 > 0 into the next step and expanding
 // alpha = 1 - s0/|lambda|, beta = 2, phi ~ s0 + 2*lambda through the scaled row
@@ -386,7 +385,7 @@ TEST(SsnEngineLocal, CorrectHintFromInteriorSeedSnapsOntoTheConstraint) {
 // s_1 = 2.5 = -2*lambda_1 after step 2 to 8 digits, and that step 1's landing
 // slack is 2.5e-8 = -mu*d lambda, not 0. Two steps to leave the s = 0
 // configuration, then textbook quadratic convergence. A cap of 4 is not
-// reachable by choosing a gentler fixture; it would need Task 4's safeguards
+// reachable by choosing a gentler fixture; it would need the safeguards
 // or a min-map (rather than FB) branch, and the brief mandates FB.
 //
 // The cost is also COMMON-MODE rather than per-row (measured by the reviewer
@@ -432,7 +431,7 @@ TEST(SsnEngineLocal, WrongHintRecoversWithABulkFlip) {
 // COMMON-MODE: one
 // wrongly hinted row costs the same as a hundred.
 //
-// **PER-HINT VALUES AT THIS SIZE, EXACT** (fix round 1, M1 -- an earlier
+// **PER-HINT VALUES AT THIS SIZE, EXACT** (an earlier
 // version of this banner quoted a range across a grid it had not measured on
 // the shipped fixture): at n = 50, scrambled = 8, all-at-lower = 8,
 // no hint = 6, against the WALK's 30 minor iterations. The n-scaling of these
@@ -497,7 +496,7 @@ TEST(SsnEngineLocal, EqualityOnlyIsOneKktSolve) {
 
     EXPECT_EQ(res.status, QpStatus::kOptimal);
     EXPECT_EQ(res.iters, 1);
-    // One KKT solve, plus the second-order verification (fix round 1, C1). F
+    // One KKT solve, plus the second-order verification. F
     // is AFFINE on this fixture, so "one step" is still the whole claim.
     EXPECT_EQ(res.factorizations, certified_factorizations(res.iters));
     EXPECT_EQ(res.counters.ssn_bulk_flips, 0);
@@ -511,7 +510,7 @@ TEST(SsnEngineLocal, EqualityOnlyIsOneKktSolve) {
 }
 
 // =============================================================================
-// THE MIXED-BLOCK CONFIGURATION (review fix round 1, I1)
+// THE MIXED-BLOCK CONFIGURATION
 // =============================================================================
 //
 // The one shape every Task-5 subproblem has, and the one shape the shipped
@@ -567,11 +566,11 @@ TEST(SsnEngineLocal, MixedEqualityInequalityAndBoundsMatchesTheWalk) {
 }
 
 // =============================================================================
-// THE ACTIVITY EXPORT (review fix round 1, M4)
+// THE ACTIVITY EXPORT
 // =============================================================================
 //
 // SsnResult::ineq_active / bound_state are the engine's own partition applied
-// to the returned iterate. They are write-only here, but Task 5 hands them to
+// to the returned iterate. They are write-only here, but the SQP driver hands them to
 // the warm-start export and the stable-face refinement, so they have to agree
 // with what the walk independently identifies on the same QP.
 TEST(SsnEngineLocal, ActivityExportAgreesWithTheWalk) {
@@ -617,7 +616,7 @@ TEST(SsnEngineLocal, ActivityExportIsPopulatedOnEveryExit) {
     EXPECT_EQ(static_cast<Index>(none.bound_state.size()), qp.n());
 
     // A converged solve fed straight back in costs zero steps, and its export
-    // must reproduce itself -- the round trip Task 5's hand-off depends on.
+    // must reproduce itself -- the round trip the SQP driver's hand-off depends on.
     SsnResult first;
     engine.solve(qp, SsnStart{}, SsnOptions{}, &first);
     ASSERT_EQ(first.status, QpStatus::kOptimal);
@@ -635,7 +634,7 @@ TEST(SsnEngineLocal, ActivityExportIsPopulatedOnEveryExit) {
 }
 
 // =============================================================================
-// SEEDED z AGAINST AN ABSENT BOUND (review fix round 1, M6)
+// SEEDED z AGAINST AN ABSENT BOUND
 // =============================================================================
 TEST(SsnEngineLocal, SeededZOnAnAbsentBoundThrows) {
     QpProblem qp = two_row_qp(); // both bounds at the +/-1e20 sentinel
@@ -691,7 +690,7 @@ TEST(SsnEngineLocal, TheAbsentSideTestReadsTheSideThePriceNames) {
     EXPECT_NO_THROW(engine.solve(qp, start_with(1, -1.0), SsnOptions{}, &res));
 }
 
-// YKN-S1: the YORKNET seed, z(13) = -1.8e-26 on an absent upper bound, is round-off,
+// The YORKNET seed, z(13) = -1.8e-26 on an absent upper bound, is round-off,
 // not mass. It is accepted and changes nothing; a price just above the relative band
 // still throws.
 TEST(SsnEngineLocal, ARoundOffPriceOnAnAbsentBoundIsZero) {
@@ -739,7 +738,7 @@ TEST(SsnEngineLocal, TheAbsentPriceBandScalesWithTheSeedsOwnMagnitude) {
 }
 
 // =============================================================================
-// THE PER-SOLVE TRUST-REGION SEAM (Fable kernel review, I1)
+// THE PER-SOLVE TRUST-REGION SEAM
 // =============================================================================
 //
 // The funnel driver solves EVERY subproblem under a per-solve TR override
@@ -783,7 +782,7 @@ QpProblem tr_probe_qp() {
 } // namespace
 
 // =====================================================================
-// M6 W1 TASK 6 FIX ROUND 2 -- `SsnStart::box_center`.
+// `SsnStart::box_center`.
 //
 // A caller that has already solved this subproblem in ITS OWN window and wants
 // SSN to continue from the point it reached has to say two different things:
@@ -999,15 +998,15 @@ TEST(SsnEngineLocal, TrustRegionPinsAreSeparatedFromRealBounds) {
 }
 
 // =============================================================================
-// THE TRUST-REGION EXIT CONTRACT (review fix round 1, I3; also the coverage
-// gap the opus review's M11 named -- no fixture ran the SAFEGUARDS under a
-// BINDING radius, which is the configuration Task 5 uses on every major)
+// THE TRUST-REGION EXIT CONTRACT (also the coverage
+// gap a review named -- no fixture ran the SAFEGUARDS under a
+// BINDING radius, which is the configuration the SQP driver uses on every major)
 // =============================================================================
 //
 // **THE TRUST REGION IS SOFT IN THIS KERNEL AND THE EXPORT MUST SAY SO.** It
 // enters as FB bound ROWS, an FB row holds only at a root, and the line search
 // damps the step rather than projecting it -- so an ESCAPED exit can return a
-// point far outside the box. Task 5's funnel forms its step as x - x0 and its
+// point far outside the box. the SQP funnel forms its step as x - x0 and its
 // ratio test presumes ||d||inf <= Delta; without a stated contract it would
 // presume it of an escaped point too.
 //
@@ -1047,7 +1046,7 @@ TEST(SsnEngineLocal, TrustRegionIsSoftAndTheExitContractSaysSo) {
     // the same tight radius and the safeguarded engine ESCAPES rather than
     // converging (kNoContraction at 15 accepted steps), returning a point 73x
     // the radius out. A binding trust region is not a benign perturbation of a
-    // solve, and Task 5 must budget for a subproblem that escapes under one.
+    // solve, and the SQP driver must budget for a subproblem that escapes under one.
     {
         SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
         SsnResult res;
@@ -1223,8 +1222,8 @@ TEST(SsnEngineLocal, RegularizerOverridesResolveLikeTheWalks) {
 // primal_delta's own behavioral counterpart to the dual_mu test above --
 // before this test the field had only NaN-validation coverage
 // (OverrideValidationMatchesTheWalksPrecondition below), asymmetric with
-// dual_mu's demonstrated effect (T3 re-review; final branch review WAVE
-// #10).
+// dual_mu's demonstrated effect (from review).
+//
 //
 // primal_delta does NOT move the CONVERGED point on a fixture that
 // converges -- that is this file's own documented invariant (section 7's
@@ -1303,7 +1302,7 @@ TEST(SsnEngineLocal, OverrideValidationMatchesTheWalksPrecondition) {
 }
 
 // =============================================================================
-// phi's CANCELLATION-FREE FORM (Fable kernel review, M-2)
+// phi's CANCELLATION-FREE FORM
 // =============================================================================
 //
 // The naive a + b - sqrt(a^2+b^2) has an absolute error floor of ~ulp(rho)/2 on
@@ -1311,7 +1310,7 @@ TEST(SsnEngineLocal, OverrideValidationMatchesTheWalksPrecondition) {
 // fl(s + lambda) == s for any |lambda| < ulp(s)/2, so a row with s = 1e6 and
 // lambda = 1e-14 -- true phi ~1e-14 -- evaluates to EXACTLY ZERO. It
 // under-reports rather than adding noise, which is why no stall exists today;
-// what it costs is an additive slop on the exit certificate, and Task 4's merit
+// what it costs is an additive slop on the exit certificate, and the merit
 // 1/2||F||^2 would inherit the same quantization.
 //
 // The shipped form 2ab/(a+b+rho) is algebraically identical and carries no
@@ -1354,12 +1353,12 @@ TEST(SsnEngineLocal, FbIsEvaluatedWithoutCancellation) {
 }
 
 // =============================================================================
-// THE CONTRADICTORY kFixed HINT (Fable kernel review, M-3)
+// THE CONTRADICTORY kFixed HINT
 // =============================================================================
 //
 // export_activity reports kFixed when BOTH of a variable's bound rows come out
 // implied-active, which a noisy or escaped iterate can produce on an l < u
-// variable -- and that export is what Task 5 re-ingests as a hint, so the
+// variable -- and that export is what the SQP driver re-ingests as a hint, so the
 // kernel can feed itself this. bound_hint_active then marks both rows active
 // and the first step solves the contradictory pair {x_j = l_j, x_j = u_j}.
 //
@@ -1526,10 +1525,10 @@ TEST(SsnEngineLocal, BranchChangeDoesNotChangeThePattern) {
 }
 
 // The pattern is reused across solve() CALLS, not merely across Newton steps
-// (review fix round 1, M5). Before this, `symbolic_analyses` told only half the
+//. Before this, `symbolic_analyses` told only half the
 // story: Pardiso's phase 11 was skipped, but this file still rebuilt K from a
 // triplet list -- an O(nnz log nnz) sort per subproblem, which is the same
-// order as the factorization it precedes at the sizes Task 6 runs.
+// order as the factorization it precedes at the sizes the SQP driver runs.
 // `pattern_rebuilds` is the other half.
 TEST(SsnEngineLocal, PatternIsReusedAcrossSolvesOfTheSameStructure) {
     QpProblem qp = mixed_block_qp();
@@ -1794,7 +1793,7 @@ TEST(SsnEngineLocal, SignFlipAtConstantBoundLayoutForcesRebuild) {
 }
 
 // =============================================================================
-// HOW THE COUNT SCALES IN n (review fix round 1, I2)
+// HOW THE COUNT SCALES IN n
 // =============================================================================
 //
 // ============ THE COUNT IS NOT FLAT IN n. IT GROWS, SLOWLY. ============
@@ -2033,14 +2032,14 @@ TEST(SsnEngineLocal, CallerErrorsThrow) {
 // THE BARE MODE IS TASK 3, AND THAT IS ASSERTED RATHER THAN CLAIMED
 // =============================================================================
 //
-// Task 3's own test file pinned an iteration count on every fixture above.
+// The original test file pinned an iteration count on every fixture above.
 // SsnSafeguards::kBare must reproduce every one of them, because bare mode is
 // not a re-implementation of the local method -- it is the SAME function with
 // the safeguards switched off, so any divergence would mean a safeguard leaked
 // into a path that is meant to be free of them.
 //
 // This is also what discharges the "the default changed" risk honestly: the
-// numbers below are Task 3's, and the numbers the tests ABOVE assert are the
+// numbers below are the original ones, and the numbers the tests ABOVE assert are the
 // safeguarded engine's. Where the two differ, both are recorded.
 //
 // ============ MKL-OBSERVED, NOT RE-VERIFIED ON ACCELERATE. ============
@@ -2102,7 +2101,7 @@ TEST(SsnEngineLocal, BareModeReproducesTheTask3Trajectories) {
         EXPECT_EQ(res.iters, 8);
     }
     // And every safeguard counter stays structurally zero, on every one of
-    // them -- the assertion Task 3 left behind, kept where it is still true.
+    // them -- the original assertion, kept where it is still true.
     {
         SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
         const QpProblem cases[] = {two_row_qp(), box_qp(20), equality_only_qp(), mixed_block_qp()};
@@ -2113,7 +2112,7 @@ TEST(SsnEngineLocal, BareModeReproducesTheTask3Trajectories) {
             EXPECT_EQ(res.counters.ssn_prox_updates, 0);
             EXPECT_EQ(res.counters.ssn_uncertain_peak, 0);
             EXPECT_EQ(res.prox_sigma, 0.0);
-            // **kBare PAYS NO VERIFICATION**, so Task 3's exact contract holds
+            // **kBare PAYS NO VERIFICATION**, so the original exact contract holds
             // here verbatim -- one factorization per step, no plus one. That
             // asymmetry against certified_factorizations() above is the whole
             // measured cost of the fix-round-1 certificate.
@@ -2253,10 +2252,10 @@ TEST(SsnEngineLocal, ChrCyclingBareCyclesAndSafeguardedConverges) {
 // EITHER start), bare mode's uncertain flag is structurally false, and at
 // least one bulk flip happened.
 //
-// WHY NO DIRECTION IS PINNED (M6 W0.4). This fixture used to carry per-backend
+// WHY NO DIRECTION IS PINNED. This fixture used to carry per-backend
 // direction pins -- MKL's ineq_active[1]/ineq_uncertain[1] and
 // ssn_bulk_flips == 1, Accelerate's mirrored arm with ssn_bulk_flips == 4 --
-// ruled in by the gate-B execution review (2026-08-15), Verdict 2 item 2, on
+// adopted after review (2026-08-15), on
 // the strength of ten stable CI runs per backend. They are RETIRED. They rested
 // on the coin being stable WITHIN a backend, and it is not: on 2026-08-26 a
 // main-push CI run failed exactly these assertions and a rerun of the SAME
@@ -2264,7 +2263,7 @@ TEST(SsnEngineLocal, ChrCyclingBareCyclesAndSafeguardedConverges) {
 // class docs/notes/2026-08-15-linux-runner-divergence-register.md L-1 has
 // tracked since 2026-08-14, whose own mechanism note already named an exact pin
 // on a tie-decided counter as the plausible root cause. A pin a rerun of
-// identical source can break is not evidence about the library, and M3-4's own
+// identical source can break is not evidence about the library, and the earlier
 // finding -- at c* = 0 the row IS at its boundary, so the twin readings are
 // both correct readings -- is precisely why there is no direction there to pin.
 // The bare-vs-full CONTRAST went with them, on harder evidence still: the L-1
@@ -2275,7 +2274,7 @@ TEST(SsnEngineLocal, ChrCyclingBareCyclesAndSafeguardedConverges) {
 // tie on each side. There is no portable contrast to assert, so the second cell
 // records its two readings rather than comparing them.
 //
-// The DIVERGENCE ITSELF stays documented (that is what M3-4 records); only the
+// The DIVERGENCE ITSELF stays documented (that is what the earlier finding records); only the
 // assertions on it are gone.
 //
 // The register's re-open trigger is unchanged (Verdict 2 item 4): a crossover
@@ -2315,7 +2314,7 @@ TEST(SsnEngineLocal, WeaklyActiveRowFinishesUncertain) {
                "presented as fact";
         // A LOWER BOUND ONLY: the trajectory does flip at least once. The exact
         // counts this cell has produced -- 1 (MKL nominal), 3 (MKL, the
-        // 2026-08-26 within-lane flip), 4 (Accelerate) -- are tie resolution,
+        // 2026-08-26 within-platform flip), 4 (Accelerate) -- are tie resolution,
         // not algorithm, and are not asserted. NO CEILING, because one cannot
         // fire: ssn_bulk_flips grows by at most one per pass and the first pass
         // cannot flip, so `iters == 7` asserted above already bounds it at 6.
@@ -2331,9 +2330,9 @@ TEST(SsnEngineLocal, WeaklyActiveRowFinishesUncertain) {
     // active row ACTIVE and the safeguarded engine reports it inactive AND
     // uncertain. Both are "correct" readings of a tie; only one of them says so.
     //
-    // ON ACCELERATE BOTH COINS LAND THE OTHER WAY (M3-4): bare reads the row
+    // ON ACCELERATE BOTH COINS LAND THE OTHER WAY: bare reads the row
     // inactive and the safeguarded engine reads it active. The contrast
-    // survives THAT swap -- but it does not survive the within-lane flip, which
+    // survives THAT swap -- but it does not survive the within-platform flip, which
     // is the failure mode this fixture actually suffers: the L-1 register's
     // occurrence-3 table records this very comparison failing "true vs true".
     // So NOTHING about the two readings is asserted here. They are RECORDED
@@ -2357,7 +2356,7 @@ TEST(SsnEngineLocal, WeaklyActiveRowFinishesUncertain) {
 
         // RECORDED, NOT ASSERTED -- see this cell's note. Whether the two modes
         // read the tie differently is itself a coin, and the L-1 register has
-        // it landing both ways within one lane.
+        // it landing both ways within one platform.
         RecordProperty("bare_ineq_active_1", bare.ineq_active[1] ? 1 : 0);
         RecordProperty("full_ineq_active_1", full.ineq_active[1] ? 1 : 0);
         RecordProperty("full_ineq_uncertain_1", full.ineq_uncertain[1] ? 1 : 0);
@@ -2423,7 +2422,7 @@ TEST(SsnEngineLocal, InfeasibleQpIsSuspectedNotCertified) {
 // The telemetry has two entry points and they answer different questions, so
 // each needs a fixture that reaches it and no other. Without this test either
 // route can be deleted and the suite stays green on the strength of the other
-// -- which is exactly what the first mutation sweep measured (S3 and S3b both
+// -- which is exactly what the first mutation sweep measured (two mutations both
 // survived; this test is what kills them).
 //
 // The two ROUTES:
@@ -2445,7 +2444,7 @@ TEST(SsnEngineLocal, InfeasibilityIsReachedByBothRoutesAndOnBothShapes) {
         Index full_iters;
         double stop_residual;
     };
-    // ============ MKL-OBSERVED (review fix round 1, I2). ============ Both
+    // ============ MKL-OBSERVED. ============ Both
     // routes' conjuncts were reworked so a FEASIBLE badly-scaled or
     // proximally damped trajectory cannot reach them, and the counts below are
     // that rework's re-derivation, from
@@ -2488,7 +2487,7 @@ TEST(SsnEngineLocal, InfeasibilityIsReachedByBothRoutesAndOnBothShapes) {
 
 // =============================================================================
 // THE OTHER DIRECTION: A FEASIBLE QP MUST NEVER BE REPORTED INFEASIBLE
-// (review fix round 1, I2; Fable review F2)
+//
 // =============================================================================
 //
 // **kInfeasible IS THE STRONGEST STATUS THIS FILE CAN RETURN AND THE ONLY ONE A
@@ -2509,7 +2508,7 @@ TEST(SsnEngineLocal, InfeasibilityIsReachedByBothRoutesAndOnBothShapes) {
 //     so removing it converts 5 130 escapes into solves;
 //   * and the price, on a 30 000-QP census of genuinely INFEASIBLE QPs:
 //     diagnosed 99.7% -> 56.5%. The undiagnosed ones exit kNoContraction or
-//     kBudget, which Task 5 routes to the walk exactly as it routes a
+// kBudget, which the SQP driver routes to the walk exactly as it routes a
 //     diagnosis -- a slower answer, never a wrong one.
 // ============ MKL-OBSERVED. NOT RE-VERIFIED ON APPLE ACCELERATE. ============
 TEST(SsnEngineLocal, FeasibleButBadlyScaledIsNeverReportedInfeasible) {
@@ -2546,7 +2545,7 @@ TEST(SsnEngineLocal, FeasibleButBadlyScaledIsNeverReportedInfeasible) {
     }
 }
 
-// The two second-line guards on the stall window (review fix round 1, I2), and
+// The two second-line guards on the stall window, and
 // the one cell in this file that can see them. Everything gentler is already
 // covered by the windowed improvement demand and the re-armed growth reference,
 // which is exactly why these two needed a fixture of their own: without one,
@@ -2575,14 +2574,14 @@ TEST(SsnEngineLocal, StallWindowGuardsKeepABrutallyScaledFeasibleQpHonest) {
     EXPECT_NE(res.status, QpStatus::kInfeasible);
     EXPECT_NE(res.escape_reason, SsnEscape::kInfeasibleSuspect);
     // And what it does instead, pinned so the honest outcome is a pin too:
-    // it runs out of descent and says so, which Task 5 routes to the walk.
+    // it runs out of descent and says so, which the SQP driver routes to the walk.
     EXPECT_EQ(res.escape_reason, SsnEscape::kNoContraction);
     EXPECT_EQ(res.iters, 5);
     EXPECT_EQ(res.factorizations, 13);
 }
 
 // The verification attempt is NOT a step, so it may not move a step counter --
-// and this is the fixture that can tell (review fix round 1, C1). Its certified
+// and this is the fixture that can tell. Its certified
 // point classifies differently from the partition its last accepted step was
 // taken under, so counting the verification's classification would report one
 // bulk flip too many.
@@ -2657,7 +2656,7 @@ TEST(SsnEngineLocal, BudgetsAreEnforcedAndCountersAreTruthful) {
 // THE LINE SEARCH, AND ITS ITERATION-0 EXEMPTION -- BOTH HINT POLARITIES
 // =============================================================================
 //
-// The mechanism the Fable kernel review's O5 identified, asserted from both
+// The mechanism a kernel review identified, asserted from both
 // ends. A WRONG hint's first step RAISES the residual by a factor of 5 on this
 // fixture; a monotone Armijo rule would reject it, backtrack to the floor, and
 // escape. A CORRECT hint's first step lands at the solution and would pass the
@@ -2821,7 +2820,7 @@ TEST(SsnEngineLocal, DualProjectionKeepsMultipliersFeasible) {
 // primal block definite, at sigma = 100 -- the verdict flips to kOk there) and
 // then finds that the FB merit has a stationary point that is not a root, which
 // is the honest end of the road for a root-finding method on a nonconvex
-// subproblem: it ESCAPES. Task 5 routes an escaped subproblem back to the walk,
+// subproblem: it ESCAPES. the SQP driver routes an escaped subproblem back to the walk,
 // which solves this instance in 3 minor iterations by riding the negative
 // curvature to the bound -- the division of labour the two kernels are for.
 TEST(SsnEngineLocal, IndefiniteHessianEscapesRatherThanCertifyingASaddle) {
@@ -2909,7 +2908,7 @@ TEST(SsnEngineLocal, UncertainBandGeometryAndValidation) {
     // 0.1 the band is too narrow for any fixture in this file to keep a row
     // inside it across steps, so neither the hysteresis nor the symmetry of the
     // damping is observable at all -- a mutation removing either one survives
-    // the whole suite (Task-4 report, mutations S7 and S13). Measured over
+    // the whole suite. Measured over
     // 60 794 random cells at tau in {0.1, 0.3, 0.9}: ZERO differences at 0.1 and
     // 0.3, and over a thousand at 0.9. So the band has to be widened to see
     // them, and this is that measurement made into an assertion.
@@ -3008,7 +3007,7 @@ TEST(SsnEngineLocal, SafeguardsAreFreeOnTheBenignFixtures) {
 // THE SAFEGUARD COUNTERS ARE LIVE
 // =============================================================================
 //
-// This replaces Task 3's Task3LeavesTheSafeguardCountersAtZero, which existed
+// This replaces the original Task3LeavesTheSafeguardCountersAtZero, which existed
 // to be deleted here. Each of the three counters is asserted NONZERO on a
 // fixture that moves it, so a half-wired safeguard cannot land unnoticed --
 // and each is asserted ZERO in bare mode by
@@ -3104,7 +3103,7 @@ TEST(SsnEngineLocal, SafeguardCountersAreLive) {
         SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
         SsnResult res;
         engine.solve(indefinite_qp(), SsnStart{}, SsnOptions{}, &res);
-        // **SEVEN RUNGS, NOT EIGHT** (review fix round 1, I1). The ladder is
+        // **SEVEN RUNGS, NOT EIGHT**. The ladder is
         // 1e-6, 1e-4, 1e-2, 1, 1e2, 1e4, 1e6 -- and the eighth update this
         // used to pin was a FLOATING-POINT ACCIDENT, not a rung: six
         // multiplications by 100 land on 999999.9999999998, strictly below the
@@ -3151,7 +3150,7 @@ TEST(SsnEngineLocal, SafeguardCountersAreLive) {
 }
 
 // SqpOptions::qp_mode and SqpCounters::diagnostics.ssn land in sqp_solver_types.h ahead of the
-// driver that will read them (Task 5). Until then the default must be the
+// driver that will read them (the SQP driver). Until then the default must be the
 // walk and the aggregate must be zero -- this is the guard on the
 // byte-identity invariant the task carries.
 TEST(SsnEngineLocal, DriverSurfaceIsDeclaredButInert) {

@@ -138,7 +138,7 @@ inline constexpr double kIpqpSlackInit = 1.0;
 inline constexpr double kIpqpRepairEps = 1.0e-8;
 inline constexpr double kIpqpRepairSlackEps = 1.0e-8;
 
-/// @brief A2's `ipqp_mu0_rule = kComplementarity` shifts (Mehrotra 1992 as PIQP section IV.A
+/// @brief The `ipqp_mu0_rule = kComplementarity` shifts (Mehrotra 1992 as PIQP section IV.A
 /// states them): the multipliers move by `1.5 * -min(z)` when negative, then by
 /// `0.5 * d'z / sum(d)`. Literature constants, not tuned.
 inline constexpr double kIpqpMu0ShiftFactor = 1.5;
@@ -526,11 +526,12 @@ class IpqpEngine {
   public:
     /// @param opts    The QP options this tier solves under.
     /// @param threads The thread count in force -- SqpSolver passes
-    ///                SqpOptions::common.threads (M6 W5 T8.8). It configures
+    ///                SqpOptions::common.threads. It configures
     ///                the ONE `KktFactorization` this tier holds. 0 (the
-    ///                default, and what every pre-T8.8 construction site
-    ///                passed) leaves the backend's own default alone, so a
-    ///                defaulted engine is bit-for-bit the pre-T8.8 one.
+    ///                default, and what every construction site passed before
+    ///                the thread count was plumbed through) leaves the backend's
+    ///                own default alone, so a defaulted engine is bit-for-bit
+    ///                the engine without the parameter.
     /// @throws std::invalid_argument for a negative count (the linear
     ///         surface's own rule, reached through
     ///         KktFactorization::set_num_threads). SqpOptions validation
@@ -564,16 +565,16 @@ class IpqpEngine {
 
     /// Attach a trace sink (spec section 7; nullptr = off, default off).
     /// Five of seven events fire here; the other two are the driver's own.
-    /// Reattach clears last_trace_solve_id() back to 0 (R5).
+    /// Reattach clears last_trace_solve_id() back to 0.
     void attach_trace(TraceSink *sink);
 
     /// The SQP major the NEXT solve() call belongs to (no other way to know
     /// it); 0 outside a driver.
-    /// @throws std::invalid_argument if major < 0 (R5, CLAUDE.md section 4).
+    /// @throws std::invalid_argument if major < 0 (CLAUDE.md section 4).
     void set_trace_major(Index major);
 
     /// The trace `solve` id of the most recently COMPLETED solve() call (0 if
-    /// none has, R5), for correlating with a caller's own events for the
+    /// none has), for correlating with a caller's own events for the
     /// same subproblem (the driver's route/qp.mode).
     Index last_trace_solve_id() const;
 
@@ -620,8 +621,8 @@ class IpqpEngine {
     /// escape census agree. No-op when no trace sink is attached.
     void trace_refused_exit(const IpqpResult &res) const;
 
-    /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
-    /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
+    /// The SQP driver's stop flag for this engine's minor-loop poll
+    /// (detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
     /// it before the flag's owner can go away. A requested stop leaves the solve
     /// through its iteration-budget exit, and the driver discards that answer.
     void set_stop_flag(const std::atomic<bool> *flag) noexcept { stop_flag_ = flag; }

@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// AP-2 B5: evaluation failure and the exception contract (core/errors.h), on both
+// Evaluation failure and the exception contract (core/errors.h), on both
 // engines through the public handles.
 //
 //   * A non-finite value (NaN, +Inf, -Inf) in the objective, the gradient, a
@@ -143,7 +143,7 @@ constexpr int kNonStdToken = 42;
 // HS071 with one fault: on the fire_at-th call of `where` (1-based), or -- in
 // start mode -- on every call at the start point.
 //
-// THE RIDERS' MODES (M8 B5 riders): `sticky` faults on EVERY call from the
+// THE FAULT MODES: `sticky` faults on EVERY call from the
 // fire_at-th on, and `fresh_only` narrows that to points the model never
 // evaluated before then -- a region the solve cannot step into, whose edge is
 // exactly where it stood, so every rollback lands back on a clean point and
@@ -386,8 +386,8 @@ INSTANTIATE_TEST_SUITE_P(BothEngines, TrialFailure, ::testing::ValuesIn(trial_ca
                          trial_case_name);
 
 // THE IPM BUG THIS GROUP CLOSES, pinned by name: a -Inf objective at a trial point
-// passes every acceptance comparison, so before B5 the interior-point engine
-// accepted it. Now it is rejected and the solve ends at the true optimum.
+// passes every acceptance comparison, so the interior-point engine used to
+// accept it. Now it is rejected and the solve ends at the true optimum.
 TEST(TrialFailure, ANegativeInfiniteObjectiveIsNeverAcceptedByTheInteriorPointEngine) {
     auto nlp = std::make_shared<FaultyHs071>();
     nlp->where = Callback::kObjective;
@@ -606,7 +606,8 @@ TEST(ForeignException, ANonStdExceptionPropagatesAsThrownOnBothEngines) {
 
 // THE IPM NARROWS (the declared behaviour change): a standard exception thrown at a
 // trial point -- std::domain_error, the "cannot evaluate here" a model may have
-// used before B5 -- is no longer absorbed. It propagates, as it always did on the
+// used before the exception contract -- is no longer absorbed. It propagates, as it always did on
+// the
 // SQP engine.
 TEST(ForeignException, TheInteriorPointEngineNoLongerAbsorbsAStandardException) {
     struct DomainErrorHs071 final : hven::Nlp {
@@ -646,7 +647,7 @@ TEST(ForeignException, TheInteriorPointEngineNoLongerAbsorbsAStandardException) 
     EXPECT_EQ(solver.last_result().status, SolveStatus::kInterrupted);
 }
 
-// --- T11 (M8 AP-5 G7, E2): a throw after a stop request ------------------------
+// --- a throw after a stop request ------------------------
 //
 // The callback requests a stop through the token and then throws: the exception
 // contract wins (it propagates, last_result() is kInterrupted with kException), and
@@ -784,7 +785,7 @@ TEST(ExceptionContract, AnAbsorbedEvaluationErrorLeavesTheSolverReusable) {
 }
 
 // =============================================================================
-// THE B5 RIDERS (M8). Each block names the rider it pins.
+// FURTHER PINS. Each block names the behaviour it pins.
 // =============================================================================
 
 // A locally infeasible problem -- c(x) = x0^2 + x1^2 + 1 = 0 has no real
@@ -874,12 +875,12 @@ IpmOptions restoring_ipm() {
 
 bool all_zero(const Eigen::VectorXd &v) { return v.size() == 0 || v.isZero(0.0); }
 
-// --- R2 + R7: a chain of rollbacks walks the cap down to its floor -------------
+// --- a chain of rollbacks walks the cap down to its floor -------------
 
 // Every point the solve reaches after the fire_at-th Hessian evaluation faults;
 // every point it evaluated before does not. Each rollback lands on a clean point
 // and every capped step out of it faults again, so the cap must shrink on every
-// rollback -- the reset after an alpha = 0 iteration this rider removes would
+// rollback -- the reset after an alpha = 0 iteration removed here would
 // let the same full step repeat until the iteration cap -- and the floor ends
 // the phase kNonFiniteIterate, at the point whose evaluation failed, with its
 // multipliers cleared.
@@ -905,7 +906,7 @@ TEST(RiderRollback, AChainOfRollbacksReachesTheCapFloorAndEndsAtTheFailedPoint) 
         << "each rollback divides the cap by at least backtrack_divisor";
     EXPECT_LT(r.iterations, quiet_ipm().common.max_iterations) << "the floor, not the cap";
     EXPECT_NE(r.message.find("step cap floor"), std::string::npos) << r.message;
-    // R7: the point returned is the one whose evaluation failed -- one the model
+    // The point returned is the one whose evaluation failed -- one the model
     // never evaluated cleanly -- and nothing priced there is reported.
     ASSERT_EQ(r.x.size(), 4);
     EXPECT_FALSE(nlp->was_seen_public(r.x)) << "the failed point, not the last clean one";
@@ -913,7 +914,7 @@ TEST(RiderRollback, AChainOfRollbacksReachesTheCapFloorAndEndsAtTheFailedPoint) 
     EXPECT_TRUE(all_zero(r.z));
 }
 
-// R7 on the SQP: the same exit returns the same shape -- the point whose
+// On the SQP: the same exit returns the same shape -- the point whose
 // evaluation failed, multipliers (row and bound) cleared.
 TEST(RiderRollback, BothEnginesReturnTheFailedPointWithMultipliersClearedOnANonFiniteIterate) {
     for (Engine e : {Engine::kIpm, Engine::kSqp}) {
@@ -944,7 +945,7 @@ TEST(RiderRollback, BothEnginesReturnTheFailedPointWithMultipliersClearedOnANonF
     }
 }
 
-// --- R4 / the no-rollback doors: an active restoration -------------------------
+// --- the no-rollback doors: an active restoration -------------------------
 
 TEST(RiderRollback, AFailureWhileRestorationIsActiveIsNeverRolledBack) {
     auto nlp = std::make_shared<FaultyInfeasible>();
@@ -1004,7 +1005,7 @@ TEST(RiderRollback, AFailureAtAPhasesFirstIterateEndsTheSolveWithoutARollback) {
     EXPECT_EQ(r.message.find("start point"), std::string::npos) << r.message;
 }
 
-// --- R3: the start point is screened before anything is factorized -------------
+// --- the start point is screened before anything is factorized -------------
 
 TEST(RiderStartScreen, ANonFiniteStartJacobianNeverReachesTheFactorization) {
     for (Fault f : {Fault::kNaN, Fault::kPosInf}) {
@@ -1233,7 +1234,7 @@ TEST(RiderThreadPool, AForeignExceptionFromAnyLaneIsRethrownOverAnEvaluationErro
     }
 }
 
-// --- R8 + R9: last_result() holds only a partial ----------------------------------
+// --- last_result() holds only a partial ----------------------------------
 
 TEST(RiderLastResult, AnArgumentRefusalLeavesAPartialAndASuccessLeavesItEmpty) {
     for (Engine e : {Engine::kIpm, Engine::kSqp}) {
@@ -1245,7 +1246,7 @@ TEST(RiderLastResult, AnArgumentRefusalLeavesAPartialAndASuccessLeavesItEmpty) {
             const auto &partial = solver.last_result();
             EXPECT_EQ(partial.status, SolveStatus::kInterrupted);
             EXPECT_EQ(partial.iterations, 0);
-            // R9: the fixed words are set before anything that can fail -- the
+            // The fixed words are set before anything that can fail -- the
             // mis-sized point cannot be mapped into the problem's row space.
             EXPECT_NE(partial.message.find("interrupted by an exception that escaped the solve"),
                       std::string::npos)
@@ -1382,7 +1383,7 @@ TEST(RiderRestorationStop, ARestorationEndingWhereTheModelIsNotFiniteIsReportedA
     EXPECT_TRUE(all_zero(r.lambda));
 }
 
-// --- return_best on a non-finite abort (riders round 2) ------------------------
+// --- return_best on a non-finite abort (further pins) ------------------------
 
 IpmOptions best_ipm(bool return_best) {
     IpmOptions o = quiet_ipm();
@@ -1434,7 +1435,7 @@ TEST(RiderReturnBest, ANonFiniteAbortWithABestIterateReturnsItInFull) {
         << "the equality column is the returned x's";
 }
 
-// M8 AP-5 G-RB: kOnLimit does not cover a non-finite abort. The same fixture, the best iterate
+// KOnLimit does not cover a non-finite abort. The same fixture, the best iterate
 // recorded, and the failed point stands with its multipliers cleared and no best-iterate claim
 // (the abort is kNumericalError, a kOnAnyNonOptimal exit only).
 TEST(RiderReturnBest, ANonFiniteAbortUnderOnLimitReturnsTheFailedPointAndNoClaim) {
@@ -1490,7 +1491,7 @@ TEST(RiderReturnBest, WithReturnBestOffTheFailedPointRuleIsUnchanged) {
     EXPECT_TRUE(all_zero(r.z));
 }
 
-// --- a throwing solve leaves its sink clean (M8 TR-A rider 1) -----------------------------------
+// --- a throwing solve leaves its sink clean (sink cleanup) -----------------------------------
 
 // The engines unwind the sink themselves (`TraceSink::on_solve_abort`); the next solve on the
 // same sink must start at depth 0 with a fresh banner, with NO sink-specific recovery call.
@@ -1627,13 +1628,14 @@ TEST(TraceUnwind, AThrowingSolveLeavesTheConsoleSinkCleanForTheNextSolve) {
     }
 }
 
-// --- the non-finite abort with no sink attached (M8 TR-A rider 2) ----------------------------
+// --- the non-finite abort with no sink attached (sink cleanup, no sink attached)
+// ----------------------------
 
 // The abort path used to add the gradient block to the retained right-hand side TWICE (once
 // before the exit row was filled and once after), doing O(n) work with no sink and corrupting
 // the retained exit gradient that the result's declared stationarity reads. The reference is the
 // value of the single-accumulation path, measured on this fixture (single thread, deterministic);
-// the doubled path reads a different number (checked by the TR-A mutation `p2`).
+// the doubled path reads a different number (checked by a mutation of the sink-cleanup path).
 TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached) {
     auto nlp = std::make_shared<FaultyHs071>();
     nlp->where = Callback::kHessian;

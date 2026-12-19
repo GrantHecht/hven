@@ -356,7 +356,7 @@ experimental options).*
     floor tied to the rounding of `slack`. Where `delta` is narrower than one unit in the last place
     of `slack`, membership of a near-tie can be decided by rounding at the last bit, and so can
     whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
-    subtraction is enough to change it (`CHANGELOG.md`, the removal of the QPD degeneracy arms).
+    subtraction is enough to change it (`CHANGELOG.md`, the removal of the degeneracy arms).
 
 ## Options and interface
 

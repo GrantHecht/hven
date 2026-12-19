@@ -227,7 +227,7 @@ struct SqpTiming {
     /// bridge or seam lay, the staged-value ingest or the ledger bookkeeping. The
     /// base's `wall_seconds` is the whole public call. 0 until a solve returns.
     double engine_seconds = 0.0;
-    /// Seconds inside the restoration certificate's second-order check (ainf-fix), summed
+    /// Seconds inside the restoration certificate's second-order check, summed
     /// over the checks the solve ran (SqpCounters::diagnostics.restoration_second_order_checks); 0
     /// when none ran. Part of engine_seconds.
     double restoration_second_order_seconds = 0.0;

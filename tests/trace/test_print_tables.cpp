@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The shared driver surface's two small exhaustive-table functions, both cold
-// on the W6 T0 coverage read:
+// on a coverage read:
 //
 //   * `to_string(PredictorOutcome)` (src/sqp/sqp_print.cpp:38-48) had NO
 //     caller in the test suites at all -- the whole function read 0, which made

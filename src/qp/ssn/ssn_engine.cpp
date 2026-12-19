@@ -76,7 +76,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             "called). The pending verdict is evidence about a matrix this solve is about "
             "to overwrite");
     }
-    // No earlier solve's report survives into this one (S0; `*out = SsnResult{}` below resets
+    // No earlier solve's report survives into this one (`*out = SsnResult{}` below resets
     // it again on every path that reaches it). Below the pending check: that refusal leaves
     // `*out` untouched.
     out->second_order = {};
@@ -146,7 +146,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     const Index mi = qp.mi();
 
     *out = SsnResult{};
-    convexity_ = detail::qp_convexity_basis(qp); // the report's basis (S0, reporting only)
+    convexity_ = detail::qp_convexity_basis(qp); // the report's basis (reporting only)
     out->x = seed_vector(start.x, n, "x");
     // The bound rows depend on the START POINT through the trust region, so
     // they are built after the seed is resolved and before anything reads
@@ -244,7 +244,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         last_lb = wref_lb;
     }
 
-    // THE STOP POLL (M8 AP-5 G4), hoisted: null unless the SQP driver armed it.
+    // THE STOP POLL, hoisted: null unless the SQP driver armed it.
     const std::atomic<bool> *const stop = stop_flag_;
     detail::poll_stop_begin_solve(stop, detail::StopPollSite::kSsn);
     for (Index it = 0;; ++it) {
@@ -273,7 +273,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             if (!guarded) {
                 out->status = QpStatus::kOptimal;
                 out->escape_reason = SsnEscape::kNone;
-                // Bare mode reads no inertia: only a structural basis can stand (S0).
+                // Bare mode reads no inertia: only a structural basis can stand.
                 out->second_order = detail::make_second_order_report(
                     convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);
                 break;
@@ -542,7 +542,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             out->status = QpStatus::kOptimal;
             out->escape_reason = SsnEscape::kNone;
             out->certification_deferred = true;
-            // Nothing is read yet (S0): finish_deferred_certification rebuilds the report.
+            // Nothing is read yet: finish_deferred_certification rebuilds the report.
             out->second_order = detail::make_second_order_report(
                 convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);
             break;
@@ -637,7 +637,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // carry no information, so acting on them would be acting on
         // fabrication.
         // The verdict and its evidence, held for the second-order report of a verification exit
-        // below (S0, reporting only), with the shifts of the matrix they were read on.
+        // below (reporting only), with the shifts of the matrix they were read on.
         std::optional<detail::SsnInertia> so_verdict;
         std::optional<hven::linear::InertiaEvidence> so_evidence;
         double so_delta = 0.0;
@@ -703,7 +703,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             prox_sigma_ = verify_sigma >= 0.0 ? verify_sigma : prox_sigma_;
             out->status = QpStatus::kOptimal;
             out->escape_reason = SsnEscape::kNone;
-            // THE SECOND-ORDER REPORT (S0, reporting only): kOk is an agreeing read of the
+            // THE SECOND-ORDER REPORT (reporting only): kOk is an agreeing read of the
             // generalized-Jacobian KKT matrix; kSuspect stands on the structural basis alone.
             out->second_order = detail::make_second_order_report(
                 convexity_,
@@ -953,7 +953,7 @@ bool SsnEngine::finish_deferred_certification(SsnResult *out) {
     }
     deferred_pending_ = false;
     // The report is rebuilt from this read in both outcomes; the formulation a caller marked (the
-    // quasi-Newton bridge) is kept (S0, reporting only).
+    // quasi-Newton bridge) is kept (reporting only).
     const QpFormulation so_formulation = out->second_order.diagnostics.formulation;
     try {
         const detail::AnalysisDecision analysis = detail::analysis_decision(kkt_, k_);
@@ -1198,7 +1198,7 @@ bool SsnEngine::bound_hint_active(const std::vector<BoundState> &hint,
 
 Vec SsnEngine::split_bound_multipliers(const QpProblem &qp, const Vec &z) const {
     const Index n = qp.n();
-    // THE ROUND-OFF BAND (YKN-S1): a price at round-off level against the seed's own
+    // THE ROUND-OFF BAND: a price at round-off level against the seed's own
     // scale on an absent side is a zero that arithmetic did not land exactly (a
     // recombined or re-measured z), not a caller error. It has no row to go to, and
     // the split below never reads it; only a price above the band throws.

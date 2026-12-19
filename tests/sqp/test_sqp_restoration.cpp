@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Task 9: the restoration phase and the
+// The restoration phase and the
 // rapid infeasibility detection it makes possible.
 //
 // Three batteries:
@@ -11,7 +11,7 @@
 //                              exactness of the reformulation (its start point
 //                              is feasible with objective exactly h), all four
 //                              derivative blocks against finite differences,
-//                              and the sigma scaling that Task 8's carry asks
+//                              and the sigma scaling the elastic tier's measurements ask
 //                              this construction to apply.
 //   SqpSolverRestoration.*  -- the phase itself: an infeasible NLP CERTIFIED
 //                              (with the subgradient certificate re-derived
@@ -20,19 +20,19 @@
 //                              and resumed to its optimum, the once-per-solve
 //                              cap, idleness on the clean battery, and the two
 //                              authoritative triggers the phase now serves.
-//   SqpSolverRadius.*       -- the radius rules Task 9 owns: the floor
+//   SqpSolverRadius.*       -- the radius rules the phase relies on: the floor
 //                              (KLV Algorithm 4's alpha_min analogue) and the
 //                              +inf degeneracy, both measured against the
 //                              behaviour they replaced.
 //
-// THE DN-3 FLIP (M8, declared): the SQP's default dense policy moved from kNever to
-// kAuto. The driver fixtures marked "DN-3 flip" construct their restoration, seed,
+// THE DENSE-DEFAULT FLIP (declared): the SQP's default dense policy moved from kNever to
+// kAuto. The driver fixtures marked "dense-default flip" construct their restoration, seed,
 // excursion, entry-cap and radius scenarios from numerics derived on the sparse arm,
 // so they set kNever explicitly; under kAuto those scenarios mostly do not arise
 // (no restoration entry, no seed offer, a different radius history). The list and
 // the kAuto outcomes are in docs/notes/data/2026-11-m8-dn3/DECLARATION-r4.md.
 //
-// C330-C (M8): the diagnosis found those divergences benign (regularization-defined terminal
+// A diagnosis found those divergences benign (regularization-defined terminal
 // points and a non-unique elastic optimum; no dense inertia mis-report), so every fixture
 // that still reaches a different reading on the dense arm keeps its kNever test AND has a
 // "...DenseArm" twin whose pins are the dense arm's own readings (reference build only; macOS
@@ -576,7 +576,7 @@ TEST(RestorationModel, IsTheSmoothL1FeasibilityProblem) {
     }
 }
 
-// RF-1 RULING B2 -- THE PHASE'S OWN BEST ORDER, at its edges. A candidate wins only when it is
+// THE PHASE'S OWN BEST ORDER, at its edges. A candidate wins only when it is
 // feasible for the phase (its own measure at most feas_tol, the boundary included) AND its parent
 // h is STRICTLY below the incumbent's; the phase's own feasibility never ranks, so an
 // exactly-feasible point with a larger h loses (the entry-point defect); NaN never wins.
@@ -633,7 +633,7 @@ TEST(RestorationBestOrder, TheParentViolationIsTheWrappedModelsH) {
 TEST(RestorationModel, DerivativesMatchFiniteDifferences) {
     InfeasibleCircleLineModel eq;
     CircleInequalityModel ineq;
-    // FIX ROUND 1 [I2]: A MODEL WITH A NONZERO OBJECTIVE HESSIAN. Both models
+    // A MODEL WITH A NONZERO OBJECTIVE HESSIAN. Both models
     // above have LINEAR objectives, so hess(f) == 0 and the wrapper's
     // obj_scale = 0 pass-through was unobservable -- mutating it to 1.0
     // survived the whole suite. f = 1/2||x||^2 has hess(f) = I, which the
@@ -668,10 +668,10 @@ TEST(RestorationModel, DerivativesMatchFiniteDifferences) {
     }
 }
 
-// TASK 8'S CARRY, APPLIED AND PINNED: the constructed slack column is scaled
+// THE SIGMA SCALING, APPLIED AND PINNED: the constructed slack column is scaled
 // to the JACOBIAN ROW IT JOINS, sigma = max(1, ||grad c_i||inf), so the two
 // entries of an augmented row stay within an order of magnitude of each other
-// at any constraint scale. Task 8's fix rounds 1-2 measured what happens when
+// at any constraint scale. The elastic tier's sigma-scaling work measured what happens when
 // they do not (a unit column against a row of magnitude S loses the O(1)
 // objective tie-break and the solve drifts off the true optimum) and named
 // this construction as the next place to check.
@@ -707,8 +707,8 @@ TEST(RestorationModel, ScalesSlackColumnsToTheirJacobianRow) {
         // keeps h -- not some rescaled surrogate -- the thing being minimized:
         // the slack VARIABLE is the violation in units of sigma, the objective
         // COEFFICIENT is sigma, so the product is the violation itself. Read at
-        // the START's x, which is the entry clamped into [-3, 3] (M7 W2 ladder,
-        // L2: x1 = 0.5 s is outside for s >= 1e4); the sigmas stay the entry's.
+        // the START's x, which is the entry clamped into [-3, 3] (the clamped
+        // start: x1 = 0.5 s is outside for s >= 1e4); the sigmas stay the entry's.
         const Vec xs = r.original_x(r.start_point());
         EXPECT_DOUBLE_EQ(r.eval_f(r.start_point()), constraint_violation_l1(eval_nlp(model, xs)));
     }
@@ -888,7 +888,7 @@ TEST(RestorationModel, BoundActivityToleranceReachesEverySlackSlotWithBothRowKin
 }
 
 // =========================================================================
-// THE PROXIMITY TERM (M7 W2 M2b) -- the wrapper's half.
+// THE PROXIMITY TERM -- the wrapper's half.
 //
 // experimental key `sqp.restoration_proximity = zeta` puts
 // `(zeta/2) ||D (x - x_k)||^2` on the feasibility wrapper's OBJECTIVE, with
@@ -898,7 +898,7 @@ TEST(RestorationModel, BoundActivityToleranceReachesEverySlackSlotWithBothRowKin
 // =========================================================================
 
 // ITEM 1 -- THE TERM IN ISOLATION, against hand-computed values, with d_i
-// exercised at all three of the IPM lane's branches (|x_k,i| == 0, < 1, > 1)
+// exercised at all three of the IPM engine's branches (|x_k,i| == 0, < 1, > 1)
 // and at zeta == 0.
 TEST(RestorationModelProximity, IsTheHandComputedTermAtEveryScalingBranch) {
     CircleInequalityModel model; // n = 2, me = 0, mi = 1
@@ -916,7 +916,7 @@ TEST(RestorationModelProximity, IsTheHandComputedTermAtEveryScalingBranch) {
         // d = (1, 1) -- min(1, 1/|x|) is 1 below 1 and AT the zero, where the
         // first branch is what keeps 1/0 out of the arithmetic.
         Vec y = r.start_point();
-        y(0) = 1.0; // x - centre = ( 1.0, -0.5 ) at d = (1, 1)
+        y(0) = 1.0; // x - centre = (1.0, -0.5) at d = (1, 1)
         y(1) = 0.0;
         // READ AS A DIFFERENCE between two points sharing a slack block, so the
         // slack sum cancels and what is asserted is the TERM. P is NOT zero at
@@ -935,7 +935,7 @@ TEST(RestorationModelProximity, IsTheHandComputedTermAtEveryScalingBranch) {
     {
         Vec centre(2);
         // branch 3, twice: d = (0.4, 0.5). INSIDE the box [-3, 3]: the wrapper
-        // clamps its centre (M7 W2 ladder, L2), so an outside centre would be
+        // clamps its centre, so an outside centre would be
         // read at the box (RestorationModelClampedStart pins that).
         centre << 2.5, 2.0;
         const RestorationModel r(model, x_entry, ev, centre, 2.0);
@@ -1146,7 +1146,7 @@ TEST(RestorationModelProximity, AtAPositiveWeightThePatternGainsTheDiagonal) {
 // construction point -- which is every solve whose seed guard did not fire. When
 // the guard DOES fire the two differ by P(x_entry) exactly, and that is the
 // price of centring the term on the REQUESTING ITERATE (restoration.h's class
-// note, and the ruling recorded in the design page's section 11 item 8).
+// note, and the restoration-proximity design page).
 TEST(RestorationModel, IsTheSmoothL1FeasibilityProblemAtAPositiveProximity) {
     InfeasibleCircleLineModel eq;
     Vec x_entry(2);
@@ -1210,11 +1210,11 @@ TEST(RestorationModel, IsTheSmoothL1FeasibilityProblemAtAPositiveProximity) {
 // It converges in 4 majors to (1/sqrt(2), 1/sqrt(2)).
 //
 // THE TWO ALGEBRA MODES REACH THE SAME VERDICT BY DIFFERENT ROUTES AND AT
-// VERY DIFFERENT COST, and fix round 1 corrected this note, which used to
+// VERY DIFFERENT COST, and a review correction fixed this note, which used to
 // claim more invariance than the measurements support. In REFACTORIZE mode the
 // elastic solve at (1,1) comes back marginally USABLE rather than exhausted,
 // so the tier never signals and the solve instead grinds the radius down to
-// the FLOOR (60 majors), which raises the request through Task 9's other
+// the FLOOR (60 majors), which raises the request through the radius floor, the other
 // authoritative trigger.
 //
 // THE INVARIANCE IS CONDITIONAL ON THE BUDGET, and that is the part the
@@ -1229,9 +1229,9 @@ TEST(RestorationModel, IsTheSmoothL1FeasibilityProblemAtAPositiveProximity) {
 // certificate is identical: same point to 6 digits, same multipliers, same h.
 // So the verdict is a property of the problem GIVEN ENOUGH BUDGET, and the
 // budget it needs is mode-dependent by a factor of nine on this fixture. The
-// route difference is in the elastic tier's borderline usability test (Task
-// 8's), not in this task's mechanism; the STATUS divergence under budget is
-// carried to Task 11's battery.
+// route difference is in the elastic tier's borderline usability test, not in
+// the restoration mechanism; the STATUS divergence under budget is
+// carried to the HS battery (test_hs_battery.cpp).
 //
 // THE FIXTURE THEREFORE RUNS AT max_iter = 200, not at the default 100: the
 // refactorize path needs 65 and a default-budget run would sit one regression
@@ -1301,7 +1301,7 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
     }
 }
 
-// THE CERTIFICATE GATE AT A POSITIVE PROXIMITY WEIGHT (M7 W2 M2b; the design
+// THE CERTIFICATE GATE AT A POSITIVE PROXIMITY WEIGHT (the design
 // page's sections 3.4 and 11 question 1). Three arms on the fixture directly
 // above, which is the project's certified exit:
 //
@@ -1368,8 +1368,8 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
     }
 }
 
-// PHASE-5 TASK 4 -- THE MECHANISM BEHIND THE ALGEBRA-MODE STATUS DIVERGENCE
-// THE TEST ABOVE DOCUMENTS, characterized and ruled BENIGN. The Phase-3 close
+// THE MECHANISM BEHIND THE ALGEBRA-MODE STATUS DIVERGENCE
+// THE TEST ABOVE DOCUMENTS, characterized and found BENIGN. The HS battery's close-out
 // carried it forward as "genuinely a distinct mechanism, still unexplained at
 // depth" (docs/notes/2026-07-29-phase-3-close-carries.md); the analysis is
 // section 4 of docs/notes/2026-07-31-schur-cap-policy.md and this test is its
@@ -1425,17 +1425,17 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         InfeasibleCircleLineModel model;
         SqpOptions opts;
-        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
-        // M7 W2 E2 (S7): the two algebras' different points on the face belong
-        // to the pre-E2 walk; with the independent working set both land on
+        // The two algebras' different points on the face belong to the walk without the
+        // independent working set; with it both land on
         // x0 + x1 = 2.25, the same point.
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 2;
         opts.qp.working_set_algebra = algebra;
-        // M7 W2 R2: the restoration-route fixtures on this family pin the
-        // pre-R2 ROUTE, so the failed-subproblem step is off (see
+        // The restoration-route fixtures on this family pin the route from before the
+        // failed-subproblem step, so that step is off (see
         // SqpSolverRestorationSeed.TheFailedStepKeepsTheCertifiedAnswer for the default).
         opts.advanced.qp_failure_step = false;
         SqpSolver driver(opts);
@@ -1465,7 +1465,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
     }
 
 #if !HVEN_TEST_ROUTE_REFERENCE
-    // Structural reading (WX design 2.5): each iterate lies on the open-relaxation face
+    // Structural reading (off the reference build): each iterate lies on the open-relaxation face
     // x0 + x1 = 2 or, mid-restoration, on the diagonal x0 = x1, at 1e-12 on an O(1) set.
     // Which point of the face each algebra returns is the engines' last-digit choice and is
     // reference-only; the pre-R2 separation claim is not asserted here.
@@ -1482,7 +1482,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
             << ") is on neither the face nor the diagonal";
     }
 #else // HVEN_TEST_ROUTE_REFERENCE
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover), and the reading is now
+    // RE-DERIVED with the QP-answer polish (a declared mover), and the reading is now
     // the one the Accelerate arm above already carried (origin divergence D14): at
     // the cap the BORDER mode's iterate is MID-RESTORATION -- x = (1.125, 1.125),
     // sum 2.2499999999999964 -- rather than on the open-relaxation LP face
@@ -1515,7 +1515,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
-        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
         opts.common.max_iterations = 200;
@@ -1712,7 +1712,7 @@ TEST(SqpSolverRestoration, SecondRequestIsCappedAndReported) {
     opts.trust_region_initial = 8.0;
     opts.common.max_iterations = 60;
     // THE ONCE-PER-SOLVE RULE, which this test pins, is `max_restoration_entries = 1`
-    // since M7 W2 RST (SqpSolverRestorationEntries covers the cap above one).
+    // since the entry cap became an option (SqpSolverRestorationEntries covers the cap above one).
     opts.advanced.max_restoration_entries = 1;
     FunnelLog log;
     record_funnel_into(opts, &log);
@@ -1724,10 +1724,10 @@ TEST(SqpSolverRestoration, SecondRequestIsCappedAndReported) {
     EXPECT_GE(sol.counters.restoration_iters, 1);
     EXPECT_GT(sol.counters.steps_accepted, 1) << "the resumed loop made real progress";
     // ...and the second is reported rather than serviced -- as kNumericalError,
-    // never kInfeasible (M7 W2 ladder, L1; re-pinned from kInfeasible: this
+    // never kInfeasible (re-pinned from kInfeasible: this
     // fixture's NLP is feasible, so kInfeasible was the wrong answer).
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
-    // THE STOP REASON NAMES THIS EXIT (M8 B5), which the counters cannot.
+    // THE STOP REASON NAMES THIS EXIT, which the counters cannot.
     EXPECT_EQ(sol.stop_reason, StopReason::kRestorationRefused);
     EXPECT_NE(sol.message.find("could not be serviced"), std::string::npos) << sol.message;
     EXPECT_FALSE(sol.infeasibility_certified)
@@ -1834,13 +1834,13 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestoration) {
     EXPECT_NEAR(sol.z(0), -1.0, 1e-9) << "at an ACTIVE UPPER bound the price must be <= 0";
 }
 
-// THE SHARED DECLARED DIAGNOSTICS OF THAT EXIT DESCRIBE THE RETURNED DUALS
-// (M6 W5 T8.4 fix1, astra item 2(ii)). This is the fixture where the
+// THE SHARED DECLARED DIAGNOSTICS OF THAT EXIT DESCRIBE THE RETURNED DUALS.
+// This is the fixture where the
 // distinction bites. At x = (1, 0) the declared objective gradient is (1, 0)
 // and the returned bound price is the CERTIFICATE's z = (-1, 0), so the
 // declared stationarity |grad L - z|inf is 1 -- an infeasible point is not a
 // stationary point of the declared problem, and the result must not say it is.
-// T8.4's scaled arm computed the shared four from a RE-MEASURED bound price
+// The scaled arm used to compute the shared four from a RE-MEASURED bound price
 // (grad L at the active bound, i.e. 0) while RETURNING the certificate's, and
 // so reported 0 on the scaled path and 1 on the unscaled one for the same
 // solve of the same model.
@@ -1872,7 +1872,7 @@ TEST(SqpSolverRestoration, TheSharedDiagnosticsOfACertifiedExitUseTheReturnedPri
     EXPECT_NEAR(hven::detail::engine_rows(sol).feasibility_e, 4.0, 1e-6);
 }
 
-// THE SAME EXHAUSTION IN THE OTHER TWO MODES (W2 T4, owner ruling Q-O3): the
+// THE SAME EXHAUSTION IN THE OTHER TWO MODES: the
 // route and the certificate do not depend on which kernel solved the
 // subproblems -- kIpqp reaches it through the certified fallback's own ladder.
 TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestorationUnderEveryMode) {
@@ -1902,7 +1902,7 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestorationUnderEveryMode) 
 }
 
 // =========================================================================
-// SqpSolverRadius -- the two radius rules Task 9 owns.
+// SqpSolverRadius -- the two radius rules the phase relies on.
 // =========================================================================
 
 // THE RADIUS FLOOR IS A TRIGGER, NOT A CLAMP -- KLV Algorithm 4's "alpha <
@@ -1920,11 +1920,11 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestorationUnderEveryMode) 
 //       value above it, so the floor was reached exactly and not overshot;
 //   (3) trust_region_min is a REAL KNOB: raising it by six orders of magnitude reaches
 //       the same verdict at the same point in 20 fewer majors.
-// RE-PREMISED AND RENAMED AT M7 W2 E4 FIX ROUND 2 (ruling E4-19's class; old name
+// RE-PREMISED AND RENAMED with the QP-answer polish (old name
 // `FloorRaisesTheRestorationRequest`), and this is the SECOND time this fixture's
 // trigger has moved out from under it -- the U0 note below records the first.
 //
-// WHAT HAPPENS NOW, MEASURED: on this model the E4 driver's first step is ACCEPTED
+// WHAT HAPPENS NOW, MEASURED: on this model the driver's first step is ACCEPTED
 // (verdict kAccept at tr_radius 1, h 1) and the elastic tier's exhaustion raises
 // the restoration request on the very next major (kRestore, tr_radius still 1). The
 // radius NEVER SHRINKS, so no floor value can be reached, and route (3) -- the
@@ -1938,8 +1938,8 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestorationUnderEveryMode) 
 // was NOT the trigger, so a return of the grind fails this test and route (3)'s
 // read-out can be reinstated from the history above.
 //
-// REGISTERED (E4 fix round 2): route (3) -- the radius floor as a restoration
-// trigger -- has NO fixture on the E4 engine. It needs a model whose trial is
+// OPEN GAP: route (3) -- the radius floor as a restoration
+// trigger -- has NO fixture on the current engine. It needs a model whose trial is
 // rejected often enough to grind the radius down; this one no longer is. The rule
 // itself is unchanged code.
 TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
@@ -1965,7 +1965,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
         SCOPED_TRACE(fmt::format("trust_region_min {:g}", run.tr_min));
         InfeasibleCircleLineModel model(1.0, 0.0);
         SqpOptions opts;
-        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // dense-default flip
         opts.trust_region_min = run.tr_min;
         FunnelLog log;
         record_funnel_into(opts, &log);
@@ -1989,7 +1989,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
                                             "resume to";
 #else
         // Off the reference build WHICH trigger raised the restoration request (route (2),
-        // the elastic tier's exhaustion, or route (3), the radius floor -- WX design 4.4) is
+        // the elastic tier's exhaustion, or route (3), the radius floor) is
         // a route and is recorded, not pinned.
         hven::test_support::record_off_reference_route(
             fmt::format("radius_floor_trigger_tr_min_{:g}", run.tr_min),
@@ -2047,11 +2047,11 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
             runs[0].majors, runs[0].last_radius, runs[1].majors, runs[1].last_radius));
 }
 
-// THE +inf DEGENERACY, fixed and measured against what it replaced. Task 6
-// carried this forward as a known defect: at trust_region_initial = +inf a rejection could
+// THE +inf DEGENERACY, fixed and measured against what it replaced. It was
+// carried forward as a known defect: at trust_region_initial = +inf a rejection could
 // not shrink the radius (inf/2 is inf), so a solve that ever rejected rejected
-// forever. MEASURED ON THIS FIXTURE SET before the fix (Task 9's own
-// re-measurement, trust_region_max = 10, max_iter = 60):
+// forever. MEASURED ON THIS FIXTURE SET before the fix (re-measured when the fix
+// landed, trust_region_max = 10, max_iter = 60):
 //     HS1  kIterationLimit, 59 of 60 trials rejected, f = 8.97 against f* = 0
 //     HS5  kIterationLimit, 59 of 60 trials rejected, f = -1.02 against f* = -1.913
 //     HS7  kNumericalError after 2 majors
@@ -2134,7 +2134,7 @@ TEST(SqpSolverRadius, RejectsUnusableFloors) {
     }
 }
 
-// SqpSolverRestorationSeed -- W2 T4: the phase starts at a request site's
+// SqpSolverRestorationSeed -- the phase starts at a request site's
 // CANDIDATE only when its MEASURED violation is below the entry's. Every
 // "taken" pin here has a "refused" sibling on the same site (non-vacuity).
 
@@ -2228,7 +2228,7 @@ class JacobianPoisonedAtOrdinalModel final : public InfeasibleCircleLineModel {
 };
 
 // ROW FACTORS THAT ACTUALLY SPREAD, inside a box: row 0's Jacobian is 1e4 and
-// rows 1-2's are 90, so W0.2 scales row 0 by 1e-2 and leaves the others at 1
+// rows 1-2's are 90, so problem scaling scales row 0 by 1e-2 and leaves the others at 1
 // (measured row_min 0.01, row_max 1) -- min 1/2||x||^2 on 0 <= x <= 1.
 class ScaledRowSpreadModel : public NlpModel {
   public:
@@ -2335,7 +2335,7 @@ const char *seed_mode_name(QpMode m) {
 } // namespace
 
 // ===========================================================================
-// THE SEED FAMILY'S RE-PREMISE (M7 W2 E4 fix round 2, ruling E4-21(b))
+// THE SEED FAMILY'S RE-PREMISE (after the QP-answer polish)
 // ===========================================================================
 //
 // SEVEN fixtures in this file and one in the proximity group read
@@ -2350,7 +2350,7 @@ const char *seed_mode_name(QpMode m) {
 // measured h = 1.00143238 for the candidate against 1.00143320 for the entry
 // (8.2e-07 RELATIVE), `TheRadiusFloorSeedsFromTheRejectedTrial` 1.00053814
 // against 1.00053914 (1.0e-06), and `TheGuardAndThePhaseRunOnTheCallerScale`
-// 49999.999999992513 against 50000 (1.5e-13). M7 W2 E4 changes every QP answer in
+// 49999.999999992513 against 50000 (1.5e-13). The QP-answer polish changes every QP answer in
 // the solve -- the proximal EQP, its unregularized polish, the terminal polish --
 // so the trial and ladder steps these candidates ARE differ, and on margins that
 // small the comparison goes the other way.
@@ -2366,7 +2366,7 @@ const char *seed_mode_name(QpMode m) {
 // SO EACH IS RE-PREMISED AS A DECLARED EVENT, with the seed's own coverage kept
 // wherever it does not need a TAKEN candidate: the guard's refusal arms
 // (`ANonFiniteEvaluationAtTheCandidateIsRefused`, and the Jacobian screen's
-// M7-kill half) are unmoved, and the tests that needed a take are RENAMED to say
+// mutation-kill half) are unmoved, and the tests that needed a take are RENAMED to say
 // that the candidate is offered and refused.
 //   TheTakenCandidateIsRecordedOnTheRequestingRow
 //     -> TheOfferedCandidateNoLongerMeasuresBetterAndIsNotTaken
@@ -2382,9 +2382,9 @@ const char *seed_mode_name(QpMode m) {
 //     now at the h screen rather than at the Jacobian one)
 //   SqpSolverRestorationProximity.TheSeedGuardFiresAndTheStartObjectiveIsHPlusP
 //
-// M7 W2 R2, THE ROUTE WRITTEN OUT. On this model the walk fails on the way to the
-// request (kIterationLimit / kNumericalError), and the R2 default judges the failed
-// subproblem's own step and often takes it, which moves WHERE the request is
+// THE ROUTE WRITTEN OUT. On this model the walk fails on the way to the
+// request (kIterationLimit / kNumericalError), and the failed-subproblem step (on by default)
+// judges the failed subproblem's own step and often takes it, which moves WHERE the request is
 // raised and what the knife-edge candidate measures. The fixtures above pin the
 // ROUTE, so each sets `qp_failure_step = false` and keeps every pinned value; the
 // default's own reading on the same model is
@@ -2423,11 +2423,11 @@ static void run_the_offered_candidate_no_longer_measures_better_and_is_not_taken
     InfeasibleCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
     opts.linear.dense_policy = policy;
-    // M7 W2 E2 (S7): the taken candidate belongs to the pre-E2 walk (Release takes none with it
-    // on).
+    // The taken candidate belongs to the walk without the independent working set (Release
+    // takes none with it on).
     opts.qp.independent_working_set = false;
     opts.common.max_iterations = 200;
-    opts.advanced.qp_failure_step = false; // M7 W2 R2: the pre-R2 route (see the family's note)
+    opts.advanced.qp_failure_step = false; // route before the failed-subproblem step (family note)
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -2464,7 +2464,7 @@ TEST(SqpSolverRestorationSeed, TheOfferedCandidateNoLongerMeasuresBetterAndIsNot
         hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationSeed.TheOfferedCandidateNoLongerMeasuresBetterAndIsNotTaken. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
 // with that arm's own readings: the candidate is offered AND TAKEN (seeded_rows 1, both configs),
@@ -2476,7 +2476,7 @@ TEST(SqpSolverRestorationSeed, TheOfferedCandidateNoLongerMeasuresBetterAndIsNot
         hven::linear::DensePolicy::kAuto);
 }
 
-// AND THE SEED IS NOT GATED ON THE KERNEL (owner ruling Q-O3). The fixture is
+// AND THE SEED IS NOT GATED ON THE KERNEL. The fixture is
 // InfeasibleNlpCertifies on the default (Schur-border) algebra, MEASURED to take
 // the candidate in all three modes on the sparse arm -- so EQ(1) is falsifiable
 // (the test name's "refused" is historical; see the re-premise note inside).
@@ -2486,7 +2486,7 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
     // this fixture used to run, the candidate is the elastic ladder's step, whose rung answer ends
     // kInexact on a 4.77e-7 gray row the driver's acceptance rule refuses: no mode takes a
     // candidate, and the per-mode pin could no longer tell a mode-gated offer from an ungated one.
-    // MEASURED over feasibility_tol {1e-6 .. 1e-4} x elastic_funnel_restoration x working-set
+    // MEASURED over feasibility_tol {1e-6.. 1e-4} x elastic_funnel_restoration x working-set
     // algebra x independent_working_set, both dense policies (note section 7): on the SPARSE arm
     // (kNever) with the default Schur-border algebra every mode is offered the candidate and TAKES
     // it, at every tolerance; on the DENSE arm no configuration has all three take (the ssn kernel
@@ -2533,7 +2533,7 @@ TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEv
         hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationSeed.TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOne. The kNever test
 // above is kept as it was; this one runs the fixture on the default (kAuto, the dense arm) with
 // the independent working set on, with that arm's own readings (qp-cert-contract review: the walk
@@ -2545,7 +2545,7 @@ TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEv
         hven::linear::DensePolicy::kAuto);
 }
 
-// M7 W2 E2 (settler S7): the seed fixtures on this model keep the pre-E2 walk
+// The seed fixtures on this model keep the walk without the independent working set
 // for their candidate premise; this one runs the SAME configuration with the
 // independent working set ON and asserts the ANSWER, so the on-path is
 // covered on the circle-line model too.
@@ -2583,8 +2583,8 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
         opts.linear.dense_policy = policy;
-        // M7 W2 E2 (S7): the taken seed on this knife-edge model belongs to the
-        // pre-E2 walk's trajectory (the ipm mode takes none with the option on).
+        // The taken seed on this knife-edge model belongs to the trajectory of the walk without
+        // the independent working set (the ipm mode takes none with the option on).
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 200;
         opts.qp_mode = mode;
@@ -2592,7 +2592,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         // fixture (measured: kRestore in both configs with it, kReject in Debug
         // without); the seeding rule itself is the same at either site.
         opts.row_scaling = true;
-        opts.advanced.qp_failure_step = false; // M7 W2 R2: the pre-R2 route (see the family's note)
+        opts.advanced.qp_failure_step = false; // pre-failure-step route (family note)
         opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -2635,7 +2635,7 @@ TEST(SqpSolverRestorationSeed, TheExhaustedLadderSiteOffersItsOwnStepAndTheGuard
         hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationSeed.TheExhaustedLadderSiteOffersItsOwnStepAndTheGuardRefusesIt. The kNever
 // test above is kept as it was; this one runs the same fixture on the default (kAuto, the dense
 // arm) with that arm's own readings: every mode takes the candidate (1) and no history row carries
@@ -2656,24 +2656,24 @@ TEST(SqpSolverRestorationSeed, AWorseElasticCandidateIsRefusedOnTheSameModel) {
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
-    opts.advanced.qp_failure_step = false; // M7 W2 R2: the pre-R2 route (see the family's note)
+    opts.advanced.qp_failure_step = false; // route before the failed-subproblem step (family note)
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
-    // M7 W2 QC-8 (declared mover, Debug only): 0 -> 1. The implied blocker changes one of
+    // Declared mover, Debug only: 0 -> 1. The implied blocker changes one of
     // this model's walk QPs under Debug's rounding, and Debug's trajectory then reaches the
     // ladder's exhaustion only at major 39 (40 rows, against Release's 4) from an iterate
     // where the elastic candidate measures BETTER (h = 1.0000382 at the entry), so the guard
     // takes it. The site is still reached with an offer under kRestore and the solve still
     // ends certified kInfeasible (asserted below in both configs); the WORSE-candidate
     // refusal this fixture is named for is Release's reading. Release unchanged.
-    // M7 W2 SNX (declared mover, Debug only): 1 -> 0. THE STAGNATION READING (walk_engine.h)
+    // Declared mover, Debug only: 1 -> 0. THE STAGNATION READING (walk_engine.h)
     // takes Debug's walk off the idle run that delayed its request, and Debug reaches the
     // ladder's exhaustion where Release does: the refusal is now both configurations' reading.
     // WHICH candidate the ladder's exhaustion offers (and so whether the guard refuses it) is
-    // the route (WX B7: an AVX-512 MKL runner took one, seeded_rows = 1): the refusal is the
-    // reference build's reading, recorded elsewhere. The site reached with an offer and the
-    // certified verdict below are the portable contract.
+    // the route (off the reference build an AVX-512 MKL runner took one, seeded_rows = 1): the
+    // refusal is the reference build's reading, recorded elsewhere. The site reached with an offer
+    // and the certified verdict below are the portable contract.
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(0, seeded_rows(sol)) << "h(x + p_elastic) = 3 > 1 = h(x): refused";
 #else
@@ -2737,11 +2737,11 @@ TEST(SqpSolverRestorationSeed, ANonFiniteEvaluationAtTheCandidateIsRefused) {
 
 // A CANDIDATE WITH A NON-FINITE JACOBIAN (values finite): jacobian_values_finite
 // (sqp_solver.cpp) is the only screen against it. k sweeps [1, 40) -- EXISTS a
-// refused-candidate k (certifies, no seed) and NO k with M7's taken-then-died signature.
+// refused-candidate k (certifies, no seed) and NO k with mutant M7's taken-then-died signature.
 static void
 run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy policy) {
     // THE CANDIDATE'S OWN k is build-arithmetic-dependent in general; every
-    // OTHER k is unaffected by the M7 mutation below, since the guard is read
+    // OTHER k is unaffected by the mutant M7 below, since the guard is read
     // only inside the candidate-seeding block enter_restoration owns.
     bool found_refused_signature = false;
     Index refused_at_k = -1;
@@ -2751,9 +2751,10 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
         JacobianPoisonedAtOrdinalModel model(k);
         SqpOptions opts;
         opts.linear.dense_policy = policy;
-        // M7 W2 E2: the entry repair releases a seed pin dependent on the
+        // The entry repair releases a seed pin dependent on the
         // equalities on this knife-edge model, and the candidate premise below
-        // belongs to the pre-E2 walk's trajectory (answer unchanged either way).
+        // belongs to the trajectory without the independent working set (answer unchanged either
+        // way).
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 200;
         opts.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
@@ -2771,7 +2772,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
                                   sol.counters.restoration_iters == 0;
         EXPECT_FALSE(m7_signature) << "the Jacobian screen let a poisoned candidate through and "
                                       "the sub-solve died on it (M7's signature)";
-        // RE-PREMISED (M7 W2 R2-1, 0a83158e; rulings C60/C61). BASE: k = 2..8 ended
+        // RE-PREMISED with the non-finite step rollback. BASE: k = 2..8 ended
         // numerical_error at (1.118, 1.118) -- the poisoned point was stepped from.
         // HEAD: the first major after the commit finds the poisoned Jacobian non-finite
         // and rolls the step back (nonfinite_step_rollbacks >= 1); the solve then reaches
@@ -2795,7 +2796,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
     }
     // THE NAME IS KEPT (it appears in frozen inventories and mutant records): the Jacobian
     // screen still refuses any poisoned candidate it is shown, and no k takes one.
-    // RE-PREMISED AGAIN (M7 W2 R2-1): the screen's refused-candidate signature is keyed on
+    // RE-PREMISED AGAIN: the screen's refused-candidate signature is keyed on
     // `nonfinite_step_rollbacks == 0` too -- a poisoned ordinal that the step rollback
     // handles (k = 2..8, asserted in the loop) is not the screen refusing a candidate.
     //
@@ -2853,7 +2854,7 @@ TEST(SqpSolverRestorationSeed, AJacobianPoisonedCandidateIsRefusedNotTaken) {
     run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of SqpSolverRestorationSeed.AJacobianPoisonedCandidateIsRefusedNotTaken.
+// DENSE-ARM TWIN of SqpSolverRestorationSeed.AJacobianPoisonedCandidateIsRefusedNotTaken.
 // The kNever test above is kept as it was; this one runs the same fixture on the default (kAuto,
 // the dense arm) with that arm's own readings: exactly one k (16 Release, 17 Debug) reaches the
 // Jacobian screen and sees it refuse. Exact readings are pinned on the reference build only
@@ -2885,7 +2886,7 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
     ASSERT_EQ(want_seeded, seeded_rows(sol));
     EXPECT_EQ(want_seeded == 0, seeded_row(sol) == nullptr);
 #endif
-    // RE-DERIVED WITH THE SITE (E4 fix round 2, and see
+    // RE-DERIVED WITH THE SITE (see
     // `TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel` for the measurement):
     // on this model the radius never shrinks, so the floor is not the site any more.
     // The request is raised by the elastic tier's exhaustion, whose signature on the
@@ -2922,7 +2923,7 @@ TEST(SqpSolverRestorationSeed, TheOffDiagonalStartOffersTheLadderStepAndTheGuard
         hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationSeed.TheOffDiagonalStartOffersTheLadderStepAndTheGuardRefusesIt. The kNever
 // test above is kept as it was; this one runs the same fixture on the default (kAuto, the dense
 // arm) with that arm's own readings: the seed is taken and the radius floor (a kReject row, no
@@ -2944,8 +2945,8 @@ TEST(SqpSolverRestorationSeed, TheGuardAndThePhaseRunOnTheCallerScale) {
         SqpOptions opts;
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
-        // M7 W2 E2 (S7): the taken seed belongs to the pre-E2 walk's trajectory
-        // (the ipm mode takes none with the option on).
+        // The taken seed belongs to the trajectory of the walk without the independent working
+        // set (the ipm mode takes none with the option on).
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 60;
         opts.qp_mode = mode;
@@ -2962,17 +2963,17 @@ TEST(SqpSolverRestorationSeed, TheGuardAndThePhaseRunOnTheCallerScale) {
         // RE-PREMISED (the family note): 1 -> 0. The two scales' OPPOSITE ordering
         // of the offer was a 1.5e-13 relative margin (50000 -> 49999.999999992513
         // taken on the caller scale, 500 -> 500.00000000006105 refused on the
-        // engine's), which is the thinnest of the family's edges; E4's answers put
+        // engine's), which is the thinnest of the family's edges; the polish's answers put
         // both sides of it on the refusing side. What this fixture still asserts,
-        // and it is the ruling's own subject, is that the guard and the phase read
+        // and it is the rule's own subject, is that the guard and the phase read
         // the CALLER's scale: the phase minimizes the caller-scale h and lands at
         // x0 = 1 where the engine-scale measure would have stopped at x0 = 0.
         // OFF THE REFERENCE BUILD the offer's verdict is a route: a 1.5e-13 relative margin
-        // decides it, and since the DN-3 flip this fixture factors on the dense arm, whose
+        // decides it, and since the dense-default flip this fixture factors on the dense arm, whose
         // kernels MKL picks per CPU (the AVX-512 Intel runners of CI runs 43501262925 and
-        // 43655190606 take the seed on the walk, seeded_rows 1). Recorded, not pinned (WX
-        // design section 2.1); the subject -- the phase on the caller's scale, x0 = 1, a
-        // certified kInfeasible, no point off the box -- is asserted below on every build.
+        // 43655190606 take the seed on the walk, seeded_rows 1). Recorded, not pinned; the subject
+        // -- the phase on the caller's scale, x0 = 1, a certified kInfeasible, no point off the box
+        // -- is asserted below on every build.
 #if HVEN_TEST_ROUTE_REFERENCE
         ASSERT_EQ(0, seeded_rows(sol));
         EXPECT_EQ(nullptr, seeded_row(sol));
@@ -2996,7 +2997,7 @@ TEST(SqpSolverRestorationSeed, TheGuardAndThePhaseRunOnTheCallerScale) {
         // the engine-scale measure would have stopped at x0 = 0.
         EXPECT_TRUE(sol.infeasibility_certified);
         EXPECT_NEAR(sol.x(0), 1.0, 1e-9);
-        // RE-PINNED (M7 W2 SDL, declared): x(1) was pinned at 0. On the box the
+        // RE-PINNED (declared): x(1) was pinned at 0. On the box the
         // caller-scale h is flat in x(1) wherever x(0) >= 0.001 x(1) (the two kFlat rows'
         // x(1) terms cancel), so x(1) is any point of that face; walk and ssn reached 0
         // through a restoration QP certified kOptimal with a lower pin priced -1e10, which
@@ -3020,16 +3021,16 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_policy = policy;
-    // M7 W2 E2: the entry repair releases a seed pin dependent on the
+    // The entry repair releases a seed pin dependent on the
     // equalities on this knife-edge model, and the candidate premise below
-    // belongs to the pre-E2 walk's trajectory (answer unchanged either way).
+    // belongs to the trajectory without the independent working set (answer unchanged either way).
     opts.qp.independent_working_set = false;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
     opts.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
     // The PARTITION below counts row reads; the column rule's start-point Jacobian
-    // probe (default kAuto since M7 W2 SCW) is a counted query with none, pinned in
+    // probe (default kAuto) is a counted query with none, pinned in
     // test_column_scaling.cpp.
     opts.column_scaling = SqpColumnScaling::kOff;
     // RE-PREMISED AT qp-cert-contract (declared;
@@ -3047,8 +3048,8 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
 
     // THE TAKE SURVIVES HERE -- this is the one fixture of the family whose
     // candidate still measures better -- so the in-place upgrade still happens and
-    // the claim is unchanged. Only the two COUNTS are re-derived at M7 W2 E4 fix
-    // round 2 (a declared counter move, the trajectory being a different one):
+    // the claim is unchanged. Only the two COUNTS are re-derived with the QP-answer
+    // polish (a declared counter move, the trajectory being a different one):
     // `evals_full` 27 -> 28 and `evals_values` 40/41 -> 36, with the PARTITION
     // below -- the independent cross-check that no query is double-counted or lost
     // -- unchanged and still asserted.
@@ -3058,7 +3059,7 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // portable; with no take the in-place upgrade just is not exercised.
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(1, seeded_rows(sol)) << "fixture premise: a candidate was TAKEN";
-    // `evals_values` is CONFIG-SPLIT (measured 36 Release / 35 Debug at E4 fix round 2;
+    // `evals_values` is CONFIG-SPLIT (measured 36 Release / 35 Debug;
     // the trajectory's length differs by one rejected trial between the configs, which
     // is what the pin this replaces already recorded as 41/40). `evals_full` is 28 in
     // both, and the PARTITION below is what the test is for.
@@ -3091,7 +3092,7 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnce) {
     run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce. The
+// DENSE-ARM TWIN of SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce. The
 // kNever test above is kept as it was; this one runs the same fixture on the default (kAuto, the
 // dense arm) with that arm's own readings: the take survives; evals_full 28, evals_values 37
 // Release / 36 Debug (partition unchanged). Exact readings are pinned on the reference build only
@@ -3101,7 +3102,7 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceDenseArm) {
     run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy::kAuto);
 }
 
-// THE SAME FIXTURE UNDER THE SHIPPED DEFAULT (kAuto, M7 W2 SCW): below the gate the
+// THE SAME FIXTURE UNDER THE SHIPPED DEFAULT (kAuto): below the gate the
 // solve is the kOff solve plus the rule's one Jacobian probe, charged to evals_values
 // and nothing else -- so the seed's evaluation is still counted exactly once.
 TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDefaultPlusProbe) {
@@ -3141,12 +3142,12 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDef
 }
 
 // =========================================================================
-// THE RESTORATION EXCURSION RECORD (M7 W2 M2, the A0 signals page's S5).
+// THE RESTORATION EXCURSION RECORD.
 // =========================================================================
 //
 // FIVE COUNTERS AND NO BEHAVIOUR: `restoration_entries` plus the four
-// absolutes `(h_in, h_out, f_in, f_out)` of the LAST measured entry. The
-// A-SQP read's section M2 measured a restoration that bought feasibility at
+// absolutes `(h_in, h_out, f_in, f_out)` of the LAST measured entry. An
+// earlier analysis measured a restoration that bought feasibility at
 // eleven orders of objective and showed that NO counter said so -- the phase
 // produces no history row by contract, and `restoration_iters` is a count.
 // These four are that reading, and the tests below pin them AGAINST EVIDENCE
@@ -3187,8 +3188,8 @@ TEST(SqpSolverRestorationExcursion, TheResumeArmRecordsTheCallersOwnExcursion) {
         << "the phase was entered at an INFEASIBLE point -- that is what h_in is for";
 
     // THE EXIT HALF. `h_out` is the `h_r` the funnel was re-based with; the
-    // resume decision read `restoration_feas_out` (M7 W2 SNR), the inf-norm
-    // the l1 `h_out` bounds, so both sit inside feas_tol on a resume.
+    // resume decision read `restoration_feas_out` (the sufficient-reduction resume rule), the
+    // inf-norm the l1 `h_out` bounds, so both sit inside feas_tol on a resume.
     EXPECT_LE(sol.counters.diagnostics.restoration_h_out, opts.common.feasibility_tol);
     EXPECT_LE(sol.counters.diagnostics.restoration_feas_out, opts.common.feasibility_tol);
     EXPECT_LE(sol.counters.diagnostics.restoration_feas_out,
@@ -3197,11 +3198,11 @@ TEST(SqpSolverRestorationExcursion, TheResumeArmRecordsTheCallersOwnExcursion) {
     // And `f_out` is the objective the solve CARRIES FORWARD: the restored
     // point becomes the iterate, so the first row after the resume reports it.
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_out, sol.history[5].f.value());
-    // AND THE SUB-SOLVE'S OWN VERDICT (M7 W2 M3a). On THIS fixture the phase
+    // AND THE SUB-SOLVE'S OWN VERDICT. On THIS fixture the phase
     // both converged and returned a point inside `feas_tol`, so the record
     // names `kOptimal`. It is NOT the resume's cause: the parent takes that
     // decision on `restoration_feas_out <= feas_tol` alone, before it looks at this
-    // status at all (fix1 corrected the note that said otherwise). Pinning it
+    // status at all (a review correction fixed the note that said otherwise). Pinning it
     // here is what makes the field's OTHER values evidence rather than
     // decoration.
     EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
@@ -3243,7 +3244,7 @@ TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_in,
                      sol.history.back().sqp->violation_l1);
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_in, sol.history.back().f.value());
-    // AND THE ARM IS NAMED, NOT INFERRED (M7 W2 M3a). A CERTIFIED terminal
+    // AND THE ARM IS NAMED, NOT INFERRED. A CERTIFIED terminal
     // exit is reachable from the sub-solve's own `kOptimal` and from nothing
     // else -- the gate that sets `infeasibility_certified` hangs off that
     // switch arm -- so this pin and the `ASSERT_TRUE` above are two readings
@@ -3263,7 +3264,7 @@ TEST(SqpSolverRestorationExcursion, ARefusedSecondRequestLeavesTheFirstEntrysRec
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
-    // kNumericalError since the M7 W2 ladder round (L1): a refused request is never
+    // kNumericalError since the failure-ladder change: a refused request is never
     // spelled kInfeasible.
     ASSERT_EQ(sol.status, SolveStatus::kNumericalError);
     ASSERT_EQ(log.resumes.size(), 1u) << "fixture premise: one serviced request, one refused";
@@ -3302,18 +3303,18 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
     EXPECT_EQ(sol.counters.diagnostics.restoration_h_out, 0.0);
     EXPECT_EQ(sol.counters.diagnostics.restoration_f_in, 0.0);
     EXPECT_EQ(sol.counters.diagnostics.restoration_f_out, 0.0);
-    // AND THE SUB-STATUS SAYS SO ITSELF (M7 W2 M3a, corrected in fix1). It is
+    // AND THE SUB-STATUS SAYS SO ITSELF (corrected in review). It is
     // the one field of this record that CAN: the four absolutes above have no
     // spare value -- `0.0` is a legal violation and a legal objective -- so
     // their absence is the count, while this field's own enum carries a
     // `kNotRun` zero and spends it here. It shipped as a bare `SolveStatus`
     // defaulting to `kOptimal`, which made this line read "the feasibility
-    // sub-solve converged" on a solve that never ran one; that is what fix1
+    // sub-solve converged" on a solve that never ran one; that is what the correction
     // withdrew. THE ASSERTION IS THE WHOLE POINT OF THE CHANGE.
     EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kNotRun);
 }
 
-// M7 W2 M3a. THE FIELD IS NOT A CONSTANT, and this is the fixture that says so:
+// THE FIELD IS NOT A CONSTANT, and this is the fixture that says so:
 // ONE model, ONE restoration phase, TWO different sub-solve outcomes, told apart
 // by this key and by nothing else the counters carry.
 //
@@ -3327,11 +3328,11 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
 //
 // WHAT WAS UNOBSERVABLE BEFORE. The parent's own status is NOT this reading: it
 // spells the sub-solve's `kOptimal`-but-still-infeasible arm and the sub-solve's
-// own `kInfeasible` arm identically (`kInfeasible`), which is why M7 W2 M2b had
+// own `kInfeasible` arm identically (`kInfeasible`), which is why the proximity-term analysis had
 // to infer its rows' arms from row shape. Here the two solves differ in the
 // parent status too -- but the pin that matters is that the RECORD names the
 // sub-solve's verdict, and the two records differ.
-// THE EXCURSION FIXTURES' BUDGET ON THE DENSE ARM (C330-C). The sparse arm raises the
+// THE EXCURSION FIXTURES' BUDGET ON THE DENSE ARM. The sparse arm raises the
 // restoration request at major 5 (budget 5 leaves the sub-solve one iteration); on the dense arm
 // the request falls later, so a 5-major solve ends before it ("restoration_entries 0"). MEASURED
 // (budget sweep 3..60, InfeasibleCircleLineModel, kAuto): the request is first reached at a budget
@@ -3355,7 +3356,7 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     roomy.advanced.equality_basis = false;
     roomy.common.max_iterations = 200;
     roomy.advanced.qp_failure_step =
-        false; // M7 W2 R2: the pre-R2 route (see the seed family's note)
+        false; // the route before the failed-subproblem step (see the seed family's note)
     const SqpResult converged =
         SqpSolver(roomy).solve(hven::detail::problem_ref(model), (model).start_point());
     // The fixture premise (the phase ran) is the route: asserted on the reference build; off it
@@ -3381,18 +3382,18 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     cramped.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     cramped.advanced.equality_basis = false;
-    // CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2, for the reason
+    // CONFIG-SPLIT SINCE the QP-answer polish, for the reason
     // `TheSubStatusDiscriminatesAtOneParentStatus` states in full: at 5 majors Debug
     // never reaches the request (`restoration_entries` 0), so there is no cut-off
     // sub-solve to tell from a converged one; one more major reaches it.
-    // M7 W2 QC-8 (declared, Debug only): 6 -> 43. Debug's trajectory now raises the
+    // Declared, Debug only: 6 -> 43. Debug's trajectory now raises the
     // request at major 40 (`AWorseElasticCandidateIsRefusedOnTheSameModel`'s note); the
     // cut-off window measured at budgets 41-44 (sub kIterationLimit, 1-4 sub-iterations), 45 on
     // converges. 43 keeps the sub-solve's three iterations pinned below. Release unchanged.
-    // M7 W2 SNX (declared, Debug only): 43 -> 5. Debug's request falls where Release's does
+    // Declared, Debug only: 43 -> 5. Debug's request falls where Release's does
     // again (`AWorseElasticCandidateIsRefusedOnTheSameModel`'s note), so the split is gone.
     cramped.common.max_iterations = cramped_budget;
-    cramped.advanced.qp_failure_step = false; // M7 W2 R2: the pre-R2 route, as `roomy`
+    cramped.advanced.qp_failure_step = false; // the pre-failure-step route, as `roomy`
     const SqpResult cut_off =
         SqpSolver(cramped).solve(hven::detail::problem_ref(model), (model).start_point());
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -3425,24 +3426,25 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
 
     // The record is the not-feasible-enough arm's on BOTH solves: neither
     // resumed, and `restoration_feas_out` above `feas_tol` is what says so (the
-    // resume decision's reading since M7 W2 SNR; `h_out` is the l1 sum beside it).
+    // resume decision's reading since the sufficient-reduction resume rule; `h_out` is the l1 sum
+    // beside it).
     EXPECT_GT(converged.counters.diagnostics.restoration_feas_out, roomy.common.feasibility_tol);
     EXPECT_GT(cut_off.counters.diagnostics.restoration_feas_out, cramped.common.feasibility_tol);
     EXPECT_GT(converged.counters.diagnostics.restoration_h_out, roomy.common.feasibility_tol);
     EXPECT_GT(cut_off.counters.diagnostics.restoration_h_out, cramped.common.feasibility_tol);
     // The sub-solve did real work before the budget ended it -- a phase that
     // returned at once would make the pin above a statement about nothing.
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared counter move): `> 1` -> `== 1`.
-    // The cut-off arm's budget is `max_iter = 5` for the WHOLE solve, and E4's QP
+    // RE-DERIVED with the QP-answer polish (a declared counter move): `> 1` -> `== 1`.
+    // The cut-off arm's budget is `max_iter = 5` for the WHOLE solve, and the polish's QP
     // answers reach the request one major earlier, so the sub-solve gets one
     // iteration of it instead of two before the budget ends. One iteration is still
     // real work -- `restoration_sub_status` reads kIterationLimit rather than kNotRun, which
     // is the discrimination this test exists for and is asserted above -- and the
     // pin is kept as an equality so the margin cannot quietly go to zero.
-    // M7 W2 BPS (declared mover, Debug only): 1 -> 3 on Debug's 6-major budget -- the
+    // Declared mover, Debug only: 1 -> 3 on Debug's 6-major budget -- the
     // bordered answer's certificate (bordered_eqp.h) brings the request forward there, so
     // the sub-solve gets more of the budget; Release unchanged.
-    // M7 W2 SNX (declared, Debug only): 3 -> 1, with the budget above.
+    // Declared, Debug only: 3 -> 1, with the budget above.
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(cut_off.counters.restoration_iters, 1);
 #else
@@ -3457,7 +3459,7 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConverg
         hven::linear::DensePolicy::kNever, 5);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationExcursion.TheSubStatusTellsACutOffSubSolveFromAConvergedOne. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
 // with that arm's own readings: the request is reached one major later than on the sparse arm: the
@@ -3469,7 +3471,7 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConverg
         hven::linear::DensePolicy::kAuto, kDenseCrampedBudget);
 }
 
-// M7 W2 M3a fix1. THE PARENT'S STATUS DISCRIMINATES NONE OF THE THREE, and this
+// THE PARENT'S STATUS DISCRIMINATES NONE OF THE THREE, and this
 // fixture is that statement made three times at ONE parent status.
 //
 // The fixture above tells two sub-solve outcomes apart, but its two solves
@@ -3480,7 +3482,7 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusTellsACutOffSubSolveFromAConverg
 // `optimal` and `max_iter` -- so the field is carrying information that exists
 // nowhere else on the result.
 //
-// AND THE FIRST ARM IS THE ONE FIX1 ADDED (the settler's withdrawal of "default
+// AND THE FIRST ARM IS THE ONE ADDED IN REVIEW (the withdrawal of "default
 // kOptimal + restoration_entries == 0"). `RunawayValleyModel` on a five-major
 // budget REQUESTS restoration -- its last row carries `kRestore` -- and is
 // REFUSED for want of majors, which is one of the record's three refusals: the
@@ -3570,19 +3572,19 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
     cramped.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     cramped.advanced.equality_basis = false;
-    // THE BUDGET IS CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2 (declared), so that the
+    // THE BUDGET IS CONFIG-SPLIT SINCE THE QP-ANSWER POLISH (declared), so that the
     // CLAIM survives in BOTH configurations rather than only in Release. MEASURED: at
     // 5 majors Debug's trajectory never reaches the request at all
     // (`restoration_entries` 0, `restoration_sub_status` kNotRun), so arm 3 collapses
     // into arm 1 and the three-record read-out becomes a two-record one. One more
-    // major reaches it. E4's QP answers changed where on this trajectory the request
+    // major reaches it. The polish's QP answers changed where on this trajectory the request
     // falls, and Debug's arithmetic puts it one major later than Release's; the ARM is
     // the same arm -- a phase that RAN and was CUT OFF -- and that is what is asserted.
-    // M7 W2 QC-8 (declared, Debug only): 6 -> 43, as `TheSubStatusTellsACutOffSubSolve
+    // Declared, Debug only: 6 -> 43, as `TheSubStatusTellsACutOffSubSolve
     // FromAConvergedOne` re-derives it (Debug's request now falls at major 40).
-    // M7 W2 SNX (declared, Debug only): 43 -> 5, as that test re-derives it.
+    // Declared, Debug only: 43 -> 5, as that test re-derives it.
     cramped.common.max_iterations = cramped_budget;
-    // M7 W2 R2: the pre-R2 route (see the seed family's note) -- with the
+    // The route before the failed-subproblem step (see the seed family's note) -- with the
     // failed-subproblem step this budget ends before the request is raised.
     cramped.advanced.qp_failure_step = false;
     const SqpResult sub_cut_off =
@@ -3623,7 +3625,7 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatus) 
     run_the_sub_status_discriminates_at_one_parent_status(hven::linear::DensePolicy::kNever, 5);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationExcursion.TheSubStatusDiscriminatesAtOneParentStatus. The kNever test above
 // is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm) with that
 // arm's own readings: arm 3's cramped budget is the measured minimum that reaches the request
@@ -3637,7 +3639,7 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatusDe
 }
 
 // ---------------------------------------------------------------------------
-// THE OPTION ITSELF (M7 W2 M2b): validation and the dump line.
+// THE OPTION ITSELF: validation and the dump line.
 // ---------------------------------------------------------------------------
 
 TEST(RestorationProximityOption, RefusesANegativeNanOrInfiniteWeightByNameAndValue) {
@@ -3678,12 +3680,12 @@ TEST(RestorationProximityOption, ShipsAtZeroAndCarriesADumpLineInDeclarationPosi
     std::ostringstream os;
     dump_options(o, os);
     const std::string text = os.str();
-    // An experimental key's line follows every stable line (step 9d: the field became the key
-    // `sqp.restoration_proximity`; design 2.7): the only set key is the dump's last line.
+    // An experimental key's line follows every stable line (the field became the key
+    // `sqp.restoration_proximity`): the only set key is the dump's last line.
     EXPECT_TRUE(text.ends_with("\nexperimental.sqp.restoration_proximity = 0.25\n")) << text;
 }
 
-// M7 W2 P1E -- the sufficient-reduction resume's boundary and its certificate guard.
+// The sufficient-reduction resume's boundary and its certificate guard.
 TEST(RestorationResumeReductionOption, RefusesAFractionOutsideTheUnitIntervalByNameAndValue) {
     SqpOptions o;
     EXPECT_DOUBLE_EQ(o.advanced.restoration_resume_reduction, 0.1) << "0.1 by default (RF-1)";
@@ -3726,7 +3728,7 @@ TEST(RestorationResumeReductionOption, ACertifyingSubSolveKeepsItsCertificate) {
 }
 
 // =========================================================================
-// FIX ROUND 1 (M7 W2 M2b) -- the certificate's finite-tolerance boundary, the
+// REVIEW FIXES TO THE PROXIMITY TERM -- the certificate's finite-tolerance boundary, the
 // seed guard driven end to end, and the refusals' message content.
 // =========================================================================
 namespace {
@@ -3755,7 +3757,7 @@ class WatchedCircleLineModel final : public InfeasibleCircleLineModel {
 };
 
 // THE PROXIMITY TERM'S OWN GRADIENT NORM, `zeta ||D^2 (x - x_k)||_inf`, lives
-// HERE and no longer in the wrapper: fix round 1 removed
+// HERE and no longer in the wrapper: a review fix removed
 // `RestorationModel::proximity_residual_inf`, because the driver must not have
 // a cheap almost-right quantity within reach of the certificate. The test keeps
 // it, because the fixture below has to ASSERT that this is the quantity the old
@@ -3770,7 +3772,7 @@ double proximity_gradient_inf(double zeta, const Vec &x, const Vec &x_k) {
     return r;
 }
 
-// The REQUESTING ITERATE `x_k`, recovered from the S5 excursion record: it is
+// The REQUESTING ITERATE `x_k`, recovered from the excursion record: it is
 // the watched point whose h AND f both equal the record's entry half
 // (core/solver_counters.h -- `restoration_h_in`/`restoration_f_in` are taken at
 // the requesting iterate, before the seed guard can move the start). Searched
@@ -3799,7 +3801,7 @@ const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, 
 // see this defect at any weight).
 //
 // MEASURED, on both configurations, by a sweep over (zeta, kkt_tol) whose
-// transcript is in `gates-fix1/` and whose two axes behave differently:
+// transcript is kept with the measurement records and whose two axes behave differently:
 // `kkt_tol` does not move this fixture's trajectory at all in this range -- it
 // only moves the threshold -- while `zeta` does, and at most weights Debug and
 // Release then take different restoration paths. `zeta = 1.5e-06` is one of the
@@ -3814,9 +3816,9 @@ const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, 
 // below, so a fixture that drifts out of its window FAILS here instead of
 // silently testing nothing.
 constexpr double kCancellationZeta = 1.5e-6;
-// RE-CALIBRATED AT M7 W2 E4 FIX ROUND 2 (a declared re-derivation of the
+// RE-CALIBRATED with the QP-answer polish (a declared re-derivation of the
 // threshold, not of the claim). The window is the same two quantities and it is
-// still OPEN; E4 moved the exact residual down into it, so the midpoint moved with
+// still OPEN; the polish moved the exact residual down into it, so the midpoint moved with
 // it. MEASURED at this round's engine, Release:
 //
 //     ||grad P||_inf   = 4.3934000928e-07   (the OLD gate's quantity)
@@ -3853,7 +3855,7 @@ constexpr double kCancellationKktTol = 4.475e-7;
 
 } // namespace
 
-// THE FINITE-TOLERANCE CANCELLATION FIXTURE (fix round 1; the review's critical
+// THE FINITE-TOLERANCE CANCELLATION FIXTURE (a review's critical
 // finding). The first implementation gated `infeasibility_certified` on
 // `||grad P||_inf <= kkt_tol`, on the identity that at an EXACTLY stationary
 // point of the wrapper that norm IS `||J^T lambda - z_sub||_inf`. A sub-solve
@@ -3865,15 +3867,14 @@ constexpr double kCancellationKktTol = 4.475e-7;
 // by `2*kkt_tol`. This fixture is a point where the two really do separate: the
 // proxy is BELOW kkt_tol and the exact residual is ABOVE it, so the old
 // expression certifies a point that is not a certified infeasible stationary
-// point of `h`. It FAILS on the pre-fix code (measured once, transcript in
-// `gates-fix1/`) and passes on the exact rule.
+// point of `h`. It FAILS on the pre-fix code (measured once) and passes on the exact rule.
 //
 // The seeded variant of the fixture is used because its restoration sub-solve
 // terminates with a real residual -- 3.5805e-07 -- rather than at machine
 // precision: with `e` negligible the proxy and the exact residual coincide and
 // no separation exists at ANY weight, which is exactly why the first round's
 // three-arm fixture could not see the defect.
-// THE CANCELLATION FIXTURE'S WINDOW ON THE DENSE ARM (C330-C). MEASURED (kAuto, zeta 1.5e-6):
+// THE CANCELLATION FIXTURE'S WINDOW ON THE DENSE ARM. MEASURED (kAuto, zeta 1.5e-6):
 //
 //              proxy                exact residual        kkt_tol     margins
 //   Release    4.5575743e-07        7.9354567e-07         4.88e-7     6.6 % / 62 %
@@ -3896,9 +3897,9 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_policy = policy;
-    // M7 W2 E2: in Debug the E2 walk's end point satisfies the exact residual
+    // In Debug the independent-working-set walk's end point satisfies the exact residual
     // (5.5e-7 < 6.3e-7) and is then rightly certified; premise 2 belongs to the
-    // pre-E2 walk's trajectory.
+    // trajectory without the independent working set.
     opts.qp.independent_working_set = false;
     opts.common.max_iterations = 200;
     opts.common.optimality_tol = kkt_tol;
@@ -3910,7 +3911,7 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     if (policy == hven::linear::DensePolicy::kAuto) {
         // The dense arm's window is 6-10 % wide on both sides (kDenseCancellationKktTol): where
         // the proxy and the exact residual fall relative to kkt_tol is a route off the reference
-        // build (MKL's per-CPU LAPACK kernels). Recorded, not pinned (WX design section 2.1).
+        // build (MKL's per-CPU LAPACK kernels). Recorded, not pinned.
         // PORTABLE and the fixture's subject: the certificate is read on the EXACT residual, so a
         // certified verdict implies the exact residual is within kkt_tol -- never the proxy alone.
         const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
@@ -4009,7 +4010,7 @@ TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRef
                                                                  kCancellationKktTol);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationProximity.TheProxyWouldCertifyWhereTheExactResidualRefuses. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
 // with that arm's own readings: the same premises (proxy below kkt_tol, exact residual above),
@@ -4021,11 +4022,11 @@ TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRef
                                                                  kDenseCancellationKktTol);
 }
 
-// THE SEED GUARD, DRIVEN END TO END AT zeta > 0 (fix round 1; the review's
+// THE SEED GUARD, DRIVEN END TO END AT zeta > 0 (a review fix; the review's
 // "that test constructs the two points directly"). The sibling fixture
 // `RestorationModel.IsTheSmoothL1FeasibilityProblemAtAPositiveProximity` pins
 // the `h + P` start objective on HAND-MADE points. This one makes the driver's
-// own guard fire, recovers the requesting iterate from the S5 record and the
+// own guard fire, recovers the requesting iterate from the excursion record and the
 // candidates the guard could have taken from the watched points, and pins the
 // identity on those.
 //
@@ -4044,18 +4045,18 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
     WatchedCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
     opts.linear.dense_policy = policy;
-    // M7 W2 E2 (S7): the taken candidate belongs to the pre-E2 walk (Release takes none with it
-    // on).
+    // The taken candidate belongs to the walk without the independent working set (Release
+    // takes none with it on).
     opts.qp.independent_working_set = false;
     opts.common.max_iterations = 200;
     opts.experimental.set<hven::experimental::SqpRestorationProximity>(0.25);
     opts.advanced.qp_failure_step =
-        false; // M7 W2 R2: the pre-R2 route (see the seed family's note)
+        false; // the route before the failed-subproblem step (see the seed family's note)
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // END TO END: the REAL guard fired, on the row that raised the request.
-    // RE-PREMISED (M7 W2 E4 fix round 2, ruling E4-21(b); see the seed family's note
+    // RE-PREMISED after the QP-answer polish (see the seed family's note
     // above): 1 -> 0. The offered candidate no longer measures better than the
     // requesting iterate, so the guard refuses it and the phase starts where the
     // request was raised. THE CLAIM THIS FIXTURE IS NAMED FOR IS UNCHANGED and is
@@ -4139,7 +4140,7 @@ TEST(SqpSolverRestorationProximity, TheSeedGuardFiresAndTheStartObjectiveIsHPlus
     run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationProximity.TheSeedGuardFiresAndTheStartObjectiveIsHPlusP. The kNever test
 // above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
 // with that arm's own readings: the guard TAKES the offered candidate (seeded_rows 1, both
@@ -4150,7 +4151,7 @@ TEST(SqpSolverRestorationProximity, TheSeedGuardFiresAndTheStartObjectiveIsHPlus
     run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::DensePolicy::kAuto);
 }
 
-// THE REFUSALS' MESSAGE CONTENT (fix round 1). CLAUDE.md section 4 requires a
+// THE REFUSALS' MESSAGE CONTENT. CLAUDE.md section 4 requires a
 // library refusal to fold the diagnostic into the exception it throws; a test
 // that only checks the TYPE cannot tell a useful message from an empty one.
 // Both boundaries are checked: the options door (the experimental key's `set`) and the
@@ -4222,12 +4223,12 @@ TEST(SqpSolverRestorationProximity, TheRefusalsNameTheFieldTheValueAndTheRemedy)
 }
 
 // =========================================================================
-// FIX ROUND 2 (M7 W2 M2b) -- the OFF path made unchanged BY CONSTRUCTION, and
-// the production centre falsified rather than restated.
+// SECOND REVIEW FIXES TO THE PROXIMITY TERM -- the OFF path made unchanged BY CONSTRUCTION,
+// and the production centre falsified rather than restated.
 // =========================================================================
 
-// THE OFF PATH TAKES NO FLOPS AND READS NO BUNDLE (fix round 2, the review's
-// remaining Important 1). Fix round 1 computed the certificate's residual
+// THE OFF PATH TAKES NO FLOPS AND READS NO BUNDLE (a second-review finding). The first
+// version of the gate computed the certificate's residual
 // unconditionally, from a COPY of the engine-scale bundle divided back through
 // the row factors. That conversion is dimensionally right but is NOT floating-
 // point identity, so on a SCALED solve the recomputed number can differ in its
@@ -4292,7 +4293,7 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightGateNeverReadsTheBundle) {
 }
 
 // AND THE PIN THAT GOES WITH IT: a SCALED solve whose certified exit is
-// asserted at an EXPLICIT zeta = 0 (fix round 2). The structural test above
+// asserted at an EXPLICIT zeta = 0. The structural test above
 // proves the gate's dispatch; this proves the shipped configuration the
 // dispatch protects -- non-trivial row factors, two orders apart, on the
 // fixture whose whole point is that the engine and caller scales order its
@@ -4324,8 +4325,8 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
     EXPECT_NEAR(sol.x(1), 0.0, 1e-9);
 }
 
-// THE PRODUCTION CENTRE, FALSIFIED (fix round 2, the review's Important 3; the
-// fixture rebuilt in fix round 2b). The sibling fixture above drives the real
+// THE PRODUCTION CENTRE, FALSIFIED (a second-review finding; the fixture was rebuilt
+// after it). The sibling fixture above drives the real
 // seed guard and then checks the `h + P` identity on a wrapper the TEST
 // constructs with `x_k`; that restates the wiring rather than observing it, so
 // a production regression to centring on `*x_start` -- the candidate the guard
@@ -4351,14 +4352,14 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
 // that separation is whatever a knife-edge route happens to offer: restoration
 // is requested there only once the solve has stalled at an infeasible
 // stationary point, where every offer -- and every later point of the
-// restoration phase itself -- sits within microns of `x_k`. Fix round 2 chose
-// its start by SCANNING for one that separated, measured the scan in Debug, and
+// restoration phase itself -- sits within microns of `x_k`. An earlier version of this fixture
+// chose its start by SCANNING for one that separated, measured the scan in Debug, and
 // the scan then found nothing in Release (the circle/line route is a known
 // Debug/Release bifurcation), so the premise failed and the test could render
 // no verdict at all. The separation is now O(1) BY CONSTRUCTION:
 //
 //   * THE REQUEST IS AT MAJOR 0, at the start point, so `x_k` is known at
-//     design time and is asserted against the S5 record rather than recovered
+//     design time and is asserted against the excursion record rather than recovered
 //     by search.
 //   * THE OFFER IS THE REJECTED TRIAL AT THE FULL RADIUS. `trust_region_min` is raised to
 //     5 against a `trust_region_initial` of 8, so the FIRST rejection crosses the floor
@@ -4385,7 +4386,7 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
 //
 // The wrong-centre side clears its own `10 * kkt_tol` bar by 3.875e+04, and the
 // 100x margin below is ASSERTED rather than merely observed. The two configs
-// agreeing point-for-point is the property fix round 2 lacked: its start was
+// agreeing point-for-point is the property that earlier version lacked: its start was
 // chosen by a Debug-only scan of a route that bifurcates.
 namespace {
 constexpr double kCentreZeta = 0.2;
@@ -4536,7 +4537,7 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
            "M2b gate refuses the claim -- the separation and the refusal are one fact";
 
     // AND `x_k` IS THE START POINT, because the request is at major 0 -- pinned
-    // against the S5 record's entry half rather than recovered by search.
+    // against the excursion record's entry half rather than recovered by search.
     const SeparatedRestorationModel plain;
     const Vec x_k = plain.start_point();
     const NlpEval ev_k = eval_nlp(plain, x_k);
@@ -4577,7 +4578,7 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
         nearest_candidate = std::min(nearest_candidate, dist);
     }
 
-    // THE SEPARATION PREMISE, ASSERTED. Fix round 2 SKIPPED a start that failed
+    // THE SEPARATION PREMISE, ASSERTED. The earlier version SKIPPED a start that failed
     // this and moved on; the fixture is now built so that failing it is a
     // regression in the fixture, which must be re-derived and declared.
     ASSERT_GE(rivals, 1);
@@ -4606,7 +4607,7 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
 }
 
 // =========================================================================
-// THE CLAMPED START (M7 W2 ladder, L2). An entry outside the box (E2-D3:
+// THE CLAMPED START. An entry outside the box (the
 // YORKNET's CUTEst x0, 40 components) made the sub-solve's first QP
 // box-infeasible. The wrapper's start is the entry CLAMPED into the box, with
 // the rows re-read there; an in-box entry is the wrapper that shipped.
@@ -4729,7 +4730,7 @@ TEST(RestorationModelClampedStart, AnInBoxEntryIsTheWrapperThatShipped) {
 }
 
 // =========================================================================
-// THE REGULARIZED CURVATURE (M7 W2 RST; the restart of SqpOptions::restoration_curvature ==
+// THE REGULARIZED CURVATURE (the restart of SqpOptions::restoration_curvature ==
 // kModelThenRegularized, and until 0.2.0 the whole phase under kRegularized; restoration.h's
 // eval_hess note). B = mu(x) D^2 on the original
 // variables, mu(x) = min(1, h(x)), D = diag(min(1, 1/|x_i|)) at the start point,
@@ -4828,7 +4829,7 @@ TEST(RestorationModelRegularized, ReadsHFromTheLastTwoEvaluatedPointsAndCountsEv
               dense(reg.eval_hess(y3, 1.0, Vec::Zero(2), Vec(0))));
 }
 
-// ONE VALUES QUERY PER POINT WITH BOTH ROW KINDS (M7 W2 RST rider M5): a point whose
+// ONE VALUES QUERY PER POINT WITH BOTH ROW KINDS: a point whose
 // equality and inequality rows are both missing from the memo is read through eval_ce AND
 // eval_ci, and charged once; a point missing only one block is charged once too.
 TEST(RestorationModelRegularized, ChargesOneValuesQueryPerPointWhateverBlocksItReads) {
@@ -4887,7 +4888,7 @@ TEST(RestorationModelRegularized, OffIsTheWrapperThatShips) {
 }
 
 // =========================================================================
-// THE ENTRY RULE (M7 W2 RST; SqpOptions::max_restoration_entries). A later
+// THE ENTRY RULE (SqpOptions::max_restoration_entries). A later
 // restoration request is serviced below the cap and only after the main loop
 // has accepted a step since the previous resume. RunawayValleyModel is the
 // fixture the once-per-solve rule was written for: restoration recovers a
@@ -4969,7 +4970,7 @@ TEST(SqpSolverRestorationEntries, ASecondRequestAfterProgressIsServicedOnlyAbove
         hven::linear::DensePolicy::kNever);
 }
 
-// C330-C DENSE-ARM TWIN of
+// DENSE-ARM TWIN of
 // SqpSolverRestorationEntries.ASecondRequestAfterProgressIsServicedOnlyAboveACapOfOne. The kNever
 // test above is kept as it was; this one runs the same fixture on the default (kAuto, the dense
 // arm) with that arm's own readings: Release resumes twice and ends kOptimal at a cap above one (2
@@ -4981,7 +4982,7 @@ TEST(SqpSolverRestorationEntries, ASecondRequestAfterProgressIsServicedOnlyAbove
         hven::linear::DensePolicy::kAuto);
 }
 
-// THE RE-BASED FUNNEL WIDTH ON A SECOND RESUME (M7 W2 RST rider L6). RunawayValleyModel
+// THE RE-BASED FUNNEL WIDTH ON A SECOND RESUME. RunawayValleyModel
 // with a ten-times steeper valley wall (c = x1 + 1e4 x0^2) and a ten-times weaker pull
 // (f's x1 coefficient -1): restoration resumes, the loop runs out to the next stall, and the
 // second phase resumes too. Each resume re-bases the funnel from the width it FOUND, KLV
@@ -5103,7 +5104,7 @@ TEST(RestorationEntriesOption, BothFieldsCarryADumpLineInDeclarationPosition) {
         << "the common block is first since M8 AP-2 B3";
 }
 
-// A WORK LIMIT THAT BINDS INSIDE THE RESTORATION SUB-SOLVE (M8 AP-2 B3). The sub-solve is
+// A WORK LIMIT THAT BINDS INSIDE THE RESTORATION SUB-SOLVE. The sub-solve is
 // handed what is left of the solve's own factorization ceiling, so a ceiling that the
 // parent has not yet reached at the request can still be spent inside the phase. The
 // verdict then propagates: the sub-status and the parent's status are both kWorkLimit, the
@@ -5187,7 +5188,7 @@ TEST(SqpRestorationNanGate, TheSubgradientCertificateRefusesANonFirstNaN) {
     }
 }
 
-// C330-C DENSE-ARM TWIN of SqpSolverRestoration.AlgebraModeDivergenceIsANonUniqueSubproblemOptimum.
+// DENSE-ARM TWIN of SqpSolverRestoration.AlgebraModeDivergenceIsANonUniqueSubproblemOptimum.
 // On the dense arm the two algebras do NOT diverge: both land on the open-relaxation LP face
 // x0 + x1 = 2 at (1.875, 0.125), 6e-9 (Release) / 1e-9 (Debug) apart -- the diagnosis's reading
 // (regularization-defined terminal point; no dense inertia mis-report). Part (b), the fragility
@@ -5258,7 +5259,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
     }
 }
 
-// C330-C DENSE-ARM TWIN of SqpSolverRadius.TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel.
+// DENSE-ARM TWIN of SqpSolverRadius.TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel.
 // On the dense arm the radius DOES grind: the last funnel verdict is kReject (the floor escalated
 // an ordinary rejection, route (3)), the radius ends within one halving of the floor, and the
 // floor is a real knob (a floor three orders higher saves 10 majors). That is the fixture's
@@ -5341,7 +5342,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
 HVEN_SUPPRESS_DEPRECATED_END
 
 // ===========================================================================
-// TU-0 (M7-7): SqpAdvancedOptions::restoration_elastic_seed
+// TU-0: SqpAdvancedOptions::restoration_elastic_seed
 // ===========================================================================
 //
 // At false the elastic exhaustion site offers no candidate: the phase starts from the requesting

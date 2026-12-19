@@ -66,7 +66,7 @@ class FanOutTraceSink;
 
 namespace hven::detail {
 
-/// @brief Forward-declared, not included (M6 W5 T8.7 fix1, the lane's M4): only
+/// @brief Forward-declared, not included: only
 /// two `unique_ptr` members name these types here, and including
 /// `trace/console_trace_sink.h` pulled `fmt/color.h` and both sink classes
 /// into EVERY consumer of this header -- FORTY-NINE translation units in this
@@ -116,8 +116,8 @@ double constraint_violation_l1(const NlpEval &ev);
 /// @brief The box half of the violation: sum_i max(0, l_i - x_i) + max(0, x_i - u_i).
 ///
 /// Read beside constraint_violation_l1 wherever h DECIDES the ladder -- as its own
-/// conjunct in the sufficient-reduction resume, added to it in the E2-termination
-/// elastic guard (the restoration resume test reads `SqpKkt::feasibility`) -- and
+/// conjunct in the sufficient-reduction resume, added to it in the dependency-blocker
+/// termination's elastic guard (the restoration resume test reads `SqpKkt::feasibility`) -- and
 /// nowhere else: the funnel's iterates are x + p with p inside the QP's own box, so there
 /// the term is zero up to the rounding of x + (l - x), which it must not turn
 /// into a trajectory. 0 on an in-box point; NaN if x is NaN.
@@ -132,7 +132,7 @@ struct SqpKkt {
     double feasibility = 0.0;
     /// @brief inf-norm complementarity residual.
     double complementarity = 0.0;
-    /// @brief qp-cert-contract review, R3: the worst wrong-signed inequality price in the
+    /// @brief The worst wrong-signed inequality price in the
     ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
     ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
     ///        (dual_sign_within). Bound prices are model-implied and signed inside `stationarity`.
@@ -148,7 +148,7 @@ struct SqpKkt {
     bool finite = true;
 
     /// @brief The scalar the contraction test reads; the convergence test reads it
-    ///        and, separately, `complementarity` (WX-R1).
+    ///        and, separately, `complementarity`.
     /// @return max(stationarity, feasibility); NaN when `finite` is false.
     double residual() const { return std::max(stationarity, feasibility); }
 };
@@ -159,7 +159,7 @@ struct SqpKkt {
 /// THE WHOLE REASON THIS TYPE EXISTS is that the four shared diagnostics
 /// (solver/solve_result.h) must be computed from a STASHED evaluation and
 /// never from a fresh one: a fresh evaluation at the exit would move
-/// `evals_full` on every solve and break the identity proofs W5 rests on. Some
+/// `evals_full` on every solve and break the counter identities the tests pin. Some
 /// of this driver's exits return a point whose evaluation has already gone out
 /// of scope by the time `finish` runs -- the budget-best iterate, and the
 /// restored point, whose evaluation is a local of `enter_restoration`. Each such
@@ -173,7 +173,7 @@ struct DeclaredDiagnosticsStash {
     /// is then meaningless and the result reports NaN and empty blocks.
     bool measured = false;
     /// TRUE when the DUAL half -- `d.stationarity` and `d.complementarity` --
-    /// was measured at prices this stash also names below (M6 W5 T8.4 fix1).
+    /// was measured at prices this stash also names below.
     /// False on an exit that cleared its multipliers AFTER the measurement:
     /// the primal half still describes the point, the dual half describes
     /// prices nothing will report.
@@ -182,14 +182,14 @@ struct DeclaredDiagnosticsStash {
     detail::DeclaredDiagnostics d;
     /// The declared constraint residuals at the same point.
     Vec ce, ci;
-    /// THE PRICES THE DUAL HALF WAS MEASURED AT (M6 W5 T8.4 fix1). `finish`
-    /// compares them against the vectors it ends up EXPORTING -- the R6 sign
-    /// sweep and the W0.2 scale map both run after a stash is taken -- and
+    /// THE PRICES THE DUAL HALF WAS MEASURED AT. `finish`
+    /// compares them against the vectors it ends up EXPORTING -- the sign
+    /// sweep and the row/objective scale map both run after a stash is taken -- and
     /// reports the dual half only when they are the same prices. Empty when
     /// `duals_measured` is false.
     Vec lambda_i_at, z_at;
-    /// THE SAME DUAL HALF AT THE PRICES THE R6 SIGN SWEEP WILL EXPORT (2026-12,
-    /// false-opt (c)). `finish` sweeps negative inequality prices to zero after the
+    /// THE SAME DUAL HALF AT THE PRICES THE SIGN SWEEP WILL EXPORT.
+    /// `finish` sweeps negative inequality prices to zero after the
     /// stash is taken, and the dual half above then describes prices the caller is not
     /// handed. When the sweep would move any entry of `lambda_i_at`, the stash also
     /// measures the point at the swept vector -- grad L moved by Ji^T (swept - lambda_i),
@@ -244,7 +244,7 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          double bound_tol);
 
-/// @brief The same measurement with a PER-VARIABLE activity tolerance (QC-1): variable i
+/// @brief The same measurement with a PER-VARIABLE activity tolerance: variable i
 ///        is bound-active within `bound_tol(i)`. The restoration sub-driver's entry, where
 ///        a slack's tolerance is the violation tolerance in that slack's own units
 ///        (RestorationModel::bound_activity_tolerance). At a constant vector it is the
@@ -382,8 +382,8 @@ inline constexpr double kStationarityPolishDelta = 1e-4;
 ///        first solve (the stationarity witness's count).
 inline constexpr int kStationarityPolishRefinementSteps = 2;
 
-/// @brief THE MULTIPLIER POLISH a refused scaled convergence takes before iterating on
-///        (S3): a least-squares re-estimate of the row prices at the SAME x, in the guard's own
+/// @brief THE MULTIPLIER POLISH a refused scaled convergence takes before iterating
+///        on: a least-squares re-estimate of the row prices at the SAME x, in the guard's own
 ///        per-component weights.
 ///
 /// A column-scaled iteration resolves every engine component only to its own absolute floor
@@ -446,7 +446,7 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
 ///        with neither the refusing measure (CallerOptimalVerdict::refusal_measure) falling by
 ///        kRefusalStallFactor nor a polish succeeding, AND with x unchanged to
 ///        rounding level (guard_x_stationary) across every one of them, ends kStalled with
-///        StopReason::kCallerStationarityStalled (S3). The scaled iteration has converged
+///        StopReason::kCallerStationarityStalled. The scaled iteration has converged
 ///        there and has stopped; what is left is below its resolution. An iterate that is
 ///        still moving restarts the window, as does the entry of an elastic/restoration phase.
 inline constexpr Index kRefusalStallWindow = 10;
@@ -462,7 +462,7 @@ bool guard_x_stationary(const Vec &x, const Vec &x_prev);
 ///        restoration stall rule's factor).
 inline constexpr double kRefusalStallFactor = 0.9;
 
-/// @brief THE REFUSAL WINDOW of the caller-unit guard (S3 and the stasis rule): fed one
+/// @brief THE REFUSAL WINDOW of the caller-unit guard (and its stasis rule): fed one
 ///        (guard measure, x) per refused major, it reports when the window of
 ///        kRefusalStallWindow refusals has run out, every one of which left x unchanged to
 ///        rounding level (guard_x_stationary) while the best measure did not fall by
@@ -619,7 +619,7 @@ SqpKkt evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &
 ///         kInfeasible, which are answers rather than failures.
 bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol);
 
-/// @brief The retry ladder's rungs (RF-1 design 3.1), in the order they are tried; a bit set.
+/// @brief The retry ladder's rungs, in the order they are tried; a bit set.
 enum class RetryRung : std::uint8_t {
     kNone = 0,
     kShrink = 1,         ///< R1: radius x kTrShrinkFactor, seed = the failed working set.
@@ -630,7 +630,7 @@ enum class RetryRung : std::uint8_t {
 inline constexpr double kRetryRegularizationFactor = 100.0;
 inline constexpr double kRetryRegularizationCap = 1e-4;
 
-/// @brief What the rung choice reads off one failed walk solve (RF-1 design 3.1).
+/// @brief What the rung choice reads off one failed walk solve.
 struct RetryRungInputs {
     std::uint8_t used = 0;      ///< Rungs already taken at this iterate (RetryRung bits).
     bool window_active = false; ///< The failed solve's trust-region window was active.
@@ -648,11 +648,11 @@ RetryRung choose_retry_rung(const RetryRungInputs &in);
 /// @brief R4's primal regularization: `min(kRetryRegularizationCap, 100 * configured)`.
 double retry_regularization(double primal_regularization);
 
-/// @brief The convergence test's feasibility gates, measured at one point (resto-mono review B2):
+/// @brief The convergence test's feasibility gates, measured at one point:
 ///        the engine-unit inf-norm (`kkt.feasibility`) every solve applies and, on a row- or
 ///        column-scaled solve (`caller_guard`), the caller-unit measure the test also requires.
 ///        THE ONE PLACE the driver spells "feasible by the convergence test": the restoration
-///        no-worse exit (I1), its retained-rows retry (R1) and the no-restoration rule (G2) read
+///        no-worse exit, its retained-rows retry and the no-restoration rule read
 ///        it, and so does the convergence test itself. Every comparison is negation-safe: a NaN
 ///        reading is never within a tolerance, never no worse, never an improvement.
 struct FeasibilityGates {
@@ -680,15 +680,15 @@ struct FeasibilityGates {
     }
 };
 
-/// @brief The no-restoration rule for a solver failure at a feasible point (resto-mono G2): the
+/// @brief The no-restoration rule for a solver failure at a feasible point: the
 ///        subproblem ended kNumericalError or kIterationLimit -- a solver failure, not a verified
 ///        infeasible linearization -- at a point the convergence test calls feasible (all its
-///        feasibility gates, @p feasible; resto-mono review B2). Restoration has nothing to
+///        feasibility gates, @p feasible). Restoration has nothing to
 ///        restore there; the driver ends the solve with the subproblem failure instead of
 ///        requesting it.
 bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible);
 
-/// @brief The trust-region floor exit's conjuncts (RF-1 design 3.4): the point is feasible by the
+/// @brief The trust-region floor exit's conjuncts: the point is feasible by the
 ///        convergence test (@p feasible: every active feasibility gate within tolerance,
 ///        `FeasibilityGates::within`, so the caller-unit gate of a scaled solve is read too) and
 ///        the last rejected step's predicted decrease is at most
@@ -696,7 +696,7 @@ bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasi
 bool trust_region_floor_exit_applies(bool feasible, double f, double pred);
 
 /// @brief Project a failed subproblem's iterate onto its box, the trust-region window
-///        `[-window, window]` included where it meets the box (RF-1 design 3.2).
+///        `[-window, window]` included where it meets the box.
 /// @return True when any coordinate moved.
 bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x);
 
@@ -730,7 +730,7 @@ struct BoxProjectedStep {
 BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, const Vec &up, Vec &p,
                                        Vec &x_trial);
 
-/// @brief May a top-level exit with @p status and @p reason be labelled kAcceptable (RF-1)?
+/// @brief May a top-level exit with @p status and @p reason be labelled kAcceptable?
 /// @return True for the failure exits the label is defined over: kNumericalError beside
 ///         kSubproblemFailure, kRestorationRefused, kRestorationFailed or kRestorationNoClaim, and
 ///         kStalled beside kSubproblemIterationLimit, kTrustRegionFloor, kRestorationStalled or
@@ -740,7 +740,7 @@ BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, const Vec &u
 ///         caller acts on.
 bool sqp_exit_is_labelable(SolveStatus status, StopReason reason);
 
-/// qp-cert-contract review, R3: the NLP termination's dual-sign conjunct is ALWAYS ON in every
+/// The NLP termination's dual-sign conjunct is ALWAYS ON in every
 /// shipped build. HVEN_MEASURE_NO_NLP_DUAL_SIGN (a compile definition, set only on the measurement
 /// binary that reports the conjunct's own effect; never an option) turns it off.
 #ifdef HVEN_MEASURE_NO_NLP_DUAL_SIGN
@@ -764,7 +764,7 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
 ///        prints the caller's values.
 SqpTerminationOptions effective_acceptable_tolerances(const SqpOptions &opts);
 
-/// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1), in the
+/// @brief Does a returned point pass SqpOptions::termination's acceptable tier, in the
 ///        engine's units (on a scaled solve the label also needs
 ///        SqpSolverImpl::acceptable_in_caller_units)?
 /// @param kkt           The convergence test's own measurement at the point (engine space):
@@ -917,7 +917,7 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
-/// @brief Folds one walk QP solve's QPD-P perturbation and cycle-proof memory counters
+/// @brief Folds one walk QP solve's degeneracy-perturbation and cycle-proof memory counters
 ///        (`perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`,
 ///        `cycle_stops`, `point_memory_holds`) into the SQP solve's diagnostics fields of the same
 ///        names.
@@ -932,7 +932,7 @@ void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCount
 void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total,
                                      const SqpDiagnosticCounters &one);
 
-/// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
+/// @brief Folds one QP solve's terminal certificate counters into a solve's
 ///        running total.
 /// @param total The running total (`SqpCounters::diagnostics.terminal_certificate`), updated in
 /// place.
@@ -1035,7 +1035,7 @@ struct ElasticSeedSource {
     /// `elastic_seed`. A size mismatch degrades to no hint rather than throwing.
     const QpSolution *failed = nullptr;
     /// The certified fallback's arm: the tier escaped with no QpSolution at all, so the seed is
-    /// the WORKING SET at the evidence's least-infeasible point (spec 2.3 item 2's ratio rule on
+    /// the WORKING SET at the evidence's least-infeasible point (the ratio rule on
     /// its retained duals, geometric activity when they are absent).
     const IpqpInfeasibilityEvidence *evidence = nullptr;
 };
@@ -1067,7 +1067,7 @@ struct ElasticSeedSource {
 /// @throws std::invalid_argument if `window` is negative or NaN, or if an
 ///         override is NaN or non-positive (+inf is legal and clamps).
 /// @param tier   Non-null hands EVERY rung to the interior-point kernel instead
-///               of @p engine (M7 W0 T3's `SqpOptions::elastic_rung_engine ==
+///               of @p engine (`SqpOptions::elastic_rung_engine ==
 ///               kTier`), with that engine's own `warm_carry()` as the
 ///               rung-to-rung chain and its status derived from
 ///               `ipqp_exit_is_a_usable_step`. NULL -- the default -- is the
@@ -1115,7 +1115,8 @@ ElasticLadderReport run_elastic_ladder(
 ///                  return sites, and is forwarded into rung A's ladder.
 /// @param tier      Forwarded to rung A's ladder; see `run_elastic_ladder`.
 ///                  RUNG B IS THE WALK WHATEVER THIS IS: it is the engine's
-///                  refusal path, and W1's body is what carries that refusal.
+///                  refusal path, and the single-penalty ladder's body is what
+///                  carries that refusal.
 /// @param qn        Forwarded to rung A's ladder, and rung B's cold walk goes through it;
 ///                  see `run_elastic_ladder`.
 /// @return Rung A's step in the original variables, or rung B's walk solution
@@ -1182,9 +1183,9 @@ inline double row_accuracy_cap_of(double h) {
 // The order -- geometric clear first, clamp second -- is normative.
 // See docs/notes/2026-09-header-prose-archive.md §sqp_solver.h.
 //
-// THE CONSTANT ITSELF MOVED (M6 W5 T8.5) to `warmstart/seeding.h`, beside the
+// THE CONSTANT ITSELF MOVED to `warmstart/seeding.h`, beside the
 // IPM's own two seeding constants -- three policies, three derivations, one
-// header, values DELIBERATELY NOT UNIFIED (design 2.4). It keeps this exact
+// header, values DELIBERATELY NOT UNIFIED. It keeps this exact
 // namespace-scope spelling, so nothing that names it had to change; this
 // public header `hven/sqp/sqp_solver.h` does not pull it in; a consumer
 // that names it includes `hven/warmstart/seeding.h`. This implementation
@@ -1193,7 +1194,7 @@ inline double row_accuracy_cap_of(double h) {
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
 /// Every member below -- and every free function declared above -- is defined
 /// in src/sqp/sqp_solver.cpp; read that file's banner before changing this
-/// class's structure. (The two constructors joined them in M6 W5 T8.7 fix1,
+/// class's structure. (The two constructors joined them
 /// when the console members' types became forward declarations.)
 class SqpSolverImpl {
   public:
@@ -1206,12 +1207,12 @@ class SqpSolverImpl {
     ///         trust_region_initial is +inf, or a trust_region_min that is non-positive or above
     ///         trust_region_initial or trust_region_max.
     ///
-    /// DEFINED IN THE .cpp (M6 W5 T8.7 fix1), like the destructor and for the
+    /// DEFINED IN THE .cpp, like the destructor and for the
     /// same reason: a constructor instantiates the `unique_ptr` members'
     /// deleters for its own unwind path, and the two console members' types are
     /// forward-declared here.
     ///
-    /// VALIDATION PRECEDES CONSTRUCTION (M6 W5 T8.8 fix1): the options travel
+    /// VALIDATION PRECEDES CONSTRUCTION: the options travel
     /// through `validated()` in the `opts_` mem-initializer, which is ordered
     /// before `engine_`, so a rejected value throws from `validate`
     /// and no engine -- and no backend session -- is ever built.
@@ -1221,8 +1222,8 @@ class SqpSolverImpl {
     /// @brief Validates @p opts and returns it, so that validation happens
     ///        BEFORE any engine is constructed.
     ///
-    /// M6 W5 T8.8 fix1 (astra I1 / the lane's I1). Both constructors build a
-    /// `QpEngine` in their mem-initializer lists, and since T8.8 that engine
+    /// Both constructors build a
+    /// `QpEngine` in their mem-initializer lists, and that engine
     /// applies `common.threads` to a `SymmetricFactor` -- which validates its
     /// own count and throws first, with ITS message, for a negative one. A body
     /// `validate(opts_)` therefore ran too late to be the refusal a
@@ -1233,7 +1234,7 @@ class SqpSolverImpl {
     static const SqpOptions &validated(const SqpOptions &opts);
 
     /// The tag the restoration phase's own driver is constructed with. A TYPE
-    /// rather than a `bool` parameter (M6 W5 T8.7 fix1, the lane's M2): the two
+    /// rather than a `bool` parameter: the two
     /// facts about that driver are DIFFERENT facts, and one bool was carrying
     /// both. `allow_restoration_ == false` is "may not restore, so the
     /// recursion stops at one level"; `is_restoration_sub_driver_ == true` is
@@ -1273,14 +1274,14 @@ class SqpSolverImpl {
 
     /// @brief Destroys the driver.
     ///
-    /// DECLARED HERE AND DEFINED IN THE .cpp (M6 W5 T8.7 fix1): the two console
+    /// DECLARED HERE AND DEFINED IN THE .cpp: the two console
     /// members above are `unique_ptr`s to forward-declared types, and a
     /// destructor the compiler writes into each consumer would need those types
     /// complete there. Out of line, the deleter is instantiated once, in the
     /// one translation unit that includes `trace/console_trace_sink.h`.
     ~SqpSolverImpl();
 
-    // --- THE STOP REASON AND THE INTERRUPTED SOLVE (M8 B5) ------------------
+    // --- THE STOP REASON AND THE INTERRUPTED SOLVE ------------------
 
     /// @brief Why the most recent solve ended, beside its status; see
     ///        StopReason. kException after a solve an exception escaped.
@@ -1332,27 +1333,25 @@ class SqpSolverImpl {
 
     /// @brief Attaches a trace sink; nullptr (the default) is off.
     ///
-    /// THE SINK A SOLVE ACTUALLY WRITES TO IS COMPOSED AT SOLVE ENTRY (M6 W5
-    /// T8.7). When `common.print_level` says printing is on, the driver builds
+    /// THE SINK A SOLVE ACTUALLY WRITES TO IS COMPOSED AT SOLVE ENTRY.
+    /// When `common.print_level` says printing is on, the driver builds
     /// its own `ConsoleTraceSink` and fans out over BOTH -- this sink first,
     /// the console second -- and hands the FAN-OUT to every emit site, to the
     /// IPQP engine and to the restoration sub-driver. So a caller's stream is
     /// byte-identical with printing on and off, its depth-1 lines included, and
     /// attaching a console never displaces this sink.
     ///
-    /// LEGAL BETWEEN SOLVES ONLY, on `set_options`' rule and for its reason
-    /// (M6 W5 T8.7): the effective sink is fixed for the duration of a solve,
+    /// LEGAL BETWEEN SOLVES ONLY, on `set_options`' rule and for its reason:
+    /// the effective sink is fixed for the duration of a solve,
     /// so a change made from inside a callback could not take effect in that
     /// solve anyway, and refusing says so instead of silently deferring.
-    /// `IpmSolver::attach_trace` refuses on the same rule since M6 W5
-    /// T8.7 fix1.
+    /// `IpmSolver::attach_trace` refuses on the same rule.
     ///
     /// THE ONE DRIVER THAT NEVER PRINTS is the restoration phase's own
     /// sub-driver, which this class constructs for itself and no caller can
     /// name. Every other driver builds its console at the tiers
     /// `common.print_level` names -- including one constructed with restoration
-    /// disabled, which is a different fact and no longer decides this one (M6
-    /// W5 T8.7 fix1).
+    /// disabled, which is a different fact and no longer decides this one.
     ///
     /// @param sink The sink, or nullptr. Forwarded to the internal IpqpEngine;
     ///             this driver additionally emits `ipqp.route` and `qp.mode`
@@ -1360,7 +1359,7 @@ class SqpSolverImpl {
     /// @throws std::logic_error if a solve is in flight on this driver.
     void attach_trace(TraceSink *sink);
 
-    // --- The shared per-iteration callback (M6 W5 T8.6) ---
+    // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
     ///
     /// WHEN IT FIRES: once per HISTORY ROW, at the one site that emits them --
@@ -1377,8 +1376,8 @@ class SqpSolverImpl {
     /// installs.
     ///
     /// WHAT kStop DOES: the stop is LATCHED. On a row that records an ACCEPTED
-    /// step it is honoured right after the push, before the commit (M8 AP-5 G1,
-    /// ruling Q15): the step is not taken and the solve returns the row's own
+    /// step it is honoured right after the push, before the commit: the step is not taken and
+    /// the solve returns the row's own
     /// point, kInterrupted, the history ending on that row. On any other row it
     /// is honoured before the next subproblem is built, so no QP is solved for
     /// an answer the caller no longer wants; the solve then takes its ORDINARY
@@ -1398,7 +1397,7 @@ class SqpSolverImpl {
     /// solve (the pair is deliberately non-RAII), the QP-engine records its
     /// subproblems already emitted STAY, and this driver remains usable.
     ///
-    /// WHERE THE STOPPED SOLVE ENDS UP (M6 W5 T8.6 fix1). A stop returned on
+    /// WHERE THE STOPPED SOLVE ENDS UP. A stop returned on
     /// row `k` is honoured at row `k+1`'s exit conjunction, so the solve
     /// returns AFTER row `k+1`: `history.size() == k + 2`,
     /// `counters.major_iters == k + 1`, and the point returned is the one the
@@ -1407,7 +1406,7 @@ class SqpSolverImpl {
     /// PUBLIC call's own terminal row is a no-op: that row's exit and verdict
     /// were already decided when the callback was shown it.
     ///
-    /// SETTING OR CLEARING FROM INSIDE THE CALLBACK IS SAFE (M6 W5 T8.6 fix1).
+    /// SETTING OR CLEARING FROM INSIDE THE CALLBACK IS SAFE.
     /// Either call made while the callback is on the stack is DEFERRED: the
     /// stored std::function is left alone until the invocation returns, and the
     /// change is applied at that point (and, failing that -- a callback that
@@ -1439,13 +1438,13 @@ class SqpSolverImpl {
     /// carried here for ONE SURFACE across both engines rather than because
     /// this engine needed it. The interior-point engine is where it pays.
     ///
-    /// THE M7 W0 T2 RE-MEASUREMENT CONFIRMS BOTH HALVES
+    /// A LATER RE-MEASUREMENT CONFIRMS BOTH HALVES
     /// (`docs/notes/data/2026-09-m7-w0-t2-callback-payload/reading.md`): this
     /// corpus is FLAT in both arms (whole-corpus ratios 1.00013 at kAll and
     /// 1.00000 at kScalars, 0 of 27 cells outside 0.99-1.01), while on the
     /// interior engine the same mask removes 57 % of the attached cost. It
     /// does NOT remove all of it there: a residual of about +0.6 % is left
-    /// that is not understood and is registered with its number, not
+    /// that is not understood and is recorded with its number, not
     /// explained. See IpmSolver::set_iteration_callback.
     ///
     /// WHO THE MASK IS FOR. A benchmark harness that wants per-iteration COUNTS attaches with
@@ -1458,7 +1457,7 @@ class SqpSolverImpl {
     /// the same payload as a depth-0 one. Set from INSIDE the callback it takes effect at the NEXT
     /// event, exactly as a replacement callable does.
     ///
-    /// AND THAT RULE HOLDS AT DEPTH 1 TOO (M7 W0 T2 fix1). A mask changed from inside a RESTORATION
+    /// AND THAT RULE HOLDS AT DEPTH 1 TOO. A mask changed from inside a RESTORATION
     /// event reaches the sub-driver that is running: the apply point pushes it down the active
     /// sub-driver chain, so the next depth-1 event is prepared under the new mask, widening or
     /// narrowing. An empty callable passed here is a clear, and like a clear it resets
@@ -1471,8 +1470,8 @@ class SqpSolverImpl {
     void set_iteration_callback(IterationCallback cb,
                                 IterationPayload payload = kDefaultIterationPayload,
                                 CallbackScope scope = CallbackScope::kTopLevel) {
-        // AN EMPTY CALLABLE NORMALISES THE MASK TO the default mask (M7 W0 T2 fix1, the sol
-        // review's fourth Minor). An empty std::function IS a clear, and a clear resets the mask --
+        // AN EMPTY CALLABLE NORMALISES THE MASK TO the default mask. An empty std::function IS a
+        // clear, and a clear resets the mask --
         // so storing a narrow mask beside one would leave this driver in a state its own contract
         // says cannot exist. Normalised rather than refused: a caller that always routes through
         // this overload with a stored mask may legitimately pass an empty callable to disarm, and a
@@ -1483,15 +1482,15 @@ class SqpSolverImpl {
             pending_callback_ = std::move(cb);
             pending_payload_ = effective;
             pending_scope_ = effective_scope;
-            // WHICH SAFE POINT APPLIES IT (M6 W5 T8.7b, the lane's Q5, taken on
+            // WHICH SAFE POINT APPLIES IT (the same rule on
             // both engines). From inside the callback: the statement after that
-            // invocation returns -- T8.6's contract, unchanged. From anywhere
+            // invocation returns -- the callback contract, unchanged. From anywhere
             // else while a solve runs, a SINK METHOD included: the next solve's
             // ENTRY, so the solve in progress is bitwise the solve it would
             // have been without the call.
             //
             // ONE SLOT FOR THIS SETTER AND clear_iteration_callback(), AND THE
-            // LAST WRITE WINS (M6 W5 T8.7b fix1, the lane's M3): a sink-origin
+            // LAST WRITE WINS: a sink-origin
             // park followed in the SAME solve by a callback-origin call keeps
             // only the second, applied when that callback returns. The most
             // recent request from the caller is the one that takes effect,
@@ -1502,13 +1501,13 @@ class SqpSolverImpl {
             // made from inside a callback that the restoration sub-solve
             // forwarded goes through the PARENT's invoke_iteration_callback, so
             // `callback_in_flight_` is set on the parent for the duration and
-            // the park is invocation-origin there -- T8.6's forwarded semantics
-            // are unchanged by this task.
+            // the park is invocation-origin there -- the forwarded semantics
+            // are unchanged by the deferral.
             pending_callback_at_entry_ = !callback_in_flight_;
             return;
         }
-        // A DIRECT CALL SUPERSEDES ANY PENDING DEFERRAL (M6 W5 T8.7, the SQP
-        // lane's M9). A callback that parked a deferral and then THREW never
+        // A DIRECT CALL SUPERSEDES ANY PENDING DEFERRAL. A
+        // callback that parked a deferral and then THREW never
         // reached the apply point, so the optional is still engaged; without
         // this reset the next solve entry would apply that stale value OVER the
         // callback just installed here.
@@ -1538,7 +1537,7 @@ class SqpSolverImpl {
     /// @brief The payload mask the installed callback declared, or
     ///        the default mask when none is installed.
     ///
-    /// AN OBSERVATION POINT (M7 W0 T2 fix1), on ssn_tier_num_threads()'s own
+    /// AN OBSERVATION POINT, on ssn_tier_num_threads()'s own
     /// footing: read-only, and it exists so a consumer -- and the suite -- can
     /// see what this driver was told to prepare. It reads the ACTIVE mask, so
     /// a value parked from inside a callback is not visible here until the
@@ -1553,7 +1552,7 @@ class SqpSolverImpl {
     ///
     /// THE MASK GOES BACK TO the default mask, so a later attach through
     /// the default-argument call delivers the full payload and no narrowing
-    /// survives a clear (M7 W0 T2).
+    /// survives a clear.
     void clear_iteration_callback() {
         if (callback_in_flight_ || solve_in_flight_) {
             pending_callback_ = IterationCallback{};
@@ -1579,7 +1578,7 @@ class SqpSolverImpl {
     /// @brief The thread count in force on the SSN tier's live factor, or -1
     ///        when this driver has not built that tier yet.
     ///
-    /// AN OBSERVATION POINT (M6 W5 T8.8 fix1, astra I2 (a)). Both tier engines
+    /// AN OBSERVATION POINT. Both tier engines
     /// are LAZY: they are constructed at first use with `opts_.common.threads`,
     /// so a driver that has not run a solve in that tier's `qp_mode` holds no
     /// engine at all and this reads -1. After a solve that DID use the tier it
@@ -1651,9 +1650,8 @@ class SqpSolverImpl {
     /// @throws std::invalid_argument on the classes the 2-argument overload
     ///         above enumerates.
     ///
-    /// ADDED IN M6 W5 T8.4 fix1: design section 2.2 puts the budget on EVERY
-    /// public overload, and the cold and staged entries hardcoded
-    /// `SolveBudget{}`. With staging retired in T8.5 every warm route is an
+    /// EVERY public overload takes a budget; the cold and staged entries once
+    /// hardcoded `SolveBudget{}`. With staging retired every warm route is an
     /// overload of its own, and each of them takes a budget.
     SqpResult solve(const NlpModel &model, const Vec &x0, SolveBudget budget);
 
@@ -1664,7 +1662,7 @@ class SqpSolverImpl {
     /// @param x0     The starting point.
     /// @return The solution.
     ///
-    /// A COLD solve, unconditionally: with staging retired (M6 W5 T8.5) this
+    /// A COLD solve, unconditionally: with staging retired this
     /// overload has no warm-start source at all, and `x0` is simply the start.
     /// @throws std::invalid_argument only through `bridge` itself -- this entry
     ///         does not re-check the box, which the bridge validated when it laid
@@ -1690,7 +1688,7 @@ class SqpSolverImpl {
     ///                     stale or foreign value: an unusable hash resolves
     ///                     kSeeded and still contributes its values, and a failed
     ///                     ingest gate degrades to kCold.
-    /// @param budget      The caller's work ceiling (M6 W5 T8.4; this argument
+    /// @param budget      The caller's work ceiling (this argument
     ///                     was `Index max_minor_iterations` before).
     ///                     `budget.max_minor_iterations` is that probe budget verbatim:
     ///                     empty (the default) is no budget, and an engaged value
@@ -1712,7 +1710,7 @@ class SqpSolverImpl {
     ///         the classes the 2-argument model-taking overload enumerates --
     ///         checked before `warm` is looked at. NOTHING ELSE: the
     ///         two-warm-start-sources refusal this entry used to name went with
-    ///         staging (M6 W5 T8.5). A call names exactly one warm-start
+    ///         staging. A call names exactly one warm-start
     ///         source, which is its own argument, so two sources for one solve
     ///         is no longer a state that can be reached.
     SqpResult solve(const NlpModel &model, const Vec &x0, const detail::SqpWarmState &warm,
@@ -1730,14 +1728,14 @@ class SqpSolverImpl {
     /// @return The solution.
     /// @throws std::invalid_argument only through `bridge` itself (this entry
     ///         does not re-check the box). The two-warm-start-sources refusal
-    ///         this entry used to name is gone with staging (M6 W5 T8.5) --
+    ///         this entry used to name is gone with staging --
     ///         see the model-taking overload just above.
     SqpResult solve(NlpModelAssembly &bridge, const Vec &x0, const detail::SqpWarmState &warm,
                     SolveBudget budget = {});
 
     // --- The PAYLOAD route: the shared protocol, on both engines -----------
     //
-    // ONE PROTOCOL, TWO IDENTITIES (design 2.4). The two overloads above take
+    // ONE PROTOCOL, TWO IDENTITIES. The two overloads above take
     // this engine's OWN native object (`warmstart/sqp_warm_start.h`), which is
     // the LABELLED SQP-ONLY entry -- the exact counterpart of the IPM-only KKT
     // hook -- and is the only route to kWarm/kHot. The two below take the
@@ -1751,8 +1749,8 @@ class SqpSolverImpl {
     //   * IDENTITY = the block lengths and the `DeclarationKey` stamp, checked
     //     at solve entry against the problem this call binds, both
     //     `std::invalid_argument`, IN EVERY `SqpOptions::qp_mode` -- kWalk,
-    //     kSsn AND kIpqp alike (M6 W5 T8.5, owner ruling; M5 ruling 4's
-    //     mode-local cold grade under kIpqp is RETIRED).
+    //     kSsn AND kIpqp alike (an earlier mode-local cold grade
+    //     under kIpqp is RETIRED).
     //   * PATTERN = the structural hash of the assembled QP matrices. A payload
     //     never saw a model and so always carries hash 0: the level a payload
     //     resolves to is CAPPED AT kSeeded, by construction, never by refusal.
@@ -1760,8 +1758,8 @@ class SqpSolverImpl {
     //     warmstart/seeding.h) -- an inequality price a shade negative is
     //     clamped and counted, a badly negative one degrades the object to
     //     kCold. Unchanged.
-    //     ONE VALUE DEFECT DOES NOT DEGRADE, AND SAYING SO MATTERS (M6 W5
-    //     T8.5 fix1): a NON-FINITE entry in a PAYLOAD's core blocks is
+    //     ONE VALUE DEFECT DOES NOT DEGRADE, AND SAYING SO MATTERS:
+    //     a NON-FINITE entry in a PAYLOAD's core blocks is
     //     REFUSED at the hand-over, not graded down. Only the NATIVE route
     //     degrades a non-finite value (to kCold, unchanged). A payload is
     //     currency that crossed an engine or a serialization boundary, and a
@@ -1769,7 +1767,7 @@ class SqpSolverImpl {
     //
     // THE MULTIPLIERS-ONLY SEED. A payload whose `primal_` is EMPTY carries
     // multipliers and nothing else; `x0` is the start, and the object still
-    // resolves kSeeded (it did NOT before T8.5 -- an empty primal failed the
+    // resolves kSeeded (it once did NOT -- an empty primal failed the
     // plausibility gate and silently cold-started, dropping the multipliers).
     // Its hand-over rule is `primal_` and `bound_lmults_` EITHER both empty OR
     // both at the declared primal width. A polish extension on a seed is
@@ -1827,7 +1825,7 @@ class SqpSolverImpl {
     // The export is `SolveResult::warm_start`, captured at solve exit.
 
     // stage_warm_start() and the staged_warm_ / warm_staged_ pair it armed were
-    // REMOVED in M6 W5 T8.5. `stage(p); solve(m, x0)` becomes `solve(m, x0, p)`
+    // REMOVED. `stage(p); solve(m, x0)` becomes `solve(m, x0, p)`
     // -- the payload overloads above -- which is the same solve with the same
     // checks in the same order, minus the one-shot state between the two calls.
     // The table is in docs/notes/2026-09-m6-w5-migration-guide.md.
@@ -1838,7 +1836,7 @@ class SqpSolverImpl {
     // unchanged. `wall_seconds` is measured by each caller around solve_impl.
     SqpResult record_solve(SqpResult out, double wall_seconds);
 
-    // refuse_two_warm_sources() is gone with staging (M6 W5 T8.5): a call's
+    // refuse_two_warm_sources() is gone with staging: a call's
     // warm-start source is now exactly its own argument, so there is no second
     // source to contradict.
 
@@ -1971,8 +1969,8 @@ class SqpSolverImpl {
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 
-    /// @brief The subproblem at the current iterate under SqpHessianMode::kLbfgsDamped (M7
-    ///        QN stage 3): no eval_hess; H = sigma I on the structural block, the rest of B
+    /// @brief The subproblem at the current iterate under SqpHessianMode::kLbfgsDamped:
+    ///        no eval_hess; H = sigma I on the structural block, the rest of B
     ///        entering through the lift. Engages the QN instance at the first call, with
     ///        sigma_0 = max(1, ||grad_x L||inf / Delta) on the structural block of @p kkt.
     QpProblem build_qn_subproblem(SolveState &st, const SqpKkt &kkt, AssemblyEvalSeam &seam);
@@ -2054,8 +2052,8 @@ class SqpSolverImpl {
     /// @param iter   This major's index.
     /// @param cand   The point to restore from, and its values-only bundle when
     ///               the site has already measured it.
-    /// @param all_rows Restore every equality row even when the equality basis is reduced
-    ///               (resto-mono R1): the call's own retry after a retained-rows phase left
+    /// @param all_rows Restore every equality row even when the equality basis is reduced:
+    ///               the call's own retry after a retained-rows phase left
     ///               the full violation no lower than at entry. False at every request site.
     /// @return What the phase decided.
     RestorationOutcome enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
@@ -2082,18 +2080,18 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
-    /// @brief The reason a kInterrupted exit reports (M8 AP-5 G1):
+    /// @brief The reason a kInterrupted exit reports:
     ///        StopReason::kStopRequested when the stop token ended @p mj,
     ///        kCallbackStop when a latched callback stop did.
     static StopReason interrupt_reason(const MajorState &mj) noexcept;
 
-    /// @brief The words that follow a kInterrupted exit's label (M8 AP-5 G2):
+    /// @brief The words that follow a kInterrupted exit's label:
     ///        empty, except when the stop landed inside the restoration phase
     ///        and the exit returned the point restoration was entered from.
     static std::string interrupt_detail(const SolveState &st);
 
     /// @brief Builds ONE IterationEvent from the row being pushed and hands it
-    ///        to the installed per-iteration callback (M6 W5 T8.6).
+    ///        to the installed per-iteration callback.
     ///
     /// CALLED FROM `push_history` AND NOWHERE ELSE, which is what the
     /// `events_fired == rows_pushed` identity there checks.
@@ -2103,10 +2101,8 @@ class SqpSolverImpl {
     /// four shared diagnostics are mapped HERE, by problem_scaling.h's
     /// engine->caller multiplier map -- `lambda * s_row / sf`, `z / sf`,
     /// `grad_lag / sf`, `c / s_row` -- so the event describes the problem the
-    /// caller posed, as design section 2.5's "multipliers and z have the scaling
-    /// map applied" requires. (Not one of section 2.7's numbered behaviour
-    /// changes: its (2) is kInterrupted and its (3) is the interior-point
-    /// engine's moved dispatch -- corrected at fix1.)
+    /// caller posed, with the multipliers and z under the scaling
+    /// map applied.
     ///
     /// IT EVALUATES NOTHING, and it must not: an evaluation here would move
     /// `evals_full` on every row of every solve with a callback attached, which
@@ -2118,8 +2114,8 @@ class SqpSolverImpl {
     ///
     /// The four vector views the callback sees alias LOCALS of this function.
     ///
-    /// EVERY VECTOR AND EVERY DIAGNOSTIC COMES FROM THE ROW'S OWN SNAPSHOT (M6
-    /// W5 T8.6 fix1). `measure_iterate` takes the WHOLE measurement the event
+    /// EVERY VECTOR AND EVERY DIAGNOSTIC COMES FROM THE ROW'S OWN SNAPSHOT.
+    /// `measure_iterate` takes the WHOLE measurement the event
     /// needs -- the point, the three price blocks in caller units and the four
     /// declared diagnostics -- at the moment the row is measured, and this
     /// function reads nothing else. Four of the ten push sites sit after an
@@ -2142,7 +2138,7 @@ class SqpSolverImpl {
     /// THE ONE PLACE THE CALLABLE IS CALLED, so that set_iteration_callback()
     /// and clear_iteration_callback() called from INSIDE it can be deferred to
     /// the statement after it returns rather than destroying the callable
-    /// during its own invocation (M6 W5 T8.6 fix1, the SQP lane's M1). Used by
+    /// during its own invocation. Used by
     /// fire_iteration_event and by the restoration forwarder alike.
     CallbackAction invoke_iteration_callback(const IterationEvent &event);
 
@@ -2157,14 +2153,14 @@ class SqpSolverImpl {
     ///        only what that invocation itself parked.
     void apply_pending_iteration_callback(bool at_solve_entry = false);
 
-    // THE ABSENT-BOUND THRESHOLD AT A BRIDGE ENTRY (M8 B7): a bridge reads its box
+    // THE ABSENT-BOUND THRESHOLD AT A BRIDGE ENTRY: a bridge reads its box
     // once, under the threshold it was laid with, so a bridge laid under another
     // threshold than this solve's common.infinite_bound is refused by name (the
     // model-taking overloads lay theirs under it). Records the solve's count of
     // declared values read as absent, for the sqp.solve.begin event.
     void adopt_bridge_threshold(const NlpModelAssembly &bridge);
 
-    // --- The clock the delegating public overloads carry (M6 W5 T8.6 fix1) ---
+    // --- The clock the delegating public overloads carry ---
     // ONE ENTRY POINT OWNS THE CLOCK AND THE DELEGATES RECEIVE IT. A
     // model-taking overload lays a bridge -- real work, inside the boundary
     // SqpResult::wall_seconds states -- and then delegates; before this, the
@@ -2188,7 +2184,7 @@ class SqpSolverImpl {
     // the kInfeasible arm is kept only to keep the mapping total.
     static SolveStatus map_status(QpStatus qp_status);
 
-    /// qp-cert-contract: this driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
+    /// This driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
     /// from its QP engine's options and its own tolerances.
     detail::QpInexactBounds inexact_bounds() const noexcept {
         detail::QpInexactBounds b = detail::qp_inexact_bounds(
@@ -2199,7 +2195,7 @@ class SqpSolverImpl {
         }
         return b;
     }
-    /// qp-cert-contract scoped re-review: the caller's units for the dual-sign reading on a SCALED
+    /// The caller's units for the dual-sign reading on a SCALED
     /// solve (row layer or column layer on), read off the solve's seam and its current engine
     /// evaluation; null on an unscaled solve, whose engine units ARE the caller's (that path is
     /// untouched). The pointers live for the solve (solve_impl_body sets and clears the two
@@ -2220,9 +2216,9 @@ class SqpSolverImpl {
     // The two halves of the shrink rule, kept as one pair so the floor test and
     // the shrink itself can never disagree about what the next radius is. A +inf
     // radius does NOT hit the floor -- its next value is trust_region_max.
-    // RF-1 design 3.4: the floor exit's two conjuncts at the current iterate.
+    // The floor exit's two conjuncts at the current iterate.
     bool trust_region_floor_exit(const MajorState &mj, double f, double pred) const;
-    // resto-mono G2: the top-level driver's QP failed at a feasible iterate (never on the
+    // The top-level driver's QP failed at a feasible iterate (never on the
     // restoration sub-driver, whose nested request is refused anyway).
     bool subproblem_failure_at_feasible_point(const MajorState &mj) const;
     bool shrink_hits_floor(double delta) const;
@@ -2266,7 +2262,7 @@ class SqpSolverImpl {
     // the SSN tier were constructed with, so all three kernels read one
     // tolerance pair and one regularization pair.
     IpqpEngine &ipqp_engine();
-    // THE ELASTIC RUNG'S OWN TIER ENGINE (M7 W0 T3), constructed on first use and
+    // THE ELASTIC RUNG'S OWN TIER ENGINE, constructed on first use and
     // only under `elastic_rung_engine == kTier`. A SECOND INSTANCE, not
     // `ipqp_engine()`, and the two reasons are the whole design:
     //
@@ -2298,7 +2294,7 @@ class SqpSolverImpl {
     // certified fallback and the walk route's own kInfeasible consumer alike.
     IpqpEngine *elastic_rung_tier();
 
-    // THE CAP-RETRY'S OWN WALK ENGINE (M7 W2 M1), constructed on first use and
+    // THE CAP-RETRY'S OWN WALK ENGINE, constructed on first use and
     // only under `qp_iteration_limit_retry`, and A SECOND QpEngine INSTANCE for one reason:
     // `QpOptions::max_iterations` is read from the engine's OWN options copy, fixed at
     // its construction, and `QpSolveOverrides` carries no per-solve cap. So the
@@ -2320,7 +2316,7 @@ class SqpSolverImpl {
     // nothing is constructed -- no second backend session, exactly as the
     // elastic rung's toggle promises at ITS default.
     QpEngine &cap_retry_engine(Index cap);
-    // The retry ladder's R3 engine, built on first use (RF-1 design 3.1).
+    // The retry ladder's R3 engine, built on first use.
     QpEngine &algebra_retry_engine();
 
     // The IpqpOptions ONE subproblem is solved under: forwarded, not derived,
@@ -2367,9 +2363,9 @@ class SqpSolverImpl {
     /// @param strategy          The globalization strategy, read for its state.
     /// @param hot               The hot handle to carry, if any.
     ///
-    /// CURVATURE SOURCE (M7 QN stage 3): the probe calls eval_hess under kExact (counted in
+    /// CURVATURE SOURCE: the probe calls eval_hess under kExact (counted in
     /// `SqpCounters::diagnostics.eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped,
-    /// where it hashes the unlifted QN structure (ruling C30 AMEND-5).
+    /// where it hashes the unlifted QN structure.
     ///
     /// @return The warm start to attach to `SqpResult::warm_start`.
     /// @see docs/notes/2026-09-header-prose-archive.md §sqp_solver.h
@@ -2386,7 +2382,7 @@ class SqpSolverImpl {
     }
 
     /// The major loop's KKT measurement: evaluate_kkt at `feas_tol`, or at the per-variable
-    /// tolerance `kkt_bound_tol_` on the restoration sub-driver (QC-1). That per-variable
+    /// tolerance `kkt_bound_tol_` on the restoration sub-driver. That per-variable
     /// tolerance applies to this convergence measurement only: the QP-side seeds
     /// (crash_basis_seed, the elastic rung seeds) and qp_failure_is_retryable still read slacks
     /// at feas_tol by design -- they are seeds and retry tests the QP re-prices, not verdicts.
@@ -2434,7 +2430,7 @@ class SqpSolverImpl {
     ///         caller to charge to its own counters.
     Index install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0) const;
 
-    /// @brief THE COLUMN LAYER'S ONE ENTRY (M7 W2 SCL): solve_impl, in the column-
+    /// @brief THE COLUMN LAYER'S ONE ENTRY: solve_impl, in the column-
     ///        scaled variables when SqpOptions::column_scaling fires, in the caller's
     ///        otherwise. Every public route calls this where it called solve_impl.
     ///
@@ -2465,7 +2461,7 @@ class SqpSolverImpl {
                                                                  : opts_.scaling_factor_max;
     }
 
-    /// @brief The column-scaled solve's answer in the CALLER's units (M7 W2 SCL),
+    /// @brief The column-scaled solve's answer in the CALLER's units,
     ///        called by solve_impl before the `sqp.solve.end` emission whenever
     ///        `column_caller_seam_` is set, so the trace, the result and the ledger
     ///        read one set of counters.
@@ -2478,7 +2474,7 @@ class SqpSolverImpl {
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
-    /// The acceptable label's caller-unit half (RF-1): true on an unscaled solve; on a scaled one
+    /// The acceptable label's caller-unit half: true on an unscaled solve; on a scaled one
     /// (row/objective or column layer), the point @p x at the engine prices @p lambda_e,
     /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
     /// stationarity guard at the effective `acceptable_stationarity_tol` and the caller-unit
@@ -2497,7 +2493,7 @@ class SqpSolverImpl {
     // The resolved experimental configuration (resolved at construction and set_options(),
     // right after validate(); declared after opts_ and before engine_, which reads it).
     SqpExperimental experimental_;
-    // THE COLUMN LAYER'S HAND-OFF TO THE INNER solve_impl (M7 W2 SCL), set by
+    // THE COLUMN LAYER'S HAND-OFF TO THE INNER solve_impl, set by
     // solve_column_scaled for exactly the length of that call (a throw included) and
     // null/false/0 otherwise. `column_units_` is d: the convergence test's
     // caller-unit feasibility multiplies each box violation by it, and the iteration
@@ -2510,14 +2506,14 @@ class SqpSolverImpl {
     // restoration sub-solve is a different SqpSolver object and sees none of them.
     const Vec *column_units_ = nullptr;
     AssemblyEvalSeam *column_caller_seam_ = nullptr;
-    // qp-cert-contract scoped re-review: the solve's seam and its current engine evaluation (the
+    // The solve's seam and its current engine evaluation (the
     // SolveState's `ev`), the sources of dual_sign_units(); set for the length of solve_impl_body.
     const AssemblyEvalSeam *dual_sign_seam_ = nullptr;
     const NlpEval *dual_sign_ev_ = nullptr;
     mutable detail::DualSignUnits dual_sign_units_;
     bool force_row_scaling_ = false;
     Index column_probe_evals_ = 0;
-    // The column report (M7 W2 SCW): the rule's -- or the carried decision's --
+    // The column report: the rule's -- or the carried decision's --
     // spread and extremes, written onto the result by solve_impl before its
     // `sqp.solve.end` emission so the trace carries them; `column_report_set_` false
     // means the layer did not run (kOff, or a refused call).
@@ -2525,7 +2521,7 @@ class SqpSolverImpl {
     double column_report_spread_ = 1.0;
     double column_report_min_ = 1.0;
     double column_report_max_ = 1.0;
-    // WHAT THIS SOLVE'S finish EXPORTED AS z (M7 W2 SCL): true when it was the
+    // WHAT THIS SOLVE'S finish EXPORTED AS z: true when it was the
     // restoration feasibility problem's own bound price (finish's
     // `multipliers_are_caller_scale`), false when it was grad L's. Reset at
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
@@ -2535,7 +2531,7 @@ class SqpSolverImpl {
     // possible across majors, and it makes SqpSolver exactly as thread-unsafe as
     // QpEngine -- use one driver per thread.
     //
-    // HELD BY unique_ptr since M6 W5 T8.3, and only because set_options() has to
+    // HELD BY unique_ptr, and only because set_options() has to
     // REPLACE it: QpEngine owns a live backend session and declares no
     // assignment, so the transactional swap needs a pointer. Never null between
     // constructor and destructor; every use dereferences without a check.
@@ -2549,12 +2545,12 @@ class SqpSolverImpl {
     // same two reasons: a live backend session per driver, and one symbolic
     // analysis per solve.
     std::unique_ptr<IpqpEngine> ipqp_engine_;
-    // The elastic ladder's own tier engine (M7 W0 T3); see
+    // The elastic ladder's own tier engine; see
     // `elastic_ipqp_engine()` for why it is a second instance and why its
     // QpOptions carry an infinite trust-region radius. Null unless a rung has
     // actually been solved by the tier.
     std::unique_ptr<IpqpEngine> elastic_ipqp_engine_;
-    // The cap-retry's own walk engine (M7 W2 M1); see `cap_retry_engine()` for
+    // The cap-retry's own walk engine; see `cap_retry_engine()` for
     // why it is a second instance and why its QpOptions carry an explicit
     // `max_iter`. Null unless a capped subproblem has actually been retried.
     std::unique_ptr<QpEngine> cap_retry_engine_;
@@ -2562,15 +2558,15 @@ class SqpSolverImpl {
     // different one rebuilds rather than silently running at the old cap.
     // Meaningless while the pointer is null.
     Index cap_retry_engine_cap_ = 0;
-    // The retry ladder's R3 walk engine (RF-1 design 3.1): `opts_.qp` with the OTHER working-set
+    // The retry ladder's R3 walk engine: `opts_.qp` with the OTHER working-set
     // algebra. Null unless a routed failure has taken that rung.
     std::unique_ptr<QpEngine> algebra_retry_engine_;
 
-    // --- The console composition (M6 W5 T8.7) ---
+    // --- The console composition ---
     //
     // ON THE DRIVER, NOT ON AN ENGINE, and that matters: `set_options` drops
-    // every lazy engine -- all THREE of them since M7 W0 T3 added the elastic
-    // ladder's own tier instance (`ssn_engine_`, `ipqp_engine_`,
+    // every lazy engine -- all THREE of them, the elastic
+    // ladder's own tier instance included (`ssn_engine_`, `ipqp_engine_`,
     // `elastic_ipqp_engine_`) -- so anything held there would be rebuilt behind
     // the caller's back. Neither sink type is copyable or movable and neither is
     // `SqpSolver`, so the pointers `fanout_` holds into this object are stable.
@@ -2583,7 +2579,7 @@ class SqpSolverImpl {
     std::unique_ptr<FanOutTraceSink> fanout_;
     // The trace sink, held here because `ipqp_engine_` is lazy; `ipqp_engine()`
     // applies it at first-use construction.
-    // THE SINK THE CALLER ATTACHED (M6 W5 T8.7). `attach_trace` writes THIS
+    // THE SINK THE CALLER ATTACHED. `attach_trace` writes THIS
     // one; `ipqp_trace_` below is what a solve actually writes to.
     TraceSink *user_trace_ = nullptr;
     // THE EFFECTIVE SINK: `user_trace_` alone, this driver's console alone, or
@@ -2593,7 +2589,7 @@ class SqpSolverImpl {
     // with no console attached. The name predates the composition and is kept
     // so the fifteen read sites did not have to move for a rename.
     //
-    // WHAT IT HOLDS WHEN (lane review, the "Smaller" note): BETWEEN solves it
+    // WHAT IT HOLDS WHEN: BETWEEN solves it
     // holds the USER's pointer, which `attach_trace` writes here as well so a
     // caller reading the effect of its own call sees what it attached; only
     // DURING a solve does it hold the effective sink. Read it as "the sink the
@@ -2620,7 +2616,7 @@ class SqpSolverImpl {
     // The NEXT kIpqp subproblem's seed, and the tier's one staging slot. Two
     // writers: the staged currency's unflattened zL/zU/mu at solve entry (the
     // FIRST subproblem's seed), and, under `ipqp_reseed_after_disproval`, rung
-    // A's certified solution on a disproval (M7 W0 T4). Empty when nothing is
+    // A's certified solution on a disproval. Empty when nothing is
     // staged, the mode is not kIpqp, or the grade came out cold. Spent at the
     // next tier entry, whenever that is.
     std::optional<IpqpSeed> ipqp_staged_seed_;
@@ -2639,7 +2635,7 @@ class SqpSolverImpl {
     // Non-null only inside `solve_impl_body`.
     const detail::EqualityBasis *eq_basis_view_ = nullptr;
     // The running solve's state, for `finish` to read the best-iterate tracker
-    // from (M8 AP-5 G3). Non-null only inside `solve_impl_body`.
+    // from. Non-null only inside `solve_impl_body`.
     const SolveState *finish_state_ = nullptr;
     // Writes `out.best_iterate` from `st.mb` when the tracker
     // ran and `status` is not kOptimal or kAcceptable.
@@ -2652,7 +2648,7 @@ class SqpSolverImpl {
     // bounds the recursion at one level. See the private constructor.
     bool allow_restoration_ = true;
 
-    // True on that same driver and on NO other (M6 W5 T8.7 fix1): the ONE
+    // True on that same driver and on NO other: the ONE
     // driver in this library that never prints, whatever `common.print_level`
     // says. Read only where the effective sink is composed, at solve entry.
     // Every other driver -- restoration allowed or not -- builds its console at
@@ -2661,7 +2657,7 @@ class SqpSolverImpl {
     // Declared bound values read as absent this solve (adopt_bridge_threshold).
     Index solve_absent_bounds_ = 0;
 
-    // THE STOP REASON AND THE INTERRUPTED SOLVE (M8 B5): see last_stop_reason(),
+    // THE STOP REASON AND THE INTERRUPTED SOLVE: see last_stop_reason(),
     // last_stop_detail(), take_interrupted_result() and last_result(). The first
     // three are reset at every solve_impl entry.
     StopReason last_stop_reason_ = StopReason::kNone;
@@ -2719,17 +2715,17 @@ class SqpSolverImpl {
     // Runs while an exception unwinds solve_impl_body; see the recorder there.
     void record_interrupted_solve(SolveState &st, const AssemblyEvalSeam &seam) noexcept;
 
-    // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT (QC-1), or
+    // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
     // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration
     // phase on its sub-driver: RestorationModel::bound_activity_tolerance, so a slack is
     // bound-active only while the violation it carries is inside feas_tol. See
     // `measure_kkt`.
     Vec kkt_bound_tol_;
 
-    // THE QUASI-NEWTON STRUCTURAL BLOCK (M7 QN stage 3): the leading variables B acts on
+    // THE QUASI-NEWTON STRUCTURAL BLOCK: the leading variables B acts on
     // under SqpHessianMode::kLbfgsDamped, or -1 for all of them. Set only by the restoration
     // phase on its sub-driver -- the wrapper's x-block, its slack columns carrying no
-    // curvature (ruling C30 AMEND-7).
+    // curvature.
     Index qn_struct_vars_ = -1;
     // THE CALLER STEP LIMIT'S BLOCK ON A RESTORATION SUB-DRIVER: the wrapper's x-block width and
     // the parent's column factors (null: none). Set only by the restoration phase; the slack
@@ -2740,13 +2736,13 @@ class SqpSolverImpl {
     std::uint64_t dump_solver_id_ = detail::next_qp_dump_solver_id();
     // A per-solver-lifetime count of restoration phase runs: the sub-driver ledger prefix.
     Index restoration_phase_runs_ = 0;
-    // THE PHASE'S CURVATURE SWITCH (M7 W2 RST): set only by the restoration phase on its
+    // THE PHASE'S CURVATURE SWITCH: set only by the restoration phase on its
     // sub-driver under SqpOptions::restoration_curvature == kModelThenRegularized. The
     // first failed walk subproblem then ends this sub-solve at its iterate, and an exhausted
     // elastic tier's refused nested request is counted the same way
     // (`restoration_curvature_switches`), for the parent to restart on the regularized model.
     bool stop_phase_on_qp_failure_ = false;
-    // THE PHASE'S WRAPPER (RF-1 ruling B2), set by the restoration phase on its sub-driver
+    // THE PHASE'S WRAPPER, set by the restoration phase on its sub-driver
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
@@ -2756,7 +2752,7 @@ class SqpSolverImpl {
     // not finite, @p ev is returned unchanged. @p x and @p ev are the trial and its values.
     void reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
                                  EvaluationErrors &log) const;
-    // THE PHASE'S STALL WINDOW (RF-1 ruling S-1), owned by the parent's phase and shared by
+    // THE PHASE'S STALL WINDOW, owned by the parent's phase and shared by
     // its runs; null on every other driver. `restoration_stall_offset_` is the phase's
     // factorizations spent before this run, so the window reads the phase's cumulative count.
     // `restoration_stall_fired_` tells the parent that this sub-solve's kWorkLimit is the
@@ -2802,7 +2798,7 @@ class SqpSolverImpl {
     // threw never reaches the capture and so does not arm this; convergence
     // is NOT required (the caller reads the verdict from SqpResult::status).
     bool solve_completed_ = false;
-    // staged_warm_ / warm_staged_ went with stage_warm_start (M6 W5 T8.5).
+    // staged_warm_ / warm_staged_ went with stage_warm_start.
     //
     // THE PAYLOAD'S ONE PIECE OF CALL-SCOPE STATE, in their place: how many
     // polish extensions the ingest DROPPED because the payload was the
@@ -2812,14 +2808,14 @@ class SqpSolverImpl {
     // ONE point every public overload funnels through. Reset at the top of
     // every consume (payload and cold alike), so nothing leaks between solves.
     //
-    // READ TWICE (M6 W5 T8.5 fix1), in solve_impl just before the
+    // READ TWICE, in solve_impl just before the
     // `sqp.solve.end` trace emission and again in record_solve. The event
     // carries the whole counters object, so a single write in record_solve --
     // which runs ABOVE the emission -- traced 0 where the result and the
     // ledger reported 1. Nothing between the two reads can move the member.
     Index payload_polish_ignored_ = 0;
 
-    // --- The shared per-iteration callback (M6 W5 T8.6) ---
+    // --- The shared per-iteration callback ---
     // No arming flag beside it: an installed std::function is armed and an
     // empty one is not, which is the whole of clear_iteration_callback().
     // NOT carried into the restoration sub-driver's `opts_`; the sub-driver is
@@ -2827,7 +2823,7 @@ class SqpSolverImpl {
     // depth and latches a stop on THIS driver.
     IterationCallback iteration_callback_;
 
-    // WHAT THAT CALLBACK DECLARED IT READS (M7 W0 T2), and the only thing
+    // WHAT THAT CALLBACK DECLARED IT READS, and the only thing
     // `measure_iterate`'s snapshot prepares beyond the row's own scalars. kVectors | kDiagnostics
     // is what the default-argument set_iteration_callback() installs and what a
     // clear resets to, so a driver with no callback carries no narrowing into
@@ -2845,8 +2841,8 @@ class SqpSolverImpl {
     Vec event_g_scratch_;
     Vec event_violation_scratch_;
 
-    // THE IN-FLIGHT GUARD AND THE DEFERRED CHANGE (M6 W5 T8.6 fix1, the SQP
-    // lane's M1). `callback_in_flight_` is true for exactly the duration of one
+    // THE IN-FLIGHT GUARD AND THE DEFERRED CHANGE.
+    // `callback_in_flight_` is true for exactly the duration of one
     // invocation of `iteration_callback_`; a set_/clear_iteration_callback()
     // made in that window parks its new value here instead of assigning the
     // std::function that is running, which would destroy the callable's storage
@@ -2858,11 +2854,11 @@ class SqpSolverImpl {
     // The mask parked beside `pending_callback_`, and engaged exactly when it
     // is: the two are written together at every setter and applied together at
     // every safe point, so a deferred attach cannot land with the previous
-    // consumer's mask (M7 W0 T2).
+    // consumer's mask.
     IterationPayload pending_payload_ = kDefaultIterationPayload;
     // The scope parked beside `pending_callback_`, written and applied with it.
     CallbackScope pending_scope_ = CallbackScope::kTopLevel;
-    // THE RESTORATION SUB-DRIVER CURRENTLY SOLVING, or null (M7 W0 T2 fix1).
+    // THE RESTORATION SUB-DRIVER CURRENTLY SOLVING, or null.
     // NON-OWNING and valid for exactly the duration of that sub-solve: it is
     // set immediately before `sub.solve(...)` in enter_restoration and cleared
     // by a scope guard on every exit, a throw included. It exists for one
@@ -2874,14 +2870,14 @@ class SqpSolverImpl {
     // apply point; see its definition for why this is an assignment and not a
     // park.
     void push_payload_to_restoration_sub();
-    // WHICH SAFE POINT the parked value belongs to (M6 W5 T8.7b). False: the
+    // WHICH SAFE POINT the parked value belongs to. False: the
     // statement after the running callback returns. True: the next solve's
     // entry, which is where a value parked by a SINK method is applied.
     bool pending_callback_at_entry_ = false;
 
     // When this solve's public entry was taken, for
     // IterationEvent::elapsed_seconds. Written ONCE PER CALL, by the outermost
-    // public overload the caller entered (M6 W5 T8.6 fix1): a model-taking
+    // public overload the caller entered: a model-taking
     // entry stamps it before it lays its bridge and carries the stamp down
     // through solve_from_entry, so the bridge lay is INSIDE the boundary, on
     // the same footing as SqpResult::wall_seconds. A bridge-taking entry stamps
@@ -2893,7 +2889,7 @@ class SqpSolverImpl {
     /// depth-0 rows and the forwarded depth-1 rows alike. Zeroed with `entry_time_`.
     Index event_count_ = 0;
 
-    // THE INTRA-ITERATION STOP FLAG (M8 AP-5 G4): `detail::stop_flag(budget.stop)`
+    // THE INTRA-ITERATION STOP FLAG: `detail::stop_flag(budget.stop)`
     // for the solve in flight, null otherwise. Handed to every QP engine this driver
     // owns but the cap retry's, and withdrawn from the walk around the SOC re-solve,
     // which is not a safe point. Cleared at every solve exit.
@@ -2909,7 +2905,7 @@ struct SqpSolverAccess {
     static SqpSolverImpl &impl(SqpSolver &solver) { return solver.impl(); }
     static const SqpSolverImpl &impl(const SqpSolver &solver) { return solver.impl(); }
     /// True when no stop flag is held by the driver or by any QP engine it owns
-    /// (M8 AP-5 G4: the flag is withdrawn at every solve exit).
+    /// (the flag is withdrawn at every solve exit).
     static bool qp_stop_disarmed(const SqpSolver &solver) {
         const SqpSolverImpl &d = solver.impl();
         const auto off = [](const auto &e) { return e == nullptr || e->stop_flag() == nullptr; };

@@ -13,7 +13,7 @@
 /// few constraint rows and the spectrum of a reduced operator, at sizes up to the engine's
 /// dense threshold. Intel MKL's LAPACKE on Linux/Windows; on Apple the LAPACKE-compatible shim
 /// over Accelerate's f77 LAPACK (hven/detail/linear/lapacke_shim.h). Eigen's own
-/// decompositions are not used (project ruling: they are scaffolding only).
+/// decompositions are not used (by project policy they are scaffolding only).
 ///
 /// No counters and no verdicts: each function reports LAPACK's info code and fills its outputs
 /// only on success; what a spectrum means is the caller's policy.

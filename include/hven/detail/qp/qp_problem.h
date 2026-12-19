@@ -310,9 +310,9 @@ struct QpSolution {
     TerminalCertificate certificate;
 
     /// The columns a kOptimal or kInexact walk exit reported AT A BOUND that its working set left
-    /// kFree (ruling 5's export, detail::certified_bound_export), ascending. A caller that refuses
-    /// a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the refused
-    /// answer's activity is the walk's own, as a kNumericalError exit's is.
+    /// kFree (the certified-bound export, detail::certified_bound_export), ascending. A caller that
+    /// refuses a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the
+    /// refused answer's activity is the walk's own, as a kNumericalError exit's is.
     std::vector<Index> bound_exports;
 
     /// The public reason a RAW kInexact exit reports (detail::public_inexact_reason of

@@ -6,23 +6,23 @@ v3 delta spec and to the library (src/qp/walk/stationarity_witness.cpp).
 
 usage: witness_eval_aligned.py <out.tsv> <dump-file-or-dir>...
 
-Derived from offline/witness_eval_M8z_original.py (the design agent's scratch tool, copied
+Derived from offline/witness_eval_M8z_original.py (the design scratch tool, copied
 byte-for-byte beside it) and the loader of offline/ref_qp_original.py. The original is the
 EVIDENCE for the delta's tables and is never edited; this copy is changed ONLY where the spec,
-settler amendment C601 A12 or settler decision C605(2) says so. Every alignment edit is listed
+an amendment or a decision says so. Every alignment edit is listed
 here; nothing else differs in the algebra (weights, regularization, refinement, dsytrf/dsytrs).
 
 ALIGNMENT EDITS (original -> aligned)
 
- E1  Candidate order (C601 A12; delta section 1 step 3): the original ran the candidates
+ E1  Candidate order (delta section 1 step 3): the original ran the candidates
      {lambda^, null} + stage-1 + stage-2 and then added a snapped copy of EVERY candidate, and
      picked the best over all of them. Aligned: lambda^, null, stage-1 k = 0, 1, 2, stage-2
      k = 0, 1, 2, in that order, and the walk STOPS at the first candidate with rho <= 1 (exact).
- E2  The snap is dropped (C601 A5): no candidate is snapped.
- E3  A failed stage 2 is a numerical skip (C601 A12). The original ignored it silently
+ E2  The snap is dropped: no candidate is snapped.
+ E3  A failed stage 2 is a numerical skip. The original ignored it silently
      (`if st2 is not None`) and carried on with the candidates it had. A failed stage 1 was
      already a skip. Skips here: non-finite K, b or iterate; dsytrf info > 0 (exactly singular).
- E4  Zero-magnitude weights use the INPUT positive weights only (C605 decision 2). The original's
+ E4  Zero-magnitude weights use the INPUT positive weights only. The original's
      `neighbour_fill` mutated w in place, so a filled column's weight fed the next column's fill
      and the result depended on the column order.
  E5  Selection (delta section 1 step 4): key = (rank, rho, candidate order), rank 0 = rho <= 1,
@@ -32,15 +32,15 @@ ALIGNMENT EDITS (original -> aligned)
  E6  Stage 2 seed: "the best stage-1 LS iterate" is the one with the smallest rho, earliest on a
      tie -- the library's reading of the spec (the original keyed on (rank, rho)). SEED_KEY=rank in
      the environment restores the original key, to measure whether the two ever differ.
- E7  Check over C, not over every free column (C601 A3): rho, rho_loc, rho_comp and kappa_req are
+ E7  Check over C, not over every free column: rho, rho_loc, rho_comp and kappa_req are
      maxima over the component's columns. (Free columns outside C touch no row of U and passed at
      lambda^, so this only matters for the VALUE of rho when it is <= 1.)
  E8  Component order: C ascending by column, U = equality rows ascending then working inequality
      rows ascending (delta section 1 step 2). The original used traversal order.
- E9  Component-only (C601 A8): the tier applies when SOME evaluated candidate has rho_comp <= 1;
+ E9  Component-only: the tier applies when SOME evaluated candidate has rho_comp <= 1;
      the bucket is read from the MINIMUM kappa_req over the candidates (original: the selected
      candidate's own). Buckets (<=1e4, <=1e8, <=1e16, above or infinite) as in the delta.
- E10 Rowless (C601 A12): per failing column of the best candidate -- a refusal is rowless when
+ E10 Rowless: per failing column of the best candidate -- a refusal is rowless when
      some column with rho_i > 1 touches no row of U (U = empty included). The original had no
      rowless tier.
  E11 The failing test is the spec's: rho_i = e_i / (tau t_i) with 0/0 = 0, e > 0 over t = 0 = inf,
@@ -50,13 +50,13 @@ ALIGNMENT EDITS (original -> aligned)
      refusal (gate sign function at lambda*_i, z*, scale from free_block_stationarity at lambda*),
      the bound sign flip (per touched pinned column, beyond rounding, z^ side at t^ and z* side at
      t*), and the data-half refusal (certificate_reading/certificate_data_half_holds on
-     (x, lambda*, z*)); z* = r(lambda*) from scratch on touched pinned columns (C601 A1).
+     (x, lambda*, z*)); z* = r(lambda*) from scratch on touched pinned columns.
  E13 M = Omega B D is formed by multiplying by 1/||.|| and lambda_start + yhat * (1/||.||), like
      the library (the original divided); delta is the literal 1e-8.
 
-AMENDMENT EDITS (settler C621, after leg L4; the library amendment of the same commit range)
+AMENDMENT EDITS (after leg L4; the library amendment of the same commit range)
 
- E14 The row snap, restored (C601 A5's drop reversed) in the library's form: the rounding-zero set
+ E14 The row snap, restored (the drop reversed) in the library's form: the rounding-zero set
      S is the fixed point S_0 = {u : lambda_u != 0}, S <- {u in S : |a_uk lambda_u| <= KZ u T_k(S)
      at every stored nonzero with T_k(S) > 0}, T_k(S) = max(|g_k|, |(Hx)_k|, max over rows NOT in S
      of |a_vk lambda_v|), KZ = 100 (kCertificateGateRoundingZeroFactor). Candidates: lambda^ (0),
@@ -65,8 +65,8 @@ AMENDMENT EDITS (settler C621, after leg L4; the library amendment of the same c
  E15 The bound-sign-flip reading subtracts nu_k = sum over S rows through k of |a_uk lambda_u| from
      each side's wrongness (z^ side at S(lambda^), z* side at S(lambda*)).
 
- E16 The exit data-half reading (AMENDMENT-QPCS-M8 section 3, adopted by settler ruling; AMENDMENT
-     section 5 row 12): `exit_data_half_refusal` = NOT data_half_holds on the EXPORTED point and
+ E16 The exit data-half reading (adopted by amendment):
+     `exit_data_half_refusal` = NOT data_half_holds on the EXPORTED point and
      multipliers (x, lambda^_e, lambda^_i, z^) with the dump's own tolerances (feasibility_tol,
      optimality_tol). It is computed for every dump whatever its tier (including the early skips: a
      non-finite exported vector reads as a refusal) and is not a term of `clean`. Output column
@@ -647,7 +647,7 @@ def analyse(d):
             res["tier"] = "rowless" if rowless else "refusal"
         return res
 
-    # ---- the exact/floor report (settler ruling on L4, option (a); report only, never compared):
+    # ---- the exact/floor report ( on L4, option (a); report only, never compared):
     # over every FREE column at the winner, the column with the largest exact-allowance excess ratio
     # (ties: the larger |r|/(c u m)), and its |r| against the exact allowance c u m and the floor
     # allowance c u m + kappa_w u mA. Same definition as hven_witness_replay's PassResidual.
@@ -671,7 +671,7 @@ def analyse(d):
     rfull, mfull, tfull = best["rfull"], best["mfull"], best["tfull"]
     z_star = z.copy()
     for k in pinned_touched:
-        z_star[k] = rfull[k]  # from scratch, never z^ + B dlambda (C601 A1)
+        z_star[k] = rfull[k]  # from scratch, never z^ + B dlambda
     if not np.isfinite(z_star).all():
         res.update(tier="numerical_skip", win=-1, bucket=-1)
         return res

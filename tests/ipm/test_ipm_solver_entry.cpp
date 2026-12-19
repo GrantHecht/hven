@@ -568,7 +568,7 @@ TEST(IpmSolverEntry, FixedVariableTreatmentIsRecordedOnSolveResult) {
         ASSERT_EQ(result.status, hven::SolveStatus::kOptimal);
         EXPECT_EQ(result.fixed_variable_treatment,
                   hven::IpmFixedVariableTreatment::kMakeConstraint);
-        // THE DECLARED BLOCK IS STILL EMPTY (M6 W5 T8.4): the problem declares
+        // THE DECLARED BLOCK IS STILL EMPTY: the problem declares
         // no equality row, and the one row MakeConstraint adds is the
         // TREATMENT's -- reported beside the base, not inside it.
         EXPECT_EQ(hven::detail::engine_rows(result).lambda_e.size(), 0);
@@ -584,7 +584,8 @@ TEST(IpmSolverEntry, FixedVariableTreatmentIsRecordedOnSolveResult) {
 // instead, the bound set goes back to null, and the second solve must not
 // report the first solve's price.
 //
-// WHAT THE PIN ASSERTS CHANGED IN M6 W5 T8.4, and for the better: the base's z
+// WHAT THE PIN ASSERTS CHANGED WHEN THE SOLVER MOVED TO AN EXPLICIT PROGRAM ARGUMENT, and for the
+// better: the base's z
 // is DECLARED-WIDTH unconditionally -- an eliminated coordinate has a 0 there,
 // which is what "the reduced problem has no row for it" means in the caller's
 // space -- so the failure mode this guarded (a stale REDUCED-width block
@@ -656,7 +657,7 @@ TEST(IpmSolverEntry, SeededSolveConverges) {
         -2.0, 1e-5);
 }
 
-// THE NO-ARG ENTRY POINTS ARE GONE WITH THE WRAPPER (M6 W5 T8.9). They reused
+// THE NO-ARG ENTRY POINTS ARE GONE WITH THE WRAPPER. They reused
 // a start point the wrapper kept between calls; the engine keeps nothing and
 // every solve names its own. What survives, and what the second half of the
 // retired pair really pinned, is the SIZE REFUSAL: a start point that is not
@@ -704,7 +705,7 @@ TEST(IpmSolverEntry, AStartPointOfTheWrongSizeIsRefused) {
                  std::invalid_argument);
 }
 
-// THE WORKER PREPARATION, in place of the jet lifecycle (M6 W5 T8.9). The
+// THE WORKER PREPARATION, in place of the jet lifecycle. The
 // retired jet_initialize() set exactly one backend thread and print level 10,
 // and forced a single partition; worker_options is the first two, and the
 // partition count is the PROGRAM's -- which is why the test reads it off the
@@ -746,7 +747,7 @@ TEST(WorkerOptions, JetPreparationEquivalent) {
 
 // starting_multipliers() returning a non-finite entry must fail the
 // allFinite() guard the seed route applies -- before the payload ever reaches
-// the engine, and with a distinct message. Since M6 W5 T8.9 that route is the
+// the engine, and with a distinct message. That route is the
 // caller's (declared_route.h's starting_multiplier_seed).
 struct NonFiniteSeedProblem : EqOnlyProblem, hven_ipm_tests::MultiplierSeedHook {
     bool starting_multipliers(hven::VecRef lambda) const override {
@@ -780,7 +781,7 @@ TEST(IpmSolverEntry, NonFiniteStartingMultipliersThrow) {
 // true of the retired wrapper's two fields and is true of the two objects that
 // replaced them, which is what this pins.
 //
-// AND THE PARTITION COUNT IS CLAMPED, NOT REFUSED (M6 W5 T8.9): make_nlp
+// AND THE PARTITION COUNT IS CLAMPED, NOT REFUSED: make_nlp
 // caps it at num_user_kkt_elems_ / kMinKktElementsPerPartition, so a problem
 // this small ADOPTS 1 whatever is asked for. The adopted count is read off the
 // program; the REQUEST is not an answer. A non-positive request is a different
@@ -841,8 +842,8 @@ TEST(IpmSolverEntry, PartitionCountAndQpThreadCountAreSetIndependently) {
 // validate()'s checks for bound_push, alpha_red, delta_h, incr_h,
 // bound_fraction and decr_h are written as negated comparisons so that a NaN,
 // which compares false against every ordinary relational operator, is
-// refused rather than silently accepted and stored. Before M6 W5 T8.3 these
-// were the site-named set_*() methods; the checks and the messages are the
+// refused rather than silently accepted and stored. These used to be the site-named set_*()
+// methods; the checks and the messages are the
 // same ones, reached now through set_options().
 TEST(InteriorPointSolverSettingsTest, NaNRejectedBySiteNamedSetters) {
     hven::IpmSolver solver;
@@ -1031,7 +1032,7 @@ TEST(InteriorPointSolverSettingsTest, InfRejectedByGreaterThanSetters) {
 }
 
 // validate() refuses a NaN for one representative field per helper family that
-// has a numeric double-valued invariant. Before M6 W5 T8.3 this was "the other
+// has a numeric double-valued invariant. This used to be "the other
 // half of the twice-checked pairing" -- the half that caught a NaN written
 // directly through the mutable settings() reference, bypassing the per-field
 // setter. There is no such reference and no such setter any more: validate() is
@@ -1113,7 +1114,7 @@ TEST(IpmSolverEntry, AFaultedTranscriptionCommitsNothingAndRetriesCleanly) {
 
     // A fault on the very first transcription commits nothing at all: the call
     // that builds the program is the call that throws, and it hands back
-    // nothing (M6 W5 T8.9 -- the wrapper's three members and its retry flag are
+    // nothing (the wrapper's three members and its retry flag are
     // gone, and with them the whole class of half-replaced state they guarded).
     EXPECT_THROW((void)hven::detail::make_nlp_program(problem), std::runtime_error);
 
@@ -1347,7 +1348,7 @@ struct BestIterateRisingObjectiveProblem : Nlp {
     std::string name() const override { return "BestIterateRisingObjective"; }
 };
 
-// A sink that keeps every `ipm.iter` record (M6 W5 T8.6). One event per
+// A sink that keeps every `ipm.iter` record. One event per
 // iterate, in order -- the same rows the per-iteration callback is shown, and
 // the only stream that still carries this engine's OWN residual columns.
 namespace {
@@ -1392,7 +1393,7 @@ TEST(IpmSolverEntry, TheReportedKktResidualsDescribeTheIterateTheResultDescribes
         solver.set_options(std::move(o));
     }
 
-    // M6 W5 T8.6: THE ITERATE STREAM COMES FROM THE TRACE NOW, not from the
+    // THE ITERATE STREAM COMES FROM THE TRACE NOW, not from the
     // late callback this test used to install. The four residuals it reads are
     // this ENGINE's own (kkt_inf and friends), and the shared iteration
     // callback that replaced the late one deliberately does not carry them --
@@ -1438,7 +1439,7 @@ TEST(IpmSolverEntry, TheReportedKktResidualsDescribeTheIterateTheResultDescribes
 // record reads both engines the same way: a zeroed residual on an engine that
 // never measured one reads as a converged solve.
 //
-// M6 W5 T8.9: the engine returns its result by value and holds none, so what is
+// The engine returns its result by value and holds none, so what is
 // read here is the value a solve has not written -- which is where the wrapper's
 // retired result() read from too, before its first solve.
 TEST(IpmSolverEntry, TheKktResidualsOfAResultNoSolveHasWrittenAreUnmeasured) {
@@ -1450,13 +1451,13 @@ TEST(IpmSolverEntry, TheKktResidualsOfAResultNoSolveHasWrittenAreUnmeasured) {
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// WHAT THE RETIRED WRAPPER'S JOB-MODE SURFACE BECAME (M6 W5 T8.9).
+// WHAT THE RETIRED WRAPPER'S JOB-MODE SURFACE BECAME.
 //
-// M6 W5 T1 folded OptimizationProblemBase into NLPSolver and pinned that
-// surface for the first time: a job-mode vocabulary of five spellings plus two
+// The retired wrapper folded OptimizationProblemBase into NLPSolver and pinned that
+// surface: a job-mode vocabulary of five spellings plus two
 // that dispatched to nothing, a jet lifecycle, and the five modes' semantics.
-// T8.4 had already made the semantics an option (IpmOptions::phases) and T8.9
-// deletes the wrapper, so the vocabulary and the lifecycle go with it. What
+// The semantics had already become an option (IpmOptions::phases) and the wrapper
+// is deleted, so the vocabulary and the lifecycle go with it. What
 // survives is what they MEANT, and it is pinned below on the option: the five
 // spellings are five phase sequences, the two non-dispatching ones are the
 // EMPTY sequence validate() refuses, and the mode semantics -- which phase
@@ -1467,8 +1468,8 @@ using hven::IpmPhase;
 
 // (1) THE VOCABULARY, as sequences.
 TEST(IpmPhases, TheFiveRetiredJobModesAreFivePhaseSequences) {
-    // THE MAPPING, WHICH IS THE WHOLE OF WHAT THE FIVE NAMES WERE (M6 W5 T8.4,
-    // documented on IpmOptions::phases; M6 W5 T8.9 retired the names). Each
+    // THE MAPPING, WHICH IS THE WHOLE OF WHAT THE FIVE NAMES WERE
+    // (documented on IpmOptions::phases; the names are retired). Each
     // retired spelling is one sequence value, and a caller writes the sequence.
     using hven::IpmPhase;
     const std::vector<std::pair<const char *, std::vector<IpmPhase>>> table = {
@@ -1500,7 +1501,7 @@ TEST(IpmPhases, TheEmptySequenceIsRefusedByValidate) {
     EXPECT_THROW(solver.set_options(o), std::invalid_argument);
 }
 
-// (3) THE WORKER PREPARATION'S OWN OBSERVABLE (M6 W5 T8.9, in place of the jet
+// (3) THE WORKER PREPARATION'S OWN OBSERVABLE (in place of the jet
 // lifecycle's transcription count). The retired jet_run() was
 // initialize-mode-release, and what separated it from a bare mode call was the
 // PARTITION COUNT seen DURING the evaluations. That count now belongs to the
@@ -1677,8 +1678,8 @@ TEST(IpmPhaseSemantics, SolveAndOptimizeEachRunExactlyOnePhase) {
     }
 }
 
-// The LIVE iteration-cap pin on the stop reason (M6 W5 T8.2; since M8 AP-5 G1
-// the public reason is kNone on a cap -- the status names it). HS071 takes
+// The LIVE iteration-cap pin on the stop reason (the public reason
+// is kNone on a cap -- the status names it). HS071 takes
 // nine iterations, so one is a cap exhaustion and nothing else; the two labelled
 // doors are pinned in test_ipm_stop_reason.cpp.
 TEST(IpmSolverEntry, TheIterationCapIsTheRecordedStopReason) {
@@ -1732,7 +1733,7 @@ TEST(IpmSolverEntry, AConvergedSolveRecordsNoStopReason) {
     EXPECT_EQ(result.stop_reason, hven::StopReason::kNone);
 }
 
-// The MULTI-PHASE cap pin (M6 W5 T8.2 fix round 1). solve_optimize runs the
+// The MULTI-PHASE cap pin. solve_optimize runs the
 // feasibility phase and then the optimality phase, both unconditionally. At
 // max_iters = 10 the feasibility phase converges inside its budget and the
 // optimality phase runs out of iterations: the label belongs to the phase that
@@ -1751,9 +1752,9 @@ TEST(IpmSolverEntry, AConvergedSolveRecordsNoStopReason) {
 // does so because the problem is infeasible, which is exactly what stops the
 // feasibility phase converging first. No live case was built for it inside the
 // fix round's search budget; the verdict's per-CALL lifetime is registered for
-// T8.4's per-phase results.
+// the per-phase results.
 TEST(IpmSolverEntry, AMultiPhaseCapIsLabelledByThePhaseThatHitIt) {
-    // RE-DERIVED at M7 W2 D1 (2026-09-18), the declared IPM-default event: the
+    // RE-DERIVED at the declared IPM-default event (2026-09-18): the
     // cap was 10, and it is 7. Nothing about the MECHANISM moved -- a cap is
     // still labelled by the phase that hit it -- but the cap is an instrument,
     // and it has to be tuned to the trajectory it is measuring. Under the old
@@ -1781,7 +1782,7 @@ TEST(IpmSolverEntry, AMultiPhaseCapIsLabelledByThePhaseThatHitIt) {
         solver.set_options(std::move(o));
     }
     std::vector<int> phase_terminal;
-    // M6 W5 T8.6: the shared iteration callback. The per-phase iterate index is
+    // The shared iteration callback. The per-phase iterate index is
     // the same number the late callback's IpmIterate carried, and the first
     // and last events of each phase are the same events -- one per `ipm.iter`
     // row, in order.
@@ -1806,7 +1807,7 @@ TEST(IpmSolverEntry, AMultiPhaseCapIsLabelledByThePhaseThatHitIt) {
     EXPECT_EQ(flag, hven::SolveStatus::kIterationLimit);
 
     // THE PER-PHASE ACCOUNT, ADDED BESIDE THE ABOVE RATHER THAN REPLACING IT
-    // (M6 W5 T8.4). The pin above was written when the verdict's lifetime was
+    //. The pin above was written when the verdict's lifetime was
     // the CALL and the reason's was the PHASE, and design §2.3 registered that
     // mismatch as a defect for this task. It did NOT record a stale verdict:
     // this solve leaves through the terminal CONJUNCTION, which assigns the
@@ -1832,7 +1833,7 @@ TEST(IpmSolverEntry, AMultiPhaseCapIsLabelledByThePhaseThatHitIt) {
     EXPECT_EQ(r.iterations, r.phases[0].iterations + r.phases[1].iterations);
 }
 
-// The CONVERGE-ON-THE-CAP pins (M6 W5 T8.2 fix round 2). The cap store in the
+// The CONVERGE-ON-THE-CAP pins. The cap store in the
 // terminal conjunction is guarded on alg_impl's own phase-LOCAL exit code, so
 // the label can never contradict the verdict it is reported beside: a phase
 // whose last iteration is BOTH the cap iteration and a converged one reads
@@ -1935,11 +1936,11 @@ TEST(IpmSolverEntry, OneIterationShortOfConvergenceRecordsTheCap) {
 }
 
 // ===========================================================================
-// The option-selected line-search and barrier oracles (M6 W6 T2).
+// The option-selected line-search and barrier oracles.
 // ===========================================================================
 //
 // `opt_ls_mode` and `opt_bar_mode` are public options, and two of the values
-// each can take had no test in the tree at all: the W6 T0 coverage read found
+// each can take had no test in the tree at all: a coverage read found
 // `ClassicMeritAcceptance::ls_lang` and `ls_l1` cold as ONE 104-line run (the
 // largest uncovered region in src/ipm/ipm_solver_globalization.cpp), and
 // `ClassicAdaptiveGovernor::complementarity`, which only the PROBE (Mehrotra
@@ -2003,7 +2004,7 @@ void expect_reaches_the_known_optimum(const VariantRun &run, const char *what) {
     EXPECT_FALSE(run.objective_trace.empty()) << what;
 }
 
-// THE PRE-EVENT GLOBALIZATION PAIR (M7 W2 D1, 2026-09-18), for the two
+// THE PRE-EVENT GLOBALIZATION PAIR (2026-09-18), for the two
 // opt_ls_mode variant tests below and for nothing else in this file.
 //
 // opt_ls_mode selects WITHIN the classic-merit line-search family: it is read
@@ -2021,7 +2022,7 @@ void expect_reaches_the_known_optimum(const VariantRun &run, const char *what) {
 // BOTH arms deliberately: pinning only the variant would make the test compare
 // two different acceptance strategies and pass for the wrong reason.
 void pin_pre_d1_globalization(hven::IpmOptions &o) {
-    o = hven::test_support::ipm_v020_search(o); // the pre-D1 search was on the v0.2.0 keys too
+    o = hven::test_support::ipm_v020_search(o); // the pre-change search was on the v0.2.0 keys too
     o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
     o.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
 }
@@ -2086,10 +2087,10 @@ TEST(IpmSolverEntry, TheProbeBarrierOracleSolvesHs071OnItsOwnBarrierSchedule) {
 }
 
 // ===========================================================================
-// M7 W2 M4 -- THE IPM TWIN OF THE SQP ENGINE'S START-POINT PROJECTION
+// THE IPM TWIN OF THE SQP ENGINE'S START-POINT PROJECTION
 // ===========================================================================
 //
-// THE QUESTION M4 HAD TO ANSWER, and the answer: does the interior-point
+// THE QUESTION TO ANSWER, and the answer: does the interior-point
 // engine's initial push already guarantee an out-of-box `x0` reaches the first
 // evaluation INSIDE the declared box? It does, and this is the test that says
 // so rather than the reading of the source that suggested it.
@@ -2107,7 +2108,7 @@ TEST(IpmSolverEntry, TheProbeBarrierOracleSolvesHs071OnItsOwnBarrierSchedule) {
 //
 // THE COUNTER TWIN IS REGISTERED, NOT BUILT. Because the push already handles
 // the case, there is nothing for an IPM toggle to switch, and `IpmResult` gains
-// no field at M4. If one is ever built it takes `SqpCounters::diagnostics.start_point_clamps`'
+// no field. If one is ever built it takes `SqpCounters::diagnostics.start_point_clamps`'
 // own definition -- components STRICTLY OUTSIDE the box at entry -- and NOT
 // "components the push moved", which on this engine is every bounded coordinate
 // that was not already at least `bound_push` inside.

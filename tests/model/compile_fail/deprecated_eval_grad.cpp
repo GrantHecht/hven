@@ -3,7 +3,7 @@
 
 // MUST NOT COMPILE.
 //
-// M6 W5 T3 deprecated NlpModel's six by-value evaluations in favour of the
+// NlpModel's six by-value evaluations are deprecated in favour of the
 // in-place forms. The attribute IS the migration notice, so it is pinned as a
 // compile-time fact: under -Werror=deprecated-declarations the by-value call
 // below is the one error, and the in-place replacement beside it is not one --

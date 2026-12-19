@@ -38,16 +38,16 @@ namespace hven::detail {
 inline constexpr double kRestoreRadiusFactor = 0.1;
 
 /// The fraction of the windowed best parent h the phase must reach to stay alive: a
-/// fall of at least 10% over the window (RF-1 ruling S-1).
+/// fall of at least 10% over the window.
 inline constexpr double kRestorationStallFraction = 0.9;
 
-/// The fewest passes a stall verdict may rest on (RF-1c): the reference sample must lie at least
+/// The fewest passes a stall verdict may rest on: the reference sample must lie at least
 /// this many passes back, so one pass costing more than the window cannot fire it alone.
 inline constexpr std::size_t kRestorationStallMinPasses = 5;
 
-/// @brief The restoration phase's stall test (RF-1 ruling S-1, replacing design 4.1's fixed
+/// @brief The restoration phase's stall test (in place of a fixed
 ///        budget): the phase is stalled when its best parent h has not fallen by at least
-///        10% over the last `window` factorizations and at least five passes (RF-1c).
+///        10% over the last `window` factorizations and at least five passes.
 ///
 /// `observe(F, h)` is called once per measured pass with the phase's cumulative
 /// factorizations F (across the phase's runs) and that pass's parent h. The window's
@@ -100,12 +100,12 @@ inline constexpr double kRestorationSlackBound = std::numeric_limits<double>::in
 
 /// The restored point's violation (the convergence test's inf-norm) must exceed this
 /// multiple of `feas_tol` before a kOptimal restoration sub-solve is read as a certificate
-/// of infeasibility (QC-1). 2 = the sub-solve's own row tolerance plus its slack-activity
+/// of infeasibility. 2 = the sub-solve's own row tolerance plus its slack-activity
 /// tolerance, the most violation a converged sub-solve can leave unpriced; the driver's
-/// CERT-1 arm states the argument.
+/// infeasibility-certificate test states the argument.
 inline constexpr double kCertificateViolationMargin = 2.0;
 
-/// @brief The restoration phase's own best order (RF-1 ruling B2), in place of the shared
+/// @brief The restoration phase's own best order, in place of the shared
 ///        `best_improves` on the restoration sub-driver.
 ///
 /// A phase iterate replaces the incumbent only when it is feasible for the PHASE's own
@@ -120,7 +120,7 @@ inline bool restoration_best_improves(double phase_violation, double parent_h, d
     return phase_violation <= feasibility_tol && parent_h < best_parent_h;
 }
 
-/// @brief THE RESTORATION ENTRY RULE (M7 W2 RST; SqpOptions::max_restoration_entries), the ONE
+/// @brief THE RESTORATION ENTRY RULE (SqpOptions::max_restoration_entries), the ONE
 /// copy: a first request is serviced; a later one only below the cap AND only once the main loop
 /// has accepted a step since the previous resume (@p steps_accepted beyond
 /// @p accepted_at_resume). Read by `SqpSolverImpl::enter_restoration` to refuse a request and by
@@ -167,7 +167,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// or a small Jacobian row would shrink the column entry and inflate the slack
 /// variable, trading this conditioning problem for its mirror image.
 ///
-/// THE PROXIMITY TERM (M7 W2 M2b), PRESENT ONLY AT zeta > 0. With
+/// THE PROXIMITY TERM, PRESENT ONLY AT zeta > 0. With
 /// `sqp.restoration_proximity = zeta > 0` the objective above gains
 ///
 ///     + (zeta/2) * ||D (x - x_k)||^2,   D = diag(d_i), d_i = min(1, 1/|x_{k,i}|)
@@ -175,7 +175,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// over the ORIGINAL x-block only (every slack's coefficient is 0), with `x_k`
 /// the REQUESTING ITERATE handed in beside `x_entry`. `D` is computed ONCE at
 /// construction from data already in hand -- O(n), no model query -- and the
-/// term is the interior-point lane's, transcribed: see
+/// term is the interior-point engine's, transcribed: see
 /// detail/ipm/globalization/l1_restoration.h, whose nested-l1 restoration carries
 /// `rho*sum(n+p) + (eta(mu)/2)*|D_R (x - x_R)|^2`. What it buys is the one
 /// piece of information the feasibility problem is missing -- that `x` should
@@ -184,7 +184,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// WHY `x_k` AND NOT THE WRAPPER'S OWN CONSTRUCTION POINT. The phase's seed
 /// guard may build the wrapper at an offered candidate (`x_entry != x_k`), and
 /// the excursion this term prices is the CALLER'S iterate's -- the same point
-/// the S5 excursion record's entry half is taken at (core/solver_counters.h).
+/// the restoration excursion record's entry half is taken at (core/solver_counters.h).
 /// (The certificate's residual is a different reading: it is evaluated at the
 /// RESTORED point `x_r`, and `x_k` enters it only through this displacement.)
 /// Centring on the construction point instead would make the term measure a
@@ -213,7 +213,7 @@ class RestorationModel final : public NlpModel {
     /// @param ev Must be eval_nlp(model, x_entry) -- the entry point's
     /// evaluation, already in hand, from which both the sigmas and the start
     /// point's slacks are read without a single extra model call. The start's
-    /// x-block is x_entry CLAMPED into the model's box (M7 W2 ladder, L2); only
+    /// x-block is x_entry CLAMPED into the model's box; only
     /// when that moves a component are the rows re-evaluated, once, at the
     /// clamped point (`start_clamps()` counts the moved components).
     ///
@@ -229,8 +229,8 @@ class RestorationModel final : public NlpModel {
     RestorationModel(const NlpModel &model, const Vec &x_entry, const NlpEval &ev,
                      const Vec &x_centre, double proximity);
 
-    /// @param regularized_curvature THE REGULARIZED CURVATURE (M7 W2 RST;
-    /// the restart of SqpOptions::restoration_curvature == kModelThenRegularized). False is
+    /// @param regularized_curvature THE REGULARIZED CURVATURE
+    /// (the restart of SqpOptions::restoration_curvature == kModelThenRegularized). False is
     /// the wrapper above,
     /// to the byte. True replaces the constraint curvature `eval_hess` returns with
     /// the Levenberg-Marquardt model of the class note's REGULARIZED CURVATURE.
@@ -253,8 +253,8 @@ class RestorationModel final : public NlpModel {
     /// The WRAPPED model's l1 row violation h at an augmented point y, read off the
     /// wrapper's own row values @p ce and @p ci at y (no model call): the slacks' terms
     /// are taken back out, cE = ce - sigmaE (sp - sm) and cI = ci + sigmaI si, and
-    /// h = ||cE||_1 + sum max(0, cI). The restoration phase's best order reads it
-    /// (RF-1 ruling B2). NaN in, NaN out.
+    /// h = ||cE||_1 + sum max(0, cI). The restoration phase's best order reads it.
+    /// NaN in, NaN out.
     /// @throws std::invalid_argument if a size is not the wrapper's.
     double original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const;
     /// THE SLACK RESET (sqp.restoration_slack_reset). Rewrites the slack block
@@ -274,7 +274,7 @@ class RestorationModel final : public NlpModel {
     const Vec &slack_scale_e() const;
     const Vec &slack_scale_i() const;
 
-    /// THE BOUND-ACTIVITY TOLERANCE OF EACH WRAPPER VARIABLE (QC-1), for a violation
+    /// THE BOUND-ACTIVITY TOLERANCE OF EACH WRAPPER VARIABLE, for a violation
     /// tolerance @p tol: @p tol on the x-block, `tol / sigma` on every slack column. A slack
     /// carries its row's violation in units of `1/sigma` (`sigma * s` is the violation it
     /// absorbs), so it is at its zero bound exactly when that violation is inside @p tol.
@@ -331,7 +331,7 @@ class RestorationModel final : public NlpModel {
     /// elastic tier's H-extension, satisfying QpProblem::validate's upper-
     /// triangle rule for the same reason (no entry moves).
     ///
-    /// AT zeta > 0 BOTH HALVES OF THAT PARAGRAPH CHANGE (M7 W2 M2b). `hess(f)`
+    /// AT zeta > 0 BOTH HALVES OF THAT PARAGRAPH CHANGE. `hess(f)`
     /// is `zeta D^2`, a positive diagonal on the x-block, so `obj_scale` is
     /// named and APPLIED to it -- nlp_model.h's contract is
     /// `obj_scale*hess(f) + sum lambda*hess(c)`, and this term is part of
@@ -342,7 +342,7 @@ class RestorationModel final : public NlpModel {
     /// multipliers are: nlp_model.h's STRUCTURAL PATTERN INVARIANCE precondition
     /// forbids a pattern that depends on the arguments a model is called with.
     ///
-    /// THE REGULARIZED CURVATURE (M7 W2 RST), PRESENT ONLY WHEN THE WRAPPER IS BUILT
+    /// THE REGULARIZED CURVATURE, PRESENT ONLY WHEN THE WRAPPER IS BUILT
     /// WITH IT. Then `lambda_e`, `lambda_i` and the wrapped model's Hessian are not
     /// read: the x-block is the diagonal `(mu(x) + obj_scale * zeta) * d_i^2` and
     /// every slack entry is zero, with `mu(x) = min(1, h(x))`, `h` the wrapped
@@ -385,7 +385,7 @@ class RestorationModel final : public NlpModel {
     /// `st.x` is moved from on the resume arm while this wrapper is still alive.
     double zeta_ = 0.0;
     Vec centre_, d_;
-    /// THE REGULARIZED CURVATURE'S STATE (M7 W2 RST), untouched when it is off.
+    /// THE REGULARIZED CURVATURE'S STATE, untouched when it is off.
     /// `memo_e_`/`memo_i_` keep the l1 violation of the LAST TWO points this
     /// wrapper's `eval_ce`/`eval_ci` evaluated -- the iterate and a trial -- so
     /// `eval_hess` reads h at a point already evaluated without a model query.

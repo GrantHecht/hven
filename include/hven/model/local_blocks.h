@@ -294,7 +294,7 @@ inline void local_block_kkt_add(Eigen::SparseMatrix<double, Eigen::RowMajor> &kk
 }
 
 /// Block scratch owned by one copy of a local block, for a piece too large for
-/// the stack. A copy is a new lane: it starts empty and allocates its own on its
+/// the stack. A copy is a new scratch owner: it starts empty and allocates its own on its
 /// first evaluation, once, so no two partitions ever share a buffer. One copy is
 /// evaluated by one partition, one thread at a time.
 class LocalBlockScratch {

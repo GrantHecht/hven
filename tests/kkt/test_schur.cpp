@@ -302,19 +302,18 @@ TEST(Schur, SingularOneByOneSchurBlockThrowsOnInertiaQuery) {
     EXPECT_THROW(schur.expected_neg_eigs_delta(), std::logic_error);
 }
 
-// M3 final review (FX-1 + FX-7b), made uniform by the TU-1 pilot's STEENBRC
-// fix. A non-finite border makes C non-finite. Until that fix the two
+// A non-finite border makes C non-finite. Before factor_c screened C itself the two
 // backends reached different states: MKL's LAPACKE screened C for NaN and
 // try_factorize THREW (info < 0), which escaped the SQP solve when a
 // numerically singular K0 overflowed to NaN on a border column; Apple's shim
 // has no screen, so dsytrf_ reported an exact zero pivot and the border was
-// committed in the ordinary singular_ state -- OBSERVED on the macOS CI lane
-// (M3 final review). factor_c now screens C itself, so both platforms reach
+// committed in the ordinary singular_ state -- OBSERVED on the macOS CI job. factor_c now screens C
+// itself, so both platforms reach
 // the Apple state: the add commits, and needs_refactorization() reports it.
 //
-// FX-1's no-evidence branch (a rebuild that threw) stays reachable through
+// The no-evidence branch (a rebuild that threw) stays reachable through
 // allocation failure inside factor_c, the same
-// untestable-without-allocator-injection class as FX-7(a) and FX-8.
+// untestable-without-allocator-injection class as the other allocation-failure paths.
 //
 // What both backends owe: no evidence reader may dereference the absent
 // evidence, and every one of them must tell the caller to stop bordering this
@@ -406,7 +405,7 @@ TEST(Schur, NearlySingularOneByOneNeedsRefactorization) {
 }
 
 // ---------------------------------------------------------------------------
-// M7 W2 P1 -- the incremental C and the batch path. The contract under test:
+// The incremental C and the batch path. The contract under test:
 // C and its factorization are BIT-IDENTICAL to a from-scratch assembly of the
 // current border list, however the stack got there.
 // ---------------------------------------------------------------------------
@@ -645,7 +644,7 @@ TEST(Schur, BatchLandsWithOneSolveOnEitherArm) {
 // back, so every solve refuses): the per-add path throws at the batch's first
 // add; the batch records every add, its one solve and the single-solve replay
 // both throw, and end_batch() raises that throw with nothing landed -- the
-// stack, the caller's ledger prefix, is the per-add one.
+// stack, the caller's earlier adds, is the per-add one.
 TEST(Schur, BatchWhoseK0SolveThrowsLeavesThePerAddStack) {
     IncrementalFixture fx;
     QpOptions opts;
@@ -685,7 +684,7 @@ TEST(Schur, BatchWhoseK0SolveThrowsLeavesThePerAddStack) {
 }
 
 #if !defined(__APPLE__)
-// A batch on RETAKE numerics (PF-4 r2): solve_mat's scaled arm (D, then D's
+// A batch on the retake (scaled/matched) numerics: solve_mat's scaled arm (D, then D's
 // unscaling, on the scaled session) and its matched arm (the matched session)
 // land the columns the per-add path's solve_vec lands, bit for bit on this
 // fixture, through ONE solve on the tier's session (none on the platform

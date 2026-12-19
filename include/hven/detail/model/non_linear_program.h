@@ -1126,7 +1126,7 @@ struct NonLinearProgram : public NlpAssembly {
     /// @brief The process-unique id of the solver whose analysis this
     ///        program's location tables were last laid for; 0 when none.
     ///
-    /// A LIFETIME-SAFE IDENTITY TOKEN (M6 W5 T8.4 fix1). Compared, never
+    /// A LIFETIME-SAFE IDENTITY TOKEN. Compared, never
     /// dereferenced, and cleared by every re-lay beside
     /// @ref bound_kkt_destination's own capture. An ADDRESS cannot answer "did
     /// THAT solver lay this" once the solver is gone -- a later one may be
@@ -1196,7 +1196,7 @@ struct NonLinearProgram : public NlpAssembly {
     /// then be mixing two declarations; sized from these, it is not, and a
     /// disagreement between the two is the signal that the last re-lay failed.
     ///
-    /// ADDITIVE (M6 W6 T5): no accessor, view, layout or epoch above or below
+    /// ADDITIVE: no accessor, view, layout or epoch above or below
     /// changes, and an elimination-only re-lay -- which retains the stream by
     /// design -- leaves these unmoved, because the declared widths it is stated
     /// in did not move either.

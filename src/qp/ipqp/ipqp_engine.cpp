@@ -78,7 +78,7 @@ InertiaRead classify_inertia(const hven::linear::InertiaEvidence &e, Index expec
     if (e.state != hven::linear::InertiaEvidence::State::kObserved) {
         return InertiaRead::kUnreadable;
     }
-    // A dense factorization the detector flagged (M8 DN-1d) is answered like a
+    // A dense factorization the detector flagged is answered like a
     // perturbed one: its inertia is not evidence, and the remedy is a larger shift.
     if ((e.perturbed_pivots.has_value() && *e.perturbed_pivots != 0) || e.numerically_singular) {
         return InertiaRead::kPerturbed;
@@ -148,7 +148,7 @@ const hven::linear::InertiaEvidence &evidence_for_read([[maybe_unused]] const Kk
 }
 
 #ifdef HVEN_TESTING
-/// The two M6 W1 T9 OBSERVERS, on the same seam as `evidence_for_read`. Both
+/// The two OBSERVERS, on the same seam as `evidence_for_read`. Both
 /// they and their call sites are `#ifdef`-guarded, so the production build
 /// carries neither the code nor the call.
 void capture_first_iterate(const Vec &x, const Vec &s, const Vec &ye, const Vec &yi, const Vec &zl,
@@ -167,9 +167,9 @@ void capture_first_iterate(const Vec &x, const Vec &s, const Vec &ye, const Vec 
     Obs::mu = mu;
 }
 
-/// Gate 9's per-step form: the EXECUTED iterate update's inf-norm -- the
+/// The per-step observation: the EXECUTED iterate update's inf-norm -- the
 /// alpha-scaled step the solve actually applies, not the raw Newton direction
-/// (fix round 1, Codex 1) -- beside the regularized residual it was taken at.
+/// -- beside the regularized residual it was taken at.
 void observe_accepted_step(const Vec &dx, const Vec &ds, const Vec &dye, const Vec &dyi,
                            const Vec &dzl, const Vec &dzu, double alpha_p, double alpha_d,
                            double res_worst, bool met_target) {
@@ -427,7 +427,7 @@ double IpqpResiduals::worst() const {
 }
 
 // ---------------------------------------------------------------------------
-// T4.a / T4.b -- the box and its domain gate
+// The box and its domain gate
 // ---------------------------------------------------------------------------
 
 IpqpBox detail::make_ipqp_box(const QpProblem &qp, double radius) {
@@ -574,8 +574,8 @@ IpqpBounds detail::make_ipqp_bounds(const IpqpBox &box) {
 }
 
 // The walk's own trust-region resolution, unchanged (`qp_types.h`'s QpSolveOverrides sentinel:
-// +inf on the override means "use the engine's own radius"). DECLARED IN THE HEADER since
-// task 6, because the routing chain's pre-solve domain gate builds the same box.
+// +inf on the override means "use the engine's own radius"). DECLARED IN THE HEADER
+// because the routing chain's pre-solve domain gate builds the same box.
 double detail::ipqp_effective_tr_radius(const QpOptions &opts, const QpSolveOverrides &overrides) {
     return std::isinf(overrides.trust_region_radius) && overrides.trust_region_radius > 0.0
                ? opts.trust_region_radius
@@ -705,7 +705,7 @@ IpqpEngine::IpqpEngine(const QpOptions &opts, int threads, hven::linear::DensePo
     // construction) is safe. Recorded here because "no code" is otherwise indistinguishable
     // from "not thought about".
     //
-    // THE ONE EXCEPTION IS THE THREAD COUNT (M6 W5 T8.8), and it is not an iparm field:
+    // THE ONE EXCEPTION IS THE THREAD COUNT, and it is not an iparm field:
     // `num_threads` is the one SymmetricFactor option that is NOT frozen at construction
     // (symmetric_factor.h), it is applied at CALL scope and undone afterward, and it maps to
     // no Pardiso parameter-array slot -- so CLAUDE.md section 6's IPARM-SURFACE labelling rule
@@ -717,17 +717,17 @@ IpqpEngine::IpqpEngine(const QpOptions &opts, int threads, hven::linear::DensePo
     // and 0 means "leave the backend's own default alone".
     kkt_.set_num_threads(threads);
 
-    // THE DENSE-ARM POLICY (M8 DN-1), the second exception: SqpOptions::linear's policy, set
+    // THE DENSE-ARM POLICY, the second exception: SqpOptions::linear's policy, set
     // through reconfigure() because it is fixed per factor. Not a Pardiso parameter-array
     // field either. kNever leaves the factor exactly as built above.
     if (dense != hven::linear::DensePolicy::kNever) {
         KktFactorization::Options o;
         o.threads = threads;
         o.dense_policy = dense;
-        // kAuto's threshold is the SQP's, as sqp_kkt_options sets it (M8 DN-3).
+        // kAuto's threshold is the SQP's, as sqp_kkt_options sets it.
         o.max_dense_dimension =
             detail::dense_selection_threshold(dense, detail::kSqpDenseSelectionThreshold);
-        // The SQP's report policy (M8 DN-1d), as sqp_kkt_options: a flagged read
+        // The SQP's report policy, as sqp_kkt_options: a flagged read
         // is answered by the tier's own perturbed-pivot remedy (classify_inertia).
         o.dense_singular_policy = hven::linear::DenseSingularPolicy::kReport;
         kkt_.reconfigure(o);
@@ -750,7 +750,7 @@ void IpqpEngine::attach_ledger(Ledger *ledger, std::string label_prefix) {
 void IpqpEngine::attach_trace(TraceSink *sink) {
     trace_ = sink;
     trace_solve_counter_ = 0;
-    last_trace_solve_id_ = 0; // R5: a reattach must not leak the prior attach's id.
+    last_trace_solve_id_ = 0; // a reattach must not leak the prior attach's id.
 }
 
 void IpqpEngine::set_trace_major(Index major) {
@@ -763,7 +763,7 @@ void IpqpEngine::set_trace_major(Index major) {
 
 Index IpqpEngine::last_trace_solve_id() const { return last_trace_solve_id_; }
 
-// task 8: five no-op-when-unattached emit sites, one per event this engine
+// Trace emission: five no-op-when-unattached emit sites, one per event this engine
 // owns. Each call site guards the STRUCT BUILD too, not just this call, so
 // an unattached sink costs one pointer compare per event point.
 void IpqpEngine::emit_trace_iter(const IpqpIterTraceEvent &event) const {
@@ -841,11 +841,11 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     IpqpResult out;
 
-    // task 8: this solve's trace `solve` id, READ only -- see
+    // This solve's trace `solve` id, READ only -- see
     // complete_trace_solve below for why the counter itself advances later.
     const Index trace_solve_id = trace_solve_counter_;
 
-    // ONE ROW PER NON-THROWING SOLVE, and that includes a DECLINE (I9). The emitter sits above
+    // ONE ROW PER NON-THROWING SOLVE, and that includes a DECLINE. The emitter sits above
     // the domain gate because the gate returns early and a decline is an OUTCOME, not a
     // non-event: a decline consuming no label would make the ledger's labels stop counting.
     auto emit_ledger = [&]() {
@@ -870,7 +870,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         ledger_->record(std::move(rec));
     };
 
-    // R5: a solve is marked "completed" (the id becomes observable through
+    // A solve is marked "completed" (the id becomes observable through
     // last_trace_solve_id()) only at the two points past which this call
     // cannot throw -- alongside emit_ledger(), never at entry.
     auto complete_trace_solve = [&]() {
@@ -883,7 +883,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     out.box = make_ipqp_box(qp, ipqp_effective_tr_radius(opts_, overrides));
     const IpqpBounds bounds = make_ipqp_bounds(out.box);
 
-    // --- T4.b: the domain gate --------------------------------------------
+    // --- the domain gate -------------------------------------------------
     if (!bounds.in_domain()) {
         // A DECLINE, NOT AN ESCAPE: nothing here touches `ipqp_escapes` or the K = 3 tally and
         // every other counter stays at its default. The routing chain sends it to the walk.
@@ -905,7 +905,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     //
     // `ipqp_max_iter`'s sentinel discipline is `QpOptions::max_iterations`'s own, taken through the
     // walk's own helper. BOTH CAPS BIND -- the `min` is the point, so a caller who raises
-    // `ipqp_max_iter` alone still gets the hard cap, Amendment C's budget of LAST RESORT.
+    // `ipqp_max_iter` alone still gets the hard cap, the budget of LAST RESORT.
     //
     // The FACTORIZATION cap's sentinel is three times the budget ABOVE, i.e. three times the
     // CLAMPED one: an iteration costs one factorization plus ladder rungs.
@@ -1029,7 +1029,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // --- the warm restart (spec 5.2/5.3) ----------------------------------
     //
     // The section 5.3 clamp, ON EVERY BRANCH so the counter's iff contract holds on the
-    // repair-off arm too (fix round 1, F2). `mu` is adopted as STATE, bounded by the measured
+    // repair-off arm too. `mu` is adopted as STATE, bounded by the measured
     // floor and the cold default.
     auto clamp_mu0 = [&](double payload_mu) {
         double lo_pair = 0.0;
@@ -1044,9 +1044,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         return lo_pair;
     };
 
-    // THE DOMAIN GATE ON AN UNREPAIRED SEED (fix round 1, R1): `ipqp_warm_repair` disables the
+    // THE DOMAIN GATE ON AN UNREPAIRED SEED: `ipqp_warm_repair` disables the
     // REPAIR, never the validation, so an invariant-breaking seed degrades COLD rather than
-    // being consumed raw. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+    // being consumed raw.
     auto seed_needs_the_repair = [&](const IpqpSeed &sd) {
         for (Index j = 0; j < mi; ++j) {
             if (!(sd.s(j) > 0.0) || !(sd.lambda_i(j) > 0.0)) {
@@ -1066,7 +1066,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         return false;
     };
 
-    // R4 (settler ruling, fix round 1): the SAY shift's own delta_p/delta_d,
+    // The SAY shift's own delta_p/delta_d,
     // captured for `ipqp.restart` only -- report values, no trajectory
     // change. 0.0 when the SAY shift never runs.
     double trace_restart_shift_p = 0.0;
@@ -1074,7 +1074,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     // Section 5.2 in three steps -- strict positivity, the SAY shift, proximal re-centering --
     // with the 5.3 clamp between the first two, since the shift's target IS `mu_0`. Every move
-    // folds into `shift_max`. `.superpowers/w1-t7-report.md` FIX ROUND 2, section 4.
+    // folds into `shift_max`.
     auto warm_start_from = [&](const IpqpSeed &sd) {
         w.x = sd.x;
         clamp_seed_into_box();
@@ -1096,7 +1096,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
         // 1. STRICT POSITIVITY (5.2 item 1). The slack is RECOMPUTED from `bi - Ai x`, since the
         //    seed's `s` belongs to the previous subproblem's `(Ai, bi)`; a recompute off an
-        //    ABSENT block is not counted. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+        //    ABSENT block is not counted.
         if (mi > 0) {
             const Vec s_new = (qp.bi - qp.Ai * w.x).cwiseMax(detail::kIpqpRepairSlackEps);
             if (sd.s.squaredNorm() > 0.0) {
@@ -1128,7 +1128,6 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
         // The mu_0-relative floor of 5.2 item 1 -- a clamp, not a refusal, since a price at exact
         // 0 is legitimate. THE BASE GRADE TAKES IT ADDITIVELY instead: `max(z, 0) + eps`.
-        // `.superpowers/w1-t7-report.md` FIX ROUND 2.
         const double eps = detail::kIpqpRepairEps * mu0;
         const bool additive_eps = sd.grade == IpqpRestartGrade::kBaseWarm;
         for (Index j = 0; j < mi; ++j) {
@@ -1183,7 +1182,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 sum_d > 0.0 ? detail::kIpqpSayTargetFraction * mu0 * npd / sum_d : 0.0;
             const double delta_p =
                 sum_z > 0.0 ? detail::kIpqpSayTargetFraction * mu0 * npd / sum_z : 0.0;
-            trace_restart_shift_p = delta_p; // R4: report-only, ahead of the moves below.
+            trace_restart_shift_p = delta_p; // report-only, ahead of the moves below.
             trace_restart_shift_d = delta_d;
             // THE PRIMAL SCALAR MOVES THE SLACKS ONLY: a variable's two bound
             // distances are both functions of one `x`, so no scalar can raise
@@ -1224,7 +1223,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     // The repair-off arm. The seed is taken as given and only `mu_0` is
     // clamped; a seed that would have NEEDED the repair degraded cold above
-    // (ruling R1), so nothing here consumes a zero slack or a zero price.
+    // (by the rule above), so nothing here consumes a zero slack or a zero price.
     auto warm_start_unrepaired = [&](const IpqpSeed &sd) {
         w.x = sd.x;
         w.ye = sd.lambda_e;
@@ -1238,7 +1237,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         (void)clamp_mu0(sd.mu);
     };
 
-    // task 8: the seed's OWN `mu`, captured before any repair touches it --
+    // The seed's OWN `mu`, captured before any repair touches it --
     // the trace's `mu_payload` field (`ipqp.restart`, emitted near this
     // solve's end once `mu0`/the repair counters are all final too).
     double trace_payload_mu = 0.0;
@@ -1253,7 +1252,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             out.restart_grade = seed_copy.grade;
             warm_start_from(seed_copy);
         } else if (seed_needs_the_repair(seed_copy)) {
-            // RULING R1: repair off is not a licence to consume a defective
+            // Repair off is not a licence to consume a defective
             // seed. Degrade cold, mode-local, reported as `kCold`.
             started_warm = false;
             cold_start();
@@ -1273,13 +1272,13 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     // THE BUDGETS ARE PER ATTEMPT (spec 5.5): a second overrun after the kill
     // is an ORDINARY budget escape against the ordinary budget, not the
-    // abandoned attempt's remainder. `.superpowers/w1-t7-report.md` FIX ROUND 3.
+    // abandoned attempt's remainder.
     Index iters_base = 0;
     Index facts_base = before.factorize_count;
 
     // --- the (rho, delta) schedule (spec 3.2) -----------------------------
     //
-    // TWO QUANTITIES, KEPT APART (T4b exists because the code once treated them as one number):
+    // TWO QUANTITIES, KEPT APART (the code once treated them as one number, which was a defect):
     // `rho_sched`/`delta_sched` are section 3.2's PROXIMAL schedule and ARE the subproblem --
     // matrix, RHS and gate; `rho_dem` is 2.2's per-iteration MODIFICATION, matrix-only.
     //
@@ -1312,11 +1311,11 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // Raised by `factorize_once` when the factorization cap refused a call, so
     // a caller can tell "no factorization was taken" from any inertia verdict.
     bool fact_budget_hit = false;
-    // T4c's disclosure band: the item 4 read's own `assemble` call (`weak_scale > 0`, exactly
+    // The disclosure band: the item 4 read's own `assemble` call (`weak_scale > 0`, exactly
     // once per solve) fills these with the band-counted sides' indices; every ladder rung's
-    // `weak_scale == 0` call never touches them. See `.superpowers/w1-t4c-report.md`.
+    // `weak_scale == 0` call never touches them.
     std::vector<Index> band_lower_idx, band_upper_idx;
-    // T4c fix round 3 (T4): the `mu_measured` the band read itself used,
+    // The `mu_measured` the band read itself used,
     // captured at that one call site -- asserted equal to `mu_meas` at the
     // exponent test below, so a future second `mu` cannot silently diverge.
     double mu_at_band_read = std::numeric_limits<double>::quiet_NaN();
@@ -1325,7 +1324,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // the certificate is downgraded. Once armed it never disarms -- "for the WHOLE SOLVE".
     bool evidence_failed = false;
     // Raw item-4 verdict; `out.read_kept_tight` is derived from it only after
-    // every downgrade path has run (T4c R2, report).
+    // every downgrade path has run (see where it is set below).
     bool kept_tight_raw = false;
 
     // --- THE SECTION 6.2 / 6.3 WINDOW -------------------------------------
@@ -1335,13 +1334,13 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // with. SSN's three properties hold: accepted steps only, whole-window, safeguard discards.
     //
     // THE WINDOW-DISCARD RULE, STATED ONCE AND ONLY HERE; every other site that touches it
-    // points back to this paragraph and says nothing more (co-review I-1, twice).
+    // points back to this paragraph and says nothing more.
     //
     //     A window is discarded when, and only when, the INERTIA-DEMANDED SAFEGUARD REACHES A
     //     LEVEL IT HAD NOT REACHED BEFORE -- i.e. when `rho_dem_max` RISES. A move of the
     //     3.2 schedule does NOT discard it, nor does `rho_dem` cycling inside a visited band.
     //
-    // The high-water reading is T4b's and the literal successor of the pre-T4b monotone floor.
+    // The high-water reading is the literal successor of an earlier monotone floor.
     // It is a DATED AMENDMENT of 6.2's text, not a clarification, ratified on two non-empirical
     // grounds; both, and the WITHDRAWN unreachability claim, are plan section 7 note (l).
     const Index stall_w = iopts.stall_window;
@@ -1361,8 +1360,8 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     double dual_start = 0.0;
     Vec start_ye, start_yi, start_zl, start_zu;
     bool have_start = false;
-    // T4c exponent test: the bound duals and mu at the SECOND-TO-LAST accepted iterate. R1 (fix
-    // round 2): `attempt_accepted` counts ACCEPTED steps in THIS ATTEMPT only, so the snapshot
+    // The exponent test: the bound duals and mu at the SECOND-TO-LAST accepted iterate.
+    // `attempt_accepted` counts ACCEPTED steps in THIS ATTEMPT only, so the snapshot
     // never treats the seed as z_{k-1}, and both are reset on a warm-kill (see there).
     Vec prev_zl, prev_zu;
     double prev_mu = 0.0;
@@ -1371,8 +1370,8 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // Section 6.3's third required item: the LEAST-INFEASIBLE point seen.
     double best_primal = kInf;
     Vec best_x;
-    // ITS SLACKS AND DUALS, retained with it: W2's working-set seed classifies THAT point, and
-    // the ratio rule needs both sides of every pair plus the `mu` they are stated against.
+    // ITS SLACKS AND DUALS, retained with it: the walk's working-set seed classifies THAT point,
+    // and the ratio rule needs both sides of every pair plus the `mu` they are stated against.
     Vec best_s, best_yi, best_zl, best_zu;
     double best_mu = 0.0;
 
@@ -1396,7 +1395,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                                                    avg, lo, hi);
     };
 
-    // T4.d -- the relative KKT residual, on the UNREGULARIZED problem.
+    // The relative KKT residual, on the UNREGULARIZED problem.
     auto residuals = [&]() {
         IpqpResiduals r;
         const Vec hx = qp.H.selfadjointView<Eigen::Upper>() * w.x;
@@ -1595,8 +1594,8 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     };
 
     // THE TWO PRIMAL REGULARIZATIONS ARE DIFFERENT OBJECTS AND ENTER THE
-    // MATRIX DIFFERENTLY (spec 2.2 items 2-3 / 3.1 / 3.2 as amended by the T4b
-    // plan of record, plan section 7 note (p)):
+    // MATRIX DIFFERENTLY (spec 2.2 items 2-3 / 3.1 / 3.2 as amended, plan section 7
+    // note (p)):
     //
     //   `rho_sched` is 3.2's PROXIMAL term and DEFINES the subproblem: diagonal, right-hand side
     //   and gate residual alike, on the CALLER'S scale (hence `dsq`). `rho_dem` is 2.2's
@@ -1608,7 +1607,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     //
     // THE `rho_dem == 0` BRANCH IS EXPLICIT AND MUST STAY THAT WAY: folding `+ rho_dem` into the
     // sum would re-associate the expression and move the last bits of every convex solve -- the
-    // branch is what keeps the convex corpus BIT-IDENTICAL (T4b close gate 4). Primal only.
+    // branch is what keeps the convex corpus BIT-IDENTICAL. Primal only.
     auto write_primal_diagonal = [&](double rho_sched, double rho_dem) {
         double *vals = kkt_.matrix().valuePtr();
         const std::vector<double> &src = layout_.primal_diag_source();
@@ -1652,7 +1651,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         }
     };
 
-    // I6 / spec 3.4's SEPARATE FACTORIZATION CAP, enforced BEFORE every factorization, not once
+    // Spec 3.4's SEPARATE FACTORIZATION CAP, enforced BEFORE every factorization, not once
     // per iteration: a ladder rung is a factorization too, and at cap 1 the first ladder paid
     // three before anything stopped it. Call sites consult the flag, never the reading.
     auto factorize_once = [&]() {
@@ -1718,7 +1717,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         }
     };
 
-    // R1 (fix round 2): what `evidence_for_read` actually returned (injected
+    // What `evidence_for_read` actually returned (injected
     // or real), so `ipqp.iter` reports the algorithm's own read, not a
     // second unseamed one. Copied only when a sink is attached.
     hven::linear::InertiaEvidence trace_last_evidence{};
@@ -1726,7 +1725,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // Returns the reading, or -- when the factorization budget refused the call -- `kUnreadable`
     // with `fact_budget_hit` raised. Callers must test the flag FIRST: a budget stop is
     // `kBudget`, never a verdict about a factorization that never ran.
-    // The final read's counts, kept for the second-order report (S0, reporting only): the same
+    // The final read's counts, kept for the second-order report (reporting only): the same
     // evidence object the classifier is handed, no new backend call.
     std::optional<QpInertiaCounts> final_counts;
     auto factor_and_read = [&](bool final_read) {
@@ -1734,10 +1733,10 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             return InertiaRead::kUnreadable;
         }
         // THE FACTORIZATION'S OWN OUTCOME IS READ BEFORE ITS EVIDENCE, and that ordering carries
-        // task 5's split: 2.2's policy permits a step against a factor that EXISTS but could not
+        // the split: 2.2's policy permits a step against a factor that EXISTS but could not
         // be interrogated, and there is no factor at all here. `info()` is the discriminator.
         if (kkt_.info() != Eigen::Success) {
-            // An exactly singular dense factorization under kReport (M8 DN-1d) has
+            // An exactly singular dense factorization under kReport has
             // no numerics but the same remedy as a flagged one; at the ceiling the
             // non-kOk read stops the tier before any solve.
             if (kkt_.inertia_evidence().numerically_singular) {
@@ -1747,7 +1746,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         }
         const hven::linear::InertiaEvidence &ev = evidence_for_read(kkt_, final_read);
         if (trace_ != nullptr && !final_read) {
-            trace_last_evidence = ev; // R1: the same object classify_inertia sees.
+            trace_last_evidence = ev; // the same object classify_inertia sees.
         }
         if (final_read && ev.state == hven::linear::InertiaEvidence::State::kObserved) {
             final_counts = detail::make_inertia_counts(ev, expect_pos, expect_neg);
@@ -1757,7 +1756,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     // EXACTLY ONE FACTORIZATION AND ONE READING (spec 2.2 item 4's own cost
     // statement: "+1 factorization per certified guarded solve"). No ladder,
-    // and -- fix round 1, C0b -- no perturbed retry either.
+    // and no perturbed retry either.
     //
     // The ABSENCE OF A LADDER is the point of keeping this separate from `factorize_with_ladder`:
     // a certification read that CLIMBED is precisely how a saddle gets certified as a minimum.
@@ -1766,22 +1765,22 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // extra factorization" two, and a perturbed reading is not evidence about the assembled
     // matrix at all -- so the honest outcome is note (h)'s `ipqp_final_inertia_read == 2`.
     //
-    // NO INERTIA-DEMANDED MODIFICATION EITHER (T4b): the read is taken at `rho_dem = 0` BY
+    // NO INERTIA-DEMANDED MODIFICATION EITHER: the read is taken at `rho_dem = 0` BY
     // CONSTRUCTION, never from the ladder's memory. Seeding it would ask the item 4 question
-    // about the MODIFIED system; a mutation that does so must fail A11's final-read pins.
+    // about the MODIFIED system; a mutation that does so must fail the final-read test pins.
     auto factorize_and_read_once = [&](double rho_sched, double delta) {
-        // THE READ IS TAKEN ON THE CRITICAL CONE (fix round 1, settler ruling R1): at a bound
+        // THE READ IS TAKEN ON THE CRITICAL CONE: at a bound
         // whose multiplier is essentially zero the off-bound direction IS in the cone, so the
         // read must verify it. Rule and derivation: `ipqp_accumulate_bound_sigma_critical_cone`.
         //
         // WHAT IT COSTS: nothing -- the same single factorization, one extra comparison per bound
-        // side. What it BUYS is the wrong-answer class gate 8 measured (w1-t4b-report.md).
+        // side. What it BUYS is closing a measured wrong-answer class.
         //
         // A DROPPED SIDE CAN ONLY COST A DOWNGRADE, NEVER A FALSE CERTIFICATE: removing curvature
         // can turn a right reading wrong, but can never turn a wrong reading right.
         const double weak_scale = detail::kIpqpWeakActiveFactor * std::sqrt(std::max(mu_meas, 0.0));
-        mu_at_band_read = mu_meas; // T4c T4: what this read's own scale used.
-        // T4c fix round 1: cleared here, the read's own one call site, so a
+        mu_at_band_read = mu_meas; // what this read's own scale used.
+        // Cleared here, the read's own one call site, so a
         // stale index from an earlier read can never survive into this one.
         band_lower_idx.clear();
         band_upper_idx.clear();
@@ -1829,9 +1828,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         // its refusal has already been charged as a reclimb. ONE CHARGE PER ITERATION: the
         // counter answers "did the memory's guess come back too small", not "how many rungs".
         //
-        // TWO ROUTES REACH THAT VALUE and both must be charged (fix round 1, I2 / CX4): this
+        // TWO ROUTES REACH THAT VALUE and both must be charged: this
         // iteration's FIRST trial once the skip rule licenses it, and the rung that ANSWERS a
-        // refused zero-trial before then -- which round 1 charged not at all.
+        // refused zero-trial before then -- which an earlier version charged not at all.
         //
         // (While an evidence failure stands the trial is the POLICY FLOOR, not IC's probe, so its
         // refusal is not a reclimb.)
@@ -1883,10 +1882,10 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 if (floored > rho_dem) {
                     // This factorization WAS rejected -- on evidence the tier
                     // could not use, which `ipqp_inertia_retries` covers
-                    // ("wrong OR evidence-invalid", fix round 1's M2).
+                    // ("wrong OR evidence-invalid").
                     ++out.counters.ipqp_inertia_retries;
                     ++out.counters.ipqp_reg_increases;
-                    // task 8: `ipqp.reg`, the evidence-failure conservative
+                    // Trace: `ipqp.reg`, the evidence-failure conservative
                     // floor -- the one increase reason with no ladder rung
                     // behind it.
                     if (trace_ != nullptr) {
@@ -1907,7 +1906,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             // its reason: repeated multiplication does not reproduce 1e6 exactly, so an exact `>=`
             // guard grants a final rung worth 2.3e-10 relative and a whole numeric factorization.
             const double cap = iopts.regularization_max * (1.0 - detail::kSsnProxCapSlack);
-            // THE PERTURBED-PIVOT ROUTE, AND ITS BOUND (fix round 1, settler ruling R2). Answered
+            // THE PERTURBED-PIVOT ROUTE, AND ITS BOUND. Answered
             // by the PRIMAL ladder while it is ARMED and the primal route has not been abandoned
             // this iteration; otherwise by the DUAL shift. The LATCH lasts one iteration.
             const bool perturbed = read == InertiaRead::kPerturbed;
@@ -1932,14 +1931,14 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 // DUAL shift, never read as right.
                 //
                 // ... AND THAT REMEDY IS THE RIGHT ONE WHILE THE PRIMAL LADDER IS UNARMED, AND
-                // AGAIN ONCE THE PRIMAL ROUTE HAS BEEN TRIED AND FAILED (T4b). Ruiz normalizes a
-                // diagonal to -1 and rung 1.0 annihilates it: `.superpowers/w1-t4b-report.md`.
+                // AGAIN ONCE THE PRIMAL ROUTE HAS BEEN TRIED AND FAILED. Ruiz normalizes a
+                // diagonal to -1 and rung 1.0 annihilates it.
                 //
                 // THE RULE: while the ladder is armed a perturbed pivot says THIS RUNG did not
                 // produce the target inertia, so the ladder advances its own quantity. It is never
                 // read as right, and the TERMINAL reading classifies the escape (note (h)).
                 //
-                // AND IT IS BOUNDED (fix round 1, settler ruling R2): a perturbed pivot whose
+                // AND IT IS BOUNDED: a perturbed pivot whose
                 // cause is DUAL is cleared by NO primal rung, and an unbounded re-route would ride
                 // the ladder to `ipqp_reg_max` for an answer the dual escalation gives in one.
                 //
@@ -1947,7 +1946,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 // IT: `InertiaEvidence` reports pivot COUNTS, never LOCATIONS. Two failed primal
                 // escalations is the approximation; the two reroute counters measure its misses.
                 if (delta >= cap) {
-                    // I8: THE TERMINAL REJECTION IS STILL A REJECTION -- refused on evidence the
+                    // THE TERMINAL REJECTION IS STILL A REJECTION -- refused on evidence the
                     // tier could not use, exactly like every rung before it.
                     ++out.counters.ipqp_inertia_retries;
                     return read;
@@ -1958,10 +1957,10 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 }
             } else {
                 if (rho_dem >= cap) {
-                    ++out.counters.ipqp_inertia_retries; // I8, as above.
-                    // THE CEILING RUNG IS REFUSED, SO IT DOES NOT ENTER THE MEMORY (fix round 1,
-                    // CX3): the memory's whole job is to seed the NEXT trial, and `ipqp_reg_max`
-                    // produced no successful modified factorization. The high-water mark shows it.
+                    ++out.counters.ipqp_inertia_retries; // as above.
+                    // THE CEILING RUNG IS REFUSED, SO IT DOES NOT ENTER THE MEMORY: the memory's
+                    // whole job is to seed the NEXT trial, and `ipqp_reg_max` produced no
+                    // successful modified factorization. The high-water mark shows it.
                     return read;
                 }
                 // ALGORITHM IC'S ESCALATION (plan 2.2's pseudocode, normative).
@@ -1979,7 +1978,6 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 } else {
                     // Only a WRONG reading charges a reclimb: a perturbed report on the primal
                     // route reaches this block too, and it is a backend fact, not curvature.
-                    // (T4b F2; `.superpowers/w1-t4b-report.md`.)
                     if (trying_memory_value && !reclimb_charged && !perturbed) {
                         ++out.counters.ipqp_ladder_reclimbs;
                         reclimb_charged = true;
@@ -1998,7 +1996,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             }
             ++out.counters.ipqp_inertia_retries;
             ++out.counters.ipqp_reg_increases;
-            // task 8: `ipqp.reg`, the ladder's own climb -- covers both the
+            // Trace: `ipqp.reg`, the ladder's own climb -- covers both the
             // primal and the perturbed-pivot dual route; the unmoved
             // quantity reports its unchanged value.
             if (trace_ != nullptr) {
@@ -2009,7 +2007,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 ev.reason = IpqpTraceRegReason::kInertia;
                 emit_trace_reg(ev);
             }
-            // (The emergency `> 2 * fact_budget` guard went with fix round 1's I6:
+            // (The emergency `> 2 * fact_budget` guard went when
             // `factorize_once` now refuses a factorization the budget cannot pay for.)
             //
             // A RUNG IS AN ASSIGNMENT, NOT A RE-SCATTER: `dsq` and the layout's
@@ -2063,7 +2061,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // solves, and section 3.2's proximal terms are the whole of it. Neither of 2.2's
     // modifications belongs here: each is anchored at the CURRENT iterate, contributing zero.
     //
-    // THE DUAL SIDE IS THE SYMMETRIC COMPLETION OF THAT (fix round 1, settler ruling R3): round 1
+    // THE DUAL SIDE IS THE SYMMETRIC COMPLETION OF THAT: an earlier version
     // passed the LADDER-SETTLED `delta` here while the gate measured at `delta_sched`. The
     // escalated `delta` now enters the DIAGONAL only, exactly as `rho_dem` does.
     auto build_rhs = [&](double rho_sched, double delta_sched, double mu_t, bool corrector) {
@@ -2143,7 +2141,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                       step_to_boundary(w.zu, dzu, tau, n)});
     };
 
-    // --- A2: the complementarity-derived mu_0 (docs/notes/2026-10-m7-w2-a2-mu0-design.md s3) --
+    // --- the complementarity-derived mu_0 (docs/notes/2026-10-m7-w2-a2-mu0-design.md s3) --
     //
     // The primal stays the heuristic's. Multipliers: one affine step at the unit-scaled point
     // (every z = its distance, estimates 0), Mehrotra-shifted on the multipliers only; mu_0 is
@@ -2274,13 +2272,13 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     // --- the iteration (spec 3.1) -----------------------------------------
 
-    // A2's residual floor anchor `(mu_s, r_s)`: the attempt's first iterate (re-taken on a
+    // The residual floor anchor `(mu_s, r_s)`: the attempt's first iterate (re-taken on a
     // warm-kill). Read only when `ipqp_mu_residual_floor` is on.
     bool floor_anchor_set = false;
     double floor_mu_s = 0.0;
     double floor_r_s = 0.0;
 
-    // THE STOP POLL (M8 AP-5 G4), hoisted: null unless the SQP driver armed it.
+    // THE STOP POLL, hoisted: null unless the SQP driver armed it.
     const std::atomic<bool> *const stop = stop_flag_;
     detail::poll_stop_begin_solve(stop, detail::StopPollSite::kIpqp);
     for (;;) {
@@ -2309,12 +2307,12 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         const double feas_target = opts_.feasibility_tol * iopts.convergence_slack;
 
         // THE STOPPING RULE (spec 2.3 step 1 / 3.4), through the EXPORTED predicate rather than
-        // inline: task 6's routing chain asks the same question of a returned IpqpResult, and two
+        // inline: the routing chain asks the same question of a returned IpqpResult, and two
         // statements of one rule could drift.
         //
-        // SECTION 5.5's TRUST THRESHOLD (fix round 1, F3): warm DATA is trusted only if its raw
+        // SECTION 5.5's TRUST THRESHOLD: warm DATA is trusted only if its raw
         // barrier level is inside the target too, at the warm ENTRY alone -- after a step the
-        // point is this solve's. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+        // point is this solve's.
         const bool untrusted_warm_seed = warm_live && out.counters.ipqp_iters == iters_base &&
                                          mu_meas > iopts.convergence_slack * opts_.optimality_tol;
         if (!untrusted_warm_seed && ipqp_residuals_meet_target(res, opts_, iopts)) {
@@ -2353,9 +2351,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             const double dual_now = dual_norm_now();
             const double growth = dual_now / std::max(1.0, win_dual0);
 
-            // SECTION 6.3 IS TESTED FIRST, and the order is a ruling. A subproblem can satisfy
+            // SECTION 6.3 IS TESTED FIRST, and the order is deliberate. A subproblem can satisfy
             // both signatures at once, and the two escapes go to different places: `kStall`
-            // routes onward, `kInfeasibleSuspect` is what the W2 feasibility hook answers.
+            // routes onward, `kInfeasibleSuspect` is what the feasibility hook answers.
             if (flat && growth >= detail::kSsnDualGrowthFactor) {
                 fill_infeasibility_evidence(res, /*exhaustion=*/false, primal_now, primal_impr,
                                             dual_now, growth, 0.0, win_ye, win_yi, win_zl, win_zu);
@@ -2392,9 +2390,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
         // --- SECTION 5.5: THE WARM-KILL ------------------------------------
         //
-        // AHEAD of the two ordinary budget tests (fix round 1, R2): while WARM, budget exhaustion
+        // AHEAD of the two ordinary budget tests: while WARM, budget exhaustion
         // is 5.5's overrun and takes the exactly-once cold restart; the cold attempt owns
-        // ordinary escapes. `.superpowers/w1-t7-report.md` FIX ROUND 2, section 5.
+        // ordinary escapes.
         if (warm_live && out.counters.ipqp_iters - iters_base >= warm_budget) {
             warm_live = false;
             out.counters.ipqp_warm_restart_abandoned = 1;
@@ -2419,7 +2417,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             best_zu = Vec();
             best_mu = 0.0;
             have_start = false;
-            // R1 (settler ruling, fix round 2): the abandoned warm attempt's accepted-iterate
+            // The abandoned warm attempt's accepted-iterate
             // history is CLEARED, not carried into the cold attempt -- same precedent as
             // `have_start` above.
             have_prev_accepted = false;
@@ -2480,7 +2478,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             if (R <= std::max(detail::kIpqpRegGateContract * reg_gate_ref, inner_target)) {
                 reg_gate_ref = R;
                 const double proposed = rho_sched * iopts.regularization_decrease;
-                // NOTHING OVERRIDES THE DECREASE ANY MORE EXCEPT THE ABSOLUTE FLOOR (T4b): section
+                // NOTHING OVERRIDES THE DECREASE ANY MORE EXCEPT THE ABSOLUTE FLOOR: section
                 // 2.2 item 3's monotone-per-solve floor is DELETED, so the schedule decays toward
                 // the caller's QP while the ladder answers curvature on its own `rho_dem`.
                 const double target = std::max(proposed, iopts.regularization_min);
@@ -2489,7 +2487,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                     rho_sched = target;
                     moved = true;
                 }
-                // I7: `delta` carries no monotone floor at all (plan section 7
+                // `delta` carries no monotone floor at all (plan section 7
                 // note (g): section 2.2 states the floor for `rho` only), so it
                 // falls to the absolute floor on its own.
                 const double dtarget =
@@ -2498,19 +2496,19 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                     delta_sched = dtarget;
                     moved = true;
                 }
-                // THE TWO OUTCOMES OF A GATED ADVANCE, CLASSIFIED EXACTLY ONCE (T4b re-pin; class
+                // THE TWO OUTCOMES OF A GATED ADVANCE, CLASSIFIED EXACTLY ONCE (class
                 // (a) is deleted with the monotone floor):
                 //
-                //  (b) `rho` and/or `delta` MOVED -> DECREASE (I7: the counter is the SCHEDULE's,
+                //  (b) `rho` and/or `delta` MOVED -> DECREASE (the counter is the SCHEDULE's,
                 //      so an advance that moved `delta` alone is an applied decrease of it).
-                //  (c) NOTHING MOVED, both already on the ABSOLUTE floor -> NEITHER (I2).
+                //  (c) NOTHING MOVED, both already on the ABSOLUTE floor -> NEITHER.
                 //
                 // So `ipqp_prox_center_updates == ipqp_reg_decreases + (class (c) advances)` on
                 // every solve; the difference is the advances taken with the schedule already on
                 // the floor. The tests pin the EXACT accounting rather than the inequality.
                 if (moved) {
                     ++out.counters.ipqp_reg_decreases;
-                    // task 8: `ipqp.reg`, the gate's own decrease -- rho_dem
+                    // Trace: `ipqp.reg`, the gate's own decrease -- rho_dem
                     // is 0 outside the ladder, which this gate never touches.
                     if (trace_ != nullptr) {
                         IpqpRegTraceEvent ev;
@@ -2528,13 +2526,13 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             }
         }
 
-        // THE TWO REGULARIZATIONS, SELECTED SEPARATELY (T4b): `rho_sched` is the subproblem's own
+        // THE TWO REGULARIZATIONS, SELECTED SEPARATELY: `rho_sched` is the subproblem's own
         // proximal weight and is NOT touched here; `rho_dem` is the inertia-demanded modification
         // chosen fresh every iteration. Additive in the matrix; only `rho_sched` reaches the RHS.
-        // A3: counts LICENSED skips (`skip_licensed()`), not trials that began at the memory value:
-        // under `evidence_failed` the first trial may be the evidence floor. Counted at the
-        // iteration's own ladder only (A2's estimate saves and restores the memory around its
-        // call).
+        // The zero-trial-skip counter counts LICENSED skips (`skip_licensed()`), not trials that
+        // began at the memory value: under `evidence_failed` the first trial may be the evidence
+        // floor. Counted at the iteration's own ladder only (the mu_0 estimate saves and restores
+        // the memory around its call).
         if (skip_licensed()) {
             ++out.counters.ipqp_ladder_zero_trial_skips;
         }
@@ -2547,7 +2545,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         InertiaRead read =
             factorize_with_ladder(rho_sched, rho_dem, delta, /*solve_refused=*/false);
 
-        // I4 + N1: READ AFTER THE LADDER SETTLES, COUNTED ONLY IF A STEP IS ACTUALLY TAKEN. `rho`
+        // READ AFTER THE LADDER SETTLES, COUNTED ONLY IF A STEP IS ACTUALLY TAKEN. `rho`
         // is in/out, so this reads the level the step would run at; the increment waits until the
         // step has been applied, since the counter's doc says "iterations TAKEN".
         bool elevated = rho_dem > 0.0;
@@ -2584,7 +2582,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 // an escape and NOT a break -- what the solve can no longer produce is a
                 // CERTIFICATE.
             } else if (read != InertiaRead::kOk) {
-                // I1: CLASSIFIED FROM THE TERMINAL READING ALONE. A solve-scoped
+                // CLASSIFIED FROM THE TERMINAL READING ALONE. A solve-scoped
                 // `saw_readable_wrong` flag used to make a terminal PERTURBED/UNREADABLE stop come
                 // out `kIndefinite`; plan section 7 note (h) makes an evidence-invalid terminal
                 // state NUMERICAL.
@@ -2604,7 +2602,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             };
 
             // 1. THE AFFINE (PREDICTOR) STEP -- mu target 0.
-            // MECHANISM 4'S FIX (T4b): the RHS is built from the SCHEDULE'S subproblem, anchored
+            // The RHS is built from the SCHEDULE'S subproblem, anchored
             // at `zeta`, never from the inertia-demanded modification, whose gradient is zero.
             build_rhs(rho_sched, delta_sched, 0.0, /*corrector=*/false);
             const bool affine_refused = solve_system();
@@ -2646,7 +2644,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 // affine step and gives up the centering the corrector exists for.
                 double target = sigma_m * mu_meas;
                 if (iopts.barrier_residual_floor) {
-                    // A2 / A1-R1: the infeasible-IPM neighbourhood's floor (the A2 page section 4).
+                    // The infeasible-IPM neighbourhood's floor (the mu_0 design page, section 4).
                     const double r = std::max({res.primal_eq, res.primal_iq, res.stationarity});
                     const double floor_k = floor_mu_s * r / std::max(1.0, floor_r_s);
                     if (floor_k > target && floor_k > iopts.barrier_min) {
@@ -2657,10 +2655,11 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 mu_t = std::clamp(target, iopts.barrier_min, iopts.barrier_initial);
             }
 
-            // 3. THE CORRECTOR, against the SAME numeric factorization (Amendment E's
+            // 3. THE CORRECTOR, against the SAME numeric factorization (the
             //    re-entrancy assertion: `KktFactorization::solve` is const and does not mutate the
-            //    factor, so two solves against one factorization are well-formed; W1 asserts this
-            //    executably). A refusal re-takes the affine step too, on the new factorization.
+            //    factor, so two solves against one factorization are well-formed; a test asserts
+            //    this executably). A refusal re-takes the affine step too, on the new
+            //    factorization.
             build_rhs(rho_sched, delta_sched, mu_t, /*corrector=*/true);
             const bool corrector_refused = solve_system();
             if (corrector_refused) {
@@ -2693,7 +2692,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         dual_prev = dual_norm_now();
 
         // Exponent-test snapshot, taken before the step like `dual_prev`; only
-        // a prior accepted step of this attempt qualifies -- never the seed (T4c R1).
+        // a prior accepted step of this attempt qualifies -- never the seed.
         if (attempt_accepted > 0) {
             prev_zl = w.zl;
             prev_zu = w.zu;
@@ -2703,7 +2702,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
 #ifdef HVEN_TESTING
         // The gate is the WHOLE stopping rule, section 5.5's warm-trust guard
-        // included (fix round 1, review M7): on an untrusted warm entry the
+        // included: on an untrusted warm entry the
         // solve does not stop even where the residual predicate holds.
         observe_accepted_step(
             w.dx, w.ds, w.dye, w.dyi, w.dzl, w.dzu, alpha_p, alpha_d, out.residuals.worst(),
@@ -2749,14 +2748,14 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
         // A COMPLETED PREDICTOR+CORRECTOR PAIR, and only that, is one iteration -- see
         // `IpqpCounters::ipqp_iters`. Every break above leaves these two lines unreached, which
-        // IS the exclusion both fields document ("iterations taken", N1).
+        // IS the exclusion both fields document ("iterations taken").
         ++out.counters.ipqp_iters;
-        ++attempt_accepted; // R1: this attempt's own accepted-step count.
+        ++attempt_accepted; // this attempt's own accepted-step count.
         rho_dem_final = rho_dem;
 
-        // task 8: `ipqp.iter`. `trace_last_evidence` is what
+        // Trace: `ipqp.iter`. `trace_last_evidence` is what
         // `evidence_for_read` returned for this iteration's accepted read --
-        // the injection seam's own value when active, R1 fix round 2.
+        // the injection seam's own value when active.
         if (trace_ != nullptr) {
             const hven::linear::InertiaEvidence &iev = trace_last_evidence;
             IpqpIterTraceEvent ev;
@@ -2772,7 +2771,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             ev.sigma = sigma_m;
             ev.alpha_p = alpha_p;
             ev.alpha_d = alpha_d;
-            // R1: absence is DERIVED from the read's own state, explicitly
+            // Absence is DERIVED from the read's own state, explicitly
             // both ways -- never left to a default that happens to agree.
             if (iev.state == hven::linear::InertiaEvidence::State::kObserved) {
                 ev.inertia = std::array<Index, 3>{iev.positive, iev.negative, iev.zero};
@@ -2781,13 +2780,13 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 ev.inertia = std::nullopt;
                 ev.zero_derived = false;
             }
-            ev.perturbed = iev.perturbed_pivots; // absent on Accelerate, R1.
+            ev.perturbed = iev.perturbed_pivots; // absent on Accelerate.
             emit_trace_iter(ev);
         }
         if (elevated) {
             ++out.counters.ipqp_iters_at_elevated_rho;
             if (out.counters.ipqp_prox_center_updates == prox_updates_pre) {
-                // THE ARMED WALK, COUNTED (T4b plan 2.1's declared gap): the ladder is armed and
+                // THE ARMED WALK, COUNTED (a declared gap of the design): the ladder is armed and
                 // the 3.2 gate did not advance, so `zeta` and `rho_sched` are pinned while the
                 // iterate walks a negative-curvature direction. Measured rather than assumed.
                 ++out.counters.ipqp_iters_ladder_armed_no_advance;
@@ -2813,7 +2812,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
 
     if (converged) {
         if (!iopts.require_final_inertia) {
-            // I5, SETTLER RULING (spec section 9's own row: "off = certificate always
+            // By design (spec section 9's own row: "off = certificate always
             // downgraded"). A DOWNGRADE, NOT AN ESCAPE -- the earlier `kNumerical` turned an
             // option-driven skip into a census entry and a K = 3 charge on a clean solve.
             //
@@ -2823,9 +2822,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             out.certificate_downgraded = true;
             // escape stays kNone -- see the status note at the outcome switch.
         } else {
-            // C0, SETTLER RULING: section 2.2 item 4's "schedule's residual level" is the level
+            // Section 2.2 item 4's "schedule's residual level" is the level
             // the schedule DECAYS TO (`ipqp_reg_floor`), not wherever `rho_sched` sits when the
-            // solve stops. `.superpowers/w1-t4-report.md:495` (F1).
+            // solve stops.
             //
             // The distinction is a wrong-answer bug, not a nicety: a solve can converge BEFORE the
             // schedule ever advances (H = [-1], g = 0 is stationary at iteration 0 with
@@ -2839,7 +2838,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             refresh_distances();
             const InertiaRead read = factorize_and_read_once(iopts.regularization_min, delta_sched);
             if (fact_budget_hit) {
-                // N2 (SETTLER RULING, fix round 2): A READ THAT NEVER HAPPENED IS `3`, NOT `2` --
+                // A READ THAT NEVER HAPPENED IS `3`, NOT `2` --
                 // `2` is ATTEMPTED-and-unusable. The ESCAPE stays `kBudget`, and the certificate
                 // is downgraded because an unread certificate does not stand.
                 out.counters.ipqp_final_inertia_read = 3;
@@ -2847,14 +2846,14 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 escape = IpqpEscape::kBudget;
             } else if (read == InertiaRead::kOk) {
                 out.counters.ipqp_final_inertia_read = 0;
-                // T4c disclosure (R4): exposure exists only in a certificate issued STANDING ALONE
+                // Disclosure: exposure exists only in a certificate issued STANDING ALONE
                 // at mu_stop -- composition downstream closes it, and a stopping-mu/geometry rule
-                // is M7. See `.superpowers/w1-t4c-report.md`.
+                // is future work.
                 const Index band_count =
                     static_cast<Index>(band_lower_idx.size() + band_upper_idx.size());
                 out.counters.ipqp_read_kept_tight_sides = band_count;
 
-                // T4: the exponent test reads the SAME mu the band read
+                // The exponent test reads the SAME mu the band read
                 // itself used -- asserted, not just argued (see
                 // `mu_at_band_read`'s own declaration).
                 assert((std::isnan(mu_at_band_read) || mu_at_band_read == mu_meas) &&
@@ -2898,12 +2897,12 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 out.certificate_downgraded = true;
                 escape = IpqpEscape::kIndefinite;
             } else {
-                // C0b: UNREADABLE, PERTURBED, **or** a factorization that FAILED. A perturbed
+                // UNREADABLE, PERTURBED, **or** a factorization that FAILED. A perturbed
                 // factorization is no reading at all and a failed one is not even a factor;
                 // note (h)'s `== 2`, numerical, covers all three.
                 //
-                // SECTION 2.2'S EVIDENCE-FAILURE POLICY DOES NOT REACH HERE, and that is the
-                // ruling rather than an oversight: the policy permits A STEP at a conservative
+                // SECTION 2.2'S EVIDENCE-FAILURE POLICY DOES NOT REACH HERE, and that is
+                // deliberate rather than an oversight: the policy permits A STEP at a conservative
                 // floor, and the item 4 read takes no step. So the certificate cannot stand.
                 out.counters.ipqp_final_inertia_read = 2;
                 out.certificate_downgraded = true;
@@ -2920,12 +2919,12 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         out.certificate_downgraded = true;
     }
 
-    // R2 (settler ruling, fix round 2): the flag is set HERE, once the downgrade above (and every
+    // The flag is set HERE, once the downgrade above (and every
     // earlier one) has had its say -- a clean item 4 read that this whole-solve rule later
-    // overrides reports FALSE, counters left populated. See `.superpowers/w1-t4c-report.md`.
+    // overrides reports FALSE, counters left populated.
     out.read_kept_tight = kept_tight_raw && !out.certificate_downgraded;
 
-    // THE SECOND-ORDER REPORT (S0, reporting only): a converged solve whose certificate stands
+    // THE SECOND-ORDER REPORT (reporting only): a converged solve whose certificate stands
     // passed its final read kOk -- an agreeing read of the proximal, barrier-weighted KKT matrix
     // at (regularization_min, delta_sched, mu_meas); every other exit reaching here stands on the
     // structural basis alone.
@@ -2940,7 +2939,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         std::nullopt, opts_.hessian_known_convex);
     assert(detail::second_order_report_well_formed(out.second_order));
 
-    // task 8: `ipqp.restart`/`ipqp.certify`, emitted here because every fact
+    // Trace: `ipqp.restart`/`ipqp.certify`, emitted here because every fact
     // either needs is already final by this point -- see the report for why
     // that lets one place read them rather than threading a partial event.
     if (trace_ != nullptr) {
@@ -2950,7 +2949,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                         ? IpqpTraceRestartGrade::kBase
                         : IpqpTraceRestartGrade::kCold;
         rev.repaired = out.counters.ipqp_restart_repairs != 0;
-        rev.shift_p = trace_restart_shift_p; // R4: the SAY shift's own split, not the max-fold.
+        rev.shift_p = trace_restart_shift_p; // the SAY shift's own split, not the max-fold.
         rev.shift_d = trace_restart_shift_d;
         rev.mu0 = mu0;
         rev.mu_payload = trace_payload_mu;
@@ -2988,9 +2987,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         break;
     }
     if (out.certificate_downgraded && out.escape_reason == IpqpEscape::kNone) {
-        // A DOWNGRADE WITHOUT AN ESCAPE. Two ways in: the option-off read (I5's ruling,
+        // A DOWNGRADE WITHOUT AN ESCAPE. Two ways in: the option-off read (by design,
         // `ipqp_final_inertia_read == 3`) and a mid-solve evidence failure whose final read came
-        // back clean. TASK 5'S STATUS RULING, argued in ipqp_engine.h's STATUS VOCABULARY note.
+        // back clean. The STATUS RULE, argued in ipqp_engine.h's STATUS VOCABULARY note.
         out.status = QpStatus::kNumericalError;
     }
 
@@ -3028,7 +3027,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         break;
     }
 
-    // task 8: `ipqp.escape`, one per genuine escape -- `kNone` (clean or
+    // Trace: `ipqp.escape`, one per genuine escape -- `kNone` (clean or
     // downgraded-without-escape) never fires it, matching the census above.
     if (trace_ != nullptr && out.escape_reason != IpqpEscape::kNone) {
         IpqpEscapeTraceEvent eev;

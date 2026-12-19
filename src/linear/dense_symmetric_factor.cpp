@@ -6,7 +6,7 @@
 
 // The 2x2 block read, shared with the dense arm's block walk.
 #include <hven/detail/linear/block_decode.h>
-// The per-call thread scope, shared with the sparse session (M6 W5 T8.8).
+// The per-call thread scope, shared with the sparse session.
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -78,8 +78,8 @@ int DenseSymmetricFactor::factorize_core(ConstMatRef A, Triangle triangle, const
     factors_ = A;
     ipiv_.assign(static_cast<std::size_t>(n), 0);
 
-    // APPLIED FOR THIS CALL AND UNDONE AFTER IT (M6 W5 T8.8). The scope is a
-    // no-op at 0, which is the default and every pre-T8.8 caller's value, so
+    // APPLIED FOR THIS CALL AND UNDONE AFTER IT. The scope is a
+    // no-op at 0, which is the default and every earlier caller's value, so
     // the emitted call is what it always was unless a count was asked for.
     const detail::MklThreadScope threads(threads_);
     const auto info =

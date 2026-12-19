@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 # (see LICENSE).
-"""Mutation runner for the stationarity-witness reading (M8 QPC-S; leg L6).
+"""Mutation runner for the stationarity-witness reading (leg L6).
 
-Spec: DECLARATION-QPCS-legs-r3 r3-4.10 (rc semantics), AMENDMENT-QPCS-M8 sections 3.5 and 5 row 8.
+Spec: see the stationarity-witness design notes in docs/notes.
 
 usage: run_mutations.py <build dir> [--only M5,ME2] [--extra FILE.json] [--anchors-only]
                         [--instruments FILE]
@@ -48,7 +48,7 @@ that were called MF1 and MF2 before the amendment are renamed FL1 and FL2):
   MF3 fold dropped at the cap retry                (retried)    killer SqpWitnessFold.CapRetryReadsAreFolded
   MF4 fold dropped at the elastic rung             (qs_e)       killer SqpWitnessFold.ElasticRungReadsAreFolded
   MF5 fold dropped at the restoration phase        (phase)      killer SqpWitnessFold.RestorationPhaseReadsAreFolded
-(MFk follows the order of the five SqpWitnessFold tests in AMENDMENT-QPCS-M8 section 5 row 8.)
+(MFk follows the order of the five SqpWitnessFold tests.)
 """
 import datetime
 import hashlib
@@ -214,7 +214,7 @@ mut("M25", "the null candidate removed (a completeness mutation)",
     [("            add_candidate(kCandidateNull, Vec::Zero(comp.nu()), 0);\n", "")],
     ["FN_NullWinsWhenTheRowIsVisible"])
 
-# ---- the row snap and the flip noise share (settler C621 amendment). A snap only generates
+# ---- the row snap and the flip noise share ( amendment). A snap only generates
 # candidates and every verdict is the from-scratch check of the snapped vector, so no snap mutation
 # can create a pass: these are completeness / invariance mutations, each with a named killer.
 SNAP_READ_THROUGH = ("        const Index k = snap_rows(sd, lam, snap_scratch);\n        add_candidate(id, lam, k);",
@@ -255,7 +255,7 @@ mut("FL1", "the flip reading's noise share nu removed (both sides)",
     [("hv.m - nu_hat(k);", "hv.m;"), ("sv.m - nu_star(k);", "sv.m;")],
     ["FF_FlipCountsBeyondTheNoiseShare"])
 
-# ---- the review riders (M4) and the exact/floor ruling: one mutant per newly covered site.
+# ---- the review riders and the exact/floor decision: one mutant per newly covered site.
 mut("MEF", "exact turned into floor at the boundary: the candidate evaluation's exact allowance halved",
     [("        const double e = column_excess(f, i, v);",
       "        const double e = std::max(0.0, std::abs(v.r) - 0.5 * f.c_(i) * kUnitRoundoff * v.m);")],
@@ -309,7 +309,7 @@ mut("C4", "refinement steps 2 -> 0",
     ["FR_RefinementWinsInStageOne"])
 
 
-# ---- the exit data-half reading (AMENDMENT-QPCS-M8 section 3.5). Each names its killers; FX3
+# ---- the exit data-half reading. Each names its killers; FX3
 # (QpWitnessSeam.FX3_*, hven_qp_seam_tests) is the engine-level killer of ME2 and ME3. All are PARITY
 # mutants: every named killer must fail under them.
 FX3 = "QpWitnessSeam.FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras"
@@ -348,7 +348,7 @@ mut("ME5", "an exit refusal counted on contract errors",
       "        ++w.witness_contract_errors;\n        ++w.witness_exit_data_half_refusals;\n        return;")],
     ["FX4_ContractErrorCountsNoExitRefusal"])
 
-# ---- the five fold-drop mutants (AMENDMENT-QPCS-M8 section 5 row 8): the experimental store's fold
+# ---- the five fold-drop mutants: the experimental store's fold
 # (`+=`, which carries the qp.witness_* counters since step 9a of the final API round) dropped at SQP
 # fold site k, killed by the SqpWitnessFold test of site k.
 FOLD = "%s.diagnostics.experimental += %s.counters.diagnostics.experimental;"

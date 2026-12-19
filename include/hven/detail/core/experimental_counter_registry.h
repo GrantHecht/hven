@@ -130,27 +130,27 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "\n" \
       "Sum of ceil(N^3 / 3) over those factorizations.") \
     X(21u, 20, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
-      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "--- amendments (semantics defined by the reading that writes them) ---\n" \
       "\n" \
       "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
       "partition can be audited against it.") \
     X(22u, 21, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
-      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "--- amendments (semantics defined by the reading that writes them) ---\n" \
       "\n" \
       "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
       "partition can be audited against it.") \
     X(23u, 22, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
-      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "--- amendments (semantics defined by the reading that writes them) ---\n" \
       "\n" \
       "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
       "partition can be audited against it.") \
     X(24u, 23, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
-      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "--- amendments (semantics defined by the reading that writes them) ---\n" \
       "\n" \
       "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
       "partition can be audited against it.") \
     X(25u, 24, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
-      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "--- amendments (semantics defined by the reading that writes them) ---\n" \
       "\n" \
       "Reading-internal contract violations (never a pass).") \
     X(26u, 25, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \

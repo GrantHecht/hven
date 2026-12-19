@@ -76,7 +76,7 @@
       "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
     X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
-      "EXPERIMENTAL — the ruling on the data in docs/notes/2026-12-restoration-speed.md "          \
+      "EXPERIMENTAL — the decision on the data in docs/notes/2026-12-restoration-speed.md "        \
       "section 5 is pending. "                                                                     \
       "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at " \
       "their closed form. The restoration phase's slack reset (2026-12 restoration speed). "      \
@@ -87,7 +87,7 @@
       "objective is the parent's l1 violation; it is taken only if that violation falls. The "    \
       "ceiling is an absolute width, so without the reset a phase restoring a violation of "      \
       "1e4..1e6 is held to steps whose curved rows move under ~100 units. One more values "       \
-      "evaluation per such trial. False (the default, pending a ruling on the data in "           \
+      "evaluation per such trial. False (the default, pending a decision on the data in "         \
       "docs/notes/2026-12-restoration-speed.md section 5): the refusal stands.")                  \
     X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
       "EXPERIMENTAL — no calibrated value with a win. "                                            \
@@ -109,7 +109,7 @@
       "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
       "layer runs.")                                                                               \
     X(19, trust_region_reset, false, false, r_any(), "0.2.1",                                      \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every major "        \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: every major "      \
       "iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min, "    \
       "0.1 * trust_region_initial) (+inf read as trust_region_max), the radius a restoration "     \
       "already resumes at: after an accepted step the radius is max(Delta, Delta0), the growth "   \
@@ -122,7 +122,7 @@
       "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
       "(the default): an accepted step carries its radius on, however small.")                   \
     X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: a rejected trial "   \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: a rejected trial " \
       "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
       "the trial was built from (the original step when a second-order correction was tried), "    \
       "and the non-finite step rollback shrinks the radius of the step it undoes the same way; "   \
@@ -175,7 +175,7 @@
       "after max_line_search_backtracks rejected trials the step one division below the last "     \
       "trial is committed untested (counted by ipm.untested_step_commits).")                       \
     X(8, acceptance_reset_on_free_mu, false, false, r_any(), "0.2.1",                             \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: at every "          \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: at every "        \
       "iteration the monitored barrier governor spends in its free mode (and every iteration of " \
       "the classic adaptive governor, which has no other mode), outside an active nested "        \
       "restoration phase, the filter acceptance test discards its stored (phi, theta) pairs "     \
@@ -233,7 +233,7 @@
       "bound distance (capped at 1e3 for a bound), which makes every starting complementarity "    \
       "product equal to barrier_initial.")                                                         \
     X(12, free_mu_sigma_min, 0.0, 0.0, r_closed(0.0, 0.8), "0.2.1",                              \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. A lower bound sigma_min " \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. A lower bound sigma_min "\
       "on the centring parameter of the free-mode LOQO barrier oracle (advanced.barrier_mode "    \
       "kLoqo, in the classic adaptive governor and in the monitored governor's free mode): "      \
       "mu = max(sigma, sigma_min) * (average complementarity), sigma = min(0.8, 0.1 (0.05 "       \
@@ -335,7 +335,7 @@
       "times, and advanced.skip_unperturbed_attempts skips the unshifted factorization in 3 of "   \
       "4 iterations after four shifted ones.")                                                     \
     X(20, relax_inequality_rows, false, false, r_any(), "0.2.1",                                  \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every inequality "  \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: every inequality "\
       "row is relaxed as the variable bounds are (Waechter-Biegler 2006 (35); Ipopt relaxes d_L " \
       "and d_U with x_L and x_U): the row g(x) <= b (or b <= g(x)) is relaxed by "                \
       "min(1e-4, bound_relax_factor * max(1, |b|)) with b the declared bound (0 for rows stated "  \
@@ -347,7 +347,7 @@
       "rows. Inert at bound_relax_factor 0. False (the default): only the variable bounds are "    \
       "relaxed.")                                                                                 \
     X(21, gradient_scaling, false, false, r_any(), "0.2.1",                                       \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the problem is "    \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: the problem is "  \
       "scaled by the gradient-based rule of Waechter-Biegler 2006 Sec. 3.8 (Ipopt's "             \
       "nlp_scaling_method gradient-based, nlp_scaling_max_gradient 100, nlp_scaling_min_value "    \
       "1e-8), computed once per solve from the derivatives at the caller's start point before it " \
@@ -368,7 +368,7 @@
       "The nested restoration phase works on the scaled problem. False (the default): no "         \
       "scaling but objective_scale.")                                                             \
     X(23, published_multiplier_estimate, false, false, r_any(), "0.2.1",                          \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the starting "       \
+      "EXPERIMENTAL -- the default is pending a decision on the evidence. True: the starting "     \
       "equality multipliers are Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares estimate: " \
       "the right-hand side of (36) carries the bound multipliers, grad f - z_L + z_U on the "      \
       "variables and the slacks' bound multipliers (the starting inequality multipliers) on the "  \

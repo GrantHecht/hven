@@ -27,7 +27,7 @@
       "When the dense factorization arm is used: kAuto takes it for each analyzed pattern of "     \
       "order n <= 105, the sparse backend above, so one solve can use both.\n"                     \
       "\n"                                                                                         \
-      "When the dense factorization arm is used: `kAuto` (the default; M8 DN-3):\n"                \
+      "When the dense factorization arm is used: `kAuto` (the default):\n"                         \
       "the dense arm for each analyzed pattern of order n <= 105, the library's\n"                 \
       "threshold for this engine, the sparse backend above it, so one solve can\n"                 \
       "use both; `kNever`: the sparse backend always; or `kAlways`, which\n"                       \
@@ -176,8 +176,8 @@
       "exists. No extra model evaluation: both predicates are read off the first\n"                \
       "subproblem itself, never from a fresh eval_ci call.")                                       \
     X(elastic_rung_engine, r_any(),                                                                \
-      "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit "      \
-      "criterion demands, under which it ships off.\n"                                             \
+      "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the measured win "         \
+      "required to ship it on, under which it ships off.\n"                                        \
       "Which engine solves the elastic ladder's rungs. Default `kWalk`: the\n"                     \
       "active-set walk hot-chains rung to rung, which a tier-solved rung cannot\n"                 \
       "(it costs a second symbolic analysis). `kTier` hands each rung to the\n"                    \
@@ -217,7 +217,7 @@
       "\n"                                                                                         \
       "Which walk solves are dumped; default `kOff`.")                                             \
     X(ssn_proximal_carry, r_any(),                                                                 \
-      "EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.\n"                        \
+      "EXPERIMENTAL — not validated: no benchmark comparison has confirmed it yet.\n"              \
       "Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.\n"       \
       "\n"                                                                                         \
       "Read the proximal carry off an ingested SqpWarmStart.\n"                                    \
@@ -255,9 +255,9 @@
       "under\n"                                                                                    \
       "SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.")     \
     X(ssn_sigma_rule, r_any(),                                                                     \
-      "EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3 "        \
-      "ratification as a bounded-downside option; that ratification's promotion terms are not"     \
-      " yet met.\n"                                                                                \
+      "EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted after a benchmark "   \
+      "comparison as a bounded-downside option; the terms for promoting it to the default are "    \
+      "not yet met.\n"                                                                             \
       "The SSN regularization (sigma) rule.\n"                                                     \
       "\n"                                                                                         \
       "The two SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                    \
@@ -266,8 +266,8 @@
       "`qp_mode == QpMode::kWalk`, and each defaults to the shipped\n"                             \
       "iteration's own setting.")                                                                  \
     X(ssn_infeasibility_rule, r_any(),                                                             \
-      "EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation "      \
-      "the M7 W3 ratification ordered has not been run.\n"                                         \
+      "EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the re-derivation of its "    \
+      "1e-4 threshold, required before it can be promoted, has not been run.\n"                    \
       "What turns an SSN infeasibility suspicion into an exit.\n"                                  \
       "\n"                                                                                         \
       "What turns an SSN infeasibility suspicion into an exit; see\n"                              \
@@ -379,7 +379,7 @@
     X(restoration_resume_reduction, r_closed_open(0.0, 1.0),                                       \
       "Sufficient-reduction resume fraction of the entry violation. 0 is off.\n"                   \
       "\n"                                                                                         \
-      "The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).\n"      \
+      "The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1.\n"             \
       "At k > 0 the restoration phase also resumes at a point with\n"                              \
       "`h_r <= k * restoration_h_in` and its box held, when the sub-solve certified\n"             \
       "nothing (kNumericalError, kStalled, the phase's own work limit, or a kOptimal inside\n"     \
@@ -392,12 +392,12 @@
       "fallen by 10% over this many factorizations and at least five passes; a window of 0 "       \
       "means after five passes.\n"                                                                 \
       "\n"                                                                                         \
-      "The restoration phase's stall window, in factorizations (RF-1); >= 0, default 5000.\n"      \
+      "The restoration phase's stall window, in factorizations; >= 0, default 5000.\n"             \
       "The phase ends when its best parent violation (over every phase iterate) has not "          \
       "fallen\n"                                                                                   \
       "by at least 10% over the last this-many factorizations, measured against a reference "      \
       "at\n"                                                                                       \
-      "least five passes back (RF-1c): a stall verdict rests on at least six passes of the\n"      \
+      "least five passes back: a stall verdict rests on at least six passes of the\n"              \
       "current run, so a window of 0 means \"after five passes\". A regularized restart starts "   \
       "a\n"                                                                                        \
       "fresh window but keeps the best. A stalled phase ends at its best-h point; one the\n"       \
@@ -480,7 +480,7 @@
     X(max_restoration_escapes, r_ge(0.0),                                                          \
       "Second-order escapes from a refuted restoration certificate allowed per entry.\n"           \
       "\n"                                                                                         \
-      "Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;\n"   \
+      "Second-order ESCAPES allowed per restoration entry. Default 3;\n"                           \
       "must be >= 0.\n"                                                                            \
       "\n"                                                                                         \
       "A kOptimal restoration sub-solve at a point that still violates the constraints is\n"       \

@@ -98,7 +98,7 @@ TEST(KktFactorizationFaultTest, SymbolicFailureIsRecordedRatherThanPropagated) {
     EXPECT_EQ(kkt.factor_flops(), 0);
 }
 
-// M6 W1 T3.a. The projection's THIRD lossy step -- an absent perturbed-pivot
+// The projection's THIRD lossy step -- an absent perturbed-pivot
 // count read as the integer 0 -- is the one no fixture can exhibit on the MKL
 // backend, because a real MKL factorization always counts. The seam produces
 // it: a factorization that did not happen leaves no pivot count at all, and
@@ -269,7 +269,7 @@ TEST(KktFactorizationFaultTest, PardisoFailedFactorizationReportsNoInertia) {
     EXPECT_LT(kkt.neigs(), 0);
     EXPECT_EQ(kkt.ppivs(), 0);
 
-    // M6 W1 T3.a: the same failure, read through the unprojected accessor.
+    // The same failure, read through the unprojected accessor.
     // ppivs()'s 0 above is the value_or(0) collapse, not a count; the evidence
     // says so, and also carries the state the three ints have no room for.
     EXPECT_EQ(kkt.inertia_evidence().state, hven::linear::InertiaEvidence::State::kUnavailable);

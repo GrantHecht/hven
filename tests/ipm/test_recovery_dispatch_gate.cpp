@@ -309,7 +309,7 @@ TEST(RecoveryDispatchGate, ValidateAcceptsFunnelWithWatchdog) {
 TEST(RecoveryDispatchGate, ValidateAcceptsFilterWithWatchdog) {
     IpmOptions settings;
     settings.advanced.acceptance_mode = IpmAcceptanceMode::kFilter;
-    // M7 W2 D1 (2026-09-18): the governor is written EXPLICITLY here, where it
+    // The governor is written EXPLICITLY here, where it
     // used to be inherited. This case is about the watchdog composing with a
     // non-classic strategy above the FREE-ONLY governor, opted into by
     // never_monotone -- and never_monotone is contradictory with the monitored
@@ -324,7 +324,7 @@ TEST(RecoveryDispatchGate, ValidateAcceptsFilterWithWatchdog) {
 
 // Settings::validate()'s barrier_governor_mode/never_monotone truth table (see the
 // guard's comment in ipm_solver.cpp): funnel/filter with barrier_governor_mode=
-// classic_adaptive (monitored is the default since M7 W2 D1, 2026-09-18) and
+// classic_adaptive (monitored is the default since the 2026-09-18 default change) and
 // never_monotone=false rejects; either opt-in (barrier_governor_mode=monitored, or
 // never_monotone=true) accepts; the two opt-ins together are a direct
 // contradiction and reject; classic_merit/merit are unaffected in every
@@ -434,13 +434,13 @@ TEST(RecoveryDispatchGate, FunnelSelectionConstructsFunnelAcceptance) {
         o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
         // The monotone-barrier opt-in that validate() requires alongside
         // funnel/filter. Written here because set_options() checks the WHOLE
-        // value -- before M6 W5 T8.3 this test wrote the strategy straight into
+        // value -- this test once wrote the strategy straight into
         // the mutable settings() reference, which no per-field setter and no
         // whole-struct check ever saw. never_monotone rather than a governor
         // change, so the only dispatch input that moves is the acceptance one
         // this test is about.
         //
-        // M7 W2 D1 (2026-09-18) made the governor a WRITE rather than an
+        // The 2026-09-18 default change made the governor a WRITE rather than an
         // inheritance, and that sentence above is why: the default governor is
         // now monitored, never_monotone contradicts it, and the pre-event
         // classic_adaptive has to be named for the acceptance strategy to stay
@@ -462,13 +462,13 @@ TEST(RecoveryDispatchGate, FilterSelectionConstructsFilterAcceptance) {
         o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFilter;
         // The monotone-barrier opt-in that validate() requires alongside
         // funnel/filter. Written here because set_options() checks the WHOLE
-        // value -- before M6 W5 T8.3 this test wrote the strategy straight into
+        // value -- this test once wrote the strategy straight into
         // the mutable settings() reference, which no per-field setter and no
         // whole-struct check ever saw. never_monotone rather than a governor
         // change, so the only dispatch input that moves is the acceptance one
         // this test is about.
         //
-        // M7 W2 D1 (2026-09-18): the governor is written, not inherited -- see
+        // The governor is written, not inherited -- see
         // the funnel case above for the reason. Note that `filter` is now the
         // DEFAULT acceptance strategy, so this test would pass without the
         // acceptance write; it is kept explicit because what it pins is the
@@ -486,7 +486,7 @@ TEST(RecoveryDispatchGate, FilterSelectionConstructsFilterAcceptance) {
 // IpmOptions::barrier_governor_mode = monitored must construct
 // MonitoredBarrierGovernor, and classic_adaptive must construct
 // ClassicAdaptiveGovernor. BOTH ARE ASSERTED DIRECTLY, and the second one is
-// asserted here because M7 W2 D1 (2026-09-18) made it impossible to leave to
+// asserted here because the 2026-09-18 default change made it impossible to leave to
 // inference.
 //
 // Until that event this comment read "the default, classic_adaptive,
@@ -516,7 +516,7 @@ TEST(RecoveryDispatchGate, MonitoredSelectionConstructsMonitoredGovernor) {
     EXPECT_FALSE(governor->in_monotone_mode());
 }
 
-// The other half of that dispatch, direct since M7 W2 D1 (see the comment
+// The other half of that dispatch, direct since that change (see the comment
 // above). classic_adaptive is no longer the default, so nothing else in this
 // file constructs it any more.
 //
@@ -541,8 +541,9 @@ TEST(RecoveryDispatchGate, ClassicAdaptiveSelectionConstructsClassicAdaptiveGove
         EXPECT_EQ(dynamic_cast<hven::detail::MonitoredBarrierGovernor *>(governor), nullptr);
     }
     {
-        // A solver left entirely alone: the selector names the monitored governor (since W2
-        // D1), and the experimental ipm.monotone_barrier, on by default since 0.2.1 (declared),
+        // A solver left entirely alone: the selector names the monitored governor (since the
+        // default change), and the experimental ipm.monotone_barrier, on by default since 0.2.1
+        // (declared),
         // replaces it with the monotone schedule.
         hven::detail::IpmSolverImpl solver;
         ASSERT_EQ(solver.options().advanced.barrier_governor_mode,

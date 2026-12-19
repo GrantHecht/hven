@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W1 T9 -- the IPQP tier's ACCEPTANCE battery (spec section 8: A1, A2, A3,
+// -- the IPQP tier's ACCEPTANCE battery (spec section 8: A1, A2, A3,
 // A5, A11). The engine-, routing-, certification- and restart-level pins live
 // in their own files; the acceptance question is whether the tier does the job.
 
@@ -53,12 +53,12 @@ using test_support::HsProblem;
 using test_support::make_e1_cell;
 using test_support::make_hs;
 
-/// E1's own gate: every cell converges in fewer than 40 tier iterations.
+/// The acceptance gate: every cell converges in fewer than 40 tier iterations.
 constexpr Index kE1IterGate = 40;
 
 /// F7's OWN path-interface geometry, tied to the corpus rather than restated:
 /// A1/A2/A3/A5 stand on the `p` the corpus's own cells run at, and the warm
-/// hop below is the corpus's continuation source (fix round 1, M4).
+/// hop below is the corpus's continuation source.
 constexpr double kWideP = corpus::detail::kPathInterfaceP;
 constexpr double kWarmP0 = corpus::detail::kPathInterfaceP0;
 
@@ -144,7 +144,7 @@ RealizedFace solve_and_read_face(Index nodes, double p) {
 
 /// The junction READ, cached: one walk solve, and every A1 cell below places
 /// its blocks at the indices it returns. `blocks` is carried rather than
-/// asserted here -- see the test that owns the claim (fix round 1, M8).
+/// asserted here -- see the test that owns the claim.
 struct JunctionRead {
     Index nodes = 0;
     Index left = 0;  ///< first active row index
@@ -250,7 +250,7 @@ TEST(IpqpAcceptanceA1, TheWindowAtF7sOwnJunctionsIsRecoveredExactly) {
 
     const FaceVerdict v = check_row_face(cell, r);
     EXPECT_EQ(v.misclassified, 0) << "the ratio rule must recover the window exactly:" << v.detail;
-    // RE-DERIVED at T10b's measured `ipqp_init_mu` (0 at the 0.1 placeholder):
+    // RE-DERIVED at the measured `ipqp_init_mu` (0 at the 0.1 placeholder):
     // stopping a decade earlier in `mu` leaves three window rows inside the
     // section 2.3 ratio rule's uncertain band, never forced either way.
 #if !HVEN_TEST_ROUTE_REFERENCE
@@ -258,11 +258,11 @@ TEST(IpqpAcceptanceA1, TheWindowAtF7sOwnJunctionsIsRecoveredExactly) {
     // the backend's last digits: Windows MKL (off-reference) read 1 on the two-block cell where
     // the reference reads 3. Off the reference build the portable contract is asserted
     // (misclassified == 0, the counter/verdict agreement below) and the count is RECORDED.
-    // M7 WX B1 (design section 2.2; settler C149/C150). The uncertain count is not a route, but
-    // the lane's Accelerate value is pinned only once three runs at one thread agree: pinned run
+    // The uncertain count is not a route, but
+    // the Accelerate value is pinned only once three runs at one thread agree: pinned run
     // 1 of 3 is macOS run 40905599627 (reads 2). Until then the portable contract above
     // (misclassified == 0, the counter/verdict agreement below) is asserted and the count is
-    // RECORDED. TODO(register M3-8/WX-R6): tighten to the Apple value after pinned run 3.
+    // RECORDED. TODO: tighten to the Apple value after pinned run 3.
     RecordProperty("a1_window_uncertain", v.uncertain);
 #else
     EXPECT_EQ(v.uncertain, 3);
@@ -273,13 +273,13 @@ TEST(IpqpAcceptanceA1, TheWindowAtF7sOwnJunctionsIsRecoveredExactly) {
     RecordProperty("a1_window_rule_a", static_cast<int>(c.rule_a));
     RecordProperty("a1_window_rule_b", static_cast<int>(c.rule_b));
     RecordProperty("a1_window_iters", static_cast<int>(r.counters.ipqp_iters));
-    // E1's Rule A is REPORTED, not asserted: its absolute 1e-8 threshold is
+    // the acceptance Rule A is REPORTED, not asserted: its absolute 1e-8 threshold is
     // precisely the thresholding artifact the ratio rule exists to retire.
     RecordProperty("a1_window_rule_a_missed", static_cast<int>(c.missed));
 }
 
 TEST(IpqpAcceptanceA1, TwoBlocksOneAtEachJunctionAreRecoveredExactly) {
-    // The TWO-BLOCK structure of spec section 8.1, which E1's single uniformly
+    // The TWO-BLOCK structure of spec section 8.1, which the acceptance single uniformly
     // offset window could not produce: a band at each junction with the
     // interior of the window left inactive.
     const JunctionRead &read = junction_read();
@@ -307,14 +307,14 @@ TEST(IpqpAcceptanceA1, TwoBlocksOneAtEachJunctionAreRecoveredExactly) {
 
     const FaceVerdict v = check_row_face(cell, r);
     EXPECT_EQ(v.misclassified, 0) << v.detail;
-    // THREE tie rows, measured (one at the 0.1 placeholder -- T10b re-derived):
+    // THREE tie rows, measured (one at the 0.1 placeholder -- re-derived at the measured default):
     // rows near the blocks draw margins inside the ratio rule's uncertain band
     // at the tier's own tolerance. Never forced either way -- section 2.3.
 #if !HVEN_TEST_ROUTE_REFERENCE
     // RS-6b: recorded off the reference build (see the window cell above); Windows MKL read 1.
-    // M7 WX B1 (design section 2.2; settler C149/C150): pinned run 1 of 3 is macOS run
+    // pinned run 1 of 3 is macOS run
     // 40905599627 (reads 11); recorded, not pinned, until three pinned runs agree.
-    // TODO(register M3-8/WX-R6): tighten to the Apple value after pinned run 3.
+    // TODO: tighten to the Apple value after pinned run 3.
     RecordProperty("a1_two_block_uncertain", v.uncertain);
 #else
     EXPECT_EQ(v.uncertain, 3);
@@ -334,7 +334,7 @@ TEST(IpqpAcceptanceA1, TwoBlocksOneAtEachJunctionAreRecoveredExactly) {
 
 namespace {
 
-// Q-S5 ANSWERED, AND THE FORMAT EXTENDED (fix round 1, R1): --dump-solution
+// THE FORMAT EXTENDED: --dump-solution
 // carries one dense vector and no matrix; --dump-qp carries a whole QP but
 // only a cell's FIRST one. Neither reaches a mid-solve major.
 
@@ -368,7 +368,7 @@ TEST(IpqpAcceptanceA2, ARealMidSolveSubproblemRoundTripsTheDumpSeamAndAgreesWith
     constexpr Index kNodes = 40;
     // `max_iter` COMPLETES that many majors, so the subproblem built from the
     // iterate it stopped at is the one the driver would build at the NEXT one
-    // -- the dump's label is derived from that, never asserted (fix round 2).
+    // -- the dump's label is derived from that, never asserted.
     constexpr Index kCompletedMajors = 3;
     constexpr Index kDumpMajor = kCompletedMajors + 1;
 
@@ -476,9 +476,9 @@ TEST(IpqpAcceptanceA3, BothSetsAndTheBoundMultiplierSignsAreRecoveredAtEveryMarg
         IpqpEngine tier(tight_opts());
         const IpqpResult r = tier.solve(cell.qp, nullptr, IpqpOptions{}, QpSolveOverrides{});
         ASSERT_EQ(r.status, QpStatus::kOptimal);
-        // E1's 40-iteration gate, EXCEPT at the tightest margin class, where the
-        // T10b default measures 44 -- a DECLARED break of E1's gate on this one
-        // cell, priced in `.superpowers/w1-t10b-report.md`.
+        // the acceptance 40-iteration gate, EXCEPT at the tightest margin class, where the
+        // measured default measures 44 -- a DECLARED break of the acceptance gate on this one
+        // cell, priced in.
         EXPECT_LT(r.counters.ipqp_iters, margin <= 1e-6 ? Index{45} : kE1IterGate);
 
         // THE ROW SET. Exact at the two looser classes; at 1e-6 the ladder's
@@ -522,7 +522,7 @@ TEST(IpqpAcceptanceA3, BothSetsAndTheBoundMultiplierSignsAreRecoveredAtEveryMarg
                        static_cast<int>(v.uncertain));
         RecordProperty(fmt::format("a3_margin_{:g}_iters", margin),
                        static_cast<int>(r.counters.ipqp_iters));
-        // T4c item 6: the C1 disclosure instrument on a cell that really has
+        // The disclosure instrument on a cell that really has
         // bound activity, which the U0 corpus does not.
         RecordProperty(fmt::format("a3_margin_{:g}_read_kept_tight", margin),
                        static_cast<int>(r.counters.ipqp_read_kept_tight_sides));
@@ -532,7 +532,7 @@ TEST(IpqpAcceptanceA3, BothSetsAndTheBoundMultiplierSignsAreRecoveredAtEveryMarg
 }
 
 // ---------------------------------------------------------------------------
-// A5 -- the BUILD ruling's surrogate: a COLD WIDE-WINDOW F7 subproblem at size.
+// A5 -- a COLD WIDE-WINDOW F7 subproblem at size.
 // ---------------------------------------------------------------------------
 
 TEST(IpqpAcceptanceA5, AColdWideWindowSubproblemAtSizeIsSolvedInBudget) {
@@ -580,7 +580,7 @@ namespace {
 
 /// The certification reads and the escapes, each escape tagged with the major
 /// the last `ipqp.iter` event named -- which is how a solve-level census gets
-/// back to the SUBPROBLEM a stall was charged to (fix round 1, R4).
+/// back to the SUBPROBLEM a stall was charged to.
 class AcceptanceTraceSink : public TraceSink {
   public:
     struct TaggedEscape {
@@ -661,7 +661,7 @@ TEST(IpqpAcceptanceA11, TheIndefiniteHsRowsSolveUnderKIpmAndCertifyHonestly) {
         EXPECT_TRUE(test_support::assert_ipqp_routing_partition(c, tier_entries(c)));
         // THE REQUIRED FINAL READ (section 2.2 item 4), witnessed POSITIVELY by
         // the certify event -- 0 below is ALSO the field's never-read default,
-        // so the field alone cannot say a read happened (fix round 1, R5).
+        // so the field alone cannot say a read happened.
         EXPECT_TRUE(every_final_read_agreed(sink));
         RecordProperty(fmt::format("a11_hs{}_certify_events", row.number),
                        static_cast<int>(sink.certifies.size()));
@@ -731,7 +731,7 @@ TEST(IpqpAcceptanceA11, TheIndefiniteQpFamilyArmsTheLadderAndReachesTheFinalRead
 }
 
 // ---------------------------------------------------------------------------
-// T7's acceptance rows: the warm restart on a real continuation hop, kIpqp.
+// The acceptance rows: the warm restart on a real continuation hop, kIpqp.
 // ---------------------------------------------------------------------------
 
 TEST(IpqpAcceptanceWarm, AWarmContinuationHopCostsFewerBarrierIterationsAndKillsNothing) {
@@ -772,7 +772,7 @@ TEST(IpqpAcceptanceWarm, AWarmContinuationHopCostsFewerBarrierIterationsAndKills
 }
 
 // ---------------------------------------------------------------------------
-// T4b C7 / T9 item 5 -- the armed-no-advance watch across the whole battery.
+// The armed-no-advance watch across the whole battery.
 // ---------------------------------------------------------------------------
 
 TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery) {
@@ -797,9 +797,9 @@ TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery)
             armed_detail += fmt::format(" hs{}={}", number, c.ipqp_iters_ladder_armed_no_advance);
         }
         armed_peak = std::max(armed_peak, c.ipqp_iters_ladder_armed_no_advance);
-        // TR-SHRINK-RETRY REACHABILITY under kIpqp (T7 registered the question):
+        // TR-SHRINK-RETRY REACHABILITY under kIpqp:
         // a rejected major IS a shrink-and-re-solve, so a row with one is the
-        // fixture T7 could not find.
+        // fixture not found elsewhere.
         if (sol.counters.rejected_steps > 0) {
             ++rows_with_rejections;
         }
@@ -818,31 +818,32 @@ TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery)
     EXPECT_GT(rows_with_rejections, 0)
         << "a TR shrink-and-retry under kIpm is reachable on this battery";
 
-    // THE NATURAL STALL (T9 item 5), found rather than injected: HS38 reaches
+    // THE NATURAL STALL, found rather than injected: HS38 reaches
     // section 6.2's exit through a real trajectory, AND runs 51 armed
-    // iterations with no gate advance -- charged ONE stall, not 51 (T4b C7).
+    // iterations with no gate advance -- charged ONE stall, not 51.
     EXPECT_GE(stalls, 1) << "the battery must still contain a real stall";
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("census_accelerate", "UNOBSERVED -- the exact census is MKL-only");
 #else
     EXPECT_EQ(stalls, 1);
     EXPECT_EQ(stall_detail, fmt::format(" hs{}=1", kStallRow));
-    // T10b re-derivation (65 at the 0.1 placeholder), and no longer build-invariant.
+    // Re-derived at the measured default (65 at the 0.1 placeholder), and no longer
+    // build-invariant.
 #ifdef NDEBUG
-    // M7 W2 E4 fix round 1 (declared mover): 85 -> 72. The UNREGULARIZED POLISH
+    // (declared mover): 85 -> 72. The UNREGULARIZED POLISH
     // (eqp_solve.h) shortens the walks this peak is taken over, so the largest
     // per-solve minor count on the battery falls; the claim -- that an armed run is
     // never mistaken for a stall -- is the comparison below, not the peak's value.
     EXPECT_EQ(armed_peak, 72);
 #else
-    // M7 W2 E4 fix round 2 (declared): 79 -> 72, so the two configurations now AGREE
+    // (declared): 79 -> 72, so the two configurations now AGREE
     // on this peak. Debug's walks were the longer ones before; the polish shortens
     // them to the same length here. The split is kept rather than collapsed, because
     // the value is build-arithmetic-dependent by the note above and a future
     // divergence should have a place to land.
     EXPECT_EQ(armed_peak, 72);
 #endif
-    // 6 -> 5 at the M7 W2 ladder round (L2, declared counter mover): HS45's x0 lies
+    // 6 -> 5 at the ladder round (L2, declared counter mover): HS45's x0 lies
     // outside its box (one component, gap 1); projected by default, it no longer arms
     // the ladder (hs45=33 before). Status and objective unchanged.
     EXPECT_EQ(rows_with_armed, 5);
@@ -850,8 +851,8 @@ TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery)
 }
 
 TEST(IpqpAcceptanceCensus, TheNaturalStallIsChargedToASubproblemThatNeverArmedTheLadder) {
-    // T4b C7 ON THE STALLING SUBPROBLEM, not on the solve aggregate (fix round
-    // 1, R4): an aggregate cannot tell one stalled-and-unarmed subproblem from
+    // ON THE STALLING SUBPROBLEM, not on the solve aggregate: an
+    // aggregate cannot tell one stalled-and-unarmed subproblem from
     // a stalled one beside an armed one.
     const HsProblem p = make_hs(kStallRow);
     AcceptanceTraceSink sink;
@@ -953,7 +954,8 @@ struct GateRow {
     std::string id, layout, status;
     Index n = 0, iters = 0;
     Index rule_a_missed = 0, rule_a_false_positive = 0;
-    // T10b's two readings; absent from the shipped-defaults CSV, which predates them.
+    // The two readings added at the measured default; absent from the shipped-defaults CSV, which
+    // predates them.
     Index misclassified = 0, e2e_missed = 0, e2e_false_positive = 0, e2e_factorizations = 0;
     double active_fraction = 0.0, margin = 0.0;
 };
@@ -1003,7 +1005,7 @@ std::vector<GateRow> read_committed_gate_csv(const char *path = HVEN_A4_GATE_CSV
         r.active_fraction = std::stod(at("active_fraction"));
         r.margin = std::stod(at("margin_class"));
         r.misclassified = std::stoll(at("misclassified"));
-        // The T10b columns, OPTIONAL: the shipped-defaults record predates them.
+        // The measured-default columns, OPTIONAL: the shipped-defaults record predates them.
         const auto has = [&](const char *name) {
             return std::find(header.begin(), header.end(), name) != header.end();
         };
@@ -1035,7 +1037,7 @@ TEST(IpqpAcceptanceA4, TheCommittedGateCsvScoresRedOnThreeOfFourAtTheShippedDefa
         converged += r.status == "optimal" ? 1 : 0;
         under_gate += r.iters < kE1IterGate ? 1 : 0;
         if (r.layout == "anchor") {
-            // NOT SCORED: an anchor is E1's own first QP and carries no
+            // NOT SCORED: an anchor is the acceptance's own first QP and carries no
             // constructed ground truth. The committed CSV predates the -1
             // sentinel and writes 0 here -- README §2's dated correction.
             EXPECT_TRUE(r.rule_a_missed == 0 || r.rule_a_missed == -1) << r.id;
@@ -1067,9 +1069,10 @@ TEST(IpqpAcceptanceA4, TheCommittedGateCsvScoresRedOnThreeOfFourAtTheShippedDefa
 }
 
 TEST(IpqpAcceptanceA4, TheGateAtTheMeasuredDefaultIsGreenButForOneNamedCell) {
-    // T10b's DECLARED verdict, recomputed from the committed CSV's raw columns. E1's criteria
-    // 1/2/4 are met on every cell but the named one; the three recovery readings are RECORDED
-    // rather than gated (why: the acceptance artifact's README, dated T10b block).
+    // The DECLARED verdict, recomputed from the committed CSV's raw columns. the acceptance
+    // criteria 1/2/4 are met on every cell but the named one; the three recovery readings are
+    // RECORDED rather than gated (why: the acceptance artifact's README, dated block for the
+    // measured default).
     const std::vector<GateRow> rows = read_committed_gate_csv(HVEN_A4_GATE_MU1E2_CSV);
     ASSERT_EQ(rows.size(), 29u);
 
@@ -1113,7 +1116,8 @@ TEST(IpqpAcceptanceA4, TheGateAtTheMeasuredDefaultIsGreenButForOneNamedCell) {
     EXPECT_EQ(constructed, 27);
 
     // THE RECOVERY READINGS, pinned as the measurement they are: the tier's own ratio rule at
-    // the hand-off, then Rule A after the tier-3 polish, then E1's Rule A at the tier's exit.
+    // the hand-off, then Rule A after the tier-3 polish, then the acceptance Rule A at the tier's
+    // exit.
     EXPECT_EQ(tier_contract, 13);
     EXPECT_EQ(e2e_exact, 12);
     EXPECT_EQ(exact, 9) << "the polish is what moves 9 to 12, not the tier";
