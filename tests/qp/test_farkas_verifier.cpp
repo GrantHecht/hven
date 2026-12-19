@@ -1417,6 +1417,41 @@ TEST(FarkasVerifierFixed, StructuralErrorsThrow) {
     EXPECT_EQ(hc::verify_farkas_exact(in).verdict, hc::FarkasVerdict::kInvalidInput);
 }
 
+// A subnormal multiplier is a multiplier: its products count exactly, under every rounding mode
+// and with flush-to-zero / denormals-are-zero set. Kills a zero test made as a floating-point
+// comparison (y == 0.0 is true for a subnormal y under denormals-are-zero, which would drop it).
+//   equality:   x = 0 over [1, 2], y_E = 2^-1074: w = 2^-1074 > 0, side l = 1, S = 2^-1074 > 0;
+//   inequality: x <= -1 over [0, 1], y_I = 2^-1074: w > 0, side l = 0, S = 0 + 2^-1074 > 0.
+TEST(FarkasVerifierFixed, SubnormalMultipliersCountUnderFlushToZero) {
+    constexpr double kTiny = 0x1p-1074;
+    Problem eq = one_column(1.0, 0.0, 1.0, 2.0, kTiny);
+    Problem in;
+    in.n = 1;
+    in.mi = 1;
+    in.ai = {1.0};
+    in.bi = {-1.0};
+    in.yi = {kTiny};
+    in.lower = {0.0};
+    in.upper = {1.0};
+    for (const Problem *p : {&eq, &in}) {
+        Built b;
+        build(*p, b);
+        for (int rm = 0; rm < 4; ++rm) {
+            for (const bool ftz : {false, true}) {
+                const EnvState saved = save_env();
+                impose_env(rm, ftz);
+                const hc::FarkasReading r = hc::verify_farkas_exact(b.in);
+                restore_env(saved);
+                EXPECT_EQ(r.verdict, hc::FarkasVerdict::kCertified)
+                    << "rm=" << rm << " ftz=" << ftz << " mi=" << p->mi;
+                if (hc::FpEnvGuard::supported()) {
+                    EXPECT_EQ(r.gap, kTiny) << "rm=" << rm << " ftz=" << ftz << " mi=" << p->mi;
+                }
+            }
+        }
+    }
+}
+
 // Uncompressed storage with gaps between rows reads the same as the compressed form.
 TEST(FarkasVerifierFixed, UncompressedViewMatchesCompressed) {
     Gen g(77);
@@ -1443,7 +1478,9 @@ TEST(FarkasVerifierFixed, UncompressedViewMatchesCompressed) {
 // window included (start_center puts x on u_j, so the window keeps l_j > u_j). Its Farkas
 // candidates on such a box reach the exact reading, which the verifier refuses (kCrossedSides);
 // the engine then keeps its previous reading. Pinned: the outcome and the counters the engine
-// produced before the verifier existed (default and independent working set).
+// produced before the verifier existed (default and independent working set); the count of
+// dependency-test solves is left out, as it differs between Release and Debug builds (8 vs 9
+// on the independent walk, before and after alike).
 
 namespace {
 hven::detail::QpProblem crossed_one_column(double lo, double up, double a, double b) {
@@ -1480,7 +1517,6 @@ TEST(FarkasVerifierEngine, ACrossedBoxWithinToleranceKeepsThePreviousOutcome) {
         EXPECT_EQ(s.counters.factorizations, 1);
         EXPECT_EQ(s.counters.diagnostics.terminal_farkas_certificates, 1);
         EXPECT_EQ(s.counters.diagnostics.certificate_row_refusals, 0);
-        EXPECT_EQ(s.counters.diagnostics.dep_test_solves, 0);
         EXPECT_EQ(s.counters.diagnostics.farkas_rounding_refusals, 0);
     }
     {
@@ -1490,7 +1526,6 @@ TEST(FarkasVerifierEngine, ACrossedBoxWithinToleranceKeepsThePreviousOutcome) {
         EXPECT_EQ(s.counters.factorizations, 1);
         EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 1);
         EXPECT_EQ(s.counters.diagnostics.dep_certificate_toleranced, 0);
-        EXPECT_EQ(s.counters.diagnostics.dep_test_solves, 8);
         EXPECT_EQ(s.counters.diagnostics.farkas_rounding_refusals, 0);
     }
 }
