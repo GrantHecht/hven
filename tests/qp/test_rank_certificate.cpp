@@ -22,12 +22,12 @@
 // shape the inputs, so they must produce the same doubles from the same seed in every build and on
 // every platform. This TU is compiled strict-FP (tests/qp/CMakeLists.txt: -fno-fast-math
 // -ffp-contract=off, /fp:strict on MSVC; the pragmas below hold it under clang whatever the flags),
-// every generator operation is a correctly rounded IEEE operation (+ - * / sqrt, exact ldexp and
-// nextafter), integers come from the raw std::mt19937_64 output (fully specified by the standard)
-// through this file's own exact mapping -- no std::uniform_int_distribution or std::shuffle,
-// whose algorithms are implementation-defined -- and no libm transcendental (sin, cos, pow) is
-// called: constants are literals. RankCertDeterminism.GeneratorHashPins pins a hash of every
-// family's generated inputs.
+// every generator operation is a correctly rounded IEEE operation (+ - * / sqrt, products with
+// exact powers of two, and nextafter), integers come from the raw std::mt19937_64 output (fully
+// specified by the standard) through this file's own exact mapping -- no
+// std::uniform_int_distribution or std::shuffle, whose algorithms are implementation-defined -- and
+// no libm transcendental (sin, cos, pow) is called: constants are literals.
+// RankCertDeterminism.GeneratorHashPins pins a hash of every family's generated inputs.
 
 #include <algorithm>
 #include <array>
@@ -152,7 +152,10 @@ struct Gen {
         const auto m = static_cast<std::int64_t>(rng() >> 11) - (std::int64_t{1} << 52);
         return static_cast<double>(m) * 0x1p-52;
     }
-    double scaled(double x, int e) { return std::ldexp(x, e); }
+    /// x * 2^e as a product with an exact power of two: one correctly rounded multiplication on
+    /// every platform. std::ldexp is not used because its result in the subnormal range is not
+    /// required to be correctly rounded, so the C libraries differ there.
+    double scaled(double x, int e) { return x * pow2(e); }
 };
 
 /// 10^-k for 0 <= k <= 21, as decimal literals (correctly rounded by the compiler; no libm pow).
@@ -860,7 +863,7 @@ Case build_exact_dep(Gen &g, int i) {
         const auto j = static_cast<std::size_t>(g.irange(1, static_cast<int>(m) - 1));
         const int e = g.irange(-3, 3);
         for (std::size_t r = 0; r < n; ++r) {
-            c.a(r, j) = std::ldexp(c.a(r, 0), e);
+            c.a(r, j) = c.a(r, 0) * pow2(e);
         }
     } else if (kind == 2 && m >= 3) { // an integer combination of two others
         for (std::size_t r = 0; r < n; ++r) {
@@ -893,7 +896,7 @@ Case build_near_dep(Gen &g, int i) {
     const int sel = (i / 2) % 66;
     if (sel < 52) {
         const int k = sel / 2 + 1;
-        t = kTauR * ((sel % 2 == 0) ? (1.0 + std::ldexp(1.0, -k)) : (1.0 - std::ldexp(1.0, -k)));
+        t = kTauR * ((sel % 2 == 0) ? (1.0 + pow2(-k)) : (1.0 - pow2(-k)));
     } else {
         t = pow10_neg(8 + (sel - 52)); // 1e-8 ... 1e-21
     }
@@ -1161,12 +1164,12 @@ Case build_hadamard(Gen &g, int i) {
     for (std::size_t q = 0; q < m; ++q) {
         for (std::size_t r = 0; r < n; ++r) {
             const bool neg = (std::popcount(r & cols[q]) % 2) != 0;
-            c.a(r, q) = std::ldexp(neg ? -1.0 : 1.0, -k);
+            c.a(r, q) = (neg ? -1.0 : 1.0) * pow2(-k);
         }
     }
     std::vector<double> z(m);
     for (double &x : z) {
-        x = std::ldexp(static_cast<double>(g.irange(-1000, 1000)), -8);
+        x = static_cast<double>(g.irange(-1000, 1000)) * pow2(-8);
     }
     c.cand.assign(n, 0.0);
     for (std::size_t r = 0; r < n; ++r) {
@@ -1896,7 +1899,7 @@ TEST(RankCertProperty, SigmaSquaredUnderflowFromSfpNeverGivesAWrongCoefficientBo
     Mat a = make_mat(2, 1);
     a.v = {0x1.187134be64577p-537, 0.0};
     Mat x = make_mat(1, 1);
-    x.v = {std::ldexp(1.99, 511)};
+    x.v = {1.99 * pow2(511)};
     std::vector<double> nu(1);
     double kap = 0, alf = 0;
     ASSERT_TRUE(hc::column_norms(view(a), nu, kap, alf));
