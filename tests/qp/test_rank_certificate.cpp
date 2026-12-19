@@ -33,6 +33,7 @@
 #include <array>
 #include <bit>
 #include <cfenv>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -129,6 +130,30 @@ void impose_env(int rm, bool ftz) {
 
 // ---- deterministic generators -----------------------------------------------------------------
 
+// ---- DIAGNOSTIC (temporary CI-only branch ci/win-hash-diag; never merged) ------------------------
+// A labelled trace of every generator scalar, enabled for the first cases of F05/F06/F13/F17 by
+// RankCertDeterminism.DiagnosticDump. Pure observation: no value the generators compute is changed.
+namespace dg {
+bool on = false;
+int seq = 0;
+void f64(const char *label, double x) {
+    if (on) {
+        std::printf("D %04d %s bits=0x%016llx hex=%a dec=%.17g\n", seq++, label,
+                    static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(x)), x, x);
+    }
+}
+void i64(const char *label, long long v) {
+    if (on) {
+        std::printf("D %04d %s int=%lld\n", seq++, label, v);
+    }
+}
+void u64(const char *label, std::uint64_t v) {
+    if (on) {
+        std::printf("D %04d %s u64=0x%016llx\n", seq++, label, static_cast<unsigned long long>(v));
+    }
+}
+} // namespace dg
+
 /// x 2^e from the bit pattern of a power of two (exact for every e in [-1074, 1023]).
 double pow2(int e) {
     if (e >= -1022) {
@@ -145,17 +170,38 @@ struct Gen {
     /// is below 2^-40 for every range used here and only shapes the inputs).
     int irange(int lo, int hi) {
         const auto span = static_cast<std::uint64_t>(static_cast<std::int64_t>(hi) - lo + 1);
-        return static_cast<int>(lo + static_cast<std::int64_t>(rng() % span));
+        const std::uint64_t raw = rng();
+        const int res = static_cast<int>(lo + static_cast<std::int64_t>(raw % span));
+        dg::u64("irange.raw", raw);
+        dg::i64("irange.lo", lo);
+        dg::i64("irange.hi", hi);
+        dg::i64("irange.result", res);
+        return res;
     }
     /// Uniform in (-1, 1) with a full 53-bit significand (an exact power-of-two scaling).
     double unit() {
-        const auto m = static_cast<std::int64_t>(rng() >> 11) - (std::int64_t{1} << 52);
-        return static_cast<double>(m) * 0x1p-52;
+        const std::uint64_t raw = rng();
+        const auto m = static_cast<std::int64_t>(raw >> 11) - (std::int64_t{1} << 52);
+        const double md = static_cast<double>(m);
+        const double res = md * 0x1p-52;
+        dg::u64("unit.raw", raw);
+        dg::i64("unit.m", m);
+        dg::f64("unit.m_as_double", md);
+        dg::f64("unit.result", res);
+        return res;
     }
     /// x * 2^e as a product with an exact power of two: one correctly rounded multiplication on
     /// every platform. std::ldexp is not used because its result in the subnormal range is not
     /// required to be correctly rounded, so the C libraries differ there.
-    double scaled(double x, int e) { return x * pow2(e); }
+    double scaled(double x, int e) {
+        const double p = pow2(e);
+        const double res = x * p;
+        dg::f64("scaled.x", x);
+        dg::i64("scaled.e", e);
+        dg::f64("scaled.pow2", p);
+        dg::f64("scaled.product", res);
+        return res;
+    }
 };
 
 /// 10^-k for 0 <= k <= 21, as decimal literals (correctly rounded by the compiler; no libm pow).
@@ -220,8 +266,12 @@ Qr householder(const Mat &a) {
             const double t = w(i, k) / big;
             nrm += t * t;
         }
+        dg::f64("hh.big", big);
+        dg::f64("hh.sumsq", nrm);
         nrm = std::sqrt(nrm) * big;
+        dg::f64("hh.nrm", nrm);
         const double alpha = w(k, k) >= 0 ? -nrm : nrm;
+        dg::f64("hh.alpha", alpha);
         for (std::size_t i = k; i < a.n; ++i) {
             hv[i] = w(i, k);
         }
@@ -231,6 +281,8 @@ Qr householder(const Mat &a) {
             hh += (hv[i] / big) * (hv[i] / big);
         }
         const double bt = (hh == 0.0) ? 0.0 : 2.0 / (hh * big * big); // H = I - 2 v v^T / v^T v
+        dg::f64("hh.hh", hh);
+        dg::f64("hh.beta", bt);
         for (std::size_t j = k; j < a.m; ++j) {
             double s = 0.0;
             for (std::size_t i = k; i < a.n; ++i) {
@@ -272,6 +324,7 @@ Mat r_inverse(const Qr &q) {
                 s -= q.r(ii, k) * x(k, j);
             }
             x(ii, j) = s / q.r(ii, ii);
+            dg::f64("rinv.entry", x(ii, j));
         }
     }
     return x;
@@ -1090,11 +1143,16 @@ Case build_one_column(Gen &g, int i) {
     for (double x : c.a.v) {
         s += (x / big) * (x / big);
     }
+    dg::f64("f13.big", big);
+    dg::f64("f13.s", s);
+    dg::f64("f13.sqrt_s", std::sqrt(s));
     double inv = 1.0 / (std::sqrt(s) * big);
+    dg::f64("f13.inv0", inv);
     const int nudge = g.irange(-24, 24);
     for (int k = 0; k < std::abs(nudge); ++k) {
         inv = nudge > 0 ? std::nextafter(inv, 2 * inv) : std::nextafter(inv, 0.0);
     }
+    dg::f64("f13.inv_nudged", inv);
     if (std::isfinite(inv)) {
         c.xhat.v[0] = inv;
     }
@@ -1271,7 +1329,16 @@ Case build_extreme(Gen &g, int i) {
     auto d_lo_at = [&](double t) {
         return hc::certify_rank(view(c0.a), na, cand_at(t), zero, s0.sigma_lo, kTauR).d_lo;
     };
+    dg::i64("f17.k", k);
+    dg::f64("f17.sigma0", s0.sigma_lo);
+    for (std::size_t r = 0; r < n; ++r) {
+        dg::f64("f17.w", w[r]);
+    }
     const double t_lo = pow2(k - 600), t_hi = pow2(k - 470);
+    if (dg::on) {
+        dg::f64("f17.d_lo_t_lo", d_lo_at(t_lo));
+        dg::f64("f17.d_lo_t_hi", d_lo_at(t_hi));
+    }
     if (!s0.defined || d_lo_at(t_lo) > 0.0 || !(d_lo_at(t_hi) > 0.0)) {
         return c0;
     }
@@ -1280,6 +1347,7 @@ Case build_extreme(Gen &g, int i) {
         const std::uint64_t mid = lo + (hi - lo) / 2;
         (d_lo_at(std::bit_cast<double>(mid)) > 0.0 ? hi : lo) = mid;
     }
+    dg::u64("f17.bisect_hi", hi);
     const std::vector<double> col = cand_at(std::bit_cast<double>(hi));
     const auto r0 = hc::certify_rank(view(c0.a), na, col, zero, s0.sigma_lo, kTauR);
     const auto grown = hc::grow_sigma(s0, r0.d_lo, r0.c_hi);
@@ -1764,6 +1832,392 @@ TEST(RankCertProperty, PinnedMutantKillers) {
         check_case(c, t, /*env_runs=*/true);
     }
     report("pinned mutant killers", t);
+}
+
+// ---- DIAGNOSTIC (temporary CI-only branch ci/win-hash-diag; never merged) ------------------------
+// RankCertDeterminism.DiagnosticDump: prints, with no assertion, everything needed to localize a
+// platform difference in the generated inputs. compare.py (outside the repo) diffs two dumps.
+namespace diagprobe {
+
+constexpr double pow2c(int e) {
+    return e >= -1022 ? std::bit_cast<double>(static_cast<std::uint64_t>(e + 1023) << 52)
+                      : std::bit_cast<double>(std::uint64_t{1} << (e + 1074));
+}
+unsigned long long bitsof(double x) {
+    return static_cast<unsigned long long>(std::bit_cast<std::uint64_t>(x));
+}
+/// One probe row: the run-time value (volatile operands), the folded value, and a mismatch flag.
+void row(const char *label, double run, double folded) {
+    const bool mm = std::bit_cast<std::uint64_t>(run) != std::bit_cast<std::uint64_t>(folded);
+    std::printf("P %s run=0x%016llx folded=0x%016llx run_hex=%a folded_hex=%a %s\n", label,
+                bitsof(run), bitsof(folded), run, folded, mm ? "FOLD-MISMATCH" : "same");
+}
+void row_run(const char *label, double run) {
+    std::printf("P %s run=0x%016llx run_hex=%a\n", label, bitsof(run), run);
+}
+void irow(const char *label, long long run, long long folded) {
+    std::printf("P %s run=%lld folded=%lld %s\n", label, run, folded,
+                run != folded ? "FOLD-MISMATCH" : "same");
+}
+
+struct Order {
+    std::string s;
+    int a() { s += 'a'; return 1; }
+    int b() { s += 'b'; return 2; }
+    double u() { s += 'u'; return 0.5; }
+    double sc(double x, int e) { return x * e; }
+};
+double order_free(double x, int e) { return x * e; }
+
+void order_probes() {
+    {
+        Order o;
+        (void)o.sc(o.u(), o.b());
+        std::printf("P ORDER member g.scaled(g.unit(), g.irange()) evaluated=%s\n", o.s.c_str());
+    }
+    {
+        Order o;
+        const int e = 3;
+        (void)o.sc(o.u(), e + o.b());
+        std::printf("P ORDER member g.scaled(g.unit(), e + g.irange()) evaluated=%s\n",
+                    o.s.c_str());
+    }
+    {
+        Order o;
+        (void)order_free(o.u(), o.b());
+        std::printf("P ORDER free f(u(), b()) evaluated=%s\n", o.s.c_str());
+    }
+    {
+        Order o;
+        const double r = (o.a() == 1 ? 3.0 : -3.0) * pow2(-30 - o.b());
+        std::printf("P ORDER (a()==1?3:-3) * pow2(-30 - b()) evaluated=%s (r=%a)\n", o.s.c_str(),
+                    r);
+    }
+    {
+        Order o;
+        const int r = o.a() + o.b() * 10;
+        std::printf("P ORDER a() + b()*10 evaluated=%s (r=%d)\n", o.s.c_str(), r);
+    }
+}
+
+void probes() {
+    // pow2 and products with exact powers of two.
+    for (int e : {-1074, -1073, -1060, -1023, -1022, -1021, -600, -1, 0, 1, 600, 1023}) {
+        volatile int ve = e;
+        row((std::string("pow2(") + std::to_string(e) + ")").c_str(), pow2(ve), pow2c(e));
+    }
+    struct MulCase {
+        double x;
+        int e;
+    };
+    for (const MulCase &m : std::initializer_list<MulCase>{
+             {0x1p-1, -1074},
+             {0x1.8p-1, -1074},
+             {0x1.8p0, -1074},
+             {0x1.4p0, -1074},
+             {0x1.cp0, -1074},
+             {0x1.8p0, -1073},
+             {0x1.0000000000001p0, -1074},
+             {0x1.fffffffffffffp-1, -1022},
+             {0x1.fffffffffffffp-1, -1074},
+             {0x1.123456789abcdp0, -1030},
+             {-0x1.7p0, -1050},
+             {0x1.fffffffffffffp0, -1022},
+             {0x1.fffffffffffffp0, 1023},
+             {0x1.234p0, -1022},
+             {0x1.fedcba9876543p-1, -600},
+             {0x1.fedcba9876543p-1, 600},
+             {0x1.fedcba9876543p-1, 1000},
+             {-0x1.fedcba9876543p-1, -1000}}) {
+        volatile double vx = m.x;
+        volatile int ve = m.e;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "mul %a * pow2(%d)", m.x, m.e);
+        row(lab, vx * pow2(ve), m.x * pow2c(m.e));
+    }
+    struct DivCase {
+        double a, b;
+    };
+    for (const DivCase &d : std::initializer_list<DivCase>{{0x1p-1074, 2.0},
+                                                          {0x3p-1074, 2.0},
+                                                          {0x5p-1074, 2.0},
+                                                          {0x5p-1074, 4.0},
+                                                          {1.0, 0x1p1023},
+                                                          {1.0, 0x1.8p1023},
+                                                          {0x1p-1022, 3.0},
+                                                          {0x1.8p-1022, 7.0},
+                                                          {0x1.fffffffffffffp-1023, 0x1.8p0},
+                                                          {0x1.23456789abcdep-600, 0x1.789p+480},
+                                                          {1.0, 0x1.fffffffffffffp+1023}}) {
+        volatile double va = d.a, vb = d.b;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "div %a / %a", d.a, d.b);
+        row(lab, va / vb, d.a / d.b);
+    }
+    for (double x : {0x1p-1074, 0x1p-1073, 0x3p-1074, 0x1p-1060, 0x1.fffffffffffffp-1023,
+                     0x1p-1022, 0x1p-1000, 0x1p-538, 0x1.8p-537, 0x1.23456789abcdep-700, 0x1p-2,
+                     2.0, 0x1.fffffffffffffp+1023}) {
+        volatile double vx = x;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "sqrt %a", x);
+        row(lab, std::sqrt(vx), std::sqrt(x)); // the second is folded only if the optimizer folds
+    }
+    // sqrt of literals (folded by the front end or optimizer when it can) next to the run-time one.
+    {
+        volatile double v1 = 0x1p-1074, v2 = 0x1p-1073, v3 = 0x3p-1074, v4 = 0x1.fffffffffffffp-1023;
+        row("sqrt-literal 0x1p-1074", std::sqrt(v1), std::sqrt(0x1p-1074));
+        row("sqrt-literal 0x1p-1073", std::sqrt(v2), std::sqrt(0x1p-1073));
+        row("sqrt-literal 0x3p-1074", std::sqrt(v3), std::sqrt(0x3p-1074));
+        row("sqrt-literal 0x1.fffffffffffffp-1023", std::sqrt(v4),
+            std::sqrt(0x1.fffffffffffffp-1023));
+    }
+    constexpr double dmin = std::numeric_limits<double>::min();
+    constexpr double dden = std::numeric_limits<double>::denorm_min();
+    struct NaCase {
+        double x, y;
+    };
+    for (const NaCase &n : std::initializer_list<NaCase>{
+             {0.0, 1.0}, {0.0, -1.0}, {-0.0, 1.0}, {dmin, 0.0}, {dmin, 1.0}, {-dmin, 0.0},
+             {dden, 0.0}, {dden, 1.0}, {-dden, 0.0}, {1.0, 2.0}, {1.0, 0.0}, {0x1p-538, 1.0},
+             {0x1p-538, 0.0}, {0x1.fffffffffffffp+1023, 1.0e308 * 10}, {1.5, 2 * 1.5},
+             {0x1.123456789abcdp-300, 2 * 0x1.123456789abcdp-300}}) {
+        volatile double vx = n.x, vy = n.y;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "nextafter(%a, %a)", n.x, n.y);
+        row(lab, std::nextafter(vx, vy), std::nextafter(n.x, n.y));
+    }
+    // int64 -> double above 2^53 (round-to-nearest-even), uint64 -> double above 2^63.
+    for (long long v : {(1LL << 53) + 1, (1LL << 53) + 2, (1LL << 53) + 3, (1LL << 54) + 1,
+                        (1LL << 54) + 2, (1LL << 54) + 3, (1LL << 54) + 6, (1LL << 62) + 1,
+                        (1LL << 62) + 512, (1LL << 62) + 513, 0x7fffffffffffffffLL,
+                        -((1LL << 53) + 1), -((1LL << 53) + 3), (1LL << 53) - 1}) {
+        volatile long long vv = v;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "i64->double %lld", v);
+        row(lab, static_cast<double>(vv), static_cast<double>(v));
+    }
+    for (unsigned long long v : {0xFFFFFFFFFFFFFFFFULL, 0x8000000000000401ULL,
+                                 0x8000000000000400ULL, 0xFFFFFFFFFFFFF800ULL,
+                                 0xFFFFFFFFFFFFFC00ULL}) {
+        volatile unsigned long long vv = v;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "u64->double 0x%llx", v);
+        row(lab, static_cast<double>(vv), static_cast<double>(v));
+    }
+    for (double x : {0x1p53, 0x1p62, -0x1p62, 1e18, 0.9999999999999999, -0.5, 4503599627370495.5,
+                     -4503599627370496.0, 123456789012.75, -123456789012.75}) {
+        volatile double vx = x;
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "double->i64 %a", x);
+        irow(lab, static_cast<long long>(vx), static_cast<long long>(x));
+    }
+    // The exact unit() expression for fixed raw values, run time vs folded.
+    for (std::uint64_t raw : {std::uint64_t{0}, std::uint64_t{1} << 63, ~std::uint64_t{0},
+                              std::uint64_t{0x0123456789abcdefULL},
+                              std::uint64_t{0xfedcba9876543210ULL}}) {
+        volatile std::uint64_t vr = raw;
+        const auto mr = static_cast<std::int64_t>(vr >> 11) - (std::int64_t{1} << 52);
+        const auto mf = static_cast<std::int64_t>(raw >> 11) - (std::int64_t{1} << 52);
+        char lab[96];
+        std::snprintf(lab, sizeof lab, "unit(raw=0x%llx)", static_cast<unsigned long long>(raw));
+        row(lab, static_cast<double>(mr) * 0x1p-52, static_cast<double>(mf) * 0x1p-52);
+    }
+    // fabs / max / min on mixed signs and zeros (run time only).
+    {
+        volatile double a = -0x1.8p-700, b = 0x1.4p-700, z = -0.0;
+        row_run("fabs(-0x1.8p-700)", std::fabs(a));
+        row_run("max(fabs(a), fabs(b))", std::max(std::fabs(a), std::fabs(b)));
+        row_run("fabs(-0.0)", std::fabs(z));
+    }
+}
+
+std::string csr_text() {
+    char buf[256];
+#if defined(RANKCERT_TEST_X86)
+    const unsigned c = _mm_getcsr();
+    std::snprintf(buf, sizeof buf,
+                  "MXCSR=0x%08x roundmode=%u DAZ=%u FTZ=%u exc_masks=0x%02x flags=0x%02x fegetround=%d",
+                  c, (c >> 13) & 3u, (c >> 6) & 1u, (c >> 15) & 1u, (c >> 7) & 0x3fu, c & 0x3fu,
+                  std::fegetround());
+#elif defined(RANKCERT_TEST_AARCH64)
+    std::uint64_t v = 0;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
+    std::snprintf(buf, sizeof buf, "FPCR=0x%016llx RMode=%llu FZ=%llu fegetround=%d",
+                  static_cast<unsigned long long>(v), static_cast<unsigned long long>((v >> 22) & 3),
+                  static_cast<unsigned long long>((v >> 24) & 1), std::fegetround());
+#else
+    std::snprintf(buf, sizeof buf, "fegetround=%d (no control register read)", std::fegetround());
+#endif
+    return buf;
+}
+
+void environment() {
+    std::printf("E sizeof(int)=%zu sizeof(long)=%zu sizeof(long long)=%zu sizeof(void*)=%zu "
+                "sizeof(size_t)=%zu sizeof(long double)=%zu sizeof(wchar_t)=%zu\n",
+                sizeof(int), sizeof(long), sizeof(long long), sizeof(void *), sizeof(std::size_t),
+                sizeof(long double), sizeof(wchar_t));
+    std::printf("E sizeof(mt19937_64::result_type)=%zu sizeof(mt19937::result_type)=%zu\n",
+                sizeof(std::mt19937_64::result_type), sizeof(std::mt19937::result_type));
+#if defined(__clang__)
+    std::printf("E __clang_version__=%s\n", __clang_version__);
+#endif
+#if defined(__VERSION__)
+    std::printf("E __VERSION__=%s\n", __VERSION__);
+#endif
+#if defined(_MSC_VER)
+    std::printf("E _MSC_VER=%d _MSC_FULL_VER=%d\n", static_cast<int>(_MSC_VER),
+                static_cast<int>(_MSC_FULL_VER));
+#else
+    std::printf("E _MSC_VER=undefined\n");
+#endif
+#if defined(_MSVC_STL_VERSION)
+    std::printf("E _MSVC_STL_VERSION=%d _MSVC_STL_UPDATE=%d\n", static_cast<int>(_MSVC_STL_VERSION),
+                static_cast<int>(_MSVC_STL_UPDATE));
+#endif
+#if defined(_LIBCPP_VERSION)
+    std::printf("E _LIBCPP_VERSION=%d\n", static_cast<int>(_LIBCPP_VERSION));
+#endif
+#if defined(__GLIBCXX__)
+    std::printf("E __GLIBCXX__=%d\n", static_cast<int>(__GLIBCXX__));
+#endif
+    std::printf("E FLT_EVAL_METHOD=%d\n", static_cast<int>(FLT_EVAL_METHOD));
+    std::printf("E numeric_limits<double>: is_iec559=%d has_denorm=%d digits=%d round_style=%d "
+                "tinyness_before=%d\n",
+                static_cast<int>(std::numeric_limits<double>::is_iec559),
+                static_cast<int>(std::numeric_limits<double>::has_denorm),
+                std::numeric_limits<double>::digits,
+                static_cast<int>(std::numeric_limits<double>::round_style),
+                static_cast<int>(std::numeric_limits<double>::tinyness_before));
+#if defined(__FAST_MATH__)
+    std::printf("E __FAST_MATH__=defined\n");
+#else
+    std::printf("E __FAST_MATH__=undefined\n");
+#endif
+#if defined(__FINITE_MATH_ONLY__)
+    std::printf("E __FINITE_MATH_ONLY__=%d\n", static_cast<int>(__FINITE_MATH_ONLY__));
+#endif
+#if defined(__FP_FAST_FMA)
+    std::printf("E __FP_FAST_FMA=defined\n");
+#endif
+#if defined(__FMA__)
+    std::printf("E __FMA__=defined\n");
+#endif
+#if defined(__AVX2__)
+    std::printf("E __AVX2__=defined\n");
+#endif
+#if defined(__AVX__)
+    std::printf("E __AVX__=defined\n");
+#endif
+#if defined(__SSE2__)
+    std::printf("E __SSE2__=defined\n");
+#endif
+#if defined(_M_FP_STRICT)
+    std::printf("E _M_FP_STRICT=defined\n");
+#endif
+#if defined(_M_FP_PRECISE)
+    std::printf("E _M_FP_PRECISE=defined\n");
+#endif
+#if defined(_M_FP_FAST)
+    std::printf("E _M_FP_FAST=defined\n");
+#endif
+#if defined(_M_FP_EXCEPT)
+    std::printf("E _M_FP_EXCEPT=defined\n");
+#endif
+#if defined(NDEBUG)
+    std::printf("E NDEBUG=defined\n");
+#endif
+    std::printf("E fp-state at test start: %s\n", csr_text().c_str());
+    // The standard's 10000th output of a default-seeded mt19937_64 is 9981545732273789042.
+    std::mt19937_64 d;
+    std::uint64_t last = 0;
+    for (int i = 0; i < 10000; ++i) {
+        last = d();
+    }
+    std::printf("E mt19937_64 default seed 10000th output=%llu (standard: 9981545732273789042) %s\n",
+                static_cast<unsigned long long>(last),
+                last == 9981545732273789042ULL ? "ok" : "MISMATCH");
+    std::mt19937_64 s1(1);
+    std::printf("E mt19937_64(1) first three: 0x%016llx 0x%016llx 0x%016llx\n",
+                static_cast<unsigned long long>(s1()), static_cast<unsigned long long>(s1()),
+                static_cast<unsigned long long>(s1()));
+    // The environment the generators run under, sampled again after a probe run.
+}
+
+} // namespace diagprobe
+
+TEST(RankCertDeterminism, DiagnosticDump) {
+    std::printf("DIAG-BEGIN environment\n");
+    diagprobe::environment();
+    std::printf("DIAG-BEGIN order\n");
+    diagprobe::order_probes();
+    std::printf("DIAG-BEGIN probes\n");
+    diagprobe::probes();
+    std::printf("E fp-state after probes: %s\n", diagprobe::csr_text().c_str());
+    std::printf("DIAG-BEGIN generators\n");
+    struct Fam {
+        const char *name;
+        int family;
+        Builder build;
+    };
+    const std::vector<Fam> fams = {
+        {"F01", 1, build_random},      {"F02", 2, build_graded},    {"F03", 3, build_exact_dep},
+        {"F04", 4, build_near_dep},    {"F05", 5, build_mixed},     {"F06", 6, build_subnormal},
+        {"F07", 7, build_zeros},       {"F08", 8, build_repeated},  {"F09", 9, build_adv_x},
+        {"F10", 10, build_adv_c},      {"F12", 12, build_large},    {"F13", 13, build_one_column},
+        {"F14", 14, build_long_one},   {"F15", 15, build_long_few}, {"F16", 16, build_hadamard},
+        {"F17", 17, build_extreme},    {"F18", 18, build_underflow_sums}};
+    for (const Fam &f : fams) {
+        const bool detailed = f.family == 5 || f.family == 6 || f.family == 13 || f.family == 17;
+        std::uint64_t h = 0xCBF29CE484222325ULL;
+        for (int i = 0; i < 40; ++i) {
+            const std::uint64_t seed = case_seed_at(f.family, i, 0);
+            const bool dump = detailed && i < 3;
+            if (dump) {
+                std::printf("BEGIN %s case %d seed=0x%016llx\n", f.name, i,
+                            static_cast<unsigned long long>(seed));
+                dg::on = true;
+                dg::seq = 0;
+            }
+            Gen g(seed);
+            const Case c = f.build(g, i);
+            if (dump) {
+                dg::i64("case.a.n", static_cast<long long>(c.a.n));
+                dg::i64("case.a.m", static_cast<long long>(c.a.m));
+                for (double x : c.a.v) {
+                    dg::f64("case.a", x);
+                }
+                for (double x : c.cand) {
+                    dg::f64("case.cand", x);
+                }
+                dg::i64("case.xhat.n", static_cast<long long>(c.xhat.n));
+                dg::i64("case.xhat.m", static_cast<long long>(c.xhat.m));
+                for (double x : c.xhat.v) {
+                    dg::f64("case.xhat", x);
+                }
+                for (double x : c.chat) {
+                    dg::f64("case.chat", x);
+                }
+                for (double x : c.p) {
+                    dg::f64("case.p", x);
+                }
+                dg::f64("case.tau", c.tau);
+                dg::i64("case.has_sig_given", c.sig_given ? 1 : 0);
+                if (c.sig_given) {
+                    dg::f64("case.sig_given.sigma_lo", c.sig_given->sigma_lo);
+                }
+                dg::on = false;
+                std::printf("END %s case %d\n", f.name, i);
+            }
+            const std::uint64_t alone = hash_case(0xCBF29CE484222325ULL, c);
+            h = hash_case(h, c);
+            std::printf("H %s %02d running=0x%016llx alone=0x%016llx n=%zu m=%zu\n", f.name, i,
+                        static_cast<unsigned long long>(h),
+                        static_cast<unsigned long long>(alone), c.a.n, c.a.m);
+        }
+    }
+    std::printf("E fp-state at test end: %s\n", diagprobe::csr_text().c_str());
+    std::printf("DIAG-END\n");
+    std::fflush(stdout);
 }
 
 // Cross-build determinism of the case generators: a hash of the first kPinCases inputs of every
