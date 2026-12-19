@@ -39,9 +39,13 @@
 //   - SSN (SsnResult, and a QpSolution mapped from one): the trust-region
 //     row's multiplier is left out of both z(i) and bound_state, which read
 //     only the real bound rows; z(i) still carries the multiplier of a real
-//     bound row on the other side of i, when there is one.
+//     bound row on the other side of i, when there is one. That multiplier is
+//     bounded by the semismooth-Newton engine's tolerance (the other bound is
+//     at least the radius away) and was observed at rounding level on the
+//     benchmark sets, so the conventions are not normalised.
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -146,7 +150,50 @@ struct QpProblem {
                 "QpProblem::validate: upper has size {}, expected {}", upper.size(), nn));
         }
     }
+
+    /// @brief Checks the VALUES of every block (validate() checks shapes; call it first):
+    /// every stored entry of H, Ae and Ai and every entry of g, be and bi is finite; no bound
+    /// is NaN; no lower bound is +inf and no upper bound is -inf (an infinite side describes no
+    /// interval on the wrong side, as the model layer's absent-bound rule refuses it).
+    /// Legal and not refused: an absent side at -inf/+inf or beyond infinite_bound, a fixed
+    /// variable (lower == upper), crossed finite bounds (lower > upper: the walk reports the box
+    /// kInfeasible and the interior-point tier declines it; no engine refuses it), explicit
+    /// zeros, and an uncompressed matrix. Eigen's own storage
+    /// invariants (sorted inner indices, no duplicate entries) are a precondition: every
+    /// matrix Eigen builds keeps them, and only a hand-made raw-storage map can break them.
+    /// One pass over the stored entries, O(nnz(H) + nnz(Ae) + nnz(Ai) + n + me + mi).
+    /// @param entry The public entry doing the check, named first in the message.
+    /// @throws std::invalid_argument naming the block, the index and the value.
+    void validate_values(const char *entry) const;
 };
+
+/// @brief The QP engines' boundary check on a warm start's bound-state hints: every entry one
+/// of BoundState's four enumerators. O(size).
+/// @param entry The public entry and argument, named first in the message.
+/// @throws std::invalid_argument naming the index and the value.
+void validate_bound_states(const std::vector<BoundState> &states, const char *entry);
+
+/// @brief Keeps a box shifted into step space (l - x, u - x) a box validate_values accepts. A
+/// finite lower bound minus a point below it by more than the double range overflows to +inf, a
+/// lower bound no finite step satisfies (an upper bound to -inf, likewise); such a side is set to
+/// the largest finite value of its sign, the nearest bound the double range holds -- the step it
+/// asks for is beyond any trust region either way. Every other entry is unchanged, so a shift that
+/// does not overflow is bit-identical. Only a point outside its box reaches this (a start point
+/// left unprojected); the SQP subproblem builders apply it. O(size).
+inline void clamp_shifted_box(Vec &lower, Vec &upper) noexcept {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    constexpr double kMax = std::numeric_limits<double>::max();
+    for (Index i = 0; i < lower.size(); ++i) {
+        if (lower(i) == kInf) {
+            lower(i) = kMax;
+        }
+    }
+    for (Index i = 0; i < upper.size(); ++i) {
+        if (upper(i) == -kInf) {
+            upper(i) = -kMax;
+        }
+    }
+}
 
 /// @brief The verified certificate behind the walk's no-admissible-member rule.
 /// c is Ai's row `blocker` (blocker_is_ineq) or e_blocker, s = sign, and
@@ -215,7 +262,11 @@ struct QpFarkasCertificate {
 ///     ipqp_result_to_qp_solution stamp kOptimal whatever the engine's own status, and run no
 ///     certificate; the elastic rung solved on the IPQP engine stamps kOptimal on an exit
 ///     ipqp_exit_is_a_usable_step accepts and kIterationLimit otherwise, its multipliers carried
-///     as they are.
+///     as they are. The multipliers of an exit the driver does not use as a step are read only
+///     as what they are: an IPQP escape's iterate is the evidence the feasibility fallback
+///     reads, an IPQP saddle-suspect exit's seeds the SSN warm grade, and an unusable SSN exit's
+///     are read by nothing (the walk re-solves the subproblem). None is read as an answer's
+///     prices, so none is zeroed.
 struct QpSolution {
     QpStatus status = QpStatus::kOptimal;
     Vec x, lambda_e, lambda_i, z;        ///< z: bound multipliers (>=0 at lower, <=0 at upper).
@@ -259,9 +310,9 @@ struct QpSolution {
     TerminalCertificate certificate;
 
     /// The columns a kOptimal or kInexact walk exit reported AT A BOUND that its working set left
-    /// kFree (ruling 5's export, detail::certified_bound_export), ascending. A caller that refuses
-    /// a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the refused
-    /// answer's activity is the walk's own, as a kNumericalError exit's is.
+    /// kFree (the certified-bound export, detail::certified_bound_export), ascending. A caller that
+    /// refuses a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the
+    /// refused answer's activity is the walk's own, as a kNumericalError exit's is.
     std::vector<Index> bound_exports;
 
     /// The public reason a RAW kInexact exit reports (detail::public_inexact_reason of

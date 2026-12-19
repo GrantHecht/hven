@@ -1,11 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// v0.2.1: under the experimental `ipm.gradient_scaling` the convergence tests compare the scaled
+// v0.2.1: under the experimental `ipm.gradient_scaling` the convergence test compares the scaled
 // problem's measures with the tolerances AND, as Ipopt's OptimalityErrorConvergenceCheck does,
-// the caller-unit measures with fixed absolute bounds (optimal: dual_inf_tol 1, constr_viol_tol
-// 1e-4, compl_inf_tol 1e-4; acceptable: 1e10, 1e-2, 1e-2). A point that is poor in the caller's
-// units is neither optimal nor acceptable however small its scaled residuals are.
+// the caller-unit measures with fixed absolute bounds (dual_inf_tol 1, constr_viol_tol 1e-4,
+// compl_inf_tol 1e-4). v0.2.2: the acceptable tier compares the caller-unit measures with the
+// acceptable tolerances themselves (it used Ipopt's loose acceptable caps 1e10, 1e-2, 1e-2). A
+// point that is poor in the caller's units is neither optimal nor acceptable however small its
+// scaled residuals are.
 
 #include <cmath>
 #include <limits>
@@ -70,7 +72,8 @@ struct BeginCapture : hven::TraceSink {
     void on_solve_begin(const hven::SolveBeginTraceEvent &e) override { begin = e; }
 };
 
-hven::IpmResult solve(bool scaled, bool acceptable_window, hven::TraceSink *sink = nullptr) {
+hven::IpmResult solve(bool scaled, bool acceptable_window, hven::TraceSink *sink = nullptr,
+                      double window_equality_tol = 1.0) {
     const auto route = hven_ipm_tests::transcribe(std::make_shared<StiffRowProblem>());
     hven::IpmSolver solver;
     auto o = solver.options();
@@ -82,7 +85,7 @@ hven::IpmResult solve(bool scaled, bool acceptable_window, hven::TraceSink *sink
     if (acceptable_window) {
         // A one-iterate acceptable window whose scaled tolerances every late iterate meets.
         o.termination.acceptable_iterations = 1;
-        o.termination.acceptable_equality_tol = 1.0;
+        o.termination.acceptable_equality_tol = window_equality_tol;
         o.termination.acceptable_stationarity_tol = 1e10;
         o.termination.acceptable_complementarity_tol = 1e10;
         o.termination.acceptable_inequality_tol = 1e10;
@@ -153,14 +156,61 @@ TEST(UnscaledTermination, TheOptimalExitNeedsTheCallersConstraintViolation) {
     EXPECT_LE(caller_residual(r), 1e-4);
 }
 
-// The acceptable exit takes the same guard at Ipopt's acceptable_constr_viol_tol (1e-2): with a
-// one-iterate window whose scaled tolerances every late iterate meets, the scaled test alone
-// would end the solve `acceptable` at the first such iterate (caller residual of order 6e2); the
-// guard refuses it and the solve ends optimal.
+// The acceptable exit reads the acceptable equality tolerance in the caller's units too. With a
+// one-iterate window whose scaled tolerances every late iterate meets and
+// acceptable_equality_tol 1, the scaled test alone would end the solve `acceptable` at the first
+// such iterate (caller residual of order 6e2); the caller-unit test refuses it and the solve ends
+// `acceptable` at the first iterate whose caller residual is <= 1 (of order 1e-1), short of
+// optimal. Until v0.2.2 that test read Ipopt's fixed 1e-2 cap, refused the 1e-1 iterate as well,
+// and the solve ended optimal.
 TEST(UnscaledTermination, TheAcceptableExitNeedsTheCallersConstraintViolation) {
     const hven::IpmResult r = solve(true, true);
+    ASSERT_EQ(r.status, hven::SolveStatus::kAcceptable) << r.message;
+    EXPECT_LE(caller_residual(r), 1.0);
+    EXPECT_GT(caller_residual(r), 1e-4);
+    EXPECT_NE(r.message.find("1 consecutive iterates inside the acceptable tolerances"),
+              std::string::npos)
+        << r.message;
+}
+
+// The same window with acceptable_equality_tol 1e-2: the 1e-1 iterate passes the scaled test
+// (2.5e-6) and fails the caller-unit one, and the solve ends optimal.
+TEST(UnscaledTermination, TheAcceptableExitReadsItsOwnToleranceInTheCallersUnits) {
+    const hven::IpmResult r = solve(true, true, nullptr, 1e-2);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
     EXPECT_LE(caller_residual(r), 1e-4);
+}
+
+// v0.2.2: an acceptable tier below convergence is read at the convergence tolerances. A
+// one-iterate window with every acceptable tolerance 1e-12 (legal, below convergence) and the
+// convergence tolerances optimality_tol 0.1, feasibility_tol 1: the tier in effect is (0.1, 1, 1,
+// 0.1), in the scaled measures and in the caller's units. The convergence exit's caller-unit
+// bounds stay Ipopt's (1, 1e-4, 1e-4), so the iterate whose caller residual is of order 1e-1
+// (scaled stationarity 2e-4, caller 2e-2) is not optimal; the effective tier admits it and the
+// solve ends `acceptable` there. Read at 1e-12 the tier would admit nothing and the solve would
+// end optimal one iterate later.
+TEST(UnscaledTermination, AnAcceptableTierBelowConvergenceIsReadAtTheConvergenceTolerances) {
+    const auto route = hven_ipm_tests::transcribe(std::make_shared<StiffRowProblem>());
+    hven::IpmSolver solver;
+    auto o = solver.options();
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.optimality_tol = 0.1;
+    o.common.feasibility_tol = 1.0;
+    o.termination.acceptable_iterations = 1;
+    o.termination.acceptable_stationarity_tol = 1e-12;
+    o.termination.acceptable_equality_tol = 1e-12;
+    o.termination.acceptable_inequality_tol = 1e-12;
+    o.termination.acceptable_complementarity_tol = 1e-12;
+    o.experimental.set("ipm.gradient_scaling", "true");
+    solver.set_options(std::move(o));
+    const hven::IpmResult r =
+        hven_ipm_tests::solve_declared(solver, route, Eigen::Matrix<double, 1, 1>(2.0));
+    ASSERT_EQ(r.status, hven::SolveStatus::kAcceptable) << r.message;
+    EXPECT_LE(caller_residual(r), 1.0);
+    EXPECT_GT(caller_residual(r), 1e-4);
+    EXPECT_NE(r.message.find("1 consecutive iterates inside the acceptable tolerances"),
+              std::string::npos)
+        << r.message;
 }
 
 // The record's feasibility_caller is the row in the caller's units (the scaled row over its

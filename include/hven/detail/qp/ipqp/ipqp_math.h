@@ -99,7 +99,7 @@ inline void ipqp_accumulate_bound_barrier_gradient(const Eigen::Ref<const Eigen:
 ///
 /// z-FORM primal gradient: gx_i += -zL_i, += +zU_i -- the DUAL INFEASIBILITY term the
 /// convergence check consumes, undamped. TWO GUARDED LOOPS, never one fused subtraction
-/// (rounding, and the absent-bound guard): `.superpowers/w1-t3-report.md`.
+/// (rounding, and the absent-bound guard).
 inline void ipqp_accumulate_bound_dual_terms(const Eigen::Ref<const Eigen::VectorXd> &l,
                                              const Eigen::Ref<const Eigen::VectorXd> &u,
                                              const Eigen::Ref<const Eigen::VectorXd> &zl,
@@ -146,12 +146,12 @@ inline void ipqp_accumulate_bound_sigma(const Eigen::Ref<const Eigen::VectorXd> 
 ///
 /// The item 4 read is stated on the CRITICAL CONE, so a WEAKLY ACTIVE side -- `z` AND
 /// `gap` both small against `weak_scale * sqrt(mu)`, per side -- drops its curvature;
-/// `weak_scale <= 0` reproduces the kernel above. See `.superpowers/w1-t4b-report.md`.
+/// `weak_scale <= 0` reproduces the kernel above.
 /// @param weak_scale The activity scale (a multiple of `sqrt(mu)`); `<= 0`
 /// disables the rule entirely.
-/// @param band_upper T4c disclosure BAND ceiling (`kIpqpTightBandFactor *
+/// @param band_upper The disclosure BAND ceiling (`kIpqpTightBandFactor *
 /// weak_scale`; `<= 0` disables it). A KEPT side is band-counted iff
-/// `weak_scale < z <= band_upper`. See `.superpowers/w1-t4c-report.md`.
+/// `weak_scale < z <= band_upper`.
 /// @param band_lower_idx / @param band_upper_idx receive the index of each
 /// band-counted lower/upper side (`nullptr` to skip).
 inline void ipqp_accumulate_bound_sigma_critical_cone(
@@ -190,9 +190,9 @@ inline void ipqp_accumulate_bound_sigma_critical_cone(
     }
 }
 
-/// @brief T4c: the exponent test, a pure per-side function of the last two ACCEPTED
+/// @brief The barrier-noise exponent test, a pure per-side function of the last two ACCEPTED
 /// iterates. `kUninformative` on non-finite/non-positive input, `z_prev == 0`, an
-/// underflowed ratio, or a mu ratio too close to 1. See `.superpowers/w1-t4c-report.md`.
+/// underflowed ratio, or a mu ratio too close to 1.
 enum class IpqpBarrierNoiseClass { kUninformative, kPriced, kSuspect };
 
 struct IpqpBarrierNoiseVerdict {
@@ -224,7 +224,7 @@ inline IpqpBarrierNoiseVerdict ipqp_classify_barrier_noise(double z_prev, double
 
 /// @brief Folds per-side verdicts into the flag. An UNINFORMATIVE side is ambiguous,
 /// never cleared -- it fires the flag; uninformative history falls back to the band
-/// count alone. See `.superpowers/w1-t4c-report.md`.
+/// count alone.
 inline bool ipqp_barrier_noise_flag(bool informative, Index noise_count,
                                     bool any_side_uninformative, Index band_count) {
     return informative ? (noise_count > 0 || any_side_uninformative) : (band_count > 0);

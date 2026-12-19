@@ -376,7 +376,7 @@ TEST(QpDump, VersionTwoReadsHandWrittenText) {
     EXPECT_TRUE(e.external);
 }
 
-// M8 step 9b: the five QPD degeneracy arms were removed, so a version-1 dump that recorded a solve
+// The five degeneracy arms were removed, so a version-1 dump that recorded a solve
 // under one of them cannot replay what it recorded: each switch token refuses, naming the removal.
 TEST(QpDump, VersionOneRefusesARemovedDegeneracyArm) {
     for (const char *tok : {"rk=1", "db=1", "rb=1", "eb=1", "pt=1"}) {
@@ -440,7 +440,7 @@ std::map<std::string, std::string> qpio_block(const std::string &name) {
     return out;
 }
 
-// ---- version 2 from the real writer (step 9e) ---------------------------------------------------
+// ---- version 2 from the real writer ---------------------------------------------------
 
 // The fixture sample the writer round trip runs over: every family (walk-degen, row-accuracy,
 // qp-degen, e2-d4 incl. version 1's result forms 2 and 3) and every walk status the corpus ends

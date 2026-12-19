@@ -3,11 +3,11 @@
 
 #pragma once
 
-// M7 W0 T3 STEP 2a -- THE ELASTIC-RUNG VEHICLE.
+// THE ELASTIC-RUNG VEHICLE.
 //
 // WHY THIS EXISTS. The elastic rung (the certified fallback's rung A, and the
 // walk route's own kInfeasible consumer) is not reached by ANY natural F7
-// population in this repository: the M6 W2 T7 reachability sweep swept 1200 F7
+// population in this repository: an earlier reachability sweep swept 1200 F7
 // cells -- N in {10..400} x 15 window fractions x all five taxonomies x three
 // arms, through the corpus's own generators -- and reports
 // `elastic_activations == 0` and `elastic_from_ipqp_escape == 0` on EVERY row
@@ -17,10 +17,10 @@
 // box, so no linearization the family can produce is inconsistent.
 //
 // The only cells in the tree that DO fire the rung are three HS problems --
-// embargoed by M7's TRAIN rule until W1 H2 splits them -- and four constructed
-// W2 fixtures, the largest of which is n = 2, me = 2. A tiny QP is exactly
+// embargoed by the TRAIN rule until the corpus is split -- and four constructed
+// fixtures, the largest of which is n = 2, me = 2. A tiny QP is exactly
 // where the walk's hot chain wins, so nothing here could either confirm or
-// refute the owner's robustness question ("does the walk struggle on a LARGE
+// refute the robustness question ("does the walk struggle on a LARGE
 // elastic QP?"). This header is the vehicle that question needs.
 //
 // WHAT IT IS. `F7CollocationChain` (scale_problems.h) with ONE contradictory
@@ -98,7 +98,7 @@ class F7InconsistentChain : public NlpModel {
     /// @param nodes  the chain's node count, forwarded to F7CollocationChain
     ///               (>= 3, that family's own guard).
     /// @param scale  `s` above -- the row scaling. The default matches the
-    ///               three-mode W2 T7 fixture's own 1e2.
+    ///               three-mode reachability fixture's own 1e2.
     /// @param offset `b` above -- half the gap between the two rows' targets.
     ///               Must be > 0 and <= control_dim() * kControlBound so each
     ///               row is individually reachable inside the box.

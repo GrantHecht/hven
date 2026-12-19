@@ -76,7 +76,7 @@ The prefix's facts:
 * every commit is a genuine f-type `ACCEPT/F·COMMIT` with `pred > 0`.
 
 Applied, with EVERY hypothesis met:
-* `extract_prefix` (`d2Sh_extract`): all run hypotheses (`MajorRef`, `RefConform`, `PK`, QP-14,
+* `extract_prefix` (`d2Sh_extract`): all run hypotheses (`MajorRef`, `RefConform`, `PK`,
   QP-15, RS-22, `Init`, `HNN`, no watchdog revert, `Regime5` with `JudgedFin` met VACUOUSLY: no
   rejected trial). Its exported coverage `proj (seq (ι M)) = proj (seq N)` and the one-major
   stretches pin `M = 3`, `ι j = 1 + j`; the QP's own map `d2T 1` conforms.
@@ -292,7 +292,7 @@ theorem d2Sh_extract :
           (R.Δstart j * (1 / 2) ^ i)) ∧
       TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A (fun j => 1 + j) 3 (d2T 1) := by
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, ⟨T₀, hT₀⟩, hall⟩ :=
-    extract_prefix (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK d2_qp14 d2_rs22
+    extract_prefix (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK d2_rs22
       d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num) d2Sh_wd d2Sh_reg
   have hι := d2_iota _ _ _ 4 d2Sh_notZero 4 M hmono hιM hT₀
   have hM : M = 3 := by
@@ -516,7 +516,7 @@ theorem p5_w2_regime5_combined_reach :
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, hex, hcap, hall⟩ :=
     regime5_combined_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
-      d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
+      d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
   obtain ⟨hM, hιj, hT⟩ := d2Sh_iota_reach hι0 hιM hmono hproj hex
   refine ⟨M, ι, hM, hι0, hιj, hproj, hT, hcap, fun a b hab hbM => ?_⟩
@@ -541,9 +541,9 @@ theorem p5_w2_regime5_combined_reach :
       rw [(d2T_trial_meas 1 j Δ).1]
       exact d2_L7h (1 + j) hθ)
     (by rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega)]; norm_num)
-    (by
-      rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega), (d2Sh_meas (1 + a) (by omega)).1]
-      have := zX_bd (1 + a); nlinarith)
+    (fun _ => by
+      rw [hs 0 (by omega), d2Sh_tau (1 + 0) (by omega) (by omega), (d2Sh_meas (1 + 0) (by omega)).1]
+      have := zX_bd (1 + 0); nlinarith)
 
 /-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix, with `M = 3` read from its
 statement** (added and REVIEWED 2026-12-18; it applies the form strengthened on 2026-12-18). Every
@@ -566,7 +566,7 @@ theorem p5_w2_regime5_fStretch_reach :
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, hex, hall⟩ :=
     regime5_fStretch_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
-      d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
+      d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
   obtain ⟨hM, hιj, hT⟩ := d2Sh_iota_reach hι0 hιM hmono hproj hex
   refine ⟨M, ι, hM, hι0, hιj, hproj, hT, fun a b ha hab hbM => ?_⟩
@@ -706,8 +706,9 @@ theorem d2Z_kind {o : ℕ} (R : HvenCritRun cmP d2Z.K.σA (d2T o).toCrit) {J₀ 
     rw [← hx] at hs
     rw [(measV_d2Pt (zX_bd (o + (J₀ + (j + 1)))).1).1] at hs
     have := zX_bd (o + (J₀ + (j + 1)))
-    simp only [FunnelParams.rebase, cmP] at hs
-    nlinarith
+    simp only [FunnelParams.floorRebase] at hs
+    rcases max_cases (cmP.rebase _ _) _ with ⟨hm, -⟩ | ⟨hm, -⟩ <;> rw [hm] at hs <;>
+      (try simp only [FunnelParams.rebase, cmP] at hs) <;> nlinarith
 
 /-- `χ → 0` along every shift of the run. -/
 theorem d2G_tendsto_shift (K : ℕ) : Tendsto (fun k => d2G (d2Y (K + k))) atTop (𝓝 0) := by
@@ -748,7 +749,7 @@ theorem p5_w2_zero_tol :
       ∀ ε, 0 < ε → ∃ᶠ k in atTop, C.kind k = .fStep ∧ (d2T (ι 0)).toCrit.crit (C.seq k).x < ε := by
   obtain ⟨ι, J₀, hmono, ⟨T₀, hT₀⟩, hall⟩ :=
     extract_hvenCritRun (P := cmP) (K₀ := 0) (d2_valid0 0 0 0) (WithTop.coe_lt_top _)
-      (WithTop.coe_lt_top _) cm_PK d2_qp14 d2_rs22 d2_qp15 id (d2_init d2Z rfl d2Z) (d2_hnn0 d2Z) d2Z_run
+      (WithTop.coe_lt_top _) cm_PK d2_rs22 d2_qp15 id (d2_init d2Z rfl d2Z) (d2_hnn0 d2Z) d2Z_run
       (fun k => d2_eqb _ _ k (d2_notZero0 k _ rfl)) d2Z_reg
   have hι := d2Z_iota hmono hT₀
   have hT := d2Z_conform hι
@@ -790,8 +791,9 @@ theorem p5_w2_zero_tol :
       simp only at hs hx
       rw [h1, h0s, ← hx, (measV_d2Pt (zX_bd (ι 0 + (J₀ + 1))).1).1,
         show ι 0 + (J₀ + 1) = 1 by omega] at hs
-      simp only [FunnelParams.rebase, cmP] at hs
-      nlinarith
+      simp only [FunnelParams.floorRebase] at hs
+      rcases max_cases (cmP.rebase _ _) _ with ⟨hm, -⟩ | ⟨hm, -⟩ <;> rw [hm] at hs <;>
+        (try simp only [FunnelParams.rebase, cmP] at hs) <;> nlinarith
   have hseq : ∀ j, R.seq j = d2Erased (ι 0) (J₀ + j) := by
     intro j
     rw [hseq0 j, d2Z_tau _ (by omega)]

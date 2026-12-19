@@ -1,16 +1,16 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_anti_cycling_arm.cpp — M7 W2 M4's TWO ANTI-CYCLING ARMS
+// test_qp_anti_cycling_arm.cpp — THE TWO ANTI-CYCLING ARMS
 // (hven/detail/qp/walk/anti_cycling_arm.h), on the `HVEN_TESTING` test-seam
 // convention docs/testing.md describes.
 //
-// WHAT THIS FILE HAS TO PROVE, in the order the round needs it:
+// WHAT THIS FILE HAS TO PROVE, in the order it is needed:
 //
 //   (1) OFF IS PRODUCTION. The switch defaults to `kOff`; with it off the
 //       engine's answer and its counters are BIT-IDENTICAL to the run with
 //       the observer unattached, on every fixture here including the two
-//       cycling ones. This is the in-binary half of the round's neutrality
+// cycling ones. This is the in-binary half of the change's neutrality
 //       claim; the other half -- that the production LIBRARY's objects are
 //       byte-identical -- is the gates' P-SYM and section check, which no
 //       test can make.
@@ -40,7 +40,7 @@
 // and, for k < n, singular; box 0 <= x <= 2; half-integer data; every
 // right-hand side >= 0, so x = 0 is feasible and the problem is solvable) for
 // a walk whose working-set signature has an exactly periodic suffix with
-// Σ|Δx|∞ EXACTLY zero -- the same recurrence M7 W2 M3c's census measured on
+// Σ|Δx|∞ EXACTLY zero -- the same recurrence M3c's census measured on
 // the ten failing CUTEst cells. The search is not committed; what is committed
 // is the two problems it found, in full, together with the assertions that the
 // OFF walk really does cycle on them. A fixture that stopped cycling FAILS
@@ -418,7 +418,7 @@ void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     // AND THE WHOLE OBJECT, so a field this list does not name cannot move
     // unnoticed -- MINUS THE BYTES NO FIELD OWNS.
     //
-    // WHY THE HOLE IS CUT (FIX ROUND 1). `QpCounters` carries one `bool`,
+    // WHY THE HOLE IS CUT. `QpCounters` carries one `bool`,
     // `k0_reused`, among `Index` fields, so the compiler pads after it; and a
     // `QpSolution` is DEFAULT-initialized, so whatever was on the stack
     // survives into the bytes no member owns. Padding is not a counter. Two
@@ -427,7 +427,7 @@ void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     // end of this file notices every time, with every counter equal. The two
     // ranges are derived from the struct with `offsetof` rather than typed, so
     // a field added later falls inside one of them and is still covered.
-    // (M8 step 8c: `k0_reused` now lives in the diagnostics block, followed there by `ws_adds`;
+    // (`k0_reused` now lives in the diagnostics block, followed there by `ws_adds`;
     // the core's four `Index` fields precede the block with no padding.)
     constexpr std::size_t kDiagnostics = offsetof(QpCounters, diagnostics);
     constexpr std::size_t kOwnedThrough =
@@ -476,8 +476,8 @@ QpOptions capped(Index cap) {
     if (cap > 0) {
         opts.max_iterations = cap;
     }
-    // The premise "the old walk cycles" belongs to the pre-E2 walk: with the
-    // independent working set (M7 W2 E2) these QPs END (the E2 fixtures at the
+    // The premise "the old walk cycles" belongs to the pre-independent-working-set walk: with the
+    // independent working set these QPs END (the independent-working-set fixtures at the
     // end of test_qp_anti_cycling_arm.cpp).
     opts.independent_working_set = false;
     return opts;
@@ -485,26 +485,26 @@ QpOptions capped(Index cap) {
 
 constexpr Index kCycleCap = 200;
 
-/// THE RE-PREMISED READ-OUT (M7 W2 E4 fix round 2, ruling E4-19).
+/// THE RE-PREMISED READ-OUT.
 ///
 /// WHAT THIS HELPER USED TO ASSERT, and why it cannot any more. It was
 /// `expect_the_off_walk_cycles`: the OFF walk on `qp` spends its whole budget,
 /// its working-set signature has an exactly periodic zero-motion suffix of the
 /// expected period, and that suffix covers most of the walk. That premise held
-/// from M4 until M7 W2 E4. **The E4 walk does not cycle on either of these two
+/// from the arms' introduction. **The current walk does not cycle on either of these two
 /// fixtures.** Both now read `kOptimal` in FOUR minors, with the recurrence
 /// gone at its source: the recurrence was driven by a NOISE-LEVEL DROP -- a
-/// multiplier below `opt_tol * scale` that the pre-E4 walk believed and dropped,
-/// re-adding the same member on the next pass -- and E4's proximal EQP prices
+/// multiplier below `opt_tol * scale` that the pre-polish walk believed and dropped,
+/// re-adding the same member on the next pass -- and the proximal EQP prices
 /// that multiplier differently (the primal regularization's own term is no
-/// longer folded into it, NC2 fix1), so the drop is never made.
+/// longer folded into it, the sign-test fix), so the drop is never made.
 ///
 /// WHAT IT ASSERTS NOW: what the OFF walk actually reads, by name, so the change
 /// is pinned rather than merely tolerated, and so a REGRESSION back into the
 /// recurrence fails here. `expected_period` is retired as an argument: the
 /// recurrence it named does not exist.
 ///
-/// NO CELL IN THIS TREE STILL CYCLES. Ruling E4-19(b) keeps the old premise on
+/// NO CELL IN THIS TREE STILL CYCLES. The old premise is kept on
 /// any cell that does; there is none, in this file or in
 /// test_qp_degeneracy_arm.cpp, and that is a finding rather than a reason to
 /// delete the arms -- they stay in the tree, test-only, and the fixtures below
@@ -518,8 +518,8 @@ Walk expect_the_off_walk_reads(const QpProblem &qp, QpStatus status, Index minor
     EXPECT_LT(off.minors * 5, kCycleCap)
         << "the OFF walk is back to spending its budget: the recurrence has returned";
     // NOT asserted: that the walk MOVED. The escape read-out this replaces could
-    // require it, because it was contrasting against a stuck walk; MEASURED at E4
-    // fix round 2, `period2_cycle_qp`'s optimum IS its start vertex, so the whole
+    // require it, because it was contrasting against a stuck walk; MEASURED,
+    // `period2_cycle_qp`'s optimum IS its start vertex, so the whole
     // walk is a zero-motion working-set correction and `total_motion` is exactly
     // 0. Asserting motion here would assert a property of the fixture's start
     // point, not of the walk.
@@ -531,7 +531,7 @@ Walk expect_the_off_walk_reads(const QpProblem &qp, QpStatus status, Index minor
     return off;
 }
 
-/// THE RE-PREMISED ARM READ-OUT (M7 W2 E4 fix round 2, ruling E4-19(a)).
+/// THE RE-PREMISED ARM READ-OUT.
 ///
 /// WHAT IT USED TO ASSERT: that the ARMED walk ESCAPED a recurrence the OFF
 /// walk was stuck in -- `kOptimal`, no zero-motion periodic suffix worth the
@@ -568,11 +568,11 @@ void expect_the_arm_is_inert(const QpProblem &qp, Arm arm, const Walk &off) {
     EXPECT_EQ(on.minors, off.minors) << "the arm changed the minor count of a walk that does not "
                                         "cycle";
     // MOTION: the same to a relative 1e-9, NOT bit-identical, and the difference is
-    // the arm itself. MEASURED at E4 fix round 2: arm E takes its expanded-tolerance
+    // the arm itself. MEASURED: arm E takes its expanded-tolerance
     // FLOOR STEP on both fixtures (min_steps 2, one pivot switch), which moves the
     // iterate by 2.4e-13 where the unarmed walk moves nothing on the period-2 cell,
     // and by 1.9999999999999998 against 2 on the period-4 one. So "inert" here is
-    // the statement ruling E4-19(a) asks for -- the same STATUS and the same MINOR
+    // the statement asks for -- the same STATUS and the same MINOR
     // COUNT -- and not bit-identity, which the arm's own floor step rules out.
     EXPECT_NEAR(on.total_motion, off.total_motion, 1e-9 * std::max(1.0, off.total_motion))
         << "the arm moved the iterate a materially different distance";
@@ -679,7 +679,7 @@ TEST(QpAntiCyclingArm, AnUnarmedSwitchWithTheObserverAttachedIsTheUnattachedRunB
 // (2) THE ARMS DO WHAT THEY ARE FOR
 // ===========================================================================
 
-// THE RENAME EVENT (M7 W2 E4 fix round 2, ruling E4-19(c)). These six tests are
+// THE RENAME EVENT. These six tests are
 // the same six experiments with their premise re-derived; each one's name used to
 // say "cycles" or "escapes", which is now false, so each was RENAMED to say what
 // it asserts. Old -> new:
@@ -702,15 +702,15 @@ TEST(QpAntiCyclingArm, AnUnarmedSwitchWithTheObserverAttachedIsTheUnattachedRunB
 
 TEST(QpAntiCyclingArm, TheOffWalkOnThePeriodTwoFixtureTerminatesAtItsOptimum) {
     ArmGuard guard;
-    // MEASURED at M7 W2 E4 fix round 2: kOptimal in 4 minors, where M4 through
-    // E3 read kIterationLimit at the 200-minor cap with a period-2 zero-motion suffix.
+    // MEASURED: kOptimal in 4 minors, where the earlier walks
+    // read kIterationLimit at the 200-minor cap with a period-2 zero-motion suffix.
     expect_the_off_walk_reads(period2_cycle_qp(), QpStatus::kOptimal, 4);
 }
 
 TEST(QpAntiCyclingArm, TheOffWalkOnThePeriodFourFixtureTerminatesAtItsOptimum) {
     ArmGuard guard;
-    // MEASURED at M7 W2 E4 fix round 2: kOptimal in 4 minors, where M4 through
-    // E3 read kIterationLimit at the cap with a period-4 zero-motion suffix.
+    // MEASURED: kOptimal in 4 minors, where the earlier walks
+    // read kIterationLimit at the cap with a period-4 zero-motion suffix.
     expect_the_off_walk_reads(period4_cycle_qp(), QpStatus::kOptimal, 4);
 }
 
@@ -782,9 +782,8 @@ TEST(QpAntiCyclingArm, NeitherArmChangesAWalkWithNoTieAndNoZeroRatio) {
 // (4) EXPAND'S RESET PATH IS REACHED
 // ===========================================================================
 
-/// EXPAND §4.3's SEQUENCING, asserted on the state machine itself (FIX ROUND
-/// 1, review Important 1). The paper runs K iterations at the EXPANDING
-/// tolerances delta_1 .. delta_K and resets AFTER the K-th; the first
+/// EXPAND §4.3's SEQUENCING, asserted on the state machine itself. The paper runs K iterations at
+/// the EXPANDING tolerances delta_1 . delta_K and resets AFTER the K-th; the first
 /// implementation signalled the reset from inside the same call that produced
 /// delta_K, so the K-th minor ran at delta_0. This fixture is written against
 /// the state machine rather than against a walk because that is where the
@@ -846,7 +845,7 @@ TEST(QpAntiCyclingArm, ArmEsKthIterationRunsAtTheExpandedToleranceAndTheResetFol
 
 /// §4.3 step (1) COUNTED A NONTRIVIAL RE-PROJECTION, which is the part of the
 /// reset the previous fixture's name used to claim and no fixture asserted
-/// (FIX ROUND 1, review Important 1). A reset re-projects every PINNED
+///. A reset re-projects every PINNED
 /// variable lying within delta_f of its bound exactly onto it, and counts the
 /// adjustments larger than eps^(2/3) as "nontrivial". Under ARM E such a
 /// variable exists by construction: an `alpha_min` FLOOR step deliberately
@@ -988,9 +987,8 @@ QpProblem ride_floor_qp() {
 
 } // namespace
 
-/// ARM E's `alpha_min` FLOOR IS HONOURED ON THE RIDE'S ADD PATH (FIX ROUND 1,
-/// review Important 2). The negative-curvature ride reaches its blocking
-/// constraint through the SAME `ratio_test` the ordinary add path uses, so
+/// ARM E's `alpha_min` FLOOR IS HONOURED ON THE RIDE'S ADD PATH. The negative-curvature ride
+/// reaches its blocking constraint through the SAME `ratio_test` the ordinary add path uses, so
 /// armed with E it can be handed a floor step there too; the first
 /// implementation then re-pinned that blocker exactly, undoing the positive
 /// move the floor exists to create. Both paths now ask ONE predicate
@@ -1065,7 +1063,7 @@ TEST(QpAntiCyclingArm, ArmEsFloorStepOnTheNegativeCurvatureRideIsNotRePinned) {
 // (7) §4.5's `t` IS READ
 // ===========================================================================
 
-/// `negligible_pivot` DECIDES ELIGIBILITY (FIX ROUND 1, review Important 5).
+/// `negligible_pivot` DECIDES ELIGIBILITY.
 /// The field used to be printed by the probe as a realized parameter and never
 /// read; the arms always used `detail::kEngineDenomTol`. It is read now, and
 /// the two halves of that are asserted here: at the DEFAULT the arm's
@@ -1141,9 +1139,8 @@ class ArmStartGate {
 
 } // namespace
 
-/// THE SWITCH IS PER-THREAD WHILE TWO SOLVES OVERLAP (FIX ROUND 1, review
-/// Minor 1). The sequential fixture above joins the armed worker before the
-/// unarmed solve starts, so it proves that arming does not PERSIST across a
+/// THE SWITCH IS PER-THREAD WHILE TWO SOLVES OVERLAP. The sequential fixture above joins the armed
+/// worker before the unarmed solve starts, so it proves that arming does not PERSIST across a
 /// finished thread — not that an armed solve cannot reach into an unarmed one
 /// running beside it. Here both threads build their problem and construct
 /// their engine, wait at the gate, and are released together, so what overlaps
@@ -1228,7 +1225,7 @@ TEST(QpAntiCyclingArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) 
 }
 
 // ===========================================================================
-// (E2) THE INDEPENDENT WORKING SET (M7 W2 E2): the exchange at the add site,
+// THE INDEPENDENT WORKING SET: the exchange at the add site,
 // the no-admissible-member rule, and the border retreat. Gill & Wong 2015,
 // Results 3.3-3.5.
 // ===========================================================================
@@ -1282,7 +1279,7 @@ const char *e2_name(QpWorkingSetAlgebra alg) {
 
 /// THE RECURRENCE ENDS: kOptimal at the brute-force optimum, promptly, with
 /// no cap and no termination. The border path retreats once on both shapes
-/// (E2-F1: its Schur complement is swamped on these K0s); refactorize never.
+/// (its Schur complement is swamped on these K0s); refactorize never.
 void expect_e2_ends(const QpProblem &qp) {
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
@@ -1292,7 +1289,7 @@ void expect_e2_ends(const QpProblem &qp) {
         EXPECT_TRUE(is_a_kkt_point(qp, on.solution, 1e-7));
         EXPECT_NEAR(objective(qp, on.solution.x), brute_force_optimum(qp), 1e-7);
         EXPECT_LT(on.minors * 5, kCycleCap);
-        // The lock's purpose (E2 fix5 R-B leaves it intact): the recurrence ends
+        // The lock's purpose (the locked-vertex unlock leaves it intact): the recurrence ends
         // in a handful of minors, and no locked member is ever unlocked.
         EXPECT_LE(on.minors, 5);
         EXPECT_EQ(c.diagnostics.dep_unlocks, 0);
@@ -1301,11 +1298,11 @@ void expect_e2_ends(const QpProblem &qp) {
         EXPECT_EQ(c.diagnostics.zero_motion_exhausted, 0);
         EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 0);
         EXPECT_EQ(c.diagnostics.dep_certificate_rejections, 0);
-        // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared counter move). The border
-        // path used to retreat ONCE here, and finding E2-F1 explained why: on these
+        // RE-DERIVED (a declared counter move). The border
+        // path used to retreat ONCE here, and the swamped Schur complement explained why: on these
         // K0s the border pass's Schur complement is swamped, the EQP step leaves its
         // face, the dependency coefficients are inaccurate and the pass is redone on
-        // the bound-eliminated path. E4's UNREGULARIZED POLISH removes the cause --
+        // the bound-eliminated path. the UNREGULARIZED POLISH removes the cause --
         // it refines each bordered answer against the face's own exact system, so
         // the step does not leave its face and the dependency coefficients are the
         // eliminated path's -- and the retreat is not needed on either shape. 0 on
@@ -1390,20 +1387,20 @@ TEST(QpE2WorkingSet, NoAdmissibleMemberOnAnInfeasibleQpReturnsAVerifiedCertifica
 }
 
 TEST(QpE2WorkingSet, TheDoubledRowIsImpliedByItsFaceAndTheWalkReachesTheOptimum) {
-    // RENAMED AND RE-PINNED at M7 W2 QC-8 (settler C50(1); a DECLARED CORRECTNESS MOVE toward
+    // RENAMED AND RE-PINNED (a DECLARED CORRECTNESS MOVE toward
     // the verified optimum; old name `NoAdmissibleMemberAndNoPassOverEndsInsideTheBox`, now the
     // re-premised N3 fixture below). x0+x1+x2 <= 1 and its double 2x0+2x1+2x2 <= 2, [0,2]^3,
     // at dual_mu = 1e-2. The double blocks dependent on the single row with no admissible
-    // member, and until QC-8 the walk ended there kNumericalError (N3) -- at (0.5, 0.125,
-    // 0.375), then (0.6, 0, 0.4) from E4 fix round 2 -- because a pass-over's predicted
+    // member, and until the implied-blocker change the walk ended there kNumericalError -- at (0.5,
+    // 0.125, 0.375), then (0.6, 0, 0.4) -- because a pass-over's predicted
     // violation (the step's dual_mu * lambda leak off the member, 1e-2 here) exceeded
     // feas_tol * row_scale. That blocker is IMPLIED by its face (g = 2 * 1 - 2 = 0): the exact
     // step cannot cross it, its rate is the leak, and the leak stays within the member's own
     // footprint dual_mu * |lambda| (THE LEAK BUDGET, walk_engine.h). The walk now passes it over
     // and ends kOptimal at the QP's optimum (3/4, 0, 1/4), the same point the default dual_mu
     // reaches; no blocker termination. (On the R1 form whose footprint was capped at
-    // kInfeasibilityAbsorbTol * scale -- QC-8 riders, 5a118ad4 -- the pass was refused and the
-    // N3 reading held.)
+    // kInfeasibilityAbsorbTol * scale -- the implied-blocker riders, 5a118ad4 -- the pass was
+    // refused and the N3 reading held.)
     const QpProblem qp = e2_diag_qp({1.0, 1.0, 1.0}, {-2.0, -0.5, -1.5},
                                     {1.0, 1.0, 1.0, 2.0, 2.0, 2.0}, {1.0, 2.0}, 0.0, 2.0);
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
@@ -1429,7 +1426,7 @@ TEST(QpE2WorkingSet, TheDoubledRowIsImpliedByItsFaceAndTheWalkReachesTheOptimum)
 }
 
 TEST(QpE2WorkingSet, NoAdmissibleMemberAndNoPassOverEndsInsideTheBox) {
-    // RE-PREMISED at M7 W2 QC-8 (settler C50(1)): its old instance -- a doubled row -- is
+    // RE-PREMISED (): its old instance -- a doubled row -- is
     // an implied blocker the walk now passes over to the optimum
     // (`TheDoubledRowIsImpliedByItsFaceAndTheWalkReachesTheOptimum` above).
     //
@@ -1490,24 +1487,24 @@ TEST(QpE2WorkingSet, NoAdmissibleMemberAndNoPassOverEndsInsideTheBox) {
 }
 
 TEST(QpE2WorkingSet, TheBorderNoLongerNeedsItsRetreatAndStillEndsOptimal) {
-    // RENAMED AND RE-PREMISED at M7 W2 E4 fix round 2 (ruling E4-19(c); old name
+    // RENAMED AND RE-PREMISED (old name
     // `TheBorderRetreatsExactlyOnceAndEndsOptimal`).
     //
-    // THE DECLARED DEVIATION (settler S11) and finding E2-F1, which this fixture
-    // held from E2 fix1 until E4: on the period-two QP the border pass's K0 is
+    // THE DECLARED DEVIATION and the swamped-Schur finding, which this fixture
+    // held until the unregularized polish: on the period-two QP the border pass's K0 is
     // near-singular on the pinned directions, its Schur complement carries O(1)
     // rounding, the EQP step leaves its face and the dependency coefficients are
     // inaccurate; the rule would end the solve there, so the pass was redone ONCE
     // on the bound-eliminated path and the walk ended at the optimum.
     //
-    // E4's UNREGULARIZED POLISH REMOVES THE CAUSE. Every bordered answer is now
+    // the UNREGULARIZED POLISH REMOVES THE CAUSE. Every bordered answer is now
     // refined against the face's OWN exact KKT system on the factor the solve
-    // already paid for (fix round 1, ruling E4-11), which is exactly the accuracy
+    // already paid for, which is exactly the accuracy
     // the retreat was buying by re-solving; the step stays on its face, the
     // coefficients are the eliminated path's, and the retreat never fires.
     // MEASURED: `dep_border_retreats` 1 -> 0 and no `kEliminatedRetreat` record.
     // What this fixture asserts now is the ABSENCE together with the same optimal
-    // outcome, so a returning retreat -- i.e. a returning E2-F1 -- fails here.
+    // outcome, so a returning retreat -- i.e. a returning swamped Schur complement -- fails here.
     ArmGuard guard;
     const QpProblem qp = period2_cycle_qp();
     Obs::reset();
@@ -1529,7 +1526,7 @@ TEST(QpE2WorkingSet, TheBorderNoLongerNeedsItsRetreatAndStillEndsOptimal) {
 }
 
 // ===========================================================================
-// (E2 FIX ROUND 1) D1-D3 of the E2-D1 diagnosis
+// D1-D3 of the diagnosis
 // (docs/notes/data/2026-09-m7-w2-e2-d1-diagnosis/REPORT.md).
 // ===========================================================================
 
@@ -1634,7 +1631,7 @@ void expect_certificate_rederives(const QpProblem &qp, const QpFarkasCertificate
 } // namespace
 
 TEST(QpE2WorkingSet, ALockedPositiveMemberStillGetsTheVerifiedCertificate) {
-    // D1 (E2-D1 REPORT, READING6's pass 2). -x0 + x1 + x2 = -3 with x2 FIXED
+    // D1 (READING6's pass 2). -x0 + x1 + x2 = -3 with x2 FIXED
     // at 0 forces x1 - x0 = -3, outside [-1, 1]^2: infeasible. From the seed
     // (-1, -1) the step leaves both lower bounds at alpha = 0; x0's lower pin
     // enters first (independent of the equality) and is LOCKED at this point.
@@ -1675,7 +1672,7 @@ TEST(QpE2WorkingSet, ALockedPositiveMemberStillGetsTheVerifiedCertificate) {
 }
 
 TEST(QpE2WorkingSet, TheUndecidableBorderPingPongRetreatsOnceAndEndsOptimal) {
-    // D3(a) (E2-D1 REPORT, STEENBRB/C). x1's lower pin blocks at zero motion,
+    // D3(a) (STEENBRB/C). x1's lower pin blocks at zero motion,
     // exactly dependent on the equality -x1 + x4 = 1 with x4 pinned; on the
     // border path its test stalls at rho = 1.2e-6 (UNDECIDABLE). The base
     // admitted it as a deferred add, the next pass's detector removed it, it
@@ -1751,7 +1748,7 @@ TEST(QpE2WorkingSet, TheUndecidableBorderPingPongRetreatsOnceAndEndsOptimal) {
 }
 
 TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
-    // D3(c) (E2-D1 REPORT, READING6-shaped). x0 - x2 = 0.5 with x0 FIXED at 0
+    // D3(c) (READING6-shaped). x0 - x2 = 0.5 with x0 FIXED at 0
     // forces x2 = -0.5, below its lower bound 0: infeasible. H is indefinite;
     // on the border path the first pass holds no usable factor, so x2's lower
     // pin's test DOES NOT RUN -- and it completes the equality row on pinned
@@ -1760,8 +1757,8 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
     // certificate verifies on the first pass. The refactorize path's test
     // decides it numerically and reaches the same certificate.
     //
-    // COUNTER PINS RE-DERIVED, M7 W2 E2 FIX ROUND 7 (a declared mover;
-    // settler E4-37(b)): on the BORDER arm `dep_undecidable` 1 -> 0 and
+    // COUNTER PINS RE-DERIVED (a declared mover;
+    //-37(b)): on the BORDER arm `dep_undecidable` 1 -> 0 and
     // `dep_structural_exact` 1 -> 0, replaced by `dep_structural_first` 0 -> 1.
     // `dep_unrun_tests` stays 0 in BOTH arms: it is counted after R-A, and R-A did
     // decide this one.
@@ -1819,7 +1816,7 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
 #if HVEN_TEST_ROUTE_REFERENCE
             EXPECT_EQ(c.diagnostics.dep_structural_first, 1);
-            // RE-DERIVED AGAIN, M7 W2 E2 FIX ROUND 8 (F7-1): 1 -> 2 minors. The first pass's
+            // RE-DERIVED AGAIN: 1 -> 2 minors. The first pass's
             // repair pins and undoes itself, and that pass is now SPENT rather than run on
             // the `face`/border state its probes left behind (dep_repair_restarts 1); the
             // certificate is reached on the pass after it. Every other statement here --
@@ -1853,7 +1850,7 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
 }
 
 TEST(QpE2WorkingSet, ATolerancedCertificateOnAnUnboundedCoordinateEndsNumericalErrorInsideTheBox) {
-    // E2 fix2, settler S25. Rows -x0 <= -1 and x0 + e x1 <= 0, e = 2^-21
+    // Rows -x0 <= -1 and x0 + e x1 <= 0, e = 2^-21
     // (exact), x0 in [-10, 10], x1 FREE (no finite bound on either side).
     // From the seed (1, -2^22) with row 0 active the step runs along +e1 and
     // row 1 blocks at alpha = 1/2, dependent on row 0 to rho = e/||c|| <
@@ -1951,12 +1948,12 @@ TEST(QpE2WorkingSet, ATolerancedCertificateOnAnUnboundedCoordinateEndsNumericalE
 }
 
 TEST(QpE2WorkingSet, AnExactlyDependentBlockerOnFreeVariablesIsCertifiedInfeasibleAfterRefinement) {
-    // E2 fix2, settler S25'. x in R^3, every coordinate FREE (no finite bound).
+    // x in R^3, every coordinate FREE (no finite bound).
     // Equalities x0 + x2 = 1 and x1 + x2 = 1; the row x0 + x1 + 2 x2 <= 1 is
     // EXACTLY their sum (a two-row dependency, so the single-row exact
     // coefficient cannot apply: the mu-free refinement alone decides), and the
     // sum forces 2 > 1 -- infeasible. The dual_mu-regularized solve leaves the
-    // multipliers O(mu) off (measured 8.2e-9 on the free coordinates, E2 README
+    // multipliers O(mu) off (measured 8.2e-9 on the free coordinates, dump README
     // fix-round-2): without the refinement, every such entry would sit on an
     // unbounded coordinate and the certificate would be toleranced
     // (kNumericalError). Refined, the residual is within the rounding floor:
@@ -1994,7 +1991,7 @@ TEST(QpE2WorkingSet, AnExactlyDependentBlockerOnFreeVariablesIsCertifiedInfeasib
 }
 
 // ===========================================================================
-// (E2 fix3) THE E2-D4 RULES ON THE DUMPED QPs THAT MOTIVATED THEM. Each QP is
+// THE INDEPENDENT-WORKING-SET RULES ON THE DUMPED QPs THAT MOTIVATED THEM. Each QP is
 // a walk solve dumped from a TRAIN cell (tests/qp/fixtures/e2-d4/, format in
 // FORMAT.txt there; the 32-dump corpus and its oracle are in
 // docs/notes/data/2026-09-m7-w2-e2-d4-feasible-qps/). The dump's own `result`
@@ -2018,7 +2015,7 @@ QpSolution e2d4_solve(const QpDump &d, QpWorkingSetAlgebra alg) {
 
 /// kOptimal with the KKT conditions recomputed from the QP (qp_dump.h): the walk's
 /// row-scaled feasibility leaves primal residuals of a few 1e-7 on these rows (the
-/// E2-OFF walk lands on the same points), so primal <= 1e-5, dual <= 1e-6.
+/// independent-working-set-OFF walk lands on the same points), so primal <= 1e-5, dual <= 1e-6.
 ///
 /// Returns true when the point is a certified kOptimal answer the caller may measure further
 /// (always true on the reference build, where kOptimal is the pin). Off the reference build a
@@ -2092,14 +2089,14 @@ TEST(QpE2WorkingSet, AStructuralDependencyDecidesFirstOnTheSteenbrbElasticQp) {
         // Release only: Debug's arithmetic never makes that admission on this QP
         // (measured dep_structural_first 0 there, kOptimal all the same).
         //
-        // UNCHANGED AT M7 W2 E4 FIX ROUND 2, and the round measured it twice. An
-        // intermediate version of the step's row-drift check (fix round 2, without
+        // UNCHANGED, and it was measured twice. An
+        // intermediate version of the step's row-drift check (without
         // its kEqpRowDriftFloor) escalated the suspect ladder on this dump and the
         // admission stopped happening -- `dep_structural_first` 0, a non-vacuity
         // premise lost. The floor, which is there for its own reasons (see the
         // constant's note), restores it: the premise holds at the shipped engine.
         //
-        // LOST AT M8 PF-4 (declared, docs/notes/data/2026-11-m8-pf4/): the border
+        // LOST (declared, docs/notes/data/2026-11-m8-pf4/): the border
         // batch now lands its K0 columns with one multi-right-hand-side solve, whose
         // rounding differs from k single solves in the last digits, and on this dump
         // the numerical test no longer admits pin 407 -- `dep_structural_first` 0 on
@@ -2123,28 +2120,28 @@ TEST(QpE2WorkingSet, AStructuralDependencyDecidesFirstOnTheSteenbrbElasticQp) {
 }
 
 TEST(QpE2WorkingSet, TheLockedVertexUnlocksOnTheAcopr57PrimalQps) {
-    // ACOPR57's primary QPs at trust radii 1 and 0.5 (n 128, me 114, mi 274): E2-D4
+    // ACOPR57's primary QPs at trust radii 1 and 0.5 (n 128, me 114, mi 274): dumped-QP
     // class A, the locked degenerate vertex. The shift-seeded over-count is trimmed
     // one member per pass; the trimmed pins re-block at alpha = 0 against members
     // that all entered at this point, the lock leaves no admissible member, and
     // without R-B the solve ends N3 (kNumericalError, dep_blocker_terminations) on
-    // both algebras. With R-B (E2 fix5, the locked-vertex unlock; ExchangePick) the
+    // both algebras. With the locked-vertex unlock (ExchangePick) the
     // locked members become admissible under the min-ratio rule and the walk reaches
-    // the optimum. f* is Clarabel's on the dumped QP (E2-D4 oracle), and the E2-OFF
-    // walk returns the same objective. The entry detector stalls on the shift-seeded
-    // over-count here (dep_untested_growth, trimmed by count); the S3 Debug assert on
-    // it was downgraded to that counter (settler S27), so this runs in both
+    // the optimum. f* is Clarabel's on the dumped QP (dumped-QP oracle), and the
+    // independent-working-set-OFF walk returns the same objective. The entry detector stalls on the
+    // shift-seeded over-count here (dep_untested_growth, trimmed by count); the Debug assert on
+    // it was downgraded to that counter, so this runs in both
     // configurations.
     //
-    // RE-PREMISED AT M7 W2 E4 FIX ROUND 2, AND THE RE-PREMISE IS A STRONGER CLAIM.
+    // RE-PREMISED, AND THE RE-PREMISE IS A STRONGER CLAIM.
     // The cross-arm pin `|f - f_off| <= 1e-7 * |f_off|` said "the two arms agree",
     // which was worth something while the OFF arm was the better-measured of the
-    // two. It is not any more: on qp0 the E2-ON arm now lands on CLARABEL'S OWN
-    // OPTIMUM to 2.3e-12 relative (432.674974173 against f* = 432.674974172, with
-    // the equality residual 6.14e-07 -> 1.20e-14), while the E2-OFF arm returns
-    // 432.660942518 -- 3.2e-05 relative off the oracle, inside its own declared
-    // 1e-4 and no longer inside 1e-7 of the production answer. The E2-off path is
-    // the harness CONTROL lane and is declared MOVING this round (E4-23), so the
+    // two. It is not any more: on qp0 the independent-working-set-ON arm now lands on CLARABEL'S
+    // OWN OPTIMUM to 2.3e-12 relative (432.674974173 against f* = 432.674974172, with
+    // the equality residual 6.14e-07 -> 1.20e-14), while the independent-working-set-OFF arm
+    // returns 432.660942518 -- 3.2e-05 relative off the oracle, inside its own declared
+    // 1e-4 and no longer inside 1e-7 of the production answer. The independent-working-set-off path
+    // is the harness CONTROL arm and is declared MOVING, so the
     // authority the two arms are measured against is the ORACLE, not each other.
     // What replaces the cross-arm equality: each arm within its declared tolerance
     // of f*, AND the ON arm no further from f* than the OFF arm -- which is the
@@ -2174,10 +2171,10 @@ TEST(QpE2WorkingSet, TheLockedVertexUnlocksOnTheAcopr57PrimalQps) {
 #endif
         const double f_off = hven::test_support::qp_dump_objective(d, s_off.x);
         // BOTH ARMS ARE HELD TO `on_rel_tol` NOW, not just the production one: the
-        // E2-off control reaches the oracle to 2.2e-12 (qp0) and 7.2e-10 (qp1)
+        // independent-working-set-off control reaches the oracle to 2.2e-12 (qp0) and 7.2e-10 (qp1)
         // relative, so the declared `rel_tol` of 1e-4 / 1e-5 it used to be measured
-        // against is kept only as the looser of the two bounds. MEASURED at E4 fix
-        // round 2, all four arms: qp0 on 2.2e-12 / off 2.2e-12, qp1 on 1.0e-09 /
+        // against is kept only as the looser of the two bounds. MEASURED, all four arms:
+        // qp0 on 2.2e-12 / off 2.2e-12, qp1 on 1.0e-09 /
         // off 7.2e-10 relative.
 #if !HVEN_TEST_ROUTE_REFERENCE
         if (off_optimal) {
@@ -2294,7 +2291,7 @@ TEST(QpE2WorkingSet, AMuFreeSuspectReadDoesNotCertifyASaddle) {
 }
 
 // ===========================================================================
-// (E2 fix6) R-E, THE GREY RE-READ, ON THE DUMPED QPs (settler S33). A candidate
+// THE GREY RE-READ, ON THE DUMPED QPs. A candidate
 // test that converged to "independent" with kDepTol < rho < kDepUndecidable is
 // re-read with the refinement run to its end on the same factor; rho' plus its
 // rounding floor <= kDepTol is a certified dependent (QpEngine::test_candidate;
@@ -2305,11 +2302,11 @@ TEST(QpE2WorkingSet, AMuFreeSuspectReadDoesNotCertifyASaddle) {
 
 TEST(QpE2WorkingSet, AGreyReReadSolvesTheAcopr57RestorationQp) {
     // ACOPR57's restoration QP (n 630, me 114, mi 274; nonconvex H, phase-1
-    // feasible). In the cell and until E2 fix6 the walk admitted grey
+    // feasible). In the cell and the walk admitted grey
     // dependents (dense distance ~1e-12 and below, rho 1e-6..1e-4 from a
     // converged mu-solve), the set leaked and the solve ended N3
     // (kNumericalError, 26 minors). R-C' could not certify it (its mu-free read
-    // is kSuspect; the gap registered at fix round 3). With R-E the grey
+    // is kSuspect; the gap registered). With R-E the grey
     // dependents are read dependent (34 of 36 re-reads flip; the two kept
     // re-read above kDepTol) and the walk reaches the strict local minimum
     // f = -18.3950535 (Z'HZ min 0.73; the value R-C as first ruled reached) on
@@ -2337,13 +2334,13 @@ TEST(QpE2WorkingSet, AGreyReReadSolvesTheAcopr57RestorationQp) {
 
 TEST(QpE2WorkingSet, AConvergedGreyPinOnDallasmIsReReadDependent) {
     // DALLASM's primary QP at trust radius 1 (n 196, me 150; the network rows are
-    // rank-deficient). Its first grey admission until E2 fix6 was pin 98 at pass 9
+    // rank-deficient). Its first grey admission was pin 98 at pass 9
     // (border): rho 3.4e-6, "converged" at ZERO refinement steps (the mu-solve's
     // residual 1e-8 is under the target 1e-7), dense distance ~7e-16; the re-read
     // reads rho' 1e-17 (Release, border). Every grey re-read on this QP flips, and
     // every flip was dense-checked dependent (the F1 design note's corpus run). The walk still ends
-    // short of the optimum (the degenerate vertex, 112 active bounds and 46 dof: E2-D4 class A, not
-    // this rule), so the status is not pinned; a kOptimal must pass the recomputed KKT check.
+    // short of the optimum (the degenerate vertex, 112 active bounds and 46 dof: dumped-QP class A,
+    // not this rule), so the status is not pinned; a kOptimal must pass the recomputed KKT check.
     const QpDump d = e2d4_dump("DALLASM_def-qp0.txt");
     EXPECT_NE(d.result.find("status=3 minors=64 "), std::string::npos);
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
@@ -2360,17 +2357,17 @@ TEST(QpE2WorkingSet, AConvergedGreyPinOnDallasmIsReReadDependent) {
 
 TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
 #ifndef NDEBUG
-    // A DECLARED DEBUG SKIP (M7 W2 E4 fix round 2, ruling E4-22), with its cost.
+    // A DECLARED DEBUG SKIP, with its cost.
     //
     // THIS TEST COSTS 2681.90 s IN DEBUG -- nine times the next slowest test in the
-    // Debug suite and four times M6's 600 s per-fixture budget. It is 37.35 s in
+    // Debug suite and four times the 600 s per-fixture budget. It is 37.35 s in
     // Release, where it runs and asserts everything below.
     //
     // THE COST IS NOT THIS ROUND'S, and that is measurable: its Release time moved
-    // 35.94 s -> 37.35 s across M7 W2 E4, so at this tree's ~72x Debug/Release factor
-    // on this dump it was already ~2590 s before the round. What IS this round's is
-    // that the number is KNOWN: fix round 1 is the first round to have run the whole
-    // Debug suite, and it found this.
+    // 35.94 s -> 37.35 s across the polish change, so at this tree's ~72x Debug/Release factor
+    // on this dump it was already ~2590 s before the change. What is new is
+    // that the number is KNOWN: this was the first run of the whole Debug suite, and it
+    // found this.
     //
     // WHY A SKIP AND NOT A SPLIT: the test solves ONE dump (YORKNET_def-qp1) on BOTH
     // algebras and reads a grey-band re-read that happens on the ELIMINATED path, so
@@ -2387,8 +2384,8 @@ TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
 #endif
     // YORKNET's restoration QP (272 free columns and 256 working rows at the event). Its one grey
     // reading is pin 36 at pass 219 (eliminated path): rho 7.669e-4 converged,
-    // and the dense distance IS 7.669e-4 -- an independent candidate that E2-D4
-    // had inferred dependent. The re-read converges to the same rho' (>= the
+    // and the dense distance IS 7.669e-4 -- an independent candidate that the dumped-QP
+    // rules had inferred dependent. The re-read converges to the same rho' (>= the
     // distance for every coefficient vector), so it stays independent: R-E does
     // not flip it, and the walk is the fix-5 walk (596 minors in Release,
     // kNumericalError -- not this rule's class).
@@ -2403,7 +2400,7 @@ TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
 }
 
 // ===========================================================================
-// (M7 W2 NC1) THE DECLINED RIDE (walk_engine.h section 4c). A drop onto a
+// THE DECLINED RIDE (walk_engine.h section 4c). A drop onto a
 // negative-curvature face never falls through to a step that re-enters the
 // released constraint. On STEENBRB's post-restoration QPs (R1 dumps
 // Cs_STEENBRB_qp3-qp6, n 468, me 96, radius 0.1 / 0.05 / 0.025 / 0.0125) the
@@ -2411,30 +2408,31 @@ TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
 // curvature -1.27e-6; the ride's first blocker is a pin at zero motion (pin 128
 // on qp3, 362 on qp4-qp6) with rate -2.5e-12 along a direction of norm 3.9e3,
 // and it tests DEPENDENT (rho 1.6e-12: e_i = e_j + an equality row). Before
-// NC1 the ride declined, the ordinary capped step re-entered pin 312 at
-// alpha = 0, and the solve ended in zero-motion exhaustion. With NC1 the
+// the declined-ride rule the ride declined, the ordinary capped step re-entered pin 312 at
+// alpha = 0, and the solve ended in zero-motion exhaustion. With the declined-ride rule the
 // dependent ride blocker takes the add site's exchange and the ride is re-taken
 // on the exchanged set: kOptimal at the option-off walk's objective.
 // ===========================================================================
 
 namespace {
 
-// `expect_exchange` RE-PREMISED at M7 W2 E4 fix round 2 (ruling E4-19(b): the old
-// premise stays where the pathology remains, and it remains on qp4-qp6). NC1's
+// `expect_exchange` RE-PREMISED (: the old
+// premise stays where the pathology remains, and it remains on qp4-qp6). the declined-ride rule's
 // mechanism needs a DEPENDENT ride blocker at zero motion, which needs the rows'
-// dual_mu footprint to put one there; E4's unregularized polish backs that
+// dual_mu footprint to put one there; the unregularized polish backs that
 // footprint out of every EQP answer, and on qp3 the blocker is gone -- the walk
 // reaches the same optimum with `dep_ride_blockers` and `ride_exchanges` at 0.
 // qp4, qp5 and qp6 still reach it and still assert the exchange.
 void expect_the_declined_ride_resolves(const char *file, double f_off, Index off_minors,
                                        bool expect_exchange = true) {
     const QpDump d = e2d4_dump(file);
-    // The in-cell E2-on outcome (the pre-NC1 walk): stuck, zero-motion exhaustion.
+    // The in-cell independent-working-set-on outcome (the walk before the declined-ride rule):
+    // stuck, zero-motion exhaustion.
     EXPECT_NE(d.result.find("status=3"), std::string::npos);
     EXPECT_NE(d.result.find("zmexh=1"), std::string::npos);
 #if HVEN_TEST_ROUTE_REFERENCE
 #ifdef NDEBUG
-    // The option-off walk is untouched (N3): kOptimal at the R1 replay's minors
+    // The option-off walk is untouched: kOptimal at the R1 replay's minors
     // (Release only: Debug's arithmetic takes a different, equally optimal walk).
     {
         QpOptions off = d.opts;
@@ -2454,9 +2452,9 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
             EXPECT_EQ(s_off.certificate.reason,
                       hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
         }
-        // `off_minors` RE-DERIVED, M7 W2 E4 fix round 1 (declared mover), per cell at
+        // `off_minors` RE-DERIVED (declared mover), per cell at
         // the four call sites below: 596 -> 586, 192 -> 197, 191 -> 181, 184 -> 180.
-        // The OPTION-OFF walk is reached by every EQP solve too (E4-5), so the
+        // The OPTION-OFF walk is reached by every EQP solve too, so the
         // UNREGULARIZED POLISH (eqp_solve.h) moves it: the objective pin and the
         // kOptimal status -- what N3 is about -- hold unchanged at every one.
         EXPECT_EQ(s_off.counters.minor_iters, off_minors);
@@ -2472,7 +2470,7 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
     // Off the reference build the option-off walk's status, minors and objective are its route
     // (WX design section 2.1): recorded here, with the portable contract that the feasible
     // fixture is never declared infeasible, a kOptimal read is a KKT point, and the option-off
-    // walk (N3) still takes none of the ride rules.
+    // walk still takes none of the ride rules.
     {
         QpOptions off = d.opts;
         off.independent_working_set = false;
@@ -2545,11 +2543,11 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
                 << "a dependent ride blocker was met and not exchanged";
 #endif
         } else {
-            // qp3 ONLY, and it is ALGEBRA-DEPENDENT at E4 fix round 2: the border
+            // qp3 ONLY, and it is ALGEBRA-DEPENDENT: the border
             // walk still meets 3 dependent ride blockers and exchanges all 3, the
             // refactorize walk meets none. Both reach the same optimum with the same
-            // KKT bounds, so what is asserted on this cell is NC1's RULE rather than
-            // a count -- every dependent blocker the walk meets is exchanged, and
+            // KKT bounds, so what is asserted on this cell is the declined-ride rule's RULE rather
+            // than a count -- every dependent blocker the walk meets is exchanged, and
             // none is left to decline -- which holds on both algebras and is the
             // statement the mechanism is for. The counts themselves are measured
             // above and recorded here; qp4, qp5 and qp6 still carry the >= 1 premise.
@@ -2565,7 +2563,7 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
 } // namespace
 
 TEST(QpE2WorkingSet, TheDeclinedRideResolvesWithoutAnExchangeOnSteenbrbRestorationQp3) {
-    // RENAMED at E4 fix round 2 (old: ADeclinedRideIsExchangedOnSteenbrbRestorationQp3):
+    // RENAMED (old: ADeclinedRideIsExchangedOnSteenbrbRestorationQp3):
     // this cell no longer needs the exchange. Same optimum, same KKT bounds,
     // `dep_ride_blockers` 0 -- see the helper's note.
     expect_the_declined_ride_resolves("Cs_STEENBRB_qp3.txt", -11.5370634375, 586, false);
@@ -2647,10 +2645,10 @@ RideWalk declined_ride_walk(const QpOptions &o) {
 } // namespace
 
 TEST(QpE2WorkingSet, TheRideNeedsNoExchangeOnceThePolishRemovesTheRowsFootprint) {
-    // RENAMED AND RE-PREMISED at M7 W2 E4 fix round 2 (ruling E4-19; old name
+    // RENAMED AND RE-PREMISED (old name
     // `ADependentRideBlockerIsExchangedAndTheRideRetaken`).
     //
-    // WHAT IT HELD, from NC1 until E4: at `dual_mu = 1e-5` one refinement step
+    // WHAT IT HELD, before the unregularized polish: at `dual_mu = 1e-5` one refinement step
     // leaves an O(mu^2 * dlambda) footprint on the rows -- a rate far above the
     // ratio test's 1e-12 and inside the ride's null-space tolerance -- so the
     // ride's blocker is a DEPENDENT row, exchanged for the smallest-ratio member,
@@ -2658,14 +2656,14 @@ TEST(QpE2WorkingSet, TheRideNeedsNoExchangeOnceThePolishRemovesTheRowsFootprint)
     // ends it.
     //
     // WHY IT CANNOT HOLD IT: the footprint is MANUFACTURED by the fixture's
-    // inflated `dual_mu`, and E4's UNREGULARIZED POLISH backs the dual
-    // regularization out of every EQP answer (fix round 1, E4-11). There is no
+    // inflated `dual_mu`, and the UNREGULARIZED POLISH backs the dual
+    // regularization out of every EQP answer. There is no
     // footprint on the rows, so no dependent blocker at zero motion, so nothing to
     // exchange. MEASURED: `dep_ride_blockers` 0 and `ride_exchanges` 0 on both
     // algebras, with the SAME ANSWER -- kOptimal, objective -35, x2 at its lower
     // bound -- which is the half of this fixture that was ever about the outcome.
     //
-    // NC1's MECHANISM KEEPS ITS LIVE COVERAGE on the field cells where the
+    // the declined-ride rule's MECHANISM KEEPS ITS LIVE COVERAGE on the field cells where the
     // dependency is structural rather than manufactured: `Cs_STEENBRB_qp4/5/6`
     // still assert `dep_ride_blockers >= 1` and `ride_exchanges >= 1` through
     // `expect_the_declined_ride_resolves`.
@@ -2704,7 +2702,7 @@ TEST(QpE2WorkingSet, TheRideNeedsNoExchangeOnceThePolishRemovesTheRowsFootprint)
 }
 
 TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFootprint) {
-    // RENAMED AND RE-PREMISED at M7 W2 E4 fix round 2 (ruling E4-19; old name
+    // RENAMED AND RE-PREMISED (old name
     // `ANullSpaceVetoedRideNeverStepsBackIntoTheReleasedBound`).
     //
     // WHAT IT HELD: the same QP at `dual_mu = 1e-4`, where the rows' footprint after
@@ -2714,7 +2712,7 @@ TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFoot
     // walk falls through and re-adds x2 at alpha = 0.
     //
     // WHY IT CANNOT HOLD IT: the footprint is what the fixture's inflated `dual_mu`
-    // manufactures, and E4's UNREGULARIZED POLISH backs the dual regularization out
+    // manufactures, and the UNREGULARIZED POLISH backs the dual regularization out
     // of the answer, so the rows are met and the veto's own condition is never true.
     // MEASURED: `ride_declines_fallthrough_blocked` 0 on BOTH algebras and 0 on the
     // option-off walk, with no `kNullspaceVeto` record at all.
@@ -2752,19 +2750,18 @@ TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFoot
 }
 
 // ===========================================================================
-// M7 W2 E4 (ruling E4-7, added at fix round 2 per E4-14 / E4-22): the three E2-D4
-// cells the round's own clauses name. They live here, beside the other E2-D4
-// fixtures, because they use this file's `e2d4_dump` / `e2d4_solve` helpers.
+// THE UNREGULARIZED-POLISH CELLS: the three dumped-QP cells the polish's own clauses name.
+// They live here, beside the other dumped-QP fixtures, because they use this file's `e2d4_dump` /
+// `e2d4_solve` helpers.
 // ===========================================================================
 
 TEST(QpE4ProximalEqp, TheYorknetRestorationQpIsDriftFreeAndOptimal) {
 #ifndef NDEBUG
-    // A DECLARED DEBUG SKIP (M7 W2 E4 fix round 2, ruling E4-22's "every Debug test
-    // < 600 s"), with its cost. MEASURED at this round's engine: **2414.10 s in
+    // A DECLARED DEBUG SKIP (every Debug test < 600 s), with its cost. MEASURED: **2414.10 s in
     // Debug** against 0.3 s in Release. The cell is A0_YORKNET's restoration QP, 689
     // minors and about 1020 factorizations of a 272-column system PER ALGEBRA, and
     // -O0 pays for every one of them; splitting per algebra leaves two ~1200 s cases,
-    // so the split E4-14 prescribes does not reach the bound here either.
+    // so the prescribed split does not reach the bound here either.
     //
     // WHAT THE SKIP COSTS, stated: the equality drift's ABSENCE is not observed under
     // Debug's arithmetic on this dump. The drift's own synthetic coverage is
@@ -2776,16 +2773,16 @@ TEST(QpE4ProximalEqp, TheYorknetRestorationQpIsDriftFreeAndOptimal) {
                     "per-fixture budget; asserted in Release, and the drift's synthetic coverage "
                     "runs in both configurations";
 #endif
-    // E4-7's A0_YORKNET cell, and the round's sharpest single conversion. At the base
+    // The A0_YORKNET cell, and the sharpest single conversion. At the base
     // this dump spent its whole 7680-minor cap with the equality rows open by
     // 2.50e-01 and `eq_drift_violations` at 7502 -- the walk stepping OFF its own
-    // closed rows on pass after pass, which is the pathology E4-1's proximal pair and
-    // E4-4's residual check were built for.
+    // closed rows on pass after pass, which is the pathology the proximal pair and
+    // the residual check were built for.
     //
-    // MEASURED at this round's engine, both algebras: kOptimal in 689 minors with the
+    // MEASURED, both algebras: kOptimal in 689 minors with the
     // worst equality residual 8.86e-14 and the drift count ZERO. The drift count is
-    // NC2's own counter and is only compiled into the scratch replay tool, so what is
-    // asserted here is the residual it counts -- every equality row met to 1e-12 --
+    // the flat-face rule's own counter and is only compiled into the scratch replay tool, so what
+    // is asserted here is the residual it counts -- every equality row met to 1e-12 --
     // which is the same statement in the currency the shipped counters carry.
     const QpDump d = e2d4_dump("A0_YORKNET_qp3.txt");
     EXPECT_NE(d.result.find("status=1"), std::string::npos) << "the base spent its cap";
@@ -2814,11 +2811,11 @@ TEST(QpE4ProximalEqp, TheYorknetRestorationQpIsDriftFreeAndOptimal) {
 }
 
 TEST(QpE4ProximalEqp, TheAcopp57PrimaryQpCostsTwoMinorsOnBothAlgebras) {
-    // E4-12's cell, and the fixture of the border path's parity. The base read
+    // This cell, and the fixture of the border path's parity. The base read
     // kOptimal in 8 minors on the border path and 2 on the eliminated one, with that
     // face's bordered terminal stationarity 1.25e-07 against the eliminated path's
-    // 1.02e-14 -- a nine-decade gap that E3's proximal arm turned into a 1795-minor
-    // stall. E4's UNREGULARIZED POLISH refines the bordered answer against the face's
+    // 1.02e-14 -- a nine-decade gap that the proximal arm turned into a 1795-minor
+    // stall. the UNREGULARIZED POLISH refines the bordered answer against the face's
     // own exact system, so the two algebras agree: MEASURED kOptimal in 2 minors on
     // BOTH, with the terminal stationarity 9.7e-15.
     const QpDump d = e2d4_dump("ACOPP57_def-qp0.txt");
@@ -2847,10 +2844,10 @@ TEST(QpE4ProximalEqp, TheAcopp57PrimaryQpCostsTwoMinorsOnBothAlgebras) {
 }
 
 TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
-    // E4-4's cell, and the one clause of E4-7 that is NOT a conversion -- declared as
-    // such at fix round 1 and unchanged here. At E3 this dump produced a NaN
+    // This cell, and the one clause that is NOT a conversion -- declared as
+    // such and unchanged here. With the proximal arm alone this dump produced a NaN
     // objective: the factor fails at pass 0 with a residual of 9.3e+10 and the walk
-    // stepped toward the answer anyway. E4-4's EQP-SITE RESIDUAL CHECK refuses that
+    // stepped toward the answer anyway. THE EQP-SITE RESIDUAL CHECK refuses that
     // answer, and what this fixture pins is the HONEST EXIT it buys.
     //
     // MEASURED, both algebras: kNumericalError in 547 minors -- NOT optimal, and that
@@ -2860,7 +2857,7 @@ TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
     // says WHY the exit is what it is, and it is asserted rather than narrated.
     //
     // WHAT WOULD MAKE THIS CELL OPTIMAL, and why it is not taken: a polish step cap of
-    // 1e-5 converts it (kOptimal in 554 minors, measured at fix round 2's cap search)
+    // 1e-5 converts it (kOptimal in 554 minors, measured's cap search)
     // and loses `ACOPR57_def`/qp4's base certificate on both algebras in the same
     // motion. The cap stays at 1e-6 and this cell stays kNumericalError.
     const QpDump d = e2d4_dump("STEENBRB_def-qp2.txt");

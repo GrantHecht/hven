@@ -95,7 +95,7 @@ namespace hven::detail {
 // -dual_mu on every remaining K0 (equality/working) row, and each border's own
 // d_i on its row. Sized n0 + border_d.size().
 //
-// THE PRIMAL `delta` IS DELIBERATELY ABSENT (M7 W2 E4, ruling E4-1). K0 carries
+// THE PRIMAL `delta` IS DELIBERATELY ABSENT. K0 carries
 // it on every variable row as it always did, but with the regularization centred
 // at the iterate it is the PROXIMAL PENALTY -- a term of the model this system
 // poses, not an error in it -- exactly as on the eliminated path
@@ -112,11 +112,11 @@ namespace hven::detail {
 //
 // WHAT THAT DOES AND DOES NOT EXPLAIN, measured both ways on the 51-dump corpus:
 // the two forms give the SAME 51 rows on both algebras, so the four certified
-// `ACOPP57_def` cells the border path LOST in E4's first round (kOptimal in 8
+// `ACOPP57_def` cells the border path LOST when the centring first landed (kOptimal in 8
 // minors -> kIterationLimit at 1795, terminal stationarity 1.25e-07 against the
 // eliminated path's 1.02e-14 on the same face) were NOT this rule's doing -- they
 // were the border path's own accuracy on that face, amplified by the proximal
-// step's 1/delta, and fix round 1's unregularized polish recovered them (kOptimal
+// step's 1/delta, and the unregularized polish recovered them (kOptimal
 // in 2 minors at 9.7e-15, parity with the eliminated path). The delta-free form is
 // kept because it is what the model says, not because it moved a row.
 inline Vec bordered_regularization(Index n0, Index var_count, const std::vector<double> &border_d,
@@ -133,7 +133,7 @@ inline Vec bordered_regularization(Index n0, Index var_count, const std::vector<
 // Residual of `sol` against the bordered system AS REGULARIZED -- rhs - A*sol
 // with every diagonal regularization left in place. This is what the factor was
 // asked to solve, so it is the object the EQP-site residual check reads
-// (eqp_solve.h's own section; E4-4) and the term the refinement residual below is
+// (eqp_solve.h's own section) and the term the refinement residual below is
 // built from.
 inline Vec bordered_regularized_residual(const SpMatRM &K0, Index var_count,
                                          const std::vector<Vec> &border_v,
@@ -162,7 +162,7 @@ inline Vec bordered_regularized_residual(const SpMatRM &K0, Index var_count,
 // equation, so backing all of them out of the residual -- computable without ever
 // forming that matrix, since K0_true = K0 - diag(reg) implies
 // r = rhs - K0_true*sol = (rhs - K0*sol) + diag(reg)*sol -- targets the same
-// solution solve_eqp's own refinement step converges to. Since E4 that is the
+// solution solve_eqp's own refinement step converges to. That is now the
 // PROXIMAL system on both paths: the primal delta is not in `reg` and so is not
 // backed out here either.
 inline Vec bordered_residual(const SpMatRM &K0, Index var_count, const std::vector<Vec> &border_v,
@@ -223,7 +223,7 @@ inline Vec refine_bordered_solve(const SpMatRM &K0, Index var_count,
 // Refining past the footprint where border and refactorize already agree
 // would make border mode strictly more accurate than its own equivalence
 // oracle (walk_engine.h's cross-mode batteries), so the rule stops at it.
-// ONE EXCEPTION, M6 W2 T6b: at a DEAD END the classifier is about to certify
+// ONE EXCEPTION: at a DEAD END the classifier is about to certify
 // kInfeasible from, the engine refines the closed face past this footprint to
 // the classifier's own row-unit tolerance (walk_engine.h section 5's
 // VERDICT-SITE FACE REFINEMENT) -- confined there because a wrong verdict
@@ -249,7 +249,7 @@ inline Vec refine_bordered_solve(const SpMatRM &K0, Index var_count,
 // the strict-decrease rule is discarded and not counted. This feeds
 // QpCounters::diagnostics.border_refine_steps.
 //
-// THE BORDERED ANSWER'S CERTIFICATE (M7 W2 BPS), two readings the loop makes
+// THE BORDERED ANSWER'S CERTIFICATE, two readings the loop makes
 // of its own refinement (iterative refinement's a-posteriori quantities;
 // Higham, Accuracy and Stability of Numerical Algorithms, ch. 12), both on the
 // independent working set's walk only and from an iterate that meets its
@@ -259,8 +259,8 @@ inline Vec refine_bordered_solve(const SpMatRM &K0, Index var_count,
 // is left is the face's own conditioning, which the eliminated path carries identically -- is not a
 // theorem: K0 is assembled bound-free, so on a face whose curvature is definite only once its pins
 // are applied ||K0^-1|| ~ 1/primal_delta (above), and the bordered answer can be wrong far beyond
-// what the eliminated path leaves. Measured on two ACOPR118 sub-QPs (the BPS fixtures), each a
-// full-step standstill to the minor cap on a face the eliminated path certifies in a handful of
+// what the eliminated path leaves. Measured on two ACOPR118 sub-QPs (its fixtures), each
+// a full-step standstill to the minor cap on a face the eliminated path certifies in a handful of
 // minors:
 //   * TARGET MET (`outcome`). One face's refinement DIVERGES along its soft
 //     direction (contraction ~1.14 per step): the loop stops on stagnation
@@ -453,11 +453,10 @@ inline double pinned_value(const QpProblem &qp, BoundState state, Index i) {
 // border stack without duplicating the ledger's conventions. It is a pure
 // function of its arguments and its result depends on `ws` only through
 // bound_state(), which nothing between an EQP solve and that verdict moves.
-// THE UNREGULARIZED POLISH, the border twin (M7 W2 E4 fix round 1, ruling E4-11;
-// eqp_solve.h's polish_eqp_core is the eliminated form and states the rule and its
-// safety argument in full).
+// THE UNREGULARIZED POLISH, the border twin (eqp_solve.h's polish_eqp_core is the
+// eliminated form and states the rule and its safety argument in full).
 //
-// The loop above targets the system the MODEL poses -- the PROXIMAL one since E4,
+// The loop above targets the system the MODEL poses -- the PROXIMAL one,
 // with the primal delta deliberately left in as a term rather than backed out as an
 // error. That answer is the face's exact KKT point only in the limit x_k -> x*, and
 // away from it it carries an O(delta*||x* - x_k||) bias. This function takes at most
@@ -546,7 +545,7 @@ inline BorderedSystem build_bordered_system(const QpProblem &qp, const KktAssemb
     // all-zero in full mode, so there is nothing to subtract.
     sys.rhs = Vec::Zero(n0 + m);
     sys.rhs.head(n) = -qp.g;
-    // THE PROXIMAL CENTRE (M7 W2 E4; eqp_solve.h states the system), on EVERY
+    // THE PROXIMAL CENTRE (eqp_solve.h states the system), on EVERY
     // variable row, and the per-variable justification is the pin border:
     //
     //   * a FREE variable's row is the eliminated path's own free stationarity row,
@@ -557,8 +556,8 @@ inline BorderedSystem build_bordered_system(const QpProblem &qp, const KktAssemb
     //     for it is that the delta term is absent. Adding delta*x_k,i supplies
     //     exactly that: the pin border holds x_i at its bound, which IS x_k,i, so
     //     delta*x_i - delta*x_k,i cancels to O(dual_mu*delta*|y_i|) ~ 1e-16 and the
-    //     row is delta-free, as it was before E4 (where refinement backed the same
-    //     term out of the same rows). MASKING the term instead LEAVES a delta*x_i
+    //     row is delta-free, as it was under the absolute centring (where refinement
+    //     backed the same term out of the same rows). MASKING the term instead LEAVES a delta*x_i
     //     the eliminated path never has: measured, that is a 1e-16 perturbation of
     //     x through the pin (x_i = bound + mu*y_i), and it is enough to flip a
     //     weakly-active bound on `QpEngineBorder.BorderModeMatchesRefactorizeMode`
@@ -607,12 +606,12 @@ inline BorderedSystem build_bordered_system(const QpProblem &qp, const KktAssemb
 // exact answer is a pure stationarity correction, and an answer the factor cannot
 // vouch for is what turns a resolved face into a standstill. Off the rows the step
 // carries a row-restoring part and the walk is still restoring; that is exactly
-// where E2 F8-1's candidate S fired (its trigger required a structurally violated
+// where an earlier candidate fallback rule, S, fired (its trigger required a structurally violated
 // equality row) and where it cost ACOPP57 (a 569-pass jitter at a 9.87e-6 row
 // residual that the walk leaves by itself), so the certificate and S's trigger are
 // disjoint by construction. Measured both ways: asked on every pass, the
 // target-met fallback fired 25 times in ACOPP118 qp0's row-restoring opening
-// (fix 9's fixture) and sent it to a cap; asked on the rows only, it fires there 0
+// (a regression fixture) and sent it to a cap; asked on the rows only, it fires there 0
 // times and that walk is unchanged.
 inline bool iterate_meets_equality_rows(const QpProblem &qp, const Vec &x, const QpOptions &opts) {
     const double xmag = detail::nan_sticky_inf_norm(x);
@@ -730,7 +729,7 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
                                                                    sys.rhs, sol, *k0_shift_scale) <=
                                    detail::kDenseShiftedBackwardErrorTol);
 
-    // ---- THE EQP-SITE RESIDUAL CHECK (E4-4), the border twin. Same object, same
+    // ---- THE EQP-SITE RESIDUAL CHECK, the border twin. Same object, same
     // tolerance, same budget, same two-block ratio as eqp_solve.h's -- read off the
     // REGULARIZED bordered system, with the rows block being everything below the n
     // variable rows (K0's equality/working rows AND the live borders, each of which
@@ -775,7 +774,7 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
     Index refine_steps = 0;
     // THE BORDERED ANSWER'S CERTIFICATE and THE ACCURACY STOP (refine_bordered_solve_iterated)
     // -- on the independent working set's walk only, so the option-off walk, the declared
-    // control arm of every E2 re-take, keeps the footprint rule unchanged.
+    // control arm of every independent-walk measurement, keeps the footprint rule unchanged.
     BorderedResolution resolution;
     resolution.x_k = &x_k;
     resolution.bound_state = &bound_state;
@@ -802,7 +801,7 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
                                               d0) <= detail::kPlatformSolveFailureTol);
         platform_retake = detail::platform_retake_verdict(k0_factor, missed, !(ratio <= 1.0));
     }
-    // AND THE UNREGULARIZED POLISH (E4-11), the same rule the eliminated path takes
+    // AND THE UNREGULARIZED POLISH, the same rule the eliminated path takes
     // at the same point in its own solve: see polish_bordered_unregularized.
     const Index polish_kept =
         polish_bordered_unregularized(k0.K, n, sys.border_v, sys.border_d, schur, sys.rhs, x_k,

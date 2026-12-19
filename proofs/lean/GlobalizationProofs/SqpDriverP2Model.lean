@@ -198,7 +198,7 @@ theorem vOut_zero {σ : Sig} {cfg : Cfg} {s : DState σ} {a : Ans σ} (hsoc : cf
     (hrole : cfg.role = .main) (hZ : ZeroStep cfg (qsE a)) (hel : elasticApplied a = false) :
     (vOut cfg s a).v = .acceptF ∧ (vOut cfg s a).socApplied = false ∧
       (vOut cfg s a).srAdmitted = false ∧
-      (vOut cfg s a).xT = (qsE a).p.map (fun v => (optS cfg s a).x + v) := by
+      (vOut cfg s a).xT = (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x) := by
   have hR : ¬ socRanP cfg (preludeState cfg s a) (optS cfg s a) a := fun h => by
     have := h.1.2.1; rw [hsoc] at this; cases this
   have hA : ¬ socAppP cfg (preludeState cfg s a) (optS cfg s a) a := fun h => hR h.1
@@ -220,7 +220,8 @@ theorem ansOk_of_kf {σ : Sig} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {a :
     (hkf : a.kf = false) : AnsOk cfg O s a := by
   have hP : ¬ Ptest cfg (preludeState cfg s a) a := fun h => by have := h.1; rw [hkf] at this; cases this
   exact ⟨fun h => absurd h hP, fun h => absurd h.1 hP, fun h => absurd h.1.1 hP,
-    fun h => absurd h.1.1.1 hP, fun h => absurd h.1.1 hP, fun h => absurd h.1.1.1.1 hP⟩
+    fun h => absurd h.1.1.1 hP, fun h => absurd h.1.1 hP, fun h => absurd h.1.1.1.1 hP,
+    fun h => absurd h.1.1 hP⟩
 
 /-! ## 2. Witnesses on the `SqpDriverModel` run -/
 
@@ -361,7 +362,8 @@ theorem cm_majorZ : ∃ s', Major cmCfg cmO (.accept .zero .commit) cmZ (.cont s
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAZ, cmQsZero, cmQsOpt], by
       simp [cmAZ, cmQsZero, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAZ, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-      fun _ => evT_of cmCfg cmZ cmAZ 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+      fun _ => evT_of cmCfg cmZ cmAZ 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+      bx8_of_isSome rfl⟩
     · rw [hdx]; rfl
     · rw [cmEval_pt]; norm_num [cmAZ, cmF, cmC]
   have hC0 : ¬ C0 (optS cmCfg cmZ cmAZ) cmAZ := by
@@ -416,7 +418,7 @@ theorem cmT_judge0 :
         (mainCtx (preludeState cmCfgT cmT0 cmA0) (optS cmCfgT cmT0 cmA0) cmA0) =
       (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
   rw [cmT_optS0, cmT_prelude0]
-  simp [judge, mainCtx, cmT0, cmS0, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  simp [judge, mainCtx, cmT0, cmS0, cmA0, cmVals, cmQsOpt, cmCfgT, cmCfg, cmK]
   norm_num
 
 theorem cmT_vOut0 : (vOut cmCfgT cmT0 cmA0).v = .reject ∧ (vOut cmCfgT cmT0 cmA0).rc = .armijo ∧
@@ -435,7 +437,8 @@ theorem cmT_major0 : Major cmCfgT cmO (.rejectShrink .armijo false) cmT0 (.cont 
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
       fun _ => evT_of cmCfgT cmT0 cmA0 0 1 ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg]),
+      bx8_of_isSome rfl⟩
     · show (optS cmCfgT cmT0 cmA0).x = pt 0
       rw [cmT_optS0]; rfl
     · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
@@ -488,7 +491,7 @@ theorem cmT_major1 : Major cmCfgT cmO (.routedRung .cold false) cmT1 (.cont cmT2
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAR, cmQsR], by simp [cmAR, cmQsR, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAR, cmA0]),
       fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
-      fun h => absurd h.2.2 hnot, fun h => absurd h.1.1.2.2 hnot⟩
+      fun h => absurd h.2.2 hnot, fun h => absurd h.1.1.2.2 hnot, fun h => absurd h.2.2 hnot⟩
   have hF1 : ¬ F1g cmCfgT cmT1 cmAR := fun h => by
     have := h.1.1.1; simp [cmCfgT, cmCfg] at this
   have hRO : RO cmCfgT cmT1 cmAR := by
@@ -514,7 +517,7 @@ theorem cmT_judgeF :
   obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfgT cmT1 cmAF (cmT_prelude1 _ rfl) rfl
   obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cmT_S1
   simp only [mainCtx, hF, hE, cmT_prelude1 cmAF rfl, hfun, hev]
-  simp [judge, cmAF, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  simp [judge, cmAF, cmA0, cmVals, cmQsOpt, cmCfgT, cmCfg, cmK]
   norm_num
 
 /-- **Major T1': `FLOOR_RESTORATION/REFUSED`** (X2) at the floor: an Armijo reject, no floor exit
@@ -536,7 +539,8 @@ theorem cmT_majorF : ∃ q, Major cmCfgT cmO (.floorRestoration .refused) cmT1
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAF, cmQsOpt], by simp [cmAF, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAF, cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
       fun _ => evT_of cmCfgT cmT1 cmAF 0 (-1 / 64) ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg]),
+      bx8_of_isSome rfl⟩
     · rw [hdx, hx1]
     · rw [cmEval_pt]; norm_num [cmAF, cmF, cmC, cmVals]
   have hB : RefuseBudget cmCfgT (rejS cmCfgT cmT1 cmAF) := by
@@ -635,7 +639,7 @@ theorem cmU_judge0 :
         (mainCtx (preludeState cmCfgT cmU0 cmAU0) (optS cmCfgT cmU0 cmAU0) cmAU0) =
       (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
   rw [cmU_optS0, cmU_prelude0]
-  simp [judge, mainCtx, cmU0, cmS0, cmAU0, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  simp [judge, mainCtx, cmU0, cmS0, cmAU0, cmA0, cmVals, cmQsOpt, cmCfgT, cmCfg, cmK]
   norm_num
 
 theorem cmU_vOut0 : (vOut cmCfgT cmU0 cmAU0).v = .reject ∧ (vOut cmCfgT cmU0 cmAU0).rc = .armijo ∧
@@ -656,7 +660,8 @@ theorem cmU_major0 : Major cmCfgT cmO (.rejectShrink .armijo false) cmU0 (.cont 
       simp [cmAU0, cmA0, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAU0, cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
       fun _ => evT_of cmCfgT cmU0 cmAU0 1 1 ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg]),
+      bx8_of_isSome rfl⟩
     · show (optS cmCfgT cmU0 cmAU0).x = pt 1
       rw [cmU_optS0]; rfl
     · rw [cmEval_pt]; norm_num [cmAU0, cmF, cmC, cmVals]
@@ -689,7 +694,8 @@ theorem cmU_prelude1 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfg
 /-- Major U1's answers: the step `p = 1/64` (on the radius) with `pred = 0` (DEGENERATE, see the
 module header), `within = true`; the trial at `x = 65/64`: `f = (33/32)²`, `h = 1/64`. -/
 def cmAX : Ans cmSig :=
-  { cmA0 with qs := { cmQsOpt (1 / 64) with pred := rv 0 }, within := true,
+  { cmA0 with qs := { cmQsOpt (1 / 64) with pred := rv 0 }, predT := rv 0, predF1 := rv 0,
+               predFl := rv 0, within := true,
                evT := cmVals (1089 / 1024) (1 / 64) }
 
 theorem cmU_judgeX :
@@ -699,7 +705,7 @@ theorem cmU_judgeX :
   obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfgT cmU1 cmAX (cmU_prelude1 _ rfl) rfl
   obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cmU_S1
   simp only [mainCtx, hF, hE, cmU_prelude1 cmAX rfl, hfun, hev]
-  simp [judge, cmAX, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  simp [judge, cmAX, cmA0, cmVals, cmQsOpt, cmCfgT, cmCfg, cmK]
   norm_num
 
 /-- **Major U1: `FLOOR_EXIT_REJECT`** (T13) at the floor: an Armijo reject, `within`, and
@@ -720,7 +726,8 @@ theorem cmU_majorX : ∃ s', Major cmCfgT cmO .floorExitReject cmU1 (.term .qpFa
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAX, cmQsOpt], by simp [cmAX, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAX, cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
       fun _ => evT_of cmCfgT cmU1 cmAX 1 (1 / 64) ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg]),
+      bx8_of_isSome rfl⟩
     · rw [hdx, hx1]
     · rw [cmEval_pt]; norm_num [cmAX, cmF, cmC, cmVals]
   refine ⟨_, major_floorExitReject_iff.mpr ⟨cmAX, hok, hP, h1, ?_, ?_, rfl⟩⟩
@@ -811,7 +818,8 @@ theorem cm_ansOkZE : AnsOk cmCfg cmO cmZE cmAZE := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAZE, cmAZ, cmQsZero, cmQsOpt], by
     simp [cmAZE, cmAZ, cmQsZero, cmQsOpt]⟩,
     fun h => absurd h.2.1 (by simp [cmAZE, cmAZ, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-    fun _ => evT_of cmCfg cmZE cmAZE 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+    fun _ => evT_of cmCfg cmZE cmAZE 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+      bx8_of_isSome rfl⟩
   · rw [hdx]; rfl
   · rw [cmEval_pt]; norm_num [cmAZE, cmAZ, cmF, cmC]
 
@@ -836,7 +844,7 @@ theorem cm_eqbZ0 : MajorEqb id cmCfg cmO .eqbHandoffZero cmZE (.cont cmZE1) :=
   majorEqb_of (ra := RestoAns.dummy cmZE) cm_ansOkZE
     (restoAnsOk_of_none (by simp only [restoReq, cm_branchZE])) cm_branchZE rfl cm_confZE
 
-theorem cm_majorZ0 : Major cmCfg cmO .eqbHandoffZero cmZE (.cont cmZE1) := cm_eqbZ0.major cm_qp14
+theorem cm_majorZ0 : Major cmCfg cmO .eqbHandoffZero cmZE (.cont cmZE1) := cm_eqbZ0.major
 
 theorem cmZE1_fields : cmZE1.started = true ∧ cmZE1.fs = none ∧ cmZE1.latch.intr = false ∧
     cmZE1.iter = 2 ∧ cmZE1.spentResto = 0 ∧ cmZE1.x = pt 1 ∧ cmZE1.eqb = false ∧
@@ -876,7 +884,8 @@ theorem cm_ansOkZE1 : AnsOk cmCfg cmO cmZE1 cmAZ := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAZ, cmQsZero, cmQsOpt], by
     simp [cmAZ, cmQsZero, cmQsOpt]⟩,
     fun h => absurd h.2.1 (by simp [cmAZ, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-    fun _ => evT_of cmCfg cmZE1 cmAZ 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+    fun _ => evT_of cmCfg cmZE1 cmAZ 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+      bx8_of_isSome rfl⟩
   · rw [hdx]; exact cmZE1_fields.2.2.2.2.2.1
   · rw [cmEval_pt]; norm_num [cmAZ, cmF, cmC]
 
@@ -945,7 +954,8 @@ theorem p2_z0_once :
 
 /-- **P2-ST2 with Z0 on a one-major stay run** (the Z0 at `cmZE`, `Δ₀ = ½`):
 `stay_run_bounded_count` (`Z = 1`), the restated `stay_run_bounded_sharp` and
-`stay_run_bounded` (conforming majors, QP-14 from `cm_contract`). -/
+`stay_run_bounded` (conforming majors; their `hq : QP_14 O` was dropped as unused at the bounds
+re-pin, 2026-12-18, so QP-14 is not read here). -/
 theorem p2_stay_z0 :
     1 ≤ 4 * (⌊Real.logb 2 (effRadius cmCfg (cmZSeq 0).Δ / cmCfg.Δmin)⌋₊ +
         (if (cmZSeq 0).Δ = ⊤ then 1 else 0) +
@@ -960,9 +970,9 @@ theorem p2_stay_z0 :
     interval_cases k
     exact ⟨cm_eqbZ0, Or.inr (Or.inr (Or.inr rfl))⟩
   exact ⟨stay_run_bounded_count cm_valid cm_Δmax cmZSeq cmZLeaf 1
-      (fun k hk => ⟨(hrun k hk).1.major cm_qp14, (hrun k hk).2⟩),
-    stay_run_bounded_sharp cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun,
-    stay_run_bounded cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun⟩
+      (fun k hk => ⟨(hrun k hk).1.major, (hrun k hk).2⟩),
+    stay_run_bounded_sharp cm_valid cm_Δmax id cmZSeq cmZLeaf 1 hrun,
+    stay_run_bounded cm_valid cm_Δmax id cmZSeq cmZLeaf 1 hrun⟩
 
 /-! ## 7. A non-degenerate floor request with an EXITED restoration (review fixes 2 and 6) -/
 
@@ -998,7 +1008,7 @@ theorem cmS_judge0 :
         (mainCtx (preludeState cmCfgS cmT0 cmA0) (optS cmCfgS cmT0 cmA0) cmA0) =
       (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
   rw [cmS_optS0, cmS_prelude0]
-  simp [judge, mainCtx, cmT0, cmS0, cmA0, cmVals, qsE, cmQsOpt, cmCfgS, cmCfg, cmK]
+  simp [judge, mainCtx, cmT0, cmS0, cmA0, cmVals, cmQsOpt, cmCfgS, cmCfg, cmK]
   norm_num
 
 theorem cmS_vOut0 : (vOut cmCfgS cmT0 cmA0).v = .reject ∧ (vOut cmCfgS cmT0 cmA0).rc = .armijo ∧
@@ -1018,7 +1028,8 @@ theorem cmS_major0 : Major cmCfgS cmO (.rejectShrink .armijo false) cmT0 (.cont 
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfgS, cmCfg]),
       fun _ => evT_of cmCfgS cmT0 cmA0 0 1 ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg]),
+      bx8_of_isSome rfl⟩
     · show (optS cmCfgS cmT0 cmA0).x = pt 0
       rw [cmS_optS0]; rfl
     · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
@@ -1055,7 +1066,7 @@ theorem cmS_judge1 :
   obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfgS cmSS1 cmA0 (cmS_prelude1 _ rfl) rfl
   obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cmS_S1
   simp only [mainCtx, hF, hE, cmS_prelude1 cmA0 rfl, hfun, hev]
-  simp [judge, cmA0, cmVals, qsE, cmQsOpt, cmCfgS, cmCfg, cmK]
+  simp [judge, cmA0, cmVals, cmQsOpt, cmCfgS, cmCfg, cmK]
   norm_num
 
 /-- The sub-solve's answer at the floor request: it stops at its iteration limit (status
@@ -1102,7 +1113,8 @@ theorem cmS_majorX : ∃ s', Major cmCfgS cmO (.floorRestoration .exited) cmSS1 
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfgS, cmCfg]),
       fun _ => evT_of cmCfgS cmSS1 cmA0 0 1 ?_ rfl ?_,
-      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg])⟩
+      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg]),
+      bx8_of_isSome rfl⟩
     · rw [hdx, hx1]
     · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
   have hE : ¬ RefuseEntry cmCfgS (rejS cmCfgS cmSS1 cmA0) false := by
@@ -1214,7 +1226,9 @@ theorem cm_Q2 : cmQ.funnel = ⟨100, 100, true, true, false⟩ ∧ cmQ.started =
   split_ifs <;> simp [cm_S2_funnel, hl, hst, hfs]
 
 /-- The state after the resume at major 2 (`cmS3`): `x = ¾`, `f = h = ¼`, the restart radius
-`max(Δmin, Δinit/10) = 1/10`, the funnel re-based to `½·¼ + ½·100 = 401/8`. -/
+`max(Δmin, Δinit/10) = 1/10`, the funnel re-based to `½·¼ + ½·100 = 401/8` (the floor of
+`af040ad00`, `max(401/8, ¼)`, is inactive: `h_r = ¼ ≤ 100`; the proof unfolds `admit` since
+2026-12-18). -/
 theorem cm_S3 : cmS3.started = true ∧ cmS3.fs = none ∧ cmS3.iter = 3 ∧ cmS3.spentResto = 3 ∧
     cmS3.latch.intr = false ∧ cmS3.ev = cmVals (1 / 4) (1 / 4) ∧ cmS3.x = pt (3 / 4) ∧
     cmS3.funnel = ⟨401 / 8, 401 / 8, false, true, false⟩ ∧ cmS3.resto = ⟨1, 1, true⟩ ∧
@@ -1225,7 +1239,7 @@ theorem cm_S3 : cmS3.started = true ∧ cmS3.fs = none ∧ cmS3.iter = 3 ∧ cmS
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
     | trivial
-    | (simp [FunnelSt.resume, cmCfg, cmK, cmSub, Rd.toR]; norm_num)
+    | (simp [FunnelSt.admit, FunnelSt.resume, cmCfg, cmK, cmSub, Rd.toR]; norm_num)
 
 theorem cm_prelude3 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfg cmS3 a = cmS3 :=
   prelude_id_of _ _ _ cm_S3.1 cm_S3.2.1 hp
@@ -1235,7 +1249,8 @@ trial and the refreshed bundle at `x = 17/20`: `f = 49/100`, `h = 3/20`. CONTRAC
 linearised row asks for `p = ¼`, beyond the radius `1/10`, so the real QP would go elastic; as at
 major 1 of `SqpDriverModel`, the radius-limited step is an admissible `Qp` answer only. -/
 def cmA3 : Ans cmSig :=
-  { cmA0 with qs := { cmQsOpt (1 / 10) with pred := rv (1 / 100) },
+  { cmA0 with qs := { cmQsOpt (1 / 10) with pred := rv (1 / 100) }, predT := rv (1 / 100),
+              predF1 := rv (1 / 100), predFl := rv (1 / 100),
               evT := cmVals (49 / 100) (3 / 20), evC := cmVals (49 / 100) (3 / 20) }
 
 theorem cm_judge3 :
@@ -1244,7 +1259,7 @@ theorem cm_judge3 :
   obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfg cmS3 cmA3 (cm_prelude3 _ rfl) rfl
   obtain ⟨-, -, -, -, -, hev, -, hfun, -⟩ := cm_S3
   simp only [mainCtx, hF, hE, cm_prelude3 cmA3 rfl, hfun, hev]
-  simp [judge, cmA3, cmA0, cmVals, qsE, cmQsOpt, cmCfg, cmK]
+  simp [judge, cmA3, cmA0, cmVals, cmQsOpt, cmCfg, cmK]
   norm_num
 
 /-- The committed point `x = ¾ + 1/10`. -/
@@ -1267,7 +1282,8 @@ theorem cm_major3 : Major cmCfg cmO (.accept .h .commit) cmS3 (.cont cmS4) := by
   have hok : AnsOk cmCfg cmO cmS3 cmA3 := by
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA3, cmQsOpt], by simp [cmA3, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmA3, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-      fun _ => cm_evT cmS3 cmA3 (3 / 4) (1 / 10) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+      fun _ => cm_evT cmS3 cmA3 (3 / 4) (1 / 10) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+      bx8_of_isSome rfl⟩
     · show (optS cmCfg cmS3 cmA3).x = _
       rw [hdx, hx3]
     · rw [cmEval_pt]; norm_num [cmA3, cmF, cmC]
@@ -1373,7 +1389,8 @@ theorem cm_major4 : Major cmCfg cmO (.ladderRestoration .resumed false) cmS4 (.c
       fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
       fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
       fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
-      fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+      fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+      fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
   have hP : Pqp cmCfg (preludeState cmCfg cmS4 cmA2) cmA2 := by
     refine ⟨cm_ptest _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩
     · rw [cm_prelude4]; exact hl

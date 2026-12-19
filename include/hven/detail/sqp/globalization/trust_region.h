@@ -25,7 +25,7 @@ inline constexpr double kTrGrowFactor = 2.0;
 /// The contraction factor, applied on every kReject verdict. COUPLED to
 /// funnel.h's kRestoreMinRejections -- see RADIUS MANAGEMENT.
 inline constexpr double kTrShrinkFactor = 0.5;
-/// The trust-region floor exit's noise test (RF-1 design section 3.4): a rejected step whose
+/// The trust-region floor exit's noise test: a rejected step whose
 /// predicted objective decrease is at most `kNoiseFloorFactor * eps * max(1, |f|)` promised
 /// nothing the objective's rounding can resolve.
 inline constexpr double kNoiseFloorFactor = 100.0;
@@ -59,8 +59,8 @@ inline bool trust_region_grows(SqpTrustRegionGrowth rule, bool failure_step, boo
 /// no-motion tolerance (docs/migration-0.2.md, "Zero-step short-circuit").
 inline constexpr double kZeroStepScale = 1e-12;
 
-/// THE FAILED SUBPROBLEM'S STEP, its second gate (M7 W2 R2,
-/// SqpOptions::qp_failure_step): a step whose model predicts no decrease is
+/// THE FAILED SUBPROBLEM'S STEP, its second gate
+/// (SqpOptions::qp_failure_step): a step whose model predicts no decrease is
 /// still judged when its trial violation is at most this fraction of the
 /// iterate's -- a real infeasibility reduction, not a funnel-width one.
 inline constexpr double kFailureStepViolationFactor = 0.5;

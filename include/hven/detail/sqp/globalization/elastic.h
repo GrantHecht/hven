@@ -47,7 +47,7 @@ inline constexpr double kElasticRhoInit = 1e2;
 inline constexpr double kElasticRhoMax = 1e8;
 inline constexpr double kElasticRhoFactor = 10.0;
 
-/// THE PLACEMENT SAFETY MARGIN (W2 T5): an evidence-placed first rung is additionally capped at
+/// THE PLACEMENT SAFETY MARGIN: an evidence-placed first rung is additionally capped at
 /// `kElasticRhoDualMuSafety / QpOptions::dual_regularization`, SUBJECT TO the `kElasticRhoInit`
 /// floor, which outranks it. The walk's `worst_structural_violation` reads a FALSE kInfeasible off
 /// a feasible elastic copy once `dual_mu * rho` grows -- measured 6.5e-8 ok at rho 1e6
@@ -60,10 +60,10 @@ inline constexpr double kElasticRhoFactor = 10.0;
 /// at all. The measured law above is a BASE-era reading of border mode, where the misfire lived;
 /// `ws_algebra == kRefactorize` read this family kOptimal at every cell of the same grid.
 ///
-/// W2 T6b covers it at the verdict site (walk_engine.h section 5's VERDICT-SITE FACE REFINEMENT) —
-/// in border mode then, and in BOTH algebras since W2 T7 — and the margin remains what it always
+/// The verdict site covers it (walk_engine.h section 5's VERDICT-SITE FACE REFINEMENT) — in
+/// border mode first, and now in BOTH algebras — and the margin remains what it always
 /// was: a cheap first-rung placement that keeps the walk away from the residue rather than
-/// removing it. Measured after T6b, border
+/// removing it. Measured with that refinement, border
 /// mode: 25 of the 30 `dual_mu` x rho cells of this family CLOSE under the refinement, product 1
 /// included; the 5 at `dual_mu >= 1e-4` with rho >= 1e6 read kOptimal on a corner point whose row
 /// is off by 15 -- the pre-existing high-rung residue, pinned as such, not covered.
@@ -228,13 +228,13 @@ inline void set_elastic_penalty(ElasticQp &e, double rho) {
 /// never a correctness input.
 QpSolution elastic_seed(const ElasticQp &e, const QpSolution &failed);
 
-/// @brief THE WITNESS START (M7 W2 P1E; `SqpOptions::elastic_witness_start`): moves `seed.x`
+/// @brief THE WITNESS START (`SqpOptions::elastic_witness_start`): moves `seed.x`
 /// to the witness (p_ref, |r_j| / sigma_j), which satisfies the bounds and, to the construction's
 /// tolerance, the unrelaxed rows of `e.qp`, and frees every seeded bound pin whose bound is not the
 /// witness's own coordinate -- the engine moves a pinned x to its bound, which would leave the
 /// witness. Seeded rows are kept: a working row is enforced by the step, not at the start. Without
 /// it the walk starts at (0, 0), off every relaxed equality row, and spends its minors on phase-1
-/// work (C11-4: YORKNET's elastic QP rose 43 669 -> 53 337 and stopped 1333 off its rows). `qp` is
+/// work (YORKNET's elastic QP rose 43 669 -> 53 337 and stopped 1333 off its rows). `qp` is
 /// the subproblem `e` was built from. A seed of the wrong size is left unchanged.
 void place_elastic_seed_at_witness(const ElasticQp &e, const QpProblem &qp, QpSolution &seed);
 

@@ -9,18 +9,23 @@ on:
   # project has to a real Accelerate observation, and asking for one
   # should not require inventing a commit to push. See docs/ci.md.
   workflow_dispatch:
+  # Weekly run of the slow suite (ScaleF7Slow.*), which ctest does not
+  # register: the Linux job's "Slow suite" step runs only on this trigger and
+  # on workflow_dispatch, and the other jobs are skipped on it.
+  schedule:
+    - cron: '0 6 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Report-only coverage lane (owner directive, 2026-08-25). Runs the suite
+  # Report-only coverage job (a maintainer decision, 2026-08-25). Runs the suite
   # under LLVM source-based coverage (the linux-clang-coverage preset:
   # instrument tree only -- its numbers are never timings, pins, or
   # baselines) and publishes the per-file table + HTML as an artifact, with
   # the totals row in the job summary. NO percentage gate: gating on
-  # coverage is an explicit policy decision (owner + ledger), not a lane
+  # coverage is an explicit policy decision for the maintainers, not a job
   # default -- this job is not meant to be a required check.
   #
   # Triggers deliberately narrower than the gate lanes: main pushes and
@@ -28,7 +33,7 @@ jobs:
   # runner is observed. Widening to pull_request is a one-line change here,
   # taken when that observation says the latency is acceptable.
   linux-clang-coverage:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -144,11 +149,11 @@ jobs:
           echo "ONEAPI_ROOT=/opt/intel/oneapi" >> "$GITHUB_ENV"
           echo "MKLROOT=/opt/intel/oneapi/mkl/latest" >> "$GITHUB_ENV"
 
-      # HVEN_SIMD_ARCH=x86-64-v3 pins this lane's ISA (phase-C U0 CI flag
+      # HVEN_SIMD_ARCH=x86-64-v3 pins this lane's ISA (the uniform-flag-regime CI
       # posture): under the unified flag regime the asserting binaries carry
       # -ffast-math SIMD codegen, and `-march=native` on a heterogeneous
       # runner pool would make the lane's arithmetic a per-runner lottery
-      # (the L-1 register's open question, answered at U0 — see
+      # (see
       # docs/notes/2026-08-16-m3-u0-design.md §2). A fixed baseline makes any
       # lane-vs-local pin divergence a stable, re-derivable finding.
       - name: Configure
@@ -168,7 +173,7 @@ jobs:
           cat build/tests/hven_mkl_dispatch.txt
 
       # `id` so the post-Test steps below can condition on THIS step rather
-      # than on the default "nothing has failed yet" (M3 gate B, replicated
+      # than on the default "nothing has failed yet" (replicated
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
@@ -200,10 +205,9 @@ jobs:
         # MKL_NUM_THREADS=1, serialized) -- this lane was the one place that
         # discipline was not applied. Its absence is the diagnosed root cause of
         # three counter-/trajectory-pinned test flakes on this lane (all
-        # Linux-only, never local, objects byte-identical across the flake): see
-        # .superpowers/sdd/2026-08-14-hven-m3-plan-revB/task-c-r5-report.md's R5
-        # report §7-8 (SqpSolverRadius, B1Gate, CorpusTask6bPhaseB,
-        # SsnEngineLocal on run 31893392460 attempt 1, with two earlier
+        # Linux-only, never local, objects byte-identical across the flake;
+        # SqpSolverRadius, B1Gate, CorpusTask6bPhaseB, SsnEngineLocal on run 31893392460 attempt 1,
+        # with two earlier
         # occurrences noted in docs/notes/2026-08-14-m3-gate-b-review-request.md
         # and docs/notes/2026-08-15-m3-phase-c-plan.md's microarch-flake watch
         # rule). A third occurrence (run 31907664085) happened WITH
@@ -215,6 +219,24 @@ jobs:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
         run: ctest --test-dir build --output-on-failure --timeout 300
+
+      # The slow suite: tests excluded from ctest registration by their
+      # TEST_FILTER "-ScaleF7Slow.*" (tests/model, tests/sqp, tests/warmstart).
+      # Weekly and on manual dispatch only, so it cannot rot unseen; about five
+      # minutes in Release on a developer machine. Route pins inside the suite
+      # are asserted only on the reference dispatch and recorded elsewhere
+      # (tests/support/route_reference.h).
+      - name: Slow suite (scheduled)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        timeout-minutes: 30
+        env:
+          MKL_NUM_THREADS: "1"
+        run: |
+          rc=0
+          for exe in model/hven_model_tests sqp/hven_sqp_tests warmstart/hven_warmstart_tests; do
+            "build/tests/${exe}" --gtest_filter='ScaleF7Slow.*' || rc=1
+          done
+          exit "${rc}"
 
       - name: Accelerate backend syntax check (Linux, stubbed)
         # Cheap (a handful of `clang++ -fsyntax-only` calls, no MKL/network
@@ -233,7 +255,7 @@ jobs:
       # translation units it is opted in for -- the count is DERIVED from
       # _hven_pch_sources in src/CMakeLists.txt by the script itself and never
       # restated here, so this comment cannot go stale against that list the
-      # way its literal-count predecessor did (M7 W0 T5).
+      # way its literal-count predecessor did .
       #
       # This is the enforcement half of the PCH's licence to exist. The PCH
       # sits over engine headers and is permitted only because it changes
@@ -249,7 +271,7 @@ jobs:
       # instead (see their own steps below), because a full neutrality run on
       # those lanes is Mac-leg territory. docs/build.md records that
       # disposition.
-      # M3 gate B: gated on `steps.build.outcome`, not default success-chaining
+      # Gated on `steps.build.outcome`, not default success-chaining
       # -- same fix as the macOS lane's identically-commented steps, replicated
       # here because this pattern (a step with no `if:` inherits `success()`,
       # so a red Test silently skips every check below it even though none of
@@ -272,11 +294,11 @@ jobs:
       # the script returns so the next step can inspect the installed
       # hvenTargets.cmake and the hven configure log; a plain local run of
       # the script (no env var set) still self-cleans as before.
-      # TWO ARMS FROM M7 W0 T5(d). The first is the default front end (GCC on
+      # TWO ARMS. The first is the default front end (GCC on
       # this runner, unpinned on purpose -- a consumer compiles with its own
       # toolchain); the second passes -DCMAKE_CXX_COMPILER=clang++ through the
       # script's existing passthrough. One run proves one front end, and after
-      # M6 W6 T3's LTO-archive finding that is load-bearing rather than
+      # the LTO-archive finding that is load-bearing rather than
       # hygienic: with HVEN_LINK_TIME_OPT=ON the installed archive's members are
       # bitcode and the two front ends do not behave alike. LTO is OFF here, as
       # it is in every lane -- the bitcode constraint is docs/build.md's "LTO
@@ -362,6 +384,7 @@ jobs:
     # were expected and were treated as findings about the Accelerate
     # backend, not this workflow; the lane has since run green repeatedly
     # -- see docs/ci.md for how the first run's findings got folded back in.
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     permissions:
       contents: read
@@ -414,7 +437,7 @@ jobs:
           echo "HVEN_RIG_MACHINE=$label" >> "$GITHUB_ENV"
 
       # HVEN_SIMD_ARCH=apple-m1 (-mcpu=apple-m1, the wheel path's own Apple
-      # baseline) pins this lane's ISA — same U0 CI flag posture as the Linux
+      # baseline) pins this lane's ISA — same uniform-flag CI posture as the Linux
       # lane's Configure step; see docs/notes/2026-08-16-m3-u0-design.md §2.
       - name: Configure
         run: cmake --preset macos-clang-release -DHVEN_SIMD_ARCH=apple-m1
@@ -434,22 +457,21 @@ jobs:
         # GTEST_OUTPUT: see the Linux lane's Test step for the full rationale
         # (env-var form of `--gtest_output`, directory-mode to avoid the
         # per-test-case overwrite collision). This is what a `RecordProperty`
-        # observation -- the M3-4 register's open questions in
+        # observation -- the open questions recorded in
         # tests/qp/test_ssn_engine.cpp, tests/bench/test_corpus_cells.cpp --
         # needs to land in durably on the only Apple hardware this project
         # reaches, instead of being formatted and discarded.
         #
         # No MKL_NUM_THREADS here, and that is a deliberately open question, not
         # an oversight mirroring the Linux fix. The Linux lane's Test step now
-        # pins MKL_NUM_THREADS=1 (root-caused to three counter-pinned flakes,
-        # see .superpowers/sdd/2026-08-14-hven-m3-plan-revB/task-c-r5-report.md
-        # §7-8), but this lane is Accelerate, not MKL, and its committed float
+        # pins MKL_NUM_THREADS=1 (root-caused to three counter-pinned flakes),
+        # but this lane is Accelerate, not MKL, and its committed float
         # rows -- the divergence register's per-backend arms -- were recorded
         # under this lane's current (unpinned) threading config. Changing it here
         # would be a re-observation decision, not a mechanical port of the Linux
         # fix, and is left to the gate reviewer.
         #
-        # VECLIB_MAXIMUM_THREADS=1 (M7 WX B0, ruling R-4; register M3-8): the
+        # VECLIB_MAXIMUM_THREADS=1 (decided at the macOS CI stabilization): the
         # question above is now decided. Two runs of byte-identical code
         # differed on 19 of 68 failing cells with Accelerate's threading
         # unpinned, so the lane was not run-to-run deterministic on route
@@ -475,7 +497,7 @@ jobs:
       # only; doing it here would double this lane's build. docs/build.md
       # records that split and what it does and does not prove.
       #
-      # WHY THIS AND THE THREE STEPS BELOW CARRY A CONDITION (M3 gate B). A
+      # WHY THIS AND THE THREE STEPS BELOW CARRY A CONDITION. A
       # step with no `if:` runs only while no earlier step has failed, so a red
       # Test step silently skipped this gate, the install smoke, the export
       # contract and the observation emit on EVERY m3 run -- four checks
@@ -548,7 +570,7 @@ jobs:
       # build produced something to run, so the artifact survives a red Test
       # step and can be read.
       #
-      # `!cancelled()` (M3 gate B): the upload was already if:always(), but
+      # `!cancelled()`: the upload was already if:always(), but
       # this step was not, so a red Test step meant the upload ran, found no
       # file, and failed on if-no-files-found -- the lane has never once
       # produced this artifact on m3. The whole point of the artifact is to
@@ -556,7 +578,7 @@ jobs:
       # precisely when there are divergences to adjudicate: gating the
       # evidence on the absence of the thing it explains is backwards.
       #
-      # M3 FINAL REVIEW (FX-2): the UPLOAD below stopped being if:always() for
+      # The UPLOAD below stopped being if:always() for
       # the mirror-image reason. When THIS step is skipped or fails there is no
       # file by construction, so an unconditional upload carrying
       # if-no-files-found: error manufactured a SECOND red on a gate-relevant
@@ -616,6 +638,7 @@ jobs:
     # freshly-installed oneAPI on this exact runner image -- had not run
     # before this job. Green Windows runs have since exercised all of it
     # repeatedly; see docs/ci.md for the run-by-run evidence.
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -736,14 +759,14 @@ jobs:
           echo 'C:\Program Files (x86)\Intel\oneAPI\mkl\latest\bin' >> "$GITHUB_PATH"
           echo 'C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin' >> "$GITHUB_PATH"
 
-      # HVEN_SIMD_ARCH=x86-64-v3 — same U0 CI flag posture as the Linux lane's
+      # HVEN_SIMD_ARCH=x86-64-v3 — same uniform-flag CI posture as the Linux lane's
       # Configure step (this lane also asserts the MKL-backend suite); see
       # docs/notes/2026-08-16-m3-u0-design.md §2.
       - name: Configure
         run: cmake --preset windows-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
 
       # `id` so the post-Test steps below can condition on THIS step rather
-      # than on the default "nothing has failed yet" (M3 gate B, replicated
+      # than on the default "nothing has failed yet" (replicated
       # from the macOS lane -- see its Build step's comment for why).
       - name: Build
         id: build
@@ -762,8 +785,7 @@ jobs:
         # MKL_NUM_THREADS: this lane also links and runs against MKL Pardiso
         # (the same test binaries, same counter-/trajectory-pinned suite), so it
         # gets the same pin as the Linux lane's Test step, for the same reason --
-        # see that step's comment and
-        # .superpowers/sdd/2026-08-14-hven-m3-plan-revB/task-c-r5-report.md §7-8.
+        # see that step's comment.
         env:
           GTEST_OUTPUT: "xml:${{ runner.temp }}/gtest-xml/"
           MKL_NUM_THREADS: "1"
@@ -780,7 +802,7 @@ jobs:
       # The full two-build byte-identity comparison runs on the Linux lane
       # only; doing it here would double this lane's build. docs/build.md
       # records that split and what it does and does not prove.
-      # M3 gate B: gated on `steps.build.outcome`, not default success-chaining
+      # Gated on `steps.build.outcome`, not default success-chaining
       # -- same fix as the macOS lane's identically-commented steps, replicated
       # here because this pattern (a step with no `if:` inherits `success()`,
       # so a red Test silently skips every check below it even though none of

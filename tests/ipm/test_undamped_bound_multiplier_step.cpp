@@ -190,7 +190,7 @@ TEST(UndampedBoundMultiplierStep, TheV020SearchMovesBoundMultipliersByTheFullDua
     expect_undamped_first_backtrack(hven::test_support::ipm_v020_search());
 }
 
-// The four-key arm of v0.2.1 E1 on the v0.2.0 keys.
+// The four-key arm of v0.2.1 on the v0.2.0 keys.
 TEST(UndampedBoundMultiplierStep, TheNewSearchMovesBoundMultipliersByTheFullDualStep) {
     IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;

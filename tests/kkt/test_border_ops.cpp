@@ -257,7 +257,7 @@ TEST(BorderOps, PinVariableMatchesEliminated) {
     sol = test_support::refine_bordered_solve(full.K, qp.n(), border_v, border_d, schur, rhs, sol,
                                               opts);
     // AND THE UNREGULARIZED POLISH, which is what takes the primal delta back out
-    // since M7 W2 E4 -- the step above targets the proximal system. Same call, same
+    // because the step above targets the proximal system. Same call, same
     // budget and same strict-decrease guard as solve_bordered_eqp's, with x_k = 0:
     // the centre solve_eqp is given below. See border_test_utils.h.
     (void)test_support::polish_bordered_unregularized(full.K, qp.n(), border_v, border_d, schur,

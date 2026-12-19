@@ -13,6 +13,26 @@ all three in one form, at some certificate magnitude `m ≥ ‖v‖∞` (second 
 the headline is now "within `εQP · S` of the box at the accept commits, within `feasTol` at the
 failure step", and the exact box holds only under the named hypothesis `EngineExactBox`.
 
+**Bounds re-pin, Part B (the exact box), PROVED at the commit that adds this paragraph
+(2026-12-18); statements REVIEWED (statements) 2026-12-18, proofs pending spot review**
+(`proofs/lean/notes/sqp-bounds-repin-statements.md` §B; code pin `af040ad00`). At `af040ad00`
+every trial is formed on the variable box (`project_step_onto_box`, S:1400-1449; the main trial
+S:11871-11885, the SOC trial S:12147-12148, the failure step S:11656-11658), so every committed
+point lies in the box EXACTLY: `accept_inBox_exact`, `failureStep_inBox_exact` and
+`box_reach_exact` hold without `EngineExactBox`, and `resume_inBox_exact`, `h_eq_full_reach`,
+`b2_none_of_boxInv` and `rgB2_reach` are added. The projected step: `stepP`, `Chg`, `xTrialB`
+(`SqpDriver`), `ClampExact` (BX-3′), `RS_23`, `add_stepP`, `stepP_of_not_chg`, `clamp_of_inBox`,
+`xTrialB_inBox`, `stepP_inStep`, `stepP_perturb`. The ε-statements below keep their text except
+for the hypotheses dropped as unused (2026-12-18; the sheet's appendix lists each); the engine
+rows no longer carry the box, which is a fact of the commits. **Relabelled**: `EngineExactBox` is a
+NON-fact of the engines read by no Part B theorem; `boxTol` and `runTol` are the 0.2.1 tolerances,
+upper bounds read only by the ε-statements; `box_reach_boxTol` and `hFull_le_reach` are superseded
+by `box_reach_exact` and `h_eq_full_reach`. Everything below that cites `907091f84` or reads "the
+driver commits `x + v`" (the FINDING, FP-6, the F1 tolerance) is the 0.2.1 reading, kept as the
+history of the rule; the gaps of the re-pinned model are B-G1 (the projected step is
+`fl(bound − x_i)`), B-G2 (a snap sets `point_changed`, not `step_changed`), B-G3 (the clamp's
+form) and B-G4 (the start; `hx` holds under `project_start_point`, the default).
+
 Code pin **`907091f84`** (the v0.2.1 release candidate). Its SQP and QP code is byte-identical to
 `69dd2182c`, the pin the statements were drafted at (`git diff 69dd2182c 907091f84` touches only
 interior-point files and one QP test), so every anchor here reads the same at both. The P1/P2
@@ -53,17 +73,19 @@ QIAC = `src/sqp/qp_inexact_acceptance.cpp`, TC = `src/qp/walk/terminal_certifica
   form at a scale bound `S` (`inStep_of_inStepRel`, `qpStepIn_of_qpBox`); an absolute gate within
   `epsQP` gives the relative reading (`inStepRel_of_inStep`, `qpFeasTol_le_epsQP`); the
   effective box's reading gives the step box's (`rel_lower_of_tighter`, `window_lower`).
-* The commit sites, one theorem each: `accept_inBox` (within `εQP · S` of the box after A1-A6,
-  from ANY pre-state), `accept_inBox_exact` (the exact box, under `EngineExactBox`),
-  `failureStep_inBoxTol` (the `feasTol` box after F1, from any pre-state), `rollback_inBox`,
-  `resume_inBox`.
+* The commit sites, one theorem each (as at the bounds re-pin, Part B, 2026-12-18): `accept_inBox`
+  (the ε-box after A1-A6, from an ε-boxed pre-state), `accept_inBox_exact` (the exact box, from
+  an exact-boxed pre-state), `failureStep_inBox_exact` (the exact box after F1, from any
+  pre-state; renamed from the 0.2.1 `failureStep_inBoxTol`), `rollback_inBox`, `resume_inBox`,
+  `resume_inBox_exact` (RS-23).
 * The invariant over the 26 constructors: `box_step`, `box_term`, `box_reach`,
-  `box_reach_boxTol`, `box_run_prefix`, at every `ε ≥ boxTol cfg`, `ε ≥ εQP · S`; the headline
-  run tolerance is `runTol cfg εQP S = max(boxTol cfg, εQP · S)`. `box_reach_exact`: the exact box
-  with the failure step off, under `EngineExactBox`.
-* `exact_box_refuted_at_F1` (in `SqpDriverBoxModel`): the exact-box form is refuted at F1, even
-  with exact engines.
-* `hFull_le_reach`: the SF-5 measure identity in ε-form along runs.
+  `box_reach_boxTol`, `box_run_prefix`, at every `ε ≥ boxTol cfg` (the 0.2.1 tolerances);
+  `box_reach_exact`: the exact box along every run from an in-box start (no `EngineExactBox`);
+  `rgB2_reach`: no B2 move along such a run.
+* `exact_box_refuted_at_F1_v021` (in `SqpDriverBoxModel`): HISTORICAL, the 0.2.1 failure-step rule
+  left the exact box (it replaces the retired `exact_box_refuted_at_F1`).
+* `hFull_le_reach`: the SF-5 measure identity in ε-form along runs (superseded by
+  `h_eq_full_reach`, the exact identity).
 
 The case split follows the cascade `branch` (the eqb pattern of `SqpDriverStay.eqb_on_step`):
 `MajorBox` is stated over `runMajor` with the answers in hand, and `branch_path` records what the
@@ -146,7 +168,15 @@ def BuildBox (B : BoxSig σ) (ctx : σ.QpCtx) (x : Vec σ.n) : Prop :=
 /-- BX-3: `σ.clamp` is the componentwise clamp onto the box: its image is in the exact box. -/
 def ClampSpec (B : BoxSig σ) : Prop := ∀ x, InBoxε B 0 (σ.clamp x)
 
-/-- The box tolerance: `feasTol` when the failure step is on, else `0` (the exact box). -/
+/-- BX-3′ (bounds re-pin, Part B). The clamp is the coordinatewise clamp onto `[lb, ub]`
+(`cwiseMax(lower).cwiseMin(upper)`, S:4537, 6168, 8340, 10475 at `af040ad00`; per coordinate in
+`project_step_onto_box`, S:1417-1434), not only a map into the box (`ClampSpec`, BX-3). [R] -/
+def ClampExact (B : BoxSig σ) : Prop :=
+  ∀ y i, ((σ.clamp y i : ℝ) : EReal) = max (B.lb i) (min ((y i : ℝ) : EReal) (B.ub i))
+
+/-- The box tolerance: `feasTol` when the failure step is on, else `0` (the exact box).
+RELABELLED (bounds re-pin, Part B): the 0.2.1 tolerance. At `af040ad00` the exact box holds at
+every commit; `boxTol` is an upper bound read only by the ε-statements. -/
 def boxTol (cfg : Cfg) : ℝ := if cfg.qpFailureStep = true then cfg.feasTol else 0
 
 /-- The P3 invariant: the iterate, the rollback snapshot and the watchdog's best point (the two
@@ -298,12 +328,16 @@ def QpStepIn (B : BoxSig σ) (η : ℝ) (O : Oracles σ) : Prop :=
 /-- **EngineExactBox** (new, 2026-12-17; a NAMED hypothesis, NOT a code fact): the engines return
 every optimal step, every usable ladder projection and every optimal SOC step INSIDE the step box.
 The code does not promise it (QP-3: a certified answer may sit off the box by `εQP` relative, and
-no commit projects, S:12337, 12359). The exact box at accept commits holds only under it
-(`accept_inBox_exact`, `box_reach_exact`). -/
+no commit projects, S:12337, 12359). RELABELLED (bounds re-pin, Part B): at `af040ad00` the
+driver projects every trial onto the box, so the exact box at the commits no longer needs it
+(`accept_inBox_exact`, `box_reach_exact` dropped it). It stays documented as NOT a code fact of the
+engines (`d9071da19` forbids only growth of a free variable's violation; the ratio-test crossings
+remain) and is read by no theorem after the re-pin except `qpBox_of_exact`. -/
 def EngineExactBox (B : BoxSig σ) (O : Oracles σ) : Prop := QpStepIn B 0 O
 
 /-- The run tolerance: the failure step's `boxTol` or the engines' `εQP · S`, whichever is
-larger. -/
+larger. RELABELLED (bounds re-pin, Part B): the 0.2.1 tolerance; an upper bound at `af040ad00`,
+read only by the ε-statements. -/
 def runTol (cfg : Cfg) (εQP S : ℝ) : ℝ := max (boxTol cfg) (εQP * S)
 
 /-- RS-19: a non-stopped sub-solve answer with a point, requested from an ε-boxed point and
@@ -311,6 +345,13 @@ candidate, returns an ε-boxed point. Discharged by P3b (`rs19_of_subRefines`). 
 def RS_19 (B : BoxSig σ) (ε : ℝ) (O : Oracles σ) : Prop :=
   ∀ i o xr, O.sub i o → o.stopped = false → o.xr = some xr →
     InBoxε B ε i.x → (∀ c, i.cand = some c → InBoxε B ε c) → InBoxε B ε xr
+
+/-- RS-23 [R] (S:8333-8343 at `af040ad00`): the point a sub-solve hands back is the clamp of
+`original_x(rs.x)` when sized, finite and off the box, so every point the resume or the kept exit
+installs is in the box EXACTLY, whatever the sub-solve did. The ℝ model cannot represent a
+non-finite `xr`; the code's non-finite read-back never resumes (RS-10). -/
+def RS_23 (B : BoxSig σ) (O : Oracles σ) : Prop :=
+  ∀ i o xr, O.sub i o → o.xr = some xr → InBoxε B 0 xr
 
 /-- QP-15 (P3 form): an optimal answer, and a usable ladder's projected answer, has a sized
 finite step. [R], enforced by code since `69dd2182c` (S:10893; the projected answer: S:2200,
@@ -333,17 +374,21 @@ at the post-build point, B2 rebuilding after its clamp, S:10325-10330); BX-2 the
 `inBoxTol` bit (S:1327-1331 with `common.feasibility_tol`, S:11378); BX-4 B2's point is the clamp
 (S:10314-10325); BX-5 the sub-driver slack reset lands in the ε-box when its base point does, for
 every `ε ≥ 0` (S:11883-11888, SER:453-476; ε-form RESTATED 2026-12-17: the base point is only
-`εQP`-close once QP-3 is relative). All [R]. -/
+`εQP`-close once QP-3 is relative). All [R]. Bounds re-pin, Part B (anchors at `af040ad00`): BX-4′
+(`b2out`) B2 fires only when the post-prelude `x` is strictly outside the box (S:10472-10473,
+`outside_box_by_rounding` S:3125-3144); BX-5 is restated on the main trial point `xTrialB`
+(`x_reset := x_trial`, S:12218-12252). -/
 structure BoxConform (B : BoxSig σ) (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop where
   build : BuildBox B a.qctx (buildState (preludeState cfg s a) a).x
   inBoxTol : a.inBoxTol = true → ∀ v, a.qs.p = some v → InStep B a.qctx cfg.feasTol v
   b2 : ∀ x ev, a.b2 = some (x, ev) → x = σ.clamp (preludeState cfg s a).x
-  sr : ∀ ε v, 0 ≤ ε → (qsE a).p = some v → InBoxε B ε ((dispS cfg s a).x + v) →
-    InBoxε B ε a.srX
+  b2out : ∀ x ev, a.b2 = some (x, ev) → ¬ InBoxε B 0 (preludeState cfg s a).x
+  sr : ∀ ε v, 0 ≤ ε → (qsV cfg s a).p = some v →
+    InBoxε B ε (xTrialB σ a.zeroed (dispS cfg s a).x v) → InBoxε B ε a.srX
 
 /-- **A box-conforming major**: some answers admitted by `AnsOk`, with restoration answers
-admitted at the path's request, realize it through `runMajor`, and conform (`BoxConform`). Under
-QP-14 it is a `Major` (`MajorBox.major`). -/
+admitted at the path's request, realize it through `runMajor`, and conform (`BoxConform`). It is
+a `Major` (`MajorBox.major`). -/
 def MajorBox (B : BoxSig σ) (cfg : Cfg) (O : Oracles σ) (c : Leaf) (s : DState σ)
     (r : Outcome σ) : Prop :=
   ∃ a ra, AnsOk cfg O s a ∧ RestoAnsOk cfg O s a ra ∧ runMajor cfg a ra s = (c, r) ∧
@@ -363,11 +408,12 @@ variable {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {a : Ans �
 
 /-! ## 4. Box arithmetic -/
 
-/-- A box-conforming major is a major (`runMajor_sound`, QP-14). MODEL statement. -/
-theorem MajorBox.major {c : Leaf} {r : Outcome σ} (hq : QP_14 O) (h : MajorBox B cfg O c s r) :
+/-- A box-conforming major is a major (`runMajor_sound`). MODEL statement. `hq : QP_14 O` dropped
+as unused (2026-12-18, bounds re-pin Part B). -/
+theorem MajorBox.major {c : Leaf} {r : Outcome σ} (h : MajorBox B cfg O c s r) :
     Major cfg O c s r := by
   obtain ⟨a, ra, hok, hra, he, -⟩ := h
-  have := runMajor_sound hq hok hra
+  have := runMajor_sound hok hra
   rw [he] at this
   exact this
 
@@ -401,6 +447,105 @@ theorem boxTol_nonneg {cfg : Cfg} (hε : 0 ≤ cfg.feasTol) : 0 ≤ boxTol cfg :
   unfold boxTol
   split_ifs
   exacts [hε, le_rfl]
+
+/-! ### 4b. The projected step (bounds re-pin, Part B, 2026-12-18) -/
+
+/-- The coercion `ℝ → EReal` commutes with `max`. -/
+theorem ereal_max_coe (p q : ℝ) : max (p : EReal) (q : EReal) = ((max p q : ℝ) : EReal) :=
+  (EReal.coe_strictMono.monotone.map_max).symm
+
+/-- The coercion `ℝ → EReal` commutes with `min`. -/
+theorem ereal_min_coe (p q : ℝ) : min (p : EReal) (q : EReal) = ((min p q : ℝ) : EReal) :=
+  (EReal.coe_strictMono.monotone.map_min).symm
+
+/-- One coordinate of `stepP_inStep`: the clamped coordinate `c` of `x + v`, minus `x`, stays in
+the widened step box. For `δ < 0` the hypotheses leave no clamped coordinate. ℝ/EReal
+arithmetic. -/
+theorem coord_step {L U lo up : EReal} {x v c δ : ℝ} (hLU : L ≤ U) (hb1 : L ≤ (x : EReal) + lo)
+    (hb2 : (x : EReal) + up ≤ U) (hlo : lo ≤ 0) (hup : 0 ≤ up)
+    (hv1 : lo - (δ : EReal) ≤ (v : EReal)) (hv2 : (v : EReal) ≤ up + (δ : EReal))
+    (hc : (c : EReal) = max L (min (((x + v : ℝ)) : EReal) U)) :
+    lo - (δ : EReal) ≤ ((c - x : ℝ) : EReal) ∧ ((c - x : ℝ) : EReal) ≤ up + (δ : EReal) := by
+  induction L using EReal.rec <;> induction U using EReal.rec <;> induction lo using EReal.rec <;>
+    induction up using EReal.rec <;>
+    simp_all [← EReal.coe_add, ← EReal.coe_sub, EReal.coe_le_coe_iff] <;>
+    (simp only [ereal_min_coe, ereal_max_coe, EReal.coe_eq_coe_iff] at hc; subst hc;
+      split_ands <;> (simp only [max_def, min_def]; split_ifs <;> linarith))
+
+/-- One coordinate of `stepP_perturb`: the clamp moves a coordinate of `x + v` by at most the
+certificate's tolerance on the side it crosses. ℝ/EReal arithmetic. -/
+theorem coord_perturb {L U lo up : EReal} {x v c ε m S : ℝ} (hLU : L ≤ U)
+    (hb1 : L ≤ (x : EReal) + lo) (hb2 : (x : EReal) + up ≤ U) (hε : 0 ≤ ε) (h1 : 1 ≤ S)
+    (hm : m ≤ S) (hsl : |lo.toReal| ≤ S) (hsu : |up.toReal| ≤ S)
+    (hv1 : lo - ((ε * max 1 (max |lo.toReal| m) : ℝ) : EReal) ≤ (v : EReal))
+    (hv2 : (v : EReal) ≤ up + ((ε * max 1 (max |up.toReal| m) : ℝ) : EReal))
+    (hc : (c : EReal) = max L (min (((x + v : ℝ)) : EReal) U)) :
+    |v - (c - x)| ≤ ε * S := by
+  have k1 : ε * max 1 (max |lo.toReal| m) ≤ ε * S :=
+    mul_le_mul_of_nonneg_left (max_le h1 (max_le hsl hm)) hε
+  have k2 : ε * max 1 (max |up.toReal| m) ≤ ε * S :=
+    mul_le_mul_of_nonneg_left (max_le h1 (max_le hsu hm)) hε
+  have k0 : 0 ≤ ε * S := mul_nonneg hε (by linarith)
+  generalize ε * max 1 (max |lo.toReal| m) = e₁ at k1 hv1
+  generalize ε * max 1 (max |up.toReal| m) = e₂ at k2 hv2
+  generalize ε * S = e at k0 k1 k2 ⊢
+  induction L using EReal.rec <;> induction U using EReal.rec <;> induction lo using EReal.rec <;>
+    induction up using EReal.rec <;>
+    simp_all [← EReal.coe_add, ← EReal.coe_sub, EReal.coe_le_coe_iff] <;>
+    (simp only [ereal_min_coe, ereal_max_coe, EReal.coe_eq_coe_iff] at hc; subst hc; rw [abs_le];
+      split_ands <;> (simp only [max_def, min_def]; split_ifs <;> linarith))
+
+/-- `x + stepP σ x v = σ.clamp (x + v)` (the definition, BX-6). -/
+theorem add_stepP (x v : Vec σ.n) : x + stepP σ x v = σ.clamp (x + v) := by
+  unfold stepP; abel
+
+/-- A projection that changes nothing leaves the step. -/
+theorem stepP_of_not_chg {x v : Vec σ.n} (h : ¬ Chg σ x v) : stepP σ x v = v := by
+  unfold Chg at h
+  unfold stepP
+  rw [not_not.mp h]
+  abel
+
+/-- The coordinatewise clamp (BX-3′) fixes a point of the exact box. -/
+theorem clamp_of_inBox {y : Vec σ.n} (hce : ClampExact B) (hy : InBoxε B 0 y) : σ.clamp y = y := by
+  funext i
+  apply EReal.coe_injective
+  rw [hce]
+  obtain ⟨h1, h2⟩ := hy i
+  rw [EReal.coe_zero, sub_zero] at h1
+  rw [EReal.coe_zero, add_zero] at h2
+  rw [min_eq_left h2, max_eq_right h1]
+
+/-- The main trial point is in the exact box when `x` is: it is `x` or a clamp (BX-3). -/
+theorem xTrialB_inBox {x : Vec σ.n} (hcl : ClampSpec B) (hx : InBoxε B 0 x) (z : Bool)
+    (v : Vec σ.n) : InBoxε B 0 (xTrialB σ z x v) := by
+  unfold xTrialB
+  split
+  · exact hx
+  · exact hcl _
+
+/-- **The projection keeps the step box at every tolerance, when the step box contains `0`**
+(review B1 of the bounds re-pin): a clamped coordinate moves from `v_i` to the box bound minus
+`x_i`, which lies between the step-box bound on its side and `v_i` (BX-1 and `hne`). For `δ < 0`
+the hypotheses force `stepP σ x v = v`: `v` lies strictly inside the step box, so BX-1 keeps
+`x + v` strictly inside the box and nothing is clamped. The hypothesis `0 ≤ δ` of the reviewed
+statement is DROPPED as unused (2026-12-18). The weaker `lo ≤ up` would suffice; `hne` is kept
+in the review's form (what the build gives). PROVED (ℝ/EReal arithmetic; reads BX-1, BX-3′). -/
+theorem stepP_inStep {ctx : σ.QpCtx} {x v : Vec σ.n} {δ : ℝ} (hce : ClampExact B)
+    (hb : BuildBox B ctx x) (hne : ∀ i, B.lo ctx i ≤ 0 ∧ 0 ≤ B.up ctx i)
+    (hv : InStep B ctx δ v) : InStep B ctx δ (stepP σ x v) := fun i =>
+  coord_step (B.hlu i) (hb i).1 (hb i).2 (hne i).1 (hne i).2 (hv i).1 (hv i).2 (hce (x + v) i)
+
+/-- **The projection's perturbation is the engine's crossing** (QP-3 re-purposed): with the step
+box built at `x` (BX-1) and the certificate's relative reading at scale `≤ S`, the projection moves
+the step by at most `ε · S` in the inf-norm. PROVED (ℝ/EReal arithmetic; reads BX-1, BX-3′). -/
+theorem stepP_perturb {ctx : σ.QpCtx} {x v : Vec σ.n} {ε m S : ℝ} (hce : ClampExact B)
+    (hb : BuildBox B ctx x) (hε : 0 ≤ ε) (h1 : 1 ≤ S) (hs : ScaleLe B ctx m S)
+    (hv : InStepRel B ctx ε m v) : ‖v - stepP σ x v‖ ≤ ε * S := by
+  refine (pi_norm_le_iff_of_nonneg (mul_nonneg hε (by linarith))).mpr fun i => ?_
+  rw [Real.norm_eq_abs]
+  exact coord_perturb (B.hlu i) (hb i).1 (hb i).2 hε h1 hs.1 (hs.2 i).1 (hs.2 i).2 (hv i).1
+    (hv i).2 (hce (x + v) i)
 
 /-! ### 4a. The engine tolerance (2026-12-17, review fix round) -/
 
@@ -737,40 +882,53 @@ theorem qsE_step {η : ℝ} (hq : QpStepIn B η O) (h15 : QP_15 O) (hok : AnsOk 
     rw [← hctx]
     exact h3 _ _ _ hl hst hv
 
-/-- **The trial point of the verdict branch is in the ε-box** for every `ε ≥ η`, `ε ≥ 0`, whatever
-the pre-state: the routed step (QP-3/EL-5 with QP-15), the SOC step (SOC-6), or the slack reset
-(BX-5 on the routed step's base point). MODEL statement conditional on the absolute rows
-`QpStepIn B η O` and `BoxConform`; FP-6. (RESTATED 2026-12-17: the exact box was the case
-`η = ε = 0`.) -/
-theorem xT_inBox {η ε : ℝ} (hq : QpStepIn B η O) (h15 : QP_15 O) (hε : 0 ≤ ε) (hηε : η ≤ ε)
-    (hok : AnsOk cfg O s a) (hbc : BoxConform B cfg s a)
+/-- **The trial point of the verdict branch is in the ε-box** for every `ε ≥ 0`, from a
+post-dispatch point in the ε-box (CHANGED at the bounds re-pin, Part B, 2026-12-18): the main
+trial point `xTrialB` is the clamp of `x + v` (BX-3) or, on a zeroing, the post-dispatch point
+itself (`hD`); the SOC point is a clamp (SOC-5, BX-3); the slack reset lands in the ε-box when its
+base point does (BX-5 on `xTrialB`, at the routed step that QP-15 supplies). The engine rows
+leave the statement. MODEL statement conditional on `BoxConform`; gaps B-G1, B-G3. -/
+theorem xT_inBox {ε : ℝ} (hε : 0 ≤ ε) (hcl : ClampSpec B) (h15 : QP_15 O)
+    (hok : AnsOk cfg O s a) (hbc : BoxConform B cfg s a) (hD : InBoxε B ε (dispS cfg s a).x)
     (hP : Popt cfg s a) {xC : Vec σ.n} (hx : (vOut cfg s a).xT = some xC) : InBoxε B ε xC := by
-  obtain ⟨v, hv, hstep⟩ := qsE_step hq h15 hok hP.1
-  have hland : InBoxε B ε ((dispS cfg s a).x + v) :=
-    inBoxε_mono hηε (step_lands hbc.build hstep)
+  have hstep : ∃ v, (qsE a).p = some v := by
+    obtain ⟨⟨hPqp, hE, hst⟩, -⟩ := hP
+    obtain ⟨-, hqp, hlad, -⟩ := hok
+    unfold qsE at hst ⊢
+    split_ifs at hst ⊢ with h
+    · have hs3 : a.s3 = false := by
+        rcases hE with h' | h'
+        · simp [h'] at h
+        · exact h'.1
+      exact Option.isSome_iff_exists.mp (h15.2 _ _ _ (hlad ⟨hPqp, h.1, hs3⟩) h.2)
+    · exact Option.isSome_iff_exists.mp (h15.1 _ _ (hqp hPqp) hst)
+  have htr : ∀ v, InBoxε B ε (xTrialB σ a.zeroed (dispS cfg s a).x v) := fun v => by
+    unfold xTrialB
+    split
+    · exact hD
+    · exact inBoxε_mono hε (hcl _)
   rw [vOut, pipe_xT] at hx
   split_ifs at hx with hA hS
   · cases hx
-    exact hbc.sr ε v hε hv hland
-  · obtain ⟨⟨hG, hst, -⟩, -⟩ := hS
-    cases hp : a.socA.p with
+    obtain ⟨v, hv⟩ := hstep
+    exact hbc.sr ε v hε hv (htr v)
+  · cases hp : a.socA.p with
     | none =>
       rw [hp] at hx
       cases hx
     | some w =>
       rw [hp, Option.map_some] at hx
       cases hx
-      have hsoc := hok.2.2.2.2.2 ⟨hP, hG⟩
-      have hw := hq.2.2 _ _ _ hsoc hst hp
-      have hctx : (qpIn (dispS cfg s a)).ctx = a.qctx := buildState_qp _
-      rw [hctx] at hw
-      exact inBoxε_mono hηε (step_lands hbc.build hw)
-  · rw [hv, Option.map_some] at hx
+      exact inBoxε_mono hε (hcl _)
+  · obtain ⟨v, hv⟩ := hstep
+    rw [hv, Option.map_some] at hx
     cases hx
-    exact hland
+    exact htr v
 
 /-- **The failure step lands in the `feasTol` box**, whatever the pre-state: `retryable` gives
-the recorded `inBoxTol` (BX-2), the step box gives the rest (BX-1). FP-6. -/
+the recorded `inBoxTol` (BX-2), the step box gives the rest (BX-1). FP-6. A fact about `x + v`,
+the 0.2.1 failure-step commit; at `af040ad00` the commit is the clamp (`failureStep_inBox_exact`)
+and this lemma is no longer consumed by the box chain. -/
 theorem f1_inBoxTol (hbc : BoxConform B cfg s a) (hF : F1g cfg s a) {v : Vec σ.n}
     (hp : a.qs.p = some v) : InBoxε B cfg.feasTol ((dispS cfg s a).x + v) :=
   step_lands hbc.build (hbc.inBoxTol hF.1.1.2.2.2.2.1.2.2 v hp)
@@ -914,18 +1072,41 @@ theorem resto_out {ε : ℝ} {q : DState σ} {cand : Option (Vec σ.n)} {ra : Re
     rw [hres] at h2
     exact h2
 
-/-- **One major, every leaf** (the 26 constructors through the cascade, S:8965-11909 and the
-caller arm S:12069-12226): from an ε-boxed state, a box-conforming major lands in `OutBox`.
-`ε ≥ 0`, `ClampSpec` (B2, E2), the absolute rows `QpStepIn B η O` with `η ≤ ε` and QP-15 (the
-routed, SOC and slack-reset trial points and the X2/X3 candidates), RS-19 or the sub-driver role
-(the restoration answers). MODEL statement, conditional on those rows; FP-6 and the model's gaps
-(module docstring). (RESTATED 2026-12-17: `QpStepIn B η O`, `QP_15 O`, `η ≤ ε` replace the exact
-`QpBox B O`.) -/
-theorem runMajor_box {ε η : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
-    (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
-    (hr : RS_19 B ε O ∨ cfg.role = .sub) (hs : BoxInv B ε s)
+/-- What one major's outcome satisfies in the exact-commit form (bounds re-pin, Part B): the
+invariant on a continuing state, the ε-box on a terminal state's point. -/
+def OutInv (B : BoxSig σ) (ε : ℝ) : Outcome σ → Prop
+  | .cont s' => BoxInv B ε s'
+  | .term _ s' => InBoxε B ε s'.x
+
+/-- A requester's outcome (RS-16) from the shell's result, in the `OutInv` form. -/
+theorem resto_inv {ε : ℝ} {q : DState σ} {cand : Option (Vec σ.n)} {ra : RestoAns σ}
+    (hr : RS_19 B ε O ∨ cfg.role = .sub) (hq : BoxInv B ε q)
+    (hc : ∀ y, cand = some y → InBoxε B ε y) (hok : RestoOk cfg O q cand ra)
+    (arm : FinishArm) :
+    OutInv B ε (restoOutcome a arm (restoStep cfg q ra.sub1 ra.sub2)) := by
+  obtain ⟨h1, h2⟩ := restoStep_box hr hq hc hok
+  cases hres : restoStep cfg q ra.sub1 ra.sub2 with
+  | refused s' =>
+    rw [hres] at h2
+    exact h2
+  | resumed s' =>
+    exact h1 s' hres
+  | exited s' =>
+    rw [hres] at h2
+    exact h2
+
+/-- **One major, every leaf, without the engine rows** (bounds re-pin, Part B; a helper added at
+the Part B landing, 2026-12-18): from an ε-boxed state, a box-conforming major lands in `OutInv`:
+every continuing state keeps the invariant, every terminal state's point is in the ε-box. At
+`af040ad00` every trial is formed on the box, so the commits are clamps or (a zeroing) the
+post-dispatch point: the routed, SOC and slack-reset trial points (`xT_inBox`, QP-15) and the
+failure step (a clamp, BX-3). `ε ≥ 0`, `ClampSpec` (B2, E2, the trials), QP-15, RS-19 or the
+sub-driver role (the restoration answers). MODEL statement, conditional on those rows; gaps
+B-G1, B-G3 and the model's gaps (module docstring). -/
+theorem runMajor_boxInv {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
+    (h15 : QP_15 O) (hr : RS_19 B ε O ∨ cfg.role = .sub) (hs : BoxInv B ε s)
     (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) (hbc : BoxConform B cfg s a)
-    {c : Leaf} {o : Outcome σ} (hrun : runMajor cfg a ra s = (c, o)) : OutBox B ε cfg c o := by
+    {c : Leaf} {o : Outcome σ} (hrun : runMajor cfg a ra s = (c, o)) : OutInv B ε o := by
   have hP := prelude_box (cfg := cfg) (a := a) hs
   have hB := build_inv hε hcl hbc hs
   have hD : BoxInv B ε (dispS cfg s a) := boxInv_of hB rfl rfl (Or.inr rfl)
@@ -934,98 +1115,118 @@ theorem runMajor_box {ε η : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : Cl
   generalize hbr : branch cfg a s = br at hrun hpath
   cases br <;> simp only [finish, Prod.mk.injEq] at hrun <;> obtain ⟨rfl, rfl⟩ := hrun
   case n1 r =>
-    simp only [OutBox, ContBox, contState, rollbackState]
-    exact ⟨Or.inl (hs.2.1 r hpath), fun _ h => (by cases h), hs.2.2⟩
-  case t1 => simp only [OutBox, contState]; exact hs.1
-  case t3 => simp only [OutBox, contState]; exact hP.1
-  case t24 => simp only [OutBox, contState]; exact hP.1
-  case t5 => simp only [OutBox, contState]; exact hB.1
+    simp only [OutInv, contState, rollbackState]
+    exact ⟨hs.2.1 r hpath, fun _ h => (by cases h), hs.2.2⟩
+  case t1 => simp only [OutInv, contState]; exact hs.1
+  case t3 => simp only [OutInv, contState]; exact hP.1
+  case t24 => simp only [OutInv, contState]; exact hP.1
+  case t5 => simp only [OutInv, contState]; exact hB.1
   case n2 r =>
-    simp only [OutBox, ContBox, contState, rollbackState]
-    exact ⟨Or.inl (hB.2.1 r hpath), fun _ h => (by cases h), hB.2.2⟩
-  case t6 => simp only [OutBox, contState]; exact hB.1
-  case t7b => simp only [OutBox, contState, qpState]; exact hB.1
-  case t7d => simp only [OutBox, contState]; exact hD.1
-  case t7l => simp only [OutBox, contState]; exact hD.1
+    simp only [OutInv, contState, rollbackState]
+    exact ⟨hB.2.1 r hpath, fun _ h => (by cases h), hB.2.2⟩
+  case t6 => simp only [OutInv, contState]; exact hB.1
+  case t7b => simp only [OutInv, contState, qpState]; exact hB.1
+  case t7d => simp only [OutInv, contState]; exact hD.1
+  case t7l => simp only [OutInv, contState]; exact hD.1
   case e1 r =>
     obtain ⟨h1, h2, h3⟩ := takeRung_box (cfg := cfg) r a.qs a.eqbRung
       { dispS cfg s a with qpFail := (dispS cfg s a).qpFail + 1, rej := (dispS cfg s a).rej + 1,
                            counted := (dispS cfg s a).counted + 1 }
-    simp only [OutBox, ContBox, contState, h1, h2, h3]
-    exact ⟨Or.inl hD.1, hD.2.1, hD.2.2⟩
-  case t8 => simp only [OutBox, contState]; exact hD.1
+    simp only [OutInv, BoxInv, contState, h1, h2, h3]
+    exact ⟨hD.1, hD.2.1, hD.2.2⟩
+  case t8 => simp only [OutInv, contState]; exact hD.1
   case e2 =>
-    refine resto_out (q := dispS cfg s a) hr hD (fun y hy => ?_)
-      (hra (dispS cfg s a) (candE cfg s a) (by simp only [restoReq, hbr])) _ _
+    refine resto_inv (q := dispS cfg s a) hr hD (fun y hy => ?_)
+      (hra (dispS cfg s a) (candE cfg s a) (by simp only [restoReq, hbr])) _
     obtain ⟨z, rfl⟩ := candE_clamp hy
     exact inBoxε_mono hε (hcl z)
-  case t9 => simp only [OutBox, contState]; exact hD.1
+  case t9 => simp only [OutInv, contState]; exact hD.1
   case f1 v =>
-    obtain ⟨hF, hp⟩ := hpath
     by_cases hC : C0 (dispS cfg s a) a
     · simp only [hC, ↓reduceIte]
-      simp only [OutBox, stoppedState]
+      simp only [OutInv, stoppedState]
       exact hD.1
     · simp only [hC, ↓reduceIte, reduceCtorEq]
-      simp only [OutBox, ContBox, commitState, Option.some.injEq]
-      refine ⟨Or.inr ⟨⟨_, rfl⟩, hF.1.1.1, f1_inBoxTol hbc hF hp⟩, fun r h => ?_, hD.2.2⟩
+      simp only [OutInv, BoxInv, commitState, Option.some.injEq]
+      refine ⟨inBoxε_mono hε (hcl _), fun r h => ?_, hD.2.2⟩
       rw [← h]
       exact hD.1
-  case t10 => simp only [OutBox, contState, routedState]; exact hD.1
-  case t11 => simp only [OutBox, contState, routedState]; exact hD.1
+  case t10 => simp only [OutInv, contState, routedState]; exact hD.1
+  case t11 => simp only [OutInv, contState, routedState]; exact hD.1
   case f3 =>
     have hq' : BoxInv B ε (routedState cfg s a) := by
       simp only [BoxInv, routedState]; exact hD
-    exact resto_out (q := routedState cfg s a) hr hq' (fun y hy => by cases hy)
-      (hra (routedState cfg s a) none (by simp only [restoReq, hbr])) _ _
+    exact resto_inv (q := routedState cfg s a) hr hq' (fun y hy => by cases hy)
+      (hra (routedState cfg s a) none (by simp only [restoReq, hbr])) _
   case f2 r =>
     obtain ⟨h1, h2, h3⟩ := takeRung_box (cfg := cfg) r a.qs a.eqbRung (routedState cfg s a)
-    simp only [OutBox, ContBox, contState, h1, h2, h3]
+    simp only [OutInv, BoxInv, contState, h1, h2, h3]
     simp only [routedState]
-    exact ⟨Or.inl hD.1, hD.2.1, hD.2.2⟩
-  case t12 => simp only [OutBox, contState, failState]; exact hD.1
+    exact ⟨hD.1, hD.2.1, hD.2.2⟩
+  case t12 => simp only [OutInv, contState, failState]; exact hD.1
   case z0 =>
-    simp only [OutBox, ContBox, contState, optS, optState]
-    exact ⟨Or.inl hD.1, hD.2.1, hD.2.2⟩
+    simp only [OutInv, BoxInv, contState, optS, optState]
+    exact ⟨hD.1, hD.2.1, hD.2.2⟩
   case x1 =>
-    simp only [OutBox, ContBox, contState, shrinkState, rejS, optS, optState]
-    exact ⟨Or.inl hD.1, hD.2.1, hD.2.2⟩
-  case t13 => simp only [OutBox, contState, rejS, optS, optState]; exact hD.1
+    simp only [OutInv, BoxInv, contState, shrinkState, rejS, optS, optState]
+    exact ⟨hD.1, hD.2.1, hD.2.2⟩
+  case t13 => simp only [OutInv, contState, rejS, optS, optState]; exact hD.1
   case x2 =>
     have hq' : BoxInv B ε (rejS cfg s a) := by
       simp only [BoxInv, rejS, optS, optState]; exact hD
-    exact resto_out (q := rejS cfg s a) hr hq'
-      (fun y hy => xT_inBox hq h15 hε hηε hok hbc hpath hy)
-      (hra (rejS cfg s a) (vOut cfg s a).xT (by simp only [restoReq, hbr])) _ _
+    exact resto_inv (q := rejS cfg s a) hr hq'
+      (fun y hy => xT_inBox hε hcl h15 hok hbc hD.1 hpath hy)
+      (hra (rejS cfg s a) (vOut cfg s a).xT (by simp only [restoReq, hbr])) _
   case x3 =>
     have hq' : BoxInv B ε (x3State cfg s a) := by
       simp only [BoxInv, x3State, optS, optState]; exact hD
-    refine resto_out (q := x3State cfg s a) hr hq' (fun y hy => ?_)
+    refine resto_inv (q := x3State cfg s a) hr hq' (fun y hy => ?_)
       (hra (x3State cfg s a) (if whyOf cfg s a = .zeroElastic then none else (vOut cfg s a).xT)
-        (by simp only [restoReq, hbr])) _ _
+        (by simp only [restoReq, hbr])) _
     split_ifs at hy
-    exact xT_inBox hq h15 hε hηε hok hbc hpath hy
+    exact xT_inBox hε hcl h15 hok hbc hD.1 hpath hy
   case acc xC =>
     obtain ⟨hPv, hx⟩ := hpath
     by_cases hC : C0 (optS cfg s a) a
     · simp only [hC, ↓reduceIte]
-      simp only [OutBox, stoppedState, optS, optState]
+      simp only [OutInv, stoppedState, optS, optState]
       exact hD.1
     · simp only [hC, ↓reduceIte, reduceCtorEq]
-      simp only [OutBox, ContBox, commitState, optS, optState, Option.some.injEq]
-      refine ⟨Or.inl (xT_inBox hq h15 hε hηε hok hbc hPv hx), fun r h => ?_, hD.2.2⟩
+      simp only [OutInv, BoxInv, commitState, optS, optState, Option.some.injEq]
+      refine ⟨xT_inBox hε hcl h15 hok hbc hD.1 hPv hx, fun r h => ?_, hD.2.2⟩
       rw [← h]
       exact hD.1
-  case junk => simp only [OutBox, contState]; exact hs.1
+  case junk => simp only [OutInv, contState]; exact hs.1
+
+/-- **One major, every leaf** (the 26 constructors through the cascade, S:8965-11909 and the
+caller arm S:12069-12226): from an ε-boxed state, a box-conforming major lands in `OutBox`.
+`ε ≥ 0`, `ClampSpec` (B2, E2, the trials), QP-15 (the routed step the slack reset reads), RS-19
+or the sub-driver role (the restoration answers). MODEL statement, conditional on those rows; the
+model's gaps (module docstring). (RESTATED 2026-12-17: `QpStepIn B η O`, `QP_15 O`, `η ≤ ε`
+replaced the exact `QpBox B O`. Bounds re-pin, Part B, 2026-12-18: `hq : QpStepIn B η O` and
+`hηε : η ≤ ε` DROPPED as unused, since every commit is a clamp or the post-dispatch point; DERIVED
+from `runMajor_boxInv`, so the box step has one proof.) -/
+theorem runMajor_box {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
+    (h15 : QP_15 O)
+    (hr : RS_19 B ε O ∨ cfg.role = .sub) (hs : BoxInv B ε s)
+    (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) (hbc : BoxConform B cfg s a)
+    {c : Leaf} {o : Outcome σ} (hrun : runMajor cfg a ra s = (c, o)) : OutBox B ε cfg c o := by
+  have h := runMajor_boxInv hε hcl h15 hr hs hok hra hbc hrun
+  cases o with
+  | cont s' => exact contBox_of h
+  | term arm s' => exact h
 
 /-! ## 10. The commit sites -/
 
-/-- The accept commits land in the `η`-box under the absolute rows (the common core of
-`accept_inBox` and `accept_inBox_exact`; 2026-12-17). -/
-theorem accept_inBox_of {η : ℝ} {k : AcceptKind} {s s' : DState σ} (hq : QpStepIn B η O)
-    (h15 : QP_15 O) (hη : 0 ≤ η)
-    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B η s'.x := by
+/-- The accept commits land in the ε-box from an ε-boxed pre-state (the common core of
+`accept_inBox` and `accept_inBox_exact`; CHANGED at the bounds re-pin, Part B, 2026-12-18: the
+engine rows `hq`, `hη` leave it, and it gains `hε hcl hs`, since a zeroing commits the pre-state's
+point, reached through the prelude and B2). -/
+theorem accept_inBox_of {ε : ℝ} {k : AcceptKind} {s s' : DState σ} (hε : 0 ≤ ε)
+    (hcl : ClampSpec B) (h15 : QP_15 O) (hs : BoxInv B ε s)
+    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B ε s'.x := by
   obtain ⟨a, ra, hok, -, hrun, hbc⟩ := hb
+  have hD : BoxInv B ε (dispS cfg s a) := boxInv_of (build_inv hε hcl hbc hs) rfl rfl (Or.inr rfl)
   have hpath := branch_path (cfg := cfg) (s := s) (a := a)
   unfold runMajor at hrun
   generalize hbr : branch cfg a s = br at hrun hpath
@@ -1038,51 +1239,52 @@ theorem accept_inBox_of {η : ℝ} {k : AcceptKind} {s s' : DState σ} (hq : QpS
       simp only [hC, ↓reduceIte, Leaf.accept.injEq, reduceCtorEq, and_false] at hl
     simp only [hC, ↓reduceIte, reduceCtorEq, Outcome.cont.injEq] at ho
     subst ho
-    exact xT_inBox hq h15 hη le_rfl hok hbc hPv hx
+    exact xT_inBox hε hcl h15 hok hbc hD.1 hPv hx
 
-/-- **The accept commits land within the engine tolerance of the box** (A1-A6,
-`ACCEPT/<k>·COMMIT`, S:12074 → commit S:12292-12400; the committed point is `x + v`, S:11559 →
-12359, or the SOC point, S:11816 → 12337, NOT projected), from ANY pre-state: within `εQP · S` of
-the box, `εQP` the engines' relative tolerance (`epsQP`, QP-3) and `S` the bound on the
-certificate's scale (`StepScale`). The step box is `box − x` (BX-1). A1/A2/A4/A5 read the routed
-answer (QP-3, or EL-5 for E3's projection), A3 the SOC answer (SOC-6), A6 the slack reset (BX-5 on
-the routed step's base point, which QP-15 supplies). QP-15 is consumed here only. MODEL statement,
-CONDITIONAL on `QpBox` and `BoxConform`. RESTATED 2026-12-17 (review fix round): the exact box
-was claimed before; it holds only under `EngineExactBox` (`accept_inBox_exact`). Gaps: FP-6 (over
-ℝ; in IEEE arithmetic ulps more, not bounded by the model). -/
-theorem accept_inBox {εQP S : ℝ} {k : AcceptKind} {s s' : DState σ} (hq : QpBox B εQP S O)
-    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B (εQP * S) s'.x :=
-  accept_inBox_of (qpStepIn_of_qpBox hq) hq.2.2.2.1 (qpBox_nonneg hq) hb
+/-- **The accept commits land in the ε-box** (A1-A6, `ACCEPT/<k>·COMMIT`; anchors at `af040ad00`:
+the main or E3 trial S:11871-11888, the SOC trial S:12147-12148, the commit S:12663-12712), from an
+ε-boxed pre-state, at every `ε ≥ 0`. The committed point is the clamp of `x + v` (BX-3, BX-6), the
+SOC clamp, the slack reset (BX-5 on the clamped base point, at the routed step QP-15 supplies) or,
+on a zeroing, the pre-state's point (reached through the prelude and B2, which `BoxInv` and BX-4
+cover). MODEL statement, CONDITIONAL on `BoxConform`. CHANGED at the bounds re-pin, Part B
+(2026-12-18): the engine rows leave the statement; the 0.2.1 form "within `εQP · S`, from ANY
+pre-state" is FALSE at `af040ad00` (a zeroing commits the pre-state's point). Gaps: B-G1, B-G3
+(over ℝ; in IEEE the committed point is in the box exactly, BX-6). -/
+theorem accept_inBox {ε : ℝ} {k : AcceptKind} {s s' : DState σ} (hε : 0 ≤ ε)
+    (hcl : ClampSpec B) (h15 : QP_15 O) (hs : BoxInv B ε s)
+    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B ε s'.x :=
+  accept_inBox_of hε hcl h15 hs hb
 
-/-- **The exact box at the accept commits, under the named hypothesis `EngineExactBox`** (the
-engines return steps inside the step box; NOT a code fact, see QP-3) and QP-15. MODEL statement,
-CONDITIONAL on `EngineExactBox`; FP-6. (New, 2026-12-17.) -/
-theorem accept_inBox_exact {k : AcceptKind} {s s' : DState σ} (he : EngineExactBox B O)
-    (h15 : QP_15 O) (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B 0 s'.x :=
-  accept_inBox_of he h15 le_rfl hb
+/-- **The exact box at the accept commits** (CHANGED at the bounds re-pin, Part B, 2026-12-18):
+from a pre-state in the exact box, the committed point is in the exact box. `EngineExactBox` (a
+named NON-fact) is no longer needed. `hs` is needed for the zeroing case only, and is NOT
+derivable at major 0 from a start left off the box under `project_start_point = false` (gap
+B-G4). MODEL statement, CONDITIONAL on `BoxConform`; gaps B-G1, B-G3. -/
+theorem accept_inBox_exact {k : AcceptKind} {s s' : DState σ} (hcl : ClampSpec B)
+    (h15 : QP_15 O) (hs : BoxInv B 0 s)
+    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B 0 s'.x :=
+  accept_inBox_of le_rfl hcl h15 hs hb
 
-/-- **The failure-step commit lands in the `feasTol` box** (F1, `FAILURE_STEP/<v>·COMMIT`,
-S:11408, gate S:11373-11410), from ANY pre-state: `retryable` requires `inBoxTol` (BX-2,
-S:1327-1331 with `common.feasibility_tol`, S:11378). Not the exact box: `exact_box_refuted_at_F1`.
-MODEL statement, conditional on `BoxConform`. Gaps: `feasTol` is absolute per coordinate (not
-scaled); FP-6. -/
-theorem failureStep_inBoxTol {v : Verdict} {s s' : DState σ}
-    (hb : MajorBox B cfg O (.failureStep v .commit) s (.cont s')) :
-    InBoxε B cfg.feasTol s'.x := by
-  obtain ⟨a, ra, -, -, hrun, hbc⟩ := hb
+/-- **The failure-step commit lands in the exact box** (F1, `FAILURE_STEP/<v>·COMMIT`; renamed
+from `failureStep_inBoxTol` at the bounds re-pin, Part B, 2026-12-18), from ANY pre-state: the
+commit is `σ.clamp (x + v)` (F12, S:11656-11658 at `af040ad00`; BX-3). MODEL statement,
+conditional on `ClampSpec`. Gaps: B-G1, B-G3 (in IEEE the clamped point is in the box exactly,
+BX-6). -/
+theorem failureStep_inBox_exact {v : Verdict} {s s' : DState σ} (hcl : ClampSpec B)
+    (hb : MajorBox B cfg O (.failureStep v .commit) s (.cont s')) : InBoxε B 0 s'.x := by
+  obtain ⟨a, ra, -, -, hrun, -⟩ := hb
   have hpath := branch_path (cfg := cfg) (s := s) (a := a)
   unfold runMajor at hrun
   generalize hbr : branch cfg a s = br at hrun hpath
   cases br <;> simp only [finish, Prod.mk.injEq, reduceCtorEq, false_and] at hrun
   case f1 w =>
     obtain ⟨hl, ho⟩ := hrun
-    obtain ⟨hF, hp⟩ := hpath
     have hC : ¬ C0 (dispS cfg s a) a := by
       intro hC
       simp only [hC, ↓reduceIte, Leaf.failureStep.injEq, reduceCtorEq, and_false] at hl
     simp only [hC, ↓reduceIte, reduceCtorEq, Outcome.cont.injEq] at ho
     subst ho
-    exact f1_inBoxTol hbc hF hp
+    exact hcl _
 
 /-- **The non-finite rollback lands in the box** (N1/N2, `ROLLBACK/<site>`, S:9579): it restores
 the snapshot, which `BoxInv` covers. MODEL statement. The hypotheses `hε` and `hcl` of the
@@ -1110,27 +1312,75 @@ theorem rollback_inBox {ε : ℝ} {site : RollbackSite} {s s' : DState σ} (hs :
 
 /-- **A resumed restoration lands in the ε-box** (E2/F3/X2/X3 `/RESUMED`, the resume writes
 S:8596-8633): RS-19 on the sub-solve's answer, from the requester's ε-boxed point (`build_inv`)
-and candidate (E2's clamp, BX-3; X2/X3's trial point, `xT_inBox`, within `εQP · S ≤ ε`). MODEL
-statement, CONDITIONAL on RS-19 (P3b), `QpBox`, `ClampSpec`, `BoxConform`; FP-6. RESTATED
-2026-12-17: `QpBox B εQP S O` and `εQP · S ≤ ε` replace the exact `QpBox B O`. -/
+and candidate (E2's clamp, BX-3; X2/X3's trial point, `xT_inBox`). MODEL statement, CONDITIONAL on
+RS-19 (P3b), `QpBox`, `ClampSpec`, `BoxConform`. RESTATED 2026-12-17: `QpBox B εQP S O` and
+`εQP · S ≤ ε` replaced the exact `QpBox B O`. Bounds re-pin, Part B (2026-12-18): `hεq : εQP · S ≤
+ε` DROPPED as unused (the trial points are clamps); `QpBox` is read for its QP-15 only. -/
 theorem resume_inBox {ε εQP S : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
+    (hq : QpBox B εQP S O) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
     (hb : MajorBox B cfg O c s (.cont s')) (hres : c.resumes = true) : InBoxε B ε s'.x := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  obtain ⟨h | ⟨⟨v, rfl⟩, -⟩, -⟩ := runMajor_box hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq
+  obtain ⟨h | ⟨⟨v, rfl⟩, -⟩, -⟩ := runMajor_box hε hcl hq.2.2.2.1
     (Or.inl hr) hs hok hra hbc hrun
   · exact h
   · cases hres
 
+/-- A continuing requester's outcome installs a sub-solve's point, which RS-23 puts in the exact
+box (bounds re-pin, Part B; a helper of `resume_inBox_exact`). -/
+theorem resto_cont_inBox {q : DState σ} {cand : Option (Vec σ.n)} {ra : RestoAns σ}
+    {arm : FinishArm} {s' : DState σ} (hr : RS_23 B O) (hok : RestoOk cfg O q cand ra)
+    (ho : restoOutcome a arm (restoStep cfg q ra.sub1 ra.sub2) = .cont s') : InBoxε B 0 s'.x := by
+  by_cases hrf : RefuseEntry cfg q false ∨ RefuseBudget cfg q
+  · rw [restoStep_refuse hrf] at ho
+    cases ho
+  · rw [not_or] at hrf
+    obtain ⟨q', o, x, hq', he⟩ := restoStep_cases (o₁ := ra.sub1) (o₂ := ra.sub2) hrf.1 hrf.2
+    have hsub : ∃ i, O.sub i o := by
+      rcases hq' with ⟨-, rfl⟩ | ⟨-, rfl, h3⟩
+      · exact ⟨_, hok.1 ⟨hrf.1, hrf.2⟩⟩
+      · exact ⟨_, hok.2 h3⟩
+    obtain ⟨i, hi⟩ := hsub
+    rcases he with ⟨-, hxr, he⟩ | he <;> rw [he] at ho
+    · simp only [restoOutcome, Outcome.cont.injEq] at ho
+      subst ho
+      exact hr i o x hi hxr
+    · cases ho
+
+/-- **A resumed restoration lands in the exact box** (E2/F3/X2/X3 `/RESUMED`; new at the bounds
+re-pin, Part B, 2026-12-18): the sub-solve's handed-back point is a clamp when off the box
+(RS-23, S:8333-8343 at `af040ad00`), whatever the requester's point and candidate. PROVED from
+RS-23 [R]. -/
+theorem resume_inBox_exact {c : Leaf} {s s' : DState σ} (hr : RS_23 B O)
+    (hb : MajorBox B cfg O c s (.cont s')) (hres : c.resumes = true) : InBoxε B 0 s'.x := by
+  obtain ⟨a, ra, -, hra, hrun, -⟩ := hb
+  unfold runMajor at hrun
+  generalize hbr : branch cfg a s = br at hrun
+  cases br <;> simp only [finish, Prod.mk.injEq] at hrun <;> obtain ⟨rfl, ho⟩ := hrun
+  case e2 =>
+    exact resto_cont_inBox hr (hra (dispS cfg s a) (candE cfg s a) (by simp only [restoReq, hbr])) ho
+  case f3 =>
+    exact resto_cont_inBox hr (hra (routedState cfg s a) none (by simp only [restoReq, hbr])) ho
+  case x2 =>
+    exact resto_cont_inBox hr
+      (hra (rejS cfg s a) (vOut cfg s a).xT (by simp only [restoReq, hbr])) ho
+  case x3 =>
+    exact resto_cont_inBox hr
+      (hra (x3State cfg s a) (if whyOf cfg s a = .zeroElastic then none else (vOut cfg s a).xT)
+        (by simp only [restoReq, hbr])) ho
+  all_goals simp [Leaf.resumes] at hres
+
 /-! ## 11. The invariant -/
 
-/-- The one-major invariant under RS-19 or the sub-driver role, with the absolute rows. -/
-theorem box_step_of {ε η : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+/-- The one-major invariant under RS-19 or the sub-driver role. (Bounds re-pin, Part B,
+2026-12-18: `hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.)
+`hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no major produces
+any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
+theorem box_step_of {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (h15 : QP_15 O)
     (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  obtain ⟨hx, hr', hf⟩ := runMajor_box hε hcl hq h15 hηε hr hs hok hra hbc hrun
+  obtain ⟨hx, hr', hf⟩ := runMajor_box hε hcl h15 hr hs hok hra hbc hrun
   refine ⟨?_, ⟨hr', hf⟩⟩
   rcases hx with h | ⟨-, hfs, h⟩
   · exact h
@@ -1138,37 +1388,44 @@ theorem box_step_of {ε η : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε)
     exact inBoxε_mono (this ▸ hεt) h
 
 /-- **`box_step`: every continuing major keeps the invariant** (the 26 constructors) at every
-`ε ≥ boxTol cfg` (the failure step) with `ε ≥ εQP · S` (the engines). MODEL statement,
-CONDITIONAL SCHEMA (PROCESS rule 3) on `QpBox` (QP-3/EL-5/SOC-6 relative at `εQP`, the scale
-bound `S`), RS-19 (P3b), `ClampSpec` and `BoxConform` ([R]). RESTATED 2026-12-17: `QpBox B εQP S
-O` and `εQP · S ≤ ε` replace the exact `QpBox B O`. Gaps: FP-6 (over ℝ only), `feasTol` absolute,
-the effective box. -/
+`ε ≥ boxTol cfg`. MODEL statement, CONDITIONAL SCHEMA (PROCESS rule 3) on
+`QpBox` (read for its QP-15 at the bounds re-pin), RS-19 (P3b), `ClampSpec` and `BoxConform`
+([R]). RESTATED 2026-12-17: `QpBox B εQP S O` and `εQP · S ≤ ε` replaced the exact `QpBox B O`.
+Bounds re-pin, Part B (2026-12-18): `hεq : εQP · S ≤ ε` DROPPED as unused (every commit is a clamp
+or the post-dispatch point). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step
+disjunct, which no major produces any more (`runMajor_boxInv`); kept, not needed (disclosed
+2026-12-18). Gaps: B-G1, B-G3, `feasTol` absolute, the effective box. -/
 theorem box_step {ε εQP S : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' :=
-  box_step_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) hs hb
+  box_step_of hε hεt hcl hq.2.2.2.1 (Or.inl hr) hs hb
 
-/-- The terminal form under RS-19 or the sub-driver role, with the absolute rows. -/
-theorem box_term_of {ε η : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
-    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+/-- The terminal form under RS-19 or the sub-driver role. (Bounds re-pin, Part B, 2026-12-18:
+`hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.) -/
+theorem box_term_of {ε : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
+    (hcl : ClampSpec B) (h15 : QP_15 O)
     (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.term arm s')) : InBoxε B ε s'.x := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  exact runMajor_box hε hcl hq h15 hηε hr hs hok hra hbc hrun
+  exact runMajor_box hε hcl h15 hr hs hok hra hbc hrun
 
 /-- **`box_term`: a terminal state's point is in the ε-box**, including the kept restoration exit
 (RS-19) and the stopped C0 state. It is the state the arm reads, not the solve's returned point
 (notes §1.7). MODEL statement, conditional schema as `box_step`. The hypothesis `hεt` of the
 approved signature is DROPPED (2026-12-17): no terminal leaf commits a failure step (F1's stopped
-arm keeps `x`, S:12255-12286). RESTATED 2026-12-17 as `box_step`. -/
+arm keeps `x`, S:12255-12286). RESTATED 2026-12-17 as `box_step`; `hεq` DROPPED as unused at the
+bounds re-pin, Part B (2026-12-18), as in `box_step`. -/
 theorem box_term {ε εQP S : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.term arm s')) : InBoxε B ε s'.x :=
-  box_term_of hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) hs hb
+  box_term_of hε hcl hq.2.2.2.1 (Or.inl hr) hs hb
 
-/-- Reachability under RS-19 or the sub-driver role, with the absolute rows. -/
-theorem box_reach_of {ε η : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+/-- Reachability under RS-19 or the sub-driver role. (Bounds re-pin, Part B, 2026-12-18:
+`hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.)
+`hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no major produces
+any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
+theorem box_reach_of {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (h15 : QP_15 O)
     (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) :
     BoxInv B ε s := by
@@ -1176,36 +1433,39 @@ theorem box_reach_of {ε η : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt :
   | refl => exact box_init h0 hx
   | tail _ hst ih =>
     obtain ⟨c, hc⟩ := hst
-    exact box_step_of hε hεt hcl hq h15 hηε hr ih hc
+    exact box_step_of hε hεt hcl h15 hr ih hc
 
 /-- **`box_reach`: the invariant along every run of box-conforming majors** from a start in the
-ε-box, at every `ε ≥ boxTol cfg`, `ε ≥ εQP · S`. Discharges
-`SqpBoxInvariance.box_run_invariant`'s `hpres` with `inBox := BoxInv B ε` and
-`sites := StepBox B cfg O`; its `h0` stays the hypothesis `hx` (B5). MODEL statement, conditional
-schema as `box_step` (RESTATED 2026-12-17 as `box_step`). -/
+ε-box, at every `ε ≥ boxTol cfg`. Discharges `SqpBoxInvariance.box_run_invariant`'s `hpres` with
+`inBox := BoxInv B ε` and `sites := StepBox B cfg O`; its `h0` stays the hypothesis `hx` (B5).
+MODEL statement, conditional schema as `box_step` (RESTATED 2026-12-17 as `box_step`; `hεq`
+DROPPED as unused at the bounds re-pin, Part B, 2026-12-18). `hεt : boxTol cfg ≤ ε` is read
+only for `ContBox`'s failure-step disjunct, which no major produces any more (`runMajor_boxInv`);
+kept, not needed (disclosed 2026-12-18). -/
 theorem box_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
-  box_reach_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) h0 hx hreach
+  box_reach_of hε hεt hcl hq.2.2.2.1 (Or.inl hr) h0 hx hreach
 
-/-- **The headline along runs**: `box_reach` at `ε = runTol cfg εQP S = max(boxTol cfg, εQP · S)`.
-Every reachable state is within `εQP · S` of the box (the engines; `εQP = epsQP …`, QP-3), widened
-to `feasTol` when the failure step is on (F1). RESTATED 2026-12-17 (review fix round): the run
-tolerance was `boxTol cfg`, which claimed the exact box with the failure step off; that holds
-only under `EngineExactBox` (`box_reach_exact`). -/
+/-- **The headline along runs at the 0.2.1 tolerance**: `box_reach` at `ε = runTol cfg εQP S =
+max(boxTol cfg, εQP · S)`. RESTATED 2026-12-17 (review fix round): the run tolerance was
+`boxTol cfg`. RELABELLED at the bounds re-pin, Part B (2026-12-18): SUPERSEDED by
+`box_reach_exact`, the exact box along every run from an in-box start, without the engine rows;
+kept as the 0.2.1 statement, true and weaker. -/
 theorem box_reach_boxTol {εQP S : ℝ} {s₀ s : DState σ} (hft : 0 ≤ cfg.feasTol)
     (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B (runTol cfg εQP S) O)
     (h0 : Init cfg s₀) (hx : InBoxε B (runTol cfg εQP S) s₀.x)
     (hreach : ReachBox B cfg O s₀ s) : BoxInv B (runTol cfg εQP S) s :=
-  box_reach ((boxTol_nonneg hft).trans runTol_ge.1) runTol_ge.1 hcl hq runTol_ge.2 hr h0 hx
-    hreach
+  box_reach ((boxTol_nonneg hft).trans runTol_ge.1) runTol_ge.1 hcl hq hr h0 hx hreach
 
 /-- **`box_run_invariant` in prefix form**: along a prefix of `N` continuing box-conforming
 majors, every state keeps the invariant. The `∀ k` form over an infinite continuing run is vacuous
 in this model (`isLeafRun_impossible`), so it is not restated. Conditional schema as `box_step`
-(RESTATED 2026-12-17 as `box_step`). -/
+(RESTATED 2026-12-17 as `box_step`; `hεq` DROPPED as unused at the bounds re-pin, Part B,
+2026-12-18). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no
+major produces any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
 theorem box_run_prefix {ε εQP S : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O) (seq : ℕ → DState σ) (N : ℕ)
+    (hq : QpBox B εQP S O) (hr : RS_19 B ε O) (seq : ℕ → DState σ) (N : ℕ)
     (hstep : ∀ k < N, StepBox B cfg O (seq k) (seq (k + 1))) (h0 : BoxInv B ε (seq 0)) :
     ∀ k ≤ N, BoxInv B ε (seq k) := by
   intro k hk
@@ -1213,18 +1473,44 @@ theorem box_run_prefix {ε εQP S : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤
   | zero => exact h0
   | succ n ih =>
     obtain ⟨c, hc⟩ := hstep n (by omega)
-    exact box_step hε hεt hcl hq hεq hr (ih (by omega)) hc
+    exact box_step hε hεt hcl hq hr (ih (by omega)) hc
 
-/-- **The exact-engine form of `box_reach`**: under the named hypothesis `EngineExactBox` (NOT a
-code fact, see QP-3) and QP-15, the invariant holds at every `ε ≥ boxTol cfg`; with the failure
-step off, at `ε = 0`, the exact box. MODEL statement, CONDITIONAL SCHEMA on `EngineExactBox`.
-(New, 2026-12-17.) -/
-theorem box_reach_exact {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (he : EngineExactBox B O) (h15 : QP_15 O) (hr : RS_19 B ε O)
-    (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
-  box_reach_of hε hεt hcl he h15 hε (Or.inl hr) h0 hx hreach
+/-- **The exact box along every run from an in-box start** (CONDITIONAL SCHEMA on `hx`; CHANGED
+at the bounds re-pin, Part B, 2026-12-18: `EngineExactBox` dropped, run tolerance `0`). Every
+`x`-writer is in the box exactly: the commits (the clamps and the zeroing's post-dispatch point,
+BX-3, BX-5, BX-6; `runMajor_boxInv`), the resume and the kept exit (RS-23), B2 (a clamp, BX-4),
+the rollback and the watchdog revert (earlier iterates, `BoxInv`'s snapshots). `hx` holds under
+`project_start_point` (the default, SOPT:883) for cold and warm starts (F27). Gaps B-G1, B-G2,
+B-G3. -/
+theorem box_reach_exact {s₀ s : DState σ} (hcl : ClampSpec B) (h15 : QP_15 O) (hr : RS_23 B O)
+    (h0 : Init cfg s₀) (hx : InBoxε B 0 s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B 0 s := by
+  induction hreach with
+  | refl => exact box_init h0 hx
+  | tail _ hst ih =>
+    obtain ⟨c, a, ra, hok, hra, hrun, hbc⟩ := hst
+    exact runMajor_boxInv le_rfl hcl h15 (Or.inl fun i o xr hi _ hxr _ _ => hr i o xr hi hxr)
+      ih hok hra hbc hrun
 
-/-! ## 12. The measure identity in ε-form -/
+/-- B2 never fires from an in-box state (BX-4′; bounds re-pin, Part B): the prelude's `x` is
+`s.x` or the watchdog's `w.bx`, both in the box under `BoxInv B 0 s`. In IEEE the claim is exact:
+`outside_box_by_rounding` needs a coordinate strictly outside (F28). PROVED from BX-4′ [R]. -/
+theorem b2_none_of_boxInv (hbc : BoxConform B cfg s a) (hs : BoxInv B 0 s) : a.b2 = none := by
+  cases hb : a.b2 with
+  | none => rfl
+  | some p =>
+    obtain ⟨x, ev⟩ := p
+    exact absurd (prelude_box (cfg := cfg) (a := a) hs).1 (hbc.b2out x ev hb)
+
+/-- **Rg-B2 along every run from an in-box start** (was [I], pending P4-RG-B2; CONDITIONAL SCHEMA
+on `hx`; bounds re-pin, Part B): at every reachable state, every box-conforming answer has no B2
+move. B2 can fire only from a start left off the box (under `project_start_point = false`, gap
+B-G4). -/
+theorem rgB2_reach {s₀ s : DState σ} (hcl : ClampSpec B) (h15 : QP_15 O) (hr : RS_23 B O)
+    (h0 : Init cfg s₀) (hx : InBoxε B 0 s₀.x) (hreach : ReachBox B cfg O s₀ s) :
+    ∀ a, BoxConform B cfg s a → a.b2 = none := fun _ hbc =>
+  b2_none_of_boxInv hbc (box_reach_exact hcl h15 hr h0 hx hreach)
+
+/-! ## 12. The measure identity -/
 
 /-- One coordinate's violation is at most `ε` on the ε-box. -/
 theorem boxViol1_le_of_inBox {l u x ε : ℝ} (hlu : l ≤ u) (hε : 0 ≤ ε)
@@ -1238,38 +1524,55 @@ theorem boxViol1_le_of_inBox {l u x ε : ℝ} (hlu : l ≤ u) (hε : 0 ≤ ε)
   · rw [max_eq_right (by linarith), max_eq_left (by linarith)]
     linarith
 
+/-- SF-5's violation sum is at most `n·ε` at a point of the ε-box of a finite box (the common core
+of `hFull_le_reach` and `h_eq_full_reach`). -/
+theorem boxViol_sum_le {ε : ℝ} {x : Vec σ.n} (hε : 0 ≤ ε) (hin : InBoxε B ε x)
+    (l u : Fin σ.n → ℝ) (hl : ∀ j, B.lb j = (l j : EReal)) (hu : ∀ j, B.ub j = (u j : EReal)) :
+    (∀ j, 0 ≤ boxViol1 (l j) (u j) (x j)) ∧ ∀ j, boxViol1 (l j) (u j) (x j) ≤ ε := by
+  refine ⟨fun j => add_nonneg (le_max_left _ _) (le_max_left _ _), fun j => ?_⟩
+  have hlu : l j ≤ u j := by
+    have := B.hlu j
+    rw [hl, hu] at this
+    exact EReal.coe_le_coe_iff.mp this
+  obtain ⟨h1, h2⟩ := hin j
+  rw [hl, ← EReal.coe_sub] at h1
+  rw [hu, ← EReal.coe_add] at h2
+  exact boxViol1_le_of_inBox hlu hε ⟨EReal.coe_le_coe_iff.mp h1, EReal.coe_le_coe_iff.mp h2⟩
+
 /-- **SF-5 in ε-form along runs**: with a finite box, `h ≤ hFull ≤ h + n·ε` at every reachable
-state, `hFull = h + Σ boxViol1` (`SqpBoxInvariance.h_eq_full_on_box` is the exact case `ε = 0`,
-reached only under `EngineExactBox` with `qpFailureStep = false`). `hval` is a free real, SF-5's
-row measure `h`, and it CANCELS: the content is `0 ≤ Σ boxViol1 ≤ n·ε`; it is kept so the
-statement reads as SF-5's (renamed from `h` 2026-12-17). MODEL statement, conditional schema as
-`box_step` (RESTATED 2026-12-17 as `box_step`). Gaps: FP-9 (`h` is an FP sum; the identity is over
-ℝ), FP-6. -/
+state, `hFull = h + Σ boxViol1`. `hval` is a free real, SF-5's row measure `h`, and it CANCELS:
+the content is `0 ≤ Σ boxViol1 ≤ n·ε`; it is kept so the statement reads as SF-5's (renamed from
+`h` 2026-12-17). MODEL statement, conditional schema as `box_step` (RESTATED 2026-12-17 as
+`box_step`; `hεq` DROPPED as unused at the bounds re-pin, Part B, 2026-12-18). RELABELLED at the
+bounds re-pin, Part B: SUPERSEDED by `h_eq_full_reach` (the exact identity `hFull = h` along every
+run from an in-box start). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step
+disjunct, which no major produces any more (`runMajor_boxInv`); kept, not needed (disclosed
+2026-12-18). Gaps: FP-9 (`h` is an FP sum; the identity is over ℝ). -/
 theorem hFull_le_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s)
     (l u : Fin σ.n → ℝ) (hl : ∀ j, B.lb j = (l j : EReal)) (hu : ∀ j, B.ub j = (u j : EReal))
     (hval : ℝ) :
     hval ≤ hval + ∑ j, boxViol1 (l j) (u j) (s.x j) ∧
       hval + ∑ j, boxViol1 (l j) (u j) (s.x j) ≤ hval + σ.n * ε := by
-  have hin := (box_reach hε hεt hcl hq hεq hr h0 hx hreach).1
-  have hnn : ∀ j, 0 ≤ boxViol1 (l j) (u j) (s.x j) := fun j =>
-    add_nonneg (le_max_left _ _) (le_max_left _ _)
-  have hle : ∀ j, boxViol1 (l j) (u j) (s.x j) ≤ ε := by
-    intro j
-    have hlu : l j ≤ u j := by
-      have := B.hlu j
-      rw [hl, hu] at this
-      exact EReal.coe_le_coe_iff.mp this
-    obtain ⟨h1, h2⟩ := hin j
-    rw [hl, ← EReal.coe_sub] at h1
-    rw [hu, ← EReal.coe_add] at h2
-    exact boxViol1_le_of_inBox hlu hε ⟨EReal.coe_le_coe_iff.mp h1, EReal.coe_le_coe_iff.mp h2⟩
+  obtain ⟨hnn, hle⟩ := boxViol_sum_le hε (box_reach hε hεt hcl hq hr h0 hx hreach).1 l u hl hu
   refine ⟨le_add_of_nonneg_right (Finset.sum_nonneg fun j _ => hnn j), ?_⟩
   have hs : ∑ j, boxViol1 (l j) (u j) (s.x j) ≤ ∑ _j : Fin σ.n, ε :=
     Finset.sum_le_sum fun j _ => hle j
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hs
   linarith
+
+/-- **SF-5 exactly along runs** (new at the bounds re-pin, Part B, 2026-12-18; CONDITIONAL SCHEMA
+on `hx`): with a finite box, `hFull = h` at every state reachable from an in-box start, since every
+such state is in the exact box (`box_reach_exact`). Gaps: FP-9 (`h` is an FP sum; the identity is
+over ℝ), B-G1, B-G3. -/
+theorem h_eq_full_reach {s₀ s : DState σ} (hcl : ClampSpec B) (h15 : QP_15 O) (hr : RS_23 B O)
+    (h0 : Init cfg s₀) (hx : InBoxε B 0 s₀.x) (hreach : ReachBox B cfg O s₀ s)
+    (l u : Fin σ.n → ℝ) (hl : ∀ j, B.lb j = (l j : EReal)) (hu : ∀ j, B.ub j = (u j : EReal)) :
+    ∑ j, boxViol1 (l j) (u j) (s.x j) = 0 := by
+  obtain ⟨hnn, hle⟩ :=
+    boxViol_sum_le le_rfl (box_reach_exact hcl h15 hr h0 hx hreach).1 l u hl hu
+  exact Finset.sum_eq_zero fun j _ => le_antisymm (hle j) (hnn j)
 
 end Lemmas
 

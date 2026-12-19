@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-2 B2: one problem type. The pins docs/notes/2026-11-m8-ap1-api-review.md
-// section 13 names for group B2:
+// One problem type. The pins docs/notes/2026-11-m8-ap1-api-review.md
+// section 13 names for the unified problem type:
 //   * one Problem on both engines, and IPM alternation counted;
 //   * the EX-1 in-place parameter sweep (friction #23) correct on both engines;
 //   * an unchanged-bounds re-solve counter-identical to the internal route's re-solve;
@@ -1055,7 +1055,7 @@ TEST(Problem, AMovedFromProblemReportsEmptyAndRefusesASolve) {
 }
 
 // ---------------------------------------------------------------------------
-// M8 AP-2 B4 (S2): the warm start in the problem's row space
+// The warm start in the problem's row space
 // ---------------------------------------------------------------------------
 
 static_assert(!std::is_default_constructible_v<SqpWarmStart>,
@@ -1331,6 +1331,30 @@ TEST(WarmStartRowSpace, ToSqpWarmStartTakesTheBoundsAndTheKeyFromTheProblem) {
     // A value taken under another problem is refused by its stamp.
     Problem other(std::make_shared<Box3>());
     EXPECT_THROW((void)to_sqp_warm_start(r.warm_start, other), std::invalid_argument);
+}
+
+// v0.2.2: loosened convergence tolerances above the default acceptable tier (1e-4) are legal in
+// both engines with every acceptable option left at its default; the tier then reads the
+// convergence tolerances.
+TEST(LoosenedConvergence, BothEnginesRunAtOneEMinusThreeWithTheDefaultAcceptableTier) {
+    Problem problem(hs071());
+    IpmOptions ipm_options;
+    ipm_options.common.verbosity = hven::Verbosity::kSilent;
+    ipm_options.common.optimality_tol = 1e-3;
+    ipm_options.common.feasibility_tol = 1e-3;
+    ASSERT_NO_THROW(IpmSolver{ipm_options});
+    IpmSolver ipm(ipm_options);
+    const IpmResult r = ipm.solve(problem, hs071_start());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+
+    SqpOptions sqp_options;
+    sqp_options.common.verbosity = hven::Verbosity::kSilent;
+    sqp_options.common.optimality_tol = 1e-3;
+    sqp_options.common.feasibility_tol = 1e-3;
+    ASSERT_NO_THROW(SqpSolver{sqp_options});
+    SqpSolver sqp(sqp_options);
+    const SqpResult s = sqp.solve(problem, hs071_start());
+    EXPECT_EQ(s.status, SolveStatus::kOptimal) << s.message;
 }
 
 } // namespace

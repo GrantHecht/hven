@@ -1,6 +1,6 @@
 #!/bin/bash
 # One pass of the harness over one corpus list: replay arms, oracle, judge, tables.
-# Run it under the box lane:  box-lane -- setsid -w run_corpus.sh NAME LISTFILE ARMS [MANIFEST...]
+# Run it serialized on a quiet machine:  setsid -w run_corpus.sh NAME LISTFILE ARMS [MANIFEST...]
 #   NAME      the run's name: outputs go to $QPH_RUNS/NAME/{runs,judged.tsv,tables.md}
 #   LISTFILE  one dump id per line, relative to $QPH_CORPUS
 #   ARMS      comma list (base,wit,rk,db,rb,eb,pt,ipqp,ssn)

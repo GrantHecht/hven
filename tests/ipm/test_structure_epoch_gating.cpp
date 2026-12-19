@@ -488,7 +488,7 @@ TEST(StructureEpochGating, AnEarlyCallbackThatScalesAStoredCoefficientMovesTheSt
         return 0;
     });
     int mutating_late_calls = 0;
-    // M6 W5 T8.6: the shared iteration callback in place of the late one. Its
+    // The shared iteration callback in place of the late one. Its
     // event for iteration i describes the point iteration i STARTS at, which is
     // the same iterate the late callback showed and the same reading this test
     // always took -- the commit of iteration i's step happens after it either
@@ -557,7 +557,7 @@ TEST(StructureEpochGating, AnEarlyCallbackThatScalesAStoredCoefficientMovesTheSt
 
 // ---------------------------------------------------------------------------
 // THE EARLY CALLBACK'S THREE VECTORS ARE READ-ONLY, AND THEY SHOW THE ITERATE
-// THE MODEL WAS JUST EVALUATED AT (M6 W5 T2).
+// THE MODEL WAS JUST EVALUATED AT.
 //
 // The tests above pin what the callback may do with the KKT MATRIX. These pin
 // the other half of the hand-out: what the three vector arguments ARE, and that
@@ -568,7 +568,7 @@ TEST(StructureEpochGating, AnEarlyCallbackThatScalesAStoredCoefficientMovesTheSt
 // what a callback may do to a solve in flight.
 //
 // It matters that it is loud. A write to any of the three DID reach the solve
-// before T2: PGX is folded into the Newton right-hand side six lines on, the
+// previously: PGX is folded into the Newton right-hand side six lines on, the
 // RHS constraint blocks ARE that side, and XSL is the iterate.
 static_assert(
     std::is_same_v<hven::IpmSolver::KktHook,
@@ -580,7 +580,7 @@ static_assert(
     "matrix argument is a MUTABLE reference. Changing either half changes what a callback "
     "may do to a solve in flight -- see the contract on KktHook and the M6 W5 "
     "migration guide before touching this line.");
-// M6 W5 T8.6: LateCallBackType is GONE, and with it the IpmIterate the old
+// LateCallBackType is GONE, and with it the IpmIterate the old
 // pin named. Its replacement is the SHARED callback both engines take, whose
 // signature is pinned here in its place -- one type, one event, and no
 // engine-private record on the public surface any more.
@@ -761,7 +761,7 @@ TEST(EarlyCallbackViews, TheEarlyAndLateViewsOfOneIterationAreTheSameIterate) {
         early_xsl.emplace_back(xsl);
         return 0;
     });
-    // M6 W5 T8.6: the shared callback's event carries the DECLARED primal
+    // The shared callback's event carries the DECLARED primal
     // block rather than the raw compound iterate. This problem has no bounds
     // and no fixed variables, so the two are the same numbers and the
     // comparison below stays bit-for-bit.
@@ -782,9 +782,9 @@ TEST(EarlyCallbackViews, TheEarlyAndLateViewsOfOneIterationAreTheSameIterate) {
                         "hook(i).XSL primals vs event(i).x -- the same iterate, and the step "
                         "commit is below both sites",
                         static_cast<int>(i));
-        // AND THE EQUALITY MULTIPLIERS, restored at M6 W5 T8.6 fix1 (astra item
-        // 6). The comparison this test made before T8.6 was over the WHOLE
-        // compound iterate; T8.6 narrowed it to the primal head, because the
+        // AND THE EQUALITY MULTIPLIERS, restored. The comparison this test once made was over the
+        // WHOLE
+        // compound iterate; it was narrowed to the primal head, because the
         // event no longer hands out that vector. The DUAL half comes back here
         // through the block the event does hand out.
         //
@@ -813,9 +813,9 @@ TEST(EarlyCallbackViews, TheEarlyAndLateViewsOfOneIterationAreTheSameIterate) {
 }
 
 // ---------------------------------------------------------------------------
-// THE READ-ONLY TWIN NAMES THE SAME BLOCKS AS THE MUTABLE VIEW (M6 W5 T2 fix1).
+// THE READ-ONLY TWIN NAMES THE SAME BLOCKS AS THE MUTABLE VIEW.
 //
-// T2's ConstKktVector re-spells thirteen segment expressions KktVector already
+// ConstKktVector re-spells thirteen segment expressions KktVector already
 // has (kkt_vector.h argues why it is a second class and not a template). The
 // cost of that choice is an invariant with no compiler behind it: an edit that
 // moves a block in one class and misses the other compiles, and what it breaks

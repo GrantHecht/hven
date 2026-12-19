@@ -2,8 +2,8 @@
 
 CLAUDE.md §7 (`CLAUDE.md:207-252`) is the rule; this page is how it is executed here.
 Nothing on it is new: every rule is followed by where it is written, and where two sources
-disagree that is said, not smoothed over. Rulings attributed to the settler are recorded in
-`docs/notes/2026-09-m7-ledger.md`'s W0 T6 CLOSED entry, which is their source — this page
+disagree that is said, not smoothed over. Decisions attributed to the maintainers are recorded in
+`docs/notes/2026-09-m7-ledger.md`, which is their source — this page
 only cites them.
 
 ---
@@ -36,7 +36,7 @@ checked FIRST and the gate engaging only on digits that provably vary
 
 **Which columns the gate reaches is the comparators' scope, not §7's.** §7 says
 "residual-class columns"; the widening to **twelve non-wall floats** of the 76-column schema
-is `compare_replay.py`'s, at M6 W6 T6b — `scripts/census_compare.py:35-43` states it: within
+is `compare_replay.py`'s — `scripts/census_compare.py:35-43` states it: within
 the census comparator the gate reaches "EXACTLY ONE COLUMN -- index 12, `kkt_residual`",
 while `scripts/compare_replay.py`, "which compares the whole 76-column schema, gates ALL
 TWELVE of its floating measure columns". The twelve are enumerated by index at
@@ -53,8 +53,7 @@ byte comparison, so an `inf` or a `nan` is reported, not waved through"
 
 So the gates as run assert *more* than §7 describes: the M6 close gate ran the census
 comparator "at its BYTE-EXACT default -- its opt-in `--residual-gate` is NOT passed"
-(`…/2026-09-m6-close-gate/PROVENANCE.txt:138-140`). **Settler ruling (M7 ledger, W0 T6
-CLOSED entry):** §7's near-ulp gate is the **ceiling** a census may assert at;
+(`…/2026-09-m6-close-gate/PROVENANCE.txt:138-140`). **Maintainer decision (M7 notes):** §7's near-ulp gate is the **ceiling** a census may assert at;
 byte-exact-by-default is the gates' stricter practice and it stands. `--residual-gate` is
 opt-in **by declaration** for a cross-process run.
 
@@ -64,7 +63,7 @@ opt-in **by declaration** for a cross-process run.
 
 **A pin is broken on purpose or not at all** — "Intentional breaks of a pinned/reproduced
 value are declared and re-derived explicitly — never silent" (§7). The flag-unification
-event, phase C's U0, is the worked example of a declared mass re-derivation rather than an
+event (the move to one uniform flag regime) is the worked example of a declared mass re-derivation rather than an
 exception (`CLAUDE.md:244-252`).
 
 ---
@@ -75,7 +74,7 @@ CLAUDE.md §7: "any measurement that ASSERTS wall-clock — a benchmark, a timin
 throughput or build-time comparison — must serialize its suite: one solve at a time, alone
 on the machine. **Nothing produced any other way is a quotable timing.**"
 
-The terms a serial leg declares, as the M4 task-7 wall leg declares them
+The terms a serial leg declares, as the M4 SQP wall leg declares them
 (`docs/notes/data/2026-08-22-m4-task7-wall-leg/provenance_sqp.txt`, 42 lines): toolchain,
 MKL, CPU, RAM, kernel and date named literally (`:1-7`); the protocol — "3 cells, 7 reps,
 base/head alternated per rep, each run pinned to one core under MKL_NUM_THREADS=1"
@@ -100,7 +99,7 @@ complete declaration.
 
 **What may co-run.** CLAUDE.md §7: "A replay asserting only deterministic per-process
 columns — counters, statuses, and residuals computed at a fixed thread count — may co-run."
-The argument is the gate-B review request's, approved by the owner 2026-08-14 and declared
+The argument is the M3 gate review request's, approved 2026-08-14 and declared
 "because a protocol change that is not declared is exactly the kind of silent break §7
 forbids" (`docs/notes/2026-08-14-m3-gate-b-review-request.md:250-254`). Its four points
 (`:256-273`): the census asserts counters and excludes `wall_s` by construction; counters
@@ -154,9 +153,9 @@ and is NOT a regression until it has been re-run ALONE and still disagrees"
 
 ### 3.1 The per-leg concurrency declaration
 
-When counter-only legs run while an **uncontrolled foreign lane** holds the box, the
+When counter-only legs run while an **uncontrolled foreign process** holds the box, the
 declaration is per leg, not per directory — a blanket "SOLO" over a directory containing any
-co-run leg is the failure mode, and it occurred. M7 W0 T3's header field reads "MIXED, and the split is per leg"
+co-run leg is the failure mode, and it occurred. The elastic-rung leg's header field reads "MIXED, and the split is per leg"
 (`docs/notes/data/2026-09-m7-w0-t3-elastic-rung/PROVENANCE.txt:64`), and the block opens by
 naming its own earlier error: "An earlier version of this file said 'SOLO. Every leg ran
 alone … This is NOT a co-run' of the whole directory. That was true of the legs whose
@@ -168,10 +167,10 @@ named by file:
   `OMP_NUM_THREADS=1`, empty pre-leg `pgrep`, each leg listed by its raw log, closed by
   "EVERY WALL-CLOCK AND INSTRUCTION NUMBER IN THIS DIRECTORY COMES FROM THAT SET"
   (`:75-85`).
-- **CO-RUN** — the four legs that ran while "the hven-bench harness lane was running its own
+- **CO-RUN** — the four legs that ran while "the hven-bench harness was running its own
   cells on this box, outside the box lock and outside this implementer's control", each
   named, terms exact: one MKL thread and `taskset -c 2` on **this** process only, "the
-  foreign lane's placement was NOT controlled, so this is not the 'one process per pinned
+  foreign process's placement was NOT controlled, so this is not the 'one process per pinned
   PHYSICAL core' discipline §7 defines for a measured co-run and nothing here is offered as
   one"; counters, statuses and a classification are what is read; "NO WALL NUMBER AND NO
   INSTRUCTION COUNT FROM THESE FOUR LEGS IS QUOTED ANYWHERE"; and the closing check — "every
@@ -182,9 +181,9 @@ named by file:
 ## 4. The instruction-count protocol
 
 Instructions are scheduling-invariant, so a claim about *work* is read from them rather than
-from seconds. W5 T8.9r's leg 1 "is the WALL-CLOCK leg"
+from seconds. The runtime-neutrality leg 1 "is the WALL-CLOCK leg"
 (`docs/notes/data/2026-09-m6-w5-t8-runtime/PROVENANCE.txt:184`), with instructions taken as
-pass A on three designated cells per mode (`:188-190`); W6 T6 is the leg that asserts
+pass A on three designated cells per mode (`:188-190`); the attached-cost leg is the leg that asserts
 instructions and nothing else — "the wall is carried beside it and is informational"
 (`…/2026-09-m6-w6-attached-cost/PROVENANCE.txt:125-129`).
 
@@ -226,17 +225,16 @@ on the same discipline as the timing"; **LAYOUT-MOVED** is "instruction and bran
 identical within **1e-4**" with the cycle delta accounted for by the miss deltas — reported,
 not a redraw trigger; **WORK-MOVED** is "instructions UP" and "Remains the veto". Anything
 not FLAT is "UNRESOLVED pending re-measurement" (`:1252-1256`). Both bars are required: the
-T6 close reading's ssn row is corpus-inside / cells-outside, in a wall reading
+close reading's ssn row is corpus-inside / cells-outside, in a wall reading
 (`:1745-1751`).
 
-W6 T6 **borrowed** the timing band for an instruction reading, per its plan clause — the
+The attached-cost leg **borrowed** the timing band for an instruction reading, per its plan clause — the
 instruction reading "reported against the ±0.5 % corpus bar as a finding"
 (`docs/notes/2026-09-m6-w6-plan.md:11`, §0 J.5; the leg says so at
 `…/2026-09-m6-w6-attached-cost/PROVENANCE.txt:125-127`). That leg's own header, titled "THE
 BAND (ownership doc §11.1, quoted)", drops the "on BOTH legs" clause without giving a reason
 (`:137-140`); separately it notes that "§11.1's veto machinery is a COMMIT-PAIR rule and
-does not apply: this leg has no pair" (`:141-142`). **Settler ruling (M7 ledger, W0 T6
-CLOSED entry):** §11.1 governs; the header's omission is a misquote to be **noted**, and the
+does not apply: this leg has no pair" (`:141-142`). **Maintainer decision (M7 notes):** §11.1 governs; the header's omission is a misquote to be **noted**, and the
 artifact is never edited.
 
 **The idle proof, computed not assumed.** "A batch is one lock acquisition and is the unit
@@ -248,8 +246,8 @@ snapshot is listed, transients included; a foreign 'R' is a pause and a RE-SNAPS
 batch that cannot be proven is re-run**." Two failure classes: `UNPROVEN-FRACTION` (a core
 over 0.5 %) and `UNPROVEN-EVIDENCE` (alternation snapshots missing)
 (`…/w6-attached-cost/PROVENANCE.txt:415-423`). The tool is `idle_proof.py`, copied between
-artifacts byte-identically with its recorded sha256 (`:243-250`). W6 T6 instead marked three
-failing wall batches NON-QUOTABLE — "The settler ruled that marking discharges it **here**:
+artifacts byte-identically with its recorded sha256 (`:243-250`). The attached-cost leg instead marked three
+failing wall batches NON-QUOTABLE — "Marking them discharges it **here**:
 nothing in this leg asserts a wall … A number that is to be QUOTED must come from a re-run
 batch" (`:424-431`). That is a discharge granted on that leg's facts, not a replacement for
 R2'.
@@ -267,7 +265,7 @@ instruction measurement of the same computation. The attached-cost leg records "
 is ~6 h. Running it on all six relocation batches costs ~36 h for commits that, by
 construction, cannot change codegen."
 
-**The ruling, and the amendment over it.** The ratification's clause list reads "P-SUITE +
+**The decision, and the amendment over it.** The ratification's clause list reads "P-SUITE +
 P-SYM per batch; P-CENSUS once at the relocation-group boundary (R6), then on every content
 change (B2, S1, S2, S3, all T-tasks, H3) and at Gate C". The 2026-08-15 amendment in the
 same row "fixes the census schedule at one post-H3 counter census plus Gate C, **replacing
@@ -277,7 +275,7 @@ counter census is the ONE intermediate census; **any further scope or frequency 
 pre-refused** — a proposal to run Gate C itself reduced would break ratified gate currency
 and does not need to be asked." The amendment's stated scope names only the R6 clause, yet
 "ONE intermediate census" also displaces "on every content change"; the two are in tension,
-reported. **Settler ruling (M7 ledger, W0 T6 CLOSED entry):** the amendment governs in full
+reported. **Maintainer decision (M7 notes):** the amendment governs in full
 — one intermediate census plus every gate at the full 57, the pre-refusal sentence standing;
 the older "every content change" clause is superseded by it.
 
@@ -306,7 +304,7 @@ one detached leg, "57 baseline cells, 57 fresh cells, 0 mismatches",
 
 ## 6. The box protocol
 
-One box, several lanes; these rules are what keeps a measurement on it meaningful.
+One box, several concurrent users; these rules are what keeps a measurement on it meaningful.
 
 - **Builds are serialized against source edits.** CLAUDE.md §8 (`:258-261`): "do not edit
   source files while a build of that source is in flight, and do not start a build while
@@ -321,18 +319,17 @@ One box, several lanes; these rules are what keeps a measurement on it meaningfu
 - **Every wrapper is fold-proven.** `set -o pipefail`; the exit status is "the WORST status
   any step returned and a later success never clears it", proven against stubbed failures
   INSIDE the lock (`:110-116`).
-- **Never kill or signal a process another lane started**; stop only by the pid your own
+- **Never kill or signal a process another user or job started**; stop only by the pid your own
   launcher's log names, never `pgrep -f | kill`; flock-waiters are idle and are not a
-  problem to solve. The settler's standing box-protocol rules (every M6/M7 brief §0;
-  recorded in the M7 ledger's W0 T6 CLOSED entry), whose precedent is
-  `docs/notes/2026-08-m6-ledger.md:3440-3441` — legs "queued on `flock` behind the lane
+  problem to solve. The standing box-protocol rules (recorded in the M7 notes), whose precedent is
+  `docs/notes/2026-08-m6-ledger.md:3440-3441` — legs "queued on `flock` behind another job
   twice, nothing killed", and "background chains are not reliable for legs; foreground under
   600 s adopted".
 - **Long legs detached and ALONE, pid retained** — the one >600 s Debug test runs under
   `nohup`, alone, its pid in the log (`docs/notes/2026-09-m6-w5-t8-plan.md:21`;
   `…/t4-reseed/raw/gates/README.md`).
 - **Nothing under `/tmp` except the lock** (`…/w6-attached-cost/PROVENANCE.txt:116`), and
-  scratch under one git-ignored parent (the standing brief §0 rule).
+  scratch under one git-ignored parent.
 
 **What the collisions cost.** The remedy the M6 ledger records: an orphaned ninja held "the
 lock fd for 2 h 11 min against hven's queued verify leg; the protocol now requires verifying
@@ -357,18 +354,18 @@ UNATTACHED is one half of this leg's comparison, so its file has to say so in it
 `bench/CMakeLists.txt:81-90`: the string is resolved "at CONFIGURE time (not build time)
 because that is when CMake can shell out"; `--dirty` is "deliberately included: a baseline
 produced from an uncommitted tree must say so"; and "THE TRAP THIS CARRIES, and it bit once
-(T10b fix round 1): a tree configured while clean and REBUILT after an edit emits the stale,
+(once): a tree configured while clean and REBUILT after an edit emits the stale,
 clean stamp."
 
-It has since bitten twice more, in the trap's two directions, both in M7 W0:
+It has since bitten twice more, in the trap's two directions, both in M7:
 
-1. **From tracked artifact PROSE under edit.** T3's Debug arm stamped `40ef105f-dirty`: the
+1. **From tracked artifact PROSE under edit.** The elastic-rung Debug arm stamped `40ef105f-dirty`: the
    commit landed 21:33:39, the Debug build and suites ran 21:41:34–21:42:21 clean,
    `PROVENANCE.txt` — "a TRACKED artifact file" — was rewritten 21:42:27, and the arm
    started 29 s later; "the dirt was artifact PROSE." The leg "was RE-RUN on a clean tree
    and the dirty log is kept beside it as raw/debug-both-states.dirty.log rather than
    deleted" (`…/2026-09-m7-w0-t3-elastic-rung/PROVENANCE.txt:132-153`).
-2. **From a tree that had moved since configure.** T4's replay arm stamped
+2. **From a tree that had moved since configure.** The re-seed replay arm stamped
    `0be12ec390c5-dirty`, "which is NOT the tree they were produced from" — the code was the
    clean `39746705`, the string was the build directory's configure-time one. Re-configured
    and re-taken; both arms kept, and "THE RE-TAKEN ARM IS THE AUTHORITY"
@@ -377,15 +374,15 @@ It has since bitten twice more, in the trap's two directions, both in M7 W0:
 
 **The rules that follow, in their sources' words:**
 
-- **An artifact edit lands before a stamped leg.** The settler's standing dispatch rule —
-  first written in the T3 fix-2 dispatch, recorded in the M7 ledger's W0 T6 CLOSED entry —
-  whose instance is T3's clean re-run above (`…/t3-elastic-rung/PROVENANCE.txt:132-138`).
+- **An artifact edit lands before a stamped leg.** The standing rule —
+  recorded in the M7 notes —
+  whose instance is the elastic-rung clean re-run above (`…/t3-elastic-rung/PROVENANCE.txt:132-138`).
 - **Re-configure before producing a measurement CSV** (`bench/CMakeLists.txt:89-90`). The
-  harness's form is "re-configure **per pin** (M7-16)"
-  (`docs/notes/2026-09-m7-ledger.md:100-101`); the brief's is "the harness checks CLEAN
+  harness's form is "re-configure **per pin**"
+  (`docs/notes/2026-09-m7-ledger.md:100-101`); the project brief's is "the harness checks CLEAN
   before a sweep" (`docs/notes/2026-09-m7-brief.md:215-216`). That the configure-time stamp
   is stale once a commit lands is the observed consequence of the trap, not a fourth
-  trigger. The hven half of M7-16 (M8 EX-3) guards it: the configure re-runs when git's
+  trigger. The hven half of that rule guards it: the configure re-runs when git's
   HEAD, ref or index moves, and `scripts/check_bench_stamp.sh` (target
   `hven_bench_stamp_check`) exits 1 with a STALE message when the configured stamp
   differs from a live `git describe` (an unstaged edit moves none of the watched files).
@@ -393,9 +390,9 @@ It has since bitten twice more, in the trap's two directions, both in M7 W0:
   checks before starting a multi-hour sweep, with the preflight command spelled out
   (`scripts/run_walk_census.sh:51-61`; the M6 close gate's clean reading at
   `…/2026-09-m6-close-gate/PROVENANCE.txt:147-150`). A retained `-dirty` artifact is
-  **named**, and is never the authority — T4's stale-stamped arm above is kept and the
+  **named**, and is never the authority — the stale-stamped arm above is kept and the
   re-take is the authority.
-- **A leg that must run dirty says so and why.** W6 T6 was dirty by exactly two files
+- **A leg that must run dirty says so and why.** The attached-cost leg was dirty by exactly two files
   because "THE LEVERS ARE THE INSTRUMENT: the leg cannot be run at a tree without them"; its
   CSVs carry `b0a7ffaa4342-dirty`, "which is that fact, stamped by the binary itself"
   (`…/2026-09-m6-w6-attached-cost/PROVENANCE.txt:25-32`). A stamp is reconciled, never
@@ -410,7 +407,7 @@ from the build's own `compile_commands.json` rather than from the configuration*
 binaries' checksums (`…/2026-09-m6-w6-attached-cost/PROVENANCE.txt:37-92`).
 
 **And the option fields the run's TRAJECTORY depends on, whether or not the leg set them**
-(M7 W2 D1, 2026-09-18). The list above names toolchain, hardware and flags and no solver
+(2026-09-18). The list above names toolchain, hardware and flags and no solver
 option, and that gap has a cost: when the IPM default event moved
 `IpmOptions::acceptance_mode` and `::barrier_governor_mode`, not one committed artifact in
 the tree recorded which values it had been measured under — the dependence was recoverable
@@ -445,8 +442,8 @@ evidence directory says so explicitly rather than by omission: "APPLE / WINDOWS:
 Nothing in this directory was taken on Mac or Windows hardware and no value here is
 interpolated to them" (`…/2026-09-m6-w6-attached-cost/PROVENANCE.txt:88-92`).
 
-**What a green macOS CI lane does and does not license** (`docs/ci.md:498-509`): "A green
-macOS lane licenses a per-backend *counter* arm and does not license a per-backend *float*
+**What a green macOS CI job does and does not license** (`docs/ci.md:498-509`): "A green
+macOS job licenses a per-backend *counter* arm and does not license a per-backend *float*
 arm." Each backend asserts its own observed value — "the MKL side is never relaxed and the
 pair is never replaced by a range that admits both". The CI-side half: a run on
 `github-macos26-arm64` is a real observation, a counter that reproduces across runs is

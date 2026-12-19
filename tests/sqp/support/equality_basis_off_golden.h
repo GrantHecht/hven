@@ -3,10 +3,10 @@
 
 #pragma once
 
-// equality_basis_off_golden.h — M7 W2 E1b T5: the OFF byte-identity pin on a DEPENDENT QP.
+// equality_basis_off_golden.h — the OFF byte-identity pin on a DEPENDENT QP.
 // ONE source for both ends of the pin: the fixture at HEAD
-// (test_equality_basis_driver.cpp, T5) and the generator compiled against E1's
-// pre-merge base 8fdeed3e (docs/notes/data/2026-09-m7-w2-e1-equality-basis/
+// (test_equality_basis_driver.cpp, case 5) and the generator compiled against the equality
+// basis's pre-merge base 8fdeed3e (docs/notes/data/2026-09-m7-w2-e1-equality-basis/
 // e1b-off-golden/), which predates SqpOptions::equality_basis: define
 // HVEN_E1B_GOLDEN_AT_BASE there and the field is not named.
 //
@@ -88,7 +88,7 @@ inline std::vector<std::string> off_fingerprint(QpMode mode) {
     o.common.threads = 1;
 #ifndef HVEN_E1B_GOLDEN_AT_BASE
     o.advanced.equality_basis = false;
-    // The base predates E2's independent working set: the pin is the old walk's.
+    // The base also predates the independent working set: the pin is the old walk's.
     o.qp.independent_working_set = false;
 #endif
     SqpSolver solver(o);

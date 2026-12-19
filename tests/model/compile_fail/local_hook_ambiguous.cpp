@@ -4,7 +4,7 @@
 // MUST NOT COMPILE.
 //
 // A local-block constraint piece that also carries a pack_into_constraint_interface
-// hook: two meanings for one type. Refused as ambiguous (C236 R10); the expected
+// hook: two meanings for one type. Refused as ambiguous; the expected
 // diagnostic is the one authored "hven local block:" message.
 
 #include <hven/model/piece_interfaces.h>

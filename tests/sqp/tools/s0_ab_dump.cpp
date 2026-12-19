@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// hven_s0_ab_dump -- the A/B regression dump of the S0 second-order report (a REPORTING-ONLY
+// hven_s0_ab_dump -- the A/B regression dump of the second-order report (a REPORTING-ONLY
 // change). Test-only: never installed, never run by ctest. For each cell it writes every
 // PRE-EXISTING result field to <outdir>/<cell>.dump, so two builds (BASE, the parent of the
-// first S0 commit, and the S0 head) can be compared field by field:
+// first commit adding the report, and its head) can be compared field by field:
 //
 //   * SQP cells (every shipped HS problem x qp_mode {walk, ssn, ipqp} x hessian_mode {exact,
 //     lbfgs_damped}, plus walk/exact with advanced.ssn_certify_from_face and ssn/exact with it):
@@ -12,13 +12,13 @@
 //     diagnostics as hex floats (%a), the best iterate, the serialized warm start, every QP-engine
 //     ledger record (status, inexact reason, every QpCounters field), and every trace line of the
 //     JSON-lines sink (17 significant digits; wall-clock keys are masked by the comparator, and
-//     on the S0 side the new keys are deleted by name).
+//     on the report side the new keys are deleted by name).
 //   * QP cells (the walk, SSN and IPQP engines called directly on small fixtures): every
 //     QpSolution / SsnResult / IpqpResult member a caller can read, vectors as %a, the walk's
 //     terminal certificate member by member, and the walk's ledger records.
 //
 // It reads only members that exist at BASE. A cell added after BASE is run on BASE by building
-// this file against the BASE library (it names no S0 member); the evidence artifact says which
+// this file against the BASE library (it names no report member); the evidence artifact says which
 // cells were added when.
 //
 // Usage: hven_s0_ab_dump <outdir> [substring-filter]   (MKL_NUM_THREADS=1 expected)
@@ -389,7 +389,7 @@ std::vector<QpFixture> qp_fixtures() {
             {"pd_nondiag_eq", make_qp(H, v2(-1.0, 1.0), Ae, Eigen::VectorXd::Constant(1, 0.2),
                                       none(2), Eigen::VectorXd(0), v2(-2, -2), v2(2, 2))});
     }
-    { // the S0 limitation fixtures L1, L2 (cold here; the seeded solve is a separate cell)
+    { // the report's limitation fixtures L1, L2 (cold here; the seeded solve is a separate cell)
         Eigen::Matrix2d H;
         H << 0.0, -1.0, -1.0, 0.0;
         f.push_back({"L1", make_qp(H, v2(0, 0), none(2), Eigen::VectorXd(0), none(2),

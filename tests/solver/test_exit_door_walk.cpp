@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_exit_door_walk.cpp -- M8 TR-B (spec 5.3, M7-19): a walk over every exit door of both engines
+// test_exit_door_walk.cpp -- a walk over every exit door of both engines
 // asserting the count identity at each: every record counted in `iterations` has exactly one
 // depth-0 `iter` line and one callback event (SQP: row 0 is the start point, and a stop or abort
-// door pushes a row without a step), and (TR-D/TR-D') `history` == the depth-0 `iter` stream, row
+// door pushes a row without a step), and `history` == the depth-0 `iter` stream, row
 // for row, on both engines.
 
 #include <chrono>
@@ -253,7 +253,7 @@ TEST(ExitDoorWalk, EveryExitDoorOfBothEnginesKeepsTheCountIdentity) {
 }
 
 // ---------------------------------------------------------------------------
-// M8 AP-5 G-RB: `common.return_best`, per value, on the forced exits of both engines.
+// `common.return_best`, per value, on the forced exits of both engines.
 // ---------------------------------------------------------------------------
 
 struct Forced {
@@ -387,7 +387,7 @@ TEST(ReturnBestForcedExits, ACertifiedInfeasibleExitNeverSubstitutes) {
     }
 }
 
-// M8 AP-5 G-S: the interior-point engine's restoration-locally-infeasible exit reports kInfeasible,
+// The interior-point engine's restoration-locally-infeasible exit reports kInfeasible,
 // uncertified, and -- as every kInfeasible exit -- never substitutes the best iterate, whatever
 // `return_best` says. The best IS recorded before restoration (published), so the absence of a
 // substitution is not vacuous.

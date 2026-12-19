@@ -1,11 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_degeneracy_bands.cpp -- QPD-P, the walk's lazy data perturbation (detail/qp/walk/
-// degeneracy_band.h), which THE CYCLE-PROOF MEMORY's first cycle event arms on the default path,
-// and the near-tie set it reads. The QPD arms R1a-R1d and their tests were removed in 0.2.0; the
-// perturbation's walk-level tests are in seam/test_qp_cycle_proof.cpp. Tests named in
-// tests/qp/qpd_mutations.py are killers of its registered mutations.
+// test_degeneracy_bands.cpp -- the degeneracy perturbation, the walk's lazy data perturbation
+// (detail/qp/walk/ degeneracy_band.h), which THE CYCLE-PROOF MEMORY's first cycle event arms on the
+// default path, and the near-tie set it reads. The degeneracy arms R1a-R1d and their tests were
+// removed in 0.2.0; the perturbation's walk-level tests are in seam/test_qp_cycle_proof.cpp. Tests
+// named in tests/qp/qpd_mutations.py are killers of its registered mutations.
 
 #include <algorithm>
 #include <cmath>
@@ -103,9 +103,9 @@ TEST(NearTieBand, ColumnCaps) {
     EXPECT_TRUE(std::isinf(h.st.colcap[1]));
 }
 
-// The near-tie set QPD-P relaxes: the ratio test's minimum's own constraint always, and every other
-// candidate whose residual at the minimum's step is within the bound-band width
-// kBandKappaH * ftol * scale; a row farther away is not in it. Rows ascending, then bounds.
+// The near-tie set the degeneracy perturbation relaxes: the ratio test's minimum's own constraint
+// always, and every other candidate whose residual at the minimum's step is within the bound-band
+// width kBandKappaH * ftol * scale; a row farther away is not in it. Rows ascending, then bounds.
 TEST(NearTieBand, NearTieSet) {
     // Rows a = (1, 0) with b = 1, 1 + 1e-14 and 1 + 1e-6; p = (1, 0) from x = 0: the ratios are 1,
     // 1 + 1e-14, 1 + 1e-6. Row 0 is the minimum; row 1's residual 1e-14 is inside the width
@@ -137,7 +137,7 @@ TEST(NearTieBand, NearTieSet) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// QPD-P: lazy, index-keyed perturbation of the data
+// Degeneracy perturbation: lazy, index-keyed perturbation of the data
 // ---------------------------------------------------------------------------------------------
 
 TEST(Perturb, WeylShifts) {
@@ -220,7 +220,7 @@ TEST(Perturb, RestoreIsExact) {
     EXPECT_TRUE(st.disabled);
 }
 
-// M-P4 killer (S5). A coordinate the walk left FREE inside the relaxed margin (outside its exact
+// M-P4 killer. A coordinate the walk left FREE inside the relaxed margin (outside its exact
 // box by at most the shift) is clamped into the exact box on restoration, before the shifts are
 // refreshed against the exact data; the exact pins and the data come back as before.
 TEST(Perturb, RestoreClampsFreeCoordinates) {

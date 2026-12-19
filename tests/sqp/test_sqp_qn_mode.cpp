@@ -1,9 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 QN stage 3: the SQP driver under
-// SqpOptions::hessian_mode = kLbfgsDamped (design .superpowers/m7-qn-design.md sections 2-3;
-// rulings C30, C32, C33).
+// The SQP driver under
+// SqpOptions::hessian_mode = kLbfgsDamped.
 //
 // What is pinned: the options' validation and dump; HS-scale NLPs converge with NO eval_hess
 // call from the driver (the model is wrapped and counted: the only call is the bridge's
@@ -317,7 +316,7 @@ INSTANTIATE_TEST_SUITE_P(Battery, SqpQnHs, ::testing::ValuesIn(kHsCases),
                              return fmt::format("HS{}", i.param.number);
                          });
 
-// THE MODEL VARIANTS (M7 QN quality): the nonlinear-variables-only restriction, the full-memory
+// THE MODEL VARIANTS: the nonlinear-variables-only restriction, the full-memory
 // BFGS, and both, on the same battery. The stock HS6 model declares a structural zero at
 // (x2, x2), so the restriction is a no-op on this battery (the live case is
 // Hs6LinearX2Model below). Full memory carries no lift (rank 0) and keeps every pair.
@@ -625,7 +624,7 @@ TEST(SqpQnRestoration, TheSubSolveRunsItsOwnInstanceWithoutAHessianCall) {
         HessCountingModel model(&inner);
         SqpOptions o = qn_options();
         o.qp.working_set_algebra = algebra;
-        // The phase on the solve's OWN curvature source (M7 W2 RST's kModel); the
+        // The phase on the solve's OWN curvature source (restoration's kModel); the
         // regularized curvature (the kModelThenRegularized restart) is test_sqp_restoration.cpp's.
         o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
         SqpSolver driver(o);
@@ -805,7 +804,7 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     EXPECT_EQ(qs.tr_active.size(), static_cast<std::size_t>(n));
 }
 
-// S0 (the second-order report, spec r6 6.6; T6f, T8): the bridge marks every engine's report with
+// The second-order report (spec r6 6.6): the bridge marks every engine's report with
 // the lifted formulation (the matrix and the structural test are the LIFTED QP's), and the
 // engine's own ledger record reads kAsPosed (an engine cannot know that its caller lifted the
 // problem). The SSN tier's deferred certification keeps the mark through finish.
@@ -867,7 +866,7 @@ TEST(SqpQnBridge, EveryBridgedReportIsMarkedLiftedAndTheEnginesLedgerReadsAsPose
 }
 
 // ===========================================================================
-// S0: the second-order report on SQP records (spec r6 6.7, 6.8; T9, T10)
+// The second-order report on SQP records (spec r6 6.7, 6.8)
 // ===========================================================================
 
 std::array<Index, 4> counted_labels(const SqpCounters &c) {
@@ -926,7 +925,7 @@ void expect_records_carry_the_report(const SqpResult &sol) {
 // (I-own) before any fold and (I-folded) after it: the depth-0 counters equal the label counts
 // of the trace's `iter` lines at both depths (the sub-driver writes to the parent's sink), and a
 // solve's own history is part of that count. The fixture enters restoration (premise asserted).
-// T10: in quasi-Newton mode every report is about the lifted QP and declared convex; kConvex
+// In quasi-Newton mode every report is about the lifted QP and declared convex; kConvex
 // occurs only on the structural basis. The exact mode reads kAsPosed, not declared.
 TEST(SqpQpSecondOrder, RestorationFoldsTheCountersAndTheTraceCountsBothDepths) {
     for (const bool qn : {false, true}) {
@@ -963,7 +962,7 @@ TEST(SqpQpSecondOrder, RestorationFoldsTheCountersAndTheTraceCountsBothDepths) {
     }
 }
 
-// T10 across the three QP modes on an HS problem: the same rules, and a depth-0-only solve's
+// Across the three QP modes on an HS problem: the same rules, and a depth-0-only solve's
 // counters equal its own history's counts (I-own).
 TEST(SqpQpSecondOrder, QuasiNewtonReportsAreLiftedAndDeclaredUnderEveryQpMode) {
     for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {

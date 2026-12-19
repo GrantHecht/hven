@@ -167,7 +167,7 @@ Run run(IpmOptions o, bool outside, int rule) {
     return out;
 }
 
-// The five-key arm of v0.2.1 E2 on the v0.2.0 keys (not the 0.2.1 default).
+// The five-key arm of v0.2.1 on the v0.2.0 keys (not the 0.2.1 default).
 IpmOptions new_search() {
     IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
@@ -229,7 +229,7 @@ TEST(SlackResetRule, TheNewSearchCompletesTheCommittedSlackByTheRule) {
     expect_rules(new_search());
 }
 
-// M2. Under rule 2 only the fraction to the boundary keeps s > 0. In floating point that does not
+// Under rule 2 only the fraction to the boundary keeps s > 0. In floating point that does not
 // keep s out of the subnormal range or off 0: a step that overshoots the boundary (ds = -2 s) takes
 // s to (1 - tau) s up to rounding, and at tau = 1 - 1e-12 (WB06 (8) at mu = 1e-12) a slack of 1
 // reaches the subnormal range and then exactly 0 through the solver's own kernel and commit
@@ -501,6 +501,9 @@ TEST(SlackResetRule, AWatchdogRevertTakesItsWindowsSlackRelaxationsBackWithIt) {
     // direction, so the slack reaches the relaxation range within a few windows.
     o.experimental.set("ipm.line_search_alpha_min", "false");
     o.advanced.max_line_search_backtracks = 0;
+    // The pre-0.2.2 window: with 15 iterates the acceptable exit ends the solve after the first
+    // watchdog window, before the second this test reads.
+    o.termination.acceptable_iterations = 50;
     const auto program = hven::detail::make_nlp_program(std::make_shared<PullAgainstItsValue>());
     hven::IpmSolver solver(o);
     std::vector<HookRow> rows;

@@ -30,6 +30,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
+    test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
     test_qp_second_order.cpp
@@ -79,7 +80,7 @@ hven_add_test_executable(hven_qp_tests
 #     working SET was live inside one iteration and leave no trace outside it. The hooks are in
 #     src/qp/walk/walk_engine.cpp (Apache-2.0, this repository's; no notices/ entry).
 #   SSN: the dense solve gates under a wounded factor (DenseSolveFaultInjector).
-# The E2-D4 dump fixtures (qp/support/qp_dump.h) are read in place, absolute so ctest's working
+# The D4QP dump fixtures (qp/support/qp_dump.h) are read in place, absolute so ctest's working
 # directory is irrelevant.
 ################################################################################
 
@@ -129,7 +130,8 @@ hven_add_seam_executable(hven_qp_seam_tests
 # plain executable (no gtest, no ctest registration, not linked into hven::hven) that loads
 # QPCSDUMP files and prints the library's reading per dump for tests/qp/witness_replay/
 # compare_l4.py to set against the offline reference. Its source is outside the globbed
-# tests/qp/*.cpp set on purpose (it is a tool, not a test). Run by hand under box-lane.
+# tests/qp/*.cpp set on purpose (it is a tool, not a test). Run by hand, serialized on a quiet
+# machine.
 ################################################################################
 
 add_executable(hven_witness_replay witness_replay/witness_replay.cpp)
@@ -142,7 +144,7 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_witness_repl
 # QP oracle harness (tests/qp/oracle_harness/README.md): a TEST-ONLY plain executable, like
 # hven_witness_replay above (no gtest, no ctest registration), that replays one D4QP dump under
 # named arms and writes each arm's exported point for the harness's Python judge. Run by hand
-# under box-lane through the harness scripts.
+# serialized on a quiet machine through the harness scripts.
 ################################################################################
 
 add_executable(hven_qp_oracle_replay oracle_harness/qp_oracle_replay.cpp)
@@ -153,7 +155,7 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_re
 
 # The harness's per-minor companion (qp_trace_replay.cpp): the same replay, one arm, built against
 # the HVEN_TESTING library so the walk's read-only trace seam (walk_trace.h) is live. A diagnostic
-# tool: no gtest, no ctest registration. Run by hand under box-lane.
+# tool: no gtest, no ctest registration. Run by hand, serialized on a quiet machine.
 _hven_testing_library()
 add_executable(hven_qp_trace_replay $<TARGET_OBJECTS:hven_testing_library>
     oracle_harness/qp_trace_replay.cpp)

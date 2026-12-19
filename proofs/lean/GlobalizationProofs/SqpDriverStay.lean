@@ -395,18 +395,19 @@ structure EqbConform (on : σ.Eqb → Bool) (cfg : Cfg) (s : DState σ) (a : Ans
 
 /-- **A conforming major**: some answers admitted by `AnsOk`, with restoration answers admitted
 at the path's request, realize it through `runMajor`, and their equality-basis readings and
-writes conform (EQ-9). Under QP-14 it is a `Major` (`MajorEqb.major`). -/
+writes conform (EQ-9). It is a `Major` (`MajorEqb.major`). -/
 def MajorEqb (on : σ.Eqb → Bool) (cfg : Cfg) (O : Oracles σ) (c : Leaf) (s : DState σ)
     (r : Outcome σ) : Prop :=
   ∃ a ra, AnsOk cfg O s a ∧ RestoAnsOk cfg O s a ra ∧ runMajor cfg a ra s = (c, r) ∧
     EqbConform on cfg s a
 
-/-- A conforming major is a major (`runMajor_sound`, QP-14). -/
+/-- A conforming major is a major (`runMajor_sound`; `hq : QP_14 O` dropped as unused,
+2026-12-18). -/
 theorem MajorEqb.major {on : σ.Eqb → Bool} {cfg : Cfg} {O : Oracles σ} {c : Leaf}
-    {s : DState σ} {r : Outcome σ} (hq : QP_14 O) (h : MajorEqb on cfg O c s r) :
+    {s : DState σ} {r : Outcome σ} (h : MajorEqb on cfg O c s r) :
     Major cfg O c s r := by
   obtain ⟨a, ra, hok, hra, he, -⟩ := h
-  have := runMajor_sound hq hok hra
+  have := runMajor_sound hok hra
   rw [he] at this
   exact this
 
@@ -661,7 +662,7 @@ non-shrink rungs between two clears of the rung set (QP-13: four rungs, S:1339-1
 and Z0 both clear it through the optimal answer before them (S:11531-11534); X1 halves, Z0 does
 not and fires at most once (`z0_at_most_once`, EQ-9), so `N ≤ 4·A + 3 + 4`
 (`stay_run_bounded_count` with `Z ≤ 1`). Needs `Δmax < ⊤` (the liveness finding, condition 5)
-and QP-14 (`MajorEqb.major`). Restates `SqpTrustRegion.rejection_run_ends` (:219), whose premise
+(`hq : QP_14 O` dropped as unused, 2026-12-18). Restates `SqpTrustRegion.rejection_run_ends` (:219), whose premise
 is false. HYPOTHESIS EQ-9 (`MajorEqb`): CODE-FACING, [R] at the pin by the write census of
 `EqbConform`, asserted by the replay; without it the model allows a Z0 at every major and no
 bound holds (the Z0 reading is a recorded answer). TOLERANCE GAP FP-1 (PROCESS rule 7): the
@@ -672,7 +673,7 @@ production build only. SATISFIABLE: the hypothesis constrains only the prefix `k
 `p2_stay_z0` (`N = 1`, a Z0, `SqpDriverP2Model`). The total run is also bounded by the budget
 clock, `cont_run_length_le`. MODEL statement. -/
 theorem stay_run_bounded_sharp {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
-    (hΔmax : cfg.Δmax < ⊤) (hq : QP_14 O) (on : σ.Eqb → Bool) (seq : ℕ → DState σ)
+    (hΔmax : cfg.Δmax < ⊤) (on : σ.Eqb → Bool) (seq : ℕ → DState σ)
     (leaf : ℕ → Leaf) :
     ∀ N, (∀ k < N, MajorEqb on cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
         ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
@@ -681,7 +682,7 @@ theorem stay_run_bounded_sharp {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
         (if (seq 0).Δ = ⊤ then 1 else 0)) + 7 := by
   intro N hN
   have h := stay_run_bounded_count hv hΔmax seq leaf N
-    (fun k hk => ⟨(hN k hk).1.major hq, (hN k hk).2⟩)
+    (fun k hk => ⟨(hN k hk).1.major, (hN k hk).2⟩)
   have hz := z0_at_most_once on seq leaf N (fun k hk => (hN k hk).1)
   omega
 
@@ -696,7 +697,7 @@ where `Δeff = effRadius cfg (seq 0).Δ` is the EFFECTIVE START RADIUS: the star
 finite, `Δmax` when the run starts at `+∞` (`shrunk_radius` sends `+∞` to `Δmax`,
 S:12627-12629). Derived from `stay_run_bounded_sharp`
 (`4·(⌊·⌋₊ + [Δ₀ = ⊤]) + 7 ≤ 5·(⌈·⌉₊ + 3)`). Needs `Δmax < ⊤` (the liveness finding, condition
-5) and QP-14. Restates `SqpTrustRegion.rejection_run_ends` (:219). HYPOTHESIS EQ-9 (`MajorEqb`):
+5) (`hq : QP_14 O` dropped as unused, 2026-12-18). Restates `SqpTrustRegion.rejection_run_ends` (:219). HYPOTHESIS EQ-9 (`MajorEqb`):
 CODE-FACING, [R] at the pin, asserted by the replay (see `stay_run_bounded_sharp`). TOLERANCE GAP
 FP-1 (PROCESS rule 7): the halving is EXACT ℝ arithmetic; in IEEE the floor test and the shrink
 read the same product `Δ·0.5` (FP-1), exact in the normal range. Other gaps: ℝ width (FP-11),
@@ -704,13 +705,13 @@ read the same product `Δ·0.5` (FP-1), exact in the normal range. Other gaps: �
 SATISFIABLE: the hypothesis constrains only the prefix `k < N` of `seq` and `leaf`; witness
 `p2_stay_z0` (`N = 1`). MODEL statement. -/
 theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hq : QP_14 O) (on : σ.Eqb → Bool) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
+    (on : σ.Eqb → Bool) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
     ∀ N, (∀ k < N, MajorEqb on cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
         ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
           (leaf k).label = .LADDER_RUNG ∨ (leaf k).label = .EQB_HANDOFF_ZERO)) →
       N ≤ 5 * (⌈Real.logb 2 (effRadius cfg (seq 0).Δ / cfg.Δmin)⌉₊ + 3) := by
   intro N hN
-  have h := stay_run_bounded_sharp hv hΔmax hq on seq leaf N hN
+  have h := stay_run_bounded_sharp hv hΔmax on seq leaf N hN
   have hfc := Nat.floor_le_ceil (Real.logb 2 (effRadius cfg (seq 0).Δ / cfg.Δmin))
   have ht : (if (seq 0).Δ = ⊤ then 1 else 0) ≤ 1 := by split_ifs <;> omega
   omega

@@ -211,7 +211,7 @@ TEST(KktFactorizationTest, ChangingTheThreadCountKeepsTheAnalysisToo) {
 }
 
 // ---------------------------------------------------------------------------
-// The unprojected inertia evidence (M6 W1 T3.a).
+// The unprojected inertia evidence.
 //
 // The three cached ints above are a deliberately LOSSY projection of what the
 // linear layer reports -- faithful to the shapes the engine had before the
@@ -388,7 +388,7 @@ TEST(KktFactorizationTest, AccelerateRejectsANonzeroRefinementCap) {
         o.linear.max_refinement_steps = 2;
         solver.set_options(std::move(o));
     }
-    // M6 W5 T8.4: set_qp_params() runs from the SOLVE that transcribes, not
+    // set_qp_params() runs from the SOLVE that transcribes, not
     // from an attach step, so the refusal surfaces there. The problem has one
     // free variable, so the guess is a 1-vector.
     EXPECT_THROW(solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1)),
@@ -403,7 +403,7 @@ TEST(KktFactorizationTest, AccelerateRejectsANonzeroRefinementCap) {
 TEST(KktFactorizationTest, MklRejectsAnUndocumentedPivotingStrategyCode) {
     const auto program = hven::detail::make_nlp_program(std::make_shared<KktConfigRejectProblem>());
     hven::IpmSolver solver;
-    // M8 AP-2 B3: refused at validate(), by name, before any solve.
+    // Refused at validate(), by name, before any solve.
     auto o = solver.options();
     o.linear.pivot_strategy = static_cast<hven::IpmPivotStrategy>(13);
     EXPECT_THROW(solver.set_options(std::move(o)), std::invalid_argument);

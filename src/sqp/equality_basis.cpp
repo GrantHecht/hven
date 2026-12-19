@@ -251,7 +251,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
 // the hven::linear backend's; dense Eigen acts only on the m x (k + 8) blocks
 // derived from it and can only confirm k or refuse.
 //
-// THE NUMERICAL-RANK CONTRACT is the header's (settler F1): DEPENDENT means
+// THE NUMERICAL-RANK CONTRACT is the header's: DEPENDENT means
 // dependent to within tau_lo on the unit-norm rows, RETAINED means
 // lambda_min(G) >= t_lo - eta, and anything else drops nothing. eta (Gram formation
 // plus factorization error) is not bounded by a checkable number; the steps below are
@@ -278,7 +278,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
 // 4. THE RETAINED SET. The masked Gram A_D(t_hi) must show n_neg = 0 on clean
 //    evidence (G_BB has the gap). C~ solves G_BB C~ = M_B^T M_D on A_D(0) with two
 //    steps of refinement against residuals on M.
-// 5. THE ARBITER. E1's reconstruction test on M: every dropped column must satisfy
+// 5. THE ARBITER. The reconstruction test on M: every dropped column must satisfy
 //    ||M_D(:,j) - M_B C~(:,j)|| <= tau_lo (1 + ||c~_j||_1) and ||c~_j||_inf <= coef_cap,
 //    all or nothing. The Gram's squared conditioning costs decidability only. A
 //    residual <= tau_lo is the contract's DEPENDENT; one in (tau_lo, ~sqrt(2 t_lo))
@@ -342,10 +342,10 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     out.shift_lo = t_lo;
     out.shift_hi = t_hi;
 
-    // dense_policy stays kNever whatever SqpLinearOptions says (M8
-    // DN-1): this factor and the certificate K below rest their rounding-error
+    // dense_policy stays kNever whatever SqpLinearOptions says:
+    // this factor and the certificate K below rest their rounding-error
     // certificate on Pardiso's perturbed-pivot evidence, and moving that
-    // evidence source is a separate, registered argument (DN-1 design §5.7).
+    // evidence source is a separate argument not made here.
     linear::SymmetricFactor::Options opts;
     opts.threads = 1;
     opts.pivot_perturbation_exponent = tol.gram_pivot_perturb_exp;
@@ -629,7 +629,7 @@ struct EqualityBasis::Impl {
     // with r = b - K x^ and r^ = fl(r) (|r - r^| <= gamma_{w+1} (|K| |x^| + |b|), each
     // entry a sum of at most w + 1 terms). THAT RIGHT-HAND SIDE IS ITSELF COMPUTED, so
     // the value formed here is an a-posteriori ESTIMATE, inflated outward before the
-    // comparison (settler F2). Standard model, fl(a op b) = (a op b)(1 + d), |d| <= u,
+    // comparison. Standard model, fl(a op b) = (a op b)(1 + d), |d| <= u,
     // vectors of length nk = |B| + |D|:
     //   - fl(|K| |x^| + |b|) >= (1 - gamma_{w+1}) of the exact vector, entrywise;
     //   - scaled_norm(): the divisions by amax and the squares (2u per term), the
@@ -1419,7 +1419,7 @@ bool equality_row_is_negligible(const SpMatRM &Je, const Vec &ce, Index r, const
         if (!std::binary_search(free_cols.begin(), free_cols.end(), i)) {
             continue;
         }
-        // THE COORDINATE-SCALE FLOOR (ainf-fix v2, review N11): one unit of the engine's
+        // THE COORDINATE-SCALE FLOOR: one unit of the engine's
         // column metric beside |x_i| and the motion, so a coordinate standing at x_i = x'_i = 0
         // still counts its derivative.
         reach +=

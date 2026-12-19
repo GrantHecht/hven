@@ -5,8 +5,8 @@
 
 // Test-support only, NOT part of the public library
 // surface. Shared IPQP counter predicates; AssertionResult, not a direct assert, so the checker
-// stays mutation-pinnable by test_ipqp_counters.cpp. Requirement: `.superpowers/w1-t2-report.md`.
-// It also holds the M6 W2 tier fixtures three suites share (W5 T5).
+// stays mutation-pinnable by test_ipqp_counters.cpp. Requirement.
+// It also holds the tier fixtures three suites share.
 
 #include <limits>
 
@@ -67,7 +67,7 @@ inline ::testing::AssertionResult assert_ipqp_escape_census_sums(const IpqpCount
 ///   `to_walk >= declined_pinned`.
 ///
 /// The closed form needs `to_refine`: the two-term version is FALSE on the converged-`kBudget`
-/// row. Derivation: `.superpowers/w1-t6-report.md` section R2.
+/// row.
 inline ::testing::AssertionResult assert_ipqp_routing_partition(const IpqpCounters &c,
                                                                 Index tier_entries) {
     if (c.ipqp_to_refine != c.ipqp_refine_accepted + c.ipqp_refine_refused) {
@@ -102,7 +102,7 @@ inline ::testing::AssertionResult assert_ipqp_routing_partition(const IpqpCounte
 }
 
 // ===========================================================================
-// The M6 W2 tier fixtures, shared by the driver, dispatch and trace suites.
+// The tier fixtures, shared by the driver, dispatch and trace suites.
 // ===========================================================================
 
 // A subproblem the tier DECLINES pre-solve, by construction rather than by luck:

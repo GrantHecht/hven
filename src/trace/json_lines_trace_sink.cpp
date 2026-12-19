@@ -5,12 +5,12 @@
 // orchestration code, so CLAUDE.md section 5 puts it in a TU rather than the
 // header.
 //
-// The contract is docs/notes/2026-09-m6-w4-plan.md section 2, quoted where each
+// The contract is docs/trace-schema-v0.md section 2, quoted where each
 // rule is executed below. Two of its rules are worth naming here:
 //
 //   - the five `Vec` members of `IpqpInfeasibilityEvidence` are NOT written.
-//     That is the SETTLER'S RULE -- schema v0 carries no vector-valued field
-//     anywhere, plan section 2 rule 4 as amended at the T1 ledger.
+//     That is a schema rule -- schema v0 carries no vector-valued field
+//     anywhere.
 //
 //   - the stream is the CALLER'S, and exceptions have TWO cases: under the
 //     default mask the sink never throws and never ends a solve, under an armed
@@ -109,8 +109,8 @@ void append_string(std::string &s, std::string_view v) {
 /// is the schema's, the line carries no padding).
 ///
 /// `first` is EXPLICIT, not inferred from `s.empty()`: that inference is right
-/// only while an object's first key is unconditional, and T2 adds events whose
-/// first key may be an absent optional -- which would then leave the SECOND key
+/// only while an object's first key is unconditional, and later events have a
+/// that may be an absent optional -- which would then leave the SECOND key
 /// comma-less.
 void key(std::string &s, bool &first, const char *k) {
     if (!first) {
@@ -218,7 +218,7 @@ void key_value(std::string &s, bool &first, const char *k, StartLevel v, bool ab
     }
 }
 
-// THE TABLE'S SECOND ENUM (M7 W2 M3a, `restoration_sub_status`). Its nine
+// THE TABLE'S SECOND ENUM (`restoration_sub_status`). Its nine
 // status spellings are `to_json(SolveStatus)`'s, byte for byte -- a consumer
 // compares this key against the end line's `status` without a translation
 // table -- and its tenth is the `not_run` the counter's own enum carries for
@@ -325,7 +325,7 @@ std::string counters_object(const SqpCounters &c) {
 // Field names are the C++ members', in DECLARATION order, so a reader of
 // ipqp_engine.h reads the schema.
 //
-// v0 CARRIES NO VECTOR-VALUED FIELD (settler ruling, fix round 1), so the
+// v0 CARRIES NO VECTOR-VALUED FIELD (a schema rule), so the
 // infeasibility block's five `Vec` members are absent and `ipqp.escape` carries
 // spec section 6.3's least-infeasible point's TWO SCALARS, not the point.
 std::string evidence_object(const IpqpTraceEscapeEvidence &e) {
@@ -388,52 +388,40 @@ static_assert(::hven::detail::kAggregateArity<TerminalCertificateCounters> ==
 // PLUS FOUR: `ssn`, `ipqp`, (since qp-cert-contract) `terminal_certificate` and `experimental`
 // are nested aggregates, each counted as ONE initializer by the arity trick and serialized through
 // its own table above (or, for `experimental`, its written list), so the table holds the direct
-// fields and the struct takes four more initializers. (M8 QPC-S's `witness` was one more until
-// step 9a moved its counters to the experimental store, and M8 QPD's `qpd` one more until step 9b
-// removed the QPD arms and made its surviving six counters direct fields.) (The history below was
-// written at PLUS TWO.) (37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` after both nested
-// aggregates -- last in declaration order, so the table order below is still
-// the struct's and every pre-existing offset is unmoved. 38 -> 39 at M7 W2 M4,
-// which appended `start_point_clamps` the same way and for the same reason.
-// 39 -> 44 at M7 W2 M1, which appended the five-field subproblem-exit group the
-// same way and for the same reason. 44 -> 49 at M7 W2 M2, which appended the
-// five-field restoration excursion record the same way and for the same reason
-// -- and which is where the table first carries `double` entries outside the
-// two nested aggregates; they are 8-byte members like every `Index` above them,
-// so the offsets stay monotone and the check below is unchanged. 49 -> 50 at
-// M7 W2 M3a, which appended `restoration_sub_status` to that record the same
-// way and for the same reason. It is the SECOND enum in the table, after
-// `start_level_used`, and the first field NARROWER than 8 bytes: a 4-byte
-// `RestorationSubStatus` last in the struct, which the struct's own 8-byte
-// alignment then pads, so the offsets stay monotone and `sizeof` moves
-// 848 -> 856. Its type was a bare `SolveStatus` until M7 W2 M3a fix1 replaced
-// it with the ten-valued enum that has an explicit `kNotRun` -- the SAME
-// underlying type and therefore the SAME width, so that re-derivation moved
-// `sizeof` no further and no pre-existing offset at all. 50 -> 56 at M7 W2 E4
-// fix round 1, which appended the QP engine's six-field E4 group -- the EQP-site
-// residual check's two, the unregularized polish's one and the terminal polish's
-// three -- the same way and for the same reason. They are `Index` again, so they
-// land 8-byte-aligned after `restoration_sub_status`'s 4 bytes of padding and the
-// offsets stay monotone. 56 -> 57 at M7 W2 E4 fix round 2, which made that group
-// SEVEN with `eqp_row_drift_refusals` -- appended LAST in the struct and last in
-// the table on the declared additive-trailing-key route, so no pre-existing offset
-// moves and `sizeof` goes 904 -> 912. 57 -> 60 at M7 W2 R2, which appended the
-// failed-subproblem step group and `nonfinite_subproblems` the same way and for the
-// same reason: three `Index` fields last, `sizeof` 912 -> 936. 60 -> 61 at M7 W2 W1,
-// `nonfinite_box_projections`, the same way: `sizeof` 936 -> 944. 61 -> 63 at M7 W2
-// P1E, `elastic_last_rung_fallbacks` and `restoration_reduction_resumes`, the same way:
-// `sizeof` 944 -> 960. 63 -> 77 at M7 QN stage 3, `eval_hess_calls` and the thirteen-field
-// quasi-Newton group, the same way: `sizeof` 960 -> 1072. 77 -> 79 at the QN review and
-// riders, `qn_nonpd_seen` and `qn_dimension`; 79 -> 80 at M7 W2 R2-1,
-// `nonfinite_step_rollbacks`, the same way: `sizeof` 1088 -> 1096. 80 -> 81 at M7 W2 SNR,
-// `restoration_feas_out`, the same way: `sizeof` 1096 -> 1104. 81 -> 82 at M7 W2 SCL,
-// `scaled_convergence_refusals`, the same way: `sizeof` 1104 -> 1112. 82 -> 83 at M7 W2 RST,
-// `restoration_curvature_switches`, the same way: `sizeof` 1112 -> 1120. 83 -> 85 at M8 DN-1,
-// `inertia_suspect_verdicts` and `inertia_wrong_verdicts`, the same way: `sizeof` +16.)
-// (Since M8 step 8c the history above is the DIAGNOSTICS block's: the 21 core fields moved to
+// fields and the struct takes four more initializers. (A `witness` aggregate was one more until its
+// counters moved to the experimental store, and a `qpd`
+// aggregate one more until its arms were removed and its surviving six counters became direct
+// fields.) (The history below was written at PLUS TWO.) (Every field below was appended LAST in
+// declaration order, so the table order is still the struct's and no pre-existing offset moves:
+// 37 -> 38 `polish_ignored`, appended after both nested aggregates; 38 -> 39 `start_point_clamps`;
+// 39 -> 44 the five-field subproblem-exit group; 44 -> 49 the five-field restoration excursion
+// record -- where the table first carries `double` entries outside the two nested aggregates;
+// they are 8-byte members like every `Index` above them, so the offsets stay monotone and the
+// check below is unchanged. 49 -> 50 `restoration_sub_status` on that record: the SECOND enum in
+// the table, after `start_level_used`, and the first field NARROWER than 8 bytes -- a 4-byte
+// `RestorationSubStatus` last in the struct, which the struct's own 8-byte alignment then pads,
+// so the offsets stay monotone and `sizeof` moves 848 -> 856. Its type was a bare `SolveStatus`
+// until it was replaced with the ten-valued enum that has an explicit `kNotRun` -- the SAME
+// underlying type and therefore the SAME width, so that change moved `sizeof` no further and no
+// pre-existing offset at all. 50 -> 56 the QP engine's six-field group -- the EQP-site residual
+// check's two, the unregularized polish's one and the terminal polish's three; they are `Index`
+// again, so they land 8-byte-aligned after `restoration_sub_status`'s 4 bytes of padding and the
+// offsets stay monotone. 56 -> 57 `eqp_row_drift_refusals`, making that group SEVEN -- appended
+// LAST in the struct and last in the table on the additive-trailing-key route, so no
+// pre-existing offset moves and `sizeof` goes 904 -> 912. 57 -> 60 the failed-subproblem step
+// group and `nonfinite_subproblems`: three `Index` fields last, `sizeof` 912 -> 936. 60 -> 61
+// `nonfinite_box_projections`: `sizeof` 936 -> 944. 61 -> 63 `elastic_last_rung_fallbacks` and
+// `restoration_reduction_resumes`: `sizeof` 944 -> 960. 63 -> 77 `eval_hess_calls` and the
+// thirteen-field quasi-Newton group: `sizeof` 960 -> 1072. 77 -> 79 `qn_nonpd_seen` and
+// `qn_dimension`; 79 -> 80 `nonfinite_step_rollbacks`: `sizeof` 1088 -> 1096. 80 -> 81
+// `restoration_feas_out`: `sizeof` 1096 -> 1104. 81 -> 82 `scaled_convergence_refusals`:
+// `sizeof` 1104 -> 1112. 82 -> 83 `restoration_curvature_switches`: `sizeof` 1112 -> 1120.
+// 83 -> 85 `inertia_suspect_verdicts` and `inertia_wrong_verdicts`: `sizeof` +16.)
+// (Since the counter split the history above is the DIAGNOSTICS block's: the 21 core fields moved
+// to
 // `SqpCounters`' own table, and the five nested aggregates plus `experimental` to
 // `SqpDiagnosticCounters`, which therefore takes its direct fields PLUS SIX; PLUS FIVE since
-// step 9a removed `witness`.)
+// `witness` was removed.)
 static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldCount + 1,
               "SqpCounters and HVEN_SQP_COUNTERS_FIELDS disagree: give the new core field an X() "
               "entry in its declaration position (`diagnostics` is the + 1).");
@@ -463,9 +451,9 @@ static_assert(::hven::detail::kAggregateArity<IpmDiagnosticCounters> ==
 // keeps the two in step: `SqpMajorRow` gaining a field stops the build here
 // until the field gets a key below.
 //
-// 30 is a COUNT OF INITIALIZERS, not a sizeof (plan amendment E). W4 T3 added
-// the six telemetry fields, and this number and the four golden lines moved
-// with them as a declared additive re-derivation (plan section 2 rule 6).
+// 30 is a COUNT OF INITIALIZERS, not a sizeof. The six telemetry
+// fields were added later, and this number and the four golden lines moved
+// with them as a declared additive re-derivation (docs/trace-schema-v0.md section 2 rule 6).
 static_assert(::hven::detail::kAggregateArity<QpModeTraceEvent> == 5,
               "QpModeTraceEvent gained or lost a field: give it a key in "
               "JsonLinesTraceSink::on_qp_mode, re-derive the qp.mode golden lines as a DECLARED "
@@ -579,7 +567,7 @@ static_assert(::hven::detail::kAggregateArity<IpmPhaseReport> == 16,
 
 JsonLinesTraceSink::JsonLinesTraceSink(std::ostream &out) : out_(out) {}
 
-// M7 W0 T5(c): the destructor flushes, under the only guard a destructor can
+// The destructor flushes, under the only guard a destructor can
 // carry. `flush()` propagates under an armed mask (the class contract), and a
 // destructor that let that escape would terminate the process during unwinding,
 // so the failure is swallowed HERE and nowhere else -- a caller who needs to see
@@ -625,7 +613,7 @@ void JsonLinesTraceSink::pop_depth() {
 }
 
 // Rule 2: the envelope leads every line, and `seq` counts from 1 so a reader can
-// prove it saw every line. `depth` is 0 for the whole of W4 T1.
+// prove it saw every line. `depth` is 0 for the whole of the first schema version's envelope.
 void JsonLinesTraceSink::write_line(const char *ev, const std::string &body, const char *eng) {
     ++seq_;
     std::string line = "{\"v\":1,\"ev\":\"";
@@ -755,7 +743,7 @@ void JsonLinesTraceSink::on_qp_mode(const QpModeTraceEvent &event) {
     key_index(b, first, "iters", event.iters);
     // THE TRAILING KEY, and it is trailing because rule 6 freezes this event:
     // a frozen event's golden line moves only by a declared additive TRAILING
-    // key. W4 T5 declared this one (docs/trace-schema-v0.md, the freeze table).
+    // key. It is declared in docs/trace-schema-v0.md, the freeze table.
     key_enum(b, first, "site", to_json(event.site));
     write_line("qp.mode", b);
 }
@@ -778,7 +766,7 @@ void JsonLinesTraceSink::on_fallback_verdict(const SqpFallbackVerdictTraceEvent 
     write_line("fallback.verdict", b);
 }
 
-// --- M6 W5 T8.7b: the interior-point engine's last direct prints ----------
+// --- the interior-point engine's former direct prints ----------
 //
 // FIVE ADDITIVE RECORDS, and `v` STAYS 0. Section 8 of docs/trace-schema-v0.md
 // says so in its own words -- "ADDITIVE changes -- new events, new enum
@@ -920,7 +908,7 @@ void key_opt_ladder(std::string &b, bool &f, const std::optional<SqpElasticLadde
     b += "{" + o + "}";
 }
 
-// `iter.diagnostics.sqp.qp_second_order_diagnostics` (DIAGNOSTIC; S0 spec r6 section 8): null, or
+// `iter.diagnostics.sqp.qp_second_order_diagnostics` (DIAGNOSTIC): null, or
 // the provenance object in declaration order, every absent optional null.
 void key_opt_second_order_diagnostics(std::string &b, bool &f,
                                       const std::optional<QpSecondOrderDiagnostics> &d) {

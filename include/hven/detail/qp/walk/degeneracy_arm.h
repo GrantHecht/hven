@@ -3,7 +3,7 @@
 
 #pragma once
 
-// degeneracy_arm.h — M7 W2 M5's DEGENERACY EXPERIMENT: two arms over the
+// degeneracy_arm.h — THE DEGENERACY EXPERIMENT: two arms over the
 // primal active-set walk's drop and add rules, plus a trace-only DIAGNOSTIC
 // half, on the `HVEN_TESTING` test-seam convention docs/testing.md describes
 // and CLAUDE.md §8 mandates ("use this convention for any new need rather than
@@ -20,23 +20,22 @@
 // link `hven::hven`.
 //
 // WHY IT IS A SEPARATE FILE, AND INCLUDED FROM INSIDE `walk_trace.h`. The
-// same two reasons M4's `anti_cycling_arm.h` gives: `walk_trace.h`
+// same two reasons the anti-cycling experiment's `anti_cycling_arm.h` gives: `walk_trace.h`
 // carries a RECORD-ONLY contract proved as a test, and an ARM is the opposite
 // thing (armed, it is meant to change a decision), so the two live apart; and
 // the include sits inside `walk_trace.h`'s own `#ifdef HVEN_TESTING` block
 // rather than in `walk_engine.h`, so no production translation unit gains a
-// LINE. It is separate from M4's arm file because it is a separate experiment
-// with a separate switch: M4's arms are pivot-RULE arms (which candidate, what
-// step); these are DEGENERACY arms (whether a decision is admissible at all),
-// and M5's legs arm them independently of M4's.
+// LINE. It is separate from the anti-cycling arm file because it is a separate
+// experiment with a separate switch: those arms are pivot-RULE arms (which
+// candidate, what step); these are DEGENERACY arms (whether a decision is
+// admissible at all), and this experiment's legs arm them independently.
 //
 // ===========================================================================
 // WHAT THE EXPERIMENT IS ABOUT
 // ===========================================================================
 //
-// M7 W2 M4c's trace study classified 100 051 core drop→same-bound-re-add
-// events in the ten shipped SQP default-path failures
-// (`.superpowers/m7-w2-m4c-report.md`, §4.1):
+// A trace study classified 100 051 core drop→same-bound-re-add
+// events in the ten shipped SQP default-path failures:
 //
 //   * 68.5 % occur on a working set that is PROVABLY linearly dependent —
 //     `me + |W| > n` after the drop, by up to +106 rows. On such a set the
@@ -68,7 +67,7 @@
 // the role of tolerances at a degenerate vertex.
 //
 // ARM B — INDEPENDENCE-PRESERVING ADD, for the first. DESIGNED in the RULE
-// DRAFT below and BUILT, as the settler's ruling R3 scopes it, in ONE of its
+// DRAFT below and BUILT, as rule R3 (b1 primary, b2 conditional) scopes it, in ONE of its
 // two forms:
 //
 //   * b1, THE INDEPENDENCE-PRESERVING RATIO TEST — built. Candidates in ratio
@@ -117,7 +116,7 @@
 //              aᵀp = yᵀ (A_W p) = μ · yᵀ λ_W .
 //
 //       This is THE LEAK. With `dual_mu = 1e-8` and the multiplier magnitudes
-//       M4c read off the failing cells (‖λ‖ up to ~4e+03 on ACOPP57), the leak
+//       the trace study read off the failing cells (‖λ‖ up to ~4e+03 on ACOPP57), the leak
 //       reaches ~1e-04 — four to eight orders of magnitude above
 //       `kEngineDenomTol = 1e-12`, which is the only eligibility test the
 //       ratio test applies. A dependent constraint is therefore fully eligible
@@ -125,14 +124,14 @@
 //       regularization keeps the KKT matrix factorizable") is describing
 //       exactly the mechanism that makes it so.
 //
-//  (ii) THE ITERATE IS NOT EXACTLY ON ITS WORKING SET. M4c measured
+//  (ii) THE ITERATE IS NOT EXACTLY ON ITS WORKING SET. The trace study measured
 //       `active_res_inf / step_tol` medians of 1e+04 to 1e+09 on the failing
 //       cells. `A_W x ≠ b_W`, so `A_W p = (b_W + μλ) − A_W x` carries that
 //       residual on top of the leak.
 //
 // (iii) ROUNDING. Even with (i) and (ii) removed, `aᵀp` is a floating-point
 //       dot product, so an exactly dependent `a` has `|aᵀp| ≈ ε‖a‖‖p‖`. On
-//       BRITGAS solve 4, where M4c records `‖p‖∞ = 2.5e+10`, that floor alone
+//       BRITGAS solve 4, where the trace study records `‖p‖∞ = 2.5e+10`, that floor alone
 //       is ~1e-06 — again far above `kEngineDenomTol`.
 //
 // SO THE DIAGNOSTIC IS OBLIGED TO SAY WHICH ONE IT IS, and it does: per add it
@@ -151,15 +150,16 @@
 //
 // *** SUPERSEDED IN ITS ORACLE BY AMENDMENT A1, AND THE SUPERSESSION IS A
 // *** MEASUREMENT, NOT A PREFERENCE. What B.2 proposed -- and what was built
-// *** and gated at `3899bad6` -- was a back-solve through a delta/mu
-// *** REGULARIZED local KKT factor. The Codex review of M4b/M4c (item 4)
+// *** and gated -- was a back-solve through a delta/mu
+// *** REGULARIZED local KKT factor. A design review
 // *** objected that the `-mu I` block is exactly what makes a dependent row
 // *** factorizable, so one solve against that factor need not test the rank
 // *** of the UNREGULARIZED active-row matrix at all. The implementer then
-// *** MEASURED it: with the integer screen off, on M4's period-2 QP, the
+// *** MEASURED it: with the integer screen off, on the anti-cycling
+// *** experiment's period-2 QP, the
 // *** representation residual was bimodal at 1.0000000272292198e-08 (99
 // *** candidates) and order one (3 candidates) -- the dependent population
-// *** sitting exactly ON `dual_mu = 1e-8`, which is also the pre-registered
+// *** sitting exactly ON `dual_mu = 1e-8`, which is also the pre-declared
 // *** tolerance, so the test classified all 99 as independent by a relative
 // *** hair and converted nothing. THE PARAGRAPHS BELOW ARE KEPT AS THE RECORD
 // *** OF WHAT WAS PROPOSED AND WHY IT FAILED; the oracle actually built is
@@ -213,13 +213,13 @@
 //
 // --- B.3  THE DEFAULT ACTION AS FIRST DESIGNED: THE CLASSICAL EXCHANGE ------
 //
-// SUPERSEDED BY SETTLER RULING R3, WHICH MADE b1 THE PRIMARY ARM AND b2 THE
+// SUPERSEDED BY RULE R3, WHICH MADE b1 THE PRIMARY ARM AND b2 THE
 // CONDITIONAL ONE. What follows is the exchange as it was designed; the ARM B2
 // block at the end of this file records why the condition does not hold and
 // what was registered instead. It is kept rather than deleted because the
 // registered design item IS this text.
 //
-// On a DEPENDENT blocker the pre-registered action is the exchange of Gill,
+// On a DEPENDENT blocker the action declared in advance is the exchange of Gill,
 // Murray & Wright, *Practical Optimization* (1981) ch. 5 (the working set is
 // DEFINED there as a linearly independent subset of the active set, and a
 // blocking constraint dependent on it is swapped for a member rather than
@@ -230,8 +230,8 @@
 // blocker most nearly reproduces, so the exchanged set is the best-conditioned
 // of the admissible swaps.
 //
-// *** AND THE REFERENCE FOR THAT RULE IS SWAPPED BY AMENDMENT A4. The review's
-// *** item 5 is that "largest dependency coefficient" is not theorem-backed:
+// *** AND THE REFERENCE FOR THAT RULE IS SWAPPED BY POINT A4. A review found
+// *** that "largest dependency coefficient" is not theorem-backed:
 // *** Gill & Wong, "Methods for convex and general quadratic programming",
 // *** *Math. Prog. Comp.* 7 (2015) §4 formulate the working set as linearly
 // *** independent throughout and give a MULTIPLIER-AWARE exchange with the
@@ -251,7 +251,7 @@
 // linearly independent working set and the infeasibility it accepts is
 // measured rather than hidden.
 //
-// --- B.4  THE IMPLEMENTABILITY QUESTION THE BRIEF ASKS ----------------------
+// --- B.4  THE IMPLEMENTABILITY QUESTION THE DESIGN MUST ANSWER --------------
 //
 // ANSWERED, FOR BOTH ARMS. (1) is answered for b1 by NOT using the retained
 // factor at all: the dependency test runs on a LOCAL eliminated-form factor
@@ -277,15 +277,15 @@
 //      homotopy bookkeeping) survive a same-pass swap without a production
 //      change.
 //
-// IF EITHER TURNS OUT TO BE FALSE, the brief's instruction is explicit: STOP
+// IF EITHER TURNS OUT TO BE FALSE, the design's instruction is explicit: STOP
 // and write why, and DO NOT build a different rule silently.
 //
 // ===========================================================================
-// THE AMENDED DESIGN (settler amendments A1-A12, 2026-09-22) -- WHAT IS
+// THE AMENDED DESIGN (points A1-A12) -- WHAT IS
 // ACTUALLY BUILT BELOW, AND WHICH MUTATION SITE IS COVERED HOW
 // ===========================================================================
 //
-// The rulings R1-R7 above were amended after the Codex review of M4b/M4c.
+// The draft rules R1-R7 were amended after a design review of the first build.
 // A1-A12 OVERRIDE R2, R5 and R6 where they conflict; R1, R3, R4 and R7 stand.
 // What the code below implements, in one list:
 //
@@ -302,7 +302,7 @@
 //       walk has, plus an ENTRY REPAIR that makes the seed set independent
 //       before the first pass, plus a REFUSAL (disarm and proceed unarmed)
 //       when the MANDATORY rows are themselves dependent.
-//   A4  NO EXCHANGE IN M5. b2 is registered with Gill & Wong (2015)'s
+//   A4  NO EXCHANGE IN THIS EXPERIMENT. b2 is registered with Gill & Wong (2015)'s
 //       multiplier-aware exchange as its reference.
 //   A5  THE LEAK MEASUREMENT IS STRENGTHENED: normalized `a^T p`, the worst
 //       retained-row leak, the ratio to `mu*||lambda_W||_inf`, the
@@ -316,7 +316,7 @@
 //       solve continues unarmed; that cell's verdict is UNSUPPORTED. It is
 //       not a global stop.
 //  A10  A PASSED-OVER CONSTRAINT'S POST-STEP VIOLATION IS BOUNDED BY THE LEAK
-//       or the pass-over was wrong; the bound is pre-registered in
+//       or the pass-over was wrong; the bound is declared in advance in
 //       `b1_leak_bound_holds` and every failure is counted.
 //  A11  THE QR IS BUILT ONCE PER PASS and reused wherever a mutation goes
 //       through the predicate; the build count is a declared counter.
@@ -361,7 +361,7 @@
 // It does not run the walk, it takes no ratio test and it reaches no add
 // rule; its working set is an argument, not a decision. An arm that rewrote
 // it would be changing what the caller asked for rather than what the walk
-// chose. It is named here so the omission is a ruling and not an oversight.
+// chose. It is named here so the omission is a decision and not an oversight.
 //
 // --- WHAT THE ARM STILL CANNOT SEE ----------------------------------------
 //
@@ -427,7 +427,7 @@ namespace hven::detail::testing {
 /// runs the unmodified production statements under `kOff`, rather than a
 /// generalized form specialized by a neutral parameter.
 ///
-/// `kBoth` exists because M5's legs run `a+b` together on the same cells; it
+/// `kBoth` exists because the experiment's legs run `a+b` together on the same cells; it
 /// is not a third rule.
 enum class QpDegeneracyArm : int {
     kOff = 0,
@@ -453,7 +453,7 @@ struct QpDegeneracyParams {
     double dependency_tol = 1e-8;
 
     /// ARM B's integer screen, on or off, so a leg can separate the screen's
-    /// effect from the numeric test's. TRUE is the briefed rule.
+    /// effect from the numeric test's. TRUE is the designed rule.
     bool integer_screen = true;
 
     /// THE RATIO TEST'S OWN ELIGIBILITY CONSTANTS, so that arm b1's candidate
@@ -465,14 +465,14 @@ struct QpDegeneracyParams {
     /// `dependency_tol`'s is: `walk_engine.h` includes this file (through
     /// `walk_trace.h`) ABOVE its own declarations of them. They are TIED to
     /// the engine's own constants by `static_assert`s in `src/qp/walk/walk_engine.cpp`
-    /// beside M4's, where both are visible, so an edit to either one fails the
+    /// beside the anti-cycling arm's, where both are visible, so an edit to either one fails the
     /// build rather than silently giving the arm a different candidate set.
     double negligible_pivot = 1e-12;
     double step_tie_tol = 1e-9;
 
     /// A CEILING on how many candidates ONE pass may put through the
-    /// dependency test. `0` is UNBOUNDED, and unbounded is the pre-registered
-    /// rule (settler ruling R3/R4: candidates in ratio order until an
+    /// dependency test. `0` is UNBOUNDED, and unbounded is the declared
+    /// rule (R3/R4: candidates in ratio order until an
     /// independent one is found). The ceiling exists so a leg that meets a
     /// vertex with thousands of tied blockers can bound its own budget
     /// DECLAREDLY -- a truncation is counted
@@ -528,7 +528,7 @@ struct QpDegeneracyArmState {
     /// call whose residual the trace records as `stat_scale`, not a second
     /// derivation. NaN until a pass publishes one.
     ///
-    /// WHY IT IS PUBLISHED RATHER THAN RECOMPUTED. The brief's instruction is
+    /// WHY IT IS PUBLISHED RATHER THAN RECOMPUTED. The design's instruction is
     /// to share the computation and not to re-derive a second scale, and there
     /// is a substantive reason beyond cost: two derivations can drift, and an
     /// arm whose threshold is "the quantity `free_block_stationarity`
@@ -557,7 +557,7 @@ struct QpDegeneracyArmState {
     /// Passes on which the scaled test emptied the candidate set that the
     /// absolute test would have left non-empty: the drop was not merely
     /// re-chosen, it was NOT MADE. This is the direct read-out of the arm's
-    /// pre-registered prediction and is why it is counted separately from the
+    /// prediction stated in advance and is why it is counted separately from the
     /// candidate total.
     static inline thread_local Index scaled_drops_prevented = 0;
     /// The largest `|λ|/scale` among every refused candidate. Zero when
@@ -627,8 +627,8 @@ struct QpDegeneracyArmState {
     /// (production's choice stands, bit for bit) and counts it here.
     static inline thread_local Index indep_enumeration_mismatches = 0;
     /// THE HARD INVARIANT, AS AMENDMENT A2 REDEFINES IT: not the row count
-    /// `me + |W| - n <= 0` (necessary, NOT sufficient -- the Codex review's
-    /// item 2) but `rank(R) == me + |W| <= n`, read off the SAME
+    /// `me + |W| - n <= 0` (necessary, NOT sufficient, as a
+    /// review found) but `rank(R) == me + |W| <= n`, read off the SAME
     /// decomposition at the SAME tolerance. `me + |W| - n` is still kept,
     /// because a positive value is an integer PROOF of a violation and is
     /// free; `Index` min means "the arm never read the set".
@@ -636,7 +636,7 @@ struct QpDegeneracyArmState {
     /// The largest `me + |W| - rank(R)` the arm ever read: zero on a run that
     /// held the invariant throughout.
     static inline thread_local Index indep_rank_deficit_max = 0;
-    /// AMENDMENT 1 TO THE RULE (settler, 2026-09-22), C4's STATISTIC, PER
+    /// THE CONDITIONING STATISTIC, PER
     /// SOLVE: the largest `cond(R)` any decomposition this solve took
     /// reported. `cond(R)` is the R-diagonal ratio `|R(0,0)| / |R(k-1,k-1)|`
     /// at the decomposition's own rank `k` -- the standard rank-revealing-QR
@@ -679,7 +679,7 @@ struct QpDegeneracyArmState {
     /// never acted on, because refusing to put back a member the probe removed
     /// for a trial would change the probe's contract rather than the add rule.
     static inline thread_local Index indep_probe_restore_dependent = 0;
-    /// AMENDMENT A10's PRE-REGISTERED BOUND, failed: a passed-over
+    /// AMENDMENT A10's DECLARED BOUND, failed: a passed-over
     /// constraint whose post-step violation exceeded
     /// `(mu*||lambda_W||_inf + eps*||a||*||p||) * alpha * 10`. A nonzero value
     /// is a FINDING -- the candidate was not merely leaking -- and makes that
@@ -831,11 +831,10 @@ struct QpDegeneracyArmState {
 };
 
 // ===========================================================================
-// ARM B1 -- THE INDEPENDENCE-PRESERVING RATIO TEST (settler ruling R3)
+// ARM B1 -- THE INDEPENDENCE-PRESERVING RATIO TEST (rule R3)
 // ===========================================================================
 //
-// RETIRED AS AN INSTRUMENT (M7 W2 M5 fix round 1, settler adjudication on the
-// Codex review's Critical 2, 2026-09-22). The review refuted this arm's
+// RETIRED AS AN INSTRUMENT, after a review refuted this arm's
 // no-independent-blocker full-step fallback: on `READING6` and `ZAMB2-8`,
 // where the arm held its invariant end to end, it deliberately crossed a
 // known feasible blocker whenever every candidate read dependent, took the
@@ -855,12 +854,12 @@ struct QpDegeneracyArmState {
 // (`src/qp/walk/walk_engine.cpp:2530`). No redesign of arm b1 ships in this round --
 // the production design item is an independent active working set with a
 // multiplier-aware exchange (Gill & Wong, *Math. Prog. Comp.* 7 (2015) §4),
-// registered in the M5 README's item 2 and NOT this ratio-order/full-step
-// rule. Every M5 row for arm b1 and arm a+b1 is to be read as UNSUPPORTED
-// per RULE.md (already true of the verdict on independent grounds -- A9's
+// registered as a design item and NOT this ratio-order/full-step
+// rule. Every experiment row for arm b1 and arm a+b1 is to be read as UNSUPPORTED
+// (already true of the verdict on independent grounds -- A9's
 // more-than-half-disarmed rule and the two HARM findings). The code below is
-// UNCHANGED by this notice: it remains exactly what M5 measured, behind the
-// same `HVEN_TESTING`-only, off-by-default switch, so the pinned M5 evidence
+// UNCHANGED by this notice: it remains exactly what the experiment measured,
+// behind the same `HVEN_TESTING`-only, off-by-default switch, so the pinned evidence
 // stays reproducible against it.
 //
 // The rule, in one sentence: take the ratio test's candidates IN RATIO ORDER
@@ -925,7 +924,7 @@ struct QpB1Candidate {
     // ---- AMENDMENT A5's STRENGTHENED LEAK MEASUREMENT --------------------
     /// `‖a‖₂`, and the NORMALIZED derivative `aᵀp / (‖a‖₂‖p‖₂)` -- the
     /// quantity that is comparable across rows of different scale, which a
-    /// bare `aᵀp` is not (the Codex review's item 6).
+    /// bare `aᵀp` is not.
     double a_norm = 0.0;
     double a_dot_p_normalized = std::numeric_limits<double>::quiet_NaN();
     /// `aᵀp / (μ‖λ_W‖∞)`: the leak in units of the bound B.0 derives for it.
@@ -976,8 +975,8 @@ struct QpB1Outcome {
     Index rows = 0;
     Index rank = 0;
     Index qr_builds = 0;
-    /// C4's STATISTIC for the decomposition this pass decided against, carried
-    /// onto the record as `add_b1_cond_r`. NaN when no decomposition was
+    /// The conditioning statistic `cond(R)` for the decomposition this pass
+    /// decided against, carried onto the record as `add_b1_cond_r`. NaN when no decomposition was
     /// taken.
     double cond_r = std::numeric_limits<double>::quiet_NaN();
     /// A8's three-mechanism split, for THIS pass: pass-overs where the screen
@@ -1174,10 +1173,11 @@ inline Vec b1_candidate_row(const QpProblem &qp, bool is_ineq, Index idx) {
 ///
 /// WHY A QR OF THE UNREGULARIZED ROWS AND NOT THE KKT FACTOR. The superseded
 /// design tested a candidate by back-solving through a delta/mu-REGULARIZED
-/// local KKT factor. The Codex review's item 4 and amendment A1 reject that,
-/// and the predecessor's own measurement is why: with the screen off, on M4's
-/// period-2 QP, the representation residual through that factor was BIMODAL
-/// at 1.0000000272e-08 and order one -- i.e. the dependent population sat
+/// local KKT factor. A design review and amendment A1 reject that,
+/// and the predecessor's own measurement is why: with the screen off, on the
+/// anti-cycling experiment's period-2 QP, the representation residual
+/// through that factor was BIMODAL at 1.0000000272e-08 and order one -- i.e.
+/// the dependent population sat
 /// exactly ON `dual_mu = 1e-8`, because the `-mu I` block is precisely what
 /// makes a dependent row factorizable. A tolerance derived from the same `mu`
 /// therefore cannot separate the two populations except by a relative hair.
@@ -1198,7 +1198,7 @@ struct QpB1Rank {
     Index rows = 0;
     Index n = 0;
     Index rank = 0;
-    /// C4's STATISTIC, at THIS decomposition: `|R(0,0)| / |R(rank-1,rank-1)|`
+    /// The conditioning statistic `cond(R)`, at THIS decomposition: `|R(0,0)| / |R(rank-1,rank-1)|`
     /// off `matrixQR()`'s diagonal. NaN when no decomposition was taken (the
     /// empty working set); `+inf` when the trailing pivot is an exact zero,
     /// which is a rank-deficient set saying so rather than a number to floor.
@@ -1239,9 +1239,8 @@ inline QpB1Rank &b1_site_rank() {
 /// Builds the decomposition if the cached one is not the current set's.
 /// Returns false, counted, when it throws -- a candidate whose test could not
 /// be taken is left UNREFUSED.
-/// C4's STATISTIC (settler ruling on the halt, 2026-09-22; RULE.md AMENDMENT
-/// 1): the rank-revealing QR's own conditioning read, taken off `matrixQR()`'s
-/// diagonal as
+/// THE CONDITIONING STATISTIC: the rank-revealing QR's own conditioning read,
+/// taken off `matrixQR()`'s diagonal as
 ///
 ///        cond(R)  =  |R(0,0)| / |R(k-1,k-1)| ,    k = rank(R)
 ///
@@ -1690,7 +1689,7 @@ inline QpB1Outcome b1_select_blocker(const QpProblem &qp, const WorkingSet &ws, 
     return o;
 }
 
-/// AMENDMENT A10's PRE-REGISTERED BOUND, on ONE passed-over constraint.
+/// AMENDMENT A10's DECLARED BOUND, on ONE passed-over constraint.
 ///
 /// A pass-over is justified by the claim that the candidate blocked only
 /// because the direction LEAKED through it. If that is what happened, the
@@ -1713,7 +1712,7 @@ inline bool b1_leak_bound_holds(double violation, double leak_bound, double a_no
 /// violated at the iterate the walk actually moved to. Zero when nothing was
 /// passed over, and zero when every passed-over constraint is still satisfied.
 ///
-/// IT ALSO APPLIES AMENDMENT A10's PRE-REGISTERED BOUND, per constraint, and
+/// IT ALSO APPLIES AMENDMENT A10's DECLARED BOUND, per constraint, and
 /// counts every failure: a violation larger than the leak can account for is
 /// a finding about the RULE, not a number to report and move past. `exceeded`
 /// receives this pass's count.
@@ -1739,7 +1738,7 @@ inline double b1_passed_over_violation(const QpProblem &qp, const Vec &x_new, co
 }
 
 // ===========================================================================
-// ARM B2 -- THE CLASSICAL EXCHANGE: REGISTERED, NOT BUILT (settler ruling R3)
+// ARM B2 -- THE CLASSICAL EXCHANGE: REGISTERED, NOT BUILT (rule R3)
 // ===========================================================================
 //
 // R3 makes b2 conditional: "build it only if it is implementable within the
@@ -1771,10 +1770,10 @@ inline double b1_passed_over_violation(const QpProblem &qp, const Vec &x_new, co
 //      or carry a direction whose face no longer exists. Either choice is a
 //      change to the walk's pass structure, i.e. a production change.
 //
-// AMENDMENT A4 DROPS b2 OUTRIGHT FOR M5 AND FIXES ITS REFERENCE: the
+// AMENDMENT A4 DROPS b2 OUTRIGHT FOR THIS EXPERIMENT AND FIXES ITS REFERENCE: the
 // registered item is Gill & Wong (2015) §4's MULTIPLIER-AWARE exchange, with
 // its sign conditions and its prohibition on removing mandatory rows -- not
-// B.3's "largest dependency coefficient", which the review's item 5 showed is
+// B.3's "largest dependency coefficient", which a review showed is
 // not theorem-backed. The three implementability reasons above stand
 // unchanged and are why the item is registered rather than built.
 //

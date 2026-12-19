@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Phase-5 Task 1: the F7 collocation-chain
+// The F7 collocation-chain
 // scale generator of tests/model/support/scale_problems.h, held to the two gates
-// tests/model/test_parametric_families.cpp holds F1-F6 to, plus the two Phase-5
+// tests/model/test_parametric_families.cpp holds F1-F6 to, plus the two
 // additions that are the point of this family.
 //
 //   1. THE TRANSCRIPTION GATE (small N). Every analytic derivative is
@@ -23,12 +23,12 @@
 //   3. THE SCALE GATES, at n = 10^4 (N = 10^3) and n = 10^5 (N = 10^4), with
 //      the runtime budgets stated and the measured values recorded below.
 //   4. THE PARAMETRIC CONTRACT: patterns independent of x, of p, and -- the
-//      Phase-5 Task-0 clause -- of obj_scale and of the multiplier VALUES.
+//      pattern-invariance clause -- of obj_scale and of the multiplier VALUES.
 //
 // WHY THE BIG GATES DO NOT USE assert_hessian. derivative_check.h's Hessian
 // checker densifies eval_hess into an n x n Eigen::MatrixXd, which is 8e8
 // bytes at n = 10^4 and 8e10 at n = 10^5 -- not a slow test, an impossible
-// one. The substitute is the Phase-4 Task-8 precedent
+// one. The substitute is the earlier precedent
 // (ParametricF3.ScaleReadinessAtTenThousand in
 // tests/model/test_parametric_families.cpp): the exact sparsity STRUCTURE, entry by
 // entry against the closed-form counts, plus a DIRECTIONAL H*v check against a
@@ -67,6 +67,7 @@
 #include "model/support/derivative_check.h"
 #include "model/support/scale_problems.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "support/route_reference.h"
 
 // by-value oracle of the in-place hot path; migration is a separate task
 HVEN_SUPPRESS_DEPRECATED_BEGIN
@@ -112,8 +113,8 @@ const std::vector<double> &path_samples() {
 // is what this file measured before the cap was raised. Every SUBSEQUENT major
 // costs 2 minors, so the cost is entirely in that one step. Raising the cap is
 // how a fixture asks the engine the question it was built to ask; whether the
-// DEFAULT should move is a Phase-5 policy question for the scale study
-// (Task 3), not something a test-support file decides. ANSWERED, in part, by
+// DEFAULT should move is a policy question for the scale study,
+// not something a test-support file decides. ANSWERED, in part, by
 // that study: docs/notes/2026-07-30-scale-study-cold.md section 5 measures the
 // default failing from n ~ 250 upward and recommends a driver-level SIZE-
 // SCALING rule rather than a new constant -- but recommends only, since a
@@ -123,13 +124,13 @@ const std::vector<double> &path_samples() {
 // EVERY COUNTER IN THIS COMMENT AND IN THE TWO CARRIES BELOW WAS MEASURED ON
 // clang, MKL PARDISO (Linux), this development machine -- the phase's standing
 // rule for counter statements. Nothing here is asserted; the numbers exist so
-// Task 3 can budget from them rather than rediscover them.
+// the scale study can budget from them rather than rediscover them.
 //
-// CARRY 1 FOR TASK 3 -- MINORS TRACK ADMITTED ROWS ROUGHLY 1:1, so the cap has
+// CARRY 1 FOR THE SCALE STUDY -- MINORS TRACK ADMITTED ROWS ROUGHLY 1:1, so the cap has
 // to be budgeted from the problem size, not guessed. First-major minors at
 // p = 0.85: N = 30 -> 289, N = 50 -> 629, N = 70 -> 1069, N = 100 -> 954
-// (review round 1). Those counts are at the ns = 3, nc = 2 shape, where
-// n = N*(ns + nc) = 5N, so Task 3's n = 10^4 pin is N = 2000 with ~1790 active
+// Those counts are at the ns = 3, nc = 2 shape, where
+// n = N*(ns + nc) = 5N, so the scale study's n = 10^4 pin is N = 2000 with ~1790 active
 // path rows plus bound activity -- an earlier version of this sentence said
 // N = 10^3, which is n = 5000 at that shape, not 10^4. Expect on the order of
 // 10^4 minors there -- 20x the engine default and 2x this fixture's own 5000.
@@ -150,7 +151,7 @@ const std::vector<double> &path_samples() {
 // nor in 13 min at 50000 (both killed). That is a >100x wall-time jump for a
 // 2x size step, against ~4.4x per doubling from N = 50 to N = 100.
 //
-// *** DIAGNOSED AND CLOSED BY PHASE-5 TASK 3. ***
+// *** DIAGNOSED AND CLOSED BY THE SCALE STUDY. ***
 // docs/notes/2026-07-30-scale-study-cold.md sections 2.1-2.4 is the record; the
 // verdict, so a reader of THIS file does not have to open that one to learn
 // whether the question is still live:
@@ -162,7 +163,7 @@ const std::vector<double> &path_samples() {
 //   into K0 its sparsity pattern changes and Pardiso must re-analyze.
 //
 //   WHAT CROSSES THE CAP IS THE PIN COUNT (the Theta(N) pinned CONTROLS), not
-//   the active path rows -- Phase-5 Task 4 measured the stack's composition at
+//   the active path rows -- a later measurement of the stack's composition at
 //   every breach and found it 100% pins, and FIXED the resulting latch thrash
 //   in walk_engine.h. See docs/notes/2026-07-31-schur-cap-policy.md sections 1-2;
 //   with that fix N = 150 costs 4.8 s instead of 87 s (the single-threaded
@@ -180,7 +181,7 @@ const std::vector<double> &path_samples() {
 //
 //   EVERY PAIR IN THAT SENTENCE IS NOW A WHOLE-SOLVE COUNT, which is what
 //   SqpCounters reports and therefore what a reader of this file can check
-//   directly. The symbolic-analysis pair was "272 vs 1" here through Task 3;
+//   directly. The symbolic-analysis pair was "272 vs 1" here through the first study;
 //   those are the ONE BIG SUBPROBLEM's counts, from that task's --qp-csv
 //   per-subproblem table, and the other three subproblems contribute the
 //   remaining 2 in each column. Corrected to one consistent level by Phase-5
@@ -197,11 +198,11 @@ const std::vector<double> &path_samples() {
 // 6: at N = 800 a single QP subproblem consumes whatever cap it is given
 // without converging (the solve still returns kOptimal, in 279 s at a cap of
 // 20000 and 4944 s at 500000). Unreachable at the shipped default cap.
-// MARKED NOTE, PHASE-6 TASK 4 (M6): `opts.qp.max_iterations = 5000` below is now an
+// MARKED NOTE: `opts.qp.max_iterations = 5000` below is now an
 // EXPLICIT cap in the precedence sense (qp_types.h's QpOptions::max_iterations) rather
 // than merely a raised one -- it wins outright over the size-derived default,
 // so every figure this file publishes is measured at exactly the cap it always
-// was and none of them moved under M6.
+// was and none of them moved when the size-derived cap arrived.
 SqpOptions tight_options() {
     SqpOptions opts;
     opts.common.optimality_tol = 1e-9;
@@ -256,7 +257,7 @@ struct ModelPattern {
     }
 };
 
-// The Phase-5 Task-0 clause: the probe varies obj_scale and the multiplier
+// The pattern-invariance clause: the probe varies obj_scale and the multiplier
 // VALUES as well as x, because two callers (the warm-start ingest probe and
 // the restoration model) build at zero multipliers / zero obj_scale.
 ModelPattern patterns_at(const NlpModel &model, const Vec &x, double obj_scale, double mult) {
@@ -282,7 +283,7 @@ Vec probe_direction(Index n, int seed) {
     return v;
 }
 
-// peak_rss_mib() -- PHASE-5 TASK 2 moved this from a local helper here into
+// peak_rss_mib() -- moved from a local helper here into
 // tests/model/support/scale_problems.h so bench/bench_scale.cpp can share the same
 // /proc/self/status parser rather than duplicating it; see that header's own
 // note for the -1 sentinel contract (unchanged) and this file's THE PEAK-RSS
@@ -444,7 +445,7 @@ TEST(ScaleF7, AnalyticPathMatchesColdSolveAtTenNodes) {
 }
 
 // THE COST OF A COLD SOLVE IS ENTIRELY IN THE ACTIVE WINDOW, AND IT IS STEEP.
-// Measured (review round 1's standalone probe, clang, MKL Pardiso, this
+// Measured (a standalone probe, clang, MKL Pardiso, this
 // development machine, with tight_options() verbatim), per parameter value:
 //
 //     N = 100, p = 0.85 (88 of 100 rows active)  84.8 s Debug / 2.62 s Release
@@ -499,20 +500,20 @@ TEST(ScaleF7, AnalyticPathMatchesColdSolveAtHundredNodes) {
 // =====================================================================
 // 2c. THE WIDE-WINDOW WALK -- WHAT THE MINORS ARE SPENT ON.
 //
-// PHASE-6 TASK 3. docs/notes/2026-08-03-identification-stall-study.md is the
+// docs/notes/2026-08-03-identification-stall-study.md is the
 // study; this is its regression net, at the two smallest sizes that exhibit
 // the mechanism (N = 30 costs 0.08 s Release, N = 50 costs 0.43 s -- the same
 // two sizes AnalyticPathMatchesColdSolveAt{Ten,Fifty}Nodes already run per
 // commit, so nothing here changes the suite's cost profile materially).
 //
 // WHAT IS BEING PINNED, AND WHY IT IS THE MECHANISM RATHER THAN A NUMBER.
-// Phase 5 closed with the F7 wide-window minor-stall open and its mechanism
-// unknown, and the phase-6 design spec's standing hypothesis for it was
-// "degenerate working-set churn". The eleven QpCounters fields Task 3 added
+// The scale study closed with the F7 wide-window minor-stall open and its mechanism
+// unknown, and the design spec's standing hypothesis for it was
+// "degenerate working-set churn". The eleven QpCounters fields added then
 // (solver_counters.h, observation-only) separate that compound hypothesis into its
 // independent halves, and the corpus answers them differently:
 //
-//   CHURN: YES, AND IT IS A ROW PHENOMENON. Fix round 1 added the
+//   CHURN: YES, AND IT IS A ROW PHENOMENON. The
 //                      constraint-CLASS split, because the merged counters
 //                      could not tell "each row re-acquired several times"
 //                      from "many DISTINCT bounds touched once each" -- the
@@ -528,7 +529,7 @@ TEST(ScaleF7, AnalyticPathMatchesColdSolveAtHundredNodes) {
 //                      decision was settled inside the rule's relative
 //                      1e-12 tie window with more than one candidate, and no
 //                      ratio test ever had two constraints at exactly the
-//                      minimum ratio. Fix round 1 again: the original test
+//                      minimum ratio. The original test
 //                      inferred this from the degeneracy zero, which measures
 //                      STEP LENGTH and says nothing about tie multiplicity.
 //                      Assertion (5) below.
@@ -691,7 +692,7 @@ void check_wide_window_walk(Index nodes, double p, const WalkCounts &want) {
 }
 
 TEST(ScaleF7, WideWindowWalkIsChurnNotDegeneracy) {
-    // RE-DERIVED, M7 W2 E2 step 2 (declared mover, S20). Old -> new, per N:
+    // RE-DERIVED (declared mover). Old -> new, per N:
     //   N = 30: minors 295 -> 280, adds 95 -> 96, drops 97 -> 98,
     //           adds_bound / drops_bound / distinct_bound 36 -> 44;
     //   N = 50: minors 635 -> 526, adds 207 -> 181, drops 210 -> 184,
@@ -700,11 +701,11 @@ TEST(ScaleF7, WideWindowWalkIsChurnNotDegeneracy) {
     // its release counted in ws_drops per S19) and the zero-motion re-entry
     // rule. shift_adds, distinct_ineq, degeneracy, ties, the conservation
     // identity and the cost-law band are unchanged in kind and all hold.
-    // E2 fix6 (declared mover): N = 30 minors 280 -> 278 -- the grey re-read (R-E)
+    // Declared mover: N = 30 minors 280 -> 278 -- the grey re-read (R-E)
     // reads a converged grey admission dependent; every other count unchanged.
     // N = 30: |W*| = 26. 80 row admissions over 28 distinct rows = 2.86x;
     // 44 bound pins over 44 distinct bounds = 1.00x. 278 minors, 1.43/event.
-    // M7 W2 E4 fix round 1 (declared mover): 278 -> 280 minors, every other column
+    // Declared mover: 278 -> 280 minors, every other column
     // unmoved. The terminal polish (walk_engine.h section 5) re-solves a certified
     // point mu-free on its final face and the walk that follows it takes two more
     // passes on this window; the churn reading this test is about -- one bound pin
@@ -712,9 +713,9 @@ TEST(ScaleF7, WideWindowWalkIsChurnNotDegeneracy) {
     check_wide_window_walk(30, 0.85, WalkCounts{280, 96, 98, 28, 0, 44, 44, 28, 44, 0, 0});
     // N = 50: |W*| = 44. 158 row admissions over 47 distinct rows = 3.36x;
     // 70 bound pins over 68 distinct bounds = 1.03x. 526 minors, 1.44/event.
-    // M7 W2 E4 fix round 1 (declared mover): 526 -> 527 minors, every other column
+    // Declared mover: 526 -> 527 minors, every other column
     // unmoved; same cause as the N = 30 row above.
-    // M7 W2 BPS (declared mover): 527 -> 528 minors, both configs, every other column
+    // Declared mover: 527 -> 528 minors, both configs, every other column
     // unmoved -- one pass's bordered answer is refined to a decided step (bordered_eqp.h,
     // the bordered answer's certificate) and the walk takes one more minor.
     check_wide_window_walk(50, 0.85, WalkCounts{528, 181, 184, 47, 0, 70, 70, 47, 68, 0, 0});
@@ -759,7 +760,7 @@ TEST(ScaleF7, JunctionGeometryIsAnalytic) {
     // DO NOT RETARGET THIS LOOP TO {10, 50} TO MATCH THE SOLVE SIZES. It looks
     // like a leftover from when the cold solves ran at N = 100, and it is not:
     // at N = 50, p = 0.55 the junction margin is 0.054 h and the > 0.19
-    // assertion below FAILS (review round 1 checked this explicitly). The
+    // assertion below FAILS (checked explicitly). The
     // margin is a property of where T(p) lands between two nodes and moves
     // erratically with N, which is exactly why junction_margin() exists and is
     // asserted rather than assumed. This loop costs about a millisecond -- there
@@ -871,7 +872,7 @@ TEST(ScaleF7, StructureMatchesTheClosedFormCounts) {
 
 // The directional substitute for assert_hessian at a size where densifying is
 // impossible: H*v against a central difference of the Lagrangian gradient
-// along v (Phase-4 Task-8's precedent, cited in this file's banner).
+// along v (the earlier precedent, cited in this file's banner).
 void check_directional_derivatives(const F7CollocationChain &model, const Vec &x,
                                    const Vec &lambda_e, const Vec &lambda_i, int directions) {
     const SpMatRM H = model.eval_hess(x, 1.0, lambda_e, lambda_i);
@@ -943,7 +944,7 @@ TEST(ScaleF7, ScaleReadinessAtTenThousandVariables) {
     check_directional_derivatives(model, x, lambda_e, lambda_i, 3);
 
     // The analytic path still holds at this size, on both branches of the
-    // window (no solve: a 10^4-variable solve is Task 3's business -- and per
+    // window (no solve: a 10^4-variable solve is the scale study's business -- and per
     // docs/notes/2026-07-30-scale-study-cold.md it is cheap in the EMPTY-window
     // regime, 0.06 s, and was not reached in the wide-window one).
     for (double p : {0.55, 0.85}) {
@@ -1001,7 +1002,7 @@ TEST(ScaleF7, ScaleReadinessAtHundredThousandVariables) {
 // 4. THE PARAMETRIC CONTRACT (nlp_model.h), AND THE DESIGN-RANGE GUARD.
 // =====================================================================
 
-// THE ANALYTIC-PATH ACCESSORS REJECT p OUTSIDE (0, R) -- review round 1, Q-1.
+// THE ANALYTIC-PATH ACCESSORS REJECT p OUTSIDE (0, R).
 // The family is only a manufactured solution on its design range, and outside
 // it the failure is silent in both directions: at p >= R node 0's path row
 // collides with the pinned initial condition (rank[Je; Ji_active] = 39 of 40 at
@@ -1034,7 +1035,7 @@ TEST(ScaleF7Contract, AnalyticAccessorsRejectParametersOutsideTheDesignRange) {
     }
 
     // The message names the family, the offending p AND the valid range
-    // (project rule T6: the throw is the thing that reports).
+    // (the throw is the thing that reports).
     try {
         model.x_star(1.05);
         FAIL() << "expected std::invalid_argument";
@@ -1066,7 +1067,7 @@ TEST(ScaleF7Contract, AnalyticAccessorsRejectParametersOutsideTheDesignRange) {
 
 TEST(ScaleF7Contract, PatternsAreIndependentOfXPMultipliersAndObjScale) {
     // nlp_model.h's STRUCTURAL PATTERN INVARIANCE, in all four arguments the
-    // Phase-5 Task-0 clause names: x, p, obj_scale and the multiplier VALUES.
+    // The pattern-invariance clause names: x, p, obj_scale and the multiplier VALUES.
     // x = 0 is included on purpose -- it is where Ji's entries (which ARE the
     // state values) are all numerically zero, and obj_scale = 0 is what the
     // restoration model calls eval_hess with.
@@ -1130,7 +1131,7 @@ TEST(ScaleF7Contract, EvalValuesMatchesEvalFCeCiBitForBit) {
                 // twelve orders above this gate. Debug (no fast-math, #else)
                 // keeps the bit-for-bit form. FLAGGED IN THE U0 DELTA REPORT:
                 // nlp_model.h's eval_values contract sentence still says
-                // "bit-identical" and needs an owner ruling on its post-U0
+                // "bit-identical" and needs a maintainer decision on its wording
                 // wording -- this test's Release arm is the measured reality.
                 const auto near_eq = [](const Vec &a, const Vec &b) {
                     const double scale = std::max(1.0, b.lpNorm<Eigen::Infinity>());
@@ -1168,7 +1169,7 @@ TEST(ScaleF7Contract, ParameterAccessorsRoundTrip) {
 
 TEST(ScaleF7Contract, RejectsBadConstructionAndParameterSize) {
     // ParametricNlpModel precondition 2: a size mismatch throws, and the
-    // message names the family (project rule T6).
+    // message names the family.
     F7CollocationChain model(8, 3, 2);
     EXPECT_THROW(model.set_parameters(Vec::Zero(2)), std::invalid_argument);
     try {
@@ -1214,7 +1215,7 @@ TEST(ScaleF7Contract, RejectsBadConstructionAndParameterSize) {
 // 2 runs). Release is ~10 s throughout. What it uniquely adds over the
 // N = 50 twin that DOES run per commit is
 // the DRIVER under Eigen's asserts on a 88-row active set rather than a 44-row
-// one -- worth having, not worth 85 s per commit, and Task 3 measured that path
+// one -- worth having, not worth 85 s per commit, and the scale study measured that path
 // properly in Release anyway. Eigen's asserts still see this family at N = 10^3
 // and N = 10^4 every commit through the two scale gates.
 // =====================================================================
@@ -1225,9 +1226,9 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
     check_path_at(model, 0.85);
 }
 
-// PHASE-6 TASK 4 -- THE CRASH BASIS IS INERT ON F7, PINNED.
+// THE CRASH BASIS IS INERT ON F7, PINNED.
 //
-// FIX ROUND 1 (task-4 review, finding 1). The task shipped
+// The first version shipped
 // docs/notes/data/2026-08-03-crash-basis/f7_crash_arms.csv as its F7 evidence
 // and no TEST, which left the lever's most load-bearing property -- that it
 // changes nothing on this family -- with no regression net at all: widening
@@ -1237,7 +1238,8 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
 //
 // WHY N = 100 / p = 0.90 SPECIFICALLY. It is the exact cell the note's Sec. 2
 // dissects per subproblem, and it is the friendliest wide-window cell that
-// still exhibits the whole mechanism: 4 majors, 850 minors, of which the FIRST
+// still exhibits the whole mechanism: 4 majors, 850 minors (1027 since the
+// re-pin below), of which the FIRST
 // (and only crash-seedable) subproblem spends 2. So a seed that fires here
 // would be firing on the one QP that cannot pay for it, which is precisely the
 // finding worth protecting.
@@ -1253,13 +1255,22 @@ TEST(ScaleF7Slow, AnalyticPathMatchesColdSolveAtHundredNodesWideWindow) {
 // OBSERVED VALUES (MKL Pardiso, clang++; raw in the CSV above): kOptimal,
 // 4 majors, 850 minors, 6 factorizations, x_err 2.592006e-09 -- IDENTICAL IN
 // RELEASE AND DEBUG, which is this file's own discipline for a counter pin.
-// ACCELERATE STANDING RULE: these are MKL figures and no
-// Apple observation exists for them yet -- the arm asserts the ON/OFF DELTA
-// (which is backend-independent by construction, since both arms run the same
-// backend) plus the two seed counts (which are pure driver arithmetic off the
-// subproblem's own bi/lower/upper and cannot vary by backend); the absolute
-// 850/6 are asserted too, and if THEY move on Accelerate the count belongs in
-// the divergence register.
+// RE-PINNED 850 / 6 -> 1027 / 7 (declared break; majors and x_err unchanged,
+// Release and Debug still identical). Four walk changes moved the cell while it
+// sat outside the per-commit run, each found by bisection with this test as the
+// oracle:
+//   67a3fde62 (the independent working set's exchange step) 850 / 6 -> 978 / 7;
+//   a53dbb88b (the converged grey band re-read to its end)  978 -> 976;
+//   25e11280a (the terminal polish)                         976 -> 1025;
+//   a781c3f22 (the bordered answer's certificate)           1025 -> 1027.
+// The first and third declared the same kind of move on the per-commit
+// wide-window and empty-window siblings. The two halves above are unaffected:
+// no seed fires and the arms agree bit for bit.
+// WHERE THE ABSOLUTES ARE ASSERTED: minors and factorizations are a route -- the
+// length of a ~1000-minor walk -- so they are pinned on the reference build only
+// (support/route_reference.h) and recorded elsewhere; majors, the seed counts and
+// the ON/OFF identity are asserted on every build. ACCELERATE STANDING RULE: no
+// Apple observation exists for these figures.
 //
 // WHY ScaleF7Slow AND NOT THE PER-COMMIT SUITE, with the Debug cost stated
 // because it is the number a phase-gate budget actually needs: 3.6 s in
@@ -1277,7 +1288,7 @@ TEST(ScaleF7Slow, CrashBasisIsInertOnAWideWindowColdSolve) {
         opts.common.optimality_tol = 1e-9;
         opts.common.feasibility_tol = 1e-9;
         opts.common.max_iterations = 60;
-        return opts; // qp.max_iterations at the library default (M6's sentinel)
+        return opts; // qp.max_iterations at the library default (the size-derived sentinel)
     };
 
     F7CollocationChain model_off(100, 3, 2, p, 1.0);
@@ -1318,27 +1329,44 @@ TEST(ScaleF7Slow, CrashBasisIsInertOnAWideWindowColdSolve) {
     // The observed absolutes, so a trajectory change anywhere in this cell
     // surfaces here rather than only as a delta that happens to stay zero.
     EXPECT_EQ(off.counters.major_iters, 4);
-    EXPECT_EQ(off.counters.qp_minor_iters, 850);
-    EXPECT_EQ(off.counters.factorizations, 6);
     EXPECT_LT((off.x - model_off.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-8);
+#if HVEN_TEST_ROUTE_REFERENCE
+    EXPECT_EQ(off.counters.qp_minor_iters, 1027); // was 850; see the note above
+    EXPECT_EQ(off.counters.factorizations, 7);    // was 6
+#else
+    hven::test_support::record_off_reference_route(
+        "F7CrashBasisInert",
+        fmt::format("majors={} minors={} factorizations={}", off.counters.major_iters,
+                    off.counters.qp_minor_iters, off.counters.factorizations));
+#endif
 }
 
-// PHASE-6 TASK 4 (M6) -- THE SIZE-DERIVED CAP, END TO END.
+// THE SIZE-DERIVED CAP, END TO END.
 //
 // N = 50, p = 0.85 is the SMALLEST wide-window cell whose one substantive
-// subproblem demands more minors than the pre-M6 fixed default of 500: it
-// wants 629 (docs/notes/2026-08-03-crash-basis.md Sec. 4). So the same solve,
-// at the same tolerances, differs ONLY in QpOptions::max_iterations and differs in
-// OUTCOME -- which is the whole argument for the default change, made once,
-// as a test rather than only as a table.
+// subproblem demands more minors than the previous fixed default of 500: it
+// wanted 629 when the cap changed (docs/notes/2026-08-03-crash-basis.md Sec. 4)
+// and wants 522 today. So the same solve, at the same tolerances, differs ONLY in
+// QpOptions::max_iterations.
+//
+// REWRITTEN (premise stale). This test used to claim that the old fixed cap LOSES
+// the solve: the capped run ended away from x*. Since bf37c3058 (the working-set
+// removal certificate) the capped run reaches kOptimal: its truncated subproblem
+// costs one extra major (5 against 4) and the solve recovers. The old outcome
+// assertion therefore failed for a reason that is not a regression. What is still
+// true, and is what the size-derived cap is for: the substantive subproblem
+// needs more than 500 minors, the derived cap lets it finish in ONE subproblem,
+// and the old cap truncates it. That is asserted below; the capped run's outcome
+// is recorded, not asserted, because recovering from a truncated subproblem is
+// the driver's failure handling, tested where that handling is.
 //
 // WHY HERE AND NOT IN THE PER-COMMIT SUITE. It costs ~1 s in Release and
 // several in Debug, and the POLICY it exercises is already pinned directly and
-// cheaply by tests/qp/test_walk_engine.cpp's QpEngineSizeDerivedCap battery (the
-// base, the coefficient, the floor and the precedence rule, all without
-// solving anything). This test adds the end-to-end consequence, which belongs
-// with the family that produces it and at the cadence this suite already runs.
-TEST(ScaleF7Slow, TheSizeDerivedCapRecoversASolveTheOldFixedDefaultLost) {
+// cheaply by the QpEngineSizeDerivedCap battery (the base, the coefficient, the
+// floor and the precedence rule, all without solving anything). This test adds
+// the end-to-end consequence, which belongs with the family that produces it and
+// at the cadence this suite already runs.
+TEST(ScaleF7Slow, TheSizeDerivedCapFinishesTheSubproblemTheOldFixedDefaultTruncates) {
     const double p = 0.85;
     F7CollocationChain model(50, 3, 2, p, 1.0);
 
@@ -1349,24 +1377,45 @@ TEST(ScaleF7Slow, TheSizeDerivedCapRecoversASolveTheOldFixedDefaultLost) {
     // qp.max_iterations deliberately LEFT AT THE LIBRARY DEFAULT -- the sentinel.
     ASSERT_LE(opts.qp.max_iterations, 0) << "the shipped default must BE the sentinel";
 
+    const auto largest_subproblem = [](const Ledger &ledger) {
+        Index most = 0;
+        for (const SolveRecord &r : ledger.records()) {
+            most = std::max(most, r.counters.minor_iters);
+        }
+        return most;
+    };
+
     SqpSolver derived(opts);
+    Ledger derived_ledger;
+    derived.attach_ledger(&derived_ledger, "derived_cap");
     const SqpResult good = derived.solve(hven::detail::problem_ref(model), model.start_point());
     EXPECT_EQ(good.status, SolveStatus::kOptimal);
     EXPECT_LT((good.x - model.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-8);
-    // OBSERVED: 4 majors / 635 minors, against a derived cap of
-    // max(500, 5 * (250 + 50 + 100)) = 2000.
-    EXPECT_GT(good.counters.qp_minor_iters, 500)
-        << "the fixture must actually exceed the old default, or this asserts nothing";
+    // OBSERVED: 4 majors / 528 minors, the substantive subproblem 522 of them, against
+    // a derived cap of max(500, 5 * (250 + 50 + 100)) = 2000.
+    EXPECT_GT(largest_subproblem(derived_ledger), 500)
+        << "the fixture must actually exceed the old default in ONE subproblem, or this "
+           "asserts nothing";
+    EXPECT_EQ(good.counters.diagnostics.qp_maxiter_exits, 0)
+        << "the derived cap must let that subproblem finish";
 
-    // THE CONTROL: the same solve at the pre-M6 fixed cap, reached through the
-    // escape hatch. It fails, at a point nowhere near x* -- exactly what
-    // docs/notes/2026-07-30-scale-study-cold.md Sec. 5 recorded.
+    // THE CONTROL: the same solve at the previous fixed cap, reached through the
+    // escape hatch. The cap is honoured and truncates the substantive subproblem,
+    // and the truncation costs at least one extra major.
     SqpOptions old_default = opts;
     old_default.qp.max_iterations = 500;
     SqpSolver fixed(old_default);
-    const SqpResult bad = fixed.solve(hven::detail::problem_ref(model), model.start_point());
-    EXPECT_NE(bad.status, SolveStatus::kOptimal);
-    EXPECT_GT((bad.x - model.x_star(p)).lpNorm<Eigen::Infinity>(), 1e-3);
+    Ledger fixed_ledger;
+    fixed.attach_ledger(&fixed_ledger, "fixed_cap");
+    const SqpResult capped = fixed.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_LE(largest_subproblem(fixed_ledger), 500);
+    EXPECT_GE(capped.counters.diagnostics.qp_maxiter_exits, 1)
+        << "the old fixed cap no longer truncates this subproblem";
+    EXPECT_GT(capped.counters.major_iters, good.counters.major_iters);
+    // OBSERVED: kOptimal in 5 majors, x error 2.3e-14.
+    RecordProperty("capped_status", std::string(hven::to_string(capped.status)));
+    RecordProperty("capped_x_error",
+                   fmt::format("{:.3e}", (capped.x - model.x_star(p)).lpNorm<Eigen::Infinity>()));
 }
 
 } // namespace

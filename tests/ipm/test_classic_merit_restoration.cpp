@@ -82,13 +82,13 @@ TEST(ClassicMeritRestoration, FloorTracksSettingsEconTol) {
     EXPECT_TRUE(a.is_infeasibility_sufficiently_reduced(ref, pm(2.0e-6)));
 }
 
-// THE GENERIC SURFACE REFUSES RATHER THAN FABRICATING AN ANSWER (M6 W6 T2).
+// THE GENERIC SURFACE REFUSES RATHER THAN FABRICATING AN ANSWER.
 //
 // `is_iterate_acceptable` is the generic AcceptanceStrategy question, and on the
 // classic merit path acceptance is FUSED inside classic_line_search -- there is
 // no separate verdict to give. The classic strategy therefore throws rather
 // than returning a plausible bool, and the throw carries the reason and the
-// names of the strategies that do implement it. The W6 T0 coverage read found
+// names of the strategies that do implement it. A coverage read found
 // the whole body cold (it is most of the 15-line region
 // `ipm_solver_globalization.cpp:79-106`); nothing in the tree asked the
 // question, which is the point -- but "nobody calls it" and "it refuses when

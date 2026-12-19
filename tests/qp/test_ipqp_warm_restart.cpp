@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W1 task 7 pins for the interior-point tier's
+// task 7 pins for the interior-point tier's
 // SUBPROBLEM-LEVEL warm restart (spec section 5). The DRIVER half is in
 // test_sqp_warm_currency.cpp. Every value pin is shown fallible by a neighbouring fixture.
 
@@ -331,9 +331,9 @@ TEST(IpqpWarmRestart, AStaleSeedIsAbandonedAtTheClampedBudgetAndColdRecovers) {
     EXPECT_EQ(ok.status, QpStatus::kOptimal);
 }
 
-// PLAN SECTION 7 NOTE (c) + FIX ROUND 1 R2: the effective warm budget is
+// The effective warm budget is
 // `min(ipqp_warm_iter_budget, effective ipqp_max_iter)`; even where the clamp makes the two
-// EQUAL, the warm-kill still preempts the ordinary escape. `.superpowers/w1-t7-report.md`.
+// EQUAL, the warm-kill still preempts the ordinary escape.
 TEST(IpqpWarmRestart, TheWarmBudgetIsClampedButStillPreemptsTheOrdinaryEscape) {
     const QpProblem qp = stale_qp();
     IpqpSeed stale = seed_for(qp);
@@ -469,12 +469,12 @@ TEST(IpqpWarmRestart, ASolveThatProducedNothingLeavesThePreviousCarryStanding) {
 }
 
 // ---------------------------------------------------------------------------
-// The repair lever (fix round 1, ruling R1)
+// The repair lever
 // ---------------------------------------------------------------------------
 
 // `ipqp_warm_repair = false` DISABLES THE REPAIR, NEVER THE VALIDATION: a
 // seed the repair would have had to fix degrades COLD instead of being
-// consumed raw. `.superpowers/w1-t7-report.md` FIX ROUND 2.
+// consumed raw.
 TEST(IpqpWarmRestart, RepairOffDegradesADefectiveSeedColdInsteadOfConsumingIt) {
     const QpProblem qp = row_qp();
     IpqpSeed absent_slack = seed_for(qp);
@@ -524,7 +524,7 @@ TEST(IpqpWarmRestart, RepairOffDegradesADefectiveSeedColdInsteadOfConsumingIt) {
 
 // F2: the section 5.3 clamp counts on EVERY branch, the repair-off one
 // included -- a path that clamps without counting is a hole in the currency
-// section 7 makes the asserted evidence for T7.4.
+// section 7 makes the asserted evidence for the warm restart.
 TEST(IpqpWarmRestart, AdoptionIsCountedOnTheRepairOffBranchToo) {
     const QpProblem qp = row_qp();
     IpqpSeed clean = seed_for(qp);
@@ -601,7 +601,7 @@ TEST(IpqpWarmRestart, TheBoxClampCountsAsARepair) {
 }
 
 // ---------------------------------------------------------------------------
-// Determinism (M5 R5, restated for the warm path)
+// Determinism (restated for the warm path)
 // ---------------------------------------------------------------------------
 
 TEST(IpqpWarmRestart, TheSameSeedTwiceProducesBitIdenticalResults) {
@@ -663,9 +663,9 @@ TEST(IpqpWarmRestart, TheRepairClampsAWrongSignedPriceAndRecordsItsLargestShift)
 // A12 -- the perturbed-continuation cell, at the driver
 // ---------------------------------------------------------------------------
 
-// FIXTURE A12 IN ITS hven SHAPE (plan section 3; risk R7 -- the MECHANISM, not tycho's numbers).
+// THE CONSUMER FIXTURE IN ITS hven SHAPE (the MECHANISM, not the consumer's numbers).
 // F3's spring chain has a bound-activation threshold at p = 0.5, so a value exported on the FREE
-// branch and re-staged on the CLAMPED one is stale. See `.superpowers/w1-t7-report.md`.
+// branch and re-staged on the CLAMPED one is stale.
 TEST(IpqpWarmRestart, APerturbedContinuationAcrossAnActivationThresholdIsAbandonedAndRecovers) {
     const auto solve_continuation = [](Index warm_budget) {
         test_support::F3SpringChain model(20, 0.5, 0.25);

@@ -337,7 +337,7 @@ TEST_P(SqpTrace, T4b_AdoptRefusesStaleNumerics) {
     // Numeric reuse refused ...
     Vec x(a.K.rows());
     // std::exception, the common base: hven refuses with std::logic_error (a
-    // precondition, M8 B5 riders) and an OLD-SEAM adapter with its own type.
+    // precondition) and an OLD-SEAM adapter with its own type.
     EXPECT_THROW(adopter->solve(a.rhs, x), std::exception)
         << "solving through an engine that adopted stale numerics must be refused, not served";
 
@@ -500,9 +500,9 @@ TEST_P(SqpTrace, T7_BackendParameterSurfaceFloor) {
     // NATIVE-ARM-ONLY on Apple, and deliberately so: this trace is the
     // backend-parameter GOVERNANCE floor (see the note above), not one of
     // the rig's fail-by-design traces (docs/testing.md, "Traces that fail
-    // by design"). The psiopt old seam's Apple adapter fabricates a
+    // by design"). The old seam's Apple adapter fabricates a
     // PRESENT perturbed_pivots on purpose, verbatim, on every arm that
-    // reads it (seam_psiopt.cpp's evidence(): "ppivs() ... is
+    // reads it (the old-seam adapter's evidence(): "ppivs() ... is
     // `return 0;` -- a hardcoded literal on a backend with no
     // perturbed-pivot counter"). An arm-blind absence assertion here would
     // fail against that seam too, turning this floor trace into an
@@ -534,8 +534,8 @@ TEST_P(SqpTrace, T7_BackendParameterSurfaceFloor) {
     }
     // UNLIKE the perturbed_pivots block above, this refinement_iters block below carries no
     // `if (GetParam().seam == SeamId::kNative)` arm gate -- and none is needed today: on Apple,
-    // seam_psiopt.cpp declares kReportsRefinementIters=false, so caps.reports_refinement_iters
-    // is already false for the psiopt-old arm and this block never runs against it. If that
+    // the old-seam adapter declares kReportsRefinementIters=false, so caps.reports_refinement_iters
+    // is already false for the old-seam arm and this block never runs against it. If that
     // constexpr is ever flipped to true, this block would run arm-blind against the old seam
     // too, silently re-creating the exact fabrication risk the perturbed_pivots gate above
     // exists to avoid -- add the same native-arm gate here if that happens.

@@ -294,7 +294,7 @@ struct SqpWarmState {
     // subproblem of the receiving solve only; carrying it into every major
     // would damp subproblems no measurement says need damping ("the
     // proximal term is a REPAIR, not a policy" -- SsnOptions::
-    // prox_sigma_init's ruling). 0.0 is the honest "the ladder never armed"
+    // prox_sigma_init's rationale). 0.0 is the honest "the ladder never armed"
     // default.
     Vec prox_center_x;      // n, or empty
     Vec prox_center_lambda; // me + mi, or empty
@@ -312,7 +312,7 @@ struct SqpWarmState {
     // retries with (EXACTLY ONE EXIT IS EXCLUDED, above).
     bool valid = false;
 
-    // THE COLUMN LAYER'S DECISION, CARRIED (M7 W2 SCW; SqpOptions::column_scaling).
+    // THE COLUMN LAYER'S DECISION, CARRIED (SqpOptions::column_scaling).
     // Empty: no decision recorded, and a receiving solve under kAlways/kAuto runs the
     // rule itself. Size n: the column factors the producing solve ran under, all 1.0
     // when it ran the rule and left the variables unscaled. A receiving solve under

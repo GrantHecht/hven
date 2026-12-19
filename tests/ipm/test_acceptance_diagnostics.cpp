@@ -90,7 +90,7 @@ class DiagFakeAcceptance : public AcceptanceStrategy {
 // sentinel values is untouched by a strategy that doesn't override append_diagnostics.
 TEST(AcceptanceDiagnostics, DefaultIsNoop) {
     DiagBareAcceptance strategy;
-    // A default hven::IpmPhaseReport IS the reset state (M6 W5 T8.4): every diagnostic is
+    // A default hven::IpmPhaseReport IS the reset state: every diagnostic is
     // unreported (nullopt) by default.
     hven::IpmPhaseReport result;
     ASSERT_FALSE(result.funnel_width.has_value());
@@ -112,7 +112,7 @@ TEST(AcceptanceDiagnostics, DefaultIsNoop) {
 // this->acceptance_->append_diagnostics(this->result_)).
 TEST(AcceptanceDiagnostics, FakeStrategyOverrideIsInvoked) {
     DiagFakeAcceptance strategy;
-    // A default hven::IpmPhaseReport IS the reset state (M6 W5 T8.4): every diagnostic is
+    // A default hven::IpmPhaseReport IS the reset state: every diagnostic is
     // unreported (nullopt) by default.
     hven::IpmPhaseReport result;
 
@@ -137,7 +137,7 @@ TEST(AcceptanceDiagnostics, FunnelReportsWidth) {
                                                      pm(0.0, 0.0, 0.0), 1.0, 1.0);
     ASSERT_FALSE(primed);
     ASSERT_DOUBLE_EQ(funnel.funnel_width(), kFunnelInfeasibilityFactor * 4.0);
-    // A default hven::IpmPhaseReport IS the reset state (M6 W5 T8.4): every diagnostic is
+    // A default hven::IpmPhaseReport IS the reset state: every diagnostic is
     // unreported (nullopt) by default.
     hven::IpmPhaseReport result;
     static_cast<AcceptanceStrategy &>(funnel).append_diagnostics(result);
@@ -160,7 +160,7 @@ TEST(AcceptanceDiagnostics, DiagFunnelUninitializedWidthSentinel) {
     FunnelAcceptance funnel;
     // Do NOT call is_iterate_acceptable — width_ remains at +∞.
     ASSERT_FALSE(std::isfinite(funnel.funnel_width()));
-    // A default hven::IpmPhaseReport IS the reset state (M6 W5 T8.4): every diagnostic is
+    // A default hven::IpmPhaseReport IS the reset state: every diagnostic is
     // unreported (nullopt) by default.
     hven::IpmPhaseReport result;
     static_cast<AcceptanceStrategy &>(funnel).append_diagnostics(result);
@@ -183,7 +183,7 @@ TEST(AcceptanceDiagnostics, FilterReportsSizeAndResets) {
     ASSERT_TRUE(accepted);
     ASSERT_EQ(filter.filter_size(), 1u);
     ASSERT_EQ(filter.filter_resets(), 0);
-    // A default hven::IpmPhaseReport IS the reset state (M6 W5 T8.4): every diagnostic is
+    // A default hven::IpmPhaseReport IS the reset state: every diagnostic is
     // unreported (nullopt) by default.
     hven::IpmPhaseReport result;
     static_cast<AcceptanceStrategy &>(filter).append_diagnostics(result);
@@ -195,7 +195,7 @@ TEST(AcceptanceDiagnostics, FilterReportsSizeAndResets) {
     EXPECT_FALSE(result.funnel_width.has_value());
 }
 
-// A DEFAULT hven::IpmPhaseReport IS the reset state (M6 W5 T8.4). reset_accumulators()
+// A DEFAULT hven::IpmPhaseReport IS the reset state. reset_accumulators()
 // was retired because a solve builds a fresh result rather than clearing a
 // carried one, so what used to be "reset restores the sentinels" is now "the
 // sentinels are the defaults" -- the same promise, made by the type instead of

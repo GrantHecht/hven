@@ -1,20 +1,20 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M6 W0.4. The pins on
+// The pins on
 // tests/sqp/support/nlp_kkt_check.h's `self_check_kkt` NON-FINITE CONTRACT.
 //
 // self_check_kkt is the primary correctness guard of the HS battery, the B1
 // gate, the parametric families and every corpus row (bench/corpus_cells.h's
 // record_kkt_check calls it on EVERY row of EVERY engine), so what it does with
-// garbage decides whether those gates can be believed. Until W0.4 the answer
+// garbage decides whether those gates can be believed. Until the fix below the answer
 // was: it dropped it. Every accumulation in that function is a max, every
 // one-sided violation term is a `std::max(0.0, raw)` ">= 0" applicability
 // clamp, and both hand back their finite argument when handed a NaN -- so a NaN
 // gradient, residual, multiplier or bound scored all four residuals at 0.0, an
-// exactly-optimal reading computed from nothing. That hole is why M4 Task 5's
+// exactly-optimal reading computed from nothing. That hole is why the
 // scorer-vs-recorded verdict equality had to be cited "over finite rows"
-// (docs/notes/2026-08-22-m4-task5-close.md §F) and is the registration this
+// (docs/notes/2026-08-22-m4-task5-close.md §F), and it is the gap this
 // file closes.
 //
 // The contract now: any non-finite input scores ALL FOUR residuals +inf --

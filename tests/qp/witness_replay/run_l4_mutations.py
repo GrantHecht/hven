@@ -8,7 +8,7 @@ usage: run_l4_mutations.py <build dir> <work dir> <offline.tsv>... -- <dump dir>
          [--lane] [--only A,B] [--strict]
 
 --strict compiles the baseline and every mutant with -fno-fast-math -ffp-contract=off (the
-production regime is -ffast-math -march=native; see RESULTS-QPCS-L4.md on why the strict build is
+production regime is -ffast-math -march=native; see the L4 results note on why the strict build is
 the one whose unmutated replay agrees with the offline reference on every dump).
 
 The build dir holds a built `hven_witness_replay` (ninja). Each mutant is a SOURCE copy of
@@ -24,7 +24,7 @@ unmutated replay is run first and printed), and the rows that differ from the ba
 any compared field. A mutant is KILLED by L4 when its replay differs from offline where the
 baseline's does not agree-with-offline, i.e. when its tier-mismatch set against offline is not the
 baseline's, or any compared field of any row moved from the baseline's. SURVIVED otherwise.
-With --lane every compile, link and replay run is wrapped in ~/.local/bin/box-lane.
+With --lane every compile, link and replay run is wrapped in a serialized-run launcher.
 """
 import json
 import os

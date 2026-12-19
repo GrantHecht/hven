@@ -40,7 +40,7 @@
 # conda-toolchain compiler), and Intel MKL on Linux/Windows or Apple
 # Accelerate on macOS, same as any hven build.
 #
-# CLANG ONLY, and it will say so by failing (M7 W2 E4 fix round 4).
+# CLANG ONLY, and it will say so by failing.
 # src/CMakeLists.txt now guards target_precompile_headers() on the compiler id,
 # so a caller who passes -DCMAKE_CXX_COMPILER=g++ gets a build with no PCH in
 # it and this script's engagement assertion (step 3) fails on a missing PCH
@@ -71,7 +71,7 @@
 # Optional arguments:
 #   Any arguments given are forwarded as extra -D cache-variable overrides to
 #   BOTH cmake configure invocations, so the two builds cannot differ in
-#   anything but the PCH switch. CI's Windows lane uses this to pass the same
+#   anything but the PCH switch. CI's Windows job uses this to pass the same
 #   clang-cl toolchain overrides its preset does.
 
 set -euo pipefail
@@ -80,21 +80,21 @@ HVEN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="${HVEN_PCH_NEUTRALITY_JOBS:-2}"
 
 # THE EXPECTED COUNT IS READ OFF _hven_pch_sources, NOT WRITTEN DOWN TWICE
-# (M7 W0 T5(f), 2026-09-14). It used to be a literal 6 here, and the literal
-# went stale the moment the list shrank: M6 W5 T8.7b (3306ad75) removed
-# drivers/interior_point_solver_print.cpp when that TU was retired with the
-# engine's last fmt::print, and M6 W5 T8.9 (fbdebefe) removed
-# model/nlp_solver.cpp with the NLPSolver wrapper -- 6 -> 5 -> 4. Neither
+# It used to be a literal 6 here, and the literal
+# went stale the moment the list shrank: the retirement of
+# drivers/interior_point_solver_print.cpp (with the
+# engine's last fmt::print) and of model/nlp_solver.cpp (with the NLPSolver
+# wrapper) removed them -- 6 -> 5 -> 4. Neither
 # removal measured anything, because there was nothing left to measure: both
 # FILES were deleted, and every TU still on the list is one whose byte-identity
-# was measured when it joined. Neither touched this script, so the Linux lane
+# was measured when it joined. Neither touched this script, so the Linux job
 # failed the engagement assertion ("4 translation units consume the PCH ...
-# expected 6") from M6's merge onward, AFTER a green suite.
+# expected 6") from that merge onward, AFTER a green suite.
 #
 # Deriving it closes that class of drift for good: the list is the single
 # source, and adding or removing a TU moves both halves in one edit.
 # AN EXPLICIT OVERRIDE IS CONSULTED FIRST, AND THE LIST IS THEN NOT PARSED AT
-# ALL (M7 W0 T5 fix round 1). Until fix1 the parse ran first and its failure
+# ALL. Originally the parse ran first and its failure
 # message offered an override the script had already exited before reaching --
 # a promise it could not keep -- and the banner below announced "from
 # _hven_pch_sources" even when an override had supplied the number. Both are
@@ -167,7 +167,7 @@ assert_engagement() {
 
 # --engagement-only <build-dir>: the cheap half. Asserts the PCH is applied to
 # exactly the expected TUs in an ALREADY-CONFIGURED build directory, without
-# building anything twice. This is what the macOS and Windows CI lanes run:
+# building anything twice. This is what the macOS and Windows CI jobs run:
 # it catches "the PCH silently stopped applying on this platform" for the cost
 # of reading a JSON file, while the full byte-identity comparison -- the
 # expensive half -- runs on Linux only. See docs/build.md for that split and
@@ -191,7 +191,7 @@ EXTRA_CMAKE_ARGS=("$@")
 #
 # This matters more than it looks. The byte-identity property below was
 # measured, and holds, for clang -- the toolchain CLAUDE.md documents, every
-# CMakePresets.json preset selects, and all three CI lanes use. It does NOT
+# CMakePresets.json preset selects, and all three CI jobs use. It does NOT
 # hold for GCC: measured on GCC 16.1.1, three of the six opted-in TUs
 # (interior_point_solver_settings.cpp, non_linear_program.cpp,
 # nlp_adapter.cpp) emit a different object with the PCH than without it.

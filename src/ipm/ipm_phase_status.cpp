@@ -6,7 +6,7 @@
 // orchestration, not a per-element hot path (CLAUDE.md §5).
 //
 // The vocabulary's own switches -- to_string and severity -- moved down to
-// src/core/enum_names.cpp with the enums themselves in M6 W5 T8.4.
+// src/core/enum_names.cpp with the enums themselves.
 
 #include <stdexcept>
 
@@ -96,7 +96,7 @@ StopReason detail::to_stop_reason(IpmPhaseStop stop, SolveStatus resolved) {
         fmt::format("to_stop_reason: unrecognized IpmPhaseStop ({})", static_cast<int>(stop)));
 }
 
-// to_solve_status(SolveStatus) went with SolveStatus in M6 W5 T8.4: the mapping was
+// to_solve_status(SolveStatus) went with SolveStatus: the mapping was
 // the identity on the five values, and the SQP engine reports SolveStatus now.
 
 } // namespace hven

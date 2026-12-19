@@ -85,10 +85,11 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
     case SolveStatus::kOptimal:
         return "converged: optimality and feasibility tolerances met";
     case SolveStatus::kAcceptable:
-        // detail: empty on every exit but the stop at an acceptable iterate when
-        // an iteration's KKT factorization left no numerics, or (under the
-        // experimental ipm.line_search_alpha_min) when its line search found no
-        // acceptable trial step or its tiny-step rule ended the phase.
+        // detail: the window's consecutive-iterate count (termination.acceptable_iterations),
+        // or, at a stop at an acceptable iterate, what stopped it: an iteration's KKT
+        // factorization that left no numerics, or (under the experimental
+        // ipm.line_search_alpha_min) a line search that found no acceptable trial step or the
+        // tiny-step rule's ending. Empty at an un-evaluable step's acceptable stop.
         if (!detail.empty()) {
             return fmt::format(
                 "converged to an acceptable level: the acceptable tolerances were met; {}", detail);
@@ -202,9 +203,11 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                    "steps promised less than the objective's rounding floor";
         }
         if (reason == StopReason::kCallerStationarityStalled) {
-            return "stalled: the column-scaled iteration converged in its own units, but a "
-                   "stationarity component in yours stayed above optimality_tol both absolutely "
-                   "and relative to its own terms";
+            // The detail names the caller-unit test that refused (stationarity, complementarity
+            // or both).
+            return with_detail(
+                "stalled: the scaled iteration converged in its own units but not in yours",
+                detail);
         }
         return "stalled: the iteration stopped making progress";
     case SolveStatus::kDiverging:

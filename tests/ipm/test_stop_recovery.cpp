@@ -1,20 +1,20 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-5 G2: the recovery-aware stop, on the interior-point engine. The cases
+// The recovery-aware stop, on the interior-point engine. The cases
 // are the interface design's test-plan rows
 // (docs/notes/2026-11-m8-ap5-interface-design.md section 3.6):
 //
-//   T14 IPM in-place restoration rows are delivered with
-//       IterationEvent::recovering = true (pins design item D3: the rows ARE
+//   - IPM in-place restoration rows are delivered with
+//       IterationEvent::recovering = true (the rows ARE
 //       delivered, under either CallbackScope, with f and the diagnostics NaN).
-//   T5  a stop inside restoration. A TOKEN stop returns the point restoration was
+//   - a stop inside restoration. A TOKEN stop returns the point restoration was
 //       entered from (taken before the entry's multiplier initialisation); a
 //       CALLBACK kStop on a `recovering` event returns the point that event
 //       showed. Proximal and nested l1, with and without variable bounds (the
 //       bounded case is where the post-factorization doors' mu-form right-hand
 //       side would corrupt a naive stash's stationarity).
-//   T9  armed-and-unfired == unarmed, counter for counter, on the
+//   - armed-and-unfired == unarmed, counter for counter, on the
 //       restoration-entering fixtures (the SQP half lives in test_callback.cpp,
 //       beside its restoration fixtures).
 //
@@ -195,7 +195,7 @@ Reference run_reference(const RestoCase &m, CallbackScope scope, bool v020 = tru
 } // namespace
 
 // ---------------------------------------------------------------------------
-// T14 (pins D3 first): the in-place restoration rows are delivered, flagged.
+// The in-place restoration rows are delivered, flagged.
 // ---------------------------------------------------------------------------
 
 TEST(StopRecovery, T14IpmRestorationRowsAreDeliveredWithRecoveringSetUnderEitherScope) {
@@ -231,7 +231,7 @@ TEST(StopRecovery, T14IpmRestorationRowsAreDeliveredWithRecoveringSetUnderEither
     }
 }
 
-// T12 (M8 AP-5 G5): a recovering interior-point event carries no caller-space
+// A recovering interior-point event carries no caller-space
 // rows and no bound sides under kAll (no declared evaluation of a restoration
 // point exists); the ordinary rows around it carry both.
 // The 0.2.1 default, each restoration mode: every record is delivered once, restoration rows
@@ -282,7 +282,7 @@ TEST(StopRecovery, T12IpmRecoveringEventsCarryNoRowsAndNoBoundSides) {
 }
 
 // ---------------------------------------------------------------------------
-// T5: a stop inside restoration.
+// A stop inside restoration.
 // ---------------------------------------------------------------------------
 
 // A TOKEN stop requested from the callback on the first recovering event is
@@ -368,7 +368,7 @@ TEST(StopRecovery, T5ATokenStopInsideRestorationReturnsTheRestorationEntryPoint)
 }
 
 // A CALLBACK stop on a `recovering` event returns the restoration-entry point too
-// (M8 AP-5 G7: one rule for a stop in restoration, token or callback, as the SQP
+// (one rule for a stop in restoration, token or callback, as the SQP
 // engine already had), with or without a token installed: the callback alone arms
 // the entry stash.
 TEST(StopRecovery, T5BACallbackStopOnARecoveringEventReturnsTheRestorationEntryPoint) {
@@ -419,7 +419,7 @@ TEST(StopRecovery, T5BACallbackStopOnARecoveringEventReturnsTheRestorationEntryP
 }
 
 // A token that is requested while the solve is NOT in restoration is untouched by
-// the stash: the current iterate, the last event's point (G1's rule).
+// the stash: the current iterate, the last event's point.
 TEST(StopRecovery, T5CATokenStopOutsideRestorationStillReturnsTheCurrentIterate) {
     for (const RestoCase &m : kRestoCases) {
         SCOPED_TRACE(m.label);
@@ -454,7 +454,7 @@ TEST(StopRecovery, T5CATokenStopOutsideRestorationStillReturnsTheCurrentIterate)
 }
 
 // ---------------------------------------------------------------------------
-// T9 (IPM half): armed-and-unfired == unarmed through a restoration episode.
+// Armed-and-unfired (IPM half): == unarmed through a restoration episode.
 // ---------------------------------------------------------------------------
 
 TEST(StopRecovery, T9AnArmedUnfiredSolveThroughRestorationIsTheUnarmedSolve) {
@@ -503,7 +503,7 @@ TEST(StopRecovery, T9AnArmedUnfiredSolveThroughRestorationIsTheUnarmedSolve) {
 }
 
 // ---------------------------------------------------------------------------
-// M8 AP-5 G3 on the restoration fixtures: best_iterate and kStopReturnBest.
+// On the restoration fixtures: best_iterate and kStopReturnBest.
 // ---------------------------------------------------------------------------
 
 // The tracker is suspended in restoration, so best_iterate is a caller-space
@@ -596,7 +596,7 @@ TEST(StopRecovery, G3ATokenStopInRestorationAlsoReportsABestIterateSeparately) {
     }
 }
 
-// T9 on the restoration fixtures: arming the tracker (a callback, a token) moves
+// On the restoration fixtures: arming the tracker (a callback, a token) moves
 // nothing, whatever the best tracker then reports.
 TEST(StopRecovery, G3TheTrackerArmedThroughARestorationEpisodeMovesNoCounter) {
     for (const RestoCase &m : kRestoCases) {

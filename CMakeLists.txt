@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(hven VERSION 0.2.1 LANGUAGES CXX)
+project(hven VERSION 0.2.2 LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -542,7 +542,7 @@ add_subdirectory(src)
 ################################################################################
 # SNOPT — the SQP engine's third-party comparison oracle (migrated at M3;
 # foreign solvers are permitted in bench/analysis as comparison oracles by
-# standing ruling, never on the library surface).
+# standing policy, never on the library surface).
 #
 # SNOPT is COMMERCIAL AND NOT VENDORED. Its binary and licence stay entirely
 # OUTSIDE this repository and are referenced by path; nothing SNOPT-derived is

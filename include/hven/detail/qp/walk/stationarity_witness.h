@@ -4,16 +4,16 @@
 #pragma once
 
 /// @file
-/// @brief The stationarity-witness READING (M8 QPC-S): a non-enforcing read of the walk's exported
+/// @brief The stationarity-witness READING: a non-enforcing read of the walk's exported
 ///        kOptimal point, counted in the `qp.witness_*` experimental counters and nothing else.
 ///
 /// WHAT IT ASKS. At an exported point (x, lambda_e, lambda_i, z), at every kOptimal exit of the
-/// walk (m8 enforces no data half), is there a multiplier vector under which EVERY free column's
+/// walk (no data half is enforced), is there a multiplier vector under which EVERY free column's
 /// stationarity equation holds at tau times its own scale, beyond the evaluation rounding of the
 /// multipliers it is evaluated with? It never changes a verdict, a point or a counter other than
 /// the `qp.witness_*` experimental counters (owned by the key `qp.stationarity_witness_reading`).
 ///
-/// THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3). Every reading that does not end in
+/// THE EXIT DATA-HALF READING. Every reading that does not end in
 /// a contract error, whatever its tier, also reads the certificate's data half
 /// (certificate_reading / certificate_data_half_holds, under the reading's feasibility_tol and
 /// optimality_tol) on the EXPORTED point and multipliers: `exit_data_half_refusal`, counted in
@@ -28,7 +28,7 @@
 ///   e_i = max(0, |r_i| - c_i u m_i);   rho_i = e_i / (tau t_i), 0/0 = 0, e > 0 over t = 0 = +inf.
 /// tau = kCertificateGateStationarityFactor * optimality_tol (10 otol); rho = max_i rho_i.
 ///
-/// THE CLAIM A PASS MAKES (settler C601 A2; "floor-free" is NOT the name). An exact pass exhibits
+/// THE CLAIM A PASS MAKES ("floor-free" is NOT the name). An exact pass exhibits
 /// a representable lambda* whose from-scratch residual meets every free column at tau t*_i BEYOND
 /// THE EVALUATION ROUNDING c_i u m*_i OF THE WITNESS'S OWN MULTIPLIERS; the floor pass adds the
 /// column-local allowance kappa_w u mA*_i (kappa_w = 100). It is a stationarity statement only.
@@ -36,8 +36,8 @@
 /// allowance from residual-dominated ones.
 ///
 /// EVERY CANDIDATE IS CHECKED FROM SCRATCH on (x, lambda*): t*, m*, r* are the candidate's own,
-/// never r + B dlambda and never t(lambda^) (the stale-scale door, mutation M13/M13b). The check
-/// runs over the COMPONENT C, not over the originally failing columns F (A3): a free column
+/// never r + B dlambda and never t(lambda^) (the stale-scale door). The check
+/// runs over the COMPONENT C, not over the originally failing columns F: a free column
 /// outside C touches no row of U and passed the column-local test at lambda^, so C is the whole
 /// check.
 ///
@@ -50,7 +50,7 @@
 /// solve accuracy or on the snap: a candidate only ever generates a verdict by the from-scratch
 /// check of the vector it IS (the snapped one).
 ///
-/// THE ROW SNAP (settler C621, replacing A5's drop). The REMOVABLE rows of U read as exactly 0.0,
+/// THE ROW SNAP (replacing an earlier row drop). The REMOVABLE rows of U read as exactly 0.0,
 /// so the tier never rests on whether a least-squares cancellation happened to round to 0.0 (it
 /// does not under FMA contraction). The removable set S is the set reached by: S_0 = {u in U :
 /// lambda_u != 0}; repeat S <- {u in S : for every stored nonzero a_uk with T_k(S) > 0,
@@ -67,7 +67,7 @@
 /// residual by at most deg_S(k) kappa_z u T_k(S) (deg_S(k) the rows of S on k), and a column every
 /// term of which is in S is left at exactly 0. That move can exceed the column's own evaluation
 /// allowance c_k u m*_k when several rows of S share it, so reading an iterate THROUGH the snap can
-/// discard an unsnapped iterate that would itself have passed (a completeness cost, registered: a
+/// discard an unsnapped iterate that would itself have passed (a completeness cost, recorded: a
 /// summed-share rule sum over S of |a_uk lambda_u| <= kappa_z u T_k is the follow-up candidate).
 /// A snapped candidate is checked from scratch like any other, so a multiplier no passing vector
 /// can do without is never zeroed into a pass.
@@ -142,10 +142,10 @@ struct StationarityWitnessReading {
     bool magnitude_dependent = false; ///< the pass fails with min(m*, m^) in the allowance
     bool clean = false;               ///< pass tier, and all three readings clean
 
-    // --- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; every tier but kContractError)
+    // --- the exit data-half reading (every tier but kContractError)
     /// The certificate's data half fails on the EXPORTED (x, lambda_e, lambda_i, z) -- not on the
     /// witness's (lambda*, z*), which `data_half_refusal` reads -- under the reading's own
-    /// feasibility_tol and optimality_tol. Non-enforcing (m8 enforces no data half). NOT a tier
+    /// feasibility_tol and optimality_tol. Non-enforcing (no data half is enforced). NOT a tier
     /// and NOT a term of `clean`: a reading can be clean and carry it. A non-finite exported
     /// vector reads as a refusal.
     bool exit_data_half_refusal = false;
@@ -199,8 +199,8 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
 void fold_witness_reading(ExperimentalCounters &s, const StationarityWitnessReading &r);
 
 /// @brief S_rel = max(||Hx||inf, ||g||inf, ||Ae'le||inf, ||Ai'li||inf): no 1 in it, NaN-sticky
-///        (the scale-floor readings' relative-only scale; the enforcing round's S4 reads the
-///        same quantity).
+///        (the scale-floor readings' relative-only scale; an enforcing form of the reading
+///        would read the same quantity).
 double stationarity_relative_scale(const QpProblem &qp, const Vec &x, const Vec &lambda_e,
                                    const Vec &lambda_i);
 

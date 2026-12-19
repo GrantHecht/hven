@@ -42,7 +42,7 @@ class IpqpKktLayout {
     ///
     /// A VALIDATION failure leaves the object and `k` untouched. A failure INSIDE the layout
     /// fails CLOSED -- `has_structure()` goes false first, every slot accessor then refuses,
-    /// and the caller's recovery is to sync again. See `.superpowers/w1-t3-report.md`.
+    /// and the caller's recovery is to sync again.
     ///
     /// @throws std::invalid_argument on a dimension disagreement, a negative
     ///         dimension, or a below-diagonal entry in H. These are validated
@@ -137,7 +137,8 @@ class IpqpKktLayout {
     void scatter(const SpMatRM &H, const SpMatRM &Ae, const SpMatRM &Ai, SpMatRM &k);
 
     /// The emission order both the layout and the scatter walk share, defined
-    /// in the .cpp for the one-step-commit reason: `.superpowers/w1-t3-report.md:403-421`.
+    /// in the .cpp for the one-step-commit reason (a throw mid-layout must leave the object
+    /// on no plan and `k` untouched).
     template <typename Emit>
     static void for_each_entry(const SpMatRM &H, const SpMatRM &Ae, const SpMatRM &Ai, Index n,
                                Index me, Index mi, Emit emit);

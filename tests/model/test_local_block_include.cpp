@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// AP-2 B6 rider (C236 R4): the include-order hole is closed. This translation
+// The include-order hole is closed. This translation
 // unit includes the handles' header ONLY -- not local_blocks.h, not pieces.h --
 // and a local-block piece still enters a handle as its local block, never as a
 // directly stored type through the default adapter. The handles' header

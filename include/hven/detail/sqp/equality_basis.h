@@ -18,12 +18,12 @@
 // dropped (kUndecidable, refusal() says why). Rows empty on F are dropped with a
 // zero coefficient column.
 //
-// THE NUMERICAL-RANK CONTRACT (settler F1, 2026-09-23). The split decides NUMERICAL
+// THE NUMERICAL-RANK CONTRACT. The split decides NUMERICAL
 // rank at declared thresholds, not exact rank. On the unit-norm rows (M, the .cpp),
 // with eps the double machine epsilon (2^-52 = 2u, u the unit roundoff; so the
 // default pivot_factor 20 is 40 in unit-roundoff terms), m the nonempty rows,
 // t_lo = max(pivot_factor m eps, 1e-10) ||G||_inf, t_hi = gap_ratio t_lo and
-// tau_lo = pivot_factor (|F| + me) eps (settler G1, 2026-09-24: 20 m eps and
+// tau_lo = pivot_factor (|F| + me) eps (20 m eps and
 // 20 (|F| + me) eps at the defaults, as implemented):
 //   DEPENDENT   n_neg(G - t I) = k > 0 at both shifts on clean evidence, and every
 //               dropped row reconstructs from B to tau_lo (1 + ||c~||_1). A row that
@@ -40,13 +40,13 @@
 // declared margin it is assumed to sit under, and the probe solve, the perturbed-pivot
 // check and the reconstruction arbiter are fail-closed evidence, not a proof.
 //
-// AMENDMENT 1 (settler S1, 2026-09-23). With t_lo = max(20 m eps, 1e-10) ||G||_inf
+// THE NARROWER RETAINED MARGIN. With t_lo = max(20 m eps, 1e-10) ||G||_inf
 // (eps as above), n_neg(G - t_lo I) = 0 on clean evidence gives
 // lambda_min(G) >= t_lo - eta (Weyl) and kFullRank even when the t_hi count is
 // positive: the RETAINED arm with the narrower margin t_lo. Measured t_hi counts on
 // the full-rank collocation chain: 0/0/2/3/3 at 400/700/1000/1500/2000 intervals
 // (t_lo counts 0). A chain WITH a real dependence then reads t_hi = k + 3 against
-// t_lo = k and is undecidable (registered E1b-L1; fails safe).
+// t_lo = k and is undecidable (a known limitation; fails safe).
 //
 // With N = [-C; I] (rows B then D), Je(:,F)^T N = 0 and
 //   lift(lambda_B)  = the minimum-norm lambda with Je(:,F)^T lambda = Je(B,F)^T lambda_B
@@ -80,10 +80,10 @@ struct EqualityBasisTolerances {
     /// tau_hi = gap_ratio * tau_lo; a retained pivot in (tau_lo, tau_hi) is undecidable.
     double gap_ratio = 1e4;
     /// Largest accepted |C~| (equilibrated units) of a dropped row's reconstruction.
-    /// COUPLED to lift_forward_tol (settler S5): a projection through K carries a
+    /// COUPLED to lift_forward_tol: a projection through K carries a
     /// relative uncertainty of about ||C|| u, so near the cap (||C|| ~ 1e8) it is
-    /// ~1e-8 and the projection refuses (EqualityBasis.T4). Registered: lower this to
-    /// 1e6 as a declared change if any real cell refuses there.
+    /// ~1e-8 and the projection refuses (EqualityBasis.T4). If any real problem refuses there,
+    /// lower this to 1e6 as a declared change.
     double coef_cap = 1e8;
     /// A lift or projection solve with K is accepted iff its inflated a-posteriori
     /// estimate is <= this * ||rhs||_2 (the header note). Coupled to coef_cap (above):
@@ -277,7 +277,7 @@ inline constexpr double kEqualityRowNegligibleReach = 1e-10;
 /// The coordinate-scale floor of that reach: one unit of the engine's column metric.
 inline constexpr double kEqualityRowCoordinateFloor = 1.0;
 
-/// @brief NEGLIGIBLE ROWS ARE NOT EVIDENCE (ainf-fix, ruling C783.2). Byte-identical Jacobian
+/// @brief NEGLIGIBLE ROWS ARE NOT EVIDENCE. Byte-identical Jacobian
 /// values at two iterates suggest a group is affine only when the values say something: a row
 /// whose gradient vanishes (FLETCHER's two zero rows, stationary on a manifold the step
 /// preserves) or is negligible is the same at both readings whatever its curvature, so its

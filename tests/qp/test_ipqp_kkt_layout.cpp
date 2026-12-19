@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The interior-point QP tier's KKT scatter plan (M6 W1 T3.b). Three claims pinned so each can
+// The interior-point QP tier's KKT scatter plan. Three claims pinned so each can
 // FAIL: byte-identity against an independently ordered setFromTriplets reference, the diagonal
-// slot table (mutation non-vacuity), and Amendment E re-entrancy. `.superpowers/w1-t3-report.md`.
+// slot table (mutation non-vacuity), and Amendment E re-entrancy.
 
 #include <bit>
 #include <cmath>
@@ -37,7 +37,7 @@ SpMatRM sparse_from(Index rows, Index cols, const std::vector<Eigen::Triplet<dou
 
 // The oracle. Same system and upper-triangle convention, assembled with one setFromTriplets and
 // emitted in a deliberately different order (blocks reversed, H rows walked backwards), so
-// agreement is evidence about the POSITION MAP. `.superpowers/w1-t3-report.md`.
+// agreement is evidence about the POSITION MAP.
 SpMatRM reference_kkt(const SpMatRM &H, const SpMatRM &Ae, const SpMatRM &Ai, Index n, Index me,
                       Index mi) {
     const Index dim = n + 2 * mi + me;
@@ -82,7 +82,7 @@ void expect_identical(const SpMatRM &got, const SpMatRM &want) {
     }
     // BITWISE, not `==`: `==` equates +0.0 with -0.0, the pair a zero-fill-then-accumulate
     // could produce where single-triplet assembly kept a stored -0.0. It passes bitwise on
-    // all five fixtures, both paths -- do not loosen. `.superpowers/w1-t3-report.md` C2.
+    // all five fixtures, both paths -- do not loosen. C2.
     for (Index t = 0; t < got.nonZeros(); ++t) {
         EXPECT_EQ(got.innerIndexPtr()[t], want.innerIndexPtr()[t]) << "inner index " << t;
         EXPECT_EQ(std::bit_cast<std::uint64_t>(got.valuePtr()[t]),
@@ -332,7 +332,7 @@ TEST(IpqpKktLayoutTest, PrimalDiagSourceCarriesHsOwnDiagonalAndZeroWhereHHasNone
 
 // The regularizations the fixtures factorize under. delta is deliberately O(1): eliminating
 // the -delta I blocks contributes B' (1/delta) B to the primal block, so a tiny delta would
-// make the non-vacuity pin below vacuous. `.superpowers/w1-t3-report.md`.
+// make the non-vacuity pin below vacuous.
 constexpr double kRho = 8.0;
 constexpr double kDelta = 1.0;
 
@@ -381,7 +381,7 @@ TEST(IpqpKktLayoutTest, TheAssembledSystemFactorizesToTheSpecifiedInertiaTarget)
 
 // MUTATION NON-VACUITY for the diagonal slot table: a value written through a recorded primal
 // slot has to reach the factorization, so driving one primal diagonal strongly negative must
-// move the observed inertia by exactly one eigenvalue. `.superpowers/w1-t3-report.md`.
+// move the observed inertia by exactly one eigenvalue.
 TEST(IpqpKktLayoutTest, PerturbingARecordedDiagonalSlotMovesTheObservedInertia) {
     const Fixture f = general_fixture();
     IpqpKktLayout layout;
@@ -488,7 +488,7 @@ TEST(IpqpKktLayoutTest, AFreshLayoutRefusesEverySlotAccessor) {
 
 // I1, the half with a reachable throw site: a failed sync leaves the object entirely on its
 // previous plan -- the dimensions are committed WITH the tables, at the end, so an accessor
-// can never bounds-check a new n against a stale table. `.superpowers/w1-t3-report.md` I1.
+// can never bounds-check a new n against a stale table. I1.
 TEST(IpqpKktLayoutTest, AFailedResyncLeavesTheObjectOnItsPreviousPlan) {
     const Fixture f = general_fixture(); // n = 3, me = 1, mi = 2
     IpqpKktLayout layout;
@@ -530,7 +530,7 @@ TEST(IpqpKktLayoutTest, AFailedResyncLeavesTheObjectOnItsPreviousPlan) {
     expect_identical(k, reference_kkt(f.H, f.Ae, f.Ai, f.n, f.me, f.mi));
 }
 
-// M7. The degenerate shape is legal here and rejected downstream; pinned so
+// The degenerate shape is legal here and rejected downstream; pinned so
 // the behaviour is recorded rather than discovered.
 TEST(IpqpKktLayoutTest, TheEmptyProblemLaysOutAnEmptyMatrix) {
     IpqpKktLayout layout;

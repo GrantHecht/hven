@@ -2,11 +2,10 @@
 // (see LICENSE).
 
 // THE CONCURRENCY CONTRACT'S TWO PINS
-// (M6 W6 T4, and the shared-pool fan-out pin added at M7 W0 T1).
+// (and the shared-pool fan-out pin).
 //
-// The owner's ruling of 2026-09-11 (docs/notes/2026-08-m6-ledger.md:4421-4431,
-// the jet ruling) is that hven provides THREAD-SAFE SOLVES and no
-// parallel-solve facility, and it registered exactly one pin for W6: N solver
+// The concurrency contract is that hven provides THREAD-SAFE SOLVES and no
+// parallel-solve facility, and it calls for exactly one pin: N solver
 // instances on N threads at `threads = 1` produce results bit-identical to the
 // same solves run serially, with no shared mutable state between instances.
 // `docs/concurrency.md` is the contract this test is the evidence for, and it
@@ -19,7 +18,7 @@
 // carries `common.threads = 1`.
 //
 // WHY `common.threads` AND NOT AN ENVIRONMENT PIN. CLAUDE.md §7's co-run terms
-// ask for MKL_NUM_THREADS=1 per process; the ruling asks for `threads = 1`.
+// ask for MKL_NUM_THREADS=1 per process; the contract asks for `threads = 1`.
 // The option is the stronger of the two and the one a consumer actually has:
 // it applies a THREAD-LOCAL MKL override at backend-call scope
 // (`MklThreadScope`, include/hven/detail/linear/thread_scope.h) and undoes it
@@ -28,7 +27,7 @@
 // deliberately: a test that set the environment would be pinning the process
 // rather than exercising the contract.
 //
-// WHAT THE FIRST PIN AVOIDS, AND WHY THAT IS NOT A DODGE. The ruling names
+// WHAT THE FIRST PIN AVOIDS, AND WHY THAT IS NOT A DODGE. The contract names
 // three process-global exceptions; `docs/concurrency.md` names them as audited.
 // The one that could reach those cells is the interior-point engine's
 // EVALUATION POOL (`hven::detail::set_num_threads`,
@@ -42,9 +41,9 @@
 // That premise is ASSERTED below (the adopted partition count, and the pool
 // width unmoved across the whole test) rather than assumed.
 //
-// THE SECOND PIN IS THE SHAPE THE FIRST ONE AVOIDS (M7 W0 T1 --
-// `Concurrency.TwoPartitionedProgramsOnTwoThreadsMatchSerial`). The W6 T4
-// review found `docs/concurrency.md`'s recipe for N instances each fanning out
+// THE SECOND PIN IS THE SHAPE THE FIRST ONE AVOIDS
+// (`Concurrency.TwoPartitionedProgramsOnTwoThreadsMatchSerial`). A review
+// found `docs/concurrency.md`'s recipe for N instances each fanning out
 // into the ONE process-global pool resting on the pool's own DESIGN STATEMENT
 // ("Per-dispatch latches make concurrent dispatches from separate threads
 // inherently safe", thread_pool.h) and on nothing measured, and that is the
@@ -68,13 +67,13 @@
 // the `parallel_blocks` passes over the KKT triplet fill, which are sized by
 // num_partitions_ too. That is exactly the claim the design statement makes and
 // exactly what was unmeasured. GENUINE partitioned EVALUATION over an
-// Nlp needs a thread-safe adapter and is registered for M7; when it
+// Nlp needs a thread-safe adapter and is future work; when it
 // lands, this test's model is already the right size for it.
 //
-// THE ASSERTION IS IN TWO STEPS, and the order matters (plan §1 W6.T4, A3).
+// THE ASSERTION IS IN TWO STEPS, and the order matters.
 //
 //   STEP ONE -- RECORD. Whether the concurrent readings are BYTE-EQUAL to the
-//   serial ones, per column class, is a FINDING either way: the ruling's word
+//   serial ones, per column class, is a FINDING either way: the contract's word
 //   is "bit-identical", and what this box does is worth recording whether or
 //   not it is what a later box will do. The finding goes to RecordProperty and
 //   to the test's own output. Nothing is asserted from it.
@@ -173,7 +172,7 @@ bool within_gate(double a, double b) {
 
 // ---------------------------------------------------------------------------
 // The four cells. Each runner builds EVERYTHING it uses -- options, model,
-// solver -- so that two runners share no object at all. That is the ruling's
+// solver -- so that two runners share no object at all. That is the contract's
 // "no shared mutable state between instances", written as construction rather
 // than asserted afterwards.
 // ---------------------------------------------------------------------------
@@ -303,7 +302,7 @@ CellReading run_cell(int index) {
 
 // Run `body(i)` for every i in [0, n) on its own std::thread, JOIN THEM ALL,
 // and only then rethrow, on the joining thread, whatever the first failing
-// worker threw (M7 W0 T1, the W6 T4 review's fourth minor).
+// worker threw.
 //
 // WHY THIS AND NOT A BARE LAMBDA. An exception that escapes a std::thread's
 // entry function calls std::terminate, so a solve that threw on a worker used
@@ -344,7 +343,7 @@ template <typename F> void run_on_threads(int n, F &&body) {
 // ---------------------------------------------------------------------------
 // THE TWO STEPS, factored out so both pins in this file run the SAME record and
 // the SAME assertion over their own readings rather than two copies that can
-// drift apart (M7 W0 T1).
+// drift apart.
 // ---------------------------------------------------------------------------
 
 // What STEP ONE records. Every field is a count of columns or a move between
@@ -482,7 +481,7 @@ long long exact_column(const CellReading &r, const std::string &name) {
 }
 
 // ---------------------------------------------------------------------------
-// THE SHARED-POOL FAN-OUT PIN's model (M7 W0 T1).
+// THE SHARED-POOL FAN-OUT PIN's model.
 //
 // A PARAMETRIC, STRICTLY CONVEX QCQP, written here rather than borrowed because
 // nothing this suite already carries is BIG ENOUGH. The adopted partition count
@@ -675,7 +674,7 @@ CellReading run_fanout_cell(const FanOutCell &cell) {
 
 } // namespace
 
-// The ONE pin the jet ruling registered. `docs/concurrency.md` names this test.
+// The ONE pin the concurrency contract calls for. `docs/concurrency.md` names this test.
 TEST(Concurrency, NInstancesOnNThreadsMatchSerial) {
     // The process-global evaluation-pool width, read before anything runs. It
     // is never set by this test and must be unmoved by every solve in it --
@@ -726,8 +725,8 @@ TEST(Concurrency, NInstancesOnNThreadsMatchSerial) {
 
     // The four cells must be four DIFFERENT solves, or the pin would be one
     // solve run four times and its breadth would be imaginary. TWO THINGS ARE
-    // ASSERTED AND THE COMMENT SAYS ONLY THOSE TWO (M7 W0 T1, the W6 T4 review's
-    // third minor: this paragraph used to claim the two interior-point cells are
+    // ASSERTED AND THE COMMENT SAYS ONLY THOSE TWO (this paragraph used to claim the two
+    // interior-point cells are
     // told apart by their iteration counts, which nothing here tests). The
     // labels are distinct, below; and the two SQP cells are two different
     // problems, which their objectives say. The two interior-point cells are one
@@ -755,8 +754,7 @@ TEST(Concurrency, NInstancesOnNThreadsMatchSerial) {
         << "the two SQP cells must be two different problems, not one twice";
 }
 
-// THE SHARED-POOL FAN-OUT PIN (M7 W0 T1; the M7-3 / D23 registration, and the
-// W6 T4 review's Important-1). See this file's header for what it adds to the
+// THE SHARED-POOL FAN-OUT PIN. See this file's header for what it adds to the
 // pin above and, just as importantly, for what it does NOT reach.
 TEST(Concurrency, TwoPartitionedProgramsOnTwoThreadsMatchSerial) {
     // The process-global evaluation-pool width, read before anything runs. This
@@ -878,7 +876,7 @@ TEST(Concurrency, TwoPartitionedProgramsOnTwoThreadsMatchSerial) {
         << "the two fan-out cells must be two different problems, not one twice";
 }
 
-// THE NEGATIVE CHECK for run_on_threads (M7 W0 T1). It is an assertion about
+// THE NEGATIVE CHECK for run_on_threads. It is an assertion about
 // the harness the two pins above run on, not a fifth cell: a worker that throws
 // must fail its own test and nothing else, which is only visible if the throw
 // arrives on the joining thread. A test that actually terminated the process

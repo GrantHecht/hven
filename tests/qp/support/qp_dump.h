@@ -4,13 +4,13 @@
 #pragma once
 
 // qp_dump.h -- the reader of QP dumps by version (docs/qp-dump-format.md): version 1 ("D4QP 1",
-// frozen: the M7 W2 E2-D4 corpus, tests/qp/fixtures/e2-d4/FORMAT.txt, and every dump the
+// frozen: the D4QP corpus, tests/qp/fixtures/e2-d4/FORMAT.txt, and every dump the
 // version-1 writer wrote; its optional `infinite_bound` line absent, the library default holds)
 // and version 2 ("D4QP 2", which records the effective experimental configuration by name). The
 // full 32-dump corpus is under docs/notes/data/2026-09-m7-w2-e2-d4-feasible-qps/dumps/. A dump is
 // one walk solve as a cell made it: the QP, the engine's QpOptions, the solve's QpSolveOverrides,
 // and the warm seed. The in-cell outcome line is kept verbatim (`result`). Replaying a dump on a
-// fresh QpEngine reproduced the in-cell status and minors on every dump (E2-D4 REPORT).
+// fresh QpEngine reproduced the in-cell status and minors on every dump.
 //
 // Also here: the KKT residuals of a returned point, recomputed from the QP (not from the
 // engine's counters), against the EFFECTIVE box -- the real bounds intersected with the
@@ -363,8 +363,8 @@ inline QpDump parse_qp_dump(std::istream &in, const std::string &origin,
                     d.external = true;
                 } else if (key == "rk" || key == "db" || key == "rb" || key == "eb" ||
                            key == "pt") {
-                    // The QPD switches (version 1): the dump recorded a solve under an arm that no
-                    // longer exists, so it cannot replay what it recorded.
+                    // The degeneracy-arm switches (version 1): the dump recorded a solve under an
+                    // arm that no longer exists, so it cannot replay what it recorded.
                     refuse(origin, i,
                            "result token '" + t[k] +
                                "' names a QPD degeneracy arm; the degeneracy arms were removed "
@@ -562,7 +562,7 @@ inline double qp_dump_objective(const QpDump &d, const Vec &x) {
 /// product bound, unit roundoff u = eps / 2). It reads max_i max(0, |r_i| - c_i * u * m_i) /
 /// scale. Where the terms do not cancel it equals `stationarity` to within c_i * u; where huge
 /// terms cancel to a small sum the normwise figure can sit below what double precision can resolve
-/// (C11 SAWPATH: terms of 2.4e13 cancelling to 3.6e2), and only this one is a check a correct
+/// (SAWPATH: terms of 2.4e13 cancelling to 3.6e2), and only this one is a check a correct
 /// answer passes on every build.
 struct QpDumpKkt {
     double eq = 0.0;

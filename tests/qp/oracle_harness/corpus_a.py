@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Corpus A: subproblem QPs dumped from real SQP solves (tests/qp/oracle_harness/README.md).
 
-Runs hven_bench_cell cells (the lane patched by lane-dump.patch, so HVEN_QPH_DUMP_DIR turns the
-library's own kAll QP dump on), co-run: one process pinned per physical core of the box lane
+Runs hven_bench_cell cells (the driver patched by lane-dump.patch, so HVEN_QPH_DUMP_DIR turns the
+library's own kAll QP dump on), co-run: one process pinned per physical core of the machine
 (BOX_LANE_PHYS), MKL_NUM_THREADS=1, a per-cell deadline. After each cell it SAMPLES the cell's dumps
 into the corpus and deletes the rest, so the disk peak is one cell's dumps per core.
 

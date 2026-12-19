@@ -25,7 +25,7 @@
       "\n"                                                                                         \
       "Primal regularization magnitude, baked onto the regularized diagonal of\n"                  \
       "K0 by assemble_kkt_core: thickens the (1,1) block so the solved system\n"                   \
-      "is formally strictly convex. >= 0 and never NaN; 0 is a REAL SETTING\n"                     \
+      "is formally strictly convex. Finite and >= 0; 0 is a REAL SETTING\n"                       \
       "(\"no regularization on this block\"), not a sentinel.\n"                                   \
       "\n"                                                                                         \
       "Not free: its price is a footprint on what the solve can claim\n"                           \
@@ -45,7 +45,8 @@
       "Validated at solve start (QpEngine::solve throws std::invalid_argument\n"                   \
       "otherwise): a NaN burned the entire minor budget returning a NaN\n"                         \
       "iterate; a negative produced spurious failures up to a confident\n"                         \
-      "kInfeasible on a feasible subproblem.")                                                     \
+      "kInfeasible on a feasible subproblem; +inf put an infinite diagonal in the\n"               \
+      "KKT matrix.")                                                                               \
     X(dual_regularization, r_ge(0.0),                                                              \
       "Dual regularization magnitude on the (2,2) block, so an over-determined working set "       \
       "stays solvable. 0 is a real setting.\n"                                                     \
@@ -60,10 +61,12 @@
       "tolerance it serves. Loosening it weakens the QP's certificates (and the SQP's "            \
       "acceptance bound for an inexact answer, max(certificate tolerance, 0.1 x the SQP "          \
       "tolerance)); the NLP's claims stay guarded by the NLP test, its dual-sign conjunct "        \
-      "included. Not validated against the SQP tolerances and not derived from them.")             \
+      "included. Not validated against the SQP tolerances and not derived from them. Finite "      \
+      "and > 0: a QP solve refuses any other value.")                                              \
     X(optimality_tol, r_gt(0.0),                                                                   \
       "The QP's own optimality tolerance. The certificate reads stationarity and multiplier "      \
-      "signs at 10x it; the same note as `qp.feasibility_tol` applies.")                           \
+      "signs at 10x it; the same note as `qp.feasibility_tol` applies. Finite and > 0: a QP "      \
+      "solve refuses any other value.")                                                            \
     X(max_iterations, r_ge(1.0),                                                                   \
       "Minor-iteration cap for one QP solve. Unset derives the cap from the subproblem's size; "   \
       "an engaged value is an absolute cap.\n"                                                     \
@@ -81,9 +84,10 @@
       "subproblems that were going to finish.")                                                    \
     X(max_schur_border_dimension, r_ge(0.0),                                                       \
       "Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes "    \
-      "on every working-set change.")                                                              \
+      "on every working-set change. >= 0: the walk refuses a negative value.")                     \
     X(schur_condition_max, r_ge(1.0),                                                              \
-      "Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes.")        \
+      "Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes. "        \
+      "Finite and >= 1: the walk refuses any other value.")                                        \
     X(working_set_algebra, r_any(),                                                                \
       "How the walk updates its factorization when the working set changes.")                      \
     X(trust_region_radius, r_ge(0.0, false),                                                       \

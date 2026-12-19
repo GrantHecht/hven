@@ -3,7 +3,7 @@
 
 #pragma once
 
-// problem_scaling.h — the problem-scaling layer (M6 W0.2): the SQP engine's, and the rule the
+// problem_scaling.h — the problem-scaling layer: the SQP engine's, and the rule the
 // interior-point engine's experimental ipm.gradient_scaling computes its factors with (a
 // model-layer type, so both engines include it without including each other).
 //
@@ -45,7 +45,8 @@
 // including the restoration weight 0.0, where hess(f) drops out of both sides.
 //
 // WHAT IS NOT SCALED: the VARIABLES. Column scaling is a declared non-goal of
-// this layer, not an oversight -- the reasoning is in the W0.2 report.
+// this layer, not an oversight -- the reasoning is that column scaling changes the variables the
+// caller sees.
 //
 // THE TWO NEIGHBOURING `obj_scale` SURFACES, neither of which this is and
 // neither of which it changes. `SqpSolver`'s per-subproblem `obj_scale`

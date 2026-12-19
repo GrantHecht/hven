@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_degeneracy_arm.cpp — M7 W2 M5's DEGENERACY ARMS
+// test_qp_degeneracy_arm.cpp — THE DEGENERACY ARMS
 // (hven/detail/qp/walk/degeneracy_arm.h), on the `HVEN_TESTING` test-seam
 // convention docs/testing.md describes.
 //
 // IT COVERS ARM A, THE DIAGNOSTIC HALF, AND ARM B1 -- the
-// independence-preserving ratio test the settler's ruling R3 made arm B's
+// independence-preserving ratio test that became arm B's
 // primary form. Arm b2, the classical exchange, is REGISTERED and not built
 // (`degeneracy_arm.h`'s ARM B2 block says why), so the two columns it would
 // fill are asserted ABSENT throughout, which is the falsifiable form of "it
@@ -41,22 +41,22 @@
 //       not.
 //   (7) The switch is PER-THREAD — with two solves genuinely IN FLIGHT AT
 //       ONCE, released by a two-party barrier.
-//   (8) ARM B1, ON THE AMENDED DESIGN (settler amendments A1-A12): a
+// (8) ARM B1, ON THE AMENDED DESIGN: a
 //       rank-revealing QR of the UNREGULARIZED active rows is the sole
 //       dependency oracle, the invariant is RANK, one shared predicate covers
 //       every mutation site, and the seed set is repaired at entry. It ends a
 //       cycling walk, changes nothing in bits where it passes nothing over,
 //       and CARRIES A HAZARD that is asserted rather than described: a
-//       passed-over bound leaves the iterate outside its box. Since M7 W2 E4
+// passed-over bound leaves the iterate outside its box. Since the unregularized polish
 //       the engine's certificate reads the box and refuses it (kInfeasible).
 //       The block above those fixtures lists every claim.
 //
-// THE CYCLING FIXTURE IS M4's, EXTENDED. Its three-variable cycling block is
+// THE CYCLING FIXTURE IS THE ANTI-CYCLING TEST'S, EXTENDED. Its three-variable cycling block is
 // `tests/qp/seam/test_qp_anti_cycling_arm.cpp`'s period-2 problem verbatim (found
 // by a randomized search over small convex QPs, not designed); this file adds
 // one DECOUPLED variable that carries a large gradient term and nothing else,
 // which is what puts the drop's multiplier far below `opt_tol * scale` while
-// leaving the cycling block's own conditioning exactly as M4 found it. The
+// leaving the cycling block's own conditioning exactly as the anti-cycling test found it. The
 // fixture asserts that the OFF walk really does cycle on it; a fixture that
 // stopped cycling FAILS here rather than passing vacuously.
 
@@ -128,13 +128,13 @@ QpProblem convex_qp(Index n, Index k, const std::vector<double> &m_rowmajor,
     return qp;
 }
 
-/// M4's PERIOD-2 CYCLING FIXTURE, verbatim.
+/// The anti-cycling test's PERIOD-2 CYCLING FIXTURE, verbatim.
 QpProblem period2_cycle_qp() {
     return convex_qp(3, 1, {1.0, 0.5, -0.5}, {-1.0, 1.0, -1.5}, 3,
                      {0.0, -0.5, -1.0, -1.0, -0.5, -1.0, 0.5, 0.5, 0.5}, {1.0, 1.0, 0.0});
 }
 
-/// M4's NON-DEGENERATE FIXTURE, verbatim: a strictly convex box-and-rows QP
+/// The anti-cycling test's NON-DEGENERATE FIXTURE, verbatim: a strictly convex box-and-rows QP
 /// whose OFF walk records no ratio tie, no drop tie and no degenerate step.
 QpProblem non_degenerate_qp() {
     const Index kN = 12;
@@ -173,7 +173,7 @@ QpProblem non_degenerate_qp() {
 /// 1e+06 AND NOT YORKNET'S 1.6e+11, AND THE REASON IS MEASURED, NOT CHOSEN.
 /// The carrier is invisible to the cycling walk only while the walk still
 /// cycles; swept over `{0, 1, 1e2 … 1e11}` on this fixture, the OFF walk
-/// reproduces M4's recurrence EXACTLY (200 minors, period 2, `tail = 198`,
+/// reproduces the anti-cycling test's recurrence EXACTLY (200 minors, period 2, `tail = 198`,
 /// motion exactly 0, 98 Dantzig drops, largest violation 0.30137) at 0, 1,
 /// 1e+05 and 1e+06, and STOPS cycling at 1e+02..1e+04 and at 1e+07 and above,
 /// where the solve walks to its optimum in 5 minors with no drop at all. A
@@ -183,7 +183,7 @@ QpProblem non_degenerate_qp() {
 /// the sweep is recorded here rather than left as a choice.
 constexpr double kScaleCarrier = 1e6;
 
-/// THE ARM-A FIXTURE: M4's period-2 cycling QP with ONE FIXED, SEPARABLE
+/// THE ARM-A FIXTURE: the anti-cycling test's period-2 cycling QP with ONE FIXED, SEPARABLE
 /// VARIABLE bolted on that carries a large gradient term and nothing else.
 ///
 /// The carrier is variable `n-1`. Its Hessian row and column are ZERO, every
@@ -197,7 +197,7 @@ constexpr double kScaleCarrier = 1e6;
 ///     zero-multiplier probe candidate, and never blocks; being non-free it is
 ///     ELIMINATED from the reduced KKT, and being decoupled its substitution
 ///     adds nothing to the right-hand side. MEASURED, not assumed: the
-///     fixture's OFF walk reproduces M4's period-2 recurrence field for field
+/// fixture's OFF walk reproduces the anti-cycling test's period-2 recurrence field for field
 ///     (see `kScaleCarrier`'s own note).
 ///   * IT SETS THE SCALE. `free_block_stationarity` reports
 ///     `scale = max(1, ‖Hx‖∞, ‖g‖∞, ‖Aeᵀλe‖∞, ‖Aiᵀλi‖∞)` over the WHOLE
@@ -325,7 +325,7 @@ double objective(const QpProblem &qp, const Vec &x) {
 /// The QP's own KKT conditions, recomputed from the returned point. For a
 /// CONVEX QP they are necessary AND sufficient for a global minimum, so a
 /// point that passes this is an optimum of the problem independently of what
-/// the engine reported about itself. Transcribed from M4's file.
+/// the engine reported about itself. Transcribed from the anti-cycling test's file.
 ::testing::AssertionResult is_a_kkt_point(const QpProblem &qp, const QpSolution &s, double tol) {
     const Index n = qp.n();
     const Index mi = qp.mi();
@@ -430,7 +430,7 @@ struct DegArmGuard {
     }
 };
 
-/// THE FIXTURES' OPTIONS. `max_iter` is M4's cap. `opt_tol` is RAISED from
+/// THE FIXTURES' OPTIONS. `max_iter` is the anti-cycling test's cap. `opt_tol` is RAISED from
 /// hven's 1e-9 default to 1e-6, and the reason is arithmetic: arm A refuses a
 /// candidate exactly when `opt_tol < |λ| ≤ opt_tol · scale`, so with this
 /// fixture's largest violation at 0.30137 the gap needs
@@ -442,8 +442,8 @@ QpOptions cycling_opts() {
     QpOptions o;
     o.max_iterations = 200;
     o.optimality_tol = 1e-6;
-    // The premise "the old walk cycles" belongs to the pre-E2 walk: with the
-    // independent working set (M7 W2 E2) these QPs END (the E2 fixtures at the
+    // The premise "the old walk cycles" belongs to the pre-independent-working-set walk: with the
+    // independent working set these QPs END (the independent-working-set fixtures at the
     // end of test_qp_anti_cycling_arm.cpp).
     o.independent_working_set = false;
     return o;
@@ -478,33 +478,33 @@ TEST(QpDegeneracyArm, TheSwitchIsOffByDefaultAndOffIsProduction) {
 }
 
 // ===========================================================================
-// THE RE-PREMISE (M7 W2 E4 fix round 2, ruling E4-19) -- READ THIS FIRST
+// THE RE-PREMISE -- READ THIS FIRST
 // ===========================================================================
 //
 // EVERY FIXTURE BELOW THAT NEEDED A CYCLING WALK HAS LOST ITS PREMISE, and it is
-// ONE fact that took them all: **the E4 walk does not take the noise-level drop
+// ONE fact that took them all: **the current walk does not take the noise-level drop
 // that drove the recurrence.** The recurrence these arms were built for is a drop
-// of a multiplier below `opt_tol * scale` -- believed by the pre-E4 walk, dropped,
-// and the same member re-added on the next pass -- and M7 W2 E4's proximal EQP
+// of a multiplier below `opt_tol * scale` -- believed by the pre-polish walk, dropped,
+// and the same member re-added on the next pass -- and the proximal EQP
 // prices that multiplier differently: the primal regularization's own term is no
-// longer folded into it (NC2 fix round 1's `ride_sign` ruling), so the drop is
+// longer folded into it (the `ride_sign` rule), so the drop is
 // never made. With no drop there is no recurrence, nothing for arm A to refuse,
 // no pass-over for arm B1 to make, no out-of-box iterate for the certificate to
 // read, and no drop pass for the post-drop inertia diagnostic to run on.
 //
-// MEASURED at fix round 2 on `scale_carrier_cycle_qp()` and `period2_cycle_qp()`
-// under `cycling_opts()` (the pre-E2 walk, cap 200): both read **kOptimal**, the
-// periodic tail is 2 with period 1 -- ordinary termination -- and the walk
+// MEASURED on `scale_carrier_cycle_qp()` and `period2_cycle_qp()`
+// under `cycling_opts()` (the pre-independent-working-set walk, cap 200): both read **kOptimal**,
+// the periodic tail is 2 with period 1 -- ordinary termination -- and the walk
 // records NO Dantzig drop at all.
 //
-// **NO CELL IN THIS TREE STILL CYCLES.** Ruling E4-19(b) keeps the old premise
+// **NO CELL IN THIS TREE STILL CYCLES.** The old premise is kept
 // wherever one does; there is none, here or in test_qp_anti_cycling_arm.cpp. That
-// is a finding for the ledger and NOT a reason to delete the arms: they stay in
+// is a finding worth recording and NOT a reason to delete the arms: they stay in
 // the tree, test-only, and what the fixtures assert now is that they are INERT
 // and that their columns stay honestly ABSENT. A regression that brings the
 // recurrence back fails these tests, which is the coverage that matters.
 //
-// THE RENAMES (E4-19(c)), old -> new:
+// THE RENAMES, old -> new:
 //   TheOffWalkOnTheScaleCarrierFixtureReallyDoesCycle
 //     -> TheOffWalkOnTheScaleCarrierFixtureTakesNoNoiseDropAndTerminates
 //   ArmAScaledDropRefusesTheDropAndEndsTheRecurrence
@@ -537,7 +537,7 @@ TEST(QpDegeneracyArm, TheOffWalkOnTheScaleCarrierFixtureTakesNoNoiseDropAndTermi
 
     // RE-PREMISED (see the note above). This test used to assert the recurrence:
     // kIterationLimit at the cap, a periodic tail longer than 8, and zero motion over
-    // it. MEASURED at E4 fix round 2: kOptimal, tail 2, period 1 -- ordinary
+    // it. MEASURED: kOptimal, tail 2, period 1 -- ordinary
     // termination -- because the noise-level drop that drove the recurrence is
     // never made. What is asserted now is exactly that, so a regression back into
     // the recurrence fails here.
@@ -578,7 +578,7 @@ TEST(QpDegeneracyArm, ArmAHasNoNoiseDropToRefuseAndIsInert) {
     Deg::arm = DegArm::kScaledDrop;
     const Walk on = observed_walk(qp, opts);
 
-    // RE-PREMISED (E4-19(a)). This test used to assert that arm A ENDED the
+    // RE-PREMISED. This test used to assert that arm A ENDED the
     // recurrence -- fewer minors, a shorter tail, a nonzero refusal account, and
     // the honest kNumericalError that refusing a needed drop leaves. There is no
     // recurrence and no drop to refuse, so the claim it can still make is
@@ -656,7 +656,7 @@ TEST(QpDegeneracyArm, TheDropScaleColumnHasNoDropPassToCheck) {
                   std::bit_cast<std::uint64_t>(rec.decision_tol * rec.stat_scale));
         ++checked;
     }
-    // RE-PREMISED (E4-19). The old assertion was `checked > 0` -- a non-vacuity
+    // RE-PREMISED. The old assertion was `checked > 0` -- a non-vacuity
     // premise, and a correct one while the walk took the noise-level drop. It
     // takes none now, so there is no drop pass whose `drop_scale` column can be
     // compared with `stat_scale`. The bit-equality checks above are KEPT inside
@@ -689,9 +689,9 @@ TEST(QpDegeneracyArm, ThePostDropInertiaDiagnosticHasNoDropPassToRunOnAndMovesNo
         EXPECT_EQ(without.solution.counters.factorizations, with.solution.counters.factorizations);
         total_diag += Deg::diag_factorizations;
     }
-    // RE-PREMISED (E4-19). The old assertion was `total_diag > 0` ACROSS the three
+    // RE-PREMISED. The old assertion was `total_diag > 0` ACROSS the three
     // fixtures -- the diagnostic had to run somewhere or the bit-neutrality claim
-    // above would be vacuous. None of the three takes a Dantzig drop under the E4
+    // above would be vacuous. None of the three takes a Dantzig drop under the current
     // walk, so the diagnostic has no pass to run on anywhere in this test, and the
     // count is 0. WHAT SURVIVES IS THE CLAIM THIS TEST IS NAMED FOR, and it is the
     // part that matters: with the diagnostic switched ON the solution and the
@@ -745,8 +745,8 @@ TEST(QpDegeneracyArm, TheDiagnosticColumnsStayAbsentBecauseNoDropPassRuns) {
         EXPECT_EQ(rec.add_exchanged_index, -1);
         EXPECT_TRUE(std::isnan(rec.add_exchange_coefficient));
     }
-    // RE-PREMISED (E4-19). `drops > 0` was the non-vacuity premise for the
-    // post-drop half of this read-out; with no Dantzig drop under the E4 walk the
+    // RE-PREMISED. `drops > 0` was the non-vacuity premise for the
+    // post-drop half of this read-out; with no Dantzig drop under the current walk the
     // half has no pass to inspect, and the honest record of a branch that did not
     // run is an ABSENT column -- which is what the per-record assertions above
     // already check, and what this test is now named for. The ADD half is
@@ -801,7 +801,7 @@ class StartGate {
 TEST(QpDegeneracyArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) {
     DegArmGuard guard;
     const QpOptions opts = cycling_opts();
-    // THE UNARMED THREAD TAKES THE NON-DEGENERATE QP, for the reason M4's own
+    // THE UNARMED THREAD TAKES THE NON-DEGENERATE QP, for the reason the anti-cycling test's own
     // cross-thread fixture gives: a degenerate walk across two heaps turns a
     // last-digit difference into a different pivot (CLAUDE.md §7), so the
     // bit-identity claim is made on the problem where it is a claim about the
@@ -840,7 +840,7 @@ TEST(QpDegeneracyArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) {
     unarmed.join();
 
     EXPECT_FALSE(quiet_arm_seen) << "the arm leaked across threads before either solve began";
-    // RE-PREMISED (E4-19), NAME UNCHANGED: the claim is per-thread isolation and it
+    // RE-PREMISED, NAME UNCHANGED: the claim is per-thread isolation and it
     // is asserted in full. The armed side used to be required to refuse something
     // and to end kNumericalError (`ArmAScaledDropRefusesTheDropAndEndsTheRecurrence`
     // then, `ArmAHasNoNoiseDropToRefuseAndIsInert` now); with no noise-level drop on
@@ -857,10 +857,10 @@ TEST(QpDegeneracyArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) {
 //
 // WHAT THESE FIXTURES PROVE, AND THE ONE THEY DECLARE RATHER THAN CELEBRATE:
 //
-//   (8a) b1 TERMINATES THE CYCLING WALK. On M4's period-2 QP -- the SAME
+// (8a) b1 TERMINATES THE CYCLING WALK. On the anti-cycling test's period-2 QP -- the SAME
 //        problem, without the scale carrier -- the OFF walk cycles to the
 //        iteration cap and b1 stops within 1e-6 of the problem's own optimum.
-//        Since M7 W2 E4 that end point is NOT certified: its pass-over leaves
+// Since that end point is NOT certified: its pass-over leaves
 //        x(2) 9.3e-08 below its bound, 100x feas_tol, and the certificate's
 //        bound half exits kInfeasible there.
 //   (8b) b1 CHANGES NOTHING WHERE IT PASSES NOTHING OVER, in bits.
@@ -871,7 +871,7 @@ TEST(QpDegeneracyArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) {
 //        "the leak is O(mu)" reading below `dual_mu = 1e-8`, where the leak
 //        saturates on the rounding floor instead.
 //   (8d) THE HAZARD, DECLARED AND ASSERTED: passing over a blocking BOUND
-//        lets the walk step OUT OF ITS BOX. Until M7 W2 E4 the engine then
+// lets the walk step OUT OF ITS BOX. Until the engine then
 //        certified the result `kOptimal`; the certificate now reads the
 //        returned x against its own box and exits `kInfeasible` instead. The
 //        excursion is a FINDING about the pre-registered rule, not a bug in
@@ -912,16 +912,16 @@ b1_records(const std::vector<hven::detail::testing::QpWalkMinorRecord> &recs) {
 
 TEST(QpDegeneracyArm, ArmB1IsInertOnTheFixtureThatNoLongerCycles) {
     DegArmGuard guard;
-    // M4's period-2 QP ITSELF -- no scale carrier. Arm A's fixture needed the
+    // The anti-cycling test's period-2 QP ITSELF -- no scale carrier. Arm A's fixture needed the
     // carrier to move the drop rule's SCALE; b1 acts on the working set's
     // RANK, which the cycling block already makes degenerate on its own.
     const QpProblem qp = period2_cycle_qp();
     const QpOptions opts = cycling_opts();
 
-    // RE-PREMISED (E4-19; see the note at the head of the arms section). This
-    // test used to open by ASSERTING M4's recurrence -- kIterationLimit at the cap,
-    // period 2, a tail longer than 100, zero motion over it -- and then that arm
-    // B1 ENDED it. The E4 walk does not cycle here: the OFF walk reads kOptimal
+    // RE-PREMISED (see the note at the head of the arms section). This
+    // test used to open by ASSERTING the anti-cycling test's recurrence -- kIterationLimit at the
+    // cap, period 2, a tail longer than 100, zero motion over it -- and then that arm
+    // B1 ENDED it. The current walk does not cycle here: the OFF walk reads kOptimal
     // and the pass-over the arm's conversion rested on is never reached. What is
     // asserted now is INERTNESS, as an equality against the unarmed walk.
     const Walk off = observed_walk(qp, opts);
@@ -936,9 +936,9 @@ TEST(QpDegeneracyArm, ArmB1IsInertOnTheFixtureThatNoLongerCycles) {
     EXPECT_EQ(static_cast<int>(on.solution.status), static_cast<int>(off.solution.status))
         << "arm B1 changed the status of a walk it passes nothing over on";
     EXPECT_EQ(on.minors, off.minors) << "arm B1 changed the minor count of such a walk";
-    // AND THE END POINT IS INSIDE ITS BOX. Until E4 this walk's pass-over leaked
-    // x(2) to 9.33e-08 below its lower bound -- 100x feas_tol, which is why the
-    // certificate's bound half exited kInfeasible there (M7 W2 E4's own finding).
+    // AND THE END POINT IS INSIDE ITS BOX. Until the unregularized polish this walk's pass-over
+    // leaked x(2) to 9.33e-08 below its lower bound -- 100x feas_tol, which is why the
+    // certificate's bound half exited kInfeasible there (a finding of the polish work).
     // With no pass-over there is no leak, and the absence is asserted: a returning
     // leak fails here rather than passing as "kInfeasible, as documented".
     EXPECT_LE(box_violation(qp, on.solution.x), opts.feasibility_tol)
@@ -950,7 +950,7 @@ TEST(QpDegeneracyArm, ArmB1IsInertOnTheFixtureThatNoLongerCycles) {
     // `indep_screen_and_qr_dependent > 0`, `indep_candidates_passed_over > 0`,
     // `indep_no_blocker_passes > 0`, `indep_qr_builds > 0`, and a nonempty B1
     // record scan with at least one switched pass. All of them rested on the
-    // recurrence's degenerate tie, which the E4 walk does not reach.
+    // recurrence's degenerate tie, which the current walk does not reach.
     //
     // WHAT SURVIVES, and it is the half worth keeping: the arm's INVARIANTS still
     // have to hold on a walk it decides nothing on. A mismatch, a test failure, a
@@ -1009,19 +1009,19 @@ TEST(QpDegeneracyArm, ArmB1IsBitIdenticalWhereItPassesNothingOver) {
 
 TEST(QpDegeneracyArm, ArmB1HasNoPassOverToLeaveTheBoxWithAndTheCertificateIsNotReached) {
     DegArmGuard guard;
-    // RE-PREMISED (E4-19; the note at the head of the arms section). WHAT THIS
-    // FIXTURE HELD, from M5 through E3: R3's rule ("if no independent blocker
-    // exists, take the full step and record every passed-over constraint's
+    // RE-PREMISED (see the note at the head of the arms section). WHAT THIS
+    // FIXTURE HELD, from the arms' introduction until the polish: R3's rule ("if no independent
+    // blocker exists, take the full step and record every passed-over constraint's
     // post-step violation") lets the walk step THROUGH a passed-over BOUND, and
     // nothing downstream puts the iterate back, because `refresh_shifts` is about
-    // inequality ROWS. Before M7 W2 E4 the certification branch read only the
-    // rows and reported kOptimal at a point 5.59e-03 outside its box (M5's C7,
-    // Codex M5 review Critical 1); E4's certificate reads the box and exits
+    // inequality ROWS. Before the certification branch read only the
+    // rows and reported kOptimal at a point 5.59e-03 outside its box (a review finding);
+    // the certificate reads the box and exits
     // kInfeasible there. It also held amendment A10's own finding: that ONE
     // pass-over exceeded A10's pre-registered leak bound on an ill-conditioned
     // working set, so the b1 verdict is UNSUPPORTED on a cell like this one.
     //
-    // WHY IT CANNOT HOLD IT ANY MORE: the pass-over is never made. The E4 walk
+    // WHY IT CANNOT HOLD IT ANY MORE: the pass-over is never made. The current walk
     // takes no noise-level drop on this fixture, so the degenerate tie the
     // pass-over needs is never reached, the iterate never leaves its box, and the
     // certificate's bound half is never the thing that decides the exit.
@@ -1080,7 +1080,7 @@ TEST(QpDegeneracyArm, ArmB1HasNoPassOverToLeaveTheBoxWithAndTheCertificateIsNotR
 
 TEST(QpDegeneracyArm, TheCertificatesBoundHalfPassesASolvedQpWithActiveBounds) {
     DegArmGuard guard;
-    // THE OTHER SIDE OF E4's PREDICATE: a strictly convex QP whose optimum
+    // THE OTHER SIDE OF THE CERTIFICATE'S PREDICATE: a strictly convex QP whose optimum
     // sits on BOTH sides of its box (x0 = 2 at its upper bound, x1 = 0 at its
     // lower bound, x2 = 0.5 interior), solved with nothing armed, on both
     // working-set algebras and at two regularization levels. Every solve must
@@ -1202,7 +1202,7 @@ struct CertThresholds {
     double margin; ///< v <= margin: tolerated; past it, structural
     /// The footprint floor the predicate's former condition (b) read,
     /// 0.1 * dual_mu * |z|: past the margin and below it a violation used to be
-    /// TOLERATED. Kept to place the M8 walk cap's moved band, not as a rule.
+    /// TOLERATED. Kept to place the walk cap's moved band, not as a rule.
     double former_floor;
 };
 
@@ -1299,7 +1299,7 @@ TEST(QpDegeneracyArm, CertificateSeamIsInertUnarmedOnTheFixtureQp) {
 
 TEST(QpDegeneracyArm, CertificateToleratesABoundViolationInsideAndOnTheStructuralMargin) {
     CertSeamGuard guard;
-    // E4's TOLERANCE-PRESERVING HALF (Codex E4 review, Important 1). A point
+    // THE TOLERANCE-PRESERVING HALF. A point
     // OUTSIDE its box by a positive v that the rows' own structural test
     // tolerates must still certify kOptimal: strictly INSIDE the margin
     // (v = margin / 2) and ON it (v = margin, which the margin test's `<=`
@@ -1334,7 +1334,7 @@ TEST(QpDegeneracyArm, CertificateRefusesABoundViolationOutsideTheStructuralMargi
     // dual_mu, plus a far-outside point (100x the larger threshold). Both
     // sides, both algebras.
     //
-    // M8 WALK CAP (declared mover, docs/notes/data/2026-11-m8-walk-cap/). At
+    // WALK CAP (declared mover, docs/notes/data/2026-11-m8-walk-cap/). At
     // dual_mu 1e-4 the former footprint floor (0.1 * dual_mu * |z| = 5e-5) sat
     // above the margin (1e-5), and the band between them -- a box leak of up to
     // five times its own tolerance -- was TOLERATED and certified kOptimal: the
@@ -1502,7 +1502,7 @@ TEST(QpDegeneracyArm, ArmB1sEntryRepairRemovesDependentSeedMembersAndHoldsTheInv
 
 TEST(QpDegeneracyArm, ArmB1sMuSweepFindsNoPassOverToLeakAtAnyMu) {
     DegArmGuard guard;
-    // RE-PREMISED (E4-19). WHAT AMENDMENT A5's mu SWEEP ESTABLISHED, and it
+    // RE-PREMISED. WHAT AMENDMENT A5's mu SWEEP ESTABLISHED, and it
     // stands as a finding: §B.0 derives the leak `a^T p = mu * y^T lambda_W` for a
     // dependent candidate, a single observation of `a^T p` cannot establish an
     // order in mu, so the fixture was run at `dual_mu \in {1e-6, 1e-8, 1e-10}` and
@@ -1513,10 +1513,10 @@ TEST(QpDegeneracyArm, ArmB1sMuSweepFindsNoPassOverToLeakAtAnyMu) {
     // against 9.3277051744e-08 at 1e-10) instead of tracking mu. The consequence
     // for the rule -- "the observed blocking is the leak" must be checked per cell
     // against these columns rather than asserted from the derivation -- is
-    // unchanged and is recorded in the M4 ledger.
+    // unchanged and is recorded with the original anti-cycling fixtures.
     //
     // WHY THE SWEEP CANNOT BE RE-RUN HERE: it needs a PASS-OVER to read a leak
-    // ratio off, and the E4 walk makes none on this fixture at any mu in the
+    // ratio off, and the current walk makes none on this fixture at any mu in the
     // sweep, because it never reaches the degenerate tie (no noise-level drop).
     // So the honest assertion is the absence, at every mu, which is also the
     // falsifiable form of "the pass-over is gone": if one returns at any mu this
@@ -1579,11 +1579,11 @@ TEST(QpDegeneracyArm, ArmB1sSwitchIsPerThreadWithBothSolvesInFlight) {
     unarmed.join();
 
     EXPECT_FALSE(quiet_arm_seen) << "the arm leaked across threads before either solve began";
-    // RE-PREMISED (E4-19), and the NAME STAYS because the claim does: this test is
+    // RE-PREMISED, and the NAME STAYS because the claim does: this test is
     // about the switch being PER-THREAD, and that is asserted in full below. Only
     // the armed side's expected activity is re-derived. It used to require
     // `loud_passed > 0` ("the armed thread was supposed to pass something over")
-    // and `kInfeasible` on the armed walk; the E4 walk makes no pass-over on
+    // and `kInfeasible` on the armed walk; the current walk makes no pass-over on
     // `period2_cycle_qp()` -- no noise-level drop, no degenerate tie -- so it ends
     // kOptimal inside its box. The ISOLATION claim is untouched and is the whole
     // point: the unarmed thread must count nothing and must return, bit for bit,
@@ -1596,7 +1596,7 @@ TEST(QpDegeneracyArm, ArmB1sSwitchIsPerThreadWithBothSolvesInFlight) {
 }
 
 // ===========================================================================
-// RULE.md AMENDMENT 1 (settler ruling on the C4 halt, 2026-09-22): cond(R).
+// RULE.md AMENDMENT 1 ( on the C4 halt, 2026-09-22): cond(R).
 // ===========================================================================
 
 TEST(QpDegeneracyArm, CondROnTheQrIsFilledWhereADecompositionRanAndSizesTheConditioning) {

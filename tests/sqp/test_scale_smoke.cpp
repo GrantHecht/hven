@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Task 10: moderate-scale smoke test.
+// Moderate-scale smoke test.
 //
 // Every other test in this suite runs at toy sizes (n <= ~10 in the dense-
 // oracle-checked batteries, n <= ~30 in the largest randomized ones). This
@@ -22,16 +22,16 @@
 // spike's real findings live.
 //
 // =====================================================================
-// PHASE-5 TASK 3 ADDITION -- THE F7 COLD-START SCALE SMOKES.
+// ADDITION -- THE F7 COLD-START SCALE SMOKES.
 //
-// Everything above this line is Phase-3's QP-LEVEL spike (a hand-built banded
-// QP handed straight to a QpEngine). What follows is Phase-5's DRIVER-LEVEL
+// Everything above this line is a QP-LEVEL spike (a hand-built banded
+// QP handed straight to a QpEngine). What follows is a DRIVER-LEVEL
 // one: whole SqpSolver cold solves of tests/model/support/scale_problems.h's F7
 // collocation family, whose optimum is known in closed form at every size, so
 // these can pin CORRECTNESS at scale and not merely self-consistency.
 //
-// THE SIZE OF THESE TESTS IS SET BY TASK 3'S MEASURED DIAGNOSIS, NOT BY THE
-// PLAN'S ORIGINAL GUESS -- see docs/notes/2026-07-30-scale-study-cold.md for
+// THE SIZE OF THESE TESTS IS SET BY A MEASURED DIAGNOSIS, NOT BY AN
+// ORIGINAL GUESS -- see docs/notes/2026-07-30-scale-study-cold.md for
 // the full study. The one-line version: F7's cold-solve cost splits cleanly in
 // two along the family's own activation threshold p_activation() = R/2, and
 // the two halves scale nothing alike.
@@ -57,7 +57,7 @@
 // cliff is a QpOptions::max_schur_border_dimension-triggered K0-rebuild storm, which reproduces
 // at ANY N once schur_cap is set below the live border count (which is the
 // PIN count -- see SchurCapExhaustionBuysFactorizationsNotIterations' own
-// header for the Phase-5 Task 4 correction). Pinning the
+// header for the correction). Pinning the
 // mechanism rather than the size is what keeps this a per-commit test.
 
 #include <algorithm>
@@ -375,7 +375,7 @@ TEST(QpScaleSmoke, ModerateScaleBorderModeMatchesRefactorizeAndReusesHotStart) {
     //
     // Same engine INSTANCEs as above (border_ state on engine_border, and
     // the reuse-fingerprint members beside it, persist across solve()
-    // calls), so this exercises Task 5's hot-start K0 reuse for real.
+    // calls), so this exercises the hot-start K0 reuse for real.
     QpProblem qp_perturbed = qp;
     qp_perturbed.g.array() += 1e-4;
 
@@ -446,7 +446,7 @@ TEST(QpScaleSmoke, ModerateScaleBorderModeMatchesRefactorizeAndReusesHotStart) {
 }
 
 // =====================================================================
-// PHASE-5 TASK 3: THE F7 COLD-START SCALE SMOKES. See this file's banner for
+// THE F7 COLD-START SCALE SMOKES. See this file's banner for
 // why they are sized the way they are, and
 // docs/notes/2026-07-30-scale-study-cold.md for the study they summarize.
 
@@ -465,7 +465,7 @@ using hven::test_support::F7CollocationChain;
 // the note's max_iter policy section is that the default must not be silently
 // worked around where it does not need to be.
 //
-// MARKED CORRECTION, PHASE-6 TASK 4 (M6): that library default is no longer
+// MARKED CORRECTION: that library default is no longer
 // the fixed 500 this comment used to name -- it is the SIZE-DERIVED sentinel
 // (qp_types.h's QpOptions::max_iterations). Nothing below changes behaviour, and that
 // is the point: every solve here is either 2 minors or explicitly capped, so
@@ -526,7 +526,7 @@ void check_against_manufactured_optimum(const F7CollocationChain &model, const S
 //
 // THIS IS THE BRIEF'S n = 10^4 PIN, ON THE ONLY ARM THAT REACHES IT. The
 // original brief asked for an n = 10^4 F7 cold solve without distinguishing
-// the two regimes; Task 3's measurements found that a WIDE-window cold solve
+// the two regimes; the study's measurements found that a WIDE-window cold solve
 // was not reached at that size on this machine in either configuration tried
 // (see the note), while an empty-window one costs 0.19 s Debug / 0.07 s
 // Release. The honest test is
@@ -586,7 +586,7 @@ TEST(F7ColdScaleSmoke, EmptyWindowColdSolveAtTenThousandVariables) {
     EXPECT_EQ(std::count(analytic.ineq_active.begin(), analytic.ineq_active.end(), 1), 0);
 
     EXPECT_EQ(sol.counters.major_iters, 1);
-    // M7 W2 E4 fix round 1 (declared mover): 2 -> 3 minors. The TERMINAL POLISH
+    // Declared mover: 2 -> 3 minors. The TERMINAL POLISH
     // (walk_engine.h section 5) re-solves this subproblem's certified point mu-free on
     // its final face -- a strictly better point -- and the walk spends one more pass
     // reaching it. `factorizations` is unmoved: the polish's own solve is charged to
@@ -631,8 +631,8 @@ TEST(F7ColdScaleSmoke, EmptyWindowColdSolveAtTenThousandVariables) {
 // not disagreements -- see docs/notes/2026-07-30-scale-study-cold.md section 9.
 // Cost, not answers.
 //
-// WHAT EXCEEDS THE CAP IS THE PIN COUNT, not the rows -- corrected by Phase-5
-// Task 4 (docs/notes/2026-07-31-schur-cap-policy.md section 1), which measured
+// WHAT EXCEEDS THE CAP IS THE PIN COUNT, not the rows -- corrected by the
+// Schur-cap study (docs/notes/2026-07-31-schur-cap-policy.md section 1), which measured
 // the composition of the stack at every breach and found it 100% pins with
 // zero row borders. It cannot be otherwise: a rebuild sets k0_rows =
 // ws.active_ineq(), so the working rows are folded INTO K0 and the stack
@@ -656,7 +656,7 @@ TEST(F7ColdScaleSmoke, EmptyWindowColdSolveAtTenThousandVariables) {
 // and factorizations 239 vs 4, a 60x cost ratio for an identical answer.
 // The whole test costs ~0.33 s Release / ~4.5 s Debug.
 //
-// PHASE-5 TASK 4 MOVED TWO OF THOSE TRACED NUMBERS and added a third
+// A LATER CHANGE MOVED TWO OF THOSE TRACED NUMBERS and added a third
 // assertion. The starved arm's cost used to be 333 factorizations, 2533
 // border operations and 103 Pardiso symbolic analyses; it is now 239 / 95 /
 // 10, because the latch no longer releases and re-takes on every working-ROW
@@ -812,7 +812,13 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
     // is the point: on this arm the iteration count is SIZE-INDEPENDENT, so
     // everything the decade costs is linear algebra.
     EXPECT_EQ(sol.counters.major_iters, 1);
-    EXPECT_EQ(sol.counters.qp_minor_iters, 2);
+    // Re-pinned 2 -> 3 (declared break, re-derived in Release and Debug): the
+    // terminal polish of 25e11280a (the proximal EQP round) re-solves the certified
+    // point mu-free on its final face and the walk spends one more pass reaching it
+    // -- the same +1 that commit declared on the n = 10^4 sibling above. This test
+    // sits outside the per-commit run and was not re-measured then. `factorizations`
+    // is unmoved: the polish's own solve is charged to `terminal_polish_solves`.
+    EXPECT_EQ(sol.counters.qp_minor_iters, 3);
     EXPECT_EQ(sol.counters.factorizations, 1);
 
     RecordProperty(
@@ -825,7 +831,7 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
 }
 
 // =====================================================================
-// M6 W0.3 -- THE R6 SIGN SWEEP, END TO END.
+// THE R6 SIGN SWEEP, END TO END.
 //
 // WHY IT IS HERE AND NOT IN tests/sqp/test_sqp_solver.cpp. The negative face
 // price this repairs is not a hand-buildable condition: it is what the
@@ -843,8 +849,8 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
 // (f7_n800_path_warm, f7_n1000_path_warm) live.
 //
 // WHAT IS ASSERTED, AND WHAT IS DELIBERATELY NOT. The COUNTS are not pinned:
-// which rows come out weakly active at which N is a tie-break, and W0.4 has
-// just finished retiring a fixture that pinned exactly that class of number.
+// which rows come out weakly active at which N is a tie-break, and a fixture that
+// pinned exactly that class of number has already had to be retired.
 // What is pinned is (a) the band is NOT VACUOUS -- at least one of the three
 // sizes sweeps something, so a sweep that never fired would fail here; (b) the
 // INVARIANT holds on every solve in the band, both exports; and (c) every
@@ -859,7 +865,7 @@ TEST(ScaleF7Slow, EmptyWindowColdSolveAtOneMillionVariables) {
 TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
     constexpr double kP0 = 0.80;
     constexpr double kP = 0.85;
-    // The historic disclosure's own peak (M6 register, the SQP lane's
+    // The historic disclosure's own peak (its
     // "Multiplier handling" bullet: 14 rows / 2,212 multipliers / max 3.5e-6).
     constexpr double kDisclosedScale = 3.5e-6;
 
@@ -997,7 +1003,7 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
 }
 
 // =====================================================================
-// M8 AP-5 G3 -- THE BEST ITERATE'S FACE PRICES CARRY THE SAME SIGN REPAIR.
+// THE BEST ITERATE'S FACE PRICES CARRY THE SAME SIGN REPAIR.
 //
 // The kIpqp chain's iterates on the wide-window family price weakly active
 // faces with tiny negative inequality prices (the test above counts what the
@@ -1045,9 +1051,9 @@ TEST(F7ColdScaleSmoke, TheBestIteratesFacePricesAreSignRepaired) {
 }
 
 // =====================================================================
-// M6 W1 TASK 6 -- THE THIRD PRODUCER, WITH A MUTATION PARTNER.
+// THE THIRD PRODUCER, WITH A MUTATION PARTNER.
 //
-// THE R6 REGISTRATION'S MISSING HALF (fix round 1, reviewer C7b). The
+// THE R6 REGISTRATION'S MISSING HALF. The
 // driver-level kIpqp export pins run on the HS battery, where NOTHING prices
 // negative under any kernel -- so they pass on a build that bypassed the
 // capture and the sweep entirely. This test supplies the case that does not:
@@ -1066,17 +1072,17 @@ TEST(F7ColdScaleSmoke, TheBestIteratesFacePricesAreSignRepaired) {
 // measured rather than assumed: under kIpqp it is the solve at p0 that produces
 // the negative price. The hop adds ~140 s of Debug runtime and sweeps nothing.
 //
-// THE BAND WAS RE-DERIVED AT T7 AND AGAIN AT T10b (declared, section 7). Task 6's
+// THE BAND WAS RE-DERIVED TWICE (declared, section 7). The original
 // band -- N = 600 / 610, sweeping 7 and 6 prices -- was measured while the tier
-// started COLD on every major, which task 7's cross-major carry ends: the
+// started COLD on every major, which the cross-major carry ends: the
 // tier's iterates moved, and nothing in 100..650 sweeps any longer. Re-measured
-// at T7 as N = 850 / 900. T10b's measured `ipqp_init_mu` moves it again: those
+// as N = 850 / 900. The measured default of `ipqp_init_mu` moves it again: those
 // two now sweep none, and a plateau runs from N = 950 up, so the band is
 // N = 1000 / 1050, 2 prices each -- which is why the assertion is over a
 // BAND rather than at a point. The magnitudes still sit below the historic
 // 3.5e-6 peak, so the disclosed scale is unchanged.
 //
-// MEASURED on clang/MKL/this machine, 2026-09-01 (`.superpowers/w1-t10b-report.md`).
+// MEASURED on clang/MKL/this machine, 2026-09-01.
 // =====================================================================
 TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFacePrices) {
     constexpr double kP0 = 0.80;

@@ -9,8 +9,8 @@
 // =============================================================================
 // The interior-point engine's option validation and presets.
 //
-// This file was (retired path) src/drivers/interior_point_solver_settings.cpp until M6 W5
-// T8.3, when the options became a value: the ~50 validated set_*() methods, the
+// This file was (retired path) src/drivers/interior_point_solver_settings.cpp until
+// the options became a value: the ~50 validated set_*() methods, the
 // four strto_*() string-to-enum parsers and the six string-taking setter
 // overloads were DELETED, IpmSolver::Settings::validate() became the
 // free function validate(const IpmOptions &), and apply_preset() -- which
@@ -43,7 +43,7 @@
 using namespace hven::detail;
 
 namespace {
-// Validation helpers for validate() below. Until M6 W5 T8.3 every numeric-field
+// Validation helpers for validate() below. Until the options became a value every numeric-field
 // invariant was checked TWICE -- once in that field's set_*() method, once again
 // over the whole struct at run_phase_sequence() entry -- and these helpers
 // existed so the two call sites could not drift apart in condition or in
@@ -206,10 +206,9 @@ void hven::validate(const IpmOptions &o) {
 
     // --- Termination ---
     // complementarity_tol, when empty, is optimality_tol: that is the value the
-    // barrier test reads and the one the ordering checks below compare.
+    // barrier test reads.
     if (t.complementarity_tol)
         pos_finite(*t.complementarity_tol, "termination.complementarity_tol");
-    const double comp_tol = t.complementarity_tol.value_or(o.common.optimality_tol);
     pos_int(t.acceptable_iterations, "termination.acceptable_iterations");
     pos_finite(t.acceptable_stationarity_tol, "termination.acceptable_stationarity_tol");
     pos_finite(t.acceptable_equality_tol, "termination.acceptable_equality_tol");
@@ -220,22 +219,26 @@ void hven::validate(const IpmOptions &o) {
     pos_finite(t.divergence_inequality_tol, "termination.divergence_inequality_tol");
     pos_finite(t.divergence_complementarity_tol, "termination.divergence_complementarity_tol");
 
-    // --- Cross-field: convergence tol <= acceptable tol <= divergence tol ---
+    // --- Cross-field: convergence tol <= divergence tol, acceptable tol <= divergence tol ---
+    // An acceptable tolerance below its convergence tolerance is legal: the tier reads the larger
+    // of the two (IpmSolverImpl::caller_acceptable_bounds), which these two orderings keep <= the
+    // divergence tolerance. Every program valid on 0.2.1 (convergence <= acceptable <= divergence)
+    // meets both.
     const auto ordered = [](double lo, const char *lo_name, double hi, const char *hi_name) {
         if (lo > hi)
             throw std::invalid_argument(
                 fmt::format("{} ({}) must be <= {} ({})", lo_name, lo, hi_name, hi));
     };
-    ordered(o.common.optimality_tol, "common.optimality_tol", t.acceptable_stationarity_tol,
-            "termination.acceptable_stationarity_tol");
-    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.acceptable_equality_tol,
-            "termination.acceptable_equality_tol");
-    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.acceptable_inequality_tol,
-            "termination.acceptable_inequality_tol");
-    ordered(comp_tol,
+    ordered(o.common.optimality_tol, "common.optimality_tol", t.divergence_stationarity_tol,
+            "termination.divergence_stationarity_tol");
+    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.divergence_equality_tol,
+            "termination.divergence_equality_tol");
+    ordered(o.common.feasibility_tol, "common.feasibility_tol", t.divergence_inequality_tol,
+            "termination.divergence_inequality_tol");
+    ordered(effective_complementarity_tol(o),
             t.complementarity_tol ? "termination.complementarity_tol"
                                   : "common.optimality_tol (the complementarity tolerance)",
-            t.acceptable_complementarity_tol, "termination.acceptable_complementarity_tol");
+            t.divergence_complementarity_tol, "termination.divergence_complementarity_tol");
     ordered(t.acceptable_stationarity_tol, "termination.acceptable_stationarity_tol",
             t.divergence_stationarity_tol, "termination.divergence_stationarity_tol");
     ordered(t.acceptable_equality_tol, "termination.acceptable_equality_tol",
@@ -466,8 +469,9 @@ hven::IpmOptions hven::worker_options(IpmOptions base) {
 // prefixes, enumerator names, shortest round-trip doubles -- is documented once at the declaration
 // in ipm/ipm_options.h and is not restated here. The tables are checked against the structs at
 // compile time, below: a field added without a row, or a row out of declaration order, does not
-// compile. (M7 W0 T5(b) wrote the dump by hand, one line per field, pinned by a drift test; M8 AP-4
-// G1 replaced it with the tables.)
+// compile. (The dump was first written by hand, one line per field, pinned by a drift test; the
+// tables
+// replaced it.)
 // =============================================================================
 
 // -Wreorder-init-list is the order check below: a table whose rows are out of declaration order
@@ -489,7 +493,7 @@ HVEN_CHECK_OPTIONS_TABLE_G(IpmOptions, HVEN_IPM_OPTIONS_FIELDS)
 
 namespace {
 
-// CANONICAL BYTES, NOT THE CALLER'S FORMATTING (M7 W0 T5 fix round 1, sol Important 1). The
+// CANONICAL BYTES, NOT THE CALLER'S FORMATTING. The
 // declaration promises that the same value dumps the same bytes in any process. Composing a line
 // with `os << name << " = " << v` breaks that promise the moment the caller hands over a stream
 // it has configured: `std::hex` turns `max_iters = 1000` into `max_iters = 3e8`, `showpos` and

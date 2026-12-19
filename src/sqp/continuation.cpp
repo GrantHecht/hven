@@ -247,10 +247,10 @@ ContinuationResult detail::run_continuation(ParametricNlpModel &model, const Vec
                 // feeds, not silently read back as a plausible outcome.
                 PredictorOutcome outcome = PredictorOutcome::kZeroStep;
                 // The DRIVER's thread count reaches the predictor's own
-                // factorization (M6 W5 T8.8): a sweep run at common.threads = k
+                // factorization: a sweep run at common.threads = k
                 // must not silently take its one homotopy factorization at the
                 // backend's default while every solve around it runs at k.
-                // And its absent-bound threshold (M8 B7): the predictor reads the
+                // And its absent-bound threshold: the predictor reads the
                 // model's box as the solves around it do.
                 PredictorOptions popts;
                 popts.infinite_bound = driver.options().common.infinite_bound;
@@ -289,7 +289,7 @@ ContinuationResult detail::run_continuation(ParametricNlpModel &model, const Vec
         // `warm` resolves warm or hot); passing the seed's own point keeps a
         // degraded-to-cold solve starting from the nearest thing available
         // rather than from the model's generic start point.
-        // The probe budget is `SolveBudget::max_minor_iterations` since M6 W5 T8.4;
+        // The probe budget is `SolveBudget::max_minor_iterations`;
         // the designated form so no reader takes the positional slot for the
         // major cap, which is the other member.
         // 0 is "no probe budget": an EMPTY max_minor_iterations.

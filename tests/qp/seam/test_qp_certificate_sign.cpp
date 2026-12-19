@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_certificate_sign.cpp -- M7 W2 SDL, RDV-5: THE CERTIFICATE'S SIGN HALF (walk_engine.h,
+// test_qp_certificate_sign.cpp -- SDL, RDV-5: THE CERTIFICATE'S SIGN HALF (walk_engine.h,
 // section 5). The walk's one certified exit read the iterate against its box (the bound half)
 // and the rows, but not the SIGNS of the multipliers it exports: those were judged by the drop
 // rule alone, before the terminal polish replaced them and with re-entered (exempt) members
@@ -168,7 +168,7 @@ TEST(QpCertificateSign, NanMultiplierIsRefused) {
 // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md section
 // 3.4): the property -- a presented sign inside the relative tolerance is certified, not refused --
 // holds. What moved is the EXPORTED z: a certified exit exports the bound multipliers the terminal
-// certificate re-priced at x (ruling 4 of stage B), which at x = (0, 0, 0.5) are the KKT
+// certificate re-priced at x, which at x = (0, 0, 0.5) are the KKT
 // multipliers z = (5, -5), not the presented pair. The old pin held that presentation artifact.
 TEST(QpCertificateSign, WrongSignInsideTheRelativeToleranceIsCertified) {
     SignSeamGuard guard;
@@ -259,7 +259,7 @@ TEST(QpCertificateSign, BoundHalfOnTheUnpolishedPathIsNumericalErrorNotInfeasibl
     }
 }
 
-// Inside the structural margin the bound half still tolerates the point (E4).
+// Inside the structural margin the bound half still tolerates the point.
 TEST(QpCertificateSign, BoundHalfInsideTheMarginStillCertifies) {
     SignSeamGuard guard;
     for (const auto alg : kAlgebras) {
@@ -481,8 +481,15 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
 // SDL-4's natural path: BRITGAS's QN-label subproblem (solve 5 of the cell; feasible -- HiGHS phase
 // 1 at zero violation -- and convex, Clarabel f* = 46659152.05). At e9cb2472 the walk ended with
 // free column 326 at 1.0176 against its upper bound 1 (a pass-over leak), the polish was rejected,
-// and the bound half read kInfeasible.
-TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
+// and the bound half read kInfeasible. Since the box rule for face re-solves (0.2.2, walk_engine.h)
+// the verdict-site refinement that carried column 326 past its bound is refused, the walk ends
+// inside the box (x326 = 0.98385) and the incumbent fallback's kNumericalError stands without a
+// polish rejection or a bound refusal; the guarded verdict (never kInfeasible) is unchanged.
+// COVERAGE LOST WITH THE LEAK: this was the one fixture reaching the certificate's bound half on
+// a leak the walk produced itself (leak -> rejected polish -> bound refusal -> never kInfeasible);
+// the bound half stays covered on presented points (BoundHalf*, *OffItsBox* above). What it tests
+// now is that this subproblem ends inside its box and is not read kInfeasible.
+TEST(QpCertificateSign, BritgasQnSubproblemEndsInsideItsBoxAndIsNotInfeasible) {
     SignSeamGuard guard;
     const hven::test_support::QpDump d = hven::test_support::load_qp_dump(
         std::string(HVEN_QP_E2D4_FIXTURES) + "/SDL4_BRITGAS_QN_qp5.txt");
@@ -499,13 +506,13 @@ TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
                     static_cast<long>(s.counters.diagnostics.terminal_polish_rejected), s.x(326));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
 #if HVEN_TEST_ROUTE_REFERENCE
-        // The premise, live: the walk's point is off its box by the leak, the polish refused.
-        EXPECT_GT(s.x(326) - d.qp.upper(326), 1e-2);
-        EXPECT_EQ(s.counters.diagnostics.terminal_polish_rejected, 1);
+        // The walk's point is inside its box; no polish rejection, no bound refusal.
+        EXPECT_LE(s.x(326), d.qp.upper(326));
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_rejected, 0);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
 #else
-        // The leak, the polish refusal and the bound refusal are the reference build's route.
+        // The route above is the reference build's.
         // Portable: a kOptimal read holds its certificate and its point is inside the box (a
         // leaked point certified optimal would be exactly the false verdict this test guards).
         if (hven::test_support::expect_portable_feasible_status(

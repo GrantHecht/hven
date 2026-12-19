@@ -44,10 +44,10 @@
 // diag(reg)*sol -- refines toward the same target solve_eqp's own
 // refinement step converges to.
 //
-// --- AND THE UNREGULARIZED POLISH (M7 W2 E4 fix round 1) ---
+// --- AND THE UNREGULARIZED POLISH ---
 //
-// As of E4 that refinement step targets the PROXIMAL system: the primal delta is
-// a term of the model there, not an error, so `bordered_regularization` no longer
+// Since the unregularized polish that refinement step targets the PROXIMAL system: the primal delta
+// is a term of the model there, not an error, so `bordered_regularization` no longer
 // reports it and `refine_bordered_solve` no longer backs it out (bordered_eqp.h
 // states why). What takes it back out, on BOTH paths and at the same point in
 // each solve, is the UNREGULARIZED POLISH -- solve_eqp's own

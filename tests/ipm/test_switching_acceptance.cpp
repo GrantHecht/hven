@@ -18,7 +18,7 @@
 // verdict) → register on accept; every rejection notifies its cause. A
 // membership rejection additionally notifies whether the trial would have
 // passed the type-appropriate progress test, evaluated speculatively
-// (Ipopt's T1) — see the membership section below.
+// — see the membership section below.
 //
 // Every scenario's arithmetic is computed BY HAND (or via a one-line python
 // check, reproduced in the comment) from the equations documented in
@@ -162,7 +162,7 @@ TEST(SwitchingAcceptance, ResetRearmsLazyInit) {
     EXPECT_DOUBLE_EQ(a.theta_max(), kThetaMaxFact * 10.0);
 }
 
-// Under set_fixed_switching_bounds (the experimental `ipm.line_search_alpha_min`, v0.2.1 E1)
+// Under set_fixed_switching_bounds (the experimental `ipm.line_search_alpha_min`, v0.2.1)
 // θ_min/θ_max are fixed for the phase of the solve: a mu event's reset() re-arms the subclass's
 // own state (initialize_bounds runs again, from the new θ₀) but keeps the pair (W&B 2006 derive
 // it from x_0, Ipopt once per acceptor); reset_phase() re-derives it.
@@ -225,7 +225,7 @@ TEST(SwitchingAcceptance, ThetaMaxCeilingRejectsRegardless) {
 // rejected at membership when the strategy blocks it.
 //
 // On a membership rejection the base additionally evaluates, SPECULATIVELY,
-// the type-appropriate T1 (Armijo for what would have been an f-type trial,
+// the type-appropriate progress test (Armijo for what would have been an f-type trial,
 // the H-type progress delegate otherwise) and hands the verdict to
 // notify_trial_rejected() as trial_passed_progress_test — see the file-top
 // ordering note (5) and switching_acceptance.h.
@@ -235,7 +235,7 @@ TEST(SwitchingAcceptance, ThetaMaxCeilingRejectsRegardless) {
 // 1e-4, m_f = 0.01 ⇒ switching holds, Armijo would pass), but membership is
 // scripted false. It is checked FIRST, so the trial is rejected at membership
 // before the switching/Armijo tests run at all ⇒ cause kMembership. Because
-// switching WOULD have held, T1 is the Armijo test, evaluated speculatively
+// switching WOULD have held, that test is the Armijo test, evaluated speculatively
 // (not delegated to is_h_type_progress_acceptable) ⇒ h_progress_calls stays 0
 // and, since Armijo would have passed (9.9999 ≤ 9.9999999999),
 // trial_passed_progress_test = true.
@@ -267,7 +267,7 @@ TEST(SwitchingAcceptance, MembershipRejectsFTypeTrialArmijoWouldFail) {
                                             pm(0.01, 0.01, 0.0), 1.0, 1.0);
     EXPECT_FALSE(ok);
     EXPECT_EQ(a.membership_calls, 1);
-    EXPECT_EQ(a.h_progress_calls, 0); // speculative T1 is Armijo, not H-type
+    EXPECT_EQ(a.h_progress_calls, 0); // speculative progress test is Armijo, not H-type
     EXPECT_EQ(a.rejected_calls, 1);
     EXPECT_EQ(a.last_cause, RejectionCause::kMembership);
     EXPECT_FALSE(a.last_trial_passed_progress_test); // speculative Armijo failed
@@ -275,7 +275,7 @@ TEST(SwitchingAcceptance, MembershipRejectsFTypeTrialArmijoWouldFail) {
 
 // θ_current = 0.5 > θ_min = 1e-4 ⇒ switching is never evaluated (H-type
 // regardless of m_f, as in ThetaAboveMinAlwaysHType below), so the speculative
-// T1 for a membership rejection is is_h_type_progress_acceptable() itself —
+// progress test for a membership rejection is is_h_type_progress_acceptable() itself —
 // called once (h_progress_calls = 1) with its scripted verdict forwarded
 // verbatim as trial_passed_progress_test.
 TEST(SwitchingAcceptance, MembershipRejectsHTypeTrialProgressWouldPass) {
@@ -286,7 +286,7 @@ TEST(SwitchingAcceptance, MembershipRejectsHTypeTrialProgressWouldPass) {
                                             pm(0.1, 1.0e6, 0.0), 1.0, 1.0);
     EXPECT_FALSE(ok);
     EXPECT_EQ(a.membership_calls, 1);
-    EXPECT_EQ(a.h_progress_calls, 1); // speculative T1 delegates to H-type here
+    EXPECT_EQ(a.h_progress_calls, 1); // speculative progress test delegates to H-type here
     EXPECT_EQ(a.register_calls, 0);
     EXPECT_EQ(a.rejected_calls, 1);
     EXPECT_EQ(a.last_cause, RejectionCause::kMembership);
@@ -364,7 +364,7 @@ TEST(SwitchingAcceptance, SwitchingHoldsFTypeArmijoRejects) {
     EXPECT_EQ(a.register_calls, 0);
     EXPECT_EQ(a.rejected_calls, 1);
     EXPECT_EQ(a.last_cause, RejectionCause::kArmijo);
-    EXPECT_FALSE(a.last_trial_passed_progress_test); // T1 failed by definition here
+    EXPECT_FALSE(a.last_trial_passed_progress_test); // the progress test failed by definition here
 }
 
 // θ_k ≤ θ_min but predicted_reduction.objective ≤ 0 (not a descent direction
@@ -409,7 +409,7 @@ TEST(SwitchingAcceptance, InequalityFailsForcesHType) {
     EXPECT_EQ(a.register_calls, 0);
     EXPECT_EQ(a.rejected_calls, 1);
     EXPECT_EQ(a.last_cause, RejectionCause::kHTypeProgress);
-    EXPECT_FALSE(a.last_trial_passed_progress_test); // T1 failed by definition here
+    EXPECT_FALSE(a.last_trial_passed_progress_test); // the progress test failed by definition here
 }
 
 // θ_k > θ_min ⇒ the switching condition is never even evaluated (skipped
@@ -460,11 +460,11 @@ TEST(SwitchingAcceptance, HTypeRejectedSkipsBookkeeping) {
     EXPECT_EQ(a.register_calls, 0);
     EXPECT_EQ(a.rejected_calls, 1);
     EXPECT_EQ(a.last_cause, RejectionCause::kHTypeProgress);
-    EXPECT_FALSE(a.last_trial_passed_progress_test); // T1 failed by definition here
+    EXPECT_FALSE(a.last_trial_passed_progress_test); // the progress test failed by definition here
 }
 
 // ===========================================================================
-// Interface posture: generic driving path + restoration-hook T6 throw.
+// Interface posture: generic driving path + restoration-hook throw.
 // ===========================================================================
 
 TEST(SwitchingAcceptance, DrivesGenericPath) {

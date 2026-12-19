@@ -12,7 +12,7 @@
 #
 # Each example returns non-zero when its solve fails, so `ctest` (or a plain
 # run) is the check. In tree they are ON by default (HVEN_BUILD_EXAMPLES) and run
-# with the rest of ctest, so CI builds and runs them on every lane.
+# with the rest of ctest, so CI builds and runs them on every CI job.
 ################################################################################
 
 cmake_minimum_required(VERSION 3.24)

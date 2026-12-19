@@ -691,7 +691,7 @@ TEST(QpEngineBorder, BorderPinEquivalence) {
     sol = test_support::refine_bordered_solve(full.K, qp.n(), border_v, border_d, schur, rhs, sol,
                                               opts);
     // AND THE UNREGULARIZED POLISH, which is what takes the primal delta back out
-    // since M7 W2 E4 -- the step above targets the proximal system. Same call, same
+    // -- the step above targets the proximal system. Same call, same
     // budget and same strict-decrease guard as solve_bordered_eqp's, with x_k = 0:
     // the centre solve_eqp is given below. See border_test_utils.h.
     (void)test_support::polish_bordered_unregularized(full.K, qp.n(), border_v, border_d, schur,
@@ -710,7 +710,7 @@ TEST(QpEngineBorder, BorderPinEquivalence) {
     EXPECT_LT((x_border - eqp.x).norm(), 1e-9);
 }
 
-// Phase-1 deferred debt item, retargeted onto the KKT factor (M3 phase B,
+// Phase-1 deferred debt item, retargeted onto the KKT factor (retargeted,
 // docs/notes/retarget-design-sqp.md §10 item 6): the factor must remain usable
 // after a move construction (the border-mode engine holds a long-lived
 // factor that the hot-start machinery moves around), and the moved-from
@@ -1128,7 +1128,7 @@ TEST(QpEngineBorder, DefaultIsBorderMode) {
 // via nearly_singular() -- the guard Schur.NearlySingularOneByOneNeedsRefactorization
 // (test_schur.cpp) already covers at the SchurComplement level, but which no
 // shipped engine-driven battery had actually triggered through real borders
-// (task-3-report.md's fix round 2, concern 2). An exactly singular C was
+//. An exactly singular C was
 // deliberately NOT targeted: reviewers repeatedly failed to construct one
 // through real border sequences (the -dual_mu diagonal on every pin/row
 // border keeps C off exact zero even when its underlying K0 direction is
@@ -1178,7 +1178,7 @@ TEST(QpEngineBorder, DefaultIsBorderMode) {
 // empty-reduced-system short-circuit, so it actually spends a solve_eqp
 // factorization every time the latch takes and every pass it holds, which is
 // what pushes factorizations comfortably past 1. (Pinned count 2 is never >
-// schur_cap, so this is a CONDITIONING latch: until M7 W2 RLA it released,
+// schur_cap, so this is a CONDITIONING latch: RLA it released,
 // rebuilt K0, re-triggered and re-latched at every pass; it now holds
 // until detail::latch_still_holds releases it -- see test_qp_latch_reason.cpp.)
 TEST(QpEngineBorder, SingularBorderTriggersRebuild) {
@@ -1209,7 +1209,7 @@ TEST(QpEngineBorder, SingularBorderTriggersRebuild) {
     EXPECT_GT(bor.counters.factorizations, 1); // the guard fired and recovered, more than once
 }
 
-// Deferred debt M5 (task-3-report.md): every border-mode test up to this
+// Deferred debt: every border-mode test up to this
 // point exercises QpOptions{} (mod ws_algebra alone). box_all_bounds_active(4)
 // pins every variable, which -- combined with schur_cap = 2 below -- forces
 // the pins-past-cap latch path (see PinsPastSchurCapDoNotRebuildQuadratically)

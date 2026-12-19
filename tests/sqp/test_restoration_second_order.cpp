@@ -435,7 +435,7 @@ FnModel large_lewispol() {
     return m;
 }
 
-// V3 REVIEW FINDING 1 (Codex re-review, 2026-12-04): a STRICT local minimizer that a forward
+// V3 REVIEW FINDING 1 (2026-12-04): a STRICT local minimizer that a forward
 // difference reads as a maximum. eta = 2^-26 (the difference step at x = 0), K = 4096,
 // P(y) = y^2 - 33/8 y^3 + 63/16 y^4 - 3/2 y^5 + 3/16 y^6; kink row c1 = -K x^2 (price 1/2),
 // violated c2 = 1 + K eta^2 (P(x/eta) - (x/eta)^2). Near 0, h = 1 + K eta^2 P(x/eta) with
@@ -910,7 +910,7 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     }
 }
 
-// ---- design v3 (the Codex re-review's findings, the settler's rulings V3-1 .. V3-6) ----------
+// ---- design v3 (the review's findings and their resolutions V3-1 .. V3-6) ---------
 
 TEST_P(SecondOrderCheck, V3Finding1_AStrictMinimizerUnderDifferenceBias) {
     const FnModel m = finding1();

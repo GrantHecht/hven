@@ -1,18 +1,18 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 AP-5 G3: best-so-far and the kStopReturnBest action, on both engines
+// Best-so-far and the kStopReturnBest action, on both engines
 // (docs/notes/2026-11-m8-ap5-interface-design.md sections 3.3 and 3.6):
 //
-//   T7  kStopReturnBest -> the primary point IS best_iterate and
+//   - kStopReturnBest -> the primary point IS best_iterate and
 //       returned_best_iterate is set; a stop at an improving IPM point returns
 //       that point as best (stop-path tracking). The empty-tracker fallback (the
 //       shown point, returned_best_iterate false) is a defence no fixture reaches:
 //       the first finite iterate of a caller's solve is always recorded.
-//   T9  armed-and-unfired == unarmed, counter for counter, on a non-converging
+//   - armed-and-unfired == unarmed, counter for counter, on a non-converging
 //       exit (where best_iterate is built) and through the restoration-entering
 //       IPM fixtures; the SQP restoration half is in test_callback.cpp.
-//   T12 snapshot(): a deep copy that survives the event and the solve.
+//   - snapshot(): a deep copy that survives the event and the solve.
 //
 // best_iterate is checked against the engines' OWN established best paths: on a
 // solve that returns its best (IpmOptions::return_best,
@@ -165,7 +165,7 @@ void expect_primary_is(const SolveResult &r, const IterationSnapshot &best) {
         << r.feasibility << " vs " << best.feasibility;
     EXPECT_TRUE(same_scalar(r.complementarity, best.complementarity))
         << r.complementarity << " vs " << best.complementarity;
-    // The G5 views are filled on a best iterate (R5: composed by the engine).
+    // The caller-space row views are filled on a best iterate (composed by the engine).
     EXPECT_EQ(best.row_violation.size(), best.g.size());
     ASSERT_EQ(best.z_lower.size(), r.z.size());
     ASSERT_EQ(best.z_upper.size(), r.z.size());
@@ -177,7 +177,7 @@ void expect_primary_is(const SolveResult &r, const IterationSnapshot &best) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// T7: kStopReturnBest.
+// KStopReturnBest.
 // ---------------------------------------------------------------------------
 
 TEST(BestIterate, T7aAStopReturnBestOnTheFirstEventReturnsThatPointAsBest) {
@@ -373,7 +373,7 @@ TEST(BestIterate, ATokenStopReturnsTheCurrentPointAndReportsTheBestSeparately) {
 }
 
 // ---------------------------------------------------------------------------
-// T9: armed-and-unfired is the unarmed solve where best_iterate is built.
+// Armed-and-unfired is the unarmed solve where best_iterate is built.
 // ---------------------------------------------------------------------------
 
 TEST(BestIterate, T9ATrackerArmedByACallbackAndATokenMovesNoCounter) {
@@ -427,7 +427,7 @@ TEST(BestIterate, T9TheReturnBestOptionOutcomeDoesNotDependOnAnAttachedCallback)
 }
 
 // ---------------------------------------------------------------------------
-// T12 (snapshot): a deep copy.
+// A deep copy.
 // ---------------------------------------------------------------------------
 
 TEST(BestIterate, T12ASnapshotOutlivesTheEventAndTheSolveAndMatchesTheEvent) {
@@ -480,7 +480,7 @@ TEST(BestIterate, T12ASnapshotOfAScalarsOnlyEventHasNoVectors) {
 }
 
 // ---------------------------------------------------------------------------
-// G3 review riders (M1, S1, S2, S3, S5).
+// Further best-iterate pins.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -541,7 +541,7 @@ void expect_snapshot_equals(const IterationSnapshot &best, const IterationSnapsh
     EXPECT_TRUE(same_scalar(best.feasibility, ev.feasibility));
     EXPECT_TRUE(same_scalar(best.complementarity, ev.complementarity));
     EXPECT_TRUE(same_scalar(best.step_norm, ev.step_norm));
-    // The G5 views, where the event carried them (a kAll event).
+    // The caller-space row views, where the event carried them (a kAll event).
     if (ev.g.size() != 0 || ev.z_lower.size() != 0) {
         EXPECT_TRUE(bit_equal(best.g, ev.g));
         EXPECT_TRUE(bit_equal(best.row_violation, ev.row_violation));
@@ -588,7 +588,7 @@ const IterationSnapshot *event_at(const std::vector<IterationSnapshot> &seen, In
 
 } // namespace
 
-// M1: a return-best solve that ends kAcceptable substitutes the best, so the
+// A return-best solve that ends kAcceptable substitutes the best, so the
 // result must publish it.
 TEST(BestIterate, AnAcceptableReturnBestSolvePublishesTheBestItSubstituted) {
     Problem problem(std::make_shared<Hs071Problem>());
@@ -606,7 +606,7 @@ TEST(BestIterate, AnAcceptableReturnBestSolvePublishesTheBestItSubstituted) {
     expect_primary_is(r, *r.best_iterate);
 }
 
-// S1: an iterate whose criterion equals the old sentinel value is a recorded one.
+// An iterate whose criterion equals the old sentinel value is a recorded one.
 TEST(BestIterate, AnIterateScoringTheOldSentinelValueIsRecorded) {
     Problem problem(std::make_shared<ConstantObjective>());
     IpmOptions o = quiet_ipm();
@@ -622,10 +622,10 @@ TEST(BestIterate, AnIterateScoringTheOldSentinelValueIsRecorded) {
     EXPECT_EQ(r.best_iterate->f, 1.0e10);
 }
 
-// S2: every SQP best_iterate carries sign-correct inequality prices. A wrong-signed
+// Every SQP best_iterate carries sign-correct inequality prices. A wrong-signed
 // price at a tracked iterate is not reachable by a small fixture (the tier-3 face
 // pricing that produces one needs a wide-window collocation chain: see
-// tests/sqp/test_scale_smoke.cpp, M6 W0.3), so this pins the invariant itself, and
+// tests/sqp/test_scale_smoke.cpp), so this pins the invariant itself, and
 // that a returned best's primary carries exactly the snapshot's prices; the repair's
 // own arithmetic is pinned by SqpSolverSignSweep.
 TEST(BestIterate, SqpBestIterateInequalityMultipliersAreSignCorrect) {
@@ -647,7 +647,7 @@ TEST(BestIterate, SqpBestIterateInequalityMultipliersAreSignCorrect) {
     }
 }
 
-// S3: a scaled SQP solve (rows and columns) and a reduced, objective-scaled IPM
+// A scaled SQP solve (rows and columns) and a reduced, objective-scaled IPM
 // solve on interleaved rows: best_iterate equals the matching event's snapshot,
 // multipliers and bound prices included, and the primary of a returned best is it.
 TEST(BestIterate, SqpScaledBestIterateEqualsItsEventsSnapshot) {
@@ -727,7 +727,7 @@ TEST(BestIterate, IpmReducedObjectiveScaledBestIterateEqualsItsEventsSnapshot) {
     }
 }
 
-// S5: a callback that uninstalls itself mid-solve does not stop the tracking.
+// A callback that uninstalls itself mid-solve does not stop the tracking.
 TEST(BestIterate, ACallbackThatUninstallsItselfStillLeavesTheTrackedBest) {
     Problem problem(std::make_shared<Hs071Problem>());
     // Ipm: the best (smallest equality residual) after the full run, with the

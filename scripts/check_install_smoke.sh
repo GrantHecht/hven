@@ -8,7 +8,7 @@
 # `target_link_libraries(app hven::hven)` actually links and runs, not just
 # configures.
 #
-# Wired into .github/workflows/ci.yml on all three lanes -- see the "Run
+# Wired into .github/workflows/ci.yml on all three CI jobs -- see the "Run
 # install smoke" step in each job. That step also inspects the artifacts
 # this script leaves behind (the installed hvenTargets.cmake, the hven
 # configure log) via scripts/check_export_contract.sh, which is why the two
@@ -23,7 +23,7 @@
 # consumer are both built by whatever `c++` CMake's default search finds, so on
 # a machine whose default is GCC this whole check runs under GCC, not under the
 # clang the project's presets select. For the CONSUMER that is deliberate, and
-# it is what the standalone-include TUs added in M6 W5 T0 are for: someone who
+# it is what the standalone-include TUs are for: someone who
 # consumes an installed hven package compiles with their own toolchain, so the
 # installed headers should be read by the system default front end rather than
 # by a pinned one. A caller that needs a specific compiler passes
@@ -31,7 +31,7 @@
 # below, which reaches both configures); whether to pin one here instead is
 # registered as an open question, not settled by this comment.
 #
-# WHAT THAT UNPINNED FRONT END NOW TURNS ON (M6 W6 T3, 2026-09-14). It is no
+# WHAT THAT UNPINNED FRONT END NOW TURNS ON. It is no
 # longer only a hygiene question. With HVEN_LINK_TIME_OPT=ON the members of the
 # installed libhven.a are LLVM bitcode, and a clang consumer that does not
 # enable LTO for itself cannot link them through ld.bfd, while both GCC arms
@@ -40,13 +40,12 @@
 # passing -DCMAKE_CXX_COMPILER=... as an argument to this script -- the
 # passthrough described just above, which already exists and was NOT added or
 # changed for this. The constraint, the four measured arms and the registered
-# remedy are in docs/build.md's "LTO installs" section and in
-# docs/notes/data/2026-09-m6-w6-lto/install-smoke.txt.
+# remedy are in docs/build.md's "LTO installs" section.
 #
-# THE CLANG ARM IS A REQUIRED SECOND ARM FROM M7 W0 T5(d) (2026-09-14). One run
+# THE CLANG ARM IS A REQUIRED SECOND ARM. One run
 # of this script proves ONE front end, and the default one is GCC here and in
 # CI; the paragraph above is why that is no longer only a hygiene question. So
-# the gate is two runs, not one, and the CI Linux lane runs both:
+# the gate is two runs, not one, and the CI Linux job runs both:
 #
 #   ./scripts/check_install_smoke.sh                                 # the default arm
 #   ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++    # the clang arm
@@ -70,7 +69,7 @@
 #   Any arguments given are forwarded as extra -D cache-variable overrides
 #   to BOTH cmake configure invocations below (hven itself and the smoke
 #   consumer). Local runs pass none and get the previous behavior exactly.
-#   CI's Windows lane passes the same CMAKE_C(XX)_COMPILER/_AR/_RANLIB/
+#   CI's Windows job passes the same CMAKE_C(XX)_COMPILER/_AR/_RANLIB/
 #   CMAKE_LINKER overrides windows-clang-release uses in CMakePresets.json
 #   -- without them, plain `cmake -S ... -B ...` on that runner would pick
 #   up whatever default MSVC toolchain a bash shell resolves instead of
@@ -87,7 +86,7 @@ EXTRA_CMAKE_ARGS=("$@")
 # -u` (above), bash < 4.4 -- which is exactly what macOS ships as
 # /bin/bash (3.2, frozen at the last GPLv2 release) -- treats
 # "${EXTRA_CMAKE_ARGS[@]}" on an EMPTY array as an unbound-variable error,
-# not as zero words. Confirmed live: CI run 31702162693's macOS lane
+# not as zero words. Confirmed live: a CI run's macOS job
 # failed configuring hven itself (no extra args on that call site) with
 # exactly "line 75: EXTRA_CMAKE_ARGS[@]: unbound variable" before this
 # fix. The `+` form only expands the alternate value (the array itself)

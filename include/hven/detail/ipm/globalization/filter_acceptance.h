@@ -88,8 +88,8 @@ class Filter {
 /// ceiling, switching condition, and F-type Armijo test live in
 /// SwitchingAcceptance. The solver builds it when
 /// IpmOptions::advanced.acceptance_mode is IpmAcceptanceMode::kFilter: the
-/// default since M7 W2 D1, and the mode ipm_preset("filter_l1") sets.
-/// kClassicMerit (the pre-D1 default; the classic, soc_recovery_l1 and
+/// default since v0.2.0, and the mode ipm_preset("filter_l1") sets.
+/// kClassicMerit (the pre-v0.2.0 default; the classic, soc_recovery_l1 and
 /// soc_proximal presets set it) builds ClassicMeritAcceptance instead.
 ///
 /// ProgressMeasures mapping (same convention as switching_acceptance.h):

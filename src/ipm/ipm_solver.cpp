@@ -101,12 +101,12 @@ namespace {
 // alg_impl's un-evaluable-step bypass applies it to the current iterate to
 // decide whether a failed line search can exit at the acceptable level instead
 // of aborting. Both call sites must agree, so neither open-codes the four
-// comparisons.
-bool interior_point_iterate_acceptable(const hven::IpmIterate &it, const hven::IpmOptions &opts) {
-    return (it.kkt_inf < opts.termination.acceptable_stationarity_tol) &&
-           (it.econ_inf < opts.termination.acceptable_equality_tol) &&
-           (it.icon_inf < opts.termination.acceptable_inequality_tol) &&
-           (it.barr_inf < opts.termination.acceptable_complementarity_tol);
+// comparisons. @p bounds are the effective acceptable tolerances
+// (IpmSolverImpl::caller_acceptable_bounds()).
+bool interior_point_iterate_acceptable(const hven::IpmIterate &it, double stationarity,
+                                       double equality, double inequality, double complementarity) {
+    return (it.kkt_inf < stationarity) && (it.econ_inf < equality) && (it.icon_inf < inequality) &&
+           (it.barr_inf < complementarity);
 }
 
 } // namespace
@@ -203,7 +203,7 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
     opts.max_refinement_steps = opts_.linear.max_refinement_steps;
     opts.ordering = linear_ordering_of(opts_.linear.ordering);
     opts.dense_policy = opts_.linear.dense_policy;
-    // kAuto's threshold is the IPM's (M8 DN-3): the KKT pattern is one per solve, so a solve
+    // kAuto's threshold is the IPM's: the KKT pattern is one per solve, so a solve
     // is all-dense or all-sparse.
     opts.max_dense_dimension = hven::detail::dense_selection_threshold(
         opts.dense_policy, hven::detail::kIpmDenseSelectionThreshold);
@@ -257,7 +257,7 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
 #endif
 
     // THE OUTGOING ENGINE'S FACTORIZATION COUNT IS RETIRED HERE, and this is
-    // the ONE site that replaces the engine (M6 W5 T8.7 fix1, the lane's M3).
+    // the ONE site that replaces the engine.
     // `KktFactorization::reconfigure` constructs a fresh `SymmetricFactor`,
     // whose counters start at zero by that class's own stated contract -- so
     // without this line the count a ledger record differences across a call
@@ -293,14 +293,14 @@ bool hven::detail::IpmSolverImpl::claim_kkt_analysis() {
 
 // Release
 
-// THE CALLER'S HALF ONLY (M6 W5 T8.7). What a solve writes to is composed at
+// THE CALLER'S HALF ONLY. What a solve writes to is composed at
 // `run_phase_sequence` entry from this pointer and, when printing is on, this
 // solver's own console -- so attaching a console never displaces a caller's
 // sink. `trace_` is set here too, and not only at solve entry, so that a
 // caller reading the effect of `attach_trace` between solves sees what it
 // attached rather than the previous solve's composition.
 //
-// BETWEEN SOLVES ONLY (M6 W5 T8.7 fix1, the lane's M1 and astra's I1), on
+// BETWEEN SOLVES ONLY, on
 // `set_options`' rule and the SQP's: the effective sink is composed at solve
 // entry and FIXED for the solve, which is what the declaration promises. Two
 // things a mid-solve call did before this refusal, both of them silent: it
@@ -392,7 +392,7 @@ void hven::detail::IpmSolverImpl::record_solve(const IpmResult &result,
     // running total would charge this record for the first call's work too.
     //
     // READ OFF THIS SOLVER'S OWN `lifetime_factorize_count()`, NOT OFF
-    // `kkt_factor_counters` (M6 W5 T8.7 fix1, the lane's M3). The snapshot in
+    // `kkt_factor_counters`. The snapshot in
     // the result is `SymmetricFactor::Counters`, which counts per ENGINE
     // INSTANCE and starts again at zero whenever `set_qp_params()` replaces the
     // engine -- which a solve of a DIFFERENT program does, at its entry.
@@ -418,7 +418,7 @@ void hven::detail::IpmSolverImpl::record_solve(const IpmResult &result,
     ++this->solve_counter_;
 }
 
-// release() was REMOVED in M6 W5 T8.4 along with set_nlp(): a solver holds no
+// release() was REMOVED along with set_nlp(): a solver holds no
 // program between calls, so there is none to release. What release() also did
 // -- dropping the factorization, the analysis and its epoch, and returning
 // kkt_analysis_count_ to zero -- has no caller-facing purpose left either: the
@@ -879,7 +879,7 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
     double initMs = ::hven::detail::ensure_solver_initialized();
     if (initMs > 0.0) {
         this->result_.timing.solver_initialization_seconds = initMs / 1000.0;
-        // THE NOTICE IS AN EVENT (M6 W5 T8.7b, brief section 5 A1). It used to be a
+        // THE NOTICE IS AN EVENT. It used to be a
         // direct print, and it is not construction-time: this function is
         // called from `run_phase_sequence`, INSIDE the solve, after
         // `ipm.solve.begin` -- so a transcript with it in it was not the
@@ -907,7 +907,7 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
 // The thread count a fresh solver runs at: what the caller asked for, capped at
 // this machine's core count. Applied AT CONSTRUCTION ONLY, which is exactly
 // where the default constructor has always applied it -- a count written after
-// construction (set_qp_threads() before M6 W5 T8.3, set_options() after it) is
+// construction (set_qp_threads() in the old interface, set_options() now) is
 // the caller's explicit word and is taken verbatim, as it always was.
 hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(opts)) {
     hven::validate(this->opts_);
@@ -915,7 +915,7 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
     opts_.common.threads = std::min(opts_.common.threads, hven::detail::get_core_count());
 }
 
-// The model-taking constructor was REMOVED in M6 W5 T8.4 with set_nlp(): a
+// The model-taking constructor was REMOVED with set_nlp(): a
 // solver binds no program, so there is nothing for a constructor to bind. It
 // had no caller outside this TU.
 
@@ -930,7 +930,7 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // configurations. (3) A change to one of the TWELVE TRANSCRIPTION-TIME fields
 // marks the analysis stale, so the next solve re-transcribes.
 //
-// (3) IS WHAT T8.3'S REFUSAL BECAME (M6 W5 T8.4). Twelve fields are consumed
+// (3) IS WHAT THE FORMER TWELVE-FIELD REFUSAL BECAME. Twelve fields are consumed
 // exactly once, inside set_qp_params() -- the QP ordering, pivot strategy,
 // matching, scaling, pivot perturbation, refinement steps, solve parallelism,
 // algorithm variant, the backend-chatter flag, the CNR mode and (on Accelerate)
@@ -997,7 +997,7 @@ void hven::detail::IpmSolverImpl::refresh_nlp_dimensions() {
                                            inequal_cons_));
 }
 
-// THE TRANSCRIPTION STEP, which used to be set_nlp() (M6 W5 T8.4).
+// THE TRANSCRIPTION STEP, which used to be set_nlp().
 //
 // Runs from the solve entry, on a program this solver has NOT already analysed
 // -- or on any program when a transcription-time option moved since the last
@@ -1056,7 +1056,7 @@ void hven::detail::IpmSolverImpl::analyze_kkt_sparsity() {
     // now in the buffer belongs to.
     this->analyzed_structure_epoch_ = this->nlp_->structure_epoch();
     this->has_analyzed_structure_epoch_ = true;
-    // The other two conjuncts of the identity token (M6 W5 T8.4), recorded at
+    // The other two conjuncts of the identity token, recorded at
     // the same moment and for the same reason: an epoch alone identifies "no
     // structural event since" on ONE program, and with the program borrowed per
     // call the question a later solve asks is "the same program, unchanged".
@@ -1064,7 +1064,7 @@ void hven::detail::IpmSolverImpl::analyze_kkt_sparsity() {
     this->has_analyzed_structure_key_ = true;
     this->analyzed_treatment_ = opts_.fixed_variable_treatment;
     this->analyzed_kkt_values_ = this->kkt_sol_.matrix().valuePtr();
-    // AND THE OWNER, ON THE PROGRAM (M6 W5 T8.4 fix1). The program records
+    // AND THE OWNER, ON THE PROGRAM. The program records
     // WHICH solver laid the analysis its location tables describe; the query
     // and the reuse path compare that id against this solver's. An id is never
     // reused, so no later solver can inherit the answer by being allocated
@@ -1086,8 +1086,8 @@ void hven::detail::IpmSolverImpl::clear_reported_constraint_blocks() {
     hven::detail::engine_rows(this->result_).ci.resize(0);
 }
 
-// THE PUBLIC QUERY, which now names the program it is asking about (M6 W5
-// T8.4). What is compared is the LIFETIME-SAFE IDENTITY TOKEN of design §2.2 --
+// THE PUBLIC QUERY, which now names the program it is asking about. What is compared is the
+// LIFETIME-SAFE IDENTITY TOKEN --
 // the program's structure key, its structure epoch and the fixed-variable
 // treatment the analysis was laid under -- never an address, because there is
 // no retained address to compare and a new program may sit where an old one
@@ -1103,8 +1103,8 @@ bool hven::detail::IpmSolverImpl::kkt_pattern_is_analyzed(const NonLinearProgram
 // options" (which must be re-transcribed too, but for a different reason worth
 // keeping separable).
 bool hven::detail::IpmSolverImpl::analysis_matches(const NonLinearProgram &model) const {
-    // THE FOURTH CONJUNCT IS AN OWNER ID, NOT AN ADDRESS (M6 W5 T8.4 fix1).
-    // T8.4 compared `model.bound_kkt_destination()` against this solver's
+    // THE FOURTH CONJUNCT IS AN OWNER ID, NOT AN ADDRESS.
+    // An earlier version compared `model.bound_kkt_destination()` against this solver's
     // captured value-array address, which answers "did I lay this program's
     // tables" only while no OTHER solver can be handed the same address. It
     // can: solver A dies while the program it analysed lives on, solver B is
@@ -1184,9 +1184,9 @@ hven::detail::IpmSolverImpl::kkt_pattern_check() const {
 // MOMENT of construction moved (every run_phase_sequence() entry rather than
 // every (re)transcription). The components added after the move -- FunnelAcceptance,
 // FilterAcceptance, MonitoredBarrierGovernor and both restoration strategies -- have only ever been
-// constructed here. Today the default (kFilter over kMonitored since M7 W2 D1, no recovery link)
+// constructed here. Today the default (kFilter over kMonitored since v0.2.0, no recovery link)
 // builds FilterAcceptance, BacktrackingLineSearch, MonitoredBarrierGovernor and NoopRecovery;
-// ipm_preset("classic") (the pre-D1 default, kClassicMerit over kClassicAdaptive) builds
+// ipm_preset("classic") (the pre-v0.2.0 default, kClassicMerit over kClassicAdaptive) builds
 // ClassicMeritAcceptance, BacktrackingLineSearch, ClassicAdaptiveGovernor and NoopRecovery. For the
 // values that predate the move, no consumer can observe the difference:
 // nothing reads acceptance_/mechanism_/governor_/recovery_ between set_nlp()
@@ -1228,12 +1228,12 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     }
 
     // (Re)build the step-acceptance strategy. The default (kFilter, since
-    // M7 W2 D1) builds FilterAcceptance; kMerit and kFunnel build their own
+    // v0.2.0) builds FilterAcceptance; kMerit and kFunnel build their own
     // strategies. All three drive through the GENERIC compute_step path and
     // carry no SolverContext (the mechanism owns trial-point eval); merit's
     // penalty state is seeded from merit_penalty_rule, while funnel/filter are
     // default-constructed and derive their bounds lazily from the first iterate
-    // they see each phase. kClassicMerit (the pre-D1 default; the classic,
+    // they see each phase. kClassicMerit (the pre-v0.2.0 default; the classic,
     // soc_recovery_l1 and soc_proximal presets set it) builds
     // ClassicMeritAcceptance wired to a SolverContext view of this solver — the
     // only strategy on the fused classic path.
@@ -1297,13 +1297,13 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // it passes to compute_step / max_primal_dual_step.
     this->mechanism_ = std::make_unique<BacktrackingLineSearch>();
 
-    // The barrier-parameter governor. The default (kMonitored, since M7 W2 D1)
+    // The barrier-parameter governor. The default (kMonitored, since v0.2.0)
     // builds MonitoredBarrierGovernor, default-constructed (it composes its own
     // ClassicAdaptiveGovernor free-mode delegate internally — see
     // monitored_governor.h); it carries its own monotone-mode bookkeeping (the
     // KKT-error reference window, current mode, current monotone mu) as private
     // state, cleared by reset() at each phase boundary like every other
-    // governor's phase-change hook. kClassicAdaptive (the pre-D1 default, kept
+    // governor's phase-change hook. kClassicAdaptive (the pre-v0.2.0 default, kept
     // for the classic and merit_l1 presets) builds ClassicAdaptiveGovernor,
     // which is stateless (holds NO solver state per BarrierGovernor's ownership
     // rule) — every update_barrier() call receives the live SolverContext and
@@ -1488,6 +1488,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
         }
         m.feasibility = hven::detail::nan_sticky_max(eq, iq);
         m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
+        m.eq_viol = eq;
+        m.iq_viol = iq_viol;
         if (iter.iteration >= 0) {
             const auto k = static_cast<std::size_t>(iter.iteration);
             if (this->caller_measures_.size() <= k)
@@ -1514,7 +1516,7 @@ hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
 }
 
 bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
-                                                         bool acceptable) const {
+                                                         const CallerUnitBounds &bounds) const {
     if (!this->grad_scaling_.active) [[likely]]
         return true;
     const CallerUnitMeasures *m = this->caller_measures_of(it);
@@ -1522,27 +1524,43 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
         return false;
     if (!m->tested)
         return true;
-    // Ipopt's dual_inf_tol, constr_viol_tol, compl_inf_tol and their acceptable_* counterparts
-    // (IpOptErrorConvCheck.cpp defaults). The stationarity and complementarity of the scaled
-    // problem are the caller's times the objective factor (the rows' factors cancel in J' lambda
-    // and in s lambda; variables are not scaled).
-    constexpr double kDualInfTol = 1.0;
-    constexpr double kConstrViolTol = 1e-4;
-    constexpr double kComplInfTol = kCallerComplInfTol;
-    constexpr double kAcceptableDualInfTol = 1e10;
-    constexpr double kAcceptableConstrViolTol = 1e-2;
-    constexpr double kAcceptableComplInfTol = 1e-2;
+    // The stationarity and complementarity of the scaled problem are the caller's times the
+    // objective factor (the rows' factors cancel in J' lambda and in s lambda; variables are not
+    // scaled). Each comparison in the negation-safe form: a NaN reading fails it.
     const double scale = std::abs(this->solve_obj_scale_);
     const double dual = it.kkt_inf / scale;
     const double compl_inf = it.barr_inf / scale;
-    if (acceptable)
-        return dual <= kAcceptableDualInfTol && m->constr_viol <= kAcceptableConstrViolTol &&
-               compl_inf <= kAcceptableComplInfTol;
-    return dual <= kDualInfTol && m->constr_viol <= kConstrViolTol && compl_inf <= kComplInfTol;
+    return dual <= bounds.stationarity && m->eq_viol <= bounds.equality &&
+           m->iq_viol <= bounds.inequality && compl_inf <= bounds.complementarity;
+}
+
+hven::detail::IpmSolverImpl::CallerUnitBounds
+hven::detail::IpmSolverImpl::caller_convergence_bounds() {
+    return {1.0, 1e-4, 1e-4, kCallerComplInfTol};
+}
+
+hven::detail::IpmSolverImpl::CallerUnitBounds
+hven::detail::IpmSolverImpl::caller_acceptable_bounds() const {
+    // The one place the acceptable tolerances are read: each is the larger of its own value and
+    // its convergence counterpart, so the tier is never tighter than convergence in the scaled
+    // measures (in the caller's units it can be tighter than caller_convergence_bounds()).
+    const IpmTerminationOptions &t = opts_.termination;
+    return {std::max(t.acceptable_stationarity_tol, opts_.common.optimality_tol),
+            std::max(t.acceptable_equality_tol, opts_.common.feasibility_tol),
+            std::max(t.acceptable_inequality_tol, opts_.common.feasibility_tol),
+            std::max(t.acceptable_complementarity_tol, effective_complementarity_tol(opts_))};
 }
 
 bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const {
-    return interior_point_iterate_acceptable(it, opts_) && this->caller_unit_tests_pass(it, true);
+    const CallerUnitBounds bounds = this->caller_acceptable_bounds();
+    return interior_point_iterate_acceptable(it, bounds.stationarity, bounds.equality,
+                                             bounds.inequality, bounds.complementarity) &&
+           this->caller_unit_tests_pass(it, bounds);
+}
+
+std::string hven::detail::IpmSolverImpl::acceptable_window_detail() const {
+    return fmt::format("{} consecutive iterates inside the acceptable tolerances",
+                       opts_.termination.acceptable_iterations);
 }
 
 void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
@@ -1720,7 +1738,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
                                                                 double &mu) {
     KktVector v_xsl = kkt_view(XSL);
     // RHS is read five times below and written never, so it is viewed through
-    // the READ-ONLY twin (M6 W5 T2). XSL keeps the mutable view: the entry
+    // the READ-ONLY twin. XSL keeps the mutable view: the entry
     // multiplier init writes its two multiplier blocks.
     ConstKktVector v_rhs = kkt_view(RHS);
 
@@ -1836,12 +1854,12 @@ void hven::detail::IpmSolverImpl::dispatch_restoration_entry(
     Eigen::VectorXd &XSL, const Eigen::VectorXd &RHS, double prim_obj, double barr_obj, double &mu,
     double theta, FeasibilityStallDetector &feas_stall, const IpmIterate &entry_row,
     bool newton_form_installed) {
-    // THE RESTORATION-ENTRY STASH (M8 AP-5 G2), taken here -- the one function
+    // THE RESTORATION-ENTRY STASH, taken here -- the one function
     // every entry door goes through -- and BEFORE enter_feasibility_restoration
     // writes anything (its nested arm zeroes the equality multipliers and clamps
     // the slack ones). Armed when a stop can arrive inside restoration: a token
     // that can fire, or a callback (restoration rows reach it under either scope;
-    // a stop on them returns this point too, G7). Otherwise nothing below runs.
+    // a stop on them returns this point too). Otherwise nothing below runs.
     // Observation only; it writes no solver state but the stash.
     if (this->stop_token_.stop_possible() || this->iteration_callback_) {
         RestorationStash &stash = this->resto_stash_;
@@ -2281,7 +2299,7 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // eval, so reusing the assembly buffer here is safe.
     // An un-evaluable trial is not a reduced one: report no reduction so the
     // caller escalates to the full restoration entry.
-    // EvaluationError alone is absorbed (M8 B5); any other exception propagates.
+    // EvaluationError alone is absorbed; any other exception propagates.
     try {
         this->eval_nlp(algmode, obj_scale, XSL2, trial_obj, GX, RHS2, this->kkt_sol_.matrix(), mu);
     } catch (const EvaluationError &e) {
@@ -2411,10 +2429,14 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // Window not yet full of divergent iterates: fall through to the ordinary
         // convergence classification (below) and keep iterating. A residual past
         // the divergence threshold cannot satisfy the convergence or acceptable
-        // tolerances, so this necessarily yields NOTCONVERGED.
+        // tolerances (validate() orders each convergence and each acceptable
+        // tolerance <= its divergence tolerance, so the larger of the two, the
+        // acceptable tier's effective tolerance, is <= it too), so this
+        // necessarily yields NOTCONVERGED.
     }
 
-    if (KKTFeas && EConFeas && IConFeas && BarFeas && this->caller_unit_tests_pass(last, false)) {
+    if (KKTFeas && EConFeas && IConFeas && BarFeas &&
+        this->caller_unit_tests_pass(last, caller_convergence_bounds())) {
         Flag = SolveStatus::kOptimal;
         return Flag;
     } else if (int(iters.size()) > opts_.termination.acceptable_iterations) {
@@ -2455,7 +2477,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
     };
     auto RankDef = [&]() {
         if ((this->kkt_sol_.neigs() + this->kkt_sol_.peigs() - this->kkt_dim_) != 0) {
-            // ONE EVENT PER OCCURRENCE (M6 W5 T8.7b). This lambda is invoked at
+            // ONE EVENT PER OCCURRENCE. This lambda is invoked at
             // THREE ladder sites per call, so several messages in one iteration
             // are normal and a count pin counts by kind, not by iteration.
             this->emit_message([&] {
@@ -2636,7 +2658,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
 
     for (int i = 0; !this->published_ic() && i < opts_.advanced.max_inertia_correction_attempts;
          i++) {
-        // THE STOP, BETWEEN LADDER ATTEMPTS (M8 AP-5 G4): the iteration is
+        // THE STOP, BETWEEN LADDER ATTEMPTS: the iteration is
         // abandoned before the next factorization; nothing but the KKT buffer's
         // values has moved, so the caller returns the iteration's start point.
         if (hven::detail::poll_stop(stop, hven::detail::StopPollSite::kIpmLadder)) [[unlikely]]
@@ -2664,7 +2686,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
         p -= finalpert;
     }
     // SIX INTEGERS, which is why the message payload is not a flat {a, b, k}
-    // (M6 W5 T8.7b): the attempts, the observed inertia triple, and the pair
+    //: the attempts, the observed inertia triple, and the pair
     // the ladder expected. The console prints the trailing expected zero as a
     // literal, exactly as the old format string did.
     {
@@ -2734,7 +2756,7 @@ int hven::detail::IpmSolverImpl::dense_step_singularity_guard(
                                    base_prox, dual_shift, rerun_exhausted, true, dc_applied);
         exhausted = rerun_exhausted;
         // A re-run that left no numerics ends the guard (as the init guard does)
-        // and the step it was for is not taken (DN-1b review F8).
+        // and the step it was for is not taken (a review finding).
         if (this->kkt_sol_.info() != Eigen::Success) {
             exhausted = true;
             break;
@@ -2899,7 +2921,7 @@ int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
 // Best-iterate scoring + snapshot for the return_best_ path. See the declaration
 // in ipm_solver.h; the return_best_ / restoration-active guard stays at each call
 // site.
-// THE ANALYSIS-OWNER ID GENERATOR (M6 W5 T8.4 fix1). Process-wide, monotonic,
+// THE ANALYSIS-OWNER ID GENERATOR. Process-wide, monotonic,
 // never reused: an id handed out here is not handed out again -- not to a later
 // analysis by this solver, and not after the solver that holds it is destroyed.
 // That is the whole property the analysis-identity check needs and the one a
@@ -2939,7 +2961,7 @@ void hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
         // declaration in the header.
         this->best_bound_duals_scratch_ = this->bound_duals_;
         // THE BEST ITERATE'S OWN OBJECTIVE AND ITS RIGHT-HAND SIDE'S
-        // PROVENANCE (M6 W5 T8.4 fix1), snapshotted with the pair above and
+        // PROVENANCE, snapshotted with the pair above and
         // for the same reason: a return_best_ exit reports THIS point, so the
         // objective it prints and the evaluation its declared diagnostics are
         // read from must both describe this point and not the last iterate the
@@ -2991,8 +3013,8 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
 }
 
 // ---------------------------------------------------------------------------
-// THE DECLARED-SPACE DIAGNOSTIC CONVERSION, ONCE (M6 W5 T8.6 fix1, astra item
-// 2). T8.4's result seam in run_phase_sequence and T8.6's event builder below
+// THE DECLARED-SPACE DIAGNOSTIC CONVERSION, ONCE. The result seam in run_phase_sequence and the
+// event builder below
 // each carried their own copy of this: the reduced->declared scatter, the
 // objective-scale division, the eliminated coordinates' exclusion, the fixing
 // rows' fold out of the Lagrangian gradient, and provenance clause (a)'s
@@ -3197,8 +3219,8 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
         const bool measured = prov.has_eval && !restoration_contaminated &&
                               v_rhs.prim_grad().size() == this->primal_vars_;
         if (want_diagnostics && measured) {
-            // THE RESULT'S OWN CONVERSION, CALLED AND NOT COPIED (M6 W5
-            // T8.6 fix1). Clause (a) -- a feasibility phase measures every
+            // THE RESULT'S OWN CONVERSION, CALLED AND NOT COPIED. Clause (a) -- a feasibility
+            // phase measures every
             // declared quantity except the objective gradient, so
             // stationarity ALONE is unmeasured there -- is applied inside
             // it, exactly as the result applies it.
@@ -3212,7 +3234,7 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
 }
 
 // ---------------------------------------------------------------------------
-// ONE ITERATION EVENT, IN DECLARED SPACE AND CALLER UNITS (M6 W5 T8.6).
+// ONE ITERATION EVENT, IN DECLARED SPACE AND CALLER UNITS.
 //
 // THE ARITHMETIC IS run_phase_sequence's DECLARED-SPACE SEAM, applied to the
 // LIVE iterate instead of to the result: the reduced primal space is scattered
@@ -3220,7 +3242,7 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
 // reappear in the bound price as z = -lambda_fix, the objective scale this call
 // runs at is divided out of f, mu and the three multiplier blocks, and the four
 // shared diagnostics come from the one definition, through the `grad_lag` door,
-// with T8.4 fix1's provenance rule applied unchanged. It is deliberately the
+// with the result's provenance rule applied unchanged. It is deliberately the
 // same arithmetic and not a second one: a caller comparing an event against the
 // result it eventually gets must not find two answers to one question.
 //
@@ -3233,7 +3255,7 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
 // IterationEvent's "valid for the call only": the callback runs inside this
 // frame and the storage dies with it.
 //
-// AND SINCE M7 W0 T2 ONLY WHAT THE CONSUMER DECLARED IS PREPARED. Everything
+// AND ONLY WHAT THE CONSUMER DECLARED IS PREPARED. Everything
 // this function does below the null guard is attached-only and O(n) per event.
 // The payload mask the callback was attached with is read once, here, and a
 // kScalars consumer runs none of it: empty views, NaN diagnostics, and the
@@ -3259,7 +3281,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
         return;
     }
     const IpmIterate &iter = iters.back();
-    // WHAT THIS CONSUMER DECLARED IT READS (M7 W0 T2). Everything below the
+    // WHAT THIS CONSUMER DECLARED IT READS. Everything below the
     // guard is ATTACHED-ONLY preparation and it is O(n) per event -- the
     // scatter, the three unit maps, the folded bound price, the two constraint
     // blocks and the declared-diagnostics pass -- which is the LARGER PART of
@@ -3285,7 +3307,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const double scale = this->solve_obj_scale_;
     const double nan = std::numeric_limits<double>::quiet_NaN();
 
-    // THE PROVENANCE GATE, the result's own (T8.4 fix1). The evaluation this
+    // THE PROVENANCE GATE, the result's own. The evaluation this
     // event reads is the one THIS iteration took at the top of the loop, so
     // `cur_eval_prov_` describes it exactly. O(1), and it gates the objective
     // -- a SCALAR, delivered under every mask -- so it is read above the
@@ -3294,7 +3316,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const bool restoration_contaminated =
         prov.restoration_active ||
         (this->restoration_ != nullptr && this->restoration_->is_active());
-    // A restoration iterate has no caller-space rows or bound sides (G5).
+    // A restoration iterate has no caller-space rows or bound sides.
     const bool rows_out = want_constraints && !restoration_contaminated;
     const bool sides_out = want_sides && !restoration_contaminated;
     const bool want_declared = want_vectors || want_diagnostics || rows_out || sides_out;
@@ -3332,8 +3354,8 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const Eigen::VectorXd &event_z_lower = sides_out ? pt.z_lower : no_vector;
     const Eigen::VectorXd &event_z_upper = sides_out ? pt.z_upper : no_vector;
 
-    // THE OBJECTIVE, UNDER THE RESULT'S OWN PROVENANCE RULE (M6 W5 T8.6 fix1,
-    // astra item 1). `iter.prim_obj_` is NOT the caller's objective at this
+    // THE OBJECTIVE, UNDER THE RESULT'S OWN PROVENANCE RULE. `iter.prim_obj_` is NOT the caller's
+    // objective at this
     // point on the SOE phase, which never evaluates the declared objective,
     // so the field still carries IpmIterate's initialised zero -- and a zero
     // objective would read as a measured one -- and while restoration is active
@@ -3371,7 +3393,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
         .ipm = record.ipm,
         .sqp = std::nullopt,
     };
-    // THROUGH THE IN-FLIGHT GUARD (M6 W5 T8.6 fix1, the SQP lane's M1), so
+    // THROUGH THE IN-FLIGHT GUARD, so
     // that set_iteration_callback()/clear_iteration_callback() called from
     // INSIDE the callback are deferred to the statement after it returns rather
     // than destroying the callable during its own invocation. On a throw the
@@ -3386,8 +3408,8 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
         throw;
     }
     this->callback_in_flight_ = false;
-    // BOTH PARKED KINDS (M6 W5 T8.7b). A callback may set the KKT HOOK as well
-    // as itself, and since T8.7b such a call parks rather than taking the
+    // BOTH PARKED KINDS. A callback may set the KKT HOOK as well
+    // as itself, and such a call parks rather than taking the
     // direct branch -- so this is where it lands, one statement after the
     // invocation that made it, exactly as its own replacement does.
     this->apply_pending_iteration_callback();
@@ -3402,14 +3424,14 @@ void hven::detail::IpmSolverImpl::apply_pending_iteration_callback(bool at_solve
     if (!this->pending_callback_.has_value()) {
         return;
     }
-    // NOT MINE TO APPLY (M6 W5 T8.7b): a value parked by a SINK method belongs
+    // NOT MINE TO APPLY: a value parked by a SINK method belongs
     // to the next solve's entry, not to the statement after a callback
     // invocation that happens to run first. The entry call applies both kinds.
     if (this->pending_callback_at_entry_ && !at_solve_entry) {
         return;
     }
     this->iteration_callback_ = std::move(*this->pending_callback_);
-    // THE MASK LANDS WITH THE CALLABLE (M7 W0 T2). The two are parked at the
+    // THE MASK LANDS WITH THE CALLABLE. The two are parked at the
     // same statement in every setter, so applying one without the other would
     // hand the new consumer the previous one's payload.
     this->iteration_payload_ = this->pending_payload_;
@@ -3559,7 +3581,7 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
     return rec;
 }
 
-/// `Eigen::ComputationInfo` -> the schema's named vocabulary (M6 W5 T8.7b).
+/// `Eigen::ComputationInfo` -> the schema's named vocabulary.
 ///
 /// FILE-LOCAL, and it lives here rather than beside the enum because this is
 /// the one place the two vocabularies meet: `core/solver_status.h` must not
@@ -3603,8 +3625,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
     // Per-phase: `ipm.phase.exit` reports this phase's factorization status, so
     // a status left over from an earlier phase in the sequence must not leak
-    // in. THIS RESET IS WHAT MAKES `kkt_factor_status` A PER-PHASE FACT (M6 W5
-    // T8.7b fix1, the lane's M1); the event's doc, the console's comment and
+    // in. THIS RESET IS WHAT MAKES `kkt_factor_status` A PER-PHASE FACT; the event's doc, the
+    // console's comment and
     // schema section 4.18 all say so.
     this->phase_kkt_info_ = Eigen::Success;
     this->phase_prox_primal_.reset();
@@ -3613,13 +3635,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // degeneracy diagnosis.
     this->dc_latched_ = false;
     this->ic_delta_last_ = 0.0;
-    // Fresh phase, fresh provenance (M6 W5 T8.4 fix1): a phase that returns
+    // Fresh phase, fresh provenance: a phase that returns
     // before evaluating anything must not leave the PREVIOUS phase's
     // provenance standing beside this phase's right-hand side.
     this->cur_eval_prov_ = ExitEvalProvenance{};
     this->best_eval_prov_ = ExitEvalProvenance{};
     // Fresh phase, no restoration episode yet: a stash from an earlier phase is
-    // never the entry point of this one (M8 AP-5 G2).
+    // never the entry point of this one.
     this->resto_stash_.valid = false;
     // A restoration phase never outlives the solve phase it began in, but an exception can end
     // one without its exit: its tightened tolerances and acceptance-history mu are dropped here,
@@ -3637,7 +3659,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     double BestCriteriaVal = 1.0e10;
     int BestIter = 0;
     // Whether common.return_best substitutes the best iterate for an exit whose raw verdict
-    // is @p raw (M8 AP-5 G-RB): the shared rule over the RESOLVED status, so an exit that
+    // is @p raw: the shared rule over the RESOLVED status, so an exit that
     // reports kInfeasible, kInterrupted or a status outside the mode never does.
     const auto rb_applies = [this](SolveStatus raw) {
         return detail::return_best_applies(
@@ -3645,15 +3667,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             detail::resolve_ipm_phase_status(raw, this->last_stop_reason_));
     };
     // Whether one of the three return_best_ sites below actually substituted
-    // the best pair for the last one (M6 W5 T8.4 fix1). Read by the objective
+    // the best pair for the last one. Read by the objective
     // assembly at this function's tail, which must report the BEST iterate's
     // objective when it did.
     bool best_substituted = false;
     // Whether a callback's kStopReturnBest replaced the pair with the best
-    // iterate (M8 AP-5 G3). Read at the result assembly below.
+    // iterate. Read at the result assembly below.
     bool stop_best_applied = false;
     // Whether a token stop inside restoration replaced the pair with the
-    // restoration-entry stash (M8 AP-5 G2). Read at the result assembly below.
+    // restoration-entry stash. Read at the result assembly below.
     bool stash_exit = false;
     // Whether a finite best iterate was recorded by this phase (set where the
     // tracker runs). Read by the non-finite abort exit: with return_best on it
@@ -3663,7 +3685,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // failed point stands, so the result must not claim the best iterate.
     bool abort_without_best = false;
 
-    // THE NON-FINITE STEP ROLLBACK'S STATE (M8 B5; see the committed point's
+    // THE NON-FINITE STEP ROLLBACK'S STATE (see the committed point's
     // evaluation at the top of the loop). The snapshot is the iterate a step
     // was committed from -- the point, its bound multipliers, the slack-bound
     // relaxations, the step fraction and the cap it was taken under -- valid
@@ -3788,7 +3810,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     iters.reserve(this->effective_max_iters_);
     SolveStatus ExitCode = SolveStatus::kIterationLimit;
 
-    // THE POINT AN EXCEPTION INTERRUPTS (M8 B5). An exception that escapes this
+    // THE POINT AN EXCEPTION INTERRUPTS. An exception that escapes this
     // phase -- a user callback's own, never an EvaluationError at a trial point,
     // which the catch sites absorb -- unwinds through this frame; the recorder's
     // destructor sees it in flight and records the committed iterate XSL holds
@@ -3832,7 +3854,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     for (; i < this->effective_max_iters_; i++) {
         IpmIterate Citer;
         Citer.iteration = i;
-        // WHICH ITERATION A MESSAGE BELONGS TO (M6 W5 T8.7b). `factor_impl`
+        // WHICH ITERATION A MESSAGE BELONGS TO. `factor_impl`
         // raises three of the eleven message kinds and does not see `i` at all;
         // this one store per iteration is what lets those events carry it
         // without an instrumentation parameter in that function's signature.
@@ -3853,7 +3875,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // Evaluate NLP and build barrier terms
         Funtimer.start();
 
-        // THE COMMITTED POINT'S EVALUATION, SCREENED (M8 B5). The line search
+        // THE COMMITTED POINT'S EVALUATION, SCREENED. The line search
         // judged the step that reached this point on its objective and
         // constraint values alone; the derivatives are first evaluated here. A
         // non-finite value anywhere in this evaluation -- objective, gradient,
@@ -4016,7 +4038,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->last_stop_reason_ = this->solve_at_start_ ? IpmPhaseStop::kNonFiniteStart
                                                                 : IpmPhaseStop::kNonFiniteIterate;
             }
-            // M7-19: the record pushed above is counted in `iterations`, so it owns one trace line
+            // The record pushed above is counted in `iterations`, so it owns one trace line
             // and one callback event like every other counted record. Below the return_best
             // substitution, so the event describes the point the phase returns.
             this->stamp_row(iters.back());
@@ -4037,7 +4059,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             break;
         }
 
-        // THE PROVENANCE OF WHAT THAT CALL JUST WROTE (M6 W5 T8.4 fix1), taken
+        // THE PROVENANCE OF WHAT THAT CALL JUST WROTE, taken
         // HERE because here is where the two facts live: which algmode ran,
         // and whether the restoration seam was substituting for the declared
         // objective and constraint rows at the time. See ExitEvalProvenance's
@@ -4114,7 +4136,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // run_phase_sequence()'s entry assignment, the only reset site), so a
             // later clear_kkt_hook() cannot hand the skip back either.
             this->verify_kkt_pattern_for_solve_ = true;
-            // THROUGH THE IN-FLIGHT GUARD (M6 W5 T8.6 fix1, the SQP lane's M1).
+            // THROUGH THE IN-FLIGHT GUARD.
             // clear_kkt_hook() assigns nullptr to this std::function, and
             // `TheVerdictOnTheGuardIsTakenOnceAtEntryAndHeldForTheCall` calls
             // it from INSIDE the hook -- destroying the running callable's
@@ -4291,7 +4313,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                             orig = this->nested_original_measures(obj_scale, XSL);
                         this->restoration_->note_iteration();
                         this->exit_feasibility_restoration_nested(XSL, orig, mu);
-                        // (b) OF THE PROVENANCE RULE (M6 W5 T8.4 fix1): this
+                        // (b) OF THE PROVENANCE RULE: this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
                         // evaluated no longer describes the iterate that would
@@ -4349,7 +4371,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                             this->build_restoration_exit_measures(obj_scale, cur.infeasibility,
                                                                   v_xsl.primals(), barr_obj),
                             false, mu, "resumed");
-                        // (b) OF THE PROVENANCE RULE (M6 W5 T8.4 fix1): this
+                        // (b) OF THE PROVENANCE RULE: this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
                         // evaluated no longer describes the iterate that would
@@ -4391,7 +4413,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                             this->build_restoration_exit_measures(obj_scale, cur.infeasibility,
                                                                   v_xsl.primals(), barr_obj),
                             false, mu, "resumed");
-                        // (b) OF THE PROVENANCE RULE (M6 W5 T8.4 fix1): this
+                        // (b) OF THE PROVENANCE RULE: this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
                         // evaluated no longer describes the iterate that would
@@ -4450,10 +4472,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->last_stop_reason_ = restoration_failed
                                               ? IpmPhaseStop::kStageStalled
                                               : IpmPhaseStop::kRestorationLocallyInfeasible;
-                // THE ROW THIS DOOR RETURNS, ON THE `ipm.iter` STREAM (M6 W5
-                // T8.6 fix1, the SQP lane's I2). This exit KEEPS the record
+                // THE ROW THIS DOOR RETURNS, ON THE `ipm.iter` STREAM. This exit KEEPS the record
                 // pushed at the top of this iteration -- `result_.iterations`
-                // counts it -- and until fix1 it emitted no line for it and
+                // counts it -- and it once emitted no line for it and
                 // fired no event, so the trace was one row short of the
                 // iterations it reported and the callback was never shown the
                 // point the phase hands back. The other two `on_ipm_iter` sites
@@ -4461,7 +4482,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // too, because the LINE describes the iterate RECORD, which no
                 // substitution replaces.
                 //
-                // THE ROW IS RENDERED FROM THIS EVENT (M6 W5 T8.7): the direct
+                // THE ROW IS RENDERED FROM THIS EVENT: the direct
                 // `print_last_iterate` call that used to follow the callback
                 // below is gone, and `ConsoleTraceSink` writes the row when a
                 // console is attached. `Printtimer` brackets the EMIT rather
@@ -4469,8 +4490,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // `IpmResult::print_time` too -- informational either way, and
                 // never asserted.
                 //
-                // THE MEMBER IS READ ONCE, INTO A LOCAL (M6 W5 T8.7 fix1,
-                // astra's I1). This is the one site that emits TWICE, and the
+                // THE MEMBER IS READ ONCE, INTO A LOCAL. This is the one site that emits TWICE,
+                // and the
                 // second emit used to re-read `trace_` after a call-out to
                 // caller code: a sink whose `on_ipm_iter` detached itself made
                 // the next line a null dereference. `attach_trace` now refuses
@@ -4492,7 +4513,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     XSL = BestXSL;
                     RHS = BestRHS;
                     this->bound_duals_ = this->best_bound_duals_scratch_;
-                    // THE PROVENANCE MOVES WITH THE PAIR (M6 W5 T8.4 fix1):
+                    // THE PROVENANCE MOVES WITH THE PAIR:
                     // the diagnostics are read from this right-hand side, so
                     // whether it is objective-bearing, at its point and clear
                     // of restoration is a fact about the BEST iterate now.
@@ -4507,8 +4528,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 restoration_true_obj = 0.0;
                 this->assemble_objective(obj_scale, v_xsl.primals(), restoration_true_obj);
                 this->result_.status = ExitCode;
-                // THE TERMINAL DISPATCH ON THIS DOOR (M6 W5 T8.6 fix1, the SQP
-                // lane's I2), below the return_best substitution above for the
+                // THE TERMINAL DISPATCH ON THIS DOOR, below the return_best substitution above for
+                // the
                 // reason the converge-check exit states: the event must
                 // describe the point the phase RETURNS. The provenance gate
                 // inside the builder reports the four diagnostics and `f` as
@@ -4561,6 +4582,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             iters.back().mu = mu;
             QPtimer.stop();
             ExitCode = PreExitCode;
+            // converge_check's one kAcceptable is its window: say so.
+            if (ExitCode == SolveStatus::kAcceptable && this->stop_detail_.empty())
+                this->stop_detail_ = this->acceptable_window_detail();
 
             // Suspend best-iterate tracking while restoration is active (dead on
             // the default path: restoration_ null). A feasibility-mode iterate's
@@ -4575,12 +4599,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                          best_recorded);
             }
 
-            // SITE 1 OF 2 (`ipm.iter`, M6 W4 T4): the CONVERGE-CHECK EARLY EXIT,
+            // SITE 1 OF 2 (`ipm.iter`): the CONVERGE-CHECK EARLY EXIT,
             // reached before this iterate is factorized, so its line carries the
             // fresh defaults for everything a factorization would have written.
             // The iteration callback's TERMINAL dispatch is below the
             // return_best substitution, for the reason stated there.
-            // THE ROW IS RENDERED FROM THIS EVENT (M6 W5 T8.7); see the
+            // THE ROW IS RENDERED FROM THIS EVENT; see the
             // restoration door above for the `Printtimer` note.
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
@@ -4600,13 +4624,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 best_substituted = true;
             }
 
-            // THE TERMINAL DISPATCH OF THE SHARED ITERATION CALLBACK (M6 W5
-            // T8.6), where the late callback used to fire and for the same
+            // THE TERMINAL DISPATCH OF THE SHARED ITERATION CALLBACK, where the late callback used
+            // to fire and for the same
             // reason: this block IS the phase's exit, so the event it hands out
             // describes the point the phase returns.
             //
-            // BELOW THE return_best SUBSTITUTION AS OF fix1 (astra item 3),
-            // where the late callback fired ABOVE it. On an acceptable or
+            // BELOW THE return_best SUBSTITUTION,
+            // where the late callback once fired ABOVE it. On an acceptable or
             // diverging exit with return_best on, the substitution above
             // REPLACES the returned iterate, and an event fired before it
             // described a point the caller never gets back. Fired here, `XSL`,
@@ -4789,9 +4813,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         }
 
         // ===============================================================
-        // THE CONTINUING DISPATCH OF THE SHARED ITERATION CALLBACK (M6 W5
-        // T8.6, design section 2.7 behaviour change (3) -- item (2) of that list is
-        // kInterrupted on both engines; corrected at fix1).
+        // THE CONTINUING DISPATCH OF THE SHARED ITERATION CALLBACK (the
+        // callback's stop result is kInterrupted on both engines).
         //
         // HERE, AND NOT AT THE BOTTOM OF THE ITERATION, for two reasons that
         // are really one. The event has to describe the COMMITTED point with
@@ -4831,19 +4854,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // resolve_ipm_phase_status maps to kInterrupted. (A callback's kStopReturnBest
         // is the caller's own request for the best; honour_stop below applies it.)
         //
-        // THE STOP TOKEN (SolveBudget::stop, M8 AP-5 G1) IS POLLED HERE TOO, on
+        // THE STOP TOKEN (SolveBudget::stop) IS POLLED HERE TOO, on
         // the same terms: the current iterate, pre-factorization, after a
         // converged/acceptable/diverging iterate has already left. A default
         // token is a null test. A callback stop already latched wins the label;
         // a token stop latches `interrupt_requested_` so that it ends the phase
         // sequence exactly as the callback's does.
-        // THE STOP'S EXIT, shared with the inertia ladder's poll (M8 AP-5 G4), which
+        // THE STOP'S EXIT, shared with the inertia ladder's poll, which
         // reaches it with this event's row pushed back.
         const auto honour_stop = [&](const bool callback_stop) {
             this->interrupt_requested_ = true;
             this->stop_requested_latched_ = !callback_stop;
             iters.back().mu = mu;
-            // STOP PATH ONLY (M8 AP-5 G3, design page section 3.3): the point being
+            // STOP PATH ONLY: the point being
             // returned is scored into the best tracker before the exit, so a stop at
             // an improving point reports it as best. The ordinary tracking runs after
             // an iteration's step, which a stop never reaches. Not in restoration,
@@ -4865,7 +4888,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 stop_best_applied = true;
             }
             // A STOP INSIDE FEASIBILITY RESTORATION RETURNS THE POINT RESTORATION
-            // WAS ENTERED FROM (M8 AP-5 G2; G7 extends it from the token to a
+            // WAS ENTERED FROM (this covers the token and a
             // callback kStop on a `recovering` event, the SQP's rule): not the
             // restoration iterate, whose multipliers are the restoration
             // subproblem's. The pair, the bound duals and the evaluation's
@@ -4895,7 +4918,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->result_.status = ExitCode;
             // The row this event belongs to, so the trace still has one line per
             // event on this path too.
-            // THE ROW IS RENDERED FROM THIS EVENT (M6 W5 T8.7); see the
+            // THE ROW IS RENDERED FROM THIS EVENT; see the
             // restoration door above for the `Printtimer` note.
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
@@ -4939,7 +4962,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
-            // THE BEST ITERATE FOR THIS DOOR (M8 AP-5 G-RB): the result already reads the best
+            // THE BEST ITERATE FOR THIS DOOR: the result already reads the best
             // row when the mode applies (`return_best_applied` below), so the pair must be it
             // too. Before G-RB this door claimed the best but returned the last point.
             if (rb_applies(ExitCode) && best_recorded) {
@@ -5006,7 +5029,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         const int h_facs = this->factor_impl(
             false, Zfac, Hpert0, Incr, Incr2, nhpert, nhpert_cum, base_prox, dual_shift,
             kkt_exhausted, false, kkt_dc_applied, hven::detail::stop_flag(this->stop_token_));
-        // A TOKEN STOP BETWEEN LADDER ATTEMPTS (M8 AP-5 G4): the iteration is
+        // A TOKEN STOP BETWEEN LADDER ATTEMPTS: the iteration is
         // abandoned and the solve exits as the stop above would have, at the point
         // this iteration's event described. Citer is that event's row unchanged
         // (the continuing path pops it and writes it only from here down).
@@ -5572,7 +5595,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                  .maxCoeff() < kTinyStepTol;
         }
         if (GoodStep && step_cap < 1.0) [[unlikely]] {
-            // THE CAPPED STEP AFTER A ROLLBACK (M8 B5): compute_step's two halves,
+            // THE CAPPED STEP AFTER A ROLLBACK: compute_step's two halves,
             // with the fraction-to-boundary scaled direction shortened by
             // step_cap between them, so the line search starts below the step
             // that reached an un-evaluable point. alphap/alphad carry the cap so
@@ -5904,7 +5927,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         // restoration, not to the watchdog relaxation it superseded.
                         resolved_depth = kRecoveryDepthRestoration;
                     } else {
-                        // NOTHING CAN RECOVER (M8 B5: a status, no longer a thrown
+                        // NOTHING CAN RECOVER (a status, no longer a thrown
                         // std::runtime_error -- an evaluation failure is the model's,
                         // and the exception contract reports it as one). The phase
                         // ends kNumericalError at the committed iterate.
@@ -6183,12 +6206,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
         // SITE 2 OF 2 (`ipm.iter`): the ORDINARY END-OF-ITERATION site, after
         // fill_iter_info. Its ROW is this iteration's; the shared iteration
-        // callback's matching EVENT fired at the top of this iteration (M6 W5
-        // T8.6), so the two are still one-for-one and the callback is still the
+        // callback's matching EVENT fired at the top of this iteration, so the two are still
+        // one-for-one and the callback is still the
         // event stream's oracle -- it just runs before the factorization rather
         // than after it.
         //
-        // THE ROW IS RENDERED FROM THIS EVENT (M6 W5 T8.7). It moves the row
+        // THE ROW IS RENDERED FROM THIS EVENT. It moves the row
         // EARLIER within this iteration -- the direct print sat below
         // `converge_check` -- and nothing between the two writes to the
         // console, so the transcript is unchanged. See the restoration door
@@ -6198,8 +6221,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->emit_iter(*sink, iters);
             Printtimer.stop();
         }
-        // THE LATE CALLBACK USED TO FIRE HERE, and it does not any more (M6 W5
-        // T8.6). Its replacement -- the shared iteration callback -- fires ONE
+        // THE LATE CALLBACK USED TO FIRE HERE, and it does not any more. Its replacement -- the
+        // shared iteration callback -- fires ONE
         // event per `ipm.iter` row at the TOP of the iteration that row belongs
         // to, pre-factorization, which is where the committed point's residuals
         // have just been measured and where a stop can be honoured without
@@ -6229,7 +6252,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // here both because the bypass only runs on a usable step direction
         // or on no direction at all (the !GoodStep override above excludes
         // both) and because an acceptable iterate is finite and inside the
-        // divergence thresholds (validate() enforces acc <= div). The
+        // divergence thresholds (validate() orders convergence <= divergence and
+        // acceptable <= divergence, so the effective acceptable tolerance, the
+        // larger of the two, is <= divergence). The
         // no-numerics dispatch sets it on the same terms, and says so in
         // stop_detail_ when this is the verdict reported.
         if (exit_at_acceptable && ExitCode == SolveStatus::kIterationLimit)
@@ -6292,6 +6317,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         if (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable ||
             ExitCode == SolveStatus::kDiverging || ExitCode == SolveStatus::kNumericalError ||
             exit_stage_stalled || line_search_abort || i == (this->effective_max_iters_ - 1)) {
+            // converge_check's one kAcceptable is its window (the acceptable exits taken where
+            // the solve cannot continue set exit_at_acceptable): say so.
+            if (ExitCode == SolveStatus::kAcceptable && !exit_at_acceptable &&
+                this->stop_detail_.empty())
+                this->stop_detail_ = this->acceptable_window_detail();
 
             // Cap door 1 of 2 (the other is below the loop): the conjunction's
             // own cap disjunct. It fires only when the cap is the ONLY reason
@@ -6364,7 +6394,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             break;
         }
 
-        // THE NON-FINITE STEP ROLLBACK'S SNAPSHOT (M8 B5), taken before the
+        // THE NON-FINITE STEP ROLLBACK'S SNAPSHOT, taken before the
         // commit moves the iterate: the point, its bound multipliers, the step
         // fraction and the cap in force. Valid for the next iteration's
         // evaluation only, and only for a step that moved the point outside
@@ -6563,7 +6593,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     }
 
     if (algmode == AlgorithmMode::kOpt) {
-        // THE OBJECTIVE OF THE POINT BEING RETURNED (M6 W5 T8.4 fix1). When
+        // THE OBJECTIVE OF THE POINT BEING RETURNED. When
         // return_best_ substituted the best pair for the last one, x and the
         // multipliers below describe the BEST iterate, and iters.back() does
         // not -- reporting its objective beside them was an inherited
@@ -6608,7 +6638,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     }
 
     // THE ONE INPUT THE SHARED DECLARED DIAGNOSTICS NEED that only a phase
-    // holds, taken HERE (M6 W5 T8.4) because here is where the right-hand side
+    // holds, taken HERE because here is where the right-hand side
     // is known to describe the RETURNED iterate: the return_best_ substitution
     // above replaced XSL and RHS together, so the pair is matched, and the
     // [NEWTON FORM OUT] seam put the primal block back to grad f*s + J'lambda
@@ -6621,7 +6651,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // beside result_.ce for that reason: same right-hand side, same iterate.
     this->exit_grad_lag_ = v_rhs.prim_grad();
 
-    // AND ITS PROVENANCE BESIDE IT (M6 W5 T8.4 fix1), which is the half that
+    // AND ITS PROVENANCE BESIDE IT, which is the half that
     // says whether the vector above is a MEASUREMENT of the declared problem
     // at the point being returned or merely the last vector this phase
     // happened to write. See ExitEvalProvenance in ipm_solver.h for
@@ -6706,7 +6736,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // print_exit_stats, a wrong-answer shape once it is promoted onto
     // SolveResult.
     //
-    // AND THE INTERRUPT EXIT IS NOT ONE OF THEM (M6 W5 T8.6). That exit
+    // AND THE INTERRUPT EXIT IS NOT ONE OF THEM. That exit
     // deliberately does NOT substitute -- a caller that stopped on a point it
     // was just shown gets that point back -- so its row must be the LAST one
     // too, or the four residual columns below would describe the best iterate
@@ -6714,7 +6744,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // rather than by reading `best_substituted`, so that every pre-existing
     // path takes exactly the expression it always took.
     //
-    // HOISTED INTO A NAMED BOOL at M6 W5 T8.7b, and the expression is
+    // HOISTED INTO A NAMED BOOL, and the expression is
     // character-for-character the one that stood in the ternary: the
     // phase-exit event reports WHETHER the substitution applied, and reading
     // it back off `retiter == BestIter` would say "yes" whenever the best
@@ -6732,7 +6762,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         stop_best_applied;
     const int retiter = return_best_applied ? BestIter : static_cast<int>(iters.size()) - 1;
     // THE ROW THE RESULT DESCRIBES: the restoration-entry stash's when a token
-    // stop inside restoration returned that point (M8 AP-5 G2), otherwise the row
+    // stop inside restoration returned that point, otherwise the row
     // selected just above.
     const IpmIterate &ret_row = stash_exit ? this->resto_stash_.row : iters[retiter];
     // The four residual columns of the row selected just above; written per
@@ -6751,7 +6781,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             ? std::numeric_limits<double>::quiet_NaN()
             : std::max(ret_row.econ_inf, ret_row.icon_inf);
     // WHAT THE PHASE-EXIT EVENT NEEDS, LEFT WHERE `print_exit_stats()` STOOD
-    // (M6 W5 T8.7b). `run_phase_sequence` emits `ipm.phase.exit` one statement
+    //. `run_phase_sequence` emits `ipm.phase.exit` one statement
     // after this function returns -- after it has filled the phase's
     // `IpmPhaseReport`, which the event EMBEDS, and before the phase's own
     // `end` line. Nothing writes to the console in between, so the transcript's
@@ -6800,7 +6830,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // multiplier initializer), so the μ argument is inert here; pass mu for
     // consistency with the live phase parameter.
     //
-    // SCREENED BEFORE ANYTHING IS FACTORIZED (M8 B5 riders). A non-finite value
+    // SCREENED BEFORE ANYTHING IS FACTORIZED. A non-finite value
     // in this evaluation -- objective, gradient, constraint value, Jacobian
     // entry -- never reaches the backend: the factorization and the multiplier
     // solve are skipped, the multipliers stay zero, and the failure is left for
@@ -6884,8 +6914,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
 
     if (this->inequal_cons_ > 0)
         this->nlp_->assign_kkt_slack_hessian(hp, this->kkt_sol_.matrix());
-    // THE `Beginning: KKT-Matrix Analysis` LINE IS THE CONSOLE'S NOW (M6 W5
-    // T8.7b). It is rendered from the SINGLE `ipm.kkt_analysis` event emitted
+    // THE `Beginning: KKT-Matrix Analysis` LINE IS THE CONSOLE'S NOW. It is rendered from the
+    // SINGLE `ipm.kkt_analysis` event emitted
     // below, after the factorization -- which reproduces the transcript because
     // nothing between here and there writes to the console: no message site
     // lives in this function.
@@ -6902,7 +6932,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     this->result_.factor_flops = this->kkt_sol_.factor_flops();
     this->result_.factor_memory = this->kkt_sol_.factor_mem();
 
-    // ONE EVENT, BOTH HALVES (M6 W5 T8.7b). The console renders the
+    // ONE EVENT, BOTH HALVES. The console renders the
     // `Beginning` line, the size and FLOPs lines, the analysis time and the
     // `Finished` line from this, at the tier the two deleted `print_level < 2`
     // blocks applied, and keeps the two conditionals that decided which lines
@@ -6922,7 +6952,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         sink->on_ipm_kkt_analysis(analysis);
     }
 
-    // THE FACTORIZATION'S OUTCOME, READ BEFORE THE SOLVE (M8 B5 riders): a
+    // THE FACTORIZATION'S OUTCOME, READ BEFORE THE SOLVE: a
     // factorization that left no numerics is a status, never the linear
     // layer's precondition error from the solve below. The multiplier solve is
     // skipped and the failure left for the phase's first iterate, which ends
@@ -7078,7 +7108,7 @@ void hven::detail::IpmSolverImpl::apply_staged_multipliers(Eigen::VectorXd &XSL,
 }
 
 // export_warm_start() and stage_warm_start() were REMOVED from this class in
-// M6 W5 T8.5. The export is `SolveResult::warm_start` (a field of the returned
+// The export is `SolveResult::warm_start` (a field of the returned
 // value, solver/solve_result.h), fed by the capture below;
 // staging is the payload OVERLOAD, whose hand-over checks are inlined at that
 // entry and whose against-the-problem checks are in run_phase_sequence.
@@ -7106,7 +7136,7 @@ void hven::detail::IpmSolverImpl::validate_warm_start_dimensions(const WarmStart
     // seed carries, so a mis-sized one is exactly the defect that matters there.
     check_size("eq_lmults_", detail::WarmStartAccess::eq(data).size(), declared_eq);
     check_size("iq_lmults_", detail::WarmStartAccess::iq(data).size(), declared_iq);
-    // THE TWO PRIMAL-SPACE BLOCKS ARE SKIPPED ON THE SEED FORM (M6 W5 T8.5),
+    // THE TWO PRIMAL-SPACE BLOCKS ARE SKIPPED ON THE SEED FORM,
     // whose `primal_` is EMPTY -- checking them would refuse a multipliers-only
     // payload for being one. The half-empty shape (an empty `primal_` beside a
     // populated `bound_lmults_`, or the reverse) is refused at the public
@@ -7119,7 +7149,7 @@ void hven::detail::IpmSolverImpl::validate_warm_start_dimensions(const WarmStart
 }
 
 // THE PAYLOAD'S OWN CONSISTENCY, checkable with no program in hand -- which is
-// what makes it the half that still runs at the staging call (M6 W5 T8.4).
+// what makes it the half that still runs at the staging call.
 void hven::detail::IpmSolverImpl::validate_warm_start_finiteness(const WarmStart &data,
                                                                  const char *entry) const {
     const auto check_finite = [&](const char *block, const Eigen::VectorXd &v) {
@@ -7376,8 +7406,8 @@ void hven::detail::IpmSolverImpl::validate_staged_polish(const WarmStart &data,
                         entry, kIpmPolishTag, error.what()));
     }
 
-    // AGAINST THE PAYLOAD'S OWN CORE BLOCKS, not against a program (M6 W5
-    // T8.4): staging holds no program, and the core blocks are themselves
+    // AGAINST THE PAYLOAD'S OWN CORE BLOCKS, not against a program: staging holds no program, and
+    // the core blocks are themselves
     // checked against the problem at solve entry -- so an extension that agrees
     // with them agrees with the problem exactly when they do. The message still
     // names the declared problem, because that is what both widths are stated
@@ -7393,7 +7423,7 @@ void hven::detail::IpmSolverImpl::validate_staged_polish(const WarmStart &data,
                 entry, kIpmPolishTag, held, block, declared));
         }
     };
-    // THE NAMED BYPASS FOR THE MULTIPLIERS-ONLY SEED (M6 W5 T8.5): an empty
+    // THE NAMED BYPASS FOR THE MULTIPLIERS-ONLY SEED: an empty
     // `primal_` is the seed form, so there is no core block of declared-variable
     // width for the two price blocks to be compared against, and the check
     // below would refuse every real extension for the core's own emptiness.
@@ -7687,7 +7717,7 @@ void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd
         this->nlp_->set_row_scaling(this->grad_scaling_.eq_rows, this->grad_scaling_.ineq_rows);
 }
 
-// THE PHASE-STEP LIST IpmOptions::phases names (M6 W5 T8.4).
+// THE PHASE-STEP LIST IpmOptions::phases names.
 //
 // Design §2.2's conditional rule, applied here and nowhere else: a kSolve that
 // FOLLOWS a kOptimize is conditional -- it runs only if that optimize phase did
@@ -7737,7 +7767,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
                                                                 const std::vector<PhaseStep> &steps,
                                                                 SolveBudget budget,
                                                                 const WarmStart *payload) {
-    // THE INTERRUPTED-RESULT STATE (M8 B5), cleared first so a call refused
+    // THE INTERRUPTED-RESULT STATE, cleared first so a call refused
     // below leaves no result of a previous call standing as this one's.
     this->interrupted_result_ready_ = false;
     this->interrupted_point_recorded_ = false;
@@ -7758,7 +7788,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // re-enters this guard because it never re-enters a public entry point.
     //
     // THE MODEL-BORROW GUARD sits beside it and holds the same discipline for
-    // the program (M6 W5 T8.4): bound here, nulled on every exit including a
+    // the program: bound here, nulled on every exit including a
     // throw. Nothing outside one call may find a program pointer on this
     // solver, which is the whole of what makes "the model is borrowed for the
     // call" a structural fact rather than a promise.
@@ -7800,7 +7830,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     } row_scaling_removal{model};
 
-    // THE INTERRUPTED SOLVE'S RESULT (M8 B5). Declared after the guard above, so
+    // THE INTERRUPTED SOLVE'S RESULT. Declared after the guard above, so
     // it is destroyed first and finds the program still bound: when an exception
     // escapes the phase loop, its destructor finishes what the loop reached --
     // the objective-scale and reinsertion seams and the declared-space seam,
@@ -7829,7 +7859,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->cur_eval_prov_ = ExitEvalProvenance{};
     this->best_eval_prov_ = ExitEvalProvenance{};
 
-    // --- THE PAYLOAD, RESOLVED (M6 W5 T8.5) --------------------------------
+    // --- THE PAYLOAD, RESOLVED --------------------------------
     //
     // `payload` is an ARGUMENT, not a member: it is non-null exactly on the
     // three-argument public overload, lives in that caller's frame, and is
@@ -7837,7 +7867,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // scope of a function call, so there is nothing left to disarm here and no
     // way for a value to survive a throw into an unrelated later solve.
     //
-    // THE CEILING HAS FOUR RUNGS on this route (design 2.6), and
+    // THE CEILING HAS FOUR RUNGS on this route, and
     // `common.start_level` is a CEILING, never a floor:
     //
     //   kCold    the payload is IGNORED and COUNTED. The lengths and the stamp
@@ -7934,7 +7964,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     }
 
-    // VALIDATED FIRST (M6 W5 T8.4 ordering), because the transcription below
+    // VALIDATED FIRST, because the transcription below
     // reads the backend-configuration fields and there is no point handing an
     // unchecked value to the factor. The "no NLP has been set" refusal that
     // stood here is gone with set_nlp(): the program is an argument and a
@@ -7942,7 +7972,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     hven::validate(this->opts_);
 
     // THE TRANSCRIPTION DECISION, and the whole of the cross-call reuse this
-    // engine earns (design §2.2). A program whose identity token matches the
+    // engine earns. A program whose identity token matches the
     // one the current analysis was laid against -- structure key, structure
     // epoch, fixed-variable treatment -- is NOT re-transcribed: this is the
     // same reuse a set_nlp()-once, solve-many caller got before, reached
@@ -7963,7 +7993,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // every existing path.
     //
     // THE MINIMUM IS TAKEN IN `Index` AND ONLY THE BOUNDED RESULT IS NARROWED
-    // (M6 W5 T8.4 fix1). Narrowing first turned a perfectly valid 2^32 into 0,
+    //. Narrowing first turned a perfectly valid 2^32 into 0,
     // which skipped the loop entirely and reached an empty-history access --
     // a large budget is a WEAK constraint and must never bind harder than a
     // small one, let alone bind at zero.
@@ -7990,7 +8020,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // AFTER validate(), so what is captured is a scale that has been checked.
     this->solve_obj_scale_ = opts_.objective_scale;
 
-    // ANY DEFERRAL LEFT STANDING is applied FIRST (M6 W5 T8.6 fix1): a callback
+    // ANY DEFERRAL LEFT STANDING is applied FIRST: a callback
     // or a hook that departed by throwing left its own set/clear parked, and
     // the guard state read one statement below must be this call's truth. This
     // is the second of the two safe points the setters' contract names.
@@ -8008,7 +8038,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // why the flag is never reset except here, at entry.
     this->verify_kkt_pattern_for_solve_ = this->kkt_hook_enabled_;
 
-    // THE STOP FLAG, CLEARED ONCE PER CALL AND NOT PER PHASE (M6 W5 T8.6). A
+    // THE STOP FLAG, CLEARED ONCE PER CALL AND NOT PER PHASE. A
     // stop returned in phase 0 has to survive alg_impl's return in order to
     // reach the phase loop below that decides whether phase 1 runs at all --
     // which is precisely what "a stop ends the phase sequence" means. The
@@ -8019,7 +8049,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->stop_return_best_ = false;
     this->publish_phase_best(false);
     this->limit_stop_ = false;
-    // THE CALL'S STOP TOKEN (M8 AP-5 G1), read at every iteration top beside the
+    // THE CALL'S STOP TOKEN, read at every iteration top beside the
     // callback's stop. Replaced at every entry, so no earlier call's token is
     // ever read.
     this->stop_token_ = budget.stop;
@@ -8137,7 +8167,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // warm-start, and applying it would restart a point belonging to a
     // different declared structure.
     //
-    // GATED ON `payload != nullptr`, NOT ON `have_warm` (M6 W5 T8.5): identity
+    // GATED ON `payload != nullptr`, NOT ON `have_warm`: identity
     // is checked on every payload this call was handed, at every rung of the
     // `common.start_level` ceiling -- kCold included, where the payload is
     // about to be ignored. A ceiling says what of a payload to APPLY; it never
@@ -8210,7 +8240,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // configuration step can narrow the problem.
     this->rebuild_globalization_components();
 
-    // THE EFFECTIVE SINK FOR THIS CALL (M6 W5 T8.7), composed HERE -- once per
+    // THE EFFECTIVE SINK FOR THIS CALL, composed HERE -- once per
     // call, above the phase loop, after `opts_` is validated and the dimensions
     // are settled -- and immutable for the solve.
     //
@@ -8268,14 +8298,14 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // The experimental `ipm.relax_inequality_rows`: c_I(x) <= bound_relax_factor (W&B 2006 (35)).
     this->install_inequality_relaxation();
 
-    // THE SOLVE'S OPENING LINE (`ipm.solve.begin`, M6 W4 T4), placed after every
+    // THE SOLVE'S OPENING LINE (`ipm.solve.begin`), placed after every
     // argument refusal and after the variable treatment settled the dimensions:
     // a REFUSED call writes nothing, and n/n_reduced are what the phases run at.
     //
     // Built only when a sink is attached, so the O(n) census is nobody's cost.
-    // SINCE M6 W5 T8.7 the console is one of those sinks, so this block is also
+    // The console is one of those sinks, so this block is also
     // what the console table's opening block is rendered from.
-    // The local, as at the four row sites (M6 W5 T8.7 fix1): one read of the
+    // The local, as at the four row sites: one read of the
     // member per emit, so nothing a callee does between the check and the call
     // can change which sink this event reaches.
     if (TraceSink *const sink = this->trace_; sink != nullptr) {
@@ -8326,7 +8356,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     }
 
     // THE BANNER, THE PROBLEM STATISTICS, THE RULE AND THE "Beginning:" LINE
-    // are the console sink's now (M6 W5 T8.7); they are rendered from the begin
+    // are the console sink's now; they are rendered from the begin
     // event above, at the same print levels and in the same order.
     this->ensure_solver_initialized();
 
@@ -8390,15 +8420,15 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         // IterationEvent::ipm->phase, whose contract is "the index into
         // IpmResult::phases".
         //
-        // NO LONGER SINK-GATED (M6 W5 T8.6 fix1). W4's fix round made this
+        // NO LONGER SINK-GATED. This was once made
         // statement conditional on a sink because it was instrumentation and
-        // nothing else read it. T8.6 gave it a second reader that has no sink:
+        // nothing else read it. The iteration callback is a second reader that has no sink:
         // a callback installed with no trace attached saw every event stamped
         // phase 0, including the events of phase 1 -- the field said the wrong
         // thing rather than saying nothing. Found writing the provenance pin
         // below, whose `{kSolve, kOptimize}` fixture needs the two phases told
         // apart. One store per phase, and the trace stream is untouched:
-        // when a sink IS attached the value written is the value W4 wrote.
+        // when a sink IS attached the value written is the value it always was.
         this->trace_phase_ = current_phase_idx;
 
         // Single application site: whichever XSL is current when the loop
@@ -8425,7 +8455,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         if (step.conditional_ && this->result_.status == SolveStatus::kOptimal)
             continue;
 
-        // THE PHASE'S OPENING LINE (`ipm.phase.begin`, M6 W5 T8.7b), at the
+        // THE PHASE'S OPENING LINE (`ipm.phase.begin`), at the
         // site the direct print stood: after the conditional-skip test, so a
         // SKIPPED phase writes neither bracket line and neither event.
         if (TraceSink *const sink = this->trace_; sink != nullptr) {
@@ -8489,8 +8519,8 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         // beside the verdict it belongs to. See last_stop_reason().
         this->last_stop_reason_ = IpmPhaseStop::kNone;
         this->stop_detail_.clear();
-        // AND THE VERDICT WITH IT (M6 W5 T8.4). This one line is the whole of
-        // the fix for the defect design §2.3 registered for this task: the
+        // AND THE VERDICT WITH IT. This one line is the whole of
+        // the fix for a defect: the
         // reason was already phase-scoped and the verdict was not, so a later
         // phase that left without assigning one reported the EARLIER phase's
         // answer beside this phase's reason. Reset together, they cannot
@@ -8528,7 +8558,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             report.proximal_regularization_dual = this->phase_prox_dual_;
         }
 
-        // THE PHASE'S EXIT STATISTICS (`ipm.phase.exit`, M6 W5 T8.7b), emitted
+        // THE PHASE'S EXIT STATISTICS (`ipm.phase.exit`), emitted
         // HERE -- after the report is filled, so the event can EMBED it rather
         // than mirror its six fields, and before the phase's `end` line, which
         // is where `print_exit_stats()` printed from inside `alg_impl`.
@@ -8582,7 +8612,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             this->restoration_->append_diagnostics(
                 this->result_.phases[static_cast<std::size_t>(current_phase_idx)]);
 
-        // THE PHASE'S CLOSING LINE (`ipm.phase.end`, M6 W5 T8.7b), where the
+        // THE PHASE'S CLOSING LINE (`ipm.phase.end`), where the
         // direct print stood. The exit event above it is what `print_exit_stats`
         // used to write from inside `alg_impl`; the two are adjacent because
         // nothing between `alg_impl`'s return and this line writes to the
@@ -8615,18 +8645,18 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             break;
         }
 
-        // AND A STOP ENDS THE SEQUENCE (M6 W5 T8.6). Read AFTER the phase's own
+        // AND A STOP ENDS THE SEQUENCE. Read AFTER the phase's own
         // verdict has been resolved and reported, so that phase reports what it
         // actually reached -- a phase that CONVERGED on the row the caller
         // stopped at reports kOptimal, and only the phases that never ran
-        // report `ran == false`. That is design section 2.5's "converged beats
+        // report `ran == false`. That is the rule "converged beats
         // stop", stated once here and once in the pre-factorization exit
         // alg_impl takes on a continuing row.
         // A WORK OR TIME LIMIT ENDS THE SEQUENCE TOO: both bound the whole solve.
         if (this->limit_stop_) {
             break;
         }
-        // A TOKEN REQUESTED ON A PHASE'S CONVERGING ROW (M8 AP-5 G1 review): the
+        // A TOKEN REQUESTED ON A PHASE'S CONVERGING ROW: the
         // phase's converged verdict stands ("converged beats stop"), but the
         // remaining phases are skipped, as a callback stop on that row skips them --
         // without the next phase's init_impl factorization the iteration-top poll
@@ -8672,7 +8702,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     hven::IpmTimingWriter::store_other_seconds(this->result_.timing);
 
     // THE TIMING SUMMARY, THE TOTAL, THE "Finished:" LINE AND THE CLOSING RULE
-    // are the console sink's now (M6 W5 T8.7), rendered from `ipm.solve.end` at
+    // are the console sink's now, rendered from `ipm.solve.end` at
     // this function's single return. Nothing between here and that emit writes
     // to the console, so the transcript is unchanged. `tottime` above is still
     // this engine's own measurement and still lands in `result_.timing.total`,
@@ -8711,7 +8741,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->capture_completed_warm_start();
 
     // =====================================================================
-    // THE DECLARED-SPACE SEAM (M6 W5 T8.4). Everything above wrote the
+    // THE DECLARED-SPACE SEAM. Everything above wrote the
     // ENGINE's shapes into the result; from here the result is the CALLER's,
     // and every base field means what solver/solve_result.h says it means.
     //
@@ -8722,7 +8752,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->finish_declared_result(analyses_before);
 
     // THE SOLVE'S CLOSING LINE, at this function's SINGLE RETURN and written as
-    // an explicit statement, not from a scope guard (the W4 T2 ruling: a
+    // an explicit statement, not from a scope guard (a
     // destructor is noexcept, so under an armed stream mask it would terminate).
     //
     // Every throw above skips it -- the honest record of a solve that stopped.
@@ -8736,7 +8766,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     return std::move(this->result_);
 }
 
-// THE ONE ENTRY POINT (M6 W5 T8.4). The five phase-named entries it replaces --
+// THE ONE ENTRY POINT. The five phase-named entries it replaces --
 // optimize(), solve(), solve_optimize(), optimize_solve() and
 // solve_optimize_solve() -- were five instances of one rule, and the rule is
 // IpmOptions::phases now. Their sequences, for the record and for the migration
@@ -8753,7 +8783,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
 // sequence a caller writes gets the same rule.
 hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
                                                    const Eigen::VectorXd &x0, SolveBudget budget) {
-    // ARGUMENT VALIDATION AT THE PUBLIC BOUNDARY (M6 W5 T8.4 fix1). It used to
+    // ARGUMENT VALIDATION AT THE PUBLIC BOUNDARY. It used to
     // sit inside run_phase_sequence, after the transcription, and read this
     // solver's cached full_primal_vars_; here it reads the PROGRAM's own
     // declared count, which is the same number and is the one an argument
@@ -8764,7 +8794,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
                                                 "elements, expected {} primal variables",
                                                 x0.size(), model.primal_vars_));
     }
-    // THE ABSENT-BOUND THRESHOLD (M8 B7): a program reads its bounds once, under
+    // THE ABSENT-BOUND THRESHOLD: a program reads its bounds once, under
     // its own threshold, so one laid under another threshold than this solve's is
     // refused by name. A Problem re-lays its own program first (ProblemAccess).
     if (model.infinite_bound_ != this->opts_.common.infinite_bound) {
@@ -8775,20 +8805,20 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
             model.infinite_bound_, this->opts_.common.infinite_bound));
     }
 
-    // THE COMMON WALL CLOCK (design §2.3), started HERE -- at the public
+    // THE COMMON WALL CLOCK, started HERE -- at the public
     // entry, immediately after the argument check above -- and stopped at the
     // return, so it covers the transcription, every phase, the final reporting
-    // and the export snapshot. T8.4 started it inside run_phase_sequence,
+    // and the export snapshot. It once started inside run_phase_sequence,
     // after that function's own result setup and BEFORE any validation;
-    // astra's fix1 item 6 asks for this boundary on every public overload of
+    // this boundary is wanted on every public overload of
     // both engines and this is the interior-point engine's only one.
     //
     // NOT IpmResult::total_time, which is this engine's older measurement and
     // stops before the reporting; both survive, under their own names.
     hven::detail::Timer wall;
     wall.start();
-    // THE SAME BOUNDARY, for IterationEvent::elapsed_seconds (M6 W5 T8.6) --
-    // and, corrected at fix1 (astra item 4), a SECOND clock read rather than
+    // THE SAME BOUNDARY, for IterationEvent::elapsed_seconds --
+    // and a SECOND clock read rather than
     // the same instant: `wall` above owns its own start and hands out no
     // time_point, so the two differ by the cost of one steady_clock read. Both
     // are informational and neither is ever asserted (CLAUDE.md section 7), so
@@ -8813,7 +8843,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
     return result;
 }
 
-// THE PAYLOAD OVERLOAD (M6 W5 T8.5). The same body as the cold entry above,
+// THE PAYLOAD OVERLOAD. The same body as the cold entry above,
 // with the payload handed down as a pointer rather than read off a member --
 // which is the whole of what replaced stage_warm_start(). The HAND-OVER checks
 // (finiteness, the extension's own readability and internal widths) run here,
@@ -8829,7 +8859,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
                                                 "elements, expected {} primal variables",
                                                 x0.size(), model.primal_vars_));
     }
-    // THE ABSENT-BOUND THRESHOLD (M8 B7): a program reads its bounds once, under
+    // THE ABSENT-BOUND THRESHOLD: a program reads its bounds once, under
     // its own threshold, so one laid under another threshold than this solve's is
     // refused by name. A Problem re-lays its own program first (ProblemAccess).
     if (model.infinite_bound_ != this->opts_.common.infinite_bound) {
@@ -8843,7 +8873,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
     // THE HAND-OVER, in the order stage_warm_start ran it and with the same
     // messages, less the entry name (which is now "solve").
     //
-    // THE CORE'S OWN CONSISTENCY comes first and is NEW here (M6 W5 T8.5): the
+    // THE CORE'S OWN CONSISTENCY comes first and is NEW here: the
     // multipliers-only seed is the form whose `primal_` is EMPTY, and the one
     // shape that is never a form of anything is an empty `primal_` beside a
     // non-empty `bound_lmults_` -- bound prices at a point the payload does not
@@ -8882,7 +8912,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::solve(NonLinearProgram &model,
     return result;
 }
 
-// THE DECLARED-SPACE SEAM (M6 W5 T8.4), a function since M8 B5 so that the
+// THE DECLARED-SPACE SEAM, a function so that the
 // result of a solve an exception interrupted is finished by the same code as a
 // returned one. Called with the engine bound, after the objective-scale and
 // reinsertion seams.
@@ -8891,7 +8921,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     const Index user_eq = this->nlp_->user_equal_cons_;
     const Index fixing_rows = hven::detail::engine_rows(this->result_).lambda_e.size() - user_eq;
 
-    // (0) THE PROVENANCE GATE (M6 W5 T8.4 fix1), FIRST because every step
+    // (0) THE PROVENANCE GATE, FIRST because every step
     //     below reads the two constraint blocks it decides about.
     //
     //     CLAUSE (c): the evaluation that produced the captured right-hand
@@ -8906,7 +8936,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     //     block as "unmeasured" and a zero-length vector cannot be read as
     //     a feasible point the way a copied one can.
     const ExitEvalProvenance &prov = this->exit_eval_prov_;
-    // THE RESTORATION-ENTRY STASH IS A POINT OUTSIDE RESTORATION (M8 AP-5 G2):
+    // THE RESTORATION-ENTRY STASH IS A POINT OUTSIDE RESTORATION:
     // its evaluation was taken in optimality mode and its right-hand side is the
     // declared one, so the exit-flag half of the gate does not apply to it.
     const bool restoration_contaminated =
@@ -8972,7 +9002,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     }
     this->result_.z = std::move(z_declared);
 
-    //     AND THE EXPORT SNAPSHOT TAKES THE SAME PRICE (M6 W5 T8.4 fix1).
+    //     AND THE EXPORT SNAPSHOT TAKES THE SAME PRICE.
     //     capture_completed_warm_start ran ABOVE this seam -- it has to,
     //     because it reads result_.z at the SOLVER's reduced width and
     //     does its own scatter -- so its bound block carries the reduced
@@ -8999,9 +9029,8 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     //     subproblem rather than the declared one. Absent is never
     //     zero-filled.
     //     UNMEASURED, and therefore NaN, is decided by the PROVENANCE of
-    //     the captured right-hand side and not by its size (M6 W5 T8.4
-    //     fix1 -- the T8.4 guard read the size and the exit's restoration
-    //     flag, which between them miss every case below):
+    //     the captured right-hand side and not by its size (an earlier guard read the size and
+    //     the exit's restoration flag, which between them miss every case below):
     //
     //       * no phase produced a right-hand side at all -> all four NaN;
     //       * clause (c), restoration -> all four NaN, and the two blocks
@@ -9016,7 +9045,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     //         which such a phase does evaluate, so they are measured and
     //         are kept.
     //
-    //     Absent is never zero-filled: the committed T8.4 baseline printed
+    //     Absent is never zero-filled: a committed baseline once printed
     //     a declared stationarity of exactly 0 for `infeas2_spike`, a
     //     problem with objective f = x[1], gradient (0, 1) and no
     //     multipliers, whose honest declared stationarity is 1 and whose
@@ -9025,7 +9054,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     const bool measured = this->exit_grad_lag_.size() == this->primal_vars_ && prov.has_eval &&
                           prov.at_returned_point && !restoration_contaminated;
     if (measured) {
-        // THE ONE CONVERSION, CALLED (M6 W5 T8.6 fix1, astra item 2): into
+        // THE ONE CONVERSION, CALLED: into
         // declared width, dividing out the objective scale the solver ran
         // at (exit_grad_lag_ is obj_scale * (grad f + J'lambda) in the
         // reduced space, and the caller's problem is the unscaled one),
@@ -9063,7 +9092,7 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
         static_cast<Index>(this->eval_error_log_.count_), this->eval_error_log_.last_message_};
 }
 
-// THE TOP-OF-LOOP SCREEN (M8 B5): the objective value, its gradient, the KKT
+// THE TOP-OF-LOOP SCREEN: the objective value, its gradient, the KKT
 // matrix values (constraint Jacobian and Lagrangian Hessian) and the
 // right-hand side (constraint values, J'lambda) one evaluation wrote. About one
 // instruction per value; the first non-finite block is named.

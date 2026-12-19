@@ -44,7 +44,7 @@
 
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/linear/pardiso_session.h>
-// MklThreadScope, LIFTED OUT OF THIS FILE in M6 W5 T8.8. It was hven's own
+// MklThreadScope, LIFTED OUT OF THIS FILE. It was hven's own
 // code, named in no upstream module and in no line of this file's
 // derived-material list in notices/eigen-mpl2.txt, and moving it makes this
 // file's diff against its upstream SMALLER. The dense border factor brackets
@@ -189,7 +189,7 @@ void FactorSession::analyze(const SpMatRM &A) {
     testing::PardisoIparmObserver::post_pardisoinit_pivot_perturb_iparm =
         static_cast<int>(iparm_[9]);
     // iparm[17]: the mirror image of the two above. This function writes it
-    // UNCONDITIONALLY a few lines further down, and the ledger's claim that
+    // UNCONDITIONALLY a few lines further down, and the claim that
     // the write is delta-free rests on pardisoinit having already put the
     // same value there -- checkable only from a read taken BEFORE that write,
     // i.e. from exactly this line.

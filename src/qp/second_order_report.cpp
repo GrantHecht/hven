@@ -14,11 +14,10 @@ namespace hven::detail {
 
 std::optional<QpConvexityBasis> qp_convexity_basis(const QpProblem &qp) {
     // kStructural's ground is "FINITE, exactly diagonal, nonnegative". hessian_is_nonneg_diagonal
-    // alone passes a +inf diagonal entry (!(+inf >= 0.0) is false), and a non-finite H can reach
-    // a QP engine handed a QpProblem directly (QpProblem::validate checks shapes, not values);
-    // the SQP driver refuses a non-finite subproblem before any engine runs
-    // (subproblem_data_finite, src/sqp/sqp_solver.cpp). The report requires finiteness itself;
-    // the engine decisions that read hessian_is_nonneg_diagonal are unchanged (reporting only).
+    // alone passes a +inf diagonal entry (!(+inf >= 0.0) is false). Every engine entry refuses a
+    // non-finite H (QpProblem::validate_values), and the SQP driver refuses a non-finite
+    // subproblem before any engine runs (subproblem_data_finite, src/sqp/sqp_solver.cpp); the
+    // report requires finiteness itself all the same, as it is callable on any QpProblem.
     for (Index r = 0; r < qp.H.outerSize(); ++r) {
         for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
             if (!std::isfinite(it.value())) {
@@ -109,7 +108,7 @@ bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept {
          (!declared(d.indication->matrix) || !declared(d.indication->diagonal)))) {
         return false;
     }
-    // (2) 0.2.0 has no certifying producer (S0 spec r6, 3.3 clause 2): relaxed when a certifying
+    // (2) 0.2.0 has no certifying producer: relaxed when a certifying
     // kernel lands.
     if (r.value == QpSecondOrder::kCertified) {
         return false;

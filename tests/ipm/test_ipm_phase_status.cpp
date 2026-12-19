@@ -5,7 +5,7 @@
 // RESOLUTION with its stop-reason split, and the SQP mapping. The LIVE pins on
 // the stop reason itself are in tests/ipm/ -- they need a solve.
 //
-// M6 W5 T8.4: the engine's own ConvergenceFlags is gone, so what used to be a
+// The engine's own ConvergenceFlags is gone, so what used to be a
 // MAPPING from that enum onto SolveStatus is now a RESOLUTION of one SolveStatus
 // against a stop reason -- resolve_ipm_phase_status, applied per phase. The
 // rules it pins are the same rules, one enum lighter.
@@ -59,7 +59,7 @@ TEST(SolveStatus, IpmPhaseResolutionSplitsTheCapExitByStopReason) {
               SolveStatus::kIterationLimit);
     EXPECT_EQ(resolve_ipm_phase_status(SolveStatus::kIterationLimit, IpmPhaseStop::kStageStalled),
               SolveStatus::kStalled);
-    // RE-DERIVED at M8 AP-5 G-S (declared status event): kStalled before.
+    // RE-DERIVED when the status vocabulary was unified (a declared status event): kStalled before.
     EXPECT_EQ(resolve_ipm_phase_status(SolveStatus::kIterationLimit,
                                        IpmPhaseStop::kRestorationLocallyInfeasible),
               SolveStatus::kInfeasible);
@@ -96,7 +96,7 @@ TEST(SolveStatus, IpmPhaseResolutionSplitsTheCapExitByStopReason) {
     }
 }
 
-// THE INTERIOR-POINT ENGINE'S PHASE STOP ON THE PUBLIC VOCABULARY (M8 AP-5 G1):
+// THE INTERIOR-POINT ENGINE'S PHASE STOP ON THE PUBLIC VOCABULARY:
 // the three limit doors fold into kNone (the status names them); every other
 // value maps to its namesake, both stops apart.
 TEST(SolveStatus, TheIpmPhaseStopMapsOntoStopReason) {
@@ -150,7 +150,7 @@ TEST(SolveStatus, TheIpmPhaseStopMapsOntoStopReason) {
               StopReason::kNone);
 }
 
-// THE SQP MAPPING IS GONE with the enum it mapped from (M6 W5 T8.4): the SQP
+// THE SQP MAPPING IS GONE with the enum it mapped from: the SQP
 // engine reports SolveStatus directly, and the five values it can report are
 // the first five enumerators under the same names. What is left to pin is the
 // vocabulary itself, which is the CSV column and the printed status.
@@ -165,7 +165,7 @@ TEST(SolveStatus, TheDisplayNamesArePinnedLiterals) {
     EXPECT_STREQ(to_string(SolveStatus::kDiverging), "diverging");
     EXPECT_STREQ(to_string(SolveStatus::kNumericalError), "numerical_error");
     EXPECT_STREQ(to_string(SolveStatus::kInterrupted), "interrupted");
-    // THE ONE STOP-REASON VOCABULARY (M8 AP-5 G1), every spelling: the trace's
+    // THE ONE STOP-REASON VOCABULARY, every spelling: the trace's
     // `stop_reason` key and the interior corpus leg's column.
     EXPECT_STREQ(to_string(StopReason::kNone), "none");
     EXPECT_STREQ(to_string(StopReason::kCallbackStop), "callback_stop");
@@ -209,7 +209,7 @@ TEST(SolveStatus, TheDisplayNamesArePinnedLiterals) {
               SolveStatus::kOptimal);
 }
 
-// M7 W2 M3a fix1. THE COUNTER'S OWN STATUS VOCABULARY: `RestorationSubStatus`,
+// THE COUNTER'S OWN STATUS VOCABULARY: `RestorationSubStatus`,
 // which is `SolveStatus` plus the `kNotRun` that a restoration record needs and
 // `SolveStatus` has no value to spare for. Two properties are the whole point
 // of it and neither is visible from a solve, so they are pinned here:

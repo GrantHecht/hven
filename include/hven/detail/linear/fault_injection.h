@@ -376,8 +376,8 @@ struct PardisoIparmObserver {
     // deviation because they are the entries the max_refinement_iters /
     // pivot_perturb_exp don't-write states inherit; iparm[17] extends it
     // once more because that entry is written UNCONDITIONALLY by analyze()
-    // a few lines later, and the ledger's delta-free argument for that
-    // write rests on pardisoinit having already put the same value (-1)
+    // a few lines later, and the argument that the write is delta-free
+    // rests on pardisoinit having already put the same value (-1)
     // there -- a premise only a read taken before the write can check.
     // `post_pardisoinit_recorded` is a separate flag from `recorded` above:
     // the two are set at different lines, so a test using only one of the

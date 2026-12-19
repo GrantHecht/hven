@@ -58,7 +58,7 @@
 #
 # (The binary writes its provenance header INTO the CSV, not to stdout, so
 # `--csv /dev/null` discards exactly the lines the check reads and prints only
-# "merged N row(s) into /dev/null"; found at the M6 close gate, 2026-09-14.)
+# "merged N row(s) into /dev/null"; found at a milestone close gate.)
 #
 # Resumability: a cell whose row file already exists is skipped, so a crash or a
 # kill resumes rather than restarting the sweep.
@@ -72,13 +72,13 @@
 #                        (REQUIRED)
 #   --baseline PATH      frozen baseline CSV
 #                        (default: bench/baselines/2026-08-16-u0-corpus/walk_baseline.csv
-#                        -- the baseline of record since the U0 flag-unification
-#                        event; the pre-U0 2026-08-06 file stays frozen as the
-#                        evidence the gate-A/gate-B records cite by content)
+#                        -- the baseline of record since the uniform-flag-regime
+#                        change; the earlier 2026-08-06 file stays frozen as the
+#                        evidence earlier records cite by content)
 #   --compare PATH       comparator script; the compare step runs only when this
 #                        is given (the comparator may live evidence-side)
 #                        (the comparator of record is scripts/census_compare.py,
-#                        in the repository since M6 W6; it is byte-exact on all
+#                        in the repository; it is byte-exact on all
 #                        13 asserted columns by default, and its opt-in
 #                        --residual-gate REL is NOT passed by this script)
 #   --expect-cells N     baseline cell count to require (default 57)

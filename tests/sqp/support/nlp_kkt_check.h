@@ -20,13 +20,13 @@
 // mismeasured its own residual cannot certify itself. It is the NLP analogue
 // of test_scale_smoke.cpp's self_check_kkt, which does the same for a QP.
 //
-// TASK 11 MOVED THIS OUT OF tests/sqp/test_sqp_solver.cpp, where it was a
+// THIS WAS MOVED OUT OF tests/sqp/test_sqp_solver.cpp, where it was a
 // file-local helper, because the Hock-Schittkowski battery
 // (tests/sqp/test_hs_battery.cpp) needs the SAME check on 27 problems and a
 // second copy of it would be a second thing to keep correct. The code is
 // unchanged from that file's version; only its home and its namespace moved.
 //
-// M6 W0.4 FIXED THE NON-FINITE HOLE (registered out of M4 Task 5; see
+// THE NON-FINITE HOLE IS FIXED (see
 // docs/notes/2026-08-22-m4-task5-close.md §F, which cited the scorer-vs-recorded
 // verdict equality "over finite rows" precisely because this function could not
 // be trusted off them). Every accumulation below is a max, and a max DROPS a

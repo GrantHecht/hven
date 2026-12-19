@@ -109,7 +109,7 @@ class KktVector {
 /// `Eigen::VectorXd &`, so before this class a const `Eigen::VectorXd` could
 /// not be viewed at all without a const_cast or a copy -- which is why
 /// IpmSolver::enter_feasibility_restoration took its RHS by mutable
-/// reference while never writing it (M6 W5 T2).
+/// reference while never writing it.
 ///
 /// DELIBERATELY NOT A TEMPLATE, and this is the whole design decision. The
 /// natural C++ shape is one `BasicKKTVector<Storage>` with `KktVector` and

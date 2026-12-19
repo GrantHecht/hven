@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Both solvers are movable handles over a private implementation (AP-2 group
-// B1). What a move must preserve is the engine itself, so the pin is on
+// Both solvers are movable handles over a private implementation. What a move must preserve is the
+// engine itself, so the pin is on
 // behaviour, not on a type trait: a solver that has solved, been moved, and
 // solves again returns BITWISE the result a solver that was never moved returns
 // for its second solve. The moved-from solver is then destroyed and assigned

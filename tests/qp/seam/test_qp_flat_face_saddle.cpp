@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_flat_face_saddle.cpp — M7 W2 NC2: THE FLAT FACE (walk_engine.h section 4c), on the walk
+// test_qp_flat_face_saddle.cpp — THE FLAT FACE (walk_engine.h section 4c), on the walk
 // seam (docs/testing.md). Synthetic QPs first, then the
-// R2 dumps (tests/qp/fixtures/e2-d4/R2_*, the E2-D4 format;
+// R2 dumps (tests/qp/fixtures/e2-d4/R2_*, the dumped-QP format;
 // docs/notes/data/2026-09-m7-w2-r2-composite-landing/).
 
 #include <algorithm>
@@ -212,10 +212,10 @@ QpProblem noise_lp(double z1) {
 } // namespace
 
 TEST(QpNc2FlatFace, TheNoiseLevelMultiplierIsWithinTheScaledKktTestAndIsNotDropped) {
-    // RENAMED AND RE-PREMISED at M7 W2 E4 fix round 2 (ruling E4-19; old name
+    // RENAMED AND RE-PREMISED (old name
     // `ANoiseLevelDropIsUndoneAndCountedNotRidden`).
     //
-    // WHAT IT HELD, at NC2 fix round 1: the seed sits on the vertex (1, 0, 0) with
+    // WHAT IT HELD,: the seed sits on the vertex (1, 0, 0) with
     // x1 and x2 at their lower bounds; x1's multiplier is -2e-09, past the ABSOLUTE
     // `opt_tol = 1e-09`, so x1 was dropped onto the flat face {x0 + x1 = 1}, both
     // the measured and the predicted slope came out below `ride_sign`'s tolerance,
@@ -223,7 +223,7 @@ TEST(QpNc2FlatFace, TheNoiseLevelMultiplierIsWithinTheScaledKktTestAndIsNotDropp
     // `ride_declines_fallthrough_blocked` 1) rather than ridden. At -2e-08 the same
     // QP's slope cleared the tolerance and the ray was ridden to (0, 1, 0).
     //
-    // WHY IT CANNOT HOLD IT: E4-2 put the walk's KKT-point test in the EQP's own
+    // WHY IT CANNOT HOLD IT: the polish work put the walk's KKT-point test in the EQP's own
     // currency -- the free-block stationarity residual against `opt_tol *
     // stat_scale` -- and `stat_scale` on this LP is set by `||g||inf = 1e+04`, so
     // the test's threshold is 1e-05 and BOTH multipliers (-2e-09 and -2e-08) are
@@ -278,7 +278,7 @@ TEST(QpNc2FlatFace, TheNoiseLevelMultiplierIsWithinTheScaledKktTestAndIsNotDropp
 }
 
 // ===========================================================================
-// THE R2 DUMPS (tests/qp/fixtures/e2-d4/R2_Cs_STEENBRB_qp*.txt; the E2-D4 format, FORMAT.txt
+// THE R2 DUMPS (tests/qp/fixtures/e2-d4/R2_Cs_STEENBRB_qp*.txt; the dumped-QP format, FORMAT.txt
 // there). ONE TEST PER (DUMP, ALGEBRA): these are R2's own restoration sub-QPs (n = 636, hundreds
 // of minors), and a Debug ctest case that solved both algebras would run for twice as long as it
 // has to.
@@ -303,14 +303,15 @@ constexpr bool kDebugBuild = true;
 #endif
 
 // Cs_STEENBRB (the composite restoration's sub-QPs at radius 16; H == 0, an LP whose Clarabel
-// optimum is in the R2 evidence, replays/cs_steenbrb/*.oracle.txt). Before NC2 every wrong-signed
-// drop on this flat face was VETOED -- the measured slope DISAGREED IN SIGN with the drop's own
-// multiplier -- and the walk spent its budget undoing drops (1312 of them on qp3) or ended in
-// zero-motion exhaustion on the exempt noise-level multiplier a veto left behind.
+// optimum is in the R2 evidence, replays/cs_steenbrb/*.oracle.txt). Before the flat-face rule every
+// wrong-signed drop on this flat face was VETOED -- the measured slope DISAGREED IN SIGN with the
+// drop's own multiplier -- and the walk spent its budget undoing drops (1312 of them on qp3) or
+// ended in zero-motion exhaustion on the exempt noise-level multiplier a veto left behind.
 //
 // WHAT THE RULE GUARANTEES HERE, and is asserted in both configurations:
 //   - THE DESCENT INVARIANT: no ride ascends the slope the arithmetic reads. That is the fix
-//     round's own subject: NC2 as first landed took the multiplier's sign even against a resolving
+// round's own subject: the flat-face rule as first landed took the multiplier's sign even against a
+// resolving
 //     measured slope, and on this face half its rides climbed.
 //   - zero_motion_exhausted == 0: a drop undone on a sign veto is a NOISE drop by the mark's own
 //     test here (the multiplier is below the residual the two slopes disclose), so it does not
@@ -350,7 +351,7 @@ void expect_cs(const char *file, QpWorkingSetAlgebra alg, const char *premise, d
 #else
     // OFF THE REFERENCE BUILD (WX B6): zero-motion exhaustion and the per-configuration
     // status are the route of a flat-face LP that decides on multipliers of 1e-7...1e-8
-    // (see above); the Windows MKL lane ends qp3 at kNumericalError via one exhaustion with
+    // (see above); the Windows MKL build ends qp3 at kNumericalError via one exhaustion with
     // f at the oracle to 3.5e-9. Recorded, not pinned. The portable contract: the descent
     // invariant above, never a false kInfeasible on this feasible LP, kOptimal only at a KKT
     // point (the battery below), and a capped or numerically-failed walk still reaches the
@@ -366,9 +367,9 @@ void expect_cs(const char *file, QpWorkingSetAlgebra alg, const char *premise, d
     (void)debug_status;
 #endif
     if (s.status != QpStatus::kOptimal) {
-        // A CAPPED CELL STILL SAYS SOMETHING, and it is the honest half of M6's statement: the
-        // walk reaches the optimum's OBJECTIVE and cannot certify it inside the budget. Stated at
-        // 1e-6 relative, a decade above the 1.1e-7 (Release) / 9.5e-8 (Debug) measured, because
+        // A CAPPED CELL STILL SAYS SOMETHING, and it is the honest half of the earlier statement:
+        // the walk reaches the optimum's OBJECTIVE and cannot certify it inside the budget. Stated
+        // at 1e-6 relative, a decade above the 1.1e-7 (Release) / 9.5e-8 (Debug) measured, because
         // where the walk stops inside its budget is exactly the rounding-sensitive part.
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
@@ -387,7 +388,7 @@ void expect_cs(const char *file, QpWorkingSetAlgebra alg, const char *premise, d
     EXPECT_LE(k.sign, 1e-9);
     EXPECT_LE(k.complementarity, 1e-6);
     // Within the resolution of the delta-regularized EQP on a flat face: the round's measurements
-    // land inside 1e-7 of the oracle, so M6's gate is stated one power above.
+    // land inside 1e-7 of the oracle, so the earlier gate is stated one power above.
     EXPECT_LE(std::abs(f - f_clarabel), 2e-7 * std::abs(f_clarabel));
 }
 
@@ -400,10 +401,10 @@ TEST(QpNc2FlatFace, TheSteenbrbRestorationLpQp2NeverAscendsTheSlopeRefactorize) 
 
 TEST(QpNc2FlatFace, TheSteenbrbRestorationLpQp2NeverAscendsTheSlopeBorder) {
     if (kDebugBuild) {
-        // M6's per-fixture Debug budget. This one cell costs 745 s in Debug under `border` --
+        // the per-fixture Debug budget. This one cell costs 745 s in Debug under `border` --
         // it is the only one of the six that CONVERGES in Debug, so it pays for ~254
         // factorizations at -O0, and border/refactorize is 833x here against 14x on the two
-        // cells that cycle without adding. Measured in NC2 fix round 1, both algebras agreeing
+        // cells that cycle without adding. Measured, both algebras agreeing
         // in every counter and in f on this dump in BOTH configurations, so what the skip costs
         // is the border linear algebra on one dump in one configuration; the assertion below
         // runs in Release, and `...Qp2...Refactorize` covers the same walk in Debug in 0.9 s.
@@ -414,10 +415,10 @@ TEST(QpNc2FlatFace, TheSteenbrbRestorationLpQp2NeverAscendsTheSlopeBorder) {
               -192.000444927, QpStatus::kOptimal, QpStatus::kOptimal);
 }
 
-// `QpStatus` RE-DERIVED for qp3 at M7 W2 E4 fix round 2 (a declared mover, and the
-// good direction): NC2 fix round 1 measured kIterationLimit in both configurations and
+// `QpStatus` RE-DERIVED for qp3 (a declared mover, and the
+// good direction): measurement showed kIterationLimit in both configurations and
 // asserted the capped cell's honest half -- the walk reaches the optimum's
-// OBJECTIVE and cannot certify it inside its budget. The E4 walk CERTIFIES it:
+// OBJECTIVE and cannot certify it inside its budget. The current walk CERTIFIES it:
 // kOptimal at 2915 minors with f = -384.00031719 against Clarabel's -384.000315772,
 // 3.7e-09 relative, so the `expect_cs` branch that runs is the optimal one and the
 // full KKT read-out above applies instead of the objective-only bound.
@@ -431,8 +432,8 @@ TEST(QpNc2FlatFace, TheSteenbrbRestorationLpQp3NeverAscendsTheSlopeBorder) {
               -384.000315772, QpStatus::kOptimal, QpStatus::kOptimal);
 }
 
-// qp4's DEBUG status RE-DERIVED at M7 W2 E4 fix round 2 (a declared mover, and the
-// good direction, exactly as qp3's above): NC2 fix round 1 measured kIterationLimit in Debug
+// qp4's DEBUG status RE-DERIVED (a declared mover, and the
+// good direction, exactly as qp3's above): measurement showed kIterationLimit in Debug
 // and kOptimal in Release; Debug now CERTIFIES too, at 533 minors with
 // f = -192.000158957 against Clarabel's -192.000158557 -- 2.1e-09 relative, on BOTH
 // algebras. So the two configurations agree on this cell and `expect_cs` takes its
@@ -449,8 +450,8 @@ TEST(QpNc2FlatFace, TheSteenbrbRestorationLpQp4NeverAscendsTheSlopeBorder) {
 }
 
 // ===========================================================================
-// M7 W2 E4 (ruling E4-7, added at fix round 2 per E4-14 / E4-22): THE PROXIMAL
-// EQP'S OWN FIXTURES. One per clause of the ruling, each pinning a value this
+//: THE PROXIMAL
+// EQP'S OWN FIXTURES. One per clause of the design, each pinning a value this
 // round MEASURED rather than a value it hoped for.
 // ===========================================================================
 
@@ -459,7 +460,7 @@ namespace {
 /// THE ORDINARY STEP'S DESCENT INVARIANT, in the currency the arithmetic can read.
 ///
 /// WHAT IS ASSERTED, AND THE TOLERANCE, which is the whole of the clause's
-/// difficulty. E3 section 5 measured that an EXACT sign test on the model decrease
+/// difficulty. the proximal-EQP study measured that an EXACT sign test on the model decrease
 /// fails on 0.6-4.3 % of rows-met passes on these cells, and the reason is not a
 /// defect: on a face whose reduced Hessian is flat the step's RANGE component is
 /// 1/primal_delta-amplified, so `obj(x + dx) - obj(x)` is a difference of two
@@ -477,7 +478,7 @@ namespace {
 /// two decades of margin. MEASURED worst rise on these cells: 0.0 on
 /// `R2_Cs_STEENBRB_qp2`, 1.857e-08 on qp3, 2.767e-08 on qp4, i.e. two to three times
 /// `primal_delta` and nowhere near the bound. It is three to four decades beneath
-/// the ascent E3 measured on the arm before NC2 fix round 1 (up to 4.3e-03 relative
+/// the ascent measured on the proximal arm before the sign-test fix (up to 4.3e-03 relative
 /// on these same rides), so the regression this invariant exists to catch fails here
 /// by decades.
 ///
@@ -485,7 +486,7 @@ namespace {
 /// are what keeps the hard bound from being satisfiable by a walk that drifts upward
 /// on every pass. A pass whose rise clears the floor is COUNTED, and at most 5 % of
 /// moving passes may do so. MEASURED: 0 of 1790 on qp2, 9 of 2828 (0.3 %) on qp3,
-/// 6 of 304 (2.0 %) on qp4 -- which is E3 section 5's own reading of this shape
+/// 6 of 304 (2.0 %) on qp4 -- which is the proximal-EQP study's own reading of this shape
 /// (0.6-4.3 % of rows-met passes carry the amplified range component) at the
 /// shipped engine.
 constexpr double kAscentTol = 1e-6;
@@ -523,8 +524,8 @@ ObjTally obj_tally(const std::vector<Record> &records) {
     return t;
 }
 
-/// ONE TEST PER DUMP, and at kRefactorize (M7 W2 E4 fix round 2). MEASURED: the
-/// three dumps in ONE test cost 1215.32 s in Debug, four times over M6's 600 s
+/// ONE TEST PER DUMP, and at kRefactorize. MEASURED: the
+/// three dumps in ONE test cost 1215.32 s in Debug, four times over the 600 s
 /// per-fixture budget, and `R2_Cs_STEENBRB_qp2` under BORDER is 745 s of that on its
 /// own (the figure `QpNc2FlatFace...Qp2...Border` above already skips Debug for).
 /// Split per dump and run at the ELIMINATED path, which is the cheaper twin and is
@@ -553,7 +554,7 @@ void expect_no_ascent_on(const char *file) {
         << t.above_floor << " of " << t.moved << " moving passes rose past the floor";
 #else
     // OFF THE REFERENCE BUILD (WX B6): the 5 % shape bound is a statistical reading of this
-    // walk's route (measured 0 of 1790 on qp2 on the reference build; the Windows MKL lane
+    // walk's route (measured 0 of 1790 on qp2 on the reference build; the Windows MKL build
     // reads 12 against a bound of 11.3 of a few hundred moving passes). The hard bound above
     // (no pass ascends past kAscentTol) stays portable. Recorded, not pinned.
     hven::test_support::record_off_reference_route(
@@ -591,7 +592,7 @@ TEST(QpE4ProximalEqp, NoOrdinaryStepAscendsItsOwnObjectiveOnTheFlatRayLp) {
 }
 
 TEST(QpE4ProximalEqp, TheSteenbrbRestorationLpQp1ReachesTheClarabelOptimum) {
-    // E4-7's own cell, and the one the round is named for. `R2_Cs_STEENBRB_qp1` is
+    // This cell is the one the polish work is named for. `R2_Cs_STEENBRB_qp1` is
     // the composite restoration's sub-QP at radius 16 (n = 660, me = 96, H == 0);
     // the base walk spent its whole 6600-minor cap on it. Clarabel's optimum, from
     // the R2 evidence's own oracle

@@ -683,7 +683,7 @@ TEST(WarmStart, HotReusesFactorization) {
 }
 
 // ===========================================================================
-// M6 W5 T8.3: THE HOT HANDLE IS KEYED ON THE PRODUCING ENGINE'S OPTIONS
+// THE HOT HANDLE IS KEYED ON THE PRODUCING ENGINE'S OPTIONS
 // FINGERPRINT, NOT ON ITS IDENTITY.
 //
 // `QpEngine::run` adopts a handle only when its OWN border cache is invalid, so
@@ -780,10 +780,10 @@ TEST(WarmStart, AChangedQpOptionRefusesAHotHandle) {
 
 // (iii) A CHANGED THREAD COUNT REFUSES THE HANDLE, on the same terms.
 //
-// `common.threads` is CARRIED AND NOT APPLIED by this engine in T8.3 -- T8.8 is
+// `common.threads` is CARRIED AND NOT APPLIED by this engine at present -- a later change is
 // where a non-zero count starts reaching every factor path. It is hashed from
-// T8.3 anyway, deliberately, so that what this pin means does not change when
-// T8.8 lands: a factorization built at one thread count is not a factorization
+// the start anyway, deliberately, so that what this pin means does not change when
+// that lands: a factorization built at one thread count is not a factorization
 // built at another, whether or not this version of the engine acts on the
 // number.
 TEST(WarmStart, AChangedThreadCountRefusesAHotHandle) {
@@ -821,7 +821,7 @@ TEST(WarmStart, AChangedThreadCountRefusesAHotHandle) {
 // in force, so the engine that goes on to meet the handle is the one whose
 // fingerprint matches it.
 //
-// WHAT THIS ONE DOES NOT SHOW (fix round 1): the consumer here has never solved,
+// WHAT THIS ONE DOES NOT SHOW: the consumer here has never solved,
 // so its reuse comes from ADOPTING the foreign handle -- which an implementation
 // that discarded the old engine and rebuilt one at the OLD options would also do.
 // AFailedReplacementLeavesTheDriversOwnLiveCacheInForce, below, is the
@@ -859,7 +859,7 @@ TEST(WarmStart, AFailedOptionReplacementLeavesHotReuseIntact) {
 }
 
 // ===========================================================================
-// M6 W5 T8.3 FIX ROUND 1: THE SAME-DRIVER SEQUENCES.
+// THE SAME-DRIVER SEQUENCES.
 //
 // The four pins above are all written on a FRESH consumer driver, which is the
 // right shape for what they assert (a foreign handle meeting a new engine). Two
@@ -948,8 +948,8 @@ TEST(WarmStart, TheLiveCacheCarriesTheChainAcrossAnIdenticalOptionsRebuild) {
 //
 //   * the old engine survived  -> its border cache is still valid, the handle is
 //     never consulted, and the solve is kHot with no factorization;
-//   * a fresh engine was built (with the old options, the failure mode astra
-//     named) -> its border cache is empty, so it WOULD consult the handle, whose
+//   * a fresh engine was built (with the old options, the failure mode
+//     this pin guards against) -> its border cache is empty, so it WOULD consult the handle, whose
 //     fingerprint it refuses -> kWarm and at least one factorization.
 TEST(WarmStart, AFailedReplacementLeavesTheDriversOwnLiveCacheInForce) {
     const double a = 1e-3;
@@ -998,14 +998,14 @@ TEST(WarmStart, AFailedReplacementLeavesTheDriversOwnLiveCacheInForce) {
     EXPECT_EQ(s3.status, SolveStatus::kOptimal);
 }
 
-// Bitwise comparison of two doubles, the idiom the R6 pins share: the bit
+// Bitwise comparison of two doubles, the idiom the hot-reuse pins share: the bit
 // patterns, not `==`. See the call site below for why.
 void expect_same_bits(double a, double b, const std::string &what) {
     EXPECT_EQ(std::bit_cast<std::uint64_t>(a), std::bit_cast<std::uint64_t>(b))
         << what << ": " << a << " vs " << b;
 }
 
-// M5 R6: hot-state reuse is never observable in answers. The test above pins
+// Hot-state reuse is never observable in answers. The test above pins
 // that the reuse HAPPENS; this one pins that the solve which reused the
 // producer's K0 answers exactly what the same solve answers with the reuse
 // withheld -- same point, same prices, same terminal residuals, same iterate
@@ -1659,7 +1659,7 @@ TEST(WarmStart, WatchdogRestoresOnDivergence) {
     EXPECT_LE(certified.stationarity, opts.common.optimality_tol);
     EXPECT_LE(certified.feasibility, opts.common.feasibility_tol);
 
-    // PHASE-4 TASK 7 (closing Task 5's F5 carry): row 4 is the ONLY one the
+    // Row 4 is the ONLY one the
     // watchdog rebased (SqpCounters::watchdog_restores == 1, the pin above),
     // so it is the only row whose watchdog_restored flag should be set --
     // every other row, including the terminal stopped-AT-iterate one, must
@@ -1673,11 +1673,11 @@ TEST(WarmStart, WatchdogRestoresOnDivergence) {
     // the footer/row goldens in tests/trace/test_console_sink.cpp.)
 }
 
-// FIX ROUND 1 (F1): THE OTHER WATCHDOG EXIT -- THE STALL WINDOW. Both fixtures
+// THE OTHER WATCHDOG EXIT -- THE STALL WINDOW. Both fixtures
 // above take the DIVERGENCE exit (kWarmResidualGrowthMax consecutive growths);
 // this one takes the exit the growth signal provably cannot catch.
 //
-// THE FIXTURE IS TASK 2's OWN DOCUMENTED 2-CYCLE, warm-started. HS5 at a
+// THE FIXTURE IS THE DOCUMENTED 2-CYCLE, warm-started. HS5 at a
 // radius of 2 with an accept-everything strategy is exactly the permanent
 // 2-cycle MaxIterSolveEmitsValidWarmObjectAtBestKnownIterate (above) pins as
 // burning a whole 20-major budget -- and under the full-step mode the funnel
@@ -1790,7 +1790,7 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
     EXPECT_LE(certified.feasibility, opts.common.feasibility_tol);
 }
 
-// FIX ROUND 1 (F3): THE WATCHDOG'S Eq.-(13) RE-BASE IS CLAMPED, AND HERE IS A
+// THE WATCHDOG'S Eq.-(13) RE-BASE IS CLAMPED, AND HERE IS A
 // RUN WHERE THE CLAMP BINDS.
 //
 // THE HAZARD. Eq. (13) gives tau_+ = (1-kappa)h + kappa*tau, which is <= tau
@@ -1879,7 +1879,50 @@ TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
         << "and with the clamp binding, Eq. (13) degenerates to tau_+ = tau exactly";
 }
 
-// FIX ROUND 1 (F2): THE DOWNSTREAM MACHINERY, EXECUTED RATHER THAN ARGUED.
+// THE kWarm INGEST KEEPS THE PLAIN RE-BASE (0.2.2). The ingest re-bases the funnel from the
+// remembered width through resume_from_restoration, whose update is Eq. (13) without the
+// restoration resume's floor (admit_restored_point, applied at a restoration resume only). With
+// a remembered width ABOVE the reset width the floor would leave the remembered width itself;
+// the ingest must give the blend. Same fixture as above (the full-step mode freezes the width
+// from the ingest on), stopped after one major so the exported width is the ingested one.
+TEST(WarmStart, IngestOfAWidthAboveTheResetWidthIsThePlainBlend) {
+    SqpOptions seed_opts;
+    seed_opts.trust_region_initial = 5.0;
+    const auto p7 = make_hs(7);
+    SqpSolver seed_driver(seed_opts);
+    const SqpResult seed =
+        seed_driver.solve(hven::detail::problem_ref(*p7.model), (*p7.model).start_point());
+    ASSERT_EQ(seed.status, SolveStatus::kOptimal);
+
+    hven::detail::SqpWarmState w = SqpWarmAccess::state(seed.sqp_warm_start);
+    w.lambda_e *= -500.0;
+    w.x = p7.model->start_point();
+    w.tr_radius = 5.0;
+    w.funnel_width = 500.0;
+
+    SqpOptions opts;
+    opts.trust_region_initial = 5.0;
+    opts.common.max_iterations = 1;
+    const auto p_run = make_hs(7);
+    SqpSolver driver(opts);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(*p_run.model),
+                                       p_run.model->start_point(), SqpWarmAccess::wrap(w));
+    ASSERT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
+    ASSERT_EQ(sol.counters.diagnostics.full_step_majors, 1) << "the width is frozen in the mode";
+    ASSERT_EQ(sol.counters.watchdog_restores, 0);
+    ASSERT_FALSE(sol.history.empty());
+    const double h0 = sol.history[0].sqp->violation_l1;
+    const double tau_reset = std::max(kFunnelTauBar, kFunnelKappaBar * h0);
+    ASSERT_LT(tau_reset, w.funnel_width) << "the fixture's premise: remembered above reset";
+    const double remembered = std::max(w.funnel_width, kFunnelKappaBar * h0);
+    const double tau_ingest =
+        (1.0 - detail::kFunnelKappa) * remembered + detail::kFunnelKappa * tau_reset;
+    EXPECT_DOUBLE_EQ(SqpWarmAccess::state(sol.sqp_warm_start).funnel_width, tau_ingest);
+    EXPECT_LT(SqpWarmAccess::state(sol.sqp_warm_start).funnel_width, remembered)
+        << "the restoration resume's floor is not applied at the ingest";
+}
+
+// THE DOWNSTREAM MACHINERY, EXECUTED RATHER THAN ARGUED.
 // sqp_solver.h's FULL-STEP-FIRST WARM RULE note claims the elastic tier, the
 // restoration phase and the failure routing are INHERITED by the mode rather
 // than re-implemented -- true by construction (the mode only changes a
@@ -2230,7 +2273,7 @@ TEST(WarmStart, BudgetModeOffMatchesMaxIterExactly) {
     // session.
     EXPECT_NEAR(sol.f, 0.0024386526444139557, 1e-12);
 #else
-    // M7 W2 E4 fix round 1 (declared mover): 0.0024386526357234916 ->
+    // Declared mover: 0.0024386526357234916 ->
     // 0.0024386526444118797 on MKL. HS26 is rank-deficient at its solution, and the
     // UNREGULARIZED POLISH (eqp_solve.h's polish_eqp_core) takes the primal delta
     // out of the truncated majors' answers; the structural assertions this test
@@ -2248,7 +2291,7 @@ TEST(WarmStart, BudgetModeOffMatchesMaxIterExactly) {
 // PHASE-4 TASK 12: from_interior_point -- the interior-point crossover
 // (crossover.h). THE KNITRO CROSSOVER PATTERN: an IP method runs to
 // near-KKT, then hands off to an active-set method (this driver) for the
-// final polish -- in tycho this is exactly how an IPM solve would seed
+// final polish -- this is exactly how an IPM solve would seed
 // this driver.
 // =============================================================================
 
@@ -2471,8 +2514,8 @@ TEST(WarmStart, CrossoverDegenerateRowLeftFree) {
     EXPECT_TRUE(crossover.qp_working_set.active_ineq().empty());
 }
 
-// (c) DIMENSION MISMATCHES THROW, with the offending sizes in the message
-// (T6). One check per validated vector; a baseline, correctly-sized call
+// (c) DIMENSION MISMATCHES THROW, with the offending sizes in the message.
+// One check per validated vector; a baseline, correctly-sized call
 // first establishes that none of these throws when every size is right.
 TEST(WarmStart, CrossoverDimensionMismatchesThrow) {
     const Vec x = Vec::Zero(2);
@@ -2589,7 +2632,7 @@ TEST(WarmStart, CrossoverWrongSignDualLeavesRowFree) {
 }
 
 // =============================================================================
-// PHASE-6 TASK 5: StartLevel::kSeeded -- "trusts values, not provenance".
+// StartLevel::kSeeded -- "trusts values, not provenance".
 // See start_level.h's StartLevel note for the contract and sqp_solver.h's
 // WARM-START INGEST / THE SEEDED DUAL CLAMP notes for the resolution ladder.
 // =============================================================================
@@ -2818,7 +2861,7 @@ TEST(WarmStart, SeededGateRejectsIncompatibleAndNonFiniteObjects) {
     }
 }
 
-// M3 FINAL REVIEW, S-3. THE FINITENESS GATE COVERS THE HASH-MATCHING ROUTE
+// THE FINITENESS GATE COVERS THE HASH-MATCHING ROUTE
 // TOO. Test (4)(b) above deliberately zeroes structure_hash to force the
 // SEEDED route, which is where the gate used to live; this one leaves the hash
 // INTACT so the object resolves kWarm (or kHot) on its own merits and then

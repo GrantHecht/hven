@@ -16,7 +16,7 @@
 //   * A pieces problem's row space (lambda and g), its warm-start round trip, the
 //     evaluation-failure contract (core/errors.h) on a piece, and the SQP's
 //     refusal.
-//   * The B6 riders (C235, C236): shared Jacobian entries across partitions
+//   * The shared-entry and local-block riders: shared Jacobian entries across partitions
 //     serialised by the layout (the flags, exact assembly, and the same solve at
 //     one and four partitions); a descending application; eliminated variables at
 //     four partitions; a 256 x 256 piece on per-copy scratch; C-array patterns;
@@ -1303,11 +1303,11 @@ TEST(PiecesBuilder, TakesRawProtocolPieces) {
 }
 
 // ===========================================================================
-// AP-2 B6 riders (C235, C236).
+// The shared-entry and local-block riders.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// Shared Jacobian entries across partitions (C235). Two pieces write the SAME
+// Shared Jacobian entries across partitions. Two pieces write the SAME
 // Jacobian entries: row i of the chain is written by Step (ascending
 // applications, on (y_i, y_{i+1})) and by Couple (DESCENDING applications, on
 // (y_{i+1}, y_i)), so under the by-application split the two writers of most
@@ -1315,7 +1315,7 @@ TEST(PiecesBuilder, TakesRawProtocolPieces) {
 // partition copies carry unique_constraints_ = false and lock the contested
 // column. Couple's inputs are listed in descending variable order, so its
 // lower-triangle Hessian entry (1, 0) lands at global (y_i, y_{i+1}): the r < c
-// orientation (C236 R5).
+// orientation.
 // ---------------------------------------------------------------------------
 
 struct Step { // y_{i+1} - y_i - 0.01 sin(y_i)
@@ -1527,7 +1527,7 @@ TEST(PiecesSharedEntries, AssemblyIsExactAtFourPartitions) {
     EXPECT_EQ(jacobian_entries, 2 * chain.me + 2 * chain.mi);
 }
 
-// The C235 pin: the shared-entry declaration solves identically at one and four
+// The shared-entry pin: the shared-entry declaration solves identically at one and four
 // partitions -- the same status and iteration count, the point and objective to
 // round-off.
 TEST(PiecesSharedEntries, ASharedEntryDeclarationSolvesIdenticallyAtOneAndFourPartitions) {
@@ -1548,7 +1548,7 @@ TEST(PiecesSharedEntries, ASharedEntryDeclarationSolvesIdenticallyAtOneAndFourPa
 }
 
 // ---------------------------------------------------------------------------
-// Eliminated variables at four partitions (C236 R5): fixed controls are
+// Eliminated variables at four partitions: fixed controls are
 // eliminated (IpmFixedVariableTreatment::kMakeParameter, the default), and the
 // partitioned layout claims, scatters and solves through the -1 slots. The
 // same problem at one partition, and with the fixed controls kept as
@@ -1600,7 +1600,7 @@ TEST(PiecesLocalBlocks, EliminatedVariablesAtFourPartitions) {
 }
 
 // ---------------------------------------------------------------------------
-// A large piece WORKS (C236 R2): a kInputs = kOutputs = 256 constraint piece
+// A large piece WORKS: a kInputs = kOutputs = 256 constraint piece
 // and a 256-input objective piece, whose blocks exceed the stack budget and so
 // evaluate into per-copy scratch, solve on four partitions.
 // ---------------------------------------------------------------------------
@@ -1708,7 +1708,7 @@ TEST(PiecesLocalBlocks, AWidePieceSolvesOnFourPartitions) {
 }
 
 // ---------------------------------------------------------------------------
-// Patterns declared as C arrays are detected (C236 R3), and the default names
+// Patterns declared as C arrays are detected, and the default names
 // carry the sizes (R6).
 // ---------------------------------------------------------------------------
 struct CArrayEnds { // v0 - a, v1 - b, with C-array patterns
@@ -1757,7 +1757,7 @@ TEST(PiecesLocalBlocks, TheDefaultNameCarriesTheSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Builder refusals added by the riders (C236 R9, R10).
+// Builder refusals added by the riders.
 // ---------------------------------------------------------------------------
 TEST(PiecesBuilder, RefusesTheLargestRowAndNamesAnEmptyDeclaration) {
     AssemblyDeclaration d(2);

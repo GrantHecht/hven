@@ -265,7 +265,7 @@ WarmStart deserialize_warm_start(std::span<const std::byte> bytes) {
         // would mean inventing a declaration digest out of a claim digest --
         // so: re-export, do not convert. A version ABOVE ours is the opposite
         // problem, the payload is fine and this build is the old one, and the
-        // v1 story would send that reader to a ruling instead of to their
+        // v1 story would send that reader to a format-change explanation instead of to their
         // toolchain. Anything else gets the two numbers and no story.
         const char *note = "";
         if (version == 1) {

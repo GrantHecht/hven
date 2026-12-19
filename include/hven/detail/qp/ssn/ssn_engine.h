@@ -720,15 +720,15 @@ class SsnEngine {
   public:
     /// @param opts    The QP options this tier solves under.
     /// @param threads The thread count in force -- SqpSolver passes
-    ///                SqpOptions::common.threads (M6 W5 T8.8). It configures
+    ///                SqpOptions::common.threads. It configures
     ///                THE ONE persistent factor this tier holds, at
     ///                construction; 0 leaves the backend's own default alone.
     ///                `QpOptions` deliberately carries no thread
     ///                field: the count is fingerprinted separately
     ///                (qp_types.h's options_fingerprint).
     /// @param dense   The dense-arm policy for `kkt_` (SqpOptions::linear.dense_policy,
-    ///                M8 DN-1); kNever is the configuration before the arm. Neither
-    ///                `threads` nor `dense` has a default (M8 DN-3).
+    ///                kNever is the configuration before the dense arm existed). Neither
+    ///                `threads` nor `dense` has a default.
     explicit SsnEngine(const QpOptions &opts, int threads, hven::linear::DensePolicy dense)
         : opts_(opts), kkt_(threads, dense) {}
 
@@ -745,10 +745,23 @@ class SsnEngine {
     // Solve `qp` from `start`. `out` must be non-null and is fully overwritten.
     //
     // Throws std::invalid_argument for a null `out`, a malformed QpProblem
-    // (qp.validate()'s own diagnostics), a wrongly sized start/hint vector, or
-    // an out-of-range SsnOptions field -- i.e. for caller errors, which are
+    // (qp.validate()'s shapes and qp.validate_values()'s values: a non-finite
+    // H/Ae/Ai/g/be/bi entry, a NaN bound, a lower bound at +inf or an upper one
+    // at -inf), a wrongly sized start/hint vector, a non-finite entry in the
+    // start blocks the iteration reads (x, lambda_e, lambda_i, z, box_center), an
+    // activity_hint.bounds entry that is not a BoundState enumerator, an
+    // out-of-range SsnOptions field (fb_tol and prox_sigma_init finite too), or a
+    // resolved regularization (the override when given, else QpOptions') that is
+    // not finite and >= 0 -- i.e. for caller errors, which are
     // distinguished from SOLVER outcomes: a solve that cannot make progress
-    // reports a status and an SsnEscape and does not throw.
+    // reports a status and an SsnEscape and does not throw. Legal: absent bounds,
+    // fixed variables, crossed finite bounds; the slacks and proximal-centre
+    // blocks are never read, so only their sizes are checked. Every check runs
+    // before the engine's state is written, so a refused call leaves the engine
+    // as it was. The SQP driver's own calls satisfy every check: its options
+    // validation, its subproblem screen (QpEngine's BOUNDARY VALIDATION note), and
+    // its start, whose blocks are left empty -- cold -- where the seed they come
+    // from is not finite.
     //
     // This overload forwards a default-constructed QpSolveOverrides, which
     // resolves to every opts_ value unchanged, so it is BYTE-IDENTICAL to
@@ -800,8 +813,8 @@ class SsnEngine {
     // Whether this engine owes a caller one of the two calls above.
     bool has_deferred_certification() const { return deferred_pending_; }
 
-    /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
-    /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
+    /// The SQP driver's stop flag for this engine's minor-loop poll
+    /// (detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
     /// it before the flag's owner can go away. A requested stop leaves the solve
     /// through its iteration-budget exit, and the driver discards that answer.
     void set_stop_flag(const std::atomic<bool> *flag) noexcept { stop_flag_ = flag; }
@@ -823,6 +836,8 @@ class SsnEngine {
     void validate_start(const QpProblem &qp, const SsnStart &start) const;
 
     static void check_size(const Vec &v, Index want, const char *what);
+
+    static void check_finite(const Vec &v, const char *what);
 
     static Vec seed_vector(const Vec &v, Index want, const char *);
 
@@ -1128,7 +1143,7 @@ class SsnEngine {
     bool deferred_pending_ = false;
     Index deferred_pos_ = 0;
     Index deferred_neg_ = 0;
-    // The second-order report's evidence (S0, reporting only; read by nothing else): the shifts
+    // The second-order report's evidence (reporting only; read by nothing else): the shifts
     // the pending verdict's matrix carries, and the last solve's structural convexity basis.
     double deferred_delta_ = 0.0;
     double deferred_mu_ = 0.0;

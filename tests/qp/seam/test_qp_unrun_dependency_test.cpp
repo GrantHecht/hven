@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_unrun_dependency_test.cpp -- M7 W2 E2 FIX ROUND 7, on the walk seam
+// test_qp_unrun_dependency_test.cpp -- on the walk seam
 // (docs/testing.md): AN UN-RUN DEPENDENCY TEST IS NOT A VERDICT OF DEPENDENCE
-// (walk_engine.h, Degeneracy; settler S39). With no factor for the pass's working set the
+// (walk_engine.h, Degeneracy). With no factor for the pass's working set the
 // test computes NOTHING -- rho stays at its NaN default, `solves` at 0 -- so the integer
 // screen decides alone: positive it is an exact proof, negative the blocker is an ORDINARY
-// ADD, the pre-E2 admission (S17), counted `dep_unrun_tests`. Before this round that case
-// returned kUndecidable, which `DepTest::dependent()` reads as dependent, and the blocker
+// ADD, the pre-independent-working-set admission, counted `dep_unrun_tests`. Before the fix that
+// case returned kUndecidable, which `DepTest::dependent()` reads as dependent, and the blocker
 // was charged the DEFERRED-ADD path -- a re-check pass, and a known-dependent mark if that
 // re-check removed it -- on the strength of a rho that had never been computed.
 //
@@ -47,8 +47,8 @@ using Record = hven::detail::testing::QpWalkMinorRecord;
 // pin it against: the temporary-vertex repair at the first pass pins x0, x1 and x2 in turn,
 // each probe still reads kWrong (x3 stays free), the candidate list runs out, and the repair
 // undoes itself -- leaving `face` and the border stack describing the last set it probed
-// while `ws` is back at the seed. Under E2 fix7 alone the SAME pass then reached its add site
-// with `pass_view.usable()` false; since E2 fix8 (F7-1) that pass is SPENT, and the add of
+// while `ws` is back at the seed. Under the earlier fix alone the SAME pass then reached its add
+// site with `pass_view.usable()` false; that pass is SPENT, and the add of
 // row 0 at a full unit of motion happens on the next pass, on a factor that holds its set.
 //
 // The walk then certifies the exact optimum: x = (-1/2, -1/2, -1/2, -1) at f = -23/8. x3
@@ -111,7 +111,7 @@ TEST_P(QpE2Fix7Unrun, AMovingBlockerWithNoFactorIsAnOrdinaryAdd) {
                  records.empty() ? -1 : static_cast<int>(records[0].action),
                  records.size() < 2 ? -1 : static_cast<int>(records[1].action));
 
-    // E2 FIX8, F7-1 IS WHAT THIS NOW WITNESSES. The repair still pins x0, x1, x2 and undoes
+    // THE SPENT PASS IS WHAT THIS NOW WITNESSES. The repair still pins x0, x1, x2 and undoes
     // itself -- but the pass it wasted is now SPENT instead of run on the `face`/border
     // state its probes left behind, so the add site is reached on the NEXT pass, with a
     // factor that holds the working set. The un-run test that fix7's rule answers therefore
@@ -130,7 +130,7 @@ TEST_P(QpE2Fix7Unrun, AMovingBlockerWithNoFactorIsAnOrdinaryAdd) {
     // Pass 0 is the spent one, and it PRICED nothing and STEPPED nowhere. Pass 1 adds a row at
     // a full unit of motion on the factor that holds its set.
     //
-    // DECLARED MOVE (M7 W2 W1). Pass 1 was the ordinary add of row 0 -- a step along
+    // DECLARED MOVE. Pass 1 was the ordinary add of row 0 -- a step along
     // p = (-1/2, -1/2, -1/2, 2) that ASCENDS ((Hx + g)'p = +3.25, p'Hp = -3.25: f rises by 1.22
     // over its alpha = 1/2) toward the indefinite face's saddle. THE ASCENT GUARD (4c) rides -p
     // instead, to row 1 (x3 = -1); the optimum below is unchanged.
@@ -159,9 +159,9 @@ INSTANTIATE_TEST_SUITE_P(BothAlgebras, QpE2Fix7Unrun,
                                            QpWorkingSetAlgebra::kSchurBorder));
 
 // ===========================================================================
-// E2 FIX8, THE BOUNDED REPAIR: ACOPR118 majors 17 and 18 of the hven-sqp lane's `default`
-// cell, captured in the E4 fix-5 diagnosis. They are the QPs that cost that cell its
-// `optimal` row: before fix8 all four (majors 17-20) returned kNumericalError after 2-3
+// THE BOUNDED REPAIR: ACOPR118 majors 17 and 18 of the hven-sqp `default`
+// cell, captured in the diagnosis. They are the QPs that cost that cell its
+// `optimal` row: before the bound all four (majors 17-20) returned kNumericalError after 2-3
 // minors in BOTH algebras, on a kWrong inertia verdict that is arithmetically TRUE (Z'HZ on
 // the walk's terminal face has one eigenvalue at -6.8e-2). OBSERVED cause: the
 // temporary-vertex repair pinned 70 variables, the integer screen then fired
@@ -312,22 +312,22 @@ TEST(QpE2Fix7Acopr118, Major18SubproblemCertifiesBorder) {
 }
 
 // ===========================================================================
-// E2 FIX8, THE BUDGET ITSELF, AND WHAT IT COSTS WHEN IT BINDS. n = 12, H = -I on the box
+// THE BUDGET ITSELF, AND WHAT IT COSTS WHEN IT BINDS. n = 12, H = -I on the box
 // [-1, 1]^12, no rows: every free variable carries negative curvature, so the
 // temporary-vertex repair needs ALL TWELVE pins to read kOk -- more than its budget
 // max(kRepairPinFloor, ceil(12/2)) = 8. With independent_working_set on, the repair stops on
-// the budget and undoes itself, and the pass it ran in is spent (F7-1: the probes took the
-// pass's factor). Until M7 W2 NC3 the walk then had no way off the indefinite face and ended
+// the budget and undoes itself, and the pass it ran in is spent (the probes took the
+// pass's factor). Until the walk then had no way off the indefinite face and ended
 // kNumericalError -- THE BOUND'S DECLARED COST, pinned here so it could not move silently.
-// NC3 moved it, declared: the walk reaches the face's stationary point, a trusted-kWrong dead
-// end, and section 4c's SADDLE EXIT rides off it along negative curvature until every
-// coordinate sits at a bound, a vertex the ordinary walk certifies. The budget still binds
-// (budget_stops, the spent pass): what it no longer costs is the solve. Since M7 W2 W1 the
+// The saddle exit moved it, declared: the walk reaches the face's stationary point, a
+// trusted-kWrong dead end, and section 4c's SADDLE EXIT rides off it along negative curvature until
+// every coordinate sits at a bound, a vertex the ordinary walk certifies. The budget still binds
+// (budget_stops, the spent pass): what it no longer costs is the solve. Since the ascent guard the
 // ascending step to that stationary point is not taken: THE ASCENT GUARD rides -p off the
 // face from the first priced pass, and no saddle is reached. Off, the repair is
 // unbounded, as it always was, pins all twelve, and the walk certifies a vertex (every vertex
-// of this box is a strict local minimizer). A deficit-aware budget stays registered (E2 fix8
-// report, F8-2).
+// of this box is a strict local minimizer). A deficit-aware budget stays registered (see
+// the repair-budget note).
 // ===========================================================================
 
 namespace {
@@ -385,7 +385,7 @@ TEST_P(QpE2Fix8Budget, ARepairThatNeedsMorePinsThanItsBudgetStopsAndTheWalkFails
         if (independent) {
             // The budget stopped the repair, the probes had taken the pass's factor, so the
             // pass was spent -- and a negative-curvature ride, not the repair, takes the walk
-            // off the indefinite face. DECLARED MOVE (M7 W2 W1): that was the saddle exit, at
+            // off the indefinite face. DECLARED MOVE: that was the saddle exit, at
             // the face's stationary point -- its maximizer (H = -I), reached by an ordinary
             // step that ASCENDED. THE ASCENT GUARD (4c) rides -p from the first priced pass
             // instead, so no saddle is reached.

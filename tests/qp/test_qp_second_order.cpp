@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The QP second-order report (S0): reporting only.
+// The QP second-order report: reporting only.
 //
-// QpSecondOrderTypes -- the enums' spellings (T1), the structural convexity basis (T2), the
-// precedence rule and invariant W (T3).
+// QpSecondOrderTypes -- the enums' spellings, the structural convexity basis, the
+// precedence rule and invariant W.
 //
-// QpSecondOrderPins -- facts that hold BEFORE and AFTER the report exists (S0 spec r6, T12):
+// QpSecondOrderPins -- facts that hold BEFORE and AFTER the report exists:
 // the legacy decision inputs keep their defaults, an unread certificate is refused, and no
 // inertia query is added. A change to any of these is a behaviour change, not a report.
 
@@ -112,7 +112,7 @@ TEST(QpSecondOrderPins, TheInertiaQueryCallSitesAreUnchanged) {
     EXPECT_EQ(occurrences(code_of("qp/ipqp/ipqp_engine.cpp"), "evidence_for_read("), 2U);
 }
 
-// ---- T1: the spellings, and an out-of-range value throws -----------------------------------
+// ---- the spellings, and an out-of-range value throws -----------------------------------
 
 TEST(QpSecondOrderTypes, EveryEnumeratorHasItsSpellingAndAnUndeclaredValueThrows) {
     using hven::to_string;
@@ -138,7 +138,7 @@ TEST(QpSecondOrderTypes, EveryEnumeratorHasItsSpellingAndAnUndeclaredValueThrows
     EXPECT_THROW((void)to_string(static_cast<QpIndicationDiagonal>(3)), std::invalid_argument);
 }
 
-// ---- T2: the structural basis never reads the declaration -----------------------------------
+// ---- the structural basis never reads the declaration -----------------------------------
 
 QpProblem box_qp(const Eigen::Matrix2d &H) {
     QpProblem qp;
@@ -194,7 +194,7 @@ TEST(QpSecondOrderTypes, TheStructuralBasisIsTheNonnegativeDiagonalAndNothingEls
     }
 }
 
-// ---- T3: the precedence rule and invariant W -------------------------------------------------
+// ---- the precedence rule and invariant W -------------------------------------------------
 
 QpIndication face_indication() {
     QpIndication i;
@@ -539,7 +539,7 @@ TEST(QpSecondOrderWalk, ANonAnswerStatusCarriesTheDefaultReport) {
     EXPECT_EQ(s.second_order, QpSecondOrderReport{});
 }
 
-// ---- T5: refine_on_face ------------------------------------------------------------------
+// ---- refine_on_face ------------------------------------------------------------------
 
 hven::detail::QpSolution face_of(const Eigen::Vector2d &x, std::vector<hven::BoundState> bounds,
                                  std::vector<bool> rows) {
@@ -646,7 +646,7 @@ TEST(QpSecondOrderRefine, EveryEarlyFailureReturnsTheDefaultReportNotTheInputFac
     }
 }
 
-// ---- T6: SSN ------------------------------------------------------------------------------
+// ---- SSN ------------------------------------------------------------------------------
 
 struct SsnRun {
     hven::detail::SsnResult r;
@@ -729,7 +729,7 @@ TEST(QpSecondOrderSsn, DeferredFinishIndicatesDiscardKeepsTheDeferralAndAFailedF
 #endif
 }
 
-// T6c (P12): the guarded verification's kSuspect verdict issues kOptimal with no indication. A
+// The guarded verification's kSuspect verdict issues kOptimal with no indication. A
 // singular PSD, non-diagonal H (rank one) with both shifts 0: at sigma = 0 the generalized
 // Jacobian is singular, so the read cannot agree. MEASURED on MKL (Release): kOptimal, not
 // deferred, kUnverified; the same QP at the default shifts reads kOk (the control).
@@ -758,7 +758,7 @@ TEST(QpSecondOrderSsn, AGuardedSuspectVerdictIssuesOptimalWithoutAnIndication) {
     }
 }
 
-// T6e (P15), the kWrong arm: a deferred certification whose finish reads an indefinite
+// The kWrong arm: a deferred certification whose finish reads an indefinite
 // generalized Jacobian. H = diag(1, -1), g = 0 on [-1, 1]^2: the origin passes the residual test
 // at once (the solve factorizes nothing), and the finish's read is a saddle's. The finish returns
 // false, the answer is not kOptimal, and the report is the default with the formulation the
@@ -812,9 +812,9 @@ TEST(QpSecondOrderSsn, ASolveRefusedForAPendingCertificationLeavesTheResultUntou
     engine.discard_deferred_certification();
 }
 
-// T4d (P5), the suspect ladder: a walk answer decided after the primal shift was escalated reports
+// The suspect ladder: a walk answer decided after the primal shift was escalated reports
 // the escalated shift, compared == against the product the engine forms (repeated
-// `*= kSuspectDeltaFactor`). Two E2-D4 dumps whose escalations are natural; MEASURED on the
+// `*= kSuspectDeltaFactor`). Two dumped QPs whose escalations are natural; MEASURED on the
 // reference build: C10_STEENBRE_qp1 one escalation, A0_YORKNET_qp3 three, each kOptimal labelled
 // kIndicated, both algebras.
 TEST(QpSecondOrderWalk, AnAnswerAfterASuspectEscalationReportsTheEscalatedPrimalShift) {
@@ -856,7 +856,7 @@ TEST(QpSecondOrderWalk, AnAnswerAfterASuspectEscalationReportsTheEscalatedPrimal
     }
 }
 
-// T4d (P3), the mu-free re-read: a walk answer whose deciding verdict is a mu-free re-read
+// The mu-free re-read: a walk answer whose deciding verdict is a mu-free re-read
 // (QpEngine::reread_wrong_inertia overturning the pass's kWrong) reports dual shift 0 -- the matrix
 // that read clean carried none. H = diag(h, 1), one equality row a x0 = a, g = (0, -1), no bounds:
 // the answer is (1, 1), a strict minimizer (reduced Hessian 1). The face KKT's (x0, row) block is
@@ -960,11 +960,11 @@ TEST(QpSecondOrderWalk, AnAnswerDecidedByAMuFreeRereadReportsADualShiftOfZero) {
     }
 }
 
-// T4d (P2), enforcement's fresh re-read: when the pass's own verdict was not a clean kOk and the
+// Enforcement's fresh re-read: when the pass's own verdict was not a clean kOk and the
 // terminal certificate's one fresh re-read reads it clean, that read decides, and the report
 // carries the shifts IT was taken at (the effective options at the certificate) -- even when a
 // mu-free re-read replaced a kWrong earlier in the same pass (it replaced it with kSuspect, which
-// decides nothing). Two E2-D4 dumps reach this on the border algebra; MEASURED on the reference
+// decides nothing). Two dumped QPs reach this on the border algebra; MEASURED on the reference
 // build: ACOPP57_def-qp0 two mu-free replacements, BPS_ACOPR118_qp26 one, each with one fresh
 // re-read flip, kOptimal, kIndicated at (1e-8, 1e-8). The refactorize algebra is the control: no
 // re-read of either kind, the same shifts from the pass's own read.
@@ -1028,7 +1028,7 @@ TEST(QpSecondOrderWalk, AnAnswerDecidedByTheCertificatesFreshRereadReportsItsShi
     }
 }
 
-// ---- T7: IPQP -----------------------------------------------------------------------------
+// ---- IPQP -----------------------------------------------------------------------------
 
 TEST(QpSecondOrderIpqp, ACleanFinalReadIsIndicatedWithTheBarrierFieldsAndTheLedgerCarriesIt) {
     hven::detail::IpqpEngine engine{hven::QpOptions{}};
@@ -1091,7 +1091,7 @@ TEST(QpSecondOrderIpqp, APreSolveDeclineCarriesTheDefaultReportAndItsLedgerRecor
     EXPECT_FALSE(ledger.records()[0].second_order_diagnostics.has_value());
 }
 
-// ---- T8: the walk's ledger ------------------------------------------------------------------
+// ---- the walk's ledger ------------------------------------------------------------------
 
 TEST(QpSecondOrderLedger, BothMembersArePresentExactlyOnAnAnswer) {
     auto engine = walk_engine();
@@ -1113,7 +1113,7 @@ TEST(QpSecondOrderLedger, BothMembersArePresentExactlyOnAnAnswer) {
     EXPECT_FALSE(ledger.records()[1].second_order_diagnostics.has_value());
 }
 
-// ---- T13 / T11 (ii): the source audit -- no numerical predicate reads the report ----------
+// ---- The source audit -- no numerical predicate reads the report ----------
 //
 // Over src/ and include/hven/detail/, every code line (comments removed) that names the report
 // must lie in an allow-listed file and -- outside second_order_report.cpp, enum_names.cpp and the
@@ -1239,7 +1239,7 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
         {"src/qp/walk/walk_engine.cpp",
          "assert(mu_free_decided || pass_mu == eff_opts.dual_regularization);"},
         // refine_on_face's evidence, read once: its verdict (the refinement's own decision since
-        // before S0, which only hoisted the read into this local) and the report's counts.
+        // before the report, which only hoisted the read into this local) and the report's counts.
         {"src/qp/walk/walk_engine.cpp",
          "const hven::linear::InertiaEvidence face_inertia = detail::kkt_inertia(kkt);"},
         {"src/qp/walk/walk_engine.cpp",
@@ -1450,7 +1450,7 @@ TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
     }
 }
 
-// T11 (ii): no 0.2.0 producer certifies -- `QpSecondOrder::kCertified` is named only by the
+// No 0.2.0 producer certifies -- `QpSecondOrder::kCertified` is named only by the
 // enum's spelling, invariant W, identity 7 and the counter switch.
 TEST(QpSecondOrderAudit, OnlyTheSpellingTheInvariantsAndTheCounterNameCertified) {
     const std::set<std::string> allowed = {

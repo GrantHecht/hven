@@ -199,7 +199,7 @@ void hven::detail::restate_claim_stream(const RawClaimLayout &raw, const ClaimDo
     out.partitions_ = partitions;
     // THE DECLARATION WIDTHS THIS STREAM IS STATED IN, stamped here because
     // here is the only place that holds both the arena and the layout it is cut
-    // from. They are published beside the stream (M6 W6 T5): a consumer that has
+    // from. They are published beside the stream: a consumer that has
     // just seen a re-lay REFUSED holds a retained stream under an unmoved epoch
     // while the program's own dimension accessors already report the new
     // declaration, and without these there is nothing to tell the two apart.
@@ -621,7 +621,7 @@ void hven::detail::NonLinearProgram::rebuild_structures() {
     // offsets nothing derived.
     this->analyzed_kkt_values_ = nullptr;
     this->analyzed_kkt_matrix_ = nullptr;
-    // AND THE OWNER WITH THEM (M6 W5 T8.4 fix1): the analysis this id names is
+    // AND THE OWNER WITH THEM: the analysis this id names is
     // exactly the one being dismantled, so a solver that laid it must be told
     // -- by this program answering "nobody" -- to lay it again.
     this->analyzed_owner_id_ = 0;

@@ -10,7 +10,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 |---|---|
 | `qp_oracle_replay.cpp` | `hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...] [DUMPDIR]`: solves one D4QP dump (`docs/qp-dump-format.md`) under each arm on a fresh engine and writes `OUTDIR/<arm>.res`; with `DUMPDIR`, the library's writer also records each walk arm's solve as a version-2 dump in `DUMPDIR/<arm>/` (status, counters, the terminal certificate gate's reading of the exported point, x / lambda_e / lambda_i / z / tr_active). Built by `tests/qp/CMakeLists.txt` with the tests (`--target hven_qp_oracle_replay`). |
 | `corpus_a.py` | Corpus A: runs TRAIN cells with the library's QP dump on (`kAll`), samples each cell's dumps into the corpus, deletes the rest. |
-| `lane-dump.patch` | the 7-line patch to the hven-bench lane (`lanes/hven/hven_bench_cell.cpp`) that turns the dump on from `HVEN_QPH_DUMP_DIR`. Applied to a copy of the lane source, never committed there. |
+| `lane-dump.patch` | the 7-line patch to the benchmark cell driver (`lanes/hven/hven_bench_cell.cpp`) that turns the dump on from `HVEN_QPH_DUMP_DIR`. Applied to a copy of the driver source, never committed there. |
 | `mm_convert.py` | Corpus B: Maros-Meszaros `.mat` (qpbenchmark) to cold-start D4QP dumps. |
 | `qpio.py` | D4QP reader/writer, result reader, the effective box. |
 | `kkt.py` | the independent KKT reading (primal, dual by bounded least squares, second order). |
@@ -18,7 +18,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `judge.py` | classifies every (QP, arm). |
 | `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
 | `cert_eval.py`, `cert_curves.py` | offline terminal-certificate readings of every optimal claim in judged passes, and the candidate tests' trade-off curves (`docs/notes/2026-12-qp-terminal-certificate.md`). |
-| `run_pool.py` | the co-run pool (one process per physical core of the lane, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
+| `run_pool.py` | the co-run pool (one process per physical core of the machine, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
 | `run_corpus.sh` | one pass: replay, oracle, judge, tables. |
 | `oracle_agreement.py` | oracle agreement over lists of QPs (LPs, statuses, pairwise objectives). |
 | `cmp_rows.py` | compares two sweeps' cell rows (the check that the dump does not change the solve). |
@@ -37,9 +37,9 @@ are external tools, called through their packages; none is linked or vendored.
 
 ```
 cmake -S <hven> -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_BUILD_TESTS=ON -DHVEN_MKL_THREADING=sequential ...
-box-lane -- setsid -w cmake --build <build> --target hven_qp_oracle_replay
+setsid -w cmake --build <build> --target hven_qp_oracle_replay
 ```
-For corpus A also: install that build, apply `lane-dump.patch` to a copy of the lane source, and build
+For corpus A also: install that build, apply `lane-dump.patch` to a copy of the cell driver source, and build
 `hven_bench_cell` against the install (as the TRAIN sweeps do).
 
 ## Run
@@ -48,10 +48,10 @@ For corpus A also: install that build, apply `lane-dump.patch` to a copy of the 
 # corpus B (once): fetch the qpbenchmark .mat files into $HVB_DATA/qp-corpus/B/raw, then
 python mm_convert.py $HVB_DATA/qp-corpus/B/raw $HVB_DATA/qp-corpus/B/mm 20000
 # corpus A (once per solver version you want subproblems from):
-box-lane -- setsid -w python3 corpus_a.py <hven_bench_cell> <stage> $HVB_DATA/qp-corpus/A default,sqp-qn <train.txt> [skip.txt]
+setsid -w python3 corpus_a.py <hven_bench_cell> <stage> $HVB_DATA/qp-corpus/A default,sqp-qn <train.txt> [skip.txt]
 # a pass (any list of ids, any arms):
 cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
-box-lane -- setsid -w run_corpus.sh m8-A-default list.txt base,wit,ipqp,ssn $HVB_DATA/qp-corpus/A/manifest-default.tsv
+setsid -w run_corpus.sh m8-A-default list.txt base,wit,ipqp,ssn $HVB_DATA/qp-corpus/A/manifest-default.tsv
 ```
 `QPH_PER_ARM=1 run_pool.py replay ...` runs one process and one cap per arm (for QPs where a slow arm would starve the others). `QPH_REPLAY` names the replay binary; `QPH_REPLAY_CAP` / `QPH_ORACLE_CAP` the per-QP caps (s). A pass is
 re-runnable: a QP whose outputs exist is skipped. The oracle is computed once per QP and shared by every pass.
@@ -78,7 +78,7 @@ source per QP. Classes:
 - `tolerance_band` (reason `F`): primal, stationarity, multiplier signs and complementarity all pass at 1e-6 on
   the recomputation, but the objective gap to an established convex optimum exceeds 1e-6 relative (the
   stationarity residual times the distance to the optimum on flat, large-gradient QPs). Reported separately;
-  not a false optimum (settler ruling, walk-degen round 2, `docs/notes/2026-12-walk-degenerate-faces.md`).
+  not a false optimum (see `docs/notes/2026-12-walk-degenerate-faces.md`).
 - `optimal_saddle`: nonconvex, first-order point, negative curvature on the active face's null space.
 - `correct_infeasible` / `FALSE_INFEASIBLE` / `infeasible_unverified`: status infeasible against the two LPs.
 - `honest_failure`: any other status (iteration limit, numerical error, threw, the per-QP cap).

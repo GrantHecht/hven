@@ -31,7 +31,7 @@
 // and scattering x_F back alongside the fixed variables' bound values gives
 // the full-space answer.
 //
-// --- THE PROXIMAL CENTRE `x_k` (M7 W2 E4) ---
+// --- THE PROXIMAL CENTRE `x_k` ---
 //
 // The `+ delta*x_k,F` term above is what makes this EQP solve for the STEP
 // from the iterate it is called at. The problem solved is
@@ -48,7 +48,7 @@
 // assembles, because K is then BIT-IDENTICAL to the unshifted assembly and only
 // the free block's rhs moves. `x_k` is the caller's current iterate, and it is
 // REQUIRED rather than defaulted: a solve with x_k = 0 is the ABSOLUTE centring
-// this engine used before E4, which is a different system, and no call site may
+// this engine used before the proximal centring, which is a different system, and no call site may
 // reach it by omission.
 //
 // WHY PROXIMAL AND NOT ABSOLUTE. Centred at 0, the regularization minimises
@@ -57,8 +57,8 @@
 // face) that is the only term with any curvature, so the answer is the
 // least-norm point of the face and the ORDINARY step ASCENDS f by a positive
 // fraction of (delta/2)(||x_F||^2 - ||x+_F||^2): measured on EVERY ordinary
-// pass of three exact cycles, with the period's energy ledger closing to 8e-19
-// (M7 W2 E3 §1a). Centred at x_k the same term is (delta/2)||p_F||^2, so the
+// pass of three exact cycles, with the period's energy balance closing to 8e-19.
+// Centred at x_k the same term is (delta/2)||p_F||^2, so the
 // answer is a DESCENT direction for the face's model by construction and the
 // stationarity residual it prices carries -delta*p rather than -delta*x_F --
 // zero in the limit, which is what makes the multipliers at a converged point
@@ -110,16 +110,16 @@
 // ~1e-10..1e-12 — load-bearing for later tolerances.
 //
 // THE PRIMAL `delta` IS NOT BACKED OUT, and that is the other half of the
-// proximal pair (M7 W2 E4, ruling E4-1). Once the regularization is centred at
+// proximal pair. Once the regularization is centred at
 // x_k it is a TERM OF THE MODEL -- the proximal penalty -- and not an error:
 // backing it out targets a system that on a flat face is inconsistent (the
 // unregularized face has no minimiser along its null space at all), which is
-// measurably worse (E3 §7, mode 1: the refinement step's own residual reaching
+// measurably worse (the refinement step's own residual reaching
 // 3.6e+41 there). Keeping it targets the proximal system, whose residual at a
 // converged point is -delta*p -> 0, so the fixed point stays exact -- which is
 // why the pair improves the terminal KKT residuals by orders of magnitude where
 // keeping delta WITHOUT the proximal centring degrades them by four decades
-// (E3 §3l, mode 3). The two halves are one change.
+// (measured). The two halves are one change.
 //
 // --- THE ACCURACY STOP (issue #18) ---
 //
@@ -130,7 +130,7 @@
 // it shrinks both the residual and the free-variable correction by
 // kAccuracyContraction, within kMaxBorderRefineSteps total.
 //
-// --- THE CONVERGED REFINEMENT (M8 QPC, EqpRefinement::kConverged) ---
+// --- THE CONVERGED REFINEMENT (EqpRefinement::kConverged) ---
 //
 // The walk arms it for the rest of a solve at its first RELEASE RE-ADMISSION
 // (walk_engine.h, Degeneracy), where it replaces the dual_mu rung. Both paths:
@@ -138,7 +138,7 @@
 // proximal target (mu backed out, delta kept) are taken, each kept only if it
 // STRICTLY reduces the residual's inf-norm, until that residual is at
 // kBorderRefineRelFloor * max(1, ||rhs||inf), a step lowers it by less than 10% (THE RATE
-// RULE, kConvergedRefineContraction; walk-degen round 2), or kMaxBorderRefineSteps steps in
+// RULE, kConvergedRefineContraction), or kMaxBorderRefineSteps steps in
 // all. It replaces the accuracy stop here and the footprint / STEP RESOLVED /
 // accuracy loop on the bordered path; dual_mu = 0 and a dense shifted factor keep
 // the model step. No state outlives the solve and no factorization is added.
@@ -146,27 +146,27 @@
 // WHY. Eliminating x from the regularized system gives, per eigen-direction s_i
 // of S = A_W (H_FF + delta I)^-1 A_W', lambda_i = s_i lambda*_i / (s_i + mu): each
 // mu-free step contracts the multiplier error by mu / (mu + s_i), the same
-// contraction a proximal dual centre commit gives (P-1a diagnosis; iterated
+// contraction a proximal dual centre commit gives (a dual-centring diagnosis; iterated
 // Tikhonov / the proximal method of multipliers, Rockafellar 1976, papers only).
 // One step leaves a row s_min ~ mu off its bound by the footprint mu*|lambda|; at
 // release that row's allowance collapses to the feasibility floor and the shift
-// refresh re-admits it -- the release -> re-admission cycle (PF-1b). Converging
-// puts the iterate on the row before it is released. MEASURED (P-1a deciders,
-// p1a-diag 51b392194): contraction 0.74 per step on PF1's cycle face. Global
-// (every solve) convergence was measured at NLP level in M8 QPC and rejected for
-// ALLINITC; walk-degen measured it at QP level against independent oracles and it is
+// refresh re-admits it -- the release -> re-admission cycle. Converging
+// puts the iterate on the row before it is released. MEASURED (the dual-centring
+// diagnosis): contraction 0.74 per step on a cycling face. Global
+// (every solve) convergence was measured at NLP level and rejected for
+// ALLINITC; it was then measured at QP level against independent oracles and it is
 // an experimental option, default off (qp.converged_refinement, EXACT FACE STEPS,
 // walk_engine.h), with THE RATE RULE bounding its cost under it. With that option off (the
 // default) it is armed only where the walk has evidence the footprint is cycling, as before.
 //
-// --- THE EQP-SITE RESIDUAL CHECK (M7 W2 E4, ruling E4-4) ---
+// --- THE EQP-SITE RESIDUAL CHECK ---
 //
 // A regularized solve can also simply be WRONG: on a face with cond(K) ~ 1e11
 // whose free block along an O(10)-dimensional null space is delta*I, the
 // factor's own answer was measured 2.57e+02 (and, on another cell, 1.34e+14)
 // away from solving ITS OWN regularized system, entirely in the constraint rows,
 // while a dense re-solve of the same system landed 8e-08 off those rows and
-// 3.6e-14 after one refinement step (E3 §1c). That is a LINEAR-SOLVE defect,
+// 3.6e-14 after one refinement step. That is a LINEAR-SOLVE defect,
 // not a model one, and a step toward such an answer is a step toward nothing.
 //
 // So, before the model's refinement step: r = rhs - K*y is formed (one mat-vec)
@@ -238,8 +238,8 @@ constexpr Index kMaxBorderRefineSteps = 10;
 // regularization-footprint test is what normally ends the loop.
 constexpr double kBorderRefineRelFloor = 1e-14;
 
-// THE EQP-SITE RESIDUAL CHECK's budget and tolerance (M7 W2 E4, ruling E4-4;
-// the header's own section states the check). Shared by both algebras, for the
+// THE EQP-SITE RESIDUAL CHECK's budget and tolerance (the header's own section states
+// the check). Shared by both algebras, for the
 // same reason the two constants above are: one rule, read in one place.
 //
 // kEqpResidualRefineIters is a count of EXTRA solves against the REGULARIZED
@@ -264,14 +264,14 @@ constexpr Index kEqpResidualRefineIters = 3;
 // walk uses successfully sit at 1.1e-13 absolute and at worst 7.8e-03 on a
 // 3-variable over-determined face (HS27, where Pardiso perturbs a pivot and the
 // answer is still usable), while the failures the check exists for are 2.6e+02,
-// 7.1e+02, 9.3e+10 and 1.3e+14 (E3 §1c, §3e). 1e-1 sits between them with more than
+// 7.1e+02, 9.3e+10 and 1.3e+14. 1e-1 sits between them with more than
 // a decade of margin below and three above, and every value in that gap refuses the
 // same set on the measured corpus. A tolerance at feas_tol would refuse the usable
 // population; one at 1 would let the smallest measured failure through.
 constexpr double kEqpResidualRefuseTol = 1e-1;
 
-// THE UNREGULARIZED POLISH's budget at the EQP site (M7 W2 E4 fix round 1,
-// ruling E4-11 applied where every answer is produced; polish_eqp_core states
+// THE UNREGULARIZED POLISH's budget at the EQP site (the polish applied where every
+// answer is produced; polish_eqp_core states
 // the loop and its safety argument). Steps against the residual of the face's own
 // exact KKT system -- dual mu AND the primal delta backed out -- on the factor the
 // solve already paid for, each kept only while that residual strictly falls.
@@ -297,7 +297,7 @@ constexpr Index kEqpPolishSteps = 2;
 //
 // 1e-6, i.e. TWO DECADES of headroom above the bias this function exists to
 // remove: that bias is O(primal_delta * ||x* - x_k||), so O(1e-08) relative at the
-// defaults. MEASURED on the 51-dump corpus, both algebras, against NC2 fix1's rows
+// defaults. MEASURED on the 51-dump corpus, both algebras, against the uncapped build's rows
 // as the base:
 //
 //   cap     base-certified cells lost   recovered / converted
@@ -311,8 +311,8 @@ constexpr Index kEqpPolishSteps = 2;
 // `ACOPR57_def`'s, and only the SIZE separates them. A cap tight enough to be the
 // bias itself would refuse the legitimate step on a face whose null-space
 // curvature is small -- there the bias is delta / lambda_min(Z'HZ) relative, which
-// can reach 1e-2 -- and a cap at 1 would not be a cap. At 1e-6 the two cells E4
-// converted that this cap gives up are named in the fix-round report; no cell
+// can reach 1e-2 -- and a cap at 1 would not be a cap. At 1e-6 the cap gives up two
+// cells the proximal centring had converted; no cell
 // certified at the base is lost on either algebra.
 constexpr double kEqpPolishStepCap = 1e-6;
 
@@ -331,19 +331,20 @@ constexpr double kAccuracyStopRatio = 0.5;
 constexpr double kAccuracyContraction = 0.1;
 
 // THE CONVERGED REFINEMENT (header section): which refinement an EQP solve takes after its
-// mandatory mu-free step. kModel is the rule every solve took before M8 QPC.
+// mandatory mu-free step. kModel is the rule every solve took before kConverged existed.
 enum class EqpRefinement : unsigned char { kModel, kConverged };
 
-// THE CONVERGED REFINEMENT's rate rule (walk-degen round 2): the loop goes on only while each
+// THE CONVERGED REFINEMENT's rate rule: the loop goes on only while each
 // step lowers the residual by at least 10%. A step that lowers it by less is kept and ends the
 // loop: the refinement has stagnated -- at the rounding floor of the solve, or on a direction whose
 // contraction mu / (mu + s_i) is too close to 1 to finish within the budget -- and further steps
 // buy nothing the face can read. Prior art: Arioli, Demmel & Duff (1989, SIAM J. Matrix Anal.
 // Appl. 10) stop iterative refinement when the backward error fails to HALVE (MA57, MUMPS);
 // IPOPT stops on a residual ratio below 1e-10 or no improvement (residual_ratio_max,
-// residual_improvement_factor). MEASURED here (walk-degen note, section 12): the halving factor
-// lost 10 correct optima on corpus A sqp-qn against the unbounded loop (the flat faces' mu-free
-// steps contract by 0.5-0.9 and still remove the footprint); 0.9 keeps them; and the normwise
+// residual_improvement_factor). MEASURED (docs/notes/2026-12-walk-degenerate-faces.md, section
+// 12): the halving factor lost 10 correct optima on corpus A sqp-qn against the unbounded loop
+// (the flat faces' mu-free steps contract by 0.5-0.9 and still remove the footprint); 0.9 keeps
+// them; and the normwise
 // backward-error test at a few units of rounding was REJECTED -- on flat faces ||y|| carries the
 // 1/primal_delta multipliers, so mu * |lambda|, the footprint this refinement exists to remove,
 // sits far below rounding * ||K|| ||y|| and the test stops with it in place (-42 correct optima
@@ -354,8 +355,8 @@ constexpr double kConvergedRefineContraction = 0.9;
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm
 // strictly falls (a NaN keeps nothing), until the norm is at `floor`, a kept step contracted it
 // by less than kConvergedRefineContraction (`rate_rule`: on under qp.converged_refinement;
-// the release re-admission's arming without it keeps the M8 QPC loop), or `max_steps` steps have
-// been kept. Returns the steps kept; `y` and `res` are updated in place.
+// the release re-admission's arming without it keeps the loop without the rate rule), or
+// `max_steps` steps have been kept. Returns the steps kept; `y` and `res` are updated in place.
 template <class SolveFn, class ResidualFn>
 inline Index refine_until_converged(Vec &y, Vec &res, double floor, Index max_steps,
                                     const SolveFn &solve, const ResidualFn &residual_of,
@@ -409,7 +410,7 @@ struct EqpResult {
     /// (always >= 1).
     Index refine_steps = 0;
 
-    /// THE EQP-SITE RESIDUAL CHECK's three outputs (M7 W2 E4; see the header's
+    /// THE EQP-SITE RESIDUAL CHECK's three outputs (see the header's
     /// own section). `row_residual` is ||(rhs - K y)_rows||inf for the answer the
     /// check accepted -- the answer's own miss against the REGULARIZED system it
     /// came out of, in the constraint rows, BEFORE the model's mu-free step;
@@ -434,7 +435,7 @@ struct EqpResult {
     /// (bordered_shifted_backward_error).
     bool shifted_refused = false;
 
-    /// THE UNREGULARIZED POLISH's output (M7 W2 E4 fix1, ruling E4-11): steps
+    /// THE UNREGULARIZED POLISH's output: steps
     /// KEPT against the face's own exact KKT system, out of kEqpPolishSteps
     /// offered. 0 means the proximal answer stands -- a flat face, or an answer
     /// already exact -- and is the value on every face whose null space carries no
@@ -442,7 +443,7 @@ struct EqpResult {
     Index polish_steps = 0;
 
     /// THE BORDERED ANSWER'S CERTIFICATE failed (bordered_eqp.h,
-    /// refine_bordered_solve_iterated; M7 W2 BPS): the refinement ended above its
+    /// refine_bordered_solve_iterated): the refinement ended above its
     /// own target. Set by solve_bordered_eqp on the independent working set's walk
     /// only; the caller takes the eliminated twin for the pass. Always false from
     /// solve_eqp.
@@ -459,7 +460,7 @@ struct EqpResult {
     bool retake_refused = false;
 };
 
-// THE UNREGULARIZED POLISH (M7 W2 E4 fix round 1, ruling E4-11): the loop, and
+// THE UNREGULARIZED POLISH: the loop, and
 // then the whole-face entry point below solve_eqp.
 // The loop itself, on an assembly and an rhs the caller already holds. `rhs0` is
 // the ABSOLUTE unregularized right-hand side -- solve_eqp's rhs WITHOUT its
@@ -516,7 +517,7 @@ inline Index polish_eqp_core(const KktAssembly &asm_, const Vec &rhs0, const QpO
 //
 // `x_k` is the PROXIMAL CENTRE: the iterate this EQP is being solved from, of
 // size qp.n(). See the header's PROXIMAL CENTRE section -- it is required, and
-// passing a zero vector is the pre-E4 ABSOLUTE centring, a different system.
+// passing a zero vector is the earlier ABSOLUTE centring, a different system.
 //
 // `refinement` selects THE CONVERGED REFINEMENT (header section) in place of the
 // accuracy stop; the walk passes it explicitly at every site it owns. `rate_rule` is that
@@ -592,7 +593,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
         return res;
     };
 
-    // ---- THE EQP-SITE RESIDUAL CHECK (E4-4; see the header's own section) ----
+    // ---- THE EQP-SITE RESIDUAL CHECK (see the header's own section) ----
     // The answer's miss against the system it was just solved FROM, over the
     // CONSTRAINT ROWS, against that block's own scale, as a single ratio: > 1 is a
     // refusal. Every test is written as !(v <= t) so a NaN refuses.
@@ -612,7 +613,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
     // 3.1e-05 and 7.8e-03 on 3-variable faces whose multipliers are the 1/mu-sized
     // artifacts an over-determined working set legitimately produces, and refusing
     // those turns two kOptimal exits into kNumericalError.
-    // THE CONSTRAINT ROWS ONLY (E4-4's own wording), and that is a MEASURED
+    // THE CONSTRAINT ROWS ONLY, and that is a MEASURED
     // choice, not a reading of convenience: the same check applied to the FREE
     // block as well refuses the first solve of every restoration cell in the
     // corpus -- `Cs_STEENBRB` qp1 at 1.95x its free-block scale, `A0_YORKNET` qp3
@@ -784,7 +785,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
         }
     }
 
-    // ---- THE UNREGULARIZED POLISH (E4-11; polish_eqp_core, and the header's own
+    // ---- THE UNREGULARIZED POLISH (polish_eqp_core, and the header's own
     // section) ----
     // The step above targets the PROXIMAL system, whose answer is the face's exact
     // KKT point only in the limit x_k -> x*; away from it the answer carries an
@@ -814,7 +815,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
     return out;
 }
 
-// THE UNREGULARIZED POLISH (M7 W2 E4 fix round 1, ruling E4-11).
+// THE UNREGULARIZED POLISH.
 //
 // Iterative refinement of an EQP answer `io` on the face `ws`, against the
 // residual of the system with BOTH regularizations backed out -- the dual mu AND
@@ -842,7 +843,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
 // step is then 1/delta-sized and does not reduce the null-space component of the
 // residual by construction, so the guard rejects it and the proximal answer
 // stands untouched. That is the same rule, and the same reason, as the refinement
-// safeguard in QpEngine::refine_terminal_mu_free (E2 fix4), which this function
+// safeguard in QpEngine::refine_terminal_mu_free, which this function
 // is factored out of; it is deliberately NOT a curvature test, because a
 // residual that falls IS the evidence and a curvature estimate would be a proxy
 // for it.

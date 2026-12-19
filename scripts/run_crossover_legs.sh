@@ -1,5 +1,5 @@
 #!/bin/bash
-# M5 W5 crossover-leg sweep — the serial protocol, with its own witness.
+# Crossover-leg sweep — the serial protocol, with its own witness.
 #
 # Runs bench/hven_sqp_crossover over the dual-bindable replay-corpus cells and
 # produces docs/notes/data/2026-08-m5-w5-crossover/. The runner itself is what
@@ -7,7 +7,7 @@
 #
 # ------------------------------------------------- measurement discipline ---
 #
-# The W5 protocol (docs/notes/2026-08-m5-ledger.md, 2026-08-25) declares NO
+# The sweep protocol (docs/notes/2026-08-m5-ledger.md, 2026-08-25) declares NO
 # co-run terms: "one solve at a time, MKL_NUM_THREADS=1, serialized". Unlike
 # scripts/run_walk_census.sh -- a counter-asserting replay, which §7 permits to
 # co-run under declared terms -- this sweep records WALL-DEPENDENT statuses (a

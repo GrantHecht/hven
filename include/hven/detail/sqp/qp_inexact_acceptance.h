@@ -4,7 +4,7 @@
 #pragma once
 
 // qp_inexact_acceptance.h -- THE SQP DRIVER'S ONE ACCEPTANCE RULE FOR AN INEXACT QP ANSWER
-// (qp-cert-contract; docs/notes/2026-12-qp-certificate-driver-contract.md section 4.2, as ruled).
+// (docs/notes/2026-12-qp-certificate-driver-contract.md section 4.2).
 //
 // A QP answer the walk (or QpEngine::refine_on_face) returns QpStatus::kInexact stopped at its own
 // point -- finite, in the box, stationary on its final face, multipliers kept -- but failed the
@@ -63,8 +63,8 @@ namespace hven::detail {
 /// The fraction of the SQP's own tolerance an inexact reading may reach: one decade under it.
 inline constexpr double kInexactAcceptanceFraction = 0.1;
 
-/// @brief THE CALLER'S UNITS of a scaled solve, for the dual-sign reading (qp-cert-contract scoped
-///        re-review). The engine solves J~ = R J D with prices lambda~ = obj lambda / r (row
+/// @brief THE CALLER'S UNITS of a scaled solve, for the dual-sign reading.
+///        The engine solves J~ = R J D with prices lambda~ = obj lambda / r (row
 ///        factors r, objective factor obj, column factors d); a sign reading taken on the engine's
 ///        J~ and lambda~ is off by those factors (column scaling alone: |lambda| ||J D|| for the
 ///        caller's |lambda| ||J||). Every pointer may be null (that factor is 1). `ji` is the
@@ -193,7 +193,7 @@ qp_inexact_row_identities_hold(QpStatus qp_status, const std::optional<QpInexact
            *disposition == QpInexactDisposition::kRefusedMultiplierSign;
 }
 
-/// @brief Row identity 7 (the second-order report, S0 spec r6 6.7) on one SQP iteration record's
+/// @brief Row identity 7 (the second-order report) on one SQP iteration record's
 ///        attempt members: (a) no label unless a subproblem was solved; (b) a
 ///        second_order_unverified inexact answer reads kUnverified; (c) diagnostics present iff
 ///        the label is, the basis iff kConvex, the indication iff kIndicated; (d) never

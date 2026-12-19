@@ -164,9 +164,9 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
         return true;
     }
     // Refused: the failed-subproblem route, with the walk's own kNumericalError export -- no
-    // multipliers, and the activity the walk's working set held (ruling 5's bound exports, which a
-    // kInexact exit carries, are taken back), so the next subproblem's warm seed is the one a
-    // refusal always handed it.
+    // multipliers, and the activity the walk's working set held (the certified bound exports,
+    // which a kInexact exit carries, are taken back), so the next subproblem's warm seed is the
+    // one a refusal always handed it.
     take_back_qp_answer(qs, qs.z.size(), qs.lambda_e.size(), qs.lambda_i.size());
     return false;
 }
@@ -253,7 +253,7 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     lambda_e = Vec::Zero(me);
     lambda_i = Vec::Zero(mi);
     z = Vec::Zero(n);
-    // bound_state: the working set's activity -- the certified exports (ruling 5, written only on
+    // bound_state: the working set's activity -- the certified exports (written only on
     //   a kOptimal or kInexact exit) taken back to kFree. A missized one has no working set to
     //   return to and is the cold activity (every column kFree), the activity a seed without one
     //   carries.
@@ -286,8 +286,8 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     //   the source guard drops both (refuse_broken_qp_answer).
     (void)inexact_reason;
     (void)inexact_disposition;
-    // second_order: left to the caller. A refused INEXACT answer keeps its report (S0 spec r6
-    //   6.7: the row reports a raw kInexact answer's report whatever the disposition); the source
+    // second_order: left to the caller. A refused INEXACT answer keeps its report (the
+    //   row reports a raw kInexact answer's report whatever the disposition); the source
     //   guard clears it to a failed exit's default (refuse_broken_qp_answer).
     (void)second_order;
 }

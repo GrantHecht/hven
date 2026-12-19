@@ -225,7 +225,7 @@ set(HVEN_TESTS_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Because fixtures are spelled from that root, a fixture's basename must be unique across all
 # support/ directories: two same-named fixtures would let a quoted include resolve to the wrong
-# one. The configure fails on a repeat (S7 of the restructure design).
+# one. The configure fails on a repeat.
 file(GLOB_RECURSE _hven_support_files CONFIGURE_DEPENDS LIST_DIRECTORIES false
     "${CMAKE_CURRENT_SOURCE_DIR}/support/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/*/support/*")
@@ -427,7 +427,7 @@ function(_hven_seam_backend_sources out)
     set(${out} ${_l} PARENT_SCOPE)
 endfunction()
 
-# The HVEN_TESTING build of the whole library, compiled ONCE (RS-6a, owner ruling Q9). Every
+# The HVEN_TESTING build of the whole library, compiled ONCE. Every
 # whole-library seam executable links these objects instead of recompiling the library itself, so
 # adding a seam executable costs its test sources and one link, not another library build. The
 # objects are the hven target's own sources and definitions plus HVEN_TESTING=1; nothing here links

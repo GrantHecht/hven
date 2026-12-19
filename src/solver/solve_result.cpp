@@ -173,8 +173,8 @@ DeclaredDiagnostics compute_declared_diagnostics_from_grad_lag(
     }
 
     // --- THE ONE COORDINATE PASS ------------------------------------------
-    // ONE loop over the declared coordinates, as the plan prescribed and as
-    // the T8.4 implementation did not (fix1, astra Minor 8: it ran three).
+    // ONE loop over the declared coordinates, as intended (an earlier
+    // implementation ran three).
     // The three quantities it accumulates are independent maxima over the same
     // index set, so folding them changes no value -- std::max over a set of
     // finite doubles does not depend on the order it is taken in, and the

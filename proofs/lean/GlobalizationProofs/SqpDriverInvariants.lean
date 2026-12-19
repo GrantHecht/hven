@@ -11,7 +11,7 @@ checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release ca
   lines of S, in push-site order); `Leaf.label_surjective`; the outcome-arm table
   `Leaf.ArmOk`/`Leaf.ContOk` with `major_term_arm`, `major_cont_leaf` and `arm_coverage` (every
   finishing arm has a leaf, every leaf's outcome is in the table). With `runMajor_cases` and
-  `accept_has_step` (QP-14) in `SqpDriverCases`, this is MODEL match-completeness. Model↔code
+  `accept_has_step` (BX-8; QP-14 before the bounds re-pin) in `SqpDriverCases`, this is MODEL match-completeness. Model↔code
   completeness, for normal returns (exception unwinding is out of scope, `SqpDriver.lean`
   "Exclusions"), is the push-site census plus the Linux replay (worklist LBL-0), not a theorem.
 * **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5510-5517), carried with

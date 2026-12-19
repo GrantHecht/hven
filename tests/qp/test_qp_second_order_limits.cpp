@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The documented limitation of the second-order report (S0 spec r6, section 10.2): fixtures L1
+// The documented limitation of the second-order report: fixtures L1
 // and L2, two first-order points that are NOT local minimizers.
 //
 // Both are Lean fixtures (proofs/lean (QpKernelProofs), merged separately:

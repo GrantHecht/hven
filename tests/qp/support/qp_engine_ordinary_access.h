@@ -16,7 +16,7 @@
 #include <hven/detail/qp/walk/ws_independence.h>
 
 namespace hven::detail {
-// M6 W2 T7 fix 3 (Y-5). The named friend of QpEngine, DEFINED here so R5's
+// fix 3 (Y-5). The named friend of QpEngine, DEFINED here so R5's
 // first pin can be read off `probe_inertia` itself instead of only off its
 // consequence in the counters.
 struct QpEngineTestAccess {
@@ -26,12 +26,19 @@ struct QpEngineTestAccess {
                                         QpCounters &counters, const QpOptions &opts) {
         return eng.probe_inertia(qp, ws, Vec::Zero(qp.n()), kkt, face, border, counters, opts);
     }
-    // M7 QN stage 2: the convex certificate's gate, read directly (the flag's one consumer).
+    // the convex certificate's gate, read directly (the flag's one consumer).
     static bool convex_overrules(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                  const Vec &lambda_e, const Vec &lambda_i, QpCounters &counters,
                                  const QpOptions &opts, detail::InertiaVerdict &verdict) {
         return QpEngine::convex_overrules_wrong_inertia(qp, ws, x, lambda_e, lambda_i, counters,
                                                         opts, verdict);
+    }
+    // The row tolerance, read directly: its cap on the dual-regularization footprint is a
+    // property of the function, and the solve entry no longer admits the infinite dual
+    // regularization that used to exercise it end to end.
+    static double row_tolerance(const QpEngine &eng, double row_scale, double lambda,
+                                const QpOptions &opts) {
+        return eng.row_tolerance(row_scale, lambda, opts);
     }
     // The Farkas row-half verifier, read directly (the add-site's second reading and the terminal
     // classification's candidate check).
@@ -69,8 +76,8 @@ struct QpEngineTestAccess {
         out.kind = k == QpEngine::BlockKind::kNone ? 0 : (k == QpEngine::BlockKind::kIneq ? 1 : 2);
         return out;
     }
-    // QPD-P's near-tie set for a ratio test whose minimum (a row when `is_ineq`, else a bound) is
-    // `idx` at `alpha_min`.
+    // The degeneracy perturbation's near-tie set for a ratio test whose minimum (a row when
+    // `is_ineq`, else a bound) is `idx` at `alpha_min`.
     static void near_ties(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
                           const Vec &p, const Vec &Aip, double alpha_min, double x_inf,
                           const BandState &st, bool is_ineq, Index idx,

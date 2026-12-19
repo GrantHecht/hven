@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// Phase-4 Task 9: the TANGENTIAL PREDICTOR
+// The TANGENTIAL PREDICTOR
 // (predictor.h), i.e. the parametric-sensitivity step that turns a converged
 // SqpWarmState at p into a first-order-accurate SqpWarmState at p + dp.
 //
@@ -59,12 +59,12 @@
 //      are pinned, not just their order, so a regression that makes the
 //      predicted arm merely "still fewer" by accident is visible.
 //
-//   6. THE THREE RIGHT-HAND-SIDE TERMS F1-F3 CANNOT REACH, added in fix round
-//      1 (PredictorTracksConstraintsThatMoveWithP,
+//   6. THE THREE RIGHT-HAND-SIDE TERMS F1-F3 CANNOT REACH, added after review
+//      (PredictorTracksConstraintsThatMoveWithP,
 //      PredictorActivatesConstraintsThatMoveWithP). F1, F2 and F3 all have
 //      p-INDEPENDENT cE, cI and bounds -- only their objectives move -- so
 //      d/dp cE, d/dp cI and d/dp bound are identically zero in items 1-5 and
-//      the Task-9 review showed by mutation that sign errors in any of them
+//      the review showed by mutation that sign errors in any of them
 //      left the whole file green. F4 and F5 invert that (p-independent
 //      objective, p-dependent constraints), so each term is the only thing
 //      moving the answer. F4 additionally has parameter_dim() == 2, which is
@@ -72,12 +72,12 @@
 //      other than +/-1.
 //
 //   7. THE OUTCOME OBSERVABLE (PredictorReportsWhichPathItTook,
-//      DegradationIsReportedRatherThanThrown), also fix round 1: two of
+//      DegradationIsReportedRatherThanThrown), also added after review: two of
 //      predict()'s three paths return the identity prediction, and a caller's
 //      accounting must not conflate a legitimate zero step with a failure to
 //      predict.
 //
-// ACTIVITY IS COMPARED THE WAY TASK 8 ESTABLISHED: GEOMETRICALLY (the
+// ACTIVITY IS COMPARED GEOMETRICALLY (the
 // constraint holds with equality at the predicted point) wherever F1's zero
 // multiplier makes working-set membership indeterminate, and field-for-field
 // against SqpWarmState::bound_active where it is determinate (F1's bound
@@ -521,10 +521,10 @@ TEST(Predictor, PredictorIsExactUpToRegularizationOnAffinePaths) {
         // the delta report (docs/notes/data/2026-08-16-m3-u0-rederivation/)
         // and in the Accelerate divergence register, not quietly widened.
         //
-        // WHAT WAS OBSERVED, not computed (CLAUDE.md §6): on the macOS lane
+        // WHAT WAS OBSERVED, not computed (CLAUDE.md §6): on the macOS job
         // under the unified flag set's Apple form (-ffast-math
         // -mcpu=apple-m1), this norm reads 2.1606352262892869e-09 --
-        // bit-identical in TWO lane runs (CI run 31985550447 attempts 1 and 2,
+        // bit-identical in TWO job runs (CI run 31985550447 attempts 1 and 2,
         // commit 305e5a1), so it meets the two-run bar and is a stable
         // property of this backend under these flags, not a flake. Against
         // the MKL/derivation-machine measurement of 7.619e-11 that is 28x
@@ -802,8 +802,8 @@ TEST(Predictor, PredictorIsTheIdentityOnAZeroStep) {
 }
 
 // ---------------------------------------------------------------------
-// THE OUTCOME OBSERVABLE (fix round 1). Two of the three paths return the
-// IDENTITY prediction, and Task 10's continuation accounting has to tell them
+// THE OUTCOME OBSERVABLE. Two of the three paths return the
+// IDENTITY prediction, and the continuation's accounting has to tell them
 // apart -- a sweep in which every predict() degraded must not be reportable as
 // a sweep in which every predict() succeeded.
 // ---------------------------------------------------------------------
@@ -967,7 +967,7 @@ TEST(Predictor, PredictorDropsAStrictlyActiveRowAcrossItsThreshold) {
 }
 
 // =====================================================================
-// PHASE-5 TASK 6 -- THE RATIO-TESTED PATH (predictor.h's own RATIO TEST
+// THE RATIO-TESTED PATH (predictor.h's own RATIO TEST
 // section), i.e. the repair of the Phase-4 battery's open item O-2.
 //
 // WHAT O-2 WAS. The four fix-relax repairs used to be evaluated at the FULL
@@ -1074,7 +1074,7 @@ TEST(PredictorRatioTest, InheritsTheTrueActivitySetAcrossAnActivationThreshold) 
         seeded.solve(hven::detail::problem_ref(model), pred.x, SqpWarmAccess::wrap(pred));
     ASSERT_EQ(boosted.status, SolveStatus::kOptimal);
     EXPECT_EQ(boosted.counters.major_iters, 1);
-    // M7 W2 E4 fix round 1 (declared mover): 2 -> 3 minors, majors and
+    // Declared mover: 2 -> 3 minors, majors and
     // factorizations unmoved. The terminal polish (walk_engine.h section 5) re-solves
     // the certified point mu-free on its final face; the O-2 cost claim this pins is
     // one major and a handful of minors either way.
@@ -1191,8 +1191,8 @@ TEST(PredictorRatioTest, AZeroRoundBudgetStopsAtTheFirstCrossing) {
 // 0 stops the path before applying it. `predict()` then returns its input
 // unchanged, having computed a step and taken none of it.
 //
-// WHY THIS MATTERS RATHER THAN BEING A CURIOSITY: PredictorOutcome exists (Task
-// 9, fix round 1, at a review's request) precisely because two of its three
+// WHY THIS MATTERS RATHER THAN BEING A CURIOSITY: PredictorOutcome exists (added
+// at a review's request) precisely because two of its three
 // paths return the identity and "a caller's accounting must not conflate them".
 // A truncation-to-zero is a THIRD way to return the identity, and it reports
 // the SAME enumerator a full prediction does. `reached_t == 0.0` is what tells
@@ -1324,7 +1324,7 @@ TEST(PredictorRatioTest, SurvivesACurvedManyJunctionThresholdCrossing) {
 }
 
 // (5) The round budget is a caller input and is validated like every other
-// one (project rule T6).
+// one (inputs are validated at the API boundary).
 TEST(PredictorRatioTest, RejectsANegativeRoundBudget) {
     F1BoxQp model(0.45);
     const hven::detail::SqpWarmState warm = converged_warm(model, 0.45);
@@ -1336,7 +1336,7 @@ TEST(PredictorRatioTest, RejectsANegativeRoundBudget) {
 }
 
 // =====================================================================
-// PHASE-6 FINAL FIX WAVE (W1) -- **THE EMITTED PRICE IS NEVER NEGATIVE.**
+// **THE EMITTED PRICE IS NEVER NEGATIVE.**
 //
 // THE BYPASS THIS PINS. `lambda_i >= 0` is a SqpWarmState PRECONDITION
 // (sqp_warm_state.h's SIGN CONVENTIONS), and sqp_solver.h gates it at kSeeded ONLY,
@@ -1369,7 +1369,7 @@ TEST(PredictorRatioTest, RejectsANegativeRoundBudget) {
 // kDualSignTol * max(1, |lambda|) is ~1.0 wide. The step is chosen from the
 // MEASURED warm price -- dp = (lambda_warm + 1/2) / A -- so the path ends at
 // lambda = -0.5 +/- 1e-3: strictly negative, materially so, and comfortably
-// INSIDE the band, so the ratio test KEEPS the row and (pre-W1) emitted -0.5.
+// INSIDE the band, so the ratio test KEEPS the row and (before the clamp) emitted -0.5.
 // =====================================================================
 class W1ScaledPriceLine : public ParametricNlpModel {
   public:
@@ -1453,7 +1453,7 @@ TEST(Predictor, TheEmittedInequalityPriceIsNeverNegative) {
     EXPECT_EQ(pred.ineq_active[0], 1)
         << "fixture premise: the multiplier stays inside kDualSignTol * |lambda|, so the row is "
            "retained rather than dropped -- which is exactly the path W1 closes";
-    // THE PIN. Pre-W1 this read -0.5: a materially negative price on an ACTIVE
+    // THE PIN. Before the clamp this read -0.5: a materially negative price on an ACTIVE
     // row, in an object carrying a MATCHING structure_hash, i.e. an ingest at
     // kWarm where nothing gates the sign at all.
     EXPECT_GE(pred.lambda_i(0), 0.0)
@@ -1475,7 +1475,7 @@ TEST(Predictor, TheEmittedInequalityPriceIsNeverNegative) {
 }
 
 // THE FROZEN-SET PATH REACHES THE SAME EMISSION WITHOUT THE RATIO TEST, which
-// is why W1's clamp is unconditional on the sign rather than restricted to
+// is why the clamp is unconditional on the sign rather than restricted to
 // kDualSignTol's band: `allow_activity_change = false` takes the whole step raw,
 // so the emitted multiplier can be negative by any amount at all.
 TEST(Predictor, TheFrozenSetStepAlsoEmitsANonNegativePrice) {

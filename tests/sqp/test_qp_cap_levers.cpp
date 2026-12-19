@@ -1,19 +1,17 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M7 W2 M1: a subproblem that ran out of its
-// own minor budget, the counters that say so, and the two levers behind toggles.
+// A subproblem that ran out of its own minor budget, the counters that say so, and the two levers
+// behind toggles.
 //
 // WHAT THE FIXTURE REPRODUCES. On the CUTEst TRAIN set, nine cells exit
-// `numerical_error` through ONE gate: a subproblem hits the minor cap, the
-// driver reports `QpStatus::kIterationLimit` as `SolveStatus::kNumericalError`, and the
-// SECOND consecutive such failure ends the solve -- the two fatal majors
-// spending the IDENTICAL minor count, which is what says a budget and not the
-// arithmetic stopped them (docs/notes/2026-09-m7-w2-sqp-cutest-read.md section
-// M1). `BoxPullModel` below is that shape at n = 6, made cheap by an EXPLICIT
-// `QpOptions::max_iterations`: the option's own precedence rule (`qp_types.h`) makes a
-// positive value an absolute cap, so a fixture can reach in two minors what
-// ACOPP118 reaches in 4 710.
+// `numerical_error` through ONE gate: a subproblem hits the minor cap, the driver reports
+// `QpStatus::kIterationLimit` as `SolveStatus::kNumericalError`, and the SECOND consecutive such
+// failure ends the solve -- the two fatal majors spending the IDENTICAL minor count, which is what
+// says a budget and not the arithmetic stopped them (docs/notes/2026-09-m7-w2-sqp-cutest-read.md).
+// `BoxPullModel` below is that shape at n = 6, made cheap by an EXPLICIT
+// `QpOptions::max_iterations`: the option's own precedence rule (`qp_types.h`) makes a positive
+// value an absolute cap, so a fixture can reach in two minors what ACOPP118 reaches in 4 710.
 //
 // THE PREMISE IS ASSERTED, NOT ASSUMED. Every capped case below first measures
 // what the SAME subproblem costs UNCAPPED (`uncapped_first_major_minors`) and
@@ -123,8 +121,8 @@ class BoxPullModel : public NlpModel {
 SqpOptions base_options() {
     SqpOptions o;
     o.common.verbosity = hven::Verbosity::kSilent; // silent
-    // THE ROUTING, WRITTEN OUT (M7 W2 R2): every lever here is about what the
-    // driver does with a capped subproblem it takes NO step from, so the R2
+    // THE ROUTING, WRITTEN OUT: every lever here is about what the
+    // driver does with a capped subproblem it takes NO step from, so the
     // failed-subproblem step is off; its own row on this fixture is
     // QpFailureStep.TheCappedFixtureConvergesOnItsOwnSteps.
     o.advanced.qp_failure_step = false;
@@ -174,7 +172,7 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
 
     SqpOptions o = base_options();
     o.qp.max_iterations = 1; // an EXPLICIT absolute cap; qp_types.h's precedence rule
-    // AND AN EXPLICIT BUDGET OF 1, WHICH IS THE ENGINE BEFORE M7 W2 M1. The
+    // AND AN EXPLICIT BUDGET OF 1, WHICH IS THE ENGINE BEFORE THE FAILURE BUDGET. The
     // SHIPPED budget is 3 (the TRAIN reading, sqp_solver_types.h); this test
     // pins what the field's OFF value reproduces, so it writes it out rather
     // than depending on the default, and `TheDefaultIsThreeAndOneIsTheOldGate`
@@ -184,11 +182,11 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
     SqpSolver driver(o);
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
 
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled; it was kNumericalError.
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.counters.major_iters, 2);
     // WHAT THE FAILURES WERE: both budget exhaustions, neither a broken
-    // factorization. Before M1 these two were one number.
+    // factorization. Before the failure budget these two were one number.
     EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits, 2);
     EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     // WHAT THE DRIVER DID: routed the first, refused the second.
@@ -217,7 +215,7 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
 // ---------------------------------------------------------------------------
 
 TEST(QpCapBudget, TheDefaultIsThreeAndOneIsTheOldGate) {
-    // THE SHIPPED DEFAULT IS 3, chosen on the CUTEst TRAIN 23 by the M7 rule
+    // THE SHIPPED DEFAULT IS 3, chosen on the CUTEst TRAIN 23 by the selection rule
     // (docs/notes/data/2026-09-m7-w2-m1-qp-cap/), and this is the pin on the
     // literal as well as on what it does: a defaulted solve must be the solve
     // an explicit 3 gives, and an explicit 1 must be the engine before the field
@@ -247,7 +245,7 @@ TEST(QpCapBudget, TheDefaultIsThreeAndOneIsTheOldGate) {
     SqpSolver old_gate(one);
     const SqpResult c = old_gate.solve(hven::detail::problem_ref(model), cold_start());
 
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled; it was kNumericalError.
     EXPECT_EQ(c.status, SolveStatus::kStalled);
     EXPECT_EQ(c.counters.major_iters, 2);
     EXPECT_EQ(c.counters.qp_failures_routed, 1);
@@ -265,7 +263,7 @@ TEST(QpCapBudget, ABudgetOfThreeRoutesThreeFailuresAndThenExits) {
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
 
     // FOUR majors now: three routed failures, then the fourth is refused.
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled; it was kNumericalError.
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.counters.qp_failures_routed, 3);
     EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 3);
@@ -354,12 +352,12 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
     SqpOptions o = base_options();
     o.qp.max_iterations = 1; // 2 * 1 is still below what the subproblem needs
     o.advanced.qp_iteration_limit_retry = true;
-    o.advanced.max_consecutive_qp_failures = 1; // lever 2 ALONE, against the pre-M1 routing gate
+    o.advanced.max_consecutive_qp_failures = 1; // lever 2 ALONE, against the old routing gate
     BoxPullModel model;
     SqpSolver driver(o);
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
 
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled; it was kNumericalError.
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     // TWO majors as today, each having spent its cap TWICE: two attempts and
     // two retries, of which only the RETRIES' exits reach the routing site --
@@ -373,7 +371,7 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
     EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 1);
 }
 
-// THE TERMINAL RECORD (12b-2 ruling) on a subproblem-failure exit: the second major's QP hits its
+// THE TERMINAL RECORD on a subproblem-failure exit: the second major's QP hits its
 // (doubled) cap and the solve ends kStalled. That attempt reaches no new point, so it is on one
 // more record at the same point -- exactly like a rejected attempt's -- with the failed QP's facts
 // (status kIterationLimit, its minors), step 0 and no acceptance; on the callback event too. One
@@ -416,7 +414,7 @@ TEST(QpCapRetry, TheSubproblemFailureThatEndsTheSolveIsOnItsLastRecord) {
     EXPECT_EQ(blocks[2]->verdict, last.sqp->verdict);
 }
 
-// A STAGNATION STOP IS NOT RETRIED (M7 W2 SNX). The first subproblem stands idle on its row: x1 is
+// A STAGNATION STOP IS NOT RETRIED. The first subproblem stands idle on its row: x1 is
 // priced by 1e-5 at primal_delta = 5e3, so each full step moves it a few 1e-9 (above the walk's
 // zero-motion tolerance) and lowers the model by a few 1e-14, ten of them under the stagnation
 // reading's 1e-12, with nothing to drop and the row met. The walk ends kIterationLimit on the
@@ -581,7 +579,7 @@ TEST(QpCapValidation, TheDumpCarriesBothLinesInDeclarationPosition) {
 }
 
 // ---------------------------------------------------------------------------
-// M7 W2 R2 -- the failed subproblem's own step, on the same capped fixture
+// The failed subproblem's own step, on the same capped fixture
 // ---------------------------------------------------------------------------
 
 TEST(QpFailureStep, TheCappedFixtureConvergesOnItsOwnSteps) {
@@ -618,7 +616,7 @@ TEST(QpFailureStep, TheCappedFixtureConvergesOnItsOwnSteps) {
     SqpOptions off = o;
     off.advanced.qp_failure_step = false;
     const SqpResult routed = SqpSolver(off).solve(hven::detail::problem_ref(model), cold_start());
-    // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
+    // Declared pin move: a minor-cap exit is kStalled; it was kNumericalError.
     EXPECT_EQ(routed.status, SolveStatus::kStalled);
     EXPECT_EQ(routed.counters.diagnostics.qp_failure_steps_judged, 0);
     EXPECT_EQ(routed.counters.diagnostics.qp_failure_steps_accepted, 0);
@@ -655,7 +653,7 @@ TEST(QpCapBudget, ConsecutiveRoutedFailuresAreOneRejectionRunInTheGl0Counters) {
 }
 
 // ---------------------------------------------------------------------------
-// RF-1 -- the minor-cap exit is kStalled, and a failure exit at an acceptable
+// Status labels: the minor-cap exit is kStalled, and a failure exit at an acceptable
 // point is kAcceptable. Labels only: the two arms of each test run the same
 // solve and must agree on everything but the label.
 // ---------------------------------------------------------------------------

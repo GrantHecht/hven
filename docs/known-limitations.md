@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.1: places where the code does less than a reader might
+These are the known gaps in hven 0.2.2: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
@@ -204,32 +204,50 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: termination and reporting.*
 
 16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-    stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
-    inequality multipliers. It has no bound-complementarity term. Bounds enter only through
-    stationarity, whose bound multipliers are implied by the gradient: a variable within the
-    activity tolerance of a bound counts as on it, but it is not moved onto it.
+    stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
+    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality
+    multipliers. It has no bound-complementarity term. Bounds enter only through stationarity,
+    whose bound multipliers are implied by the gradient: a variable within the activity tolerance
+    of a bound counts as on it, but it is not moved onto it.
     - The reported `SolveResult::complementarity` does include bound products. Each bound price is
       charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS").
-    - So the test and the reported value are not one function. On a problem with bounds the
-      reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
+      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS"). It is also two-sided
+      on the inequality rows: `|lambda_j c_j|` on either side of the row's bound.
+    - So the test and the reported value are not one function. At an `optimal` solve the reported
+      `complementarity` can exceed `common.optimality_tol`, on a problem with bounds, and also where
+      an inequality row is violated within `feasibility_tol` while its multiplier is large (the
+      SQP's own test charges that row nothing).
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-    problem the tolerances are compared against ([options-reference.md](options-reference.md),
-    "What `optimality_tol` and `feasibility_tol` test").
+    problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
+    your units, with one relative arm: a stationarity component passes when it is within
+    `optimality_tol` relative to the size of the terms it sums, so a component of large,
+    cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve
+    ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol`
+    test"). With `row_scaling` and a very small objective scale factor (about 1e-6 or below) the
+    scaled iteration may be unable to reach `optimality_tol` in your units; such a solve ends at the
+    caller-unit stall exit, labelled `acceptable` if inside that tier, otherwise `stalled`.
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
-    ends at the iteration cap (`kIterationLimit`). The SQP's stall exit for a point that has stopped
-    moving, `kCallerStationarityStalled`, applies only to column-scaled solves. *Today:* bound the solve with
+    ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
+    norm of zero in the trace's `step` column for the repeated rows. The QP subproblem returning a zero
+    step at a point that does not pass the convergence test is committed and the solve continues;
+    in the non-default QP modes this can repeat until the iteration limit. The default mode was
+    not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
+    The SQP's stall exit for a point that has stopped
+    moving, `kCallerStationarityStalled`, applies only to scaled solves. *Today:* bound the solve with
     `common.max_iterations` or `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
-    is stamped on any refused exit. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
+    is stamped on any refused exit. An SSN answer kept without the refinement (`qp_mode` `kSsn`,
+    and the SSN stage of `kIpqp`, both experimental) is first-order accurate to within a small constant factor of the SSN engine's
+    own tolerance (per-row complementarity within about 1.7 times it, and the trust-region violation the SQP admits within about twice that), `min(common.optimality_tol, common.feasibility_tol)` absolute (1e-6 at the
+    defaults), not to the walk's `qp.optimality_tol` and `qp.feasibility_tol`. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
 20. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
     either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
@@ -243,7 +261,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - At a trust-region-held variable, the walk and IPQP report `z = 0`; SSN can still report a real
       bound's multiplier there.
     - On `kInfeasible` and `kNumericalError`, the walk zeroes every multiplier, while SSN and IPQP
-      keep the final iterate's.
+      keep the final iterate's. The SQP solver never uses those as a step's multipliers.
 
     See [statuses.md](statuses.md).
 22. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its
@@ -271,18 +289,26 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.
+24. **Constraint terms near 1e10 cannot meet the default feasibility tolerance.**
+    `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is evaluated in double
+    precision. Where the terms of a constraint function are of magnitude about 1e10, one unit of
+    rounding at that magnitude is about 2e-6 (1e10 times the machine epsilon 2.2e-16), already
+    above the tolerance, so the residual cannot be driven below it: the solve stalls at the
+    rounding floor and ends at a failure exit rather than `optimal`. *Today:* scale the
+    constraints so their terms are of moderate size, or loosen `common.feasibility_tol` to above
+    the rounding floor of the largest terms.
 
 ## The QP engine
 
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind
 experimental options).*
 
-24. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
+25. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
     it decides whether the row is independent of the rows already there from a solve with its
     regularized KKT factor, against a fixed threshold. A test whose refinement stalls can admit
     the row as independent; these admissions are counted in `diagnostics.dep_stall_admits`
     (`include/hven/detail/qp/walk/ws_independence.h`).
-25. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
+26. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
     With `qp.independent_working_set` on (the default), the walk keeps a memory of the working sets
     it has left and counts the "cycle events" when it returns to one without progress.
     - A termination argument for this memory is written out in
@@ -290,7 +316,7 @@ experimental options).*
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
 
-26. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
+27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
     kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
     the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
@@ -298,7 +324,7 @@ experimental options).*
     `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
-27. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
+28. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
     probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
@@ -322,7 +348,7 @@ experimental options).*
 
     *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
     known to be a local minimizer of the QP.
-28. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
+29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
     is at most a band width `delta`. `delta` is a fixed multiple of the QP's `feasibility_tol`
@@ -330,16 +356,16 @@ experimental options).*
     floor tied to the rounding of `slack`. Where `delta` is narrower than one unit in the last place
     of `slack`, membership of a near-tie can be decided by rounding at the last bit, and so can
     whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
-    subtraction is enough to change it (`CHANGELOG.md`, the removal of the QPD degeneracy arms).
+    subtraction is enough to change it (`CHANGELOG.md`, the removal of the degeneracy arms).
 
 ## Options and interface
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-29. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+30. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-30. **Experimental and work-in-progress options.**
+31. **Experimental and work-in-progress options.**
     - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
@@ -348,10 +374,10 @@ experimental options).*
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-31. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+32. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
-32. **A far real bound costs the interior-point default search a few iterations.** The default
+33. **A far real bound costs the interior-point default search a few iterations.** The default
     starts every variable-bound and inequality-slack multiplier at 1
     (`experimental.ipm.unit_multiplier_start`, on wherever the monotone barrier schedule runs), so a
     real bound's complementarity product starts at its distance, and the monotone schedule waits
@@ -364,11 +390,11 @@ experimental options).*
 
 ## Tooling and interfaces
 
-33. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+34. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-34. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+35. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

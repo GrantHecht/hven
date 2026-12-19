@@ -119,7 +119,7 @@ endforeach()
 #
 # All three CI frontends are clang-family, so the phrasing holds across them.
 # A frontend that worded it differently would make this check a no-op on that
-# lane rather than a false failure.
+# job rather than a false failure.
 set(_hven_raw_member_diagnostic "error: no member named")
 
 # probe name -> which authored prefix pins it
@@ -163,7 +163,7 @@ foreach(_probe ${_hven_adapter_probes})
 endforeach()
 
 ################################################################################
-# DEPRECATION PROBES (M6 W5 T3).
+# DEPRECATION PROBES.
 #
 # The six by-value NlpModel evaluations carry [[deprecated]]. That attribute is
 # the whole migration notice, and a warning nobody looks at is not a pin -- so

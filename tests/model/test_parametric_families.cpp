@@ -766,7 +766,7 @@ TEST(ParametricF6, RejectsDegenerateConstruction) {
         F6PathBoundQuadrature(nodes, bad_w);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument &e) {
-        // T6: the message names the family, the index AND the value.
+        // The message names the family, the index AND the value.
         const std::string msg = e.what();
         EXPECT_NE(msg.find("F6PathBoundQuadrature"), std::string::npos) << msg;
         EXPECT_NE(msg.find("weights[3]"), std::string::npos) << msg;
@@ -813,7 +813,7 @@ TEST(ParametricModelContract, ParameterAccessorsRoundTrip) {
 
 TEST(ParametricModelContract, SetParametersRejectsWrongSize) {
     // Precondition 2 in nlp_model.h: a size mismatch throws, and the message
-    // names the family (project rule T6).
+    // names the family.
     F1BoxQp f1;
     F2CircleNlp f2;
     F3SpringChain f3(6);

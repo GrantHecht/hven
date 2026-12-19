@@ -1,23 +1,23 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_witness_seams.cpp -- walk-level fixtures for M8 QPC-S on the certificate seams
+// test_qp_witness_seams.cpp -- walk-level fixtures for the certificate seams
 // (hven/detail/qp/walk/certificate_seam.h): the certificate seam (QpCertificateSeam) presents an
 // exported point to the walk's certified exit, and the exit seam (QpCertificateGateSeam, alias
 // `ExitSeam`) counts every certified-exit verdict. Compiled only into hven_qp_seam_tests.
 //
-// THE C2 GUARD. QPC shipped C1 alone (191b6d310): the certificate's data half is not enforced.
-// QpWitnessSeam.C2Guard_* presents a point the data half refused when it was enforced (B-era
-// fixture QpCertificateData.AnOffStationaryExportedPointIsRefused, d = 10.1 opt_tol) and asserts
-// the walk certifies it kOptimal on both working-set algebras with no refusal counted. A gate that
-// re-reads the data half fails it. (AMENDMENT-QPCS-M8 section 1.3.)
+// THE C2 GUARD. The certificate work first shipped one stage alone (191b6d310): the certificate's
+// data half is not enforced. QpWitnessSeam.C2Guard_* presents a point the data half refused when it
+// was enforced (B-era fixture QpCertificateData.AnOffStationaryExportedPointIsRefused, d = 10.1
+// opt_tol) and asserts the walk certifies it kOptimal on both working-set algebras with no refusal
+// counted. A gate that re-reads the data half fails it.
 //
-// THE EXIT SEAM's ANCHOR (re-homed from the deleted test_qp_certificate_data.cpp, settler C601 A7):
+// THE EXIT SEAM's ANCHOR (re-homed from the deleted test_qp_certificate_data.cpp, A7):
 // `witness_reads` is incremented at the walk's call site, inside the option-on branch, apart from
-// the tiers it audits, and is anchored on the exit seam's own counts. On m8 nothing refuses at the
+// the tiers it audits, and is anchored on the exit seam's own counts. Nothing refuses at the
 // certified exit, so over a run whose every walk has the option on and no forced refusal,
 //   ExitSeam::witness_reads == ExitSeam::gate_reads,  ExitSeam::gate_refusals == 0,
-// and a seam-forced refusal is read before it is forced (AMENDMENT-QPCS-M8 sections 4 and 5 row 7).
+// and a seam-forced refusal is read before it is forced.
 // With the option off the walk takes no reading at all (QpWitnessSeam.OptionOffTakesNoReading).
 
 #include <cmath>
@@ -105,7 +105,7 @@ Index tier_sum(const hven::test::WitnessView &w) {
            w.witness_numerical_skips + w.witness_contract_errors;
 }
 
-/// The frozen presentation (AMENDMENT-QPCS-M8 section 3.6): x = (0.5 + d, 0.5 - d) with
+/// The frozen presentation: x = (0.5 + d, 0.5 - d) with
 /// d = 10.1 opt_tol, z = 0, lambda_e = (0.5), lambda_i the walk's own (size 0), every read.
 /// On the row (residual 0 up to rounding), off-stationary by d relative.
 Vec presented_x() {
@@ -221,12 +221,12 @@ TEST(QpWitnessSeam, OptionOffTakesNoReading) {
     }
 }
 
-// FX3 (AMENDMENT-QPCS-M8 section 3.6, frozen; MUTATION KILLERS ME2, ME3 at engine level): the C2
-// guard's presentation with the reading on. m8 certifies it kOptimal (bound half: inside the box,
-// z = 0; sign half: no inequality rows; row contract: on the row up to rounding). The reading's
-// tier is kRefusal (residual d = 10.1 opt_tol on both columns at the best multiplier, both
-// columns touching e0), and the exported point fails the data half's stationarity bound, so the
-// exit data-half reading counts it once.
+// FX3 (frozen; MUTATION KILLERS ME2, ME3 at engine level): the C2
+// guard's presentation with the reading on. the walk certifies it kOptimal (bound half: inside the
+// box, z = 0; sign half: no inequality rows; row contract: on the row up to rounding). The
+// reading's tier is kRefusal (residual d = 10.1 opt_tol on both columns at the best multiplier,
+// both columns touching e0), and the exported point fails the data half's stationarity bound, so
+// the exit data-half reading counts it once.
 TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
     for (const auto alg : kAlgebras) {
         SCOPED_TRACE(static_cast<int>(alg));

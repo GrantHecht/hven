@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_disproved_entry.cpp -- M7 W0 T4.
+// test_disproved_entry.cpp -- the disproved-entry charge and the escape-reason census.
 //
 // TWO THINGS ARE PINNED HERE, and the vehicle both rest on is
 // support/disproved_entry_vehicle.h (which carries the whole argument for why it
 // had to be constructed and why the tier's detector fires on it).
 //
-//  (b) THE DISPROVED-ENTRY CHARGE (M6 ledger Q-S3 (a), T8's rider). The ruling
+//  (b) THE DISPROVED-ENTRY CHARGE. The rule
 //      is that the K = 3 retirement tally is charged on a DISPROVAL as well as
 //      on a confirmed infeasibility, because "a disproved suspicion is evidence
 //      that the tier's DETECTOR is unsuited to this problem". Until now that
@@ -25,7 +25,7 @@
 //      shipped default -- the next entry is cold, which is today's behaviour.
 //
 // THE COUNTERS ARE THE ASSERTION (CLAUDE.md section 7); the CSV the measurement
-// test prints is the T4 artifact's raw input and asserts nothing by itself.
+// test prints is the census artifact's raw input and asserts nothing by itself.
 
 #include <cmath>
 #include <cstdio>
@@ -126,7 +126,7 @@ struct CellRun {
 };
 
 /// The SHIPPED retirement threshold, READ FROM THE OPTIONS STRUCT rather than
-/// written out (fix round 1, Minor 1). Every pin below that means "the shipped
+/// written out. Every pin below that means "the shipped
 /// K" passes this rather than a literal, so a change to
 /// `IpqpOptions::ipqp_retire_after` cannot leave
 /// `ThreeConsecutiveDisprovalsRetireTheTierAtTheShippedThreshold` quietly
@@ -158,7 +158,7 @@ CellRun run_cell(Index max_iter, Index retire_after, bool reseed) {
 
 TEST(SqpSolverDisprovedEntry, TheVehicleEscapesInfeasibleSuspectOnAConsistentSubproblem) {
     // THE TWO PREMISES THE PINS BELOW ARE WRITTEN AGAINST, asserted where they are
-    // stated rather than assumed (fix round 1, Minors 1 and 2).
+    // stated rather than assumed.
     //
     // (i) The shipped K. Every "shipped threshold" pin in this file reads
     //     `kShippedRetireAfter`, but the NUMBERS those pins expect -- three majors,
@@ -230,7 +230,7 @@ TEST(SqpSolverDisprovedEntry, TheVehicleEscapesInfeasibleSuspectOnAConsistentSub
 }
 
 // ---------------------------------------------------------------------------
-// (b) -- THE CHARGE. Q-S3 (a) says a disproval advances the K tally like any
+// (b) -- THE CHARGE. The charge rule says a disproval advances the K tally like any
 // other escape. Three readings of the same fact, on the same cell.
 // ---------------------------------------------------------------------------
 
@@ -264,7 +264,7 @@ TEST(SqpSolverDisprovedEntry, ThreeConsecutiveDisprovalsRetireTheTierAtTheShippe
     // tally would never reach 3 and this value would be 0.
     // ONE MAJOR PER CHARGE, so the budget IS the threshold: K majors, K escapes,
     // K disprovals, retirement at major K. Written against `kShippedRetireAfter`
-    // throughout rather than against the literal 3 (fix round 1, Minor 1).
+    // throughout rather than against the literal 3.
     const CellRun r = run_cell(/*max_iter=*/kShippedRetireAfter,
                                /*retire_after=*/kShippedRetireAfter, /*reseed=*/false);
     EXPECT_EQ(r.sol.counters.major_iters, kShippedRetireAfter);
@@ -302,12 +302,12 @@ TEST(SqpSolverDisprovedEntry, TheDefaultIsOffAndOffIsTodaysColdRestart) {
     EXPECT_EQ(off.trace.base + off.trace.full, 0);
     EXPECT_EQ(off.sol.counters.diagnostics.ipqp_suspicion_disproved, 3);
     EXPECT_EQ(off.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 3);
-    // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover): kIterationLimit -> kOptimal on
+    // RE-DERIVED (a declared mover): kIterationLimit -> kOptimal on
     // the OFF arm. `max_iter = 3` is the fixture's own budget and the point of the cell
     // is the three cold entries and the three disproved suspicions above -- all four of
     // which are unchanged -- while the solve's terminal status at that budget is not
-    // what the toggle is about. E4's answers reach the model's optimum inside the three
-    // majors; the ON arm's own status pin (the pair's other half) is measured there.
+    // what the toggle is about. The solver's answers now reach the model's optimum inside the
+    // three majors; the ON arm's own status pin (the pair's other half) is measured there.
     EXPECT_EQ(off.sol.status, SolveStatus::kOptimal);
 }
 
@@ -382,7 +382,7 @@ TEST(SqpSolverDisprovedEntry, TheReseedIsInertWhereNothingIsDisproved) {
 
 // ---------------------------------------------------------------------------
 // The measurement. Prints one CSV row per (state, max_iter) cell; asserts only
-// the fixture premise, because the numbers themselves are the T4 artifact's.
+// the fixture premise, because the numbers themselves are the census artifact's.
 // ---------------------------------------------------------------------------
 
 /// One CSV block: the header plus one row per `max_iter` budget, for ONE toggle

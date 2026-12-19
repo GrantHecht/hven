@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_qp_mode_sites.cpp -- M6 W4 task 5, part 3: `qp.mode`'s `site` key.
+// test_qp_mode_sites.cpp -- `qp.mode`'s `site` key.
 //
 // TWO FAMILIES, and they hold each other up.
 //
@@ -164,7 +164,7 @@ void expect_site_identities(const SiteRun &r) {
     // One walk per correction ATTEMPT, which is what soc_steps counts.
     EXPECT_EQ(at(r.sites, "soc_resolve"), r.counters.soc_steps) << "soc_resolve == soc_steps";
 
-    // One walk per cap RETRY (M7 W2 M1). Exact, and identically 0 == 0 on every
+    // One walk per cap RETRY. Exact, and identically 0 == 0 on every
     // cell in the table below, which all run at `qp_iteration_limit_retry`'s default of
     // false: the NON-VACUOUS reading of this site lives with the lever, in
     // tests/sqp/test_qp_cap_levers.cpp, where a capped fixture turns it on.
@@ -197,8 +197,8 @@ TEST(QpModeSites, EveryKernelInvocationIsAccountedForBySite) {
         {33, QpMode::kSsn, nullptr},  // the same, through the SSN arm
         {11, QpMode::kIpqp, "elastic_rung"},
         {10, QpMode::kSsn, "elastic_rung"}, // a LONG climb (48 escalations)
-        // HS15's `fallback_rung_b` premise RETIRED at M7 W2 E4 fix round 2 (declared):
-        // E4's QP answers solve this subproblem, so the cell no longer reaches the
+        // HS15's `fallback_rung_b` premise RETIRED (declared) with the proximal EQP:
+        // the polished QP answers solve this subproblem, so the cell no longer reaches the
         // certified fallback's rung B at all and `at(r.sites, "fallback_rung_b")` reads
         // 0. The cell STAYS in the table without a required site -- the site identities
         // `expect_site_identities` checks still run on it, which is the other half of
@@ -261,8 +261,8 @@ TEST(QpModeSites, TheLadderRungCountIsTheClimbAndNotTheMajorCount) {
 // `qp.mode` line -- leaving the schema document quietly wrong about what the
 // stream reconciles against. This test is the thing that fails.
 //
-// THE RULE IS COUNT-MATCHED PAIRING IN FILE ORDER, not "some emit nearby"
-// (fix round 1, astra's F1). Between one EMITTING kernel call site and the next
+// THE RULE IS COUNT-MATCHED PAIRING IN FILE ORDER, not "some emit nearby".
+// Between one EMITTING kernel call site and the next
 // there is EXACTLY ONE `qp.mode` emit.
 //
 // So every emit is consumed by exactly one call, and a call that borrows its
@@ -301,12 +301,12 @@ TEST(QpModeSites, TheLadderRungCountIsTheClimbAndNotTheMajorCount) {
 //       It fails TWICE: the malformed check names the line, and the pairing then
 //       reports its call site ("sqp_solver.cpp:4131: ... found 0") as uncovered.
 //
-//   (c) A CALL SHARING A MARKER'S WINDOW (fix round 2, I-1). Plant
+//   (c) A CALL SHARING A MARKER'S WINDOW. Plant
 //       `const QpSolution extra = engine_.solve(qp, ipqp_overrides);` ONE line
 //       below the marked `refine_on_face` at :4132.
 //
 //       That is three lines below the marker itself, so inside `kMarkerBefore`.
-//       Fix round 1 PASSED it at one and at two lines below, with the silent
+//       An earlier version PASSED it at one and at two lines below, with the silent
 //       list still printing (4).
 //
 //       The upward search bound the SAME marker to both calls, so both dropped
@@ -388,8 +388,8 @@ std::string rstrip(const std::string &l) {
 /// code line. Matching by shape is the fail-safe direction -- a call through a
 /// receiver nobody anticipated is CAUGHT rather than missed.
 ///
-/// BOTH SPELLINGS OF EACH, and that is load-bearing rather than tidy: M6 W5
-/// T8.3 moved `engine_` behind a unique_ptr, so four `engine_.refine_on_face(`
+/// BOTH SPELLINGS OF EACH, and that is load-bearing rather than tidy: an earlier change
+/// moved `engine_` behind a unique_ptr, so four `engine_.refine_on_face(`
 /// lines became `engine_->refine_on_face(` and this scan silently lost them --
 /// caught by the >= 10 floor probe below, which is exactly the probe's job.
 ///
@@ -409,7 +409,7 @@ bool is_call_line(const std::string &l) {
 
 /// AN EMIT **CALL**, not the emit helper's own definition. Without this the
 /// count would treat `void SqpSolver::emit_trace_qp_mode(...) {` as an emit --
-/// proven by mutation before fix round 1, when a bare call planted beside that
+/// proven by mutation before the fix, when a bare call planted beside that
 /// definition passed.
 bool is_emit_call(const std::string &l) {
     if (is_comment_line(l)) {
@@ -512,7 +512,7 @@ constexpr int kMarkerBefore = 4;
 
 /// The one-to-one marker-to-site binding, built ONCE for the whole file.
 ///
-/// ONE MARKER, ONE SITE (fix round 2, I-1). The first version searched UPWARD
+/// ONE MARKER, ONE SITE. The first version searched UPWARD
 /// from each call independently, so two calls within `kMarkerBefore` lines of
 /// the same marker BOTH bound to it and both dropped out of the pairing -- the
 /// borrow-your-neighbour's-emit hole reappearing on the marker arm. Probe (c)
@@ -579,7 +579,7 @@ TEST(QpModeSiteScan, TheScanActuallyReadsTheDriverAndFindsItsKernelCalls) {
     EXPECT_GE(markers.size(), 4u) << "no silent markers found -- that arm of the rule is dead";
 
     // AND NO LINE MAY CLAIM TO BE A MARKER WITHOUT BEING ONE. An empty or
-    // truncated reason is the second blind spot fix round 1 closed (probe (b)):
+    // truncated reason is the second blind spot the fix closed (probe (b)):
     // it must fail here rather than quietly covering a call site.
     std::string report;
     for (const std::string &m : malformed) {
@@ -634,7 +634,7 @@ TEST(QpModeSiteScan, EveryKernelCallSitePairsWithItsOwnQpModeEmit) {
     // here and pays nothing; its marker is checked, printed and bound by the test
     // above, so it is accounted for -- just not by the emit count.
     //
-    // The binding is ONE-TO-ONE (fix round 2), so a second call sharing a
+    // The binding is ONE-TO-ONE, so a second call sharing a
     // marker's window does not share its silence: it is emitting, and it lands
     // in this list.
     const MarkerBinding binding = bind_markers(sites, scan_markers(lines).markers);

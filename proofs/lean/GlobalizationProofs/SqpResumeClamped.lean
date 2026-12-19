@@ -11,7 +11,11 @@ from `sqp_solver.cpp:8479`). [ANCHOR-DRIFT 2026-12-14: this citation read `:8384
 a1bcf9a30 number of the call, left stale in this f651ed1f8-pinned header; at f651ed1f8 `:8384` is
 `const double h_r = constraint_violation_l1(ev_r);`, the measurement of the restored point, 95
 lines above the call. The call `st.strategy->resume_from_restoration(h_r);` is unchanged at
-`:8479`, so the statement still describes the code.] `ClampedResume` below is hven's resume relation
+`:8479`, so the statement still describes the code.] [RE-PIN 2026-12-18, `af040ad00`: the
+restoration resume is no longer bare Eq. (13): `resume_from_restoration(h_r)` (`:8756`) is followed
+by `admit_restored_point(h_r)` (`:8761-8763`, `funnel.cpp:139-154`), the floored re-base
+`floorRebase`. This module's statements about the unclamped form are facts of the 0.2.1 resume;
+the candidate below is not what shipped.] `ClampedResume` below is hven's resume relation
 (`SqpResume.HvenResume`, clause-by-clause faithful: feasibility arm `kkt_r.feasibility ≤ εf` at
 `sqp_solver.cpp:8435`; reduction arm gated on the REQUESTING iterate's violation
 `excursion_h_in` (`:7364`), comparison `h_r ≤ κ_r·excursion_h_in` (`:8444`), box conjunct
@@ -37,15 +41,18 @@ README model–code item 16; this list is incomplete, corrected 2026-12-18 in K3
 `..._of_eventual_reference_steps` (PROVED there; conditional, kind B), and the abstract
 infinite-resume counterexamples say nothing about a shipped solve.
 
-**What the clamped form adds (NEW, this file) — a WIDTH-MONOTONICITY repair ONLY.** The shipped
-unclamped re-base loses KLV's run-wide width monotonicity: `rebase_widens` (PROVED,
+**What the clamped form adds (NEW, this file) — a WIDTH-MONOTONICITY repair ONLY.** The 0.2.1
+unclamped re-base (`rebase`, pin `907091f84`; the shipped re-base at `af040ad00` is floored,
+`floorRebase`, and is not this candidate) loses KLV's run-wide width monotonicity: `rebase_widens` (PROVED,
 `FunnelRate`) exhibits `τ⁺ > τ` whenever `h_r > τ`, with the resumed point outside the re-based
 funnel. The clamped form restores that monotonicity BY CONSTRUCTION, with no hypothesis on
 `h_r`. **It does NOT restore funnel membership at the resume**: `clamp_member_iff`
 (`FunnelRate`) is exactly `h_r ≤ τ⁺ ↔ h_r ≤ τ` — at `h_r = 2τ` the clamped update keeps
 `τ⁺ = τ` and the resumed point stays outside. A KLV-CONFORMING restoration exit needs `h_r ≤ τ`
-or the KLV gate `h_r ≤ β·min(τ, h_entry)` (`klvExit`). (The shipped SQP update is unclamped at
-`funnel.cpp:117-132`; the watchdog's clamp is the caller's, `sqp_solver.cpp:9706-9708`.)
+or the KLV gate `h_r ≤ β·min(τ, h_entry)` (`klvExit`). (The 0.2.1 SQP update was unclamped at
+`funnel.cpp:117-132`; the watchdog's clamp is the caller's, `sqp_solver.cpp:9706-9708`. At
+`af040ad00` the restoration resume is floored instead, `floorRebase`, which does restore
+membership, `floorRebase_member`, at the cost of a larger widening, `floorRebase_widens`.)
 * `clampRebase_cap`: for `h_r ≥ τ` the clamp is exactly "keep the old width" (`τ⁺ = τ`), and
   the clamped and unclamped forms agree iff `h_r ≤ τ` — so the clamp changes nothing on every
   contractive resume (with `clamp_gate`: nothing on any gated resume from inside) and only
@@ -61,8 +68,9 @@ or the KLV gate `h_r ≤ β·min(τ, h_entry)` (`klvExit`). (The shipped SQP upd
   reference step repairs membership (`resume_finite_theorem1` absorbs the prefix); it does NOT
   establish that every resumed state satisfies the KLV invariant, and for the asymptotic
   `h → 0` it does not distinguish the clamp from any other finite-prefix disturbance.
-* `reduction_run_never_widens`: statement (ii)'s run half, for the SHIPPED (unclamped)
-  reduction arm.
+* `reduction_run_never_widens`: statement (ii)'s run half, for the 0.2.1 (unclamped, Eq. (13))
+  reduction arm; `reduction_run_never_widens_floor` (added 2026-12-18): the same for the shipped
+  floored arm at `af040ad00` (`ReductionArmF`).
 
 **Code hypotheses** (beyond `SqpResume`'s, which carry over):
 K1. The conform candidate changes exactly one call site: `funnel.cpp:129`'s argument becomes
@@ -84,7 +92,9 @@ K3. For `reduction_run_never_widens` read against the driver: a widening resume 
     commits), with the identification "h_e > 10τ only via SF-3's armed mode". That list omitted
     the feasibility-arm resume: its gate reads the inf-norm feasibility, its re-base the l1 `h_r`,
     so `h_r > τ` is possible, and such a resume widens and leaves the resumed point outside
-    (`resumeStep_widens`, `SqpDriverSr2`). Text only; no statement changed.
+    (`resumeStep_widens`, `SqpDriverSr2`). Text only; no statement changed. [RE-PIN 2026-12-18,
+    `af040ad00`: such a resume still widens, by `h_r − τ`, but the floor puts the resumed point
+    ON the re-based boundary (`resumeStep_widens`, restated; `floorRebase_widens`).]
 
 SR-2 status under these results: CONDITIONALLY closed — `clamped_capped_theorem1` and the
 existing capped theorems cover both arms UNDER K2 (every accepted transition a reference step
@@ -101,8 +111,9 @@ open Filter Topology
 
 variable {X : Type}
 
-/-- **The conform candidate**: hven's resume (`HvenResume`, clause-by-clause as shipped) with
-the re-base argument clamped at the current width — the watchdog caller's own form
+/-- **The conform candidate**: hven's 0.2.1 resume (`HvenResume`'s arms with the bare Eq. (13)
+re-base; the shipped resume at `af040ad00` is floored, `floorRebase`) with the re-base argument
+clamped at the current width — the watchdog caller's own form
 (`sqp_solver.cpp:9706-9708`) applied at `funnel.cpp:129`'s site. -/
 inductive ClampedResume (P : FunnelParams) (O : ResumeObs X) (εf κr : ℝ) (D : LSData X) :
     St X ℝ → St X ℝ → Prop
@@ -118,7 +129,7 @@ inductive ClampedResume (P : FunnelParams) (O : ResumeObs X) (εf κr : ℝ) (D 
 variable (P : FunnelParams)
 
 /-- The clamp is exactly "cap the re-base at the old width": for `h_r ≥ τ` it keeps `τ⁺ = τ`
-(where the unclamped form widens, `rebase_widens`), and the two forms agree iff `h_r ≤ τ` —
+(where the 0.2.1 unclamped form widens, `rebase_widens`), and the two forms agree iff `h_r ≤ τ` —
 the clamp alters no contractive resume, it only removes the widening. -/
 theorem clampRebase_cap (τ hr : ℝ) :
     (τ ≤ hr → P.clampRebase τ hr = τ) ∧ (P.clampRebase τ hr = P.rebase τ hr ↔ hr ≤ τ) := by
@@ -159,8 +170,8 @@ theorem refStep_klv_width_le {η : ℝ} {D : LSData X} {st st' : St X ℝ}
 /-- **KLV's run-wide width monotonicity, restored by the clamp.** Along ANY run whose steps are
 reference steps of the published funnel or clamped resumes (either arm, no gate or membership
 hypothesis anywhere), the width is non-increasing over the entire run — the published invariant
-(KLV26: τ monotone over the entire run) that the shipped unclamped re-base loses
-(`rebase_widens`). -/
+(KLV26: τ monotone over the entire run) that the 0.2.1 unclamped re-base loses
+(`rebase_widens`), and the shipped floored re-base loses too (`floorRebase_widens`). -/
 theorem clamped_run_width_mono {η : ℝ} {O : ResumeObs X} {εf κr : ℝ} {D : LSData X}
     {seq : ℕ → St X ℝ}
     (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
@@ -194,7 +205,9 @@ theorem clamped_capped_theorem1 (η : ℝ) (D : LSData X) (hη : 0 < η) {O : Re
   exact resume_finite_theorem1 P η D hη (K := K)
     (fun k hk => (hstep k).resolve_right (fun h => hK k hk h.1)) hbdd
 
-/-- **Statement (ii), run half, for the SHIPPED (unclamped) reduction arm.** Along any run of
+/-- **Statement (ii), run half, for the 0.2.1 (unclamped, Eq. (13)) reduction arm.** A fact about
+the bare Eq. (13) re-base (relabelled 2026-12-18); the shipped floored form is
+`reduction_run_never_widens_floor`. Along any run of
 reference steps and gated reduction resumes (`h_r ≤ κr·h_e`, `0 ≤ κr < 1`) started inside the
 funnel: every iterate keeps membership AND no transition ever widens the width. Hence a widening
 resume (`gate_widen_iff`: possible only at `h_e > τ/κr`, `= 10τ` at the default `κr = 0.1`) is
@@ -225,6 +238,38 @@ theorem reduction_run_never_widens (η : ℝ) (D : LSData X) {κr : ℝ} (hκr0 
   · exact refStep_klv_width_le P hR
   · rw [he]
     have hc := (gate_contract P _ _ _ κr hκr0 hκr1 (curM D (seq k)).θ_nonneg (hmem k) hg).2
+    have hτ : 0 ≤ (seq k).s := le_trans (curM D (seq k)).θ_nonneg (hmem k)
+    have : ρr P κr * (seq k).s ≤ 1 * (seq k).s := by
+      apply mul_le_mul_of_nonneg_right _ hτ
+      exact le_of_lt (ρr_lt_one P hκr1)
+    simpa using le_trans hc this
+
+/-- **Statement (ii), run half, for the shipped FLOORED reduction arm** (`af040ad00`,
+`ReductionArmF`). Along any run of reference steps and gated floored reduction resumes
+(`h_r ≤ κr·h_e`, `0 ≤ κr < 1`) started inside the funnel, every iterate keeps membership and no
+transition widens: the floor is inactive along such a run (`gate_floor_inactive`), so the proof is
+`reduction_run_never_widens`' with `gate_contract_floor`. -/
+theorem reduction_run_never_widens_floor (η : ℝ) (D : LSData X) {κr : ℝ} (hκr0 : 0 ≤ κr)
+    (hκr1 : κr < 1) {seq : ℕ → St X ℝ}
+    (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
+      ReductionArmF P κr D (seq k) (seq (k + 1)))
+    (h0 : (curM D (seq 0)).θ ≤ (seq 0).s) :
+    ∀ k, (curM D (seq k)).θ ≤ (seq k).s ∧ (seq (k + 1)).s ≤ (seq k).s := by
+  have hmem : ∀ k, (curM D (seq k)).θ ≤ (seq k).s := by
+    intro k
+    induction k with
+    | zero => exact h0
+    | succ n ih =>
+      rcases hstep n with hR | ⟨y, hg, he⟩
+      · exact (refStep_preserves P.klv_lawful ih hR).1
+      · rw [he]
+        exact (gate_contract_floor P _ _ _ κr hκr0 hκr1 (curM D (seq n)).θ_nonneg ih hg).1
+  intro k
+  refine ⟨hmem k, ?_⟩
+  rcases hstep k with hR | ⟨y, hg, he⟩
+  · exact refStep_klv_width_le P hR
+  · rw [he]
+    have hc := (gate_contract_floor P _ _ _ κr hκr0 hκr1 (curM D (seq k)).θ_nonneg (hmem k) hg).2
     have hτ : 0 ≤ (seq k).s := le_trans (curM D (seq k)).θ_nonneg (hmem k)
     have : ρr P κr * (seq k).s ≤ 1 * (seq k).s := by
       apply mul_le_mul_of_nonneg_right _ hτ

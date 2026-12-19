@@ -33,7 +33,7 @@
 #if !defined(__APPLE__)
 #include <hven/detail/linear/pardiso_session.h>
 // The call-scoped thread count's own class, constructed DIRECTLY by the
-// restore-on-unwind test below (M6 W6 T4). It is an ordinary Apache-2.0 header
+// restore-on-unwind test below. It is an ordinary Apache-2.0 header
 // and needs no seam; it is included here rather than in a file of its own so
 // the measurement sits beside the two ThreadScope tests it completes.
 #include <hven/detail/linear/thread_scope.h>
@@ -141,7 +141,7 @@ TEST(FailedFactorizeEvidencePin, InertiaReportsNonObservedAfterAFailedFactorize)
     EXPECT_EQ(factor.inertia().state, InertiaEvidence::State::kObserved);
 }
 
-// The dense arm's fallback (M8 DN-1, T10): a dense-selected engine whose dense attempt finds
+// The dense arm's fallback: a dense-selected engine whose dense attempt finds
 // the matrix exactly singular hands it to a fresh platform session; that session's backend
 // failure, injected through the same FactorizeFaultInjector on its first factorization (the
 // injector's faithful scope), surfaces as kBackendError with arm == kSparse. The dense attempt
@@ -179,7 +179,7 @@ TEST(DenseArmFallbackFault, AFallbackBackendFailureSurfacesAsTheSparseArmsError)
     EXPECT_EQ(ok.arm, hven::linear::FactorArm::kDense);
 }
 
-// The dense arm's fallback fork whose symbolic phase fails (review C270 finding 3): reported as
+// The dense arm's fallback fork whose symbolic phase fails reported as
 // kBackendError with arm kSparse and backend_code kDenseFallbackAnalyzeFailed, counted as a
 // fallback, never thrown. AnalyzeFaultInjector raises in place of the fork's phase 11 before the
 // fork is committed, the same faithful scope as on the public analyze().
@@ -825,13 +825,13 @@ TEST(BackendDefaultPremise, MklPardisoinitDefaultsTheRefinementCapAndPivotPertur
 // second: iparm[17] is the one entry analyze() writes UNCONDITIONALLY --
 // `iparm_[17] = -1`, gated by no Options field at all
 // (src/linear/pardiso_session.cpp) -- where the dissolved seam never touched
-// iparm[17] in any phase. The SQP retarget's §11 ledger row 7
+// iparm[17] in any phase. The SQP retarget design's §11 table row 7
 // (docs/notes/retarget-design-sqp.md) carries that unconditional write as
 // DELTA-FREE rather than merely unobserved, and the entire delta-free
 // argument is one premise: pardisoinit's own mtype = -2 initialization
 // already leaves this entry at -1, so hven's write changes nothing Pardiso
 // computes and only makes the request explicit instead of riding a backend
-// default. Until this test, that premise carried no canary -- ledger row 7
+// default. Until this test, that premise carried no canary -- table row 7
 // said so in as many words -- so a future MKL moving the default would have
 // turned a delta-free row into a live behavioural difference in silence.
 //
@@ -927,13 +927,13 @@ TEST(ThreadCountObservation, ANewCountLandsInTheConfigTheNextSolveReadsWithoutRe
 // The call-scoped thread count: applied for the call, undone after it
 // ---------------------------------------------------------------------------
 //
-// WHAT THE DESIGN ASKED FOR AND WHY IT IS NOT WHAT IS WRITTEN HERE (M6 W5
-// T8.8). Design section 2.6 asks for the setting observed "before, during and
+// WHAT THE DESIGN ASKED FOR AND WHY IT IS NOT WHAT IS WRITTEN HERE. Design section 2.6 asks for the
+// setting observed "before, during and
 // after, INCLUDING A THROWING SOLVE". The before/during/after half is pinned
 // below. The throwing half is not reachable THROUGH A SOLVE with the seams that
 // exist, and pretending otherwise would be a vacuous pass -- so it was ARGUED
 // here, in as many words, and a `FactorSession::call` throw seam was REGISTERED
-// for W6 so a later task could measure it:
+// for later so it could be measured:
 //
 //   * `MklThreadScope` is a stack local constructed IMMEDIATELY before the one
 //     `::pardiso` call in `FactorSession::run_phase`, with no statement
@@ -945,10 +945,10 @@ TEST(ThreadCountObservation, ANewCountLandsInTheConfigTheNextSolveReadsWithoutRe
 //   inside the scope, which is why no test here drives one that does.
 //
 // THE THIRD BULLET IS MEASURED NOW, AND THE SEAM REGISTRATION IS RETIRED WITH
-// THIS AS ITS EVIDENCE (M6 W6 T4, plan §0 J.4). The claim the seam would have
+// THIS AS ITS EVIDENCE. The claim the seam would have
 // bought is a property of `MklThreadScope`, not of `FactorSession`: the
 // destructor puts back what the constructor took, on an exceptional exit as on
-// a normal one. Since M6 W5 T8.8 that class lives in the Apache-2.0 header
+// a normal one. That class lives in the Apache-2.0 header
 // `include/hven/detail/linear/thread_scope.h` and is directly constructible, so
 // the property can be measured AT THE CLASS -- throw inside a scope, catch
 // outside it, read MKL's own thread state before, inside and after -- with no
@@ -956,7 +956,7 @@ TEST(ThreadCountObservation, ANewCountLandsInTheConfigTheNextSolveReadsWithoutRe
 // `ThreadScope.TheCallersOverrideIsRestoredWhenAThrowUnwindsTheScope` below.
 // It does not claim to be a solve: what it measures is the destructor, which is
 // the whole of what the registered seam would have reached. The declined
-// deviation and its reasoning are recorded in `docs/testing.md`'s dated W6 note
+// deviation and its reasoning are recorded in `docs/testing.md`'s dated note
 // under its deviation list.
 //
 // AND NEITHER INJECTOR CAN REACH INSIDE THE SCOPE. `AnalyzeFaultInjector`
@@ -979,8 +979,7 @@ TEST(ThreadScope, TheConfiguredCountReachesTheCallAndTheCallersOverrideIsBackAft
 
     const int entry = mkl_set_num_threads_local(kCallerOverride);
 
-    // THE "BEFORE", asserted rather than assumed (M6 W5 T8.8 fix1, astra's
-    // Minor on this pin): both readings MKL offers say the caller's own
+    // THE "BEFORE", asserted rather than assumed: both readings MKL offers say the caller's own
     // override is what is in force going in, so the "after" readings below are
     // a RESTORATION and not a coincidence.
     ASSERT_EQ(mkl_get_max_threads(), kCallerOverride);
@@ -1018,7 +1017,7 @@ TEST(ThreadScope, TheConfiguredCountReachesTheCallAndTheCallersOverrideIsBackAft
 }
 
 // The same AFTER observations with the factorize injector ARMED -- and only the
-// AFTER ones (M6 W5 T8.8 fix1, astra's Minor / the lane's 3.4). There is no
+// AFTER ones. There is no
 // "during" reading in this arm and there CANNOT be one: `FactorizeFaultInjector`
 // substitutes a backend code INSTEAD OF calling `session_->factorize(A)`, so the
 // session call never happens, `ThreadCountObserver` records nothing, and the
@@ -1058,7 +1057,7 @@ TEST(ThreadScope, TheCallersOverrideSurvivesAnInjectedFactorizationFailureOutsid
     mkl_set_num_threads_local(entry);
 }
 
-// RESTORATION ON AN EXCEPTIONAL EXIT, MEASURED (M6 W6 T4; plan §0 J.4, A4).
+// RESTORATION ON AN EXCEPTIONAL EXIT, MEASURED.
 // This is the third bullet of the block comment above, turned from an argument
 // into a reading -- and the evidence on which the registered
 // `FactorSession::call` throw seam is RETIRED rather than built.
