@@ -357,7 +357,8 @@
       "are compared with the scaled problem's measures (the trace's stationarity, feasibility "    \
       "and complementarity) and, as in Ipopt, an optimal exit also needs the caller-unit "         \
       "stationarity <= 1, constraint violation <= 1e-4 and complementarity <= 1e-4 (an "          \
-      "acceptable one 1e10, 1e-2 and 1e-2), so the caller-unit feasibility of an optimal point "  \
+      "acceptable one the four termination.acceptable_*_tol tolerances in the caller's units), "  \
+      "so the caller-unit feasibility of an optimal point "                                       \
       "can exceed feasibility_tol, by at most 1e-4 (the barrier parameter's floor carries 1e-4 "    \
       "times the objective factor, and its smallest value is at most half that, as Ipopt's); the " \
       "result's objective, multipliers, constraint values and its "                               \

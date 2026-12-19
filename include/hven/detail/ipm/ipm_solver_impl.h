@@ -1420,21 +1420,42 @@ class IpmSolverImpl {
         /// Ipopt's unscaled_curr_nlp_constraint_violation (max-norm): |c_E / s_E| and the
         /// violation max(0, c_I / s_I) of the (relaxed) inequality rows at x.
         double constr_viol = 0.0;
+        /// The two halves of constr_viol: |c_E / s_E| and max(0, c_I / s_I) (max-norms).
+        double eq_viol = 0.0;
+        double iq_viol = 0.0;
         /// false inside a nested restoration phase: the phase converges on its own problem.
         bool tested = false;
+    };
+    /// The bounds one tier's caller-unit test compares with: stationarity and complementarity
+    /// (the scaled measures over the objective factor), the equality and inequality rows'
+    /// violation.
+    struct CallerUnitBounds {
+        double stationarity = 0.0;
+        double equality = 0.0;
+        double inequality = 0.0;
+        double complementarity = 0.0;
     };
     mutable std::vector<CallerUnitMeasures> caller_measures_;
     /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
     const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
-    /// Ipopt's unscaled termination tests (OptimalityErrorConvergenceCheck: dual_inf_tol 1,
-    /// constr_viol_tol 1e-4, compl_inf_tol 1e-4; acceptable: 1e10, 1e-2, 1e-2), in the caller's
-    /// units, beside the scaled ones. True when `ipm.gradient_scaling` is off (the scaled measures
-    /// are then the caller's but for objective_scale, which the default leaves untested) and
-    /// inside a nested restoration phase; false for a row with no recorded measures.
-    bool caller_unit_tests_pass(const IpmIterate &it, bool acceptable) const;
+    /// One tier's caller-unit test, beside the scaled one: every measure of @p it in the caller's
+    /// units within @p bounds. True when `ipm.gradient_scaling` is off (the scaled measures are
+    /// then the caller's but for objective_scale, which the default leaves untested) and inside
+    /// a nested restoration phase; false for a row with no recorded measures.
+    bool caller_unit_tests_pass(const IpmIterate &it, const CallerUnitBounds &bounds) const;
+    /// The convergence tier's bounds: Ipopt's unscaled termination tests
+    /// (OptimalityErrorConvergenceCheck: dual_inf_tol 1, constr_viol_tol 1e-4, compl_inf_tol
+    /// 1e-4).
+    static CallerUnitBounds caller_convergence_bounds();
+    /// The acceptable tier's bounds: the four acceptable tolerances themselves (not Ipopt's loose
+    /// acceptable caps 1e10, 1e-2, 1e-2), so an acceptable iterate meets them in the caller's
+    /// units.
+    CallerUnitBounds caller_acceptable_bounds() const;
     /// The acceptable tier of one iterate: the scaled tolerances and, under
-    /// `ipm.gradient_scaling`, caller_unit_tests_pass(it, true).
+    /// `ipm.gradient_scaling`, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
+    /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
+    std::string acceptable_window_detail() const;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s

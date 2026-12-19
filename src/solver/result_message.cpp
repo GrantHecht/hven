@@ -85,10 +85,11 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
     case SolveStatus::kOptimal:
         return "converged: optimality and feasibility tolerances met";
     case SolveStatus::kAcceptable:
-        // detail: empty on every exit but the stop at an acceptable iterate when
-        // an iteration's KKT factorization left no numerics, or (under the
-        // experimental ipm.line_search_alpha_min) when its line search found no
-        // acceptable trial step or its tiny-step rule ended the phase.
+        // detail: the window's consecutive-iterate count (termination.acceptable_iterations),
+        // or, at a stop at an acceptable iterate, what stopped it: an iteration's KKT
+        // factorization that left no numerics, or (under the experimental
+        // ipm.line_search_alpha_min) a line search that found no acceptable trial step or the
+        // tiny-step rule's ending. Empty at an un-evaluable step's acceptable stop.
         if (!detail.empty()) {
             return fmt::format(
                 "converged to an acceptable level: the acceptable tolerances were met; {}", detail);

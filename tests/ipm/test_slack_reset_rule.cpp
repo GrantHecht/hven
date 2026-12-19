@@ -501,6 +501,9 @@ TEST(SlackResetRule, AWatchdogRevertTakesItsWindowsSlackRelaxationsBackWithIt) {
     // direction, so the slack reaches the relaxation range within a few windows.
     o.experimental.set("ipm.line_search_alpha_min", "false");
     o.advanced.max_line_search_backtracks = 0;
+    // The pre-0.2.2 window: with 15 iterates the acceptable exit ends the solve after the first
+    // watchdog window, before the second this test reads.
+    o.termination.acceptable_iterations = 50;
     const auto program = hven::detail::make_nlp_program(std::make_shared<PullAgainstItsValue>());
     hven::IpmSolver solver(o);
     std::vector<HookRow> rows;

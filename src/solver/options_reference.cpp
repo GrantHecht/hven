@@ -228,7 +228,11 @@ void write_options_reference(std::ostream &os) {
          "max(1, |x_j|)) while the test's measure did not fall by 10% ends the solve `stalled` "
          "(stop "
          "reason `caller_stationarity_stalled`; `acceptable` when every component passes at "
-         "`termination.acceptable_stationarity_tol`). So the caller-unit "
+         "`termination.acceptable_stationarity_tol`). An SQP `acceptable` on a scaled solve "
+         "passes the acceptable tolerances in your units: the feasibility as above, every "
+         "stationarity component by the same two-armed test read at "
+         "`termination.acceptable_stationarity_tol`, and the complementarity at "
+         "`termination.acceptable_complementarity_tol`. So the caller-unit "
          "stationarity is NOT always <= `optimality_tol` on a scaled solve (a component of "
          "large, cancelling terms can sit above it at its rounding level): the result's "
          "`stationarity`, `feasibility`, "
@@ -239,9 +243,12 @@ void write_options_reference(std::ostream &os) {
          "the objective alone). Its `optimal` guarantees the scaled stationarity and "
          "complementarity <= `optimality_tol` and the scaled feasibility <= `feasibility_tol`, "
          "and, as Ipopt's, the caller-unit stationarity <= 1, constraint violation <= 1e-4 and "
-         "complementarity <= 1e-4 (`acceptable`: 1e10, 1e-2, 1e-2): the caller-unit feasibility "
-         "of an interior-point `optimal` on a scaled solve can exceed `feasibility_tol`, by at "
-         "most 1e-4.\n\n");
+         "complementarity <= 1e-4: the caller-unit feasibility of an interior-point `optimal` "
+         "on a scaled solve can exceed `feasibility_tol`, by at most 1e-4. Its `acceptable` "
+         "needs every iterate of the window inside the four `termination.acceptable_*_tol` "
+         "tolerances both scaled and in your units (stationarity and complementarity over the "
+         "objective factor, the equality and inequality rows' violation), where Ipopt's "
+         "unscaled acceptable caps are the looser 1e10, 1e-2 and 1e-2.\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
              "The stable tier: these fields change only at a breaking release (a patch release may "

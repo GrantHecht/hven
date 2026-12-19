@@ -5482,6 +5482,12 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
     SqpOptions opts;
     opts.common.optimality_tol = 5e-4;
     opts.common.feasibility_tol = 5e-4;
+    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
+    // pre-0.2.2 defaults, which this test ran under.
+    opts.termination.acceptable_stationarity_tol = 1e-2;
+    opts.termination.acceptable_equality_tol = 1e-3;
+    opts.termination.acceptable_inequality_tol = 1e-3;
+    opts.termination.acceptable_complementarity_tol = 1e-3;
     opts.advanced.second_order_correction = true;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());

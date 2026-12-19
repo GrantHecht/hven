@@ -44,13 +44,19 @@
     X(acceptable_stationarity_tol, r_gt(0.0),                                                      \
       "Acceptable-level stationarity tolerance a failure exit's point is labelled against.\n"      \
       "\n"                                                                                         \
-      "Acceptable-level stationarity tolerance. Default 1e-2.")                                    \
+      "Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default\n"            \
+      "optimality_tol). On a scaled solve the labelled point also passes it in the\n"             \
+      "caller's units, componentwise as the convergence test's caller-unit guard\n"               \
+      "reads optimality_tol.")                                                                     \
     X(acceptable_equality_tol, r_gt(0.0),                                                          \
-      "Acceptable-level equality tolerance. Default 1e-3.")                                        \
+      "Acceptable-level equality tolerance (caller units). Default 1e-4.")                         \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
-      "Acceptable-level inequality tolerance (bounds included). Default 1e-3.")                    \
+      "Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.")      \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
-      "Acceptable-level complementarity tolerance. Default 1e-3.")
+      "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
+      "\n"                                                                                         \
+      "Acceptable-level complementarity tolerance. Default 1e-4. On a scaled\n"                   \
+      "solve the labelled point also passes it in the caller's units.")
 
 #define HVEN_SQP_ADVANCED_OPTIONS_FIELDS(X, G)                                                     \
     X(second_order_correction, r_any(),                                                            \

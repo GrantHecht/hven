@@ -240,7 +240,7 @@ TEST(OptionsDump, IpmDumpHeadIsVerbatim) {
                              "common.return_best = kNever\n"
                              "phases = [kOptimize]\n"
                              "termination.complementarity_tol = unset\n"
-                             "termination.acceptable_iterations = 50\n";
+                             "termination.acceptable_iterations = 15\n";
     const std::string text = dump_to_string(IpmOptions{});
     EXPECT_EQ(text.substr(0, head.size()), head) << text;
 }
@@ -249,8 +249,8 @@ TEST(OptionsDump, IpmDumpHeadIsVerbatim) {
 // (the field count, the layout and the line count above are unchanged by a rename).
 TEST(OptionsDump, TheTerminationTolerancesPrintUnderTheStationarityAndComplementarityNames) {
     const std::string text = dump_to_string(IpmOptions{});
-    for (const char *line : {"termination.acceptable_stationarity_tol = 0.01\n",
-                             "termination.acceptable_complementarity_tol = 0.001\n",
+    for (const char *line : {"termination.acceptable_stationarity_tol = 0.0001\n",
+                             "termination.acceptable_complementarity_tol = 0.0001\n",
                              "termination.divergence_stationarity_tol = 1000000000000000\n",
                              "termination.divergence_complementarity_tol = 1000000000000000\n"}) {
         EXPECT_NE(text.find(line), std::string::npos) << line << text;

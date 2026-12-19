@@ -2616,6 +2616,12 @@ TEST(ScaledConvergenceGuard, AShrunkRowIsNotConvergedUntilTheCallersResidualIs) 
     SqpOptions opts = off_options(); // the row layer alone
     opts.row_scaling = true;
     opts.common.feasibility_tol = 1e-3;
+    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
+    // pre-0.2.2 defaults, which this test ran under.
+    opts.termination.acceptable_stationarity_tol = 1e-2;
+    opts.termination.acceptable_equality_tol = 1e-3;
+    opts.termination.acceptable_inequality_tol = 1e-3;
+    opts.termination.acceptable_complementarity_tol = 1e-3;
     SqpSolver driver{opts};
     KindCountingSink refusals(hven::MessageKind::kScaledConvergenceRefused);
     driver.attach_trace(&refusals);
@@ -2634,6 +2640,7 @@ TEST(ScaledConvergenceGuard, AShrunkRowIsNotConvergedUntilTheCallersResidualIs) 
     // UNSCALED, the guard is never entered.
     SqpOptions plain_opts = off_options();
     plain_opts.common.feasibility_tol = opts.common.feasibility_tol;
+    plain_opts.termination = opts.termination;
     SqpSolver plain{plain_opts};
     const SqpResult ref = plain.solve(hven::detail::problem_ref(model), model.start_point());
     EXPECT_EQ(0, ref.counters.scaled_convergence_refusals);

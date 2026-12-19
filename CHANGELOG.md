@@ -98,6 +98,46 @@ reads the first level-2 heading as the release's version. At the release it beco
   inside its funnel. The warm-start ingest of a remembered funnel width and the full-step mode's
   watchdog keep the previous update. This was never observed in the benchmark runs.
 
+#### Termination (both engines)
+
+- **Changed: the acceptable tier is tighter, and it holds in your units.** The default values of
+  the acceptable tolerances change on both engines, and the interior-point window is shorter:
+
+  | Option | Engine | Old default | New default |
+  | --- | --- | --- | --- |
+  | `termination.acceptable_iterations` | interior point | 50 | 15 |
+  | `termination.acceptable_stationarity_tol` | both | 1e-2 | 1e-4 |
+  | `termination.acceptable_equality_tol` | both | 1e-3 | 1e-4 |
+  | `termination.acceptable_inequality_tol` | both | 1e-3 | 1e-4 |
+  | `termination.acceptable_complementarity_tol` | both | 1e-3 | 1e-4 |
+
+  The new values are 100 times the default convergence tolerances, which is Ipopt's ratio between
+  its `acceptable_tol` (1e-6) and `tol` (1e-8), and 15 is Ipopt's `acceptable_iter`. The old values
+  had no recorded evidence behind them. In addition, an `acceptable` point now meets the acceptable
+  tolerances in your units on a scaled solve, as an `optimal` one meets the convergence tests there.
+  Under the experimental `ipm.gradient_scaling` the interior-point acceptable test compared your
+  units only with Ipopt's loose unscaled caps (stationarity 1e10, constraint violation 1e-2,
+  complementarity 1e-2), so a solve could end `acceptable` at a point whose stationarity in your
+  units was well above the acceptable tolerance: three such solves of the STEENBR problems ended
+  `acceptable` 4.5% to 8.2% above the best known objective. Each iterate of the window now has to
+  pass the four acceptable tolerances in your units too (stationarity and complementarity divided
+  by the objective factor, the equality and inequality rows' violation). On a row- or
+  column-scaled SQP solve, a failure exit is now labelled `acceptable` only when the point also
+  passes `acceptable_stationarity_tol` componentwise in your units (the test the convergence
+  test's caller-unit guard applies at `optimality_tol`) and `acceptable_complementarity_tol` in
+  your units; this costs one model evaluation at such an exit (counted in `evals_full`), and the
+  restoration exit that returns the feasibility problem's own multipliers is no longer labelled
+  `acceptable` on a scaled solve. What you may observe: a solve that ended `acceptable` at a
+  point with residuals between the old and the new tolerances now ends with the status of the
+  exit it took (`stalled`, `numerical_error` or `iteration_limit`), or goes on to `optimal`; the
+  interior-point window can fire after 15 iterates instead of 50, and its message now says how
+  many consecutive iterates it read. Because each acceptable tolerance must be at least its
+  convergence tolerance, a program that raises `common.optimality_tol` or
+  `common.feasibility_tol` above 1e-4 (or `termination.complementarity_tol` on the interior-point
+  engine) must now raise the matching acceptable tolerances too, or `set_options` and the solver
+  constructor throw `std::invalid_argument` naming the pair; before, that happened only above
+  1e-3 (1e-2 for stationarity).
+
 ## 0.2.1 — the published interior-point line search
 
 ### Interior point

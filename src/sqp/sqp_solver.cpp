@@ -13715,11 +13715,18 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // dropped as attach_best_iterate drops it for any kAcceptable.
     // THE GUARD'S STALL EXIT is labelled on the caller-unit stationarity it stopped on
     // (caller_guard_acceptable_): the engine's passed the scaled test there and says nothing.
+    // THE CALLER'S UNITS ON A SCALED SOLVE (v0.2.2): the engine's stationarity and
+    // complementarity are the caller's times the objective factor (and, for stationarity, the
+    // column factor), so a scaled solve's labelled point must also pass both tolerances in the
+    // caller's units -- stationarity componentwise, by the guard the convergence test applies
+    // at optimality_tol on a column-scaled solve, here at acceptable_stationarity_tol.
     if (!is_restoration_sub_driver_ &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
-                                     detail::engine_rows(out).feasibility_i, opts_.termination)) {
+                                     detail::engine_rows(out).feasibility_i, opts_.termination) &&
+        acceptable_in_caller_units(seam, out, x, lambda_e, lambda_i,
+                                   multipliers_are_caller_scale)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));
         if (!stop_detail_.empty()) {
             origin += fmt::format(" ({})", stop_detail_);
@@ -13729,6 +13736,40 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         out.best_iterate.reset();
     }
     return out;
+}
+
+bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult &out, const Vec &x,
+                                               const Vec &lambda_e, const Vec &lambda_i,
+                                               bool multipliers_are_caller_scale) {
+    const detail::ProblemScaling &sc = seam.scaling();
+    // An unscaled solve's engine units are the caller's: sqp_point_acceptable has read them.
+    if (!sc.active && column_units_ == nullptr) {
+        return true;
+    }
+    // The restoration exit that adopts the feasibility problem's own prices hands back caller-
+    // scale multipliers of another problem: no engine-unit measurement of this one exists to map,
+    // so the label fails closed there.
+    if (multipliers_are_caller_scale || x.size() != seam.n() || lambda_e.size() != seam.me() ||
+        lambda_i.size() != seam.mi() || !x.allFinite()) {
+        return false;
+    }
+    const NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    ++out.counters.evals_full;
+    const SqpKkt k = measure_kkt(seam, ev, x, lambda_e, lambda_i);
+    if (!k.finite) {
+        return false;
+    }
+    const double objf = sc.active ? sc.obj : 1.0;
+    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(seam.n());
+    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    // The complementarity |lambda_j| max(0, -cI_j) is the caller's times the objective factor
+    // (the row factors cancel; no column factor enters a row's value).
+    return detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
+                                             seam.upper(), opts_.common.feasibility_tol,
+                                             kkt_bound_tol_, objf, d,
+                                             opts_.termination.acceptable_stationarity_tol)
+               .accepted &&
+           k.complementarity / objf <= opts_.termination.acceptable_complementarity_tol;
 }
 
 // --- THE STOP REASON AND THE INTERRUPTED SOLVE (M8 B5) ----------------------

@@ -1488,6 +1488,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
         }
         m.feasibility = hven::detail::nan_sticky_max(eq, iq);
         m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
+        m.eq_viol = eq;
+        m.iq_viol = iq_viol;
         if (iter.iteration >= 0) {
             const auto k = static_cast<std::size_t>(iter.iteration);
             if (this->caller_measures_.size() <= k)
@@ -1514,7 +1516,7 @@ hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
 }
 
 bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
-                                                         bool acceptable) const {
+                                                         const CallerUnitBounds &bounds) const {
     if (!this->grad_scaling_.active) [[likely]]
         return true;
     const CallerUnitMeasures *m = this->caller_measures_of(it);
@@ -1522,27 +1524,36 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
         return false;
     if (!m->tested)
         return true;
-    // Ipopt's dual_inf_tol, constr_viol_tol, compl_inf_tol and their acceptable_* counterparts
-    // (IpOptErrorConvCheck.cpp defaults). The stationarity and complementarity of the scaled
-    // problem are the caller's times the objective factor (the rows' factors cancel in J' lambda
-    // and in s lambda; variables are not scaled).
-    constexpr double kDualInfTol = 1.0;
-    constexpr double kConstrViolTol = 1e-4;
-    constexpr double kComplInfTol = kCallerComplInfTol;
-    constexpr double kAcceptableDualInfTol = 1e10;
-    constexpr double kAcceptableConstrViolTol = 1e-2;
-    constexpr double kAcceptableComplInfTol = 1e-2;
+    // The stationarity and complementarity of the scaled problem are the caller's times the
+    // objective factor (the rows' factors cancel in J' lambda and in s lambda; variables are not
+    // scaled). Each comparison in the negation-safe form: a NaN reading fails it.
     const double scale = std::abs(this->solve_obj_scale_);
     const double dual = it.kkt_inf / scale;
     const double compl_inf = it.barr_inf / scale;
-    if (acceptable)
-        return dual <= kAcceptableDualInfTol && m->constr_viol <= kAcceptableConstrViolTol &&
-               compl_inf <= kAcceptableComplInfTol;
-    return dual <= kDualInfTol && m->constr_viol <= kConstrViolTol && compl_inf <= kComplInfTol;
+    return dual <= bounds.stationarity && m->eq_viol <= bounds.equality &&
+           m->iq_viol <= bounds.inequality && compl_inf <= bounds.complementarity;
+}
+
+hven::detail::IpmSolverImpl::CallerUnitBounds
+hven::detail::IpmSolverImpl::caller_convergence_bounds() {
+    return {1.0, 1e-4, 1e-4, kCallerComplInfTol};
+}
+
+hven::detail::IpmSolverImpl::CallerUnitBounds
+hven::detail::IpmSolverImpl::caller_acceptable_bounds() const {
+    const IpmTerminationOptions &t = opts_.termination;
+    return {t.acceptable_stationarity_tol, t.acceptable_equality_tol, t.acceptable_inequality_tol,
+            t.acceptable_complementarity_tol};
 }
 
 bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const {
-    return interior_point_iterate_acceptable(it, opts_) && this->caller_unit_tests_pass(it, true);
+    return interior_point_iterate_acceptable(it, opts_) &&
+           this->caller_unit_tests_pass(it, this->caller_acceptable_bounds());
+}
+
+std::string hven::detail::IpmSolverImpl::acceptable_window_detail() const {
+    return fmt::format("{} consecutive iterates inside the acceptable tolerances",
+                       opts_.termination.acceptable_iterations);
 }
 
 void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
@@ -2414,7 +2425,8 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // tolerances, so this necessarily yields NOTCONVERGED.
     }
 
-    if (KKTFeas && EConFeas && IConFeas && BarFeas && this->caller_unit_tests_pass(last, false)) {
+    if (KKTFeas && EConFeas && IConFeas && BarFeas &&
+        this->caller_unit_tests_pass(last, caller_convergence_bounds())) {
         Flag = SolveStatus::kOptimal;
         return Flag;
     } else if (int(iters.size()) > opts_.termination.acceptable_iterations) {
@@ -4561,6 +4573,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             iters.back().mu = mu;
             QPtimer.stop();
             ExitCode = PreExitCode;
+            // converge_check's one kAcceptable is its window: say so.
+            if (ExitCode == SolveStatus::kAcceptable && this->stop_detail_.empty())
+                this->stop_detail_ = this->acceptable_window_detail();
 
             // Suspend best-iterate tracking while restoration is active (dead on
             // the default path: restoration_ null). A feasibility-mode iterate's
@@ -6292,6 +6307,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         if (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable ||
             ExitCode == SolveStatus::kDiverging || ExitCode == SolveStatus::kNumericalError ||
             exit_stage_stalled || line_search_abort || i == (this->effective_max_iters_ - 1)) {
+            // converge_check's one kAcceptable is its window (the acceptable exits taken where
+            // the solve cannot continue set exit_at_acceptable): say so.
+            if (ExitCode == SolveStatus::kAcceptable && !exit_at_acceptable &&
+                this->stop_detail_.empty())
+                this->stop_detail_ = this->acceptable_window_detail();
 
             // Cap door 1 of 2 (the other is below the loop): the conjunction's
             // own cap disjunct. It fires only when the cap is the ONLY reason

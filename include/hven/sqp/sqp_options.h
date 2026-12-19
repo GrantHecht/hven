@@ -608,20 +608,29 @@ struct SqpAdvancedOptions {
 /// restoration request that was refused or failed -- reports `kAcceptable` instead of
 /// `kNumericalError` or `kStalled` when the point it returns passes all four: stationarity and
 /// complementarity as the convergence test measures them, the equality and inequality (box
-/// included) residuals in caller units. Each must be >= its convergence tolerance.
+/// included) residuals in caller units. On a scaled solve (row or column scaling) the point must
+/// also pass the stationarity and complementarity tolerances in the caller's units: stationarity
+/// componentwise, as the convergence test's caller-unit guard reads `optimality_tol`. Each must be
+/// >= its convergence tolerance.
 ///
 /// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {
     /// Acceptable-level stationarity tolerance a failure exit's point is labelled against.
     ///
-    /// Acceptable-level stationarity tolerance. Default 1e-2.
-    double acceptable_stationarity_tol = 1.0e-2;
-    /// Acceptable-level equality tolerance. Default 1e-3.
-    double acceptable_equality_tol = 1.0e-3;
-    /// Acceptable-level inequality tolerance (bounds included). Default 1e-3.
-    double acceptable_inequality_tol = 1.0e-3;
-    /// Acceptable-level complementarity tolerance. Default 1e-3.
-    double acceptable_complementarity_tol = 1.0e-3;
+    /// Acceptable-level stationarity tolerance. Default 1e-4 (100 times the default
+    /// optimality_tol). On a scaled solve the labelled point also passes it in the
+    /// caller's units, componentwise as the convergence test's caller-unit guard
+    /// reads optimality_tol.
+    double acceptable_stationarity_tol = 1.0e-4;
+    /// Acceptable-level equality tolerance (caller units). Default 1e-4.
+    double acceptable_equality_tol = 1.0e-4;
+    /// Acceptable-level inequality tolerance (bounds included; caller units). Default 1e-4.
+    double acceptable_inequality_tol = 1.0e-4;
+    /// Acceptable-level complementarity tolerance. Default 1e-4.
+    ///
+    /// Acceptable-level complementarity tolerance. Default 1e-4. On a scaled
+    /// solve the labelled point also passes it in the caller's units.
+    double acceptable_complementarity_tol = 1.0e-4;
 };
 
 /// @brief The SQP engine's factorization settings.

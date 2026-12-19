@@ -1309,6 +1309,12 @@ TEST(WarmStartRowSpace, ToSqpWarmStartTakesTheBoundsAndTheKeyFromTheProblem) {
     rough.common.verbosity = hven::Verbosity::kSilent;
     rough.common.optimality_tol = 1e-3;
     rough.common.feasibility_tol = 1e-3;
+    // The acceptable tolerances must not sit below the loosened convergence ones (validate()); the
+    // pre-0.2.2 defaults, which this test ran under.
+    rough.termination.acceptable_stationarity_tol = 1e-2;
+    rough.termination.acceptable_equality_tol = 1e-3;
+    rough.termination.acceptable_inequality_tol = 1e-3;
+    rough.termination.acceptable_complementarity_tol = 1e-3;
     IpmSolver ipm(rough);
     const IpmResult r = ipm.solve(problem, hs071_start());
     ASSERT_EQ(r.status, SolveStatus::kOptimal);

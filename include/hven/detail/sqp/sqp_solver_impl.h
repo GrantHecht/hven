@@ -705,8 +705,9 @@ BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, const Vec &u
 /// @brief May a top-level exit with @p status and @p reason be labelled kAcceptable (RF-1)?
 /// @return True for the failure exits the label is defined over: kNumericalError beside
 ///         kSubproblemFailure, kRestorationRefused, kRestorationFailed or kRestorationNoClaim, and
-///         kStalled beside kSubproblemIterationLimit, kTrustRegionFloor or
-///         kRestorationStalled. False for every other
+///         kStalled beside kSubproblemIterationLimit, kTrustRegionFloor, kRestorationStalled or
+///         kCallerStationarityStalled (labelled only when the caller-unit guard passes at the
+///         acceptable stationarity tolerance). False for every other
 ///         pair -- the limits, interrupts, kInfeasible and the non-finite exits name a cause the
 ///         caller acts on.
 bool sqp_exit_is_labelable(SolveStatus status, StopReason reason);
@@ -726,7 +727,9 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
     return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
 }
 
-/// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1)?
+/// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1), in the
+///        engine's units (on a scaled solve the label also needs
+///        SqpSolverImpl::acceptable_in_caller_units)?
 /// @param kkt           The convergence test's own measurement at the point (engine space):
 ///                      its stationarity and complementarity are read.
 /// @param feasibility_e The declared equality residual at the point, caller units.
@@ -2438,6 +2441,15 @@ class SqpSolverImpl {
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
+    /// The acceptable label's caller-unit half (RF-1): true on an unscaled solve; on a scaled one
+    /// (row/objective or column layer), the point @p x at the engine prices @p lambda_e,
+    /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
+    /// stationarity guard at `acceptable_stationarity_tol` and the caller-unit complementarity at
+    /// `acceptable_complementarity_tol`. False (fails closed) when the prices are caller-scale
+    /// prices of the restoration problem, or on a non-finite or mis-sized point.
+    bool acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult &out, const Vec &x,
+                                    const Vec &lambda_e, const Vec &lambda_i,
+                                    bool multipliers_are_caller_scale);
 
     SqpOptions opts_;
     // The resolved experimental configuration (resolved at construction and set_options(),
