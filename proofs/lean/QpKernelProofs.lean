@@ -36,6 +36,7 @@ import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
 import QpKernelProofs.G16Models
 import QpKernelProofs.PhaseOneArith
+import QpKernelProofs.Phase1RT
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -107,6 +108,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
 * `QpKernelProofs.PhaseOneArith` — UNREVIEWED: self-contained counting, headroom, 1-norm and
   round-to-nearest lemmas for the two-phase kernel's rules.
+* `QpKernelProofs.Phase1RT` — UNREVIEWED: one phase-1 iteration of the two-phase kernel. The ratio
+  test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
+  test, the per-call box keeps satisfied sides, and the size of a shift re-read.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
