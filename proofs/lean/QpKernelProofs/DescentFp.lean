@@ -6,10 +6,12 @@ import QpKernelProofs.Descent
 # T2, floating-point part: AXPY (Claim AX), the line-model bounds, CERT / Theorem D-FP, and the
 # computed step-rule inputs
 
-Formalized against the APPROVED TRANSCRIPTION of the dense design §5.5 (errata G5, G6 applied; decided
-2026-12-14). The kernel module these theorems gate does not exist yet, so there are no file:line
-citations; each definition transcribes the approved formula verbatim. Same no-overflow scope as
-groups 9–14 (`FpModel.lean`) — binary64 round-to-nearest with gradual underflow and an UNBOUNDED
+Formalized against the APPROVED TRANSCRIPTION of the dense design §5.5 (errata G5, G6 applied;
+decided 2026-12-14); each definition transcribes the approved formula verbatim. The code is
+`src/qp/kernel/descent_certificate.cpp`, with its scalar operations in
+`src/qp/kernel/fp_outward.cpp`. The descent test itself (`T_hi`, 15c) is proved for operations on
+binary64 values WITH overflow (`OutwardOps`, `landedOps`). Everything else has the no-overflow scope
+of groups 9–14 (`FpModel.lean`) — binary64 round-to-nearest with gradual underflow and an UNBOUNDED
 exponent; every theorem applies to a real execution only when no operation overflows, and the
 design's non-finiteness refusals have no counterpart here (they only narrow the defined cases) —
 but over the EXTENDED model `FPModelR` (defined below): `FPModel` plus the two result-relative
@@ -56,7 +58,8 @@ most half an ulp of the ROUNDED RESULT:
   subnormal", Hauser's lemma), and a normal sum's error is ≤ half an ulp of the result.
 
 Scope (the approved wording, verbatim): both laws are
-true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero.
+true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero /
+denormals-are-zero.
 Neither is derivable from
 `fl_err`/`fl_add_err` (relative-to-exact leaves a `u²|fl x|/(1−u)` second-order deficit that `η`
 cannot absorb).
@@ -64,16 +67,17 @@ cannot absorb).
 Platform assumptions under which the two laws, and so every group-15 theorem, describe a real
 execution:
 * round-to-nearest-even with flush-to-zero and denormals-are-zero cleared (`FpEnvGuard`; the
-  guard's AArch64 half has never been compiled);
+  guard's AArch64 half was compiled on one arm64 Mac, and one flush-to-zero and rounding check
+  passed there);
 * no x87 extended-precision evaluation;
-* no FMA contraction and no reassociation — a requirement on the descent module, which is not yet
-  written;
-* no overflow (the `FpModel` scope: no theorem takes a no-overflow argument).
+* no FMA contraction and no reassociation — a requirement on the descent module;
+* no overflow (the `FpModel` scope: no theorem over `FPModelR` takes a no-overflow argument).
 
 The laws live HERE, in an extension, and not as fields of `FPModel`, so that no groups 9–14
 theorem changes statement: each still quantifies over the groups 9–14 model class `FPModel`,
-exactly as before group 15. Group 15's theorems quantify over `FPModelR`. The model is inhabited
-(`trivialModelR`), so no theorem here is vacuous. -/
+exactly as before group 15. Group 15's theorems quantify over `FPModelR`, except the
+value-level ones (15c, general form). The model is inhabited (`trivialModelR`), so no theorem here
+is vacuous. -/
 structure FPModelR extends FPModel where
   fl_err_res : ∀ x, |fl x - x| ≤ u * |fl x| + η / 2
   fl_add_err_res : ∀ a b, rep a → rep b → |fl (a + b) - (a + b)| ≤ u * |fl (a + b)|
@@ -511,6 +515,805 @@ theorem kappaLoF_le_dotFl {n : ℕ} (ĥ d : Fin n → ℝ) {Pκ Dh : ℝ} (hn : 
   unfold kappaLoF
   linarith
 
+end FPModelR
+
+/-! ### 15c, general form: the descent test on binary64 values, overflow included
+
+The `FPModel` theorems of this file have an unbounded exponent. The code's test runs in binary64,
+where an operation can return an infinity or a NaN, and `succ(−∞) = −DBL_MAX`,
+`pred(+∞) = DBL_MAX` (`fp_outward.cpp`, `succ`, `pred`) can turn an overflowed operation into a
+finite bound. This section states Theorem D-FP for operations on binary64 VALUES and uses only
+three facts about them, each for finite operands and a finite result: `a + b ≤ add_up(a, b)`,
+`a·b ≤ mul_up(a, b)` and `mul_dn(a, b) ≤ a·b`.
+
+* `OutwardOps.certified_descent_fp`: descent, when every value the test computes is finite
+  (`CertFinite` is the list).
+* `OutwardOps.certFinite_of_total`: for operations that also treat non-finite operands as the code's
+  do (`NonfiniteRules`), a finite `T_hi` implies the whole list. So, of the finiteness tests on the
+  values of the test, `isfinite(t_hi)` is enough (`certified_descent_of_total`, whose other
+  hypotheses stay); the code's five others add nothing.
+* `landedOps`: the code's `add_up`, `mul_up`, `mul_dn` over an `FPModel` with a largest finite
+  value `Ω`. They satisfy the three facts and `NonfiniteRules` WITHOUT a no-overflow premise.
+* `concealed_overflow`: a certified, true descent in which `fl(α·γ_hi)` is `−∞`, in exact
+  arithmetic with largest value 64 (not a binary64 execution). The test does not refuse every
+  non-finite rounded result; the certificate is sound in spite of that.
+* `finite_list_needed`: with the three facts alone, a finite `T_hi < 0` does not imply descent. -/
+
+/-- The value of a binary64: a finite real, an infinity, or NaN. The sign of a zero is not kept: no
+operation below depends on it. -/
+inductive FpVal where
+  | fin (r : ℝ)
+  | pinf
+  | ninf
+  | nan
+
+namespace FpVal
+
+/-- `std::isfinite`. -/
+def IsFin (v : FpVal) : Prop := ∃ r, v = fin r
+
+/-- `v < 0`. -/
+def Neg : FpVal → Prop
+  | fin r => r < 0
+  | ninf => True
+  | _ => False
+
+/-- `0 < v`. -/
+def Pos : FpVal → Prop
+  | fin r => 0 < r
+  | pinf => True
+  | _ => False
+
+/-- `−v`. -/
+def neg : FpVal → FpVal
+  | fin r => fin (-r)
+  | pinf => ninf
+  | ninf => pinf
+  | nan => nan
+
+theorem isFin_of_ne {v : FpVal} (h1 : v ≠ pinf) (h2 : v ≠ ninf) (h3 : v ≠ nan) : v.IsFin := by
+  cases v with
+  | fin r => exact ⟨r, rfl⟩
+  | pinf => exact absurd rfl h1
+  | ninf => exact absurd rfl h2
+  | nan => exact absurd rfl h3
+
+end FpVal
+
+open FpVal
+
+/-- Three operations on binary64 values with the three facts Theorem D-FP uses, each for finite
+operands and a finite result. Nothing is assumed of a non-finite operand or result. -/
+structure OutwardOps where
+  addUp : FpVal → FpVal → FpVal
+  mulUp : FpVal → FpVal → FpVal
+  mulDn : FpVal → FpVal → FpVal
+  addUp_ge : ∀ a b c : ℝ, addUp (fin a) (fin b) = fin c → a + b ≤ c
+  mulUp_ge : ∀ a b c : ℝ, mulUp (fin a) (fin b) = fin c → a * b ≤ c
+  mulDn_le : ∀ a b c : ℝ, mulDn (fin a) (fin b) = fin c → c ≤ a * b
+
+namespace OutwardOps
+
+variable (S : OutwardOps) {n : ℕ}
+
+/-- `s = 0; s = add_up(s, v_k)` in list order. -/
+def sumUp (L : List FpVal) : FpVal := L.foldl S.addUp (fin 0)
+
+/-- `|ĝ_j| +up ε_g,j`. -/
+def certG (ĝ εg : Fin n → ℝ) (j : Fin n) : FpVal := S.addUp (fin |ĝ j|) (fin (εg j))
+
+/-- `|ĥ_j| +up ε_h,j`. -/
+def certH (ĥ εh : Fin n → ℝ) (j : Fin n) : FpVal := S.addUp (fin |ĥ j|) (fin (εh j))
+
+/-- `BIG_j = (|ĝ_j| +up ε_g,j) +up (α ×up (|ĥ_j| +up ε_h,j))`. -/
+def certBig (α : ℝ) (ĝ εg ĥ εh : Fin n → ℝ) (j : Fin n) : FpVal :=
+  S.addUp (S.certG ĝ εg j) (S.mulUp (fin α) (S.certH ĥ εh j))
+
+/-- The terms `BIG_j ×up δ_hi,j`. -/
+def certTerms (α : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) : List FpVal :=
+  List.ofFn fun j => S.mulUp (S.certBig α ĝ εg ĥ εh j) (fin (δ j))
+
+/-- `S = Σup_j δ_hi,j`. -/
+def certS (δ : Fin n → ℝ) : FpVal := S.sumUp (List.ofFn fun j => fin (δ j))
+
+/-- The rounded square in `P`: `α ×up α` if `κ_hi ≥ 0`, else `α ×dn α`. -/
+noncomputable def certSq (α κhi : ℝ) : FpVal :=
+  if 0 ≤ κhi then S.mulUp (fin α) (fin α) else S.mulDn (fin α) (fin α)
+
+/-- `P`, the upper end of `α²·κ_hi`. -/
+noncomputable def certP (α κhi : ℝ) : FpVal := S.mulUp (S.certSq α κhi) (fin κhi)
+
+/-- `(α ×up γ_hi) +up (0.5 ×up P)`. -/
+noncomputable def certLine (α γhi κhi : ℝ) : FpVal :=
+  S.addUp (S.mulUp (fin α) (fin γhi)) (S.mulUp (fin (1 / 2)) (S.certP α κhi))
+
+/-- `((0.5 ×up h_max) ×up S) ×up S`. -/
+noncomputable def certSecond (hmax : ℝ) (δ : Fin n → ℝ) : FpVal :=
+  S.mulUp (S.mulUp (S.mulUp (fin (1 / 2)) (fin hmax)) (S.certS δ)) (S.certS δ)
+
+/-- `T_hi(α)`, operation for operation as `descent_body` (`descent_certificate.cpp`) computes it. -/
+noncomputable def certThi (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) : FpVal :=
+  S.addUp (S.addUp (S.certLine α γhi κhi) (S.sumUp (S.certTerms α ĝ εg ĥ εh δ)))
+    (S.certSecond hmax δ)
+
+/-- **The values that must be finite** for Theorem D-FP: the result of every operation of `T_hi`
+(`T_hi` itself is finite by the theorem's `certThi … = fin t`), the running sums included. The
+values are the results of `add_up`, `mul_up`, `mul_dn`, after the outward step. -/
+structure CertFinite (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) : Prop where
+  sq : (S.certSq α κhi).IsFin
+  p : (S.certP α κhi).IsFin
+  half_p : (S.mulUp (fin (1 / 2)) (S.certP α κhi)).IsFin
+  slope : (S.mulUp (fin α) (fin γhi)).IsFin
+  line : (S.certLine α γhi κhi).IsFin
+  g_abs : ∀ j, (S.certG ĝ εg j).IsFin
+  h_abs : ∀ j, (S.certH ĥ εh j).IsFin
+  h_scaled : ∀ j, (S.mulUp (fin α) (S.certH ĥ εh j)).IsFin
+  big : ∀ j, (S.certBig α ĝ εg ĥ εh j).IsFin
+  term : ∀ j, (S.mulUp (S.certBig α ĝ εg ĥ εh j) (fin (δ j))).IsFin
+  first_order : ∀ k, (S.sumUp ((S.certTerms α ĝ εg ĥ εh δ).take k)).IsFin
+  s : ∀ k, (S.sumUp ((List.ofFn fun j => fin (δ j)).take k)).IsFin
+  half_h : (S.mulUp (fin (1 / 2)) (fin hmax)).IsFin
+  half_h_s : (S.mulUp (S.mulUp (fin (1 / 2)) (fin hmax)) (S.certS δ)).IsFin
+  second_order : (S.certSecond hmax δ).IsFin
+  line_first : (S.addUp (S.certLine α γhi κhi) (S.sumUp (S.certTerms α ĝ εg ĥ εh δ))).IsFin
+
+/-- An up-accumulated sum whose running values are all finite is an upper bound. -/
+theorem foldl_ge (L : List ℝ) : ∀ s t : ℝ,
+    (∀ k, (((L.map fin).take k).foldl S.addUp (fin s)).IsFin) →
+    (L.map fin).foldl S.addUp (fin s) = fin t → s + L.sum ≤ t := by
+  induction L with
+  | nil =>
+    intro s t _ h
+    simp only [List.map_nil, List.foldl_nil, fin.injEq] at h
+    simp [h]
+  | cons q L ih =>
+    intro s t hk h
+    obtain ⟨s', hs'⟩ := hk 1
+    simp only [List.map_cons, List.take_succ_cons, List.take_zero, List.foldl_cons,
+      List.foldl_nil] at hs'
+    simp only [List.map_cons, List.foldl_cons, hs'] at h
+    have h2 := ih s' t (fun k => by
+      have := hk (k + 1)
+      simpa only [List.map_cons, List.take_succ_cons, List.foldl_cons, hs'] using this) h
+    have h1 := S.addUp_ge _ _ _ hs'
+    simp only [List.sum_cons]
+    linarith
+
+theorem sumUp_ge {v : Fin n → ℝ} {t : ℝ}
+    (hk : ∀ k, (S.sumUp ((List.ofFn fun j => fin (v j)).take k)).IsFin)
+    (h : S.sumUp (List.ofFn fun j => fin (v j)) = fin t) : ∑ j, v j ≤ t := by
+  have e : (List.ofFn fun j => fin (v j)) = (List.ofFn v).map fin := by
+    rw [List.map_ofFn]; rfl
+  rw [e] at h
+  simp only [e] at hk
+  have := S.foldl_ge (List.ofFn v) 0 t hk h
+  rwa [zero_add, List.sum_ofFn] at this
+
+/-- `α²κ ≤ P` for `κ ≤ κ_hi`, both branches of `P`, when the two values computed are finite. -/
+theorem certP_ge {α κ κhi p : ℝ} (hκ : κ ≤ κhi) (hsq : (S.certSq α κhi).IsFin)
+    (hp : S.certP α κhi = fin p) : α ^ 2 * κ ≤ p := by
+  have h0 : α ^ 2 * κ ≤ α ^ 2 * κhi := mul_le_mul_of_nonneg_left hκ (sq_nonneg α)
+  obtain ⟨q, hq⟩ := hsq
+  rw [certP, hq] at hp
+  have h1 := S.mulUp_ge _ _ _ hp
+  unfold certSq at hq
+  split_ifs at hq with hs
+  · have h2 := mul_le_mul_of_nonneg_right (S.mulUp_ge _ _ _ hq) hs
+    nlinarith
+  · have h2 := mul_le_mul_of_nonpos_right (S.mulDn_le _ _ _ hq) (lt_of_not_ge hs).le
+    nlinarith
+
+/-- **`T_hi` is an upper bound on the change of `q`**: `q(x⁺) − q(x) ≤ T_hi(α)` exactly, for the
+stored `x`, `x⁺` and the QP's own `g`, `H`, when every value of `CertFinite` is finite. The other
+hypotheses are the claims of 15a and 15b. The proof uses only the three facts of `OutwardOps`. -/
+theorem certThi_ge (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
+    (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax t : ℝ}
+    (hα : 0 < α)
+    (hγ : qGrad H g x ⬝ᵥ d ≤ γhi)
+    (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi)
+    (hg : ∀ j, |ĝ j - qGrad H g x j| ≤ εg j)
+    (hh : ∀ j, |ĥ j - (H *ᵥ d) j| ≤ εh j)
+    (hδ : ∀ j, |xp j - (x j + α * d j)| ≤ δ j)
+    (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
+    (hfin : S.CertFinite α γhi κhi hmax ĝ εg ĥ εh δ)
+    (hT : S.certThi α γhi κhi hmax ĝ εg ĥ εh δ = fin t) :
+    qModel H g xp - qModel H g x ≤ t := by
+  set y : Fin n → ℝ := x + α • d with hy
+  set dv : Fin n → ℝ := xp - y with hdv
+  have hxp : xp = y + dv := by rw [hdv]; ring
+  have hdvj : ∀ j, |dv j| ≤ δ j := fun j => by
+    have e : dv j = xp j - (x j + α * d j) := by simp [hdv, hy]
+    rw [e]
+    exact hδ j
+  have hid1 : qModel H g y - qModel H g x =
+      α * (qGrad H g x ⬝ᵥ d) + 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) := lemmaD_identity H hH g x d α
+  have hid2 : qModel H g xp - qModel H g y =
+      qGrad H g y ⬝ᵥ dv + 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) := by
+    have h := lemmaD_identity H hH g y dv 1
+    rw [one_smul, ← hxp] at h
+    rw [h]
+    ring
+  -- the finite values
+  obtain ⟨p, hp⟩ := hfin.p
+  obtain ⟨hp', hhp⟩ := hfin.half_p
+  obtain ⟨sl, hsl⟩ := hfin.slope
+  obtain ⟨li, hli⟩ := hfin.line
+  choose ga hga using hfin.g_abs
+  choose ha hha using hfin.h_abs
+  choose hs hhs using hfin.h_scaled
+  choose bg hbg using hfin.big
+  choose tm htm using hfin.term
+  obtain ⟨fo, hfo⟩ : (S.sumUp (S.certTerms α ĝ εg ĥ εh δ)).IsFin := by
+    have h := hfin.first_order n
+    rwa [List.take_of_length_le (by simp [certTerms])] at h
+  obtain ⟨sd, hsd⟩ : (S.certS δ).IsFin := by
+    have h := hfin.s n
+    rwa [List.take_of_length_le (by simp)] at h
+  obtain ⟨hf, hhf⟩ := hfin.half_h
+  obtain ⟨hfs, hhfs⟩ := hfin.half_h_s
+  obtain ⟨so, hso⟩ := hfin.second_order
+  obtain ⟨lf, hlf⟩ := hfin.line_first
+  -- (1), (2) the line terms
+  have hB1 : α * (qGrad H g x ⬝ᵥ d) ≤ sl :=
+    (mul_le_mul_of_nonneg_left hγ hα.le).trans (S.mulUp_ge _ _ _ hsl)
+  have hB2 : 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) ≤ hp' := by
+    have h1 := S.certP_ge hκ hfin.sq hp
+    rw [hp] at hhp
+    have h2 := S.mulUp_ge _ _ _ hhp
+    linarith
+  -- (3) `∇q(y)ᵀδ`
+  have hgy : ∀ j, |qGrad H g y j| ≤ bg j := by
+    intro j
+    have e : qGrad H g y j = qGrad H g x j + α * (H *ᵥ d) j := by
+      rw [hy]
+      simp only [qGrad, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+      ring
+    have h1 : |qGrad H g x j| ≤ |ĝ j| + εg j := by
+      have := abs_sub_abs_le_abs_sub (qGrad H g x j) (ĝ j)
+      have := hg j
+      rw [abs_sub_comm] at this
+      linarith
+    have h2 : |(H *ᵥ d) j| ≤ |ĥ j| + εh j := by
+      have := abs_sub_abs_le_abs_sub ((H *ᵥ d) j) (ĥ j)
+      have := hh j
+      rw [abs_sub_comm] at this
+      linarith
+    have h3 := S.addUp_ge _ _ _ (hga j)
+    have h4 := S.addUp_ge _ _ _ (hha j)
+    have h5 := hhs j
+    rw [hha j] at h5
+    have h6 : α * |(H *ᵥ d) j| ≤ hs j :=
+      (mul_le_mul_of_nonneg_left (h2.trans h4) hα.le).trans (S.mulUp_ge _ _ _ h5)
+    have h7 := hbg j
+    rw [certBig, hga j, hhs j] at h7
+    have h8 := S.addUp_ge _ _ _ h7
+    have h9 := abs_add_le (qGrad H g x j) (α * (H *ᵥ d) j)
+    rw [abs_mul α, abs_of_pos hα] at h9
+    rw [e]
+    linarith
+  have hB3 : qGrad H g y ⬝ᵥ dv ≤ fo := by
+    have hterm : ∀ j, qGrad H g y j * dv j ≤ tm j := by
+      intro j
+      have h1 : qGrad H g y j * dv j ≤ |qGrad H g y j| * |dv j| :=
+        (le_abs_self _).trans (abs_mul _ _).le
+      have h2 : |qGrad H g y j| * |dv j| ≤ bg j * δ j :=
+        mul_le_mul (hgy j) (hdvj j) (abs_nonneg _) ((abs_nonneg _).trans (hgy j))
+      have h3 := htm j
+      rw [hbg j] at h3
+      exact (h1.trans h2).trans (S.mulUp_ge _ _ _ h3)
+    have e : S.certTerms α ĝ εg ĥ εh δ = List.ofFn fun j => fin (tm j) := by
+      simp only [certTerms, htm]
+    have hk := hfin.first_order
+    rw [e] at hfo hk
+    exact (Finset.sum_le_sum fun j _ => hterm j).trans (S.sumUp_ge hk hfo)
+  -- (4) `½δᵀHδ`
+  have hB4 : 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) ≤ so := by
+    set Sd := ∑ j, |dv j| with hSd
+    have hSd0 : 0 ≤ Sd := Finset.sum_nonneg fun _ _ => abs_nonneg _
+    have hSs : Sd ≤ sd := (Finset.sum_le_sum fun j _ => hdvj j).trans (S.sumUp_ge hfin.s hsd)
+    have hs0 : 0 ≤ sd := hSd0.trans hSs
+    have hrow : ∀ i, |(H *ᵥ dv) i| ≤ hmax * Sd := by
+      intro i
+      have e : (H *ᵥ dv) i = ∑ j, H i j * dv j := rfl
+      rw [e]
+      calc |∑ j, H i j * dv j| ≤ ∑ j, |H i j * dv j| := Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ j, hmax * |dv j| := Finset.sum_le_sum fun j _ => by
+            rw [abs_mul]
+            exact mul_le_mul_of_nonneg_right (hHmax i j) (abs_nonneg _)
+        _ = hmax * Sd := (Finset.mul_sum _ _ _).symm
+    have hquad : dv ⬝ᵥ (H *ᵥ dv) ≤ Sd * (hmax * Sd) := by
+      calc dv ⬝ᵥ (H *ᵥ dv) = ∑ i, dv i * (H *ᵥ dv) i := rfl
+        _ ≤ ∑ i, |dv i| * (hmax * Sd) := Finset.sum_le_sum fun i _ =>
+            ((le_abs_self _).trans (abs_mul _ _).le).trans
+              (mul_le_mul_of_nonneg_left (hrow i) (abs_nonneg _))
+        _ = Sd * (hmax * Sd) := (Finset.sum_mul _ _ _).symm
+    rw [certSecond, hhfs, hsd] at hso
+    rw [hhf, hsd] at hhfs
+    have h1 := S.mulUp_ge _ _ _ hhf
+    have h2 := S.mulUp_ge _ _ _ hhfs
+    have h3 := S.mulUp_ge _ _ _ hso
+    have h4 : 1 / 2 * hmax * sd ≤ hfs := (mul_le_mul_of_nonneg_right h1 hs0).trans h2
+    have h5 := (mul_le_mul_of_nonneg_right h4 hs0).trans h3
+    have h6 : Sd * Sd ≤ sd * sd := mul_le_mul hSs hSs hSd0 hs0
+    have h7 := mul_le_mul_of_nonneg_left h6 hmax0
+    linarith
+  -- assemble
+  rw [certThi, hlf, hso] at hT
+  rw [hli, hfo] at hlf
+  rw [certLine, hsl, hhp] at hli
+  have h1 := S.addUp_ge _ _ _ hT
+  have h2 := S.addUp_ge _ _ _ hlf
+  have h3 := S.addUp_ge _ _ _ hli
+  linarith
+
+/-- **Theorem D-FP** (design §5.5), from three facts about the arithmetic: `T_hi(α)` finite and
+negative implies `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H`, when
+every value of `CertFinite` is finite. Overflow is not excluded. -/
+theorem certified_descent_fp (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
+    (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax t : ℝ}
+    (hα : 0 < α)
+    (hγ : qGrad H g x ⬝ᵥ d ≤ γhi)
+    (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi)
+    (hg : ∀ j, |ĝ j - qGrad H g x j| ≤ εg j)
+    (hh : ∀ j, |ĥ j - (H *ᵥ d) j| ≤ εh j)
+    (hδ : ∀ j, |xp j - (x j + α * d j)| ≤ δ j)
+    (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
+    (hfin : S.CertFinite α γhi κhi hmax ĝ εg ĥ εh δ)
+    (hT : S.certThi α γhi κhi hmax ĝ εg ĥ εh δ = fin t) (ht : t < 0) :
+    qModel H g xp < qModel H g x := by
+  have := S.certThi_ge H hH g x d xp ĝ εg ĥ εh δ hα hγ hκ hg hh hδ hHmax hmax0 hfin hT
+  linarith
+
+/-! #### What the code tests: `isfinite(t_hi)` -/
+
+/-- How the code's operations treat a non-finite operand or result. `add_up`: a result can be
+finite only if neither operand is `+∞` or NaN. `mul_up`: only if no operand is NaN, and an operand
+`+∞` (either side) or `−∞` (left side) meets a factor of the sign that makes the product `−∞`; the
+case `x · (−∞)` is not needed and is not a field. An up-rounded result is never `−∞`
+(`succ(−∞) = −DBL_MAX`), a down-rounded one never `+∞`. Proved for the code's operations in
+`landedOps_rules`. -/
+structure NonfiniteRules : Prop where
+  addUp_left : ∀ x y c, S.addUp x y = fin c → x ≠ pinf ∧ x ≠ nan
+  addUp_right : ∀ x y c, S.addUp x y = fin c → y ≠ pinf ∧ y ≠ nan
+  mulUp_nan : ∀ x y c, S.mulUp x y = fin c → x ≠ nan ∧ y ≠ nan
+  mulUp_pinf_left : ∀ y c, S.mulUp pinf y = fin c → y.Neg
+  mulUp_pinf_right : ∀ x c, S.mulUp x pinf = fin c → x.Neg
+  mulUp_ninf_left : ∀ y c, S.mulUp ninf y = fin c → y.Pos
+  addUp_ne_ninf : ∀ x y, S.addUp x y ≠ ninf
+  mulUp_ne_ninf : ∀ x y, S.mulUp x y ≠ ninf
+  mulDn_ne_pinf : ∀ x y, S.mulDn x y ≠ pinf
+
+variable {S}
+
+theorem NonfiniteRules.foldl_ne_ninf (R : S.NonfiniteRules) (L : List FpVal) :
+    ∀ s, s ≠ ninf → L.foldl S.addUp s ≠ ninf := by
+  induction L with
+  | nil => exact fun s hs => hs
+  | cons q L ih => exact fun s _ => ih _ (R.addUp_ne_ninf s q)
+
+/-- A finite up-accumulated sum has finite terms and finite running values. -/
+theorem NonfiniteRules.foldl_fin (R : S.NonfiniteRules) (L : List FpVal) :
+    ∀ s t, s ≠ ninf → (∀ q ∈ L, q ≠ ninf) → L.foldl S.addUp s = fin t →
+      (∀ k, ((L.take k).foldl S.addUp s).IsFin) ∧ ∀ q ∈ L, q.IsFin := by
+  induction L with
+  | nil =>
+    intro s t _ _ h
+    exact ⟨fun k => ⟨t, by simpa using h⟩, by simp⟩
+  | cons q L ih =>
+    intro s t hs hL h
+    obtain ⟨hk, hq⟩ := ih (S.addUp s q) t (R.addUp_ne_ninf s q)
+      (fun r hr => hL r (List.mem_cons_of_mem q hr)) h
+    obtain ⟨c, hc⟩ : (S.addUp s q).IsFin := by simpa using hk 0
+    obtain ⟨h1, h2⟩ := R.addUp_left _ _ _ hc
+    obtain ⟨h3, h4⟩ := R.addUp_right _ _ _ hc
+    refine ⟨fun k => ?_, fun r hr => ?_⟩
+    · cases k with
+      | zero => simpa using isFin_of_ne h1 hs h2
+      | succ k => simpa using hk k
+    · rcases List.mem_cons.mp hr with rfl | hr
+      · exact isFin_of_ne h3 (hL _ List.mem_cons_self) h4
+      · exact hq r hr
+
+/-- A finite `add_up` of two operands that are not `−∞` has finite operands. -/
+theorem NonfiniteRules.addUp_fin (R : S.NonfiniteRules) {x y : FpVal} (hx : x ≠ ninf)
+    (hy : y ≠ ninf) (h : (S.addUp x y).IsFin) : x.IsFin ∧ y.IsFin := by
+  obtain ⟨c, hc⟩ := h
+  obtain ⟨h1, h2⟩ := R.addUp_left _ _ _ hc
+  obtain ⟨h3, h4⟩ := R.addUp_right _ _ _ hc
+  exact ⟨isFin_of_ne h1 hx h2, isFin_of_ne h3 hy h4⟩
+
+/-- A finite `mul_up` by a finite factor `≥ 0` has a finite left operand, if that is not `−∞`. -/
+theorem NonfiniteRules.mulUp_fin_left (R : S.NonfiniteRules) {x : FpVal} {b : ℝ} (hx : x ≠ ninf)
+    (hb : 0 ≤ b) (h : (S.mulUp x (fin b)).IsFin) : x.IsFin := by
+  obtain ⟨c, hc⟩ := h
+  refine isFin_of_ne ?_ hx (R.mulUp_nan _ _ _ hc).1
+  rintro rfl
+  exact absurd (R.mulUp_pinf_left _ _ hc) (not_lt.mpr hb)
+
+theorem NonfiniteRules.mulUp_fin_right (R : S.NonfiniteRules) {y : FpVal} {a : ℝ} (hy : y ≠ ninf)
+    (ha : 0 ≤ a) (h : (S.mulUp (fin a) y).IsFin) : y.IsFin := by
+  obtain ⟨c, hc⟩ := h
+  refine isFin_of_ne ?_ hy (R.mulUp_nan _ _ _ hc).2
+  rintro rfl
+  exact absurd (R.mulUp_pinf_right _ _ hc) (not_lt.mpr ha)
+
+/-- **A finite `T_hi` implies every value of `CertFinite`**: no `+∞`, `−∞` or NaN returned by an
+`add_up`, `mul_up` or `mul_dn` of the test is hidden from `isfinite(t_hi)`. -/
+theorem certFinite_of_total (R : S.NonfiniteRules) {α γhi κhi hmax : ℝ}
+    {ĝ εg ĥ εh δ : Fin n → ℝ} (hα : 0 < α) (hmax0 : 0 ≤ hmax) (hδ : ∀ j, 0 ≤ δ j)
+    (hT : (S.certThi α γhi κhi hmax ĝ εg ĥ εh δ).IsFin) :
+    S.CertFinite α γhi κhi hmax ĝ εg ĥ εh δ := by
+  have hsum : ∀ L : List FpVal, S.sumUp L ≠ ninf := fun L => R.foldl_ne_ninf L _ (by simp)
+  obtain ⟨hlf, hso⟩ := R.addUp_fin (R.addUp_ne_ninf _ _) (R.mulUp_ne_ninf _ _) hT
+  obtain ⟨hli, hfo⟩ := R.addUp_fin (R.addUp_ne_ninf _ _) (hsum _) hlf
+  obtain ⟨hsl, hhp⟩ := R.addUp_fin (R.mulUp_ne_ninf _ _) (R.mulUp_ne_ninf _ _) hli
+  have hp : (S.certP α κhi).IsFin :=
+    R.mulUp_fin_right (R.mulUp_ne_ninf _ _) (by norm_num) hhp
+  have hsq : (S.certSq α κhi).IsFin := by
+    unfold certP at hp
+    by_cases hs : 0 ≤ κhi
+    · refine R.mulUp_fin_left ?_ hs hp
+      rw [certSq, ite_eq_left hs]
+      exact R.mulUp_ne_ninf _ _
+    · obtain ⟨c, hc⟩ := hp
+      refine isFin_of_ne ?_ ?_ (R.mulUp_nan _ _ _ hc).1
+      · rw [certSq, ite_eq_right hs]
+        exact R.mulDn_ne_pinf _ _
+      · intro h
+        rw [h] at hc
+        exact hs (le_of_lt (R.mulUp_ninf_left _ _ hc))
+  obtain ⟨fo, hfo'⟩ := hfo
+  obtain ⟨hfk, hft⟩ := R.foldl_fin _ _ _ (by simp) (by
+    intro q hq
+    obtain ⟨j, rfl⟩ := (List.mem_ofFn' _ _).mp hq
+    exact R.mulUp_ne_ninf _ _) hfo'
+  have hterm : ∀ j, (S.mulUp (S.certBig α ĝ εg ĥ εh j) (fin (δ j))).IsFin := fun j =>
+    hft _ ((List.mem_ofFn' _ _).mpr ⟨j, rfl⟩)
+  have hbig : ∀ j, (S.certBig α ĝ εg ĥ εh j).IsFin := fun j =>
+    R.mulUp_fin_left (R.addUp_ne_ninf _ _) (hδ j) (hterm j)
+  have hgh := fun j => R.addUp_fin (R.addUp_ne_ninf _ _) (R.mulUp_ne_ninf _ _) (hbig j)
+  have hha : ∀ j, (S.certH ĥ εh j).IsFin := fun j =>
+    R.mulUp_fin_right (R.addUp_ne_ninf _ _) hα.le (hgh j).2
+  -- `S` is finite: `S = +∞` needs `0.5 ×up h_max < 0`
+  have hh0 : ¬(S.mulUp (fin (1 / 2)) (fin hmax)).Neg := by
+    intro h
+    cases hv : S.mulUp (fin (1 / 2)) (fin hmax) with
+    | fin r =>
+      rw [hv] at h
+      have h1 := S.mulUp_ge _ _ _ hv
+      have h2 : r < 0 := h
+      linarith
+    | ninf => exact R.mulUp_ne_ninf _ _ hv
+    | pinf => rw [hv] at h; exact h
+    | nan => rw [hv] at h; exact h
+  have hS : (S.certS δ).IsFin := by
+    obtain ⟨c, hc⟩ := id hso
+    refine isFin_of_ne ?_ (hsum _) (R.mulUp_nan _ _ _ hc).2
+    intro h
+    change S.mulUp (S.mulUp _ (S.certS δ)) (S.certS δ) = _ at hc
+    rw [h] at hc
+    have hneg := R.mulUp_pinf_right _ _ hc
+    cases hv : S.mulUp (S.mulUp (fin (1 / 2)) (fin hmax)) pinf with
+    | fin r => exact hh0 (R.mulUp_pinf_right _ _ hv)
+    | ninf => exact R.mulUp_ne_ninf _ _ hv
+    | pinf => rw [hv] at hneg; exact hneg
+    | nan => rw [hv] at hneg; exact hneg
+  obtain ⟨sd, hsd⟩ := hS
+  obtain ⟨hsk, -⟩ := R.foldl_fin _ _ _ (by simp) (by
+    intro q hq
+    obtain ⟨j, rfl⟩ := (List.mem_ofFn' _ _).mp hq
+    simp) hsd
+  have hs0 : 0 ≤ sd := (Finset.sum_nonneg fun j _ => hδ j).trans (S.sumUp_ge hsk hsd)
+  have hhs : (S.mulUp (S.mulUp (fin (1 / 2)) (fin hmax)) (S.certS δ)).IsFin := by
+    have h : (S.mulUp (S.mulUp (S.mulUp (fin (1 / 2)) (fin hmax)) (S.certS δ))
+      (S.certS δ)).IsFin := hso
+    rw [hsd] at h ⊢
+    exact R.mulUp_fin_left (R.mulUp_ne_ninf _ _) hs0 h
+  have hhf : (S.mulUp (fin (1 / 2)) (fin hmax)).IsFin := by
+    rw [hsd] at hhs
+    exact R.mulUp_fin_left (R.mulUp_ne_ninf _ _) hs0 hhs
+  exact ⟨hsq, hp, hhp, hsl, hli, fun j => (hgh j).1, hha, fun j => (hgh j).2, hbig, hterm, hfk,
+    hsk, hhf, hhs, hso, hlf⟩
+
+/-- **Theorem D-FP for the test the code makes**: under the hypotheses on `H`, `α`, `h_max` and the
+bounds `γ_hi`, `κ_hi`, `ε_g`, `ε_h`, `δ`, `isfinite(t_hi)` and `t_hi < 0` imply `q(x⁺) < q(x)`
+exactly. No other value computed by the test needs a finiteness check. The code's test does not
+check that the bounds are true or that `H` is symmetric: they are the caller's inputs. -/
+theorem certified_descent_of_total (R : S.NonfiniteRules) (H : Matrix (Fin n) (Fin n) ℝ)
+    (hH : H.IsSymm) (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax t : ℝ}
+    (hα : 0 < α)
+    (hγ : qGrad H g x ⬝ᵥ d ≤ γhi)
+    (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi)
+    (hg : ∀ j, |ĝ j - qGrad H g x j| ≤ εg j)
+    (hh : ∀ j, |ĥ j - (H *ᵥ d) j| ≤ εh j)
+    (hδ : ∀ j, |xp j - (x j + α * d j)| ≤ δ j)
+    (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
+    (hT : S.certThi α γhi κhi hmax ĝ εg ĥ εh δ = fin t) (ht : t < 0) :
+    qModel H g xp < qModel H g x :=
+  S.certified_descent_fp H hH g x d xp ĝ εg ĥ εh δ hα hγ hκ hg hh hδ hHmax hmax0
+    (certFinite_of_total R hα hmax0 (fun j => (abs_nonneg _).trans (hδ j)) ⟨t, hT⟩) hT ht
+
+/-- **The three facts alone do not make `isfinite(t_hi)` enough.** Operations that satisfy them but
+return a finite value from non-finite operands certify a step that INCREASES `q`: `CertFinite` in
+`certified_descent_fp` cannot be dropped, and `NonfiniteRules` in `certified_descent_of_total`
+cannot either. -/
+theorem finite_list_needed :
+    ∃ (S : OutwardOps) (H : Matrix (Fin 1) (Fin 1) ℝ) (g x d xp ĝ εg ĥ εh δ : Fin 1 → ℝ)
+      (α γhi κhi hmax t : ℝ), H.IsSymm ∧ 0 < α ∧ qGrad H g x ⬝ᵥ d ≤ γhi ∧
+      d ⬝ᵥ (H *ᵥ d) ≤ κhi ∧ (∀ j, |ĝ j - qGrad H g x j| ≤ εg j) ∧
+      (∀ j, |ĥ j - (H *ᵥ d) j| ≤ εh j) ∧ (∀ j, |xp j - (x j + α * d j)| ≤ δ j) ∧
+      (∀ i j, |H i j| ≤ hmax) ∧ 0 ≤ hmax ∧
+      S.certThi α γhi κhi hmax ĝ εg ĥ εh δ = fin t ∧ t < 0 ∧ qModel H g x < qModel H g xp := by
+  let S : OutwardOps :=
+    { addUp := fun _ y => match y with
+        | fin _ => pinf
+        | _ => fin (-1)
+      mulUp := fun _ _ => pinf
+      mulDn := fun _ _ => pinf
+      addUp_ge := fun _ _ _ h => by simp at h
+      mulUp_ge := fun _ _ _ h => by simp at h
+      mulDn_le := fun _ _ _ h => by simp at h }
+  refine ⟨S, 0, fun _ => 1, fun _ => 0, fun _ => 1, fun _ => 1, fun _ => 1, fun _ => 0,
+    fun _ => 0, fun _ => 0, fun _ => 0, 1, 1, 0, 0, -1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl,
+    ?_, ?_⟩ <;> simp [qGrad, qModel, dotProduct]
+
+end OutwardOps
+
+/-! #### The code's operations, with overflow -/
+
+section Landed
+
+variable (M : FPModel) (Ω : ℝ)
+
+/-- A rounded real result in a format whose largest finite value is `Ω` (`DBL_MAX`): the
+unbounded-exponent rounding if that is in `[−Ω, Ω]`, else an infinity. This is IEEE 754's definition
+of overflow in round-to-nearest. -/
+noncomputable def rndX (r : ℝ) : FpVal :=
+  if Ω < M.fl r then pinf else if M.fl r < -Ω then ninf else fin (M.fl r)
+
+/-- `succ` of `fp_outward.cpp`: `+∞` and NaN stay, `succ(−∞) = −DBL_MAX`, `succ(DBL_MAX) = +∞`. -/
+noncomputable def succX : FpVal → FpVal
+  | fin r => if Ω < M.succ r then pinf else fin (M.succ r)
+  | pinf => pinf
+  | ninf => fin (-Ω)
+  | nan => nan
+
+/-- `pred(v) = −succ(−v)`, so `pred(+∞) = DBL_MAX`. -/
+noncomputable def predX (v : FpVal) : FpVal := (succX M Ω v.neg).neg
+
+/-- IEEE 754 addition. -/
+noncomputable def addX : FpVal → FpVal → FpVal
+  | fin a, fin b => rndX M Ω (a + b)
+  | nan, _ => nan
+  | _, nan => nan
+  | pinf, ninf => nan
+  | ninf, pinf => nan
+  | pinf, _ => pinf
+  | _, pinf => pinf
+  | ninf, _ => ninf
+  | _, ninf => ninf
+
+/-- `+∞ · r`, `r` finite. -/
+noncomputable def infMul (r : ℝ) : FpVal := if 0 < r then pinf else if r < 0 then ninf else nan
+
+/-- IEEE 754 multiplication. -/
+noncomputable def mulX : FpVal → FpVal → FpVal
+  | fin a, fin b => rndX M Ω (a * b)
+  | nan, _ => nan
+  | _, nan => nan
+  | pinf, fin b => infMul b
+  | fin a, pinf => infMul a
+  | ninf, fin b => (infMul b).neg
+  | fin a, ninf => (infMul a).neg
+  | pinf, pinf => pinf
+  | ninf, ninf => pinf
+  | pinf, ninf => ninf
+  | ninf, pinf => ninf
+
+variable {M Ω}
+
+theorem succX_rndX_ge (hΩ : M.rep Ω) {r c : ℝ} (h : succX M Ω (rndX M Ω r) = fin c) :
+    r ≤ c := by
+  unfold rndX at h
+  split_ifs at h with h1 h2
+  · simp [succX] at h
+  · simp only [succX, fin.injEq] at h
+    rw [← h]
+    by_contra hlt
+    have h3 := M.fl_mono (not_le.mp hlt).le
+    rw [M.fl_exact _ (M.rep_neg _ hΩ)] at h3
+    linarith
+  · simp only [succX] at h
+    split_ifs at h
+    simp only [fin.injEq] at h
+    rw [← h]
+    exact M.out_up r
+
+theorem predX_rndX_le (hΩ : M.rep Ω) {r c : ℝ} (h : predX M Ω (rndX M Ω r) = fin c) :
+    c ≤ r := by
+  unfold rndX at h
+  split_ifs at h with h1 h2
+  · simp only [predX, succX, FpVal.neg, neg_neg, fin.injEq] at h
+    rw [← h]
+    by_contra hlt
+    have h3 := M.fl_mono (not_le.mp hlt).le
+    rw [M.fl_exact _ hΩ] at h3
+    linarith
+  · simp [predX, succX, FpVal.neg] at h
+  · simp only [predX, succX, FpVal.neg] at h
+    split_ifs at h
+    simp only [fin.injEq] at h
+    rw [← h, ← M.pred_eq]
+    exact M.out_dn r
+
+variable (M Ω) in
+/-- **The code's `add_up = succ(a + b)`, `mul_up = succ(a * b)`, `mul_dn = pred(a * b)`** in a
+format with largest finite value `Ω` (a representable value). The three facts hold with overflow. -/
+noncomputable def landedOps (hΩ : M.rep Ω) : OutwardOps where
+  addUp x y := succX M Ω (addX M Ω x y)
+  mulUp x y := succX M Ω (mulX M Ω x y)
+  mulDn x y := predX M Ω (mulX M Ω x y)
+  addUp_ge _ _ _ h := succX_rndX_ge hΩ h
+  mulUp_ge _ _ _ h := succX_rndX_ge hΩ h
+  mulDn_le _ _ _ h := predX_rndX_le hΩ h
+
+theorem succX_ne_ninf (v : FpVal) : succX M Ω v ≠ ninf := by
+  cases v <;> simp only [succX] <;> (try split_ifs) <;> simp
+
+theorem predX_ne_pinf (v : FpVal) : predX M Ω v ≠ pinf := by
+  intro h
+  have h1 := succX_ne_ninf (M := M) (Ω := Ω) v.neg
+  unfold predX at h
+  cases hv : succX M Ω v.neg <;> simp_all [FpVal.neg]
+
+theorem landedOps_rules (hΩ : M.rep Ω) : (landedOps M Ω hΩ).NonfiniteRules where
+  addUp_left x y c h := by
+    constructor <;> rintro rfl <;> cases y <;> simp [landedOps, addX, succX] at h
+  addUp_right x y c h := by
+    constructor <;> rintro rfl <;> cases x <;> simp [landedOps, addX, succX] at h
+  mulUp_nan x y c h := by
+    constructor <;> rintro rfl
+    · cases y <;> simp [landedOps, mulX, succX] at h
+    · cases x <;> simp [landedOps, mulX, succX] at h
+  mulUp_pinf_left y c h := by
+    cases y with
+    | fin b =>
+      simp only [landedOps, mulX, infMul] at h
+      split_ifs at h with h1 h2
+      · simp [succX] at h
+      · exact h2
+      · simp [succX] at h
+    | ninf => trivial
+    | pinf => simp [landedOps, mulX, succX] at h
+    | nan => simp [landedOps, mulX, succX] at h
+  mulUp_pinf_right x c h := by
+    cases x with
+    | fin a =>
+      simp only [landedOps, mulX, infMul] at h
+      split_ifs at h with h1 h2
+      · simp [succX] at h
+      · exact h2
+      · simp [succX] at h
+    | ninf => trivial
+    | pinf => simp [landedOps, mulX, succX] at h
+    | nan => simp [landedOps, mulX, succX] at h
+  mulUp_ninf_left y c h := by
+    cases y with
+    | fin b =>
+      simp only [landedOps, mulX, infMul] at h
+      split_ifs at h with h1 h2
+      · exact h1
+      · simp [succX, FpVal.neg] at h
+      · simp [succX, FpVal.neg] at h
+    | pinf => trivial
+    | ninf => simp [landedOps, mulX, succX] at h
+    | nan => simp [landedOps, mulX, succX] at h
+  addUp_ne_ninf _ _ := succX_ne_ninf _
+  mulUp_ne_ninf _ _ := succX_ne_ninf _
+  mulDn_ne_pinf _ _ := predX_ne_pinf _
+
+/-- An up-rounded product that overflowed to `−∞` becomes the finite value `−Ω`. -/
+theorem landed_mulUp_conceals (hΩ : M.rep Ω) {a b : ℝ} (h : mulX M Ω (fin a) (fin b) = ninf) :
+    (landedOps M Ω hΩ).mulUp (fin a) (fin b) = fin (-Ω) := by simp [landedOps, h, succX]
+
+/-- A down-rounded product that overflowed to `+∞` becomes the finite value `Ω`. -/
+theorem landed_mulDn_conceals (hΩ : M.rep Ω) {a b : ℝ} (h : mulX M Ω (fin a) (fin b) = pinf) :
+    (landedOps M Ω hΩ).mulDn (fin a) (fin b) = fin Ω := by
+  simp [landedOps, h, predX, succX, FpVal.neg]
+
+theorem concealed_overflow_aux (hfl : ∀ x, M.fl x = x) (hsu : ∀ x, M.succ x = x + M.η)
+    (hηs : M.η ≤ 1 / 1024) (hΩ : M.rep 64) :
+    ∃ t : ℝ, mulX M 64 (fin 4) (fin (-32)) = ninf ∧
+      (landedOps M 64 hΩ).certThi (n := 1) 4 (-32) 0 0
+        (fun _ => -32) (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) = fin t ∧ t < 0 := by
+  have hη := M.η_pos
+  generalize M.η = e at hsu hηs hη
+  have hee : 0 < e * e := mul_pos hη hη
+  have hee' : e * e ≤ 1 := by nlinarith
+  have hov : mulX M 64 (fin 4) (fin (-32)) = ninf := by
+    simp only [mulX, rndX, hfl]
+    norm_num
+  have hrnd : ∀ r c : ℝ, r + e = c → -64 ≤ r → c ≤ 64 →
+      succX M 64 (rndX M 64 r) = fin c := by
+    intro r c h1 h2 h3
+    have h4 : ¬(64 : ℝ) < r := by linarith
+    have h5 : ¬(64 : ℝ) < c := by linarith
+    simp only [rndX, hfl, ite_eq_right h4, ite_eq_right (not_lt.mpr h2), succX, hsu, h1,
+      ite_eq_right h5]
+  have hslope : (landedOps M 64 hΩ).mulUp (fin 4) (fin (-32)) = fin (-64) :=
+    landed_mulUp_conceals hΩ hov
+  have ha : ∀ a b c : ℝ, a + b + e = c → -64 ≤ a + b → c ≤ 64 →
+      (landedOps M 64 hΩ).addUp (fin a) (fin b) = fin c :=
+    fun a b c => hrnd (a + b) c
+  have hm : ∀ a b c : ℝ, a * b + e = c → -64 ≤ a * b → c ≤ 64 →
+      (landedOps M 64 hΩ).mulUp (fin a) (fin b) = fin c :=
+    fun a b c => hrnd (a * b) c
+  generalize landedOps M 64 hΩ = S at hslope ha hm ⊢
+  have hG : S.addUp (fin |(-32 : ℝ)|) (fin 0) = fin (32 + e) :=
+    ha _ _ _ (by norm_num) (by norm_num) (by linarith)
+  have hH : S.addUp (fin |(0 : ℝ)|) (fin 0) = fin e := ha _ _ _ (by simp) (by simp) (by linarith)
+  have hS : S.addUp (fin 0) (fin 0) = fin e := ha _ _ _ (by ring) (by norm_num) (by linarith)
+  have hαH : S.mulUp (fin 4) (fin e) = fin (5 * e) :=
+    hm _ _ _ (by ring) (by linarith) (by linarith)
+  have hB : S.addUp (fin (32 + e)) (fin (5 * e)) = fin (32 + 7 * e) :=
+    ha _ _ _ (by ring) (by linarith) (by linarith)
+  have hB0 : S.mulUp (fin (32 + 7 * e)) (fin 0) = fin e :=
+    hm _ _ _ (by ring) (by norm_num) (by linarith)
+  have hF : S.addUp (fin 0) (fin e) = fin (2 * e) :=
+    ha _ _ _ (by ring) (by linarith) (by linarith)
+  have hsq : S.mulUp (fin 4) (fin 4) = fin (16 + e) :=
+    hm _ _ _ (by norm_num) (by norm_num) (by linarith)
+  have hP : S.mulUp (fin (16 + e)) (fin 0) = fin e :=
+    hm _ _ _ (by ring) (by norm_num) (by linarith)
+  have hP2 : S.mulUp (fin (1 / 2)) (fin e) = fin (3 / 2 * e) :=
+    hm _ _ _ (by ring) (by linarith) (by linarith)
+  have hL : S.addUp (fin (-64)) (fin (3 / 2 * e)) = fin (-64 + 5 / 2 * e) :=
+    ha _ _ _ (by ring) (by linarith) (by linarith)
+  have hh : S.mulUp (fin (1 / 2)) (fin 0) = fin e :=
+    hm _ _ _ (by ring) (by norm_num) (by linarith)
+  have hhS : S.mulUp (fin e) (fin e) = fin (e * e + e) :=
+    hm _ _ _ rfl (by linarith) (by linarith)
+  have h3 : e * e * e ≤ 1 := by nlinarith
+  have h3' : 0 < e * e * e := mul_pos hee hη
+  have hso : S.mulUp (fin (e * e + e)) (fin e) = fin (e * e * e + e * e + e) :=
+    hm _ _ _ (by ring) (by nlinarith) (by linarith)
+  have hLF : S.addUp (fin (-64 + 5 / 2 * e)) (fin (2 * e)) = fin (-64 + 11 / 2 * e) :=
+    ha _ _ _ (by ring) (by linarith) (by linarith)
+  have hT : S.addUp (fin (-64 + 11 / 2 * e)) (fin (e * e * e + e * e + e)) =
+      fin (-64 + 15 / 2 * e + e * e + e * e * e) :=
+    ha _ _ _ (by ring) (by linarith) (by linarith)
+  refine ⟨-64 + 15 / 2 * e + e * e + e * e * e, hov, ?_, by linarith⟩
+  simp only [OutwardOps.certThi, OutwardOps.certLine, OutwardOps.certP, OutwardOps.certSq,
+      OutwardOps.certSecond, OutwardOps.certS, OutwardOps.certTerms, OutwardOps.certBig,
+      OutwardOps.certG, OutwardOps.certH, OutwardOps.sumUp, List.ofFn_succ, List.ofFn_zero,
+      List.foldl_cons, List.foldl_nil, le_refl, ite_true, hslope, hG, hH, hS, hαH, hB, hB0, hF,
+      hsq, hP, hP2, hL, hh, hhS, hso, hLF, hT]
+
+/-- **A concealed overflow that is certified** (a small countermodel to "a non-finite rounded result
+is always refused", and an instance of every hypothesis of `certified_descent_of_total`). It is
+EXACT ARITHMETIC with largest value `Ω = 64`, not a binary64 execution: one variable, `H = 0`,
+`g = −32`, `x = 0`, `d = 1`, `α = 4`, `x⁺ = 4`. Here `fl(α·γ_hi) = fl(−128) = −∞`, yet `T_hi` is
+finite and negative. The descent is true, by `certified_descent_of_total`. -/
+theorem concealed_overflow :
+    mulX trivialModel 64 (fin 4) (fin (-32)) = ninf ∧
+      (∃ t : ℝ, (landedOps trivialModel 64 trivial).certThi (n := 1) 4 (-32) 0 0
+        (fun _ => -32) (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) = fin t ∧ t < 0) ∧
+      qModel (0 : Matrix (Fin 1) (Fin 1) ℝ) (fun _ => -32) (fun _ => 4) <
+        qModel (0 : Matrix (Fin 1) (Fin 1) ℝ) (fun _ => -32) (fun _ => 0) := by
+  obtain ⟨t, h1, h2, h3⟩ := concealed_overflow_aux triv_fl triv_succ triv_η_small trivial
+  refine ⟨h1, ⟨t, h2, h3⟩, ?_⟩
+  refine (landedOps trivialModel 64 trivial).certified_descent_of_total (landedOps_rules _) 0 ?_
+    _ _ (fun _ => 1) _ _ _ _ _ _ (by norm_num) ?_ ?_ ?_ ?_ ?_ ?_ le_rfl h2 h3 <;>
+    simp [qGrad, dotProduct, Matrix.IsSymm]
+
+end Landed
+
+namespace FPModelR
+
+open FPModel
+
+variable (M : FPModelR)
+
 /-! ### 15c. CERT and Theorem D-FP (design §5.5, errata G5)
 
 `T_hi(α) := (α ×up γ_hi) +up Q +up Σup_j (BIG_j ×up δ_hi,j) +up ((0.5 ×up h_max) ×up S ×up S)`,
@@ -526,9 +1329,9 @@ Claim OUT gives `α ×dn α ≤ α²` unconditionally (`−η ≤ α²` included
 `α²` by a negative `κ_hi` yields an upper bound of `α²κ_hi`, and the outer `×up` is sign-agnostic
 (Claim OUT again). `certP_ge` proves it for every value of `α ×dn α` the model allows.
 
-`CERT(α) :⇔ α > 0 ∧ every quantity finite ∧ T_hi(α) < 0`; the finiteness clause is outside the
-no-overflow model (it only narrows the defined cases), so the Lean `CERT` is `0 < α` plus
-`T_hi(α) < 0`. -/
+`CERT(α) :⇔ α > 0 ∧ every quantity finite ∧ T_hi(α) < 0`; in the no-overflow model every quantity is
+finite, so `CERT` here is `0 < α` plus `T_hi(α) < 0`. For the code's test, overflow included, see
+`OutwardOps.certified_descent_of_total` above. -/
 
 /-- `BIG_j := |ĝ_j| +up ε_g,j +up (α ×up (|ĥ_j| +up ε_h,j))` — the computed bound on
 `|∇q(y)_j|`. -/
@@ -544,7 +1347,8 @@ noncomputable def certP (α κhi : ℝ) : ℝ :=
   if 0 ≤ κhi then M.mulUp (M.mulUp α α) κhi else M.mulUp (M.mulDn α α) κhi
 
 /-- `α²κ ≤ P` whenever `κ ≤ κ_hi` — BOTH branches, the underflowed `α ×dn α = pred(0) = −η`
-case included (see the section header: multiplication by a negative `κ_hi`, not division). Proved. -/
+case included (see the section header: multiplication by a negative `κ_hi`, not division).
+Proved. -/
 theorem certP_ge {α κ κhi : ℝ} (hκ : κ ≤ κhi) : α ^ 2 * κ ≤ M.certP α κhi := by
   have hα2 : 0 ≤ α ^ 2 := sq_nonneg α
   have h0 : α ^ 2 * κ ≤ α ^ 2 * κhi := mul_le_mul_of_nonneg_left hκ hα2
@@ -567,15 +1371,79 @@ noncomputable def certThi {n : ℕ} (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ 
       (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j))))
     (M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ))
 
-/-- **Theorem D-FP** (design §5.5): `CERT(α)` implies `q(x⁺) < q(x)` EXACTLY, for the stored `x`,
-`x⁺` and the QP's own `g`, `H`. Hypotheses are precisely the claims of the preceding groups:
-`γ ≤ γ_hi` and `κ ≤ κ_hi` (`gammaHi_sound`, `kappaHi_sound`), the per-coordinate gradient and
-curvature-product error bounds (`rowGHat_err`, `rowHHat_err`), the AXPY deviation bounds
-(`axpy_coord_sound` — `x⁺` is otherwise arbitrary, so snap and clamp are covered), and
-`h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). Proof: the sketch given at review —
-`q(x⁺) − q(x) = [αγ + ½α²κ] + [∇q(y)ᵀδ + ½δᵀHδ]` with `y = x + αd`, `δ = x⁺ − y`
-(`lemmaD_identity` twice), `|∇q(y)_j| ≤ |ĝ_j| + ε_g,j + α(|ĥ_j| + ε_h,j)` and
-`|δᵀHδ| ≤ h_max·(Σ|δ_j|)²`. Proved. -/
+/-- An operation on reals as an operation on values: finite operands give a finite result. -/
+def liftOp (f : ℝ → ℝ → ℝ) : FpVal → FpVal → FpVal
+  | fin a, fin b => fin (f a b)
+  | _, _ => nan
+
+/-- The operations of the unbounded-exponent model as `OutwardOps`. -/
+noncomputable def valueOps : OutwardOps where
+  addUp := liftOp M.addUp
+  mulUp := liftOp M.mulUp
+  mulDn := liftOp M.mulDn
+  addUp_ge a b _ h := fin.inj h ▸ M.addUp_ge a b
+  mulUp_ge a b _ h := fin.inj h ▸ M.mulUp_ge a b
+  mulDn_le a b _ h := fin.inj h ▸ M.mulDn_le a b
+
+theorem valueOps_sumUp (L : List ℝ) : M.valueOps.sumUp (L.map fin) = fin (M.sumUp L) := by
+  have h : ∀ s : ℝ, (L.map fin).foldl M.valueOps.addUp (fin s) = fin (L.foldl M.addUp s) := by
+    induction L with
+    | nil => exact fun _ => rfl
+    | cons q L ih => exact fun s => ih (M.addUp s q)
+  exact h 0
+
+theorem valueOps_certP (α κhi : ℝ) : M.valueOps.certP α κhi = fin (M.certP α κhi) := by
+  unfold OutwardOps.certP OutwardOps.certSq certP
+  split_ifs <;> rfl
+
+theorem valueOps_certS {n : ℕ} (δ : Fin n → ℝ) : M.valueOps.certS δ = fin (M.certS δ) := by
+  have e : (List.ofFn fun j => fin (δ j)) = (List.ofFn δ).map fin := by rw [List.map_ofFn]; rfl
+  rw [OutwardOps.certS, e, valueOps_sumUp, certS]
+
+theorem valueOps_certTerms {n : ℕ} (α : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) :
+    M.valueOps.certTerms α ĝ εg ĥ εh δ =
+      (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)).map fin := by
+  rw [List.map_ofFn]; rfl
+
+theorem valueOps_certThi {n : ℕ} (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) :
+    M.valueOps.certThi α γhi κhi hmax ĝ εg ĥ εh δ =
+      fin (M.certThi α γhi κhi hmax ĝ εg ĥ εh δ) := by
+  simp only [OutwardOps.certThi, OutwardOps.certLine, OutwardOps.certSecond, valueOps_certP,
+    valueOps_certS, valueOps_certTerms, valueOps_sumUp]
+  rfl
+
+/-- In the unbounded-exponent model every value of the test is finite. -/
+theorem valueOps_certFinite {n : ℕ} (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) :
+    M.valueOps.CertFinite α γhi κhi hmax ĝ εg ĥ εh δ where
+  sq := by unfold OutwardOps.certSq; split_ifs <;> exact ⟨_, rfl⟩
+  p := ⟨_, M.valueOps_certP α κhi⟩
+  half_p := by rw [valueOps_certP]; exact ⟨_, rfl⟩
+  slope := ⟨_, rfl⟩
+  line := by rw [OutwardOps.certLine, valueOps_certP]; exact ⟨_, rfl⟩
+  g_abs _ := ⟨_, rfl⟩
+  h_abs _ := ⟨_, rfl⟩
+  h_scaled _ := ⟨_, rfl⟩
+  big _ := ⟨_, rfl⟩
+  term _ := ⟨_, rfl⟩
+  first_order k := by rw [valueOps_certTerms, ← List.map_take, valueOps_sumUp]; exact ⟨_, rfl⟩
+  s k := by
+    have e : (List.ofFn fun j => fin (δ j)) = (List.ofFn δ).map fin := by rw [List.map_ofFn]; rfl
+    rw [e, ← List.map_take, valueOps_sumUp]
+    exact ⟨_, rfl⟩
+  half_h := ⟨_, rfl⟩
+  half_h_s := by rw [valueOps_certS]; exact ⟨_, rfl⟩
+  second_order := by rw [OutwardOps.certSecond, valueOps_certS]; exact ⟨_, rfl⟩
+  line_first := by
+    rw [OutwardOps.certLine, valueOps_certP, valueOps_certTerms, valueOps_sumUp]
+    exact ⟨_, rfl⟩
+
+/-- **Theorem D-FP in the unbounded-exponent model** (design §5.5): `CERT(α)` implies
+`q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H`. Hypotheses are precisely
+the claims of the preceding groups: `γ ≤ γ_hi` and `κ ≤ κ_hi` (`gammaHi_sound`, `kappaHi_sound`),
+the per-coordinate gradient and curvature-product error bounds (`rowGHat_err`, `rowHHat_err`), the
+AXPY deviation bounds (`axpy_coord_sound` — `x⁺` is otherwise arbitrary, so snap and clamp are
+covered), and `h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). A corollary of
+`OutwardOps.certified_descent_fp`, where every value is finite. Proved. -/
 theorem certified_descent_fp {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
     (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax : ℝ}
     (hα : 0 < α)
@@ -586,145 +1454,10 @@ theorem certified_descent_fp {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.
     (hδ : ∀ j, |xp j - (x j + α * d j)| ≤ δ j)
     (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
     (hcert : M.certThi α γhi κhi hmax ĝ εg ĥ εh δ < 0) :
-    qModel H g xp < qModel H g x := by
-  set y : Fin n → ℝ := x + α • d with hy
-  set dv : Fin n → ℝ := xp - y with hdv
-  have hxp : xp = y + dv := by rw [hdv]; ring
-  have hyj : ∀ j, y j = x j + α * d j := fun j => by
-    rw [hy]; simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  have hdvj : ∀ j, |dv j| ≤ δ j := fun j => by
-    rw [hdv]
-    have e : (xp - y) j = xp j - (x j + α * d j) := by
-      simp only [Pi.sub_apply, hyj j]
-    rw [e]
-    exact hδ j
-  have hδ0 : ∀ j, 0 ≤ δ j := fun j => (abs_nonneg _).trans (hδ j)
-  -- the two exact identities
-  have hid1 : qModel H g y - qModel H g x =
-      α * (qGrad H g x ⬝ᵥ d) + 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) := by
-    rw [hy]
-    exact lemmaD_identity H hH g x d α
-  have hid2 : qModel H g xp - qModel H g y =
-      qGrad H g y ⬝ᵥ dv + 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) := by
-    have h := lemmaD_identity H hH g y dv 1
-    rw [one_smul, ← hxp] at h
-    rw [h]
-    ring
-  -- (1) α·γ ≤ α ×up γ_hi
-  have hB1 : α * (qGrad H g x ⬝ᵥ d) ≤ M.mulUp α γhi :=
-    (mul_le_mul_of_nonneg_left hγ hα.le).trans (M.mulUp_ge _ _)
-  -- (2) ½α²κ ≤ Q = 0.5 ×up P
-  have hB2 : 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) ≤ M.mulUp (1 / 2) (M.certP α κhi) := by
-    have hP := M.certP_ge hκ (α := α)
-    calc 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) = 1 / 2 * (α ^ 2 * (d ⬝ᵥ (H *ᵥ d))) := by ring
-      _ ≤ 1 / 2 * M.certP α κhi := by linarith
-      _ ≤ M.mulUp (1 / 2) (M.certP α κhi) := M.mulUp_ge _ _
-  -- (3) ∇q(y)ᵀδ ≤ Σup_j (BIG_j ×up δ_j)
-  have hgy : ∀ j, |qGrad H g y j| ≤ M.certBig α ĝ εg ĥ εh j := by
-    intro j
-    have e : qGrad H g y j = qGrad H g x j + α * (H *ᵥ d) j := by
-      rw [hy]
-      simp only [qGrad, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      ring
-    have habs1 : |qGrad H g x j| ≤ |ĝ j| + εg j := by
-      have h1 : |qGrad H g x j| ≤ |ĝ j| + |qGrad H g x j - ĝ j| := by
-        have := abs_add_le (ĝ j) (qGrad H g x j - ĝ j)
-        simpa using this
-      have h2 : |qGrad H g x j - ĝ j| ≤ εg j := by rw [abs_sub_comm]; exact hg j
-      linarith
-    have habs2 : |(H *ᵥ d) j| ≤ |ĥ j| + εh j := by
-      have h1 : |(H *ᵥ d) j| ≤ |ĥ j| + |(H *ᵥ d) j - ĥ j| := by
-        have := abs_add_le (ĥ j) ((H *ᵥ d) j - ĥ j)
-        simpa using this
-      have h2 : |(H *ᵥ d) j - ĥ j| ≤ εh j := by rw [abs_sub_comm]; exact hh j
-      linarith
-    have h3 : |qGrad H g y j| ≤ (|ĝ j| + εg j) + α * (|ĥ j| + εh j) := by
-      rw [e]
-      have h4 := abs_add_le (qGrad H g x j) (α * (H *ᵥ d) j)
-      have h5 : |α * (H *ᵥ d) j| = α * |(H *ᵥ d) j| := by
-        rw [abs_mul, abs_of_pos hα]
-      have h6 : α * |(H *ᵥ d) j| ≤ α * (|ĥ j| + εh j) :=
-        mul_le_mul_of_nonneg_left habs2 hα.le
-      linarith
-    have h7 : |ĝ j| + εg j ≤ M.addUp |ĝ j| (εg j) := M.addUp_ge _ _
-    have h8 : α * (|ĥ j| + εh j) ≤ M.mulUp α (M.addUp |ĥ j| (εh j)) :=
-      (mul_le_mul_of_nonneg_left (M.addUp_ge _ _) hα.le).trans (M.mulUp_ge _ _)
-    have h9 := M.addUp_ge (M.addUp |ĝ j| (εg j)) (M.mulUp α (M.addUp |ĥ j| (εh j)))
-    unfold certBig
-    linarith
-  have hB3 : qGrad H g y ⬝ᵥ dv ≤
-      M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)) := by
-    have hterm : ∀ j, qGrad H g y j * dv j ≤ M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j) := by
-      intro j
-      have h1 : qGrad H g y j * dv j ≤ |qGrad H g y j| * |dv j| := by
-        calc qGrad H g y j * dv j ≤ |qGrad H g y j * dv j| := le_abs_self _
-          _ = |qGrad H g y j| * |dv j| := abs_mul _ _
-      have h2 : |qGrad H g y j| * |dv j| ≤ M.certBig α ĝ εg ĥ εh j * δ j :=
-        mul_le_mul (hgy j) (hdvj j) (abs_nonneg _) ((abs_nonneg _).trans (hgy j))
-      exact (h1.trans h2).trans (M.mulUp_ge _ _)
-    calc qGrad H g y ⬝ᵥ dv = ∑ j, qGrad H g y j * dv j := rfl
-      _ ≤ ∑ j, M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j) :=
-          Finset.sum_le_sum fun j _ => hterm j
-      _ = (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)).sum :=
-          List.sum_ofFn.symm
-      _ ≤ M.sumUp _ := M.sumUp_ge _
-  -- (4) ½δᵀHδ ≤ (0.5 ×up h_max) ×up S ×up S
-  have hSd : ∑ j, |dv j| ≤ M.certS δ := by
-    calc ∑ j, |dv j| ≤ ∑ j, δ j := Finset.sum_le_sum fun j _ => hdvj j
-      _ = (List.ofFn δ).sum := List.sum_ofFn.symm
-      _ ≤ M.certS δ := M.sumUp_ge _
-  have hSd0 : 0 ≤ ∑ j, |dv j| := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have hS0 : 0 ≤ M.certS δ := hSd0.trans hSd
-  have hrow : ∀ i, |(H *ᵥ dv) i| ≤ hmax * ∑ j, |dv j| := by
-    intro i
-    have e2 : (H *ᵥ dv) i = ∑ j, H i j * dv j := rfl
-    rw [e2]
-    calc |∑ j, H i j * dv j| ≤ ∑ j, |H i j * dv j| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ j, hmax * |dv j| := Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          exact mul_le_mul_of_nonneg_right (hHmax i j) (abs_nonneg _)
-      _ = hmax * ∑ j, |dv j| := (Finset.mul_sum _ _ _).symm
-  have hquad_real : dv ⬝ᵥ (H *ᵥ dv) ≤ hmax * ((∑ j, |dv j|) * (∑ j, |dv j|)) := by
-    calc dv ⬝ᵥ (H *ᵥ dv) = ∑ i, dv i * (H *ᵥ dv) i := rfl
-      _ ≤ ∑ i, |dv i| * (hmax * ∑ j, |dv j|) := Finset.sum_le_sum fun i _ => by
-          calc dv i * (H *ᵥ dv) i ≤ |dv i * (H *ᵥ dv) i| := le_abs_self _
-            _ = |dv i| * |(H *ᵥ dv) i| := abs_mul _ _
-            _ ≤ |dv i| * (hmax * ∑ j, |dv j|) :=
-                mul_le_mul_of_nonneg_left (hrow i) (abs_nonneg _)
-      _ = hmax * ((∑ i, |dv i|) * (∑ j, |dv j|)) := by
-          rw [← Finset.sum_mul]
-          ring
-  have hB4 : 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) ≤
-      M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ) := by
-    set Sd := ∑ j, |dv j| with hSdDef
-    set S := M.certS δ with hSDef
-    have hm1 : (1 : ℝ) / 2 * hmax ≤ M.mulUp (1 / 2) hmax := M.mulUp_ge _ _
-    have hm2 := M.mulUp_ge (M.mulUp (1 / 2) hmax) S
-    have hm3 := M.mulUp_ge (M.mulUp (M.mulUp (1 / 2) hmax) S) S
-    have h2 : Sd * Sd ≤ S * S := mul_le_mul hSd hSd hSd0 hS0
-    have h3 : 1 / 2 * hmax * S ≤ M.mulUp (1 / 2) hmax * S :=
-      mul_le_mul_of_nonneg_right hm1 hS0
-    have h4 : 1 / 2 * hmax * S * S ≤ M.mulUp (M.mulUp (1 / 2) hmax) S * S :=
-      mul_le_mul_of_nonneg_right (h3.trans hm2) hS0
-    have h5 : 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) ≤ 1 / 2 * (hmax * (Sd * Sd)) := by
-      linarith [hquad_real]
-    have h6 : 1 / 2 * (hmax * (Sd * Sd)) ≤ 1 / 2 * (hmax * (S * S)) := by
-      have := mul_le_mul_of_nonneg_left h2 hmax0
-      linarith
-    have e : 1 / 2 * (hmax * (S * S)) = 1 / 2 * hmax * S * S := by ring
-    linarith
-  -- assemble
-  have ha1 := M.addUp_ge (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi))
-  have ha2 := M.addUp_ge
-    (M.addUp (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi)))
-    (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)))
-  have ha3 := M.addUp_ge
-    (M.addUp (M.addUp (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi)))
-      (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j))))
-    (M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ))
-  have hfinal := hcert
-  unfold certThi at hfinal
-  linarith [hid1, hid2, hB1, hB2, hB3, hB4]
+    qModel H g xp < qModel H g x :=
+  M.valueOps.certified_descent_fp H hH g x d xp ĝ εg ĥ εh δ hα hγ hκ hg hh hδ hHmax hmax0
+    (M.valueOps_certFinite α γhi κhi hmax ĝ εg ĥ εh δ)
+    (M.valueOps_certThi α γhi κhi hmax ĝ εg ĥ εh δ) hcert
 
 /-! #### The end-to-end dense composition
 
