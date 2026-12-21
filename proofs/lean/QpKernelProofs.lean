@@ -35,6 +35,19 @@ import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
 import QpKernelProofs.G16Models
+import QpKernelProofs.PhaseOneArith
+import QpKernelProofs.Phase1RT
+import QpKernelProofs.TermRep
+import QpKernelProofs.ResetModel
+import QpKernelProofs.Phase1Labels
+import QpKernelProofs.DriftModel
+import QpKernelProofs.SnapBox
+import QpKernelProofs.TwoSum
+import QpKernelProofs.LuCert
+import QpKernelProofs.RepairInput
+import QpKernelProofs.KernelTerminal
+import QpKernelProofs.EntryLabels
+import QpKernelProofs.PricingRestart
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -104,6 +117,33 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
   group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
+* `QpKernelProofs.PhaseOneArith` — self-contained counting, headroom, 1-norm and
+  round-to-nearest lemmas for the two-phase kernel's rules.
+* `QpKernelProofs.Phase1RT` — one phase-1 iteration of the two-phase kernel. The ratio
+  test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
+  test, the per-call box keeps satisfied sides, and the size of a shift re-read.
+* `QpKernelProofs.TermRep` — finite termination across basis repairs, with the bound on
+  removals per label derived from the entry rule, for a fixed finite set of stationary points per epoch.
+* `QpKernelProofs.ResetModel` — phase-1 re-entries are bounded by the reset schedule.
+* `QpKernelProofs.Phase1Labels` — phase-1 label moves, the number of superbasics, and the
+  work and separation of pricing passes.
+* `QpKernelProofs.DriftModel` — one machine for the drift protocol, the drift checks and
+  the exit answer, with bounds on protocol work, restarts, discards and re-evaluations.
+* `QpKernelProofs.SnapBox` — a crossed pair within tolerance is snapped to one point,
+  and the trust-region window cannot cross.
+* `QpKernelProofs.TwoSum` — TwoSum is exact under any nearest rounding on the 53-bit
+  grid with gradual underflow, and this does not follow from the abstract model.
+* `QpKernelProofs.LuCert` — slack reduction for `±1` slack columns, a lower bound on the
+  smallest singular value from computed triangular factors, and the refresh rule for certified
+  bounds.
+* `QpKernelProofs.RepairInput` — with slacks selected first, a repair round removes
+  structural columns only, and rounds are bounded by the structural columns at the start.
+* `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
+  snapped variable, and infeasibility proved over a larger box.
+* `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
+  of the basis, and a re-basis that keeps the basic slacks of equality rows.
+* `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
+  factorized anew, with bounds on restarts and direction solves.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

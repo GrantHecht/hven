@@ -61,7 +61,7 @@ component (group 14k); `band_untied_refuted` is an abstract-model counterexample
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -154,6 +154,15 @@ names the review commit of its group (the Lean docstrings carry no review status
   RESOLVED, "No new blocking problem was introduced."; 11 new-item rows: 9 FAITHFUL,
   2 FAITHFUL-WITH-WORDING (`congZhi`/`congZhi_ge`, `cong_fp_constructed_stored`). Its permitted
   wording is the group 16 paragraph below.
+
+- **Group 17** — independent statement review, 2026-12-21, in four parts with two cross-reads. It
+  covers the statements at `b499bb8f1`. The readers read them at earlier commits, the last one
+  `d1dafd21a`; no statement that remains has changed since it was read, and later docstring changes
+  follow the readers' notes. Two parts first ended "SIGNOFF: no" (`no_bar_diverges` was too weak;
+  the removals made at the entry of a solve were not counted); after one fix round all four end
+  "SIGNOFF: yes". Both cross-reads of the pricing statements end "SIGNOFF: no (1 blocking finding:
+  run_is_path)"; that theorem is removed at `b499bb8f1`, so no blocking finding is open. Not
+  covered: the proof steps, and any C++ procedure. It gives no permitted wording.
 
 ## Contract sheets
 
@@ -397,7 +406,7 @@ at `ff233ad5b`; the `FpRank` re-pin to `61aad73a5` by the review at `9b02b23b6`.
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
-| `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the REPAIR-r5 schedule (at most four rounds, ending at an accepted basis; three readings by the shape of run) under H-SLACK with abstract acceptance and removal rules; round 4 = all-slack and certified exactly; `D ≤ m_s` is only the trivial cardinality bound, and the re-entry pass is not modelled. Hypotheses: H-SLACK (`accepted ∅`), removal sets nonempty subsets. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
+| `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the REPAIR-r5 schedule (at most four rounds, ending at an accepted basis; three readings by the shape of run) under H-SLACK with abstract acceptance and removal rules; round 4 = all-slack and certified exactly; `D ≤ m_s` is only the trivial cardinality bound, and the re-entry pass is not modelled. Hypotheses: H-SLACK (`accepted ∅`), removal sets are subsets, and nonempty for a basis that is not accepted [CHANGED 2026-12-21, group 17]. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
 | `TermModel.Step`, `step_measure_lt`, `no_infinite_run`, `no_self_step` | T-R2 r5 §4 TERM-ND-r5 (route 2: `μ ∈ ℕ⁵` decreases at every step) | proved, TRUE as stated given the encoding | machine: MOVE-to-blocker, MOVE-to-minimizer, ADD (exchange internal, X2), THAW-APPEND, APPEND, merged THAW-MOVE/DELETE-MOVE; no SWAP; START not a step; rule C priorities as guards, free choice within a class (covers every tie rule). Facts A, B, T3 are conditions on the steps, Fact C a model field; invariant `|W ∪ T| ≤ n` with a held blocker new and fitting (Fact B); a carried direction is created only by a departure, never by ADD |
 | `run_window`, `no_infinite_run_core`, `deterministic_run_finite` | T-R2 r5 §4 Corollary (route 1, `term_nd_core` window) | proved with exactly `B = 2n + 2|T₀| + 3` | potential `Φ = (2(n − |W ∪ T|) − b) + 4|T| + 2c + (1 − [s = 0 ∧ b = 0])`; uses `|T| ≤ |W ∪ T|` and "ADD never creates a carried direction" |
 | `concrete_window` | T-R2 r5 §3 X3 / §4 (`2B + 1` concrete steps) | proved | re-basis = concrete step with abstract state fixed, never two in a row |
@@ -993,6 +1002,50 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `triv_guarded_one_row`, `po_l2a_guarded_consistent`, `po_l2a_guarded_concrete_consistent` | consistency models (PROCESS rule 5): `trivialModel`, `m = 1`, `B = X̂ = [1]`; every hypothesis holds and the GUARDED conversion returns `some σ`, `σ > 0` | proved | NOT exercised: genuine rounding (`trivialModel` rounds exactly), binary64 underflow, `m > 1` (several rows, off-diagonal residual entries), nonzero residuals, loose readings, the refusal path (see the witness below), overflow |
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
+
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`)
+
+*(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
+code exists. Independent readers compared each statement with the design; "reviewed" means that the statements
+and docstrings say what the design says, within the scope given here, and nothing more. No C++ procedure is
+covered by this group. Several corrections follow a reader's own proposal: the countermodels of `TermRep` and
+the statements about a pricing pass were therefore read by a second reader, the others only by the reader who
+proposed them.
+
+*(2026-12-21)* The last cross-read, of `d1dafd21a`, ends with "SIGNOFF: no (1 blocking finding: run_is_path)".
+That theorem was to show that the two pricing models agree, but its statement did not tie the path of the
+label model to the run. The same cross-read found `segment_solves_le` faithful. `b499bb8f1` removes
+`run_is_path`, on which no other theorem rested, and changes no other statement. So no blocking finding is
+open, and the review holds for everything that remains. The agreement of the two pricing models is not proved.
+
+Three kinds of result, not to be confused:
+- *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `LuCert`, `KernelTerminal`. The
+  exponent range is unbounded, so overflow is outside the statements;
+- *the 53-bit grid*: `TwoSum` proves exactness for every nearest rounding with subnormals, without overflow. It
+  cannot be derived from the laws of `FPModel` (`twosum_not_from_FPModel`);
+- *abstract machines*: `TermRep`, `ResetModel`, `Phase1Labels`, `EntryLabels`, `PricingRestart`, `DriftModel`,
+  `RepairInput`, and the refresh rule in `LuCert`. Numerical outcomes are free choices within the stated
+  hypotheses. That the code follows the machine is not proved. `EntryLabels` also has exact linear algebra.
+
+| Module | Main results | What it says | Scope and hypotheses |
+|---|---|---|---|
+| `PhaseOneArith` | `reentry_event_bound`, `reset_arith`, `headroom_arith`, `sigma_ind_scaled_le`, `ascent_telescope`, `twosum_exact_decision` | counting bound for capped events; at most `√(M/5)` resets when their gaps fit in a budget `M`; the constants of the tolerance budget leave room for `n ≤ 12000`; a scaled lower bound on `σ_min` from the 1-norm of the inverse; the ascent budget telescopes | self-contained lemmas. `twosum_exact_decision` takes exactness as a hypothesis; `TwoSum` proves it for nearest rounding on the grid |
+| `Phase1RT` | `search_ends_passing`, `pivot_passes`, `held_sides`, `clamp_reread`, `stays_in_box` | for an eligible entering variable the two-pass ratio test ends at a finite step, at a basic variable that passed the element test or at a side or breakpoint of the entering variable itself; every exchange pivot is at least `τ` in magnitude; sides that were held stay held after the clamped step, and a point in the box stays in it; after a clamped step the residual of a row differs from its shift by a bounded amount | one phase-1 iteration; rounding monotone with `fl 0 = 0`; the inner difference is assumed not to overflow; residuals in `clamp_reread` are exact |
+| `SnapBox` | `snap_box_consistent`, `window_ordered`, `window_inf`, `centre_rep` | a box crossed by at most the tolerance is snapped to one point within the tolerance of both sides; the trust-region window cannot cross | finite sides are doubles; the half-width is not negative |
+| `TwoSum` | `twoSum_exact`, `twosum_decision`, `window_rounds_inward` | the entry decision `l − u ≤ t` is exact; the stored window can be smaller than the exact one, so infeasibility in it does not carry over | `l`, `u`, `t` are doubles; operands in the order `(l, −u)`; no overflow; subnormals kept |
+| `LuCert` | `slack_red_signed`, `nucleusConv_sound`, `po_l1_lusol`, `Refresh.refresh_invariant` | with slack columns `±e_i`, a bound for the nucleus gives one for the basis; a lower bound on `σ_min` from triangular factors with a certified residual; from a start without a bound, the refresh rule never stores an unsound one | how bounds on the inverses of the triangular factors are computed is not modelled; the reading from factors is switched off in the rule |
+| `RepairInput` | `slack_isLib`, `round_spec`, `rounds_le`, `slacks_first_needed`, `remove_ne_fails` | with slacks selected first a repair round removes structural columns only, and there are at most as many rounds as structural columns at the start; without that order a round can remove nothing | the library facts are hypotheses; `rounds_le` assumes that every round names a column; that a rejected basis names a column is not derived |
+| `KernelTerminal` | `depblk_guard_sound`, `depblk_guard_fp`, `depblk_zero_tol_fp`, `snapped_kkt`, `label_sound_snapped`, `label_sound_hull` | the guard for a skipped blocker is sound, and as computed it never holds at tolerance zero; the multiplier of a snapped variable, of either sign, splits into two valid ones; infeasibility of a box carries over to boxes inside it | computed rate and residual are given numbers |
+| `TermRep` | `step_measure_lt_rep`, `no_infinite_run_rep`, `stutter_bound`; countermodels `no_bar_diverges`, `data_change_diverges`, `stutter_between_only_fails` | no infinite run across basis repairs when a label removed twice may not enter again; without that bar, or when the data change without a repair, there is one | exact arithmetic; finitely many stationary points per epoch; departures have positive length; the countermodels are runs of the abstract machine, not of a QP |
+| `ResetModel` | `reentry_bound`, `bound_attained`, `bound_fails_without_raise` | at most `2 + √(M/5)` re-entries to phase 1 in `M` minor iterations; this fails if a re-entry does not lengthen the sequence | counters only |
+| `Phase1Labels` | `superbasic_count`, `solves_le`, `tried_once`, `next_pass_differs`, `pass_separated`, `cut_short_by_restart`, `part_path`, `basis_path` | the number of superbasics does not rise at a step; at most `nx` direction solves between two restarts of a pass; a variable with equal bounds never becomes superbasic, if the partition rule holds at the start | label moves of phase 1 only; which variables have equal bounds is given; termination of phase 1 is not claimed |
+| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds through the entry and phase 1; a good choice on the reduced rows can be badly conditioned on all rows | the matrix part and the label part are not linked by a theorem; no bound on conditioning |
+| `PricingRestart` | `restarts_le`, `restarts_attained`, `segment_solves_le`, `pass_solves_le`, `result_from_standing` | at most 21 restarts in one pass, and the model allows 21; at most `n` direction solves between two restarts, `n` the size of a set that contains every candidate; at most `22·nx` in the whole pass, `nx` the number of labels that are not basic; the result rests on the factors that stand at the end | what makes a solve fail is a free choice; solves repeated inside a reaction to test new factors are not counted; that a run is a path of the label model in `Phase1Labels` is not proved |
+| `DriftModel` | `protocol_bound`, `protocol_progress`, `protocol_status`, `unfixable_once`, `quiescent_only`, `exit_rerun_bound`, `answer_not_stale`, `phase_one_residual` | work of one drift protocol run (at most 23 factorizations, 22 without a remake); checks run only at quiescent points; an exit answer is acted on only after its tests were evaluated at the current point and with the standing factors | drift is a function of the point and the working data (a deterministic row pass in the code); that one evaluation of the exit tests uses the standing factors is part of the rules |
+
+[CHANGED 2026-12-21] `RepairRule.remove_ne` (group 10d) asks for a nonempty removal set only when the basis is NOT
+accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
+any size. Runs that end in a status are outside the structure.
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed @ `9b02b23b6`)
 
