@@ -138,7 +138,8 @@ namespace Inst
 
 variable {N : ℕ} (I : Inst N)
 
-/-- The rate at which `c.1` moves toward (positive) or away from (negative) its side `c.2`. -/
+/-- The rate at which the residual of side `c.2` of `c.1` grows. For a satisfied side a positive rate
+moves toward the side; for a violated one it moves further away. -/
 def rate (c : Fin N × Side) : ℝ :=
   match c.2 with
   | .up => I.p c.1
@@ -499,7 +500,8 @@ theorem away_ends_in_exchange (h : I.WF) (he : I.Eligible) {s : Side}
 /-- **Equality rows.** An equality's two residuals are opposite. When its slack is violated on one side
 and moves back, the other side is a hard side whose computed exact step IS the breakpoint, so the row
 cannot be carried through to the other side beyond that side's tolerance: either kind of stop at this
-label is at the same point, up to the row side's minimum step. -/
+label is at the same point, up to the row side's minimum step. The statement is the equality of the
+two computed steps; that the step respects the hard side is the ratio test's own bound. -/
 theorem equality_far_side {j : Fin N} {s s' : Side} (hs : s' ≠ s)
     (hval : I.val (j, s') = -I.val (j, s)) (hr : I.rate (j, s) < 0) :
     I.ratio2 (j, s') = I.bpAt (j, s) := by

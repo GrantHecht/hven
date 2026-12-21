@@ -790,3 +790,4 @@
 'QpKernelProofs.PricingRestart.kept_result' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.PricingRestart.kept_solves_le' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.PricingRestart.kept_set_mixes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.TermRep.Witness.other_steps_reachable' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -849,3 +849,5 @@ import QpKernelProofs
 #print axioms QpKernelProofs.PricingRestart.kept_result
 #print axioms QpKernelProofs.PricingRestart.kept_solves_le
 #print axioms QpKernelProofs.PricingRestart.kept_set_mixes
+-- TermRep: the remaining transitions are reachable
+#print axioms QpKernelProofs.TermRep.Witness.other_steps_reachable

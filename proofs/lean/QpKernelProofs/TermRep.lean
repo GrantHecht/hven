@@ -16,7 +16,10 @@ removals per label" is DERIVED (`step_inv_rep`), not assumed.
 
 Not modelled: how a repair chooses the columns, its (finite) inner factorizations, every exit with a
 status (such an event ends the run), nontrivial reset moves, phase-1 visits, release moves, and
-every effect of rounding. The theorems speak only of runs that satisfy the exact control rule.
+every effect of rounding. Excluded by hypothesis: a departure of zero length (a departure strictly
+decreases `q`); an ADD that gives its row a shift outside a finite set fixed at the epoch's start;
+and a working set with infinitely many stationary points, such as a line of minimizers of a singular
+convex problem on a face. The theorems speak only of runs that satisfy the exact control rule.
 -/
 
 namespace QpKernelProofs
@@ -335,9 +338,10 @@ decreases of `q` tend to zero here; whether they can do so in a QP with shifted 
 theorem data_change_diverges :
     ∃ (e : ℕ → ℕ) (f : ℕ → MState Unit ℕ),
       (∀ k x, 0 ≤ (lineModel (e k)).q x) ∧
-      (∀ k, (lineModel (e k)).Inv (f k)) ∧ ∀ k, (lineModel (e k)).Step (f k) (f (k + 1)) := by
+      (∀ k, (lineModel (e k)).Inv (f k)) ∧ (∀ k, (lineModel (e k)).Step (f k) (f (k + 1))) ∧
+      ∀ k, e (k + 1) ≠ e k → (f k).blk ≠ none ∧ (f (k + 1)).x = (f k).x := by
   refine ⟨fun k => k / 2, fun k => if k % 2 = 0 then ⟨{()}, ∅, k / 2, false, none⟩
-      else ⟨∅, ∅, k / 2 + 1, false, some ()⟩, fun k x => ?_, fun k => ?_, fun k => ?_⟩
+      else ⟨∅, ∅, k / 2 + 1, false, some ()⟩, fun k x => ?_, fun k => ?_, fun k => ?_, fun k hk => ?_⟩
   · simp only [lineModel]; positivity
   · by_cases hk : k % 2 = 0 <;> simp [hk, TermModel.Inv, lineModel]
   · by_cases hk : k % 2 = 0
@@ -357,46 +361,60 @@ theorem data_change_diverges :
         (σ := (⟨∅, ∅, k / 2 + 1, false, some ()⟩ : MState Unit ℕ)) (a := ()) (car' := false)
         rfl (by simp)
       simpa [hk, h1, h2] using this
+  · have h : k % 2 ≠ 0 := fun h => hk (by show (k + 1) / 2 = k / 2; omega)
+    have h1 : (k + 1) % 2 = 0 := by omega
+    simp [h, h1]; omega
 
-/-- **Shifts set at ADD give infinitely many stationary points for ONE working set.** One variable,
-one row `x ≤ s` whose shift `s` may be any value in `(0, δ]`: with the row working, every shifted
-face is a single point, stationary for every objective. -/
+/-- **Shifts set at ADD give infinitely many faces for ONE working set.** One variable, one row
+`x ≤ s` whose shift `s` may be any value in `(0, δ]`: with the row working the face is the single
+point `s`. There are infinitely many such points, so no finite set contains them. (With no free
+direction left, each is stationary on its face for every objective; that is not in the statement.)
+-/
 theorem shifted_faces_infinite {δ : ℝ} (hδ : 0 < δ) :
     {x : ℝ | ∃ s ∈ Set.Ioc 0 δ, x = s}.Infinite := by
   have : {x : ℝ | ∃ s ∈ Set.Ioc 0 δ, x = s} = Set.Ioc 0 δ := by ext x; simp
   rw [this]
   exact Set.Ioc_infinite hδ
 
-/-- **The entry bar is needed**: without it, "repair drops the row, a zero-length move holds the row
-as blocker, ADD puts it back" repeats for ever. The repair's effect here satisfies every clause of
-`Repair` except the count of removals. -/
+/-- **The entry bar is needed.** With `Repair` as it is, counts included, but abstract steps whose
+new basic labels are NOT barred, there is an infinite run with infinitely many repairs: a repair
+removes the only structural column and drops the row, a zero-length move holds the row as blocker,
+and ADD puts row and column back. A run of the abstract machine, not of a QP. -/
 theorem no_bar_diverges :
-    ∃ (M : TermModel Unit ℕ) (f : ℕ → MState Unit ℕ), M.Inv (f 0) ∧
-      ∀ k, M.Step (f k) (f (k + 1)) ∨
-        ((f (k + 1)).x = (f k).x ∧ (f (k + 1)).W ⊆ (f k).W ∧
-          ((f (k + 1)).W ∪ (f (k + 1)).T).card ≤ M.n ∧ (f (k + 1)).car = false ∧
-          (f (k + 1)).blk = none) := by
+    ∃ (M : Unit → TermModel Unit ℕ) (f : ℕ → RState Unit ℕ Unit Unit), Inv M (f 0) ∧
+      (∀ k, (∃ J, Repair M (f k) (f (k + 1)) J) ∨
+        ((M (f k).ep).Step (f k).ab (f (k + 1)).ab ∧ (f (k + 1)).ep = (f k).ep ∧
+          (f (k + 1)).cnt = (f k).cnt)) ∧
+      ∀ k, ∃ j, k ≤ j ∧ ∃ J, Repair M (f j) (f (j + 1)) J := by
   let M : TermModel Unit ℕ :=
     { n := 1, q := fun _ => 0, Sig := ∅, done := fun _ => False, thawAppOk := fun _ _ => False,
       thawOk := fun _ _ => False, delOk := fun _ _ => False, factC := fun _ _ _ h => h.elim }
-  refine ⟨M, fun k => if k % 3 = 0 then ⟨{()}, ∅, 0, false, none⟩
-    else if k % 3 = 1 then ⟨∅, ∅, 0, false, none⟩ else ⟨∅, ∅, 0, false, some ()⟩, ?_, fun k => ?_⟩
-  · simp [TermModel.Inv, M]
-  · have h3 : k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 := by omega
-    rcases h3 with h | h | h
-    · right
-      have h1 : (k + 1) % 3 = 1 := by omega
-      simp [h, h1]
-    · left
-      have h1 : (k + 1) % 3 = 2 := by omega
-      have := TermModel.Step.moveBlk (M := M) (σ := (⟨∅, ∅, 0, false, none⟩ : MState Unit ℕ))
-        (a := ()) (x' := 0) rfl (by simp [M]) le_rfl (by simp) (by simp [M])
-      simpa [h, h1] using this
-    · left
-      have h1 : (k + 1) % 3 = 0 := by omega
-      have := TermModel.Step.add (M := M) (σ := (⟨∅, ∅, 0, false, some ()⟩ : MState Unit ℕ))
-        (a := ()) (car' := false) rfl (by simp)
-      simpa [h, h1] using this
+  let f : ℕ → RState Unit ℕ Unit Unit := fun k =>
+    if k % 3 = 0 then ⟨⟨{()}, ∅, 0, false, none⟩, (), {()}, fun _ => k / 3⟩
+    else if k % 3 = 1 then ⟨⟨∅, ∅, 0, false, none⟩, (), ∅, fun _ => k / 3 + 1⟩
+    else ⟨⟨∅, ∅, 0, false, some ()⟩, (), ∅, fun _ => k / 3 + 1⟩
+  have hrep : ∀ k, k % 3 = 0 → Repair (fun _ => M) (f k) (f (k + 1)) {()} := by
+    intro k h
+    have h1 : (k + 1) % 3 = 1 := by omega
+    have h2 : (k + 1) / 3 = k / 3 := by omega
+    constructor <;> simp [f, h, h1, h2, M]
+  refine ⟨fun _ => M, f, ⟨by simp [f, TermModel.Inv, M], by simp [f], by simp [f]⟩, fun k => ?_,
+    fun k => ⟨3 * k, by omega, _, hrep _ (by omega)⟩⟩
+  have h3 : k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 := by omega
+  rcases h3 with h | h | h
+  · exact Or.inl ⟨_, hrep k h⟩
+  · right
+    have h1 : (k + 1) % 3 = 2 := by omega
+    have h2 : (k + 1) / 3 = k / 3 := by omega
+    have := TermModel.Step.moveBlk (M := M) (σ := (⟨∅, ∅, 0, false, none⟩ : MState Unit ℕ))
+      (a := ()) (x' := 0) rfl (by simp [M]) le_rfl (by simp) (by simp [M])
+    exact ⟨by simpa [f, h, h1] using this, by simp [f, h, h1], by simp [f, h, h1, h2]⟩
+  · right
+    have h1 : (k + 1) % 3 = 0 := by omega
+    have h2 : (k + 1) / 3 = k / 3 + 1 := by omega
+    have := TermModel.Step.add (M := M) (σ := (⟨∅, ∅, 0, false, some ()⟩ : MState Unit ℕ))
+      (a := ()) (car' := false) rfl (by simp)
+    exact ⟨by simpa [f, h, h1] using this, by simp [f, h, h1], by simp [f, h, h1, h2]⟩
 
 open Classical in
 /-- **"At most `C` identity events between two decreasing steps" is not enough.** A run of `C + 1`
@@ -420,8 +438,10 @@ Minimize `½((x₀ − 2)² + (x₁ + 1)²)` with rows `x₀ ≥ 0`, `x₁ ≥ 0
 `x_j`; `(j, true)` is a temporary that freezes `x_j` at its value at the epoch's start, which is the
 epoch's data. The predicates of the control rule are the QP's own. Exercised: a move to a blocker,
 an ADD, a repair that drops a working row and freezes a variable, a new epoch, a departure from the
-temporary, and a terminal state at the QP's solution `(2, 0)`. NOT exercised: carried directions,
-nonconvexity, shifted rows, a second removal of the same label. -/
+temporary, and a terminal state at the QP's solution `(2, 0)`. The other transitions (a move to the
+minimizer, THAW-APPEND, DELETE-MOVE into a carried direction, APPEND) are reached in the abstract
+run `other_steps_reachable`. NOT exercised: nonconvexity, shifted rows, a second removal of the same
+label. -/
 
 namespace Witness
 
@@ -512,6 +532,37 @@ theorem terminal4 : (model s4.ep).Terminal s4.ab := by
     · simp [s4, tgt]
     · exact absurd rfl (hj (1, false) (by simp [s4]))
   · norm_num [s4, model, tgt]
+
+/-- An abstract model for the transitions that the run above does not exercise. -/
+noncomputable def mv : TermModel Bool ℕ where
+  n := 2
+  q x := - (x : ℝ)
+  Sig := {1, 2}
+  done σ := σ.x = 1 ∨ σ.x = 2
+  thawAppOk σ _ := σ.x = 1
+  thawOk _ _ := False
+  delOk σ _ := σ.x = 1
+  factC σ _ _ h := by simpa using h
+
+/-- MOVE to the minimizer, THAW-APPEND, DELETE-MOVE into a carried direction and APPEND, in one run
+from a state that satisfies the invariant to a terminal state. -/
+theorem other_steps_reachable :
+    mv.Inv ⟨{true}, {false}, 0, false, none⟩ ∧
+    mv.Step ⟨{true}, {false}, 0, false, none⟩ ⟨{true}, {false}, 1, false, none⟩ ∧
+    mv.Step ⟨{true}, {false}, 1, false, none⟩ ⟨{true}, ∅, 1, false, none⟩ ∧
+    mv.Step ⟨{true}, ∅, 1, false, none⟩ ⟨∅, ∅, 2, true, none⟩ ∧
+    mv.Step ⟨∅, ∅, 2, true, none⟩ ⟨∅, ∅, 2, false, none⟩ ∧ mv.Terminal ⟨∅, ∅, 2, false, none⟩ := by
+  refine ⟨by simp [TermModel.Inv, mv], ?_, ?_, ?_, ?_, by simp [TermModel.Terminal, mv]⟩
+  · exact TermModel.Step.moveMin (M := mv) (σ := ⟨{true}, {false}, 0, false, none⟩) (x' := 1) rfl
+      (by simp [mv]) (by simp [mv]) (by simp [mv])
+  · have := TermModel.Step.thawAppend (M := mv) (σ := ⟨{true}, {false}, 1, false, none⟩)
+      (j := false) rfl rfl (by simp [mv]) (by simp) (by simp [mv])
+    simpa using this
+  · have := TermModel.Step.deleteMove (M := mv) (σ := ⟨{true}, ∅, 1, false, none⟩) (j := true)
+      (x' := 2) (car' := true) (blk' := none) rfl rfl (by simp [mv]) (by simp) (by simp) (by simp)
+      (by simp [mv]) (by norm_num [mv]) (by simp)
+    simpa using this
+  · exact TermModel.Step.append (M := mv) (σ := ⟨∅, ∅, 2, true, none⟩) rfl rfl (by simp [mv])
 
 end Witness
 

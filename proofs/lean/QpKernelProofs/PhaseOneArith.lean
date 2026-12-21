@@ -94,9 +94,10 @@ theorem headroom_gamma (M : FPModel) {n : ℕ} (hn : n ≤ 12000) :
   rw [div_le_iff₀ (by norm_num)]
   linarith
 
-/-- The two headroom facts together: `0.99 + 2⁻⁸ + 2γ_{n+1}/10⁻⁹ < 1` for `n ≤ 12000`. -/
+/-- The headroom facts together, for `n ≤ 12000`: `0.99 + 2⁻⁸ + 2γ_{n+1}/10⁻⁹ + 3·10⁻⁴ < 1`. The last
+term is what is left for the rounding of the stored step. -/
 theorem headroom_arith (M : FPModel) {n : ℕ} (hn : n ≤ 12000) :
-    (0.99 : ℝ) + (1 / 2) ^ 8 + 2 * M.gam (n + 1) / 1e-9 < 1 := by
+    (0.99 : ℝ) + (1 / 2) ^ 8 + 2 * M.gam (n + 1) / 1e-9 + 3e-4 < 1 := by
   have h1 := headroom_gamma M hn
   have h2 := headroom_const
   linarith
@@ -179,7 +180,8 @@ variable (M : FPModel)
 /-- **Exact decision of `a − b ≤ t`** from the rounded difference `g = fl(a − b)` and its rounding
 error `e = (a − b) − g`, for a double threshold `t`: accept iff `g < t`, or `g = t` and `e ≤ 0`.
 `hexact` is the error-free property of the TwoSum algorithm; it is a HYPOTHESIS here, because the
-abstract model does not contain the algorithm's six operations. -/
+laws of the abstract model do not imply it (`twosum_not_from_FPModel`). `FPModel.twosum_decision` has
+no such hypothesis: it proves the property for nearest rounding on the grid of doubles. -/
 theorem twosum_exact_decision {a b g e t : ℝ} (hg : g = M.fl (a - b)) (hexact : g + e = a - b)
     (ht : M.rep t) : (g < t ∨ (g = t ∧ e ≤ 0)) ↔ a - b ≤ t := by
   constructor
