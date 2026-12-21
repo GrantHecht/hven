@@ -40,6 +40,12 @@ import QpKernelProofs.Phase1RT
 import QpKernelProofs.TermRep
 import QpKernelProofs.ResetModel
 import QpKernelProofs.Phase1Labels
+import QpKernelProofs.DriftModel
+import QpKernelProofs.SnapBox
+import QpKernelProofs.TwoSum
+import QpKernelProofs.LuCert
+import QpKernelProofs.RepairInput
+import QpKernelProofs.KernelTerminal
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -119,6 +125,19 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.ResetModel` — UNREVIEWED: phase-1 re-entries are bounded by the reset schedule.
 * `QpKernelProofs.Phase1Labels` — UNREVIEWED: phase-1 label moves, the number of superbasics, and the
   work and separation of pricing passes.
+* `QpKernelProofs.DriftModel` — UNREVIEWED: one machine for the drift protocol, the drift checks and
+  the exit answer, with bounds on protocol work, restarts, discards and re-evaluations.
+* `QpKernelProofs.SnapBox` — UNREVIEWED: a crossed pair within tolerance is snapped to one point,
+  and the trust-region window cannot cross.
+* `QpKernelProofs.TwoSum` — UNREVIEWED: TwoSum is exact under any nearest rounding on the 53-bit
+  grid with gradual underflow, and this does not follow from the abstract model.
+* `QpKernelProofs.LuCert` — UNREVIEWED: slack reduction for `±1` slack columns, a lower bound on the
+  smallest singular value from computed triangular factors, and the refresh rule for certified
+  bounds.
+* `QpKernelProofs.RepairInput` — UNREVIEWED: with slacks selected first, a repair round removes
+  structural columns only, and rounds are bounded by the structural columns at the start.
+* `QpKernelProofs.KernelTerminal` — UNREVIEWED: the guard for a skipped blocker, multipliers of a
+  snapped variable, and infeasibility proved over a larger box.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
