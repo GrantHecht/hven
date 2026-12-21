@@ -898,3 +898,19 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModelR.valueOps_certTerms
 #print axioms QpKernelProofs.FPModelR.valueOps_certThi
 #print axioms QpKernelProofs.FPModelR.valueOps_certFinite
+-- TermNd: a rule that stops; Fact C for a quadratic objective; the model of a quadratic program
+#print axioms QpKernelProofs.TermModel.stairs_rule_run
+#print axioms QpKernelProofs.TermModel.stairs_enabled
+#print axioms QpKernelProofs.qModel_eq_of_faceStationary
+#print axioms QpKernelProofs.stationary_values_finite
+#print axioms QpKernelProofs.stationary_values_infinite
+#print axioms QpKernelProofs.qpTermModel
+#print axioms QpKernelProofs.dependent_rows_not_enabled
+-- TermRep: a line of stationary points; two quadratic programs that reach their solutions
+#print axioms QpKernelProofs.TermRep.Witness.line_run
+#print axioms QpKernelProofs.TermRep.Witness.lineQP_enabled
+#print axioms QpKernelProofs.TermRep.Witness.lineQP_reaches
+#print axioms QpKernelProofs.TermRep.Witness.model_enabled
+#print axioms QpKernelProofs.TermRep.Witness.model_reaches
+#print axioms QpKernelProofs.TermRep.Witness.frozen_at_bound_no_run
+#print axioms QpKernelProofs.TermRep.Witness.face_starts

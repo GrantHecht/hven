@@ -96,7 +96,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.LabelR6` — the 0.2.0 RELEASE labeller `QpSecondOrder` (r6 §1), its per-label claims
   and the negative results the release documentation cites.
 * `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
-  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
+  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, terminal states, and the finite set
+  of stationary values of a quadratic.
 * `QpKernelProofs.ExactAcc` — T6(b): binary64 decoding and the integer `ExactAccumulator` (exact
   products, `int64_t` safety, top-digit bound, exact `sign()`).
 * `QpKernelProofs.FarkasExact` — T6(b): `farkas_exact_exceeds` decides the exact certificate, and
@@ -124,7 +125,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
   test, the per-call box keeps satisfied sides, and the size of a shift re-read.
 * `QpKernelProofs.TermRep` — finite termination across basis repairs, with the bound on
-  removals per label derived from the entry rule, for a fixed finite set of stationary points per epoch.
+  removals per label derived from the entry rule, for a fixed finite set of stationary values per
+  epoch.
 * `QpKernelProofs.ResetModel` — phase-1 re-entries are bounded by the reset schedule.
 * `QpKernelProofs.Phase1Labels` — phase-1 label moves, the number of superbasics, and the
   work and separation of pricing passes.
