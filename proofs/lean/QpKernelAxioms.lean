@@ -799,3 +799,5 @@ import QpKernelProofs
 #print axioms QpKernelProofs.label_sound_snapped
 #print axioms QpKernelProofs.label_sound_hull
 #print axioms QpKernelProofs.point_box_not_enough
+-- KernelTerminal: zero-length skip, computed form
+#print axioms QpKernelProofs.depblk_guard_zero_fp

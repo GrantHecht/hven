@@ -45,6 +45,12 @@ theorem depblk_guard_zero {res δ dbud : ℝ} (h : dbud + max 0 res ≤ δ) :
     res ≤ max 0 res ∧ max 0 res ≤ δ - dbud :=
   ⟨le_max_right _ _, by linarith⟩
 
+/-- The computed form of the zero-length skip: no product is formed, and the guard is
+`max(0, res) +up dbud ≤ δ`. -/
+theorem depblk_guard_zero_fp (M : FPModel) {res δ dbud : ℝ} (h : M.addUp (max 0 res) dbud ≤ δ) :
+    res ≤ max 0 res ∧ max 0 res ≤ δ - dbud :=
+  ⟨le_max_right _ _, by linarith [M.addUp_ge (max 0 res) dbud]⟩
+
 /-- **Tolerance zero, exact reals**: the guard holds exactly when the step does not move the side, the
 budget is unspent and the side is not violated. -/
 theorem depblk_zero_tol {res rate α dbud : ℝ} (hα : 0 ≤ α) (hrate : 0 < rate) (hdbud : 0 ≤ dbud) :

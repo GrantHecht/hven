@@ -647,13 +647,15 @@ theorem all_slack_certificate : frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.ca
 says IND holds for the basis whose structural set is `S` (after the round's refactorization), and
 `remove S` is the round's removal set (BASICLU-flagged ∪ certified-near columns, else the one of
 smallest `|U_jj|`). Hypotheses: **H-SLACK** (the all-slack basis is always accepted, by definition:
-T-LU r5 §5.2), removal sets are subsets, and nonempty when there is a structural column. -/
+T-LU r5 §5.2), removal sets are subsets, and nonempty when the basis is NOT accepted. "Nonempty
+whenever there is a structural column" would be false of the rule: an accepted basis need not name
+any column. -/
 structure RepairRule (n : Type*) [DecidableEq n] where
   accepted : Finset n → Prop
   remove : Finset n → Finset n
   h_slack : accepted ∅
   remove_sub : ∀ S, remove S ⊆ S
-  remove_ne : ∀ S, S.Nonempty → (remove S).Nonempty
+  remove_ne : ∀ S, ¬ accepted S → (remove S).Nonempty
 
 namespace RepairRule
 
@@ -664,9 +666,9 @@ def round (S : Finset n) : Finset n := S \ R.remove S
 
 theorem round_sub (S : Finset n) : R.round S ⊆ S := Finset.sdiff_subset
 
-/-- **The potential decreases** (T-LU §5.3 (a), with H-SLACK): a round on a basis with a structural
-column removes at least one and inserts none. -/
-theorem round_card_lt (S : Finset n) (hS : S.Nonempty) : (R.round S).card < S.card :=
+/-- **The potential decreases** (T-LU §5.3 (a), with H-SLACK): a round on a basis that is not
+accepted removes at least one structural column and inserts none. -/
+theorem round_card_lt (S : Finset n) (hS : ¬ R.accepted S) : (R.round S).card < S.card :=
   Finset.card_lt_card (Finset.sdiff_ssubset (R.remove_sub S) (R.remove_ne S hS))
 
 open Classical in
@@ -709,13 +711,13 @@ theorem run_sound [Fintype n] (S₀ : Finset n) :
       all_slack_certificate, ?_⟩⟩
     intro v; rw [Matrix.neg_mulVec, Matrix.one_mulVec, vn_neg, one_mul]
 
-/-- **The potential along a run** (T-LU §5.3 (a)): every round that is performed on a basis with a
-structural column strictly decreases `Ψ`; with H-SLACK a round is performed only on such a basis
-(the all-slack basis is accepted before any round). -/
-theorem run_potential (S₀ : Finset n) (h₀ : S₀.Nonempty) :
+/-- **The potential along a run** (T-LU §5.3 (a)): every round that is performed on a basis that is
+not accepted strictly decreases `Ψ`. In `run` the second and third rounds are performed only on such
+a basis; for the first it is the hypothesis `h₀`, the reason why repair was entered. -/
+theorem run_potential (S₀ : Finset n) (h₀ : ¬ R.accepted S₀) :
     (R.round S₀).card < S₀.card ∧
-      ((R.round S₀).Nonempty → (R.round (R.round S₀)).card < (R.round S₀).card) ∧
-      ((R.round (R.round S₀)).Nonempty →
+      (¬ R.accepted (R.round S₀) → (R.round (R.round S₀)).card < (R.round S₀).card) ∧
+      (¬ R.accepted (R.round (R.round S₀)) →
         (R.round (R.round (R.round S₀))).card < (R.round (R.round S₀)).card) :=
   ⟨R.round_card_lt S₀ h₀, R.round_card_lt _, R.round_card_lt _⟩
 
