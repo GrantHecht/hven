@@ -1,6 +1,4 @@
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Finset.Card
-import Mathlib.Tactic
+import QpKernelProofs.Phase1Labels
 
 /-!
 # One pricing pass with refactorizations
@@ -25,9 +23,12 @@ basis exchange happens inside a pass, so fresh factors stay fresh.
 * `kept_result`, `kept_solves_le`, `kept_set_mixes`: if a restart keeps `I`, the bounds and the
   statement for the accepted candidate survive, but "none is left" can rest on directions from
   replaced factors.
+* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`), so the bounds
+  there hold for it.
 
 Not modelled: numerical values, refinement, and solves repeated inside one reaction to test the new
-factors (they are not counted); what makes a solve fail; the order of the candidates. A reaction
+factors (they are not counted); what makes a solve fail; the order of the candidates; the exit when
+only candidates remain that may not enter the basis. A reaction
 that ends in a repair of the basis or in an error ends the pass without a result (`cut`).
 -/
 
@@ -148,24 +149,29 @@ theorem restarts_le {u : Bool} {e : ℕ} (h : Run clr C (start u e) t) :
   simp only [start, left, Nat.zero_add] at this
   exact (Nat.le_add_right _ _).trans this
 
-/-- The rules allow 21 restarts: from updated factors, the new factors are made at entry `1`, and
-each later reaction accepts the next entry. -/
-theorem restarts_attained (C : ℕ → Finset L) (e : ℕ) :
-    ∃ t, Run true C (start true e) t ∧ t.restarts = 21 := by
+/-- **The rules allow 21 restarts**, each caused by a direction solve after a multiplier solve that
+passed: from updated factors, the new factors are made at entry `1`, and each later reaction accepts
+the next entry. The candidate `q` only has to exist under every set of multipliers. -/
+theorem restarts_attained {q : L} (hq : ∀ k, q ∈ C k) (e : ℕ) :
+    ∃ t, Run true C (start true e) t ∧ t.restarts = 21 ∧ t.solves = 21 := by
   have key : ∀ k, k + 1 ≤ 21 → ∃ t, Run true C (start true e) t ∧ t.mode = .needPi ∧
-      t.updated = false ∧ t.entry = k + 1 ∧ t.restarts = k + 1 := by
+      t.updated = false ∧ t.entry = k + 1 ∧ t.restarts = k + 1 ∧ t.solves = k + 1 ∧ t.I = ∅ := by
     intro k
     induction k with
     | zero =>
-      exact fun _ => ⟨_, .single (.refacPi (e := 1) rfl ⟨le_rfl, by omega, by simp [start]⟩),
-        rfl, rfl, rfl, rfl⟩
+      intro _
+      have h := Relation.ReflTransGen.single (Step.mult (clr := true) (C := C)
+        (s := start true e) rfl)
+      exact ⟨_, h.tail (.refacDir (q := q) (e := 1) rfl (hq _) (by simp [start])
+        ⟨le_rfl, by omega, by simp [start]⟩), rfl, rfl, rfl, rfl, rfl, rfl⟩
     | succ k ih =>
       intro hk
-      obtain ⟨t, h, hm, hu, he, hr⟩ := ih (by omega)
-      exact ⟨_, h.tail (.refacPi (e := k + 2) hm ⟨by omega, by omega, fun _ => by omega⟩),
-        rfl, rfl, rfl, by simp [restart, hr]⟩
-  obtain ⟨t, h, -, -, -, hr⟩ := key 20 (by omega)
-  exact ⟨t, h, hr⟩
+      obtain ⟨t, h, hm, hu, he, hr, hs, hI⟩ := ih (by omega)
+      exact ⟨_, (h.tail (.mult hm)).tail (.refacDir (q := q) (e := k + 2) rfl (hq _) (by simp [hI])
+        ⟨by omega, by omega, fun _ => by simp [he]⟩),
+        rfl, rfl, rfl, by simp [restart, hr], by simp [restart, hs], rfl⟩
+  obtain ⟨t, h, -, -, -, hr, hs, -⟩ := key 20 (by omega)
+  exact ⟨t, h, hr, hs⟩
 
 /-! ### Direction solves -/
 
@@ -370,6 +376,72 @@ theorem kept_set_mixes :
   have p4 := p3.tail (.mult rfl)
   have p5 := p4.tail (.skip (q := 1) rfl (by decide) (by decide))
   exact ⟨_, p5.tail (.none rfl (by decide)), rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### Agreement with the label model -/
+
+section Agreement
+
+open Phase1RT (Path PState PStep Ev Lab)
+
+variable {X V : Type*} {pin struct : L → Prop}
+
+/-- The label model has no separate state for the multiplier solve. -/
+def toLabelMode : Mode L → Phase1RT.Mode L
+  | .needPi | .trying | .cut => .pricing
+  | .accepted q => .picked q
+  | .noneLeft => .noneLeft
+
+/-- **The two pricing models agree.** If every candidate is an unpinned nonbasic or superbasic
+label, a run that was not cut short is a path of the label model with the same ineligible set and the
+same result. There the count of direction solves is no larger: it starts again at each restart, and a
+direction solve that failed is not counted. -/
+theorem run_is_path (st : L → Lab) (x : X) (v : V) (r : ℕ)
+    (hC : ∀ k, ∀ q ∈ C k, ¬ pin q ∧ ((∃ b, st q = .nonb b) ∨ st q = .super))
+    {u : Bool} {e : ℕ} (h : Run true C (start u e) t) (hc : t.mode ≠ .cut) :
+    ∃ es n, Path true pin struct (⟨st, x, v, ∅, .pricing, 0, r⟩ : PState L X V) es
+      ⟨st, x, v, t.I, toLabelMode t.mode, n, r⟩ ∧ n ≤ t.solves := by
+  have app : ∀ {a b c : PState L X V} {es : List (Ev L)} {e : Ev L}, Path true pin struct a es b →
+      PStep true pin struct b e c → Path true pin struct a (es ++ [e]) c := by
+    intro a b c es e h h'
+    induction h with
+    | nil => exact .cons h' .nil
+    | cons h1 _ ih => exact .cons h1 (ih h')
+  induction h with
+  | refl => exact ⟨[], 0, .nil, le_rfl⟩
+  | tail _ hs ih =>
+    cases hs with
+    | mult hm =>
+      obtain ⟨es, n, hp, hn⟩ := ih (by simp [hm])
+      exact ⟨es, n, by simpa [hm, toLabelMode] using hp, hn⟩
+    | skip hm hq hn =>
+      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      exact ⟨_, n + 1, by
+        simpa [hm, toLabelMode] using
+          app hp (.skip (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2), by simp; omega⟩
+    | accept hm hq hn =>
+      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      exact ⟨_, n + 1, by
+        simpa [hm, toLabelMode] using
+          app hp (.pick (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2), by simp; omega⟩
+    | none hm _ =>
+      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      exact ⟨_, n, by
+        simpa [hm, toLabelMode] using
+          app hp (.endNone (by simp [hm, toLabelMode])), hl⟩
+    | refacPi hm _ =>
+      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      exact ⟨_, 0, by
+        simpa [hm, toLabelMode, restart] using
+          app hp (.refactor (by simp [hm, toLabelMode])), Nat.zero_le _⟩
+    | refacDir hm _ _ _ =>
+      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      exact ⟨_, 0, by
+        simpa [hm, toLabelMode, restart] using
+          app hp (.refactor (by simp [hm, toLabelMode])), Nat.zero_le _⟩
+    | cutPi => exact absurd rfl hc
+    | cutDir => exact absurd rfl hc
+
+end Agreement
 
 end PricingRestart
 

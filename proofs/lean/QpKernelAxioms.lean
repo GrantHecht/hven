@@ -860,3 +860,6 @@ import QpKernelProofs
 #print axioms QpKernelProofs.DriftModel.former_phase_one_ends_blocked
 #print axioms QpKernelProofs.DriftModel.former_stale_answer
 #print axioms QpKernelProofs.DriftModel.every_rule_used
+-- PricingRestart, Phase1Labels: the two pricing models agree; a failed direction solve is within the bound
+#print axioms QpKernelProofs.PricingRestart.run_is_path
+#print axioms QpKernelProofs.Phase1RT.failed_solve_counted

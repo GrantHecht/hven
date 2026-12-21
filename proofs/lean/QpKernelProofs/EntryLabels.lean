@@ -35,7 +35,7 @@ superbasic: a pinned one becomes nonbasic like a pinned superbasic, any other on
 Not modelled: floating-point rank decisions, tolerances and conditioning; how the columns to remove
 and the rows to fill are found; the values of the variables and the phase-0 step; how an inherited
 label outside the new box, or at an infinite side, is ingested before the reconciliation; the limit
-on repeated removals of one column. The two parts are not linked by a theorem: that the labels
+on repeated removals of one column; an entry that ends with an error. The two parts are not linked by a theorem: that the labels
 chosen as basic form a nonsingular matrix is not part of the label model.
 -/
 
@@ -236,7 +236,9 @@ theorem slack_fill_nonsingular_iff (A : Matrix ι κ ℝ) (U : ι → Prop) [Dec
 
 /-- **A completing slack is new.** If the choice `g` is nonsingular on its pivot rows and has as
 many columns as the rank of `W`, no column of `W` is the slack of an unpivoted row. So in exact
-arithmetic a slack inserted on a shortfall was neither basic nor superbasic. -/
+arithmetic a slack inserted on a shortfall was neither basic nor superbasic. With kept rows this is
+to be read for the REDUCED matrix: the slack of a kept row is a column of the full matrix, so there
+the hypotheses exclude each other. -/
 theorem shortfall_slack_new [Fintype κ] {W : Matrix ι κ ℝ} {U : ι → Prop} [DecidablePred U]
     {g : {i // ¬ U i} → κ} (hg : IsUnit (W.submatrix (Subtype.val : {i // ¬ U i} → ι) g).det)
     (hr : W.rank = Fintype.card {i // ¬ U i}) {i : ι} (hi : U i) {a : ℝ} (ha : a ≠ 0) (k : κ) :
@@ -670,8 +672,9 @@ theorem entry_then_phase1 {X V : Type*} {clr : Bool} {m nx rep : ℕ} {st₀ : L
   exact ⟨(part_path hp h1 (by simp [startState])).1, (basis_path hp).trans h2,
     solves_le hp ⟨by simp [startState], by simp [startState]⟩ hL h2⟩
 
-/-- **An entry that uses every rule.** Structurals `0`, `1`; slacks `2`, `3`, `4`; pinned: `0`, `2`,
-`3`. Inherited: `0`, `3`, `4` basic, `1`, `2` superbasic. The reconciliation makes `0` and `2`
+/-- **An entry with a reconciliation, an inserted slack and a re-basis.** It has no removal, no
+inherited temporary and no rank shortfall. Structurals `0`, `1`; slacks `2`, `3`, `4`; pinned: `0`,
+`2`, `3`. Inherited: `0`, `3`, `4` basic, `1`, `2` superbasic. The reconciliation makes `0` and `2`
 nonbasic; the completion inserts `2` and removes nothing; the re-basis keeps the slacks `2` and `3`
 and exchanges `4` for `1`. -/
 theorem entry_example :

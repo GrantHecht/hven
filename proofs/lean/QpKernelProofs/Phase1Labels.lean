@@ -18,7 +18,8 @@ during it. A reset always clears `I`. After an eligible pass the next pass sees 
 repair has removed a label since.
 
 Not modelled: reduced costs, the ratio test, step lengths, which candidate is eligible, which
-columns a repair picks, how the two sides of a variable are compared (`pin` is given), and
+columns a repair picks, which labels are barred from the basis after repeated removals, a solve that
+ends with an error, how the two sides of a variable are compared (`pin` is given), and
 termination of phase 1. A cycle of zero-length steps is possible in the model. -/
 
 namespace QpKernelProofs
@@ -317,7 +318,8 @@ theorem relabel_part {pin struct : L → Prop} {q : L} {st : L → Lab} (hq : ¬
   simpa [relabel, Function.update_of_ne hlq] using hP l hl
 
 omit [DecidableEq L] in
-/-- A re-entry keeps the rule, because no temporary is pinned. -/
+/-- A re-entry keeps the rule, because no temporary is pinned. That the rule, with this clause, holds
+at the end of phase 2 is the hypothesis `hP`; the label moves of phase 2 are not modelled. -/
 theorem reenter_part {pin struct : L → Prop} {st : L → Lab} (hP : PartOk pin struct st) :
     PartOk pin struct (reenter st) := by
   intro l hl
@@ -381,7 +383,7 @@ inductive PStep {X V : Type*} (clr : Bool) (pin struct : L → Prop) :
   | pick {s : PState L X V} {q : L} : s.mode = .pricing → q ∉ s.I →
       ¬ pin q → ((∃ b, s.st q = .nonb b) ∨ s.st q = .super) →
       PStep clr pin struct s (.pick q) { s with mode := .picked q, solves := s.solves + 1 }
-  /-- No candidate is left. -/
+  /-- No candidate is left, or no violation is left and no candidate is tried: the exit answer. -/
   | endNone {s : PState L X V} : s.mode = .pricing →
       PStep clr pin struct s .endNone { s with mode := .noneLeft }
   /-- No allowed candidate is left but a barred one is: the solve ends. -/
@@ -488,11 +490,10 @@ theorem basis_path [Fintype L] {es : List (Ev L)} (h : Path clr pin struct s es 
   | nil => rfl
   | cons h _ ih => exact ih.trans (basis_step h)
 
-/-- **Work of a pass** (a): with `nx + m` variables and `m` basic ones, no pass makes more than `nx`
-direction solves. Repeated solves for one candidate (a refinement, or a solve redone after a
-refactorization) are not counted. The count
-restarts when the pass starts again on new factors, so this is a bound between two restarts, not for
-a whole pass. -/
+/-- **Work of a pass** (a): with `nx + m` variables and `m` basic ones, at most `nx` direction solves
+are made between two restarts of a pass on new factors. For a whole pass see `PricingRestart`.
+Not counted: repeated solves for one candidate, and a direction solve that failed its test; with
+that one the bound still holds (`failed_solve_counted`). -/
 theorem solves_le [Fintype L] {es : List (Ev L)} {nx m : ℕ} (h : Path clr pin struct s es t)
     (hI : PInv s) (hL : Fintype.card L = nx + m) (hB : num .basic s.st = m) : t.solves ≤ nx := by
   obtain ⟨h1, h2⟩ := pinv_path h hI
@@ -512,6 +513,15 @@ theorem solves_le [Fintype L] {es : List (Ev L)} {nx m : ℕ} (h : Path clr pin 
     rw [Finset.card_insert_of_notMem h2.2.1] at k2
     omega
   | _ => simp only [hm] at h2; omega
+
+/-- A direction solve that fails its test is within the bound as well: while a candidate is left, the
+solves counted so far are fewer than `nx`. -/
+theorem failed_solve_counted [Fintype L] {es : List (Ev L)} {nx m : ℕ} {q : L}
+    (h : Path clr pin struct s es t) (hI : PInv s) (hL : Fintype.card L = nx + m)
+    (hB : num .basic s.st = m) (hm : t.mode = .pricing) (hq : q ∉ t.I) (hp : ¬ pin q)
+    (hc : (∃ b, t.st q = .nonb b) ∨ t.st q = .super) : t.solves + 1 ≤ nx :=
+  solves_le (.cons (.pick hm hq hp hc) .nil : Path clr pin struct t _ _) (pinv_path h hI) hL
+    ((basis_path h).trans hB)
 
 /-- The events that leave `I` as it is or enlarge it. -/
 def Ev.Keeps : Ev L → Prop
@@ -660,7 +670,8 @@ theorem pass_separated {e : Ev L} {es : List (Ev L)} (h : PStep true pin struct 
 /-- **A pass that did not end** (c) starts again only after a repair, which adds to the count of
 labels removed, or after new factors of the same basis were accepted, which changes neither the
 labels nor the point. Both clear `I`. Restarts after a repair are bounded by the bound on that count;
-restarts on new factors by the length of the ladder of factorizations (another module). -/
+restarts on new factors by the length of the ladder of factorizations (`PricingRestart`). A pass cut
+short at its first direction solve has `solves = 0` and is not covered by the hypothesis `hs`. -/
 theorem cut_short_by_restart {e : Ev L} (h : PStep clr pin struct s e t) (hm : s.mode = .pricing)
     (hs : 0 < s.solves) (ht : t.solves = 0) :
     t.I = ∅ ∧ (e = .restart ∧ s.rep < t.rep ∨
