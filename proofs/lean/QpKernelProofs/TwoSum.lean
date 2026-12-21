@@ -657,7 +657,7 @@ noncomputable def model : FPModelR where
 
 end HoleModel
 
-/-- **The laws of the abstract model do not give TwoSum's exactness** (a logical countermodel, not
+/-- **The laws of the abstract model do not give TwoSum's exactness** (LOGICAL COUNTERMODEL, not
 reachable in binary64): a model satisfying every law of `FPModel` and of its extension `FPModelR`,
 and two numbers representable in it, on which `s + e ≠ a + b`. The rounding error of the sum falls in
 a gap of the representable numbers, which no law of the model excludes. -/
@@ -939,7 +939,8 @@ theorem isDyad_eq_one {z : ℝ} (hz : IsDyad z) (h1 : 1 ≤ z) (h2 : z ≤ 1 + H
   push_cast at hz
   exact mul_right_cancel₀ (by positivity : (2 : ℝ) ^ 52 ≠ 0) (by rw [hz]; norm_num)
 
-/-- **The stored window can be smaller than the exact one, and infeasibility does not carry over.** Centre
+/-- **The stored window can be smaller than the exact one, and infeasibility does not carry over**
+(RULE-LEVEL counterexample, for every nearest rounding on the grid; no code path is claimed). Centre
 `1`, half-width `Δ = 2⁻⁵⁴`, a second variable fixed at `y = Δ`, the row `x − y ≥ 1`. All data are doubles.
 The exact window `x ≤ 1 + Δ` contains a feasible point; the stored window `x ≤ fl (1 + Δ)` contains none. -/
 theorem window_rounds_inward {fl : ℝ → ℝ} (h : IsNearest fl) :

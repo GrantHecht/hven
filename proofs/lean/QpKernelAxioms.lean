@@ -868,3 +868,49 @@ import QpKernelProofs
 #print axioms QpKernelProofs.DriftModel.entry_repair_start
 -- PricingRestart: work between two restarts
 #print axioms QpKernelProofs.PricingRestart.segment_solves_le
+-- DescentFp: the descent test on binary64 values, overflow included
+#print axioms QpKernelProofs.FpVal.isFin_of_ne
+#print axioms QpKernelProofs.OutwardOps.foldl_ge
+#print axioms QpKernelProofs.OutwardOps.sumUp_ge
+#print axioms QpKernelProofs.OutwardOps.certP_ge
+#print axioms QpKernelProofs.OutwardOps.certThi_ge
+#print axioms QpKernelProofs.OutwardOps.certified_descent_fp
+#print axioms QpKernelProofs.OutwardOps.NonfiniteRules.foldl_ne_ninf
+#print axioms QpKernelProofs.OutwardOps.NonfiniteRules.foldl_fin
+#print axioms QpKernelProofs.OutwardOps.NonfiniteRules.addUp_fin
+#print axioms QpKernelProofs.OutwardOps.NonfiniteRules.mulUp_fin_left
+#print axioms QpKernelProofs.OutwardOps.NonfiniteRules.mulUp_fin_right
+#print axioms QpKernelProofs.OutwardOps.certFinite_of_total
+#print axioms QpKernelProofs.OutwardOps.certified_descent_of_total
+#print axioms QpKernelProofs.OutwardOps.finite_list_needed
+#print axioms QpKernelProofs.succX_rndX_ge
+#print axioms QpKernelProofs.predX_rndX_le
+#print axioms QpKernelProofs.succX_ne_ninf
+#print axioms QpKernelProofs.predX_ne_pinf
+#print axioms QpKernelProofs.landedOps_rules
+#print axioms QpKernelProofs.landed_mulUp_conceals
+#print axioms QpKernelProofs.landed_mulDn_conceals
+#print axioms QpKernelProofs.concealed_overflow_aux
+#print axioms QpKernelProofs.concealed_overflow
+#print axioms QpKernelProofs.FPModelR.valueOps_sumUp
+#print axioms QpKernelProofs.FPModelR.valueOps_certP
+#print axioms QpKernelProofs.FPModelR.valueOps_certS
+#print axioms QpKernelProofs.FPModelR.valueOps_certTerms
+#print axioms QpKernelProofs.FPModelR.valueOps_certThi
+#print axioms QpKernelProofs.FPModelR.valueOps_certFinite
+-- TermNd: a rule that stops; Fact C for a quadratic objective; the model of a quadratic program
+#print axioms QpKernelProofs.TermModel.stairs_rule_run
+#print axioms QpKernelProofs.TermModel.stairs_enabled
+#print axioms QpKernelProofs.qModel_eq_of_faceStationary
+#print axioms QpKernelProofs.stationary_values_finite
+#print axioms QpKernelProofs.stationary_values_infinite
+#print axioms QpKernelProofs.qpTermModel
+#print axioms QpKernelProofs.dependent_rows_not_enabled
+-- TermRep: a line of stationary points; two quadratic programs that reach their solutions
+#print axioms QpKernelProofs.TermRep.Witness.line_run
+#print axioms QpKernelProofs.TermRep.Witness.lineQP_enabled
+#print axioms QpKernelProofs.TermRep.Witness.lineQP_reaches
+#print axioms QpKernelProofs.TermRep.Witness.model_enabled
+#print axioms QpKernelProofs.TermRep.Witness.model_reaches
+#print axioms QpKernelProofs.TermRep.Witness.frozen_at_bound_no_run
+#print axioms QpKernelProofs.TermRep.Witness.face_starts

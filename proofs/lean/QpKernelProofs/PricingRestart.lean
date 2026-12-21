@@ -341,10 +341,11 @@ theorem result_from_standing {u : Bool} {e : ℕ} (h : Run true C (start u e) t)
 
 /-! ### Runs -/
 
-/-- **A pass with a restart.** Two candidates, updated factors. Candidate `0` is tried and cannot
-move; the solve for `1` fails its test and new factors are accepted; the multipliers are computed
-again, both candidates are tried and none is left. Four direction solves for two candidates: the
-bound `(1 + 1) * 2` is attained, and `0` was tried twice. -/
+/-- **A pass with a restart** (RULE-LEVEL counterexample to "a pass tries no candidate twice and
+makes at most one direction solve for each"). Two candidates, updated factors. Candidate `0` is
+tried and cannot move; the solve for `1` fails its test and new factors are accepted; the
+multipliers are computed again, both candidates are tried and none is left. Four direction solves
+for two candidates: the bound `(1 + 1) * 2` is attained, and `0` was tried twice. -/
 theorem restarted_run :
     ∃ t, Run true (fun _ => ({0, 1} : Finset (Fin 2))) (start true 1) t ∧ t.mode = .noneLeft ∧
       t.restarts = 1 ∧ t.solves = 4 ∧ t.piAt = some 1 ∧ t.dirAt 0 = some 1 ∧
@@ -417,9 +418,9 @@ theorem kept_solves_le (hN : ∀ k, C k ⊆ N) {u : Bool} {e : ℕ} (h : Run fal
   have hle := Finset.card_le_card h1
   cases hm : t.mode <;> simp only [hm] at h2 <;> omega
 
-/-- **Keeping the ineligible set mixes factorizations.** The run of `restarted_run` with `I` kept:
-candidate `0` is not tried again, and the pass ends with none left although the direction of `0`
-came from the replaced factors. -/
+/-- **Keeping the ineligible set mixes factorizations** (RULE-LEVEL counterexample to that rule).
+The run of `restarted_run` with `I` kept: candidate `0` is not tried again, and the pass ends with
+none left although the direction of `0` came from the replaced factors. -/
 theorem kept_set_mixes :
     ∃ t, Run false (fun _ => ({0, 1} : Finset (Fin 2))) (start true 1) t ∧ t.mode = .noneLeft ∧
       t.restarts = 1 ∧ t.piAt = some 1 ∧ t.dirAt 1 = some 1 ∧ t.dirAt 0 = some 0 := by

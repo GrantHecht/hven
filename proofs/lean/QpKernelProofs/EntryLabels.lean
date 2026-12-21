@@ -276,7 +276,8 @@ theorem shortfall_slack_new [Fintype κ] {W : Matrix ι κ ℝ} {U : ι → Prop
   simp at h3
   exact ha h3.symm
 
-/-- **What the reduction does not give.** Rows `0` (kept) and `1`; the re-basis sees row `1` only,
+/-- **What the reduction does not give** (RULE-LEVEL counterexample to "a well conditioned reduced
+choice gives a well conditioned basis"). Rows `0` (kept) and `1`; the re-basis sees row `1` only,
 where the candidates `(M, 1)` and `(0, 9/10)` show `1` and `9/10`. The larger one gives a basis
 whose inverse has the entry `M`, the smaller one a basis whose inverse does not depend on `M`. So a
 choice that is well conditioned on the reduced rows can be arbitrarily badly conditioned on all
@@ -329,10 +330,10 @@ theorem reconcile_of_part (h : PartOk pin struct st) : reconcile pin struct side
   · exact (h l hp).2.1 h1
   · exact (h l hp).2.2 h1 h2
 
-/-- **Reading pinned superbasics only is not enough.** Label `0` is the slack of an equality row,
-inherited as a temporary. No pinned structural and no pinned superbasic is present, so a rule that
-treats only these changes nothing; the partition rule fails, and turning the temporaries into
-superbasics makes the slack of an equality row superbasic. -/
+/-- **Reading pinned superbasics only is not enough** (RULE-LEVEL counterexample). Label `0` is the
+slack of an equality row, inherited as a temporary. No pinned structural and no pinned superbasic is
+present, so a rule that treats only these changes nothing; the partition rule fails, and turning the
+temporaries into superbasics makes the slack of an equality row superbasic. -/
 theorem temporary_escapes :
     ∃ (pin struct : Fin 1 → Prop) (st : Fin 1 → Lab), pin 0 ∧
       (∀ l, pin l → ¬ struct l ∧ st l ≠ .super) ∧
@@ -557,10 +558,10 @@ theorem rebasis_working_set {K : L → Prop} (h : ReBasis struct K st st')
   · rw [rebasis_count h, Finset.filter_false_of_mem fun l _ hl => hn l hl.1 hl.2.1 hl.2.2]
     simp
 
-/-- **The kept slacks must be read after the completion.** Label `0` is the slack of an equality
-row, nonbasic; label `1` is a basic structural. The repair of the first factorization removes `1`
-and inserts `0`. No slack is basic before the repair, so a re-basis that keeps the slacks found then
-offers `0`, and can make it superbasic. -/
+/-- **The kept slacks must be read after the completion** (RULE-LEVEL counterexample). Label `0` is
+the slack of an equality row, nonbasic; label `1` is a basic structural. The repair of the first
+factorization removes `1` and inserts `0`. No slack is basic before the repair, so a re-basis that
+keeps the slacks found then offers `0`, and can make it superbasic. -/
 theorem stale_kept_set_breaks_part :
     ∃ (pin struct : Fin 2 → Prop) (st st' : Fin 2 → Lab) (J S : Finset (Fin 2)),
       PartOk pin struct st ∧ CompletionOk struct 1 st J S ∧
@@ -572,9 +573,11 @@ theorem stale_kept_set_breaks_part :
     rintro l ⟨rfl, -, h⟩; simp at h
   · intro h; exact (h 0 rfl).1 rfl
 
-/-- **On a shortfall the re-basis changes the working set.** Label `0` is a basic structural, label
-`1` the nonbasic slack of a working row. The completion of the new basis makes the slack basic and
-leaves the structural superbasic: the row leaves the working set and the superbasics rise by one. -/
+/-- **On a shortfall the re-basis changes the working set** (RULE-LEVEL counterexample to "a
+re-basis leaves the working set as it is"; the label model does not say when a shortfall occurs).
+Label `0` is a basic structural, label `1` the nonbasic slack of a working row. The completion of
+the new basis makes the slack basic and leaves the structural superbasic: the row leaves the working
+set and the superbasics rise by one. -/
 theorem shortfall_frees_row :
     ∃ (pin struct : Fin 2 → Prop) (st st' : Fin 2 → Lab), PartOk pin struct st ∧
       ReBasis struct (Kept pin struct st) st st' ∧ st 1 = .nonb false ∧ st' 1 = .basic ∧

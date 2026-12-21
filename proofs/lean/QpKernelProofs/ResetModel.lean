@@ -161,7 +161,8 @@ theorem movesB_le (h : Reach M always always s) : s.movesB ≤ 2 := by
   rw [key]
   exact (invariant rfl (fun _ _ => rfl) h).2.2.2.1
 
-/-- If an abandoned move spends nothing, any number of trigger-(b) moves can start. -/
+/-- If an abandoned move spends nothing, any number of trigger-(b) moves can start. A RULE-LEVEL
+counterexample: it shows what spending a use at the start of a move is for. -/
 theorem movesB_unbounded (hsp : spend .discard = false) (n : ℕ) :
     ∃ s, Reach M spend raise s ∧ s.movesB = n ∧ s.usesB = 0 := by
   induction n with
@@ -171,7 +172,7 @@ theorem movesB_unbounded (hsp : spend .discard = false) (n : ℕ) :
     exact ⟨_, h.tail (.discardB (by omega)), by simp [h1], by simp [h2, hsp]⟩
 
 /-- If a move ending in a re-entry spends nothing, re-entries are unlimited, without a single minor
-iteration. -/
+iteration. A RULE-LEVEL counterexample to the re-entry bound without that rule. -/
 theorem reentries_unbounded (hsp : spend .reenter = false) (n : ℕ) :
     ∃ s, Reach M spend raise s ∧ s.reentries = n ∧ s.usesB = 0 ∧ s.minors = 0 := by
   induction n with
@@ -182,7 +183,8 @@ theorem reentries_unbounded (hsp : spend .reenter = false) (n : ℕ) :
       by simp [h2, hsp], h3⟩
 
 /-- If a trigger-(a) move that ends in a re-entry does not raise `K`, then `n` re-entries fit in
-`5n` minor iterations, all through trigger (a). -/
+`5n` minor iterations, all through trigger (a). The RULE-LEVEL run behind
+`bound_fails_without_raise`. -/
 theorem reentries_without_raise (hr : raise .reenter = false) (n : ℕ) :
     ∃ s, Reach (5 * n) spend raise s ∧ s.reentries = n ∧ s.usesB = 0 := by
   have key : ∀ j ≤ n, ∃ s, Reach (5 * n) spend raise s ∧ s.k = 0 ∧ s.K = 5 ∧ s.minors = 5 * j ∧
@@ -207,7 +209,7 @@ theorem reentries_without_raise (hr : raise .reenter = false) (n : ℕ) :
   exact ⟨s, h, h4, h5⟩
 
 /-- **`K` must rise at a re-entry too**: otherwise the bound fails for every budget `M = 5n`, `n ≥
-5` (first at `M = 25`: five re-entries against a bound of four). A countermodel about the rule. -/
+5` (first at `M = 25`: five re-entries against a bound of four). RULE-LEVEL counterexample. -/
 theorem bound_fails_without_raise (hr : raise .reenter = false) {n : ℕ} (hn : 5 ≤ n) :
     ∃ s, Reach (5 * n) spend raise s ∧ 2 + ⌊√(((5 * n : ℕ) : ℝ) / 5)⌋₊ < s.reentries := by
   obtain ⟨s, h, h1, _⟩ := reentries_without_raise (spend := spend) hr n

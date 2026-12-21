@@ -172,7 +172,8 @@ theorem FPModel.snap_box_consistent (M : FPModel) {lo up tol Δ : ℝ} (hlo : M.
   obtain ⟨h5, h6⟩ := M.snapValue_viol h htol
   exact ⟨h1, h2, h3, h4, h5.2, h6.2⟩
 
-/-- Without `Δ ≥ 0` the window crosses, in every model: centre `0`, half-width `−1`, box `[−2, 2]`. -/
+/-- RULE-LEVEL counterexample: without `Δ ≥ 0` the window crosses, in every model: centre `0`,
+half-width `−1`, box `[−2, 2]`. -/
 theorem FPModel.window_needs_nonneg (M : FPModel) :
     ¬ max (-2 : ℝ) (M.fl (0 - -1)) ≤ min 2 (M.fl (0 + -1)) := by
   have h1 : M.fl (0 - -1) = 1 := by
