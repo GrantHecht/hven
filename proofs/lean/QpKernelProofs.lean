@@ -37,6 +37,9 @@ import QpKernelProofs.DescentFp
 import QpKernelProofs.G16Models
 import QpKernelProofs.PhaseOneArith
 import QpKernelProofs.Phase1RT
+import QpKernelProofs.TermRep
+import QpKernelProofs.ResetModel
+import QpKernelProofs.Phase1Labels
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -111,6 +114,11 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.Phase1RT` — UNREVIEWED: one phase-1 iteration of the two-phase kernel. The ratio
   test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
   test, the per-call box keeps satisfied sides, and the size of a shift re-read.
+* `QpKernelProofs.TermRep` — UNREVIEWED: finite termination across basis repairs, with the bound on
+  removals per label derived from the entry rule, for a fixed finite set of stationary points per epoch.
+* `QpKernelProofs.ResetModel` — UNREVIEWED: phase-1 re-entries are bounded by the reset schedule.
+* `QpKernelProofs.Phase1Labels` — UNREVIEWED: phase-1 label moves, the number of superbasics, and the
+  work and separation of pricing passes.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
