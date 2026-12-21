@@ -3,8 +3,6 @@ import QpKernelProofs.PhaseOneArith
 /-!
 # TwoSum is exact: rounding to nearest on the 53-bit binary grid with gradual underflow
 
-UNREVIEWED.
-
 The exact decision of `l − u ≤ t` reads a rounded difference `g` and its rounding error `e`, computed
 by Knuth's six-operation TwoSum. `FPModel.twosum_exact_decision` takes `g + e = l − u` as a
 hypothesis. Here it is a conclusion.

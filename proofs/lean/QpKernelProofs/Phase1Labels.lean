@@ -3,7 +3,7 @@ import QpKernelProofs.VecNorm
 /-!
 # Phase 1: label moves, the number of superbasics, and the ineligible set
 
-UNREVIEWED. Two discrete models of phase 1 of a two-phase active-set method.
+Two discrete models of phase 1 of a two-phase active-set method.
 
 **Labels.** Every variable (structural or slack) is basic, superbasic, nonbasic at one of its two
 sides, or frozen as a temporary. A nonbasic slack at a side means that its row is a working row with

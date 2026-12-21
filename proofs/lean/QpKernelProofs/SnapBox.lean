@@ -3,8 +3,6 @@ import QpKernelProofs.PhaseOneArith
 /-!
 # Entry box: a crossed pair within tolerance is snapped, and the window around the centre is ordered
 
-UNREVIEWED.
-
 A caller's pair of bounds with the lower bound above the upper one by at most a tolerance is replaced
 by the single point `v = min (max (fl (fl (½·lo) + fl (½·up))) up) lo`. After that the box is `[l', u']`
 with `l' ≤ u'`, and a window of half-width `Δ` around a centre `c ∈ [l', u']` is intersected with it.

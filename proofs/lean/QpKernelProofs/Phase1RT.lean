@@ -3,8 +3,6 @@ import QpKernelProofs.PhaseOneArith
 /-!
 # One phase-1 iteration: the ratio test, the breakpoint search, and the per-call box
 
-UNREVIEWED.
-
 Phase 1 is the simplex method on the sum of infeasibilities. In one iteration a single priced
 variable `q` moves at rate `±1` and the basic variables follow along the computed direction.
 This file models that one iteration and proves which stops are possible.

@@ -3,7 +3,7 @@ import QpKernelProofs.DescentFp
 /-!
 # Arithmetic and floating-point lemmas for the two-phase kernel
 
-UNREVIEWED. Self-contained lemmas that the two-phase active-set kernel's rules rest on: counting
+Self-contained lemmas that the two-phase active-set kernel's rules rest on: counting
 bounds, a telescoped increase, a headroom check on constants, a scaled lower bound on `σ_min(B)`,
 and two facts about round-to-nearest. Each is about the stated quantities only; none is a claim
 about a solver run.

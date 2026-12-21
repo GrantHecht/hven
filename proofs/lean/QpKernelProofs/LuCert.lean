@@ -7,8 +7,6 @@ import QpKernelProofs.R1Fp
 /-!
 # Basis certificates: signed slack block, the triangular-factor reading, and the refresh rule
 
-UNREVIEWED.
-
 * `slack_red_signed`: the slack-reduction bound for a slack block that is diagonal with entries `±1`
   (`slack_red` is the case `+I`; the kernel stores slack columns as `−e_i`).
 * `nucleusConv_sound`: its outward-rounded form, which turns a bound for the nucleus into one for the

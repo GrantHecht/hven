@@ -3,7 +3,7 @@ import QpKernelProofs.Phase1Labels
 /-!
 # One pricing pass with refactorizations
 
-UNREVIEWED. A pricing pass solves once for the multipliers and then tries candidates one by one,
+A pricing pass solves once for the multipliers and then tries candidates one by one,
 each with one direction solve. A candidate that cannot move joins the ineligible set `I`. The pass
 ends when a candidate is accepted or none is left. Every solve is tested. If the test of a solve
 fails, the current basis may be factorized again; when the new factors are accepted, the pass starts

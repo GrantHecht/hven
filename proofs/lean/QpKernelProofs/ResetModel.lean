@@ -3,7 +3,7 @@ import QpKernelProofs.PhaseOneArith
 /-!
 # Resets of the working tolerance and re-entries to phase 1
 
-UNREVIEWED. A counter machine for the reset rule of the expanding working tolerance.
+A counter machine for the reset rule of the expanding working tolerance.
 `k` counts minor iterations since the last reset; `K` is the length of the current expanding
 sequence. Trigger (a) fires at the start of an iteration with `k = K`, and lengthens the next
 sequence by 10. Trigger (b) fires at a tentative termination, at most twice per solve. A nontrivial

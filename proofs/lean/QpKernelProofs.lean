@@ -117,32 +117,32 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
   group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
-* `QpKernelProofs.PhaseOneArith` — UNREVIEWED: self-contained counting, headroom, 1-norm and
+* `QpKernelProofs.PhaseOneArith` — self-contained counting, headroom, 1-norm and
   round-to-nearest lemmas for the two-phase kernel's rules.
-* `QpKernelProofs.Phase1RT` — UNREVIEWED: one phase-1 iteration of the two-phase kernel. The ratio
+* `QpKernelProofs.Phase1RT` — one phase-1 iteration of the two-phase kernel. The ratio
   test and breakpoint search end at a passing stop, every exchange pivot passes the absolute element
   test, the per-call box keeps satisfied sides, and the size of a shift re-read.
-* `QpKernelProofs.TermRep` — UNREVIEWED: finite termination across basis repairs, with the bound on
+* `QpKernelProofs.TermRep` — finite termination across basis repairs, with the bound on
   removals per label derived from the entry rule, for a fixed finite set of stationary points per epoch.
-* `QpKernelProofs.ResetModel` — UNREVIEWED: phase-1 re-entries are bounded by the reset schedule.
-* `QpKernelProofs.Phase1Labels` — UNREVIEWED: phase-1 label moves, the number of superbasics, and the
+* `QpKernelProofs.ResetModel` — phase-1 re-entries are bounded by the reset schedule.
+* `QpKernelProofs.Phase1Labels` — phase-1 label moves, the number of superbasics, and the
   work and separation of pricing passes.
-* `QpKernelProofs.DriftModel` — UNREVIEWED: one machine for the drift protocol, the drift checks and
+* `QpKernelProofs.DriftModel` — one machine for the drift protocol, the drift checks and
   the exit answer, with bounds on protocol work, restarts, discards and re-evaluations.
-* `QpKernelProofs.SnapBox` — UNREVIEWED: a crossed pair within tolerance is snapped to one point,
+* `QpKernelProofs.SnapBox` — a crossed pair within tolerance is snapped to one point,
   and the trust-region window cannot cross.
-* `QpKernelProofs.TwoSum` — UNREVIEWED: TwoSum is exact under any nearest rounding on the 53-bit
+* `QpKernelProofs.TwoSum` — TwoSum is exact under any nearest rounding on the 53-bit
   grid with gradual underflow, and this does not follow from the abstract model.
-* `QpKernelProofs.LuCert` — UNREVIEWED: slack reduction for `±1` slack columns, a lower bound on the
+* `QpKernelProofs.LuCert` — slack reduction for `±1` slack columns, a lower bound on the
   smallest singular value from computed triangular factors, and the refresh rule for certified
   bounds.
-* `QpKernelProofs.RepairInput` — UNREVIEWED: with slacks selected first, a repair round removes
+* `QpKernelProofs.RepairInput` — with slacks selected first, a repair round removes
   structural columns only, and rounds are bounded by the structural columns at the start.
-* `QpKernelProofs.KernelTerminal` — UNREVIEWED: the guard for a skipped blocker, multipliers of a
+* `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
   snapped variable, and infeasibility proved over a larger box.
-* `QpKernelProofs.EntryLabels` — UNREVIEWED: inherited labels reconciled with a new box, completion
+* `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
   of the basis, and a re-basis that keeps the basic slacks of equality rows.
-* `QpKernelProofs.PricingRestart` — UNREVIEWED: one pricing pass that starts again when the basis is
+* `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
   factorized anew, with bounds on restarts and direction solves.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in

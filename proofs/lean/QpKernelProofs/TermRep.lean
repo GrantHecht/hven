@@ -3,7 +3,7 @@ import QpKernelProofs.TermNd
 /-!
 # Termination of the active-set core across basis repairs
 
-UNREVIEWED. Exact arithmetic, abstract states. The machine `TermModel.Step` is one epoch of
+Exact arithmetic, abstract states. The machine `TermModel.Step` is one epoch of
 the active-set method: a maximal stretch without a basis repair that removes a column. A repair
 keeps the point, may drop working rows, may freeze new temporaries, and starts a new epoch whose
 model data (the finite set of stationary points, the predicates of the control rule, the dimension)

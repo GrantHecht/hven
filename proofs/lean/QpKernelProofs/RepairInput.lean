@@ -3,8 +3,6 @@ import QpKernelProofs.PhaseOneArith
 /-!
 # Basis repair: why a round removes structural columns only
 
-UNREVIEWED.
-
 A factorization is given an ordered selection of basic columns. The library marks as a *library slack* a
 column with a single entry `±1` whose row has no library slack yet, scanning in selection order. Its
 answer (flagged columns, or the column of the smallest diagonal) never names a library slack, and every

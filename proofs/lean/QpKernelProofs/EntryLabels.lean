@@ -3,7 +3,7 @@ import QpKernelProofs.Phase1Labels
 /-!
 # Entry of a solve: the reduced re-basis and the labels before phase 1
 
-UNREVIEWED. A solve may inherit a basis and a set of superbasics from an earlier solve whose box was
+A solve may inherit a basis and a set of superbasics from an earlier solve whose box was
 different. Before phase 1 the labels are reconciled with the new box, the basis is completed by
 slacks, and a re-basis may choose a better conditioned basis from the basic and superbasic columns.
 A label is *pinned* when its box has zero width: a fixed structural, or the slack of an equality

@@ -4,8 +4,6 @@ import QpKernelProofs.R1Fp
 /-!
 # Three statements at the end of the solve and at a skipped blocker
 
-UNREVIEWED.
-
 * `depblk_guard_sound` (exact reals): when the guard for skipping a blocking row side holds, that side's
   residual at the new point is within the working tolerance, with the budget to spare.
   `depblk_guard_fp`: the same conclusion from the guard as it is computed with outward rounding, for the
