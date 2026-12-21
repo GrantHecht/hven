@@ -625,7 +625,8 @@ end Inst
 
 /-- A superbasic beyond its upper bound that moves away from its box. Label 0 is `q`, box `[0, 4]`,
 at 12, moving up. Labels 1 and 2 are the basic slacks of `0.75·x ≥ 15` and `0.75·x ≥ 12`, violated by
-6 and 3; label 3 is a basic slack on its lower side, moving inward. -/
+6 and 3; label 3 is a basic slack on its lower side, moving inward. Degenerate in the rounding only:
+the arithmetic is exact. -/
 noncomputable def awayInst : Inst 4 where
   R := .exact
   τ := 3.7e-11
@@ -644,7 +645,7 @@ noncomputable def awayInst : Inst 4 where
 
 /-- An exchange whose pivot lies in the band. Label 0 is `q`, box `[−10, 10]`, at 0; label 1 is a free
 basic structural moving `2^37` times faster; label 2 is the basic slack of a row violated by `1/2`,
-with rate `1/2`. -/
+with rate `1/2`. Degenerate in the rounding only: the arithmetic is exact. -/
 noncomputable def bandInst : Inst 3 where
   R := .exact
   τ := 3.7e-11
@@ -746,8 +747,9 @@ theorem bandInst_slope : bandInst.slope = -1 / 2 := by
   norm_num [Inst.slope, Rounding.sum, sides3, List.filter_cons, Inst.Toward, Inst.Away, Inst.InViol,
     Inst.val, Inst.rate, Inst.Elt, Inst.bpAt, Inst.term, bandInst, Rounding.exact, abs_of_pos]
 
-/-- **The band is not empty**: an eligible step whose exchange pivot, `1/2`, passes the absolute test
-and is sub-tolerance relative to the direction. -/
+/-- **The band is not empty** (RULE-LEVEL counterexample to "a pivot that passes the absolute test
+is never sub-tolerance"): an eligible step whose exchange pivot, `1/2`, passes the absolute test and
+is sub-tolerance relative to the direction. -/
 theorem bandInst_band : bandInst.Eligible ∧ bandInst.stop.leaving bandInst.q = some 2 ∧
     bandInst.SubTol (bandInst.p 2) := by
   have hb : bandInst.breakpoints = [(2, .lo)] := by
@@ -1168,9 +1170,10 @@ theorem clamp_reread_computed (a x x' p d : ι → ℝ) (lo up : ι → EReal) {
 
 end Reread
 
-/-- A nondegenerate instance of a re-read. Coordinate 0 is basic at its lower bound 0 with the ignored
-element `−1e-11`, coordinate 1 is `q`, moving at rate 1 for a length 5; the working row
-`(1, 1e-11)` has no solve error and no prior drift. The clamp holds coordinate 0, and the shift changes
+/-- An instance of a re-read, nondegenerate in the clamp's term and degenerate in the others: the
+solve error, the prior drift and the rounding are zero. Coordinate 0 is basic at its lower bound 0
+with the ignored element `−1e-11`, coordinate 1 is `q`, moving at rate 1 for a length 5; the working
+row is `(1, 1e-11)`. The clamp holds coordinate 0, and the shift changes
 by exactly `5e-11`: the clamp's term alone, within its stated bound `‖a‖₁·α·τ`. -/
 theorem reread_instance :
     let a : Fin 2 → ℝ := ![1, 1e-11]

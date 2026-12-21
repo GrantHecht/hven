@@ -181,7 +181,8 @@ def u₀ : Fin 1 → Option (Fin 2) := fun _ => some 0
 /-- The structural column before the slack of the same row. -/
 def bad : Fin 2 → Lab (Fin 1) 2 := ![.str 0, .slk 0]
 
-/-- **The ordering is needed**: for the selection `[x₀, slack₀]`, `x₀ = e₀`, an answer that satisfies every
+/-- **The ordering is needed** (RULE-LEVEL counterexample; that the library gives this answer is not
+claimed): for the selection `[x₀, slack₀]`, `x₀ = e₀`, an answer that satisfies every
 library fact names the kernel slack, and the round leaves the structural set as it was. -/
 theorem slacks_first_needed : Function.Injective bad ∧ ∃ A : Answer u₀ bad,
     A.named = {1} ∧ strSet A.next = strSet bad ∧ (strSet bad).Nonempty := by
@@ -206,7 +207,9 @@ theorem slacks_first_needed : Function.Injective bad ∧ ∃ A : Answer u₀ bad
     exact ⟨0, rfl⟩
 
 /-- The other order: the same columns, slack first. The only column an answer can name is `x₀`, and a round
-that names it exists, so the hypotheses of `rounds_le` can be met with `T = 1`. -/
+that names it exists, so the hypotheses of `rounds_le` can be met with `T = 1`.
+A degenerate instance: one structural column, equal to a unit vector. Not exercised: a second round
+and a structural column that stays. -/
 theorem slacks_first_works :
     SlacksFirst (![.slk 0, .str 0] : Fin 2 → Lab (Fin 1) 2) ∧
       ∃ s', Round u₀ (![.slk 0, .str 0] : Fin 2 → Lab (Fin 1) 2) s' := by
@@ -226,9 +229,10 @@ theorem slacks_first_works :
   intro j j' i k _ h2
   fin_cases j' <;> simp [A, Answer.next, hsel] at h2
 
-/-- **An empty answer with a structural column in the basis**: for the basis `[e₀]` in dimension one the
-column is a library slack, so no answer names anything. "The removal set is nonempty whenever a structural
-column is basic" is therefore false; it can hold only for bases that were not accepted. -/
+/-- **An empty answer with a structural column in the basis** (RULE-LEVEL counterexample): for the
+basis `[e₀]` in dimension one the column is a library slack, so no answer names anything. "The
+removal set is nonempty whenever a structural column is basic" is therefore false; it can hold only
+for bases that were not accepted. -/
 theorem remove_ne_fails (A : Answer (fun _ : Fin 1 => some (0 : Fin 1)) fun _ : Fin 1 => .str 0) :
     A.named = ∅ ∧ A.removed = ∅ ∧
       (strSet fun _ : Fin 1 => (Lab.str (0 : Fin 1) : Lab (Fin 1) 1)).Nonempty := by

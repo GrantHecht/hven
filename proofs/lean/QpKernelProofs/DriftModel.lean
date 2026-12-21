@@ -1355,7 +1355,8 @@ that begin with `former` are runs of the former rules. -/
 
 section Runs
 
-/-- The drift is the iterate itself; the current rules unless stated. -/
+/-- The drift is the iterate itself; the current rules unless stated. A degenerate model: the
+working data have one value, so the drift does not depend on them. -/
 noncomputable def toy (r : Rule := .current) : Model ℕ Unit where
   drift x _ := x
   tauR := 1
@@ -1365,7 +1366,7 @@ noncomputable def toy (r : Rule := .current) : Model ℕ Unit where
   rule := r
 
 /-- A start with iterate `x`, factors updated or not, and ladder entry `e`; one count check
-pending. -/
+pending. Degenerate in size: one structural label, and it is basic. -/
 def toyStart (x : ℕ) (upd : Bool) (e : ℕ) : State (Fin 1) ℕ Unit where
   loc := .start
   phase := .one
@@ -1413,7 +1414,8 @@ theorem toyStart_reachable {M : Model ℕ Unit} (x : ℕ) (upd : Bool) {e : ℕ}
     ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- **A solve may start with labels already removed**: repairs at its entry removed the one label
-twice, so the per-label limit is used up and no repair is left for the solve. -/
+twice, so the per-label limit is used up and no repair is left for the solve. A degenerate instance:
+one structural label, and none is basic. -/
 theorem entry_repair_start : ∃ s : State (Fin 1) ℕ Unit, Init s ∧ s.rep 0 = 2 ∧ s.basic = ∅ ∧
     s.nRepair = 0 ∧ ∑ j, s.repEntry j = 2 * Fintype.card (Fin 1) :=
   ⟨{ toyStart 0 false 1 with basic := ∅, rep := fun _ => 2, repEntry := fun _ => 2 },
@@ -1474,7 +1476,7 @@ theorem remake_reached : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.l
   have r5 := r4.step (.exhaustedRecord rfl rfl rfl)
   exact ⟨_, r5, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- **The former rule let a blocked correction end a phase-1 solve** (rule level). The factors are
+/-- **The former rule let a blocked correction end a phase-1 solve** (RULE-LEVEL). The factors are
 fresh, the first correction's solve is accurate and is merely blocked, and the standing
 factorization is the ladder's last entry: the ladder pass has no step left, so it is exhausted
 without one factorization, and the solve ends. Now excluded by `phase_one_residual`. -/
@@ -1490,7 +1492,7 @@ theorem former_phase_one_ends_blocked : ∃ s s' : State (Fin 1) ℕ Unit,
   have r3 := r2.step (.readLadder rfl (by norm_num [toy, toyStart, State.corrected]) rfl)
   exact ⟨_, _, r3, rfl, .formerExhausted rfl rfl rfl, rfl, rfl, rfl⟩
 
-/-- **A raised check need not wait for an iteration start** (rule level). A check raised while the
+/-- **A raised check need not wait for an iteration start** (RULE-LEVEL). A check raised while the
 multipliers are computed is settled at the exit answer of the same iteration. -/
 theorem raised_check_settled_at_exit : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧
     s.loc = .body ∧ .fresh ∈ s.pend ∧ Steps toy s [.answer, .check .pass] s' ∧ s'.pend = ∅ := by
@@ -1501,7 +1503,7 @@ theorem raised_check_settled_at_exit : ∃ s s' : State (Fin 1) ℕ Unit, Reacha
   exact ⟨_, _, r2, rfl, by simp, .cons (.answer rfl rfl) (.cons (.checkPass .exit rfl (by simp)
     (by norm_num [toy, toyStart, State.due, Thr.val, State.arrive, State.refresh])) .nil), rfl⟩
 
-/-- **The start of phase 2 may be left without any check** (rule level). A reset move that comes
+/-- **The start of phase 2 may be left without any check** (RULE-LEVEL). A reset move that comes
 first there can enter phase 1 again. -/
 theorem hand_left_without_check : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .hand ∧
     Step toy s .resetAReenter s' ∧ s'.loc = .start ∧ s'.phase = .one := by
@@ -1517,7 +1519,7 @@ theorem hand_left_without_check : ∃ s s' : State (Fin 1) ℕ Unit, Reachable t
     (by norm_num [toy]), rfl, rfl⟩
 
 /-- **"No second drift check before the answer is acted on" fails if a committed reset move counts
-as part of the same exit** (rule level). From one exit answer, with no label change, no discard and
+as part of the same exit** (RULE-LEVEL). From one exit answer, with no label change, no discard and
 no new iteration, the run makes a protocol, a re-evaluation, a reset move, a fresh evaluation and a
 SECOND drift check before anything is acted on. The bounds of `answer_acted_on` therefore count from
 the LAST exit answer; a committed reset move closes one exit and opens the next, at most twice per
@@ -1548,7 +1550,7 @@ theorem second_check_after_reset : ∃ s s' : State (Fin 1) ℕ Unit, Reachable 
     (.cons (.act .other rfl) .nil))))))))))⟩
   rfl
 
-/-- **The former rule let an answer be acted on with the wrong factors** (rule level). A reset move
+/-- **The former rule let an answer be acted on with the wrong factors** (RULE-LEVEL). A reset move
 whose correction solve refactorized (accepted, labels unchanged) and which then commits nothing left
 the exit answer standing, although the multipliers it rests on were computed with the previous
 factors. Now excluded by `answer_not_stale`. -/
@@ -1595,8 +1597,8 @@ attribute [local simp] toy toyStart State.arrive State.refresh State.repaired St
   State.exchanged State.stepRaise State.due Thr.val StampOk SkipOk RevealOk FreshOk RepairOk EntryOk
 
 /-- **Every current rule is used by some run.** The labels name the rules of `Step` one by one, so
-no theorem above holds only because a rule can never fire. The two former rules are used by the two
-runs of the former rules above. -/
+no theorem above holds only because a rule can never fire. The runs are those of the degenerate
+model `toy`. The two former rules are used by the two runs of the former rules above. -/
 theorem every_rule_used (e : Ev) (h1 : e ≠ .formerExhausted) (h2 : e ≠ .formerHold) :
     ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ Step toy s e s' := by
   -- an iteration in phase 1, and an exchange

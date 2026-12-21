@@ -89,7 +89,8 @@ theorem depblk_guard_fp {α rate dbud res δ : ℝ} (h : M.guardLhs α rate dbud
 theorem mulUp_zero_left (rate : ℝ) : M.mulUp 0 rate = M.η := by
   rw [FPModel.mulUp, zero_mul, M.fl_exact 0 M.rep_zero, M.succ_zero]
 
-/-- **With tolerance zero the form without a product never holds either**: the outward sum of two
+/-- **With tolerance zero the form without a product never holds either** (RULE-LEVEL refutation of
+"a satisfied side with tolerance zero is skipped at a step of length zero"): the outward sum of two
 zeros is the smallest positive double. So a side with tolerance zero is never skipped. -/
 theorem depblk_guard_zero_tol_fp {res dbud : ℝ} (hd : 0 ≤ dbud) :
     ¬ M.addUp (max 0 res) dbud ≤ 0 := by
@@ -101,7 +102,9 @@ theorem depblk_guard_zero_tol_fp {res dbud : ℝ} (hd : 0 ≤ dbud) :
   rw [e1, e2, FPModel.addUp, add_zero, M.fl_exact 0 M.rep_zero, M.succ_zero] at h
   linarith [M.η_pos]
 
-/-- **With tolerance zero the computed guard never holds**, for no step length `α ≥ 0`, zero included. -/
+/-- **With tolerance zero the computed guard never holds**, for no step length `α ≥ 0`, zero
+included. A RULE-LEVEL refutation: the exact guard does hold at length zero for a satisfied side
+with an empty budget (`depblk_zero_tol`), the computed one does not. -/
 theorem depblk_zero_tol_fp {α rate dbud res : ℝ} (hα : 0 ≤ α) (hrate : 0 ≤ rate) (hdbud : 0 ≤ dbud) :
     ¬ M.guardLhs α rate dbud res ≤ 0 := by
   intro h
@@ -171,7 +174,9 @@ theorem snapped_perturbation {l u v : ℝ} (h1 : u ≤ v) (h2 : v ≤ l) :
   constructor <;> rw [abs_le] <;> constructor <;> linarith
 
 /-- The hypotheses of `snapped_kkt` are met with a multiplier of the "wrong" sign for the lower side: on
-the line, objective `−x`, lower side `x ≥ 1`, upper side `−x ≥ 0` (a crossed pair), `x = 1/2`, `z = −1`. -/
+the line, objective `−x`, lower side `x ≥ 1`, upper side `−x ≥ 0` (a crossed pair), `x = 1/2`,
+`z = −1`. A degenerate instance: one variable, a linear objective, and no row besides the two
+sides, so the hypotheses about other rows hold for want of any. -/
 theorem snapped_kkt_consistent :
     let P : QProb ℝ Bool := ⟨-1, 0, fun i => if i then 1 else -1, fun i => if i then 1 else 0, ∅⟩
     let μ : Bool → ℝ := fun i => if i then 0 else 1
@@ -240,8 +245,9 @@ theorem label_sound_hull (P : FSystem ι κE κI) (S : Set ι) (l u v : ι → �
     rw [(hrest j hj).2] at h2
     exact ⟨h1, h2⟩
 
-/-- The converse direction fails, which is why the hull and not the point box is verified: the row
-`x ≤ 0` with the box `[0, 1]` is feasible, with the box `[1/2, 1/2]` it is not. -/
+/-- The converse direction fails (RULE-LEVEL counterexample), which is why the hull and not the
+point box is verified: the row `x ≤ 0` with the box `[0, 1]` is feasible, with the box `[1/2, 1/2]`
+it is not. -/
 theorem point_box_not_enough : ∃ P : FSystem (Fin 1) (Fin 0) (Fin 1),
     P.lo = (fun _ => some 0) ∧ P.hi = (fun _ => some 1) ∧ (∃ x, P.Feasible x) ∧
       ¬ ∃ x, (P.withBox (fun _ => some (1 / 2)) fun _ => some (1 / 2)).Feasible x := by

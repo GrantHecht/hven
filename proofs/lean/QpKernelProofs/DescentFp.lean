@@ -77,7 +77,8 @@ The laws live HERE, in an extension, and not as fields of `FPModel`, so that no 
 theorem changes statement: each still quantifies over the groups 9–14 model class `FPModel`,
 exactly as before group 15. Group 15's theorems quantify over `FPModelR`, except the
 value-level ones (15c, general form). The model is inhabited (`trivialModelR`), so no theorem here
-is vacuous. -/
+is vacuous. That inhabitant is degenerate (it rounds nothing); `GridModel.gridModel` in
+`TwoSum.lean` is one that rounds. -/
 structure FPModelR extends FPModel where
   fl_err_res : ∀ x, |fl x - x| ≤ u * |fl x| + η / 2
   fl_add_err_res : ∀ a b, rep a → rep b → |fl (a + b) - (a + b)| ≤ u * |fl (a + b)|
@@ -86,7 +87,8 @@ structure FPModelR extends FPModel where
 set_option maxRecDepth 20000 in
 /-- **An inhabitant** (non-vacuity of `FPModelR`): `trivialModel` — exact arithmetic — satisfies
 both result-relative laws with error `0`. The groups 9–14 witness proofs are reused unchanged
-through `toFPModel := trivialModel`. -/
+through `toFPModel := trivialModel`. Degenerate: every real is representable and nothing is rounded,
+so neither law is exercised. -/
 noncomputable def trivialModelR : FPModelR where
   toFPModel := trivialModel
   fl_err_res := fun x => by
@@ -1033,10 +1035,11 @@ theorem certified_descent_of_total (R : S.NonfiniteRules) (H : Matrix (Fin n) (F
   S.certified_descent_fp H hH g x d xp ĝ εg ĥ εh δ hα hγ hκ hg hh hδ hHmax hmax0
     (certFinite_of_total R hα hmax0 (fun j => (abs_nonneg _).trans (hδ j)) ⟨t, hT⟩) hT ht
 
-/-- **The three facts alone do not make `isfinite(t_hi)` enough.** Operations that satisfy them but
-return a finite value from non-finite operands certify a step that INCREASES `q`: `CertFinite` in
-`certified_descent_fp` cannot be dropped, and `NonfiniteRules` in `certified_descent_of_total`
-cannot either. -/
+/-- **The three facts alone do not make `isfinite(t_hi)` enough** (LOGICAL COUNTERMODEL: the
+operations are artificial, and the code's satisfy `NonfiniteRules`, `landedOps_rules`). Operations
+that satisfy them but return a finite value from non-finite operands certify a step that INCREASES
+`q`: `CertFinite` in `certified_descent_fp` cannot be dropped, and `NonfiniteRules` in
+`certified_descent_of_total` cannot either. -/
 theorem finite_list_needed :
     ∃ (S : OutwardOps) (H : Matrix (Fin 1) (Fin 1) ℝ) (g x d xp ĝ εg ĥ εh δ : Fin 1 → ℝ)
       (α γhi κhi hmax t : ℝ), H.IsSymm ∧ 0 < α ∧ qGrad H g x ⬝ᵥ d ≤ γhi ∧
@@ -1289,11 +1292,21 @@ theorem concealed_overflow_aux (hfl : ∀ x, M.fl x = x) (hsu : ∀ x, M.succ x 
       List.foldl_cons, List.foldl_nil, le_refl, ite_true, hslope, hG, hH, hS, hαH, hB, hB0, hF,
       hsq, hP, hP2, hL, hh, hhS, hso, hLF, hT]
 
-/-- **A concealed overflow that is certified** (a small countermodel to "a non-finite rounded result
-is always refused", and an instance of every hypothesis of `certified_descent_of_total`). It is
-EXACT ARITHMETIC with largest value `Ω = 64`, not a binary64 execution: one variable, `H = 0`,
+/-- **A concealed overflow that is certified** (RULE-LEVEL counterexample to "a non-finite rounded
+result is always refused", and an instance of every hypothesis of `certified_descent_of_total`). It
+is EXACT ARITHMETIC with largest value `Ω = 64`, not a binary64 execution: one variable, `H = 0`,
 `g = −32`, `x = 0`, `d = 1`, `α = 4`, `x⁺ = 4`. Here `fl(α·γ_hi) = fl(−128) = −∞`, yet `T_hi` is
-finite and negative. The descent is true, by `certified_descent_of_total`. -/
+finite and negative. The descent is true, by `certified_descent_of_total`.
+
+The class: the theorem is about the acceptance test over `landedOps`. It is not SHIPPED-BEHAVIOUR,
+because `Ω = 64` is not a constant of the code and no code path is proved. It is not a LOGICAL
+COUNTERMODEL either: binary64 can conceal an overflow in the same way (seen by running the compiled
+module on another instance, not proved).
+
+As an instance of the hypotheses it is degenerate: no curvature (`H = 0`, `κ_hi = 0`, `h_max = 0`),
+all error and deviation bounds zero, no rounding. Not exercised: the branch `κ_hi < 0`, the first-
+and second-order terms with a nonzero `δ`, and the other places where an overflow can be
+concealed. -/
 theorem concealed_overflow :
     mulX trivialModel 64 (fin 4) (fin (-32)) = ninf ∧
       (∃ t : ℝ, (landedOps trivialModel 64 trivial).certThi (n := 1) 4 (-32) 0 0
@@ -1617,7 +1630,8 @@ noncomputable def tauC (γhi κhi : ℝ) : ℝ := M.divUp (M.mulUp 2 γhi) (-κh
 /-- `α_c := fl(−γ̂/κ̂)` — plain rounding, no `pred`. -/
 noncomputable def alphaC (γh κh : ℝ) : ℝ := M.fl (-γh / κh)
 
-/-- **The `α_s` refutation, mechanism**: when the positive quotient underflows to a rounded `0`
+/-- **The `α_s` refutation, mechanism** (RULE-LEVEL: about the formula as written; the code clamps
+`α_s` at `0`): when the positive quotient underflows to a rounded `0`
 (true in binary64 for `0 < (−γ_hi)/κ_hi < η/2`), the unguarded `α_s` is exactly `−η < 0`,
 violating `0 ≤ α_s`. -/
 theorem alphaSRaw_wrong_sign {γhi κhi : ℝ} (hfl : M.fl (-γhi / κhi) = 0) :
@@ -1627,8 +1641,10 @@ theorem alphaSRaw_wrong_sign {γhi κhi : ℝ} (hfl : M.fl (-γhi / κhi) = 0) :
 
 -- `trivialModel` carries `η = (1/2)^1074`; unfolding it exceeds the default recursion depth.
 set_option maxRecDepth 20000 in
-/-- **The `α_s` refutation, witness**: a complete instance in the inhabitant `trivialModelR` with
-`γ_hi < 0 < κ_hi` (branch (b)) and the computed unguarded `α_s` negative. -/
+/-- **The `α_s` refutation, witness** (RULE-LEVEL): a complete instance in the inhabitant
+`trivialModelR` with `γ_hi < 0 < κ_hi` (branch (b)) and the computed unguarded `α_s` negative. A
+degenerate witness: the arithmetic is exact and `γ_hi = −η/2` is not a double, so it is not a
+binary64 execution. -/
 theorem alphaSRaw_neg_example :
     trivialModelR.alphaSRaw (-(trivialModel.η / 2)) 1 < 0 ∧
       -(trivialModel.η / 2) < 0 ∧ (0 : ℝ) < 1 := by

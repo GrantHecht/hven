@@ -224,10 +224,11 @@ theorem superbasic_run {struct : L → Prop} {st : ℕ → L → Lab} {g : ℕ �
 
 end Count
 
-/-- **The order case, net effect.** The slack `1` of a working row is priced and moves, the exchange
-is abandoned, and the paired repair removes the basic structural `0` and inserts that same slack.
-Seen from before the abandonment the superbasics rise by ONE (`0 → 1`); only the repair taken alone
-leaves their number unchanged (`1 → 1`). -/
+/-- **The order case, net effect** (RULE-LEVEL counterexample to "the number of superbasics ends
+unchanged", counted from before the abandonment). The slack `1` of a working row is priced and
+moves, the exchange is abandoned, and the paired repair removes the basic structural `0` and inserts
+that same slack. Seen from before the abandonment the superbasics rise by ONE (`0 → 1`); only the
+repair taken alone leaves their number unchanged (`1 → 1`). -/
 theorem order_case_net :
     ∃ st : Fin 2 → Lab, st 1 = .nonb false ∧
       RepairOk (fun l => l = 0) (relabel st 1) {0} {1} ∧
@@ -236,8 +237,8 @@ theorem order_case_net :
   ⟨![.basic, .nonb false], by decide, ⟨by decide, by decide, by decide, by decide⟩, by decide,
     by decide, by decide⟩
 
-/-- Applied in the other order, the relabelling takes the slack out of the basis again, which then
-has one column too few. -/
+/-- RULE-LEVEL counterexample to the other order: the relabelling takes the slack out of the basis
+again, which then has one column too few. -/
 theorem reverse_order_breaks_basis :
     ∃ st : Fin 2 → Lab, num .basic st = 1 ∧
       num .basic (relabel (repaired st {0} {1}) 1) = 0 :=
@@ -326,7 +327,8 @@ theorem reenter_part {pin struct : L → Prop} {st : L → Lab} (hP : PartOk pin
   have h0 := hP l hl
   simpa [reenter, h0.2.1] using h0
 
-/-- **A re-basis that ranges over all basic and superbasic columns breaks the rule.** Label `0` is
+/-- **A re-basis that ranges over all basic and superbasic columns breaks the rule** (RULE-LEVEL
+counterexample). Label `0` is
 the basic slack of an equality row, label `1` a superbasic structural. Exchanging the two labels keeps
 the size of the basis and every nonbasic label, and makes the equality row's slack superbasic. Such
 a re-basis has to leave pinned slacks out of the columns that may become superbasic. -/
@@ -711,7 +713,8 @@ theorem part_path {es : List (Ev L)} (h : Path clr pin struct s es t) (hP : Part
 
 /-! ### Why the statements are worded as they are (countermodels about the rules) -/
 
-/-- **Flipping a pinned label changes nothing.** The labels differ as written, but they are
+/-- **Flipping a pinned label changes nothing** (RULE-LEVEL counterexample to pricing such a label).
+The labels differ as written, but they are
 equivalent: same point, same working set. A rule that priced such a label could take steps for ever
 without changing the state. -/
 theorem pinned_flip_equivalent :
@@ -720,7 +723,8 @@ theorem pinned_flip_equivalent :
   ⟨fun _ => True, fun _ => .nonb false, _, trivial, .flip rfl, by decide,
     fun l => Or.inr ⟨trivial, ⟨false, rfl⟩, ⟨true, by fin_cases l; rfl⟩⟩⟩
 
-/-- **The state of an eligible pass can recur in the very next pass.** Variables: a superbasic
+/-- **The state of an eligible pass can recur in the very next pass** (RULE-LEVEL counterexample to
+"the next pass starts from another state"). Variables: a superbasic
 structural `0`, the basic slack `1` of a row, a nonbasic structural `2`. The first pass skips `2`
 and picks `0`; a zero-length step exchanges `0` for the slack; a repair of the new basis removes `0`
 and puts the slack back. Labels, point, violated set and `I` are those the first pass started from,
@@ -751,7 +755,8 @@ theorem state_recurs :
   refine ⟨_, _, ⟨by simp, by simp⟩, rfl, by decide, .cons p1 (.cons p2 (.cons p3 (.cons p4 .nil))),
     by decide, rfl, rfl, rfl, rfl, rfl, _, .cons p1 (.cons p2 .nil), rfl⟩
 
-/-- **A reset must clear `I` by rule, not only through a change of the point.** If it clears `I`
+/-- **A reset must clear `I` by rule, not only through a change of the point** (RULE-LEVEL
+counterexample to the weaker rule). If it clears `I`
 only when the point or the violated set changed, a reset move of length zero leaves `I` as it was: a
 second pass ends with no eligible candidate, without a clearing between the two and without trying
 anything. -/
@@ -764,9 +769,11 @@ theorem reset_must_clear :
   ⟨⟨![.super, .basic, .nonb false], (), (), {0}, .pricing, 1, 0⟩, _, _, _,
     ⟨by decide, by simp⟩, rfl, .endNone rfl, .resetSame rfl, .endNone rfl, rfl, rfl, rfl, rfl⟩
 
-/-- **A pass can also be cut short.** A direction solve that fails its residual test can cause a
-refactorization that ends in a repair; the iteration starts again and tries the same candidate, with
-no step, re-evaluation, discard or reset in between (`cut_short_by_restart`). -/
+/-- **A pass can also be cut short** (RULE-LEVEL counterexample to "two tries of one candidate are
+separated by a step, a re-evaluation, a discard or a reset"). A direction solve that fails its
+residual test can cause a refactorization that ends in a repair; the iteration starts again and
+tries the same candidate, with no step, re-evaluation, discard or reset in between
+(`cut_short_by_restart`). -/
 theorem interrupted_pass :
     ∃ s t : PState (Fin 3) Unit Unit, PInv s ∧
       Path true (fun _ => False) (fun l => l ≠ 1) s [.skip 2, .restart, .skip 2] t := by
