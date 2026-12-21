@@ -13,7 +13,8 @@ that active side; a nonbasic structural sits on that bound. So the label state d
 **Pricing.** A pricing pass tries candidates one by one. A candidate that is tried and cannot move
 joins the ineligible set `I` and is not tried again until `I` is cleared. Two passes are separated
 by a step, a re-evaluation of the exit tests, a discarded exit answer, a reset, or a restart after a
-repair. A reset always clears `I`. After an eligible pass the next pass sees different labels, or a
+repair. A pass also starts again, with `I` cleared, when new factors of the same basis are accepted
+during it. A reset always clears `I`. After an eligible pass the next pass sees different labels, or a
 repair has removed a label since.
 
 Not modelled: reduced costs, the ratio test, step lengths, which candidate is eligible, which
@@ -345,7 +346,7 @@ inductive Mode (L : Type*)
   | pricing | picked (q : L) | noneLeft | stopped
 
 /-- The pricing state. `x`, `viol`: the stored point and the violated set, opaque. `solves`:
-direction solves in the current pass. `rep`: labels removed by repair so far in this solve. -/
+direction solves in the current pass since it last started again. `rep`: labels removed by repair so far in this solve. -/
 structure PState (L X V : Type*) where
   st : L → Lab
   x : X
@@ -357,8 +358,8 @@ structure PState (L X V : Type*) where
 
 /-- Event names. -/
 inductive Ev (L : Type*)
-  | skip (q : L) | pick (q : L) | endNone | endBarred | step | abandon | restart | correct
-  | discard | reeval | reset | stop
+  | skip (q : L) | pick (q : L) | endNone | endBarred | step | abandon | restart | refactor
+  | correct | discard | reeval | reset | stop
 
 /-- The events that finish a pricing pass. -/
 def Ev.EndsPass : Ev L → Prop
@@ -398,6 +399,11 @@ inductive PStep {X V : Type*} (clr : Bool) (pin struct : L → Prop) :
   | restart {s : PState L X V} {v' : V} {J S : Finset L} : s.mode = .pricing →
       RepairOk struct s.st J S →
       PStep clr pin struct s .restart ⟨repaired s.st J S, s.x, v', ∅, .pricing, 0, s.rep + J.card⟩
+  /-- A solve of the pass fails its test and new factors of the same basis are accepted: the pass
+  starts again from the multiplier solve. `solves` counts from there; how often this can happen in
+  one pass is not limited here. -/
+  | refactor {s : PState L X V} : s.mode = .pricing →
+      PStep clr pin struct s .refactor ⟨s.st, s.x, s.viol, ∅, .pricing, 0, s.rep⟩
   /-- A move at the start of an iteration, before any candidate is tried, that changes the point
   only. -/
   | correct {s : PState L X V} {x' : X} {v' : V} : s.mode = .pricing → s.solves = 0 →
@@ -483,7 +489,9 @@ theorem basis_path [Fintype L] {es : List (Ev L)} (h : Path clr pin struct s es 
 
 /-- **Work of a pass** (a): with `nx + m` variables and `m` basic ones, no pass makes more than `nx`
 direction solves. Repeated solves for one candidate (a refinement, or a solve redone after a
-refactorization) are not counted. -/
+refactorization) are not counted. The count
+restarts when the pass starts again on new factors, so this is a bound between two restarts, not for
+a whole pass. -/
 theorem solves_le [Fintype L] {es : List (Ev L)} {nx m : ℕ} (h : Path clr pin struct s es t)
     (hI : PInv s) (hL : Fintype.card L = nx + m) (hB : num .basic s.st = m) : t.solves ≤ nx := by
   obtain ⟨h1, h2⟩ := pinv_path h hI
@@ -588,6 +596,11 @@ theorem next_pass_differs {es : List (Ev L)} {q : L} (h : PStep clr pin struct s
         · exact Or.inl h0
         · rw [hm] at h1; cases h1
         · exact Or.inr ⟨h0, Or.inr ⟨rfl, h1.2⟩⟩
+      | refactor hm =>
+        rcases h0 with h0 | ⟨h0, ⟨h1, _⟩ | h1⟩
+        · exact Or.inl h0
+        · rw [hm] at h1; cases h1
+        · exact Or.inr ⟨h0, Or.inr ⟨rfl, h1.2⟩⟩
       | reeval hm => rcases h0 with h0 | ⟨_, ⟨h1, _⟩ | ⟨h1, _⟩⟩ <;> simp_all
       | reset hm _ => rcases h0 with h0 | ⟨_, ⟨h1, _⟩ | ⟨h1, _⟩⟩ <;> simp_all
       | resetSame hm => rcases h0 with h0 | ⟨_, ⟨h1, _⟩ | ⟨h1, _⟩⟩ <;> simp_all
@@ -620,6 +633,7 @@ theorem pass_separated {e : Ev L} {es : List (Ev L)} (h : PStep true pin struct 
   | step => exact he.elim
   | abandon => exact he.elim
   | restart => exact he.elim
+  | refactor => exact he.elim
   | correct => exact he.elim
   | discard => exact he.elim
   | reeval => exact he.elim
@@ -642,13 +656,17 @@ theorem pass_separated {e : Ev L} {es : List (Ev L)} (h : PStep true pin struct 
       | stop => have := hstop hp' rfl; rw [hu] at this; cases this
       | _ => simp_all
 
-/-- **A pass that did not end** (c) can give way to a new one only by a restart after a repair,
-which clears `I` and adds to the count of labels removed; so such restarts are bounded by the bound
-on that count. -/
+/-- **A pass that did not end** (c) starts again only after a repair, which adds to the count of
+labels removed, or after new factors of the same basis were accepted, which changes neither the
+labels nor the point. Both clear `I`. Restarts after a repair are bounded by the bound on that count;
+restarts on new factors by the length of the ladder of factorizations (another module). -/
 theorem cut_short_by_restart {e : Ev L} (h : PStep clr pin struct s e t) (hm : s.mode = .pricing)
-    (hs : 0 < s.solves) (ht : t.solves = 0) : e = .restart ∧ t.I = ∅ ∧ s.rep < t.rep := by
+    (hs : 0 < s.solves) (ht : t.solves = 0) :
+    t.I = ∅ ∧ (e = .restart ∧ s.rep < t.rep ∨
+      e = .refactor ∧ t.st = s.st ∧ t.x = s.x ∧ t.viol = s.viol ∧ t.rep = s.rep) := by
   cases h with
-  | restart _ hr => have := hr.removed.card_pos; exact ⟨rfl, rfl, by simp only; omega⟩
+  | restart _ hr => have := hr.removed.card_pos; exact ⟨rfl, .inl ⟨rfl, by simp only; omega⟩⟩
+  | refactor => exact ⟨rfl, .inr ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   | _ => simp_all
 
 /-- **Phase 1 keeps the partition rule**: along any sequence of phase-1 events no pinned label

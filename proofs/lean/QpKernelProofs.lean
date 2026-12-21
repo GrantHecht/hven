@@ -46,6 +46,8 @@ import QpKernelProofs.TwoSum
 import QpKernelProofs.LuCert
 import QpKernelProofs.RepairInput
 import QpKernelProofs.KernelTerminal
+import QpKernelProofs.EntryLabels
+import QpKernelProofs.PricingRestart
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -138,6 +140,10 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   structural columns only, and rounds are bounded by the structural columns at the start.
 * `QpKernelProofs.KernelTerminal` — UNREVIEWED: the guard for a skipped blocker, multipliers of a
   snapped variable, and infeasibility proved over a larger box.
+* `QpKernelProofs.EntryLabels` — UNREVIEWED: inherited labels reconciled with a new box, completion
+  of the basis, and a re-basis that keeps the basic slacks of equality rows.
+* `QpKernelProofs.PricingRestart` — UNREVIEWED: one pricing pass that starts again when the basis is
+  factorized anew, with bounds on restarts and direction solves.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
