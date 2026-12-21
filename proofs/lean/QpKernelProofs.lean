@@ -48,6 +48,7 @@ import QpKernelProofs.RepairInput
 import QpKernelProofs.KernelTerminal
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
+import QpKernelProofs.RestoCertificate
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -147,6 +148,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   of the basis, and a re-basis that keeps the basic slacks of equality rows.
 * `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
   factorized anew, with bounds on restarts and direction solves.
+* `QpKernelProofs.RestoCertificate` — what the multipliers of an l1 feasibility restoration
+  certify: a lower bound on the linearised constraint violation within a box and radii, its form for
+  scaled rows and for convex rows, and the limits of the certificate.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

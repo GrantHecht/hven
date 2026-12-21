@@ -9,7 +9,8 @@ records below). Later groups add an abstract floating-point rounding model (`FPM
 model of the exact accumulator, and prove pieces of the shipped kernel code against them with
 `file:line` citations at the pinned commits, exact cores of later design rounds, and conditional
 schemas for code not yet written. Each statement cites the design section or the code lines it
-models; what may be cited, and in which words, is the Permitted summary below.
+models; what may be cited, and in which words, is the Permitted summary below. Group 18 (2026-12-21) is not
+about the QP kernel but about the l1 feasibility restoration.
 
 ## Permitted summary
 
@@ -82,7 +83,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -212,6 +213,22 @@ names the review commit of its group (the Lean docstrings carry no review status
   the author restated and proved it, and the first reader alone read it. Not covered: the proof steps,
   this README, and any C++ procedure. It gives no permitted wording.
 
+- **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
+  file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
+  (2 blocking findings, both in the text at the head of the module: it equated a small `G` with
+  stationarity, and left two items out of the list of what is not modelled), after the fixes "SIGNOFF:
+  yes". Classification at the first reading (26 rows): 21 FAITHFUL, 5 FAITHFUL WITH NOTE. Five theorems
+  were added after that reading. `small_ratio_slope`, `outside_convexRows`, `outside_valid` and
+  `outside_not_feasible` were stated by the first reader and read by a second reader, who signed off
+  (3 FAITHFUL, `outside_not_feasible` WITH NOTE); docstrings of the last two changed afterwards and were
+  read by the first reader only. The fifth, `unweighted_countermodel`, was replaced after the second
+  reader had read it: its present data were proposed by the second reader and read by the first. The
+  first reader also compared the signs, the row values, the bounds and the row factors with the solver's
+  code by reading. The first reader also read the README text of this group at `2334d7efb` (the same text
+  as at `620766c20`), with no blocking finding, and gave two wordings, applied in `06fd7f15b`. Not
+  covered: the proof steps, and any C++ procedure; no code computes the certificate yet. It gives no
+  permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
@@ -277,6 +294,7 @@ Linux implementations.
 | `EntryLabels.lean` | two-phase kernel rules | labels at the entry of a solve, completion of the basis, the reduced re-basis (group 17) |
 | `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
 | `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
+| `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 (independent review at `f67159034`, with a 19-row per-theorem classification; see Independent
@@ -1134,6 +1152,30 @@ Three kinds of result, not to be confused:
 [CHANGED 2026-12-21] `RepairRule.remove_ne` (group 10d) asks for a nonempty removal set only when the basis is NOT
 accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
 any size. Runs that end in a status are outside the structure.
+
+### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`)
+
+*(2026-12-21)* What the multipliers of an l1 feasibility restoration certify when it stops at a point `x` that
+violates the constraints. A certified point is "locally infeasible" in this sense: no step within the bounds and
+the radii `D_j` reduces the linearised constraint violation by more than the fraction `G`, on the solver's scaled
+rows. Without convexity this does not show that the problem is infeasible, nor that `x` is a local minimiser of
+the violation: `first_order_limit` has `G = 0` at a maximum of the violation, while another point satisfies the
+row. "Reviewed" means that the statements and docstrings say what is intended, within the scope given here. No C++
+procedure is covered by this group.
+
+Exact real arithmetic. The multipliers are free parameters: any values within the stated limits give a valid
+bound, whether or not the restoration has converged. The rows and the box are the ones the solver works with: an
+inequality row enters with its value without the slack, and the bounds are the relaxed ones. Not modelled:
+rounding; the choice of the radii and of the threshold for `G`; the solver's own residuals and stopping test; the
+proximal-switch mode of the restoration.
+
+| Part of `RestoCertificate` | Main results | What it says | Scope and hypotheses |
+|---|---|---|---|
+| linearised violation | `linViol_ge_core`, `linViol_ge_lower`, `linViol_ge_of_test`, `linViol_ge_ratio`, `ratio_nonneg` | a lower bound on the l1 violation of the linearised rows after any step that ends in the box: without a radius, within radii, as a test without division, and as the fraction `1 − G` of a positive violation at `x` | equality multipliers in `[-1, 1]`, inequality multipliers in `[0, 1]`, bound multipliers not negative and zero on infinite sides; rows `c_I ≤ 0`. The end of the step lies in the box; `x` itself, and radii that are not negative, only for `ratio_nonneg` |
+| scaled rows | `linViol_scale`, `weighted_ge_lower`, `weighted_ge_of_test`, `weighted_ge_ratio` | a certificate for the rows `s_i c_i` bounds the violation weighted by the `s_i` | factors not negative; the unweighted violation is not certified (`unweighted_countermodel`) |
+| convex rows | `tangent_le_of_convexOn`, `ConvexRows.firstOrder`, `nonlinear_ge_ratio`, `nonlinear_ge_ratio_dilated`, `not_feasible_within`, `not_feasible_of_dist_lt`, `not_feasible_in_box` | the same bounds for the nonlinear weighted violation; `G < 1` excludes feasible points of the box within the radii, at sup-norm distance less than `D / G`, or in the whole box | affine equality rows, inequality rows convex on a set that contains `x` and the points in question, true values and Jacobians at `x`, a positive weighted violation at `x`. The forms beyond the radii (`nonlinear_ge_ratio_dilated`, and `D / G` with a scalar radius `D > 0`) need `x` in the box; the form for the whole box needs, for each column, a zero residual or a radius that covers its interval |
+| limits and countermodels | `first_order_limit`, `small_ratio_slope`, `unweighted_countermodel`; `orientation_countermodel`, `infinite_side_countermodel`, `slack_countermodel` | `G = 0` can hold at a maximum of the violation; a small `G` does not limit the slope; the violation of the unscaled rows is not certified; the bound is false for rows read as `c_I ≥ 0`, for a nonzero multiplier on an infinite side, and for the slack-completed value `g + s` in place of `g` | statements about the certificate and its hypotheses, not about a run of the solver |
+| instances | `example_valid`, `example_attained`, `outside_convexRows`, `outside_valid`, `outside_not_feasible`, `convexRow_not_feasible` | the hypotheses can be met with `0 < G < 1` and both kinds of rows, also with `x` outside the box and with row factors; the bound is attained | small examples; the solver only scales rows down, so it does not produce the factor `2` of the `outside_*` instance; `convexRow_not_feasible` is degenerate (no equality row, no bound) |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed @ `9b02b23b6`)
 
