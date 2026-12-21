@@ -37,9 +37,9 @@ right-hand sides, Fact C is no longer a hypothesis but proved (`qpTermModel`). O
 method makes means stationarity as `qpTermModel` defines it, for a right-hand side in that set. Facts A, B and
 T3 stay hypotheses. (2) The window is `2n + 2|T₀| + 4` consecutive steps inside a run, that is, at most
 `2n + 2|T₀| + 3` steps lie between two departures; it is now stated for finite runs. (3) "Reaches a state
-where no guard fires" means that some finite run leads there, from a state with a condition `P` that the
-chosen steps keep. That such steps exist (`Enabled`) is assumed for a general quadratic program and proved for
-two small ones.
+where no guard fires" means that some finite run leads there, from a state that satisfies the invariant
+and a condition `P` that the chosen steps keep. That such steps exist (`Enabled`) is assumed for a general
+quadratic program and proved for two small ones.
 
 > For group 11, Lean proves, in exact integer arithmetic with every C++ integer operation shown to stay within its `uint32_t`/`uint64_t`/`int64_t` type and every array index in range, that the integer `ExactAccumulator` shipped at 786a41b95 (identical to the formalized 8b9280332) decodes finite binary64 words exactly, places every product of one to three factors exactly, normalizes without overflow for up to 2²⁵⁴ products, and returns the exact sign of the real sum; and that `farkas_exact_exceeds`, modelled as a dense walk over finite inputs, returns true exactly when every column with a nonzero exact coefficient has a usable needed side and the exact certificate value exceeds the threshold. Composed with Theorem F(i): when `farkas_certifies` returns true with a non-negative threshold, the QP object it was given (its box, trust region included) has no real solution of its equality, inequality and box constraints. The equivalence of the dense model with the code's sparse walk, and the finiteness of the inputs on a true result, are argued from the code, not formalized. The threshold is non-negative unless `feasibility_tol < 0` and `dual_regularization` is non-finite, which no validation is known to exclude. The tolerance-relaxed form needs the threshold to cover the exact slack term, which the rounded margin is not proved to do. Not formalized: the rounded filter, the floating-point margin, V0 validation.
 >
@@ -1103,7 +1103,8 @@ open, and the review holds for everything that remains. The agreement of the two
 
 *(2026-12-21)* `TermRep` changed after that review and was read again @ `e0b4c3704` (see the record of groups 10b
 and 17 above): an epoch now needs finitely many stationary values, not points, and for two small
-quadratic programs a run to the solution is proved from every state with the condition `P` of `Enabled`.
+quadratic programs a run to a terminal state at a solution is proved from every state that satisfies the
+invariant and the condition `P` of `Enabled`.
 
 Three kinds of result, not to be confused:
 - *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `LuCert`, `KernelTerminal`. The
