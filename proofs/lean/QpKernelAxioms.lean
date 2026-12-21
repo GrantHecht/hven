@@ -466,3 +466,20 @@ import QpKernelProofs
 #print axioms QpKernelProofs.cong_fp_constructed_consistent
 #print axioms QpKernelProofs.cong_fp_constructed_stored_consistent
 #print axioms QpKernelProofs.streamSigmaLo_unguarded_neg
+-- PhaseOneArith: counting, headroom, 1-norm and rounding lemmas for the two-phase kernel
+#print axioms QpKernelProofs.sum_reset_gaps
+#print axioms QpKernelProofs.reset_arith
+#print axioms QpKernelProofs.capped_event_bound
+#print axioms QpKernelProofs.reentry_event_bound
+#print axioms QpKernelProofs.ascent_telescope
+#print axioms QpKernelProofs.headroom_const
+#print axioms QpKernelProofs.headroom_gamma
+#print axioms QpKernelProofs.headroom_arith
+#print axioms QpKernelProofs.col_sum_le_oneNorm
+#print axioms QpKernelProofs.vn_le_sum_abs
+#print axioms QpKernelProofs.sum_abs_le_sqrt_card
+#print axioms QpKernelProofs.vn_mulVec_le_oneNorm
+#print axioms QpKernelProofs.vn_le_oneNorm_inv
+#print axioms QpKernelProofs.sigma_ind_scaled_le
+#print axioms QpKernelProofs.FPModel.twosum_exact_decision
+#print axioms QpKernelProofs.FPModel.fl_sum_nonneg

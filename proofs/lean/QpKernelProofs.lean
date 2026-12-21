@@ -35,6 +35,7 @@ import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
 import QpKernelProofs.G16Models
+import QpKernelProofs.PhaseOneArith
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -104,6 +105,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
   group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
   logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
+* `QpKernelProofs.PhaseOneArith` — UNREVIEWED: self-contained counting, headroom, 1-norm and
+  round-to-nearest lemmas for the two-phase kernel's rules.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
