@@ -798,7 +798,6 @@
 'QpKernelProofs.DriftModel.former_phase_one_ends_blocked' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.DriftModel.former_stale_answer' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.DriftModel.every_rule_used' depends on axioms: [propext, Classical.choice, Quot.sound]
-'QpKernelProofs.PricingRestart.run_is_path' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.Phase1RT.failed_solve_counted' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.PricingRestart.pass_solves_le' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.DriftModel.ladder_steps_le' depends on axioms: [propext, Classical.choice, Quot.sound]

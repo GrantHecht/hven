@@ -24,14 +24,14 @@ basis exchange happens inside a pass, so fresh factors stay fresh.
   statement for the accepted candidate survive, but "none is left" can rest on directions from
   replaced factors.
 * `segment_solves_le`: at most `n` direction solves between two restarts, the failed one included.
-* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`) with the same
-  restarts and the same tries. `pass_solves_le`: a whole pass makes at most `22 * nx` direction
-  solves, `nx` the number of labels that are not basic.
+* `pass_solves_le`: a whole pass makes at most `22 * nx` direction solves, `nx` the number of labels
+  that are not basic.
 
 Not modelled: numerical values, refinement, and solves repeated inside one reaction to test the new
 factors (they are not counted); what makes a solve fail; the order of the candidates; the exit when
 only candidates remain that may not enter the basis. A reaction that ends in a repair of the basis or
-in an error ends the pass without a result (`cut`).
+in an error ends the pass without a result (`cut`). That a run here is a path of the label model in
+`Phase1Labels` is not proved.
 -/
 
 namespace QpKernelProofs
@@ -432,101 +432,11 @@ theorem kept_set_mixes :
   have p5 := p4.tail (.skip (q := 1) rfl (by decide) (by decide))
   exact ⟨_, p5.tail (.none rfl (by decide)), rfl, rfl, rfl, rfl, rfl⟩
 
-/-! ### Agreement with the label model -/
+/-! ### Work of a whole pass -/
 
-section Agreement
+section WholePass
 
-open Phase1RT (Path PState PStep Ev Lab num)
-
-variable {X V : Type*} {pin struct : L → Prop}
-
-/-- The label model has no separate state for the multiplier solve. -/
-def toLabelMode : Mode L → Phase1RT.Mode L
-  | .needPi | .trying | .cut => .pricing
-  | .accepted q => .picked q
-  | .noneLeft => .noneLeft
-
-/-- The number of tries in a path: candidates skipped or picked. -/
-def tries : List (Ev L) → ℕ
-  | [] => 0
-  | .skip _ :: es | .pick _ :: es => tries es + 1
-  | _ :: es => tries es
-
-/-- The number of restarts on new factors in a path. -/
-def refacs : List (Ev L) → ℕ
-  | [] => 0
-  | .refactor :: es => refacs es + 1
-  | _ :: es => refacs es
-
-omit [DecidableEq L] in
-theorem tries_app (a b : List (Ev L)) : tries (a ++ b) = tries a + tries b := by
-  induction a with
-  | nil => simp [tries]
-  | cons e a ih => cases e <;> simp [tries, ih] <;> omega
-
-omit [DecidableEq L] in
-theorem refacs_app (a b : List (Ev L)) : refacs (a ++ b) = refacs a + refacs b := by
-  induction a with
-  | nil => simp [refacs]
-  | cons e a ih => cases e <;> simp [refacs, ih] <;> omega
-
-/-- **The two pricing models agree.** If every candidate is an unpinned nonbasic or superbasic
-label, a run that was not cut short is a path of the label model with the same ineligible set, the
-same result and the same number of restarts. The path's tries are the run's direction solves without
-those that failed their test, of which there is at most one per restart. -/
-theorem run_is_path (st : L → Lab) (x : X) (v : V) (r : ℕ)
-    (hC : ∀ k, ∀ q ∈ C k, ¬ pin q ∧ ((∃ b, st q = .nonb b) ∨ st q = .super))
-    {u : Bool} {e : ℕ} (h : Run true C (start u e) t) (hc : t.mode ≠ .cut) :
-    ∃ es n, Path true pin struct (⟨st, x, v, ∅, .pricing, 0, r⟩ : PState L X V) es
-      ⟨st, x, v, t.I, toLabelMode t.mode, n, r⟩ ∧ refacs es = t.restarts ∧
-      tries es ≤ t.solves ∧ t.solves ≤ tries es + refacs es := by
-  have app : ∀ {a b c : PState L X V} {es : List (Ev L)} {e : Ev L}, Path true pin struct a es b →
-      PStep true pin struct b e c → Path true pin struct a (es ++ [e]) c := by
-    intro a b c es e h h'
-    induction h with
-    | nil => exact .cons h' .nil
-    | cons h1 _ ih => exact .cons h1 (ih h')
-  induction h with
-  | refl => exact ⟨[], 0, .nil, rfl, le_rfl, le_rfl⟩
-  | tail _ hs ih =>
-    cases hs with
-    | mult hm =>
-      obtain ⟨es, n, hp, hn⟩ := ih (by simp [hm])
-      exact ⟨es, n, by simpa [hm, toLabelMode] using hp, hn⟩
-    | skip hm hq hn =>
-      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
-      exact ⟨_, n + 1, by
-        simpa [hm, toLabelMode] using
-          app hp (.skip (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2),
-        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
-        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
-    | accept hm hq hn =>
-      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
-      exact ⟨_, n + 1, by
-        simpa [hm, toLabelMode] using
-          app hp (.pick (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2),
-        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
-        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
-    | none hm _ =>
-      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
-      exact ⟨_, n, by
-        simpa [hm, toLabelMode] using app hp (.endNone (by simp [hm, toLabelMode])),
-        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
-        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
-    | refacPi hm _ =>
-      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
-      exact ⟨_, 0, by
-        simpa [hm, toLabelMode, restart] using app hp (.refactor (by simp [hm, toLabelMode])),
-        by simp [refacs_app, refacs, h1, restart], by simp [tries_app, tries, restart]; omega,
-        by simp [tries_app, refacs_app, tries, refacs, restart]; omega⟩
-    | refacDir hm _ _ _ =>
-      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
-      exact ⟨_, 0, by
-        simpa [hm, toLabelMode, restart] using app hp (.refactor (by simp [hm, toLabelMode])),
-        by simp [refacs_app, refacs, h1, restart], by simp [tries_app, tries, restart]; omega,
-        by simp [tries_app, refacs_app, tries, refacs, restart]; omega⟩
-    | cutPi => exact absurd rfl hc
-    | cutDir => exact absurd rfl hc
+open Phase1RT (Lab num)
 
 /-- **Work of a whole pass** in terms of the labels: with `nx + m` labels and `m` basic ones, and
 candidates that are not basic, at most `22 * nx` direction solves. -/
@@ -545,7 +455,7 @@ theorem pass_solves_le [Fintype L] {st : L → Lab} {nx m : ℕ} (hC : ∀ k, �
   rw [h3] at h1
   exact h1.trans (Nat.mul_le_mul_right _ (by split_ifs <;> omega))
 
-end Agreement
+end WholePass
 
 end PricingRestart
 
