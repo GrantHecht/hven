@@ -12,8 +12,8 @@ re-entered. No other event re-enters phase 1. A move can also be abandoned becau
 happens inside it: a trigger-(a) move is then run again on the repaired basis, a trigger-(b) move is
 not.
 
-Not modelled: the move itself, the point, the shifts, which phase the run is in, and exits with a
-status (they end the run). The machine allows more runs than the solver has: it does not force
+Not modelled: the move itself, the point, the shifts, which phase the run is in, the switch that turns
+the skipping of blockers off after it caused a re-entry, and exits with a status (they end the run). The machine allows more runs than the solver has: it does not force
 trigger (a) when `k = K`, and repairs are unlimited. Every bound below therefore holds without a
 count of repairs.
 -/

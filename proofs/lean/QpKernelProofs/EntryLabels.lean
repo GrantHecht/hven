@@ -596,25 +596,26 @@ theorem ingested_part (pin struct : L → Prop) (side : L → Bool) (st : L → 
     · simp
     · exact h⟩
 
-/-- One repair of a basis of full size. -/
-def Repairs (struct : L → Prop) (st st' : L → Lab) : Prop :=
-  ∃ J S, RepairOk struct st J S ∧ st' = repaired st J S
+/-- One repair of a basis of full size, on the labels and the count of removed labels. -/
+def Repairs (struct : L → Prop) (p p' : (L → Lab) × ℕ) : Prop :=
+  ∃ J S, RepairOk struct p.1 J S ∧ p' = (repaired p.1 J S, p.2 + J.card)
 
 /-- **The entry of a solve**, from arbitrary inherited labels `st₀` to the labels `st` phase 1
-starts from: ingestion; completion of the basis to `m` columns, possibly with removals; one reduced
-re-basis (the identity if it is skipped) that keeps the basic slacks of equality rows AS THEY ARE
-AFTER THE COMPLETION; then any number of repairs, caused by the factorizations of the new basis. -/
-inductive Entry (pin struct : L → Prop) (m : ℕ) (st₀ st : L → Lab) : Prop
+starts from, with the number `rep` of labels the entry has removed: ingestion; completion of the
+basis to `m` columns, possibly with removals; one reduced re-basis (the identity if it is skipped)
+that keeps the basic slacks of equality rows AS THEY ARE AFTER THE COMPLETION; then any number of
+repairs, caused by the factorizations of the new basis. -/
+inductive Entry (pin struct : L → Prop) (m : ℕ) (st₀ st : L → Lab) (rep : ℕ) : Prop
   | mk {side : L → Bool} {J S : Finset L} {st₁ : L → Lab}
       (complete : CompletionOk struct m (ingested pin struct side st₀) J S)
       (rebasis : ReBasis struct
         (Kept pin struct (repaired (ingested pin struct side st₀) J S))
         (repaired (ingested pin struct side st₀) J S) st₁)
-      (repairs : Relation.ReflTransGen (Repairs struct) st₁ st)
+      (repairs : Relation.ReflTransGen (Repairs struct) (st₁, J.card) (st, rep))
 
 /-- **After the entry** the partition rule holds, no label is temporary, and the basis has `m`
 columns, whatever the inherited labels were. -/
-theorem entry_part {m : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st₀ st) :
+theorem entry_part {m rep : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st₀ st rep) :
     PartOk pin struct st ∧ (∀ l, st l ≠ .temp) ∧ num .basic st = m := by
   have hrep : ∀ {s : L → Lab} {J S : Finset L}, (∀ l, s l ≠ .temp) →
       ∀ l, repaired s J S l ≠ .temp := by
@@ -642,24 +643,28 @@ theorem entry_part {m : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st₀ s
         · rw [e]; exact t1 l
         · simp [e]
   have n2 := h2.size.trans n1
-  induction h3 with
-  | refl => exact ⟨p2, t2, n2⟩
-  | tail _ hr ih =>
-    obtain ⟨J', S', hr, rfl⟩ := hr
-    exact ⟨repaired_part hr ih.1, hrep ih.2.1, (repair_count hr).1.trans ih.2.2⟩
+  have key : ∀ p, Relation.ReflTransGen (Repairs struct) (st₁, J.card) p →
+      PartOk pin struct p.1 ∧ (∀ l, p.1 l ≠ .temp) ∧ num .basic p.1 = m := by
+    intro p hp
+    induction hp with
+    | refl => exact ⟨p2, t2, n2⟩
+    | tail _ hr ih =>
+      obtain ⟨J', S', hr, rfl⟩ := hr
+      exact ⟨repaired_part hr ih.1, hrep ih.2.1, (repair_count hr).1.trans ih.2.2⟩
+  exact key _ h3
 
 /-- The state in which phase 1 starts pricing: nothing has been tried, and the count of removed
-labels starts at ZERO, so removals made during the entry are not counted. -/
-def startState {X V : Type*} (st : L → Lab) (x : X) (viol : V) : PState L X V :=
-  ⟨st, x, viol, ∅, .pricing, 0, 0⟩
+labels starts at `rep`, the removals made during the entry. -/
+def startState {X V : Type*} (st : L → Lab) (x : X) (viol : V) (rep : ℕ) : PState L X V :=
+  ⟨st, x, viol, ∅, .pricing, 0, rep⟩
 
 /-- **The rule from the start of a solve.** From arbitrary inherited labels, through the entry and
 any sequence of phase-1 events: no pinned label is superbasic or temporary, no pinned structural is
 basic, and the basis has `m` columns. With `nx + m` labels a pricing pass makes at most `nx`
 direction solves between two restarts on new factors. -/
-theorem entry_then_phase1 {X V : Type*} {clr : Bool} {m nx : ℕ} {st₀ : L → Lab} {x : X} {viol : V}
-    {es : List (Ev L)} {t : PState L X V} (h : Entry pin struct m st₀ st)
-    (hp : Path clr pin struct (startState st x viol) es t) (hL : Fintype.card L = nx + m) :
+theorem entry_then_phase1 {X V : Type*} {clr : Bool} {m nx rep : ℕ} {st₀ : L → Lab} {x : X}
+    {viol : V} {es : List (Ev L)} {t : PState L X V} (h : Entry pin struct m st₀ st rep)
+    (hp : Path clr pin struct (startState st x viol rep) es t) (hL : Fintype.card L = nx + m) :
     PartOk pin struct t.st ∧ num .basic t.st = m ∧ t.solves ≤ nx := by
   obtain ⟨h1, -, h2⟩ := entry_part h
   exact ⟨(part_path hp h1 (by simp [startState])).1, (basis_path hp).trans h2,
@@ -667,12 +672,12 @@ theorem entry_then_phase1 {X V : Type*} {clr : Bool} {m nx : ℕ} {st₀ : L →
 
 /-- **An entry that uses every rule.** Structurals `0`, `1`; slacks `2`, `3`, `4`; pinned: `0`, `2`,
 `3`. Inherited: `0`, `3`, `4` basic, `1`, `2` superbasic. The reconciliation makes `0` and `2`
-nonbasic; the completion inserts `2`; the re-basis keeps the slacks `2` and `3` and exchanges `4`
-for `1`. -/
+nonbasic; the completion inserts `2` and removes nothing; the re-basis keeps the slacks `2` and `3`
+and exchanges `4` for `1`. -/
 theorem entry_example :
     Entry (fun l : Fin 5 => l = 0 ∨ l = 2 ∨ l = 3) (fun l => l = 0 ∨ l = 1) 3
       ![.basic, .super, .super, .basic, .basic]
-      ![.nonb false, .basic, .basic, .basic, .super] := by
+      ![.nonb false, .basic, .basic, .basic, .super] 0 := by
   have e : ingested (fun l : Fin 5 => l = 0 ∨ l = 2 ∨ l = 3) (fun l => l = 0 ∨ l = 1)
       (fun _ => false) ![.basic, .super, .super, .basic, .basic]
       = ![.nonb false, .super, .nonb false, .basic, .basic] := by

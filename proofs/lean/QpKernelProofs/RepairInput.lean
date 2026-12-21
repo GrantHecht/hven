@@ -22,7 +22,9 @@ library slack is pivoted on its own row. Repair replaces each named column by th
   library slacks there is nothing to name. Nonemptiness is a fact about rejected bases only.
 
 The two library facts (fields `not_lib` and `row_lib` of `Answer`) and the injectivity of the pivot rows are
-hypotheses about the library. Numerical values are not modelled.
+hypotheses about the library. Numerical values are not modelled. Two facts that `RepairRule` assumes
+are NOT derived here: that a rejected basis has a nonempty answer, and that the all-slack basis is
+accepted.
 -/
 
 namespace QpKernelProofs

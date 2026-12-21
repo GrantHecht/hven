@@ -346,7 +346,8 @@ inductive Mode (L : Type*)
   | pricing | picked (q : L) | noneLeft | stopped
 
 /-- The pricing state. `x`, `viol`: the stored point and the violated set, opaque. `solves`:
-direction solves in the current pass since it last started again. `rep`: labels removed by repair so far in this solve. -/
+direction solves in the current pass since it last started again. `rep`: labels removed by repair so
+far in this solve, removals made before phase 1 included. -/
 structure PState (L X V : Type*) where
   st : L → Lab
   x : X

@@ -17,7 +17,10 @@ exit answer) and the larger `etaF` (every other check, and the protocol's own su
 first correction (`first`); read the drift (`read`); if it is above `etaF`, one ladder pass, i.e.
 refactorizations of the same basis with ever stricter options (`ladder`), unless the first
 correction's own solve already used that pass; a second correction (`second`); a last reading
-(`last`). A repair (the basis loses some structural columns) restarts it at `first`.
+(`last`). A repair (the basis loses some structural columns) restarts it at `first`. A protocol that
+could not correct ends a phase-2 solve; in phase 1 it sets a record for this basis matrix and phase
+1 goes on, both at the last reading and when the ladder pass finds no acceptable factorization. A
+correction whose own SOLVE stays inaccurate ends the solve in both phases.
 
 **The checks.** A check is RAISED by an event and stays pending until a quiescent point: the start
 of an iteration (`start`), the start of phase 2 (`hand`), or an exit answer (`answered`). All
@@ -25,7 +28,12 @@ pending checks run there as one.
 
 **The exit.** After an exit answer: the check; if the labels changed the answer is discarded; if the
 protocol moved `x` or refactorized, the exit tests are evaluated once more; then the answer is final
-and is acted on, possibly after a reset move.
+and is acted on, possibly after a reset move. A reset move that commits a point, or whose solve
+refactorized, is followed by a fresh evaluation of the exit tests, i.e. by a new answer or none.
+
+**Two earlier rules** are kept beside the current ones and selected by `Model.rule`, to show by a
+run what each change removes (`former_phase_one_ends_blocked`, `former_stale_answer`). Every theorem
+that does not name the rule holds under both.
 
 The machine is nondeterministic: the outcome of every numerical operation is a free choice, so each
 theorem holds for every deterministic implementation of the rules. Every bound is derived from the
@@ -37,7 +45,8 @@ correction (only: committed at a new `x`, or nothing committed); the objective; 
 iteration start, which only adds runs); temporaries and the reduced Hessian. The drift is a FUNCTION
 of `x` and the working data, so two readings at one stamp agree: this needs a deterministic row pass
 in the code. Tolerances enter only through the two thresholds; the per-row scaling of the thresholds
-is folded into `drift`.
+is folded into `drift`. A pricing pass that refactorizes is taken to start again from its multiplier
+solve; how often that can happen is not modelled here.
 -/
 
 namespace QpKernelProofs
@@ -84,30 +93,46 @@ stamp; the phase-1 record; or a protocol run. -/
 inductive Settle | pass | stamp | skip | run
   deriving DecidableEq
 
-/-- Event labels, used to state theorems about particular steps. -/
+/-- Event labels: one for each rule of `Step`, in the same order. -/
 inductive Ev
-  | check (o : Settle) | raise | arrive | restart | runEnd | discard | evaluate | act | resetB |
-    other
+  | refresh | count | reach | move | commit | commitFresh | commitRepair | repair | answer
+  | noCheck | check (o : Settle)
+  | resetA | resetAHold | resetAReenter | resetARepair | begin
+  | refactorOk | attempt | attemptPass | attemptFail | exhaustedSolve
+  | done | readLadder | readSecond | ladderOk | exhaustedRecord | remakeFail
+  | exhaustedEnd | formerExhausted
+  | unfixable | residual | restart | protExit
+  | discard | reeval | stands | reevalRefresh | reevalExit | reevalGoOn | lateRepair
+  | resetB | resetBCommit | resetBHold | resetBFresh | formerHold | resetBReenter | resetBRepair
+  | act (hand : Bool) | stop
   deriving DecidableEq
 
 /-- Work of one protocol run: refactorizations of the opening step, protocol ladder passes,
-correction attempts, factorizations of the working object, and rank-revealing factorizations. -/
+correction attempts, factorizations of the working object, rank-revealing factorizations, and
+remakes: factorizations that restore the last accepted one after a rejected ladder pass. -/
 structure Run where
   refactors : ℕ := 0
   passes : ℕ := 0
   corrections : ℕ := 0
   factorizations : ℕ := 0
   rankReveals : ℕ := 0
+  remakes : ℕ := 0
 
-/-- The numerical data. `drift x w` is the largest drift of a working row relative to that row's
-scale, at the iterate `x` and working data `w` (working rows with their active sides, and their
-shifts). -/
+/-- The rules in force, or the former ones: a rejected ladder pass ended the solve in phase 1 too,
+and a reset move that refactorized but committed nothing left the exit answer standing. -/
+inductive Rule | current | former
+  deriving DecidableEq
+
+/-- The numerical data, and which rules are in force. `drift x w` is the largest drift of a working
+row relative to that row's scale, at the iterate `x` and working data `w` (working rows with their
+active sides, and their shifts). -/
 structure Model (X L : Type*) where
   drift : X → L → ℝ
   tauR : ℝ
   etaF : ℝ
   tauR_nonneg : 0 ≤ tauR
   tauR_le : tauR ≤ etaF
+  rule : Rule := .current
 
 /-- The machine's state. The first block is read by the rules; the second is history only. -/
 structure State (ι X L : Type*) where
@@ -163,14 +188,14 @@ structure State (ι X L : Type*) where
   failedHere : Bool
   /-- runs that ended with the record set, since the basis matrix last changed -/
   visitUnfix : ℕ
-  /-- since the exit answer: its `x`, checks, protocols, evaluations repeated, repairs, reset moves
-  -/
+  /-- fresh evaluations of the exit tests that a reset move made necessary, per solve -/
+  nFresh : ℕ
+  /-- since the exit answer: its `x`, checks, protocols, evaluations repeated, repairs -/
   xAns : Option X
   xChecks : ℕ
   xProts : ℕ
   xEvals : ℕ
   xRepairs : ℕ
-  xResets : ℕ
   /-- the factors changed after the exit tests were last evaluated -/
   stale : Bool
 
@@ -269,7 +294,8 @@ def cut (s : State ι X L) (pc : Pc) (k : ℕ) (b : Bool) : Run :=
     passes := s.run.passes + if pc ≠ .refactor ∧ 0 < k then 1 else 0
     corrections := s.run.corrections + if pc = .first ∨ pc = .second then 1 else 0
     factorizations := s.run.factorizations + k
-    rankReveals := s.run.rankReveals + b.toNat }
+    rankReveals := s.run.rankReveals + b.toNat
+    remakes := s.run.remakes }
 
 end State
 
@@ -302,39 +328,41 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
   -- the body of an iteration
   /-- Accepted fresh factors outside a protocol and a correction move, also during an exchange. -/
   | refresh {s} {e : ℕ} {l : Bool} : s.loc = .body → 1 ≤ e → e ≤ 21 →
-      Step s .raise { s.refresh (some (e, l)) with pend := insert .fresh s.pend }
+      Step s .refresh { s.refresh (some (e, l)) with pend := insert .fresh s.pend }
   /-- The periodic count point. -/
-  | count {s} : s.loc = .body → Step s .raise { s with pend := insert .count s.pend }
+  | count {s} : s.loc = .body → Step s .count { s with pend := insert .count s.pend }
   /-- A step that ends at a basic blocker, of any length, zero included: an exchange begins. -/
   | reach {s} (x' : X) (w' : L) : s.loc = .body → s.blk = false →
-      Step s .other { s with x := x', w := w', blk := true, pend := s.stepRaise M x' w' }
+      Step s .reach { s with x := x', w := w', blk := true, pend := s.stepRaise M x' w' }
   /-- A step that needs no exchange. -/
   | move {s} (x' : X) (w' : L) : s.loc = .body → s.blk = false →
-      Step s .arrive (arrive { s with x := x', w := w', pend := s.stepRaise M x' w' } .start)
+      Step s .move (arrive { s with x := x', w := w', pend := s.stepRaise M x' w' } .start)
   /-- The exchange commits by an update. -/
   | commit {s} {B' : Finset ι} (w' : L) : s.loc = .body → s.blk = true → EntryOk s B' →
-      Step s .arrive (arrive (s.exchanged B' w') .start)
+      Step s .commit (arrive (s.exchanged B' w') .start)
   /-- The exchange commits and the new basis is factorized afresh. -/
   | commitFresh {s} {B' : Finset ι} (w' : L) {e : ℕ} {l : Bool} : s.loc = .body → s.blk = true →
       EntryOk s B' → 1 ≤ e → e ≤ 21 →
-      Step s .arrive (arrive { (s.exchanged B' w').refresh (some (e, l)) with
+      Step s .commitFresh (arrive { (s.exchanged B' w').refresh (some (e, l)) with
         pend := insert .fresh s.pend } .start)
   /-- The exchange commits and the new basis is repaired. -/
   | commitRepair {s} {B' R : Finset ι} (w' : L) {e : ℕ} {l : Bool} : s.loc = .body → s.blk = true →
       EntryOk s B' → RepairOk B' R e →
-      Step s .arrive (arrive { (s.exchanged B' w').repaired R w' e l with
+      Step s .commitRepair (arrive { (s.exchanged B' w').repaired R w' e l with
         pend := insert .fresh s.pend } .start)
   /-- A repair of the current basis; an exchange in progress is abandoned. -/
   | repair {s} {R : Finset ι} (w' : L) {e : ℕ} {l : Bool} : s.loc = .body → RepairOk s.basic R e →
-      Step s .arrive (arrive { s.repaired R w' e l with pend := insert .fresh s.pend } .start)
-  /-- The exit tests answer "exit". They are evaluated only when no exchange is in progress. -/
+      Step s .repair (arrive { s.repaired R w' e l with pend := insert .fresh s.pend } .start)
+  /-- The exit tests answer "exit". They are evaluated only when no exchange is in progress. The
+  answer reads the standing factors (`stale := false`): an accepted refactorization during the
+  pricing pass (`refresh`) starts the pass again from the multiplier solve. -/
   | answer {s} : s.loc = .body → s.blk = false →
-      Step s .arrive (arrive { s with
+      Step s .answer (arrive { s with
         moved := false, refac := false, relab := false, stale := false, xAns := some s.x,
-        xChecks := 0, xProts := 0, xEvals := 0, xRepairs := 0, xResets := 0 } .answered)
+        xChecks := 0, xProts := 0, xEvals := 0, xRepairs := 0 } .answered)
   -- the check at a quiescent point
   /-- An iteration start with nothing pending. -/
-  | noCheck {s} : s.loc = .start → s.pend = ∅ → Step s .other { s with loc := .body }
+  | noCheck {s} : s.loc = .start → s.pend = ∅ → Step s .noCheck { s with loc := .body }
   | checkPass {s} (k : Site) : s.loc = k.loc → (k = .start → s.pend ≠ ∅) →
       M.drift s.x s.w ≤ s.due.val M →
       Step s (.check .pass) { s with loc := k.next, pend := ∅, xChecks := s.xChecks + 1 }
@@ -353,69 +381,99 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
   -- a reset move at an iteration start or at the start of phase 2, before the check
   /-- The reset commits; the shifts are re-read, so the drift is zero. -/
   | resetA {s} (x' : X) (w' : L) {f : Option (ℕ × Bool)} : (s.loc = .start ∨ s.loc = .hand) →
-      FreshOk f → M.drift x' w' = 0 → Step s .other { s.refresh f with x := x', w := w' }
+      FreshOk f → M.drift x' w' = 0 → Step s .resetA { s.refresh f with x := x', w := w' }
   /-- Nothing is committed (a trivial reset, or a correction blocked at length zero). -/
   | resetAHold {s} {f : Option (ℕ × Bool)} : (s.loc = .start ∨ s.loc = .hand) → FreshOk f →
-      Step s .other (s.refresh f)
+      Step s .resetAHold (s.refresh f)
   /-- The candidate is infeasible: phase 1 is entered again there. A pending phase-2-start check is
   dropped; the next phase-2 start raises its own. -/
   | resetAReenter {s} (x' : X) (w' : L) {f : Option (ℕ × Bool)} : (s.loc = .start ∨ s.loc = .hand) →
       FreshOk f → M.drift x' w' = 0 →
-      Step s .arrive (arrive { s.refresh f with
+      Step s .resetAReenter (arrive { s.refresh f with
         x := x', w := w', phase := .one, pend := s.pend.erase .hand } .start)
   /-- A repair inside the reset move: the move is re-run at the same quiescent point. No check is
   raised, because the factorization was made inside a correction move. -/
   | resetARepair {s} {R : Finset ι} (w' : L) {e : ℕ} {l : Bool} : (s.loc = .start ∨ s.loc = .hand) →
-      RepairOk s.basic R e → Step s .other (s.repaired R w' e l)
+      RepairOk s.basic R e → Step s .resetARepair (s.repaired R w' e l)
   /-- Phase 2 begins its work. -/
-  | begin {s} : s.loc = .handDone → Step s .other { s with loc := .body }
+  | begin {s} : s.loc = .handDone → Step s .begin { s with loc := .body }
   -- the protocol
   /-- The opening refactorization is accepted at ladder entry `e`: `e` factorizations. -/
   | refactorOk {s} {k : Site} {e : ℕ} {b : Bool} : s.loc = .prot k .refactor → 1 ≤ e → e ≤ 21 →
       RevealOk s b →
-      Step s .other { s with
+      Step s .refactorOk { s with
         loc := .prot k .first, updated := false, entry := e, latch := s.latch || b, refac := true,
         stale := true, protRefactors := s.protRefactors + 1, run := s.cut .refactor e b }
   /-- A correction whose solve is accurate. -/
   | attempt {s} {k : Site} {pc : Pc} (c : Option X) : s.loc = .prot k pc → pc.IsAttempt →
-      Step s .other { s.corrected c with loc := .prot k pc.afterAttempt, run := s.cut pc 0 false }
+      Step s .attempt { s.corrected c with loc := .prot k pc.afterAttempt, run := s.cut pc 0 false }
   /-- The solve stays inaccurate after refinement and the pass has not run: the pass runs now, is
   accepted after `n` steps, and the correction uses the accepted step's solve. -/
   | attemptPass {s} {k : Site} {pc : Pc} (c : Option X) {n : ℕ} {b : Bool} : s.loc = .prot k pc →
       pc.IsAttempt → s.passSpent = false → 0 < n → s.entry + n ≤ 21 → RevealOk s b →
-      Step s .other { s.corrected c with
+      Step s .attemptPass { s.corrected c with
         loc := .prot k pc.afterAttempt, passSpent := true, entry := s.entry + n,
         latch := s.latch || b, refac := true, stale := true, run := s.cut pc n b }
   /-- The solve stays inaccurate and the pass has already run. -/
   | attemptFail {s} {k : Site} {pc : Pc} : s.loc = .prot k pc → pc.IsAttempt → s.passSpent = true →
-      Step s .runEnd { s with loc := .ended .solveResidual, run := s.cut pc 0 false }
-  /-- The pass runs out of ladder entries, wherever it was started. If the standing factorization is
-  the ladder's last entry the pass has no step at all. -/
-  | exhausted {s} {k : Site} {pc : Pc} : s.loc = .prot k pc → (pc.IsAttempt ∨ pc = .ladder) →
+      Step s .attemptFail { s with loc := .ended .solveResidual, run := s.cut pc 0 false }
+  /-- The solve stays inaccurate and the pass runs out of ladder entries: the solve ends, in both
+  phases. If the standing factorization is the ladder's last entry the pass has no step at all. -/
+  | exhaustedSolve {s} {k : Site} {pc : Pc} : s.loc = .prot k pc → pc.IsAttempt →
       s.passSpent = false →
-      Step s .runEnd { s with
+      Step s .exhaustedSolve { s with
         loc := .ended k.residual, passSpent := true, run := s.cut pc (21 - s.entry) false }
   /-- A reading at most `etaF`: the protocol is done (below `tauR`) or partial. -/
   | done {s} {k : Site} {pc : Pc} : s.loc = .prot k pc → (pc = .read ∨ pc = .last) →
       M.drift s.x s.w ≤ M.etaF →
-      Step s .runEnd { s with loc := k.next, kept := some (s.x, s.w, s.thr) }
+      Step s .done { s with loc := k.next, kept := some (s.x, s.w, s.thr) }
   | readLadder {s} {k : Site} : s.loc = .prot k .read → M.etaF < M.drift s.x s.w →
-      s.passSpent = false → Step s .other { s with loc := .prot k .ladder }
+      s.passSpent = false → Step s .readLadder { s with loc := .prot k .ladder }
   | readSecond {s} {k : Site} : s.loc = .prot k .read → M.etaF < M.drift s.x s.w →
-      s.passSpent = true → Step s .other { s with loc := .prot k .second }
+      s.passSpent = true → Step s .readSecond { s with loc := .prot k .second }
   | ladderOk {s} {k : Site} {n : ℕ} {b : Bool} : s.loc = .prot k .ladder → 0 < n →
       s.entry + n ≤ 21 → RevealOk s b →
-      Step s .other { s with
+      Step s .ladderOk { s with
         loc := .prot k .second, passSpent := true, entry := s.entry + n, latch := s.latch || b,
         refac := true, stale := true, run := s.cut .ladder n b }
+  /-- The pass after an accurate first correction runs out of ladder entries in phase 1, whether
+  that correction moved `x` or not: the record is set and phase 1 goes on. For passes started here,
+  in phase 1 only, this replaces the earlier rule that an exhausted pass ends the solve in both
+  phases. Every step of the pass overwrites the working factors, so if there was one, the last
+  accepted factorization is made again, at the entry recorded before the pass, before anything else
+  uses the factors. It repeats an accepted factorization exactly, so no repair can come out of it.
+  It counts as a refactorization by the protocol: at an exit the exit tests are evaluated again. -/
+  | exhaustedRecord {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .one →
+      M.rule = .current →
+      Step s .exhaustedRecord { s with
+        loc := k.next, passSpent := true, unfix := true, visitUnfix := s.visitUnfix + 1,
+        refac := s.refac || decide (s.entry < 21), stale := s.stale || decide (s.entry < 21),
+        run := { s.cut .ladder (21 - s.entry) false with
+          remakes := s.run.remakes + if s.entry < 21 then 1 else 0 } }
+  /-- That remake runs out of storage: the solve ends. -/
+  | remakeFail {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .one → M.rule = .current →
+      s.entry < 21 →
+      Step s .remakeFail { s with
+        loc := .ended .other, passSpent := true,
+        run := { s.cut .ladder (21 - s.entry) false with remakes := s.run.remakes + 1 } }
+  /-- An exhausted pass in phase 2: the solve ends. -/
+  | exhaustedEnd {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .two →
+      Step s .exhaustedEnd { s with
+        loc := .ended k.residual, passSpent := true, run := s.cut .ladder (21 - s.entry) false }
+  /-- The former rule: the solve ended in phase 1 too. -/
+  | formerExhausted {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .one →
+      M.rule = .former →
+      Step s .formerExhausted { s with
+        loc := .ended k.residual, passSpent := true, run := s.cut .ladder (21 - s.entry) false }
   /-- The last reading fails in phase 1: the record is set and phase 1 goes on. -/
   | unfixable {s} {k : Site} : s.loc = .prot k .last → M.etaF < M.drift s.x s.w → s.phase = .one →
-      Step s .runEnd { s with loc := k.next, unfix := true, visitUnfix := s.visitUnfix + 1 }
+      Step s .unfixable { s with loc := k.next, unfix := true, visitUnfix := s.visitUnfix + 1 }
   /-- The last reading fails in phase 2. -/
   | residual {s} {k : Site} : s.loc = .prot k .last → M.etaF < M.drift s.x s.w → s.phase = .two →
-      Step s .runEnd { s with loc := .ended k.residual }
-  /-- A repair at any step that factorizes or solves, after `n` factorizations of that step: the
-  attempt is abandoned and the protocol restarts on the repaired basis with its flags cleared. -/
+      Step s .residual { s with loc := .ended k.residual }
+  /-- A repair at any step that factorizes or solves, the second correction included, after `n`
+  factorizations of that step: the attempt is abandoned and the protocol restarts on the repaired
+  basis with its flags cleared. -/
   | restart {s} {k : Site} {pc : Pc} {R : Finset ι} (w' : L) {n e : ℕ} {l : Bool} :
       s.loc = .prot k pc → pc ≠ .read → pc ≠ .last → n ≤ s.room pc → RepairOk s.basic R e →
       Step s .restart { s.repaired R w' e l with
@@ -425,53 +483,63 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
   /-- Any other status inside the protocol. -/
   | protExit {s} {k : Site} {pc : Pc} {n : ℕ} {b : Bool} : s.loc = .prot k pc → pc ≠ .read →
       pc ≠ .last → n ≤ s.room pc → RevealOk s b →
-      Step s .runEnd { s with loc := .ended .other, run := s.cut pc n b }
+      Step s .protExit { s with loc := .ended .other, run := s.cut pc n b }
   -- after an exit answer
   /-- The labels changed: the answer is discarded and the iteration starts again. -/
   | discard {s} : s.loc = .checked → s.relab = true →
       Step s .discard (arrive { s with nDiscard := s.nDiscard + 1 } .start)
   /-- The protocol moved `x` or refactorized: the exit tests are evaluated once more. -/
   | reeval {s} : s.loc = .checked → s.relab = false → (s.moved = true ∨ s.refac = true) →
-      Step s .evaluate { s with loc := .reeval, xEvals := s.xEvals + 1 }
+      Step s .reeval { s with loc := .reeval, xEvals := s.xEvals + 1 }
   /-- Neither happened: the first answer stands. -/
   | stands {s} : s.loc = .checked → s.relab = false → s.moved = false → s.refac = false →
-      Step s .other { s with loc := .final }
-  /-- Accepted fresh factors during the re-evaluation raise a check. -/
+      Step s .stands { s with loc := .final }
+  /-- Accepted fresh factors during the re-evaluation raise a check, and the evaluation starts again
+  from its multiplier solve, so its answer reads the standing factors. -/
   | reevalRefresh {s} {e : ℕ} {l : Bool} : s.loc = .reeval → 1 ≤ e → e ≤ 21 →
-      Step s .raise { s.refresh (some (e, l)) with pend := insert .fresh s.pend }
+      Step s .reevalRefresh { s.refresh (some (e, l)) with pend := insert .fresh s.pend }
   /-- The re-evaluation answers "exit"; checks raised during it are discharged. -/
-  | reevalExit {s} : s.loc = .reeval → Step s .other { s with loc := .final, pend := ∅, stale :=
-    false }
+  | reevalExit {s} : s.loc = .reeval →
+      Step s .reevalExit { s with loc := .final, pend := ∅, stale := false }
   /-- The re-evaluation answers "no exit": an ordinary iteration goes on. -/
-  | reevalGoOn {s} : s.loc = .reeval → Step s .other { s with loc := .body, pend := ∅ }
+  | reevalGoOn {s} : s.loc = .reeval → Step s .reevalGoOn { s with loc := .body, pend := ∅ }
   /-- A repair during the re-evaluation, or before the final answer is acted on. -/
   | lateRepair {s} {R : Finset ι} (w' : L) {e : ℕ} {l : Bool} : (s.loc = .reeval ∨ s.loc = .final) →
       RepairOk s.basic R e →
-      Step s .raise { s.repaired R w' e l with loc := .checked, pend := insert .fresh s.pend }
+      Step s .lateRepair { s.repaired R w' e l with loc := .checked, pend := insert .fresh s.pend }
   /-- A reset move at a final answer, at most twice per solve; the use is spent at the start. -/
   | resetB {s} : s.loc = .final → s.usesB < 2 →
-      Step s .resetB { s with loc := .resetB, usesB := s.usesB + 1, xResets := s.xResets + 1 }
-  /-- It commits: the exit tests are evaluated afresh. -/
+      Step s .resetB { s with loc := .resetB, usesB := s.usesB + 1 }
+  /-- It commits: the exit tests are evaluated afresh. This closes the exit; a new answer opens the
+  next one. -/
   | resetBCommit {s} (x' : X) (w' : L) {f : Option (ℕ × Bool)} : s.loc = .resetB → FreshOk f →
-      M.drift x' w' = 0 → Step s .other { s.refresh f with x := x', w := w', loc := .body }
-  /-- Nothing is committed (blocked at length zero). The answer is taken to stand. -/
-  | resetBHold {s} {f : Option (ℕ × Bool)} : s.loc = .resetB → FreshOk f →
-      Step s .other { s.refresh f with loc := .final }
+      M.drift x' w' = 0 → Step s .resetBCommit { s.refresh f with
+        x := x', w := w', loc := .body, nFresh := s.nFresh + 1 }
+  /-- Nothing is committed (blocked at length zero) and nothing was refactorized: the answer stands.
+  -/
+  | resetBHold {s} : s.loc = .resetB → Step s .resetBHold { s with loc := .final }
+  /-- Nothing is committed but the move's solve refactorized: the exit tests are evaluated afresh.
+  -/
+  | resetBFresh {s} {p : ℕ × Bool} : s.loc = .resetB → FreshOk (some p) → M.rule = .current →
+      Step s .resetBFresh { s.refresh (some p) with loc := .body, nFresh := s.nFresh + 1 }
+  /-- The former rule: the answer stood. -/
+  | formerHold {s} {p : ℕ × Bool} : s.loc = .resetB → FreshOk (some p) → M.rule = .former →
+      Step s .formerHold { s.refresh (some p) with loc := .final }
   /-- Its candidate is infeasible: phase 1 is entered again there. -/
   | resetBReenter {s} (x' : X) (w' : L) {f : Option (ℕ × Bool)} : s.loc = .resetB → FreshOk f →
       M.drift x' w' = 0 →
-      Step s .arrive (arrive { s.refresh f with x := x', w := w', phase := .one } .start)
+      Step s .resetBReenter (arrive { s.refresh f with x := x', w := w', phase := .one } .start)
   /-- A repair inside it. The move is not re-run. -/
   | resetBRepair {s} {R : Finset ι} (w' : L) {e : ℕ} {l : Bool} : s.loc = .resetB →
-      RepairOk s.basic R e → Step s .other { s.repaired R w' e l with loc := .checked }
+      RepairOk s.basic R e → Step s .resetBRepair { s.repaired R w' e l with loc := .checked }
   /-- The final answer is acted on: the solve ends. -/
-  | act {s} (r : Reason) : s.loc = .final → Step s .act { s with loc := .ended r }
+  | act {s} (r : Reason) : s.loc = .final → Step s (.act false) { s with loc := .ended r }
   /-- The final answer is acted on: phase 2 starts, and its start always raises a check. -/
   | actHand {s} : s.loc = .final → s.phase = .one →
-      Step s .act (arrive { s with phase := .two, pend := insert .hand s.pend } .hand)
+      Step s (.act true) (arrive { s with phase := .two, pend := insert .hand s.pend } .hand)
   /-- Any other status or limit, outside the protocol. -/
   | stop {s} (r : Reason) : (∀ r', s.loc ≠ .ended r') → (∀ k pc, s.loc ≠ .prot k pc) →
-      Step s .other { s with loc := .ended r }
+      Step s .stop { s with loc := .ended r }
 
 /-- Start of a solve: phase 1, nothing in progress, no label removed yet. Checks may be pending. -/
 structure Init (s : State ι X L) : Prop where
@@ -482,7 +550,7 @@ structure Init (s : State ι X L) : Prop where
   flags : s.unfix = false ∧ s.blk = false ∧ s.kept = none ∧ .hand ∉ s.pend ∧ s.usesB = 0
   run : s.run = {} ∧ s.prev = {} ∧ s.protRefactors = 0
   counts : s.nStart = 0 ∧ s.nRestart = 0 ∧ s.nRepair = 0 ∧ s.nDiscard = 0 ∧ s.nQuiet = 1 ∧
-    s.nFail = 0 ∧ s.failedHere = false ∧ s.visitUnfix = 0
+    s.nFail = 0 ∧ s.failedHere = false ∧ s.visitUnfix = 0 ∧ s.nFresh = 0
 
 /-- States a run can reach. -/
 inductive Reachable : State ι X L → Prop
@@ -537,7 +605,6 @@ theorem invRep_step [Fintype ι] {s s' : State ι X L} {e : Ev} (h : InvRep s) (
   case resetAHold f _ _ => cases f <;> exact h
   case resetAReenter f _ _ _ => cases f <;> exact h
   case resetBCommit f _ _ _ => cases f <;> exact h
-  case resetBHold f _ _ => cases f <;> exact h
   case resetBReenter f _ _ _ => cases f <;> exact h
   all_goals exact h
 
@@ -551,14 +618,19 @@ def InvLoc (s : State ι X L) : Prop :=
     s.pend = ∅) ∧
   (s.loc = .checked → s.relab = false → s.pend = ∅)
 
-/-- The bound on one run's work. -/
+/-- All factorizations of a run. -/
+def Run.work (r : Run) : ℕ := r.factorizations + r.rankReveals + r.remakes
+
+/-- The bound on one run's work. A run with a remake makes only one correction. -/
 def Run.Ok (r : Run) : Prop :=
-  r.refactors ≤ 1 ∧ r.passes ≤ 1 ∧ r.corrections ≤ 2 ∧ r.factorizations + r.rankReveals ≤ 22
+  r.refactors ≤ 1 ∧ r.passes ≤ 1 ∧ r.corrections + r.remakes ≤ 2 ∧ r.factorizations ≤ 21 ∧
+    r.rankReveals ≤ 1 ∧ r.remakes ≤ 1
 
 /-- The run's work at each protocol step, as far as the flags determine it. -/
 def InvRun (s : State ι X L) : Prop :=
   1 ≤ s.entry ∧ s.entry ≤ 21 ∧ s.run.Ok ∧ s.prev.Ok ∧ s.protRefactors ≤ 1 ∧
   ∀ k pc, s.loc = .prot k pc →
+    s.run.remakes = 0 ∧
     (s.run.rankReveals ≤ 1 ∧ (s.latch = false → s.run.rankReveals = 0)) ∧
     s.run.passes = (if s.passSpent then 1 else 0) ∧
     (pc = .refactor → s.run.refactors = 0 ∧ s.run.factorizations = 0 ∧ s.protRefactors = 0 ∧
@@ -589,27 +661,31 @@ def InvCount (s : State ι X L) : Prop :=
   ((s.loc = .checked ∨ ∃ pc, s.loc = .prot .exit pc) → s.relab = true → s.nDiscard < s.nRepair)
 
 /-- What happened since the exit answer. -/
-def InvExit (s : State ι X L) : Prop :=
+def InvExit (M : Model X L) (s : State ι X L) : Prop :=
   match s.loc with
-  | .answered => s.xChecks = 0 ∧ s.xProts = 0 ∧ s.xEvals = 0 ∧ s.xRepairs = 0 ∧ s.xResets = 0 ∧
+  | .answered => s.xChecks = 0 ∧ s.xProts = 0 ∧ s.xEvals = 0 ∧ s.xRepairs = 0 ∧
       s.moved = false ∧ s.refac = false ∧ s.relab = false ∧ s.stale = false ∧ s.xAns = some s.x
-  | .prot .exit _ => s.xChecks = 1 ∧ s.xProts = 1 ∧ s.xEvals = 0 ∧ s.xResets = 0 ∧
+  | .prot .exit _ => s.xChecks = 1 ∧ s.xProts = 1 ∧ s.xEvals = 0 ∧
       (s.relab = false → s.xRepairs = 0) ∧ (s.relab = true → 0 < s.xRepairs) ∧
       (s.refac = false → s.stale = false) ∧ (s.moved = false → s.xAns = some s.x)
   | .checked => s.xChecks = 1 ∧ s.xProts ≤ 1 ∧ s.xEvals ≤ 1 ∧
-      (s.relab = false → s.xRepairs = 0 ∧ s.xEvals = 0 ∧ s.xResets = 0) ∧
+      (s.relab = false → s.xRepairs = 0 ∧ s.xEvals = 0) ∧
       (s.relab = true → 0 < s.xRepairs) ∧
       (s.relab = false → s.refac = false → s.stale = false) ∧
       (s.relab = false → s.moved = false → s.xAns = some s.x)
   | .reeval => s.xChecks = 1 ∧ s.xProts ≤ 1 ∧ s.xEvals = 1 ∧ s.xRepairs = 0 ∧ s.relab = false ∧
-      s.xResets = 0 ∧ (s.moved = true ∨ s.refac = true) ∧ (s.moved = false → s.xAns = some s.x)
+      (s.moved = true ∨ s.refac = true) ∧ (s.moved = false → s.xAns = some s.x)
   | .final => s.xChecks = 1 ∧ s.xProts ≤ 1 ∧ s.xRepairs = 0 ∧ s.relab = false ∧
       s.xEvals = (if s.moved = true ∨ s.refac = true then 1 else 0) ∧
-      (s.moved = false → s.xAns = some s.x) ∧ (s.xResets = 0 → s.stale = false)
+      (s.moved = false → s.xAns = some s.x) ∧ (M.rule = .current → s.stale = false)
   | .resetB => s.xChecks = 1 ∧ s.xProts ≤ 1 ∧ s.xRepairs = 0 ∧ s.relab = false ∧
       s.xEvals = (if s.moved = true ∨ s.refac = true then 1 else 0) ∧
-      (s.moved = false → s.xAns = some s.x) ∧ 0 < s.xResets
+      (s.moved = false → s.xAns = some s.x) ∧ (M.rule = .current → s.stale = false)
   | _ => True
+
+/-- Use of the reset move at an exit, and the fresh evaluations it made necessary. -/
+def InvUse (s : State ι X L) : Prop :=
+  s.usesB ≤ 2 ∧ s.nFresh + (if s.loc = .resetB then 1 else 0) ≤ s.usesB
 
 omit [DecidableEq ι] in
 theorem hand_mem_stepRaise {s : State ι X L} {x' : X} {w' : L} :
@@ -629,7 +705,6 @@ theorem invLoc_step {s s' : State ι X L} {e : Ev} (h : InvLoc s) (hs : Step M s
   case resetARepair hl _ => rcases hl with hl | hl <;> simp_all [InvLoc, State.repaired]
   case lateRepair hl _ => rcases hl with hl | hl <;> simp_all [InvLoc, State.repaired]
   case resetBCommit f _ _ _ => cases f <;> simp_all [InvLoc, State.refresh]
-  case resetBHold f _ _ => cases f <;> simp_all [InvLoc, State.refresh]
   case resetBReenter f _ _ _ => cases f <;> simp_all [InvLoc, State.refresh, State.arrive]
   case checkPass k _ _ _ => cases k <;> simp_all [InvLoc, Site.loc, Site.next]
   case checkStamp k _ _ _ => cases k <;> simp_all [InvLoc, Site.loc, Site.next]
@@ -637,6 +712,7 @@ theorem invLoc_step {s s' : State ι X L} {e : Ev} (h : InvLoc s) (hs : Step M s
   case checkRun k _ _ _ _ _ => cases k <;> simp_all [InvLoc, Site.loc]
   case done k _ _ _ _ => cases k <;> simp_all [InvLoc, Site.next]
   case unfixable k _ _ _ => cases k <;> simp_all [InvLoc, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvLoc, Site.next]
   case reach => simp_all [InvLoc, hand_mem_stepRaise]
   case move => simp_all [InvLoc, State.arrive, hand_mem_stepRaise]
   all_goals simp_all [InvLoc, State.refresh, State.arrive, State.repaired, State.exchanged]
@@ -656,15 +732,15 @@ omit [DecidableEq ι] in
 theorem cut_ok {s : State ι X L} {k : Site} {pc : Pc} {n : ℕ} {b : Bool} (h : InvRun s)
     (hl : s.loc = .prot k pc) (hp1 : pc ≠ .read) (hp2 : pc ≠ .last) (hn : n ≤ s.room pc)
     (hb : RevealOk s b) : (s.cut pc n b).Ok := by
-  obtain ⟨h1, h2, ⟨a1, a2, a3, a4⟩, -, -, h6⟩ := h
-  obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+  obtain ⟨h1, h2, ⟨a1, a2, a3, a4, a5, a6⟩, -, -, h6⟩ := h
+  obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
   have hb' : s.run.rankReveals + b.toNat ≤ 1 := by
     cases b with
     | false => simpa using g0
     | true => simp [g1 (hb rfl)]
   clear h6 hb
   cases pc <;> cases hs : s.passSpent <;>
-    simp_all [State.cut, Run.Ok, State.room] <;> (try split_ifs) <;> omega
+    simp_all [State.cut, Run.Ok, State.room] <;> split_ifs <;> omega
 
 theorem invRun_step {s s' : State ι X L} {e : Ev} (h : InvRun s) (hs : Step M s e s') :
     InvRun s' := by
@@ -672,37 +748,54 @@ theorem invRun_step {s s' : State ι X L} {e : Ev} (h : InvRun s) (hs : Step M s
   have ho : Run.Ok {} := by simp [Run.Ok]
   cases hs
   case attempt k pc c hl hp =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> cases c <;>
       simp_all [InvRun, State.corrected, State.cut, Run.Ok, Pc.afterAttempt]
   case attemptPass k pc c n b hl hp hs hn hen hb =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> cases c <;> cases b <;>
-      simp_all [InvRun, State.corrected, State.cut, Run.Ok, Pc.afterAttempt, RevealOk] <;> omega
+      simp_all [InvRun, State.corrected, State.cut, Run.Ok, Pc.afterAttempt, RevealOk] <;>
+      omega
   case attemptFail k pc hl hp hs =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> simp_all [InvRun, State.cut, Run.Ok]
-  case exhausted k pc hl hp hs =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
-    rcases hp with (rfl | rfl) | rfl <;> simp_all [InvRun, State.cut, Run.Ok] <;>
-      split_ifs <;> omega
+  case exhaustedSolve k pc hl hp hs =>
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    rcases hp with rfl | rfl <;> simp_all [InvRun, State.cut, Run.Ok]
+    split_ifs <;> omega
+  case exhaustedRecord k hl hp hr =>
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    refine ⟨h1, h2, ?_, h4, h5, by cases k <;> simp [Site.next]⟩
+    simp_all [State.cut, Run.Ok]; split_ifs <;> omega
+  case remakeFail k hl hp hr he =>
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    refine ⟨h1, h2, ?_, h4, h5, by simp⟩
+    simp_all [State.cut, Run.Ok]; omega
+  case exhaustedEnd k hl hp =>
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    refine ⟨h1, h2, ?_, h4, h5, by simp⟩
+    simp_all [State.cut, Run.Ok]; split_ifs <;> omega
+  case formerExhausted k hl hp hr =>
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    refine ⟨h1, h2, ?_, h4, h5, by simp⟩
+    simp_all [State.cut, Run.Ok]; split_ifs <;> omega
   case refactorOk k e b hl h7 h8 hb =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
-    cases b <;> simp_all [InvRun, State.cut, Run.Ok, RevealOk] <;> omega
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    cases b <;> simp_all [InvRun, State.cut, Run.Ok, RevealOk]
   case ladderOk k n b hl hn hen hb =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     cases b <;> simp_all [InvRun, State.cut, Run.Ok, RevealOk] <;> omega
   case readLadder k hl _ hs =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     simp_all [InvRun]
   case readSecond k hl _ hs =>
-    obtain ⟨⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     simp_all [InvRun]
   case restart k pc R w' n e l hl hp1 hp2 hn hR =>
     have hc := cut_ok ⟨h1, h2, h3, h4, h5, h6⟩ hl hp1 hp2 hn (b := false) (by simp [RevealOk])
     have h7 : s.protRefactors + (if pc = .refactor then 1 else 0) ≤ 1 := by
       split_ifs with hp
-      · rw [((h6 _ _ hl).2.2.1 hp).2.2.1]
+      · rw [((h6 _ _ hl).2.2.2.1 hp).2.2.1]
       · exact h5
     refine ⟨hR.2.2.1, hR.2.2.2, ho, hc, h7, fun k' pc' hk => ?_⟩
     obtain ⟨-, rfl⟩ : k = k' ∧ .first = pc' := by simpa using hk
@@ -729,9 +822,8 @@ theorem invRun_step {s s' : State ι X L} {e : Ev} (h : InvRun s) (hs : Step M s
   case resetBCommit f hl hf _ =>
     have he := refresh_entry hf h1 h2
     exact ⟨he.1, he.2.1, he.2.2.1 ▸ h3, he.2.2.2.1 ▸ h4, he.2.2.2.2.1 ▸ h5, by simp⟩
-  case resetBHold f hl hf =>
-    have he := refresh_entry hf h1 h2
-    exact ⟨he.1, he.2.1, he.2.2.1 ▸ h3, he.2.2.2.1 ▸ h4, he.2.2.2.2.1 ▸ h5, by simp⟩
+  case resetBFresh hl hf _ => exact ⟨(hf _ rfl).1, (hf _ rfl).2, h3, h4, h5, by simp⟩
+  case formerHold hl hf _ => exact ⟨(hf _ rfl).1, (hf _ rfl).2, h3, h4, h5, by simp⟩
   case resetBReenter f hl hf _ =>
     have he := refresh_entry hf h1 h2
     exact ⟨he.1, he.2.1, he.2.2.1 ▸ h3, he.2.2.2.1 ▸ h4, he.2.2.2.2.1 ▸ h5, by simp [State.arrive]⟩
@@ -763,7 +855,6 @@ theorem invVisit_step {s s' : State ι X L} {e : Ev} (h0 : InvLoc s) (h : InvVis
   case resetARepair hl _ => rcases hl with hl | hl <;> simp_all [InvVisit, State.repaired]
   case lateRepair hl _ => rcases hl with hl | hl <;> simp_all [InvVisit, State.repaired]
   case resetBCommit f _ _ _ => cases f <;> simp_all [InvVisit, State.refresh]
-  case resetBHold f _ _ => cases f <;> simp_all [InvVisit, State.refresh]
   case resetBReenter f _ _ _ => cases f <;> simp_all [InvVisit, State.refresh, State.arrive]
   case checkPass k _ _ _ => cases k <;> simp_all [InvVisit, Site.loc, Site.next]
   case checkStamp k _ _ _ => cases k <;> simp_all [InvVisit, Site.loc, Site.next]
@@ -771,6 +862,7 @@ theorem invVisit_step {s s' : State ι X L} {e : Ev} (h0 : InvLoc s) (h : InvVis
   case checkRun k _ _ _ _ _ => cases k <;> simp_all [InvVisit, Site.loc, SkipOk]
   case done k _ _ _ _ => cases k <;> simp_all [InvVisit, Site.next]
   case unfixable k _ _ _ => cases k <;> simp_all [InvVisit, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvVisit, Site.next]
   all_goals simp_all [InvVisit, State.refresh, State.arrive, State.repaired, State.exchanged]
 
 omit [DecidableEq ι] in
@@ -794,7 +886,6 @@ theorem invKept_step {s s' : State ι X L} {e : Ev} (h : InvKept M s) (h0 : InvL
   case resetARepair hl _ => rcases hl with hl | hl <;> simp_all [InvKept, State.repaired]
   case lateRepair hl _ => rcases hl with hl | hl <;> simp_all [InvKept, State.repaired]
   case resetBCommit f _ _ _ => cases f <;> simp_all [InvKept, State.refresh]
-  case resetBHold f _ _ => cases f <;> simp_all [InvKept, State.refresh]
   case resetBReenter f _ _ _ => cases f <;> simp_all [InvKept, State.refresh, State.arrive]
   case checkPass k _ _ hp => exact ⟨h1, fun _ => hp.trans hd⟩
   case checkStamp k _ _ hp => exact ⟨h1, fun _ => h1 _ _ _ hp.choose_spec.1⟩
@@ -805,6 +896,7 @@ theorem invKept_step {s s' : State ι X L} {e : Ev} (h : InvKept M s) (h0 : InvL
     simp only [Option.some.injEq, Prod.mk.injEq] at ht
     obtain ⟨rfl, rfl, -⟩ := ht; exact hp
   case unfixable k _ _ _ => cases k <;> simp_all [InvKept, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvKept, Site.next]
   all_goals simp_all [InvKept, State.refresh, State.arrive, State.repaired, State.exchanged]
 
 theorem invCount_step {s s' : State ι X L} {e : Ev} (h : InvCount s) (hs : Step M s e s') :
@@ -828,9 +920,6 @@ theorem invCount_step {s s' : State ι X L} {e : Ev} (h : InvCount s) (hs : Step
   case resetBCommit f _ _ _ => cases f <;>
     first | (simp_all [InvCount, State.refresh]; done) |
       (simp_all [InvCount, State.refresh]; exact h2)
-  case resetBHold f _ _ => cases f <;>
-    first | (simp_all [InvCount, State.refresh]; done) |
-      (simp_all [InvCount, State.refresh]; exact h2)
   case resetBReenter f _ _ _ => cases f <;> simp_all [InvCount, State.refresh, State.arrive] <;>
     grind
   case checkPass k _ _ _ => cases k <;> simp_all [InvCount, Site.loc, Site.next]
@@ -839,11 +928,12 @@ theorem invCount_step {s s' : State ι X L} {e : Ev} (h : InvCount s) (hs : Step
   case checkRun k _ _ _ _ _ => cases k <;> simp_all [InvCount, Site.loc]
   case done k _ _ _ _ => cases k <;> simp_all [InvCount, Site.next]
   case unfixable k _ _ _ => cases k <;> simp_all [InvCount, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvCount, Site.next]
   all_goals simp_all [InvCount, State.refresh, State.arrive, State.repaired, State.exchanged]
   all_goals grind
 
-theorem invExit_step {s s' : State ι X L} {e : Ev} (h : InvExit s) (hs : Step M s e s') :
-    InvExit s' := by
+theorem invExit_step {s s' : State ι X L} {e : Ev} (h : InvExit M s) (hs : Step M s e s') :
+    InvExit M s' := by
   cases hs
   case attempt c hl _ => cases c <;> simp_all [InvExit, State.corrected] <;> grind
   case attemptPass c _ _ _ _ _ _ _ _ => cases c <;> simp_all [InvExit, State.corrected] <;> grind
@@ -854,7 +944,6 @@ theorem invExit_step {s s' : State ι X L} {e : Ev} (h : InvExit s) (hs : Step M
   case lateRepair hl _ => rcases hl with hl | hl <;>
     first | (simp_all [InvExit, State.repaired]; done) | (simp_all [InvExit, State.repaired]; grind)
   case resetBCommit f _ _ _ => cases f <;> simp_all [InvExit]
-  case resetBHold f _ _ => cases f <;> simp_all [InvExit, State.refresh] <;> grind
   case resetBReenter f _ _ _ => cases f <;> simp_all [InvExit, State.refresh, State.arrive]
   case checkPass k _ _ _ => cases k <;> simp_all [InvExit, Site.loc, Site.next]
   case checkStamp k _ _ _ => cases k <;> simp_all [InvExit, Site.loc, Site.next]
@@ -862,8 +951,31 @@ theorem invExit_step {s s' : State ι X L} {e : Ev} (h : InvExit s) (hs : Step M
   case checkRun k _ _ _ _ _ => cases k <;> simp_all [InvExit, Site.loc]
   case done k _ _ _ _ => cases k <;> simp_all [InvExit, Site.next]
   case unfixable k _ _ _ => cases k <;> simp_all [InvExit, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvExit, Site.next]
   all_goals simp_all [InvExit, State.refresh, State.arrive, State.repaired, State.exchanged]
   all_goals grind
+
+theorem invUse_step {s s' : State ι X L} {e : Ev} (h : InvUse s) (hs : Step M s e s') :
+    InvUse s' := by
+  obtain ⟨h1, h2⟩ := h
+  have h3 : s.nFresh ≤ s.usesB := by omega
+  cases hs
+  case attempt c hl _ => cases c <;> simp_all [InvUse, State.corrected]
+  case attemptPass c _ _ _ _ _ _ _ _ => cases c <;> simp_all [InvUse, State.corrected]
+  case resetA f hl _ _ => cases f <;> rcases hl with hl | hl <;> simp_all [InvUse, State.refresh]
+  case resetAHold f hl _ => cases f <;> rcases hl with hl | hl <;> simp_all [InvUse, State.refresh]
+  case resetAReenter f _ _ _ => cases f <;> simp_all [InvUse, State.refresh, State.arrive]
+  case resetBCommit f _ _ _ => cases f <;> simp_all [InvUse, State.refresh]
+  case resetBReenter f _ _ _ => cases f <;> simp_all [InvUse, State.refresh, State.arrive]
+  case resetB hl hu => simp_all [InvUse]
+  case resetARepair hl _ => rcases hl with hl | hl <;> simp_all [InvUse, State.repaired]
+  case checkPass k _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  case checkStamp k _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  case checkSkip k _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  case done k _ _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  case unfixable k _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  case exhaustedRecord k _ _ _ => cases k <;> simp_all [InvUse, Site.next]
+  all_goals simp_all [InvUse, State.refresh, State.arrive, State.repaired, State.exchanged]
 
 end Invariants
 
@@ -874,11 +986,11 @@ section Theorems
 variable {M}
 
 theorem inv_of_reachable {s : State ι X L} (h : Reachable M s) :
-    InvLoc s ∧ InvRun s ∧ InvVisit s ∧ InvKept M s ∧ InvCount s ∧ InvExit s ∧ s.usesB ≤ 2 := by
+    InvLoc s ∧ InvRun s ∧ InvVisit s ∧ InvKept M s ∧ InvCount s ∧ InvExit M s ∧ InvUse s := by
   induction h with
   | init h =>
     obtain ⟨h1, h2, ⟨h3, h3'⟩, h4, ⟨f1, f2, f3, f4, f5⟩, ⟨r1, r2, r3⟩,
-      ⟨c1, c2, c3, c4, c5, c6, c7, c8⟩⟩ := h
+      ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9⟩⟩ := h
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [InvLoc, h1, f2, f4]
     · simp [InvRun, h1, h3, h3', r1, r2, r3, Run.Ok]
@@ -886,22 +998,11 @@ theorem inv_of_reachable {s : State ι X L} (h : Reachable M s) :
     · simp [InvKept, h1, f3]
     · simp [InvCount, h1, c1, c2, c3, c4, c5, c6, c7]
     · simp [InvExit, h1]
-    · simp [f5]
+    · simp [InvUse, h1, f5, c9]
   | step _ hs ih =>
     obtain ⟨i1, i2, i3, i4, i5, i6, i7⟩ := ih
-    refine ⟨invLoc_step i1 hs, invRun_step i2 hs, invVisit_step i1 i3 hs, invKept_step i4 i1 hs,
-      invCount_step i5 hs, invExit_step i6 hs, ?_⟩
-    cases hs
-    case attempt c _ _ => cases c <;> exact i7
-    case attemptPass c _ _ _ _ _ _ _ _ => cases c <;> exact i7
-    case resetA f _ _ _ => cases f <;> exact i7
-    case resetAHold f _ _ => cases f <;> exact i7
-    case resetAReenter f _ _ _ => cases f <;> exact i7
-    case resetBCommit f _ _ _ => cases f <;> exact i7
-    case resetBHold f _ _ => cases f <;> exact i7
-    case resetBReenter f _ _ _ => cases f <;> exact i7
-    case resetB hu => exact hu
-    all_goals exact i7
+    exact ⟨invLoc_step i1 hs, invRun_step i2 hs, invVisit_step i1 i3 hs, invKept_step i4 i1 hs,
+      invCount_step i5 hs, invExit_step i6 hs, invUse_step i7 hs⟩
 
 theorem invRep_of_reachable [Fintype ι] {s : State ι X L} (h : Reachable M s) : InvRep s := by
   induction h with
@@ -922,13 +1023,42 @@ theorem repairs_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
 
 /-- **Work of one protocol run.** The current (or last) run, and the run that the last restart cut
 short, each make at most one opening refactorization, one protocol ladder pass, two correction
-attempts, and 22 factorizations (21 of the working object and one rank-revealing one). Over a whole
+attempts, and 23 factorizations: 21 at the ladder's entries, one rank-revealing one, and one remake
+of the last accepted factorization. Without a remake the bound is 22; a remake happens only in
+phase 1, when the ladder pass after a single correction rejects all its factorizations. Over a whole
 protocol, restarts included, there is at most one opening refactorization. Not counted: the
-factorizations of a repair event itself, and the solves of the ladder pass's own stopping test. -/
+factorizations of a repair event itself, and the solves of the ladder pass's own stopping test (one
+for each of its at most 20 factorizations). A remake is taken to be accepted unless storage runs
+out, because it repeats an accepted factorization of the same matrix with the same options. -/
 theorem protocol_bound {s : State ι X L} (h : Reachable M s) :
-    s.run.Ok ∧ s.prev.Ok ∧ s.protRefactors ≤ 1 := by
+    s.run.Ok ∧ s.prev.Ok ∧ s.protRefactors ≤ 1 ∧
+      ∀ r, r = s.run ∨ r = s.prev → r.work ≤ 23 ∧ (r.remakes = 0 → r.work ≤ 22) := by
   obtain ⟨-, ⟨-, -, h3, h4, h5, -⟩, -⟩ := inv_of_reachable h
-  exact ⟨h3, h4, h5⟩
+  refine ⟨h3, h4, h5, fun r hr => ?_⟩
+  have hk : r.Ok := by rcases hr with rfl | rfl <;> assumption
+  obtain ⟨-, -, -, a4, a5, a6⟩ := hk
+  unfold Run.work; omega
+
+/-- **When a remake happens**: only in phase 1, when the ladder pass after an accurate first
+correction has rejected every remaining entry. -/
+theorem remake_only_when_rejected {s s' : State ι X L} {e : Ev} (hs : Step M s e s')
+    (hr : s.run.remakes < s'.run.remakes) : s.phase = .one ∧ s.entry < 21 ∧
+      (∃ k, s.loc = .prot k .ladder) ∧ (e = .exhaustedRecord ∨ e = .remakeFail) := by
+  cases hs
+  case exhaustedRecord k hl hp hM =>
+    by_cases he : s.entry < 21
+    · exact ⟨hp, he, ⟨k, hl⟩, .inl rfl⟩
+    · simp [he] at hr
+  case remakeFail k hl hp hM he => exact ⟨hp, he, ⟨k, hl⟩, .inr rfl⟩
+  case attempt c _ _ => cases c <;> simp [State.cut] at hr
+  case attemptPass c _ _ _ _ _ _ _ _ => cases c <;> simp [State.cut] at hr
+  case resetA f _ _ _ => cases f <;> simp [State.refresh] at hr
+  case resetAHold f _ _ => cases f <;> simp [State.refresh] at hr
+  case resetAReenter f _ _ _ => cases f <;> simp [State.refresh, State.arrive] at hr
+  case resetBCommit f _ _ _ => cases f <;> simp [State.refresh] at hr
+  case resetBReenter f _ _ _ => cases f <;> simp [State.refresh, State.arrive] at hr
+  all_goals
+    simp [State.refresh, State.arrive, State.repaired, State.exchanged, State.cut] at hr
 
 /-- **How a protocol goes on.** Every step from inside a protocol moves strictly forward in the
 program, or restarts after a repair, or leaves with the drift at most `etaF`, or (phase 1 only)
@@ -952,9 +1082,7 @@ theorem protocol_progress {s s' : State ι X L} {e : Ev} {k : Site} {pc : Pc}
 
 /-- **Statuses of a protocol.** The solve ends inside a protocol for the residual reason of its
 site, for a failed solve only at the SECOND correction, or for a status of the factorization
-itself. In particular an exhausted ladder pass gives the same status wherever it was started, in
-both phases.
--/
+itself. -/
 theorem protocol_status {s s' : State ι X L} {e : Ev} {k : Site} {pc : Pc} {r : Reason}
     (h : Reachable M s) (hl : s.loc = .prot k pc) (hs : Step M s e s') (hr : s'.loc = .ended r) :
     r = k.residual ∨ r = .other ∨ (r = .solveResidual ∧ pc = .second) := by
@@ -965,9 +1093,32 @@ theorem protocol_status {s s' : State ι X L} {e : Ev} {k : Site} {pc : Pc} {r :
   case attemptPass c _ _ hl' hp _ _ _ _ => cases c <;> simp at hr
   case done k' _ _ _ _ => cases k' <;> simp [Site.next] at hr
   case unfixable k' _ _ _ => cases k' <;> simp [Site.next] at hr
+  case exhaustedRecord k' _ _ _ => cases k' <;> simp [Site.next] at hr
   case attemptFail hl' hp hq =>
     obtain ⟨rfl, rfl⟩ : _ = k ∧ _ = pc := by simpa [hl'] using hl
     rcases hp with rfl | rfl <;> simp_all
+  all_goals simp_all
+
+/-- **Phase 1 records and goes on.** In phase 1 a protocol ends the solve for the residual reason
+only at the first correction, and only because that correction's own solve stayed inaccurate through
+the whole ladder pass. A correction that is merely blocked never does. -/
+theorem phase_one_residual {s s' : State ι X L} {e : Ev} {k : Site} {pc : Pc} (h : Reachable M s)
+    (hM : M.rule = .current) (hl : s.loc = .prot k pc) (hp : s.phase = .one) (hs : Step M s e s')
+    (hr : s'.loc = .ended k.residual) : pc = .first ∧ e = .exhaustedSolve := by
+  obtain ⟨-, ⟨-, -, -, -, -, h6⟩, -⟩ := inv_of_reachable h
+  have h7 := h6 _ _ hl
+  cases hs
+  case attempt c hl' _ => cases c <;> simp at hr
+  case attemptPass c _ _ hl' _ _ _ _ _ => cases c <;> simp at hr
+  case done k' _ _ _ _ => cases k' <;> simp [Site.next] at hr
+  case unfixable k' _ _ _ => cases k' <;> simp [Site.next] at hr
+  case exhaustedRecord k' _ _ _ => cases k' <;> simp [Site.next] at hr
+  case exhaustedSolve hl' hp hq =>
+    obtain ⟨rfl, rfl⟩ : _ = k ∧ _ = pc := by simpa [hl'] using hl
+    rcases hp with rfl | rfl <;> simp_all
+  case attemptFail => cases k <;> simp [Site.residual] at hr
+  case protExit => cases k <;> simp [Site.residual] at hr
+  case remakeFail => cases k <;> simp [Site.residual] at hr
   all_goals simp_all
 
 /-- The last reading never ends a phase-1 solve. -/
@@ -1023,7 +1174,6 @@ theorem pending_settled {s s' : State ι X L} {e : Ev} {j : Kind} (h : Reachable
     · exact .inr (.inr ⟨rfl, h, rfl, rfl⟩)
     · simp [h] at hl
   case resetBCommit f _ _ _ => cases f <;> exact absurd hj hj'
-  case resetBHold f _ _ => cases f <;> exact absurd hj hj'
   case resetBReenter f _ _ _ => cases f <;> exact absurd hj hj'
   case reach =>
     refine absurd ?_ hj'; simp only [State.stepRaise]; split_ifs <;> simp [hj]
@@ -1073,7 +1223,8 @@ theorem runs_started_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
 one check ran, at most one protocol ran, and the exit tests were evaluated once more exactly when a
 correction was committed or the protocol refactorized; if `x` differs from the point the tests
 answered at, they were evaluated again. No check is pending. -/
-theorem answer_acted_on {s s' : State ι X L} (h : Reachable M s) (hs : Step M s .act s') :
+theorem answer_acted_on {s s' : State ι X L} {b : Bool} (h : Reachable M s)
+    (hs : Step M s (.act b) s') :
     s.xRepairs = 0 ∧ s.xChecks = 1 ∧ s.xProts ≤ 1 ∧
       s.xEvals = (if s.moved = true ∨ s.refac = true then 1 else 0) ∧
       (s.xAns ≠ some s.x → s.xEvals = 1) ∧ s.pend = ∅ := by
@@ -1085,14 +1236,15 @@ theorem answer_acted_on {s s' : State ι X L} (h : Reachable M s) (hs : Step M s
   have : s.moved = true := by by_contra hm; exact hx (a6 (by simpa using hm))
   simp [a5, this]
 
-/-- With no reset move since the answer, the answer that is acted on was computed with the standing
-factors. (With a reset move this fails: `stale_answer`.) -/
-theorem answer_not_stale {s s' : State ι X L} (h : Reachable M s) (hs : Step M s .act s')
-    (hx : s.xResets = 0) : s.stale = false := by
+/-- **The answer that is acted on was computed with the standing factors**, with or without a reset
+move before it. That the exit tests themselves answer with the standing factors is part of the rules
+here. (Under the former rule this fails: `former_stale_answer`.) -/
+theorem answer_not_stale {s s' : State ι X L} {b : Bool} (h : Reachable M s)
+    (hM : M.rule = .current) (hs : Step M s (.act b) s') : s.stale = false := by
   obtain ⟨-, -, -, -, -, h6, -⟩ := inv_of_reachable h
   have hl : s.loc = .final := by cases hs <;> assumption
   simp only [InvExit, hl] at h6
-  exact h6.2.2.2.2.2.2 hx
+  exact h6.2.2.2.2.2.2 hM
 
 /-- **A label change discards the answer.** Once a repair happened after the answer, the only steps
 from `checked` are the discard, which goes to an iteration start, and the end of the solve. -/
@@ -1108,11 +1260,13 @@ theorem label_change_discards {s s' : State ι X L} {e : Ev} (h : Reachable M s)
   clear h6 h
   cases hs <;> simp_all [State.arrive]
 
-/-- **Discards per solve**, and starts of the reset move at an exit. -/
+/-- **Discards per solve**, starts of the reset move at an exit, and fresh evaluations of the exit
+tests that such a move made necessary (it committed a point, or it refactorized). A reset move that
+enters phase 1 again, or is broken off by a repair, starts an iteration instead. -/
 theorem discards_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
-    s.nDiscard ≤ 2 * Fintype.card ι ∧ s.usesB ≤ 2 := by
-  obtain ⟨-, -, -, -, ⟨-, -, -, -, h5, -⟩, -, h7⟩ := inv_of_reachable h
-  exact ⟨h5.trans (repairs_le h), h7⟩
+    s.nDiscard ≤ 2 * Fintype.card ι ∧ s.nFresh ≤ s.usesB ∧ s.usesB ≤ 2 := by
+  obtain ⟨-, -, -, -, ⟨-, -, -, -, h5, -⟩, -, ⟨h7, h8⟩⟩ := inv_of_reachable h
+  exact ⟨h5.trans (repairs_le h), by omega, h7⟩
 
 /-! #### The two groups in one statement each -/
 
@@ -1133,16 +1287,20 @@ theorem quiescent_only [Fintype ι] {s : State ι X L} (h : Reachable M s) :
 
 /-- **The exit, in one statement**: an answer is either discarded after a label change, at most
 `2|ι|` times per solve, or acted on after one check, at most one protocol and at most one
-re-evaluation, counted from the last exit answer. -/
-theorem exit_rerun_bound [Fintype ι] {s : State ι X L} (h : Reachable M s) :
-    (∀ s', Step M s .act s' → s.xRepairs = 0 ∧ s.xChecks = 1 ∧ s.xProts ≤ 1 ∧
+re-evaluation, counted from the last exit answer, and with the standing factors. A reset move that
+commits or refactorizes closes the exit; the evaluation it forces opens the next one, at most twice
+per solve. The bounds are per exit answer, not per iteration. -/
+theorem exit_rerun_bound [Fintype ι] {s : State ι X L} (h : Reachable M s)
+    (hM : M.rule = .current) :
+    (∀ b s', Step M s (.act b) s' → s.xRepairs = 0 ∧ s.xChecks = 1 ∧ s.xProts ≤ 1 ∧
       s.xEvals = (if s.moved = true ∨ s.refac = true then 1 else 0) ∧
-      (s.xAns ≠ some s.x → s.xEvals = 1) ∧ s.pend = ∅) ∧
+      (s.xAns ≠ some s.x → s.xEvals = 1) ∧ s.pend = ∅ ∧ s.stale = false) ∧
     (s.loc = .checked → 0 < s.xRepairs → ∀ e s', Step M s e s' →
       (e = .discard ∧ s'.loc = .start) ∨ ∃ r, s'.loc = .ended r) ∧
-    s.nDiscard ≤ 2 * Fintype.card ι ∧ s.usesB ≤ 2 :=
-  ⟨fun _ hs => answer_acted_on h hs, fun hl hr _ _ hs => label_change_discards h hl hr hs,
-    discards_le h⟩
+    s.nDiscard ≤ 2 * Fintype.card ι ∧ s.nFresh ≤ s.usesB ∧ s.usesB ≤ 2 := by
+  refine ⟨fun _ _ hs => ?_, fun hl hr _ _ hs => label_change_discards h hl hr hs, discards_le h⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := answer_acted_on h hs
+  exact ⟨h1, h2, h3, h4, h5, h6, answer_not_stale h hM hs⟩
 
 end Theorems
 
@@ -1150,17 +1308,19 @@ end Theorems
 
 Each of the following runs starts at a legal start of a solve. In all of them the drift is just the
 value of `x`, with `tauR = 1` and `etaF = 2`, and there is one structural label. They are runs of
-the RULES: whether shipped arithmetic can produce each numerical outcome is not claimed. -/
+the RULES: whether shipped arithmetic can produce each numerical outcome is not claimed. The names
+that begin with `former` are runs of the former rules. -/
 
 section Runs
 
-/-- The drift is the iterate itself. -/
-noncomputable def toy : Model ℕ Unit where
+/-- The drift is the iterate itself; the current rules unless stated. -/
+noncomputable def toy (r : Rule := .current) : Model ℕ Unit where
   drift x _ := x
   tauR := 1
   etaF := 2
   tauR_nonneg := by norm_num
   tauR_le := by norm_num
+  rule := r
 
 /-- A start with iterate `x`, factors updated or not, and ladder entry `e`; one count check
 pending. -/
@@ -1195,18 +1355,18 @@ def toyStart (x : ℕ) (upd : Bool) (e : ℕ) : State (Fin 1) ℕ Unit where
   nFail := 0
   failedHere := false
   visitUnfix := 0
+  nFresh := 0
   xAns := none
   xChecks := 0
   xProts := 0
   xEvals := 0
   xRepairs := 0
-  xResets := 0
   stale := false
 
-theorem toyStart_reachable (x : ℕ) (upd : Bool) {e : ℕ} (h1 : 1 ≤ e) (h2 : e ≤ 21) :
-    Reachable toy (toyStart x upd e) :=
+theorem toyStart_reachable {M : Model ℕ Unit} (x : ℕ) (upd : Bool) {e : ℕ} (h1 : 1 ≤ e)
+    (h2 : e ≤ 21) : Reachable M (toyStart x upd e) :=
   .init ⟨rfl, rfl, ⟨h1, h2⟩, fun _ => rfl, ⟨rfl, rfl, rfl, by simp [toyStart], rfl⟩,
-    ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- A run segment with its events. -/
 inductive Steps {ι X L : Type*} [DecidableEq ι] (M : Model X L) :
@@ -1220,15 +1380,15 @@ theorem Steps.reachable {ι X L : Type*} [DecidableEq ι] {M : Model X L} {s s' 
   | nil => exact hs
   | cons h _ ih => exact ih (hs.step h)
 
-/-- **The bounds of one run are reached together**: one opening refactorization, one ladder pass,
-two corrections, 21 factorizations and one rank-revealing one, with nothing corrected; phase 1 sets
-its record and goes on. -/
+/-- **The bounds of a run without a remake are reached together**: one opening refactorization, one
+ladder pass, two corrections, 21 factorizations and one rank-revealing one, with nothing corrected;
+phase 1 sets its record and goes on. -/
 theorem protocol_bound_sharp : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .body ∧
     s.unfix = true ∧ s.visitUnfix = 1 ∧
     s.run = { refactors := 1, passes := 1, corrections := 2, factorizations := 21, rankReveals := 1
       }
     := by
-  have r0 := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
+  have r0 : Reachable toy _ := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkRun .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]) (by simp [StampOk, toyStart])
     (by simp [SkipOk, toyStart]))
@@ -1242,26 +1402,46 @@ theorem protocol_bound_sharp : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s �
   have r7 := r6.step (.unfixable rfl (by norm_num [toy, toyStart, State.corrected]) rfl)
   exact ⟨_, r7, rfl, rfl, rfl, rfl⟩
 
-/-- **A blocked correction can end a phase-1 solve** (rule level). The factors are fresh, the first
-correction's solve is accurate and is merely blocked, and the standing factorization is the ladder's
-last entry: the ladder pass has no step left, so it is exhausted without one factorization, and the
-solve ends. "Phase 1 records and goes on" covers only the LAST reading. -/
-theorem phase_one_ends_blocked : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.phase = .one ∧
-    Step toy s .runEnd s' ∧ s'.loc = .ended .residual ∧ s'.run.factorizations = 0 ∧
-    s'.run.corrections = 1 := by
-  have r0 := toyStart_reachable 3 false (e := 21) (by norm_num) (by norm_num)
+/-- **23 factorizations are reached**: the opening refactorization is accepted at entry 1 with a
+rank-revealing factorization, the correction is blocked, the ladder pass rejects all 20 further
+entries, and the last accepted factorization is made again. Phase 1 sets its record and goes on. -/
+theorem remake_reached : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .body ∧
+    s.unfix = true ∧ s.entry = 1 ∧ s.run.work = 23 ∧
+    s.run = {
+      refactors := 1, passes := 1, corrections := 1
+      factorizations := 21, rankReveals := 1, remakes := 1 } := by
+  have r0 : Reachable toy _ := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
+  have r1 := r0.step (.checkRun .start rfl (by simp [toyStart])
+    (by norm_num [toy, toyStart, State.due, Thr.val]) (by simp [StampOk, toyStart])
+    (by simp [SkipOk, toyStart]))
+  have r2 := r1.step (.refactorOk (e := 1) (b := true) rfl le_rfl (by norm_num)
+    (by simp [RevealOk, toyStart]))
+  have r3 := r2.step (.attempt none rfl (.inl rfl))
+  have r4 := r3.step (.readLadder rfl (by norm_num [toy, toyStart, State.corrected]) rfl)
+  have r5 := r4.step (.exhaustedRecord rfl rfl rfl)
+  exact ⟨_, r5, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **The former rule let a blocked correction end a phase-1 solve** (rule level). The factors are
+fresh, the first correction's solve is accurate and is merely blocked, and the standing
+factorization is the ladder's last entry: the ladder pass has no step left, so it is exhausted
+without one factorization, and the solve ends. Now excluded by `phase_one_residual`. -/
+theorem former_phase_one_ends_blocked : ∃ s s' : State (Fin 1) ℕ Unit,
+    Reachable (toy .former) s ∧ s.phase = .one ∧ Step (toy .former) s .formerExhausted s' ∧
+    s'.loc = .ended .residual ∧ s'.run.factorizations = 0 ∧ s'.run.corrections = 1 := by
+  have r0 : Reachable (toy .former) _ :=
+    toyStart_reachable 3 false (e := 21) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkRun .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]) (by simp [StampOk, toyStart])
     (by simp [SkipOk, toyStart]))
   have r2 := r1.step (.attempt none rfl (.inl rfl))
   have r3 := r2.step (.readLadder rfl (by norm_num [toy, toyStart, State.corrected]) rfl)
-  exact ⟨_, _, r3, rfl, .exhausted rfl (.inr rfl) rfl, rfl, rfl, rfl⟩
+  exact ⟨_, _, r3, rfl, .formerExhausted rfl rfl rfl, rfl, rfl, rfl⟩
 
 /-- **A raised check need not wait for an iteration start** (rule level). A check raised while the
 multipliers are computed is settled at the exit answer of the same iteration. -/
 theorem raised_check_settled_at_exit : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧
-    s.loc = .body ∧ .fresh ∈ s.pend ∧ Steps toy s [.arrive, .check .pass] s' ∧ s'.pend = ∅ := by
-  have r0 := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
+    s.loc = .body ∧ .fresh ∈ s.pend ∧ Steps toy s [.answer, .check .pass] s' ∧ s'.pend = ∅ := by
+  have r0 : Reachable toy _ := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkPass .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]))
   have r2 := r1.step (.refresh (e := 1) (l := false) rfl le_rfl (by norm_num))
@@ -1271,8 +1451,8 @@ theorem raised_check_settled_at_exit : ∃ s s' : State (Fin 1) ℕ Unit, Reacha
 /-- **The start of phase 2 may be left without any check** (rule level). A reset move that comes
 first there can enter phase 1 again. -/
 theorem hand_left_without_check : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .hand ∧
-    Step toy s .arrive s' ∧ s'.loc = .start ∧ s'.phase = .one := by
-  have r0 := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
+    Step toy s .resetAReenter s' ∧ s'.loc = .start ∧ s'.phase = .one := by
+  have r0 : Reachable toy _ := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkPass .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]))
   have r2 := r1.step (.answer rfl rfl)
@@ -1291,9 +1471,9 @@ the LAST exit answer; a committed reset move closes one exit and opens the next,
 solve. -/
 theorem second_check_after_reset : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧
     s.loc = .answered ∧ s'.nRepair = s.nRepair ∧
-    Steps toy s [.check .run, .other, .runEnd, .evaluate, .other, .resetB, .other, .arrive,
-      .check .pass, .other, .act] s' := by
-  have r0 := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
+    Steps toy s [.check .run, .attempt, .done, .reeval, .reevalExit, .resetB, .resetBCommit,
+      .answer, .check .pass, .stands, .act false] s' := by
+  have r0 : Reachable toy _ := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkPass .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]))
   have r2 := r1.step (.move 3 () rfl rfl)
@@ -1315,13 +1495,15 @@ theorem second_check_after_reset : ∃ s s' : State (Fin 1) ℕ Unit, Reachable 
     (.cons (.act .other rfl) .nil))))))))))⟩
   rfl
 
-/-- **An answer can be acted on with the wrong factors** (rule level). A reset move whose correction
-solve refactorized (accepted, labels unchanged) and which then commits nothing leaves the exit
-answer standing, although the multipliers it rests on were computed with the previous factors. No
-rule evaluates the exit tests again: neither did `x` change nor did the PROTOCOL refactorize. -/
-theorem stale_answer : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ Step toy s .act s' ∧
-    s.stale = true ∧ s.xEvals = 0 ∧ s.moved = false ∧ s.refac = false := by
-  have r0 := toyStart_reachable 0 true (e := 1) (by norm_num) (by norm_num)
+/-- **The former rule let an answer be acted on with the wrong factors** (rule level). A reset move
+whose correction solve refactorized (accepted, labels unchanged) and which then commits nothing left
+the exit answer standing, although the multipliers it rests on were computed with the previous
+factors. Now excluded by `answer_not_stale`. -/
+theorem former_stale_answer : ∃ s s' : State (Fin 1) ℕ Unit, Reachable (toy .former) s ∧
+    Step (toy .former) s (.act false) s' ∧ s.stale = true ∧ s.xEvals = 0 ∧ s.moved = false ∧
+    s.refac = false := by
+  have r0 : Reachable (toy .former) _ :=
+    toyStart_reachable 0 true (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkPass .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]))
   have r2 := r1.step (.answer rfl rfl)
@@ -1329,14 +1511,14 @@ theorem stale_answer : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ St
     (by norm_num [toy, toyStart, State.due, Thr.val, State.arrive]))
   have r4 := r3.step (.stands rfl rfl rfl rfl)
   have r5 := r4.step (.resetB rfl (by norm_num [toyStart, State.arrive]))
-  have r6 := r5.step (.resetBHold (f := some (1, false)) rfl (by simp [FreshOk]))
+  have r6 := r5.step (.formerHold (p := (1, false)) rfl (by simp [FreshOk]) rfl)
   exact ⟨_, _, r6, .act .other rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The discard branch is reached**: a repair inside the exit's protocol, a restart, and the
 answer is discarded; the drifting row left with the repair, so the restarted run ends at once. -/
 theorem discard_reached : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ Step toy s .discard s' ∧
     s'.nRestart = 1 ∧ s'.nDiscard = 1 ∧ s'.rep 0 = 1 ∧ s'.basic = ∅ := by
-  have r0 := toyStart_reachable 0 true (e := 1) (by norm_num) (by norm_num)
+  have r0 : Reachable toy _ := toyStart_reachable 0 true (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkPass .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]))
   have r2 := r1.step (.move 2 () rfl rfl)
@@ -1353,6 +1535,140 @@ theorem discard_reached : ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧
     (by norm_num [toy, State.corrected, State.repaired, State.arrive]))
   exact ⟨_, _, r8, .discard rfl rfl, rfl, rfl, rfl, by
     simp [State.arrive, State.corrected, State.repaired, toyStart]⟩
+
+section Coverage
+
+attribute [local simp] toy toyStart State.arrive State.refresh State.repaired State.corrected
+  State.exchanged State.stepRaise State.due Thr.val StampOk SkipOk RevealOk FreshOk RepairOk EntryOk
+
+/-- **Every current rule is used by some run.** The labels name the rules of `Step` one by one, so
+no theorem above holds only because a rule can never fire. The two former rules are used by the two
+runs of the former rules above. -/
+theorem every_rule_used (e : Ev) (h1 : e ≠ .formerExhausted) (h2 : e ≠ .formerHold) :
+    ∃ s s' : State (Fin 1) ℕ Unit, Reachable toy s ∧ Step toy s e s' := by
+  -- an iteration in phase 1, and an exchange
+  have a0 : Reachable toy _ := toyStart_reachable 0 false (e := 1) (by norm_num) (by norm_num)
+  have a1 := a0.step (.checkPass .start rfl (by simp) (by simp))
+  have a2 := a1.step (.reach 0 () rfl rfl)
+  have a3 := a1.step (.move 0 () rfl rfl)
+  -- an exit without a protocol, the reset move there, and the start of phase 2
+  have b1 := a1.step (.answer rfl rfl)
+  have b2 := b1.step (.checkPass .exit rfl (by simp) (by simp))
+  have b3 := b2.step (.stands rfl rfl rfl rfl)
+  have b4 := b3.step (.resetB rfl (by simp))
+  have b5 := b3.step (.lateRepair (R := {0}) (e := 1) (l := false) () (.inr rfl) (by simp))
+  have b6 := b3.step (.actHand rfl rfl)
+  have b7 := b6.step (.checkPass .hand rfl (by simp) (by simp))
+  -- a protocol in phase 1 that corrects nothing
+  have c0 : Reachable toy _ := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
+  have c1 := c0.step (.checkRun .start rfl (by simp) (by norm_num) (by simp) (by simp))
+  have c2 := c1.step (.refactorOk (e := 1) (b := false) rfl le_rfl (by norm_num) (by simp))
+  have c3 := c2.step (.attempt none rfl (.inl rfl))
+  have c4 := c3.step (.readLadder rfl (by norm_num) rfl)
+  have c5 := c4.step (.ladderOk (n := 1) (b := false) rfl (by norm_num) (by norm_num) (by simp))
+  have c6 := c5.step (.attempt none rfl (.inr rfl))
+  -- the record then settles a check
+  have c7 := c4.step (.exhaustedRecord rfl rfl rfl)
+  have c8 := (c7.step (.count rfl)).step (.move 3 () rfl rfl)
+  -- the first correction's own solve uses the ladder pass
+  have d1 := c2.step (.attemptPass none (n := 1) (b := false) rfl (.inl rfl) rfl (by norm_num)
+    (by norm_num) (by simp))
+  have d2 := d1.step (.readSecond rfl (by norm_num) rfl)
+  -- a protocol that corrects, and a later check at the same stamp
+  have e1 := c2.step (.attempt (some 2) rfl (.inl rfl))
+  have e2 := e1.step (.done rfl (.inl rfl) (by simp))
+  have e3 := (e2.step (.count rfl)).step (.move 2 () rfl rfl)
+  -- a protocol in phase 2
+  have f1 := (b7.step (.begin rfl)).step (.move 3 () rfl rfl)
+  have f2 := f1.step (.checkRun .start rfl (by norm_num) (by norm_num) (by simp) (by simp))
+  have f3 := f2.step (.attempt none rfl (.inl rfl))
+  have f4 := f3.step (.readLadder rfl (by norm_num) rfl)
+  have f5 := f4.step (.ladderOk (n := 1) (b := false) rfl (by norm_num) (by norm_num) (by simp))
+  have f6 := f5.step (.attempt none rfl (.inr rfl))
+  -- a protocol at an exit
+  have g1 := (a1.step (.move 3 () rfl rfl)).step (.noCheck rfl (by simp))
+  have g2 := g1.step (.answer rfl rfl)
+  have g3 := g2.step (.checkRun .exit rfl (by simp) (by norm_num) (by simp) (by simp))
+  have g4 := g3.step (.attempt (some 0) rfl (.inl rfl))
+  have g5 := g4.step (.done rfl (.inl rfl) (by simp))
+  have g6 := g5.step (.reeval rfl rfl (.inl rfl))
+  cases e
+  case refresh => exact ⟨_, _, a1, .refresh (e := 1) (l := false) rfl le_rfl (by norm_num)⟩
+  case count => exact ⟨_, _, a1, .count rfl⟩
+  case reach => exact ⟨_, _, a1, .reach 0 () rfl rfl⟩
+  case move => exact ⟨_, _, a1, .move 0 () rfl rfl⟩
+  case commit => exact ⟨_, _, a2, .commit (B' := {0}) () rfl rfl (by simp)⟩
+  case commitFresh =>
+    exact ⟨_, _, a2, .commitFresh (B' := {0}) () (e := 1) (l := false) rfl rfl (by simp) le_rfl
+      (by norm_num)⟩
+  case commitRepair =>
+    exact ⟨_, _, a2, .commitRepair (B' := {0}) (R := {0}) () (e := 1) (l := false) rfl rfl (by simp)
+      (by simp)⟩
+  case repair => exact ⟨_, _, a1, .repair (R := {0}) () (e := 1) (l := false) rfl (by simp)⟩
+  case answer => exact ⟨_, _, a1, .answer rfl rfl⟩
+  case noCheck => exact ⟨_, _, a3, .noCheck rfl (by simp)⟩
+  case check o =>
+    cases o
+    · exact ⟨_, _, a0, .checkPass .start rfl (by simp) (by simp)⟩
+    · exact ⟨_, _, e3, .checkStamp .start rfl (by simp) (by simp)⟩
+    · exact ⟨_, _, c8, .checkSkip .start rfl (by simp) (by simp)⟩
+    · exact ⟨_, _, c0, .checkRun .start rfl (by simp) (by norm_num) (by simp) (by simp)⟩
+  case resetA => exact ⟨_, _, a0, .resetA 0 () (f := none) (.inl rfl) (by simp) (by simp)⟩
+  case resetAHold => exact ⟨_, _, a0, .resetAHold (f := none) (.inl rfl) (by simp)⟩
+  case resetAReenter =>
+    exact ⟨_, _, b6, .resetAReenter 0 () (f := none) (.inr rfl) (by simp) (by simp)⟩
+  case resetARepair =>
+    exact ⟨_, _, a0, .resetARepair (R := {0}) () (e := 1) (l := false) (.inl rfl) (by simp)⟩
+  case begin => exact ⟨_, _, b7, .begin rfl⟩
+  case refactorOk =>
+    exact ⟨_, _, c1, .refactorOk (e := 1) (b := false) rfl le_rfl (by norm_num) (by simp)⟩
+  case attempt => exact ⟨_, _, c2, .attempt none rfl (.inl rfl)⟩
+  case attemptPass =>
+    exact ⟨_, _, c2, .attemptPass none (n := 1) (b := false) rfl (.inl rfl) rfl (by norm_num)
+      (by norm_num) (by simp)⟩
+  case attemptFail => exact ⟨_, _, d2, .attemptFail rfl (.inr rfl) rfl⟩
+  case exhaustedSolve => exact ⟨_, _, c2, .exhaustedSolve rfl (.inl rfl) rfl⟩
+  case done => exact ⟨_, _, e1, .done rfl (.inl rfl) (by simp)⟩
+  case readLadder => exact ⟨_, _, c3, .readLadder rfl (by norm_num) rfl⟩
+  case readSecond => exact ⟨_, _, d1, .readSecond rfl (by norm_num) rfl⟩
+  case ladderOk =>
+    exact ⟨_, _, c4, .ladderOk (n := 1) (b := false) rfl (by norm_num) (by norm_num) (by simp)⟩
+  case exhaustedRecord => exact ⟨_, _, c4, .exhaustedRecord rfl rfl rfl⟩
+  case remakeFail => exact ⟨_, _, c4, .remakeFail rfl rfl rfl (by norm_num)⟩
+  case exhaustedEnd => exact ⟨_, _, f4, .exhaustedEnd rfl rfl⟩
+  case formerExhausted => exact absurd rfl h1
+  case unfixable => exact ⟨_, _, c6, .unfixable rfl (by norm_num) rfl⟩
+  case residual => exact ⟨_, _, f6, .residual rfl (by norm_num) rfl⟩
+  case restart =>
+    exact ⟨_, _, c2, .restart (pc := .first) (R := {0}) () (n := 0) (e := 1) (l := false) rfl
+      (by simp) (by simp) (Nat.zero_le _) (by simp)⟩
+  case protExit =>
+    exact ⟨_, _, c2, .protExit (pc := .first) (n := 0) (b := false) rfl (by simp) (by simp)
+      (Nat.zero_le _) (by simp)⟩
+  case discard => exact ⟨_, _, b5, .discard rfl rfl⟩
+  case reeval => exact ⟨_, _, g5, .reeval rfl rfl (.inl rfl)⟩
+  case stands => exact ⟨_, _, b2, .stands rfl rfl rfl rfl⟩
+  case reevalRefresh =>
+    exact ⟨_, _, g6, .reevalRefresh (e := 1) (l := false) rfl le_rfl (by norm_num)⟩
+  case reevalExit => exact ⟨_, _, g6, .reevalExit rfl⟩
+  case reevalGoOn => exact ⟨_, _, g6, .reevalGoOn rfl⟩
+  case lateRepair =>
+    exact ⟨_, _, g6, .lateRepair (R := {0}) () (e := 1) (l := false) (.inl rfl) (by simp)⟩
+  case resetB => exact ⟨_, _, b3, .resetB rfl (by simp)⟩
+  case resetBCommit => exact ⟨_, _, b4, .resetBCommit 0 () (f := none) rfl (by simp) (by simp)⟩
+  case resetBHold => exact ⟨_, _, b4, .resetBHold rfl⟩
+  case resetBFresh => exact ⟨_, _, b4, .resetBFresh (p := (1, false)) rfl (by simp) rfl⟩
+  case formerHold => exact absurd rfl h2
+  case resetBReenter => exact ⟨_, _, b4, .resetBReenter 0 () (f := none) rfl (by simp) (by simp)⟩
+  case resetBRepair =>
+    exact ⟨_, _, b4, .resetBRepair (R := {0}) () (e := 1) (l := false) rfl (by simp)⟩
+  case act b =>
+    cases b
+    · exact ⟨_, _, b3, .act .other rfl⟩
+    · exact ⟨_, _, b3, .actHand rfl rfl⟩
+  case stop => exact ⟨_, _, a1, .stop .other (by simp [Site.next]) (by simp [Site.next])⟩
+
+end Coverage
 
 end Runs
 

@@ -134,7 +134,7 @@ theorem window_inf (l' u' : EReal) (c : ℝ) :
   simp
 
 /-- The centre: `0` clamped to the box. For an ordered box whose lower side is not `+∞` and whose upper
-side is not `−∞` it is a finite number in the box. -/
+side is not `−∞` it is a finite number in the box. `centre_rep`: it is a double when the sides are. -/
 theorem centre_mem {l' u' : EReal} (h : l' ≤ u') (hl : l' ≠ ⊤) (hu : u' ≠ ⊥) :
     ∃ c : ℝ, min (max 0 l') u' = (c : EReal) ∧ l' ≤ c ∧ (c : EReal) ≤ u' := by
   have h1 : min (max 0 l') u' ≠ ⊤ :=
@@ -145,6 +145,16 @@ theorem centre_mem {l' u' : EReal} (h : l' ≤ u') (hl : l' ≠ ⊤) (hu : u' �
     rw [EReal.coe_toReal h1 h2]
   · exact le_min (le_max_right _ _) h
   · exact min_le_right _ _
+
+/-- The centre is a double when every finite side of the box is one, as `window_ordered` needs. -/
+theorem FPModel.centre_rep (M : FPModel) {l' u' : EReal} (hl : ∀ r : ℝ, l' = r → M.rep r)
+    (hu : ∀ r : ℝ, u' = r → M.rep r) {c : ℝ} (hc : min (max 0 l') u' = (c : EReal)) : M.rep c := by
+  rcases min_choice (max 0 l') u' with e | e <;> rw [e] at hc
+  · rcases max_choice 0 l' with e' | e' <;> rw [e'] at hc
+    · rw [← EReal.coe_zero, EReal.coe_eq_coe_iff] at hc
+      exact hc ▸ M.rep_zero
+    · exact hl c hc
+  · exact hu c hc
 
 /-- A snapped (or fixed) variable keeps its single value under any window. -/
 theorem FPModel.window_snapped (M : FPModel) {v Δ : ℝ} (hv : M.rep v) (hΔ : 0 ≤ Δ) :

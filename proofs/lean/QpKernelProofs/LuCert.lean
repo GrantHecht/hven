@@ -110,7 +110,9 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The outward-rounded slack reduction: `((1 +up (ν ×up ν)) ×up Φ₁₁) +up s`, `s` slacks. -/
+/-- The outward-rounded slack reduction: `((1 +up (ν ×up ν)) ×up Φ₁₁) +up s`, `s` slacks. `ν` must bound
+the 2-norm of the block of the nucleus columns in the slack rows; an outward-rounded Frobenius norm
+of its entries does. -/
 noncomputable def nucleusConv (ν Φ₁₁ : ℝ) (s : ℕ) : ℝ :=
   M.addUp (M.mulUp (M.addUp 1 (M.mulUp ν ν)) Φ₁₁) s
 
@@ -252,7 +254,8 @@ inductive Reading : {k : ℕ} → Matrix (Fin k) (Fin k) ℝ → ℝ → Prop
   | dense {k : ℕ} {B : Matrix (Fin k) (Fin k) ℝ} (X : Matrix (Fin k) (Fin k) ℝ) (αF : ℝ)
       (hX : ∀ i l, M.rep (X i l)) (hkk : k * k ≤ 2 ^ 26) (hk : k + 1 ≤ 2 ^ 26) (hαF : frob B ≤ αF)
       (hdef1 : M.etaHi B X αF < 1) (hdef2 : 0 < M.sigmaLo B X αF) : Reading B (M.sigmaLo B X αF)
-  /-- The triangular factors with a certified residual. -/
+  /-- The triangular factors with a certified residual. The rule keeps this reading switched off; it is
+  here so that the invariant also covers it if it is ever used. -/
   | factors {k : ℕ} {B : Matrix (Fin k) (Fin k) ℝ} (Lh Uh Eh : Matrix (Fin k) (Fin k) ℝ)
       (p q : Equiv.Perm (Fin k)) {ε ℓ υ : ℝ} (hL : ∀ i j, i < j → Lh i j = 0)
       (hL1 : ∀ i, Lh i i = 1) (hU : ∀ i j, j < i → Uh i j = 0) (hU0 : ∀ i, Uh i i ≠ 0)

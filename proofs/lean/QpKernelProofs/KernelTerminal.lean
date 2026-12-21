@@ -91,6 +91,18 @@ theorem depblk_guard_fp {α rate dbud res δ : ℝ} (h : M.guardLhs α rate dbud
 theorem mulUp_zero_left (rate : ℝ) : M.mulUp 0 rate = M.η := by
   rw [FPModel.mulUp, zero_mul, M.fl_exact 0 M.rep_zero, M.succ_zero]
 
+/-- **With tolerance zero the form without a product never holds either**: the outward sum of two
+zeros is the smallest positive double. So a side with tolerance zero is never skipped. -/
+theorem depblk_guard_zero_tol_fp {res dbud : ℝ} (hd : 0 ≤ dbud) :
+    ¬ M.addUp (max 0 res) dbud ≤ 0 := by
+  intro h
+  have h0 := le_max_left 0 res
+  have h1 := M.addUp_ge (max 0 res) dbud
+  have e1 : max 0 res = 0 := by linarith
+  have e2 : dbud = 0 := by linarith
+  rw [e1, e2, FPModel.addUp, add_zero, M.fl_exact 0 M.rep_zero, M.succ_zero] at h
+  linarith [M.η_pos]
+
 /-- **With tolerance zero the computed guard never holds**, for no step length `α ≥ 0`, zero included. -/
 theorem depblk_zero_tol_fp {α rate dbud res : ℝ} (hα : 0 ≤ α) (hrate : 0 ≤ rate) (hdbud : 0 ≤ dbud) :
     ¬ M.guardLhs α rate dbud res ≤ 0 := by

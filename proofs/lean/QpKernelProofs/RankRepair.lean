@@ -649,7 +649,8 @@ says IND holds for the basis whose structural set is `S` (after the round's refa
 smallest `|U_jj|`). Hypotheses: **H-SLACK** (the all-slack basis is always accepted, by definition:
 T-LU r5 §5.2), removal sets are subsets, and nonempty when the basis is NOT accepted. "Nonempty
 whenever there is a structural column" would be false of the rule: an accepted basis need not name
-any column. -/
+any column. Outside this structure: runs that end in a status, because no reading of a rejected basis
+names a column, or because storage runs out. There `remove_ne` or `h_slack` fails. -/
 structure RepairRule (n : Type*) [DecidableEq n] where
   accepted : Finset n → Prop
   remove : Finset n → Finset n
@@ -687,15 +688,15 @@ accepted basis; three readings by the shape of `run`) under H-SLACK with abstrac
 removal rules.** The conjuncts: at most four rounds; the final basis is ACCEPTED and its structural
 set is a subset of the original one; `|S₀ ∖ res.1| ≤ |S₀|` (the number of removed columns `D` is at
 most `m_s = |S₀|` — the trivial cardinality bound); if round 4 is reached the basis is all-slack,
-accepted by H-SLACK and certified exactly (`‖(−I)⁻¹‖_F² = m`, and `σ_min(−I) = 1` in the form
+accepted by H-SLACK and certified exactly, for `m` rows of any index type `r` (`‖(−I)⁻¹‖_F² = m`, and `σ_min(−I) = 1` in the form
 `1·‖v‖ ≤ ‖(−I)v‖`). "At most three readings" is not a conjunct: it follows from the shape of `run`
 (three `accepted` tests). `accepted` and `remove` are abstract fields of `RepairRule`, not the
 executable rule; the re-entry pass is not modelled. Proved. -/
-theorem run_sound [Fintype n] (S₀ : Finset n) :
+theorem run_sound {r : Type*} [Fintype r] [DecidableEq r] (S₀ : Finset n) :
     let res := R.run S₀
     res.2 ≤ 4 ∧ R.accepted res.1 ∧ res.1 ⊆ S₀ ∧ (S₀ \ res.1).card ≤ S₀.card ∧
-      (res.2 = 4 → res.1 = ∅ ∧ frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.card n ∧
-        ∀ v : n → ℝ, 1 * vn v ≤ vn ((-1 : Matrix n n ℝ) *ᵥ v)) := by
+      (res.2 = 4 → res.1 = ∅ ∧ frobSq ((-1 : Matrix r r ℝ)⁻¹) = Fintype.card r ∧
+        ∀ v : r → ℝ, 1 * vn v ≤ vn ((-1 : Matrix r r ℝ) *ᵥ v)) := by
   intro res
   have h1 := R.round_sub S₀
   have h2 := R.round_sub (R.round S₀)

@@ -662,11 +662,9 @@ import QpKernelProofs
 #print axioms QpKernelProofs.DriftModel.toyStart_reachable
 #print axioms QpKernelProofs.DriftModel.Steps.reachable
 #print axioms QpKernelProofs.DriftModel.protocol_bound_sharp
-#print axioms QpKernelProofs.DriftModel.phase_one_ends_blocked
 #print axioms QpKernelProofs.DriftModel.raised_check_settled_at_exit
 #print axioms QpKernelProofs.DriftModel.hand_left_without_check
 #print axioms QpKernelProofs.DriftModel.second_check_after_reset
-#print axioms QpKernelProofs.DriftModel.stale_answer
 #print axioms QpKernelProofs.DriftModel.discard_reached
 -- SnapBox: entry box
 #print axioms QpKernelProofs.FPModel.snapValue_mem
@@ -851,3 +849,14 @@ import QpKernelProofs
 #print axioms QpKernelProofs.PricingRestart.kept_set_mixes
 -- TermRep: the remaining transitions are reachable
 #print axioms QpKernelProofs.TermRep.Witness.other_steps_reachable
+-- SnapBox, KernelTerminal: the centre is a double; no skip at tolerance zero
+#print axioms QpKernelProofs.FPModel.centre_rep
+#print axioms QpKernelProofs.depblk_guard_zero_tol_fp
+-- DriftModel: remade factors, the residual status in phase 1, runs of the two former rules
+#print axioms QpKernelProofs.DriftModel.invUse_step
+#print axioms QpKernelProofs.DriftModel.remake_only_when_rejected
+#print axioms QpKernelProofs.DriftModel.phase_one_residual
+#print axioms QpKernelProofs.DriftModel.remake_reached
+#print axioms QpKernelProofs.DriftModel.former_phase_one_ends_blocked
+#print axioms QpKernelProofs.DriftModel.former_stale_answer
+#print axioms QpKernelProofs.DriftModel.every_rule_used
