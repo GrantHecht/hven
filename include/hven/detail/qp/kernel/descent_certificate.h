@@ -46,11 +46,12 @@
 ///
 /// Conventions (as the rank certificate's): mismatched sizes, a malformed matrix view, and a snap
 /// index out of range or repeated are programming errors and throw std::invalid_argument. Data the
-/// certificate cannot use -- a NaN or infinite value, an overflowing intermediate, a negative or
-/// NaN step length, an unordered box, a dimension or row length of 2^26 or more -- is REPORTED (a
-/// false return, `valid == false`, kind kNoCertifiedStep, or `certified == false`), never thrown,
-/// and never turned into a certificate. A certificate may always decline; it never certifies a
-/// false descent. Nothing in the kernel calls this module yet.
+/// certificate cannot use -- a NaN or infinite value, an intermediate that is not finite after
+/// rounding (an overflow that outward rounding turns into a finite bound may still be certified,
+/// see above), a negative or NaN step length, an unordered box, a dimension or row length of 2^26
+/// or more -- is REPORTED (a false return, `valid == false`, kind kNoCertifiedStep, or
+/// `certified == false`), never thrown, and never turned into a certificate. A certificate may
+/// always decline; it never certifies a false descent. Nothing in the kernel calls this module yet.
 
 namespace hven::detail::cert {
 
