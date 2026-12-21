@@ -867,3 +867,5 @@ import QpKernelProofs
 #print axioms QpKernelProofs.PricingRestart.pass_solves_le
 #print axioms QpKernelProofs.DriftModel.ladder_steps_le
 #print axioms QpKernelProofs.DriftModel.entry_repair_start
+-- PricingRestart: work between two restarts
+#print axioms QpKernelProofs.PricingRestart.segment_solves_le

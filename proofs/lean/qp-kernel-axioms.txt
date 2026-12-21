@@ -803,3 +803,4 @@
 'QpKernelProofs.PricingRestart.pass_solves_le' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.DriftModel.ladder_steps_le' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.DriftModel.entry_repair_start' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.PricingRestart.segment_solves_le' depends on axioms: [propext, Classical.choice, Quot.sound]

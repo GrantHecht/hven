@@ -15,7 +15,7 @@ ANY entry, possibly a smaller one than before. Fresh factors are replaced only b
 basis exchange happens inside a pass, so fresh factors stay fresh.
 
 * `restarts_le`: at most 21 restarts from updated factors, at most `21 - e` from fresh factors at
-  entry `e`; `restarts_attained`: the rules allow 21.
+  entry `e`; `restarts_attained`: the model allows 21.
 * `solves_le`: with at most `n` possible candidates, at most `n` direction solves per restart and
   `n` more. So a pass can make more than `n` solves and try a candidate twice (`restarted_run`).
 * `result_from_standing`: when the pass ends, the multipliers and the directions of the accepted
@@ -23,9 +23,10 @@ basis exchange happens inside a pass, so fresh factors stay fresh.
 * `kept_result`, `kept_solves_le`, `kept_set_mixes`: if a restart keeps `I`, the bounds and the
   statement for the accepted candidate survive, but "none is left" can rest on directions from
   replaced factors.
-* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`), so the bound
-  on direction solves between two restarts holds for it. `pass_solves_le`: a whole pass makes at most
-  `22 * nx` direction solves, `nx` the number of labels that are not basic.
+* `segment_solves_le`: at most `n` direction solves between two restarts, the failed one included.
+* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`) with the same
+  restarts and the same tries. `pass_solves_le`: a whole pass makes at most `22 * nx` direction
+  solves, `nx` the number of labels that are not basic.
 
 Not modelled: numerical values, refinement, and solves repeated inside one reaction to test the new
 factors (they are not counted); what makes a solve fail; the order of the candidates; the exit when
@@ -150,9 +151,10 @@ theorem restarts_le {u : Bool} {e : ℕ} (h : Run clr C (start u e) t) :
   simp only [start, left, Nat.zero_add] at this
   exact (Nat.le_add_right _ _).trans this
 
-/-- **The rules allow 21 restarts**, each caused by a direction solve after a multiplier solve that
-passed: from updated factors, the new factors are made at entry `1`, and each later reaction accepts
-the next entry. The candidate `q` only has to exist under every set of multipliers. -/
+/-- **This model allows 21 restarts**: from updated factors, the new factors are made at entry `1`,
+and each later reaction accepts the next entry. In the run built here every restart comes from a
+direction solve of the one candidate `q`. New factors that are accepted only when the failed solve
+passes with them would not fail for `q` again at once; the model does not contain that test. -/
 theorem restarts_attained {q : L} (hq : ∀ k, q ∈ C k) (e : ℕ) :
     ∃ t, Run true C (start true e) t ∧ t.restarts = 21 ∧ t.solves = 21 := by
   have key : ∀ k, k + 1 ≤ 21 → ∃ t, Run true C (start true e) t ∧ t.mode = .needPi ∧
@@ -235,6 +237,58 @@ theorem solves_run (hN : ∀ k, C k ⊆ N) {u : Bool} {e : ℕ} (h : Run true C 
 theorem solves_le (hN : ∀ k, C k ⊆ N) {u : Bool} {e : ℕ} (h : Run true C (start u e) t) :
     t.solves ≤ ((if u then 21 else 21 - e) + 1) * N.card :=
   (solves_run hN h).trans (Nat.mul_le_mul_right _ (Nat.succ_le_succ (restarts_le h)))
+
+/-- **Work between two restarts**: in a state with an empty ineligible set and the multiplier solve
+due, as at the start of the pass and after every restart, at most `|N|` direction solves follow until
+the next restart, the failed solve that causes that restart included. -/
+theorem segment_solves_le (hN : ∀ k, C k ⊆ N) (hm0 : s.mode = .needPi) (hI0 : s.I = ∅)
+    (h : Run true C s t) :
+    (t.restarts = s.restarts → t.solves ≤ s.solves + N.card) ∧
+    ∀ t', Step true C t t' → t.restarts = s.restarts → t'.restarts = s.restarts + 1 →
+      t'.solves ≤ s.solves + N.card := by
+  have key : s.restarts ≤ t.restarts ∧ (t.restarts = s.restarts → Solved N s.solves t) := by
+    induction h with
+    | refl => exact ⟨le_rfl, fun _ => ⟨by simp [hI0], by simp [hm0]⟩⟩
+    | tail _ h ih =>
+      obtain ⟨h0, ih⟩ := ih
+      cases h with
+      | refacPi => exact ⟨by simp [restart]; omega, by simp [restart]; omega⟩
+      | refacDir => exact ⟨by simp [restart]; omega, by simp [restart]; omega⟩
+      | mult hm => exact ⟨h0, fun hr => by have := ih hr; simp_all [Solved]⟩
+      | none hm => exact ⟨h0, fun hr => by have := ih hr; simp_all [Solved]⟩
+      | cutPi hm =>
+        refine ⟨h0, fun hr => ?_⟩
+        obtain ⟨h1, h2⟩ := ih hr
+        have := Finset.card_le_card h1
+        simp only [hm] at h2; exact ⟨h1, by simp only; omega⟩
+      | skip hm hq hn =>
+        refine ⟨h0, fun hr => ?_⟩
+        obtain ⟨h1, h2⟩ := ih hr
+        simp only [hm] at h2
+        refine ⟨Finset.insert_subset (hN _ hq) h1, ?_⟩
+        simp only [hm, Finset.card_insert_of_notMem hn]; omega
+      | accept hm hq hn =>
+        refine ⟨h0, fun hr => ?_⟩
+        obtain ⟨h1, h2⟩ := ih hr
+        have := card_lt h1 (hN _ hq) hn
+        simp only [hm] at h2; exact ⟨h1, by simp only; omega⟩
+      | cutDir hm hq hn =>
+        refine ⟨h0, fun hr => ?_⟩
+        obtain ⟨h1, h2⟩ := ih hr
+        have := card_lt h1 (hN _ hq) hn
+        simp only [hm] at h2; exact ⟨h1, by simp only; omega⟩
+  refine ⟨fun hr => ?_, fun t' h' hr hr' => ?_⟩
+  · obtain ⟨h1, h2⟩ := key.2 hr
+    have := Finset.card_le_card h1
+    cases hm : t.mode <;> simp only [hm] at h2 <;> omega
+  · obtain ⟨h1, h2⟩ := key.2 hr
+    have hle := Finset.card_le_card h1
+    cases h' with
+    | refacPi hm _ => simp only [hm] at h2; simp [restart]; omega
+    | refacDir hm hq hn _ =>
+      have := card_lt h1 (hN _ hq) hn
+      simp only [hm] at h2; simp [restart]; omega
+    | _ => simp at hr'; omega
 
 /-! ### Where the result comes from -/
 
@@ -392,15 +446,40 @@ def toLabelMode : Mode L → Phase1RT.Mode L
   | .accepted q => .picked q
   | .noneLeft => .noneLeft
 
+/-- The number of tries in a path: candidates skipped or picked. -/
+def tries : List (Ev L) → ℕ
+  | [] => 0
+  | .skip _ :: es | .pick _ :: es => tries es + 1
+  | _ :: es => tries es
+
+/-- The number of restarts on new factors in a path. -/
+def refacs : List (Ev L) → ℕ
+  | [] => 0
+  | .refactor :: es => refacs es + 1
+  | _ :: es => refacs es
+
+omit [DecidableEq L] in
+theorem tries_app (a b : List (Ev L)) : tries (a ++ b) = tries a + tries b := by
+  induction a with
+  | nil => simp [tries]
+  | cons e a ih => cases e <;> simp [tries, ih] <;> omega
+
+omit [DecidableEq L] in
+theorem refacs_app (a b : List (Ev L)) : refacs (a ++ b) = refacs a + refacs b := by
+  induction a with
+  | nil => simp [refacs]
+  | cons e a ih => cases e <;> simp [refacs, ih] <;> omega
+
 /-- **The two pricing models agree.** If every candidate is an unpinned nonbasic or superbasic
-label, a run that was not cut short is a path of the label model with the same ineligible set and the
-same result. There the count of direction solves is no larger: it starts again at each restart, and a
-direction solve that failed is not counted. -/
+label, a run that was not cut short is a path of the label model with the same ineligible set, the
+same result and the same number of restarts. The path's tries are the run's direction solves without
+those that failed their test, of which there is at most one per restart. -/
 theorem run_is_path (st : L → Lab) (x : X) (v : V) (r : ℕ)
     (hC : ∀ k, ∀ q ∈ C k, ¬ pin q ∧ ((∃ b, st q = .nonb b) ∨ st q = .super))
     {u : Bool} {e : ℕ} (h : Run true C (start u e) t) (hc : t.mode ≠ .cut) :
     ∃ es n, Path true pin struct (⟨st, x, v, ∅, .pricing, 0, r⟩ : PState L X V) es
-      ⟨st, x, v, t.I, toLabelMode t.mode, n, r⟩ ∧ n ≤ t.solves := by
+      ⟨st, x, v, t.I, toLabelMode t.mode, n, r⟩ ∧ refacs es = t.restarts ∧
+      tries es ≤ t.solves ∧ t.solves ≤ tries es + refacs es := by
   have app : ∀ {a b c : PState L X V} {es : List (Ev L)} {e : Ev L}, Path true pin struct a es b →
       PStep true pin struct b e c → Path true pin struct a (es ++ [e]) c := by
     intro a b c es e h h'
@@ -408,37 +487,44 @@ theorem run_is_path (st : L → Lab) (x : X) (v : V) (r : ℕ)
     | nil => exact .cons h' .nil
     | cons h1 _ ih => exact .cons h1 (ih h')
   induction h with
-  | refl => exact ⟨[], 0, .nil, le_rfl⟩
+  | refl => exact ⟨[], 0, .nil, rfl, le_rfl, le_rfl⟩
   | tail _ hs ih =>
     cases hs with
     | mult hm =>
       obtain ⟨es, n, hp, hn⟩ := ih (by simp [hm])
       exact ⟨es, n, by simpa [hm, toLabelMode] using hp, hn⟩
     | skip hm hq hn =>
-      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
       exact ⟨_, n + 1, by
         simpa [hm, toLabelMode] using
-          app hp (.skip (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2), by simp; omega⟩
+          app hp (.skip (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2),
+        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
+        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
     | accept hm hq hn =>
-      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
       exact ⟨_, n + 1, by
         simpa [hm, toLabelMode] using
-          app hp (.pick (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2), by simp; omega⟩
+          app hp (.pick (by simp [hm, toLabelMode]) hn (hC _ _ hq).1 (hC _ _ hq).2),
+        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
+        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
     | none hm _ =>
-      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
       exact ⟨_, n, by
-        simpa [hm, toLabelMode] using
-          app hp (.endNone (by simp [hm, toLabelMode])), hl⟩
+        simpa [hm, toLabelMode] using app hp (.endNone (by simp [hm, toLabelMode])),
+        by simp [refacs_app, refacs, h1], by simp [tries_app, tries]; omega,
+        by simp [tries_app, refacs_app, tries, refacs]; omega⟩
     | refacPi hm _ =>
-      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
       exact ⟨_, 0, by
-        simpa [hm, toLabelMode, restart] using
-          app hp (.refactor (by simp [hm, toLabelMode])), Nat.zero_le _⟩
+        simpa [hm, toLabelMode, restart] using app hp (.refactor (by simp [hm, toLabelMode])),
+        by simp [refacs_app, refacs, h1, restart], by simp [tries_app, tries, restart]; omega,
+        by simp [tries_app, refacs_app, tries, refacs, restart]; omega⟩
     | refacDir hm _ _ _ =>
-      obtain ⟨es, n, hp, hl⟩ := ih (by simp [hm])
+      obtain ⟨es, n, hp, h1, h2, h3⟩ := ih (by simp [hm])
       exact ⟨_, 0, by
-        simpa [hm, toLabelMode, restart] using
-          app hp (.refactor (by simp [hm, toLabelMode])), Nat.zero_le _⟩
+        simpa [hm, toLabelMode, restart] using app hp (.refactor (by simp [hm, toLabelMode])),
+        by simp [refacs_app, refacs, h1, restart], by simp [tries_app, tries, restart]; omega,
+        by simp [tries_app, refacs_app, tries, refacs, restart]; omega⟩
     | cutPi => exact absurd rfl hc
     | cutDir => exact absurd rfl hc
 

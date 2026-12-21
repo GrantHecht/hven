@@ -1412,7 +1412,7 @@ theorem toyStart_reachable {M : Model ℕ Unit} (x : ℕ) (upd : Bool) {e : ℕ}
     ⟨rfl, rfl, rfl, by simp [toyStart], rfl⟩,
     ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-/-- **A solve may start with labels already removed**: its entry repair removed the one label twice,
+/-- **A solve may start with labels already removed**: repairs at its entry removed the one label twice,
 so the per-label limit is used up and no repair is left for the solve. -/
 theorem entry_repair_start : ∃ s : State (Fin 1) ℕ Unit, Init s ∧ s.rep 0 = 2 ∧ s.basic = ∅ ∧
     s.nRepair = 0 ∧ ∑ j, s.repEntry j = 2 * Fintype.card (Fin 1) :=
