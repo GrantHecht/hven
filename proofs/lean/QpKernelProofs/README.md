@@ -224,8 +224,10 @@ names the review commit of its group (the Lean docstrings carry no review status
   read by the first reader only. The fifth, `unweighted_countermodel`, was replaced after the second
   reader had read it: its present data were proposed by the second reader and read by the first. The
   first reader also compared the signs, the row values, the bounds and the row factors with the solver's
-  code by reading. Not covered: the proof steps, this README, and any C++ procedure; no code computes the
-  certificate yet. It gives no permitted wording.
+  code by reading. The first reader also read the README text of this group at `2334d7efb` (the same text
+  as at `620766c20`), with no blocking finding, and gave two wordings, applied in `06fd7f15b`. Not
+  covered: the proof steps, and any C++ procedure; no code computes the certificate yet. It gives no
+  permitted wording.
 
 ## Contract sheets
 
