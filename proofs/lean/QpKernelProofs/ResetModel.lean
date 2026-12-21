@@ -71,12 +71,11 @@ inductive Step (M : ℕ) (spend raise : MoveEnd → Bool) : St → St → Prop
         reentries := s.reentries + re o }
   /-- Trigger (a), a move abandoned by a repair: `k = K` still holds, so the move is run again. -/
   | discardA {s : St} : s.k = s.K → Step M spend raise s { s with repairs := s.repairs + 1 }
-  /-- Trigger (b), a move that completes, one of length zero included: `k` restarts. Both rules for
-  `K` are allowed, unchanged or raised by 10; the bound holds for either. -/
-  | moveB {s : St} {o : MoveEnd} {K' : ℕ} : s.usesB < 2 → o ≠ .discard →
-      K' = s.K ∨ K' = s.K + 10 →
+  /-- Trigger (b), a move that completes, one of length zero included: `k` restarts, `K` is
+  unchanged. Only trigger (a) raises `K`. -/
+  | moveB {s : St} {o : MoveEnd} : s.usesB < 2 → o ≠ .discard →
       Step M spend raise s { s with
-        k := 0, K := K', usesB := s.usesB + (if spend o then 1 else 0), movesB := s.movesB + 1,
+        k := 0, usesB := s.usesB + (if spend o then 1 else 0), movesB := s.movesB + 1,
         reentries := s.reentries + re o }
   /-- Trigger (b), a move abandoned by a repair: the tentative verdict is discarded, the move is not
   run again. -/
@@ -100,7 +99,7 @@ variable {M : ℕ} {spend raise : MoveEnd → Bool} {s : St}
 every completed trigger-(a) move raises `K`. -/
 theorem invariant (hsp : spend .reenter = true) (hr : ∀ o, o ≠ .discard → raise o = true)
     (h : Reach M spend raise s) :
-    5 + 10 * s.resetsA ≤ s.K ∧ 5 * s.resetsA ^ 2 + s.k ≤ s.minors ∧ s.minors ≤ M ∧
+    s.K = 5 + 10 * s.resetsA ∧ 5 * s.resetsA ^ 2 + s.k ≤ s.minors ∧ s.minors ≤ M ∧
       s.usesB ≤ 2 ∧ s.reentries ≤ s.usesB + s.resetsA := by
   induction h with
   | refl => simp [init]
@@ -116,8 +115,8 @@ theorem invariant (hsp : spend .reenter = true) (hr : ∀ o, o ≠ .discard → 
       · simp only; nlinarith
       · simp only [re]; split_ifs <;> omega
     | discardA h => exact ⟨h1, h2, h3, h4, h5⟩
-    | @moveB o K' h ho hK =>
-      refine ⟨by simp only; omega, by simp only; omega, h3, ?_, ?_⟩
+    | @moveB o h ho =>
+      refine ⟨h1, by simp only; omega, h3, ?_, ?_⟩
       · simp only; split_ifs <;> omega
       · cases o
         · simp only [re, reduceCtorEq, ite_false]; omega
@@ -179,7 +178,7 @@ theorem reentries_unbounded (hsp : spend .reenter = false) (n : ℕ) :
   | zero => exact ⟨init, .refl, rfl, rfl, rfl⟩
   | succ n ih =>
     obtain ⟨s, h, h1, h2, h3⟩ := ih
-    exact ⟨_, h.tail (.moveB (o := .reenter) (by omega) (by simp) (.inl rfl)), by simp [h1, re],
+    exact ⟨_, h.tail (.moveB (o := .reenter) (by omega) (by simp)), by simp [h1, re],
       by simp [h2, hsp], h3⟩
 
 /-- If a trigger-(a) move that ends in a re-entry does not raise `K`, then `n` re-entries fit in
@@ -228,8 +227,8 @@ theorem bound_attained : ∃ s, Reach 5 always always s ∧ s.reentries = 3 ∧ 
   refine ⟨_, ((((((((Relation.ReflTransGen.refl.tail (.minor ?_)).tail (.minor ?_)).tail
     (.minor ?_)).tail (.minor ?_)).tail (.minor ?_)).tail
     (.moveA (o := .reenter) ?_ (by simp))).tail
-    (.moveB (o := .reenter) ?_ (by simp) (.inl rfl))).tail
-    (.moveB (o := .reenter) ?_ (by simp) (.inl rfl))), ?_, ?_⟩ <;> simp [init, re, always]
+    (.moveB (o := .reenter) ?_ (by simp))).tail
+    (.moveB (o := .reenter) ?_ (by simp))), ?_, ?_⟩ <;> simp [init, re, always]
 
 end ResetModel
 
