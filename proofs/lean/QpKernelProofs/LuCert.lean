@@ -81,8 +81,9 @@ theorem slack_red_neg (B11 : Matrix n n ℝ) (B21 : Matrix n₂ n ℝ) (hB : IsU
   rw [e]
   exact slack_red_signed B11 B21 (fun _ => by simp) hB hν0 hν
 
-/-- `|D_ii| = 1` cannot be dropped to `D_ii ≠ 0` (LOGICAL COUNTERMODEL: the kernel's slack entries
-are `−1`): with an empty nucleus and `D = [1/2]`, `‖B⁻¹‖_F² = 4 > 1`. -/
+/-- `|D_ii| = 1` cannot be dropped to `D_ii ≠ 0` (LOGICAL COUNTERMODEL: by design the kernel
+stores the slack columns as `−e_i`, `slack_red_neg`; no kernel code exists yet): with an empty
+nucleus and `D = [1/2]`, `‖B⁻¹‖_F² = 4 > 1`. -/
 theorem slack_red_needs_unit :
     ¬ frobSq (diagonal fun _ : Fin 1 => (1 / 2 : ℝ))⁻¹ ≤ (Fintype.card (Fin 1) : ℝ) := by
   have : (diagonal fun _ : Fin 1 => (1 / 2 : ℝ))⁻¹ = diagonal fun _ => 2 := by
@@ -478,8 +479,8 @@ theorem po_l1_lusol_consistent :
 
 /-- A run that certifies the all-slack basis `[−1]` and then carries the bound through one tracked
 exchange to the basis `[2]`. A degenerate instance: dimension one, exact arithmetic, exact solves.
-Not exercised: a fresh reading, the nucleus, a warm start, the smaller of two bounds, a reordering
-and a drop. -/
+Not exercised: a fresh reading, the nucleus, a warm start, the smaller of two bounds, a reordering,
+a drop and the trivial event `keep`. -/
 theorem refresh_exchange_consistent : ∃ Φ,
     Relation.ReflTransGen (Refresh.Step exactModel) ⟨(1 : Matrix (Fin 1) (Fin 1) ℝ), none⟩
       ⟨(-1 : Matrix (Fin 1) (Fin 1) ℝ).updateCol 0 fun _ => 2, some Φ⟩ := by

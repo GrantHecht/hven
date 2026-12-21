@@ -724,12 +724,12 @@ theorem pinned_flip_equivalent :
     fun l => Or.inr ⟨trivial, ⟨false, rfl⟩, ⟨true, by fin_cases l; rfl⟩⟩⟩
 
 /-- **The state of an eligible pass can recur in the very next pass** (RULE-LEVEL counterexample to
-"the next pass starts from another state"). Variables: a superbasic
-structural `0`, the basic slack `1` of a row, a nonbasic structural `2`. The first pass skips `2`
-and picks `0`; a zero-length step exchanges `0` for the slack; a repair of the new basis removes `0`
-and puts the slack back. Labels, point, violated set and `I` are those the first pass started from,
-with no cycle of steps: one step and one repair. Only the count of removals has changed. The first
-pass also attains the bound `nx = 2` on direction solves. -/
+"the next pass starts from other labels, another point or another violated set"). Variables: a
+superbasic structural `0`, the basic slack `1` of a row, a nonbasic structural `2`. The first pass
+skips `2` and picks `0`; a zero-length step exchanges `0` for the slack; a repair of the new basis
+removes `0` and puts the slack back. Labels, point, violated set and `I` are those the first pass
+started from, with no cycle of steps: one step and one repair. Only the count of removals has
+changed. The first pass also attains the bound `nx = 2` on direction solves. -/
 theorem state_recurs :
     ∃ s t : PState (Fin 3) Unit Unit, PInv s ∧ s.mode = .pricing ∧ num .basic s.st = 1 ∧
       Path true (fun _ => False) (fun l => l ≠ 1) s [.skip 2, .pick 0, .step, .restart] t ∧

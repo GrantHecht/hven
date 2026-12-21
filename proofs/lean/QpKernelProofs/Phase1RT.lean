@@ -625,7 +625,7 @@ end Inst
 
 /-- A superbasic beyond its upper bound that moves away from its box. Label 0 is `q`, box `[0, 4]`,
 at 12, moving up. Labels 1 and 2 are the basic slacks of `0.75·x ≥ 15` and `0.75·x ≥ 12`, violated by
-6 and 3; label 3 is a basic slack on its lower side, moving inward. Degenerate in the rounding only:
+6 and 3; label 3 is a basic slack on its lower side, moving inward. Degenerate in the rounding:
 the arithmetic is exact. -/
 noncomputable def awayInst : Inst 4 where
   R := .exact
@@ -645,7 +645,7 @@ noncomputable def awayInst : Inst 4 where
 
 /-- An exchange whose pivot lies in the band. Label 0 is `q`, box `[−10, 10]`, at 0; label 1 is a free
 basic structural moving `2^37` times faster; label 2 is the basic slack of a row violated by `1/2`,
-with rate `1/2`. Degenerate in the rounding only: the arithmetic is exact. -/
+with rate `1/2`. Degenerate in the rounding: the arithmetic is exact. -/
 noncomputable def bandInst : Inst 3 where
   R := .exact
   τ := 3.7e-11
@@ -664,7 +664,8 @@ noncomputable def bandInst : Inst 3 where
 
 /-- A superbasic slack `q` (label 0) whose row is beyond its upper side by half its tolerance, so that
 it is not a member of the violated set, moving further out; `flip` says whether that side takes part.
-Label 1 is a basic slack violated by 50 with rate `1/2`. -/
+Label 1 is a basic slack violated by 50 with rate `1/2`. Degenerate in the rounding: the arithmetic
+is exact. -/
 noncomputable def tolInst (flip : Bool) : Inst 2 where
   R := .exact
   τ := 3.7e-11
