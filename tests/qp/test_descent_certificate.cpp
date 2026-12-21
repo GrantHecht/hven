@@ -1504,7 +1504,7 @@ TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
     }
 }
 
-// Overflow and extreme scaling: refused, never certified.
+// Overflow that leaves a value the certificate needs non-finite: refused, never certified.
 TEST(DescentCertFixture, OverflowIsRefused) {
     {
         Case c = one_var(0x1p1000, 1.0, 0x1p100, 1.0, 1.0); // H x overflows
@@ -1524,11 +1524,29 @@ TEST(DescentCertFixture, OverflowIsRefused) {
         EXPECT_FALSE(r.rd.certified);
     }
     {
-        // T_hi overflows: alpha gamma_hi below -DBL_MAX.
-        Case c = one_var(0.0, -0x1p600, 0.0, 0x1p500, 0x1p100);
+        Case c = one_var(0.0, -0x1p600, 0.0, 0x1p500, 0x1p100); // g^T d overflows
         const Readings r = run_module(c);
+        ASSERT_TRUE(r.ok_g && r.ok_p && r.have_lm);
+        EXPECT_FALSE(r.lm.valid);
         EXPECT_FALSE(r.rd.certified);
     }
+}
+
+// alpha gamma_hi overflows to -inf inside the descent test, and the outward step turns it into
+// -DBL_MAX, still an upper bound on the exact product: T_hi is finite and the step is certified.
+// (q(x+) - q(x) = -2^1030 exactly.)
+TEST(DescentCertFixture, OverflowingLineTermIsCertified) {
+    const Case c = one_var(0.0, -0x1p1000, 0.0, 1.0, 0x1p30);
+    const Readings r = run_module(c);
+    ASSERT_TRUE(r.ok_h && r.ok_g && r.ok_p && r.have_lm && r.lm.valid && r.ok_axpy && r.have_rd);
+    EXPECT_TRUE(std::isfinite(r.lm.gamma_hi));
+    EXPECT_EQ(c.alpha * r.lm.gamma_hi, -kInf); // the case is reached: the product overflows
+    EXPECT_TRUE(std::isfinite(r.rd.t_hi));
+    EXPECT_LT(r.rd.t_hi, 0.0);
+    EXPECT_TRUE(r.rd.certified);
+    Tally t;
+    check_case(c, t); // the certified decrease and T_hi against the exact oracle
+    report("fixture overflowing line term", t);
 }
 
 // Underflow: a step of a few eta moves a subnormal x, and the bound still covers it.
