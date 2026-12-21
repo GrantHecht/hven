@@ -58,10 +58,19 @@ mentions `FPModelR`; platform assumptions at group 15a below). Groups 14a–14l 
 below, with the review's classification caveats recorded on the sections they concern:
 `streamSigmaLo_sound` proves the final conversion only (group 14g); CONG-FP is a conditional
 component (group 14k); `band_untied_refuted` is an abstract-model counterexample (group 14e).
+
+*Note (2026-12-21, the reviewed paragraph above stands verbatim):* its last sentence and its overflow
+scope are out of date. The C++ descent module exists (`src/qp/kernel/descent_certificate.cpp` @
+`8eb564cb5`; the solver does not call it). Its formulas were compared with the transcription by
+reading, and the descent test `T_hi` also by running the compiled code; no theorem is about the C++
+itself. The descent test is now proved for operations on binary64 values WITH overflow (group 15c,
+`OutwardOps.certified_descent_fp`, `certified_descent_of_total`); every other group-15 theorem keeps
+the no-overflow scope. Also, "no groups 9–14 file mentions `FPModelR`" in the note above is not
+exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 theorem uses it.
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -164,12 +173,23 @@ names the review commit of its group (the Lean docstrings carry no review status
   run_is_path)"; that theorem is removed at `b499bb8f1`, so no blocking finding is open. Not
   covered: the proof steps, and any C++ procedure. It gives no permitted wording.
 
+- **Group 15c, value-level theorems** (`OutwardOps`, `landedOps` and their theorems, and
+  `FPModelR.certified_descent_fp` as their corollary) — independent statement review, 2026-12-21, of
+  the module and of `descent-certificate.md`. The text was read before it was committed; the
+  definitions, statements and proofs at `68a7aa137` are the ones that were read, and docstrings changed
+  afterwards, following the reader's notes. Verdict: "SIGNOFF: yes". Classification (18 rows): 14
+  FAITHFUL, 3 FAITHFUL WITH NOTE (`NonfiniteRules`, `concealed_overflow`, the contract sheet), and one
+  row for the older theorems of the module: statements unchanged. The reader also compared the
+  scalar operations and the descent test with the compiled code on edge values and random inputs, and
+  found no difference. Not covered: the proof steps, and the design text behind the approved
+  transcription. It gives no permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
-claims reviewed 2026-12-18; `descent-certificate.md`: its `FPModelR` isolation note reviewed
-2026-12-18; the rest of those two sheets, and the other sheets, not independently reviewed as
-documents. Each sheet's status line states the review state of the claims it cites.* One sheet per standalone module, written from the reviewed wording and the
+claims reviewed 2026-12-18, the rest not; `descent-certificate.md`: reviewed 2026-12-21, before the
+review's notes were applied and its code pin was completed; the other sheets not independently
+reviewed as documents. Each sheet's status line states the review state of the claims it cites.* One sheet per standalone module, written from the reviewed wording and the
 theorem tables: what is proved, under which hypotheses, and what the code must guarantee for the
 hypotheses to hold. They are the C++ header-comment contracts and test-oracle checklists for the
 Linux implementations.
@@ -215,7 +235,20 @@ Linux implementations.
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); the errata-G20 `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
 | `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
-| `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP, no-overflow and on binary64 values with overflow (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `PhaseOneArith.lean` | two-phase kernel rules | counting bounds, tolerance headroom, a 1-norm lower bound on `σ_min`, round-to-nearest lemmas (group 17) |
+| `Phase1RT.lean` | two-phase kernel rules | one phase-1 iteration: the ratio test, the breakpoint search, the per-call box (group 17) |
+| `SnapBox.lean` | two-phase kernel rules | a crossed pair within tolerance is snapped to one point; the window around the centre is ordered (group 17) |
+| `TwoSum.lean` | two-phase kernel rules | TwoSum is exact on the 53-bit grid with gradual underflow and no overflow; an inhabitant of `FPModelR` on that grid (group 17) |
+| `LuCert.lean` | two-phase kernel rules | signed slack reduction, a lower bound on `σ_min` from triangular factors, the refresh rule (group 17) |
+| `RepairInput.lean` | two-phase kernel rules | with slacks selected first, a repair round removes structural columns only (group 17) |
+| `KernelTerminal.lean` | two-phase kernel rules | the guard for a skipped blocker, multipliers of a snapped variable, infeasibility over a larger box (group 17) |
+| `TermRep.lean` | two-phase kernel rules | termination across basis repairs, with countermodels (group 17) |
+| `ResetModel.lean` | two-phase kernel rules | re-entries to phase 1 are bounded by the reset schedule (group 17) |
+| `Phase1Labels.lean` | two-phase kernel rules | label moves of phase 1, the number of superbasics, pricing passes (group 17) |
+| `EntryLabels.lean` | two-phase kernel rules | labels at the entry of a solve, completion of the basis, the reduced re-basis (group 17) |
+| `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
+| `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 (independent review at `f67159034`, with a 19-row per-theorem classification; see Independent
@@ -695,12 +728,14 @@ explicit residuals); no new statement is needed for it. `ModeB.lean` (section `P
 
 ### Group 15a (AXPY, Claim AX) — proved (statement reviewed @ `79475b9bb`)
 
-*(2026-12-14)* The descent certificate in floating point, group 15: formalized against the APPROVED
-TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; decided 2026-12-14) — these theorems
-gate the next C++ module, so there is no code pin; each definition transcribes the approved formula.
+*(2026-12-14; code pin added 2026-12-21)* The descent certificate in floating point, group 15:
+formalized against the APPROVED TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; decided
+2026-12-14); each definition transcribes the approved formula. The code is
+`src/qp/kernel/descent_certificate.cpp` @ `8eb564cb5`, compared with the transcription by reading.
 `DescentFp.lean`. Same no-overflow scope as groups 9–14, over the extended model `FPModelR`
-(groups 9–14's `FPModel` plus the two result-relative laws below); the design's non-finiteness
-refusals have no counterpart here and only narrow the defined cases.
+(groups 9–14's `FPModel` plus the two result-relative laws below), except the value-level theorems of
+group 15c, which cover overflow in the descent test. The design's other non-finiteness refusals have
+no counterpart here and only narrow the defined cases.
 
 **Model extension (15a; isolated in `FPModelR` on 2026-12-14):** two result-relative rounding
 laws — `fl_err_res` (`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res`
@@ -714,11 +749,12 @@ NEITHER is derivable from `fl_err`/`fl_add_err` — relative-to-exact leaves a s
 `u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new laws
 Claim AX as written is not provable.
 
-Platform assumptions under which the two laws, and so every group-15 theorem, describe a real
-execution (also in the `FPModelR` docstring): round-to-nearest-even with flush-to-zero and
-denormals-are-zero cleared (`FpEnvGuard`; the guard's AArch64 half has never been compiled); no x87
-extended-precision evaluation; no FMA contraction and no reassociation — a requirement on the
-descent module, which is not yet written; no overflow (no theorem takes a no-overflow argument).
+Platform assumptions under which the two laws, and so every group-15 theorem over `FPModelR`, describe
+a real execution (also in the `FPModelR` docstring): round-to-nearest-even with flush-to-zero and
+denormals-are-zero cleared (`FpEnvGuard`; the guard's AArch64 half was compiled on one arm64 Mac, and
+one flush-to-zero and rounding check passed there); no x87 extended-precision evaluation; no FMA
+contraction and no reassociation — a requirement on the descent module; no overflow (no theorem over
+`FPModelR` takes a no-overflow argument).
 
 *Note (2026-12-14, field isolation at `5303d13ea`; REVIEWED 2026-12-18 by the groups 5–10
 re-scoped review @ `ff233ad5b` — the `79475b9bb` review predates it and could not see it; its first
@@ -758,13 +794,20 @@ lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the 
 | `kappaHi_sound`, `kappaLo_sound` | `κ_lo ≤ κ ≤ κ_hi` with `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(\|d\|, ε_h)`, `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(\|d\|, ε_h)` | proved | `κ` = the true `dᵀHd`; same shape of hypotheses with `ε_h` from `rowHHat_err` |
 | `gammaHiF_ge_dotFl`, `kappaLoF_le_dotFl` | `γ̂ ≤ γ_hi` and `κ_lo ≤ κ̂` (the error terms are non-negative) | proved | what branch (b)'s orientation `γ_hi < 0 ⇒ γ̂ < 0` and the step rule's `κ_lo > 0 ⇒ κ̂ > 0` rest on (used by group 15d) |
 
-### Group 15c (CERT and Theorem D-FP) — proved (statement reviewed @ `79475b9bb`)
+### Group 15c (CERT and Theorem D-FP) — proved (statement reviewed @ `79475b9bb`; the value-level theorems REVIEWED 2026-12-21, independent statement review @ `68a7aa137`)
 
 *(2026-12-14)* Design §5.5, errata G5 applied. `T_hi(α)` transcribed verbatim: left-associated
 `+up` chain of `α ×up γ_hi`, `Q := 0.5 ×up P`, `Σup_j (BIG_j ×up δ_hi,j)` and
-`(0.5 ×up h_max) ×up S ×up S` with `S := Σup_j δ_hi,j`. `CERT(α)`'s finiteness clause is outside
-the no-overflow model (narrows the defined cases only); the Lean `CERT` is `0 < α` plus
-`T_hi(α) < 0`. `DescentFp.lean`.
+`(0.5 ×up h_max) ×up S ×up S` with `S := Σup_j δ_hi,j`. In the no-overflow model every quantity is
+finite, so `CERT` there is `0 < α` plus `T_hi(α) < 0`. `DescentFp.lean`.
+
+*(2026-12-21)* **The test with overflow.** `succ(−∞) = −DBL_MAX` and `pred(+∞) = DBL_MAX`, so an
+overflowed operation can return a finite bound. Theorem D-FP is therefore also stated for operations
+on binary64 VALUES (finite, `±∞`, NaN), from three facts, each for finite operands and a finite
+result: `a + b ≤ add_up(a, b)`, `a·b ≤ mul_up(a, b)`, `mul_dn(a, b) ≤ a·b`. The no-overflow theorem
+is a corollary. A finite `T_hi` implies that every value the test computes is finite, so the code's
+`isfinite(t_hi)` is the only finiteness test needed on those values; the other hypotheses stay. The
+code can certify a step after a concealed overflow, and the descent is still true.
 
 **The `α ×dn α` decision (the shape flagged at review): SOUND as written, no guard needed — proved,
 `certP_ge`.** When `α²` underflows, `α ×dn α = pred(0) = −η < 0`; still `α ×dn α ≤ α²` by Claim
@@ -777,7 +820,14 @@ multiplication cannot.
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `certP_ge` | `α²κ ≤ P` for `κ ≤ κ_hi`, both branches of errata G5's `P`, underflowed `α ×dn α = −η` included | proved | needs no sign test on `α ×dn α` and no `α > 0` |
-| `certified_descent_fp` | **Theorem D-FP** (modular): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the sketch given at review: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²` |
+| `FPModelR.certified_descent_fp` | **Theorem D-FP** (modular, no overflow): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the sketch given at review: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²`. Statement unchanged; since 2026-12-21 a corollary of `OutwardOps.certified_descent_fp` (`valueOps`) |
+| `OutwardOps.certThi_ge`, `OutwardOps.certified_descent_fp` | **Theorem D-FP on values, overflow not excluded**: `q(x⁺) − q(x) ≤ T_hi(α)`, and descent when `T_hi(α) < 0`, if every value of `CertFinite` is finite | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | arithmetic: only the three facts of `OutwardOps`. The other hypotheses are those of `FPModelR.certified_descent_fp` |
+| `OutwardOps.certFinite_of_total` | a finite `T_hi` implies every value of `CertFinite` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `NonfiniteRules` (how the operations treat `±∞` and NaN), `0 < α`, `0 ≤ h_max`, `0 ≤ δ_hi,j` |
+| `OutwardOps.certified_descent_of_total` | **the test the code makes**: `T_hi(α)` finite and `< 0` gives descent | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `NonfiniteRules` and the other hypotheses of the modular theorem; the test itself does not check that the bounds are true |
+| `OutwardOps.finite_list_needed` | with the three facts alone, a finite `T_hi < 0` does not imply descent | proved (countermodel); REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | operations that return a finite value from non-finite operands |
+| `landedOps`, `landedOps_rules` | the code's `succ(a + b)`, `succ(a·b)`, `pred(a·b)` with a largest finite value `Ω` satisfy the three facts and `NonfiniteRules` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | `Ω` representable; no no-overflow premise. Rests on `FPModel`; IEEE overflow is the definition `rndX` |
+| `landed_mulUp_conceals`, `landed_mulDn_conceals` | a product that overflowed to `−∞` (up) or `+∞` (down) is returned as `−Ω` or `Ω` | proved; REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | — |
+| `concealed_overflow` | a certified, true descent with `fl(α·γ_hi) = −∞` | proved (instance); REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`) | EXACT ARITHMETIC with `Ω = 64`, not a binary64 execution; it also shows that the hypotheses of `certified_descent_of_total` can be met |
 | `denseGHat_err`, `denseHHat_err` | the dense (`r_j = n`) `ε_g`/`ε_h` claims with computed `dot_hi` values | proved | composition of `rowGHat_err`/`rowHHat_err` with `dotHi_ge` |
 | `dense_descent_fp` | **Theorem D-FP, end to end**: `T_hi(α) < 0` with EVERY input computed as designed (`ĝ`, `ε_g`, `ĥ`, `ε_h`, `γ_hi`, `κ_hi`, the `dot_hi` values, the AXPY `δ_hi`) gives exact descent of the stored step | proved | hypotheses: `x`, `g` stored doubles; `n + 1 ≤ 2²⁶`; `0 < α`; `h_max` bounds; `x⁺` arbitrary per coordinate (snap/clamp covered) |
 | `dense_kappaLo_sound` | the dense `κ_lo ≤ dᵀHd` | proved | what the step rule's `κ_lo > 0` reads |
@@ -859,7 +909,8 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
    `kappaLoF_le_dotFl`, not an assumption about the data.
 8. **`CERT`'s finiteness clause and the rule's non-finite refusals** have no counterpart in the
    no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
-   cannot make a proved defined case unsound.
+   cannot make a proved defined case unsound. *(2026-12-21: `CERT`'s clause now has a counterpart in
+   the value-level theorems of group 15c.)*
 
 ### Group 16 — permitted wording (from the G16 scoped re-review, 2026-12-14; replaces the first review's paragraph)
 
@@ -1087,14 +1138,21 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 - (Updated 2026-12-18; groups 9–16 model the floating-point layer.) IEEE binary64 itself: the
   floating-point theorems hold in the abstract `FPModel`/`FPModelR`, whose fields (outward rounding
   and Claim OUT, the absolute underflow terms, the rounding laws) are assumptions, not derived from
-  IEEE 754; there is no binary64-grid inhabitant, and the no-overflow premise is not a Lean theorem
-  (no theorem takes a no-overflow argument). The overflow paths of S-FP are argued only. SCALE's
+  IEEE 754. One inhabitant of `FPModelR`, `GridModel.gridModel` (`TwoSum.lean`), has as its
+  representable numbers exactly the `m·2^e` with integers `|m| < 2⁵³` and `e ≥ −1074`: the finite
+  binary64 numbers with the upper limit on the exponent removed, so nothing overflows in it. Its
+  rounding is to a nearest such number, with ties broken in an unspecified symmetric way, and its
+  `succ` is an upper bound of the next grid number, not that number. The no-overflow premise is not a
+  Lean theorem (no theorem takes a no-overflow argument); overflow is modelled only in the descent
+  test (group 15c), where the overflow rule is a definition (`rndX`). The overflow paths of S-FP are argued only. SCALE's
   exactness (T16) is proved for one guarded power-of-two multiplication (13c), not for the code.
 - The derivation of the r5 machine's Facts A, B, C, T3 and enabledness from QP data, and the
   implementation's refinement of the machine (group 10b takes them as hypotheses); the executable
   REPAIR rule (group 10d's acceptance and removal rules are abstract, the re-entry pass is not
   modelled).
-- No C++ rF, CONG or descent module is proved: groups 14k, 15 and 16 gate code not yet written.
+- No C++ rF or CONG module is proved: groups 14k and 16 gate code not yet written. The descent module
+  exists (`descent_certificate.cpp` @ `8eb564cb5`); group 15 is proved about its formulas, compared by
+  reading, not about the C++ itself.
 - §11 T6(b) beyond group 11: V0 validation (`kInvalidInput`), the `< 2³¹` dimension limits, the
   rounded filter of `farkas_certifies` (it only ever rejects), and the floating-point computation of
   `margin`. (The design's 68/104-limb accumulators are superseded by the shipped 204-digit
