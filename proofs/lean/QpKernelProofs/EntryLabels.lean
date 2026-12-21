@@ -35,8 +35,10 @@ superbasic: a pinned one becomes nonbasic like a pinned superbasic, any other on
 Not modelled: floating-point rank decisions, tolerances and conditioning; how the columns to remove
 and the rows to fill are found; the values of the variables and the phase-0 step; how an inherited
 label outside the new box, or at an infinite side, is ingested before the reconciliation; the limit
-on repeated removals of one column; an entry that ends with an error. The two parts are not linked by a theorem: that the labels
-chosen as basic form a nonsingular matrix is not part of the label model.
+on repeated removals of one column; an entry that ends with an error. The inherited labels are those
+found after every earlier step of the start: seeded fixings dropped, starting basis chosen. The two
+parts are not linked by a theorem: that the labels chosen as basic form a nonsingular matrix is not
+part of the label model.
 -/
 
 namespace QpKernelProofs

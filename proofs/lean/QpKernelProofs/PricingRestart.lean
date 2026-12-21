@@ -23,13 +23,14 @@ basis exchange happens inside a pass, so fresh factors stay fresh.
 * `kept_result`, `kept_solves_le`, `kept_set_mixes`: if a restart keeps `I`, the bounds and the
   statement for the accepted candidate survive, but "none is left" can rest on directions from
   replaced factors.
-* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`), so the bounds
-  there hold for it.
+* `run_is_path`: a run of this model is a path of the label model (`Phase1Labels`), so the bound
+  on direction solves between two restarts holds for it. `pass_solves_le`: a whole pass makes at most
+  `22 * nx` direction solves, `nx` the number of labels that are not basic.
 
 Not modelled: numerical values, refinement, and solves repeated inside one reaction to test the new
 factors (they are not counted); what makes a solve fail; the order of the candidates; the exit when
-only candidates remain that may not enter the basis. A reaction
-that ends in a repair of the basis or in an error ends the pass without a result (`cut`).
+only candidates remain that may not enter the basis. A reaction that ends in a repair of the basis or
+in an error ends the pass without a result (`cut`).
 -/
 
 namespace QpKernelProofs
@@ -381,7 +382,7 @@ theorem kept_set_mixes :
 
 section Agreement
 
-open Phase1RT (Path PState PStep Ev Lab)
+open Phase1RT (Path PState PStep Ev Lab num)
 
 variable {X V : Type*} {pin struct : L → Prop}
 
@@ -440,6 +441,23 @@ theorem run_is_path (st : L → Lab) (x : X) (v : V) (r : ℕ)
           app hp (.refactor (by simp [hm, toLabelMode])), Nat.zero_le _⟩
     | cutPi => exact absurd rfl hc
     | cutDir => exact absurd rfl hc
+
+/-- **Work of a whole pass** in terms of the labels: with `nx + m` labels and `m` basic ones, and
+candidates that are not basic, at most `22 * nx` direction solves. -/
+theorem pass_solves_le [Fintype L] {st : L → Lab} {nx m : ℕ} (hC : ∀ k, ∀ q ∈ C k, st q ≠ .basic)
+    (hL : Fintype.card L = nx + m) (hB : num .basic st = m) {u : Bool} {e : ℕ}
+    (h : Run true C (start u e) t) : t.solves ≤ 22 * nx := by
+  have h1 := solves_le (N := Finset.univ.filter fun l => st l ≠ .basic)
+    (fun k q hq => by simp [hC k q hq]) h
+  have h2 : (Finset.univ.filter fun l => st l = .basic).card
+      + (Finset.univ.filter fun l => ¬ st l = .basic).card = Fintype.card L := by
+    rw [Finset.card_filter_add_card_filter_not]; rfl
+  unfold num at hB
+  have h3 : (Finset.univ.filter fun l => st l ≠ .basic).card = nx := by
+    show (Finset.univ.filter fun l => ¬ st l = .basic).card = nx
+    omega
+  rw [h3] at h1
+  exact h1.trans (Nat.mul_le_mul_right _ (by split_ifs <;> omega))
 
 end Agreement
 

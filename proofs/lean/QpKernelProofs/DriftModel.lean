@@ -37,16 +37,34 @@ that does not name the rule holds under both.
 
 The machine is nondeterministic: the outcome of every numerical operation is a free choice, so each
 theorem holds for every deterministic implementation of the rules. Every bound is derived from the
-rules; the counters in the state are history variables that no guard reads.
+rules. The second block of the state (work, counts and what happened since the last exit answer) is
+history that no rule reads; the ladder entry, the removal counts of the labels and the uses of the
+reset move at an exit are read by rules.
 
-**Not modelled.** How a drift value, a solve or a factorization is computed; the content of a
-correction (only: committed at a new `x`, or nothing committed); the objective; the iteration budget
-(the machine may stop at any time); the reset trigger's own counter (a reset move may start at any
-iteration start, which only adds runs); temporaries and the reduced Hessian. The drift is a FUNCTION
-of `x` and the working data, so two readings at one stamp agree: this needs a deterministic row pass
-in the code. Tolerances enter only through the two thresholds; the per-row scaling of the thresholds
-is folded into `drift`. A pricing pass that refactorizes is taken to start again from its multiplier
-solve; how often that can happen is not modelled here.
+**Taken as given.** The drift is a FUNCTION of `x` and the working data, so two readings at one
+stamp agree: this needs a deterministic row pass in the code. The drift is zero after a committed
+reset. An evaluation of the exit tests answers with the standing factors, because a pricing pass
+that refactorizes starts again from its multiplier solve. The remake of a factorization checks only
+its status.
+
+**Not modelled.**
+* The entry of the solve: its first factorization, a repair there and the completion of the basis.
+  Only the result is a start (`Init`); the labels removed at the entry are on record in `rep` and
+  `repEntry`. Every solve starts in phase 1.
+* How a drift value, a solve or a factorization is computed. Tolerances enter only through the two
+  thresholds; the per-row scaling is folded into `drift`.
+* The content of a correction or a reset move (only: committed at a new `x`, nothing committed,
+  infeasible, repaired or, for a correction, a failed solve), and the refinement of a solve.
+* What pricing and the ratio test choose: which rows leave or join the working set, which labels are
+  exchanged, the set of candidates pricing has ruled out, and the objective.
+* How often a pricing pass starts again after a refactorization.
+* The counter that triggers a reset move at an iteration start, and its limit of one move there: the
+  machine may make a reset move at any iteration start and at the start of phase 2, any number of
+  times, which only adds runs.
+* The factorizations inside a repair event, and all solves except those the ladder pass repeats.
+* The iteration budget and other limits: the machine may stop at any time, and does not say why.
+* Temporary columns, superbasic columns and the reduced Hessian. Only structural labels are counted.
+* What happens after the final answer, except that phase 2 starts.
 -/
 
 namespace QpKernelProofs
@@ -95,7 +113,7 @@ inductive Settle | pass | stamp | skip | run
 
 /-- Event labels: one for each rule of `Step`, in the same order. -/
 inductive Ev
-  | refresh | count | reach | move | commit | commitFresh | commitRepair | repair | answer
+  | drop | refresh | count | reach | move | commit | commitFresh | commitRepair | repair | answer
   | noCheck | check (o : Settle)
   | resetA | resetAHold | resetAReenter | resetARepair | begin
   | refactorOk | attempt | attemptPass | attemptFail | exhaustedSolve
@@ -107,12 +125,14 @@ inductive Ev
   | act (hand : Bool) | stop
   deriving DecidableEq
 
-/-- Work of one protocol run: refactorizations of the opening step, protocol ladder passes,
-correction attempts, factorizations of the working object, rank-revealing factorizations, and
-remakes: factorizations that restore the last accepted one after a rejected ladder pass. -/
+/-- Work of one protocol run: refactorizations of the opening step, protocol ladder passes, steps of
+those passes (each repeats the correction's solve at most once), correction attempts, factorizations
+of the working object, rank-revealing factorizations, and remakes: factorizations that restore the
+last accepted one after a rejected ladder pass. -/
 structure Run where
   refactors : ℕ := 0
   passes : ℕ := 0
+  redone : ℕ := 0
   corrections : ℕ := 0
   factorizations : ℕ := 0
   rankReveals : ℕ := 0
@@ -150,7 +170,7 @@ structure State (ι X L : Type*) where
   latch : Bool
   /-- structural labels in the basis -/
   basic : Finset ι
-  /-- how often repair removed each label in this solve -/
+  /-- how often repair removed each label in this solve, its entry included -/
   rep : ι → ℕ
   /-- the phase-1 record "the protocol could not correct on this basis matrix" -/
   unfix : Bool
@@ -171,6 +191,8 @@ structure State (ι X L : Type*) where
   /-- starts of the reset move at an exit, per solve -/
   usesB : ℕ
   -- history only
+  /-- the part of `rep` that the entry of the solve had already used at the start -/
+  repEntry : ι → ℕ
   run : Run
   /-- the run that the last restart cut short -/
   prev : Run
@@ -181,8 +203,9 @@ structure State (ι X L : Type*) where
   nRestart : ℕ
   nRepair : ℕ
   nDiscard : ℕ
-  /-- quiescent points reached, those whose check failed and was not skipped, and whether this one's
-  did -/
+  /-- quiescent points reached; those where a protocol started, i.e. whose check read a drift above
+  its threshold and was settled neither by an earlier protocol at the same stamp nor by the phase-1
+  record; and whether this one is such a point -/
   nQuiet : ℕ
   nFail : ℕ
   failedHere : Bool
@@ -292,6 +315,7 @@ def room (s : State ι X L) (pc : Pc) : ℕ :=
 def cut (s : State ι X L) (pc : Pc) (k : ℕ) (b : Bool) : Run :=
   { refactors := s.run.refactors + if pc = .refactor then 1 else 0
     passes := s.run.passes + if pc ≠ .refactor ∧ 0 < k then 1 else 0
+    redone := s.run.redone + if pc ≠ .refactor then k else 0
     corrections := s.run.corrections + if pc = .first ∨ pc = .second then 1 else 0
     factorizations := s.run.factorizations + k
     rankReveals := s.run.rankReveals + b.toNat
@@ -326,6 +350,9 @@ def SkipOk (s : State ι X L) : Prop := s.phase = .one ∧ s.unfix = true ∧ .h
 /-- One step of the kernel, as far as drift control sees it. -/
 inductive Step : State ι X L → Ev → State ι X L → Prop
   -- the body of an iteration
+  /-- The working rows change within an iteration, with no step and no exchange: a row is deleted or
+  released. So an iteration can give a second exit answer, at the same `x` but a new stamp. -/
+  | drop {s} (w' : L) : s.loc = .body → s.blk = false → Step s .drop { s with w := w' }
   /-- Accepted fresh factors outside a protocol and a correction move, also during an exchange. -/
   | refresh {s} {e : ℕ} {l : Bool} : s.loc = .body → 1 ≤ e → e ≤ 21 →
       Step s .refresh { s.refresh (some (e, l)) with pend := insert .fresh s.pend }
@@ -441,8 +468,9 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
   in phase 1 only, this replaces the earlier rule that an exhausted pass ends the solve in both
   phases. Every step of the pass overwrites the working factors, so if there was one, the last
   accepted factorization is made again, at the entry recorded before the pass, before anything else
-  uses the factors. It repeats an accepted factorization exactly, so no repair can come out of it.
-  It counts as a refactorization by the protocol: at an exit the exit tests are evaluated again. -/
+  uses the factors. The remake checks only the status of the factorization: here it is "ok", and no
+  further evaluation runs, so neither a ladder pass nor a repair can come out of it. It counts as a
+  refactorization by the protocol: at an exit the exit tests are evaluated again. -/
   | exhaustedRecord {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .one →
       M.rule = .current →
       Step s .exhaustedRecord { s with
@@ -450,7 +478,7 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
         refac := s.refac || decide (s.entry < 21), stale := s.stale || decide (s.entry < 21),
         run := { s.cut .ladder (21 - s.entry) false with
           remakes := s.run.remakes + if s.entry < 21 then 1 else 0 } }
-  /-- That remake runs out of storage: the solve ends. -/
+  /-- The status of that remake is not "ok", whatever it is: the solve ends with it. -/
   | remakeFail {s} {k : Site} : s.loc = .prot k .ladder → s.phase = .one → M.rule = .current →
       s.entry < 21 →
       Step s .remakeFail { s with
@@ -541,12 +569,14 @@ inductive Step : State ι X L → Ev → State ι X L → Prop
   | stop {s} (r : Reason) : (∀ r', s.loc ≠ .ended r') → (∀ k pc, s.loc ≠ .prot k pc) →
       Step s .stop { s with loc := .ended r }
 
-/-- Start of a solve: phase 1, nothing in progress, no label removed yet. Checks may be pending. -/
+/-- Start of a solve, after its entry: phase 1, nothing in progress. A repair at the entry may have
+removed labels; they are on record in `rep`, no label more than twice, and a label removed twice is
+not in the basis. Checks may be pending. The other counts start here. -/
 structure Init (s : State ι X L) : Prop where
   loc : s.loc = .start
   phase : s.phase = .one
   entry : 1 ≤ s.entry ∧ s.entry ≤ 21
-  rep : ∀ j, s.rep j = 0
+  rep : (∀ j ∈ s.basic, s.rep j < 2) ∧ (∀ j, s.rep j ≤ 2) ∧ s.repEntry = s.rep
   flags : s.unfix = false ∧ s.blk = false ∧ s.kept = none ∧ .hand ∉ s.pend ∧ s.usesB = 0
   run : s.run = {} ∧ s.prev = {} ∧ s.protRefactors = 0
   counts : s.nStart = 0 ∧ s.nRestart = 0 ∧ s.nRepair = 0 ∧ s.nDiscard = 0 ∧ s.nQuiet = 1 ∧
@@ -563,9 +593,11 @@ section Invariants
 
 variable {M}
 
-/-- Repair counts: no basic label was removed twice, so no label is ever removed a third time. -/
+/-- Repair counts: no basic label was removed twice, so no label is ever removed a third time. Each
+repair after the start adds at least one removal to those of the entry. -/
 def InvRep [Fintype ι] (s : State ι X L) : Prop :=
-  (∀ j ∈ s.basic, s.rep j < 2) ∧ (∀ j, s.rep j ≤ 2) ∧ s.nRepair ≤ ∑ j, s.rep j
+  (∀ j ∈ s.basic, s.rep j < 2) ∧ (∀ j, s.rep j ≤ 2) ∧
+    s.nRepair + ∑ j, s.repEntry j ≤ ∑ j, s.rep j
 
 theorem repaired_inv [Fintype ι] {s : State ι X L} {R : Finset ι} (w' : L) {e : ℕ} (l : Bool)
     (h : InvRep s) (hR : RepairOk s.basic R e) : InvRep (s.repaired R w' e l) := by
@@ -623,8 +655,8 @@ def Run.work (r : Run) : ℕ := r.factorizations + r.rankReveals + r.remakes
 
 /-- The bound on one run's work. A run with a remake makes only one correction. -/
 def Run.Ok (r : Run) : Prop :=
-  r.refactors ≤ 1 ∧ r.passes ≤ 1 ∧ r.corrections + r.remakes ≤ 2 ∧ r.factorizations ≤ 21 ∧
-    r.rankReveals ≤ 1 ∧ r.remakes ≤ 1
+  r.refactors ≤ 1 ∧ r.passes ≤ 1 ∧ r.redone ≤ 20 ∧ r.corrections + r.remakes ≤ 2 ∧
+    r.factorizations ≤ 21 ∧ r.rankReveals ≤ 1 ∧ r.remakes ≤ 1
 
 /-- The run's work at each protocol step, as far as the flags determine it. -/
 def InvRun (s : State ι X L) : Prop :=
@@ -632,7 +664,7 @@ def InvRun (s : State ι X L) : Prop :=
   ∀ k pc, s.loc = .prot k pc →
     s.run.remakes = 0 ∧
     (s.run.rankReveals ≤ 1 ∧ (s.latch = false → s.run.rankReveals = 0)) ∧
-    s.run.passes = (if s.passSpent then 1 else 0) ∧
+    (s.run.passes = (if s.passSpent then 1 else 0) ∧ (s.passSpent = false → s.run.redone = 0)) ∧
     (pc = .refactor → s.run.refactors = 0 ∧ s.run.factorizations = 0 ∧ s.protRefactors = 0 ∧
       s.passSpent = false) ∧
     (pc ≠ .refactor → s.updated = false ∧ s.run.factorizations ≤ s.entry) ∧
@@ -732,8 +764,8 @@ omit [DecidableEq ι] in
 theorem cut_ok {s : State ι X L} {k : Site} {pc : Pc} {n : ℕ} {b : Bool} (h : InvRun s)
     (hl : s.loc = .prot k pc) (hp1 : pc ≠ .read) (hp2 : pc ≠ .last) (hn : n ≤ s.room pc)
     (hb : RevealOk s b) : (s.cut pc n b).Ok := by
-  obtain ⟨h1, h2, ⟨a1, a2, a3, a4, a5, a6⟩, -, -, h6⟩ := h
-  obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+  obtain ⟨h1, h2, ⟨a1, a2, a3, a4, a5, a6, a7⟩, -, -, h6⟩ := h
+  obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
   have hb' : s.run.rankReveals + b.toNat ≤ 1 := by
     cases b with
     | false => simpa using g0
@@ -748,48 +780,48 @@ theorem invRun_step {s s' : State ι X L} {e : Ev} (h : InvRun s) (hs : Step M s
   have ho : Run.Ok {} := by simp [Run.Ok]
   cases hs
   case attempt k pc c hl hp =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> cases c <;>
       simp_all [InvRun, State.corrected, State.cut, Run.Ok, Pc.afterAttempt]
   case attemptPass k pc c n b hl hp hs hn hen hb =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> cases c <;> cases b <;>
       simp_all [InvRun, State.corrected, State.cut, Run.Ok, Pc.afterAttempt, RevealOk] <;>
       omega
   case attemptFail k pc hl hp hs =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> simp_all [InvRun, State.cut, Run.Ok]
   case exhaustedSolve k pc hl hp hs =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     rcases hp with rfl | rfl <;> simp_all [InvRun, State.cut, Run.Ok]
     split_ifs <;> omega
   case exhaustedRecord k hl hp hr =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     refine ⟨h1, h2, ?_, h4, h5, by cases k <;> simp [Site.next]⟩
     simp_all [State.cut, Run.Ok]; split_ifs <;> omega
   case remakeFail k hl hp hr he =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     refine ⟨h1, h2, ?_, h4, h5, by simp⟩
     simp_all [State.cut, Run.Ok]; omega
   case exhaustedEnd k hl hp =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     refine ⟨h1, h2, ?_, h4, h5, by simp⟩
     simp_all [State.cut, Run.Ok]; split_ifs <;> omega
   case formerExhausted k hl hp hr =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     refine ⟨h1, h2, ?_, h4, h5, by simp⟩
     simp_all [State.cut, Run.Ok]; split_ifs <;> omega
   case refactorOk k e b hl h7 h8 hb =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     cases b <;> simp_all [InvRun, State.cut, Run.Ok, RevealOk]
   case ladderOk k n b hl hn hen hb =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     cases b <;> simp_all [InvRun, State.cut, Run.Ok, RevealOk] <;> omega
   case readLadder k hl _ hs =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     simp_all [InvRun]
   case readSecond k hl _ hs =>
-    obtain ⟨gr, ⟨g0, g1⟩, g2, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
+    obtain ⟨gr, ⟨g0, g1⟩, ⟨g2, gz⟩, g3, g4, g5, g6, g7, g8⟩ := h6 _ _ hl
     simp_all [InvRun]
   case restart k pc R w' n e l hl hp1 hp2 hn hR =>
     have hc := cut_ok ⟨h1, h2, h3, h4, h5, h6⟩ hl hp1 hp2 hn (b := false) (by simp [RevealOk])
@@ -836,6 +868,7 @@ theorem invRun_step {s s' : State ι X L} {e : Ev} (h : InvRun s) (hs : Step M s
   case commitFresh he1 he2 => exact ⟨he1, he2, h3, h4, h5, by simp [State.arrive]⟩
   case refresh hl he1 he2 => exact ⟨he1, he2, h3, h4, h5, by simp [State.refresh, hl]⟩
   case reevalRefresh hl he1 he2 => exact ⟨he1, he2, h3, h4, h5, by simp [State.refresh, hl]⟩
+  case drop hl _ => exact ⟨h1, h2, h3, h4, h5, by simp [hl]⟩
   case count hl => exact ⟨h1, h2, h3, h4, h5, by simp [hl]⟩
   case reach hl _ => exact ⟨h1, h2, h3, h4, h5, by simp [hl]⟩
   all_goals exact ⟨h1, h2, h3, h4, h5, by simp [State.arrive]⟩
@@ -1006,37 +1039,45 @@ theorem inv_of_reachable {s : State ι X L} (h : Reachable M s) :
 
 theorem invRep_of_reachable [Fintype ι] {s : State ι X L} (h : Reachable M s) : InvRep s := by
   induction h with
-  | init h => exact ⟨fun j _ => by simp [h.rep], fun j => by simp [h.rep], by simp [h.counts]⟩
+  | init h => exact ⟨h.rep.1, h.rep.2.1, by simp [h.counts, h.rep.2.2]⟩
   | step _ hs ih => exact invRep_step ih hs
 
-/-- **Repairs per solve.** Every non-accepting repair removes a structural label from the basis,
-and a label removed twice never enters it again, so at most `2|ι|` of them occur. The cap on the
-counts is derived from the entry rule. -/
+/-- **Repairs per solve, its entry included.** Every non-accepting repair removes a structural label
+from the basis, and a label removed twice never enters it again. So no label is removed more than
+twice in the whole solve, and the repairs after the start (`nRepair`) together with the labels
+removed at the entry number at most `2|ι|`. A repair at the entry removes at least one label too, so
+the whole solve has at most `2|ι|` repairs. The cap on the counts is derived from the entry rule. -/
 theorem repairs_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
-    s.nRepair ≤ 2 * Fintype.card ι := by
+    (∀ j, s.rep j ≤ 2) ∧ s.nRepair + ∑ j, s.repEntry j ≤ 2 * Fintype.card ι := by
   obtain ⟨-, h2, h3⟩ := invRep_of_reachable h
-  calc s.nRepair ≤ ∑ j, s.rep j := h3
+  refine ⟨h2, ?_⟩
+  calc s.nRepair + ∑ j, s.repEntry j ≤ ∑ j, s.rep j := h3
     _ ≤ ∑ _j : ι, 2 := Finset.sum_le_sum fun j _ => h2 j
     _ = 2 * Fintype.card ι := by simp [mul_comm]
 
 /-! #### One protocol run -/
 
+/-- The ladder pass of a protocol has at most 20 steps: it starts above the standing entry. -/
+theorem ladder_steps_le {s : State ι X L} (h : Reachable M s) {pc : Pc} (hp : pc ≠ .refactor) :
+    s.room pc ≤ 20 := by
+  obtain ⟨-, ⟨h1, -⟩, -⟩ := inv_of_reachable h
+  unfold State.room; split_ifs <;> first | contradiction | omega
+
 /-- **Work of one protocol run.** The current (or last) run, and the run that the last restart cut
 short, each make at most one opening refactorization, one protocol ladder pass, two correction
-attempts, and 23 factorizations: 21 at the ladder's entries, one rank-revealing one, and one remake
-of the last accepted factorization. Without a remake the bound is 22; a remake happens only in
-phase 1, when the ladder pass after a single correction rejects all its factorizations. Over a whole
-protocol, restarts included, there is at most one opening refactorization. Not counted: the
-factorizations of a repair event itself, and the solves of the ladder pass's own stopping test (one
-for each of its at most 20 factorizations). A remake is taken to be accepted unless storage runs
-out, because it repeats an accepted factorization of the same matrix with the same options. -/
+attempts, 20 repeated solves (one for each step of the ladder pass, whose test repeats the
+correction's solve), and 23 factorizations: 21 at the ladder's entries, one rank-revealing one, and
+one remake of the last accepted factorization. Without a remake the bound is 22; a remake happens
+only in phase 1, when the ladder pass after a single correction rejects all its factorizations. Over
+a whole protocol, restarts included, there is at most one opening refactorization. Not counted: the
+factorizations of a repair event itself, and the refinement of a solve. -/
 theorem protocol_bound {s : State ι X L} (h : Reachable M s) :
     s.run.Ok ∧ s.prev.Ok ∧ s.protRefactors ≤ 1 ∧
       ∀ r, r = s.run ∨ r = s.prev → r.work ≤ 23 ∧ (r.remakes = 0 → r.work ≤ 22) := by
   obtain ⟨-, ⟨-, -, h3, h4, h5, -⟩, -⟩ := inv_of_reachable h
   refine ⟨h3, h4, h5, fun r hr => ?_⟩
   have hk : r.Ok := by rcases hr with rfl | rfl <;> assumption
-  obtain ⟨-, -, -, a4, a5, a6⟩ := hk
+  obtain ⟨-, -, -, -, a4, a5, a6⟩ := hk
   unfold Run.work; omega
 
 /-- **When a remake happens**: only in phase 1, when the ladder pass after an accurate first
@@ -1126,11 +1167,12 @@ theorem last_reading_phase_one {s s' : State ι X L} {e : Ev} {k : Site}
     (hl : s.loc = .prot k .last) (hp : s.phase = .one) (hs : Step M s e s') : s'.loc = k.next := by
   cases hs <;> simp_all [Pc.IsAttempt]
 
-/-- **Restarts per solve.** -/
+/-- **Restarts per solve.** Counted from the start; the entry of a solve runs no protocol. -/
 theorem restarts_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
     s.nRestart ≤ 2 * Fintype.card ι := by
   obtain ⟨-, -, -, -, ⟨-, -, -, h4, -⟩, -⟩ := inv_of_reachable h
-  exact h4.trans (repairs_le h)
+  have := (repairs_le h).2
+  omega
 
 /-- **The phase-1 record.** In phase 1 a protocol, restarted or not, never runs on a basis matrix
 whose record is set, so at most one run per visit of a basis matrix ends by setting it. -/
@@ -1266,7 +1308,7 @@ enters phase 1 again, or is broken off by a repair, starts an iteration instead.
 theorem discards_le [Fintype ι] {s : State ι X L} (h : Reachable M s) :
     s.nDiscard ≤ 2 * Fintype.card ι ∧ s.nFresh ≤ s.usesB ∧ s.usesB ≤ 2 := by
   obtain ⟨-, -, -, -, ⟨-, -, -, -, h5, -⟩, -, ⟨h7, h8⟩⟩ := inv_of_reachable h
-  exact ⟨h5.trans (repairs_le h), by omega, h7⟩
+  exact ⟨by have := (repairs_le h).2; omega, by omega, h7⟩
 
 /-! #### The two groups in one statement each -/
 
@@ -1334,6 +1376,7 @@ def toyStart (x : ℕ) (upd : Bool) (e : ℕ) : State (Fin 1) ℕ Unit where
   latch := false
   basic := {0}
   rep := fun _ => 0
+  repEntry := fun _ => 0
   unfix := false
   blk := false
   pend := {.count}
@@ -1365,8 +1408,18 @@ def toyStart (x : ℕ) (upd : Bool) (e : ℕ) : State (Fin 1) ℕ Unit where
 
 theorem toyStart_reachable {M : Model ℕ Unit} (x : ℕ) (upd : Bool) {e : ℕ} (h1 : 1 ≤ e)
     (h2 : e ≤ 21) : Reachable M (toyStart x upd e) :=
-  .init ⟨rfl, rfl, ⟨h1, h2⟩, fun _ => rfl, ⟨rfl, rfl, rfl, by simp [toyStart], rfl⟩,
+  .init ⟨rfl, rfl, ⟨h1, h2⟩, ⟨by simp [toyStart], by simp [toyStart], rfl⟩,
+    ⟨rfl, rfl, rfl, by simp [toyStart], rfl⟩,
     ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+/-- **A solve may start with labels already removed**: its entry repair removed the one label twice,
+so the per-label limit is used up and no repair is left for the solve. -/
+theorem entry_repair_start : ∃ s : State (Fin 1) ℕ Unit, Init s ∧ s.rep 0 = 2 ∧ s.basic = ∅ ∧
+    s.nRepair = 0 ∧ ∑ j, s.repEntry j = 2 * Fintype.card (Fin 1) :=
+  ⟨{ toyStart 0 false 1 with basic := ∅, rep := fun _ => 2, repEntry := fun _ => 2 },
+    ⟨rfl, rfl, ⟨le_rfl, by simp [toyStart]⟩, ⟨by simp, by simp, rfl⟩,
+      ⟨rfl, rfl, rfl, by simp [toyStart], rfl⟩, ⟨rfl, rfl, rfl⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩, rfl, rfl, rfl, by simp⟩
 
 /-- A run segment with its events. -/
 inductive Steps {ι X L : Type*} [DecidableEq ι] (M : Model X L) :
@@ -1381,13 +1434,13 @@ theorem Steps.reachable {ι X L : Type*} [DecidableEq ι] {M : Model X L} {s s' 
   | cons h _ ih => exact ih (hs.step h)
 
 /-- **The bounds of a run without a remake are reached together**: one opening refactorization, one
-ladder pass, two corrections, 21 factorizations and one rank-revealing one, with nothing corrected;
-phase 1 sets its record and goes on. -/
+ladder pass of 20 steps, two corrections, 21 factorizations and one rank-revealing one, with nothing
+corrected; phase 1 sets its record and goes on. -/
 theorem protocol_bound_sharp : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .body ∧
     s.unfix = true ∧ s.visitUnfix = 1 ∧
-    s.run = { refactors := 1, passes := 1, corrections := 2, factorizations := 21, rankReveals := 1
-      }
-    := by
+    s.run = {
+      refactors := 1, passes := 1, redone := 20, corrections := 2
+      factorizations := 21, rankReveals := 1 } := by
   have r0 : Reachable toy _ := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkRun .start rfl (by simp [toyStart])
     (by norm_num [toy, toyStart, State.due, Thr.val]) (by simp [StampOk, toyStart])
@@ -1408,7 +1461,7 @@ entries, and the last accepted factorization is made again. Phase 1 sets its rec
 theorem remake_reached : ∃ s : State (Fin 1) ℕ Unit, Reachable toy s ∧ s.loc = .body ∧
     s.unfix = true ∧ s.entry = 1 ∧ s.run.work = 23 ∧
     s.run = {
-      refactors := 1, passes := 1, corrections := 1
+      refactors := 1, passes := 1, redone := 20, corrections := 1
       factorizations := 21, rankReveals := 1, remakes := 1 } := by
   have r0 : Reachable toy _ := toyStart_reachable 3 true (e := 1) (by norm_num) (by norm_num)
   have r1 := r0.step (.checkRun .start rfl (by simp [toyStart])
@@ -1593,6 +1646,7 @@ theorem every_rule_used (e : Ev) (h1 : e ≠ .formerExhausted) (h2 : e ≠ .form
   have g5 := g4.step (.done rfl (.inl rfl) (by simp))
   have g6 := g5.step (.reeval rfl rfl (.inl rfl))
   cases e
+  case drop => exact ⟨_, _, a1, .drop () rfl rfl⟩
   case refresh => exact ⟨_, _, a1, .refresh (e := 1) (l := false) rfl le_rfl (by norm_num)⟩
   case count => exact ⟨_, _, a1, .count rfl⟩
   case reach => exact ⟨_, _, a1, .reach 0 () rfl rfl⟩

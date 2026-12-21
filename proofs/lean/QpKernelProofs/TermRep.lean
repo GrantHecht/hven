@@ -44,7 +44,8 @@ def EntryOk (cnt : κ → ℕ) (B B' : Finset κ) : Prop := ∀ l ∈ B', l ∉ 
 working rows may only be dropped, no direction is carried and no blocker is held, each removed
 label's count rises by one, and no structural label enters. The new temporaries are not constrained
 beyond the count of working labels: "new temporaries are old ones or newly created ones" restricts
-nothing. The new epoch `s'.ep` is arbitrary. Only the count of `W ∪ T`, `blk = none`, and the
+nothing. That no more rows are dropped than columns removed is left out as well, which only allows
+more runs. The new epoch `s'.ep` is arbitrary. Only the count of `W ∪ T`, `blk = none`, and the
 clauses about `J` are used by the termination proof. -/
 structure Repair (M : E → TermModel ι V) (s s' : RState ι V κ E) (J : Finset κ) : Prop where
   removed : J.Nonempty
@@ -440,8 +441,8 @@ epoch's data. The predicates of the control rule are the QP's own. Exercised: a 
 an ADD, a repair that drops a working row and freezes a variable, a new epoch, a departure from the
 temporary, and a terminal state at the QP's solution `(2, 0)`. The other transitions (a move to the
 minimizer, THAW-APPEND, DELETE-MOVE into a carried direction, APPEND) are reached in the abstract
-run `other_steps_reachable`. NOT exercised: nonconvexity, shifted rows, a second removal of the same
-label. -/
+run `other_steps_reachable`. NOT exercised: a departure that ends at a blocker, an ADD that keeps a
+carried direction, nonconvexity, shifted rows, a second removal of the same label. -/
 
 namespace Witness
 

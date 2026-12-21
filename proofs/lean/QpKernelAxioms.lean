@@ -863,3 +863,7 @@ import QpKernelProofs
 -- PricingRestart, Phase1Labels: the two pricing models agree; a failed direction solve is within the bound
 #print axioms QpKernelProofs.PricingRestart.run_is_path
 #print axioms QpKernelProofs.Phase1RT.failed_solve_counted
+-- PricingRestart, DriftModel: work of a whole pass; ladder steps of a protocol run; a start after a repair
+#print axioms QpKernelProofs.PricingRestart.pass_solves_le
+#print axioms QpKernelProofs.DriftModel.ladder_steps_le
+#print axioms QpKernelProofs.DriftModel.entry_repair_start
