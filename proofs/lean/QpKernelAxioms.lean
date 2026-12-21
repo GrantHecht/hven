@@ -615,3 +615,11 @@ import QpKernelProofs
 #print axioms QpKernelProofs.Phase1RT.state_recurs
 #print axioms QpKernelProofs.Phase1RT.reset_must_clear
 #print axioms QpKernelProofs.Phase1RT.interrupted_pass
+-- Phase1Labels: labels with a zero-width box
+#print axioms QpKernelProofs.Phase1RT.pinned_structural_nonbasic
+#print axioms QpKernelProofs.Phase1RT.step_part
+#print axioms QpKernelProofs.Phase1RT.repaired_part
+#print axioms QpKernelProofs.Phase1RT.relabel_part
+#print axioms QpKernelProofs.Phase1RT.reenter_part
+#print axioms QpKernelProofs.Phase1RT.rebasis_breaks_part
+#print axioms QpKernelProofs.Phase1RT.part_path

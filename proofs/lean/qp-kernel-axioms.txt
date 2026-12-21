@@ -566,3 +566,10 @@
 'QpKernelProofs.Phase1RT.state_recurs' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.Phase1RT.reset_must_clear' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.Phase1RT.interrupted_pass' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.Phase1RT.pinned_structural_nonbasic' depends on axioms: [propext, Quot.sound]
+'QpKernelProofs.Phase1RT.step_part' depends on axioms: [propext]
+'QpKernelProofs.Phase1RT.repaired_part' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.Phase1RT.relabel_part' does not depend on any axioms
+'QpKernelProofs.Phase1RT.reenter_part' depends on axioms: [propext]
+'QpKernelProofs.Phase1RT.rebasis_breaks_part' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.Phase1RT.part_path' depends on axioms: [propext, Classical.choice, Quot.sound]

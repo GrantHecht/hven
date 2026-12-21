@@ -263,6 +263,80 @@ theorem leqv_equivalence (pin : L → Prop) : Equivalence (LEqv pin) where
       · exact Or.inr ⟨hp, h1, e ▸ h2⟩
       · exact Or.inr ⟨hp, h1, h3⟩
 
+/-! ### Labels with a zero-width box -/
+
+/-- **The partition rule for pinned labels.** `pin l` says that the box of `l` has zero width: a
+fixed, snapped or trust-region-pinned structural, or the slack of an equality row. No pinned label is
+superbasic or temporary, and a pinned structural is not basic either, so it is nonbasic. An
+equality row's slack may be basic. -/
+def PartOk (pin struct : L → Prop) (st : L → Lab) : Prop :=
+  ∀ l, pin l → st l ≠ .super ∧ st l ≠ .temp ∧ (struct l → st l ≠ .basic)
+
+omit [DecidableEq L] in
+/-- Under the rule a pinned structural is nonbasic. -/
+theorem pinned_structural_nonbasic {pin struct : L → Prop} {st : L → Lab}
+    (h : PartOk pin struct st) {l : L} (hp : pin l) (hs : struct l) : ∃ b, st l = .nonb b := by
+  obtain ⟨h1, h2, h3⟩ := h l hp
+  have h3 := h3 hs
+  cases e : st l <;> simp_all
+
+/-- A step of an unpinned `q` keeps the rule; a pinned label that leaves the basis becomes
+nonbasic. -/
+theorem step_part {pin struct : L → Prop} {q : L} {st st' : L → Lab} (h : LStep q st st')
+    (hq : ¬ pin q) (hP : PartOk pin struct st) : PartOk pin struct st' := by
+  intro l hl
+  have hlq : l ≠ q := by rintro rfl; exact hq hl
+  have h0 := hP l hl
+  cases h with
+  | @exchange v side _ _ =>
+    by_cases hv : l = v
+    · subst hv; simp
+    · rwa [Function.update_of_ne hv, Function.update_of_ne hlq]
+  | flip _ => rwa [Function.update_of_ne hlq]
+  | own _ => rwa [Function.update_of_ne hlq]
+
+/-- A repair keeps the rule: it removes basic structurals only, which are unpinned, and inserts
+slacks as basic, which an equality row's slack may be. -/
+theorem repaired_part {pin struct : L → Prop} {st : L → Lab} {J S : Finset L}
+    (h : RepairOk struct st J S) (hP : PartOk pin struct st) :
+    PartOk pin struct (repaired st J S) := by
+  intro l hl
+  have h0 := hP l hl
+  have hJ : l ∉ J := fun hj => h0.2.2 (h.out l hj).1 (h.out l hj).2
+  by_cases hS : l ∈ S
+  · simp [repaired, hJ, hS, (h.ins l hS).1]
+  · simpa [repaired, hJ, hS] using h0
+
+/-- An abandoned exchange keeps the rule: the entering variable was a candidate, so it is
+unpinned. -/
+theorem relabel_part {pin struct : L → Prop} {q : L} {st : L → Lab} (hq : ¬ pin q)
+    (hP : PartOk pin struct st) : PartOk pin struct (relabel st q) := by
+  intro l hl
+  have hlq : l ≠ q := by rintro rfl; exact hq hl
+  simpa [relabel, Function.update_of_ne hlq] using hP l hl
+
+omit [DecidableEq L] in
+/-- A re-entry keeps the rule, because no temporary is pinned. -/
+theorem reenter_part {pin struct : L → Prop} {st : L → Lab} (hP : PartOk pin struct st) :
+    PartOk pin struct (reenter st) := by
+  intro l hl
+  have h0 := hP l hl
+  simpa [reenter, h0.2.1] using h0
+
+/-- **A re-basis that ranges over all basic and superbasic columns breaks the rule.** Label `0` is
+the basic slack of an equality row, label `1` a superbasic structural. Exchanging the two labels keeps
+the size of the basis and every nonbasic label, and makes the equality row's slack superbasic. Such
+a re-basis has to leave pinned slacks out of the columns that may become superbasic. -/
+theorem rebasis_breaks_part :
+    ∃ (pin struct : Fin 2 → Prop) (st st' : Fin 2 → Lab), PartOk pin struct st ∧
+      num .basic st' = num .basic st ∧ num .super st' = num .super st ∧
+      (∀ l b, st l = .nonb b ↔ st' l = .nonb b) ∧ ¬ PartOk pin struct st' := by
+  refine ⟨fun l => l = 0, fun l => l = 1, ![.basic, .super], ![.super, .basic], ?_, by decide,
+    by decide, ?_, ?_⟩
+  · rintro l rfl; simp
+  · intro l b; fin_cases l <;> simp
+  · intro h; exact (h 0 rfl).1 rfl
+
 /-! ### The pricing machine -/
 
 /-- Where the control is: pricing; a candidate was found eligible and its step is due; the pass
@@ -576,6 +650,34 @@ theorem cut_short_by_restart {e : Ev L} (h : PStep clr pin struct s e t) (hm : s
   cases h with
   | restart _ hr => have := hr.removed.card_pos; exact ⟨rfl, rfl, by simp only; omega⟩
   | _ => simp_all
+
+/-- **Phase 1 keeps the partition rule**: along any sequence of phase-1 events no pinned label
+becomes superbasic, and no pinned structural becomes basic. The re-basis at a warm start is not one
+of these events (`rebasis_breaks_part`). -/
+theorem part_path {es : List (Ev L)} (h : Path clr pin struct s es t) (hP : PartOk pin struct s.st)
+    (hq : ∀ q, s.mode = .picked q → ¬ pin q) :
+    PartOk pin struct t.st ∧ ∀ q, t.mode = .picked q → ¬ pin q := by
+  induction h with
+  | nil => exact ⟨hP, hq⟩
+  | cons h _ ih =>
+    have key : ∀ {s t : PState L X V} {e : Ev L}, PStep clr pin struct s e t →
+        PartOk pin struct s.st → (∀ q, s.mode = .picked q → ¬ pin q) →
+        PartOk pin struct t.st ∧ ∀ q, t.mode = .picked q → ¬ pin q := by
+      intro s t e h hP hq
+      cases h with
+      | skip hm _ _ _ => exact ⟨hP, hq⟩
+      | pick _ _ hp _ => exact ⟨hP, fun q h => by cases h; exact hp⟩
+      | step hm hl => exact ⟨step_part hl (hq _ hm) hP, by simp⟩
+      | abandon hm h0 hr =>
+        refine ⟨repaired_part hr ?_, by simp⟩
+        rcases h0 with rfl | ⟨_, rfl⟩
+        · exact hP
+        · exact relabel_part (hq _ hm) hP
+      | restart _ hr => exact ⟨repaired_part hr hP, by simp⟩
+      | discard _ hr => exact ⟨repaired_part hr hP, by simp⟩
+      | _ => exact ⟨hP, by simp⟩
+    obtain ⟨h1, h2⟩ := key h hP hq
+    exact ih h1 h2
 
 /-! ### Why the statements are worded as they are (countermodels about the rules) -/
 
