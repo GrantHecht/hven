@@ -13,7 +13,8 @@
 //       lies in its box; a snapped one equals its bound; a copied one (d_j = 0) is x_j bitwise
 //       with delta_hi_j = 0;
 //   (b) |g_hat - (g + H x)| <= eps_g and |h_d - H d| <= eps_h componentwise;
-//   (c) gamma = (g + H x)^T d <= gamma_hi and kappa_lo <= kappa = d^T H d <= kappa_hi;
+//   (c) gamma = (g + H x)^T d <= gamma_hi and kappa_lo <= kappa = d^T H d <= kappa_hi, with
+//       kappa_lo = kappa_hi = 0 exactly where no term of kappa has three nonzero factors;
 //   (d) the step rule: alpha >= 0; alpha = 0 for a moving kind only with kToBlocker; for every
 //       returned alpha > 0, alpha gamma_hi + 1/2 alpha^2 kappa_hi < 0 and the ideal point
 //       x + alpha d decreases q; kLineMinimizer only with kappa > 0; kUnbounded only on a ray along
@@ -440,7 +441,7 @@ Readings run_module(const Case &c) {
     r.ok_g = hc::gradient_with_bound(hv, c.g, c.x, r.g_hat, r.eps_g);
     r.ok_p = hc::hessian_product_with_bound(hv, c.d, r.h_d, r.eps_h);
     if (r.ok_g && r.ok_p) {
-        r.lm = hc::bound_line_model(r.g_hat, r.eps_g, c.d, r.h_d, r.eps_h);
+        r.lm = hc::bound_line_model(hv, r.g_hat, r.eps_g, c.d, r.h_d, r.eps_h);
         r.have_lm = true;
         r.step = hc::choose_step(r.lm, c.alpha_max);
         r.have_step = true;
@@ -558,6 +559,7 @@ struct Tally {
     std::array<long, kBuckets> decreases{}, declined{};
     long rule_declined_exists = 0, rule_exists = 0;
     long rule_step_decreases = 0, rule_step_declined = 0; // steps the rule chose
+    long zero_curvature = 0; // valid line models without a curvature term
     long unsound = 0;
     long env_mismatch = 0;
     std::array<long, kTerms> dominant{};
@@ -685,6 +687,21 @@ void attribute_decline(const Case &c, const Readings &r, int log2_decrease, Tall
     t.flip_signed_big += (th - signed_gain < 0.0) ? 1 : 0;
 }
 
+// On the bit patterns: true for a term with three nonzero factors, whatever its product rounds to.
+bool has_curvature_term(const Case &c) {
+    const auto nonzero = [](double v) { return (std::bit_cast<std::uint64_t>(v) << 1U) != 0; };
+    for (std::size_t j = 0; j < c.d.size(); ++j) {
+        for (Index p = c.h.outer[j]; p < c.h.outer[j + 1]; ++p) {
+            const auto e = static_cast<std::size_t>(p);
+            if (nonzero(c.d[j]) && nonzero(c.h.values[e]) &&
+                nonzero(c.d[static_cast<std::size_t>(c.h.inner[e])])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void check_case(const Case &c, Tally &t, bool env_runs = true) {
     ++t.cases;
     const Readings r = run_module(c);
@@ -751,6 +768,12 @@ void check_case(const Case &c, Tally &t, bool env_runs = true) {
         }
         if (orc::dy_cmp(dy(r.lm.kappa_lo), kappa) > 0) {
             fail("(c) kappa_lo > kappa");
+        }
+        // Exactly 0 where no term has three nonzero factors, and nowhere else.
+        const bool zero = !has_curvature_term(c);
+        t.zero_curvature += zero ? 1 : 0;
+        if (zero != (r.lm.kappa_lo == 0.0 && r.lm.kappa_hi == 0.0)) {
+            fail("(c) the enclosure [0, 0] in the wrong case");
         }
     }
     // (d) the step rule.
@@ -934,12 +957,12 @@ void report(const char *family, const Tally &t) {
         "[CERT-YIELD] %-22s cases %6ld | H ok %ld grad ok %ld prod ok %ld line ok %ld step "
         "ok %ld | kinds blk %ld min %ld safe %ld none %ld unb %ld | certified %ld | true "
         "decreases %ld, declined %ld (by decrease/scale:%s; rule-chosen steps %ld, declined "
-        "%ld) | rule: decreasing step exists %ld, rule gave none %ld | UNSOUND %ld "
-        "env-mismatch %ld\n",
+        "%ld) | rule: decreasing step exists %ld, rule gave none %ld | zero "
+        "curvature %ld | UNSOUND %ld env-mismatch %ld\n",
         family, t.cases, t.ok_h, t.ok_g, t.ok_p, t.lm_valid, t.ok_axpy, t.kinds[0], t.kinds[1],
         t.kinds[2], t.kinds[3], t.kinds[4], t.certified, dec, decl, buckets.c_str(),
         t.rule_step_decreases, t.rule_step_declined, t.rule_exists, t.rule_declined_exists,
-        t.unsound, t.env_mismatch);
+        t.zero_curvature, t.unsound, t.env_mismatch);
     if (t.rule_step_declined > 0) {
         std::string dom, rel;
         for (int k = 0; k < kTerms; ++k) {
@@ -1478,6 +1501,90 @@ TEST(DescentCertFixture, StepRuleBranches) {
     EXPECT_EQ(hc::choose_step(model(1, -1, 2, 2, 2), kInf).kind, K::kNoCertifiedStep);
 }
 
+// Curvature that is exactly 0: no stored entry H_jk has d_j, H_jk and d_k all nonzero. Without the
+// rule the enclosure is a few eta to either side of 0, the end of the certified-decrease interval
+// overflows, and a linear objective gets no step at all.
+TEST(DescentCertFixture, CurvatureWithoutATermIsZero) {
+    using K = hc::StepKind;
+    const auto two = [](std::vector<Index> outer, std::vector<Index> inner,
+                        std::vector<double> values, std::vector<double> d) {
+        Case c = one_var(0.0, -1.0, 0.0, 1.0, 0.5);
+        c.h.n = 2;
+        c.h.outer = std::move(outer);
+        c.h.inner = std::move(inner);
+        c.h.values = std::move(values);
+        c.g = {-1.0, 0.0};
+        c.x = {0.0, 0.0};
+        c.d = std::move(d);
+        c.lower = {-kInf, -kInf};
+        c.upper = {kInf, kInf};
+        return c;
+    };
+    const std::vector<Case> zero = {
+        two({0, 0, 0}, {}, {}, {1.0, 0.0}),             // no Hessian at all
+        two({0, 0, 1}, {1}, {1.0}, {1.0, 0.0}),         // d does not reach its only entry
+        two({0, 0, 1}, {1}, {1.0}, {1.0, -0.0}),        //
+        two({0, 1, 1}, {0}, {0.0}, {1.0, 0.0}),         // a stored 0
+        two({0, 1, 2}, {1, 0}, {3.0, 3.0}, {1.0, 0.0}), // H d is not 0, d'H d is
+    };
+    for (std::size_t k = 0; k < zero.size(); ++k) {
+        for (const double alpha_max : {0.5, 1e9, kInf}) {
+            Case c = zero[k];
+            c.alpha_max = alpha_max;
+            c.use_rule = true;
+            const Readings r = run_module(c);
+            ASSERT_TRUE(r.have_step) << k;
+            EXPECT_EQ(r.lm.kappa_hat, 0.0) << k;
+            EXPECT_EQ(r.lm.kappa_lo, 0.0) << k;
+            EXPECT_EQ(r.lm.kappa_hi, 0.0) << k;
+            EXPECT_EQ(r.step.kind, alpha_max < kInf ? K::kToBlocker : K::kUnbounded) << k;
+            EXPECT_EQ(r.step.alpha, alpha_max < kInf ? alpha_max : 0.0) << k;
+            Tally t;
+            check_case(c, t); // the step against exact arithmetic, and under other modes
+            report("fixture zero curvature", t);
+        }
+    }
+}
+
+// Its neighbour: the exact curvature is 2^-1200, 2^-2148 or 2^-1800, positive, and the products
+// underflow to 0, in the last case H d already. That is not an exact 0: the sign of the curvature
+// is not known to the enclosure, the answer is a refusal, and never "unbounded", which would be
+// false. So also for a caller under "denormals are zero", for whom a subnormal d_2 compares equal
+// to 0.
+TEST(DescentCertFixture, CurvatureThatUnderflowsIsNotZero) {
+    const std::array<std::array<double, 2>, 3> pairs = {
+        {{1.0, 0x1p-600}, {1.0, 0x1p-1074}, {0x1p-600, 0x1p-600}}};
+    for (const auto &[h22, d2] : pairs) {
+        for (const double alpha_max : {0.5, kInf}) {
+            Case c = one_var(0.0, -1.0, 0.0, 1.0, 0.5);
+            c.h.n = 2;
+            c.h.outer = {0, 0, 1};
+            c.h.inner = {1};
+            c.h.values = {h22};
+            c.g = {-1.0, 0.0};
+            c.x = {0.0, 0.0};
+            c.d = {1.0, d2};
+            c.lower = {-kInf, -kInf};
+            c.upper = {kInf, kInf};
+            c.alpha_max = alpha_max;
+            c.use_rule = true;
+            const EnvState before = save_env();
+            for (const bool ftz : {false, true}) {
+                impose_env(0, ftz);
+                const Readings r = run_module(c);
+                restore_env(before);
+                ASSERT_TRUE(r.have_step);
+                EXPECT_LE(r.lm.kappa_lo, 0.0);
+                EXPECT_GT(r.lm.kappa_hi, 0.0);
+                EXPECT_EQ(r.step.kind, hc::StepKind::kNoCertifiedStep);
+            }
+            Tally t;
+            check_case(c, t);
+            report("fixture underflowing curvature", t);
+        }
+    }
+}
+
 // Zero and near-zero directions.
 TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
     {
@@ -1670,8 +1777,13 @@ TEST(DescentCertFixture, NonFiniteInputsAreReported) {
     EXPECT_EQ(xp[0], 4.0);
     // Line model and descent test with non-finite or negative bounds.
     std::vector<double> one = {1.0}, neg = {-1.0}, nan1 = {kNaN};
-    EXPECT_FALSE(hc::bound_line_model(one, neg, one, one, one).valid);
-    EXPECT_FALSE(hc::bound_line_model(nan1, one, one, one, one).valid);
+    const std::vector<Index> outer1 = {0, 1}, inner1 = {0};
+    const hc::SymCsrView h1{1, outer1.data(), inner1.data(), one.data()};
+    EXPECT_TRUE(hc::bound_line_model(h1, one, one, one, one, one).valid);
+    EXPECT_FALSE(hc::bound_line_model(h1, one, neg, one, one, one).valid);
+    EXPECT_FALSE(hc::bound_line_model(h1, nan1, one, one, one, one).valid);
+    EXPECT_THROW((void)hc::bound_line_model(h1, one, one, std::vector<double>{1.0, 2.0}, one, one),
+                 std::invalid_argument);
     const hc::LineModel m = model(-1, -1, 1, 1, 1);
     EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, neg, 1.0).certified);
     EXPECT_FALSE(hc::certify_descent(0.5, m, one, one, one, one, one, kNaN).certified);

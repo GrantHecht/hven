@@ -307,9 +307,24 @@ double dot_hi(std::span<const double> a, std::span<const double> b) {
     return s;
 }
 
-HVEN_CERT_NOINLINE LineModel line_body(std::span<const double> g_hat, std::span<const double> eps_g,
-                                       std::span<const double> d, std::span<const double> h_d,
-                                       std::span<const double> eps_h) {
+/// Whether a term d_j H_jk d_k of the curvature has three nonzero factors.
+bool has_curvature_term(const SymCsrView &h, std::span<const double> d) {
+    for (Index j = 0; j < h.n; ++j) {
+        if (d[j] == 0.0) {
+            continue;
+        }
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            if (h.values[p] != 0.0 && d[h.inner[p]] != 0.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+HVEN_CERT_NOINLINE LineModel line_body(const SymCsrView &h, std::span<const double> g_hat,
+                                       std::span<const double> eps_g, std::span<const double> d,
+                                       std::span<const double> h_d, std::span<const double> eps_h) {
     const auto n = static_cast<Index>(d.size());
     if (n >= kMaxCertTerms || !finite_span(g_hat) || !finite_span(d) || !finite_span(h_d) ||
         !finite_nonneg_span(eps_g) || !finite_nonneg_span(eps_h)) {
@@ -327,6 +342,9 @@ HVEN_CERT_NOINLINE LineModel line_body(std::span<const double> g_hat, std::span<
     const double e_kappa = e_dot(n, p_kappa);
     m.kappa_hi = add_up(add_up(m.kappa_hat, e_kappa), d_h);
     m.kappa_lo = sub_dn(sub_dn(m.kappa_hat, e_kappa), d_h);
+    if (!has_curvature_term(h, d)) {
+        m.kappa_hat = m.kappa_lo = m.kappa_hi = 0.0;
+    }
 
     m.valid = std::isfinite(m.gamma_hat) && std::isfinite(p_gamma) && std::isfinite(d_g) &&
               std::isfinite(m.gamma_hi) && std::isfinite(m.kappa_hat) && std::isfinite(p_kappa) &&
@@ -507,19 +525,20 @@ bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::sp
     return product_body(h, d, h_d, eps_h);
 }
 
-LineModel bound_line_model(std::span<const double> g_hat, std::span<const double> eps_g,
-                           std::span<const double> d, std::span<const double> h_d,
-                           std::span<const double> eps_h) {
-    const auto n = static_cast<Index>(d.size());
-    check_size(g_hat.size(), n, "g_hat");
-    check_size(eps_g.size(), n, "eps_g");
-    check_size(h_d.size(), n, "h_d");
-    check_size(eps_h.size(), n, "eps_h");
+LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
+                           std::span<const double> eps_g, std::span<const double> d,
+                           std::span<const double> h_d, std::span<const double> eps_h) {
+    check_csr(h);
+    check_size(d.size(), h.n, "d");
+    check_size(g_hat.size(), h.n, "g_hat");
+    check_size(eps_g.size(), h.n, "eps_g");
+    check_size(h_d.size(), h.n, "h_d");
+    check_size(eps_h.size(), h.n, "eps_h");
     if (!FpEnvGuard::supported()) {
         return invalid_model();
     }
     const FpEnvGuard guard;
-    return line_body(g_hat, eps_g, d, h_d, eps_h);
+    return line_body(h, g_hat, eps_g, d, h_d, eps_h);
 }
 
 StepChoice choose_step(const LineModel &m, double alpha_max) {

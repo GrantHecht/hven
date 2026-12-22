@@ -119,9 +119,15 @@ struct Snap {
 ///   gamma_hi  = (gamma_hat +up E_dot(n, dot_hi(|g_hat|, |d|))) +up dot_hi(eps_g, |d|),
 ///   kappa_hi  = (kappa_hat +up E_dot(n, dot_hi(|d|, |h_d|))) +up dot_hi(|d|, eps_h),
 ///   kappa_lo  = (kappa_hat -dn E_dot(n, dot_hi(|d|, |h_d|))) -dn dot_hi(|d|, eps_h),
-/// so that, when valid and the inputs came from gradient_with_bound / hessian_product_with_bound,
+/// but kappa_hat = kappa_lo = kappa_hi = 0 if no stored entry H_jk has d_j, H_jk and d_k all
+/// different from 0: every term of kappa is then 0. The factors are compared with 0, never their
+/// products: three nonzero factors whose product underflows leave the enclosure above, which then
+/// holds kappa_lo <= 0 < kappa_hi, and choose_step() finds no step for a slope of ordinary size.
+/// h has to be the matrix that h_d and eps_h were formed with.
+/// So, when valid and the inputs came from gradient_with_bound / hessian_product_with_bound,
 /// gamma <= gamma_hi and kappa_lo <= kappa <= kappa_hi. valid is false on a non-finite input or
-/// result, a negative error bound, or n of 2^26 or more.
+/// result, a negative error bound, or n of 2^26 or more. (kappaHi_sound and kappaLo_sound are about
+/// the rounded enclosure; the exact 0 needs no rounding argument.)
 struct LineModel {
     double gamma_hat;
     double gamma_hi;
@@ -130,7 +136,7 @@ struct LineModel {
     double kappa_hi;
     bool valid;
 };
-[[nodiscard]] LineModel bound_line_model(std::span<const double> g_hat,
+[[nodiscard]] LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
                                          std::span<const double> eps_g, std::span<const double> d,
                                          std::span<const double> h_d,
                                          std::span<const double> eps_h);
