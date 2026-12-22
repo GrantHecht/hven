@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -14,8 +15,8 @@
 
 /// @file
 /// @brief The feasibility phases of the classical active-set QP kernel: from a problem and a start
-/// to a point whose rows are within the expanded tolerance and whose variables are within their
-/// bounds, or to a certified proof that there is none, or to an honest failure.
+/// to a point at which every row and every bound has been tested, or to a certified proof that
+/// there is none, or to an honest failure.
 ///
 /// Phase 0 moves the basic variables onto the working rows. Phase 1 minimizes the sum of
 /// infeasibilities with the primal simplex method extended by superbasic variables, one entering
@@ -23,18 +24,26 @@
 /// only. "Infeasible" is reported only on crossed bounds or on a certificate that
 /// verify_farkas_exact accepted; a phase-1 optimum with a positive sum of infeasibilities proves
 /// nothing by itself (TermQpPhaseOne.P1.never_priced_not_infeasible and tightened_not_infeasible in
-/// proofs/lean/QpKernelProofs).
+/// proofs/lean/QpKernelProofs). "Feasible" is reported only after cert::read_end_point has passed
+/// all rows and bounds at the returned point: that phase 1 finds no violated side does not say so,
+/// since a working row is not among the sides it reads.
+///
+/// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
+/// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
+/// mode, exception flags included; a caller that rounds otherwise gets kFpEnvironmentUnsupported.
 ///
 /// Limits of this version. The phase can cycle; only the iteration limit ends a cycle. The drift of
-/// the working rows is left uncorrected between resets. kFeasible is read from the expanded
-/// tolerances and is not a certificate. Nothing in the shipped engines calls this module yet.
+/// the working rows is left uncorrected between resets. Nothing in the shipped engines calls this
+/// module yet, and a build with HVEN_FP_MODE=FAST does not contain it.
 
 namespace hven::detail::kernel {
 
 enum class StartKind : std::uint8_t {
-    kCold,   ///< cold_crash
-    kSeeded, ///< seeded_crash from `labels`; a held bound outside the kernel's box is dropped
-    kWarm,   ///< `labels` is a complete set from an earlier solve of the same shape
+    kCold, ///< cold_crash
+    /// seeded_crash from `labels`. A label held at a side that is infinite or outside the kernel's
+    /// box is not held.
+    kSeeded,
+    kWarm, ///< `labels` is a complete set from an earlier solve of the same shape
 };
 struct KernelStart {
     StartKind kind = StartKind::kCold;
@@ -43,6 +52,8 @@ struct KernelStart {
 };
 
 enum class TraceKind : std::uint8_t {
+    kStartValue,     ///< the start gave variable label the value, not the caller's
+    kRelabel,        ///< label changed its state outside an exchange; value: the new LabelState
     kPhase0,         ///< phase 0 moved x
     kIteration,      ///< an iteration began; value: the number of violated sides
     kEnter,          ///< label is tried; value: its reduced cost
@@ -56,6 +67,10 @@ enum class TraceKind : std::uint8_t {
     kReset,          ///< a reset began; value: 0 at the end of a sequence, 1 at a phase-1 optimum
     kResetMove,      ///< a reset moved x; value: the fraction of the correction made
     kVerifier,       ///< a certificate was read; value: 1 if it proves infeasibility
+    kOpened,       ///< label, a snapped pair, got its whole range; value: its state, as LabelState
+    kSubtolerance, ///< the solve ends without a verdict though label has the reduced cost value
+    kEndPoint,     ///< the end point was tested; the worst row's slack label and its residual
+    kFinalClamp,   ///< variable label was outside its bounds at the end and is returned at value
 };
 struct TraceEvent {
     TraceKind kind;
@@ -69,45 +84,58 @@ struct KernelOptions {
     /// 0: max(500, 5 (variables + inequality rows + variables with a finite bound)).
     Index max_iterations = 0;
     basis::BasisOptions basis;
-    std::vector<TraceEvent> *trace = nullptr; ///< events are appended
+    /// Called for each event, in the caller's floating-point mode. The events of one step come
+    /// after the step is complete. The solve ends at once if the call leaves another rounding mode
+    /// behind.
+    std::function<void(const TraceEvent &)> trace;
 };
 
 enum class KernelStatus : std::uint8_t {
-    kFeasible, ///< no violated side is left: see the limits above
+    kFeasible, ///< every bound holds at x, and every row within cert::end_point_tolerance
     kInfeasible,
     kIterationLimit,
     kNumericalError,
 };
 enum class KernelReason : std::uint8_t {
     kNone,
-    kCrossedBounds,         ///< the bounds of `label` cross by more than the tolerance
-    kFarkasCertificate,     ///< `multipliers` proves infeasibility
-    kIterationCap,          ///< the iteration limit
-    kPhase1Budget,          ///< half of it, at least 1
-    kInfeasibleUncertified, ///< no feasible point found and no proof: the problem can be feasible
-    kBoxContractViolation,  ///< the kernel's box is not ordered (a defect)
-    kBasis,                 ///< `basis_reason`
+    kCrossedBounds,          ///< the bounds of `label` cross by more than the tolerance
+    kFarkasCertificate,      ///< `multipliers` proves infeasibility
+    kIterationCap,           ///< the iteration limit
+    kPhase1Budget,           ///< half of it, at least 1
+    kInfeasibleUncertified,  ///< no feasible point found and no proof: the problem can be feasible
+    kFeasibilityUncertified, ///< no violated side was left, but the end point failed its test
+    kFpEnvironmentUnsupported, ///< no guard for this target, or not rounding to nearest
+    kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
+    kBasis,                    ///< `basis_reason`
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
 
 struct KernelCounters {
     Index bounds_snapped = 0;
-    Index rows_scale_clamped = 0;   ///< rows whose scale was limited, or whose norm exceeds 1
-    Index seed_nonfinite = 0;       ///< start coordinates replaced by 0
-    Index phase0_outside_box = 0;   ///< variables phase 0 left outside their bounds
-    Index resets_a = 0;             ///< resets begun at the end of an expanding sequence
-    Index resets_b = 0;             ///< resets begun at a phase-1 optimum
-    Index expand_reset_partial = 0; ///< corrections of a reset made in part or not at all
+    Index bounds_opened = 0;             ///< snapped pairs that got their whole range back
+    Index rows_scale_clamped = 0;        ///< rows whose scale was limited, or whose norm exceeds 1
+    Index seed_nonfinite = 0;            ///< start coordinates replaced by 0
+    Index seed_crash_failed = 0;         ///< seeded starts that fell back to the slack basis
+    Index phase0_outside_box = 0;        ///< variables phase 0 left outside their bounds
+    Index resets_a = 0;                  ///< resets begun at the end of an expanding sequence
+    Index resets_b = 0;                  ///< resets begun at a phase-1 optimum
+    Index expand_reset_partial_zero = 0; ///< corrections of a reset a variable blocked entirely
+    Index expand_reset_partial_cut = 0;  ///< corrections made in part
     Index zero_steps = 0;
     Index zero_step_run_max = 0;
-    // Left out of a ratio test: sides whose nonzero rate is too small, by kind, and violated sides
-    // whose distance over rate overflows.
+    // Left out of the ratio test of a label that entered: sides whose nonzero rate is too small, by
+    // kind, and violated sides whose distance over rate overflows.
     Index phase1_rt_ignored_bound = 0;
     Index phase1_rt_ignored_row = 0;
     Index phase1_rt_ignored_member = 0;
     Index phase1_rt_ignored_overflow = 0;
-    Index phase1_rt_clamped = 0; ///< coordinates a step clamped
+    // Coordinates a step clamped: their rate was ignored, or the step was rounded past the bound.
+    Index phase1_rt_clamped_ignored = 0;
+    Index phase1_rt_clamped_overshoot = 0;
+    /// Steps decided or limited by a basic variable whose rate is small enough, relative to the
+    /// direction, to be rounding noise. Only counted.
+    Index phase1_weak_stop = 0;
     // Entering labels passed over, by cause.
     Index phase1_ineligible_slope = 0;
     Index phase1_ineligible_nonfinite = 0;
@@ -137,18 +165,32 @@ struct KernelResult {
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 
-    std::vector<double> x;     ///< inside the kernel's box, exactly; empty if the solve never began
-    StartingLabels labels;     ///< likewise
+    /// Inside the kernel's box, exactly. For kCrossedBounds, and for kFpEnvironmentUnsupported
+    /// found before the solve began: the caller's start, or 0.
+    std::vector<double> x;
+    StartingLabels labels;     ///< empty if the solve never began
     std::vector<double> shift; ///< by row: a working row's residual at its side, scaled; else 0
     Index superbasics = 0;
-    std::vector<double> multipliers; ///< of the unscaled rows, for kFarkasCertificate only
+    /// By row, of the caller's rows; 0 unless the reason is kFarkasCertificate. Then y proves by
+    /// itself that the rows cannot hold in the box, and is bitwise what verify_farkas_exact read:
+    ///   min over the box of sum y_i a_i'x > sum_{y_i > 0} y_i row_upper_i
+    ///                                       + sum_{y_i < 0} y_i row_lower_i,
+    /// while every x that satisfies the rows has <=. The box is the kernel's, with the range
+    /// [upper, lower] of every snapped pair. No entry weights a side that does not exist.
+    std::vector<double> multipliers;
+
+    /// The test of the end point: the row whose residual was the largest part of its tolerance,
+    /// both in the caller's units. -1 if there was no test, or no row with a finite side.
+    Index end_row = -1;
+    double end_residual = 0.0;
+    double end_tolerance = 0.0;
 
     Index iterations = 0;
     Index iteration_cap = 0;
     Index expand_step = 0;   ///< k
     Index expand_length = 0; ///< K
 
-    std::vector<SnappedPair> snapped;
+    std::vector<SnappedPair> snapped; ///< an opened one with its value at x
     std::vector<Index> trust_region_pins;
     KernelCounters counters;
     basis::LayerCounters layer;
@@ -156,9 +198,16 @@ struct KernelResult {
 };
 
 /// Runs the feasibility phases once.
-/// @throws std::invalid_argument for the data read_problem rejects, a negative max_iterations, or a
-/// start whose sizes or number of basic labels do not fit the problem.
+/// @throws std::invalid_argument for the data read_problem rejects, a negative max_iterations, a
+/// start whose sizes do not fit the problem, or a warm start with more basic labels than rows.
 [[nodiscard]] KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                                const KernelOptions &options = {});
+/// The same with a basis layer that is kept from solve to solve, for its condition record. Its
+/// options stand in place of options.basis, except for a seeded start's factorization; the
+/// result's layer and factor counters are the layer's, over all its solves. The layer must not be
+/// used for anything but the next call here afterwards: the matrix it refers to is gone.
+[[nodiscard]] KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
+                                               const KernelOptions &options,
+                                               basis::BasisLayer &layer);
 
 } // namespace hven::detail::kernel

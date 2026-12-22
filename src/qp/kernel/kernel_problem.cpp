@@ -12,11 +12,14 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
+
+#include "build_mode.h"
 
 namespace hven::detail::kernel {
 
@@ -143,14 +146,11 @@ struct Pair {
 };
 // The sides as the kernel and the verifier read them.
 Pair read_sides(double lower, double upper, double infinite_bound, const char *what, Index index) {
-    if (nan(lower) || nan(upper)) {
+    // Tested as given: once replaced, two equal sides beyond the bound would be a half-line.
+    if (nan(lower) || nan(upper) || lower >= infinite_bound || upper <= -infinite_bound) {
         refuse("{} {} has sides {} and {}", what, index, lower, upper);
     }
-    const Pair p{lower <= -infinite_bound ? -kInf : lower, upper >= infinite_bound ? kInf : upper};
-    if (p.lower == kInf || p.upper == -kInf) {
-        refuse("{} {} has sides {} and {}", what, index, lower, upper);
-    }
-    return p;
+    return {lower <= -infinite_bound ? -kInf : lower, upper >= infinite_bound ? kInf : upper};
 }
 
 // The rows from the columns.
@@ -203,7 +203,75 @@ bool settle_pair(Pair &p, Index label, double tolerance, std::vector<SnappedPair
     return false;
 }
 
+// The sides of a row and their feasibility tolerances, multiplied by the row's power of two.
+struct RowSides {
+    Pair side;
+    Pair delta;
+    bool exact; // every finite side stayed finite, and nonzero if it was
+};
+RowSides scale_sides(const Pair &b, double feasibility_tolerance, int exponent) {
+    const double given[4] = {b.lower, b.upper,
+                             feasibility_tolerance * std::max(1.0, std::abs(b.lower)),
+                             feasibility_tolerance * std::max(1.0, std::abs(b.upper))};
+    double scaled[4];
+    cert::scale_by_power(given, exponent, scaled);
+    // A tolerance that overflows is the largest double: the expanding one is computed from it.
+    constexpr double kLargest = std::numeric_limits<double>::max();
+    RowSides out{{scaled[0], scaled[1]},
+                 {finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
+                  finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
+                 true};
+    for (int side = 0; side < 2; ++side) {
+        out.exact = out.exact && finite(given[side]) == finite(scaled[side]) &&
+                    (magnitude_bits(given[side]) == 0) == (magnitude_bits(scaled[side]) == 0);
+    }
+    return out;
+}
+
 } // namespace
+
+double KernelProblem::smallest_tolerance() const {
+    double out = 0.0;
+    bool found = false;
+    for (Index i = 0; i < rows; ++i) {
+        for (const bool below : {true, false}) {
+            if (finite((below ? lower : upper)[at(cols + i)])) {
+                const double d = (below ? delta_lower : delta_upper)[at(i)];
+                out = found ? std::min(out, d) : d;
+                found = true;
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<Index> open_snapped(KernelProblem &p) {
+    std::vector<Index> opened;
+    for (SnappedPair &s : p.snapped) {
+        const Index l = s.label;
+        if (l < p.cols) {
+            const cert::Window w = cert::window_around(s.value, p.verifier_lower[at(l)],
+                                                       p.verifier_upper[at(l)], p.trust_radius);
+            if (!(w.lower < w.upper)) {
+                continue;
+            }
+            p.lower[at(l)] = w.lower;
+            p.upper[at(l)] = w.upper;
+        } else {
+            const Index i = l - p.cols;
+            const RowSides r =
+                scale_sides({p.verifier_row_lower[at(i)], p.verifier_row_upper[at(i)]},
+                            p.feasibility_tolerance, p.exponent[at(i)]);
+            p.lower[at(l)] = r.side.lower;
+            p.upper[at(l)] = r.side.upper;
+            p.delta_lower[at(i)] = r.delta.lower;
+            p.delta_upper[at(i)] = r.delta.upper;
+        }
+        s.opened = true;
+        opened.push_back(l);
+    }
+    return opened;
+}
 
 ProblemReading read_problem(const KernelInput &in) {
     // Bounds can differ by a subnormal amount.
@@ -236,16 +304,13 @@ ProblemReading read_problem(const KernelInput &in) {
     for (Index i = 0; i < m; ++i) {
         pairs.push_back(
             read_sides(in.row_lower[at(i)], in.row_upper[at(i)], in.infinite_bound, "row", i));
-        if (in.row_lower[at(i)] == in.row_upper[at(i)] &&
-            !(finite(pairs.back().lower) && finite(pairs.back().upper))) {
-            refuse("row {} is an equality with the infinite side {}", i, in.row_lower[at(i)]);
-        }
     }
 
     p.rows = m;
     p.cols = n;
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
+    p.trust_radius = in.trust_radius;
     const std::vector<Pair> given = pairs;
     for (Index l = 0; l < n + m; ++l) {
         if (!settle_pair(pairs[at(l)], l, in.feasibility_tolerance, p.snapped)) {
@@ -299,27 +364,22 @@ ProblemReading read_problem(const KernelInput &in) {
         const auto first = at(p.row_start[at(i)]);
         const std::span<double> row(p.row_values.data() + first,
                                     at(p.row_start[at(i) + 1]) - first);
-        const cert::RowScale s = cert::row_scale(row, b.lower, b.upper);
+        // The sides of a snapped pair are multiplied too, should it be opened.
+        const double sides[4] = {b.lower, b.upper, p.verifier_row_lower.back(),
+                                 p.verifier_row_upper.back()};
+        const cert::RowScale s = cert::row_scale(row, sides);
         p.exponent.push_back(s.exponent);
         p.off_scale.push_back(s.off_scale ? 1 : 0);
         p.rows_off_scale += s.off_scale ? 1 : 0;
         cert::scale_by_power(row, s.exponent, row);
 
         // The sides, then their tolerances.
-        const double unscaled[4] = {b.lower, b.upper,
-                                    in.feasibility_tolerance * std::max(1.0, std::abs(b.lower)),
-                                    in.feasibility_tolerance * std::max(1.0, std::abs(b.upper))};
-        double scaled[4];
-        cert::scale_by_power(unscaled, s.exponent, scaled);
-        p.lower.push_back(scaled[0]);
-        p.upper.push_back(scaled[1]);
-        p.delta_lower.push_back(finite(b.lower) ? scaled[2] : 0.0);
-        p.delta_upper.push_back(finite(b.upper) ? scaled[3] : 0.0);
-        for (int side = 0; side < 2; ++side) {
-            out.scaling_exact =
-                out.scaling_exact && finite(unscaled[side]) == finite(scaled[side]) &&
-                (magnitude_bits(unscaled[side]) == 0) == (magnitude_bits(scaled[side]) == 0);
-        }
+        const RowSides r = scale_sides(b, in.feasibility_tolerance, s.exponent);
+        p.lower.push_back(r.side.lower);
+        p.upper.push_back(r.side.upper);
+        p.delta_lower.push_back(r.delta.lower);
+        p.delta_upper.push_back(r.delta.upper);
+        out.scaling_exact = out.scaling_exact && r.exact;
     }
     store_by_columns(p);
     return out;

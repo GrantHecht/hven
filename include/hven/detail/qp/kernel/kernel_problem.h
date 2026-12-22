@@ -37,16 +37,20 @@ struct KernelInput {
     double trust_radius = std::numeric_limits<double>::infinity();
     double feasibility_tolerance = 1e-9;
     double optimality_tolerance = 1e-9;
-    /// A lower side at or below its negative, or an upper side at or above it, does not exist.
+    /// A lower side at or below its negative, or an upper side at or above it, does not exist; a
+    /// lower side at or above it, or an upper side at or below its negative, is invalid.
     double infinite_bound = 1e20;
 };
 
-/// A pair of bounds crossed by no more than the feasibility tolerance: both became `value`.
+/// A pair of bounds crossed by no more than the feasibility tolerance: both became the midpoint,
+/// and `value` is that, until open_snapped gives the label the range [upper, lower] between the
+/// two.
 struct SnappedPair {
     Index label;
     double value;
     double above_upper; ///< value - upper, at the caller's bounds
     double below_lower; ///< lower - value
+    bool opened = false;
 };
 
 /// The kernel's copy. Rows are multiplied by powers of two, exactly; columns and the box are not
@@ -56,6 +60,7 @@ struct KernelProblem {
     Index cols = 0;
     double feasibility_tolerance = 0.0;
     double optimality_tolerance = 0.0;
+    double trust_radius = 0.0;
 
     std::vector<Index> col_start; ///< by columns, scaled
     std::vector<Index> row_index;
@@ -95,7 +100,14 @@ struct KernelProblem {
     [[nodiscard]] bool fixed(Index label) const {
         return lower[static_cast<std::size_t>(label)] == upper[static_cast<std::size_t>(label)];
     }
+    /// The smallest feasibility tolerance of a finite row side, scaled; 0 if there is none.
+    [[nodiscard]] double smallest_tolerance() const;
 };
+
+/// Opens the snapped pairs: a variable gets the part of [upper, lower] within the trust radius of
+/// its value, a row gets both sides back, with their tolerances. Changes only the labels that end
+/// with lower < upper, and marks them. Returns them, by increasing label.
+std::vector<Index> open_snapped(KernelProblem &problem);
 
 struct ProblemReading {
     /// The smallest label whose bounds cross by more than the feasibility tolerance, -1 if there is
@@ -110,10 +122,11 @@ struct ProblemReading {
 
 /// Validates and copies the problem.
 /// @throws std::invalid_argument naming the offending index: inconsistent sizes, a malformed or
-/// repeated matrix entry, a value of A, c or H that is not finite, a NaN bound, a lower side of
-/// +inf or an upper side of -inf, an equality row with a side that does not exist, an H that is
-/// not exactly symmetric with both triangles stored and sorted, a trust radius that is NaN or
-/// negative, or a tolerance or infinite_bound that is not positive (a tolerance: finite too).
+/// repeated matrix entry, a value of A, c or H that is not finite, a NaN bound, a lower side at or
+/// above infinite_bound or an upper side at or below its negative (so two equal sides beyond it,
+/// too), an H that is not exactly symmetric with both triangles stored and sorted, a trust radius
+/// that is NaN or negative, or a tolerance or infinite_bound that is not positive (a tolerance:
+/// finite too).
 [[nodiscard]] ProblemReading read_problem(const KernelInput &in);
 
 } // namespace hven::detail::kernel

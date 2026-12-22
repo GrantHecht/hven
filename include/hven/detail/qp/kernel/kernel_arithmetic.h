@@ -10,8 +10,9 @@
 
 /// @file
 /// @brief The exact decisions and one-sided bounds of the QP kernel's feasibility phases that
-/// depend on IEEE evaluation: crossed bounds, the box, the scaling of a row, which coordinates a
-/// step clamped, and the margin of an infeasibility certificate.
+/// depend on IEEE evaluation: crossed bounds, the box, the scaling of a row, the slope of the sum
+/// of infeasibilities, which coordinates a step clamped, the test of the point the phases end at,
+/// and the margin of an infeasibility certificate.
 ///
 /// Free functions over plain arrays; no solver state. They run in a strict-FP translation unit
 /// under FpEnvGuard, so a result does not depend on the caller's floating-point environment. The
@@ -41,8 +42,10 @@ struct Window {
     double upper;
 };
 [[nodiscard]] Window window_around_origin(double lower, double upper, double radius);
+/// The same around a given point of [lower, upper], which stays inside.
+[[nodiscard]] Window window_around(double centre, double lower, double upper, double radius);
 
-/// The power of two that scales a row and its two sides. The exponent brings the row's 2-norm into
+/// The power of two that scales a row and its sides. The exponent brings the row's 2-norm into
 /// [1/2, 1), and one lower where the outward-rounded norm still exceeds 1; it is limited to the
 /// range in which every entry and every finite side is multiplied exactly. off_scale: the limit
 /// was felt, or the outward-rounded norm of the scaled row exceeds 1. Zero entries are ignored; a
@@ -51,17 +54,57 @@ struct RowScale {
     int exponent = 0;
     bool off_scale = false;
 };
-[[nodiscard]] RowScale row_scale(std::span<const double> entries, double lower, double upper);
+[[nodiscard]] RowScale row_scale(std::span<const double> entries, std::span<const double> sides);
 
 /// out_i = in_i 2^exponent, exact for an exponent from row_scale. The spans may be the same.
 /// @throws std::invalid_argument if their sizes differ.
 void scale_by_power(std::span<const double> in, int exponent, std::span<double> out);
+
+/// The slope of the sum of infeasibilities along a direction: 0 plus each term in turn, in the
+/// order given, rounded to nearest. `change` holds, for each violated side that counts, the rate at
+/// which its residual changes, by increasing label. The error bound of the sum (SlopeBound in
+/// proofs/lean/QpKernelProofs) is proved for this order.
+[[nodiscard]] double phase1_slope(std::span<const double> change);
 
 /// Marks the coordinates whose stored value after a step is not fl(x_j + fl(alpha d_j)), i.e. those
 /// certified_axpy clamped or snapped, and returns their number.
 /// @throws std::invalid_argument if the sizes differ.
 Index mark_clamped(std::span<const double> x, double alpha, std::span<const double> d,
                    std::span<const double> x_plus, std::span<std::uint8_t> clamped);
+
+/// Rows with their sides, scaled: row i is the caller's times 2^exponent[i].
+struct ScaledRows {
+    std::span<const std::int64_t> start; ///< one more than there are rows
+    std::span<const std::int64_t> column;
+    std::span<const double> value;
+    std::span<const double> lower;
+    std::span<const double> upper;
+    std::span<const int> exponent;
+};
+
+/// The largest residual, in the scaled row, at which the point the phases end at is accepted:
+///   feasibility_tolerance max(2^exponent, |side|, norm1 x_max), rounded down.
+/// Finite: a product that overflows counts as the largest double, which is below it.
+/// `norm1` is the 1-norm of the scaled row, `x_max` the largest |x_j|.
+[[nodiscard]] double end_point_tolerance(double feasibility_tolerance, double side, double norm1,
+                                         double x_max, int exponent);
+
+/// What read_end_point found. The row is the one whose residual is the largest part of its
+/// tolerance; residual and tolerance are in the caller's units.
+struct EndPoint {
+    bool passed = false;
+    std::int64_t outside_box = -1; ///< the first variable not inside its bounds, -1 if none
+    std::int64_t row = -1;         ///< -1 if no row has a finite side
+    double residual = 0.0;         ///< an upper bound of the exact one, positive beyond the side
+    double tolerance = 0.0;
+};
+/// Tests every bound and every finite row side at x, once: passed iff each x_j is inside its bounds
+/// exactly and no row side is exceeded by more than end_point_tolerance, with the rounding error of
+/// the residual counted against the point. Anything that is not finite fails.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] EndPoint read_end_point(const ScaledRows &rows, std::span<const double> x,
+                                      std::span<const double> lower, std::span<const double> upper,
+                                      double feasibility_tolerance);
 
 /// An upper bound of factor * sum_i |weight_i| tolerance_i; +inf if it overflows, NaN if an
 /// argument is. Tolerances and factor are not negative.

@@ -12,6 +12,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -22,7 +23,18 @@
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+
+#include "build_mode.h"
+
+#if defined(__GNUC__) || defined(__clang__)
+#define HVEN_KERNEL_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define HVEN_KERNEL_NOINLINE __declspec(noinline)
+#else
+#define HVEN_KERNEL_NOINLINE
+#endif
 
 namespace hven::detail::kernel {
 
@@ -34,6 +46,7 @@ using basis::LayerOutcome;
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kInfeasibilityMargin = 10.0;
+constexpr double kWeakRate = 0x1p-20; // relative to the direction: phase1_weak_stop
 constexpr double kSlopeFactor = 10.0; // of the optimality tolerance: reduced costs and slopes
 constexpr Index kResetsAtOptimum = 2;
 constexpr Index kIterationFloor = 500;
@@ -44,12 +57,23 @@ std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 // Read from the bit pattern, so that no fast-math mode can fold a check away.
 bool finite(double v) { return ((std::bit_cast<std::uint64_t>(v) >> 52U) & 0x7ffU) != 0x7ffU; }
 
+double inside(double v, double lower, double upper) { return std::min(std::max(v, lower), upper); }
+
+// The floating-point mode of the solve is gone: nothing computed since the last test counts.
+struct ModeLost {};
+// A row's activity, or the way to one of its sides, overflowed at a point that is finite.
+struct NonfiniteRow {};
+
 class Solve {
   public:
-    Solve(const KernelProblem &problem, const KernelOptions &options, KernelResult &result)
-        : p_(problem), options_(options), out_(result), count_(result.counters),
-          layer_(options.basis), n_(problem.cols), m_(problem.rows),
-          threshold_(kSlopeFactor * problem.optimality_tolerance) {}
+    // The problem's box changes if snapped pairs are opened.
+    Solve(KernelProblem &problem, const KernelOptions &options, KernelResult &result,
+          basis::BasisLayer &layer, cert::SolveFpGuard &guard)
+        : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
+          guard_(guard), n_(problem.cols), m_(problem.rows),
+          threshold_(kSlopeFactor * problem.optimality_tolerance),
+          delta_min_(problem.smallest_tolerance()),
+          nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed) {}
 
     void run(const KernelStart &start);
 
@@ -100,9 +124,21 @@ class Solve {
 
     // ---- ends --------------------------------------------------------------------------------
 
-    void trace(TraceKind kind, Index label, double v) const {
-        if (options_.trace != nullptr) {
-            options_.trace->push_back({kind, iterations_, k_, label, v});
+    void trace(TraceKind kind, Index label, double v) {
+        if (!options_.trace) {
+            return;
+        }
+        const TraceEvent e{kind, iterations_, k_, label, v};
+        if (holding_) {
+            held_.push_back(e);
+        } else {
+            emit(e);
+        }
+    }
+    void emit(const TraceEvent &e);
+    static void check_mode() {
+        if (!cert::SolveFpGuard::holds()) {
+            throw ModeLost{};
         }
     }
     void end(KernelStatus status, KernelReason reason) {
@@ -113,13 +149,19 @@ class Solve {
         end(KernelStatus::kNumericalError, KernelReason::kBasis);
         out_.basis_reason = reason;
     }
+    // The same for a reason found here: the layer counts it.
+    void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
+    // The only way to kFeasible.
+    void end_feasible();
+    void end_without_verdict();
     void write_result();
 
     // ---- state changes -----------------------------------------------------------------------
 
     void refresh_activity();
     void read_shift(Index row);
-    void find_violations();
+    // With `entering` as a basic label in place of `leaving`, if they are given.
+    void find_violations(Index entering = -1, Index leaving = -1);
     // Books what a call of the layer did to the labels. False: the solve has ended.
     bool absorb(const LayerOutcome &o);
     void set_step_box();
@@ -130,6 +172,7 @@ class Solve {
 
     // ---- the phases --------------------------------------------------------------------------
 
+    void solve(const KernelStart &start, Index cap);
     bool set_start(const KernelStart &start);
     bool phase0();
     Next iterate();
@@ -137,22 +180,30 @@ class Solve {
     Answer price();
     // The candidates of a pricing pass as a heap, the best one first. True: a barred label would
     // have been one.
-    bool collect_candidates(std::vector<Candidate> &candidates, bool &below_threshold) const;
+    bool collect_candidates(std::vector<Candidate> &candidates);
     // Takes the step along the direction in by_position_, or returns false: q is not eligible.
     bool try_step(Index q, double direction, Answer &answer);
     void collect_sides(Index q, double direction);
     void reread_clamped_shifts(Index q, Index clamped);
     Answer commit_step(Index q, const Stop &stop, double alpha);
+    Answer make_step(Index q, const Stop &stop, double alpha);
     bool certify_infeasible();
+    // Gives the snapped pairs their whole ranges, once in a solve. False: nothing changed.
+    bool open_pairs();
 
-    const KernelProblem &p_;
+    KernelProblem &p_;
     const KernelOptions &options_;
     KernelResult &out_;
     KernelCounters &count_;
-    basis::BasisLayer layer_;
+    basis::BasisLayer &layer_;
+    cert::SolveFpGuard &guard_;
     Index n_;
     Index m_;
     double threshold_;
+    double delta_min_;
+    Index nonfinite_removed_; // the layer's count before this solve
+    bool started_ = false;    // the layer holds this solve's labels
+    bool opening_tried_ = false;
 
     std::vector<double> x_;
     std::vector<NonbasicSide> side_;  // by label, read where nonbasic
@@ -168,6 +219,11 @@ class Solve {
     Index length_ = kExpandLength;
     Index zero_run_ = 0;
 
+    bool holding_ = false; // events wait until the step they belong to is complete
+    std::vector<TraceEvent> held_;
+    bool finishing_ = false;
+    bool mode_lost_ = false; // by a call of the trace while finishing
+
     // Work space.
     std::vector<double> rhs_;
     std::vector<double> pi_;
@@ -182,9 +238,38 @@ class Solve {
     std::vector<HardSide> sides_;
     std::vector<NonbasicSide> sides_at_; // which side of its label each hard side is
     std::vector<Breakpoint> breakpoints_;
+    std::vector<double> change_; // the terms of the slope, by label
     double slope_ = 0.0;
     double norm_ = 0.0;
+    struct Ignored {
+        Index bound = 0;
+        Index row = 0;
+        Index member = 0;
+        Index overflow = 0;
+    };
+    Ignored ignored_; // by the last ratio test
+    Candidate within_{0, -1,
+                      0};      // the largest reduced cost of the pass that is within the threshold
+    bool passed_over_ = false; // the pass tried a label
 };
+
+void Solve::emit(const TraceEvent &e) {
+    // Before the call too: setting the mode anew after it would hide that it was lost before.
+    if (finishing_) {
+        mode_lost_ = mode_lost_ || !cert::SolveFpGuard::holds();
+    } else {
+        check_mode();
+    }
+    {
+        const cert::SolveFpGuard::Suspended callers_mode(guard_);
+        options_.trace(e);
+    }
+    if (finishing_) {
+        mode_lost_ = mode_lost_ || !cert::SolveFpGuard::holds();
+    } else {
+        check_mode();
+    }
+}
 
 // ---- state changes ---------------------------------------------------------------------------
 
@@ -195,6 +280,10 @@ void Solve::refresh_activity() {
             sum += p_.row_values[at(t)] * x_[at(p_.col_index[at(t)])];
         }
         activity_[at(i)] = sum;
+        // As NaN it would pass for a row that holds.
+        if (!finite(sum) && !finishing_) {
+            throw NonfiniteRow{};
+        }
     }
 }
 
@@ -203,22 +292,29 @@ void Solve::read_shift(Index row) {
     const double b = bound(n_ + row, side_[at(n_ + row)]);
     shift_[at(row)] = activity_[at(row)] - b;
     target_[at(row)] = b + shift_[at(row)];
+    if (!finite(shift_[at(row)]) && !finishing_) {
+        throw NonfiniteRow{};
+    }
 }
 
-void Solve::find_violations() {
+void Solve::find_violations(Index entering, Index leaving) {
     violated_.clear();
     std::fill(cost_.begin(), cost_.end(), 0.0);
     std::fill(beyond_.begin(), beyond_.end(), static_cast<signed char>(0));
     for (Index l = 0; l < total(); ++l) {
         const LabelState s = layer_.state(l);
-        if (s != LabelState::kBasic && s != LabelState::kSuperbasic) {
+        if (l != entering &&
+            (l == leaving || (s != LabelState::kBasic && s != LabelState::kSuperbasic))) {
             continue;
         }
         for (const NonbasicSide side : {NonbasicSide::kLower, NonbasicSide::kUpper}) {
             if (!finite(bound(l, side))) {
                 continue;
             }
-            const double r = residual(l, side);
+            const double r = residual(l, side); // -infinity is inside
+            if (r == kInf) {
+                throw NonfiniteRow{};
+            }
             const double tolerance =
                 is_slack(l) ? expanded_tolerance(delta(l - n_, side), k_, length_) : 0.0;
             if (!(r <= tolerance)) {
@@ -264,32 +360,38 @@ void Solve::take_step() {
 // ---- the start -------------------------------------------------------------------------------
 
 bool Solve::set_start(const KernelStart &start) {
-    x_ = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
+    const std::vector<double> given = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
+    x_ = given;
     for (Index j = 0; j < n_; ++j) {
         if (!finite(x_[at(j)])) {
             x_[at(j)] = 0.0;
             ++count_.seed_nonfinite;
         }
-        x_[at(j)] = std::min(std::max(x_[at(j)], p_.lower[at(j)]), p_.upper[at(j)]);
+        x_[at(j)] = inside(x_[at(j)], p_.lower[at(j)], p_.upper[at(j)]);
     }
     StartingLabels labels =
         start.kind == StartKind::kCold ? cold_crash(p_.matrix(), p_.box(), x_) : start.labels;
+    BasisReason failure = BasisReason::kNone;
     if (start.kind == StartKind::kSeeded) {
+        // A side that does not exist, or that the trust region cut off, is not held.
         for (Index j = 0; j < n_; ++j) {
             const double held = labels.side[at(j)] == NonbasicSide::kLower ? p_.bound_lower[at(j)]
                                                                            : p_.bound_upper[at(j)];
             if (!finite(held) || held < p_.lower[at(j)] || held > p_.upper[at(j)]) {
-                labels.state[at(j)] = LabelState::kSuperbasic; // not held by the guess
+                labels.state[at(j)] = LabelState::kSuperbasic;
+            }
+        }
+        for (Index l = n_; l < total(); ++l) {
+            if (!finite(bound(l, labels.side[at(l)]))) {
+                labels.state[at(l)] = LabelState::kBasic;
             }
         }
         SeededCrash crash = seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis);
-        if (crash.reason != BasisReason::kNone) {
-            out_.labels = std::move(crash.labels);
-            end(crash.reason);
-            return false;
-        }
+        count_.seed_crash_failed += crash.failed ? 1 : 0;
+        failure = crash.reason;
         labels = std::move(crash.labels);
     }
+    const std::vector<LabelState> chosen = labels.state;
     side_ = std::move(labels.side);
     target_.assign(at(m_), 0.0);
     (void)basis::fit_start_labels(p_.box(), {labels.state, side_, x_, target_});
@@ -313,12 +415,31 @@ bool Solve::set_start(const KernelStart &start) {
     box_lower_.assign(at(n_), 0.0);
     box_upper_.assign(at(n_), 0.0);
     clamped_.assign(at(n_), 0);
-    refresh_activity();
     out_.labels.state = labels.state;
+    refresh_activity();
+    for (Index j = 0; j < n_; ++j) {
+        if (!(x_[at(j)] == given[at(j)])) {
+            trace(TraceKind::kStartValue, j, x_[at(j)]);
+        }
+    }
+    for (Index l = 0; l < total(); ++l) {
+        if (labels.state[at(l)] != chosen[at(l)]) {
+            trace(TraceKind::kRelabel, l, static_cast<double>(labels.state[at(l)]));
+        }
+    }
+    if (failure != BasisReason::kNone) {
+        raise(failure);
+        return false;
+    }
     if (m_ == 0) { // the basis layer needs a row
         return true;
     }
-    return absorb(layer_.start(p_.matrix(), p_.box(), labels.state, point()));
+    started_ = true;
+    // The labels of an earlier solve only are compared with the layer's condition record.
+    const basis::SeedOrigin origin =
+        start.kind == StartKind::kWarm ? basis::SeedOrigin::kEarlierSolve : basis::SeedOrigin::kNew;
+    return absorb(layer_.start(p_.matrix(), p_.box(), labels.state, point(),
+                               basis::kNoSuperbasicLimit, origin));
 }
 
 // Puts the working rows on their targets: B d = target - A x, with one refinement. The step is
@@ -369,15 +490,15 @@ bool Solve::phase0() {
             box_upper_[at(j)] = basic ? kInf : p_.upper[at(j)];
         }
         if (!form_step(1.0, {})) {
-            end(BasisReason::kNonfiniteSolve);
+            raise(BasisReason::kNonfiniteSolve);
             return false;
         }
         take_step();
-        trace(TraceKind::kPhase0, -1, 1.0);
         for (Index j = 0; j < n_; ++j) {
-            const bool inside = p_.lower[at(j)] <= x_[at(j)] && x_[at(j)] <= p_.upper[at(j)];
-            count_.phase0_outside_box += inside ? 0 : 1;
+            const bool in_box = p_.lower[at(j)] <= x_[at(j)] && x_[at(j)] <= p_.upper[at(j)];
+            count_.phase0_outside_box += in_box ? 0 : 1;
         }
+        trace(TraceKind::kPhase0, -1, 1.0);
         return true;
     }
 }
@@ -416,10 +537,6 @@ Solve::Next Solve::reset(ResetKind kind) {
         std::fill(d_.begin(), d_.end(), 0.0);
         const std::span<const Index> labels = layer_.labels();
         double theta = 1.0;
-        double norm = 0.0;
-        for (std::size_t c = 0; c < labels.size(); ++c) {
-            norm = std::max(norm, std::abs(by_position_[c]));
-        }
         for (std::size_t c = 0; c < labels.size(); ++c) {
             const Index j = labels[c];
             if (is_slack(j)) {
@@ -429,25 +546,27 @@ Solve::Next Solve::reset(ResetKind kind) {
             const double x = x_[at(j)];
             d_[at(j)] = v;
             if (v > 0.0 && x <= p_.upper[at(j)]) {
-                theta = limit_correction(theta, p_.upper[at(j)] - x, v, norm);
+                theta = limit_correction(theta, p_.upper[at(j)] - x, v, delta_min_);
             } else if (v < 0.0 && x >= p_.lower[at(j)]) {
-                theta = limit_correction(theta, x - p_.lower[at(j)], -v, norm);
+                theta = limit_correction(theta, x - p_.lower[at(j)], -v, delta_min_);
             }
         }
-        count_.expand_reset_partial += theta < 1.0 ? 1 : 0;
+        if (theta < 1.0) {
+            ++(theta > 0.0 ? count_.expand_reset_partial_cut : count_.expand_reset_partial_zero);
+        }
         if (theta > 0.0) {
             set_step_box();
             if (!form_step(theta, {})) {
-                end(BasisReason::kNonfiniteSolve);
+                raise(BasisReason::kNonfiniteSolve);
                 return Next::kEnd;
             }
             take_step();
-            trace(TraceKind::kResetMove, -1, theta);
             for (Index i = 0; i < m_; ++i) {
                 if (working(i)) {
                     read_shift(i);
                 }
             }
+            trace(TraceKind::kResetMove, -1, theta);
         }
         break;
     }
@@ -474,9 +593,9 @@ constexpr auto kWorse = [](const auto &a, const auto &b) {
 };
 } // namespace
 
-bool Solve::collect_candidates(std::vector<Candidate> &candidates, bool &below_threshold) const {
+bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
     candidates.clear();
-    below_threshold = false;
+    within_ = {0.0, -1, 0.0};
     bool barred = false;
     for (Index l = 0; l < total(); ++l) {
         if (p_.fixed(l) || layer_.state(l) == LabelState::kBasic) {
@@ -494,8 +613,8 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates, bool &below_t
             barred = barred || improves(l, d, threshold_);
         } else if (improves(l, d, threshold_)) {
             candidates.push_back({std::abs(d), l, d > 0.0 ? -1.0 : 1.0});
-        } else {
-            below_threshold = below_threshold || improves(l, d, 0.0);
+        } else if (improves(l, d, 0.0) && std::abs(d) > within_.size) {
+            within_ = {std::abs(d), l, d > 0.0 ? -1.0 : 1.0};
         }
     }
     std::make_heap(candidates.begin(), candidates.end(), kWorse);
@@ -525,8 +644,7 @@ Solve::Answer Solve::price() {
             continue;
         }
 
-        bool below_threshold = false;
-        const bool barred = collect_candidates(candidates, below_threshold);
+        const bool barred = collect_candidates(candidates);
         Index solves = 0;
         bool restart = false;
         while (!candidates.empty() && !restart) {
@@ -566,8 +684,9 @@ Solve::Answer Solve::price() {
             return Answer::kBarred;
         }
         // Every candidate was passed over, or there was none.
-        count_.phase1_optimum_ineligible += solves > 0 ? 1 : 0;
-        count_.phase1_optimum_subtol += solves == 0 && below_threshold ? 1 : 0;
+        passed_over_ = solves > 0;
+        count_.phase1_optimum_ineligible += passed_over_ ? 1 : 0;
+        count_.phase1_optimum_subtol += !passed_over_ && within_.label >= 0 ? 1 : 0;
         return Answer::kOptimum;
     }
 }
@@ -579,6 +698,8 @@ void Solve::collect_sides(Index q, double direction) {
     sides_.clear();
     sides_at_.clear();
     breakpoints_.clear();
+    change_.clear();
+    ignored_ = {};
     const std::span<const Index> labels = layer_.labels();
     norm_ = 1.0; // the entering variable moves at rate 1
     for (std::size_t c = 0; c < labels.size(); ++c) {
@@ -603,7 +724,7 @@ void Solve::collect_sides(Index q, double direction) {
         }
         const bool row = is_slack(l);
         if (!rate_counts(r, norm_, l == q)) {
-            ++(row ? count_.phase1_rt_ignored_row : count_.phase1_rt_ignored_bound);
+            ++(row ? ignored_.row : ignored_.bound);
             return;
         }
         HardSide h{l, residual(l, s), std::abs(r), 0.0, 0.0, row};
@@ -620,7 +741,6 @@ void Solve::collect_sides(Index q, double direction) {
     }
     add_side(q);
 
-    slope_ = 0.0;
     for (const Violation &v : violated_) { // by increasing label
         const double r = rate_[at(v.label)];
         const double speed = std::abs(r);
@@ -628,21 +748,22 @@ void Solve::collect_sides(Index q, double direction) {
             continue;
         }
         if (!rate_counts(r, norm_, false)) {
-            ++count_.phase1_rt_ignored_member;
+            ++ignored_.member; // whichever way it moves
             continue;
         }
         if ((r > 0.0) != (v.side == NonbasicSide::kLower)) {
-            slope_ += speed; // away from the violated side
+            change_.push_back(speed); // away from the violated side
             continue;
         }
         const double step = v.residual / speed;
         if (!finite(step)) {
-            ++count_.phase1_rt_ignored_overflow;
+            ++ignored_.overflow;
             continue;
         }
         breakpoints_.push_back({v.label, step, speed});
-        slope_ -= speed;
+        change_.push_back(-speed);
     }
+    slope_ = cert::phase1_slope(change_);
 }
 
 bool Solve::try_step(Index q, double direction, Answer &answer) {
@@ -662,7 +783,7 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     const BreakpointSearch sum = breakpoint_search(breakpoints_, slope_);
     Stop stop{};
     double alpha = 0.0;
-    if (hard.blocker >= 0 && hard.step <= sum.step) {
+    if (side_stops_first(hard, sum)) {
         stop = {sides_[at(hard.blocker)].label, sides_at_[at(hard.blocker)]};
         alpha = hard.step;
     } else if (sum.index >= 0) {
@@ -685,6 +806,15 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     if (!form_step(alpha, std::span<const cert::Snap>(snap.data(), snaps))) {
         return pass_over(count_.phase1_ineligible_refused);
     }
+    count_.phase1_rt_ignored_bound += ignored_.bound;
+    count_.phase1_rt_ignored_row += ignored_.row;
+    count_.phase1_rt_ignored_member += ignored_.member;
+    count_.phase1_rt_ignored_overflow += ignored_.overflow;
+    const auto weak = [&](Index l) { // only basic labels move besides q
+        return l != q && std::abs(rate_[at(l)]) < kWeakRate * norm_;
+    };
+    const bool limited = hard.binding >= 0 && weak(sides_[at(hard.binding)].label);
+    count_.phase1_weak_stop += weak(stop.label) || limited ? 1 : 0;
     answer = commit_step(q, stop, alpha);
     return true;
 }
@@ -692,7 +822,6 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
 // A clamp moved a coordinate off the line: the working rows it appears in take their present
 // activity as their target, so that the next correction does not push against the bound.
 void Solve::reread_clamped_shifts(Index q, Index clamped) {
-    count_.phase1_rt_clamped += clamped;
     if (clamped == 0) {
         return;
     }
@@ -701,6 +830,8 @@ void Solve::reread_clamped_shifts(Index q, Index clamped) {
         if (clamped_[at(j)] == 0) {
             continue;
         }
+        ++(rate_counts(d_[at(j)], norm_, j == q) ? count_.phase1_rt_clamped_overshoot
+                                                 : count_.phase1_rt_clamped_ignored);
         for (Index t = p_.col_start[at(j)]; t < p_.col_start[at(j) + 1]; ++t) {
             touched[at(p_.row_index[at(t)])] = 1;
         }
@@ -719,8 +850,20 @@ void Solve::reread_clamped_shifts(Index q, Index clamped) {
     count_.phase1_clamp_rereads += changed ? 1 : 0;
 }
 
-// The point first, then the shifts a clamp changed, then the labels.
 Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
+    // The caller's trace can end the solve, so it is called when point and labels agree again.
+    holding_ = true;
+    const Answer answer = make_step(q, stop, alpha);
+    holding_ = false;
+    const std::vector<TraceEvent> events = std::exchange(held_, {});
+    for (const TraceEvent &e : events) {
+        emit(e);
+    }
+    return answer;
+}
+
+// The point first, then the shifts a clamp changed, then the labels.
+Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
     assert(finite(bound(stop.label, stop.side)));
     Index clamped = cert::mark_clamped(x_, alpha, d_, x_new_, clamped_);
     if (!is_slack(stop.label) && clamped_[at(stop.label)] != 0) {
@@ -745,7 +888,7 @@ Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
         if (was_superbasic) {
             ++count_.phase1_superbasic_to_nonbasic;
             if (!layer_.to_nonbasic(q)) {
-                end(BasisReason::kLuContractViolation);
+                raise(BasisReason::kLuContractViolation);
                 return Answer::kEnd;
             }
         }
@@ -757,10 +900,13 @@ Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
     const double pivot = std::abs(rate_[at(stop.label)]);
     const bool band = pivot < kPivotTolerance * norm_;
     trace(TraceKind::kExchange, stop.label, pivot);
-    find_violations(); // the layer reads the costs of the new point
+    find_violations(q, stop.label); // the layer reads the costs of the new basis at the new point
     const LayerOutcome o = layer_.exchange({stop.label, q, band, alpha > 0.0}, point());
     count_.phase1_band_pivots += band ? 1 : 0;
     count_.phase1_band_pivots_repaired += band && !o.repaired.empty() ? 1 : 0;
+    if (o.relabelled) {
+        trace(TraceKind::kRelabel, q, static_cast<double>(layer_.state(q)));
+    }
     if (!absorb(o)) {
         return Answer::kEnd;
     }
@@ -808,7 +954,10 @@ bool Solve::certify_infeasible() {
         const bool equal = lower == upper;
         const bool negated = !equal && y[at(i)] < 0.0; // the lower side, as -a'x <= -lower
         const double side = negated ? lower : upper;
-        if (y[at(i)] == 0.0 || !finite(side)) {
+        if (!finite(side)) {
+            y[at(i)] = 0.0; // the sides that exist may prove it without this one
+        }
+        if (y[at(i)] == 0.0) {
             continue;
         }
         Rows &to = equal ? equality : inequality;
@@ -846,18 +995,74 @@ bool Solve::certify_infeasible() {
     return certified;
 }
 
+bool Solve::open_pairs() {
+    if (opening_tried_) {
+        return false;
+    }
+    opening_tried_ = true; // the ranges do not change later: what cannot be opened now never can
+    const std::vector<Index> opened = open_snapped(p_);
+    for (const Index l : opened) {
+        if (layer_.state(l) == LabelState::kNonbasic) {
+            if (!layer_.to_superbasic(l)) {
+                raise(BasisReason::kLuContractViolation);
+                return false;
+            }
+            if (is_slack(l)) {
+                shift_[at(l - n_)] = 0.0;
+            }
+        }
+    }
+    if (opened.empty()) {
+        return false;
+    }
+    delta_min_ = p_.smallest_tolerance();
+    count_.bounds_opened = static_cast<Index>(opened.size());
+    for (const Index l : opened) {
+        trace(TraceKind::kOpened, l, static_cast<double>(layer_.state(l)));
+    }
+    return true;
+}
+
+// ---- the ends --------------------------------------------------------------------------------
+
+// No basic or superbasic label is violated. That says nothing about the working rows, whose shifts
+// can be of any size after a clamp: all rows and bounds are tested against the sides themselves.
+void Solve::end_feasible() {
+    const auto n = at(n_);
+    const std::span<const double> lower(p_.lower);
+    const std::span<const double> upper(p_.upper);
+    const cert::ScaledRows rows{p_.row_start,     p_.col_index,     p_.row_values,
+                                lower.subspan(n), upper.subspan(n), p_.exponent};
+    const cert::EndPoint e =
+        cert::read_end_point(rows, x_, lower.first(n), upper.first(n), p_.feasibility_tolerance);
+    out_.end_row = e.row;
+    out_.end_residual = e.residual;
+    out_.end_tolerance = e.tolerance;
+    trace(TraceKind::kEndPoint, e.row < 0 ? -1 : n_ + e.row, e.residual);
+    if (e.passed) {
+        end(KernelStatus::kFeasible, KernelReason::kNone);
+    } else {
+        end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+    }
+}
+
+void Solve::end_without_verdict() {
+    if (!passed_over_ && within_.label >= 0) {
+        trace(TraceKind::kSubtolerance, within_.label, -within_.direction * within_.size);
+    }
+    // A column was taken out because the basic values overflowed: that may be all that went wrong.
+    if (layer_.factor().counters().repair_nonfinite_removed > nonfinite_removed_) {
+        raise(BasisReason::kNonfiniteSolve);
+    } else {
+        end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
+    }
+}
+
 // ---- the iteration ---------------------------------------------------------------------------
 
 Solve::Next Solve::iterate() {
-    find_violations();
+    find_violations(); // at the new k
     trace(TraceKind::kIteration, -1, static_cast<double>(violated_.size()));
-    const LayerOutcome o = layer_.maintain(point());
-    if (!absorb(o)) {
-        return Next::kEnd;
-    }
-    if (o.event == LayerEvent::kRepaired) {
-        return Next::kNewIteration;
-    }
     for (;;) { // a reset at a phase-1 optimum is followed by a fresh evaluation, with k = 0
         switch (price()) {
         case Answer::kStepped:
@@ -866,7 +1071,7 @@ Solve::Next Solve::iterate() {
         case Answer::kEnd:
             return Next::kEnd;
         case Answer::kFeasible:
-            end(KernelStatus::kFeasible, KernelReason::kNone);
+            end_feasible();
             return Next::kEnd;
         case Answer::kBarred:
             end(layer_.end_barred().reason);
@@ -878,8 +1083,11 @@ Solve::Next Solve::iterate() {
             end(KernelStatus::kInfeasible, KernelReason::kFarkasCertificate);
             return Next::kEnd;
         }
+        if (open_pairs()) {
+            return Next::kNewIteration;
+        }
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
-            end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
+            end_without_verdict();
             return Next::kEnd;
         }
         const Next next = reset(ResetKind::kOptimum);
@@ -892,6 +1100,50 @@ Solve::Next Solve::iterate() {
     }
 }
 
+void Solve::solve(const KernelStart &start, Index cap) {
+    const Index phase1_budget = std::max<Index>(1, cap / 2);
+    if (!set_start(start)) {
+        return;
+    }
+    if (m_ == 0) { // the box is all there is
+        iterations_ = 1;
+        end_feasible();
+        return;
+    }
+    if (!phase0()) {
+        return;
+    }
+    for (;;) {
+        check_mode();
+        find_violations(); // the costs of the present labels at the present point
+        // Before anything is solved with the factors. A repair costs no iteration: a reset that is
+        // due then runs on the repaired basis.
+        const LayerOutcome o = layer_.maintain(point());
+        if (!absorb(o)) {
+            return;
+        }
+        if (o.event == LayerEvent::kRepaired) {
+            continue;
+        }
+        if (k_ == length_ && reset(ResetKind::kSequenceEnd) == Next::kEnd) {
+            return;
+        }
+        if (iterations_ == cap) {
+            end(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
+            return;
+        }
+        if (iterations_ == phase1_budget) {
+            end(KernelStatus::kIterationLimit, KernelReason::kPhase1Budget);
+            return;
+        }
+        ++iterations_;
+        ++k_;
+        if (iterate() == Next::kEnd) {
+            return;
+        }
+    }
+}
+
 void Solve::run(const KernelStart &start) {
     Index inequalities = 0;
     for (Index i = 0; i < m_; ++i) {
@@ -899,61 +1151,153 @@ void Solve::run(const KernelStart &start) {
     }
     const Index derived =
         std::max(kIterationFloor, kIterationsPerLabel * (n_ + inequalities + p_.bounds));
-    const Index cap = options_.max_iterations > 0 ? options_.max_iterations : derived;
-    const Index phase1_budget = std::max<Index>(1, cap / 2);
-    out_.iteration_cap = cap;
-
-    const bool started = set_start(start);
-    if (started && m_ == 0) { // the box is all there is, and x is in it
-        iterations_ = 1;
-        end(KernelStatus::kFeasible, KernelReason::kNone);
-    } else if (started && phase0()) {
-        for (;;) {
-            if (k_ == length_ && reset(ResetKind::kSequenceEnd) == Next::kEnd) {
-                break;
-            }
-            if (iterations_ == cap) {
-                end(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
-                break;
-            }
-            if (iterations_ == phase1_budget) {
-                end(KernelStatus::kIterationLimit, KernelReason::kPhase1Budget);
-                break;
-            }
-            ++iterations_;
-            ++k_;
-            if (iterate() == Next::kEnd) {
-                break;
-            }
-        }
+    out_.iteration_cap = options_.max_iterations > 0 ? options_.max_iterations : derived;
+    try {
+        solve(start, out_.iteration_cap);
+    } catch (const ModeLost &) {
+        end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
+    } catch (const NonfiniteRow &) {
+        raise(BasisReason::kNonfiniteSolve);
     }
     write_result();
 }
 
 void Solve::write_result() {
+    finishing_ = true;
+    holding_ = false; // a step that did not get to its end
+    for (const TraceEvent &e : std::exchange(held_, {})) {
+        emit(e);
+    }
     out_.iterations = iterations_;
     out_.expand_step = k_;
     out_.expand_length = length_;
+    bool moved = false;
     for (Index j = 0; j < n_; ++j) {
-        x_[at(j)] = std::min(std::max(x_[at(j)], p_.lower[at(j)]), p_.upper[at(j)]);
-    }
-    out_.x = std::move(x_);
-    // side_ is empty if the crash ended the solve; the result has the labels already then.
-    if (!side_.empty()) {
-        out_.labels.side = std::move(side_);
-        out_.shift = std::move(shift_);
-    }
-    if (m_ > 0 && !out_.shift.empty()) {
-        for (Index l = 0; l < total(); ++l) {
-            out_.labels.state[at(l)] = layer_.state(l);
-            if (is_slack(l) && layer_.state(l) != LabelState::kNonbasic) {
-                out_.shift[at(l - n_)] = 0.0;
-            }
+        const double v = inside(x_[at(j)], p_.lower[at(j)], p_.upper[at(j)]);
+        if (v != x_[at(j)]) {
+            x_[at(j)] = v;
+            moved = true;
+            trace(TraceKind::kFinalClamp, j, v);
         }
-        out_.superbasics = layer_.superbasics();
+    }
+    if (moved) {
+        refresh_activity();
+    }
+    for (Index l = 0; l < total(); ++l) {
+        if (started_) {
+            out_.labels.state[at(l)] = layer_.state(l);
+        }
+        out_.superbasics += out_.labels.state[at(l)] == LabelState::kSuperbasic ? 1 : 0;
+    }
+    for (Index i = 0; i < m_; ++i) {
+        if (!started_ || !working(i)) {
+            shift_[at(i)] = 0.0;
+        } else if (moved) {
+            read_shift(i);
+        }
+    }
+    for (SnappedPair &s : p_.snapped) {
+        if (s.opened) {
+            const bool row = is_slack(s.label);
+            const Index i = s.label - n_;
+            s.value = row ? std::ldexp(activity_[at(i)], -p_.exponent[at(i)]) : x_[at(s.label)];
+            s.above_upper = s.value - (row ? p_.verifier_row_lower[at(i)] //
+                                           : p_.verifier_lower[at(s.label)]);
+            s.below_lower = (row ? p_.verifier_row_upper[at(i)] //
+                                 : p_.verifier_upper[at(s.label)]) -
+                            s.value;
+        }
+    }
+    out_.snapped = p_.snapped;
+    out_.x = std::move(x_);
+    out_.labels.side = std::move(side_);
+    out_.shift = std::move(shift_);
+    if (out_.multipliers.empty()) {
+        out_.multipliers.assign(at(m_), 0.0);
     }
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
+    // Everything a verdict rests on lies between two tests of the mode.
+    if (out_.status != KernelStatus::kNumericalError &&
+        (mode_lost_ || !cert::SolveFpGuard::holds())) {
+        end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
+        out_.multipliers.assign(at(m_), 0.0);
+    }
+}
+
+// All of it runs in the mode `guard` has set, and is kept out of line for that.
+HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const KernelStart &start,
+                                                const KernelOptions &options,
+                                                basis::BasisLayer &layer,
+                                                cert::SolveFpGuard &guard) {
+    if (options.max_iterations < 0) {
+        throw std::invalid_argument(
+            fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
+    }
+    ProblemReading reading = read_problem(in);
+    KernelProblem &p = reading.problem;
+    const Index n = in.a.cols;
+    const Index m = in.a.rows;
+    if ((!start.x.empty() && start.x.size() != at(n)) ||
+        (start.kind != StartKind::kCold &&
+         (start.labels.state.size() != at(n + m) || start.labels.side.size() != at(n + m)))) {
+        throw std::invalid_argument(fmt::format("QP kernel: a start with {} values, {} states and "
+                                                "{} sides for {} variables and {} rows",
+                                                start.x.size(), start.labels.state.size(),
+                                                start.labels.side.size(), n, m));
+    }
+    if (start.kind == StartKind::kWarm) {
+        const auto basic = static_cast<Index>(
+            std::count(start.labels.state.begin(), start.labels.state.end(), LabelState::kBasic));
+        if (basic > m) {
+            throw std::invalid_argument(
+                fmt::format("QP kernel: a warm start with {} basic labels for {} rows", basic, m));
+        }
+    }
+
+    // The input is valid. The caller's start is the point of an end before the solve begins.
+    KernelResult out;
+    out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
+    out.multipliers.assign(at(m), 0.0);
+    if (!cert::SolveFpGuard::holds()) { // whatever the reading said about crossed bounds
+        out.reason = KernelReason::kFpEnvironmentUnsupported;
+        return out;
+    }
+    out.snapped = p.snapped;
+    out.counters.bounds_snapped = static_cast<Index>(p.snapped.size());
+    if (reading.crossed >= 0) {
+        out.status = KernelStatus::kInfeasible;
+        out.reason = KernelReason::kCrossedBounds;
+        out.label = reading.crossed;
+        return out;
+    }
+    out.trust_region_pins = p.trust_region_pins;
+    out.counters.rows_scale_clamped = p.rows_off_scale;
+    if (!reading.box_ordered || !reading.scaling_exact) { // defects
+        for (Index j = 0; j < n; ++j) {
+            const double v = finite(out.x[at(j)]) ? out.x[at(j)] : 0.0;
+            out.x[at(j)] = inside(v, p.lower[at(j)], p.upper[at(j)]);
+        }
+        if (!reading.box_ordered) {
+            out.reason = KernelReason::kBoxContractViolation;
+        } else {
+            out.reason = KernelReason::kBasis;
+            out.basis_reason = layer.end_solve(BasisReason::kLuContractViolation).reason;
+            out.factor = layer.factor().counters();
+        }
+        return out;
+    }
+    out.multipliers.clear();
+    Solve(p, options, out, layer, guard).run(start);
+    return out;
+}
+
+HVEN_KERNEL_NOINLINE KernelResult solve_with_own_layer(const KernelInput &in,
+                                                       const KernelStart &start,
+                                                       const KernelOptions &options,
+                                                       cert::SolveFpGuard &guard) {
+    basis::BasisLayer layer(options.basis);
+    return solve_guarded(in, start, options, layer, guard);
 }
 
 } // namespace
@@ -972,6 +1316,10 @@ std::string_view to_string(KernelReason reason) {
         return "phase1_budget";
     case KernelReason::kInfeasibleUncertified:
         return "infeasible_uncertified";
+    case KernelReason::kFeasibilityUncertified:
+        return "feasibility_uncertified";
+    case KernelReason::kFpEnvironmentUnsupported:
+        return "fp_environment_unsupported";
     case KernelReason::kBoxContractViolation:
         return "box_contract_violation";
     case KernelReason::kBasis:
@@ -982,45 +1330,14 @@ std::string_view to_string(KernelReason reason) {
 
 KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                  const KernelOptions &options) {
-    // Violations and steps can be subnormal: nothing is flushed to zero while the kernel runs.
-    const cert::FpEnvGuard guard;
-    if (options.max_iterations < 0) {
-        throw std::invalid_argument(
-            fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
-    }
-    const ProblemReading reading = read_problem(in);
-    const KernelProblem &p = reading.problem;
-    const auto labels = static_cast<std::size_t>(p.rows + p.cols);
-    if ((!start.x.empty() && start.x.size() != static_cast<std::size_t>(p.cols)) ||
-        (start.kind != StartKind::kCold &&
-         (start.labels.state.size() != labels || start.labels.side.size() != labels))) {
-        throw std::invalid_argument(fmt::format("QP kernel: a start with {} values, {} states and "
-                                                "{} sides for {} variables and {} rows",
-                                                start.x.size(), start.labels.state.size(),
-                                                start.labels.side.size(), p.cols, p.rows));
-    }
-    KernelResult out;
-    out.snapped = p.snapped;
-    out.counters.bounds_snapped = static_cast<Index>(p.snapped.size());
-    if (reading.crossed >= 0) {
-        out.status = KernelStatus::kInfeasible;
-        out.reason = KernelReason::kCrossedBounds;
-        out.label = reading.crossed;
-        return out;
-    }
-    out.trust_region_pins = p.trust_region_pins;
-    out.counters.rows_scale_clamped = p.rows_off_scale;
-    if (!reading.box_ordered) {
-        out.reason = KernelReason::kBoxContractViolation;
-        return out;
-    }
-    if (!reading.scaling_exact || !cert::FpEnvGuard::supported()) {
-        out.reason = KernelReason::kBasis;
-        out.basis_reason = BasisReason::kLuContractViolation;
-        return out;
-    }
-    Solve(p, options, out).run(start);
-    return out;
+    cert::SolveFpGuard guard; // first, and no arithmetic here
+    return solve_with_own_layer(in, start, options, guard);
+}
+
+KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
+                                 const KernelOptions &options, basis::BasisLayer &layer) {
+    cert::SolveFpGuard guard;
+    return solve_guarded(in, start, options, layer, guard);
 }
 
 } // namespace hven::detail::kernel
