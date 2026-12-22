@@ -2256,3 +2256,6 @@
 'GlobalizationProofs.FullStep.full_step_run' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FullStep.full_step_needs_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FullStep.soft_entries_repeat' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.exitState_certified' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.certified_can_be_worse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.certified_exit_differs' depends on axioms: [propext, Classical.choice, Quot.sound]

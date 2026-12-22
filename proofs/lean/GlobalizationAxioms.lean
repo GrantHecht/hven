@@ -1929,3 +1929,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FullStep.full_step_run
 #print axioms GlobalizationProofs.FullStep.full_step_needs_floor
 #print axioms GlobalizationProofs.FullStep.soft_entries_repeat
+-- SqpDriverRestoExit: the exit of a certified restoration
+#print axioms GlobalizationProofs.SqpDriver.exitState_certified
+#print axioms GlobalizationProofs.SqpDriver.certified_can_be_worse
+#print axioms GlobalizationProofs.SqpDriver.certified_exit_differs

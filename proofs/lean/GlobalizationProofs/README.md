@@ -2512,3 +2512,22 @@ Lean, outside this library, that the hypotheses of `full_step_run` can hold toge
 every iterate, for f-type steps `α = 1` and `α_min = 1e-12`; h-type steps and restorations are not
 exercised there. The papers were not opened; what the texts say about the proof of KLV24 Theorem 1
 is taken from the entries above.
+
+**2026-12-22 (append; UNREVIEWED) — a correction of the SQP driver model: the exit of a certified
+restoration (`SqpDriver`, `SqpDriverRestoExit`).** `exitState` kept the restored point of a
+certified infeasible verdict only if the sub-solve's status was `infeasible`. The code tests the
+parent's status, which is `kInfeasible` exactly where the sub-solve ended `kOptimal` with a claim.
+The condition is now `o.status = .optimal ∧ o.certified = true` (`contracts/README.md`, correction
+41; row RS-11). This is a correction of the model; the code was right, and nothing in it changes.
+- `exitState_certified`: a finite, certified answer of a phase that was not stopped is reported with
+  its own point and multipliers, also when it is worse than the entry point.
+- `certified_exit_differs`: with the rows `x = 0`, `x = 0`, `x = 1`, the entry point `x = 1/2` and
+  the certified point `x = 0`, the exit is at `0`; before the correction it was at `1/2`.
+  `certified_can_be_worse`: `0` minimizes the sum of the violations, and its largest violation is
+  larger than that of `1/2`.
+- No theorem became false and none changes its text. The theorems about `restoStep` and `Major` are
+  about the corrected exit now.
+- **NOT covered:** that the code certifies this point (the certificate is a recorded bit), and the
+  status that the parent reports, which is not part of the model's state.
+- Audit: 3 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
