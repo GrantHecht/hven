@@ -163,6 +163,13 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: a restoration that ends at a point where the model returns a non-finite value counts
   that evaluation in `evaluation_errors`**, as a thrown `EvaluationError` there already did.
   Status, point and all other counters are unchanged.
+- **Fixed: `evaluation_errors` counts a failed trial evaluation the same whether the model threw
+  or returned a non-finite value.** Not counted before: a non-finite value at a point offered as a
+  restoration start, where a restoration phase was to restart, at the lower point the second-order
+  check hands over, and at the acceptable label's read on a scaled solve; and either kind of
+  failure in the derivatives of a rejected trial (offered as a restoration start, or read under
+  `advanced.lbfgs_update_on_reject`). `solver/solve_result.h` now says what is counted and what is
+  not. No status, point or other counter changes.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

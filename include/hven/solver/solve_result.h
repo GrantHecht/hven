@@ -136,6 +136,32 @@ struct WorkCounters {
 /// derivative entry. Each one was treated as a failed trial -- the step was
 /// rejected or backed off, never accepted -- so a nonzero count says the
 /// trajectory met points the model cannot evaluate, not that the answer is wrong.
+///
+/// Rejections are counted, not calls of the model. A shorter radius can lead to the
+/// same trial point again; it is then rejected and counted again, also when hven
+/// reuses the value it already has and does not call the model.
+///
+/// A step that the SQP engine rolls back is one count, also when the quantity
+/// that was not finite is one it computed from the model's values.
+///
+/// On a scaled SQP solve a failure of the final measurement of the returned point
+/// is one count. A point that has already failed is not measured again.
+///
+/// Not counted on the SQP engine:
+///   - The derivatives at a point a step has reached, when the step cannot be
+///     rolled back: the solve ends there with StopReason::kNonFiniteIterate, a
+///     restoration phase ends as failed. Nor a Lagrangian Hessian that fails at a
+///     point where the first-order test then ends the solve kOptimal.
+///   - Evaluations that test no step. The second-order check of a restored point
+///     reads the model at nearby points; the solve does not move there, and a point
+///     that cannot be evaluated is not used and never makes the check pass. Its
+///     result is SolveResult::infeasibility_second_order. (A lower point that the
+///     check hands over as a new start is counted.) The same holds for the second
+///     Jacobian read of the column scaling.
+///   - The evaluations at the start point, those for scaling, for a warm start and
+///     for the sparsity pattern included, and what a restoration phase evaluates at
+///     its own start point before its first step. (A point offered as that start is
+///     evaluated before; a failure there is counted.)
 struct EvaluationErrors {
     /// Number of rejected evaluations.
     Index count = 0;

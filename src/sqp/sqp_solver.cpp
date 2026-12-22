@@ -3182,14 +3182,12 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
 }
 
 // A full trial evaluation (a restoration start candidate, the restoration exit
-// point). A thrown failure is counted; a non-finite value where `where` names the read.
+// point, the acceptable label's read). A failure is one count, thrown or not finite.
 NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
-                   EvaluationErrors &log, const char *where = nullptr) {
+                   EvaluationErrors &log, const char *where) {
     try {
         NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
-        if (where != nullptr) {
-            note_nonfinite_values(log, ev, where);
-        }
+        note_nonfinite_values(log, ev, where);
         return ev;
     } catch (const EvaluationError &e) {
         note_evaluation_error(log, e.what());
@@ -3251,6 +3249,16 @@ void refresh_derivatives_at(AssemblyEvalSeam &seam, NlpEval &ev, const Vec &x,
         failure = std::string("EvaluationError in the derivatives: ") + e.what();
         ev.grad = Vec::Constant(seam.n(), std::numeric_limits<double>::quiet_NaN());
         ev.all_finite = false;
+    }
+}
+
+// The count of a derivative refresh that no rollback or exit follows (refresh_derivatives_at).
+void note_derivative_failure(EvaluationErrors &log, const NlpEval &ev, const std::string &failure,
+                             const char *where) {
+    if (!failure.empty()) {
+        note_evaluation_error(log, fmt::format("{} {}", failure, where));
+    } else {
+        note_nonfinite_values(log, ev, where);
     }
 }
 
@@ -7888,7 +7896,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // UNMEASURED (the elastic route): the evaluation that
             // supplies h is the one the wrapper needs anyway, so the
             // guard costs one full eval whether or not it passes.
-            ev_cand = trial_full(seam, *cand.x, st.lambda_e, st.lambda_i, st.out.evaluation_errors);
+            ev_cand = trial_full(seam, *cand.x, st.lambda_e, st.lambda_i, st.out.evaluation_errors,
+                                 "at a restoration start candidate");
             ++st.out.counters.evals_full;
             seam.to_caller_scale(ev_cand);
             take = ev_cand.all_finite && jacobian_values_finite(ev_cand) &&
@@ -7909,9 +7918,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 // place -- one query RECLASSIFIED, never a second one
                 // charged (solver_counters.h's EVAL ECONOMICS exception).
                 // A failure here leaves the bundle non-finite, which the screen
-                // below refuses: the words are not the iterate's and are dropped.
+                // below refuses: counted here, for no rollback follows it.
                 std::string cand_failure;
                 refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
+                note_derivative_failure(st.out.evaluation_errors, *cand.values_ev, cand_failure,
+                                        "at a restoration start candidate");
                 ++st.out.counters.evals_full;
                 --st.out.counters.diagnostics.evals_values;
                 // Charged even if the finiteness screen below then refuses:
@@ -8585,6 +8596,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             NlpEval ev_switch;
             try {
                 ev_switch = eval_nlp(resto_base, x_switch);
+                note_nonfinite_values(st.out.evaluation_errors, ev_switch,
+                                      "where the restoration phase was to restart");
             } catch (const EvaluationError &e) {
                 // Un-evaluable: the first sub-solve's own exit stands.
                 note_evaluation_error(st.out.evaluation_errors, e.what());
@@ -8775,6 +8788,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             ++c.evals_full; // attempted
             try {
                 ev_escape = eval_nlp(resto_base, so.x_escape);
+                note_nonfinite_values(st.out.evaluation_errors, ev_escape,
+                                      "at the lower-violation point of the second-order check");
                 escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
             } catch (const EvaluationError &e) {
                 note_evaluation_error(st.out.evaluation_errors, e.what());
@@ -12636,12 +12651,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // THE UPDATE-ON-REJECT ABLATION (SqpOptions::lbfgs_update_on_reject, off by default): the
         // rejected trial's pair, priced at this QP's own multipliers, for one derivative query.
         // The trial is not the iterate, so a derivative failure there is not the
-        // iterate's to report: its words are dropped (the pair offer screens the
+        // iterate's to report: it is counted here (the pair offer screens the
         // NaN gradient it leaves, as it screens any other unusable pair).
         if (st.qn && opts_.advanced.lbfgs_update_on_reject && mj.ev_trial.all_finite) {
             NlpEval ev_t = mj.ev_trial;
             std::string ev_t_failure;
             refresh_derivatives_at(seam, ev_t, mj.x_trial, ev_t_failure);
+            note_derivative_failure(st.out.evaluation_errors, ev_t, ev_t_failure,
+                                    "at a rejected trial point");
             ++st.out.counters.evals_full;
             Vec le_qp;
             (void)st.eqb.basis.lift(mj.qs.lambda_e, le_qp);
@@ -14176,7 +14193,8 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     // An EvaluationError here is a failed trial evaluation (trial_full: counted in
     // evaluation_errors, the read charged to evals_full either way): the label fails closed and
     // the exit keeps its failure status.
-    const NlpEval ev = trial_full(seam, x, lambda_e, lambda_i, out.evaluation_errors);
+    const NlpEval ev =
+        trial_full(seam, x, lambda_e, lambda_i, out.evaluation_errors, "at the returned point");
     ++out.counters.evals_full;
     // Not asked for again by the column layer's measurement of this point.
     returned_point_failed_ = !ev.all_finite || !jacobian_values_finite(ev);

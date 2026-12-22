@@ -877,6 +877,7 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
             const std::size_t calls = clean_nlp->log.size();
             for (std::size_t index = 0; index < calls; ++index) {
                 const Kind kind = clean_nlp->log[index].kind;
+                std::optional<SqpResult> thrown;
                 for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
                     SCOPED_TRACE("call " + std::to_string(index) + " of " + std::to_string(calls) +
                                  " (" + name(kind) + "), " +
@@ -894,6 +895,20 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
                     expect_consistent(d, t.r);
                     if (!d.feasible && d.label != "shifted_circle") {
                         EXPECT_GT(t.r.x.norm(), 1e-2) << "the origin is no point of this solve";
+                    }
+                    // One failing call is one count at most, and the same whether it threw or
+                    // returned NaN. Not asked of the rows and the Jacobian: the engine keeps those
+                    // for the last point, and a kept NaN can reject several trials.
+                    if (kind == Kind::kG || kind == Kind::kJac) {
+                        continue;
+                    }
+                    EXPECT_LE(t.r.evaluation_errors.count, 1);
+                    if (mode == Mode::kThrow) {
+                        thrown = t.r;
+                    } else if (thrown) {
+                        EXPECT_EQ(t.r.evaluation_errors.count, thrown->evaluation_errors.count)
+                            << t.r.evaluation_errors.last_message << " / "
+                            << thrown->evaluation_errors.last_message;
                     }
                 }
             }
@@ -967,6 +982,40 @@ TEST(SqpEvaluationErrors, AFailureAtTheRestoredPointIsCountedOnce) {
     EXPECT_EQ(gradient.evaluation_errors.count, failed);
     EXPECT_EQ(gradient.evaluation_errors.last_message,
               "non-finite objective gradient at the restored point");
+}
+
+// Rejections are counted, not calls: a radius that does not cut the step leads back to the same
+// point, whose one failed Jacobian is kept and rejects it again.
+TEST(SqpEvaluationErrors, AKeptFailureCountsOncePerRejection) {
+    Def d;
+    d.label = "quadratic";
+    const VectorXd c = vec2(0.03, 0.02);
+    d.x0 = vec2(0.0, 0.0);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, -kInf);
+    d.gu = VectorXd::Constant(1, 10.0);
+    d.f = [c](const VectorXd &x) { return 0.5 * (x - c).squaredNorm(); };
+    d.grad = [c](const VectorXd &x) { return VectorXd(x - c); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x.sum()); };
+    d.jac = [](const VectorXd &) { return MatrixXd(MatrixXd::Ones(1, 2)); };
+    d.hess = [](const VectorXd &, double of, const VectorXd &) {
+        return MatrixXd(of * MatrixXd::Identity(2, 2));
+    };
+    SqpOptions o;
+    o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
+    auto nlp = make(d, Mode::kNaN);
+    bool fired = false;
+    nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+        const bool fire = !fired && k == Kind::kJac && x != d.x0;
+        fired = fired || fire;
+        return fire;
+    };
+    const Outcome t = run(nlp, o);
+    EXPECT_EQ(t.r.status, SolveStatus::kOptimal) << t.r.message;
+    EXPECT_EQ(nlp->failed(), 1);
+    EXPECT_GT(t.r.evaluation_errors.count, 1);
+    EXPECT_EQ(t.r.evaluation_errors.count, t.r.counters.nonfinite_step_rollbacks);
 }
 
 } // namespace
