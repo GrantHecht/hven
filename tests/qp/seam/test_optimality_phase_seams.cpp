@@ -383,6 +383,57 @@ TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kTemporary, S::kNonbasic}));
 }
 
+// Two repairs take x0 out of the basis, so that it may not enter again. It goes to its bound 3, x1
+// enters, and x0 is released from the bound and moves: only the exchange that would bring it in is
+// refused.
+TEST_F(OptimalityPhaseSeams, ABarredLabelIsReleasedFromItsBound) {
+    q = Qp{{{1.0, 1.0, 1.0, 2.0}}, {{2.0, 4.0}}, {{0.0, 3.0}, {0.0, 3.0}, {0.0, 2.0}, {0.0, 3.0}}};
+    q.cost = {-4.0, -6.0, 5.0, 5.0};
+    start.x = {0.5, 0.0, 0.5, 0.0};
+    int repairs = 0;
+    bool in_basis = false;
+    Index entered = -1;
+    on_event = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kEnter) {
+            entered = e.label;
+        } else if (e.kind == TraceKind::kExchange) {
+            in_basis = entered == 0;
+        } else if (e.kind == TraceKind::kRepair && e.label == 0) {
+            ++repairs;
+        }
+    };
+    // Each time x0 has entered, the refactorization finds it dependent.
+    Factor::on_update = [&](Factor::Update &u) {
+        if (repairs < 2) {
+            u.outcome = UpdateOutcome::kUnstable;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (f.object != Factor::Object::kWorking || !in_basis || repairs == 2) {
+            return std::nullopt;
+        }
+        in_basis = false;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(repairs, 2);
+    EXPECT_EQ(r.layer.repair_recurrence, 1);
+    std::vector<TraceEvent> of_x0;
+    for (const TraceEvent &e : trace) {
+        if (e.label == 0 && (e.kind == TraceKind::kRelabel || e.kind == TraceKind::kEnter)) {
+            of_x0.push_back(e);
+        }
+    }
+    ASSERT_GE(of_x0.size(), 3U);
+    const TraceEvent *last = &of_x0[of_x0.size() - 3];
+    EXPECT_EQ(last[0].value, static_cast<double>(S::kNonbasic));
+    EXPECT_EQ(last[1].kind, TraceKind::kEnter);
+    EXPECT_GT(last[1].value, 0.0); // wrong at an upper bound
+    EXPECT_EQ(last[2].value, static_cast<double>(S::kSuperbasic));
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 3.0, 0.0, 0.0}));
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+}
+
 // Labels that each take their row's slack out of the basis, one iteration each.
 class OptimalityPhaseSequence : public OptimalityPhaseSeams {
   protected:
