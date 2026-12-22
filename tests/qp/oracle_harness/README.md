@@ -16,6 +16,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `kkt.py` | the independent KKT reading (primal, dual by bounded least squares, second order). |
 | `oracle.py` | per-QP truth from IPOPT (cyipopt), Clarabel, HiGHS; convexity; LP feasibility. |
 | `judge.py` | classifies every (QP, arm). |
+| `kernel_judge.py` | replays QPs under the arms of the active-set kernel, one process at a time, and checks its answers in rational arithmetic; needs no oracle and no package ("The kernel arms"). `kernel_judge_selftest.py` is its test. |
 | `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
 | `cert_eval.py`, `cert_curves.py` | offline terminal-certificate readings of every optimal claim in judged passes, and the candidate tests' trade-off curves (`docs/notes/2026-12-qp-terminal-certificate.md`). |
 | `run_pool.py` | the co-run pool (one process per physical core of the machine, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
@@ -63,6 +64,28 @@ Any D4QP file works (`docs/qp-dump-format.md`; the library writes them with
 to `qp-corpus/`) to a list, and optionally a manifest row (`id label problem depth major site kind seq status n me mi bytes sha256`)
 so the tables can group it. An external QP (no SQP options) carries `src=external` on its `result` line
 (`qpio.write_dump`) and is solved on default-constructed `QpOptions`.
+
+## The kernel arms
+
+`kernel` and `kernel_plain` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
+(not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
+the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. The result file
+has the lines of the other arms. What is new in it:
+
+- `status refused`, with the adapter's reason: there is no answer. `judge.py` counts it with
+  `honest_failure`.
+- `s <name> <word>`: how the kernel ended.
+- `proof_e` and `proof_i` after the vectors: the proof of an "infeasible".
+
+```
+cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
+python3 kernel_judge.py run <hven_qp_oracle_replay> list.txt $HVB_DATA/qp-corpus runs/kernel \
+    --arms base,kernel,kernel_plain --cap 600
+python3 kernel_judge.py judge list.txt $HVB_DATA/qp-corpus runs/kernel --rows kernel.tsv > kernel.md
+```
+
+or `QPH_PER_ARM=1 run_pool.py replay ...` with the same arms, and then `judge.py` against the oracles
+and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty.
 
 ## Reading the table
 

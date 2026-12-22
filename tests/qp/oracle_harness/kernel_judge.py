@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Replays QP dumps under the active-set kernel's arms and checks its answers (README.md, "The kernel
+arms"). Python's standard library only. Every number is recomputed from the dump's text and the
+result file in rational arithmetic, without a rounding and without the library: the solver's own
+certificate, its counters and its proofs are claims here. There is no oracle: whether a problem is
+infeasible or a point optimal is judge.py's question.
+
+usage: kernel_judge.py run   REPLAY LISTFILE CORPUSROOT RUNDIR [--arms A,..] [--cap S]
+       kernel_judge.py judge LISTFILE CORPUSROOT RUNDIR [--rows OUT.tsv]
+
+run    one process at a time, one per (QP, arm), each with a wall-clock cap; a result that exists is
+       kept. run_pool.py with QPH_PER_ARM=1 writes the same files, pinned and co-run.
+judge  prints the tables; the exit code is 1 if a class that must be empty is not.
+LISTFILE: one dump per line, its path below CORPUSROOT. A main subproblem is one whose file name
+ends in `_main.txt`, as the library writes it, and that is not of a restoration (`_d1_`).
+
+Classes that must be empty (arms kernel and kernel_plain):
+  bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly
+  not_first_order "optimal" with a row, a bound, a sign, a complementarity or the stationarity of the
+                  returned multipliers off by more than 1e-6 of its scale
+  above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
+                  its value there (arm kernel)
+  above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
+                  the model is above what the closing of the rows can cost (arm kernel)
+  wrong_reading   the arm and this file differ on whether 0 is near enough to be compared with
+To be looked at one by one: an "infeasible" where another arm, or the solve the dump was taken from,
+has a point within 1e-6 of the rows and the box. The proof excludes a feasible point; it does not
+exclude one that violates something by a little."""
+import argparse
+import collections
+import math
+import os
+import subprocess
+import sys
+from fractions import Fraction as F
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import qpio
+
+TOL = F(1, 10**6)
+NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
+MANY = 200      # basic structurals from which on a basis is as a rule not certified
+KERNEL = ('kernel', 'kernel_plain')
+WRONG = ('bad_proof', 'not_first_order', 'above_zero', 'above_allowance', 'wrong_reading')
+ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
+        'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
+
+
+class Exact:
+    """The problem of a dump in fractions; None is an absent bound."""
+
+    def __init__(self, path):
+        q = qpio.parse_dump(path)
+        self.n, self.me, self.mi = q.n, q.me, q.mi
+
+        def vec(name):
+            return [float(v) for v in q.sections[name][1]]
+
+        def mat(name):
+            entries = (line.split() for line in q.sections[name][1])
+            return [(int(i), int(j), F(float(v))) for i, j, v in entries if float(v) != 0.0]
+
+        self.g = [F(v) for v in vec('g')]
+        self.h = mat('H')
+        self.h += [(j, i, v) for i, j, v in self.h if i != j]
+        self.rows = mat('Ae') + [(q.me + i, j, v) for i, j, v in mat('Ai')]
+        self.b = [F(v) for v in vec('be') + vec('bi')]
+        inf = q.infinite_bound
+        self.lower = [None if v <= -inf else F(v) for v in vec('lower')]
+        self.upper = [None if v >= inf else F(v) for v in vec('upper')]
+        r = q.overrides[0] if math.isfinite(q.overrides[0]) else q.opts[8]
+        self.radius = F(r) if math.isfinite(r) else None
+        self.feasibility_tol = 1e-9 if q.external else q.opts[2]
+        self.lo, self.up = list(self.lower), list(self.upper)
+        if self.radius is not None:
+            seed = vec('seed_x') if q.has_seed else [0.0] * q.n
+            for j, s in enumerate(seed):
+                c = F(s)
+                if self.lower[j] is not None:
+                    c = max(c, self.lower[j])
+                if self.upper[j] is not None:
+                    c = min(c, self.upper[j])
+                lo, up = c - self.radius, c + self.radius
+                self.lo[j] = lo if self.lo[j] is None else max(lo, self.lo[j])
+                self.up[j] = up if self.up[j] is None else min(up, self.up[j])
+        self.row_norm = [F(0)] * (q.me + q.mi)
+        for i, _, v in self.rows:
+            self.row_norm[i] += abs(v)
+        self.crossed = any(lo is not None and up is not None and lo > up
+                           for lo, up in zip(self.lo, self.up))
+        self.x_final = vec('x_final')
+
+    def times(self, x):
+        out = [F(0)] * (self.me + self.mi)
+        for i, j, v in self.rows:
+            out[i] += v * x[j]
+        return out
+
+    def transposed(self, y):
+        out = [F(0)] * self.n
+        for i, j, v in self.rows:
+            out[j] += v * y[i]
+        return out
+
+    def curved(self, x):
+        out = [F(0)] * self.n
+        for i, j, v in self.h:
+            out[i] += v * x[j]
+        return out
+
+    def value(self, x):
+        return sum(((g + hx / 2) * v for g, hx, v in zip(self.g, self.curved(x), x)), F(0))
+
+    def violation(self, x):
+        """The largest violation of a row or a side of the box over its scale, and unscaled."""
+        size = max([F(1)] + [abs(v) for v in x])
+        rel = plain = F(0)
+        for i, v in enumerate(self.times(x)):
+            miss = v - self.b[i]
+            miss = abs(miss) if i < self.me else max(miss, F(0))
+            plain = max(plain, miss)
+            rel = max(rel, miss / max(F(1), abs(self.b[i]), self.row_norm[i] * size))
+        for v, lo, up in zip(x, self.lo, self.up):
+            miss = max(F(0), F(0) if lo is None else lo - v, F(0) if up is None else v - up)
+            plain = max(plain, miss)
+            rel = max(rel, miss / size)
+        return rel, plain
+
+    def proves_infeasible(self, y):
+        """min over the box of (A'y)'x > b'y, with y >= 0 on the inequality rows."""
+        if len(y) != self.me + self.mi or any(v < 0 for v in y[self.me:]):
+            return False
+        least = -sum((b * v for b, v in zip(self.b, y)), F(0))
+        for w, lo, up in zip(self.transposed(y), self.lo, self.up):
+            if w != 0:
+                side = lo if w > 0 else up
+                if side is None:
+                    return False
+                least += w * side
+        return least > 0
+
+    def first_order(self, x, y, z, held):
+        """The errors of the point with its own multipliers, over their scales. `held`: the window
+        holds the variable, and what the other terms leave over is its multiplier."""
+        size = max([F(1)] + [abs(v) for v in x])
+        hx = self.curved(x)
+        scale = max([F(1)] + [abs(v) for v in self.g] + [abs(v) for v in hx])
+        ax = self.times(x)
+        sign = compl = stat = F(0)
+        for i in range(self.me, self.me + self.mi):
+            sign = max(sign, -y[i])
+            slack = max(self.b[i] - ax[i], F(0)) / max(F(1), abs(self.b[i]), self.row_norm[i] * size)
+            compl = max(compl, min(abs(y[i]) / scale, slack))
+        for j, aty in enumerate(self.transposed(y)):
+            rest = self.g[j] + hx[j] + aty
+            dual = rest if held[j] else z[j]
+            stat = max(stat, abs(rest - dual))
+            side = self.lo[j] if dual > 0 else self.up[j]
+            if dual != 0:
+                away = F(1) if side is None else abs(x[j] - side) / size
+                compl = max(compl, min(abs(dual) / scale, away))
+        return {'feasibility': self.violation(x)[0], 'sign': sign / scale, 'complementarity': compl,
+                'stationarity': stat / scale}
+
+    def zero(self):
+        """Whether 0 is in the real box, and the largest amount by which it misses a row."""
+        inside = all((lo is None or lo <= 0) and (up is None or up >= 0)
+                     for lo, up in zip(self.lower, self.upper))
+        missed = [abs(b) for b in self.b[:self.me]] + [max(F(0), -b) for b in self.b[self.me:]]
+        return inside, max(missed, default=F(0))
+
+    def allowance(self, y):
+        return sum((max(F(0), -v * b) if i < self.me else max(F(0), v) * max(F(0), -b)
+                    for i, (v, b) in enumerate(zip(y, self.b))), F(0))
+
+
+def fractions(v):
+    return [F(float(e)) for e in v]
+
+
+def finite(v):
+    return all(math.isfinite(e) for e in v)
+
+
+def check(p, arm, r):
+    """The wrong classes of one result, and the numbers for the tables."""
+    wrong, facts = [], {}
+    status, k = r.get('status', 'other'), r['k']
+    if status == 'infeasible' and not p.crossed:
+        y = list(r.get('proof_e', [])) + list(r.get('proof_i', []))
+        if not (y and finite(y) and p.proves_infeasible(fractions(y))):
+            wrong.append('bad_proof')
+    if status not in ('optimal', 'inexact'):
+        return wrong, facts
+    given = [r['x'], list(r['lambda_e']) + list(r['lambda_i']), r['z']]
+    if [len(v) for v in given] != [p.n, p.me + p.mi, p.n] or not all(finite(v) for v in given):
+        return ['not_first_order'], facts
+    x, y, z = map(fractions, given)
+    errors = p.first_order(x, y, z, [v != 0 for v in r['tr_active']])
+    facts['error'] = max(errors, key=errors.get), float(max(errors.values()))
+    if status == 'optimal' and max(errors.values()) > TOL:
+        wrong.append('not_first_order')
+    facts['value'] = p.value(x)
+    if arm == 'kernel':
+        inside, missed = p.zero()
+        near = inside and missed <= F(max(p.feasibility_tol, NLP_TOL))
+        if near != (k.get('zero_last_read') == 1.0):
+            wrong.append('wrong_reading')
+        if near:
+            above = facts['value'] - p.allowance(y)
+            facts['above'] = float(above)
+            if above > 0 and missed == 0:
+                wrong.append('above_zero')
+            elif above > 0 and k.get('zero_holds') == 1.0:
+                wrong.append('above_allowance')
+    return wrong, facts
+
+
+class Table:
+    """Counts by name, main subproblems and the others apart, each with and without a radius."""
+
+    def __init__(self):
+        self.count = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
+
+    def add(self, name, column, by=1):
+        self.count[name][0] += by
+        self.count[name][column] += by
+
+    def show(self, title, names=None):
+        print(f'\n{title}\n\n| | all | main, radius | main, no radius | other, radius | other, no radius |')
+        print('|---|---:|---:|---:|---:|---:|')
+        for name in sorted(self.count) if names is None else names:
+            print('| ' + ' | '.join([name] + [str(v) for v in self.count[name]]) + ' |')
+
+
+def size_class(missed):
+    if missed == 0:
+        return 'every row met at 0'
+    for e in (-15, -12, -9, -8, -7, -6):
+        if missed <= 10.0**e:
+            return f'missed by at most 1e{e:03d}'
+    return 'missed by more'
+
+
+def load(rundir, i, arm):
+    path = os.path.join(rundir, i, arm + '.res')
+    if os.path.exists(path):
+        return qpio.load_result(path)
+    rc = os.path.join(rundir, i, 'rc_' + arm)
+    if not os.path.exists(rc):
+        return None
+    code = open(rc).read().split()[0]
+    return {'k': {}, 's': {}, 'status': 'time' if code == '124' else 'no result, exit code ' + code}
+
+
+def judge(args):
+    outcome, wrong, against = ({a: Table() for a in KERNEL} for _ in range(3))
+    zero, sizes = Table(), Table()
+    largest = collections.defaultdict(float)
+    urgent, listed, rows = [], [], []
+    for i in [s.strip() for s in open(args.list) if s.strip()]:
+        results = {a: load(args.rundir, i, a) for a in ('base', 'wit', 'ipqp', 'ssn') + KERNEL}
+        results = {a: r for a, r in results.items() if r is not None}
+        if not any(a in results for a in KERNEL):
+            continue
+        p = Exact(os.path.join(args.root, i))
+        column = (1 if i.endswith('_main.txt') and '_d1_' not in i else 3) + (p.radius is None)
+        points = {a: r['x'] for a, r in results.items()
+                  if r['status'] in ('optimal', 'inexact') and len(r['x']) == p.n and finite(r['x'])}
+        if finite(p.x_final):
+            points['the recorded solve'] = p.x_final
+        near = {}
+        for a, x in points.items():
+            rel, plain = p.violation(fractions(x))
+            if rel <= TOL:
+                near[a] = (float(plain), p.value(fractions(x)))
+        base = results.get('base', {}).get('status', 'not run')
+        for arm in KERNEL:
+            if arm not in results:
+                continue
+            r = results[arm]
+            k, status = r['k'], r['status']
+            t = outcome[arm]
+            t.add('asked', column)
+            t.add('taken' if status in ('optimal', 'inexact', 'infeasible') else 'not taken', column)
+            t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
+            bad, facts = check(p, arm, r)
+            for w in bad:
+                wrong[arm].add(w, column)
+                listed.append(f'{arm} {w} {i} {facts.get("error", "")} {facts.get("above", "")}')
+            against[arm].add(f'walk {base}, kernel {status}', column)
+            if status == 'infeasible':
+                urgent += [f'{arm}: {a} has a point that violates by {plain:.1e}: {i}'
+                           for a, (plain, _) in near.items()]
+            if status == 'optimal' and near and 'value' in facts:
+                a, (_, v) = min(near.items(), key=lambda e: e[1][1])
+                gap = float(facts['value'] - v)
+                side = 'above' if gap > 1e-6 * max(1.0, abs(float(v))) else 'not above'
+                kind = 'quadratic' if p.h else 'linear'
+                against[arm].add(f'{kind}: optimal, {side} the best point of the others', column)
+                if side == 'above':
+                    listed.append(f'{arm} {kind} above {a} by {gap:.3e} (its value {float(v):.3e}): {i}')
+            if k.get('basic_structurals', 0) > MANY:
+                sizes.add(f'{arm}: more than {MANY} basic structurals', column)
+                if k['basis_evidence'] == 0 and status in ('optimal', 'inexact'):
+                    sizes.add(f'{arm}: more than {MANY}, {status}, basis not certified', column)
+            if arm == 'kernel':
+                _, missed = p.zero()
+                for name in ZERO:
+                    zero.add(name, column, int(k.get(name, 0)))
+                    if name != 'zero_failed_convex' and k.get(name, 0):
+                        zero.add(f'{name}, {size_class(missed)}', column)
+                if k.get('zero_failed', 0):
+                    first = k['zero_first_excess']
+                    last = k['zero_value_hi'] - k['zero_allowance']
+                    listed.append(f'kernel: comparison with 0 failed by {first:.3e}, 0 misses '
+                                  f'{float(missed):.1e}, then {status} {r.get("reason", "")} by '
+                                  f'{last:.3e}: {i}')
+                    largest['first'] = max(largest['first'], first)
+                    if k.get('zero_given_unproved', 0):
+                        largest['given'] = max(largest['given'], last)
+            rows.append([i, arm, p.n, p.me, p.mi, 'inf' if p.radius is None else float(p.radius), status,
+                         r.get('reason', ''), ','.join(bad), k.get('kernel_status', ''),
+                         r['s'].get('kernel_reason', ''), *facts.get('error', ('', '')),
+                         facts.get('above', '')] +
+                        [k.get(c, '') for c in ('solves', 'minors', 'start', 'report', 'basis_evidence',
+                                                'basic_structurals', 'superbasics', 'zero_missed',
+                                                'zero_first_excess')] + [base])
+    for arm in KERNEL:
+        c = outcome[arm].count
+        if not c:
+            continue
+        first = ['asked', 'taken', 'not taken']
+        outcome[arm].show(f'## {arm}: asked, taken, not taken and why', first + sorted(set(c) - set(first)))
+        wrong[arm].show(f'## {arm}: wrong, must be 0', WRONG)
+        against[arm].show(f'## {arm} against the other arms')
+    zero.show('## kernel: the comparison with 0')
+    print(f'\nLargest amount: of a first answer {largest["first"]:.3e}, of a second one that was given '
+          f'all the same {largest["given"]:.3e}')
+    sizes.show('## Size of the basis')
+    print(f'\n## "Infeasible" where a point is near: {len(urgent)}\n')
+    print('\n'.join(urgent))
+    print(f'\n## One by one: {len(listed)}\n')
+    print('\n'.join(listed))
+    if args.rows:
+        with open(args.rows, 'w') as f:
+            f.write('\t'.join(['id', 'arm', 'n', 'me', 'mi', 'radius', 'status', 'reason', 'wrong',
+                               'kernel_status', 'kernel_reason', 'worst', 'worst_error', 'above_zero',
+                               'solves', 'iterations', 'start', 'report', 'basis_evidence',
+                               'basic_structurals', 'superbasics', 'zero_missed', 'zero_first_excess',
+                               'walk']) + '\n')
+            f.writelines('\t'.join(map(str, row)) + '\n' for row in rows)
+    return 1 if any(wrong[a].count[w][0] for a in KERNEL for w in WRONG) else 0
+
+
+def run(args):
+    env = dict(os.environ, MKL_NUM_THREADS='1', OMP_NUM_THREADS='1', VECLIB_MAXIMUM_THREADS='1')
+    for i in [s.strip() for s in open(args.list) if s.strip()]:
+        out = os.path.join(args.rundir, i)
+        os.makedirs(out, exist_ok=True)
+        for arm in args.arms.split(','):
+            if any(os.path.exists(os.path.join(out, f)) for f in (arm + '.res', 'rc_' + arm)):
+                continue
+            try:
+                code = subprocess.run([args.replay, os.path.join(args.root, i), out, arm], env=env,
+                                      timeout=args.cap).returncode
+            except subprocess.TimeoutExpired:
+                code = 124
+            with open(os.path.join(out, 'rc_' + arm), 'w') as f:
+                f.write(f'{code}\n')
+            if code != 0:
+                print(f'{i} {arm} rc={code}', flush=True)
+    return 0
+
+
+def main():
+    a = argparse.ArgumentParser(description='README.md, "The kernel arms"')
+    sub = a.add_subparsers(dest='mode', required=True)
+    r = sub.add_parser('run')
+    r.add_argument('replay')
+    j = sub.add_parser('judge')
+    for s in (r, j):
+        s.add_argument('list')
+        s.add_argument('root')
+        s.add_argument('rundir')
+    r.add_argument('--arms', default='base,kernel,kernel_plain')
+    r.add_argument('--cap', type=float, default=600.0)
+    j.add_argument('--rows')
+    args = a.parse_args()
+    return run(args) if args.mode == 'run' else judge(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
