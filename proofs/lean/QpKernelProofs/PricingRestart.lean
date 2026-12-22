@@ -29,9 +29,10 @@ basis exchange happens inside a pass, so fresh factors stay fresh.
 
 Not modelled: numerical values, refinement, and solves repeated inside one reaction to test the new
 factors (they are not counted); what makes a solve fail; the order of the candidates; the exit when
-only candidates remain that may not enter the basis. A reaction that ends in a repair of the basis or
-in an error ends the pass without a result (`cut`). That a run here is a path of the label model in
-`Phase1Labels` is not proved.
+only candidates remain that may not enter the basis. A reaction that ends in a repair of the basis
+or in an error ends the pass without a result (`cut`). That a run here (with `clr = true`) is
+mapped, event by event, to a path of the label model in `Phase1Labels` is proved in `PricingLink`,
+for candidates that are unpinned and nonbasic or superbasic.
 -/
 
 namespace QpKernelProofs
