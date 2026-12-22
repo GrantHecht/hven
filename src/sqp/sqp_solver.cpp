@@ -10338,8 +10338,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.exit_detail = describe_nonfinite_point(st, iter);
         st.derivative_failure.clear();
         push_history(mj.row);
-        // Unless the caller's switch returns the best iterate.
-        missing_at_return_ = MissingValues{true, true, true};
+        // Unless the caller's switch returns the best iterate. The objective held here was read at
+        // this very point: where it exists it is reported, whatever scaling is on.
+        missing_at_return_ = MissingValues{true, !std::isfinite(st.ev.f), true};
         st.out.status = SolveStatus::kNumericalError;
         st.out.x = st.x;
         detail::engine_rows(st.out).lambda_e = Vec::Zero(seam.me());
@@ -13465,7 +13466,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                         st.exit_reason == StopReason::kNonFiniteIterate;
             // The Hessian alone may have failed: the point is then still measurable.
             if (!mj.kkt.finite || !jacobian_values_finite(st.ev)) {
-                missing_at_return_ = MissingValues{true, true, true};
+                missing_at_return_ = MissingValues{true, !std::isfinite(st.ev.f), true};
             }
             if (nonfinite_exit) {
                 st.lambda_e.setZero();

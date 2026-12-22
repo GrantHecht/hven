@@ -209,6 +209,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   ended in that iteration were those of the point before. All of them now describe the returned
   point, and so does that iteration's record. A Lagrangian gradient that overflows at the moved
   point ends the solve as not finite.
+- **Changed: with column scaling, a solve that ends at a point where the model is not finite reports
+  `f`** where the objective was evaluated there, as every other solve does. It was NaN.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

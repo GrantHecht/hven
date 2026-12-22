@@ -899,7 +899,7 @@ TEST(SqpEvaluationErrors, AScaledSolveEndingWhereTheModelFailedDoesNotAskAgain) 
         EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteIterate) << t.r.message;
         EXPECT_TRUE((t.r.lambda.array() == 0.0).all()) << "the point never had an evaluation";
         expect_unmeasured(t.r);
-        EXPECT_TRUE(std::isnan(t.r.f));
+        EXPECT_EQ(t.r.f, d.f(t.r.x)) << "read at this point before its gradient failed";
         EXPECT_EQ(t.r.g.size(), 0);
         expect_consistent(d, t.r);
         const Index at_x = std::count_if(nlp->log.begin(), nlp->log.end(), [&](const Call &c) {
@@ -2423,7 +2423,11 @@ TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
                 EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
                 EXPECT_TRUE((t.r.z.array() == 0.0).all());
                 expect_unmeasured(t.r);
-                if (kind == Kind::kF || scaled) {
+                // The values are read before the derivatives, the constraints failing takes f with
+                // them.
+                if (kind == Kind::kGrad || kind == Kind::kJac) {
+                    EXPECT_DOUBLE_EQ(t.r.f, d.f(moved));
+                } else {
                     EXPECT_TRUE(std::isnan(t.r.f)) << t.r.f;
                 }
                 EXPECT_EQ(t.r.evaluation_errors.count, 1);
@@ -2433,10 +2437,6 @@ TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
     }
 }
 
-// --- What evaluation_errors counts ---------------------------------------------------------------
-
-// Rejections are counted, not calls: a radius that does not cut the step leads back to the same
-// point, whose one failed Jacobian is kept and rejects it again.
 // A start one rounding below the bound x0 >= 0, where the model differs from its values on the
 // bound by an amount of order one and has no finite Hessian: the solve moves the point onto the
 // bound before the first subproblem. What it then reports, and what it decides, is of that point.
@@ -2646,6 +2646,10 @@ TEST(SqpEvaluationErrors, AnOverflowAtAPointMovedOntoItsBoundsIsNoPriceOfZero) {
     expect_unmeasured(r);
 }
 
+// --- What evaluation_errors counts ---------------------------------------------------------------
+
+// Rejections are counted, not calls: a radius that does not cut the step leads back to the same
+// point, whose one failed Jacobian is kept and rejects it again.
 TEST(SqpEvaluationErrors, AKeptFailureCountsOncePerRejection) {
     Def d;
     d.label = "quadratic";
