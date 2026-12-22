@@ -2531,3 +2531,34 @@ The condition is now `o.status = .optimal ∧ o.certified = true` (`contracts/RE
   status that the parent reports, which is not part of the model's state.
 - Audit: 3 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
   `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (append; UNREVIEWED) — the non-finite exit of the restoration with two flags
+(`SqpDriver`, `SqpDriverRestoExit`). This describes the code AFTER a change that is decided and
+not merged yet.** At the code pins of the model one flag says that everything at the restored
+point is finite, and every other answer takes the non-finite exit. After the change `SubOut` has
+two: `rowsFin` for the constraints, their Jacobians and the row multipliers, `objFin` for `f` and
+its gradient. With a missing objective the exit depends on the verdict: it is the general exit if
+the restoration claims infeasibility (`Claims`), else the non-finite one (`NonFinExit`).
+`contracts/README.md`, item 42; row RS-10.
+- `exitState_nonfin`, `exitState_general`: the writes of the two exits, for every answer.
+- `resumed_finite`: the answer that a resume installs has a point, finite constraint data and a
+  finite objective, and claims no infeasibility. `claims_no_resume` and `resumeGate_not_nonFin`:
+  no answer that claims infeasibility, and none that takes the non-finite exit, passes the resume
+  gate.
+- `nonFinExit_of_objFin`: with a finite objective the rule is the one of the single flag;
+  `nonFinExit_of_claims`: with a claim the objective is not read.
+- `restoStep_second_ignores_objFin`: if the run over all rows follows, the result does not depend
+  on the objective flag of the first answer.
+- `missing_objective_exits`: the three-row example with a missing objective ends at the certified
+  point if the sub-solve ended `optimal`, and at the entry point with multipliers `0` if it ended
+  at its iteration limit.
+- **Changed statements.** `exitState` takes the options as an argument; `exitState_frame`,
+  `exitState_x`, `restoStep_admitted` and `restoStep_cases` change in that argument only.
+  `exitState_certified` asks for an answer that does not take the non-finite exit, in place of the
+  single flag. The recorded answers of the example models have both flags where they had one. No
+  theorem is retired, and none became false.
+- **NOT covered:** the status and the reason that the parent reports, and the record of the
+  excursion, which are not part of the model's state; that a real sub-solve returns such an
+  answer; the C++ code, which does not have the two flags yet.
+- Audit: 9 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.

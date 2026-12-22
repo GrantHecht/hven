@@ -1933,3 +1933,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.exitState_certified
 #print axioms GlobalizationProofs.SqpDriver.certified_can_be_worse
 #print axioms GlobalizationProofs.SqpDriver.certified_exit_differs
+-- SqpDriverRestoExit: the non-finite exit with two flags
+#print axioms GlobalizationProofs.SqpDriver.nonFinExit_of_objFin
+#print axioms GlobalizationProofs.SqpDriver.nonFinExit_of_claims
+#print axioms GlobalizationProofs.SqpDriver.claims_no_resume
+#print axioms GlobalizationProofs.SqpDriver.resumeGate_not_nonFin
+#print axioms GlobalizationProofs.SqpDriver.resumed_finite
+#print axioms GlobalizationProofs.SqpDriver.exitState_nonfin
+#print axioms GlobalizationProofs.SqpDriver.exitState_general
+#print axioms GlobalizationProofs.SqpDriver.restoStep_second_ignores_objFin
+#print axioms GlobalizationProofs.SqpDriver.missing_objective_exits

@@ -624,7 +624,8 @@ def bxA2 : Ans bxSig := { bxA0 with qs := bxQsInf, eg := true, qctx := (1 / 2 : 
 
 /-- The sub-solve's answer at major 2 (as `cmSub`): `x_r = ¾`. -/
 def bxSub : SubOut bxSig :=
-  { status := .stalled, xr := some (bpt (3 / 4)), evr := bxVals (1 / 4) (1 / 4), kktFin := true,
+  { status := .stalled, xr := some (bpt (3 / 4)), evr := bxVals (1 / 4) (1 / 4),
+    rowsFin := true, objFin := true,
     feasR := rv (1 / 4), boxR := rv 0, hR := rv (1 / 4), pricedFeas := rv 0, stalled := false,
     certified := false, stopped := false, r3 := false, noWorse := true, spent := 3, lamE := 0,
     lamI := 0, latch := ⟨false, false, false⟩ }
@@ -980,7 +981,7 @@ theorem bx_subOk : bxSubOk (subIn cmCfg bxQ none false) bxSub := by
 
 theorem bx_resumeGate : ResumeGate cmCfg bxQ.ev.h bxSub := by
   have hev := bx_Q.2.2.2.2.1
-  refine ⟨rfl, rfl, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
+  refine ⟨rfl, ⟨rfl, rfl⟩, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
     ⟨1 / 4, 1 / 2, rv_fin _, by rw [hev]; exact rv_fin _, by norm_num [cmCfg]⟩,
     Or.inr (Or.inl rfl)⟩⟩
   · rintro ⟨r, hr, hle⟩
@@ -1000,7 +1001,7 @@ theorem bx_resto : restoStep cmCfg bxQ bxSub bxSub =
   obtain ⟨hr, hi, hsp, -⟩ := bx_Q
   obtain ⟨hE, hB⟩ := bx_notRefused (q := bxQ) (by refine ⟨?_, Or.inl ?_⟩ <;> simp [hr, cmCfg])
     (by rw [hi, hsp]; norm_num [cmCfg])
-  have h3 : ¬ (bxSub.kktFin = true ∧ bxSub.r3 = true) := by simp [bxSub]
+  have h3 : ¬ (bxSub.rowsFin = true ∧ bxSub.r3 = true) := by simp [bxSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [show bxSub.xr = some (bpt (3 / 4)) from rfl]
@@ -1156,7 +1157,7 @@ theorem bx_subOk4 : bxSubOk (subIn cmCfg bxQ4 none false) bxSub4 := by
 
 theorem bx_resumeGate4 : ResumeGate cmCfg bxQ4.ev.h bxSub4 := by
   have hev := bx_Q4.2.2.2.2
-  refine ⟨rfl, rfl, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
+  refine ⟨rfl, ⟨rfl, rfl⟩, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
     ⟨1 / 20, 3 / 20, rv_fin _, by rw [hev]; exact rv_fin _, by norm_num [cmCfg]⟩,
     Or.inr (Or.inl rfl)⟩⟩
   · rintro ⟨r, hr, hle⟩
@@ -1176,7 +1177,7 @@ theorem bx_resto4 : restoStep cmCfg bxQ4 bxSub4 bxSub4 =
       rw [hr, hsa]
       exact ⟨by norm_num, Or.inr (by norm_num)⟩)
     (by rw [hi, hsp]; norm_num [cmCfg])
-  have h3 : ¬ (bxSub4.kktFin = true ∧ bxSub4.r3 = true) := by simp [bxSub4, bxSub]
+  have h3 : ¬ (bxSub4.rowsFin = true ∧ bxSub4.r3 = true) := by simp [bxSub4, bxSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [show bxSub4.xr = some (bpt (19 / 20)) from rfl]

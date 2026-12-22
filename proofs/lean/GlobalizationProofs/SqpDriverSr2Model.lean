@@ -654,7 +654,7 @@ theorem cmF_resto : restoStep cmCfg (dispS cmCfg cmS2F cmA2) cmSub cmSub =
       show ({ cmQ with funnel := cmS2F.funnel } : DState cmSig).spentResto = cmQ.spentResto from rfl, hi, hsp]
     simp [cmCfg]
   have hx : cmSub.xr = some (pt (3 / 4)) := rfl
-  have h3 : ¬ (cmSub.kktFin = true ∧ cmSub.r3 = true) := by simp [cmSub]
+  have h3 : ¬ (cmSub.rowsFin = true ∧ cmSub.r3 = true) := by simp [cmSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [hx]

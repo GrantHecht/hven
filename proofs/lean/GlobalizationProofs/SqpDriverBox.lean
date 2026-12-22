@@ -956,7 +956,7 @@ theorem restoStep_cases {q : DState σ} {o₁ o₂ : SubOut σ} (h₁ : ¬ Refus
                q' = admitState (admitState q false o₁) true o₂ ∧ o = o₂ ∧ o₁.r3 = true) ∧
       ((ResumeGate cfg q.ev.h o ∧ o.xr = some x ∧
           restoStep cfg q o₁ o₂ = .resumed (resumeState cfg q' o x)) ∨
-        restoStep cfg q o₁ o₂ = .exited (exitState q' o)) := by
+        restoStep cfg q o₁ o₂ = .exited (exitState cfg q' o)) := by
   unfold restoStep
   rw [ite_eq_right h₁, ite_eq_right h₂]
   cases hx₁ : o₁.xr with
@@ -964,7 +964,7 @@ theorem restoStep_cases {q : DState σ} {o₁ o₂ : SubOut σ} (h₁ : ¬ Refus
     exact ⟨_, o₁, q.x, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
   | some x₁ =>
     dsimp only
-    by_cases h3 : o₁.kktFin = true ∧ o₁.r3 = true
+    by_cases h3 : o₁.rowsFin = true ∧ o₁.r3 = true
     · rw [ite_eq_left h3]
       cases hx₂ : o₂.xr with
       | none => exact ⟨_, o₂, q.x, Or.inr ⟨rfl, rfl, h3.2⟩, Or.inr rfl⟩
@@ -985,7 +985,8 @@ theorem restoStep_cases {q : DState σ} {o₁ o₂ : SubOut σ} (h₁ : ¬ Refus
 /-- An exit keeps the requester's point, or installs a non-stopped sub-solve's point (RS-10/11/15,
 S:8487-8515, 8654-8902). -/
 theorem exitState_x (q : DState σ) (o : SubOut σ) :
-    (exitState q o).x = q.x ∨ ∃ xr, o.xr = some xr ∧ o.stopped = false ∧ (exitState q o).x = xr := by
+    (exitState cfg q o).x = q.x ∨
+      ∃ xr, o.xr = some xr ∧ o.stopped = false ∧ (exitState cfg q o).x = xr := by
   unfold exitState
   dsimp only
   split
@@ -993,7 +994,7 @@ theorem exitState_x (q : DState σ) (o : SubOut σ) :
     split_ifs
     all_goals first
       | exact Or.inl rfl
-      | (rename_i h; exact Or.inr ⟨xr, hxr, h.2.1, rfl⟩)
+      | (rename_i h; exact Or.inr ⟨xr, hxr, h.1, rfl⟩)
   · split_ifs <;> exact Or.inl rfl
 
 /-- **The restoration shell keeps the invariant** (RS-8 on a resume, RS-10/11/15 on an exit, RS-1
@@ -1024,7 +1025,7 @@ theorem restoStep_box {ε : ℝ} {q : DState σ} {cand : Option (Vec σ.n)} {ra 
       cases h
       exact ⟨hbox x hg.2.2.1 hxr, ⟨fun r h => hq.2.1 r (hq'x.2 ▸ h), fun w h => by cases h⟩⟩
     · refine ⟨fun s' h => (by cases h), ?_⟩
-      show InBoxε B ε (exitState q' o).x
+      show InBoxε B ε (exitState cfg q' o).x
       rcases exitState_x q' o with h | ⟨xr, hxr, hst, h⟩
       · rw [h, hq'x.1]
         exact hq.1

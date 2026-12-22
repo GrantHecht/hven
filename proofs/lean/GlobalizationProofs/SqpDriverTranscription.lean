@@ -429,7 +429,7 @@ theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s 
                q = admitState (admitState s false o₁) true o₂ ∧ o = o₂) ∧
       ((ResumeGate cfg s.ev.h o ∧ o.xr = some x ∧
           restoStep cfg s o₁ o₂ = .resumed (resumeState cfg q o x)) ∨
-        restoStep cfg s o₁ o₂ = .exited (exitState q o)) := by
+        restoStep cfg s o₁ o₂ = .exited (exitState cfg q o)) := by
   unfold restoStep
   rw [ite_eq_right h₁, ite_eq_right h₂]
   cases hx₁ : o₁.xr with
@@ -437,7 +437,7 @@ theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s 
     exact ⟨_, o₁, s.x, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
   | some x₁ =>
     dsimp only
-    by_cases h3 : o₁.kktFin = true ∧ o₁.r3 = true
+    by_cases h3 : o₁.rowsFin = true ∧ o₁.r3 = true
     · rw [ite_eq_left h3]
       cases hx₂ : o₂.xr with
       | none => exact ⟨_, o₂, s.x, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
@@ -505,10 +505,11 @@ theorem restoStep_resumed {o₁ o₂ : SubOut σ} {s' : DState σ}
 
 /-- The exit writes touch only `x`, `λ`, `atStart` and the latch. -/
 theorem exitState_frame (q : DState σ) (o : SubOut σ) :
-    (exitState q o).resto = q.resto ∧ (exitState q o).stepsAccepted = q.stepsAccepted ∧
-      (exitState q o).Δ = q.Δ ∧ (exitState q o).funnel = q.funnel ∧ (exitState q o).fs = q.fs ∧
-      (exitState q o).rej = q.rej ∧ (exitState q o).counted = q.counted ∧
-      (exitState q o).rollback = q.rollback := by
+    (exitState cfg q o).resto = q.resto ∧ (exitState cfg q o).stepsAccepted = q.stepsAccepted ∧
+      (exitState cfg q o).Δ = q.Δ ∧ (exitState cfg q o).funnel = q.funnel ∧
+      (exitState cfg q o).fs = q.fs ∧
+      (exitState cfg q o).rej = q.rej ∧ (exitState cfg q o).counted = q.counted ∧
+      (exitState cfg q o).rollback = q.rollback := by
   unfold exitState
   dsimp only
   split <;> (try split_ifs) <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

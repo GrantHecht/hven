@@ -575,7 +575,11 @@ structure SubOut (σ : Sig) where
   status : SolveStatus
   xr : Option (Vec σ.n)
   evr : Vals σ
-  kktFin : Bool
+  /-- The constraints, their Jacobians and the row multipliers are finite at the restored point.
+  With `objFin` it replaces one flag, `kkt_r.finite` (see `NonFinExit`). -/
+  rowsFin : Bool
+  /-- `f` and its gradient are finite at the restored point -/
+  objFin : Bool
   feasR : Rd
   boxR : Rd
   hR : Rd
@@ -683,8 +687,9 @@ def QP_14 {σ : Sig} (O : Oracles σ) : Prop :=
   (∀ i q, O.qp i q → q.p = none → q.pred.fin = none) ∧
     (∀ i q r, O.lad i q r → r.proj.p = none → r.proj.pred.fin = none)
 
-/-- RS-10 (S:8487-8515) read with RS-7: a non-finite read-back never resumes. Encoded in the
-transcribed `restoStep`, listed here for completeness; no oracle constraint. -/
+/-- RS-10 (S:8487-8515) read with RS-7: a read-back in which anything is not finite never resumes
+(`resumed_finite`). Which exit it takes is `NonFinExit`. Encoded in the transcribed `restoStep`,
+listed here for completeness; no oracle constraint. -/
 def RS_10 {σ : Sig} (_O : Oracles σ) : Prop := True
 
 /-- The contract: the conjunction of the rows the P1 model encodes (QP-14 added in the P1 long
@@ -1412,10 +1417,27 @@ def admitState (s : DState σ) (allRows : Bool) (o : SubOut σ) : DState σ :=
                                               else s.resto.entries + 1 },
            spentResto := s.spentResto + o.spent }
 
+/-- **The restoration claims infeasibility**: the sub-solve ended `optimal`, the violation that it
+priced is above twice the feasibility tolerance, and the restored point is not feasible
+(S:8570-8583, 8778-8784). A NaN in `pricedFeas` is no claim. The objective at the
+restored point has no part in it. -/
+def Claims (cfg : Cfg) (o : SubOut σ) : Prop :=
+  o.status = .optimal ∧ o.pricedFeas.gtR (2 * cfg.feasTol) ∧ ¬ o.feasR.leR cfg.feasTol
+
+/-- **RS-10: when an answer takes the non-finite exit.** The restored point, its constraints, their
+Jacobians or the row multipliers are not finite; or only `f` or its gradient is not finite, and the
+restoration does not claim infeasibility.
+
+**This is the code AFTER a change that is decided and not merged yet** (2026-12-22). At the code
+pins of this module one flag, `kkt_r.finite`, covers both parts, and every answer that is not
+finite takes this exit (S:8487). `contracts/restoration-subsolve.md`, row RS-10. -/
+def NonFinExit (cfg : Cfg) (o : SubOut σ) : Prop :=
+  o.xr = none ∨ o.rowsFin = false ∨ (o.objFin = false ∧ ¬ Claims cfg o)
+
 /-- RS-7: the resume gate (S:8566-8583), with `h_in = constraint_violation_l1(st.ev)` at entry
-(S:7489). -/
+(S:7489). A resume needs both flags. -/
 def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
-  o.xr.isSome ∧ o.kktFin = true ∧ o.stopped = false ∧
+  o.xr.isSome ∧ (o.rowsFin = true ∧ o.objFin = true) ∧ o.stopped = false ∧
     (o.feasR.leR cfg.feasTol ∨
       (0 < cfg.rrr ∧ ¬ o.feasR.leR cfg.feasTol ∧ o.boxR.leR cfg.feasTol ∧
         (∃ h hi : ℝ, o.hR.fin = some h ∧ hIn.fin = some hi ∧ h ≤ cfg.rrr * hi) ∧
@@ -1448,9 +1470,9 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
            pending := none, fp := none, stale := true, haveSeed := false, latch := o.latch }
 
 /-- RS-10/RS-11/RS-15: the exit writes (S:8487-8515, 8654-8902). What moves, by branch:
-* **kept restored point** (finite read-back, not stopped, and a certified infeasible verdict or
-  no worse than the entry): `x := xr` (S:8661), `atStart := false` (S:8663), `λ` from the sub's
-  selectors (S:8668-8669); the latch from the sub.
+* **kept restored point** (not the non-finite exit, not stopped, and a certified infeasible
+  verdict or no worse than the entry): `x := xr` (S:8661), `atStart := false` (S:8663), `λ` from
+  the sub's selectors (S:8668-8669); the latch from the sub.
 * **no-worse revert** (S:8877-8888: no certified infeasible verdict, not stopped, worse than the
   entry): `x`, `λ` and `atStart` go back to the entry values stashed at S:8657-8660
   (`st.at_start = entry_at_start`, S:8886). The model writes that as "unchanged": the state
@@ -1461,7 +1483,9 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
   stash (S:7446-7452) on both exits (S:8508-8509, S:8894-8895). Also "unchanged"; only the latch
   moves. This holds on the non-finite exit too: its `λ := 0` (S:8494-8495) is undone by the
   stash restore.
-* **non-finite exit, not stopped** (S:8487-8515): `λ := 0`, `x` and `atStart` kept.
+* **non-finite exit, not stopped** (S:8487-8515): `λ := 0`, `x` and `atStart` kept. Which answers
+  take it is `NonFinExit`, which describes the code after a change that is decided and not merged
+  yet: with a missing `f` a claiming restoration takes the general exit above.
 `ev` is never updated on an exit (S:8662 sets `ev_lags_x` instead).
 
 **The certified verdict is `status = optimal` and `certified`** (corrected 2026-12-22,
@@ -1469,15 +1493,15 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
 status that the parent reports, `st.resto.status == kInfeasible` (S:8877), and the only place that
 writes it is the arm of a sub-solve that ended `kOptimal` (S:8716-8800), where the certified flag
 is set too. The model had `o.status = .infeasible`, which no certified answer has. -/
-def exitState (s : DState σ) (o : SubOut σ) : DState σ :=
-  let keep : Prop := o.kktFin = true ∧ o.stopped = false ∧
+def exitState (cfg : Cfg) (s : DState σ) (o : SubOut σ) : DState σ :=
+  let keep : Prop := o.stopped = false ∧
     (o.status = .optimal ∧ o.certified = true ∨ o.noWorse = true)
   let nonFin : DState σ :=
     if o.stopped = true then { s with latch := o.latch }
     else { s with lamE := 0, lamI := 0, latch := o.latch }
   match o.xr with
   | some xr =>
-    if o.kktFin = false then nonFin
+    if NonFinExit cfg o then nonFin
     else if keep then
       { s with x := xr, lamE := o.lamE, lamI := o.lamI, atStart := false, latch := o.latch }
     else { s with latch := o.latch }
@@ -1512,18 +1536,18 @@ def restoStep (cfg : Cfg) (s : DState σ) (o₁ o₂ : SubOut σ) : RestoResult 
   else
     let s₁ := admitState s false o₁
     match o₁.xr with
-    | none => .exited (exitState s₁ o₁)
+    | none => .exited (exitState cfg s₁ o₁)
     | some x₁ =>
-      if o₁.kktFin = true ∧ o₁.r3 = true then
+      if o₁.rowsFin = true ∧ o₁.r3 = true then
         -- R3: the all-rows continuation (S:8538-8549): no entry refusal, no entry count; its
         -- budget refusal is unreachable (R3's guard has the budget conjunct, recorded in `r3`)
         let s₂ := admitState s₁ true o₂
         match o₂.xr with
         | some x₂ => if ResumeGate cfg s.ev.h o₂ then .resumed (resumeState cfg s₂ o₂ x₂)
-                     else .exited (exitState s₂ o₂)
-        | none => .exited (exitState s₂ o₂)
+                     else .exited (exitState cfg s₂ o₂)
+        | none => .exited (exitState cfg s₂ o₂)
       else if ResumeGate cfg s.ev.h o₁ then .resumed (resumeState cfg s₁ o₁ x₁)
-      else .exited (exitState s₁ o₁)
+      else .exited (exitState cfg s₁ o₁)
 
 /-- The sub-solve's input at the requester. -/
 def subIn (cfg : Cfg) (s : DState σ) (cand : Option (Vec σ.n)) (allRows : Bool) : SubIn σ :=

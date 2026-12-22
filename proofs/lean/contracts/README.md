@@ -964,6 +964,22 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     meaning with it. Lean: `exitState_certified`, and an example with three rows on which the two
     exits end at different points (`certified_exit_differs`, `certified_can_be_worse`), in the new
     module `SqpDriverRestoExit`. Row: RS-11.
+42. **RS-10 after a decided change (2026-12-22); UNREVIEWED. This describes the code AFTER a
+    change that is decided and not merged yet; at the pins of the sheet the code has one flag.**
+    Today `kkt_r.finite` covers the constraints and the objective, and every answer that is not
+    finite takes the non-finite exit. After the change there are two flags: `rowsFin` (the
+    constraints, their Jacobians and the row multipliers) and `objFin` (`f` and its gradient). The
+    non-finite exit is taken if the point or `rowsFin` fails, or if only `objFin` fails and the
+    phase does not claim infeasibility (`NonFinExit`, `Claims`). With a claim the exit is the
+    general one: whether a point is infeasible is read from the constraints alone. The resume
+    needs both flags; the second run over all rows needs `rowsFin` of the first answer only. The
+    model has the new rule since this item. If both flags are true or `rowsFin` is false, nothing
+    changes (`nonFinExit_of_objFin`). `exitState` takes the options as an argument, because the
+    claim reads the feasibility tolerance; the theorems that name it change only in this argument,
+    and `exitState_certified` now asks for an answer that does not take the non-finite exit. No
+    theorem is retired. The lines of the new code are to be read off the commit that makes the
+    change, and the rows re-pinned to it. Rows: RS-7, RS-9, RS-10, RS-11, RS-13, RS-15, RS-18 and
+    the worklist item RS-10; RS-8 and RS-22 are unchanged.
 
 ---
 

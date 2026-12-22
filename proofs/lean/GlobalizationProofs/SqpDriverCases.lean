@@ -377,7 +377,8 @@ theorem runMajor_sound (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) :
 (`RestoAnsOk` is vacuous there). -/
 def RestoAns.dummy (s : DState σ) : RestoAns σ :=
   let o : SubOut σ :=
-    { status := .other, xr := none, evr := s.ev, kktFin := false, feasR := .nan, boxR := .nan,
+    { status := .other, xr := none, evr := s.ev,
+      rowsFin := false, objFin := false, feasR := .nan, boxR := .nan,
       hR := .nan, pricedFeas := .nan, stalled := false, certified := false, stopped := false,
       r3 := false, noWorse := false, spent := 0, lamE := s.lamE, lamI := s.lamI,
       latch := s.latch }

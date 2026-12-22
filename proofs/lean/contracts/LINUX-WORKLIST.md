@@ -160,7 +160,7 @@ listed at the end so that the count is complete.
 - RS-7 | TRACE @ S:8587 | `feasible_resume`, `reduction_resume`, `h_r`, `box_r`, `excursion_h_in`; the replay recomputes the gate
 - RS-8 | ASSERT @ S:8634 | each RS-8 field, including `st.delta >= trust_region_min`; the latch fields unchanged since S:8583 (correction 31)
 - RS-9 | TRACE @ S:12534, 12578 | `st.resto.status` ∈ {Infeasible, NumericalError, IterationLimit, Stalled, WorkLimit, TimeLimit, Interrupted}
-- RS-10 | TRACE @ S:8514 | reason `kRestorationNonFinite` and `moved_x == false`
+- RS-10 | TRACE @ S:8514 | reason `kRestorationNonFinite` and `moved_x == false`; after the change of README item 42 (decided, not merged yet; 2026-12-22, UNREVIEWED) also: a `kRestorationNonFinite` with finite constraint data never has a phase that claims infeasibility, and an `Infeasible` with a missing `f` always has one
 - RS-11 | ASSERT @ S:8888 | `moved_x → (Infeasible ∧ certified) ∨ stopped_in_recovery ∨ gates_r.no_worse_than(entry_gates)`
 - RS-12 | ASSERT @ S:8435 | `escapes_this_entry <= max_restoration_escapes`
 - RS-13 | ASSERT @ S:7322 | a recursion-depth counter `<= 1`; and @ S:7370, `!continuation` when the budget refusal fires (correction 33)

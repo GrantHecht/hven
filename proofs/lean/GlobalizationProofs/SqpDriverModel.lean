@@ -219,7 +219,8 @@ def cmA2 : Ans cmSig := { cmA0 with qs := cmQsInf, eg := true }
 /-- The sub-solve's answer at major 2: the read-back `x_r = ¾` with its evaluation (`f = ¼`,
 `h = ¼`), inf-norm feasibility `¼` (one row, no bounds: `|c(¾)|`), status `stalled`. -/
 def cmSub : SubOut cmSig :=
-  { status := .stalled, xr := some (pt (3 / 4)), evr := cmVals (1 / 4) (1 / 4), kktFin := true,
+  { status := .stalled, xr := some (pt (3 / 4)), evr := cmVals (1 / 4) (1 / 4),
+    rowsFin := true, objFin := true,
     feasR := rv (1 / 4), boxR := rv 0, hR := rv (1 / 4), pricedFeas := rv 0, stalled := false,
     certified := false, stopped := false, r3 := false, noWorse := true, spent := 3, lamE := 0,
     lamI := 0, latch := ⟨false, false, false⟩ }
@@ -543,7 +544,7 @@ theorem cm_admissible : admissible cmCfg cmQ := by
 ½·½ = rrr·h_in`, and the status is `stalled`. -/
 theorem cm_resumeGate : ResumeGate cmCfg cmQ.ev.h cmSub := by
   have hev := cm_Q.2.2.2.2
-  refine ⟨rfl, rfl, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
+  refine ⟨rfl, ⟨rfl, rfl⟩, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
     ⟨1 / 4, 1 / 2, rv_fin _, by rw [hev]; exact rv_fin _, by norm_num [cmCfg]⟩,
     Or.inr (Or.inl rfl)⟩⟩
   · rintro ⟨r, hr, hle⟩
@@ -563,7 +564,7 @@ theorem cm_resto : restoStep cmCfg cmQ cmSub cmSub =
   have hB : ¬ RefuseBudget cmCfg cmQ := by
     simp only [RefuseBudget, hi, hsp, cmCfg]; omega
   have hx : cmSub.xr = some (pt (3 / 4)) := rfl
-  have h3 : ¬ (cmSub.kktFin = true ∧ cmSub.r3 = true) := by simp [cmSub]
+  have h3 : ¬ (cmSub.rowsFin = true ∧ cmSub.r3 = true) := by simp [cmSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [hx]

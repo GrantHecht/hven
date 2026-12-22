@@ -1129,8 +1129,8 @@ theorem cmS_majorX : ∃ s', Major cmCfgS cmO (.floorRestoration .exited) cmSS1 
     show ¬ (100 ≤ (optS cmCfgS cmSS1 cmA0).iter + 1 + (optS cmCfgS cmSS1 cmA0).spentResto)
     rw [hit, hsp, hi, hs]; norm_num
   have hres' : restoStep cmCfgS (rejS cmCfgS cmSS1 cmA0) cmSubIL cmSubIL =
-      .exited (exitState (admitState (rejS cmCfgS cmSS1 cmA0) false cmSubIL) cmSubIL) := by
-    have h3 : ¬ (cmSubIL.kktFin = true ∧ cmSubIL.r3 = true) := by simp [cmSubIL, cmSub]
+      .exited (exitState cmCfgS (admitState (rejS cmCfgS cmSS1 cmA0) false cmSubIL) cmSubIL) := by
+    have h3 : ¬ (cmSubIL.rowsFin = true ∧ cmSubIL.r3 = true) := by simp [cmSubIL, cmSub]
     unfold restoStep
     rw [ite_eq_right hE, ite_eq_right hB]
     simp only [show cmSubIL.xr = some (pt (1 / 2)) from rfl]
@@ -1346,7 +1346,7 @@ theorem cmSub4_ok (i : SubIn cmSig) : cmO.sub i cmSub4 := by
 
 theorem cm_resumeGate4 : ResumeGate cmCfg cmQ4.ev.h cmSub4 := by
   have hev := cm_Q4.2.2.2.2
-  refine ⟨rfl, rfl, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
+  refine ⟨rfl, ⟨rfl, rfl⟩, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
     ⟨1 / 20, 3 / 20, rv_fin _, by rw [hev]; exact rv_fin _, by norm_num [cmCfg]⟩,
     Or.inr (Or.inl rfl)⟩⟩
   · rintro ⟨r, hr, hle⟩
@@ -1369,7 +1369,7 @@ theorem cm_resto4 : restoStep cmCfg cmQ4 cmSub4 cmSub4 =
       exact ⟨by norm_num, Or.inr (by norm_num)⟩
   have hB : ¬ RefuseBudget cmCfg cmQ4 := by
     simp only [RefuseBudget, hi, hsp, cmCfg]; omega
-  have h3 : ¬ (cmSub4.kktFin = true ∧ cmSub4.r3 = true) := by simp [cmSub4, cmSub]
+  have h3 : ¬ (cmSub4.rowsFin = true ∧ cmSub4.r3 = true) := by simp [cmSub4, cmSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [show cmSub4.xr = some (pt (19 / 20)) from rfl]

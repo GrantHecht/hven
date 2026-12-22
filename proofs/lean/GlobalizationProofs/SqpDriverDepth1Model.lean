@@ -449,7 +449,7 @@ theorem wEscChain : SubChain wW εW escD (bpt (1 / 2)) (bpt 1) :=
 /-- The sub-solve's answer as the parent reads it: `x_r = 1` (`f = 1`, `h = 0`, at its own point),
 `optimal`, feasibility `0`: RS-7's FEASIBLE resume. One sub-major spent. -/
 def dSub : SubOut bxSig :=
-  { status := .optimal, xr := some (bpt 1), evr := bxEval (bpt 1), kktFin := true,
+  { status := .optimal, xr := some (bpt 1), evr := bxEval (bpt 1), rowsFin := true, objFin := true,
     feasR := rv 0, boxR := rv 0, hR := (bxEval (bpt 1)).h, pricedFeas := rv 0, stalled := false,
     certified := false, stopped := false, r3 := false, noWorse := true, spent := 1, lamE := 0,
     lamI := 0, latch := ⟨false, false, false⟩ }
@@ -470,14 +470,14 @@ theorem d_subRefines : SubRefines wW εW escD dO := by
   exact ⟨i.x, Or.inl rfl, hix ▸ wChain⟩
 
 theorem d_resumeGate : ResumeGate cmCfg bxQ.ev.h dSub :=
-  ⟨rfl, rfl, rfl, Or.inl ⟨0, rfl, EReal.coe_le_coe_iff.mpr (by norm_num [cmCfg])⟩⟩
+  ⟨rfl, ⟨rfl, rfl⟩, rfl, Or.inl ⟨0, rfl, EReal.coe_le_coe_iff.mpr (by norm_num [cmCfg])⟩⟩
 
 theorem d_resto : restoStep cmCfg bxQ dSub dSub =
     .resumed (resumeState cmCfg (admitState bxQ false dSub) dSub (bpt 1)) := by
   obtain ⟨hr, hi, hsp, -⟩ := bx_Q
   obtain ⟨hE, hB⟩ := bx_notRefused (q := bxQ) (by refine ⟨?_, Or.inl ?_⟩ <;> simp [hr, cmCfg])
     (by rw [hi, hsp]; norm_num [cmCfg])
-  have h3 : ¬ (dSub.kktFin = true ∧ dSub.r3 = true) := by simp [dSub]
+  have h3 : ¬ (dSub.rowsFin = true ∧ dSub.r3 = true) := by simp [dSub]
   unfold restoStep
   rw [ite_eq_right hE, ite_eq_right hB]
   simp only [show dSub.xr = some (bpt 1) from rfl]
