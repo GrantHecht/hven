@@ -255,6 +255,18 @@ set(LUSOL_BUILD_TESTS OFF)
 set(LUSOL_BUILD_EXAMPLES OFF)
 set(LUSOL_INSTALL OFF)
 add_subdirectory(dep/lusol-cpp)
+# HVEN_SANITIZE_LUSOL: a sanitizer build instruments lusol-cpp too (docs/testing.md, "Sanitizer
+# builds"). Added BEFORE hven_strict_fp_target() below, which must stay last on the compile line
+# and which hven_check_strict_fp() checks; no sanitizer option touches a floating-point setting.
+option(HVEN_SANITIZE_LUSOL
+    "In a sanitizer build (HVEN_ENABLE_SANITIZERS or HVEN_ENABLE_MSAN), instrument the vendored lusol-cpp too"
+    OFF)
+if(HVEN_SANITIZE_LUSOL)
+    if(NOT HVEN_ENABLE_SANITIZERS AND NOT HVEN_ENABLE_MSAN)
+        message(FATAL_ERROR "HVEN_SANITIZE_LUSOL needs HVEN_ENABLE_SANITIZERS or HVEN_ENABLE_MSAN.")
+    endif()
+    target_compile_options(lusol PRIVATE ${SANITIZER_COMPILE_FLAGS})
+endif()
 # The strict floating-point exception (CLAUDE.md section 7): lusol-cpp's arithmetic is validated
 # bit-for-bit against the reference LUSOL with contraction off; it already compiles with
 # -ffp-contract=off and no fast-math flag of its own, and this pins it (on every frontend) and

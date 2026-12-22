@@ -53,6 +53,45 @@ named debt in `kAllowed`, an upward forward declaration one in `kKnownForward`.
 directory: ipm, model, solver and trace build at `-O1` in Release (`RELEASE_O1`), the others at the
 project's level; no per-file overrides.
 
+**Sanitizer builds.** `-DHVEN_ENABLE_SANITIZERS=ON` compiles the library and the tests with
+AddressSanitizer and UndefinedBehaviorSanitizer. The vendored LU library (`dep/lusol-cpp`) is left
+out by default; `-DHVEN_SANITIZE_LUSOL=ON` instruments it too. Use a build directory of its own:
+
+```sh
+cmake -B build-san -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DHVEN_ENABLE_SANITIZERS=ON -DHVEN_SANITIZE_LUSOL=ON
+export ASAN_OPTIONS=detect_container_overflow=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+cmake --build build-san -j4
+ctest --test-dir build-san --output-on-failure -j4
+```
+
+- *The option.* The sanitizer options go in front of lusol-cpp's strict floating-point options, which
+  stay last on every compile line; the configure check (`cmake/hven_strict_fp.cmake`) still verifies
+  that. Without a sanitizer build the option stops the configure.
+- *The environment.* Google Test is not instrumented, so AddressSanitizer's container check would
+  report its vectors on macOS; the first setting turns that check off. The second makes undefined
+  behaviour fail the test; by default the runtime prints the finding and goes on.
+- *A Debug build is the gate: every test must pass there.* In Release only a sanitizer report counts.
+  Instrumented code is optimised differently, and with fast-math its rounding differs, so a test that
+  asserts an exact count or a tight residual can fail with no report. Search the output for
+  `runtime error` and `AddressSanitizer`. No test is relaxed for this; the ones seen to differ are
+  listed here, per platform.
+
+Release on macOS (arm64, AppleClang, Accelerate on one thread, both options on), 2026-12-22: the
+whole suite ran (5114 tests, six of them skipped on this platform; `ScaleF7Slow.*` is not in it); no
+sanitizer report, inside the LU library or elsewhere. Four tests differed:
+
+| Test | Expected | Read |
+|---|---|---|
+| `ScaleF7.WideWindowWalkIsChurnNotDegeneracy` | 280 minors | 282 minors |
+| `QpE4ProximalEqp.TheAcopp57PrimaryQpCostsTwoMinorsOnBothAlgebras` | residuals at most 1e-11 and 1e-12 | 7.5e-11 and 2.3e-11 |
+| `Continuation.ProbeBudgetExactCountsAtOneHundredNodes` | 686 factorizations | 685 |
+| `F7ColdScaleSmoke.SchurCapExhaustionBuysFactorizationsNotIterations` | 282 minors, as with the ample cap | 280 minors |
+
+The third is traced to round-off in the divergence register
+(`docs/notes/2026-08-14-accelerate-divergence-register.md`, M3-2); the other three are not traced.
+Linux: UNOBSERVED.
+
 **Gates that are not unit tests.** `scripts/check_install_smoke.sh` (install, consume, one TU per
 public header), `scripts/check_export_contract.sh`, `scripts/check_pch_neutrality.sh`, and the
 golden rig below.

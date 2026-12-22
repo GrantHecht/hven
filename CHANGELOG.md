@@ -15,6 +15,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   certificate translation units, `exact_sum.cpp`, their bit-reproducible tests and lusol-cpp
   compile with no fast-math-class flag and no contraction; `cmake/hven_strict_fp.cmake` holds the
   list and fails the configure if a listed unit loses its strict options or the list grows.
+- **Added: the CMake option `HVEN_SANITIZE_LUSOL`** (default OFF). In a sanitizer build it instruments
+  the vendored lusol-cpp too; its strict floating-point options are unchanged (`docs/testing.md`,
+  "Sanitizer builds").
 
 #### QP
 
