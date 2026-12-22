@@ -1307,3 +1307,15 @@ import QpKernelProofs
 #print axioms QpKernelProofs.rowReading_consistent
 -- LuCert: the refresh rule with a reading by rows
 #print axioms QpKernelProofs.refresh_rows_consistent
+-- WeylFp: the perturbation bound for any scale factor not above the exact one
+#print axioms QpKernelProofs.FPModel.weylAt_sound
+-- LuCert: the carried bound with the exact scale factor, and the all-slack basis
+#print axioms QpKernelProofs.all_slack_order
+#print axioms QpKernelProofs.Refresh.Step.warm_rounded
+#print axioms QpKernelProofs.Refresh.Step.carried
+#print axioms QpKernelProofs.Refresh.allSlack_order
+#print axioms QpKernelProofs.refresh_carried_consistent
+-- MultiplierBound: the residual of a computed solution
+#print axioms QpKernelProofs.MultiplierBound.dHat_err_eDot
+#print axioms QpKernelProofs.MultiplierBound.absSum_ge
+#print axioms QpKernelProofs.MultiplierBound.residual_ge

@@ -13,6 +13,7 @@ the exact multiplier.
 
 * `ztw_eq`, `zt_defect`, `zt_defect_norm`: `Zᵀw = (w_S − Sᵀŷ) + SᵀB⁻ᵀρ` for `Z = [−B⁻¹S; I]`.
 * `mult_defect`, `mult_err_exact`: the same for one column, and with an error of the gradient.
+* `dHat_err_eDot`, `absSum_ge`, `residual_ge`: the residual of a computed solution of a system.
 * `dHat_err_raw`, `rhoHi_ge`, `mult_err`, `mult_err_cheap`: the bound in the rounding model.
 * `neg_certified`, `pos_certified`, `certified_iff`: what may be concluded from it.
 * `slack_*`, `mult_scaled`: the multiplier of a row, and scaling of rows.
@@ -263,6 +264,39 @@ theorem dHat_err (g : ℝ) (hg : M.rep g) (L : List (m × ℝ)) (πh : m → ℝ
     (by simpa [List.map_map, Function.comp_def] using hP)
   simpa [dHat, List.map_map, Function.comp_def, sum_neg_map, ← sub_eq_add_neg] using h
 
+/-- **The same with the bound `E_dot`** (`eDot` of `FpKernels`): `P` is any upper reading of
+`|g| + Σ|v π̂_i|`, and the count is that of the products and of `g`, as the loop has them. It rests
+on `dHat_err_raw`, whose absolute part `R·η` is at most the `(R + 1)·η` of `eDot`. `eDot_ge` is not
+used: it bounds an expression that can be smaller than the bound of `dHat_err_raw`. -/
+theorem dHat_err_eDot (g : ℝ) (hg : M.rep g) (L : List (m × ℝ)) (πh : m → ℝ) {R : ℕ}
+    (hr : L.length ≤ R) (hR : R + 1 ≤ 2 ^ 26) {P : ℝ}
+    (hP : |g| + (L.map fun q => |q.2 * πh q.1|).sum ≤ P) :
+    |dHat M g L πh - (g - vec L ⬝ᵥ πh)| ≤ M.eDot (R + 1) P := by
+  have h := dHat_err_raw M g hg L πh hr hR
+  have hΓ : 0 ≤ M.gammaUp (R + 1) :=
+    (mul_nonneg (Nat.cast_nonneg _) M.u_pos.le).trans
+      ((M.gam_ge_mul (M.nat_mul_u_lt_one hR)).trans (M.gammaUp_bounds hR).1)
+  have h1 := mul_le_mul_of_nonneg_left hP hΓ
+  have h2 := M.mulUp_ge (M.gammaUp (R + 1)) P
+  have h3 := M.addUp_ge (M.mulUp (M.gammaUp (R + 1)) P) (M.fl ((R + 1 : ℕ) * M.η))
+  rw [M.fl_nat_eta (lt_of_le_of_lt hR (by norm_num))] at h3
+  push_cast at h3
+  simp only [FPModel.eDot]
+  rw [M.fl_nat_eta (lt_of_le_of_lt hR (by norm_num))]
+  push_cast
+  linarith [M.η_pos]
+
+omit [Fintype m] [DecidableEq m] in
+/-- The upper reading `P` of `dHat_err_eDot` by the loop
+`e = |g|; e = add_up(e, mul_up(|v|, |π̂_i|))` over the stored entries. -/
+theorem absSum_ge (g : ℝ) (L : List (m × ℝ)) (πh : m → ℝ) :
+    |g| + (L.map fun q => |q.2 * πh q.1|).sum ≤
+      (L.map fun q => M.mulUp |q.2| |πh q.1|).foldl M.addUp |g| := by
+  refine le_trans (add_le_add le_rfl ?_) (M.sumUp_foldl_ge _ _)
+  refine List.sum_le_sum fun q _ => ?_
+  rw [abs_mul]
+  exact M.mulUp_ge _ _
+
 omit [Fintype m] [DecidableEq m] in
 /-- The computed multiplier is a representable number. -/
 theorem dHat_rep (g : ℝ) (L : List (m × ℝ)) (πh : m → ℝ) : M.rep (dHat M g L πh) := by
@@ -293,6 +327,30 @@ theorem vn_mono {v w : m → ℝ} (h : ∀ i, |v i| ≤ w i) : vn v ≤ vn w := 
   refine Real.sqrt_le_sqrt (Finset.sum_le_sum fun i _ => ?_)
   rw [← abs_mul_abs_self (v i)]
   exact mul_self_le_mul_self (abs_nonneg _) (h i)
+
+/-- **The residual of a computed solution of a linear system**, with an exact right side of stored
+numbers: `‖Ax − g‖ ≤ a +up b`, where `a` bounds the norm of the residual computed by the loop of
+`dHat` (its sign is opposite) and `b` the norm of its error bounds `E_dot`. `rows i` is the list of
+the stored entries of row `i` of `A`. For a system with `B` they are the rows of `B`, for one with
+`Bᵀ` its columns; so these are the residual hypotheses of an exchange (`Refresh.Step.exchange`).
+`absSum_ge` gives `P`. The readings `a`, `b` are hypotheses. -/
+theorem residual_ge (A : Matrix m m ℝ) (rows : m → List (m × ℝ)) (hrows : ∀ i, vec (rows i) = A i)
+    (hlen : ∀ i, (rows i).length + 1 ≤ 2 ^ 26) (g x P : m → ℝ) (hg : ∀ i, M.rep (g i))
+    (hP : ∀ i, |g i| + ((rows i).map fun q => |q.2 * x q.1|).sum ≤ P i) {a b : ℝ}
+    (ha : vn (fun i => dHat M (g i) (rows i) x) ≤ a)
+    (hb : vn (fun i => M.eDot ((rows i).length + 1) (P i)) ≤ b) :
+    vn (A *ᵥ x - g) ≤ M.addUp a b := by
+  set ρh := fun i => dHat M (g i) (rows i) x
+  have hsplit : A *ᵥ x - g = -ρh + (ρh - (g - A *ᵥ x)) := by abel
+  have h1 : vn (ρh - (g - A *ᵥ x)) ≤ vn fun i => M.eDot ((rows i).length + 1) (P i) := by
+    refine vn_mono fun i => ?_
+    have h := dHat_err_eDot M (g i) (hg i) (rows i) x le_rfl (hlen i) (hP i)
+    rw [hrows] at h
+    exact h
+  have t := vn_add_le (-ρh) (ρh - (g - A *ᵥ x))
+  rw [vn_neg] at t
+  rw [hsplit]
+  linarith [M.addUp_ge a b]
 
 /-- `‖ρ‖^hi`: the norm of the computed residual, of its rounding bounds `E`, and of the bounds `eB`
 of the stored gradient on the basis, each rounded up and added upward. -/

@@ -158,14 +158,14 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.PhiConvert` — a reading by approximate inverse rows bounds the squared Frobenius
   norm of the inverse without the dimension as a factor.
 * `QpKernelProofs.LuCert` — slack reduction for `±1` slack columns, a lower bound on the
-  smallest singular value from computed triangular factors, and the refresh rule for certified
-  bounds.
+  smallest singular value from computed triangular factors, the all-slack basis, and the refresh
+  rule for certified bounds.
 * `QpKernelProofs.RepairInput` — with slacks selected first, a repair round removes
   structural columns only, and rounds are bounded by the structural columns at the start.
 * `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
   snapped variable, and infeasibility proved over a larger box.
 * `QpKernelProofs.MultiplierBound` — a computable bound for the error of a computed multiplier, and
-  when its sign is the sign of the exact one.
+  when its sign is the sign of the exact one; a bound for the residual of a computed solution.
 * `QpKernelProofs.SlopeBound` — a computable bound for the error of the computed slope of the sum of
   infeasibilities along a stored direction.
 * `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion

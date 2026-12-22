@@ -17,6 +17,10 @@ import QpKernelProofs.PhiConvert
   drop a certified bound `Φ ≥ ‖B⁻¹‖_F²`; the invariant "a certified `Φ` is a true bound for the CURRENT
   basis" is inductive. A reading by approximate inverse rows has two events of its own
   (`freshRows`, `nucleusRows`): its conversion needs no factor for the dimension (`PhiConvert`).
+  A bound carried to a changed matrix may use any scale factor `0 < s ≤ ρ_sγ_s` (`Step.warm`); the
+  rounded and the exact product are instances (`Step.warm_rounded`, `Step.carried`).
+* `all_slack_order`, `Refresh.allSlack_order`: the record of the all-slack basis in any order of its
+  columns.
 
 Everything is over the abstract arithmetic model: executions in which no operation overflows. The
 finiteness refusals of the rules are therefore not modelled; they only remove cases.
@@ -104,6 +108,27 @@ theorem frobSq_inv_submatrix {m : Type*} [Fintype m] [DecidableEq m] (B : Matrix
 theorem isUnit_det_submatrix {m : Type*} [Fintype m] [DecidableEq m] (B : Matrix n n ℝ)
     (e f : m ≃ n) : IsUnit (B.submatrix e f).det ↔ IsUnit B.det := by
   rw [← isUnit_iff_isUnit_det, ← isUnit_iff_isUnit_det, isUnit_submatrix_equiv]
+
+/-- **The record of the all-slack basis**, `−I` with its columns in any order `e` (`e` the identity
+is `−I` itself): it is nonsingular, `‖B⁻¹‖_F²` is the dimension, and `‖Bv‖ = ‖v‖` for every `v`, so
+`σ = 1` is a lower bound of its smallest singular value. Nothing is assumed about how this basis was
+reached. -/
+theorem all_slack_order (e : Equiv.Perm n) :
+    IsUnit ((-1 : Matrix n n ℝ).submatrix id e).det ∧
+      frobSq ((-1 : Matrix n n ℝ).submatrix id e)⁻¹ = Fintype.card n ∧
+      ∀ v, vn ((-1 : Matrix n n ℝ).submatrix id e *ᵥ v) = vn v := by
+  refine ⟨?_, ?_, fun v => ?_⟩
+  · refine (isUnit_det_submatrix (-1 : Matrix n n ℝ) (Equiv.refl n) e).mpr ?_
+    rw [det_neg, det_one, mul_one]
+    exact (isUnit_one.neg).pow _
+  · exact (frobSq_inv_submatrix (-1 : Matrix n n ℝ) (Equiv.refl n) e).trans all_slack_certificate
+  · have h : (-1 : Matrix n n ℝ).submatrix id e *ᵥ v = -(v ∘ e.symm) := by
+      have h1 := submatrix_mulVec_equiv (-1 : Matrix n n ℝ) v id e
+      rw [h1, neg_mulVec, one_mulVec]
+      rfl
+    rw [h, vn_neg]
+    simp only [vn, dotProduct, Function.comp]
+    rw [Equiv.sum_comp e.symm fun i => v i * v i]
 
 end SlackSigned
 
@@ -317,12 +342,14 @@ inductive Step : State m → State m → Prop
       (hρu : vn (B *ᵥ I.uh - I.zh) ≤ I.ρu) {Φ' : ℝ} (hstep : I.stepFix M = some Φ') :
       Step ⟨B, some I.Φ⟩ ⟨B.updateCol I.j a, some Φ'⟩
   /-- A warm start: the same columns of a changed problem, with new row and column scalings, by the
-  perturbation bound, which did not refuse. -/
+  perturbation bound, which did not refuse. The scale factor `s` is any number not above `ρ_sγ_s`;
+  the bound refuses `s ≤ 0`. -/
   | warm (rO rN cO cN : Fin m → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i) (hcO : ∀ i, 0 < cO i)
-      (hcN : ∀ i, 0 < cN i) (AO AN : Matrix (Fin m) (Fin m) ℝ) {Φ ρs γs ε Φ' : ℝ} (hρs : 0 < ρs)
-      (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ rN i / rO i) (hγ : ∀ i, γs ≤ cN i / cO i) (hε0 : 0 ≤ ε)
+      (hcN : ∀ i, 0 < cN i) (AO AN : Matrix (Fin m) (Fin m) ℝ) {Φ ρs γs s ε Φ' : ℝ} (hρs : 0 < ρs)
+      (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ rN i / rO i) (hγ : ∀ i, γs ≤ cN i / cO i)
+      (hs : s ≤ ρs * γs) (hε0 : 0 ≤ ε)
       (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
-      (hb : M.weylBound Φ ρs γs ε = some Φ') :
+      (hb : M.weylAt Φ s ε = some Φ') :
       Step ⟨diagonal rO * AO * diagonal cO, some Φ⟩ ⟨diagonal rN * AN * diagonal cN, some Φ'⟩
   /-- Nothing changes. This is also the event of an exchange that fails and leaves the old basis
   (the update lost the factors, and the new basis could not be factorized): the bound belongs to
@@ -377,10 +404,10 @@ theorem Step.inv {s s' : State m} (h : Step M s s') (hs : Inv s) : Inv s' := by
     rintro _ ⟨⟩
     obtain ⟨h1, h2⟩ := hs _ rfl
     exact FPModel.stepFix_sound M I h1 a hm hrα hrz hru h2 hρα hρz hρu hstep
-  | warm rO rN cO cN hrO hrN hcO hcN AO AN hρs hγs hρ hγ hε0 hε hb =>
+  | warm rO rN cO cN hrO hrN hcO hcN AO AN hρs hγs hρ hγ hsle hε0 hε hb =>
     rintro _ ⟨⟩
     obtain ⟨h1, h2⟩ := hs _ rfl
-    exact M.weylBound_sound rO rN cO cN hrO hrN hcO hcN AO AN h1 h2 hρs hγs hρ hγ hε0 hε hb
+    exact M.weylAt_sound rO rN cO cN hrO hrN hcO hcN AO AN h1 h2 hρs hγs hρ hγ hsle hε0 hε hb
   | keep s => exact hs
   | best h₁ h₂ ih₁ ih₂ =>
     rintro _ ⟨⟩
@@ -417,6 +444,53 @@ theorem refresh_invariant {B₀ : Matrix (Fin m) (Fin m) ℝ} {s : State m}
   obtain ⟨h1, h2⟩ := hinv Φ hΦ
   exact ⟨h1, h2, fun v => (vn_le_frob_inv h1 v).trans
     (mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt h2) (vn_nonneg _))⟩
+
+/-- The warm start with the scale factor rounded down, `s = ρ_s ×dn γ_s`, is an event `warm`. -/
+theorem Step.warm_rounded (rO rN cO cN : Fin m → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i)
+    (hcO : ∀ i, 0 < cO i) (hcN : ∀ i, 0 < cN i) (AO AN : Matrix (Fin m) (Fin m) ℝ)
+    {Φ ρs γs ε Φ' : ℝ} (hρs : 0 < ρs) (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ rN i / rO i)
+    (hγ : ∀ i, γs ≤ cN i / cO i) (hε0 : 0 ≤ ε)
+    (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
+    (hb : M.weylBound Φ ρs γs ε = some Φ') :
+    Step M ⟨diagonal rO * AO * diagonal cO, some Φ⟩ ⟨diagonal rN * AN * diagonal cN, some Φ'⟩ :=
+  .warm rO rN cO cN hrO hrN hcO hcN AO AN hρs hγs hρ hγ (M.mulDn_le ρs γs) hε0 hε hb
+
+/-- **The carried bound with the exact scale factor is an event of the refresh rule.** `F` is the
+basis matrix that the stored `Φ` belongs to, `T` the new one, `r` and `c` positive factors of the
+rows and columns of `F`, `ρs` and `γs` not above the least of them, and
+`ε ≥ ‖T − diag(r)·F·diag(c)‖₂`. The bound is computed with `s = ρs·γs`, not rounded. That a program
+has this product exactly is a hypothesis on the program (it holds for powers of two in range), and
+so is that its `ε` is such a bound. With `refresh_invariant`, a stored `Φ'` is a bound for `T`. -/
+theorem Step.carried (F T : Matrix (Fin m) (Fin m) ℝ) (r c : Fin m → ℝ) (hr : ∀ i, 0 < r i)
+    (hc : ∀ i, 0 < c i) {Φ ρs γs ε Φ' : ℝ} (hρs : 0 < ρs) (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ r i)
+    (hγ : ∀ i, γs ≤ c i) (hε0 : 0 ≤ ε)
+    (hε : ∀ v, vn ((T - diagonal r * F * diagonal c) *ᵥ v) ≤ ε * vn v)
+    (hb : M.weylAt Φ (ρs * γs) ε = some Φ') : Step M ⟨F, some Φ⟩ ⟨T, some Φ'⟩ := by
+  have hinv : ∀ {d : Fin m → ℝ}, (∀ i, 0 < d i) →
+      diagonal d * diagonal (fun i => (d i)⁻¹) = 1 ∧ diagonal (fun i => (d i)⁻¹) * diagonal d = 1 :=
+    fun hd => by
+      constructor <;> rw [diagonal_mul_diagonal, ← diagonal_one] <;> congr 1 <;> funext i
+      · exact mul_inv_cancel₀ (hd i).ne'
+      · exact inv_mul_cancel₀ (hd i).ne'
+  set AN := diagonal (fun i => (r i)⁻¹) * T * diagonal (fun i => (c i)⁻¹)
+  have hT : diagonal r * AN * diagonal c = T := by
+    calc diagonal r * AN * diagonal c
+        = (diagonal r * diagonal fun i => (r i)⁻¹) * T *
+            ((diagonal fun i => (c i)⁻¹) * diagonal c) := by simp only [AN, Matrix.mul_assoc]
+      _ = T := by rw [(hinv hr).1, (hinv hc).2, Matrix.one_mul, Matrix.mul_one]
+  have hF : diagonal (fun _ => (1 : ℝ)) * F * diagonal (fun _ => (1 : ℝ)) = F := by
+    rw [diagonal_one, Matrix.one_mul, Matrix.mul_one]
+  have h := Step.warm (M := M) (fun _ => 1) r (fun _ => 1) c (fun _ => one_pos) hr
+    (fun _ => one_pos) hc F AN hρs hγs (fun i => by rw [div_one]; exact hρ i)
+    (fun i => by rw [div_one]; exact hγ i) le_rfl hε0
+    (fun v => by rw [Matrix.mul_sub, Matrix.sub_mul, hT]; exact hε v) hb
+  rwa [hF, hT] at h
+
+/-- The all-slack basis with its columns in any order is reached from every state, by `allSlack` and
+`reorder`, with the bound `m`. So the bound does not depend on the event that led to this basis. -/
+theorem allSlack_order (s : State m) (e : Equiv.Perm (Fin m)) :
+    Relation.ReflTransGen (Step M) s ⟨(-1 : Matrix (Fin m) (Fin m) ℝ).submatrix id e, some m⟩ :=
+  (Relation.ReflTransGen.single (Step.allSlack s)).tail (Step.reorder e)
 
 end Refresh
 
@@ -560,5 +634,37 @@ theorem refresh_rows_consistent : ∃ (B : Matrix (Fin 2) (Fin 2) ℝ) (Φ : ℝ
     simp [N]
   · rw [submatrix_apply, show e.symm 1 = Sum.inr 0 from rfl]; simp [N]
   · rw [submatrix_submatrix, Equiv.symm_comp_self, submatrix_id_id]
+
+/-- A run that certifies the all-slack basis `[−1]` and then carries the bound to the matrix `[−3]`
+with the exact scale factor: row factor `2`, column factor `1`, and `ε = 1` for the difference
+between `[−3]` and the scaled matrix `[−2]`. A degenerate instance: dimension one, exact arithmetic.
+Not exercised: rounding, factors that differ from row to row, an old scaling other than `1`, and a
+scale factor below the exact one. -/
+theorem refresh_carried_consistent : ∃ Φ,
+    Relation.ReflTransGen (Refresh.Step exactModel) ⟨(1 : Matrix (Fin 1) (Fin 1) ℝ), none⟩
+      ⟨diagonal fun _ => -3, some Φ⟩ := by
+  have hη := eta_pos
+  have hη' := eta_small
+  have hb : ∃ Φ, exactModel.weylAt ((1 : ℕ) : ℝ) (2 * 1) 1 = some Φ := by
+    simp only [FPModel.weylAt, FPModel.divUp, FPModel.mulUp, FPModel.sqrtUp, FPModel.subDn,
+      exact_fl, exact_succ, exact_pred, Nat.cast_one, mul_one]
+    set x := (1 / 2 + eta) / 2 + eta with hx
+    have hx0 : 0 < x := by positivity
+    have h1 : √x ≤ 3 / 5 := Real.sqrt_le_iff.mpr ⟨by norm_num, by rw [hx]; linarith⟩
+    have hd : 0 < 1 - (√x + eta + eta) - eta := by linarith
+    rw [ite_eq_right (by norm_num), ite_eq_right (by linarith), ite_eq_right (not_le.mpr hd),
+      ite_eq_right (not_le.mpr (by positivity))]
+    exact ⟨_, rfl⟩
+  obtain ⟨Φ, hΦ⟩ := hb
+  refine ⟨Φ, (Relation.ReflTransGen.single (Refresh.Step.allSlack _)).tail
+    (Refresh.Step.carried (-1) _ (fun _ => 2) (fun _ => 1) (fun _ => two_pos) (fun _ => one_pos)
+      two_pos one_pos (fun _ => le_rfl) (fun _ => le_rfl) zero_le_one (fun v => ?_) hΦ)⟩
+  have h : (diagonal (fun _ : Fin 1 => (-3 : ℝ)) -
+      diagonal (fun _ => 2) * (-1) * diagonal fun _ => 1) *ᵥ v = -v := by
+    funext i
+    fin_cases i
+    simp [Matrix.mulVec, dotProduct]
+    ring
+  rw [h, vn_neg, one_mul]
 
 end QpKernelProofs

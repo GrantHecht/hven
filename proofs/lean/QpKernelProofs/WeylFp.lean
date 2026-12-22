@@ -21,6 +21,12 @@ refuse a reported bound that is non-finite or `≤ 0`):
 have no counterpart in the no-overflow model; the `≤ 0`/`< 1` refusals are the `if` guards of
 `weylBound`. As everywhere in groups 9–14, the theorem covers executions in which no
 floating-point operation overflows.
+
+`weylAt` is the same computation with the scale factor `s` as an argument. `weylAt_sound` proves it
+for **every** `s` with `0 < s ≤ ρ_sγ_s`: the proof uses nothing else about `s`. `weylBound` is the
+instance `s = ρ_s ×dn γ_s`. The instance `s = ρ_sγ_s` is the bound of a program whose scale factors
+are powers of two, so that it has the product exactly. That bound does not follow from
+`weylBound_sound`: `×dn` steps down also when the product is exact, so it uses a smaller `s`.
 -/
 
 namespace QpKernelProofs
@@ -33,25 +39,78 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The adopted executable WEYL-S bound; `none` is "no bound" (liveness only). -/
+/-- The executable WEYL-S bound with the scale factor `s` as an argument, in the operations of the
+module docstring from `Φ̃_hi` on: `Φt = (Φ_old /up s) /up s`, `t = sqrt_up(Φt) ×up ε`,
+`d = 1 −dn t`, and the result `(Φt /up d) /up d`. `none` is "no bound" (liveness only). How `s` was computed is not
+part of the definition; `weylAt_sound` asks for `s ≤ ρ_sγ_s`. -/
+noncomputable def weylAt (Φold s ε : ℝ) : Option ℝ :=
+  let Φt := M.divUp (M.divUp Φold s) s
+  let t := M.mulUp (M.sqrtUp Φt) ε
+  let d := M.subDn 1 t
+  if s ≤ 0 then none
+  else if 1 ≤ t then none
+  else if d ≤ 0 then none
+  else if M.divUp (M.divUp Φt d) d ≤ 0 then none
+  else some (M.divUp (M.divUp Φt d) d)
+
+/-- The adopted executable WEYL-S bound; `none` is "no bound" (liveness only). It is `weylAt` with
+`s := ρ_s ×dn γ_s`. -/
 noncomputable def weylBound (Φold ρs γs ε : ℝ) : Option ℝ :=
-  if M.mulDn ρs γs ≤ 0 then none
-  else if 1 ≤ M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε then
-    none
-  else if M.subDn 1
-      (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε) ≤ 0 then
-    none
-  else if M.divUp (M.divUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))
-        (M.subDn 1
-          (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε)))
-      (M.subDn 1
-        (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε)) ≤ 0 then
-    none
-  else some (M.divUp (M.divUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))
-      (M.subDn 1
-        (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε)))
-    (M.subDn 1
-      (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε)))
+  M.weylAt Φold (M.mulDn ρs γs) ε
+
+/-- **The WEYL-S bound is sound for every scale factor `0 < s ≤ ρ_sγ_s`**, against the exact
+`weyl_s`: under WEYL-S's data hypotheses (old basis nonsingular with `Φ_old ≥ ‖B_old⁻¹‖_F²`,
+positive scalings, `ρ_s ≤ min R_new/R_old`, `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂` with `ε ≥ 0`), a
+non-refused `weylAt` certifies `B_new` nonsingular and `‖B_new⁻¹‖_F² ≤ bound`. `0 < s` is no
+hypothesis: the first test of `weylAt` gives it. The guard `t < 1` implies the exact premise
+`√Φ̃·ε < 1`, and the bound is not below the exact `Φ̃/(1 − √Φ̃·ε)²`, `Φ̃ = Φ_old/(ρ_sγ_s)²`, by
+Claim OUT at each directed operation. Proved. -/
+theorem weylAt_sound {n : Type*} [Fintype n] [DecidableEq n]
+    (rO rN cO cN : n → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i)
+    (hcO : ∀ i, 0 < cO i) (hcN : ∀ i, 0 < cN i) (AO AN : Matrix n n ℝ)
+    (hBO : IsUnit (diagonal rO * AO * diagonal cO).det) {Φold : ℝ}
+    (hΦ : frobSq (diagonal rO * AO * diagonal cO)⁻¹ ≤ Φold)
+    {ρs γs s : ℝ} (hρs : 0 < ρs) (hγs : 0 < γs) (hρle : ∀ i, ρs ≤ rN i / rO i)
+    (hγle : ∀ i, γs ≤ cN i / cO i) (hs : s ≤ ρs * γs) {ε : ℝ} (hε0 : 0 ≤ ε)
+    (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
+    {bnd : ℝ} (hb : M.weylAt Φold s ε = some bnd) :
+    IsUnit (diagonal rN * AN * diagonal cN).det ∧
+      frobSq (diagonal rN * AN * diagonal cN)⁻¹ ≤ bnd := by
+  simp only [weylAt] at hb
+  split_ifs at hb with hg1 hg2 hg3 hg4
+  obtain rfl := Option.some.inj hb
+  have hs0 : 0 < s := not_le.mp hg1
+  have ht1 := not_le.mp hg2
+  have hd0 := not_le.mp hg3
+  clear hg1 hg2 hg3 hg4
+  set Φt := M.divUp (M.divUp Φold s) s
+  set t := M.mulUp (M.sqrtUp Φt) ε
+  set d := M.subDn 1 t
+  have hP : 0 < ρs * γs := mul_pos hρs hγs
+  have hΦ0 : 0 ≤ Φold := (frobSq_nonneg _).trans hΦ
+  -- Φ̃_exact ≤ Φ̃_hi
+  have hΦt : Φold / (ρs * γs) ^ 2 ≤ Φt := by
+    calc Φold / (ρs * γs) ^ 2 ≤ Φold / s ^ 2 :=
+          div_le_div_of_nonneg_left hΦ0 (by positivity) (pow_le_pow_left₀ hs0.le hs 2)
+      _ = Φold / s / s := by rw [pow_two, div_div]
+      _ ≤ M.divUp Φold s / s := div_le_div_of_nonneg_right (M.divUp_ge Φold s) hs0.le
+      _ ≤ Φt := M.divUp_ge _ _
+  -- the FP guard implies the exact smallness premise
+  have hx : √(Φold / (ρs * γs) ^ 2) * ε ≤ t :=
+    (mul_le_mul_of_nonneg_right ((Real.sqrt_le_sqrt hΦt).trans (M.sqrtUp_ge Φt)) hε0).trans
+      (M.mulUp_ge _ _)
+  -- the exact WEYL-S
+  obtain ⟨hunit, hexact⟩ := weyl_s rO rN cO cN hrO hrN hcO hcN AO AN hBO hΦ hρs hγs hρle hγle hε
+    (lt_of_le_of_lt hx ht1)
+  refine ⟨hunit, hexact.trans ?_⟩
+  -- the exact bound ≤ the computed bound
+  have hd : d ≤ 1 - √(Φold / (ρs * γs) ^ 2) * ε := by linarith [M.subDn_le 1 t]
+  have hΦt0 : 0 ≤ Φt := le_trans (by positivity) hΦt
+  calc Φold / (ρs * γs) ^ 2 / (1 - √(Φold / (ρs * γs) ^ 2) * ε) ^ 2
+      ≤ Φt / d ^ 2 := div_le_div₀ hΦt0 hΦt (by positivity) (pow_le_pow_left₀ hd0.le hd 2)
+    _ = Φt / d / d := by rw [pow_two, div_div]
+    _ ≤ M.divUp Φt d / d := div_le_div_of_nonneg_right (M.divUp_ge Φt d) hd0.le
+    _ ≤ M.divUp (M.divUp Φt d) d := M.divUp_ge _ _
 
 /-- **PO-WEYL-FP is sound** against the exact `weyl_s`: under WEYL-S's data hypotheses (old basis
 nonsingular with `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive scalings, `ρ_s ≤ min R_new/R_old`,
@@ -69,80 +128,9 @@ theorem weylBound_sound {n : Type*} [Fintype n] [DecidableEq n]
     (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
     {bnd : ℝ} (hb : M.weylBound Φold ρs γs ε = some bnd) :
     IsUnit (diagonal rN * AN * diagonal cN).det ∧
-      frobSq (diagonal rN * AN * diagonal cN)⁻¹ ≤ bnd := by
-  simp only [weylBound] at hb
-  split_ifs at hb with hg1 hg2 hg3 hg4
-  obtain rfl := Option.some.inj hb
-  have hs0 : 0 < M.mulDn ρs γs := not_le.mp hg1
-  have ht1 : M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε < 1 :=
-    not_le.mp hg2
-  have hd0 : 0 < M.subDn 1
-      (M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε) :=
-    not_le.mp hg3
-  clear hg1 hg2 hg3 hg4
-  set s := M.mulDn ρs γs with hs_def
-  set Φt := M.divUp (M.divUp Φold s) s with hΦt_def
-  set t := M.mulUp (M.sqrtUp Φt) ε with ht_def
-  set d := M.subDn 1 t with hd_def
-  -- the exact quantities
-  set Φex := Φold / (ρs * γs) ^ 2 with hΦex_def
-  set dex := 1 - √Φex * ε with hdex_def
-  have hΦ0 : 0 ≤ Φold := (frobSq_nonneg _).trans hΦ
-  have hsle : s ≤ ρs * γs := M.mulDn_le ρs γs
-  have hrg0 : 0 < ρs * γs := mul_pos hρs hγs
-  -- Φ̃_exact ≤ Φ̃_hi
-  have hΦex_eq : Φex = Φold / (ρs * γs) / (ρs * γs) := by
-    rw [hΦex_def, pow_two, ← div_div]
-  have hΦex0 : 0 ≤ Φex := div_nonneg hΦ0 (by positivity)
-  have hΦt_ge : Φex ≤ Φt := by
-    have ha : Φold / (ρs * γs) ≤ Φold / s := div_le_div_of_nonneg_left hΦ0 hs0 hsle
-    have hb1 : Φold / (ρs * γs) / (ρs * γs) ≤ Φold / (ρs * γs) / s :=
-      div_le_div_of_nonneg_left (div_nonneg hΦ0 hrg0.le) hs0 hsle
-    have hb2 : Φold / (ρs * γs) / s ≤ Φold / s / s := div_le_div_of_nonneg_right ha hs0.le
-    have hc1 : Φold / s / s ≤ M.divUp Φold s / s :=
-      div_le_div_of_nonneg_right (M.divUp_ge Φold s) hs0.le
-    have hc2 := M.divUp_ge (M.divUp Φold s) s
-    rw [hΦex_eq]
-    calc Φold / (ρs * γs) / (ρs * γs) ≤ Φold / (ρs * γs) / s := hb1
-      _ ≤ Φold / s / s := hb2
-      _ ≤ M.divUp Φold s / s := hc1
-      _ ≤ Φt := hc2
-  -- the FP guard implies the exact smallness premise
-  have hsext : √Φex * ε ≤ t := by
-    have h1 : √Φex ≤ √Φt := Real.sqrt_le_sqrt hΦt_ge
-    have h2 : √Φt ≤ M.sqrtUp Φt := M.sqrtUp_ge Φt
-    have h3 : √Φex * ε ≤ M.sqrtUp Φt * ε :=
-      mul_le_mul_of_nonneg_right (h1.trans h2) hε0
-    exact h3.trans (M.mulUp_ge _ _)
-  have hsmall : √Φex * ε < 1 := lt_of_le_of_lt hsext ht1
-  -- the exact WEYL-S
-  obtain ⟨hunit, hexact⟩ :=
-    weyl_s rO rN cO cN hrO hrN hcO hcN AO AN hBO hΦ hρs hγs hρle hγle hε hsmall
-  refine ⟨hunit, hexact.trans ?_⟩
-  -- the exact bound ≤ the computed bound
-  have hdex0 : 0 < dex := by rw [hdex_def]; linarith
-  have hdle : d ≤ dex := by
-    have h1 := M.subDn_le 1 t
-    rw [hdex_def]
-    linarith
-  have hnum0 : 0 ≤ Φex / dex := div_nonneg hΦex0 hdex0.le
-  have hsplit : Φex / dex ^ 2 = Φex / dex / dex := by rw [pow_two, ← div_div]
-  have ha1 : Φex / dex / dex ≤ Φex / dex / d := div_le_div_of_nonneg_left hnum0 hd0 hdle
-  have ha2 : Φex / dex ≤ Φex / d := div_le_div_of_nonneg_left hΦex0 hd0 hdle
-  have ha3 : Φex / dex / d ≤ Φex / d / d := div_le_div_of_nonneg_right ha2 hd0.le
-  have ha4 : Φex / d ≤ Φt / d := div_le_div_of_nonneg_right hΦt_ge hd0.le
-  have ha5 : Φex / d / d ≤ Φt / d / d := div_le_div_of_nonneg_right ha4 hd0.le
-  have ha6 : Φt / d / d ≤ M.divUp Φt d / d :=
-    div_le_div_of_nonneg_right (M.divUp_ge Φt d) hd0.le
-  have ha7 := M.divUp_ge (M.divUp Φt d) d
-  calc Φold / (ρs * γs) ^ 2 / (1 - √(Φold / (ρs * γs) ^ 2) * ε) ^ 2
-      = Φex / dex ^ 2 := by rw [hΦex_def, hdex_def]
-    _ = Φex / dex / dex := hsplit
-    _ ≤ Φex / dex / d := ha1
-    _ ≤ Φex / d / d := ha3
-    _ ≤ Φt / d / d := ha5
-    _ ≤ M.divUp Φt d / d := ha6
-    _ ≤ M.divUp (M.divUp Φt d) d := ha7
+      frobSq (diagonal rN * AN * diagonal cN)⁻¹ ≤ bnd :=
+  M.weylAt_sound rO rN cO cN hrO hrN hcO hcN AO AN hBO hΦ hρs hγs hρle hγle (M.mulDn_le ρs γs) hε0
+    hε hb
 
 end FPModel
 
