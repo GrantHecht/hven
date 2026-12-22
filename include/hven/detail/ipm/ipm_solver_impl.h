@@ -2136,6 +2136,17 @@ class IpmSolverImpl {
     /// @param primals    Primal block in the solver's own space.
     double measure_phase_objective(double obj_scale, ConstEigenRef<VectorXd> primals);
 
+    /// @brief grad f * obj_scale + J'lambda at a point a phase returns without having started an
+    ///        iteration from it; false, one count and @p prim_grad NaN when it cannot be evaluated.
+    ///
+    /// The program serves no gradient without the value, so this asks for the objective too.
+    /// EvaluationError and a non-finite value never leave it; any other exception propagates.
+    /// @param obj_scale  Objective scale factor.
+    /// @param XSL        The compound primal-dual point, in the solver's own space.
+    /// @param prim_grad  The right-hand side's primal block.
+    bool measure_returned_gradient(double obj_scale, ConstEigenRef<VectorXd> XSL,
+                                   EigenRef<VectorXd> prim_grad);
+
     void eval_kkt(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val, EigenRef<VectorXd> GX,
                   EigenRef<VectorXd> AGXS_FX, Eigen::SparseMatrix<double, Eigen::RowMajor> &KKTmat);
     void eval_kkt_no(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val,

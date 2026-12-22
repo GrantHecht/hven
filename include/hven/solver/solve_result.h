@@ -208,9 +208,8 @@ struct SolveResult {
     /// and every residual column -- with this set, when one was recorded; when none was (a
     /// non-finite start, a phase's first iterate, a failed initial factorization) it returns
     /// the failed point with its multipliers cleared and this false. The interior-point engine
-    /// substitutes in the last phase that ran; when the last allowed iteration is the one that
-    /// leaves feasibility restoration it returns the point restoration reached, with this false
-    /// and the best in @ref best_iterate. The message gains "; returned the best iterate"
+    /// substitutes in the last phase that ran, also when the last allowed iteration is the one
+    /// that leaves feasibility restoration. The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
     /// CallbackAction::kStopReturnBest that found a recorded best iterate (with
     /// kInterrupted).
@@ -230,8 +229,10 @@ struct SolveResult {
     /// Armed whenever a return-best option is on, an iteration callback is
     /// installed or SolveBudget::stop can fire. Never affects the trajectory.
     /// Best by the shared ordering (see ReturnBest; interior-point: last phase that ran), over the
-    /// caller's own iterates, never a feasibility-restoration point. Every vector is filled;
-    /// `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's own event.
+    /// caller's own iterates, never a feasibility-restoration point; the point restoration returned
+    /// in a phase's last iteration is the caller's again, and counts. Every vector is filled;
+    /// `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's own event (a point
+    /// returned in the last iteration has none: its `iteration` is the next one's number).
     /// @ref returned_best_iterate says whether the primary point is this one.
     /// Invariant, both engines: returned_best_iterate implies best_iterate is set.
     /// It is set whenever the best was substituted for the primary point

@@ -71,15 +71,15 @@ reads the first level-2 heading as the release's version. At the release it beco
   `returned_best_iterate` true and `counters.restoration_entries` above 0 (under
   `common.return_best` `kOnAnyNonOptimal` the false `acceptable` returned the best iterate, whose
   `feasibility` is finite).
-- **Fixed: two reporting errors of `common.return_best` after a restoration phase.** When a phase
+- **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
+  `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
+  first one with every option at its default. When a phase
   had returned to the original problem before the solve ended, the result's `convergence` fields
   could describe another iterate than the best one that was returned (or read past the end of the
   iteration history). They are now the best iterate's whenever the best iterate is returned. And a
   solve whose last allowed iteration left restoration set `returned_best_iterate` although it
-  returned the point restoration had reached; the flag is now set only when the best iterate is
-  what is returned (`best_iterate` holds it in either case). In that last case `f` and the
-  `convergence` fields still come from an earlier iterate of the phase (known limitations, same
-  entry). Nothing else about the option changes; it is off by default.
+  returned the point restoration had reached. It now returns the best iterate, as at every other
+  limit, and `f` and the `convergence` fields describe it. The option is off by default.
 
   The same two corrections reach some solves that never enter restoration: in a
   `IpmPhase::kSolve` phase with the watchdog and a restoration mode on, a feasibility stall
@@ -111,6 +111,22 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed (`common.return_best` `kOnAnyNonOptimal`): an `acceptable` result's returned point meets
   the acceptable tolerances.** The best iterate is chosen by violation and objective alone, and
   could miss them. Where it does, the last iterate is returned.
+- **Fixed: a solve that reached its iteration limit just as feasibility restoration returned
+  reported another point's numbers.** `f` was the restoration problem's, the `convergence` fields
+  came from an earlier iterate, and the shared `feasibility` and `stationarity` were NaN. Every
+  number, the message and the phase-exit trace event now describe the returned `x`. An optimize
+  phase evaluates the objective and its gradient there once more; if that fails, `stationarity` is
+  NaN and the failure is counted in `evaluation_errors`. A solve phase that enters restoration in
+  its last allowed iteration is corrected in the same way, without another evaluation.
+- **Changed: `common.return_best` and `best_iterate` also consider the point a phase ends on when
+  its last allowed iteration leaves or, in a solve phase, enters restoration.** That point was never
+  compared with the others, although it can be the best one.
+- **Changed: with several phases and `common.return_best`, the next phase always starts at the
+  point the previous one returned.** Before, a phase that ended as above could report its best
+  iterate and hand on another point. The new start can have a larger violation at `x` than the old
+  one: on inequality constraints the order of "best" reads the solver's own residual, which
+  includes the slack variables. The next phase can take another path and end with another status,
+  better or worse. Solves with one phase, and all solves with `return_best` off, keep their path.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

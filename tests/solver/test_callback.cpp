@@ -2396,6 +2396,18 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
         ::testing::Test::RecordProperty("acc_tol", acc);
         ::testing::Test::RecordProperty("exit_status", static_cast<int>(b.status));
 
+        // THE CASE ITSELF IS SOUND: the substitution is claimed, and the returned point meets the
+        // acceptable tolerances in force.
+        EXPECT_TRUE(b.returned_best_iterate);
+        const auto &tier = with.options().termination;
+        EXPECT_LT(b.stationarity, tier.acceptable_stationarity_tol);
+        EXPECT_LT(b.complementarity, tier.acceptable_complementarity_tol);
+        EXPECT_LT(b.feasibility, tier.acceptable_equality_tol);
+        EXPECT_LT(b.convergence.stationarity, tier.acceptable_stationarity_tol);
+        EXPECT_LT(b.convergence.complementarity, tier.acceptable_complementarity_tol);
+        EXPECT_LT(b.convergence.equality, tier.acceptable_equality_tol);
+        EXPECT_LT(b.convergence.inequality, tier.acceptable_inequality_tol);
+
         ASSERT_FALSE(rec.seen.empty());
         const Seen &last = rec.seen.back();
         // THE PIN: the terminal event's point IS the returned point, and its

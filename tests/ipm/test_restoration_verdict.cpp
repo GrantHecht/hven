@@ -290,13 +290,15 @@ TEST(RestorationVerdict, AStopAtAConvergedFirstPhasePointInterruptsTheSolve) {
 // `return_best` after a restoration return. The return drops its row, so the history is shorter
 // than the iteration index; the row reported with the best iterate must still be the best
 // iterate's. Every iteration cap is tried, so the exit falls on every iteration of the solve,
-// the one that leaves restoration included: there nothing is substituted, and the result must
-// not claim it. Before 0.2.3 the reported row was another iterate's (or past the end of the
-// history, an assertion in Debug) and the claim was made without the point.
+// the one that leaves restoration included: the point restoration reached is a candidate for the
+// best iterate like every other, so what is returned is the best one and is claimed, and every
+// number is its own. Before 0.2.3 the reported row was another iterate's (or past the end of the
+// history, an assertion in Debug), and at that cap the claim was made without the point, whose f
+// and residuals were the restoration subproblem's.
 TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
     const auto nlp = std::make_shared<WaechterBiegler>();
     const Eigen::Vector3d start(-0.5, 0.1, 0.1);
-    int returned_after_a_return = 0, unclaimed = 0;
+    int returned_after_a_return = 0, returned_at_a_return = 0;
     for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"}) {
         SCOPED_TRACE(preset);
         for (hven::Index cap = 1; cap <= 60; ++cap) {
@@ -307,8 +309,9 @@ TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
             o.common.max_iterations = cap;
             o.common.return_best = hven::ReturnBest::kOnLimit;
             int recovering = 0;
-            bool resumed = false;
+            bool resumed = false, last_recovering = false;
             const hven::IpmResult r = solve(o, nlp, start, [&](const hven::IterationEvent &e) {
+                last_recovering = e.recovering;
                 if (e.recovering)
                     ++recovering;
                 else if (recovering > 0)
@@ -318,21 +321,26 @@ TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
             if (r.status != SolveStatus::kIterationLimit)
                 break; // the cap no longer ends the solve
             ASSERT_TRUE(r.best_iterate.has_value());
-            if (!r.returned_best_iterate) {
-                ++unclaimed;
-                EXPECT_NE((r.x - r.best_iterate->x).lpNorm<Eigen::Infinity>(), 0.0);
-                continue;
-            }
+            EXPECT_TRUE(r.returned_best_iterate) << r.message;
             EXPECT_EQ((r.x - r.best_iterate->x).lpNorm<Eigen::Infinity>(), 0.0);
             // Equality rows only and unit scales: the row's residual is the point's violation.
             EXPECT_NEAR(r.convergence.feasibility, WaechterBiegler::violation(r.x),
                         1e-12 * std::max(1.0, WaechterBiegler::violation(r.x)));
+            EXPECT_NEAR(r.feasibility, WaechterBiegler::violation(r.x), 1e-12);
+            EXPECT_EQ(r.f, r.x[0]);
             if (resumed)
                 ++returned_after_a_return;
+            // The last iteration left restoration: it has no event, and the phase is over.
+            if (last_recovering && r.iterations < cap) {
+                ++returned_at_a_return;
+                // The point restoration reached is the least violated one here; the next iteration
+                // would have started from it.
+                EXPECT_EQ(r.best_iterate->iteration, cap);
+            }
         }
     }
     EXPECT_GT(returned_after_a_return, 0) << "vacuous: no capped solve ran past a return";
-    EXPECT_GT(unclaimed, 0) << "vacuous: no cap fell on a return";
+    EXPECT_GT(returned_at_a_return, 0) << "vacuous: no cap fell on a return";
 }
 
 } // namespace
