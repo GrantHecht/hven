@@ -454,11 +454,8 @@ class OptimalityPhaseSequence : public OptimalityPhaseSeams {
 TEST_F(OptimalityPhaseSequence, ARepairWhereTheSequenceEnds) {
     int updates = 0; // the first iteration is that of phase 1, so the fourth update ends k = 5
     bool answered = false;
-    Factor::on_update = [&](Factor::Update &u) {
-        if (++updates == 4) {
-            u.outcome = UpdateOutcome::kUnstable;
-        }
-    };
+    options.basis.max_updates = 4;
+    Factor::on_update = [&](Factor::Update &) { ++updates; };
     Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
         if (updates != 4 || answered || f.object != Factor::Object::kWorking) {
             return std::nullopt;
