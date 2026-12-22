@@ -3,6 +3,7 @@
 
 // The move of the row sides at the end of phase 1: what it reaches, and what it leaves alone.
 
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -114,6 +115,54 @@ TEST(KernelRowSides, AGapThatTheMoveDoesNotBridgeStaysUndecided) {
     EXPECT_EQ(s.r.counters.clamped_points, 2);
 }
 
+// Which of the three counts a move goes to.
+void expect_outcome(const RowSideCounters &c, Index feasible, Index certified, Index undecided) {
+    EXPECT_EQ(c.moved, feasible + certified + undecided);
+    EXPECT_EQ(c.moved_feasible, feasible);
+    EXPECT_EQ(c.moved_certified, certified);
+    EXPECT_EQ(c.moved_undecided, undecided);
+}
+
+// The gap of x is 1.8 tolerances and that of y is 30. Together, over four rows, they are less than
+// ten weighted tolerances. The move closes the first, and the proof from the second alone suffices.
+TEST(KernelRowSides, TheOutcomeOfAMoveIsCounted) {
+    expect_outcome(solve(gap_of(1.8e-9)).r.row_sides, 1, 0, 0);
+    expect_outcome(solve(gap_of(1.99e-9)).r.row_sides, 0, 0, 1);
+    expect_outcome(solve(gap_of(1.99e-9), {.move = false}).r.row_sides, 0, 0, 0);
+    expect_outcome(solve(gap_of(0.0)).r.row_sides, 0, 0, 0);
+
+    const Qp q({{1.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}, {0.0, 1.0}},
+               {{-kInf, 0.0}, {1.8e-9, kInf}, {-kInf, 0.0}, {3e-8, kInf}},
+               {{-1.0, 1.0}, {-1.0, 1.0}});
+    expect_undecided(solve(q, {.move = false}));
+    const Outcome s = solve(q);
+    ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
+    EXPECT_TRUE(q.proves_infeasible(s.r.multipliers));
+    expect_outcome(s.r.row_sides, 0, 1, 0);
+}
+
+// A solve that loses its floating-point mode after the move has no verdict, whatever it had found.
+TEST(KernelRowSides, AMoveBeforeALostModeIsUndecided) {
+    const int before = std::fegetround();
+    const Qp q = gap_of(1.8e-9);
+    for (const T when : {T::kSidesMoved, T::kRowTest}) {
+        bool moved = false;
+        bool changed = false;
+        KernelOptions o;
+        o.trace = [&](const TraceEvent &e) {
+            moved = moved || e.kind == T::kSidesMoved;
+            if (moved && !changed && e.kind == when) {
+                changed = std::fesetround(FE_UPWARD) == 0;
+            }
+        };
+        const KernelResult r = find_feasible_point(q.input(), {}, o);
+        std::fesetround(before);
+        ASSERT_TRUE(changed);
+        EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported);
+        expect_outcome(r.row_sides, 0, 0, 1);
+    }
+}
+
 // The tolerance is one of the caller's rows, so their unit decides.
 TEST(KernelRowSides, AProofAndAFeasibleEndComeBeforeTheMove) {
     const Outcome large = solve(gap_of(1.8e-9, 1e3));
@@ -207,6 +256,7 @@ TEST(KernelRowSides, AReturnUndoesTheMove) {
     expect_undecided(back);
     EXPECT_EQ(back.r.row_sides.moved, 1);
     EXPECT_EQ(back.r.row_sides.undone, 1);
+    expect_outcome(back.r.row_sides, 0, 0, 1);
     EXPECT_EQ(back.r.counters.rows_released, 1);
     EXPECT_EQ(back.r.counters.rows_unmet_kept_returned, 1);
     EXPECT_EQ(back.r.x, (std::vector<double>{0.0, 1e5, 0.0, 0.0}));
