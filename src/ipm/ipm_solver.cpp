@@ -840,6 +840,26 @@ void hven::detail::IpmSolverImpl::assemble_objective(double obj_scale,
         kRequestObjectiveOnly, KktScatterView{}, rhs);
 }
 
+double hven::detail::IpmSolverImpl::measure_phase_objective(double obj_scale,
+                                                            ConstEigenRef<VectorXd> primals) {
+    double f = 0.0;
+    try {
+        this->assemble_objective(obj_scale, primals, f);
+    } catch (const EvaluationError &e) {
+        this->eval_error_log_.record(
+            std::string("EvaluationError in the objective where a restoration or feasibility "
+                        "phase stood: ") +
+            e.what());
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (!detail::is_finite(f)) [[unlikely]] {
+        this->eval_error_log_.record(
+            "non-finite objective value where a restoration or feasibility phase stood");
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    return f;
+}
+
 void hven::detail::IpmSolverImpl::eval_kkt(double obj_scale, ConstEigenRef<VectorXd> XSL,
                                            double &val, EigenRef<VectorXd> GX,
                                            EigenRef<VectorXd> AGXS_FX,
@@ -1714,16 +1734,13 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
 // prim_obj_/cur.objective is φ_prox (the proximal objective substituted by the
 // eval seam in eval_nlp above) while restoration is active — it must never be
 // handed to notify_switch_to_optimality or reported as obj_val_, since both
-// consumers expect true-objective scale. This re-evaluates the true objective
-// once at the live primals, matching the non-OPT obj_val_ eval pattern below
-// (zero the accumulator, then let the objective-value request accumulate into
-// it).
+// consumers expect true-objective scale. The caller measures the true objective
+// at the live primals (measure_phase_objective) and hands it in.
 hven::detail::ProgressMeasures hven::detail::IpmSolverImpl::build_restoration_exit_measures(
-    double obj_scale, double infeasibility, ConstEigenRef<VectorXd> primals, double barr_obj) {
+    double true_objective, double infeasibility, double barr_obj) {
     ProgressMeasures measures;
     measures.infeasibility = infeasibility;
-    measures.objective = 0.0;
-    this->assemble_objective(obj_scale, primals, measures.objective);
+    measures.objective = true_objective;
     measures.auxiliary = barr_obj;
     return measures;
 }
@@ -2151,13 +2168,12 @@ void hven::detail::IpmSolverImpl::nested_grow_slacks(Eigen::VectorXd &XSL, Eigen
 }
 
 hven::detail::ProgressMeasures
-hven::detail::IpmSolverImpl::nested_original_measures(double obj_scale,
+hven::detail::IpmSolverImpl::nested_original_measures(double true_objective,
                                                       ConstEigenRef<Eigen::VectorXd> XSL) {
     this->nested_completed_residuals(XSL);
     ProgressMeasures m;
     m.infeasibility = this->resto_completed_cons_scratch_.template lpNorm<1>();
-    m.objective = 0.0;
-    this->assemble_objective(obj_scale, XSL.head(this->primal_vars_), m.objective);
+    m.objective = true_objective;
     m.auxiliary = detail::barrier_objective(this->resto_completed_slacks_scratch_,
                                             this->stashed_mu_, this->inequal_cons_);
     if (this->bounds_)
@@ -2343,7 +2359,7 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
     assert(!iters.empty() && "converge_check called with empty iteration history");
     SolveStatus Flag = SolveStatus::kOptimal;
     IpmIterate last = iters.back();
-    // resto_tol_factor_ is 1 except inside a nested restoration phase that tightened its
+    // resto_tol_factor_ is 1 except inside a restoration phase that tightened its
     // tolerances (exact: x * 1.0 == x).
     const double tf = this->resto_tol_factor_;
     bool KKTFeas = (last.kkt_inf < opts_.common.optimality_tol * tf);
@@ -3684,6 +3700,40 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // returns that iterate in full, and without one it returns the failed point.
     bool best_recorded = false;
 
+    // THE TRUE OBJECTIVE WHERE A RESTORATION OR FEASIBILITY PHASE STANDS. Those phases do not
+    // measure it, so the exits below do, at a point already reached: a failure there has no step
+    // to roll back. It reads NaN, is counted once, and failed_primals_ keeps the model from being
+    // asked again at the point whose evaluation failed last. The mark is that point's: where a
+    // best or a stashed iterate replaces it, the replacement is asked for.
+    const auto phase_objective = [&](ConstEigenRef<Eigen::VectorXd> primals) {
+        if (this->failed_primals_.size() > 0 && this->failed_primals_ == primals) [[unlikely]]
+            return std::numeric_limits<double>::quiet_NaN();
+        const double f = this->measure_phase_objective(obj_scale, primals);
+        if (!detail::is_finite(f)) [[unlikely]]
+            this->failed_primals_ = primals;
+        return f;
+    };
+    // The last iterate as a return_best exit below replaced it, kept only where the returned
+    // point's objective is still to be measured: when that measurement fails, the exit returns
+    // the last iterate and not the best one.
+    struct ReplacedIterate {
+        bool valid = false;
+        Eigen::VectorXd xsl;
+        Eigen::VectorXd rhs;
+        BoundDualState bound_duals;
+        ExitEvalProvenance prov;
+    } replaced;
+    const auto keep_replaced_iterate = [&] {
+        if (algmode == AlgorithmMode::kOpt &&
+            !(this->restoration_ && this->restoration_->is_active()))
+            return;
+        replaced.valid = true;
+        replaced.xsl = XSL;
+        replaced.rhs = RHS;
+        replaced.bound_duals = this->bound_duals_;
+        replaced.prov = this->cur_eval_prov_;
+    };
+
     // THE NON-FINITE STEP ROLLBACK'S STATE (see the committed point's
     // evaluation at the top of the loop). The snapshot is the iterate a step
     // was committed from -- the point, its bound multipliers, the slack-bound
@@ -3920,6 +3970,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // failed point with returned_best_iterate false. An EvaluationError at
         // the solve's start point propagates.
         bool nonfinite_abort = false;
+        // Whether the failure is the model's: false when the solver's own terms overflowed.
+        bool model_failed = false;
+        // Whether it was thrown: the assembly then wrote none of its outputs.
+        bool evaluation_threw = false;
         // An entry failure init_impl left (a non-finite start-point evaluation
         // or a failed initial factorization) ends the phase at this, its first
         // iterate, whatever this evaluation finds.
@@ -3932,11 +3986,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             PGX.setZero();
             prim_obj = 0;
             std::string failure;
+            model_failed = false;
+            evaluation_threw = false;
             try {
                 this->eval_nlp(algmode, obj_scale, XSL, prim_obj, PGX, RHS, this->kkt_sol_.matrix(),
                                mu);
                 if (const char *quantity = this->nonfinite_quantity(prim_obj, PGX, RHS);
                     quantity != nullptr) [[unlikely]] {
+                    model_failed = this->solver_diagonals_finite();
                     failure = std::string("non-finite ") + quantity +
                               (this->solve_at_start_ ? " at the start point"
                                                      : fmt::format(" at iteration {}", i));
@@ -3944,11 +4001,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             } catch (const EvaluationError &e) {
                 if (this->solve_at_start_)
                     throw;
+                model_failed = true;
+                evaluation_threw = true;
                 failure = fmt::format("EvaluationError at iteration {}: {}", i, e.what());
             }
             if (!entry_failure.empty()) [[unlikely]] {
                 // This evaluation's own failure, when it has one, names the exit.
                 entry_factorization_failed = entry_factorization_failed && failure.empty();
+                // The initialization evaluates without the solver's own diagonals: its failure is
+                // the model's, unless it is the factorization's.
+                model_failed = model_failed || (failure.empty() && !entry_factorization_failed);
                 this->stop_detail_ =
                     failure.empty() ? std::move(entry_failure) : std::move(failure);
                 nonfinite_abort = true;
@@ -3999,12 +4061,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // stepped from it.
             Funtimer.stop();
             v_rhs.prim_grad() += PGX;
+            if (evaluation_threw) {
+                // Nothing the model returned at this point reached the engine: unmeasured, not 0.
+                prim_obj = std::numeric_limits<double>::quiet_NaN();
+                RHS.setConstant(std::numeric_limits<double>::quiet_NaN());
+            }
             this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
             Citer.factorizations =
                 this->lifetime_factorize_count() - this->factorizations_at_entry_;
             Citer.factorizations_at_point = Citer.factorizations;
             Citer.mu_at_point = mu;
             iters.push_back(Citer);
+            // The exits below never ask the model for its objective at this point.
+            if (model_failed)
+                this->failed_primals_ = v_xsl.primals();
             if (rb_applies(SolveStatus::kNumericalError) && best_recorded) {
                 // RETURN_BEST ON AND A FINITE BEST ITERATE RECORDED: it is
                 // returned in full, as on every other non-optimal exit -- the
@@ -4039,6 +4109,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             } else {
                 this->last_stop_reason_ = this->solve_at_start_ ? IpmPhaseStop::kNonFiniteStart
                                                                 : IpmPhaseStop::kNonFiniteIterate;
+                // A point the solve reached and could not go back from is one rejection; the
+                // start point is not one (its failure is the status itself), nor is an overflow
+                // in the solver's own terms.
+                if (!this->solve_at_start_ && model_failed)
+                    this->eval_error_log_.record(this->stop_detail_);
             }
             // The record pushed above is counted in `iterations`, so it owns one trace line
             // and one callback event like every other counted record. Below the return_best
@@ -4243,6 +4318,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // With locally_infeasible: the converged point is feasible within the phase's
             // failure threshold but refused by the outer acceptance test (nested phase only).
             bool restoration_failed = false;
+            // With locally_infeasible: the converged point is feasible within the phase's failure
+            // threshold, and the return was refused because its objective cannot be evaluated.
+            bool resume_point_failed = false;
             double locally_infeasible_theta = 0.0;
             double locally_infeasible_threshold = 0.0;
 
@@ -4268,6 +4346,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 bool have_orig = false;
                 ProgressMeasures orig;
                 bool returnable = false;
+                bool return_unmeasured = false;
 
                 if (this->resto_first_iter_) {
                     // First phase iteration: no exit test, so the phase takes at least one step.
@@ -4291,10 +4370,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                            PreExitCode == SolveStatus::kAcceptable ||
                            PreExitCode == SolveStatus::kIterationLimit) {
                     if (this->resto_ratchet_passes(theta_orig)) {
-                        orig = this->nested_original_measures(obj_scale, XSL);
-                        have_orig = true;
-                        returnable = this->acceptance_->is_infeasibility_sufficiently_reduced(
-                            this->restoration_->reference(), orig);
+                        // An objective that cannot be evaluated refuses the return, and the phase
+                        // goes on.
+                        const double f_orig = phase_objective(v_xsl.primals());
+                        return_unmeasured = !detail::is_finite(f_orig);
+                        if (!return_unmeasured) [[likely]] {
+                            orig = this->nested_original_measures(f_orig, XSL);
+                            have_orig = true;
+                            returnable = this->acceptance_->is_infeasibility_sufficiently_reduced(
+                                this->restoration_->reference(), orig);
+                        }
                     }
                     // A converged subproblem whose point the return test refuses never resumes
                     // the original problem untested (Ipopt RestoConvergenceCheck, after
@@ -4318,13 +4403,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         } else {
                             locally_infeasible = true;
                             restoration_failed = theta_orig <= phase_threshold;
+                            resume_point_failed = restoration_failed && return_unmeasured;
                             locally_infeasible_theta = theta_orig;
                             locally_infeasible_threshold = phase_threshold;
                         }
                     }
                     if (returnable) {
                         if (!have_orig)
-                            orig = this->nested_original_measures(obj_scale, XSL);
+                            orig = this->nested_original_measures(phase_objective(v_xsl.primals()),
+                                                                  XSL);
                         this->restoration_->note_iteration();
                         this->exit_feasibility_restoration_nested(XSL, orig, mu);
                         // (b) OF THE PROVENANCE RULE: this
@@ -4367,7 +4454,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
                 if (PreExitCode == SolveStatus::kOptimal ||
                     PreExitCode == SolveStatus::kAcceptable) {
-                    if (cur.infeasibility <= resto_failure_threshold) {
+                    const bool near_feasible = cur.infeasibility <= resto_failure_threshold;
+                    const double f_exit = near_feasible ? phase_objective(v_xsl.primals())
+                                                        : std::numeric_limits<double>::quiet_NaN();
+                    if (detail::is_finite(f_exit)) {
                         // Proximal subproblem converged AND the true constraints are
                         // near-feasible: leave restoration and resume the true
                         // objective. The same iterate is re-evaluated in optimality
@@ -4381,10 +4471,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         // feasibility-mode iterate; the stay-in-mode note_iteration
                         // below only counts iterations that keep going).
                         this->restoration_->note_iteration();
-                        this->leave_restoration(
-                            this->build_restoration_exit_measures(obj_scale, cur.infeasibility,
-                                                                  v_xsl.primals(), barr_obj),
-                            false, mu, "resumed");
+                        this->leave_restoration(this->build_restoration_exit_measures(
+                                                    f_exit, cur.infeasibility, barr_obj),
+                                                false, mu, "resumed");
                         // (b) OF THE PROVENANCE RULE: this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
@@ -4402,15 +4491,25 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         rollback_valid = false;
                         continue;
                     }
-                    // Proximal subproblem converged/stalled at a still-infeasible
-                    // point: the problem is locally infeasible (Ipopt's
-                    // restoration-convergence failure classification). Hand off to
-                    // the shared teardown below, which tears restoration down BEFORE
-                    // returning so the phase-boundary reset() sees optimality mode,
-                    // then stops with the NOT-converged verdict.
-                    locally_infeasible = true;
-                    locally_infeasible_theta = cur.infeasibility;
-                    locally_infeasible_threshold = resto_failure_threshold;
+                    if (near_feasible && this->resto_tol_factor_ == 1.0) {
+                        // Near-feasible, and the return refused because the objective cannot be
+                        // evaluated: as in the nested phase, the phase tightens its tolerances
+                        // once and goes on; converged there again without an objective, the
+                        // failed evaluation is the verdict, not local infeasibility.
+                        this->resto_tol_factor_ = kRestoToleranceTightening;
+                        PreExitCode = SolveStatus::kIterationLimit;
+                    } else {
+                        // Proximal subproblem converged/stalled at a still-infeasible
+                        // point: the problem is locally infeasible (Ipopt's
+                        // restoration-convergence failure classification). Hand off to
+                        // the shared teardown below, which tears restoration down BEFORE
+                        // returning so the phase-boundary reset() sees optimality mode,
+                        // then stops with the NOT-converged verdict.
+                        locally_infeasible = true;
+                        resume_point_failed = near_feasible;
+                        locally_infeasible_theta = cur.infeasibility;
+                        locally_infeasible_threshold = resto_failure_threshold;
+                    }
                 }
 
                 if (PreExitCode == SolveStatus::kIterationLimit) {
@@ -4418,15 +4517,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // relative to the restoration entry point, to leave restoration?
                     // Runs from an accepted feasibility-mode iterate; at the entry
                     // point cur == reference so this cannot fire (θ_trial == θ_ref).
-                    if (this->acceptance_->is_infeasibility_sufficiently_reduced(
-                            this->restoration_->reference(), cur)) {
+                    // An objective that cannot be evaluated refuses the return, and the phase goes
+                    // on.
+                    const double f_exit = this->acceptance_->is_infeasibility_sufficiently_reduced(
+                                              this->restoration_->reference(), cur)
+                                              ? phase_objective(v_xsl.primals())
+                                              : std::numeric_limits<double>::quiet_NaN();
+                    if (detail::is_finite(f_exit)) {
                         // Count this exit iteration in the in-mode total (the
                         // stay-in-mode note_iteration below is skipped on exit).
                         this->restoration_->note_iteration();
-                        this->leave_restoration(
-                            this->build_restoration_exit_measures(obj_scale, cur.infeasibility,
-                                                                  v_xsl.primals(), barr_obj),
-                            false, mu, "resumed");
+                        this->leave_restoration(this->build_restoration_exit_measures(
+                                                    f_exit, cur.infeasibility, barr_obj),
+                                                false, mu, "resumed");
                         // (b) OF THE PROVENANCE RULE: this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
@@ -4466,11 +4569,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // below.
                     // The nested phase's are the original problem's measures (l1 theta, barrier
                     // at the outer mu), in the units of the outer filter/funnel it re-enters.
+                    restoration_true_obj = phase_objective(v_xsl.primals());
                     ProgressMeasures exit_measures =
                         this->restoration_->is_nested()
-                            ? this->nested_original_measures(obj_scale, XSL)
+                            ? this->nested_original_measures(restoration_true_obj, XSL)
                             : this->build_restoration_exit_measures(
-                                  obj_scale, locally_infeasible_theta, v_xsl.primals(), barr_obj);
+                                  restoration_true_obj, locally_infeasible_theta, barr_obj);
                     restoration_was_active = true;
                     // Count this exit iteration in the in-mode total (see the
                     // near-feasible exits above).
@@ -4486,6 +4590,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->last_stop_reason_ = restoration_failed
                                               ? IpmPhaseStop::kStageStalled
                                               : IpmPhaseStop::kRestorationLocallyInfeasible;
+                if (resume_point_failed) [[unlikely]] {
+                    ExitCode = SolveStatus::kNumericalError;
+                    this->last_stop_reason_ = IpmPhaseStop::kNonFiniteIterate;
+                    this->stop_detail_ = this->eval_error_log_.last_message_;
+                }
                 // THE ROW THIS DOOR RETURNS, ON THE `ipm.iter` STREAM. This exit KEEPS the record
                 // pushed at the top of this iteration -- `result_.iterations`
                 // counts it -- and it once emitted no line for it and
@@ -4523,7 +4632,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // Only a recorded best is substituted: a phase that entered restoration before the
                 // tracker ran has none, and BestXSL is then empty or a previous phase's (as at the
                 // G-RB door).
-                if (rb_applies(ExitCode) && best_recorded) {
+                // Nor is it when the exit point's own objective could not be evaluated.
+                if (detail::is_finite(restoration_true_obj) && rb_applies(ExitCode) &&
+                    best_recorded) {
+                    replaced = {true, XSL, RHS, this->bound_duals_, this->cur_eval_prov_};
                     XSL = BestXSL;
                     RHS = BestRHS;
                     this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -4539,8 +4651,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // return_best_ substitution above (which may have replaced XSL),
                 // unlike the notify measures, which record the exit point. With
                 // return_best_ off the two evaluations coincide.
-                restoration_true_obj = 0.0;
-                this->assemble_objective(obj_scale, v_xsl.primals(), restoration_true_obj);
+                restoration_true_obj = phase_objective(v_xsl.primals());
                 this->result_.status = ExitCode;
                 // THE TERMINAL DISPATCH ON THIS DOOR, below the return_best substitution above for
                 // the
@@ -4565,7 +4676,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         msg.iteration = this->trace_iter_;
                         msg.a = locally_infeasible_theta;
                         msg.b = locally_infeasible_threshold;
-                        msg.s = restoration_failed ? "failed" : "locally_infeasible";
+                        msg.s = resume_point_failed  ? "non_finite"
+                                : restoration_failed ? "failed"
+                                                     : "locally_infeasible";
                         msg.severity = default_message_severity(msg.kind);
                         return msg;
                     });
@@ -4628,6 +4741,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             }
 
             if (rb_applies(ExitCode) && best_recorded) {
+                keep_replaced_iterate();
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -4996,6 +5110,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // THE BEST ITERATE FOR THIS DOOR, substituted on the same terms as at the other exits:
             // the result's row and its returned_best_iterate follow best_substituted.
             if (rb_applies(ExitCode) && best_recorded) {
+                keep_replaced_iterate();
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -6451,6 +6566,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             }
 
             if (rb_applies(ExitCode) && best_recorded) {
+                keep_replaced_iterate();
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -6665,10 +6781,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         } else {
             teardown_theta = this->constraint_violation_l1(v_rhs);
         }
+        restoration_true_obj = phase_objective(v_xsl.primals());
         ProgressMeasures measures =
-            this->build_restoration_exit_measures(obj_scale, teardown_theta, v_xsl.primals(), 0.0);
+            this->build_restoration_exit_measures(restoration_true_obj, teardown_theta, 0.0);
         restoration_was_active = true;
-        restoration_true_obj = measures.objective;
         // No note_iteration() here: this teardown catches the max_iters /
         // divergence exits, whose final feasibility-mode iterate was already
         // counted by the in-loop stay-in-mode note_iteration() before the loop
@@ -6689,8 +6805,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         this->result_.f = best_substituted ? this->best_prim_obj_scratch_ : iters.back().prim_obj;
     } else {
         Funtimer.start();
-        this->result_.f = 0;
-        this->assemble_objective(obj_scale, v_xsl.primals(), this->result_.f);
+        this->result_.f = phase_objective(v_xsl.primals());
         Funtimer.stop();
     }
 
@@ -6700,6 +6815,39 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // active -- obj_val_ must report the true objective at the returned
         // primals.
         this->result_.f = restoration_true_obj;
+    }
+
+    // THE RETURNED POINT'S OBJECTIVE COULD NOT BE EVALUATED (by the exits above: an optimality
+    // phase's own exits read a measured one). The status changes only where the objective belongs
+    // to the question the solve has yet to answer: a kOptimal or kAcceptable feasibility phase
+    // whose successor is the optimality phase that would start from this point becomes
+    // kNumericalError (kNonFiniteIterate). Otherwise a feasibility phase never needed the
+    // objective, local infeasibility rests on the measured constraints, and a limit, a stop, a
+    // stall and a failure say why the phase left: each keeps its status, with f unmeasured. The
+    // last iterate is returned with its multipliers, not the best one (a kStopReturnBest's best is
+    // the caller's own choice of point and stays). run_phase_sequence starts no optimality phase
+    // from here.
+    if (!detail::is_finite(this->result_.f) && this->failed_primals_.size() > 0) [[unlikely]] {
+        if (replaced.valid) {
+            XSL = std::move(replaced.xsl);
+            RHS = std::move(replaced.rhs);
+            this->bound_duals_ = std::move(replaced.bound_duals);
+            this->cur_eval_prov_ = replaced.prov;
+            best_substituted = false;
+        }
+        const auto next = static_cast<std::size_t>(this->trace_phase_) + 1;
+        const bool objective_needed =
+            algmode == AlgorithmMode::kOpt ||
+            (next < opts_.phases.size() && opts_.phases[next] == IpmPhase::kOptimize);
+        const SolveStatus resolved =
+            detail::resolve_ipm_phase_status(this->result_.status, this->last_stop_reason_);
+        if (objective_needed &&
+            (resolved == SolveStatus::kOptimal || resolved == SolveStatus::kAcceptable)) {
+            ExitCode = SolveStatus::kNumericalError;
+            this->result_.status = ExitCode;
+            this->last_stop_reason_ = IpmPhaseStop::kNonFiniteIterate;
+            this->stop_detail_ = this->eval_error_log_.last_message_;
+        }
     }
 
     this->result_.x = v_xsl.primals();
@@ -6866,7 +7014,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 }
 
 Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x, double mu,
-                                                       bool docompute) {
+                                                       bool docompute, bool feasibility_phase) {
 
     hven::detail::Timer kktt;
     kktt.start();
@@ -6897,22 +7045,52 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // (kNonFiniteStart at the solve's start point) without factorizing either.
     // An EvaluationError here propagates at the start point and is the same
     // failure otherwise (a re-initialization between phases).
+    //
+    // A LATER FEASIBILITY PHASE (@p feasibility_phase) needs the rows and their Jacobian alone: a
+    // missing objective value decides nothing, and a missing gradient means no multiplier estimate
+    // (zero). The program serves no gradient without the value, so where the value has failed
+    // already neither is asked for. A new failure is one count.
     std::string failure;
-    try {
-        this->eval_nlp(AlgorithmMode::kInit, this->solve_obj_scale_, XSL, val,
-                       RHS.head(this->primal_vars_), RHS, this->kkt_sol_.matrix(), mu);
+    bool no_gradient =
+        feasibility_phase && this->failed_primals_.size() > 0 && this->failed_primals_ == x;
+    const char *const where = this->solve_at_start_
+                                  ? " at the start point"
+                                  : " at the point a phase was re-initialized from";
+    const auto screen = [&]() -> const char * {
         const Eigen::VectorXd grad = RHS.head(this->primal_vars_);
-        if (const char *quantity = this->nonfinite_quantity(val, grad, RHS); quantity != nullptr)
-            [[unlikely]] {
-            failure = std::string("non-finite ") + quantity +
-                      (this->solve_at_start_ ? " at the start point"
-                                             : " at the point a phase was re-initialized from");
+        return this->nonfinite_quantity(val, grad, RHS);
+    };
+    if (!no_gradient) [[likely]] {
+        try {
+            this->eval_nlp(AlgorithmMode::kInit, this->solve_obj_scale_, XSL, val,
+                           RHS.head(this->primal_vars_), RHS, this->kkt_sol_.matrix(), mu);
+            if (const char *quantity = screen(); quantity != nullptr) [[unlikely]]
+                failure = std::string("non-finite ") + quantity + where;
+        } catch (const EvaluationError &e) {
+            if (this->solve_at_start_)
+                throw;
+            failure = std::string("EvaluationError") + where + ": " + e.what();
         }
-    } catch (const EvaluationError &e) {
-        if (this->solve_at_start_)
-            throw;
-        failure = std::string("EvaluationError at the point a phase was re-initialized from: ") +
-                  e.what();
+        if (feasibility_phase && !failure.empty()) [[unlikely]] {
+            // What failed is not told apart: the objective's part is given up together, and the
+            // rows, evaluated alone below, say whether the phase can start.
+            this->eval_error_log_.record(std::move(failure));
+            failure.clear();
+            no_gradient = true;
+        }
+    }
+    if (no_gradient) [[unlikely]] {
+        RHS.setZero();
+        val = 0;
+        std::fill_n(this->kkt_sol_.matrix().valuePtr(), this->kkt_sol_.matrix().nonZeros(), 0.0);
+        try {
+            this->assemble_dispatch(kRequestConstraintResidualsAndJacobian, 0.0, XSL, val,
+                                    RHS.head(this->primal_vars_), RHS, this->kkt_sol_.matrix());
+            if (const char *quantity = screen(); quantity != nullptr)
+                failure = std::string("non-finite ") + quantity + where;
+        } catch (const EvaluationError &e) {
+            failure = std::string("EvaluationError") + where + ": " + e.what();
+        }
     }
     if (!failure.empty()) [[unlikely]] {
         this->pending_entry_failure_ = std::move(failure);
@@ -7068,6 +7246,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
                                     hven::detail::kDenseResidualRatioSingular));
         }
     }
+    if (no_gradient) [[unlikely]]
+        estimate_discarded = true;
     if (estimate_discarded)
         dx.setZero();
     dx = -dx;
@@ -8064,6 +8244,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
 
     this->clear_reported_constraint_blocks();
     this->eval_error_log_.reset();
+    this->failed_primals_.resize(0);
 
     // TAKEN ONCE, HERE, and read by everything downstream. The scale governs
     // what this call minimizes, so one call has to run at one scale: the entry
@@ -8704,6 +8885,16 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             break;
         }
 
+        // SO DOES, BEFORE AN OPTIMALITY PHASE, AN OBJECTIVE THAT COULD NOT BE EVALUATED at the
+        // phase's point (its status, a stall or the iteration cap, says why the phase left): the
+        // next phase would start by evaluating it there again. A feasibility phase does not need
+        // it.
+        const bool feasibility_next =
+            !is_last && opts_.phases[static_cast<std::size_t>(phase_idx)] == IpmPhase::kSolve;
+        if (!feasibility_next && !detail::is_finite(this->result_.f)) [[unlikely]] {
+            break;
+        }
+
         // AND A STOP ENDS THE SEQUENCE. Read AFTER the phase's own
         // verdict has been resolved and reported, so that phase reports what it
         // actually reached -- a phase that CONVERGED on the row the caller
@@ -8748,7 +8939,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         // NEXT phase, i.e. after alg_impl has already consumed the seeded
         // XSL for the current one.)
         if (!is_last) {
-            XSL = this->init_impl(result_.x, opts_.barrier_initial, false);
+            XSL = this->init_impl(result_.x, opts_.barrier_initial, false, feasibility_next);
         }
     }
 
@@ -9174,6 +9365,14 @@ const char *hven::detail::IpmSolverImpl::nonfinite_quantity(double f, const Eige
     return "constraint value";
 }
 
+bool hven::detail::IpmSolverImpl::solver_diagonals_finite() const {
+    if (this->restoration_ && this->restoration_->is_active() && this->restoration_->is_nested())
+        return detail::all_finite(this->resto_pdiag_scratch_) &&
+               detail::all_finite(this->resto_epiv_scratch_) &&
+               detail::all_finite(this->resto_ipiv_scratch_);
+    return !this->bounds_ || detail::all_finite(this->bound_sigma_scratch_);
+}
+
 // Called from alg_impl's recorder while an exception unwinds the phase: the
 // committed iterate and its multipliers in the engine's shapes, exactly where
 // alg_impl's own tail writes them, with the evaluation-derived blocks left
@@ -9207,6 +9406,21 @@ void hven::detail::IpmSolverImpl::record_interrupted_point(const Eigen::VectorXd
         }
         this->result_.f = std::numeric_limits<double>::quiet_NaN();
         this->result_.iterations += rows;
+        // The interrupted phase's own report, so what it did is not lost with it: the restoration
+        // counters of the result are the sum over the phases' reports.
+        if (this->trace_phase_ >= 0 &&
+            static_cast<std::size_t>(this->trace_phase_) < this->result_.phases.size()) {
+            IpmPhaseReport &report =
+                this->result_.phases[static_cast<std::size_t>(this->trace_phase_)];
+            report.status = SolveStatus::kInterrupted;
+            report.stop_reason = StopReason::kException;
+            report.iterations = rows;
+            report.ran = true;
+            this->acceptance_->append_diagnostics(report);
+            this->governor_->append_diagnostics(report);
+            if (this->restoration_)
+                this->restoration_->append_diagnostics(report);
+        }
         this->exit_grad_lag_.resize(0);
         this->exit_eval_prov_ = ExitEvalProvenance{};
         this->interrupted_point_recorded_ = true;

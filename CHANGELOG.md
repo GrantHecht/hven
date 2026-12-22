@@ -100,6 +100,10 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: a step that was not taken left an entry in the filter.** When the inertia correction was
   exhausted or a refactorization left no numerics, the line search had already recorded its accept.
   The record is now taken back.
+- **Fixed: a model evaluation that fails around feasibility restoration, or at a returned point, no
+  longer escapes from `solve` or passes as a number.** An `EvaluationError` or a non-finite value
+  there is counted in `evaluation_errors`, the value is reported NaN, and the status says why the
+  solve stopped. Any other exception still propagates.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

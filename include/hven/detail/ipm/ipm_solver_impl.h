@@ -1826,7 +1826,10 @@ class IpmSolverImpl {
                              IpmLineSearchMode lsmode, double obj_scale, double MuI,
                              Eigen::Ref<Eigen::VectorXd> xsl);
 
-    Eigen::VectorXd init_impl(const Eigen::VectorXd &x, double Mu, bool docompute);
+    // feasibility_phase: the start of a LATER kSolve phase, which no missing objective value or
+    // gradient stops (see the body).
+    Eigen::VectorXd init_impl(const Eigen::VectorXd &x, double Mu, bool docompute,
+                              bool feasibility_phase = false);
 
     // Rejects a mis-sized or non-finite staged seed: eq_mults must be sized to
     // either the problem's user-facing equality row count or the post-treatment
@@ -2124,6 +2127,15 @@ class IpmSolverImpl {
     /// @param val        Accumulator the objective value is added into.
     void assemble_objective(double obj_scale, ConstEigenRef<VectorXd> primals, double &val);
 
+    /// @brief The true objective at a point a restoration or feasibility phase stands on, which
+    ///        that phase does not measure itself; NaN when it cannot be evaluated there.
+    ///
+    /// An EvaluationError or a non-finite value never leaves this function: it is recorded in
+    /// eval_error_log_ (one count) and reads NaN. Any other exception propagates.
+    /// @param obj_scale  Objective scale factor.
+    /// @param primals    Primal block in the solver's own space.
+    double measure_phase_objective(double obj_scale, ConstEigenRef<VectorXd> primals);
+
     void eval_kkt(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val, EigenRef<VectorXd> GX,
                   EigenRef<VectorXd> AGXS_FX, Eigen::SparseMatrix<double, Eigen::RowMajor> &KKTmat);
     void eval_kkt_no(double obj_scale, ConstEigenRef<VectorXd> XSL, double &val,
@@ -2150,6 +2162,12 @@ class IpmSolverImpl {
     const char *nonfinite_quantity(double f, const Eigen::VectorXd &grad,
                                    const Eigen::VectorXd &rhs) const;
 
+    // Whether the diagonal terms the solver itself put into the last evaluation's KKT matrix are
+    // finite: the condensed variable-bound curvature, and the elastic pivots of a nested
+    // restoration. False: that evaluation overflowed in the solver's terms, and the model is not
+    // what failed.
+    bool solver_diagonals_finite() const;
+
     // THE INTERRUPTED SOLVE. record_interrupted_point runs while an
     // exception unwinds alg_impl, finish_interrupted_result while it unwinds
     // run_phase_sequence; see take_interrupted_result().
@@ -2162,12 +2180,11 @@ class IpmSolverImpl {
     // --- Feasibility-restoration exit measures (defined in ipm_solver.cpp) ---
     // Shared by every restoration exit and teardown site. While restoration is
     // active the loop's own prim_obj_ is the restoration objective, which is not
-    // comparable with the optimality filter/funnel's accumulated pairs; this
-    // helper re-evaluates the TRUE objective once at the live primals so every
-    // exit site hands notify_switch_to_optimality a measures triple in the scale
-    // of the filter or funnel it is augmenting into.
-    ProgressMeasures build_restoration_exit_measures(double obj_scale, double infeasibility,
-                                                     ConstEigenRef<VectorXd> primals,
+    // comparable with the optimality filter/funnel's accumulated pairs; so every
+    // exit site hands this helper the TRUE objective at the live primals
+    // (measure_phase_objective) and notify_switch_to_optimality gets a measures
+    // triple in the scale of the filter or funnel it is augmenting into.
+    ProgressMeasures build_restoration_exit_measures(double true_objective, double infeasibility,
                                                      double barr_obj);
 
     // --- Feasibility-restoration lifecycle (defined in ipm_solver.cpp) ---
@@ -2283,10 +2300,11 @@ class IpmSolverImpl {
     // The original problem's progress measures at the current in-phase iterate, in the units of
     // the outer line search and of the restoration reference (Ipopt TestOrigProgress reads the
     // original problem's theta and barrier objective): infeasibility = the l1 norm of the
-    // completed residual, objective = the scaled objective (one evaluation), auxiliary = the
-    // slack and variable-bound log-barrier at the stashed outer barrier parameter. Calls
-    // nested_completed_residuals.
-    ProgressMeasures nested_original_measures(double obj_scale, ConstEigenRef<Eigen::VectorXd> XSL);
+    // completed residual, objective = the scaled objective the caller measured
+    // (measure_phase_objective), auxiliary = the slack and variable-bound log-barrier at the
+    // stashed outer barrier parameter. Calls nested_completed_residuals.
+    ProgressMeasures nested_original_measures(double true_objective,
+                                              ConstEigenRef<Eigen::VectorXd> XSL);
 
     // Second-level elastic re-centering fallback for the nested l1 phase. Invoked
     // from alg_impl's kAcceptAsIs case when an in-phase line search exhausts the
@@ -2521,6 +2539,11 @@ class IpmSolverImpl {
     // `ipm.phase.begin` / `ipm.phase.end` / `ipm.kkt_analysis` /
     // `ipm.phase.exit`. There is no `fmt::print` anywhere in this engine's
     // solve path.
+
+    // The primals of the point whose evaluation failed last, empty when none did; reset at every
+    // call's entry. The exits of a restoration or feasibility phase do not ask for the objective
+    // there again.
+    Eigen::VectorXd failed_primals_;
 };
 
 /// Reaches the implementation behind a public IpmSolver. For tests that need

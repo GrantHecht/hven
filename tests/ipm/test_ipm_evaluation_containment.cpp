@@ -1,0 +1,1031 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The containment of evaluation errors in the interior-point engine (core/errors.h): past the
+// start point an EvaluationError or a non-finite value never leaves the solve and is counted, one
+// count per rejection. Where a restoration or feasibility phase ends or returns at a point whose
+// true objective cannot be evaluated, the status changes only if the objective belongs to the
+// question the solve still has to answer; f is then NaN, and the model is not asked again there.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <ostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Core>
+#include <fmt/format.h>
+#include <gtest/gtest.h>
+
+#include <hven/core/errors.h>
+#include <hven/ipm/ipm_solver.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
+#include <hven/trace/trace.h>
+
+#include "support/ipm_v020_search.h"
+
+namespace {
+
+using hven::ConstVecRef;
+using hven::Index;
+using hven::IpmPhase;
+using hven::SolveStatus;
+using hven::StopReason;
+using hven::VecRef;
+using Vec = Eigen::VectorXd;
+using Mat = Eigen::MatrixXd;
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+enum class Callback { kF, kGradient, kRows, kJacobian, kHessian };
+constexpr int kCallbacks = 5;
+enum class Failure { kThrow, kNaN, kRuntimeError };
+
+// A small dense problem whose callbacks fail where `fails` says so. The rule is given the
+// callback, the point, the callback's own call number (from 1) and, for the objective, how many
+// of its calls so far were at an x it had been asked for before.
+struct FailingNlp : hven::Nlp {
+    using Rule = std::function<bool(Callback, ConstVecRef, int call, int repeat)>;
+
+    Vec x0, xl, xu, rows;
+    std::function<double(ConstVecRef)> f;
+    std::function<Vec(ConstVecRef)> gradient, g;
+    std::function<Mat(ConstVecRef)> jacobian;
+    std::function<Mat(double, ConstVecRef)> hessian; // of the objective factor and lambda
+    // Instead, where it depends on x.
+    std::function<Mat(ConstVecRef, double, ConstVecRef)> hessian_at;
+
+    Rule fails;
+    Failure how = Failure::kThrow;
+
+    mutable std::array<int, kCallbacks> calls{};
+    mutable std::vector<Vec> objective_points;
+    mutable std::vector<Vec> jacobian_points;
+    mutable int repeats = 0;
+    mutable int failures = 0;
+    mutable Vec failed_x;
+    // Objective and gradient calls at the point of the last failure, after it.
+    mutable int asked_again = 0;
+
+    bool fail(Callback c, ConstVecRef x) const {
+        const int call = ++calls[static_cast<std::size_t>(c)];
+        if (failures > 0 && (c == Callback::kF || c == Callback::kGradient) && failed_x == x)
+            ++asked_again;
+        bool repeated = false;
+        if (c == Callback::kF) {
+            for (const Vec &p : objective_points)
+                repeated = repeated || p == x;
+            objective_points.push_back(x);
+            repeats += repeated ? 1 : 0;
+        }
+        if (!fails || !fails(c, x, call, repeated ? repeats : 0))
+            return false;
+        ++failures;
+        failed_x = x;
+        if (how == Failure::kThrow)
+            throw hven::EvaluationError("the model cannot be evaluated here");
+        if (how == Failure::kRuntimeError)
+            throw std::runtime_error("the model broke");
+        return true;
+    }
+
+    Index n() const { return x0.size(); }
+    Index m() const { return rows.size(); }
+    hven::NlpDimensions dimensions() const override {
+        return {n(), m(), n() * m(), n() * (n() + 1) / 2};
+    }
+    void bounds(VecRef a, VecRef b, VecRef c, VecRef d) const override {
+        a = xl;
+        b = xu;
+        c = rows;
+        d = rows;
+    }
+    double eval_f(ConstVecRef x) const override {
+        return fail(Callback::kF, x) ? std::numeric_limits<double>::quiet_NaN() : f(x);
+    }
+    void eval_grad_f(ConstVecRef x, VecRef out) const override {
+        const bool bad = fail(Callback::kGradient, x);
+        out = gradient(x);
+        poison(out, bad);
+    }
+    void eval_g(ConstVecRef x, VecRef out) const override {
+        const bool bad = fail(Callback::kRows, x);
+        out = g(x);
+        poison(out, bad);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (Index i = 0, k = 0; i < m(); ++i)
+            for (Index j = 0; j < n(); ++j, ++k) {
+                r[k] = i;
+                c[k] = j;
+            }
+    }
+    void eval_jacobian(ConstVecRef x, VecRef out) const override {
+        jacobian_points.push_back(x);
+        const bool bad = fail(Callback::kJacobian, x);
+        const Mat full = jacobian(x);
+        for (Index i = 0, k = 0; i < m(); ++i)
+            for (Index j = 0; j < n(); ++j, ++k)
+                out[k] = full(i, j);
+        poison(out, bad);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (Index i = 0, k = 0; i < n(); ++i)
+            for (Index j = 0; j <= i; ++j, ++k) {
+                r[k] = i;
+                c[k] = j;
+            }
+    }
+    void eval_hessian(ConstVecRef x, double obj_factor, ConstVecRef lambda,
+                      VecRef out) const override {
+        const bool bad = fail(Callback::kHessian, x);
+        const Mat full =
+            hessian_at ? hessian_at(x, obj_factor, lambda) : hessian(obj_factor, lambda);
+        for (Index i = 0, k = 0; i < n(); ++i)
+            for (Index j = 0; j <= i; ++j, ++k)
+                out[k] = full(i, j);
+        poison(out, bad);
+    }
+    std::string name() const override { return "FailingNlp"; }
+
+    double violation(ConstVecRef x) const {
+        const double box = std::max((xl - x).maxCoeff(), (x - xu).maxCoeff());
+        return std::max({0.0, box, (g(x) - rows).cwiseAbs().maxCoeff()});
+    }
+
+  private:
+    static void poison(VecRef out, bool bad) {
+        if (bad)
+            out[0] = std::numeric_limits<double>::quiet_NaN();
+    }
+};
+
+using ProblemPtr = std::shared_ptr<FailingNlp>;
+
+ProblemPtr make_problem(Vec x0, Vec rows) {
+    auto p = std::make_shared<FailingNlp>();
+    p->xl = Vec::Constant(x0.size(), -kInf);
+    p->xu = Vec::Constant(x0.size(), kInf);
+    p->x0 = std::move(x0);
+    p->rows = std::move(rows);
+    return p;
+}
+
+// Infeasible: x1^2 + x2^2 = 1 and x1 + x2 = 2.
+ProblemPtr circle_line() {
+    auto p = make_problem(Vec{{2.0, 2.0}}, Vec{{1.0, 2.0}});
+    p->f = [](ConstVecRef x) { return x[0] + x[1]; };
+    p->gradient = [](ConstVecRef) { return Vec{{1.0, 1.0}}; };
+    p->g = [](ConstVecRef x) { return Vec{{x.squaredNorm(), x[0] + x[1]}}; };
+    p->jacobian = [](ConstVecRef x) { return Mat{{2 * x[0], 2 * x[1]}, {1.0, 1.0}}; };
+    p->hessian = [](double, ConstVecRef l) { return Mat{{2 * l[0], 0.0}, {0.0, 2 * l[0]}}; };
+    return p;
+}
+
+// Feasible, started at (1, 0.5): x2 + 1000 x1^2 = 0, along which the feasibility phase lands at
+// x2 < 0.05.
+ProblemPtr valley() {
+    auto p = make_problem(Vec{{1.0, 0.5}}, Vec{{0.0}});
+    p->f = [](ConstVecRef x) {
+        return -10 * x[1] + 5 * x[1] * x[1] - 0.01 * x[0] + 0.0005 * x[0] * x[0];
+    };
+    p->gradient = [](ConstVecRef x) { return Vec{{0.001 * x[0] - 0.01, 10 * x[1] - 10}}; };
+    p->g = [](ConstVecRef x) { return Vec{{x[1] + 1000 * x[0] * x[0]}}; };
+    p->jacobian = [](ConstVecRef x) { return Mat{{2000 * x[0], 1.0}}; };
+    p->hessian = [](double s, ConstVecRef l) {
+        return Mat{{s * 0.001 + 2000 * l[0], 0.0}, {0.0, 10 * s}};
+    };
+    return p;
+}
+
+// min (x2 - 3)^2  s.t.  1 - x1^2 = 0 from (0, 0), where the row's gradient vanishes.
+ProblemPtr vanishing_row_gradient() {
+    auto p = make_problem(Vec::Zero(2), Vec{{0.0}});
+    p->f = [](ConstVecRef x) { return (x[1] - 3) * (x[1] - 3); };
+    p->gradient = [](ConstVecRef x) { return Vec{{0.0, 2 * (x[1] - 3)}}; };
+    p->g = [](ConstVecRef x) { return Vec{{1 - x[0] * x[0]}}; };
+    p->jacobian = [](ConstVecRef x) { return Mat{{-2 * x[0], 0.0}}; };
+    p->hessian = [](double s, ConstVecRef l) { return Mat{{-2 * l[0], 0.0}, {0.0, 2 * s}}; };
+    return p;
+}
+
+// Waechter & Biegler: min x1  s.t.  x1^2 - x2 = 1,  x1 - x3 = 0.5,  x2, x3 >= 0, from
+// @p scale (-2, 3, 1): the solve goes through restoration.
+ProblemPtr waechter(double scale) {
+    auto p = make_problem(scale * Vec{{-2.0, 3.0, 1.0}}, Vec{{1.0, 0.5}});
+    p->xl.tail(2).setZero();
+    p->f = [](ConstVecRef x) { return x[0]; };
+    p->gradient = [](ConstVecRef) { return Vec{{1.0, 0.0, 0.0}}; };
+    p->g = [](ConstVecRef x) { return Vec{{x[0] * x[0] - x[1], x[0] - x[2]}}; };
+    p->jacobian = [](ConstVecRef x) { return Mat{{2 * x[0], -1.0, 0.0}, {1.0, 0.0, -1.0}}; };
+    p->hessian = [](double, ConstVecRef l) {
+        Mat h = Mat::Zero(3, 3);
+        h(0, 0) = 2 * l[0];
+        return h;
+    };
+    return p;
+}
+
+// min (1 + x1) x2^2 / 2  s.t.  x1 = 0 from (1, 1), the objective undefined for 0.2 < x2 < 1 (a PURE
+// rule). The first Newton direction runs through the undefined strip, so the solve enters
+// restoration; the proximal phase projects straight onto the linear row and is converged there.
+ProblemPtr undefined_strip() {
+    auto p = make_problem(Vec{{1.0, 1.0}}, Vec{{0.0}});
+    p->f = [](ConstVecRef x) { return 0.5 * (1 + x[0]) * x[1] * x[1]; };
+    p->gradient = [](ConstVecRef x) { return Vec{{0.5 * x[1] * x[1], (1 + x[0]) * x[1]}}; };
+    p->g = [](ConstVecRef x) { return Vec{{x[0]}}; };
+    p->jacobian = [](ConstVecRef) { return Mat{{1.0, 0.0}}; };
+    p->hessian_at = [](ConstVecRef x, double s, ConstVecRef) {
+        return Mat{{0.0, s * x[1]}, {s * x[1], s * (1 + x[0])}};
+    };
+    p->fails = [](Callback c, ConstVecRef x, int, int) {
+        return c == Callback::kF && x[1] > 0.2 && x[1] < 1.0;
+    };
+    return p;
+}
+
+// How each restoration was left, in order ("resumed", "locally_infeasible", "failed", ...).
+struct RestorationExits : hven::TraceSink {
+    const FailingNlp *problem = nullptr;
+    std::vector<std::string> exits;
+    std::vector<int> repeats_at_exit; // the problem's repeated objective calls so far
+    std::vector<Vec> new_points;      // returns whose objective call was the first at that x
+    std::vector<Vec> before_entry;    // where the Jacobian was read before the first restoration
+    int rows = 0;                     // iteration rows, and those of the restorations left
+    int rows_at_entry = 0;
+    std::vector<int> restoration_rows;
+    void on_iter(const hven::IterTraceEvent &) override { ++rows; }
+    void on_message(const hven::MessageTraceEvent &e) override {
+        if (e.kind == hven::MessageKind::kRestorationEntered && before_entry.empty())
+            before_entry = problem->jacobian_points;
+        if (e.kind == hven::MessageKind::kRestorationEntered)
+            rows_at_entry = rows;
+        if (e.kind != hven::MessageKind::kRestorationExited)
+            return;
+        const std::vector<Vec> &asked = problem->objective_points;
+        if (e.s.value_or("") == "resumed" && !asked.empty() &&
+            std::count(asked.begin(), asked.end(), asked.back()) == 1)
+            new_points.push_back(asked.back());
+        exits.emplace_back(e.s.value_or(""));
+        restoration_rows.push_back(rows - rows_at_entry);
+        repeats_at_exit.push_back(problem->repeats);
+    }
+};
+
+hven::IpmOptions quiet_options() {
+    hven::IpmOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    return o;
+}
+
+hven::IpmOptions proximal_options() {
+    hven::IpmOptions o = quiet_options();
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    return o;
+}
+
+struct SolveRun {
+    hven::IpmResult result;
+    std::vector<std::string> exits;
+    std::vector<int> repeats_at_exit;
+    std::vector<Vec> new_points;
+    std::vector<Vec> before_entry;
+    std::vector<int> restoration_rows;
+};
+
+SolveRun solve(const ProblemPtr &p, const hven::IpmOptions &options) {
+    RestorationExits sink;
+    sink.problem = p.get();
+    hven::IpmSolver solver(options);
+    solver.attach_trace(&sink);
+    hven::Problem problem(p);
+    SolveRun r;
+    r.result = solver.solve(problem, p->x0);
+    r.exits = sink.exits;
+    r.repeats_at_exit = sink.repeats_at_exit;
+    r.new_points = sink.new_points;
+    r.before_entry = sink.before_entry;
+    r.restoration_rows = sink.restoration_rows;
+    return r;
+}
+
+// AN IMPURE MODEL, on purpose: its objective fails at a REPEATED call, at an x where it returned
+// a value before. The restoration exits evaluate the objective only at points the solve measured
+// already, so no pure model fails there; a model with a cache, a tolerance of its own or a remote
+// solver behind it can.
+FailingNlp::Rule at_repeated_objective_call(int which) {
+    return [which](Callback c, ConstVecRef, int, int repeat) {
+        return c == Callback::kF && repeat == which;
+    };
+}
+
+bool converged(SolveStatus s) {
+    return s == SolveStatus::kOptimal || s == SolveStatus::kAcceptable;
+}
+
+// A reported value is a measurement at the returned point, or NaN; and an objective measured there
+// is reported unless the point is the one whose evaluation failed last.
+void expect_an_honest_report(const FailingNlp &p, const hven::IpmResult &r) {
+    const Vec rows = p.g(r.x);
+    if (r.g.size() == rows.size() && r.g.allFinite()) {
+        EXPECT_LE((r.g - rows).cwiseAbs().maxCoeff(), 1e-9 * (1 + rows.cwiseAbs().maxCoeff()));
+    }
+    if (std::isfinite(r.feasibility)) {
+        const double violation = p.violation(r.x);
+        EXPECT_NEAR(r.feasibility, violation, 1e-9 * (1 + violation));
+    }
+    if (std::isfinite(r.f)) {
+        EXPECT_EQ(r.f, p.f(r.x));
+        return;
+    }
+    bool measured = false;
+    for (const Vec &x : p.objective_points)
+        measured = measured || x == r.x;
+    EXPECT_TRUE(!measured || p.failed_x == r.x) << "measured and not reported";
+}
+
+} // namespace
+
+// A PURE model: the objective is undefined where the feasibility phase ends, which that phase
+// never learns before its end. The phase's point is returned with its multipliers and an
+// unmeasured objective, the optimality phase does not start from it, and the failure is one count.
+//
+// Alone, the feasibility phase answered its question without the objective: kOptimal, f NaN.
+// Followed by kOptimize the objective is needed, and the solve fails.
+TEST(IpmEvaluationContainment, AFeasibilityPhaseEndingWhereTheObjectiveIsUndefined) {
+    for (const auto &phases : {std::vector<IpmPhase>{IpmPhase::kSolve},
+                               std::vector<IpmPhase>{IpmPhase::kSolve, IpmPhase::kOptimize}})
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message() << phases.size() << " phases, "
+                                            << (how == Failure::kNaN ? "NaN" : "throw"));
+            const ProblemPtr p = valley();
+            p->how = how;
+            p->fails = [](Callback c, ConstVecRef x, int, int) {
+                return c == Callback::kF && x[1] < 0.05;
+            };
+            hven::IpmOptions o = quiet_options();
+            o.phases = phases;
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            const bool alone = phases.size() == 1;
+            EXPECT_EQ(r.result.status, alone ? SolveStatus::kOptimal : SolveStatus::kNumericalError)
+                << r.result.message;
+            EXPECT_EQ(r.result.stop_reason,
+                      alone ? StopReason::kNone : StopReason::kNonFiniteIterate);
+            EXPECT_TRUE(std::isnan(r.result.f));
+            EXPECT_EQ(r.result.evaluation_errors.count, 1);
+            ASSERT_EQ(r.result.x.size(), 2);
+            EXPECT_LT(r.result.x[1], 0.05);
+            EXPECT_LE(r.result.feasibility, 1e-6);
+            EXPECT_EQ(r.result.lambda.size(), 1);
+            EXPECT_EQ(p->failures, 1);
+            EXPECT_EQ(p->asked_again, 0);
+        }
+}
+
+// IMPURE models (at_repeated_objective_call), one per place where a restoration measures the true
+// objective at the point it stands on.
+struct RestorationExitCase {
+    const char *name;
+    std::function<ProblemPtr()> problem;
+    bool proximal;
+    int max_iterations; // 0: the default
+    int repeat;         // the repeated objective call that fails
+    SolveStatus status;
+    std::vector<std::string> exits;
+    bool objective_measured; // at the returned point
+};
+
+void PrintTo(const RestorationExitCase &c, std::ostream *os) { *os << c.name; }
+
+class IpmRestorationExitContainment : public testing::TestWithParam<RestorationExitCase> {};
+
+TEST_P(IpmRestorationExitContainment, IsContainedAndCountedOnce) {
+    const RestorationExitCase &c = GetParam();
+    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+        SCOPED_TRACE(how == Failure::kNaN ? "NaN" : "throw");
+        hven::IpmOptions o = c.proximal ? proximal_options() : quiet_options();
+        if (c.max_iterations > 0)
+            o.common.max_iterations = c.max_iterations;
+        const ProblemPtr p = c.problem();
+        p->how = how;
+        p->fails = at_repeated_objective_call(c.repeat);
+        SolveRun r;
+        ASSERT_NO_THROW(r = solve(p, o));
+        ASSERT_EQ(p->failures, 1);
+        EXPECT_EQ(r.result.status, c.status) << r.result.message;
+        EXPECT_EQ(r.exits, c.exits);
+        EXPECT_EQ(r.result.evaluation_errors.count, 1);
+        EXPECT_EQ(p->asked_again, 0);
+        EXPECT_EQ(std::isfinite(r.result.f), c.objective_measured);
+        if (c.status == SolveStatus::kInfeasible) {
+            EXPECT_EQ(r.result.stop_reason, StopReason::kRestorationLocallyInfeasible);
+            EXPECT_GT(p->violation(r.result.x), 0.1);
+        }
+        expect_an_honest_report(*p, r.result);
+        // The last iterate comes with its multipliers.
+        EXPECT_EQ(r.result.lambda.size(), p->m());
+        EXPECT_TRUE(r.result.lambda.allFinite());
+        if (!c.objective_measured && c.max_iterations == 0) {
+            EXPECT_GT(r.result.lambda.cwiseAbs().maxCoeff(), 0.0);
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Exits, IpmRestorationExitContainment,
+    testing::Values(
+        // The nested phase's return test: the return is refused, the phase goes on and returns
+        // one iteration later.
+        RestorationExitCase{"NestedReturnTest",
+                            [] { return waechter(0.1); },
+                            false,
+                            0,
+                            7,
+                            SolveStatus::kOptimal,
+                            {"resumed"},
+                            true},
+        // The local-infeasibility exit: the verdict rests on the measured constraints.
+        RestorationExitCase{"LocalInfeasibility",
+                            [] { return waechter(1.0); },
+                            false,
+                            0,
+                            11,
+                            SolveStatus::kInfeasible,
+                            {"resumed", "locally_infeasible"},
+                            false},
+        // The teardown of a phase the iteration limit interrupts: the limit keeps its status.
+        RestorationExitCase{"TeardownAtTheIterationLimit",
+                            [] { return waechter(1.0); },
+                            false,
+                            6,
+                            8,
+                            SolveStatus::kIterationLimit,
+                            {"failed"},
+                            false},
+        // The teardown of a stalled proximal phase: the stall keeps its status.
+        RestorationExitCase{
+            "TeardownOfAStall", circle_line, true, 0, 9, SolveStatus::kStalled, {"failed"}, false},
+        // The proximal phase's return test, the counterpart of the nested one.
+        RestorationExitCase{"ProximalReturnTest",
+                            [] { return waechter(0.1); },
+                            true,
+                            0,
+                            6,
+                            SolveStatus::kOptimal,
+                            {"resumed"},
+                            true}),
+    [](const auto &info) { return std::string(info.param.name); });
+
+// A PURE model at the two return tests: a feasibility phase asks for the objective at no trial, so
+// the point at which its restoration would return is one where the objective was never asked for.
+// The model fails at that x and at no other.
+TEST(IpmEvaluationContainment, ARestorationReturnTestWhereTheObjectiveWasNeverAskedFor) {
+    for (const bool proximal : {false, true})
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message() << (proximal ? "proximal" : "nested") << ", "
+                                            << (how == Failure::kNaN ? "NaN" : "throw"));
+            hven::IpmOptions o = proximal ? proximal_options() : quiet_options();
+            o.phases = {IpmPhase::kSolve, IpmPhase::kOptimize};
+            o.common.max_iterations = 120;
+            const ProblemPtr clean = circle_line();
+            const SolveRun reference = solve(clean, o);
+            ASSERT_FALSE(reference.exits.empty());
+            ASSERT_EQ(reference.exits.front(), "resumed");
+            // The first objective call away from the start is the return test's.
+            Vec returned;
+            for (const Vec &x : clean->objective_points)
+                if (returned.size() == 0 && x != clean->x0)
+                    returned = x;
+            ASSERT_EQ(returned.size(), 2);
+            const ProblemPtr p = circle_line();
+            p->how = how;
+            p->fails = [returned](Callback c, ConstVecRef x, int, int) {
+                return c == Callback::kF && x == returned;
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            EXPECT_EQ(p->failures, 1);
+            EXPECT_EQ(p->asked_again, 0);
+            EXPECT_EQ(r.result.evaluation_errors.count, 1);
+            EXPECT_GT(r.result.iterations, 0);
+            expect_an_honest_report(*p, r.result);
+        }
+}
+
+// A PURE model whose objective exists at the start point alone: every exit of a feasibility
+// phase's restoration -- the refused returns, local infeasibility, the teardowns -- asks for it
+// for the first time. Each failed call is one count, and no optimality phase starts.
+TEST(IpmEvaluationContainment, AnObjectiveDefinedOnlyAtTheStart) {
+    for (const bool proximal : {false, true})
+        for (const bool two_phases : {false, true})
+            for (const int max_iterations : {3, 40, 200})
+                for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+                    SCOPED_TRACE(testing::Message() << (proximal ? "proximal" : "nested") << ", "
+                                                    << (two_phases ? "two phases" : "one phase")
+                                                    << ", " << max_iterations << " iterations, "
+                                                    << (how == Failure::kNaN ? "NaN" : "throw"));
+                    hven::IpmOptions o = proximal ? proximal_options() : quiet_options();
+                    o.phases = {IpmPhase::kSolve};
+                    if (two_phases)
+                        o.phases.push_back(IpmPhase::kOptimize);
+                    o.common.max_iterations = max_iterations;
+                    const ProblemPtr p = circle_line();
+                    p->how = how;
+                    const Vec start = p->x0;
+                    p->fails = [start](Callback c, ConstVecRef x, int, int) {
+                        return c == Callback::kF && x != start;
+                    };
+                    SolveRun r;
+                    ASSERT_NO_THROW(r = solve(p, o));
+                    // Infeasible: no verdict of convergence, whatever the exit.
+                    EXPECT_FALSE(converged(r.result.status)) << r.result.message;
+                    EXPECT_TRUE(std::isnan(r.result.f));
+                    EXPECT_GT(p->failures, 0);
+                    EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+                    EXPECT_EQ(p->asked_again, 0);
+                    if (max_iterations == 200 && !proximal) {
+                        EXPECT_EQ(r.result.status, SolveStatus::kInfeasible);
+                    }
+                }
+}
+
+// THE FAILED POINT IS NOT ASKED AGAIN, a PURE model: neither the Jacobian nor the objective exists
+// where the feasibility phase lands. The phase ends there kNonFiniteIterate on the Jacobian; the
+// objective, which it would report, is left unmeasured rather than asked for.
+TEST(IpmEvaluationContainment, TheObjectiveIsNotAskedForWhereTheDerivativesFailed) {
+    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+        SCOPED_TRACE(how == Failure::kNaN ? "NaN" : "throw");
+        const ProblemPtr p = circle_line();
+        p->how = how;
+        const Vec start = p->x0;
+        p->fails = [start](Callback c, ConstVecRef x, int, int) {
+            // The structure probe reads the Jacobian at 0.
+            return (c == Callback::kF || c == Callback::kJacobian) && x != start && !x.isZero();
+        };
+        hven::IpmOptions o = quiet_options();
+        o.phases = {IpmPhase::kSolve};
+        SolveRun r;
+        ASSERT_NO_THROW(r = solve(p, o));
+        EXPECT_EQ(r.result.status, SolveStatus::kNumericalError) << r.result.message;
+        EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteIterate);
+        EXPECT_TRUE(std::isnan(r.result.f));
+        EXPECT_EQ(p->asked_again, 0);
+        EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+    }
+}
+
+// The same INSIDE a restoration of a feasibility phase, a PURE model: neither the Jacobian nor the
+// objective exists anywhere but where the solve had been when it entered. The phase ends on the
+// Jacobian, and leaving the restoration does not ask for the objective there.
+TEST(IpmEvaluationContainment, NorWhenThatHappensInARestoration) {
+    hven::IpmOptions o = quiet_options();
+    o.phases = {IpmPhase::kSolve};
+    for (const bool proximal : {false, true}) {
+        o.advanced.restoration_mode = proximal ? hven::IpmRestorationMode::kProximalSwitch
+                                               : hven::IpmRestorationMode::kL1Nested;
+        const std::vector<Vec> known = solve(circle_line(), o).before_entry;
+        ASSERT_FALSE(known.empty());
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message() << (proximal ? "proximal" : "nested") << ", "
+                                            << (how == Failure::kNaN ? "NaN" : "throw"));
+            const ProblemPtr p = circle_line();
+            p->how = how;
+            p->fails = [known](Callback c, ConstVecRef x, int, int) {
+                return (c == Callback::kF || c == Callback::kJacobian) &&
+                       std::none_of(known.begin(), known.end(),
+                                    [&](const Vec &k) { return k == x; });
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            EXPECT_EQ(r.result.status, SolveStatus::kNumericalError) << r.result.message;
+            EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteIterate);
+            EXPECT_EQ(r.exits, std::vector<std::string>{"non_finite"});
+            EXPECT_TRUE(std::isnan(r.result.f));
+            EXPECT_EQ(p->asked_again, 0);
+            EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+        }
+    }
+}
+
+// THE STEP COMMITTED UNTESTED, a PURE model: under the classic merit an exhausted line search
+// commits its last step (`ipm.line_search_alpha_min` is not available there), so in an optimality
+// phase too a restoration can return at an x where the objective was never asked for. It exists
+// everywhere but there.
+TEST(IpmEvaluationContainment, AReturnAtAnUntestedPoint) {
+    for (const bool proximal : {false, true}) {
+        hven::IpmOptions o = proximal ? proximal_options() : quiet_options();
+        o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
+        // Tuned starts: the restoration's last search is exhausted just before its return.
+        const Vec start = proximal ? Vec{{6.0, 6.0}} : Vec{{-2.0, -2.0}};
+        if (proximal)
+            o.advanced.max_line_search_backtracks = 1;
+        const ProblemPtr clean = circle_line();
+        clean->x0 = start;
+        const std::vector<Vec> untested = solve(clean, o).new_points;
+        ASSERT_FALSE(untested.empty());
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message() << (proximal ? "proximal" : "nested") << ", "
+                                            << (how == Failure::kNaN ? "NaN" : "throw"));
+            const ProblemPtr p = circle_line();
+            p->x0 = start;
+            p->how = how;
+            const Vec hole = untested.front();
+            p->fails = [hole](Callback c, ConstVecRef x, int, int) {
+                return c == Callback::kF && x == hole;
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            EXPECT_GE(p->failures, 1);
+            EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+            expect_an_honest_report(*p, r.result);
+        }
+    }
+}
+
+// A feasibility phase that returns from the proximal restoration again and again until its entries
+// are spent (1 + x1^10 + 1e-4 x1 = 0 has no solution), a PURE model whose objective exists at the
+// start alone: every return is refused.
+TEST(IpmEvaluationContainment, EveryProximalReturnRefused) {
+    const auto spike = [] {
+        auto p = make_problem(Vec::Zero(2), Vec{{0.0}});
+        p->f = [](ConstVecRef x) { return x[1]; };
+        p->gradient = [](ConstVecRef) { return Vec{{0.0, 1.0}}; };
+        p->g = [](ConstVecRef x) { return Vec{{1.0 + 1e-4 * x[0] + std::pow(x[0], 10)}}; };
+        p->jacobian = [](ConstVecRef x) { return Mat{{1e-4 + 10 * std::pow(x[0], 9), 0.0}}; };
+        p->hessian_at = [](ConstVecRef x, double, ConstVecRef l) {
+            return Mat{{90 * l[0] * std::pow(x[0], 8), 0.0}, {0.0, 0.0}};
+        };
+        return p;
+    };
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
+    o.phases = {IpmPhase::kSolve};
+    o.common.max_iterations = 600;
+    o.advanced.max_restoration_entries = 5;
+    // The settings of test_ipm_stop_reason.cpp's stall solver.
+    o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
+    o.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
+    o.common.optimality_tol = 1e-8;
+    o.common.feasibility_tol = 0.02;
+    o.termination.complementarity_tol = 1e-8;
+    o.termination.acceptable_stationarity_tol = 1e-6;
+    o.termination.acceptable_equality_tol = 0.2;
+    o.termination.acceptable_inequality_tol = 0.2;
+    o.termination.acceptable_complementarity_tol = 1e-6;
+    o.termination.divergence_stationarity_tol = 1e300;
+    o.termination.divergence_equality_tol = 1e300;
+    o.termination.divergence_inequality_tol = 1e300;
+    o.termination.divergence_complementarity_tol = 1e300;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    const SolveRun clean = solve(spike(), o);
+    ASSERT_GE(std::count(clean.exits.begin(), clean.exits.end(), "resumed"), 2);
+    ASSERT_EQ(clean.result.status, SolveStatus::kStalled) << clean.result.message;
+    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+        SCOPED_TRACE(how == Failure::kNaN ? "NaN" : "throw");
+        const ProblemPtr p = spike();
+        p->how = how;
+        p->fails = [](Callback c, ConstVecRef x, int, int) {
+            return c == Callback::kF && !x.isZero();
+        };
+        SolveRun r;
+        ASSERT_NO_THROW(r = solve(p, o));
+        EXPECT_FALSE(converged(r.result.status)) << r.result.message;
+        EXPECT_EQ(std::count(r.exits.begin(), r.exits.end(), "resumed"), 0);
+        EXPECT_GT(p->failures, 1);
+        EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+        EXPECT_TRUE(std::isnan(r.result.f));
+    }
+}
+
+// The proximal phase converged at a near-feasible point, and its return is refused: the phase
+// tightens its tolerances once, converges there again and, the objective still missing, the solve
+// ends on the failure -- never optimal, never infeasible. The point was a trial, so its objective
+// has a value: only an IMPURE model fails there (undefined_strip's own rule is pure), at that one
+// call or from it on.
+TEST(IpmEvaluationContainment, AProximalPhaseConvergedWhereTheObjectiveFails) {
+    const ProblemPtr clean = undefined_strip();
+    const SolveRun reference = solve(clean, proximal_options());
+    ASSERT_EQ(reference.result.status, SolveStatus::kOptimal);
+    ASSERT_EQ(reference.exits, std::vector<std::string>{"resumed"});
+    const int at_exit = reference.repeats_at_exit.front();
+    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+        SCOPED_TRACE(how == Failure::kNaN ? "NaN" : "throw");
+        const ProblemPtr p = undefined_strip();
+        p->how = how;
+        const FailingNlp::Rule strip = p->fails;
+        const FailingNlp::Rule repeated = at_repeated_objective_call(at_exit);
+        p->fails = [strip, repeated](Callback c, ConstVecRef x, int call, int repeat) {
+            return strip(c, x, call, repeat) || repeated(c, x, call, repeat);
+        };
+        SolveRun r;
+        ASSERT_NO_THROW(r = solve(p, proximal_options()));
+        EXPECT_EQ(r.result.status, SolveStatus::kNumericalError) << r.result.message;
+        EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteIterate);
+        EXPECT_EQ(r.exits, std::vector<std::string>{"non_finite"});
+        EXPECT_TRUE(std::isnan(r.result.f));
+        EXPECT_NEAR(r.result.x[0], 0.0, 1e-9);
+        EXPECT_EQ(p->failed_x, r.result.x);
+        // The tightened phase's step is zero, and its trial is the point itself.
+        EXPECT_LE(p->asked_again, 1);
+        // Each failed trial of the strip, and the exit.
+        EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+    }
+}
+
+// IMPURE (at_repeated_objective_call is not enough here: a feasibility phase asks for the
+// objective once, at its end; the model fails at that call). The iteration limit keeps its status,
+// and return_best does not replace the point: the last iterate comes back, as with return_best
+// off.
+TEST(IpmEvaluationContainment, ReturnBestDoesNotReplaceAPointWhoseObjectiveFailed) {
+    hven::IpmOptions o = quiet_options();
+    o.phases = {IpmPhase::kSolve};
+    o.common.max_iterations = 5;
+    const ProblemPtr clean = circle_line();
+    const SolveRun last = solve(clean, o);
+    ASSERT_EQ(last.result.status, SolveStatus::kIterationLimit);
+    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+    const SolveRun best = solve(circle_line(), o);
+    ASSERT_TRUE(best.result.returned_best_iterate);
+    ASSERT_NE(best.result.x, last.result.x);
+    const ProblemPtr p = circle_line();
+    const int final_call = clean->calls[static_cast<std::size_t>(Callback::kF)];
+    p->fails = [final_call](Callback c, ConstVecRef, int call, int) {
+        return c == Callback::kF && call == final_call;
+    };
+    SolveRun r;
+    ASSERT_NO_THROW(r = solve(p, o));
+    ASSERT_EQ(p->failures, 1);
+    EXPECT_EQ(r.result.status, SolveStatus::kIterationLimit);
+    EXPECT_TRUE(std::isnan(r.result.f));
+    EXPECT_FALSE(r.result.returned_best_iterate);
+    EXPECT_EQ(r.result.evaluation_errors.count, 1);
+    EXPECT_EQ(r.result.x, last.result.x);
+    EXPECT_EQ(r.result.lambda, last.result.lambda);
+}
+
+// Only EvaluationError is contained. Any other exception leaves with its own type, and
+// last_result() describes the solve it interrupted, the restoration it was in included.
+TEST(IpmEvaluationContainment, AnyOtherExceptionPropagatesWithTheResultFilled) {
+    for (const int repeat : {8, 11}) {
+        SCOPED_TRACE(repeat);
+        const ProblemPtr p = waechter(1.0);
+        p->how = Failure::kRuntimeError;
+        p->fails = at_repeated_objective_call(repeat);
+        hven::IpmSolver solver(quiet_options());
+        hven::Problem problem(p);
+        try {
+            solver.solve(problem, p->x0);
+            FAIL() << "the exception did not propagate";
+        } catch (const hven::Error &) {
+            FAIL() << "the exception changed its type";
+        } catch (const std::runtime_error &e) {
+            EXPECT_STREQ(e.what(), "the model broke");
+        }
+        const hven::IpmResult &r = solver.last_result();
+        EXPECT_EQ(r.status, SolveStatus::kInterrupted);
+        EXPECT_EQ(r.stop_reason, StopReason::kException);
+        EXPECT_EQ(r.x, p->failed_x);
+        EXPECT_EQ(r.lambda.size(), 2);
+        EXPECT_GT(r.iterations, 0);
+        EXPECT_TRUE(std::isnan(r.f));
+        EXPECT_EQ(r.evaluation_errors.count, 0);
+        // The first restoration returned; the second is the one interrupted at call 11.
+        EXPECT_EQ(r.counters.restoration_entries, repeat == 8 ? 1 : 2);
+        EXPECT_GT(r.counters.restoration_iters, 0);
+    }
+}
+
+// THE START OF A LATER FEASIBILITY PHASE, PURE models whose objective value, gradient or both exist
+// at the start point alone: the first phase converges, and the second, which starts where it
+// ended, needs neither. Where the objective has failed it is not asked for again (nor the gradient,
+// which the program does not serve alone); a gradient that fails there is one count, and the
+// phase starts from zero multipliers.
+TEST(IpmEvaluationContainment, ALaterFeasibilityPhaseNeedsNoObjective) {
+    hven::IpmOptions o = quiet_options();
+    o.phases = {IpmPhase::kSolve, IpmPhase::kSolve};
+    for (const auto &[no_value, no_gradient] :
+         {std::pair{true, false}, std::pair{true, true}, std::pair{false, true}})
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message()
+                         << (no_value ? "no value, " : "") << (no_gradient ? "no gradient, " : "")
+                         << (how == Failure::kNaN ? "NaN" : "throw"));
+            const ProblemPtr p = waechter(1.0);
+            p->how = how;
+            const Vec start = p->x0;
+            p->fails = [start, no_value = no_value,
+                        no_gradient = no_gradient](Callback c, ConstVecRef x, int, int) {
+                return ((no_value && c == Callback::kF) ||
+                        (no_gradient && c == Callback::kGradient)) &&
+                       x != start;
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            EXPECT_EQ(r.result.status, SolveStatus::kOptimal) << r.result.message;
+            ASSERT_EQ(r.result.phases.size(), 2u);
+            for (const hven::IpmPhaseReport &phase : r.result.phases) {
+                EXPECT_TRUE(phase.ran);
+                EXPECT_EQ(phase.status, SolveStatus::kOptimal);
+            }
+            EXPECT_EQ(std::isnan(r.result.f), no_value);
+            expect_an_honest_report(*p, r.result);
+            EXPECT_LE(r.result.feasibility, 1e-6);
+            EXPECT_TRUE(r.result.lambda.allFinite());
+            EXPECT_EQ(p->failures, 1);
+            // Where the gradient alone failed, the value is measured there and reported.
+            EXPECT_EQ(p->asked_again, no_value ? 0 : 1);
+            EXPECT_EQ(r.result.evaluation_errors.count, 1);
+        }
+}
+
+// A REFUSED RETURN IS ONE ITERATION: the objective is read before the restoration's iteration is
+// noted, so refusing does not note it twice. Both returns of the proximal phase: before it has
+// converged (circle_line, a PURE rule) and converged (undefined_strip, IMPURE, as above).
+TEST(IpmEvaluationContainment, ARefusedReturnCountsItsIterationOnce) {
+    for (const bool converged_return : {false, true}) {
+        SCOPED_TRACE(converged_return ? "converged" : "not converged");
+        ProblemPtr p;
+        hven::IpmOptions o = proximal_options();
+        if (converged_return) {
+            const int at_exit = solve(undefined_strip(), o).repeats_at_exit.front();
+            p = undefined_strip();
+            const FailingNlp::Rule strip = p->fails;
+            const FailingNlp::Rule repeated = at_repeated_objective_call(at_exit);
+            p->fails = [strip, repeated](Callback c, ConstVecRef x, int call, int repeat) {
+                return strip(c, x, call, repeat) || repeated(c, x, call, repeat);
+            };
+        } else {
+            o.phases = {IpmPhase::kSolve};
+            o.common.max_iterations = 200;
+            p = circle_line();
+            const Vec start = p->x0;
+            p->fails = [start](Callback c, ConstVecRef x, int, int) {
+                return c == Callback::kF && x != start;
+            };
+        }
+        SolveRun r;
+        ASSERT_NO_THROW(r = solve(p, o));
+        ASSERT_EQ(r.restoration_rows.size(), 1u);
+        // As without a refusal: a phase the iteration limit ends has one per row, and one that
+        // ends at its own exit test does not note that last row.
+        EXPECT_EQ(r.result.counters.restoration_iters,
+                  r.restoration_rows.front() - (converged_return ? 1 : 0));
+        EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+    }
+}
+
+// THE MARK "FAILED HERE" BELONGS TO THE POINT. Where return_best replaces the failed point, or a
+// stop inside a restoration the refused one by the point restoration was entered from, the
+// objective of the replacement is asked for and reported. PURE models.
+TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
+    // return_best: neither the Jacobian nor the objective exists past the first iterates.
+    {
+        hven::IpmOptions o = quiet_options();
+        o.phases = {IpmPhase::kSolve};
+        o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+        const ProblemPtr clean = circle_line();
+        solve(clean, o);
+        ASSERT_GT(clean->jacobian_points.size(), 4u);
+        const std::vector<Vec> known(clean->jacobian_points.begin(),
+                                     clean->jacobian_points.begin() + 4);
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(how == Failure::kNaN ? "best, NaN" : "best, throw");
+            const ProblemPtr p = circle_line();
+            p->how = how;
+            p->fails = [known](Callback c, ConstVecRef x, int, int) {
+                return (c == Callback::kF || c == Callback::kJacobian) &&
+                       std::none_of(known.begin(), known.end(),
+                                    [&](const Vec &k) { return k == x; });
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteIterate) << r.result.message;
+            EXPECT_TRUE(r.result.returned_best_iterate);
+            EXPECT_NE(r.result.x, p->failed_x);
+            EXPECT_EQ(r.result.f, p->f(r.result.x));
+            EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
+        }
+    }
+    // The stored entry point: the objective fails at the first refused return, and the callback
+    // stops the solve there.
+    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+        SCOPED_TRACE(how == Failure::kNaN ? "entry point, NaN" : "entry point, throw");
+        hven::IpmOptions o = quiet_options();
+        o.phases = {IpmPhase::kSolve};
+        const std::vector<Vec> known = solve(circle_line(), o).before_entry;
+        ASSERT_FALSE(known.empty());
+        const ProblemPtr p = circle_line();
+        p->how = how;
+        p->fails = [known](Callback c, ConstVecRef x, int, int) {
+            return c == Callback::kF &&
+                   std::none_of(known.begin(), known.end(), [&](const Vec &k) { return k == x; });
+        };
+        hven::IpmSolver solver(o);
+        solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+            return e.recovering && p->failures > 0 ? hven::CallbackAction::kStop
+                                                   : hven::CallbackAction::kContinue;
+        });
+        hven::Problem problem(p);
+        hven::IpmResult r;
+        ASSERT_NO_THROW(r = solver.solve(problem, p->x0));
+        EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+        EXPECT_TRUE(r.returned_pre_restoration_point);
+        EXPECT_EQ(r.f, p->f(r.x));
+        EXPECT_GT(p->failures, 0);
+        EXPECT_EQ(r.evaluation_errors.count, p->failures);
+    }
+}
+
+// Every single model call of a solve fails once (an IMPURE model wherever the point is asked for
+// again). Nothing escapes past the start point and the structure probe -- the first Jacobian and
+// Hessian calls, before the solve, of which only a throw is seen; no optimality phase ends
+// optimal with an unmeasured objective; and past the start point one failure is one count.
+TEST(IpmEvaluationContainment, EverySingleFailingCall) {
+    const std::vector<std::pair<const char *, std::function<ProblemPtr()>>> problems = {
+        {"circle_line", circle_line},
+        {"valley", valley},
+        {"vanishing_row_gradient", vanishing_row_gradient},
+        {"waechter", [] { return waechter(1.0); }},
+        {"waechter, near start", [] { return waechter(0.1); }}};
+    hven::IpmOptions two_phases = quiet_options();
+    two_phases.phases = {IpmPhase::kSolve, IpmPhase::kOptimize};
+    // The feasibility phase of an infeasible problem runs to the limit otherwise.
+    two_phases.common.max_iterations = 40;
+    hven::IpmOptions proximal_two_phases = two_phases;
+    proximal_two_phases.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    hven::IpmOptions feasibility_twice = two_phases;
+    feasibility_twice.phases = {IpmPhase::kSolve, IpmPhase::kSolve};
+    const std::vector<std::pair<const char *, hven::IpmOptions>> configurations = {
+        {"default", quiet_options()},
+        {"proximal", proximal_options()},
+        {"two phases", two_phases},
+        {"proximal, two phases", proximal_two_phases},
+        {"feasibility twice", feasibility_twice}};
+    int runs = 0;
+    std::vector<std::string> several; // runs whose one failed call is not one count
+    for (const auto &[problem_name, make] : problems)
+        for (const auto &[configuration, options] : configurations) {
+            const ProblemPtr clean = make();
+            ASSERT_EQ(solve(clean, options).result.evaluation_errors.count, 0);
+            for (int c = 0; c < kCallbacks; ++c)
+                for (int call = 1; call <= clean->calls[static_cast<std::size_t>(c)]; ++call)
+                    for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+                        SCOPED_TRACE(testing::Message()
+                                     << problem_name << ", " << configuration << ", callback " << c
+                                     << ", call " << call
+                                     << (how == Failure::kNaN ? ", NaN" : ", throw"));
+                        const ProblemPtr p = make();
+                        p->how = how;
+                        p->fails = [c, call](Callback at, ConstVecRef, int k, int) {
+                            return static_cast<int>(at) == c && k == call;
+                        };
+                        const bool probe =
+                            call == 1 && (c == static_cast<int>(Callback::kJacobian) ||
+                                          c == static_cast<int>(Callback::kHessian));
+                        ++runs;
+                        SolveRun r;
+                        try {
+                            r = solve(p, options);
+                        } catch (const hven::EvaluationError &) {
+                            EXPECT_TRUE(p->failed_x == p->x0 || probe) << "an escape";
+                            continue;
+                        }
+                        ASSERT_EQ(p->failures, 1);
+                        if (converged(r.result.status) &&
+                            options.phases.back() == IpmPhase::kOptimize) {
+                            EXPECT_TRUE(std::isfinite(r.result.f));
+                        }
+                        expect_an_honest_report(*p, r.result);
+                        const bool rejected =
+                            !probe && r.result.stop_reason != StopReason::kNonFiniteStart;
+                        const Index count = r.result.evaluation_errors.count;
+                        if (count != (rejected ? 1 : 0))
+                            several.push_back(fmt::format("{}, {}, callback {} call {}: {}",
+                                                          problem_name, configuration, c, call,
+                                                          count));
+                    }
+        }
+    // THE STORED VALUE. The solve keeps the row values of the last x, so a NaN in them is read
+    // again, without a call, by every further trial that is bitwise the same x (the late rungs of
+    // a line search, whose steps are below the rounding of x). Each is a rejection of its own.
+    const std::vector<std::string> stored{
+        "vanishing_row_gradient, default, callback 2 call 11: 13",
+        // The exhausted search commits its last step, and the evaluation there is rolled back.
+        "vanishing_row_gradient, proximal, callback 2 call 11: 14",
+        "vanishing_row_gradient, two phases, callback 2 call 11: 13",
+        "vanishing_row_gradient, proximal, two phases, callback 2 call 11: 14",
+        // The line search's trial, and the soft restoration's at the same x.
+        "waechter, default, callback 2 call 7: 2",
+    };
+    EXPECT_EQ(several, stored);
+    EXPECT_GT(runs, 1000);
+}
