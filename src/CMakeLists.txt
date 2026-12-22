@@ -103,7 +103,7 @@ target_sources(hven PRIVATE
 set(_hven_qp_kernel_sources
     qp/kernel/crash.cpp              # detail/qp/kernel/crash.h: the first basis
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
-    qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1
+    qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1 (solve.h)
     qp/kernel/kernel_problem.cpp     # detail/qp/kernel/kernel_problem.h: the scaled problem
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
