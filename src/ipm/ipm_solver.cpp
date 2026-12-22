@@ -4342,8 +4342,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     kRestoFailureFeasibilityFactor * opts_.common.feasibility_tol;
                 // The original measures cost one objective evaluation; taken only when the
                 // kappa_resto test passes (Ipopt evaluates the original barrier objective only
-                // then too), and reused by the return below.
-                bool have_orig = false;
+                // then too), and reused by the return below, which only that test permits.
                 ProgressMeasures orig;
                 bool returnable = false;
                 bool return_unmeasured = false;
@@ -4376,7 +4375,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         return_unmeasured = !detail::is_finite(f_orig);
                         if (!return_unmeasured) [[likely]] {
                             orig = this->nested_original_measures(f_orig, XSL);
-                            have_orig = true;
                             returnable = this->acceptance_->is_infeasibility_sufficiently_reduced(
                                 this->restoration_->reference(), orig);
                         }
@@ -4409,9 +4407,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         }
                     }
                     if (returnable) {
-                        if (!have_orig)
-                            orig = this->nested_original_measures(phase_objective(v_xsl.primals()),
-                                                                  XSL);
                         this->restoration_->note_iteration();
                         this->exit_feasibility_restoration_nested(XSL, orig, mu);
                         // (b) OF THE PROVENANCE RULE: this
