@@ -49,6 +49,7 @@ import QpKernelProofs.KernelTerminal
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.RestoCertificate
+import QpKernelProofs.RestoRadius
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -151,6 +152,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.RestoCertificate` — what the multipliers of an l1 feasibility restoration
   certify: a lower bound on the linearised constraint violation within a box and radii, its form for
   scaled rows and for convex rows, and the limits of the certificate.
+* `QpKernelProofs.RestoRadius` — a candidate rule that gives such a bound with row multipliers
+  alone and chooses the radii itself: what its acceptance means, and examples of its limits.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
