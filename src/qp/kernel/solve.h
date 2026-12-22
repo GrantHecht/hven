@@ -70,6 +70,7 @@ class Solve {
     enum class ResetKind { kSequenceEnd, kOptimum };
     enum class Opening { kNothing, kOpened, kEnd };
     enum class Correction { kKept, kGivenUp, kEnd };
+    enum class Move { kNothing, kMade, kEnd };
 
     struct Violation {
         Index label;
@@ -84,6 +85,15 @@ class Solve {
         std::vector<double> shift;
         std::vector<double> delta_lower;
         std::vector<double> delta_upper;
+        bool sides_moved; // the row sides had been moved before
+    };
+    // The stored row sides before they were moved, by row. caller_*: the same, but the caller's two
+    // sides where they cross.
+    struct BeforeMove {
+        std::vector<double> lower;
+        std::vector<double> upper;
+        std::vector<double> caller_lower;
+        std::vector<double> caller_upper;
     };
     // Where a step ends.
     struct Stop {
@@ -117,13 +127,15 @@ class Solve {
         return layer_.state(n_ + row) == LabelState::kNonbasic;
     }
     [[nodiscard]] basis::KernelPoint point() const { return {x_, target_, cost_}; }
+    [[nodiscard]] cert::ScaledRows rows_with(std::span<const double> lower,
+                                             std::span<const double> upper) const {
+        return {p_.row_start, p_.col_index, p_.row_values, lower, upper, p_.exponent};
+    }
+    // As every test of an end reads them: never at moved sides.
     [[nodiscard]] cert::ScaledRows rows() const {
-        return {p_.row_start,
-                p_.col_index,
-                p_.row_values,
-                std::span<const double>(p_.lower).subspan(at(n_)),
-                std::span<const double>(p_.upper).subspan(at(n_)),
-                p_.exponent};
+        return before_move_ ? rows_with(before_move_->lower, before_move_->upper)
+                            : rows_with(std::span<const double>(p_.lower).subspan(at(n_)),
+                                        std::span<const double>(p_.upper).subspan(at(n_)));
     }
     [[nodiscard]] cert::EndPoint end_point_at(std::span<const double> x) const {
         return cert::read_end_point(rows(), x, std::span<const double>(p_.lower).first(at(n_)),
@@ -229,6 +241,15 @@ class Solve {
     // Gives the snapped pairs their whole ranges, once in a solve.
     Opening open_pairs();
 
+    // ---- the move of the row sides (row_sides.cpp) -------------------------------------------
+
+    // Once in a solve. Phase 1 goes on, unless nothing has changed.
+    Move move_row_sides();
+    void undo_move();
+    void lower_tolerances();
+    void return_to_caller_sides(); // of the labels and shifts of the result
+    void count_move();
+
     KernelProblem &p_;
     const KernelOptions &options_;
     KernelResult &out_;
@@ -247,6 +268,8 @@ class Solve {
     std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
+    bool sides_moved_ = false;              // never cleared
+    std::optional<BeforeMove> before_move_; // while the moved sides are in force
     cert::EndPoint end_point_;
     cert::RowTest row_test_;
     std::vector<std::uint8_t> failed_; // by row: it failed row_test_

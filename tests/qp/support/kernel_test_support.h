@@ -148,7 +148,12 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
         c.rows_unmet_kept_returned + c.rows_unmet_kept_barred + c.rows_unmet_kept_refused) {
         return "the returns do not add up";
     }
-    if (c.clamped_points < 0 || c.clamped_points > 1 ||
+    const auto &m = r.row_sides;
+    if (m.moved < 0 || m.moved > 1 || m.undone > m.moved ||
+        m.moved != m.moved_feasible + m.moved_certified + m.moved_undecided) {
+        return "the moves of the row sides do not add up";
+    }
+    if (c.clamped_points < 0 || c.clamped_points > 1 + m.moved ||
         c.clamped_points != c.clamped_points_feasible + c.clamped_points_too_far +
                                 c.clamped_points_end_point + c.clamped_points_rows) {
         return "the readings of the clamped point do not add up";
@@ -158,10 +163,11 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
                             r.basis_reason == detail::basis::BasisReason::kNonfiniteSolve);
     if (c.clamped_points_feasible > 0
             ? r.status != detail::kernel::KernelStatus::kFeasible
-            : (c.clamped_points > 0 && !undecided) || c.clamped_variables != 0) {
+            : (c.clamped_points > m.moved && !undecided) || c.clamped_variables != 0) {
         return "an end that does not fit the reading of the clamped point";
     }
-    if (r.reason == detail::kernel::KernelReason::kInfeasibleUncertified && c.clamped_points != 1) {
+    if (r.reason == detail::kernel::KernelReason::kInfeasibleUncertified &&
+        c.clamped_points != 1 + m.moved) {
         return "an end without a verdict that did not test the clamped point";
     }
     if (r.rows_beyond_tol >= 0) {

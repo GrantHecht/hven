@@ -1023,15 +1023,14 @@ bool Solve::release_rows() {
     release_used_ = true;
     ++count_.rows_released;
     if (end_point_.passed) {
-        Saved s{x_, {}, side_, shift_, p_.delta_lower, p_.delta_upper};
+        Saved s{x_, {}, side_, shift_, p_.delta_lower, p_.delta_upper, before_move_.has_value()};
         s.state.reserve(at(total()));
         for (Index l = 0; l < total(); ++l) {
             s.state.push_back(layer_.state(l));
         }
         saved_ = std::move(s);
     }
-    cert::lower_tolerances(rows(), x_, p_.feasibility_tolerance, p_.delta_lower, p_.delta_upper);
-    delta_min_ = p_.smallest_tolerance();
+    lower_tolerances();
     Index freed = 0;
     for (Index i = 0; i < m_; ++i) {
         const Index l = n_ + i;
@@ -1137,8 +1136,19 @@ void Solve::put_back() {
     p_.delta_upper = std::move(saved_->delta_upper);
     delta_min_ = p_.smallest_tolerance();
     moved_entering_ = -1;
+    if (before_move_ && !saved_->sides_moved) {
+        undo_move();
+    }
     released_.clear();
     layer_upper_ = p_.upper;
+    if (saved_->sides_moved) { // it can have freed the slack of a row with equal sides
+        for (Index l = n_; l < total(); ++l) {
+            if (p_.fixed(l) && saved_->state[at(l)] == LabelState::kSuperbasic) {
+                layer_upper_[at(l)] = kInf;
+                released_.push_back(l);
+            }
+        }
+    }
     refresh_activity();
     for (Index i = 0; i < m_; ++i) {
         const double b = bound(n_ + i, side_[at(n_ + i)]);
@@ -1250,7 +1260,14 @@ Solve::Next Solve::iterate() {
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
             if (clamped_point_is_feasible()) {
                 end_feasible();
-            } else {
+                return Next::kEnd;
+            }
+            const Move move = options_.move_row_sides ? move_row_sides() : Move::kNothing;
+            if (move == Move::kMade) { // the same iteration, as after a reset
+                find_violations();
+                continue;
+            }
+            if (move == Move::kNothing) {
                 end_without_verdict();
             }
             return Next::kEnd;
@@ -1390,6 +1407,7 @@ void Solve::write_result() {
             read_shift(i);
         }
     }
+    return_to_caller_sides();
     for (SnappedPair &s : p_.snapped) {
         if (s.opened) {
             const bool row = is_slack(s.label);
@@ -1419,6 +1437,7 @@ void Solve::write_result() {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);
     }
+    count_move();
     if (guard_.holds()) {
         report_rows();
     }

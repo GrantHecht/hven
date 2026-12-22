@@ -42,6 +42,12 @@
 /// point. If it passes, the labels stay as they are, also where a basic variable is now on its
 /// bound.
 ///
+/// If it does not pass, and KernelOptions::move_row_sides is set, all row sides are moved outwards
+/// by 15/16 of the feasibility tolerance, once in a solve, and phase 1 goes on: it cannot find a
+/// point between two rows that only their tolerances reconcile, because a working row stands at its
+/// side. The certificate, both tests of an end and the result go on reading the caller's sides, so
+/// no verdict depends on the move. Bounds of variables do not move.
+///
 /// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
 /// mode, exception flags included; a caller that rounds otherwise gets kFpEnvironmentUnsupported.
@@ -93,6 +99,7 @@ enum class TraceKind : std::uint8_t {
     kReturn,     ///< a return to the saved point was due; value: 1 made, 0 refused, because of the
                  ///< barred label or (-1) by the test of the saved point
     kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
+    kSidesMoved, ///< the row sides were moved; value: the working rows that left their sides
 };
 struct TraceEvent {
     TraceKind kind;
@@ -111,6 +118,8 @@ struct KernelOptions {
     /// Status and reason do not change. For a phase that can go on from there; without one the end
     /// point of phase 1 is the plainer answer.
     bool return_to_saved = false;
+    /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
+    bool move_row_sides = false;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -195,8 +204,8 @@ struct KernelCounters {
     /// Slacks of released rows with equal sides that were still superbasic at a feasible end, where
     /// they become nonbasic again.
     Index released_slacks_fixed = 0;
-    /// Ends of phase 1 without a verdict at which the point put back into its bounds was tested: 0
-    /// or 1, i.e. the next four together.
+    /// Ends of phase 1 without a verdict at which the point put back into its bounds was tested,
+    /// i.e. the next four together: 0 or 1, and at most one more where the row sides were moved.
     Index clamped_points = 0;
     Index clamped_points_feasible = 0;
     Index clamped_points_too_far = 0;   ///< a row would change by more than the drift allowed
@@ -209,6 +218,15 @@ struct KernelCounters {
     Index rows_unmet_kept_refused = 0;  ///< not made: the saved point failed its test
 };
 
+/// Not in KernelCounters, whose layout the comparisons of whole runs rely on.
+struct RowSideCounters {
+    Index moved = 0;           ///< moves of the row sides: 0 or 1, i.e. the next three together
+    Index moved_feasible = 0;  ///< the solve then ended feasible
+    Index moved_certified = 0; ///< with a proof of infeasibility
+    Index moved_undecided = 0; ///< without a verdict
+    Index undone = 0;          ///< returns to a point saved before the move
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -219,11 +237,14 @@ struct KernelResult {
     /// that overflows at the new point, a mode that is lost). For kCrossedBounds, and for
     /// kFpEnvironmentUnsupported found before the solve began: the caller's start, or 0.
     std::vector<double> x;
-    StartingLabels labels;     ///< empty if the solve never began
-    std::vector<double> shift; ///< by row: a working row's residual at its side, scaled; else 0
+    StartingLabels labels; ///< empty if the solve never began
+    /// By row: a working row's residual at its side, scaled; else 0. The side is the caller's also
+    /// where the row sides were moved.
+    std::vector<double> shift;
     Index superbasics = 0;
     /// The feasibility tolerances of the row sides, scaled, that the phase ended with, for a phase
-    /// that goes on from here; 0 for a side that does not exist.
+    /// that goes on from here; 0 for a side that does not exist. After a move of the row sides they
+    /// count from the moved ones.
     std::vector<double> tolerance_lower;
     std::vector<double> tolerance_upper;
     /// By row, of the caller's rows; 0 unless the reason is kFarkasCertificate. Then y proves by
@@ -259,6 +280,7 @@ struct KernelResult {
     std::vector<SnappedPair> snapped; ///< an opened one with its value at x
     std::vector<Index> trust_region_pins;
     KernelCounters counters;
+    RowSideCounters row_sides;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

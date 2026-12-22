@@ -167,6 +167,9 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         (void)read_change(a, low, high, 1e-9);
         (void)rows_improve(rows, rows);
         lower_tolerances(a, low, 1e-9, one, other);
+        (void)move_row_sides(a, 1e-9, one, other);
+        lower_tolerances_at_move(a, low, 1e-9, one, other);
+        lower_moved_tolerances(a, below, above, low, 1e-9, one, other);
         (void)largest_violation(a, low, below, above);
         exact_distances(a, low, above, wanted, one);
     });

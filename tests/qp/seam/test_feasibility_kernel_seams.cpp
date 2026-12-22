@@ -56,6 +56,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
         KernelOptions o;
         o.max_iterations = limit;
         o.return_to_saved = return_to_saved;
+        o.move_row_sides = move_row_sides;
         if (traced) {
             o.trace = [this](const TraceEvent &e) {
                 trace.push_back(e);
@@ -86,6 +87,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
     Index max_updates = 50;
     Index limit = 0;
     bool return_to_saved = false;
+    bool move_row_sides = false;
     bool traced = true;
 };
 
@@ -529,6 +531,32 @@ TEST_F(FeasibilityKernelSeams, AFeasibleProblemCanEndUndecidedAtTheLimitOfThePoi
     }
 }
 
+// The same two problems with the move of the row sides, which reaches the bound itself.
+TEST_F(FeasibilityKernelSeams, TheMoveReachesWhatThePointPutBackMayNot) {
+    const double unit = 1e-9 / 64.0;
+    move_row_sides = true;
+    for (const bool equality : {true, false}) {
+        reset();
+        trace.clear();
+        const double sign = equality ? 1.0 : -1.0;
+        const double end = sign * 0.4 * unit;
+        q = Qp({{64.0}}, {{equality ? 0.0 : -kInf, 0.0}},
+               {equality ? Qp::Sides{-1.0, end} : Qp::Sides{end, 1.0}});
+        place({sign * 0.9 * unit});
+        const KernelResult r =
+            solve(warm({0.0}, {S::kBasic, S::kNonbasic}, {Side::kLower, Side::kUpper}));
+        ASSERT_EQ(r.status, KernelStatus::kFeasible);
+        EXPECT_EQ(r.x, (std::vector<double>{end}));
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic}));
+        EXPECT_EQ(r.counters.resets_b, 0);
+        EXPECT_EQ(r.counters.clamped_points, 1);
+        EXPECT_EQ(r.counters.clamped_points_too_far, 1);
+        EXPECT_EQ(r.row_sides.moved, 1);
+        EXPECT_NEAR(r.row_violation_abs, equality ? 0.4e-9 : 0.0, 1e-15);
+        EXPECT_TRUE(events(trace, TraceKind::kFinalClamp).empty());
+    }
+}
+
 // ---- the release and the return --------------------------------------------------------------
 
 // A failing row that phase 1 does not see after the release: the next test follows without an
@@ -600,6 +628,44 @@ TEST_F(FeasibilityKernelSeams, ABarredLabelForbidsTheReturn) {
         EXPECT_EQ(back[0].label, returned ? -1 : 0);
         EXPECT_EQ(back[0].value, returned ? 1.0 : 0.0);
     }
+}
+
+// The row sides are moved before the release. At 2^24 rounding keeps the two sides of the first row
+// equal, so its slack is superbasic at the saved point although the row is fixed. The hook puts x2,
+// which stays nonbasic, where the last row fails and phase 1 can do nothing about it. The return
+// brings back the saved labels, that slack included, and the moved sides stay.
+TEST_F(FeasibilityKernelSeams, AReturnToAPointAfterTheMoveKeepsTheFreedSlack) {
+    q = Qp({{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+           {{0x1p24, 0x1p24}, {-kInf, 0.0}, {1.8e-9, kInf}, {-kInf, 1e-9}},
+           {{0.0, 0x1p25}, {-1.0, 1.0}, {0.0, 1.0}});
+    shift_end_point({0.0, 0.0, 5e-9});
+    move_row_sides = true;
+    return_to_saved = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.row_sides.undone, 0);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_EQ(r.counters.rows_unmet_kept_returned, 1);
+    EXPECT_EQ(r.x[0], 0x1p24);
+    EXPECT_NEAR(r.x[1], 0.8625e-9, 1e-15);
+    EXPECT_EQ(r.x[2], 5e-9);
+    EXPECT_EQ(r.labels.state[3], S::kSuperbasic);
+}
+
+// The last row is x3 >= 0 at x3 = 2^30, where the rounding of the row is far more than the
+// tolerance, so the move leaves its tolerance alone. The hook takes x3 to 0 and lets the third row
+// fail. The limit of the release is then 1/16 of the tolerance, counted from the moved side.
+TEST_F(FeasibilityKernelSeams, AReleaseCountsFromTheMovedSide) {
+    q = Qp({{1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+           {{-kInf, 0.0}, {1.8e-9, kInf}, {-kInf, 1e-9}, {0.0, kInf}},
+           {{-1.0, 1.0}, {0.0, 1.0}, {0x1p30, 0x1p30}});
+    shift_end_point({0.0, 5e-9, -0x1p30});
+    move_row_sides = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_NEAR(r.tolerance_lower[3], 1e-9 / 32.0, 1e-15); // the stored row is the caller's halved
 }
 
 // The first two rows and x0 to x2 as above. The sides of the last row cross by 2^-21, it is met in

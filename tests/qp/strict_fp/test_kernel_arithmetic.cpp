@@ -827,6 +827,120 @@ TEST(KernelArithmetic, TolerancesAreLoweredToTheLimits) {
     }
 }
 
+// Against exact arithmetic: a side moves by at most 15/16 of the tolerance, and the next double
+// would be further away than that less a rounding error.
+TEST(KernelArithmetic, ASideIsMovedByNoMoreThanItsShare) {
+    Draw draw(20261224);
+    int moved = 0;
+    int stayed = 0;
+    for (int c = 0; c < 4000; ++c) {
+        const int k = static_cast<int>(draw.below(41)) - 20;
+        const double tolerance = draw.below(2) == 0 ? 1e-9 : 1e-6;
+        const double size = std::ldexp(1.0, static_cast<int>(draw.below(50)) - 15);
+        const double b =
+            c % 50 == 0 ? 0.0 : size * (static_cast<double>(draw.below(4001)) - 2000.0) / 1999.0;
+        EndCase e;
+        e.row(b, {1.0}, b, k);
+        std::vector<double> lower = e.row_lower;
+        std::vector<double> upper = e.row_upper;
+        const Index changed = move_row_sides(e.rows(), tolerance, lower, upper);
+        ASSERT_EQ(changed, (lower[0] != e.row_lower[0]) + (upper[0] != e.row_upper[0]));
+        const Dyadic most =
+            dy_mul(dy_mul(decode(0.9375), decode(tolerance)), decode(std::ldexp(1.0, k)));
+        const Dyadic least = dy_mul(most, decode(1.0 - 0x1p-50));
+        const auto distance = [&](double v) {
+            return dy_abs(dy_sub(decode(v), decode(e.row_upper[0])));
+        };
+        for (const bool below : {true, false}) {
+            const double v = below ? lower[0] : upper[0];
+            ASSERT_TRUE(below ? v <= e.row_lower[0] : v >= e.row_upper[0]);
+            ASSERT_LE(dy_cmp(distance(v), most), 0);
+            ASSERT_GE(dy_cmp(distance(std::nextafter(v, below ? -kInf : kInf)), least), 0);
+        }
+        moved += changed > 0 ? 1 : 0;
+        stayed += changed == 0 ? 1 : 0;
+    }
+    EXPECT_GT(moved, 1000);
+    EXPECT_GT(stayed, 100);
+}
+
+TEST(KernelArithmetic, SidesThatCannotMoveStay) {
+    constexpr double kLargest = std::numeric_limits<double>::max();
+    EndCase e;
+    e.row(-kInf, {1.0}, 1.0);          // no lower side
+    e.row(-kLargest, {1.0}, kLargest); // the move is beyond the range of a double
+    std::vector<double> lower = e.row_lower;
+    std::vector<double> upper = e.row_upper;
+    EXPECT_EQ(move_row_sides(e.rows(), 0x1p1000, lower, upper), 1);
+    EXPECT_EQ(lower, e.row_lower);
+    EXPECT_GT(upper[0], 0x1p999);
+    EXPECT_EQ(upper[1], kLargest);
+    // The sum overflows although the move is less than the distance to the largest double.
+    EndCase half;
+    half.row(-0x1p1023, {1.0}, 0x1p1023);
+    lower = half.row_lower;
+    upper = half.row_upper;
+    EXPECT_EQ(move_row_sides(half.rows(), 0x1.4p1023, lower, upper), 0);
+    EXPECT_EQ(lower, half.row_lower);
+    EXPECT_EQ(upper, half.row_upper);
+    // The move itself is infinite in the stored row.
+    e.exponent = {1000, 1000};
+    lower = e.row_lower;
+    upper = e.row_upper;
+    EXPECT_EQ(move_row_sides(e.rows(), 0x1p1000, lower, upper), 0);
+    EXPECT_EQ(upper, e.row_upper);
+}
+
+// The caller's sides 3 and 1, held at 2 or opened to [1, 3]: the moved side is counted from the
+// caller's, and one that lies further out stays.
+TEST(KernelArithmetic, CrossedSidesAreMovedFromTheCallersOwn) {
+    EndCase e;
+    e.row(3.0, {1.0}, 1.0);
+    std::vector<double> lower{2.0};
+    std::vector<double> upper{2.0};
+    EXPECT_EQ(move_row_sides(e.rows(), 0.5, lower, upper), 0);
+    EXPECT_EQ(lower[0], 2.0);
+    EXPECT_EQ(move_row_sides(e.rows(), 1.6, lower, upper), 2);
+    EXPECT_NEAR(lower[0], 1.5, 1e-15);
+    EXPECT_NEAR(upper[0], 2.5, 1e-15);
+    lower[0] = 1.0;
+    upper[0] = 3.0;
+    EXPECT_EQ(move_row_sides(e.rows(), 1.6, lower, upper), 0);
+    EXPECT_EQ(lower[0], 1.0);
+}
+
+TEST(KernelArithmetic, TolerancesAfterAMoveCountFromTheMovedSide) {
+    for (const int k : {0, 3, -5}) {
+        const double unit = std::ldexp(1.0, k);
+        EndCase e;
+        e.row(-1.0, {1.0}, 1e9, k);
+        e.row(3.0, {1.0}, 1.0, k); // crossed
+        e.row(-kInf, {1.0}, 1.0, k);
+        const std::vector<double> x{2.0};
+        const double rounding = 0x1p-52 * 1e9; // gamma_2 (2 + 1e9), nearly
+        std::vector<double> lower{unit, unit, 0.0};
+        std::vector<double> upper{unit, unit, 1e-12 * unit};
+        lower_tolerances_at_move(e.rows(), x, 1e-9, lower, upper);
+        EXPECT_NEAR(lower[0], 3.0 / 64.0 * 1e-9 * unit, 1e-14 * unit);
+        EXPECT_NEAR(upper[0], (3.0 / 64.0 * 1e-9 + rounding) * unit, 1e-14 * unit);
+        EXPECT_EQ(lower[2], 0.0);
+        EXPECT_EQ(upper[2], 1e-12 * unit); // never raised
+
+        lower = {unit, unit, 0.0};
+        upper = {unit, unit, unit};
+        const std::vector<double> at_lower{-1.0 * unit, 2.5 * unit, -kInf};
+        const std::vector<double> at_upper{1e9 * unit, 3.0 * unit, 1.0 * unit};
+        lower_moved_tolerances(e.rows(), at_lower, at_upper, x, 0.6, lower, upper);
+        EXPECT_NEAR(lower[0], 0.6 / 16.0 * unit, 1e-14 * unit);
+        // The crossed row: the caller's lower side 3 is 0.5 away, its upper side 1 is 2 away, which
+        // leaves nothing but the least share.
+        EXPECT_NEAR(lower[1], 0.1 * unit, 1e-14 * unit);
+        EXPECT_NEAR(upper[1], 0.6 * 3.0 / 64.0 * unit, 1e-14 * unit);
+        EXPECT_NEAR(upper[2], 0.6 / 16.0 * unit, 1e-14 * unit);
+        EXPECT_EQ(lower[2], 0.0);
+    }
+}
+
 TEST(KernelArithmetic, TheLargestViolationIsReadAtTheGivenSides) {
     EndCase c;
     c.row(0.0, {1.0, 1.0}, 0.0, -1);
@@ -876,6 +990,10 @@ TEST(KernelArithmetic, RefusesInconsistentRowTests) {
     EXPECT_THROW((void)read_rows(c.rows(), x, 1e-9, marks), std::invalid_argument);
     EXPECT_THROW(lower_tolerances(c.rows(), x, 1e-9, one, two), std::invalid_argument);
     EXPECT_THROW((void)largest_violation(c.rows(), x, two, one), std::invalid_argument);
+    EXPECT_THROW((void)move_row_sides(c.rows(), 1e-9, one, two), std::invalid_argument);
+    EXPECT_THROW(lower_tolerances_at_move(c.rows(), x, 1e-9, two, one), std::invalid_argument);
+    EXPECT_THROW(lower_moved_tolerances(c.rows(), one, two, x, 1e-9, one, one),
+                 std::invalid_argument);
     EXPECT_THROW(exact_distances(c.rows(), x, one, marks, one), std::invalid_argument);
 }
 

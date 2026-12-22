@@ -105,6 +105,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
     qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1 (solve.h)
     qp/kernel/kernel_problem.cpp     # detail/qp/kernel/kernel_problem.h: the scaled problem
+    qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
     target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
@@ -324,11 +325,12 @@ endif()
 # per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
 # OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
-# qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, OUT of
-# the PCH on the same footing, and out of a build with HVEN_FP_MODE=FAST). Every source since the 29th has
+# qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, and
+# later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing, and out of a build with
+# HVEN_FP_MODE=FAST). Every source since the 29th has
 # stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 81)
+set(_hven_expected_source_count 82)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

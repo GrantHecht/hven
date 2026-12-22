@@ -155,6 +155,37 @@ void lower_tolerances(const ScaledRows &rows, std::span<const double> x,
                       double feasibility_tolerance, std::span<double> tolerance_lower,
                       std::span<double> tolerance_upper);
 
+/// How far a move of the row sides goes, and the tolerance that is left of a row afterwards, both
+/// in units of the feasibility tolerance. That a point phase 1 accepts at the moved sides mostly
+/// passes read_rows at the original ones rests on
+///   kRowSideMove + 0.99 kRowSideRest + (a share for drift and rounding) <= 1.
+inline constexpr double kRowSideMove = 15.0 / 16.0;
+inline constexpr double kRowSideRest = 3.0 / 64.0;
+/// Moves every finite side of the stored rows outwards by kRowSideMove feasibility_tolerance
+/// 2^exponent[i], rounded towards the side: never further. `rows` has the caller's sides, times the
+/// power of two; where they cross, lower > upper. lower and upper are the present sides on entry,
+/// and a present side that lies further out than the moved one stays. So does a side that the move
+/// would make infinite. Returns the number of sides that changed.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] Index move_row_sides(const ScaledRows &rows, double feasibility_tolerance,
+                                   std::span<double> lower, std::span<double> upper);
+/// Lowers the tolerance of every finite side to what a move of the sides leaves of it: kRowSideRest
+/// feasibility_tolerance and the rounding terms that read_rows allows for at x, times
+/// 2^exponent[i]. `rows` as for move_row_sides. The result does not follow x.
+/// @throws std::invalid_argument if the sizes differ.
+void lower_tolerances_at_move(const ScaledRows &rows, std::span<const double> x,
+                              double feasibility_tolerance, std::span<double> tolerance_lower,
+                              std::span<double> tolerance_upper);
+/// lower_tolerances after a move, where a tolerance counts from the moved side `lower` or `upper`:
+/// the limit of read_rows less the distance of that side from the caller's, but not less than
+/// kRowSideRest feasibility_tolerance. The distance is taken as kRowSideMove feasibility_tolerance;
+/// for a row whose sides cross it is computed. `rows` as for move_row_sides.
+/// @throws std::invalid_argument if the sizes differ.
+void lower_moved_tolerances(const ScaledRows &rows, std::span<const double> lower,
+                            std::span<const double> upper, std::span<const double> x,
+                            double feasibility_tolerance, std::span<double> tolerance_lower,
+                            std::span<double> tolerance_upper);
+
 /// The largest violation of a row side, summed exactly and rounded up, in the caller's units; 0 at
 /// row -1 if no side is violated. A violation that is not finite counts as infinite. `lower` and
 /// `upper` are sides of the caller's rows and stand in place of those in `rows`.
