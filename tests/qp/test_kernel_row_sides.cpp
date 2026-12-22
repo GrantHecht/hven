@@ -374,7 +374,10 @@ TEST(KernelCrossedRows, AFeasibleEndIsWithinTheLimitOfBothSides) {
                 {-0x1.e2796e713080bp+9, -0x1.e2796e713080bp+9}},
                {{0x1.73a3174270839p-3, 0x1.73a3173a3173ap-3}, {0.0, 1024.0}});
     // The check itself, on the end without the rule: the rows are read as the caller gave them.
-    const KernelResult without = find_feasible_point(q.input(), {}, {});
+    KernelOptions o;
+    o.move_row_sides = false;
+    o.crossed_rows_as_two = false;
+    const KernelResult without = find_feasible_point(q.input(), {}, o);
     ASSERT_EQ(without.status, KernelStatus::kFeasible);
     EXPECT_FALSE(hven::kernel_test::accepts(q.input(), without.x, without.snapped, true));
 
@@ -414,7 +417,7 @@ TEST(KernelCrossedRows, RandomProblemsNearTheLimit) {
         const KernelInput in = p.input();
         KernelOptions o;
         o.return_to_saved = c % 8 >= 4;
-        o.move_row_sides = true;
+        o.crossed_rows_as_two = false;
         const KernelResult without = find_feasible_point(in, p.start, o);
         o.crossed_rows_as_two = true;
         const KernelResult with = find_feasible_point(in, p.start, o);

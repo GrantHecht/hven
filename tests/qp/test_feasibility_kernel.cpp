@@ -517,9 +517,11 @@ TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
         EXPECT_EQ(s.r.labels.state[3], S::kSuperbasic);
         EXPECT_EQ(s.r.labels.state[8], S::kSuperbasic);
         EXPECT_EQ(s.r.shift[3], 0.0);
-        const double expected = back ? 0.5e-4 : 0.5e-6; // the row is halved
-        EXPECT_NEAR(s.r.tolerance_lower[3], expected, 1e-9 * expected + (back ? 0.0 : 1e-13));
-        EXPECT_NEAR(s.r.tolerance_upper[3], expected, 1e-8 * expected + (back ? 0.0 : 1e-13));
+        // The end of the range is 2^-21 beyond the caller's other side, which leaves this of the
+        // tolerance, with the release and without it. The row is halved.
+        const double expected = 0.5 * (1e-6 - 0x1p-21);
+        EXPECT_NEAR(s.r.tolerance_lower[3], expected, 1e-13);
+        EXPECT_NEAR(s.r.tolerance_upper[3], expected, 1e-13);
     }
 }
 
@@ -1505,7 +1507,7 @@ TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
         } else if (s.r.status == KernelStatus::kInfeasible) {
             ++tally.infeasible;
             tally.proofs += s.r.counters.rows_released > 0 ? 1 : 0;
-            ASSERT_TRUE(q.within(in.trust_radius).proves_infeasible(s.r.multipliers))
+            ASSERT_TRUE(q.within(in.trust_radius).proves_infeasible(s.r.multipliers, true))
                 << "problem " << c;
         } else {
             ++tally.without_verdict;

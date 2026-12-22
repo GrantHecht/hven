@@ -124,7 +124,7 @@ struct KernelOptions {
     /// both (cert::crossed_row_tolerance), about twice the feasibility tolerance. Without it they
     /// may cross by the tolerance, like bounds of a variable, and the tests read the value or the
     /// range between them.
-    bool crossed_rows_as_two = false;
+    bool crossed_rows_as_two = true;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come

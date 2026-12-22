@@ -134,7 +134,7 @@ inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<dou
 // What is true of every end, against the data. Empty if all of it is.
 inline std::string end_defect(const detail::kernel::KernelInput &in,
                               const detail::kernel::KernelResult &r,
-                              bool crossed_rows_as_two = false) {
+                              bool crossed_rows_as_two = true) {
     using namespace cert_oracle;
     const auto &c = r.counters;
     if (r.status == detail::kernel::KernelStatus::kFeasible) {
