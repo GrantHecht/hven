@@ -42,6 +42,7 @@
 // return presenting a coordinate its slot was not claimed at is refused by
 // name, never summed into the location laid for another coordinate.
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -79,6 +80,10 @@ namespace hven::detail {
 /// beyond the epoch counter the base owns.
 class NlpModelAssembly final : public ClaimStreamSource {
   public:
+    /// @brief Fills the Hessian, equality Jacobian and inequality Jacobian patterns of a
+    ///        model that cannot be evaluated where the lay reads them; see the constructor.
+    using KnownPatterns = std::function<void(SpMatRM &, SpMatRM &, SpMatRM &)>;
+
     /// @brief Builds the bridge and lays its structures for the first time.
     ///
     /// The lay validates the declaration at the contract's own boundary, then
@@ -107,8 +112,15 @@ class NlpModelAssembly final : public ClaimStreamSource {
     /// A pair the rule reads as inverted or as fixed at an infinity is refused
     /// by name. @p infinite_bound must be > 0; the SQP engine passes its
     /// CommonOptions::infinite_bound.
+    ///
+    /// WHERE THE MODEL THROWS EvaluationError AT ITS OWN START POINT, the lay passes the
+    /// exception on -- unless @p known_patterns is given: it then supplies the three patterns
+    /// (Hessian, equality Jacobian, inequality Jacobian), which must be exactly those the
+    /// model's evaluations return. Kept, and called at every such lay. The SQP engine gives it
+    /// for a feasibility restoration, whose model extends one already laid.
     explicit NlpModelAssembly(std::shared_ptr<const NlpModel> model,
-                              double infinite_bound = detail::kDefaultInfiniteBound);
+                              double infinite_bound = detail::kDefaultInfiniteBound,
+                              KnownPatterns known_patterns = {});
 
     /// @brief The absent-bound threshold the box was laid under.
     double infinite_bound() const noexcept { return infinite_bound_; }
@@ -362,6 +374,7 @@ class NlpModelAssembly final : public ClaimStreamSource {
     // shared_ptr's aliasing constructor.
     std::shared_ptr<const NlpModel> model_;
     double infinite_bound_ = detail::kDefaultInfiniteBound;
+    KnownPatterns known_patterns_;
     int primal_vars_ = 0;
     int equality_rows_ = 0;
     int inequality_rows_ = 0;

@@ -15,6 +15,7 @@
 // include-what-you-use run: clang-format sorts `detail/sqp/globalization/...`
 // ahead of `detail/sqp/sqp_solver_impl.h`, which would put the three headers BEFORE the
 // definition they depend on and fail to compile.
+#include <hven/core/errors.h>
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
@@ -375,16 +376,23 @@ RestorationModel::RestorationModel(const NlpModel &model, const Vec &x_entry, co
     if (start_clamps_ > 0) {
         start_.head(nx_) = x_entry.cwiseMax(lo).cwiseMin(up);
         const Vec xs = start_.head(nx_);
-        if (me_ > 0) {
-            model.eval_ce_in_place(xs, ce_start);
-        }
-        if (mi_ > 0) {
-            model.eval_ci_in_place(xs, ci_start);
-        }
-        // A model that cannot be evaluated at its own bound keeps the entry: the
+        // A model that cannot be evaluated at its own bound -- it throws EvaluationError
+        // there, or a row is not finite -- keeps the entry: the
         // sub-solve refuses a non-finite start by throwing, and the entry's rows
         // are finite (the driver requests restoration only from a measured point).
-        if (!ce_start.allFinite() || !ci_start.allFinite()) {
+        bool evaluable = true;
+        try {
+            if (me_ > 0) {
+                model.eval_ce_in_place(xs, ce_start);
+            }
+            if (mi_ > 0) {
+                model.eval_ci_in_place(xs, ci_start);
+            }
+            evaluable = ce_start.allFinite() && ci_start.allFinite();
+        } catch (const EvaluationError &) {
+            evaluable = false;
+        }
+        if (!evaluable) {
             start_clamps_ = 0;
             start_.head(nx_) = x_entry;
         }
@@ -630,19 +638,26 @@ SpMatRM RestorationModel::eval_hess(const Vec &y, double obj_scale, const Vec &l
         const double mu = std::min(1.0, curvature_violation(original_x(y)));
         // mu is not weighted by obj_scale: it models h's curvature, not the objective's,
         // and the phase's sub-solve runs unscaled (row_scaling = false), so no factor is owed.
-        const double w = zeta_ > 0.0 ? mu + obj_scale * zeta_ : mu;
-        std::vector<Eigen::Triplet<double>> t;
-        t.reserve(static_cast<std::size_t>(nx_));
-        for (Index i = 0; i < nx_; ++i) {
-            t.emplace_back(i, i, w * d_(i) * d_(i));
-        }
-        SpMatRM H(n_, n_);
-        H.setFromTriplets(t.begin(), t.end());
-        H.makeCompressed();
-        return H;
+        return regularized_hess(zeta_ > 0.0 ? mu + obj_scale * zeta_ : mu);
     }
     SpMatRM inner;
     model_.eval_hess_in_place(original_x(y), 0.0, lambda_e, lambda_i, inner);
+    return augment_hess(inner, obj_scale);
+}
+
+SpMatRM RestorationModel::regularized_hess(double weight) const {
+    std::vector<Eigen::Triplet<double>> t;
+    t.reserve(static_cast<std::size_t>(nx_));
+    for (Index i = 0; i < nx_; ++i) {
+        t.emplace_back(i, i, weight * d_(i) * d_(i));
+    }
+    SpMatRM H(n_, n_);
+    H.setFromTriplets(t.begin(), t.end());
+    H.makeCompressed();
+    return H;
+}
+
+SpMatRM RestorationModel::augment_hess(const SpMatRM &inner, double obj_scale) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(inner.nonZeros()) +
               (zeta_ > 0.0 ? static_cast<std::size_t>(nx_) : std::size_t{0}));
@@ -670,12 +685,15 @@ SpMatRM RestorationModel::eval_hess(const Vec &y, double obj_scale, const Vec &l
 }
 
 Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_e(const Vec &y) const {
-    Eigen::SparseMatrix<double, Eigen::RowMajor> J(me_, n_);
     if (me_ == 0) {
-        return J;
+        return SpMatRM(me_, n_);
     }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> Je;
+    SpMatRM Je;
     model_.eval_jac_e_in_place(original_x(y), Je);
+    return augment_jac_e(Je);
+}
+
+SpMatRM RestorationModel::augment_jac_e(const SpMatRM &Je) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(Je.nonZeros() + 2 * me_));
     for (Index k = 0; k < me_; ++k) {
@@ -685,18 +703,22 @@ Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_e(const 
         t.emplace_back(k, nx_ + k, sigma_e_(k));
         t.emplace_back(k, nx_ + me_ + k, -sigma_e_(k));
     }
+    SpMatRM J(me_, n_);
     J.setFromTriplets(t.begin(), t.end());
     J.makeCompressed();
     return J;
 }
 
 Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_i(const Vec &y) const {
-    Eigen::SparseMatrix<double, Eigen::RowMajor> J(mi_, n_);
     if (mi_ == 0) {
-        return J;
+        return SpMatRM(mi_, n_);
     }
-    Eigen::SparseMatrix<double, Eigen::RowMajor> Ji;
+    SpMatRM Ji;
     model_.eval_jac_i_in_place(original_x(y), Ji);
+    return augment_jac_i(Ji);
+}
+
+SpMatRM RestorationModel::augment_jac_i(const SpMatRM &Ji) const {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(Ji.nonZeros() + mi_));
     for (Index j = 0; j < mi_; ++j) {
@@ -705,9 +727,18 @@ Eigen::SparseMatrix<double, Eigen::RowMajor> RestorationModel::eval_jac_i(const 
         }
         t.emplace_back(j, nx_ + 2 * me_ + j, -sigma_i_(j));
     }
+    SpMatRM J(mi_, n_);
     J.setFromTriplets(t.begin(), t.end());
     J.makeCompressed();
     return J;
+}
+
+void RestorationModel::augment_patterns(const SpMatRM &inner_hess, const SpMatRM &inner_jac_e,
+                                        const SpMatRM &inner_jac_i, SpMatRM &hess, SpMatRM &jac_e,
+                                        SpMatRM &jac_i) const {
+    hess = regularized_ ? regularized_hess(1.0) : augment_hess(inner_hess, 1.0);
+    jac_e = augment_jac_e(inner_jac_e);
+    jac_i = augment_jac_i(inner_jac_i);
 }
 
 const Vec &RestorationModel::lower() const { return lower_; }

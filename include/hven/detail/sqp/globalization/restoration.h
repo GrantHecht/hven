@@ -298,9 +298,9 @@ class RestorationModel final : public NlpModel {
     Index curvature_residual_evals() const;
 
     /// Components of `x_entry` strictly outside the box, clamped into it for
-    /// the start point. 0 on an in-box entry, and 0 when the rows are not finite
-    /// at the clamped point, where the start stays the entry (the centre, at
-    /// zeta > 0, is clamped regardless).
+    /// the start point. 0 on an in-box entry, and 0 when the model throws
+    /// EvaluationError or returns a non-finite row at the clamped point, where the
+    /// start stays the entry (the centre, at zeta > 0, is clamped regardless).
     Index start_clamps() const;
 
     double eval_f(const Vec &y) const override;
@@ -368,11 +368,25 @@ class RestorationModel final : public NlpModel {
     /// [ Ji(x) | 0 | 0 | -diag(sigmaI) ]
     Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &y) const override;
 
+    /// The patterns eval_hess, eval_jac_e and eval_jac_i return, from the wrapped model's own
+    /// (@p inner_hess, @p inner_jac_e, @p inner_jac_i: compressed, values ignored) and without a
+    /// model call. The stored values of the results mean nothing.
+    void augment_patterns(const SpMatRM &inner_hess, const SpMatRM &inner_jac_e,
+                          const SpMatRM &inner_jac_i, SpMatRM &hess, SpMatRM &jac_e,
+                          SpMatRM &jac_i) const;
+
     const Vec &lower() const override;
     const Vec &upper() const override;
     Vec start_point() const override;
 
   private:
+    /// The augmented matrices, built from the wrapped model's own: the one body of each
+    /// evaluation and of augment_patterns.
+    SpMatRM augment_hess(const SpMatRM &inner, double obj_scale) const;
+    SpMatRM regularized_hess(double weight) const;
+    SpMatRM augment_jac_e(const SpMatRM &inner) const;
+    SpMatRM augment_jac_i(const SpMatRM &inner) const;
+
     const NlpModel &model_;
     Index nx_ = 0, me_ = 0, mi_ = 0, n_ = 0;
     Vec sigma_e_, sigma_i_;

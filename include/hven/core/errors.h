@@ -27,7 +27,8 @@
 //     trial, a second-order correction, a restoration trial, or the derivatives
 //     at a point a step has just reached) the engine rejects the trial and backs
 //     off; it is counted in SolveResult::evaluation_errors and never leaves the
-//     solve. Thrown at the START point it propagates out of `solve`.
+//     solve. Thrown at the START point, or where the sparsity pattern is read
+//     before the first iteration (model/nlp.h), it propagates out of `solve`.
 //   * A non-finite value (NaN or +-Inf) in the objective, a constraint value or
 //     a derivative entry is treated exactly as a thrown EvaluationError at a
 //     trial point. At the start point it ends the solve with
@@ -35,8 +36,13 @@
 //     quantity, before anything is factorized; the solve never continues from
 //     it. At a point a step reached, the step is rolled back where it can be;
 //     where it cannot, the solve ends kNumericalError (kNonFiniteIterate).
-//     Either exit returns the point whose evaluation failed with its
-//     multipliers cleared (solver_status.h states which exits roll back).
+//     Unless CommonOptions::return_best substitutes the best iterate, either
+//     exit returns the point whose evaluation failed with its multipliers
+//     cleared (solver_status.h states which exits roll back). A solve whose
+//     final measurement at its last accepted iterate fails returns that iterate
+//     with its multipliers; only the diagnostics that could not be measured read
+//     NaN. (The SQP engine takes such a measurement on a scaled solve, after the
+//     iterate was evaluated with success.)
 //     ONE EXCEPTION, SQP engine: when the Lagrangian Hessian is the only
 //     non-finite quantity at a point (start point included; an EvaluationError
 //     from eval_hess past the start point counts too), the first-order test is

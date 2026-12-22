@@ -61,7 +61,7 @@ means no claim is made about the model.
 | `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged or acceptable verdict at the same point outranks it. |
 | `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
-| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. |
+| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. SQP, scaled solve: also when only the final measurement of the returned point fails; then the last accepted iterate is returned with its multipliers, and the diagnostics that could not be measured are NaN. |
 | `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
 | `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |

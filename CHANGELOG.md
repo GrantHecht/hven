@@ -136,6 +136,28 @@ reads the first level-2 heading as the release's version. At the release it beco
   time limit stops the solve** (`common.max_factorizations`, `common.time_limit_seconds`). It was
   not compared, so an earlier and worse iterate could be returned.
 
+#### SQP
+
+- **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
+  `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
+  at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start
+  moved onto the variable bounds; also when a solve ended at a restored point without having built
+  a subproblem. Each of them now does what a non-finite value there does, and the solve returns
+  with an honest status. Only `EvaluationError` is contained; any other exception still
+  propagates unchanged.
+- **Fixed: a scaled solve whose final measurement fails keeps its answer.** A scaled solve
+  measures the point it returns once more, in your units. A model that threw `EvaluationError`
+  there escaped `solve()`, and with column scaling (on by default for badly scaled problems)
+  `last_result()` held the start point instead of the answer; a model that returned a non-finite
+  value there gave `kOptimal` with NaN residuals. Such a solve now returns the
+  iterate it had reached with its multipliers (whatever `common.return_best` says), NaN for the
+  diagnostics it could not measure, and one count in `evaluation_errors`; `kOptimal`,
+  `kAcceptable` and `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`,
+  and any other status stays. A point that has just failed is not evaluated again. Any other
+  exception thrown there still propagates, and `last_result()` holds what the solve had reached.
+- **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
+  variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

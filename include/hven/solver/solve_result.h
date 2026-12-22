@@ -207,7 +207,10 @@ struct SolveResult {
     /// and kInterrupted. A non-finite abort returns the best iterate in full -- x, multipliers
     /// and every residual column -- with this set, when one was recorded; when none was (a
     /// non-finite start, a phase's first iterate, a failed initial factorization) it returns
-    /// the failed point with its multipliers cleared and this false. The interior-point engine
+    /// the failed point with its multipliers cleared and this false. Exception: when only the
+    /// final measurement of the returned point fails (StopReason::kNonFiniteIterate), nothing is
+    /// substituted: the last accepted iterate is returned with its multipliers, and this keeps
+    /// the value it had. The interior-point engine
     /// substitutes in the last phase that ran, also when the last allowed iteration is the one
     /// that leaves feasibility restoration. The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
@@ -301,7 +304,8 @@ struct SolveResult {
     // --- The shared diagnostics ---
     //
     // Over the DECLARED problem in the CALLER's units, from the evaluation the
-    // engine already held at the returned point. NaN means UNMEASURED and
+    // engine already held at the returned point; a scaled SQP solve evaluates that
+    // point again, without the scaling. NaN means UNMEASURED and
     // nothing else: the engines never zero-fill a diagnostic they did not take.
     //
     // These are the SHARED measures: the same three definitions whichever engine
@@ -380,8 +384,8 @@ struct SolveResult {
     /// which a solve accepts as "no warm start". Per engine: the interior-point
     /// engine leaves it empty only on a numerical-error exit taken before the
     /// first iterate; the SQP engine NEVER does -- every one of its exits, the
-    /// non-finite start included, carries a finite point, zero multipliers and a
-    /// valid stamp.
+    /// non-finite start included, carries a finite point, the multipliers of this
+    /// result (zero where they were cleared) and a valid stamp.
     WarmStart warm_start;
 
   private:

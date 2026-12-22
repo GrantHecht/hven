@@ -160,7 +160,9 @@ enum class QpInexactDisposition {
 /// engine with CommonOptions::return_best == kOnAnyNonOptimal returns its best
 /// iterate in full on that exit (returned_best_iterate set) when it recorded
 /// one, and otherwise the failed point with its multipliers cleared
-/// (returned_best_iterate false).
+/// (returned_best_iterate false). Exception: when only the final measurement of
+/// the returned point fails (StopReason::kNonFiniteIterate), the last accepted
+/// iterate is returned with its multipliers, whatever return_best says.
 enum class SolveStatus {
     kOptimal = 0,
     kAcceptable = 1,
@@ -261,6 +263,11 @@ enum class StopReason {
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured
     /// nothing. Both engines.
+    /// Also, on the SQP engine, a scaled solve that would have ended kOptimal,
+    /// kAcceptable or kInfeasible, when the final measurement of its point in the
+    /// caller's units fails. The iterate had been evaluated with success, so it is
+    /// returned with its multipliers; only the diagnostics that could not be
+    /// measured read NaN, and the message names the final measurement.
     kNonFiniteIterate = 5,
     /// Every trial evaluation of an iteration failed (EvaluationError or a
     /// non-finite value), the iterate was not acceptable and feasibility

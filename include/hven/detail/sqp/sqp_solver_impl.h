@@ -2527,6 +2527,13 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // THE RETURNED POINT IS ONE THE MODEL COULD NOT BE EVALUATED AT, so a scaled solve does not
+    // measure it (again): set where the solve hands back the iterate that failed, and where the
+    // final measurement or the acceptable label's read failed. Reset at solve_impl's entry.
+    bool returned_point_failed_ = false;
+    // The best iterate a success status does not report, kept until the final measurement of a
+    // scaled solve has succeeded.
+    std::optional<IterationSnapshot> withheld_best_;
     // ONE engine for the whole driver, deliberately: it is what makes warm seeding
     // possible across majors, and it makes SqpSolver exactly as thread-unsafe as
     // QpEngine -- use one driver per thread.
@@ -2714,6 +2721,15 @@ class SqpSolverImpl {
     void limit_subproblem_step(SolveState &st) const;
     // Runs while an exception unwinds solve_impl_body; see the recorder there.
     void record_interrupted_solve(SolveState &st, const AssemblyEvalSeam &seam) noexcept;
+    // The same record for an exception that arrives after solve_impl_body returned, from the
+    // caller-unit measurement of a column-scaled answer. `out` has its x, multipliers and z in
+    // the caller's units and variables already.
+    void keep_interrupted_answer(SqpResult out) noexcept;
+    // THE FINAL MEASUREMENT FAILED: a scaled solve measures the point it returns once more in
+    // the caller's units, and the model could not be evaluated there. The diagnostics become NaN
+    // and kOptimal, kAcceptable and kInfeasible become kNumericalError, kNonFiniteIterate; the
+    // point and its multipliers stay, return-best never replaces them.
+    void fail_final_measurement(SqpResult &out, const std::string &why);
 
     // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
     // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration

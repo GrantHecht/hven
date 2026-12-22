@@ -576,6 +576,64 @@ TEST(RestorationModel, IsTheSmoothL1FeasibilityProblem) {
     }
 }
 
+// THE WRAPPER'S PATTERNS WITHOUT A MODEL CALL are the ones its evaluations return, in every form
+// the wrapper takes; and a bridge that is given them lays the same structure over a model that
+// throws where the lay evaluates.
+TEST(RestorationModel, ItsPatternsFollowFromTheWrappedModelsOwn) {
+    const auto same_pattern = [](const SpMatRM &a, const SpMatRM &b) {
+        ASSERT_EQ(a.rows(), b.rows());
+        ASSERT_EQ(a.cols(), b.cols());
+        ASSERT_EQ(a.nonZeros(), b.nonZeros());
+        for (Index i = 0; i < a.rows(); ++i) {
+            SpMatRM::InnerIterator ib(b, i);
+            for (SpMatRM::InnerIterator ia(a, i); ia; ++ia, ++ib) {
+                ASSERT_TRUE(static_cast<bool>(ib));
+                EXPECT_EQ(ia.col(), ib.col());
+            }
+        }
+    };
+    CircleInequalityModel ineq;
+    InfeasibleCircleLineModel eq;
+    Vec x(2);
+    x << 2.0, 2.0;
+    for (const NlpModel *m :
+         {static_cast<const NlpModel *>(&eq), static_cast<const NlpModel *>(&ineq)}) {
+        const NlpEval ev = eval_nlp(*m, x);
+        const SpMatRM inner_hess = m->eval_hess(x, 1.0, Vec::Ones(m->me()), Vec::Ones(m->mi()));
+        for (const bool regularized : {false, true}) {
+            for (const double zeta : {0.0, 1e-3}) {
+                const RestorationModel r(*m, x, ev, x, zeta, regularized);
+                const Vec y = r.start_point();
+                SpMatRM hess, jac_e, jac_i;
+                r.augment_patterns(inner_hess, ev.Je, ev.Ji, hess, jac_e, jac_i);
+                same_pattern(hess, r.eval_hess(y, 1.0, Vec::Ones(r.me()), Vec::Ones(r.mi())));
+                same_pattern(jac_e, r.eval_jac_e(y));
+                same_pattern(jac_i, r.eval_jac_i(y));
+            }
+        }
+    }
+
+    struct ThrowingHessian final : InfeasibleCircleLineModel {
+        SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+            throw EvaluationError("no second derivatives here");
+        }
+    };
+    const ThrowingHessian throwing;
+    const NlpEval ev = eval_nlp(eq, x);
+    const auto clean = std::make_shared<const RestorationModel>(eq, x, ev);
+    const auto faulty = std::make_shared<const RestorationModel>(throwing, x, ev);
+    EXPECT_THROW(NlpModelAssembly{faulty}, EvaluationError);
+    const NlpModelAssembly laid{clean};
+    const NlpModelAssembly contained{faulty, hven::detail::kDefaultInfiniteBound,
+                                     [&](SpMatRM &hess, SpMatRM &jac_e, SpMatRM &jac_i) {
+                                         clean->augment_patterns(
+                                             eq.eval_hess(x, 1.0, Vec::Ones(2), Vec(0)), ev.Je,
+                                             ev.Ji, hess, jac_e, jac_i);
+                                     }};
+    EXPECT_EQ(contained.kkt_claim_rows(), laid.kkt_claim_rows());
+    EXPECT_EQ(contained.kkt_claim_cols(), laid.kkt_claim_cols());
+}
+
 // THE PHASE'S OWN BEST ORDER, at its edges. A candidate wins only when it is
 // feasible for the phase (its own measure at most feas_tol, the boundary included) AND its parent
 // h is STRICTLY below the incumbent's; the phase's own feasibility never ranks, so an

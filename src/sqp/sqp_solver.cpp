@@ -115,6 +115,21 @@ std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model) {
     return std::shared_ptr<const NlpModel>(std::shared_ptr<const void>(), &model);
 }
 
+// One block of a laid bridge's structure as a matrix over the block's own rows: the pattern the
+// model's evaluations return. The values mean nothing.
+SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
+                     Index rows) {
+    std::vector<Eigen::Triplet<double>> t;
+    t.reserve(static_cast<std::size_t>(block.count));
+    for (int k = block.start; k < block.start + block.count; ++k) {
+        t.emplace_back(bridge.kkt_claim_rows()(k) - row_offset, bridge.kkt_claim_cols()(k), 1.0);
+    }
+    SpMatRM m(rows, bridge.model().n());
+    m.setFromTriplets(t.begin(), t.end());
+    m.makeCompressed();
+    return m;
+}
+
 // THE BOX IS THE MODEL'S OTHER SIZED RETURN, and it is checked ONCE, here,
 // rather than at each of the several sites that index it. lower()/upper() are
 // read coordinate-wise by evaluate_kkt's activity test and by the subproblem's
@@ -3163,6 +3178,48 @@ NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, co
     }
 }
 
+// Every diagnostic of the returned point back to unmeasured (NaN).
+void clear_diagnostics(SqpResult &out) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    out.convergence = SqpConvergence{};
+    out.stationarity = nan;
+    out.feasibility = nan;
+    out.complementarity = nan;
+    detail::engine_rows(out).feasibility_e = nan;
+    detail::engine_rows(out).feasibility_i = nan;
+}
+
+// The measurement of the RETURNED point in the caller's units, which a scaled solve
+// takes after it has ended. `failure` is left empty when it succeeded, and otherwise
+// says why not; the failure is counted here, once.
+struct FinalMeasurement {
+    NlpEval ev;
+    SqpKkt kkt;
+    std::string failure;
+};
+FinalMeasurement final_measurement(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e,
+                                   const Vec &lambda_i, double bound_tol, EvaluationErrors &log) {
+    FinalMeasurement m;
+    try {
+        m.ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    } catch (const EvaluationError &e) {
+        m.ev = unevaluable_bundle(seam);
+        m.failure =
+            std::string("EvaluationError in the final measurement of the returned point: ") +
+            e.what();
+    }
+    m.kkt = evaluate_kkt(seam, m.ev, x, lambda_e, lambda_i, bound_tol);
+    if (m.failure.empty() && (!m.kkt.finite || !jacobian_values_finite(m.ev))) {
+        m.kkt.finite = false;
+        m.failure = fmt::format("non-finite {} in the final measurement of the returned point",
+                                nonfinite_value_name(m.ev));
+    }
+    if (!m.failure.empty()) {
+        note_evaluation_error(log, m.failure);
+    }
+    return m;
+}
+
 // The derivatives of an accepted (or about-to-be-judged) point. A failure is
 // not counted here: the point becomes the iterate, the iterate measurement
 // finds its gradient non-finite, and the rollback (or the exit) that follows
@@ -4500,52 +4557,60 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     if (out.x.size() == n) {
         out.x.array() *= d.array();
     }
-    const bool measurable = out.x.size() == n && out.x.allFinite() &&
+    // The bound price, mapped; replaced below where it is re-measured.
+    if (out.z.size() == n) {
+        out.z.array() /= d.array();
+    }
+    // A POINT THAT HAS JUST FAILED IS NOT EVALUATED AGAIN, and what was measured in the scaled
+    // variables is not the caller's: every diagnostic is then unmeasured.
+    if (returned_point_failed_) {
+        clear_diagnostics(out);
+    }
+    const bool measurable = !returned_point_failed_ && out.x.size() == n && out.x.allFinite() &&
                             detail::engine_rows(out).lambda_e.size() == seam.me() &&
                             detail::engine_rows(out).lambda_i.size() == seam.mi();
     if (measurable) {
         // RE-MEASURED ON THE CALLER'S MODEL at the returned point and prices, so the
         // terminal residuals and the bound prices describe the problem the caller
         // posed rather than being mapped back through the factors.
-        const NlpEval ev = seam.eval_nlp(out.x, detail::engine_rows(out).lambda_e,
-                                         detail::engine_rows(out).lambda_i);
+        const FinalMeasurement measured = final_measurement(
+            seam, out.x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i,
+            opts_.common.feasibility_tol, out.evaluation_errors);
         ++out.counters.evals_full;
-        const SqpKkt k =
-            evaluate_kkt(seam, ev, out.x, detail::engine_rows(out).lambda_e,
-                         detail::engine_rows(out).lambda_i, opts_.common.feasibility_tol);
+        const NlpEval &ev = measured.ev;
+        const SqpKkt &k = measured.kkt;
         // THE BOUND PRICE FOLLOWS WHAT finish EXPORTED: the feasibility problem's own
         // price (finish's note on the adopting restoration exits, every status) is
-        // not a measurement of this model, so it is mapped; grad L's is re-measured.
-        if (feasibility_price) {
-            if (out.z.size() == n) {
-                out.z.array() /= d.array();
-            }
-        } else {
+        // not a measurement of this model, so it stays the mapped one; grad L's is
+        // re-measured, and stays the mapped one where the measurement failed.
+        if (!feasibility_price && measured.failure.empty()) {
             out.z = k.z;
         }
-        record_terminal_kkt(out, k);
-        const detail::DeclaredDiagnostics dd = detail::compute_declared_diagnostics(
-            out.x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
-            ev.grad, ev.Je, ev.Ji, ev.ce, ev.ci, seam.lower(), seam.upper(), {},
-            opts_.common.feasibility_tol);
-        // Each shared diagnostic is replaced only where the inner solve MEASURED it:
-        // a NaN there means unmeasured (sqp_solver_types.h) and stays NaN.
-        if (!std::isnan(out.stationarity)) {
-            out.stationarity = dd.stationarity;
+        if (measured.failure.empty()) {
+            record_terminal_kkt(out, k);
+            const detail::DeclaredDiagnostics dd = detail::compute_declared_diagnostics(
+                out.x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
+                ev.grad, ev.Je, ev.Ji, ev.ce, ev.ci, seam.lower(), seam.upper(), {},
+                opts_.common.feasibility_tol);
+            // Each shared diagnostic is replaced only where the inner solve MEASURED it:
+            // a NaN there means unmeasured (sqp_solver_types.h) and stays NaN.
+            if (!std::isnan(out.stationarity)) {
+                out.stationarity = dd.stationarity;
+            }
+            auto &rows = detail::engine_rows(out);
+            if (!std::isnan(rows.feasibility_e)) {
+                rows.feasibility_e = dd.feasibility_e;
+            }
+            if (!std::isnan(rows.feasibility_i)) {
+                rows.feasibility_i = dd.feasibility_i;
+            }
+            out.feasibility = detail::combine_feasibility(rows.feasibility_e, rows.feasibility_i);
+            if (!std::isnan(out.complementarity)) {
+                out.complementarity = dd.complementarity;
+            }
+        } else {
+            fail_final_measurement(out, measured.failure);
         }
-        auto &rows = detail::engine_rows(out);
-        if (!std::isnan(rows.feasibility_e)) {
-            rows.feasibility_e = dd.feasibility_e;
-        }
-        if (!std::isnan(rows.feasibility_i)) {
-            rows.feasibility_i = dd.feasibility_i;
-        }
-        out.feasibility = detail::combine_feasibility(rows.feasibility_e, rows.feasibility_i);
-        if (!std::isnan(out.complementarity)) {
-            out.complementarity = dd.complementarity;
-        }
-    } else if (out.z.size() == n) {
-        out.z.array() /= d.array();
     }
     // THE EXPORTED WARM START, in the caller's variables, stripped of the
     // scaled-space state its ingest would refuse anyway.
@@ -4784,6 +4849,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         });
     }
     finish_exported_feasibility_price_ = false;
+    returned_point_failed_ = false;
+    withheld_best_.reset();
     struct SubDriverAbortGuard {
         TraceSink *sink;
         ~SubDriverAbortGuard() {
@@ -4865,7 +4932,14 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         }
     }
     if (column_caller_seam_ != nullptr) {
-        map_column_scaled_answer(out);
+        // An exception of another type that this last evaluation throws still leaves
+        // solve(); what the solve had reached is kept for last_result().
+        try {
+            map_column_scaled_answer(out);
+        } catch (...) {
+            keep_interrupted_answer(std::move(out));
+            throw;
+        }
     }
     if (ipqp_trace_ != nullptr) {
         // THE SCALING BLOCK rides the closing line, read off the
@@ -6457,7 +6531,18 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // FULL, NOT VALUES-ONLY: this `ev` feeds the B-1 gate's
     // stationarity computation below (which needs Je/Ji), the first
     // convergence test (same), and the first subproblem (H/Je/Ji).
-    ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    try {
+        ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    } catch (const EvaluationError &e) {
+        // THE START POINT OF A CALLER'S SOLVE propagates it (core/errors.h). A restoration
+        // sub-solve's start is the engine's own choice: the sub-solve ends there as at a
+        // non-finite value (kNonFiniteStart), and the solve that asked for it reads that exit.
+        if (!is_restoration_sub_driver_) {
+            throw;
+        }
+        st.derivative_failure = std::string("EvaluationError in the model evaluation: ") + e.what();
+        ev = unevaluable_bundle(seam);
+    }
     ++out.counters.evals_full;
 
     // B-1 REPAIR. Clear every ingested lambda_i whose row is not
@@ -8412,8 +8497,34 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             ~SubDriverDepth() { --detail::testing::SqpLadderSeam::sub_driver_depth; }
         } const seam_sub_driver_depth;
 #endif
+        // THE PHASE'S BRIDGE reads its patterns by evaluating the wrapper at its own start point,
+        // a point this solve reached. A model that throws there is no worse than one that returns
+        // NaN there: the patterns are the parent's, extended, and the sub-solve's own evaluations
+        // meet the failure where it matters.
+        const auto phase_patterns = [&](SpMatRM &hess, SpMatRM &jac_e, SpMatRM &jac_i) {
+            const Index nx = bridge.model().n();
+            SpMatRM parent_jac_e =
+                laid_pattern(bridge, bridge.equality_jacobian_claims(), nx, bridge.model().me());
+            if (resto_rows) {
+                parent_jac_e = resto_rows->restrict(parent_jac_e);
+            }
+            wrapper.augment_patterns(laid_pattern(bridge, bridge.hessian_claims(), 0, nx),
+                                     parent_jac_e,
+                                     laid_pattern(bridge, bridge.inequality_jacobian_claims(),
+                                                  nx + bridge.model().me(), bridge.model().mi()),
+                                     hess, jac_e, jac_i);
+            if (!wrapper.has_hessian()) {
+                hess.setZero();
+            }
+        };
         try {
-            phase_result = sub.solve(wrapper, wrapper.start_point(), sub_budget);
+            require_declared_box(wrapper);
+            // The model-taking solve()'s clock: the lay is the phase's work.
+            const auto phase_entry = std::chrono::steady_clock::now();
+            NlpModelAssembly phase_bridge{borrow_model(wrapper), phase_opts.common.infinite_bound,
+                                          phase_patterns};
+            phase_result =
+                sub.solve_from_entry(phase_bridge, wrapper.start_point(), sub_budget, phase_entry);
         } catch (...) {
             // THE WORK THE SUB-SOLVE HAD DONE WHEN IT THREW is this solve's, folded exactly as a
             // returned phase's is: the sub-solve's own unwinding kept its partial result
@@ -9946,6 +10057,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.exit_detail = describe_nonfinite_point(st, iter);
         st.derivative_failure.clear();
         push_history(mj.row);
+        returned_point_failed_ = true; // unless the caller's switch returns the best iterate
         st.out.status = SolveStatus::kNumericalError;
         st.out.x = st.x;
         detail::engine_rows(st.out).lambda_e = Vec::Zero(seam.me());
@@ -12733,6 +12845,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         const bool stop_returns_best =
             st.interrupted && st.stop_return_best && !mj.token_exit && st.mb.snap_valid;
         const auto finish_best = [&](SolveStatus status, bool may_seed = true) {
+            returned_point_failed_ = false; // that was the current iterate, not the best one
             const bool best_is_current =
                 may_seed && mj.kkt.feasibility == st.mb.h && mj.row.f == st.mb.f;
             st.out.returned_best_iterate = true;
@@ -13039,6 +13152,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (nonfinite_exit) {
                 st.lambda_e.setZero();
                 st.lambda_i.setZero();
+                // The Hessian alone may have failed: the point is then still measurable.
+                returned_point_failed_ = !st.ev.all_finite || !jacobian_values_finite(st.ev);
             }
             SqpResult finished =
                 finish(seam, std::move(st.out), qp_exit_status, st.x, st.lambda_e, st.lambda_i,
@@ -13612,10 +13727,21 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
             w.structure_hash = detail::structural_hash(seam.build_subproblem_without_hessian(
                 *probe_ev, *probe_x, 1.0, qn_probe_struct(n), 1.0));
         } else {
-            const QpProblem probe = seam.build_subproblem(*probe_ev, *probe_x, Vec::Zero(seam.me()),
-                                                          Vec::Zero(seam.mi()), /*obj_scale=*/1.0);
+            try {
+                const QpProblem probe =
+                    seam.build_subproblem(*probe_ev, *probe_x, Vec::Zero(seam.me()),
+                                          Vec::Zero(seam.mi()), /*obj_scale=*/1.0);
+                w.structure_hash = detail::structural_hash(probe);
+            } catch (const EvaluationError &) {
+                // The start point of a caller's solve propagates it (core/errors.h).
+                // Elsewhere -- a point restoration reached, a restoration sub-solve --
+                // the exit stands and the object goes out without a hash.
+                if (!is_restoration_sub_driver_ &&
+                    (finish_state_ == nullptr || at_start_point(*finish_state_))) {
+                    throw;
+                }
+            }
             ++exit_probe_hess_calls_;
-            w.structure_hash = detail::structural_hash(probe);
         }
     }
     return w;
@@ -13661,6 +13787,12 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     out.status = status;
     if (finish_state_ != nullptr) {
         attach_best_iterate(*finish_state_, status, out);
+        if (status == SolveStatus::kOptimal && (sc.active || column_units_ != nullptr)) {
+            // Set aside for a final measurement that fails (fail_final_measurement).
+            attach_best_iterate(*finish_state_, SolveStatus::kNumericalError, out);
+            withheld_best_ = std::move(out.best_iterate);
+            out.best_iterate.reset();
+        }
     }
     out.counters.diagnostics.eval_hess_calls += exit_probe_hess_calls_;
     exit_probe_hess_calls_ = 0;
@@ -13753,7 +13885,11 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // describe the problem the caller posed. One extra evaluation, on the
     // scaled path only.
     record_scaling_report(out, sc, kkt);
-    if (sc.active && kkt.finite && x.allFinite()) {
+    if (sc.active && returned_point_failed_) {
+        // The solve ended because the model could not be evaluated here: not asked again.
+        out.z = multipliers_are_caller_scale ? kkt.z : Vec(kkt.z / sc.obj);
+        clear_diagnostics(out);
+    } else if (sc.active && kkt.finite && x.allFinite()) {
         // THE EVALUATION IS TAKEN UNSCALED RATHER THAN SCALED-THEN-INVERTED.
         // Multiplying by a factor and dividing it back out is NOT the identity
         // in floating point, and these four columns are compared against
@@ -13763,10 +13899,12 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // would have measured. Restored unconditionally: `capture_completed_
         // warm_start` reads this seam after solve_impl returns.
         seam.install_scaling(detail::ProblemScaling{});
-        const NlpEval caller_ev = seam.eval_nlp(x, pre_sweep_lambda_e, pre_sweep_lambda_i);
+        const FinalMeasurement measured =
+            final_measurement(seam, x, pre_sweep_lambda_e, pre_sweep_lambda_i,
+                              opts_.common.feasibility_tol, out.evaluation_errors);
         ++out.counters.evals_full;
-        const SqpKkt caller_kkt = evaluate_kkt(seam, caller_ev, x, pre_sweep_lambda_e,
-                                               pre_sweep_lambda_i, opts_.common.feasibility_tol);
+        const NlpEval &caller_ev = measured.ev;
+        const SqpKkt &caller_kkt = measured.kkt;
         record_terminal_kkt(out, caller_kkt);
         // THE BOUND PRICES COME FROM THAT SAME MEASUREMENT, not from a
         // divide-back of the engine's. `z` is a coordinate of `grad_lag`, which
@@ -13786,7 +13924,14 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // ASSIGNED BEFORE THE SHARED DIAGNOSTICS BELOW,
         // which read it: an earlier version computed them from `caller_kkt.z` and then
         // returned a DIFFERENT bound price on this one exit.
-        out.z = multipliers_are_caller_scale ? kkt.z : caller_kkt.z;
+        //
+        // AND A MEASUREMENT THAT FAILED HAS NO PRICE TO GIVE: the engine's own is
+        // mapped back instead, as on the arm below.
+        if (multipliers_are_caller_scale) {
+            out.z = kkt.z;
+        } else {
+            out.z = measured.failure.empty() ? caller_kkt.z : Vec(kkt.z / sc.obj);
+        }
         // AND THE SHARED DECLARED DIAGNOSTICS FROM THE SAME MEASUREMENT, not
         // from the stash. The stash was taken in the space the solve RAN in;
         // these four are contractually in the CALLER's units, and this arm is
@@ -13807,16 +13952,20 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // exported ones. `caller_ev` carries grad, Je and Ji at `x`, none of
         // which depends on a multiplier, so the re-fold is exact and costs no
         // model call.
-        caller_scale_declared.d = detail::compute_declared_diagnostics(
-            x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
-            caller_ev.grad, caller_ev.Je, caller_ev.Ji, caller_ev.ce, caller_ev.ci, seam.lower(),
-            seam.upper(), {}, opts_.common.feasibility_tol);
-        caller_scale_declared.ce = caller_ev.ce;
-        caller_scale_declared.ci = caller_ev.ci;
-        caller_scale_declared.measured = true;
-        caller_scale_declared.duals_measured = true;
-        caller_scale_declared.lambda_i_at = detail::engine_rows(out).lambda_i;
-        caller_scale_declared.z_at = out.z;
+        if (measured.failure.empty()) {
+            caller_scale_declared.d = detail::compute_declared_diagnostics(
+                x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
+                caller_ev.grad, caller_ev.Je, caller_ev.Ji, caller_ev.ce, caller_ev.ci,
+                seam.lower(), seam.upper(), {}, opts_.common.feasibility_tol);
+            caller_scale_declared.ce = caller_ev.ce;
+            caller_scale_declared.ci = caller_ev.ci;
+            caller_scale_declared.measured = true;
+            caller_scale_declared.duals_measured = true;
+            caller_scale_declared.lambda_i_at = detail::engine_rows(out).lambda_i;
+            caller_scale_declared.z_at = out.z;
+        } else {
+            fail_final_measurement(out, measured.failure);
+        }
         seam.install_scaling(sc);
     } else {
         out.z = (sc.active && !multipliers_are_caller_scale) ? Vec(kkt.z / sc.obj) : kkt.z;
@@ -13865,7 +14014,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // ===================================================================
     const DeclaredDiagnosticsStash &declared =
         caller_scale_declared.measured ? caller_scale_declared : stash;
-    if (declared.measured) {
+    // NOT THE STASH where a scaled solve could not be measured: it is in the engine's units.
+    if (declared.measured && !(sc.active && returned_point_failed_)) {
         // THE PRIMAL HALF, unconditionally: `feasibility`
         // and the two blocks read ce, ci, x and the declared box, not one
         // price between them, so nothing that happens to a multiplier after
@@ -13933,7 +14083,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // column factor), so a scaled solve's labelled point must also pass both tolerances in the
     // caller's units -- stationarity componentwise, by the guard the convergence test applies
     // at optimality_tol on a scaled solve, here at acceptable_stationarity_tol.
-    if (!is_restoration_sub_driver_ &&
+    if (!is_restoration_sub_driver_ && !returned_point_failed_ &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
@@ -13947,9 +14097,30 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         }
         publish_stop(StopReason::kNone, std::move(origin));
         out.status = SolveStatus::kAcceptable;
+        if (column_units_ != nullptr) {
+            withheld_best_ = std::move(out.best_iterate);
+        }
         out.best_iterate.reset();
     }
     return out;
+}
+
+void SqpSolverImpl::fail_final_measurement(SqpResult &out, const std::string &why) {
+    returned_point_failed_ = true;
+    clear_diagnostics(out);
+    // A limit, a stop and a failure exit say why the iteration ended and stay true; a verdict
+    // about the point does not outlive its measurement.
+    if (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kAcceptable ||
+        out.status == SolveStatus::kInfeasible) {
+        out.status = SolveStatus::kNumericalError;
+        publish_stop(StopReason::kNonFiniteIterate, why);
+        out.infeasibility_certified = false;
+        out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
+        if (!out.best_iterate) {
+            out.best_iterate = std::move(withheld_best_);
+        }
+        withheld_best_.reset();
+    }
 }
 
 bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult &out, const Vec &x,
@@ -13972,6 +14143,8 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     // the exit keeps its failure status.
     const NlpEval ev = trial_full(seam, x, lambda_e, lambda_i, out.evaluation_errors);
     ++out.counters.evals_full;
+    // Not asked for again by the column layer's measurement of this point.
+    returned_point_failed_ = !ev.all_finite || !jacobian_values_finite(ev);
     if (!ev.all_finite) {
         return false;
     }
@@ -14209,6 +14382,31 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
                 out.z.array() /= column_units_->array();
             }
         }
+        interrupted_result_ = std::move(out);
+        interrupted_ready_ = true;
+        last_stop_reason_ = StopReason::kException;
+    } catch (...) {
+        interrupted_ready_ = false;
+    }
+}
+
+void SqpSolverImpl::keep_interrupted_answer(SqpResult out) noexcept {
+    try {
+        out.status = SolveStatus::kInterrupted;
+        out.returned_best_iterate = false;
+        out.returned_pre_restoration_point = false;
+        out.infeasibility_certified = false;
+        out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
+        out.best_iterate.reset();
+        out.iterations = out.counters.major_iters;
+        // UNMEASURED, as in record_interrupted_solve.
+        auto &rows = detail::engine_rows(out);
+        rows.ce.resize(0);
+        rows.ci.resize(0);
+        clear_diagnostics(out);
+        out.f = std::numeric_limits<double>::quiet_NaN();
+        // Still in the scaled variables, so not handed over.
+        out.sqp_warm_start = detail::SqpWarmAccess::cold();
         interrupted_result_ = std::move(out);
         interrupted_ready_ = true;
         last_stop_reason_ = StopReason::kException;

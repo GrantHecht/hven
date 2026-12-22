@@ -41,7 +41,9 @@ enum class Verbosity {
 ///
 /// Substitution never happens on a kOptimal, kInterrupted or kInfeasible exit (a best point is
 /// not evidence about infeasibility, certified or not); an interrupt returns the point its stop
-/// rule names. Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
+/// rule names. Nor when only the final measurement of the returned point fails (SQP, a scaled
+/// solve; StopReason::kNonFiniteIterate): the last accepted iterate is returned.
+/// Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
 /// ordering on both engines: smaller
 /// feasibility measure first, with every point within `CommonOptions::feasibility_tol` tied, then
 /// the smaller objective; a later point replaces the best only if strictly better.
