@@ -290,6 +290,32 @@ TEST_F(TerminalCapsTest, AResidualAtTheLimitIsRefused) {
     EXPECT_TRUE(read(p).caps.stationarity.holds);
 }
 
+// The same for more limits and for residuals some doubles below them: the right side is rounded
+// down, also where t + floor to the nearest double would be larger and would let rho pass.
+TEST_F(TerminalCapsTest, TheLimitIsRoundedDown) {
+    int told_apart = 0;
+    for (int k = 0; k < 16; ++k) {
+        const double tau = 1e-8 * (1.0 + 0.0625 * k);
+        const double t = pred(tau);
+        double rho = t;
+        for (int below = 0; below < 4; ++below, rho = pred(rho)) {
+            SCOPED_TRACE(k);
+            SCOPED_TRACE(below);
+            End p({rho});
+            p.dual_tolerance = tau;
+            const TerminalCaps caps = read(p).caps;
+            const StationarityReading &s = caps.stationarity;
+            ASSERT_EQ(caps.tolerance, t);
+            ASSERT_EQ(s.rho, rho);
+            ASSERT_FALSE(s.exact);
+            const double left = add_up(rho, s.floor);
+            EXPECT_EQ(s.holds, left <= add_dn(t, s.floor));
+            told_apart += !s.holds && left <= t + s.floor ? 1 : 0;
+        }
+    }
+    EXPECT_GT(told_apart, 3);
+}
+
 // `floor` holds the error of w_j in double, that of H x included: in double w_0 is 0.
 TEST_F(TerminalCapsTest, TheFloorHoldsTheRoundingOfTheProductWithH) {
     End p({0.0, 0.0, 0.0});
@@ -633,6 +659,14 @@ TEST_F(TerminalCapsTest, TheObjectiveAndTheCurvature) {
     EXPECT_EQ(r.caps.curvature.lo, kEta);
     EXPECT_EQ(r.caps.objective.lo, 0.0);
     EXPECT_EQ(r.caps.objective.hi, kEta);
+    // 3 and -1 times 2^-1075: in double halves are rounded to an even number, here above the value.
+    for (const double units : {3.0, -1.0}) {
+        End t({units * 0x1p-600});
+        t.x = {0x1p-475};
+        r = read(t);
+        EXPECT_EQ(r.caps.objective.lo, units > 0.0 ? kEta : -kEta);
+        EXPECT_EQ(r.caps.objective.hi, units > 0.0 ? 2.0 * kEta : 0.0);
+    }
     // Terms that overflow and cancel do no harm; a result that overflows is none.
     End big({1e300, -1e300});
     big.x = {1e10, 1e10};
@@ -673,6 +707,21 @@ TEST_F(TerminalCapsTest, ADistanceThatIsSubnormalOnTheScaledRow) {
         EXPECT_GE(r.caps.complementarity.size, p.x[0]);
         EXPECT_LE(r.caps.complementarity.size, std::ldexp(units + 2.0, -974));
     }
+}
+
+// 1 and many terms below half a unit in its last place: none of them may be lost.
+TEST_F(TerminalCapsTest, ComplementarityIsSummedUpward) {
+    End p({60.0});
+    p.row({1.0}, -1.0, kInf, S::kAtLower, 1.0);
+    for (int i = 1; i < 60; ++i) {
+        p.row({1.0}, -0.9 * 0x1p-54, kInf, S::kAtLower, 1.0);
+    }
+    const Reading r = read(p);
+    EXPECT_TRUE(r.caps.stationarity.holds);
+    const Dyadic sum = exact_end(p, r.y).complementarity;
+    EXPECT_GT(dy_cmp(sum, exact(1.0 + 0x1p-49)), 0);
+    EXPECT_GE(compare(r.caps.complementarity.size, sum), 0);
+    EXPECT_LE(r.caps.complementarity.size, 1.0 + 0x1p-45);
 }
 
 // The multiplier belongs to `side_lower` and `side_upper`, not to the sides of the first test.
@@ -852,13 +901,14 @@ TEST_F(TerminalCapsTest, AMultiplierThatIsNotFinite) {
     EXPECT_EQ(failed(caps), 3);
 
     // The multiplier of a bound: 2e308.
-    End q({1e308});
-    q.column(0, 0.0, 1.0, 0.0, S::kAtLower);
-    q.row({1.0}, -kInf, 0.0, S::kAtUpper, -1e308);
+    End q({1e308, 1.0});
+    q.column(0, 0.0, 1.0, 0.0, S::kAtLower).column(1, 0.0, 1.0, 0.0, S::kAtLower);
+    q.row({1.0, 0.0}, -kInf, 0.0, S::kAtUpper, -1e308);
     const Reading r = read(q);
     EXPECT_EQ(r.caps.outcome, CapsOutcome::kNonfiniteMultiplier);
     EXPECT_EQ(r.caps.label, 0);
     EXPECT_EQ(r.y, (Values{0.0}));
+    EXPECT_EQ(r.z, (Values{0.0, 0.0}));    // the finite one too
     q.column(0, 0.0, 1.0, 0.0, S::kBasic); // not returned: a residual
     EXPECT_EQ(failed(read(q).caps), 3);
 }
@@ -923,6 +973,44 @@ TEST_F(TerminalCapsTest, AProductWithHThatIsNotFinite) {
     EXPECT_EQ(r.caps.zeroed, 0);
     EXPECT_EQ(r.y[0], -1e-20);
     EXPECT_EQ(r.z[0], 1.0);
+}
+
+// H x and c are finite in column 0, their sum is not, and the multiplier takes it: w_0 = 0. The
+// column after it has a residual, for which nothing was formed in double.
+TEST_F(TerminalCapsTest, AGradientThatOverflowsAndAToleranceThatDoesNot) {
+    End p({0x1.8p1023, 0x1p1010, 0.0});
+    p.h = {{0.0, 0.0, 0x1p1000}, {0.0, 0.0, 0.0}, {0x1p1000, 0.0, 0.0}};
+    p.x = {0.0, 0.0, 0x1p23};
+    p.row({2.0, 0.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1.4p1023);
+    const Reading r = read(p);
+    EXPECT_TRUE(std::isfinite(r.caps.tolerance));
+    EXPECT_LT(r.caps.tolerance, 0x1p1000);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 1);
+    EXPECT_EQ(r.caps.stationarity.rho, 0x1p1010);
+    EXPECT_EQ(r.caps.exact_columns, 3);
+}
+
+// What could not be formed counts as infinite, and is not said to be formed.
+TEST_F(TerminalCapsTest, AResidualThatIsNoNumber) {
+    End p({kNaN});
+    p.lower[0] = -1.0;
+    p.standing[0] = S::kTemporary;
+    const TerminalCaps caps = read(p).caps;
+    EXPECT_FALSE(caps.stationarity.formed || caps.sign.formed);
+    EXPECT_FALSE(caps.stationarity.holds || caps.sign.holds);
+    for (const double size : {caps.stationarity.largest, caps.stationarity.relative, caps.sign.size,
+                              caps.sign.relative}) {
+        EXPECT_EQ(size, kInf);
+    }
+}
+
+// Without a tolerance the tests that need one fail, also if there is no column to test.
+TEST_F(TerminalCapsTest, WithoutAColumnAndWithoutATolerance) {
+    End p(Values{});
+    EXPECT_EQ(failed(read(p).caps), 0);
+    p.dual_tolerance = kNaN;
+    EXPECT_EQ(failed(read(p).caps), 23);
 }
 
 // ---- the input --------------------------------------------------------------------------------
@@ -1274,6 +1362,7 @@ TEST_F(TerminalCapsTest, RandomEndsAgainstExactArithmetic) {
         ASSERT_GE(caps.wrong_signed.rows, wrong_row);
         ASSERT_LE(caps.wrong_signed.rows, succ(succ(wrong_row)));
         ASSERT_EQ(caps.wrong_signed.bounds, wrong_column);
+        ASSERT_GE(dy_cmp(times(caps.sign.relative, exact(caps.scale)), exact(caps.sign.size)), 0);
         ASSERT_TRUE(!caps.sign.holds || wrong_column <= caps.tolerance);
 
         // The third.
@@ -1281,7 +1370,7 @@ TEST_F(TerminalCapsTest, RandomEndsAgainstExactArithmetic) {
         ASSERT_EQ(s.limit, 2.0 * caps.tolerance);
         for (std::size_t j = 0; j < p.c.size(); ++j) {
             ASSERT_GE(compare(s.largest, e.rho[j]), 0) << j;
-            ASSERT_GE(compare(s.relative, dy_zero()), 0);
+            ASSERT_GE(dy_cmp(times(s.relative, exact(caps.scale)), exact(s.largest)), 0);
             if (s.holds) {
                 ASSERT_LE(dy_cmp(e.rho[j], exact(s.limit)), 0) << j;
             }

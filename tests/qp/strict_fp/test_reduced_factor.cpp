@@ -287,6 +287,24 @@ TEST_F(ReducedFactorTest, RemoveWithLargeAndSmallEntries) {
     }
 }
 
+// The new diagonal of R is about 2^512, and its square, summed from two rounded parts, can be
+// beyond the largest double although the entry of M is not.
+TEST_F(ReducedFactorTest, RemoveBesideTheLargestDouble) {
+    const double most = std::numeric_limits<double>::max();
+    int beyond = 0;
+    for (int i = 1; i < 64; ++i) {
+        SCOPED_TRACE(i);
+        const double a = 0x1p505 * static_cast<double>(i);
+        ReducedFactor f = made(Matrix{{1.0, a}, {a, most}}, {0, 1});
+        ASSERT_TRUE(f.stands());
+        const double b = f.entry(1, 1);
+        beyond += std::isinf(a * a + b * b) ? 1 : 0;
+        ASSERT_TRUE(f.remove(0));
+        EXPECT_NEAR(f.entry(0, 0), 0x1p512, 0x1p462);
+    }
+    EXPECT_GT(beyond, 5);
+}
+
 TEST_F(ReducedFactorTest, SolveAgainstTheMatrix) {
     Draw draw(3);
     for (int c = 0; c < 200; ++c) {
