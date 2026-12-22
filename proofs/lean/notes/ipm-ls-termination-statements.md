@@ -363,7 +363,7 @@ New main statements (gated; hypotheses on the ORIGINAL data `D`/`Dc`):
   value predicts no more decrease than the real one (`−α|s| ≤ −αs`).
 - If any of these fails with the gate, the counterexample is reported, not a weaker statement.
 
-Counterexample formalized (RULE-LEVEL, the reviewer's values): `γθ = γφ = ½`, `δ = 1`, `sθ = 2`,
+Counterexample formalized (RULE-LEVEL, the review's values): `γθ = γφ = ½`, `δ = 1`, `sθ = 2`,
 `sφ = 1`, `θ = 1`, `φ = 0`, `θmin = 1/10`, `αtop = 1`, slope `−2`, `η = 1/10`, empty filter; first
 trial `(1, 0)`, corrected point `(1, −¼)`. Ungated: an `LSOut.soc` and a `CommitS.socF` exist.
 Gated: the corrected point is not `AccPt` (Case II, (18) fails), so no gated SOC outcome.

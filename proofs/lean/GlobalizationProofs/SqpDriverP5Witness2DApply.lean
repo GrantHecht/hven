@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverP5Witness2D
 # The SQP driver transition model: the two-variable content witness, applied (pin 907091f84)
 
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
-at `d10467ea2`, no blocking finding, every recorded answer re-derived by hand with exact
+at `d10467ea2`, no blocking finding, every recorded answer re-derived with exact
 fractions; its riders are applied in this header, dated 2026-12-18; riders text REVIEWED
 2026-12-18). The theorems it applies keep
 their own status (`extract_prefix`, `regime5_fStretch_count`, `regime5_combined_count`,
@@ -53,7 +53,7 @@ difference is inert on this run.** Not only the radius fields differ. Anchors at
 
 **The QP answers are ARGUED** (2026-12-18, review rider). The Lean proves the pieces, but the
 oracle relation `d2O.qp` is the weakest one the contract rows allow and the multiplier `zLam` is a
-definition, not a proved KKT row (`SqpDriverP5Witness2D`, header). An independent hand check with
+definition, not a proved KKT row (`SqpDriverP5Witness2D`, header). An independent check with
 exact fractions confirmed them: at each major the step is the unique KKT point of the QP, with
 the Hessian at the state's multiplier as the code builds it, and the KKT residuals are exactly `0`
 at `k = 0..4`.

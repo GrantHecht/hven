@@ -116,6 +116,8 @@ that commit; the Lean theorems are unchanged (the hypothesis is discharged by co
 
 ## Independent review records
 
+The authors and readers named in these records are automated; no human review is claimed.
+
 *Added 2026-12-18.* One entry per reviewed group set: the commit the independent review read, its
 date, its verdict in its own words, and a one-line digest of its per-theorem classification. A
 record that carries no date is dated by the commits it falls between (the reviewed commit and the
@@ -283,7 +285,7 @@ names the review commit of its group (the Lean docstrings carry no review status
   shown to have a step. All these changes were applied before the commit. The second author then
   read the seven changes and the new README texts in place at `e4ab7e2d0`: "SIGNOFF YES", on
   condition of changes to this record, the note, the heading of the group, three rows of its table
-  and three rows of the table of files, which are applied in that reader's words; nobody else has
+  and three rows of the table of files, which are applied in that reader's words; no other reader has
   read these. Between the steps no statement was changed; `no_infinite_run_least` and `budget_least`
   got new proofs. The modules at `f0700080c` are the files of the first author's last reading, byte
   for byte. Not covered: the proof steps, whether the method has a budget for the changes of the
@@ -309,7 +311,7 @@ names the review commit of its group (the Lean docstrings carry no review status
   stationarity, and left two items out of the list of what is not modelled), after the fixes "SIGNOFF:
   yes". Classification at the first reading (26 rows): 21 FAITHFUL, 5 FAITHFUL WITH NOTE. Five theorems
   were added after that reading. `small_ratio_slope`, `outside_convexRows`, `outside_valid` and
-  `outside_not_feasible` were stated by the first reader and read by a second reader, who signed off
+  `outside_not_feasible` were stated by the first reader and read by a second reader, which signed off
   (3 FAITHFUL, `outside_not_feasible` WITH NOTE); docstrings of the last two changed afterwards and were
   read by the first reader only. The fifth, `unweighted_countermodel`, was replaced after the second
   reader had read it: its present data were proposed by the second reader and read by the first. The
@@ -1206,7 +1208,7 @@ the LOGICAL COUNTERMODEL for the unguarded conversion. `BandFp.lean`, `CongFp.le
 `G16Models.lean`.
 
 Edge examples, documented and NOT Lean theorems (the `BandFp.lean` group-16c docstring has the
-full values): the review's binary64 one-row hand check (`B = X̂ = [1]`, `ρ_acc = 14η` subnormal,
+full values): the review's binary64 one-row check (`B = X̂ = [1]`, `ρ_acc = 14η` subnormal,
 `σ_lo = 0x1.ffffffffffff6p-1 > 0`), reproduced in a Python binary64 transcription of the
 primitives; and the binary64 OVERFLOW path `ξ_acc = +∞ ⇒ div_dn(num, +∞) = pred(0) = −η`, which
 the divisor-finiteness and final guards catch. In binary64 without overflow, once the numerator
@@ -1251,10 +1253,10 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 ### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `RebasisStart` row @ `4f9695a47`)
 
 *(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
-code exists. Independent readers compared each statement with the design; "reviewed" means that the statements
+code exists. Independent automated readers compared each statement with the design; "reviewed" means that the statements
 and docstrings say what the design says, within the scope given here, and nothing more. No C++ procedure is
 covered by this group. Several corrections follow a reader's own proposal: the countermodels of `TermRep` and
-the statements about a pricing pass were therefore read by a second reader, the others only by the reader who
+the statements about a pricing pass were therefore read by a second reader, the others only by the reader that
 proposed them.
 
 *(2026-12-21)* The last cross-read, of `d1dafd21a`, ends with "SIGNOFF: no (1 blocking finding: run_is_path)".

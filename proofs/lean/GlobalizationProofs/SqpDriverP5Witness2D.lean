@@ -43,7 +43,7 @@ own (argued, below): its `x`-row gives the 1-D recursion `λ_{k+1} = -(1 + 2λ_k
 pieces (the row fixes `p_x`, the `y`-step and its bounds, the recorded `pred`, the multiplier
 recursion), but the oracle relation `d2O.qp` is the weakest one the contract rows allow (it does
 not say the answer solves the QP), and the multiplier `zLam` is a DEFINITION, not a proved KKT
-row. An independent hand check with exact fractions confirmed the answers: at each major the step
+row. An independent check with exact fractions confirmed the answers: at each major the step
 is the unique KKT point of the QP, with the Hessian at the state's multiplier as the code builds
 it, and the KKT residuals are exactly `0` at `k = 0..4`.
 

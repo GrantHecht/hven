@@ -637,6 +637,8 @@ Suggested counter: committed-but-rejected steps (audit entry 29, experiment ii).
 
 ## Review history
 
+The authors and readers named in these records are automated; no human review is claimed.
+
 An independent review of statement faithfulness (against the papers and the hven code) found two
 blockers and two major issues in the revision at `95b796503`. Resolutions:
 - **B1, wrong resume gate.** The relation then called `ReductionResume` measured restoration
@@ -1382,7 +1384,7 @@ push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
 `sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
 alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
 decision — not proved. FLT02 standing (decided 2026-12-14): the working copy outside the repository may be consulted
-for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
+for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness review lifts it. Kind:
 (A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
 reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
 
@@ -1495,7 +1497,7 @@ calibrated); one fix round landed, and its scoped re-review is recorded at `748e
   load-bearing (a run with all other T6 rows, vanishing radii, and hNoSub failing at every
   major).
 - FLT02's UNVERIFIED-AGAINST-SOURCE labels (two earlier appends above) are LIFTED: the
-  reviewer verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
+  review verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
   pp. 56–57; KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM numbering).
 - F3 corrections to the append above: the cap theorems now run the SHIPPED `η = ηφ = 1e-8`
   (η = 1/2 was not a shipped constant; η enters no branch of the proofs); "the cap is the
@@ -1521,7 +1523,7 @@ conditional.
 
 **2026-12-14 (append, reviewed 2026-12-14 — P-1: does `hNoSub` propagate?):** new module
 `SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
-reviewer's sketch.
+review's sketch.
 - **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
   `μ·C·Δ_k ≤ 1` and `Δ_k ≤ ν`. Larger radii need `h_{k+1}` small at the analysis scale. So
   "`hNoSub` once" means once at an index past an analysis-determined, code-unknown tail `K⋆`.
@@ -1785,7 +1787,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 **SQP driver P2 sign-off (2026-12-16).** The P2 entry below and the P1 model correction above
 (`contracts/README.md` corrections 24-34) are REVIEWED 2026-12-16: independent review
 @ `90726562e`, scoped re-review @ `3d9b14d79`, signed off. The clean-up after it (`3f5d4cdeb`: the
-impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
+impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked
 at sign-off. Reviewed means the statements and prose are faithful as scoped, nothing more. The
 per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
 "reviewed 2026-12-16". QP-15 was, at the P1/P2 pin `ef0cc6796`, an ASSUMED row and an open code
@@ -2290,7 +2292,7 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   from their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`); the
   configuration's departures from shipped are listed with why each is inert. (B) At tolerance
   zero, the infinite run: `extract_hvenCritRun`, the tail, `sq1_trichotomy_tail`
-  (`p5_w2_zero_tol`). The QP answers are ARGUED, not proved: an exact-fraction hand check
+  (`p5_w2_zero_tol`). The QP answers are ARGUED, not proved: an exact-fraction check
   confirmed them, and the oracle relation is the weakest the contract rows allow.
 - **Unexercised by any P4-P5 witness:** a rejected rung (so `JudgedFin` and `p5_reject` only
   vacuously), the h-type arm on a convergent tail, a resume, stay or undo on the P5 runs, the
