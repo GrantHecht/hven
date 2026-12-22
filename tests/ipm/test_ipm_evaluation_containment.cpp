@@ -521,9 +521,10 @@ TEST(IpmEvaluationContainment, ARestorationReturnTestWhereTheObjectiveWasNeverAs
         }
 }
 
-// A PURE model whose objective exists at the start point alone: every exit of a feasibility
-// phase's restoration -- the refused returns, local infeasibility, the teardowns -- asks for it
-// for the first time. Each failed call is one count, and no optimality phase starts.
+// A PURE model whose objective exists at the start point alone: a feasibility phase asks for it
+// at its end alone, so the phase takes exactly the iterates it takes with an objective, its
+// restorations and their returns included. The failed call is one count, and no optimality phase
+// starts.
 TEST(IpmEvaluationContainment, AnObjectiveDefinedOnlyAtTheStart) {
     for (const bool proximal : {false, true})
         for (const bool two_phases : {false, true})
@@ -552,9 +553,14 @@ TEST(IpmEvaluationContainment, AnObjectiveDefinedOnlyAtTheStart) {
                     EXPECT_GT(p->failures, 0);
                     EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
                     EXPECT_EQ(p->asked_again, 0);
-                    if (max_iterations == 200 && !proximal) {
-                        EXPECT_EQ(r.result.status, SolveStatus::kInfeasible);
-                    }
+                    EXPECT_EQ(p->failures, 1);
+                    hven::IpmOptions one_phase = o;
+                    one_phase.phases = {IpmPhase::kSolve};
+                    const SolveRun clean = solve(circle_line(), one_phase);
+                    EXPECT_EQ(r.result.status, clean.result.status);
+                    EXPECT_EQ(r.result.x, clean.result.x);
+                    EXPECT_EQ(r.result.iterations, clean.result.iterations);
+                    EXPECT_EQ(r.exits, clean.exits);
                 }
 }
 
@@ -653,8 +659,8 @@ TEST(IpmEvaluationContainment, AReturnAtAnUntestedPoint) {
 
 // A feasibility phase that returns from the proximal restoration again and again until its entries
 // are spent (1 + x1^10 + 1e-4 x1 = 0 has no solution), a PURE model whose objective exists at the
-// start alone: every return is refused.
-TEST(IpmEvaluationContainment, EveryProximalReturnRefused) {
+// start alone: every return stands, as with an objective.
+TEST(IpmEvaluationContainment, EveryProximalReturnStands) {
     const auto spike = [] {
         auto p = make_problem(Vec::Zero(2), Vec{{0.0}});
         p->f = [](ConstVecRef x) { return x[1]; };
@@ -699,9 +705,10 @@ TEST(IpmEvaluationContainment, EveryProximalReturnRefused) {
         };
         SolveRun r;
         ASSERT_NO_THROW(r = solve(p, o));
-        EXPECT_FALSE(converged(r.result.status)) << r.result.message;
-        EXPECT_EQ(std::count(r.exits.begin(), r.exits.end(), "resumed"), 0);
-        EXPECT_GT(p->failures, 1);
+        EXPECT_EQ(r.result.status, clean.result.status) << r.result.message;
+        EXPECT_EQ(r.result.x, clean.result.x);
+        EXPECT_EQ(r.exits, clean.exits);
+        EXPECT_EQ(p->failures, 1);
         EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
         EXPECT_TRUE(std::isnan(r.result.f));
     }
@@ -848,39 +855,23 @@ TEST(IpmEvaluationContainment, ALaterFeasibilityPhaseNeedsNoObjective) {
 }
 
 // A REFUSED RETURN IS ONE ITERATION: the objective is read before the restoration's iteration is
-// noted, so refusing does not note it twice. Both returns of the proximal phase: before it has
-// converged (circle_line, a PURE rule) and converged (undefined_strip, IMPURE, as above).
+// noted, so refusing does not note it twice. The converged proximal phase's return
+// (undefined_strip, IMPURE, as above).
 TEST(IpmEvaluationContainment, ARefusedReturnCountsItsIterationOnce) {
-    for (const bool converged_return : {false, true}) {
-        SCOPED_TRACE(converged_return ? "converged" : "not converged");
-        ProblemPtr p;
-        hven::IpmOptions o = proximal_options();
-        if (converged_return) {
-            const int at_exit = solve(undefined_strip(), o).repeats_at_exit.front();
-            p = undefined_strip();
-            const FailingNlp::Rule strip = p->fails;
-            const FailingNlp::Rule repeated = at_repeated_objective_call(at_exit);
-            p->fails = [strip, repeated](Callback c, ConstVecRef x, int call, int repeat) {
-                return strip(c, x, call, repeat) || repeated(c, x, call, repeat);
-            };
-        } else {
-            o.phases = {IpmPhase::kSolve};
-            o.common.max_iterations = 200;
-            p = circle_line();
-            const Vec start = p->x0;
-            p->fails = [start](Callback c, ConstVecRef x, int, int) {
-                return c == Callback::kF && x != start;
-            };
-        }
-        SolveRun r;
-        ASSERT_NO_THROW(r = solve(p, o));
-        ASSERT_EQ(r.restoration_rows.size(), 1u);
-        // As without a refusal: a phase the iteration limit ends has one per row, and one that
-        // ends at its own exit test does not note that last row.
-        EXPECT_EQ(r.result.counters.restoration_iters,
-                  r.restoration_rows.front() - (converged_return ? 1 : 0));
-        EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
-    }
+    const hven::IpmOptions o = proximal_options();
+    const int at_exit = solve(undefined_strip(), o).repeats_at_exit.front();
+    const ProblemPtr p = undefined_strip();
+    const FailingNlp::Rule strip = p->fails;
+    const FailingNlp::Rule repeated = at_repeated_objective_call(at_exit);
+    p->fails = [strip, repeated](Callback c, ConstVecRef x, int call, int repeat) {
+        return strip(c, x, call, repeat) || repeated(c, x, call, repeat);
+    };
+    SolveRun r;
+    ASSERT_NO_THROW(r = solve(p, o));
+    ASSERT_EQ(r.restoration_rows.size(), 1u);
+    // As without a refusal: the phase's own exit does not note its row.
+    EXPECT_EQ(r.result.counters.restoration_iters, r.restoration_rows.front() - 1);
+    EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
 }
 
 // THE MARK "FAILED HERE" BELONGS TO THE POINT. Where return_best replaces the failed point, or a
@@ -915,8 +906,8 @@ TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
             EXPECT_EQ(r.result.evaluation_errors.count, p->failures);
         }
     }
-    // The stored entry point: the objective fails at the first refused return, and the callback
-    // stops the solve there.
+    // The stored entry point: the callback stops the solve inside the restoration. The objective
+    // exists where the solve had been when it entered, and is asked for there alone.
     for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
         SCOPED_TRACE(how == Failure::kNaN ? "entry point, NaN" : "entry point, throw");
         hven::IpmOptions o = quiet_options();
@@ -929,10 +920,11 @@ TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
             return c == Callback::kF &&
                    std::none_of(known.begin(), known.end(), [&](const Vec &k) { return k == x; });
         };
+        int recovering = 0;
         hven::IpmSolver solver(o);
         solver.set_iteration_callback([&](const hven::IterationEvent &e) {
-            return e.recovering && p->failures > 0 ? hven::CallbackAction::kStop
-                                                   : hven::CallbackAction::kContinue;
+            return e.recovering && ++recovering > 1 ? hven::CallbackAction::kStop
+                                                    : hven::CallbackAction::kContinue;
         });
         hven::Problem problem(p);
         hven::IpmResult r;
@@ -940,8 +932,8 @@ TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
         EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
         EXPECT_TRUE(r.returned_pre_restoration_point);
         EXPECT_EQ(r.f, p->f(r.x));
-        EXPECT_GT(p->failures, 0);
-        EXPECT_EQ(r.evaluation_errors.count, p->failures);
+        EXPECT_EQ(p->failures, 0);
+        EXPECT_EQ(r.evaluation_errors.count, 0);
     }
 }
 
@@ -954,6 +946,22 @@ TEST(IpmEvaluationContainment, TheInfeasibleExitMeasuresItsPointOnce) {
     EXPECT_EQ(r.result.f, p->f(r.result.x));
     // The accepted trial's call, and the exit's.
     EXPECT_EQ(std::count(p->objective_points.begin(), p->objective_points.end(), r.result.x), 2);
+}
+
+// THE RETURN OF A FEASIBILITY PHASE'S RESTORATION READS NO OBJECTIVE: the phase has none. It is
+// asked for at the start point and at the phase's end alone, however often the restoration returns.
+TEST(IpmEvaluationContainment, AFeasibilityPhaseReturnsWithoutTheObjective) {
+    for (const bool proximal : {false, true}) {
+        SCOPED_TRACE(proximal ? "proximal" : "nested");
+        hven::IpmOptions o = proximal ? proximal_options() : quiet_options();
+        o.phases = {IpmPhase::kSolve};
+        o.common.max_iterations = 80;
+        const ProblemPtr p = circle_line();
+        const SolveRun r = solve(p, o);
+        EXPECT_GE(std::count(r.exits.begin(), r.exits.end(), "resumed"), 1);
+        EXPECT_EQ(p->calls[static_cast<std::size_t>(Callback::kF)], 2);
+        EXPECT_EQ(r.result.f, p->f(r.result.x));
+    }
 }
 
 // Every single model call of a solve fails once (an IMPURE model wherever the point is asked for

@@ -103,7 +103,8 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed: a model evaluation that fails around feasibility restoration, or at a returned point, no
   longer escapes from `solve` or passes as a number.** An `EvaluationError` or a non-finite value
   there is counted in `evaluation_errors`, the value is reported NaN, and the status says why the
-  solve stopped. Any other exception still propagates.
+  solve stopped. Any other exception still propagates. A `IpmPhase::kSolve` phase no longer asks for
+  the objective to return from restoration.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

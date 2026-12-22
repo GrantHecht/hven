@@ -3713,6 +3713,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->failed_primals_ = primals;
         return f;
     };
+    // The objective a restoration's return is tested with and hands back. A feasibility phase
+    // carries no objective: its reference pair and the filter it returns to hold 0 there, and the
+    // model is not asked.
+    const auto return_objective = [&](ConstEigenRef<Eigen::VectorXd> primals) {
+        return algmode == AlgorithmMode::kOpt ? phase_objective(primals) : 0.0;
+    };
     // The last iterate as a return_best exit below replaced it, kept only where the returned
     // point's objective is still to be measured: when that measurement fails, the exit returns
     // the last iterate and not the best one.
@@ -4371,7 +4377,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     if (this->resto_ratchet_passes(theta_orig)) {
                         // An objective that cannot be evaluated refuses the return, and the phase
                         // goes on.
-                        const double f_orig = phase_objective(v_xsl.primals());
+                        const double f_orig = return_objective(v_xsl.primals());
                         return_unmeasured = !detail::is_finite(f_orig);
                         if (!return_unmeasured) [[likely]] {
                             orig = this->nested_original_measures(f_orig, XSL);
@@ -4450,7 +4456,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 if (PreExitCode == SolveStatus::kOptimal ||
                     PreExitCode == SolveStatus::kAcceptable) {
                     const bool near_feasible = cur.infeasibility <= resto_failure_threshold;
-                    const double f_exit = near_feasible ? phase_objective(v_xsl.primals())
+                    const double f_exit = near_feasible ? return_objective(v_xsl.primals())
                                                         : std::numeric_limits<double>::quiet_NaN();
                     if (detail::is_finite(f_exit)) {
                         // Proximal subproblem converged AND the true constraints are
@@ -4516,7 +4522,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // on.
                     const double f_exit = this->acceptance_->is_infeasibility_sufficiently_reduced(
                                               this->restoration_->reference(), cur)
-                                              ? phase_objective(v_xsl.primals())
+                                              ? return_objective(v_xsl.primals())
                                               : std::numeric_limits<double>::quiet_NaN();
                     if (detail::is_finite(f_exit)) {
                         // Count this exit iteration in the in-mode total (the
