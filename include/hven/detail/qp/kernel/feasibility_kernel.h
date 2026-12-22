@@ -246,6 +246,7 @@ struct OptimalityCounters {
     Index steps = 0;              ///< of positive length
     Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
     Index exact_line_models = 0;        ///< directions read by exact sums
+    Index curvature_exact_zero = 0;     ///< directions along which every term of d'Hd is 0
     Index barred_candidate_skipped = 0; ///< exchanges in which a barred column had a larger entry
     Index unsound_exchanges = 0;        ///< with an entry below kPivotTolerance
     Index repaired_columns = 0;

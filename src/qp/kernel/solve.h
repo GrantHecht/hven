@@ -264,7 +264,8 @@ class Solve {
     Next optimality_reset(ResetKind kind);
     // Releases the label that is to move next, or says that there is none.
     Work release();
-    // The solve has ended: a label released without a step gets its old state back.
+    // The solve ends, or the choice is made again: a label released without a step gets its old
+    // state back. Not at the end kUnbounded: the label whose direction that is stays superbasic.
     void undo_release();
     // An end is about to be taken. kGoOn: it stands. Otherwise the factors were not fresh, or the
     // direction was not formed with them, and now they are: kAgain, the work of this iteration
@@ -309,8 +310,8 @@ class Solve {
     bool opening_tried_ = false;
 
     bool release_used_ = false;       // never cleared
-    std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     bool optimize_ = false;           // the optimality phase follows
+    std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
     cert::EndPoint end_point_;

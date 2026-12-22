@@ -649,6 +649,8 @@ Solve::Work Solve::follow_direction() {
         two_.direction = d_;
         two_.entry = -two_.entry;
     }
+    // Only if no entry of H meets the direction twice: a rounded curvature has an error bound.
+    out_.optimality.curvature_exact_zero += model.kappa_lo == 0.0 && model.kappa_hi == 0.0 ? 1 : 0;
 
     // The first side that stops the line.
     read_rates();

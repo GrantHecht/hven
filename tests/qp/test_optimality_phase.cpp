@@ -110,7 +110,8 @@ TEST_F(OptimalityPhase, ALinearProblemOfTwoSteps) {
     EXPECT_EQ(r.optimality.released, 2);
     EXPECT_EQ(r.optimality.steps, 2);
     EXPECT_EQ(r.optimality.exact_line_models, 0);
-    EXPECT_EQ(r.expand_step, 4); // the sequence goes on from phase 1
+    EXPECT_EQ(r.optimality.curvature_exact_zero, 2); // there is no H
+    EXPECT_EQ(r.expand_step, 4);                     // the sequence goes on from phase 1
 }
 
 TEST_F(OptimalityPhase, TheFeasibilityPhasesAloneStopBeforeIt) {
@@ -284,7 +285,6 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
 }
 
 // A side is left for a multiplier of the wrong sign, and a fixed variable for none.
-TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
 // The distance over the rate is no double. The side is there all the same, so this is not
 // "unbounded". The longest step there is cannot be certified, and nothing changes.
 TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
@@ -338,6 +338,7 @@ TEST_F(OptimalityPhase, CrossedBoundsReturnMultipliersOfFullLength) {
     EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
 }
 
+TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
     Qp q{{}, {}, {{0.0, 10.0}}};
     for (const double c : {-1.0, 1.0}) {
         q.cost = {c};
@@ -367,6 +368,7 @@ TEST_F(OptimalityPhase, AMinimizerAlongALineEndsThePhase) {
     EXPECT_EQ(r.status, KernelStatus::kNoVerdict);
     EXPECT_EQ(r.reason, KernelReason::kReducedHessianNotAvailable);
     EXPECT_EQ(r.x[0], 1.0);
+    EXPECT_EQ(r.optimality.curvature_exact_zero, 0);
     p.upper = {0.5}; // before the minimizer
     r = solve(p, Hessian({{1.0}}));
     EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
@@ -627,13 +629,13 @@ TEST_F(OptimalityPhase, AColumnSolveShowsASignThatTheNormsHide) {
 // The best objective value that the duals pi of the labels' basis prove, by weak duality: for any y
 //   c'x >= sum_j min over the box of (c - A'y)_j x_j + sum_i min over the sides of y_i s_i.
 // y = pi is found here by elimination on the caller's rows, without a function of the kernel. A
-// coefficient below 1e-12 is taken for 0.
+// coefficient below `zero` is taken for 0.
 struct Bound {
     bool exists = true;
     long double value = 0.0L;
 };
 Bound weak_duality(const Qp &q, const std::vector<std::vector<double>> &a,
-                   const std::vector<S> &state) {
+                   const std::vector<S> &state, long double zero = 1e-12L) {
     const std::size_t n = q.cost.size();
     const std::size_t m = a.size();
     // B'y = c_B, one equation for each basic label; that of a slack is y_i = 0.
@@ -665,7 +667,7 @@ Bound weak_duality(const Qp &q, const std::vector<std::vector<double>> &a,
     }
     Bound out;
     const auto add = [&](long double w, double lower, double upper) {
-        if (std::abs(w) < 1e-12L) {
+        if (std::abs(w) < zero) {
             return;
         }
         const double end = w > 0.0L ? lower : upper;
@@ -791,6 +793,115 @@ TEST_F(OptimalityPhase, RandomProblems) {
     RecordProperty("uncertified", uncertified);
     RecordProperty("steps", static_cast<int>(total_steps));
     RecordProperty("sides_left", static_cast<int>(sides_left));
+}
+
+// Started from any labels and any point in the box, rows and columns in units of their own, some
+// with a small H. At a "terminal" point no other feasible one is better to first order: x minimizes
+// g'y over the polyhedron, g the gradient at x.
+TEST_F(OptimalityPhase, RandomWarmStarts) {
+    std::mt19937_64 rng(20261223);
+    const auto pick = [&](int lo, int hi) {
+        return static_cast<double>(
+            lo + static_cast<int>(rng() % static_cast<std::uint64_t>(hi - lo + 1)));
+    };
+    int terminal = 0;
+    int terminal_with_h = 0;
+    int unbounded = 0;
+    int others = 0;
+    int beyond = 0;
+    for (int trial = 0; trial < 4000; ++trial) {
+        SCOPED_TRACE(trial);
+        const auto n = static_cast<std::size_t>(pick(1, 6));
+        const auto m = static_cast<std::size_t>(pick(1, 5));
+        std::vector<double> unit(n);
+        for (double &u : unit) {
+            u = std::ldexp(1.0, static_cast<int>(pick(-4, 4)));
+        }
+        std::vector<std::vector<double>> a(m, std::vector<double>(n));
+        std::vector<Qp::Sides> sides;
+        for (auto &row : a) {
+            const double r = std::ldexp(1.0, static_cast<int>(pick(-4, 4)));
+            for (std::size_t j = 0; j < n; ++j) {
+                row[j] = pick(0, 2) == 0.0 ? 0.0 : pick(-3, 3) * r * unit[j];
+            }
+            const double upper = r * pick(0, 6);
+            sides.push_back(pick(0, 1) == 0.0 ? Qp::Sides{-kInf, upper}
+                                              : Qp::Sides{r * pick(-6, 0), upper});
+        }
+        std::vector<Qp::Sides> box;
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        for (std::size_t j = 0; j < n; ++j) {
+            const double lower = pick(-5, 0);
+            const double upper = pick(1, 5);
+            box.push_back({pick(0, 8) == 0.0 ? -kInf : lower / unit[j],
+                           pick(0, 5) == 0.0 ? kInf : upper / unit[j]});
+            start.x.push_back((lower + (upper - lower) * pick(0, 4) / 4.0) / unit[j]);
+        }
+        Qp q{a, sides, box};
+        std::size_t basics = 0;
+        for (std::size_t l = 0; l < n + m; ++l) {
+            const int kind = static_cast<int>(pick(0, 3));
+            const bool basic = kind < 2 && basics < m;
+            basics += basic ? 1 : 0;
+            const bool lower = l < n ? q.lower[l] > -kInf : q.row_lower[l - n] > -kInf;
+            const bool upper = l < n ? q.upper[l] < kInf : q.row_upper[l - n] < kInf;
+            start.labels.state.push_back(basic                             ? S::kBasic
+                                         : kind == 2 || (!lower && !upper) ? S::kSuperbasic
+                                                                           : S::kNonbasic);
+            start.labels.side.push_back(lower && (!upper || pick(0, 1) == 0.0)
+                                            ? NonbasicSide::kLower
+                                            : NonbasicSide::kUpper);
+        }
+        std::vector<std::vector<double>> h(n, std::vector<double>(n, 0.0));
+        const bool quadratic = pick(0, 3) == 0.0;
+        for (std::size_t j = 0; j < n; ++j) {
+            q.cost[j] = pick(-4, 4) * unit[j];
+            for (std::size_t k = 0; quadratic && k <= j; ++k) {
+                h[j][k] = h[k][j] = pick(-1, 1) * unit[j] * unit[k] / 64.0;
+            }
+        }
+        const Hessian hessian(h);
+        KernelInput in = q.input();
+        if (quadratic) {
+            in.hessian = hessian.view();
+        }
+        const KernelResult r = minimize(in, start);
+        if (r.reason == KernelReason::kTerminalUntested) {
+            ++terminal;
+            terminal_with_h += quadratic ? 1 : 0;
+            Qp there = q;
+            long double value = 0.0L;
+            for (std::size_t j = 0; j < n; ++j) {
+                for (std::size_t k = 0; k < n; ++k) {
+                    there.cost[j] += h[j][k] * r.x[k];
+                }
+                value += static_cast<long double>(there.cost[j]) * r.x[j];
+            }
+            const Bound best = weak_duality(there, a, r.labels.state, 1e-6L);
+            ASSERT_TRUE(best.exists);
+            EXPECT_NEAR(static_cast<double>(value - best.value), 0.0, 1e-5);
+            // A reset tests the new point against tolerances that grow with x, not the caller's.
+            beyond += accepts(in, r.x) ? 0 : 1;
+            EXPECT_LT(r.row_violation_abs, 1e-7);
+        } else {
+            unbounded += r.reason == KernelReason::kUnbounded ? 1 : 0;
+            others += r.reason == KernelReason::kUnbounded ||
+                              (quadratic && r.reason == KernelReason::kReducedHessianNotAvailable)
+                          ? 0
+                          : 1;
+        }
+    }
+    EXPECT_GT(terminal, 2000);
+    EXPECT_GT(terminal_with_h, 100);
+    EXPECT_GT(unbounded, 100);
+    EXPECT_LT(others, 20);
+    EXPECT_LT(beyond, 40);
+    RecordProperty("terminal", terminal);
+    RecordProperty("terminal_with_h", terminal_with_h);
+    RecordProperty("unbounded", unbounded);
+    RecordProperty("others", others);
+    RecordProperty("beyond", beyond);
 }
 
 } // namespace

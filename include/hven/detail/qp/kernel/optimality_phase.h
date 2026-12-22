@@ -11,12 +11,15 @@
 ///
 /// Every step of positive length is made by certified_axpy and is kept only if certify_descent
 /// proves, for the stored points, that the objective c'x + x'Hx / 2 falls, and if the new point
-/// passes cert::read_end_point. Otherwise point and labels stay what they were.
+/// passes cert::read_end_point. Otherwise the point stays. The labels can change without a step: a
+/// side that x is on is added at once.
 ///
-/// No end rests on multipliers or on a direction formed with updated factors: the basis is
-/// factorized anew first (KernelOptions::refactor_before_end). If that factorization fails, its
-/// status ends the solve, not the end it was made for; OptimalityCounters::exit_refactorized_status
-/// tells.
+/// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
+/// multipliers or on a direction formed with updated factors: the basis is factorized anew first
+/// (KernelOptions::refactor_before_end). That is not so for kReducedHessianNotAvailable, for the
+/// iteration limit with its multipliers, and for what the basis layer reports. If that
+/// factorization fails, its status ends the solve, not the end it was made for;
+/// OptimalityCounters::exit_refactorized_status tells.
 ///
 /// THIS VERSION IS INCOMPLETE, and it never says that a point is optimal. It ends with
 /// KernelStatus::kNoVerdict and the rule that is missing. It holds every superbasic label at its
@@ -24,11 +27,14 @@
 /// stops it: first the held label with the largest multiplier in the caller's units, then, if none
 /// is left, the working row or the variable on a bound that price_rule.h puts first. A label is
 /// released only if its multiplier is beyond the optimality tolerance and beyond a bound of its own
-/// rounding error. Nothing prevents cycling but the iteration limit. Missing:
+/// rounding error. That bound needs one for the inverse of the basis. Where the basis layer has
+/// proved none, which is the rule, its estimate stands in, and the sign is likely, not proved.
+/// Nothing prevents cycling but the iteration limit. Missing:
 ///   - the factor of the reduced Hessian, which a minimizer along a line needs
 ///     (kReducedHessianNotAvailable),
 ///   - the tests of a last point (kTerminalUntested),
-///   - the correction of the drift of the working rows between resets.
+///   - the correction of the drift of the working rows between resets,
+///   - a report of how much the resets have raised the objective.
 
 namespace hven::detail::kernel {
 
