@@ -1085,3 +1085,72 @@ import QpKernelProofs
 #print axioms QpKernelProofs.PricingLink.basic_candidate_no_path
 #print axioms QpKernelProofs.PricingLink.path_without_run
 #print axioms QpKernelProofs.PricingLink.endNone_without_run
+-- TermZero: the active-set machine with departures of zero length, also across repairs
+#print axioms QpKernelProofs.TermModel.stepZ_inv
+#print axioms QpKernelProofs.TermModel.stepZ_measure_lt
+#print axioms QpKernelProofs.TermModel.no_infinite_runZ
+#print axioms QpKernelProofs.TermModel.reaches_terminalZ
+#print axioms QpKernelProofs.TermModel.stepZ_mu_lt
+#print axioms QpKernelProofs.TermModel.infinite_runZ_deletes
+#print axioms QpKernelProofs.TermModel.infinite_runZ_stalls
+#print axioms QpKernelProofs.TermRep.no_infinite_run_repZ
+#print axioms QpKernelProofs.TermRep.infinite_run_repZ_epoch
+-- TermQp: the machine on a quadratic program; no infinite run with independent active rows
+#print axioms QpKernelProofs.QpLink.exists_rhs_iff
+#print axioms QpKernelProofs.QpLink.QpData.blocker_indep
+#print axioms QpKernelProofs.QpLink.QpData.Good.inv
+#print axioms QpKernelProofs.QpLink.QpData.Good.mem_R
+#print axioms QpKernelProofs.QpLink.QpData.Good.done_iff
+#print axioms QpKernelProofs.QpLink.QpData.Stat.mult
+#print axioms QpKernelProofs.QpLink.QpData.Mult.stat
+#print axioms QpKernelProofs.QpLink.QpData.Good.need
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_qp
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_qp_often
+#print axioms QpKernelProofs.QpLink.QpData.q_lt
+#print axioms QpKernelProofs.QpLink.QpData.Good.step
+#print axioms QpKernelProofs.QpLink.QpData.move_stepZ
+#print axioms QpKernelProofs.QpLink.QpData.Mult.slope
+#print axioms QpKernelProofs.QpLink.QpData.delete_stepZ
+#print axioms QpKernelProofs.QpLink.QpData.thaw_stepZ
+-- TermQpReach: steps exist, terminal states are first-order optimal, some run ends there
+#print axioms QpKernelProofs.QpLink.QpData.ratio_test
+#print axioms QpKernelProofs.QpLink.QpData.exists_newton
+#print axioms QpKernelProofs.QpLink.QpData.release_step
+#print axioms QpKernelProofs.QpLink.QpData.exists_move
+#print axioms QpKernelProofs.QpLink.QpData.Good.progress
+#print axioms QpKernelProofs.QpLink.QpData.Good.kkt
+#print axioms QpKernelProofs.QpLink.QpData.Kkt.global_min
+#print axioms QpKernelProofs.QpLink.QpData.Good.kkt_of_no_step
+#print axioms QpKernelProofs.QpLink.QpData.qp_reaches
+#print axioms QpKernelProofs.QpLink.QpData.enabled_of_licq
+-- TermQpTest: the tests from one solve with the basis are the predicates of the machine
+#print axioms QpKernelProofs.QpLink.dot_eq_redCost
+#print axioms QpKernelProofs.QpLink.nonbasic_independent
+#print axioms QpKernelProofs.QpLink.reduced_test_iff
+#print axioms QpKernelProofs.QpLink.multipliers_eq_redCost
+#print axioms QpKernelProofs.QpLink.method_test_iff_done
+#print axioms QpKernelProofs.QpLink.method_tests
+#print axioms QpKernelProofs.QpLink.QpData.line_min_stat
+-- TermQpLeast: the least-label rule; finite runs without independent active rows
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_rank
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_least
+#print axioms QpKernelProofs.QpLink.QpData.Good.progress_least
+#print axioms QpKernelProofs.QpLink.QpData.qp_reaches_least
+#print axioms QpKernelProofs.TermRep.no_infinite_run_rep_least
+-- TermQpModels: countermodels and small runs on quadratic programs
+#print axioms QpKernelProofs.QpLink.minimum_step_rhs_outside
+#print axioms QpKernelProofs.QpLink.QpData.newton_departure_blocked
+#print axioms QpKernelProofs.QpLink.QpData.corner_reaches
+#print axioms QpKernelProofs.QpLink.QpData.fan_stuck
+#print axioms QpKernelProofs.QpLink.QpData.ray_no_step
+#print axioms QpKernelProofs.QpLink.QpData.wheel_cycles
+#print axioms QpKernelProofs.QpLink.QpData.wheel_not_min
+#print axioms QpKernelProofs.QpLink.dup_active_dependent
+#print axioms QpKernelProofs.QpLink.fan_active_dependent
+#print axioms QpKernelProofs.QpLink.frozen_run
+#print axioms QpKernelProofs.QpLink.wheel_reaches_least
+#print axioms QpKernelProofs.QpLink.corner_run
+-- TermQpEpochs: runs with finitely many arbitrary changes of the epoch
+#print axioms QpKernelProofs.TermModel.budget
+#print axioms QpKernelProofs.QpLink.QpData.budget_least
+#print axioms QpKernelProofs.QpLink.QpData.budget_rank
