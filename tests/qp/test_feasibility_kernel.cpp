@@ -1666,6 +1666,8 @@ TEST(FeasibilityKernel, ACallerThatRoundsUpwardGetsItsStartBack) {
         EXPECT_EQ(s->r.reason, KernelReason::kFpEnvironmentUnsupported);
         EXPECT_EQ(s->r.x, start.x);
         EXPECT_EQ(s->r.multipliers, (std::vector<double>{0.0}));
+        EXPECT_EQ(s->r.row_multipliers, (std::vector<double>{0.0}));
+        EXPECT_EQ(s->r.bound_multipliers, std::vector<double>(start.x.size(), 0.0));
         EXPECT_EQ(s->r.iterations, 0);
         EXPECT_TRUE(s->trace.empty());
     }
