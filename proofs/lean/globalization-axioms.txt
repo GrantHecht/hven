@@ -2251,3 +2251,8 @@
 'GlobalizationProofs.LsSlack.charged_tail_rel' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.LsSlack.charged_theta_tendsto_rel' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.LsSlack.funnel_theta_tendsto_rel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FullStep.filter_switching_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FullStep.full_step_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FullStep.full_step_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FullStep.full_step_needs_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FullStep.soft_entries_repeat' depends on axioms: [propext, Classical.choice, Quot.sound]
