@@ -7,6 +7,7 @@
 // seam/test_reduced_hessian_run_seams.cpp.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -377,12 +378,14 @@ TEST_F(ReducedHessianRun, AFactorizationInTheMiddleOfARun) {
 }
 
 // A real repair in the middle of a run: the bound of sigma belongs to a basis that is gone. The run
-// ends there, whether the solver says so or claims a solution.
+// ends there and says so, whether the solver does, claims a solution, or reports a failure, as the
+// layer does if a repair does not succeed.
 TEST_F(ReducedHessianRun, ARepairInTheMiddleOfARunLeavesNoBound) {
-    for (const bool honest : {true, false}) {
+    using Answer = BasisSolver::Answer;
+    for (const Answer answer : {Answer::kBasisChanged, Answer::kSolved, Answer::kFailed}) {
         for (int when = 0; when < 6; ++when) {
             SCOPED_TRACE(when);
-            SCOPED_TRACE(honest);
+            SCOPED_TRACE(static_cast<int>(answer));
             Fixture f;
             ASSERT_EQ(f.layer.certify(f.t.point()).event, LayerEvent::kDone);
             LayerSolver inner(f.layer, f.t.point());
@@ -393,8 +396,7 @@ TEST_F(ReducedHessianRun, ARepairInTheMiddleOfARunLeavesNoBound) {
                         return std::nullopt;
                     }
                     EXPECT_EQ(f.layer.repair_refuted(f.t.point()).event, LayerEvent::kRepaired);
-                    return honest ? BasisSolver::Answer::kBasisChanged
-                                  : BasisSolver::Answer::kSolved;
+                    return answer;
                 });
             const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
             expect_consistent(run, 3);
@@ -413,14 +415,22 @@ TEST_F(ReducedHessianRun, WithoutASuperbasicLabel) {
     const Dense h{{-1.0, 0.0}, {0.0, -1.0}}; // no direction is left, so H does not matter
     Scripted solver;
     solver.basic = {0};
-    for (const BasisSigma s : {BasisSigma{kProven, 0.5}, BasisSigma{kEstimate, 0.0}}) {
+    for (const BasisSigma s :
+         {BasisSigma{kProven, 0.5}, BasisSigma{kEstimate, 0.5}, BasisSigma{kEstimate, 0.0},
+          BasisSigma{kProven, 0.0}, BasisSigma{kProven, -1.0}, BasisSigma{kProven, kNaN},
+          BasisSigma{kEstimate, kNaN}, BasisSigma{kProven, kInf}}) {
+        SCOPED_TRACE(s.value);
         solver.given = s;
         const ReducedRun run = run_on(p, h, {}, solver);
         expect_consistent(run, 0);
-        EXPECT_TRUE(run.positive_definite);
+        // Otherwise the basis can be singular, and then a direction is left.
+        EXPECT_EQ(run.positive_definite, s.value == 0.5);
+        EXPECT_EQ(run.reason, s.value == 0.5 ? ReducedReason::kNone : ReducedReason::kSigma);
+        EXPECT_EQ(run.label, -1);
         EXPECT_FALSE(run.lambda.defined);
+        EXPECT_EQ(run.error, 0.0);
         EXPECT_EQ(run.sigma.evidence, s.evidence);
-        EXPECT_EQ(run.sigma.value, s.value);
+        EXPECT_TRUE(run.sigma.value == s.value || std::isnan(s.value));
         EXPECT_EQ(run.runs, 0);
         EXPECT_EQ(run.columns, 0);
         EXPECT_EQ(run.factorizations, 0);
@@ -605,33 +615,75 @@ TEST_F(ReducedHessianRun, TheMatrixIsThatOfTheReducedFactor) {
                                 factor.entry(2, 2)}));
 }
 
+// By the run itself, before anything reads the input: not by what it calls.
+template <class Call> testing::AssertionResult refused(const Call &call) {
+    try {
+        call();
+    } catch (const std::invalid_argument &e) {
+        const std::string what = e.what();
+        return what.starts_with("reduced Hessian run:") ? testing::AssertionSuccess()
+                                                        : testing::AssertionFailure() << what;
+    }
+    return testing::AssertionFailure() << "not refused";
+}
+
 TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     Fixture f;
     LayerSolver solver(f.layer, f.t.point());
-    const auto refused = [&](std::vector<Index> reduced) {
-        EXPECT_THROW((void)run_on(f.t.p, f.h, reduced, solver), std::invalid_argument);
-    };
-    refused({-1});
-    refused({8});
-    refused({3, 5, 3});
-    refused({3, 0}); // basic
-    refused({6});    // a basic slack
-    EXPECT_THROW((void)run_on(f.t.p, Dense(4, Values(4, 0.0)), {3}, solver), std::invalid_argument);
+    using Limits = std::numeric_limits<Index>;
+    for (const std::vector<Index> &reduced : {std::vector<Index>{-1},
+                                              {8},
+                                              {Limits::min()},
+                                              {Limits::max()},
+                                              {3, 5, 3},
+                                              {3, 0}, // basic
+                                              {6}}) { // a basic slack
+        EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, f.h, reduced, solver); }));
+    }
+    EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, Dense(4, Values(4, 0.0)), {3}, solver); }));
     Problem bad = f.t.p;
     bad.row[0] = 3;
-    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+    EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
     bad = f.t.p;
     bad.start[1] = 9;
-    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+    EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
     bad = f.t.p;
     bad.value.pop_back();
-    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+    EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
+
+    // H: missing starts, a wrong first start, starts that decrease (of the first row 1000 entries
+    // would be read), columns that do not exist, missing arrays. Refused without a label too.
+    const std::array<Index, 6> outer{0, 1, 2, 3, 4, 5};
+    const std::array<Index, 6> from_one{1, 1, 2, 3, 4, 5};
+    const std::array<Index, 6> decreasing{0, 1000, 2, 3, 4, 5};
+    const std::array<Index, 6> empty{};
+    const std::array<Index, 5> inner{0, 1, 2, 3, 4};
+    const std::array<Index, 5> high{0, 1, 2, 3, 5};
+    const std::array<Index, 5> low{0, 1, 2, 3, -1};
+    const std::array<double, 5> ones{1.0, 1.0, 1.0, 1.0, 1.0};
+    using View = hven::detail::cert::SymCsrView;
+    const hven::detail::cert::SparseColumns a{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
+    for (const std::vector<Index> &reduced : {f.reduced, std::vector<Index>{}}) {
+        for (const View h : {View{5, nullptr, inner.data(), ones.data()},
+                             View{5, from_one.data(), inner.data(), ones.data()},
+                             View{5, decreasing.data(), inner.data(), ones.data()},
+                             View{5, outer.data(), high.data(), ones.data()},
+                             View{5, outer.data(), low.data(), ones.data()},
+                             View{5, outer.data(), nullptr, ones.data()},
+                             View{5, outer.data(), inner.data(), nullptr}}) {
+            EXPECT_TRUE(refused([&] { (void)run_reduced_hessian(a, h, reduced, solver); }));
+        }
+        for (const View h : {View{5, outer.data(), inner.data(), ones.data()},
+                             View{5, empty.data(), nullptr, nullptr}}) {
+            EXPECT_NO_THROW((void)run_reduced_hessian(a, h, reduced, solver));
+        }
+    }
 
     Scripted wrong;
     for (const std::vector<Index> &basic :
          {std::vector<Index>{0, 1}, {0, 1, 1}, {0, 1, 8}, {0, 1, -1}}) {
         wrong.basic = basic;
-        EXPECT_THROW((void)run_on(f.t.p, f.h, {3}, wrong), std::invalid_argument);
+        EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, f.h, {3}, wrong); }));
     }
     EXPECT_EQ(wrong.calls, 0);
 }

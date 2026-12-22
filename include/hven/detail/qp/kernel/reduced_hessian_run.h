@@ -19,6 +19,9 @@
 ///
 /// What M, Z and the bounds are stands in reduced_hessian.h; every unit is 1 here. For each label
 /// the run makes two solves with the basis and one product with H, and it forms EVERY column anew.
+/// For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of A and one of
+/// H's results; then come up to 4 Cholesky factorizations of order k. The matrix and the work
+/// array of the test take 2 k^2 + k doubles.
 /// Nothing is kept between two runs, and nothing of an earlier one can be handed in: whoever calls
 /// this gets a statement about the basis, the labels and the H of this call alone.
 ///
@@ -74,11 +77,14 @@ class BasisSolver {
 
 /// The checked solves of the basis layer, with all that the layer does about a solve that fails its
 /// check: it can factorize again, repair the basis, or end the solve. `layer` and what `point`
-/// refers to must outlive it, and the layer must have been started.
+/// refers to must outlive it. The layer must have been started and have usable factors, as it has
+/// after every call that ended with kDone or kRepaired. Its proven bound of sigma has to be asked
+/// for BEFORE the run (BasisLayer::certify()); without it the result is an indication.
 ///
 /// AFTER A RUN the caller has to look at outcome(): it is the answer of the last call to the layer,
 /// to be treated like that of any solve of the caller's own (a repair has changed the labels, a
-/// status has a reason). Whether the solve then goes on is the caller's decision.
+/// status has a reason). Whether the solve then goes on is the caller's decision. After
+/// ReducedReason::kBasisChanged the event can be kStatus too: a repair that did not succeed.
 class LayerSolver final : public BasisSolver {
   public:
     LayerSolver(basis::BasisLayer &layer, const basis::KernelPoint &point,
@@ -109,12 +115,14 @@ enum class ReducedReason : std::uint8_t {
     kNone,          ///< it has
     kUnsupported,   ///< no guard for this environment; nothing was formed
     kSolveFailed,   ///< BasisSolver::Answer::kFailed, at `label`
-    kBasisChanged,  ///< a solve has changed the basis: the labels of the call are no longer right
+    kBasisChanged,  ///< a solve has changed the basis, whether it then succeeded or not: the labels
+                    ///< of the call are no longer right
     kNotFinite,     ///< H z or an entry of M is not finite, at `label`
-    kSigma,         ///< sigma is not finite or not > 0, so no column has a bound
+    kSigma,         ///< sigma is not finite or not > 0, so no column has a bound; also without a
+                    ///< label: nothing says that the basis is regular
     kColumnBound,   ///< the bound of a column is not finite although sigma is usable, at `label`
-    kNotFactorized, ///< M as computed, without a shift, has no Cholesky factor with pivots > 0, or
-                    ///< a number of the test overflows
+    kNotFactorized, ///< a diagonal entry of M as computed is not > 0, or M has, without a shift, no
+                    ///< Cholesky factor with pivots > 0, or a number of the test overflows
     kErrorTooLarge, ///< it has one, but no shift less the error of M was proven to be > 0
 };
 [[nodiscard]] const char *to_string(ReducedReason reason);
@@ -128,8 +136,9 @@ struct ReducedRun {
     bool positive_definite = false;
     BasisSigma sigma; ///< the one that was used; without rows certified and +inf
 
-    /// lambda_lo, 0 < lambda_lo <= the smallest eigenvalue of M. Defined if positive_definite is
-    /// true, but for a run without a label: M has no order then, and no number is needed.
+    /// lambda_lo, 0 < lambda_lo <= the smallest eigenvalue of M: a bound in the class of `sigma`,
+    /// so with an estimate it can be false. Defined if positive_definite is true, but for a run
+    /// without a label: M has no order then, and no number is needed.
     cert::CurvatureBound lambda;
 
     ReducedReason reason = ReducedReason::kNone;
@@ -144,20 +153,27 @@ struct ReducedRun {
     double error = std::numeric_limits<double>::infinity();
 
     // Counters.
-    Index runs = 0;         ///< 1, or 0 without a label, where nothing is formed
+    Index runs = 0;         ///< 1, or 0 if nothing is formed: without a label, or kUnsupported
     Index columns = 0;      ///< formed, each with two solves and one product with H
     int factorizations = 0; ///< Cholesky factorizations, at most 4
 };
 
 /// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the stored
-/// Hessian (n rows, also if H = 0; both triangles); `reduced` are the superbasic labels in the
-/// order of the factor. A label that is temporary does not belong there, and the result says
+/// Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice, which is
+/// not tested here; BasisFactor::reset() refuses such a matrix.
+///
+/// `reduced` must hold EVERY superbasic label (BasisLayer::superbasics() is their number), those
+/// too that have no place in a factor. The result is about the directions that move the labels
+/// handed over and hold all others. With one missing it is still true of those, but it says NOTHING
+/// about the point, and a report made of it can be false; nothing here can notice it. The matrix is
+/// in the order of `reduced`. A label that is temporary does not belong there, and the result says
 /// nothing about directions that move one.
 ///
-/// Without a label: positive definite, because no direction is left, and the solver is asked for
-/// sigma alone; it is a proof if that is certified, like any other. Without rows the solver is not
-/// used at all. The run ends at the first column that has no solution or a value that
-/// is not finite; a column without a bound does not end it, because the matrix is still of use.
+/// Without a label: positive definite if sigma is usable, because no direction is left then, and
+/// the solver is asked for sigma alone; it is a proof if that is certified, like any other.
+/// Without rows the solver is not used at all. The run ends at the first column that has no
+/// solution or a value that is not finite; a column without a bound does not end it, because the
+/// matrix is still of use.
 /// A solve that fails is a reason and no exception. Asking for a repaired basis again is a new run.
 /// @throws std::invalid_argument if a view is malformed, sizes do not fit, or a label of `reduced`
 /// does not exist, is basic or is given twice. Whatever the solver throws passes.

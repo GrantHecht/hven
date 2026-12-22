@@ -280,12 +280,15 @@ struct SecondOrderEvidence {
     bool weakly_active = false;   ///< TerminalCaps::weakly_active
     bool temporary_left = false;
 };
-/// From the strongest down; only the first two are proofs. kCertifiedStrict concerns the points
-/// that keep the working sides; far from them a better point can exist.
+/// In the order in which they are asked for, which is not one of strength: kConvex and
+/// kCertifiedStrict are proofs, kDeclared is the caller's word. It comes before kCertifiedStrict so
+/// that with declared convexity nothing of the basis or of the reduced Hessian is needed, and the
+/// report does not depend on whether the basis happens to be certified. kCertifiedStrict concerns
+/// the points that keep the working sides; far from them a better point can exist.
 enum class SecondOrder : std::uint8_t {
     kConvex,
-    kCertifiedStrict,
     kDeclared,
+    kCertifiedStrict,
     kIndicated,
     kUnverified,
 };

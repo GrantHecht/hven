@@ -449,14 +449,14 @@ HVEN_CERT_NOINLINE SecondOrder order_body(const SecondOrderEvidence &e) {
     if (e.convex) {
         return SecondOrder::kConvex;
     }
+    if (e.declared) {
+        return SecondOrder::kDeclared;
+    }
     const bool reduced = e.reduced_positive_definite && !e.temporary_left;
     const bool proven = e.reduced_sigma_class == EvidenceClass::kCertified && e.reduced_sigma > 0.0;
     if (reduced && proven && !e.weakly_active && e.basis == EvidenceClass::kCertified &&
         e.sigma_certified >= kCertifiedBasisSigma) {
         return SecondOrder::kCertifiedStrict;
-    }
-    if (e.declared) {
-        return SecondOrder::kDeclared;
     }
     return reduced && e.sigma_indicated > 0.0 ? SecondOrder::kIndicated : SecondOrder::kUnverified;
 }
