@@ -110,8 +110,9 @@ row of `contracts/ipm-driver-v021-hypotheses.md`, checked by grep at `d1b883faf`
 `x + fl(alpha·DXSL)` are the same expression, but under `-ffast-math` contraction their bits are
 not guaranteed equal in Release (IG:823 / IS:6401). The model's `α·d` is the code's
 `fl(alpha·fl(α^max·d))`. Relax's θ identity holds in ℝ only: in IEEE, `r += target − S` then
-`g + S − r` round differently. φ's `log` is `std::log`. The filter test's margins are FP
-(IFP-12). These gaps apply to every theorem below that is read against the code.
+`g + S − r` round differently. φ's `log` is `std::log`. The filter test's margins are FP,
+and the code relaxes (18) and (20) by a round-off slack that the model does not have (IFP-12).
+These gaps apply to every theorem below that is read against the code.
 -/
 
 namespace GlobalizationProofs
@@ -726,7 +727,9 @@ them. Three premises, each an explicit hypothesis:
   unconstrained.
 * **(iii) H-C-PATHS** (`hpath`'s verdicts): the code's verdicts at each rung are the merged
   acceptance tests READ AT THE TESTED POINT (`testLS`, the code's `XSL2`, IG:811-891), and the
-  filter moves exactly as the relation says.
+  filter moves exactly as the relation says. The default code does not satisfy (iii) at a step for
+  which a test of (18) or (20) holds only through its round-off slack (WB06 §3.10). The tail schemas
+  say nothing about a tail with infinitely many such steps.
 Under these and H-RELAX-FIN (`hlast`), the tail from `K` is a run of the merged relation over the
 clamp-only `ipmLS` at `μ` (`tail_lrun`, `tail_lrunA7`, `tail_lrunGated`): the verdicts transfer
 from the tested point to the committed one by `clampLS_rung_eq` (`test_reads`). Every theorem
