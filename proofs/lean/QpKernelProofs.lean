@@ -50,6 +50,7 @@ import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.RestoCertificate
 import QpKernelProofs.RestoRadius
+import QpKernelProofs.RestoCurvature
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -154,6 +155,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   scaled rows and for convex rows, and the limits of the certificate.
 * `QpKernelProofs.RestoRadius` — a candidate rule that gives such a bound with row multipliers
   alone and chooses the radii itself: what its acceptance means, and examples of its limits.
+* `QpKernelProofs.RestoCurvature` — a lower bound on the l1 violation of nonlinear rows from the
+  Hessian of the rows, for a possible later check; no procedure uses it yet.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
