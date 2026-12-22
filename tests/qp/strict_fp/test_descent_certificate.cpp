@@ -1757,6 +1757,160 @@ TEST(DescentCertExactLine, IsTheTightestEnclosure) {
     EXPECT_GE(exact, 300);
 }
 
+// ---- the exact change of the objective between two stored points ----
+
+// The second step ends at the bound 1 of x0; x1 rounds up and takes the gain away.
+TEST(DescentCertExactChange, SeesAStepOfAUnitInTheLastPlace) {
+    const std::vector<double> one{0x1.fffffffffffffp-1};
+    hc::ObjectiveChange r =
+        hc::exact_change(linear(1).view(), std::vector{-1.0}, one, std::vector{1.0});
+    EXPECT_TRUE(r.valid);
+    EXPECT_TRUE(r.falls);
+    EXPECT_EQ(r.hi, -0x1p-53);
+    const std::vector<double> x{0x1.fffffffffffffp-1, 1.0};
+    r = hc::exact_change(linear(2).view(), std::vector{-1.0, 0.75}, x,
+                         std::vector{1.0, 0x1.0000000000001p0});
+    EXPECT_TRUE(r.valid);
+    EXPECT_FALSE(r.falls);
+    EXPECT_EQ(r.hi, 0x1p-54);
+}
+
+TEST(DescentCertExactChange, IsZeroWithoutAStep) {
+    const Csr h = matrix(2, {0, 2, 4}, {0, 1, 0, 1}, {0.1, 0.3, 0.3, -0.7});
+    const std::vector<double> x{1.0 / 3.0, -1e200};
+    for (const Csr &m : {h, linear(2)}) {
+        const hc::ObjectiveChange r = hc::exact_change(m.view(), std::vector{0.1, 1e100}, x, x);
+        EXPECT_TRUE(r.valid);
+        EXPECT_FALSE(r.falls);
+        EXPECT_EQ(r.hi, 0.0);
+    }
+}
+
+// Beyond the doubles there is no answer, whichever sign the sum has. Terms may be there and cancel.
+TEST(DescentCertExactChange, AnOverflowIsNoAnswer) {
+    constexpr double kMax = std::numeric_limits<double>::max();
+    const std::vector<double> x{-1.0, 0.0};
+    for (const double c : {kMax, -kMax}) {
+        const hc::ObjectiveChange r =
+            hc::exact_change(linear(2).view(), std::vector{c, 0.0}, x, std::vector{1.0, 0.0});
+        EXPECT_FALSE(r.valid);
+        EXPECT_FALSE(r.falls);
+        EXPECT_TRUE(std::isnan(r.hi));
+    }
+    const hc::ObjectiveChange r =
+        hc::exact_change(linear(2).view(), std::vector{kMax, -kMax}, x, std::vector{kMax, kMax});
+    EXPECT_FALSE(r.valid); // kMax is left over
+    const hc::ObjectiveChange s = hc::exact_change(linear(2).view(), std::vector{kMax, -kMax},
+                                                   std::vector{1.0, 1.0}, std::vector{kMax, kMax});
+    EXPECT_TRUE(s.valid);
+    EXPECT_FALSE(s.falls);
+    EXPECT_EQ(s.hi, 0.0);
+}
+
+// The change is half the smallest double: the sign is that of the sum, not of the rounded end.
+TEST(DescentCertExactChange, IsRoundedUpWhereItUnderflows) {
+    constexpr double kEta = std::numeric_limits<double>::denorm_min();
+    const std::vector<double> x{0.0};
+    hc::ObjectiveChange r =
+        hc::exact_change(linear(1).view(), std::vector{kEta}, x, std::vector{-0.5});
+    EXPECT_TRUE(r.valid);
+    EXPECT_TRUE(r.falls);
+    EXPECT_EQ(r.hi, 0.0);
+    r = hc::exact_change(linear(1).view(), std::vector{kEta}, x, std::vector{0.5});
+    EXPECT_TRUE(r.valid);
+    EXPECT_FALSE(r.falls);
+    EXPECT_EQ(r.hi, kEta);
+}
+
+TEST(DescentCertExactChange, RefusesWhatIsNoNumber) {
+    const Csr h = matrix(1, {0, 1}, {0}, {1.0});
+    const std::vector<double> one{1.0};
+    for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        const std::vector<double> v{bad};
+        EXPECT_FALSE(hc::exact_change(h.view(), v, one, one).valid);
+        EXPECT_FALSE(hc::exact_change(h.view(), one, v, one).valid);
+        EXPECT_FALSE(hc::exact_change(h.view(), one, one, v).valid);
+        EXPECT_FALSE(hc::exact_change(matrix(1, {0, 1}, {0}, v).view(), one, one, one).valid);
+        // ... also where it meets only zeros
+        const std::vector<double> zero{0.0};
+        EXPECT_FALSE(hc::exact_change(matrix(1, {0, 1}, {0}, v).view(), one, zero, zero).valid);
+    }
+    const std::vector<double> two(2);
+    EXPECT_THROW((void)hc::exact_change(h.view(), two, one, one), std::invalid_argument);
+    EXPECT_THROW((void)hc::exact_change(h.view(), one, two, one), std::invalid_argument);
+    EXPECT_THROW((void)hc::exact_change(h.view(), one, one, two), std::invalid_argument);
+}
+
+// Against exact fractions: the sign, and the smallest double that is not below the change.
+TEST(DescentCertExactChange, IsExactAndRoundedUpOnce) {
+    int falls = 0;
+    int rises = 0;
+    int stays = 0;
+    for (int trial = 0; trial < 3000; ++trial) {
+        SCOPED_TRACE(trial);
+        Gen g(case_seed(91, trial));
+        const int spread = trial % 3 == 0 ? 150 : 1;
+        const int shift = trial % 3 == 1 ? -355 : trial % 3 == 0 ? -300 : 0; // some underflow
+        const auto number = [&] {
+            const auto v = static_cast<double>(g.irange(-2, 2));
+            const int e = g.irange(0, 4);
+            return scale2(v, e * spread + shift);
+        };
+        const auto n = static_cast<std::size_t>(1 + trial % 4);
+        const bool linear_only = trial % 5 == 0;
+        std::vector<std::vector<double>> full(n, std::vector<double>(n, 0.0));
+        for (std::size_t i = 0; i < n && !linear_only; ++i) {
+            for (std::size_t j = i; j < n; ++j) {
+                full[i][j] = full[j][i] = number();
+            }
+        }
+        Csr h = linear(static_cast<Index>(n));
+        std::vector<double> c;
+        std::vector<double> x;
+        std::vector<double> x_plus;
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                if (full[i][j] != 0.0) {
+                    h.inner.push_back(static_cast<Index>(j));
+                    h.values.push_back(full[i][j]);
+                }
+            }
+            h.outer[i + 1] = static_cast<Index>(h.inner.size());
+            c.push_back(number());
+            x.push_back(number());
+            x_plus.push_back(g.irange(0, 2) == 0 ? x.back() : number());
+        }
+        const hc::ObjectiveChange r = hc::exact_change(h.view(), c, x, x_plus);
+        ASSERT_TRUE(r.valid);
+        Dyadic twice = orc::dy_zero();
+        for (std::size_t i = 0; i < n; ++i) {
+            for (const auto &[at, sign] : {std::pair{&x_plus, 1.0}, std::pair{&x, -1.0}}) {
+                const Dyadic xi = orc::dy_mul(dy(sign), dy((*at)[i]));
+                twice = orc::dy_add(twice, orc::dy_mul(dy(2.0), orc::dy_mul(dy(c[i]), xi)));
+                for (std::size_t j = 0; j < n; ++j) {
+                    twice = orc::dy_add(twice,
+                                        orc::dy_mul(xi, orc::dy_mul(dy(full[i][j]), dy((*at)[j]))));
+                }
+            }
+        }
+        const int sign = orc::dy_sign(twice);
+        EXPECT_EQ(r.falls, sign < 0);
+        ++(sign < 0 ? falls : sign > 0 ? rises : stays);
+        EXPECT_GE(orc::dy_cmp(orc::dy_mul(dy(2.0), dy(r.hi)), twice), 0);
+        EXPECT_LT(orc::dy_cmp(orc::dy_mul(dy(2.0), dy(hc::pred(r.hi))), twice), 0);
+
+        const EnvState before = save_env();
+        impose_env(1, true);
+        const hc::ObjectiveChange again = hc::exact_change(h.view(), c, x, x_plus);
+        restore_env(before);
+        EXPECT_EQ(again.falls, r.falls);
+        EXPECT_EQ(again.hi, r.hi);
+    }
+    EXPECT_GT(falls, 500);
+    EXPECT_GT(rises, 500);
+    EXPECT_GT(stays, 100);
+}
+
 // The slope of a released label is its multiplier times the label's entry in d; the slack of a row
 // that was multiplied by 2^k is tested in the units of the caller's row.
 TEST(DescentCertSlope, IsTestedPerUnitOfTheLabel) {

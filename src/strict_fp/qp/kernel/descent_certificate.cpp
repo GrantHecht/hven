@@ -436,6 +436,33 @@ HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<cons
     return {g.value, g.hi, k.value, k.lo, k.hi, true};
 }
 
+HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<const double> c,
+                                               std::span<const double> x,
+                                               std::span<const double> x_plus) {
+    constexpr ObjectiveChange kNoAnswer{false, false, kNaN};
+    if (!finite_span(c) || !finite_span(x) || !finite_span(x_plus)) {
+        return kNoAnswer;
+    }
+    ExactAccumulator twice; // refuses an entry of H that is not finite, also beside a 0
+    for (Index j = 0; j < h.n; ++j) {
+        twice.add_product({2.0, c[j], x_plus[j]});
+        twice.add_product({2.0, c[j], x[j]}, true);
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const Index k = h.inner[p];
+            twice.add_product({x_plus[j], h.values[p], x_plus[k]});
+            twice.add_product({x[j], h.values[p], x[k]}, true);
+        }
+    }
+    const bool falls = twice.sign() == ExactSign::kNegative;
+    const Enclosure e = enclose(twice);
+    if (!std::isfinite(e.value) || !std::isfinite(e.hi)) {
+        return kNoAnswer;
+    }
+    // Half of a double is one, unless it is subnormal: then the next one up.
+    const double half = 0.5 * e.hi;
+    return {true, falls, 2.0 * half < e.hi ? succ(half) : half};
+}
+
 HVEN_CERT_NOINLINE bool slope_body(double slope, double tolerance, double entry, int exponent) {
     const double size = std::ldexp(std::fabs(slope), exponent);
     return std::isfinite(size) && size <= mul_dn(tolerance, std::fabs(entry));
@@ -638,6 +665,19 @@ LineModel exact_line_model(SymCsrView h, std::span<const double> c, std::span<co
     }
     const FpEnvGuard guard;
     return exact_line_body(h, c, x, d);
+}
+
+ObjectiveChange exact_change(SymCsrView h, std::span<const double> c, std::span<const double> x,
+                             std::span<const double> x_plus) {
+    check_csr(h);
+    check_size(c.size(), h.n, "c");
+    check_size(x.size(), h.n, "x");
+    check_size(x_plus.size(), h.n, "x_plus");
+    if (!FpEnvGuard::supported()) {
+        return {false, false, kNaN};
+    }
+    const FpEnvGuard guard;
+    return change_body(h, c, x, x_plus);
 }
 
 bool slope_within(double slope, double tolerance, double entry, int exponent) {

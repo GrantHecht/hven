@@ -150,6 +150,26 @@ struct LineModel {
 [[nodiscard]] LineModel exact_line_model(SymCsrView h, std::span<const double> c,
                                          std::span<const double> x, std::span<const double> d);
 
+/// The change q(x_plus) - q(x) between two STORED points, from the QP's own c and H and without
+/// rounding, however short the step is. With certify_descent() the rounding of x_plus can hide the
+/// gain of a step of a few units in the last place.
+///   2 (q(x_plus) - q(x)) = sum_j (2 c_j x_plus_j - 2 c_j x_j)
+///                          + sum_jk (x_plus_j H_jk x_plus_k - x_j H_jk x_k)
+/// is formed as one hven::detail::ExactAccumulator. `falls` iff the exact change is negative; `hi`
+/// is the smallest double that is not below it, so it can be 0 although the objective falls. valid
+/// is false, and nothing is said about the sign, if a value is not finite or if twice the change is
+/// beyond the largest double. A term that overflows and cancels does no harm. h as
+/// hessian_entry_bound() accepts it, both triangles stored; without an entry for a linear
+/// objective.
+struct ObjectiveChange {
+    bool valid;
+    bool falls;
+    double hi;
+};
+[[nodiscard]] ObjectiveChange exact_change(SymCsrView h, std::span<const double> c,
+                                           std::span<const double> x,
+                                           std::span<const double> x_plus);
+
 /// Whether the slope along the direction of a label is within the tolerance of the label's
 /// multiplier: 2^exponent |slope| <= tolerance *dn |entry|. `entry` is the direction's entry at the
 /// label, so the answer does not depend on the direction's length; `exponent` is that of the row

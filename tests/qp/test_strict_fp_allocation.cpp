@@ -208,6 +208,7 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
     LineModel rounded{};
     LineModel exact{};
     StepChoice step{};
+    ObjectiveChange change{};
     const Count n = run([&] {
         (void)scaled_tolerance(h, c, x, 1e-8, tolerance);
         (void)gradient_with_bound(h, c, x, g, eps_g);
@@ -216,11 +217,13 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
         exact = exact_line_model(h, c, x, d);
         step = choose_step(exact, 1.0);
         (void)slope_within(-1.0, tolerance, 1.0, 3);
+        change = exact_change(h, c, x, d);
         (void)certify_descent(step.alpha, rounded, g, eps_g, h_d, eps_h, eps_h, 2.0);
     });
     EXPECT_GT(tolerance, 0.0);
     EXPECT_TRUE(rounded.valid);
     EXPECT_EQ(exact.kappa_hat, 2.0);
+    EXPECT_EQ(change.hi, -0.25);
     EXPECT_EQ(n.guarded, 0);
 }
 
