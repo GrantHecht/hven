@@ -132,7 +132,10 @@ std::vector<Index> open_snapped(KernelProblem &problem);
 struct ProblemReading {
     /// The smallest label whose bounds cross by more than the feasibility tolerance, or, for a row
     /// with crossed_rows_as_two, by more than cert::crossed_row_tolerance; -1 if there is none.
-    /// Then the problem has no feasible point and `problem` is not complete.
+    /// Then no point is inside the bounds, or no point satisfies the row at both sides within the
+    /// feasibility tolerance, and `problem` is not complete. For a row that says nothing about
+    /// cert::read_rows: at large |x| its limits are wider, and a point can pass at both sides.
+    /// Without crossed_rows_as_two the middle of such a row can be within the tolerance of both.
     Index crossed = -1;
     /// lower <= upper for every structural of the box; false is a defect.
     bool box_ordered = true;

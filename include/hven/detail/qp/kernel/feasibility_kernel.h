@@ -16,8 +16,14 @@
 
 /// @file
 /// @brief The feasibility phases of the classical active-set QP kernel: from a problem and a start
-/// to a point at which every row and every bound has been tested, or to a certified proof that
-/// there is none, or to an honest failure.
+/// to a point at which every row and every bound has been tested, or to a proof that no point
+/// inside the bounds satisfies every row within the feasibility tolerance, or to an honest failure.
+///
+/// The two do not exclude each other. The test of a row allows the feasibility tolerance and a
+/// bound on the rounding error of the row, which grows with the numbers in it. So a point can pass
+/// although no point is within the tolerance alone, and then the start and the options decide which
+/// of the two answers is given. A proof with ProofCounters::limit_margin = 1 excludes such a point
+/// too.
 ///
 /// Phase 0 moves the basic variables onto the working rows. Phase 1 minimizes the sum of
 /// infeasibilities with the primal simplex method extended by superbasic variables, one entering
@@ -130,7 +136,8 @@ struct KernelOptions {
     /// caller's sides, and the sides may cross by as much as leaves a point that passes the test at
     /// both (cert::crossed_row_tolerance), about twice the feasibility tolerance. Without it they
     /// may cross by the tolerance, like bounds of a variable, and the tests read the value or the
-    /// range between them.
+    /// range between them; sides that cross by more are then "infeasible" although a point can be
+    /// within the tolerance of both.
     bool crossed_rows_as_two = true;
     /// Accept a certificate of infeasibility also where its gap exceeds only the second margin of
     /// cert::farkas_margin, the sum of the weighted limits of the row test. The first one is ten
@@ -281,7 +288,7 @@ struct ProofCounters {
     Index limit_margin = 0;
 };
 
-/// As here without KernelOptions::derive_sides.
+/// Of KernelOptions::derive_sides. Where the option is off, all of them have the values given here.
 struct DerivedSideCounters {
     Index side_missing = 0;    ///< certificates refused because a needed side is missing
     Index limit_missing = 0;   ///< refused by the first margin where the second one does not exist,
@@ -357,12 +364,16 @@ struct KernelResult {
     /// count from the moved ones.
     std::vector<double> tolerance_lower;
     std::vector<double> tolerance_upper;
-    /// By row, of the caller's rows; 0 unless the reason is kFarkasCertificate. Then y proves by
-    /// itself that the rows cannot hold in the box, and is bitwise what verify_farkas_exact read:
+    /// By row, of the caller's rows; 0 unless the reason is kFarkasCertificate. Then y is bitwise
+    /// what verify_farkas_exact read, and unless derived_sides.certified is 1 it proves by itself
+    /// that the rows cannot hold in the box:
     ///   min over the box of sum y_i a_i'x > sum_{y_i > 0} y_i row_upper_i
     ///                                       + sum_{y_i < 0} y_i row_lower_i,
     /// while every x that satisfies the rows has <=. The box is the kernel's, with the range
     /// [upper, lower] of every snapped pair. No entry weights a side that does not exist.
+    /// With derived_sides.certified = 1 this holds for the box with the derived sides, which are
+    /// not returned: TraceKind::kDerivedLower and kDerivedUpper report them. In the kernel's own
+    /// box the minimum can then be -infinity, and y alone proves nothing.
     std::vector<double> multipliers;
     /// By row and by variable, in the caller's units, with c + H x - A'y = z: the multipliers of
     /// the optimality phase, y_i > 0 at a lower side. Not 0 only for kIterationLimit in that phase:
@@ -377,9 +388,10 @@ struct KernelResult {
     /// are the caller's two sides, so it can be positive at every point.
     double row_violation_abs = 0.0;
     Index row_violation_row = -1;
-    /// Rows that fail cert::read_rows; a crossed pair counts with the value or, once opened, the
-    /// range it was given. 0 for kFeasible. -1: not read, because the solve did not begin or its
-    /// floating-point mode was lost.
+    /// Rows that fail cert::read_rows. A row whose own sides cross is read at both of the caller's
+    /// sides; without KernelOptions::crossed_rows_as_two at the value or, once opened, the range it
+    /// was given. 0 for kFeasible, and it can be 0 for kInfeasible (see the head of this file). -1:
+    /// not read, because the solve did not begin or its floating-point mode was lost.
     Index rows_beyond_tol = -1;
 
     /// The last test of cert::read_end_point: the row whose residual was the largest part of its

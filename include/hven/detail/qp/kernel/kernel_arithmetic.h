@@ -33,9 +33,11 @@ enum class PairOrder : std::uint8_t {
 /// positive.
 [[nodiscard]] PairOrder read_pair(double lower, double upper, double tolerance);
 
-/// The most by which the two sides of a row may cross for a point between them to pass read_rows at
-/// both: 2 (feasibility_tolerance + gamma_{terms+1} min(|lower|, |upper|)), every operation rounded
-/// down, with the number of stored entries of the row. Finite.
+/// The largest crossing of the two sides of a row that is accepted: 2 (feasibility_tolerance +
+/// gamma_{terms+1} min(|lower|, |upper|)), every operation rounded down, with the number of stored
+/// entries of the row. Finite. Up to it an activity in the middle passes read_rows at both sides,
+/// whatever x is. It is not the most with which any point passes: the limits of read_rows grow with
+/// |x|, and this bound does not know x.
 [[nodiscard]] double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
                                            double feasibility_tolerance);
 
