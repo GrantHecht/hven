@@ -951,7 +951,7 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
       ends the solve (C1); the two elastic refusal routes disagree below `feasibility_tol`, and a
       refused answer can enter the elastic route at any `h` through a certificate row refusal
       (C2); the failure-step offer gates on the raw step (C3).
-41. **The certified exit of the restoration read the wrong status (2026-12-22); UNREVIEWED.** The
+41. **The certified exit of the restoration read the wrong status (2026-12-22); REVIEWED.** The
     exit writes keep the restored point on a certified infeasible verdict, else only if it is no
     worse than the entry point (RS-11). The code tests the status that the parent reports,
     `st.resto.status == kInfeasible && infeasibility_certified` (S:8877). `exitState` had
@@ -964,6 +964,11 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     meaning with it. Lean: `exitState_certified`, and an example with three rows on which the two
     exits end at different points (`certified_exit_differs`, `certified_can_be_worse`), in the new
     module `SqpDriverRestoExit`. Row: RS-11.
+    After the review (2026-12-22, one automated reader) the field `certified` is described as the
+    code writes it: the flag also needs a claim and no refutation by the second-order check. The
+    sheet had named one factor of it only. The model does not enforce this: `exitState` keeps an
+    answer that is `optimal` and certified without a claim. The code has no such answer, so the
+    model allows more than the code there.
 
 ---
 

@@ -581,6 +581,9 @@ structure SubOut (σ : Sig) where
   hR : Rd
   pricedFeas : Rd
   stalled : Bool
+  /-- The flag as the claiming arm writes it (S:8791-8799): the phase ended optimal with a claim,
+  the second-order check did not refute the point, and `feasibility_subsolve_certifies(…)` holds;
+  false on every other answer. RECORDED: the model does not tie the bit to a claim. -/
   certified : Bool
   /-- `stopped_in_recovery` (S:8460-8482) -/
   stopped : Bool
