@@ -14007,8 +14007,8 @@ TEST(SqpGl0, TheSwitchingRatioIsInfiniteAtZeroViolationAndAbsentWithoutAStep) {
         << "12b-2: the first record is stepless (no attempt reached it)";
 }
 
-// The ratio is built without a division at a zero denominator: no FE_DIVBYZERO / FE_INVALID,
-// so a measure-only quantity neither dirties the FP flags nor trips an FP trap.
+// A zero denominator raises neither FE_DIVBYZERO nor FE_INVALID, whatever the optimizer does with
+// the division: a measure-only quantity neither dirties the FP flags nor trips an FP trap.
 TEST(SqpGl0, TheSwitchingRatioRaisesNoFloatingPointFlagAtZeroViolation) {
     volatile double pos = 3.5;
     volatile double neg = -3.5;

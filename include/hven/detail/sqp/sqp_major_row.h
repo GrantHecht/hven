@@ -22,15 +22,23 @@ namespace hven {
 namespace detail {
 
 /// GL-0: the switching ratio pred_df / denominator, where denominator = kFunnelDelta * h^2.
-/// A zero denominator never reaches a division, so FE_DIVBYZERO and FE_INVALID stay clear (a
-/// measure-only quantity must not dirty the FP state or trip an FP trap): the result is +/-inf by
-/// the sign of pred_df when it is nonzero, and quiet NaN when pred_df is zero (or NaN). The
-/// division itself always runs on a nonzero divisor (1.0 stands in for a zero denominator), so an
-/// optimizer that speculates it into a select cannot raise a flag either. A nonzero denominator
-/// divides exactly as written.
+/// At a zero denominator the result is +/-inf by the sign of pred_df when it is nonzero, and quiet
+/// NaN when pred_df is zero (or NaN); a nonzero denominator divides exactly as written.
+///
+/// A zero denominator raises neither FE_DIVBYZERO nor FE_INVALID. The ratio is report-only: a
+/// consumer that runs with floating-point traps enabled must not die in a quotient whose value
+/// nothing uses.
+///
+/// THE VOLATILE DIVISOR IS WHAT KEEPS THAT PROMISE; do not simplify it. Without FENV_ACCESS the
+/// compiler may assume that nobody observes the flags, at every optimization level above -O0 and
+/// without fast-math too. A plain branch around the division may therefore become a division
+/// computed first and discarded afterwards, and in `x / (zero ? 1.0 : d)` the 1.0 may be dropped,
+/// because the quotient is unused exactly where it would matter. Both were observed. The volatile
+/// object fixes the divisor that is divided by.
 inline double switching_ratio_value(double pred_df, double denominator) {
     const bool zero_denominator = denominator == 0.0;
-    const double quotient = pred_df / (zero_denominator ? 1.0 : denominator);
+    const volatile double divisor = zero_denominator ? 1.0 : denominator;
+    const double quotient = pred_df / divisor;
     if (!zero_denominator) {
         return quotient;
     }
