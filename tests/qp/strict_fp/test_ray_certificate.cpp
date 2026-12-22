@@ -804,6 +804,9 @@ TEST(RayReport, NothingIsClaimedWithoutAFallOrWithBadNumbers) {
     expect_nothing(one_bound(kInf, -1.0, kNaN));
     expect_nothing(one_bound(kInf, -kInf, 0.0));
     expect_nothing(one_bound(kNaN, -1.0, 0.0));
+    Problem beside({}, 2); // also of a variable that does not move
+    beside.bounds(1, kNaN, kInf);
+    expect_nothing(report(beside, {0.0, 0.0}, {1.0, 0.0}, -1.0, 0.0, 0.0));
     const Problem p({}, 1);
     expect_nothing(report(p, {kNaN}, {1.0}, -1.0, 0.0, 0.0));
     expect_nothing(report(p, {0.0}, {kInf}, -1.0, 0.0, 0.0));
@@ -914,6 +917,9 @@ TEST(RayCertificate, WhatDoesNotFitIsAnError) {
     EXPECT_THROW((void)approached_sides(p.system(), d), std::invalid_argument);
     p = good;
     p.role[1] = RayLabel::kReduced; // in no list
+    EXPECT_THROW((void)approached_sides(p.system(), d), std::invalid_argument);
+    p = good;
+    std::swap(p.role[0], p.role[1]); // as many basic labels as the list has, but not those
     EXPECT_THROW((void)approached_sides(p.system(), d), std::invalid_argument);
     p = good;
     p.basic[1] = 4;
