@@ -461,10 +461,12 @@ TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheStepOnly) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kNonbasic, S::kBasic}));
 }
 
+// ---- steps as short as the rounding of the new point -------------------------------------------
+
 // x1 = 1e8 + x0 and a way of 1e-8 to the bound of x0. The objective is -x1, whose neighbour is
-// 1.5e-8 away: the error bound of the stored step is larger than its gain. Exact sums of the line
-// change nothing about that. The point stays, and the released label is held again.
-TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsNotMade) {
+// 1.5e-8 away: the error bound of the stored step is larger than its gain, also with the exact sums
+// of the line. The objective at the two stored points is lower by 2^-26, exactly.
+TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
     Qp q{{{-1.0, 1.0}}, {{1e8, 1e8}}, {{-1.0, 1e-8}, {-kInf, kInf}}};
     q.cost = {0.0, -1.0};
     KernelStart start;
@@ -473,18 +475,57 @@ TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsNotMade) {
     start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
     KernelResult r = solve(q.input(), start);
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
-    EXPECT_EQ(r.x, start.x);
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kBasic, S::kNonbasic}));
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{1e-8, 1e8 + 0x1p-26}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
+    EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
     EXPECT_EQ(r.optimality.exact_line_models, 1);
-    EXPECT_EQ(r.optimality.steps, 0);
-    EXPECT_EQ(r.optimality.releases_undone, 1);
+    EXPECT_EQ(r.optimality.steps, 1);
+    EXPECT_EQ(r.optimality.steps_exact_descent, 1);
+    EXPECT_EQ(r.optimality.steps_booked, 0);
+    EXPECT_EQ(r.optimality.step_ascent_hi, 0.0);
+    EXPECT_EQ(r.optimality.releases_undone, 0);
     q.upper[0] = 1e-7; // seven units
     r = solve(q.input(), start);
     EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
     EXPECT_EQ(r.x[0], 1e-7);
     EXPECT_EQ(r.optimality.exact_line_models, 0);
+}
+
+TEST_F(OptimalityPhase, TheLastUnitBeforeABound) {
+    Qp q{{}, {}, {{0.0, 1.0}}};
+    q.cost = {-1.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {1.0 - 0x1p-53};
+    start.labels.state = {S::kSuperbasic};
+    start.labels.side = {NonbasicSide::kLower};
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, std::vector<double>{1.0});
+    EXPECT_EQ(r.optimality.steps_exact_descent, 1);
+    EXPECT_EQ(r.optimality.steps_booked, 0);
+}
+
+// The row is 2^-28 away from x0 = 1e8, a quarter of a unit: the new point is the old one. The row
+// is added by a step of length 0, and there is nothing to book.
+TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
+    Qp q{{{1.0, -1.0}}, {{-kInf, 0x1p-28}}, {{-kInf, kInf}, {1e8, 1e8}}};
+    q.cost = {-1.0, 0.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {1e8, 1e8};
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic}));
+    EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);
+    EXPECT_EQ(r.counters.zero_steps, 1);
+    EXPECT_EQ(r.optimality.steps, 0);
+    EXPECT_EQ(r.optimality.steps_booked, 0);
+    EXPECT_EQ(r.optimality.steps_exact_descent, 0);
 }
 
 TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {

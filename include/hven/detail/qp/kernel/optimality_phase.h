@@ -9,10 +9,12 @@
 /// @brief The optimality phase of the classical active-set QP kernel: from the feasible end of the
 /// feasibility phases along directions of certified descent.
 ///
-/// Every step of positive length is made by certified_axpy and is kept only if certify_descent
-/// proves, for the stored points, that the objective c'x + x'Hx / 2 falls, and if the new point
-/// passes cert::read_end_point. Otherwise the point stays. The labels can change without a step: a
-/// side that x is on is added at once.
+/// Every step of positive length is made by certified_axpy and is kept only if the new point passes
+/// cert::read_end_point and the objective c'x + x'Hx / 2 is shown to fall between the two stored
+/// points, by certify_descent or by cert::exact_change. One exception: a step to a side whose gain
+/// is lost in the rounding of the new point is made once for each side's label between two resets;
+/// OptimalityCounters::step_ascent_hi bounds what such steps have cost. Otherwise the point stays.
+/// The labels can change without a step: a side that x is on is added at once.
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first

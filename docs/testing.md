@@ -1818,6 +1818,8 @@ They sit in `src/qp/kernel/optimality_phase.cpp`, hven's own Apache-2.0 code: no
 * `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
   have barred it.
 * `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
+* `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
+  asked for where a step has no certificate. `label` is the one that stops the step, or -1.
 
 **Why it is needed.** A solve that is off by much is caught by its own check, so how far updated factors put a
 multiplier off is rounding noise, and what the rule against ends on such factors prevents cannot be shown from

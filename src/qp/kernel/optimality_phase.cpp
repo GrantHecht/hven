@@ -116,6 +116,7 @@ bool Solve::start_optimality() {
     two_.carried = -1;
     two_.released = -1;
     two_.evaluated.clear();
+    two_.booked.clear();
     // The phase goes on from the present point. It has passed cert::read_end_point like the saved
     // one, and cert::read_rows too unless the release has been used up.
     saved_.reset();
@@ -257,6 +258,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         return next;
     }
     if (end_point_of_step(x_).passed) {
+        two_.booked.clear();
         return read_gradient() ? Next::kGoOn : Next::kEnd;
     }
     ++out_.optimality.reentries;
@@ -615,6 +617,13 @@ void Solve::collect_optimality_sides() {
     add(two_.carried);
 }
 
+Solve::Work Solve::zero_step(const Stop &stop) {
+    trace(TraceKind::kStep, stop.label, 0.0);
+    ++count_.zero_steps;
+    count_.zero_step_run_max = std::max(count_.zero_step_run_max, ++zero_run_);
+    return add_side(stop, false);
+}
+
 Solve::Work Solve::follow_direction() {
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_direction) {
@@ -719,16 +728,39 @@ Solve::Work Solve::follow_direction() {
                 snap[0] = {static_cast<cert::Index>(s.label), bound(s.label, s.side)};
                 snaps = 1;
             }
+            const bool formed =
+                form_step(step.alpha, std::span<const cert::Snap>(snap.data(), snaps));
             bool certified =
-                form_step(step.alpha, std::span<const cert::Snap>(snap.data(), snaps)) &&
-                cert::certify_descent(step.alpha, model, gradient, error, two_.product,
-                                      two_.product_error, deviation_, two_.largest_entry)
-                    .certified;
+                formed && cert::certify_descent(step.alpha, model, gradient, error, two_.product,
+                                                two_.product_error, deviation_, two_.largest_entry)
+                              .certified;
 #ifdef HVEN_TESTING
             using Seam = testing::OptimalityPhaseSeam;
             certified = certified && !(Seam::refuses_descent && Seam::refuses_descent(exact));
 #endif
-            if (certified) {
+            bool falls_exactly = false;
+            bool booked = false;
+            cert::ObjectiveChange change{};
+            if (formed && !certified && exact) {
+                // The step can be as short as the rounding of the new point. Then the objective is
+                // compared at the two stored points themselves.
+                const Index by = to_side && blocker >= 0 ? stop().label : Index{-1};
+                if (by >= 0 && x_new_ == x_) {
+                    return zero_step(stop()); // to a row: a variable would stand at its bound
+                }
+                change = cert::exact_change(h, p_.cost, x_, x_new_);
+#ifdef HVEN_TESTING
+                if (Seam::on_change) {
+                    Seam::on_change(change, by);
+                }
+#endif
+                falls_exactly = certified = change.valid && change.falls;
+                // Rounding has cost more than the step gains. It is made all the same, once for
+                // each label that stops it, and what it costs is reported.
+                booked = !certified && change.valid && by >= 0 &&
+                         std::find(two_.booked.begin(), two_.booked.end(), by) == two_.booked.end();
+            }
+            if (certified || booked) {
                 const cert::EndPoint there = end_point_of_step(x_new_);
                 if (!there.passed) {
                     const Work work =
@@ -743,8 +775,20 @@ Solve::Work Solve::follow_direction() {
                 }
                 two_.moved = true;
                 take_step();
-                zero_run_ = 0;
+                if (booked) {
+                    two_.booked.push_back(stop().label);
+                    ++out_.optimality.steps_booked;
+                    const double sum = cert::add_up(out_.optimality.step_ascent_hi, change.hi);
+                    if (finite(sum)) {
+                        out_.optimality.step_ascent_hi = sum;
+                    } else {
+                        out_.optimality.ascent_unbounded = true;
+                    }
+                } else {
+                    zero_run_ = 0; // a booked step has gained nothing
+                }
                 ++out_.optimality.steps;
+                out_.optimality.steps_exact_descent += falls_exactly ? 1 : 0;
                 trace(TraceKind::kStep, to_side && blocker >= 0 ? stop().label : -1, step.alpha);
                 two_.undecided_steps =
                     step.kind == cert::StepKind::kSafeUndecided ? two_.undecided_steps + 1 : 0;
@@ -767,10 +811,7 @@ Solve::Work Solve::follow_direction() {
             }
         }
         if (blocker >= 0 && step_may_be_zero(sides_[at(blocker)])) {
-            trace(TraceKind::kStep, stop().label, 0.0);
-            ++count_.zero_steps;
-            count_.zero_step_run_max = std::max(count_.zero_step_run_max, ++zero_run_);
-            return add_side(stop(), false);
+            return zero_step(stop());
         }
     }
 

@@ -292,6 +292,8 @@ class Solve {
     void collect_optimality_sides();
     // The column that is to enter for the basic label r.
     Work find_entering(Index r, EnteringChoice &choice);
+    // The stop is added where x stands.
+    Work zero_step(const Stop &stop);
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
 

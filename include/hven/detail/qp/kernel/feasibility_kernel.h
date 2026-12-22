@@ -260,6 +260,12 @@ struct OptimalityCounters {
     Index undecided_column_solves = 0;
     Index undecided_resolved_by_solve = 0;
     Index reentries = 0; ///< resets after which the feasibility phases had to go on
+    // Steps as short as the rounding of the new point, on which no rounded certificate decides: the
+    // objective was compared exactly at the two stored points.
+    Index steps_exact_descent = 0; ///< it falls
+    Index steps_booked = 0;        ///< it does not, but the step without rounding lowers it
+    double step_ascent_hi = 0.0;   ///< an upper bound of what the latter have cost together
+    bool ascent_unbounded = false; ///< that bound is no double: nothing is claimed
 };
 
 struct KernelResult {

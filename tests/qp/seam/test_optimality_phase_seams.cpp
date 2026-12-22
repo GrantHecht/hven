@@ -29,6 +29,7 @@ namespace {
 using namespace hven::detail::kernel;
 using hven::detail::basis::BasisReason;
 using hven::detail::basis::UpdateOutcome;
+using hven::detail::cert::ObjectiveChange;
 using hven::kernel_test::events;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
@@ -77,6 +78,17 @@ class OptimalityPhaseSeams : public ::testing::Test {
         start.labels.side.assign(n + 1, NonbasicSide::kLower);
     }
 
+    // No proof of a descent: neither a rounded one nor by the exact change of the objective.
+    static void no_descent_is_shown() {
+        Phase::refuses_descent = [](bool) { return true; };
+        Phase::on_change = [](ObjectiveChange &c, Index) { c.valid = false; };
+    }
+    // Every step costs 2^-54.
+    static void every_step_is_booked() {
+        Phase::refuses_descent = [](bool) { return true; };
+        Phase::on_change = [](ObjectiveChange &c, Index) { c = {true, false, 0x1p-54}; };
+    }
+
     // x0 goes to the row at 4 and replaces its slack; x1 goes down and takes x0 to its bound.
     Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
     KernelStart start;
@@ -108,7 +120,7 @@ TEST_F(OptimalityPhaseSeams, ARefusedStepIsReadOnceMoreByExactSums) {
 }
 
 TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
-    Phase::refuses_descent = [](bool) { return true; };
+    no_descent_is_shown();
     KernelResult r = solve();
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
@@ -139,7 +151,7 @@ TEST_F(OptimalityPhaseSeams, ASideLeftForNothingIsTakenBack) {
     const KernelResult free = solve();
     EXPECT_EQ(events(trace, TraceKind::kEnter).front().label, 2);
     EXPECT_EQ(free.x, (std::vector<double>{-10.0, 0.0}));
-    Phase::refuses_descent = [](bool) { return true; };
+    no_descent_is_shown();
     const KernelResult r = solve();
     EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
     EXPECT_EQ(r.x, start.x);
@@ -163,6 +175,191 @@ TEST_F(OptimalityPhaseSeams, ASideCloseByIsAddedWithoutAStep) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic}));
     EXPECT_EQ(r.optimality.exact_line_models, 0);
     EXPECT_EQ(r.optimality.steps, 0);
+}
+
+// ---- a step whose rounding costs more than it gains ---------------------------------------------
+
+// x0 is stopped by its upper bound, then by its lower one. The second time the step is not made:
+// the point and the labels are those before the label was released.
+TEST_F(OptimalityPhaseSeams, ALabelIsBookedOnce) {
+    q = Qp{{{2.0, 2.0}}, {{-kInf, 2.0}}, {{-2.0, 1.0}, {0.0, 3.0}}};
+    q.cost = {-2.0, -3.0};
+    every_step_is_booked();
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 0.0}));
+    EXPECT_EQ(r.optimality.steps, 1);
+    EXPECT_EQ(r.optimality.steps_booked, 1);
+    EXPECT_EQ(r.optimality.releases_undone, 2); // and once more with fresh factors
+    EXPECT_LE(r.optimality.step_ascent_hi, 0x1p-54 + 0x1p-106);
+    options.max_iterations = static_cast<int>(r.iterations) - 1;
+    const KernelResult before = solve();
+    EXPECT_EQ(before.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.x, before.x);
+    EXPECT_EQ(r.labels.state, before.labels.state);
+    EXPECT_EQ(r.labels.side, before.labels.side);
+    EXPECT_EQ(r.shift, before.shift);
+}
+
+// x0 is stopped twice, with a reset between.
+TEST_F(OptimalityPhaseSeams, AfterAResetALabelIsBookedAgain) {
+    q = Qp{{{2.0, -2.0, 2.0}}, {{-kInf, 1.0}}, {{-1.0, 2.0}, {-1.0, 3.0}, {-3.0, 1.0}}};
+    q.cost = {1.0, 4.0, 2.0};
+    every_step_is_booked();
+    std::vector<Index> stopped;
+    std::vector<std::size_t> resets;
+    Phase::on_change = [&](ObjectiveChange &c, Index label) {
+        c = {true, false, 0x1p-54};
+        stopped.push_back(label);
+    };
+    on_event = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kReset) {
+            resets.push_back(stopped.size());
+        }
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(stopped, (std::vector<Index>{3, 1, 0, 2, 0}));
+    ASSERT_FALSE(resets.empty());
+    EXPECT_EQ(resets.front(), 4U);
+    EXPECT_EQ(r.optimality.steps_booked, 5);
+    EXPECT_GE(r.optimality.step_ascent_hi, 5.0 * 0x1p-54);
+    EXPECT_LE(r.optimality.step_ascent_hi, 5.0 * 0x1p-54 * (1.0 + 0x1p-48));
+}
+
+// The reset after four steps loses the end point, and the feasibility phases go on. What was booked
+// before them does not count afterwards: x0 stops a step a second time.
+TEST_F(OptimalityPhaseSeams, AfterAReentryALabelIsBookedAgain) {
+    q = Qp{{{2.0, -2.0, 2.0}}, {{-kInf, 1.0}}, {{-1.0, 2.0}, {-1.0, 3.0}, {-3.0, 1.0}}};
+    q.cost = {1.0, 4.0, 2.0};
+    every_step_is_booked();
+    int resets = 0;
+    bool at_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        at_reset = at_reset || (e.kind == TraceKind::kReset && resets++ == 0);
+    };
+    Phase::refuses_end_point = [&] { return std::exchange(at_reset, false); };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{-1.0, -1.0, -3.0}));
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.optimality.starts, 2);
+    EXPECT_EQ(r.optimality.steps_booked, 5);
+}
+
+// x0 is stopped at 0 by the row, which then takes it along with x1 to its bound 1. There x1 is on
+// its own bound. The expansion allows a short step where the distance is 0; it is refused, and the
+// side is added without one: a step of length 0, one of length 1 that is booked, and one of length
+// 0.
+TEST_F(OptimalityPhaseSeams, OnlyAStepWithADescentEndsARunOfZeroSteps) {
+    q = Qp{{{1.0, -1.0}}, {{-kInf, 0.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-2.0, -2.0};
+    every_step_is_booked();
+    KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 1.0}));
+    EXPECT_EQ(steps(), (std::vector<double>{0.0, 1.0, 0.0}));
+    EXPECT_EQ(r.optimality.steps_booked, 1);
+    EXPECT_EQ(r.counters.zero_step_run_max, 2);
+    // The same with the true change of the objective, -4.
+    Phase::on_change = nullptr;
+    r = solve();
+    EXPECT_EQ(steps(), (std::vector<double>{0.0, 1.0, 0.0}));
+    EXPECT_EQ(r.optimality.steps_exact_descent, 1);
+    EXPECT_EQ(r.counters.zero_step_run_max, 1);
+}
+
+// A step is counted when it is made, also one whose descent only the exact change shows.
+TEST_F(OptimalityPhaseSeams, AnExactDescentIsCountedWithItsStep) {
+    q = Qp{{}, {}, {{0.0, 1.0}}};
+    q.cost = {-1.0};
+    start.kind = StartKind::kWarm;
+    start.x = {1.0 - 0x1p-53};
+    start.labels.state = {S::kSuperbasic};
+    start.labels.side = {NonbasicSide::kLower};
+    EXPECT_EQ(solve().optimality.steps_exact_descent, 1);
+    Phase::refuses_end_point = [] { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified);
+    EXPECT_EQ(r.optimality.steps, 0);
+    EXPECT_EQ(r.optimality.steps_exact_descent, 0);
+}
+
+// The way of x0 to its bound is 2^-53 and the slope -1/16. x1 goes along by 5/4 of the way and is
+// rounded up to 2^-52, which costs 3/4 2^-52: together the objective rises by 2^-54. The start of a
+// solve puts x1 onto the row, so the point is set where the phase begins.
+class OptimalityPhaseBooked : public OptimalityPhaseSeams {
+  protected:
+    OptimalityPhaseBooked() {
+        q = Qp{{{-1.25, 1.0}}, {{-0.25, -0.25}}, {{0.0, 1.0}, {0.0, 2.0}}};
+        q.cost = {-1.0, 0.75};
+        start.kind = StartKind::kWarm;
+        start.x = before;
+        start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+    }
+    void SetUp() override {
+        reset();
+        Phase1::on_end_point = [this](std::span<double> x) {
+            std::copy(before.begin(), before.end(), x.begin());
+        };
+    }
+    static void expect_cost(const KernelResult &r) { // 2^-54 and at most one double above
+        EXPECT_EQ(r.optimality.steps_booked, 1);
+        EXPECT_GE(r.optimality.step_ascent_hi, 0x1p-54);
+        EXPECT_LE(r.optimality.step_ascent_hi, 0x1p-54 + 0x1p-106);
+        EXPECT_FALSE(r.optimality.ascent_unbounded);
+    }
+    const std::vector<double> before{1.0 - 0x1p-53, 1.0};
+    const std::vector<double> after{1.0, 1.0 + 0x1p-52};
+};
+
+TEST_F(OptimalityPhaseBooked, TheStepIsMadeAndItsCostReported) {
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, after);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
+    EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
+    EXPECT_EQ(r.optimality.steps, 1);
+    EXPECT_EQ(r.optimality.steps_exact_descent, 0);
+    expect_cost(r);
+}
+
+TEST_F(OptimalityPhaseBooked, NothingIsBookedBeforeTheEndPointHasPassed) {
+    Phase::refuses_end_point = [] { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified);
+    EXPECT_EQ(r.x, before);
+    EXPECT_EQ(r.optimality.steps_booked, 0);
+    EXPECT_EQ(r.optimality.step_ascent_hi, 0.0);
+}
+
+TEST_F(OptimalityPhaseBooked, ARiseWithoutABoundIsSaidToHaveNone) {
+    Phase::on_change = [](ObjectiveChange &c, Index label) {
+        EXPECT_EQ(label, 0);
+        EXPECT_TRUE(c.valid);
+        EXPECT_FALSE(c.falls);
+        EXPECT_EQ(c.hi, 0x1p-54);
+        c.hi = std::numeric_limits<double>::max();
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, after);
+    EXPECT_EQ(r.optimality.steps_booked, 1);
+    EXPECT_TRUE(r.optimality.ascent_unbounded);
+    EXPECT_TRUE(std::isfinite(r.optimality.step_ascent_hi));
+}
+
+// x0 is basic and is to leave for x1, which may not enter. x1 has moved: the step stays.
+TEST_F(OptimalityPhaseBooked, AnExchangeThatIsGivenUpKeepsTheStepAndItsCost) {
+    start.labels.state = {S::kBasic, S::kSuperbasic, S::kNonbasic};
+    Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.x, after);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kNonbasic}));
+    expect_cost(r);
 }
 
 // ---- small pivots ------------------------------------------------------------------------------
@@ -832,7 +1029,9 @@ TEST_F(OptimalityPhaseEnds, ATrialIsRepeatedInTheSameIteration) {
     bool fresh_too = false;
     bool updated = false;
     Phase::on_direction = [&](std::span<double>, bool u) { updated = u; };
-    Phase::refuses_descent = [&](bool) { return updated || (fresh_too && !asked.empty()); };
+    const auto refused = [&] { return updated || (fresh_too && !asked.empty()); };
+    Phase::refuses_descent = [&](bool) { return refused(); };
+    Phase::on_change = [&](ObjectiveChange &c, Index) { c.valid = c.valid && !refused(); };
     KernelResult r = solve();
     EXPECT_EQ(r.x, kBest);
     ASSERT_EQ(asked.size(), 1u);
