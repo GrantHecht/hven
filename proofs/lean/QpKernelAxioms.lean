@@ -1044,3 +1044,14 @@ import QpKernelProofs
 #print axioms QpKernelProofs.RestoCurvature.square_accepted
 #print axioms QpKernelProofs.RestoCurvature.line_refused
 #print axioms QpKernelProofs.RestoCurvature.cap_not_covered
+#print axioms QpKernelProofs.RestoRadius.Accepts.linViol_ge_of_jac
+#print axioms QpKernelProofs.RestoRadius.Accepts.linViol_pos_of_jac
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.bounds
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.radius_le
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Bounds.theta_sub_lowerC_le
+#print axioms QpKernelProofs.RestoRadius.Accepts.of_rounded
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.accepts
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.passes
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.linViol_ge
+#print axioms QpKernelProofs.RestoRadius.rounded_example
+#print axioms QpKernelProofs.RestoRadius.radius_down_countermodel

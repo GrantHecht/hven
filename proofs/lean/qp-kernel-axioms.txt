@@ -975,3 +975,16 @@
 'QpKernelProofs.RestoCurvature.square_accepted' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.RestoCurvature.line_refused' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.RestoCurvature.cap_not_covered' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.Accepts.linViol_ge_of_jac' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.Accepts.linViol_pos_of_jac' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Sound.bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Sound.radius_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Bounds.theta_sub_lowerC_le' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'QpKernelProofs.RestoRadius.Accepts.of_rounded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Sound.accepts' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Sound.passes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.RoundedTest.Sound.linViol_ge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.rounded_example' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RestoRadius.radius_down_countermodel' depends on axioms: [propext, Classical.choice, Quot.sound]
