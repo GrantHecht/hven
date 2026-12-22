@@ -36,17 +36,21 @@ struct DirectionNorm {
 
 /// As RatioTest, but the limit can stand without a blocker.
 struct OptimalityRatio {
-    Index binding = -1; ///< index of the side that gave the limit; -1: no side stops the step
-    double limit = 0.0; ///< read only if binding >= 0
-    Index blocker = -1; ///< index of the side the step ends at. -1 with binding >= 0: no side
-                        ///< reached by then has a rate of kPivotTolerance times the norm
-    double step = 0.0;  ///< read only if blocker >= 0
+    bool stopped = false; ///< a side has a rate beyond the noise, however far away it is. Only if
+                          ///< this is false does no side stop the direction
+    Index binding = -1;   ///< index of the side that gave the limit; -1: there is none, or the
+                          ///< distance over the rate overflows for every one
+    double limit = 0.0;   ///< read only if binding >= 0
+    Index blocker = -1;   ///< index of the side the step ends at. -1 with binding >= 0: no side
+                          ///< reached by then has a rate of kPivotTolerance times the norm
+    double step = 0.0;    ///< read only if blocker >= 0
 };
 /// Pass 1: the largest step at which every side with rate_beyond_noise stays within its tolerance.
 /// Pass 2: among the sides reached by then whose rate is at least kPivotTolerance `norm`, the one
 /// with the largest rate, ties to the smallest label. The step goes exactly to a bound; to a row
 /// side it is at least its expansion / rate and at most the limit. A side whose distance over rate
-/// overflows takes part in neither pass. `norm` is the finite value of direction_norm.
+/// overflows is only counted (OptimalityRatio::stopped). `norm` is the finite value of
+/// direction_norm.
 [[nodiscard]] OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm);
 /// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side is reached whatever the
 /// comparison of the two quotients says.

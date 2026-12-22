@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -660,7 +661,11 @@ Solve::Work Solve::follow_direction() {
     collect_optimality_sides();
     const OptimalityRatio ratio = optimality_ratio(sides_, norm.value);
     Index blocker = ratio.blocker;
-    double limit = ratio.binding < 0 ? kInf : ratio.step;
+    // Without a limit only if no side stops the direction. If every quotient overflows, a side
+    // does, and this is not "unbounded".
+    double limit = !ratio.stopped      ? kInf
+                   : ratio.binding < 0 ? std::numeric_limits<double>::max()
+                                       : ratio.step;
     if (ratio.binding >= 0 && blocker < 0) {
         // Its pivot is small for the direction. It can still be added if it is the carried label
         // itself or a column can replace it.

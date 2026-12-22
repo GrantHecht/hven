@@ -129,12 +129,18 @@ TEST(KernelOptimalityRatio, TheBindingSideIsReachedWhateverItsQuotient) {
     EXPECT_EQ(r.step, 1.0); // the bound itself
 }
 
-TEST(KernelOptimalityRatio, AQuotientThatOverflowsIsNoLimit) {
+// It gives no limit, but it stops the direction all the same. One within the noise does not.
+TEST(KernelOptimalityRatio, ASideWhoseQuotientOverflowsIsStillASide) {
     const HardSide far = bound(0, -1e300, 1e-300);
     EXPECT_EQ(optimality_ratio(Sides{far}, 1e-300).binding, -1);
+    EXPECT_EQ(optimality_ratio(Sides{far}, 1e-300).blocker, -1);
+    EXPECT_TRUE(optimality_ratio(Sides{far}, 1e-300).stopped);
+    EXPECT_FALSE(optimality_ratio(Sides{far}, 1.0).stopped);
+    EXPECT_FALSE(optimality_ratio(Sides{}, 1.0).stopped);
     const OptimalityRatio r = optimality_ratio(Sides{far, bound(1, -1.0, 1e-300)}, 1e-300);
     EXPECT_EQ(r.binding, 1);
     EXPECT_EQ(r.blocker, 1);
+    EXPECT_TRUE(r.stopped);
 }
 
 // ---- the step to one side, and whether it may have length 0 ----

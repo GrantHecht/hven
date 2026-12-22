@@ -285,6 +285,59 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
 
 // A side is left for a multiplier of the wrong sign, and a fixed variable for none.
 TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
+// The distance over the rate is no double. The side is there all the same, so this is not
+// "unbounded". The longest step there is cannot be certified, and nothing changes.
+TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
+    Qp bounds{{}, {}, {{-1.5e308, 1.5e308}}};
+    bounds.cost = {-1.0};
+    KernelStart start;
+    start.x = {-1.5e308};
+    for (const double infinite_bound : {kInf, 1.7e308}) {
+        KernelInput in = bounds.input();
+        in.infinite_bound = infinite_bound;
+        const KernelResult r = solve(in, start);
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+        EXPECT_EQ(r.x, start.x);
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
+    }
+    // The row holds up to 1e19 / 2^-962.
+    Qp row{{{0x1p-962}}, {{-kInf, 1e19}}, {{-kInf, kInf}}};
+    row.cost = {-1.0};
+    const KernelResult r = solve(row.input());
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0}));
+    row.row_upper = {kInf}; // without it nothing stops x0
+    EXPECT_EQ(solve(row.input()).reason, KernelReason::kUnbounded);
+}
+
+// A shift left by a step is taken back also before "unbounded", and the answer is read again.
+TEST_F(OptimalityPhase, AShiftIsTakenBackBeforeUnbounded) {
+    Qp q{{{1.0, 1.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -0.5};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    ASSERT_EQ(steps().size(), 1U);
+    EXPECT_GT(steps()[0], 0.0);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.counters.exit_tests_reevaluated, 1);
+}
+
+// Every end has multipliers for all rows and variables, also one before the solve begins.
+TEST_F(OptimalityPhase, CrossedBoundsReturnMultipliersOfFullLength) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{1.0, -1.0}, {-10.0, 10.0}}};
+    const KernelResult r = minimize(q.input(), {});
+    EXPECT_EQ(r.reason, KernelReason::kCrossedBounds);
+    EXPECT_EQ(r.row_multipliers, (std::vector<double>{0.0}));
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
+}
+
     Qp q{{}, {}, {{0.0, 10.0}}};
     for (const double c : {-1.0, 1.0}) {
         q.cost = {c};

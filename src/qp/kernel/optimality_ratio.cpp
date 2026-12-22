@@ -48,6 +48,7 @@ OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm) {
         if (!rate_beyond_noise(sides[c].rate, norm)) {
             continue;
         }
+        out.stopped = true;
         const double step = tolerance_reached(sides[c]);
         if (std::isfinite(step) && (out.binding < 0 || step < out.limit)) {
             out.limit = step;
@@ -60,6 +61,7 @@ OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm) {
 OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double norm, double limit,
                                        Index binding) {
     OptimalityRatio out;
+    out.stopped = true;
     out.binding = binding;
     out.limit = limit;
     for (std::size_t c = 0; c < sides.size(); ++c) {
