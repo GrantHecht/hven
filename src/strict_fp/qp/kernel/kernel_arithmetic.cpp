@@ -305,7 +305,9 @@ double limit_of(const RowSize &row, double side, double ftol) {
 
 HVEN_CERT_NOINLINE double crossed_row_body(double terms, double l, double u, double ftol) {
     const double rounding = product_dn(gamma_dn(terms), std::min(std::fabs(l), std::fabs(u)));
-    return std::min(2.0 * sum_dn(ftol, rounding), std::numeric_limits<double>::max());
+    // Without a rounding term the sum is below ftol, and a point can miss both sides by ftol.
+    const double limit = std::max(2.0 * ftol, 2.0 * sum_dn(ftol, rounding));
+    return std::min(limit, std::numeric_limits<double>::max());
 }
 
 HVEN_CERT_NOINLINE RowChange change_body(const ScaledRows &rows, std::span<const double> x,

@@ -437,6 +437,23 @@ TEST(KernelCrossedRows, TheSidesMayCrossByTwiceTheTolerance) {
     EXPECT_EQ(beyond.r.label, 1);
 }
 
+// ... and by no more, to the last bit.
+TEST(KernelCrossedRows, TwiceTheToleranceIsTheLimit) {
+    const double twice = 2.0 * 1e-9;
+    for (const double gap : {std::nextafter(twice, 0.0), twice}) {
+        for (const double sign : {1.0, -1.0}) {
+            const Outcome s =
+                solve(sign > 0.0 ? crossed_row(gap, 0.0) : crossed_row(0.0, -gap), kAsTwo);
+            ASSERT_EQ(s.r.status, KernelStatus::kFeasible);
+            EXPECT_EQ(s.r.x, (std::vector<double>{sign * 0.5 * gap}));
+            EXPECT_EQ(s.r.row_violation_abs, 0.5 * gap);
+        }
+    }
+    const Outcome beyond = solve(crossed_row(std::nextafter(twice, kInf), 0.0), kAsTwo);
+    EXPECT_EQ(beyond.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(beyond.r.reason, KernelReason::kCrossedBounds);
+}
+
 // The bounds of a variable have no tolerance.
 TEST(KernelCrossedRows, BoundsOfVariablesMayNot) {
     for (const double gap : {0.5e-9, 1e-9, 1.5e-9, 1.99e-9}) {

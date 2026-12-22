@@ -35,9 +35,10 @@ enum class PairOrder : std::uint8_t {
 
 /// The largest crossing of the two sides of a row that is accepted: 2 (feasibility_tolerance +
 /// gamma_{terms+1} min(|lower|, |upper|)), every operation rounded down, with the number of stored
-/// entries of the row. Finite. Up to it an activity in the middle passes read_rows at both sides,
-/// whatever x is. It is not the most with which any point passes: the limits of read_rows grow with
-/// |x|, and this bound does not know x.
+/// entries of the row, but at least 2 feasibility_tolerance. Finite. Where the first is the larger
+/// one, an activity in the middle passes read_rows at both sides, whatever x is. A crossing beyond
+/// the result has no point within the tolerance of both sides. It is not the most with which any
+/// point passes: the limits of read_rows grow with |x|, and this bound does not know x.
 [[nodiscard]] double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
                                            double feasibility_tolerance);
 

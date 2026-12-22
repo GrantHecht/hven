@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -933,6 +934,22 @@ TEST(KernelArithmetic, TheMiddleOfACrossedRowIsAcceptedAtBothSides) {
     EXPECT_GT(near, 5000);
     EXPECT_GT(far, 1000);
     EXPECT_EQ(crossed_row_tolerance(1, 0.0, -1.0, 1e308), std::numeric_limits<double>::max());
+}
+
+// Beside a side 0 there is no rounding term, and the formula alone, rounded down, is below twice
+// the tolerance: the point 1e-9 is within 1e-9 of both sides 2e-9 and 0.
+TEST(KernelArithmetic, TwoSidesMayCrossByTwiceTheTolerance) {
+    for (const double tolerance : {1e-9, 1e-6, 0.1, 0x1p-1074}) {
+        const double twice = 2.0 * tolerance;
+        for (const auto &[l, u] : {std::pair{twice, 0.0}, std::pair{0.0, -twice}}) {
+            const double limit = crossed_row_tolerance(1, l, u, tolerance);
+            EXPECT_EQ(limit, twice);
+            EXPECT_EQ(read_pair(l, u, limit), PairOrder::kNear);
+        }
+        EXPECT_EQ(read_pair(std::nextafter(twice, kInf), 0.0,
+                            crossed_row_tolerance(1, std::nextafter(twice, kInf), 0.0, tolerance)),
+                  PairOrder::kCrossed);
+    }
 }
 
 TEST(KernelArithmetic, TheLargestViolationIsReadAtTheGivenSides) {
