@@ -74,9 +74,11 @@ enum class Family : std::uint8_t {
     kSmallEntries, ///< linear; a quarter of the entries between 2^-56 and 2^-43
     kConvex,       ///< H = 2^-s B'B, not diagonal, often singular
     kIndefinite,
-    kRecorded, ///< six fixed ones, unbounded: known_answers_recorded.h
+    kRecorded,      ///< six fixed ones, unbounded: known_answers_recorded.h
+    kMediumEntries, ///< like the small ones, but between 2^-42 and 2^-35: a pivot of this size is
+                    ///< above the noise of a direction and below the kernel's pivot tolerance
 };
-/// The families of make_problem().
+/// The families of make_problem() that are solved if none is named: all but kMediumEntries.
 inline constexpr std::array<Family, 5> kFamilies{Family::kDependentRows, Family::kLinear,
                                                  Family::kSmallEntries, Family::kConvex,
                                                  Family::kIndefinite};
@@ -98,6 +100,8 @@ inline const char *name_of(Family f) {
         return "indefinite";
     case Family::kRecorded:
         return "recorded";
+    case Family::kMediumEntries:
+        return "medium";
     }
     return "?";
 }
@@ -810,20 +814,37 @@ inline double whole(Draw &draw, Index low, Index high) {
     return static_cast<double>(low + draw.below(high - low + 1));
 }
 
-// Whole numbers, tenths or numbers with a fraction of 29 bits; for the family of the small entries
-// one in four between 2^-56 and 2^-43.
+// The exponents of the small entries, k in 2^-k: `count` numbers from `first` on.
+struct SmallSizes {
+    Index first = 0;
+    Index count = 0; // 0: there are no such entries
+    int operator()(Draw &draw) const { return static_cast<int>(first + draw.below(count)); }
+};
+inline SmallSizes small_sizes(Family family) {
+    switch (family) {
+    case Family::kSmallEntries:
+        return {44, 13};
+    case Family::kMediumEntries:
+        return {36, 7};
+    default:
+        return {};
+    }
+}
+
+// Whole numbers, tenths or numbers with a fraction of 29 bits; one in four is small if there are
+// small sizes, 2^-k to 2 * 2^-k.
 struct Entries {
     int kind = 0;
-    bool small = false;
+    SmallSizes small;
     double operator()(Draw &draw) const {
         constexpr std::array<double, 6> kWhole{0.0, 1.0, -1.0, 2.0, -3.0, 5.0};
         constexpr std::array<double, 31> kTenths{
             0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5,
             1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0};
         const double sign = draw.below(2) == 0 ? 1.0 : -1.0;
-        if (small && draw.below(4) == 0) {
+        if (small.count > 0 && draw.below(4) == 0) {
             const double size = whole(draw, 8, 15) / 8.0;
-            return sign * std::ldexp(size, -static_cast<int>(44 + draw.below(13)));
+            return sign * std::ldexp(size, -small(draw));
         }
         if (kind == 0) {
             return kWhole[static_cast<std::size_t>(draw.below(6))];
@@ -1095,8 +1116,8 @@ inline void price_growing_columns(Draw &draw, Problem &p) {
 
 // One more variable with the entry 2^-k in one more row, so that the minimizer has the size 2^k in
 // it, and a multiplier of that size: along the way to it the row seems to stand still.
-inline void add_far_column(Draw &draw, Problem &p) {
-    const int k = static_cast<int>(44 + draw.below(13));
+inline void add_far_column(Draw &draw, Problem &p, const SmallSizes &small) {
+    const int k = small(draw);
     const double side = whole(draw, 1, 9);
     const double cost = -whole(draw, 1, 3);
     Values row;
@@ -1234,7 +1255,7 @@ inline Problem make_problem(Family family, Truth truth, int number) {
     Draw common(seed);
     Draw own(seed + 100000000U * (1U + static_cast<std::uint64_t>(truth)));
     Draw places(seed + 900000000U);
-    const Entries entry{number % 3, family == Family::kSmallEntries};
+    const Entries entry{number % 3, small_sizes(family)};
     const bool concave = family == Family::kIndefinite;
     const bool flat = concave && truth == Truth::kUnbounded && number % 2 == 1;
     const Polyhedron from = polyhedron(common, entry, family == Family::kDependentRows, flat);
@@ -1273,8 +1294,8 @@ inline Problem make_problem(Family family, Truth truth, int number) {
         }
         make_bounded(own, p, from);
         price_growing_columns(own, p);
-        if (family == Family::kSmallEntries && number % 2 == 1) {
-            add_far_column(own, p);
+        if (entry.small.count > 0 && number % 2 == 1) {
+            add_far_column(own, p, entry.small);
         }
         break;
     case Truth::kUnbounded:
