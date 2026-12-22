@@ -178,8 +178,8 @@ struct StepChoice {
 ///          +up sum_up_j (BIG_j *up delta_hi_j)
 ///          +up (((0.5 *up h_max) *up S) *up S),
 ///   BIG_j = (|g_hat_j| +up eps_g_j) +up (alpha *up (|h_d_j| +up eps_h_j)),  S = sum_up_j
-///   delta_hi_j, P = (alpha *up alpha) *up kappa_hi if kappa_hi >= 0, else (alpha *dn alpha) *up
-///   kappa_hi,
+///   delta_hi_j, P = (alpha *up alpha) *up kappa_hi if kappa_hi > 0, (alpha *dn alpha) *up
+///   kappa_hi if kappa_hi < 0, and 0 if kappa_hi = 0,
 /// (sum_up: s = 0; s = s +up v_j in index order). `certified` iff alpha > 0, every input and T_hi
 /// are finite, every error bound and h_max are non-negative, and T_hi < 0. t_hi is T_hi (an upper
 /// bound on q(x+) - q(x) whenever it is finite and the inputs are as stated in the file comment),

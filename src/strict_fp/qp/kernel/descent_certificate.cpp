@@ -437,9 +437,14 @@ HVEN_CERT_NOINLINE DescentReading descent_body(double alpha, const LineModel &m,
         !finite_nonneg_span(eps_h) || !finite_nonneg_span(delta_hi)) {
         return refused;
     }
-    // P: the upper end of alpha^2 kappa_hi over alpha^2 in [alpha *dn alpha, alpha *up alpha].
-    const double p = m.kappa_hi >= 0.0 ? mul_up(mul_up(alpha, alpha), m.kappa_hi)
-                                       : mul_up(mul_dn(alpha, alpha), m.kappa_hi);
+    // P: the upper end of alpha^2 kappa_hi over alpha^2 in [alpha *dn alpha, alpha *up alpha]; 0
+    // for kappa_hi = 0, also where alpha *up alpha is not finite.
+    double p = 0.0;
+    if (m.kappa_hi > 0.0) {
+        p = mul_up(mul_up(alpha, alpha), m.kappa_hi);
+    } else if (m.kappa_hi < 0.0) {
+        p = mul_up(mul_dn(alpha, alpha), m.kappa_hi);
+    }
     const double line = add_up(mul_up(alpha, m.gamma_hi), mul_up(0.5, p));
     double first_order = 0.0; // sum_up_j BIG_j *up delta_hi_j
     double s = 0.0;           // sum_up_j delta_hi_j

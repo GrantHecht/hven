@@ -1656,6 +1656,29 @@ TEST(DescentCertFixture, OverflowingLineTermIsCertified) {
     report("fixture overflowing line term", t);
 }
 
+// A linear objective and a step whose square overflows: alpha^2 kappa is 0 all the same, and the
+// decrease is certified. At 2^511 the square is still finite, and the bound has the same terms.
+// With any positive kappa_hi the overflow stays a refusal.
+TEST(DescentCertFixture, ZeroCurvatureHasNoQuadraticTerm) {
+    Tally t;
+    for (const double alpha : {0x1p511, 0x1p512, 1e200, 0x1p1000}) {
+        SCOPED_TRACE(alpha);
+        const Case c = one_var(0.0, -1.0, 0.0, 1.0, alpha);
+        const Readings r = run_module(c);
+        ASSERT_TRUE(r.have_lm && r.lm.valid && r.ok_axpy && r.have_rd);
+        EXPECT_EQ(r.lm.kappa_hi, 0.0);
+        EXPECT_TRUE(std::isfinite(r.rd.t_hi));
+        EXPECT_TRUE(r.rd.certified);
+        check_case(c, t); // T_hi and the decrease against exact arithmetic
+        const std::vector<double> none;
+        const double eta = pow2(-1074);
+        const hc::DescentReading rd = hc::certify_descent(alpha, model(-1.0, -1.0, 0.0, -eta, eta),
+                                                          none, none, none, none, none, 0.0);
+        EXPECT_EQ(rd.certified, alpha < 0x1p512);
+    }
+    report("fixture long linear steps", t);
+}
+
 // Underflow: a step of a few eta moves a subnormal x, and the bound still covers it.
 TEST(DescentCertFixture, SubnormalSteps) {
     Tally t;
