@@ -419,6 +419,33 @@ names the review commit of its group (the Lean docstrings carry no review status
   that is not part of the repository. Not covered: the proof steps, that a program overflows only
   under the hypotheses, and any C++ procedure. It gives no permitted wording.
 
+- **Group 11, a margin for row limits that depend on the point** (`MarginBox`) — statement review,
+  2026-12-22, read before it was committed, by one automated reader, which wrote none of it. Its
+  finding is about `certifies_no_accepted`: the theorem says what the design text cites; its
+  hypotheses can be met; it speaks about the threshold that was passed, so it applies only if that
+  threshold covers the weighted sum of the limits. A second automated reader, which put the module
+  into the library and wrote none of these four statements, has read `certifies_no_accepted`,
+  `rowLim_le`, `abs_le_box` and `rowLim_hull`: 4 FAITHFUL. They are unchanged since; the docstrings
+  are by that second reader. **UNREVIEWED**, added by the second reader:
+  `certifies_no_accepted_weighted`, `margin_example` and the four values `wv_*`. The reason for the
+  first: a row without a finite side can enter the test with weight 0 and an arbitrary side, and
+  then a point that passes the row test need not satisfy the hypothesis of `certifies_no_accepted`
+  on that row. The new statement assumes nothing of rows with weight 0, and the reviewed one now
+  follows from it. Compared with a design text that is not part of the repository. Not covered: the
+  proof steps, that a program rounds its limits and its threshold in the safe direction, and any
+  C++ procedure. It gives no permitted wording.
+
+- **Group 17, prices divided by column norms** (`PriceScale`) — statements and proofs by an
+  automated reader of the design text, 2026-12-22; the author of that text, also automated, has
+  recalculated and compiled them before they were committed. A third automated reader, which put
+  the module into the library, has read `score_rows`, `score_rows_phase1`, `score_rows_phase2`,
+  `score_column`, `same_best` and `violated_needed`: 6 FAITHFUL; their statements are unchanged
+  since, and one of them has a new name (`violated_needed`). **UNREVIEWED**, added by that third
+  reader: `price_column` (the signs of the reduced costs for the unit of one variable, which
+  `score_column` does not state), `mult_rows` as a statement of its own (it was a step in the proof
+  of `score_rows`), and the docstrings. Not covered: rounding, the ratio test, tolerances, and any C++
+  procedure. It gives no permitted wording.
+
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
   (2 blocking findings, both in the text at the head of the module: it equated a small `G` with
@@ -526,6 +553,7 @@ Linux implementations.
 | `LabelR6.lean` | r6 spec §1 | the 0.2.0 release labeller `QpSecondOrder` (`labelR6`): per-label claims, `kStructural` positive semidefiniteness, the `kIndicated` counterexamples, irrelevance of the declaration (group 10f) |
 | `ExactAcc.lean` | §11 T6(b), code `exact_sum` @ `8b9280332` | binary64 decoding and the integer `ExactAccumulator`: exact placement, no integer overflow, exact sign (groups 11a–11b) |
 | `FarkasExact.lean` | §5.4.3, §11 T6(b), code `walk_engine` @ `8b9280332` | `farkas_exact_exceeds` decides the exact certificate; composition with Theorem F(i) (group 11c) |
+| `MarginBox.lean` | two-phase kernel rules | a threshold with which that certificate excludes every point of the box that passes a row test whose limit depends on the point (group 11c) |
 | `Obligations.lean` | r5 PO B1, T-R2 r5 §1.2 | PO-RANK-NEED counterexamples and the Frobenius-norm perturbation bound (group 12) |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
@@ -569,6 +597,7 @@ Linux implementations.
 | `RebasisStart.lean` | two-phase kernel rules | a re-basis attempt at the start of a solve: comparison, restoration, trigger, work (group 17) |
 | `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
 | `PricingLink.lean` | two-phase kernel rules | a run of the pricing pass as a path of the label model; direction solves and label rules over a sequence of passes (group 17) |
+| `PriceScale.lean` | two-phase kernel rules | prices divided by column norms: a common factor of all rows, and the unit of one variable (group 17) |
 | `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
 | `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
 | `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, a changed Jacobian, what a rounded evaluation has to satisfy, and examples of its limits (group 18) |
@@ -1436,10 +1465,11 @@ a computed norm also holds for entries that were stepped up. With it the `ε` of
 and the residuals of an exchange are proved for the numbers a program computes, in the model.
 Reviewed on the same day (see the record).
 
-Four kinds of result, not to be confused:
+Five kinds of result, not to be confused:
 - *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `PhiConvert`, `LuCert`,
   `KernelTerminal`, `MultiplierBound`, `SlopeBound`. The exponent range is unbounded, so overflow is
   outside the statements;
+- *exact real arithmetic*: `PriceScale`;
 - *the 53-bit grid*: `TwoSum` proves exactness for every nearest rounding with subnormals, without overflow. It
   cannot be derived from the laws of `FPModel` (`twosum_not_from_FPModel`);
 - *abstract machines*: `TermRep`, `TermZero`, `ResetModel`, `Phase1Labels`, `EntryLabels`, `RebasisStart`,
@@ -1480,6 +1510,7 @@ Four kinds of result, not to be confused:
 | `RebasisStart` | `outcome_part`, `outcome_cert`, `attempts_est`, `unchanged_fires_iff`, `grown_fires`, `rejections_le_scaled`, `start_work_one`; limits `plain_loses`, `alternating_fires_iff`, `estimate_too_large` | after an accepted or a rejected re-basis attempt at the start of a solve the partition rule, the finite sides, the basis size and a certified bound stand; an attempt is rejected if the new basis needs a repair, cannot be factorized, has too many superbasics or lowers the estimate below `f` times the old one; one attempt leaves at least `f` times the estimate, `k` attempts in a row at least `f ^ k` times; with an unchanged condition reading and no repair the trigger fires at every 23rd warm start; at most 46 factorizations at a start with one attempt, failed ones included, 45 if it is accepted | a stated limit: several accepted attempts can together lower the estimate by the factor `f ^ k`, and the comparison does not prevent it; estimates are real numbers and nothing is claimed about singular values: an estimate can be far too large; that a rejection restores the state is the rule itself, and that the restored basis can be factorized again is assumed; the labels of a candidate are assumed to be a reduced re-basis, and a certified bound to follow the refresh rule; at most one attempt per start, and limits on the reading, are hypotheses; repairs are not counted, and a repair that writes the condition record is not modelled; no bound on the number of attempts over many solves |
 | `PricingRestart` | `restarts_le`, `restarts_attained`, `segment_solves_le`, `pass_solves_le`, `result_from_standing` | at most 21 restarts in one pass, and the model allows 21; at most `n` direction solves between two restarts, `n` the size of a set that contains every candidate; at most `22·nx` in the whole pass, `nx` the number of labels that are not basic; the result rests on the factors that stand at the end | what makes a solve fail is a free choice; solves repeated inside a reaction to test new factors are not counted; the link to the label model in `Phase1Labels` is in `PricingLink` |
 | `PricingLink` | `run_iff_trace`, `trace_path`, `tried_image`, `trace_counts`, `passes_work`, `passes_between`, `entry_passes_work`; limits `path_without_run`, `endNone_without_run`, `kept_set_no_refactor` | every run of the model of a pass (`PricingRestart`) in which a restart empties the ineligible set, as the rule says, is mapped, event by event, to a path of the label model (`Phase1Labels`), with the same tries in the same order, except those whose solve failed, and the same restarts on new factors, also when the pass is cut by a repair or an error; over a sequence of passes joined by label events, from arbitrary inherited labels too, the partition rule, the finite sides and the size of the basis are kept, and at most `22·nx·(c + 1)` direction solves are made, failed ones included, `c` the number of steps, abandoned exchanges, repairs, discarded answers, re-evaluations and resets | one direction only: the label model has paths that are no run; a restart that keeps the ineligible set is no `refactor` event of the label model; the number `c` is not bounded here, so neither is the work of phase 1; candidates are unpinned and nonbasic or superbasic; both sides of a variable or row with equal bounds are finite, and every step ends at a finite side; one stay in phase 1; not counted: multiplier solves, refinement, solves repeated inside a reaction; the order of the candidates and what makes a solve fail are free; that a pass starts on the factors the one before it left is not modelled |
+| `PriceScale` | `mult_rows`, `score_rows`, `score_rows_phase1`, `score_rows_phase2`, `score_column`, `price_column`, `same_best`; limit `violated_needed` | added 2026-12-22, see its record for what is reviewed. Candidates are ordered by the size of the reduced cost over the 2-norm of the stored column (1 for a slack). A common factor `r` of all rows leaves every phase-1 score unchanged, if no structural variable is outside its box, and divides every phase-2 score by `r`; the unit of one variable leaves every score unchanged, in phase 1 if that variable is inside its box. Without the first condition the order can change | exact arithmetic, a nonsingular basis, no empty structural column among those scaled, a given set of candidates; nothing about the ratio test, tolerances or the number of iterations; no code is claimed to use this order |
 | `DriftModel` | `protocol_bound`, `protocol_progress`, `protocol_status`, `unfixable_once`, `quiescent_only`, `exit_rerun_bound`, `answer_not_stale`, `phase_one_residual` | work of one drift protocol run (at most 23 factorizations, 22 without a remake); checks run only at quiescent points; an exit answer is acted on only after its tests were evaluated at the current point and with the standing factors | drift is a function of the point and the working data (a deterministic row pass in the code); that one evaluation of the exit tests uses the standing factors is part of the rules |
 
 [CHANGED 2026-12-21] `RepairRule.remove_ne` (group 10d) asks for a nonempty removal set only when the basis is NOT
@@ -1542,6 +1573,7 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `scan_sign`, `sign_exact`, `run_sign`, `accSign_exact` | `ES.cpp:233-247` | proved | `sign()` = sign of the exact real sum of the products, for any run of `≤ 2²⁵⁴` valid calls (`1..3` finite factors) |
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
+| `certifies_no_accepted`, `certifies_no_accepted_weighted`, `rowLim_hull`; instance `margin_example` (`MarginBox`) | none; a rule for a later kernel | proved; added 2026-12-22, see its record for what is reviewed | a row test at `x` with the limit `t + g (Σ_j abs a_j * abs x_j + abs b) + u`: if the threshold is at least the weighted sum of these limits with bounds `X_j` in the place of `abs x_j`, a `true` of the exact test excludes every point of the box that passes the row test. `X_j` is needed only where a row of nonzero weight has an entry; without a finite bound there the statement does not apply. Limits, row sums and the weighted sum are exact numbers: that a program rounds them in the safe direction is not proved. It says nothing about the shipped `10·margin` |
 
 ### Group 12 (round-5 proof obligations, the selected picks) — proved (statement reviewed @ `9b02b23b6`)
 

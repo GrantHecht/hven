@@ -22,6 +22,7 @@ import QpKernelProofs.LabelR6
 import QpKernelProofs.TermNd
 import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
+import QpKernelProofs.MarginBox
 import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
 import QpKernelProofs.PoScale
@@ -53,6 +54,7 @@ import QpKernelProofs.SlopeBound
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.PricingLink
+import QpKernelProofs.PriceScale
 import QpKernelProofs.RestoCertificate
 import QpKernelProofs.RestoRadius
 import QpKernelProofs.RestoReach
@@ -122,6 +124,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   products, `int64_t` safety, top-digit bound, exact `sign()`).
 * `QpKernelProofs.FarkasExact` — T6(b): `farkas_exact_exceeds` decides the exact certificate, and
   composed with Theorem F(i) it certifies the QP's constraint system infeasible.
+* `QpKernelProofs.MarginBox` — which threshold makes that certificate exclude every point of the box
+  that passes a row test whose limit grows with the point.
 * `QpKernelProofs.PoR5` — round-5 obligations REP-EXIST, PO-3 and PO-1(b) (APP's smaller
   eigenvalue: monotonicity, and the floating-point APP-FP bound).
 * `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
@@ -178,6 +182,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.PricingLink` — a run of the pricing pass in which a restart empties the ineligible
   set is mapped to a path of the label model, for the candidates that the rule prices; the direction
   solves and label rules over a sequence of passes.
+* `QpKernelProofs.PriceScale` — prices divided by column norms: what a common factor of all rows, or
+  the unit of one variable, does to the order of the candidates.
 * `QpKernelProofs.RestoCertificate` — what the multipliers of an l1 feasibility restoration
   certify: a lower bound on the linearised constraint violation within a box and radii, its form for
   scaled rows and for convex rows, and the limits of the certificate.

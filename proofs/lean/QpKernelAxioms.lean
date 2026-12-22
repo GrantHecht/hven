@@ -1352,3 +1352,26 @@ import QpKernelProofs
 #print axioms QpKernelProofs.gridCeil_of_nearest_lt
 #print axioms QpKernelProofs.gridFloor_add_over
 #print axioms QpKernelProofs.gridCeil_sub_over
+-- MarginBox: a certificate margin for row limits that depend on the point
+#print axioms QpKernelProofs.ExactAcc.rowLim_le
+#print axioms QpKernelProofs.ExactAcc.certifies_no_accepted_weighted
+#print axioms QpKernelProofs.ExactAcc.certifies_no_accepted
+#print axioms QpKernelProofs.ExactAcc.abs_le_box
+#print axioms QpKernelProofs.ExactAcc.rowLim_hull
+#print axioms QpKernelProofs.ExactAcc.wv_one
+#print axioms QpKernelProofs.ExactAcc.wv_zero
+#print axioms QpKernelProofs.ExactAcc.wv_four
+#print axioms QpKernelProofs.ExactAcc.wv_neg_eight
+#print axioms QpKernelProofs.ExactAcc.margin_example
+-- PriceScale: prices divided by column norms under a change of units
+#print axioms QpKernelProofs.PriceScale.col_smul_inl
+#print axioms QpKernelProofs.PriceScale.Regular.unique
+#print axioms QpKernelProofs.PriceScale.weight_smul
+#print axioms QpKernelProofs.PriceScale.mult_rows
+#print axioms QpKernelProofs.PriceScale.score_rows
+#print axioms QpKernelProofs.PriceScale.score_rows_phase1
+#print axioms QpKernelProofs.PriceScale.score_rows_phase2
+#print axioms QpKernelProofs.PriceScale.score_column
+#print axioms QpKernelProofs.PriceScale.price_column
+#print axioms QpKernelProofs.PriceScale.same_best
+#print axioms QpKernelProofs.PriceScale.violated_needed

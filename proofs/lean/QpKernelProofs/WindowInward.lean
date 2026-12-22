@@ -51,8 +51,8 @@ most `2⁹⁷⁰`, and a result overflows only from `Ω + 2⁹⁷⁰` on. Let `�
 is on the grid and `η₁ = 0`; else `|c| ≤ Ω − 2⁹⁷¹`. In both cases `|s − b'| < Ω + 2⁹⁷⁰`, and its
 rounded value differs from `c` by at most `2⁹⁷¹`. The step `Δ − b' = −(η₀ + η₁)` is at most `2⁹⁷¹`
 in size, and so are the two terms of the last sum. The same argument shows when `s − c = Δ + η₀`
-overflows: only for `Δ = Ω`, because else `Δ ≤ Ω − 2⁹⁷¹`, and only for `c < 0`, because for `c ≥
-0` a finite `s` is at most `Ω` and `s − c ≤ Ω`.
+overflows: only for `Δ = Ω`, because else `Δ ≤ Ω − 2⁹⁷¹`, and only for `c < 0`, because for
+`c ≥ 0` a finite `s` is at most `Ω` and `s − c ≤ Ω`.
 -/
 
 namespace QpKernelProofs
