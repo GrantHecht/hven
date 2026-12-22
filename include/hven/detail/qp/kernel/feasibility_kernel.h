@@ -364,9 +364,10 @@ struct KernelResult {
     std::vector<HeldBy> held_by; ///< by variable
 
     /// Of kOptimal and kInexact. Also of an error that was found when the point was tested: a
-    /// multiplier that is not finite, kBoxContractViolation (caps.defect), or
-    /// kFeasibilityUncertified. Then the returned multipliers are 0 and not those that were read.
-    /// Empty at every other end.
+    /// multiplier that is not finite, kBoxContractViolation (caps.defect), kFeasibilityUncertified,
+    /// or kFpEnvironmentUnsupported if the tests themselves had no support (caps.outcome). Then the
+    /// returned multipliers are 0 and not those that were read. Empty at every other end, also if
+    /// the floating-point mode was lost later.
     std::optional<FinishedPoint> finished;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed

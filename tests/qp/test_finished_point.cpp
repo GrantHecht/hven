@@ -6,6 +6,7 @@
 // compared was worked out by hand from the data.
 
 #include <algorithm>
+#include <cfenv>
 #include <cstddef>
 #include <vector>
 
@@ -231,35 +232,83 @@ TEST(FinishedPoint, OneLimitForAProofAndForARepair) {
 // The basis is the triangle of ones and minus ones: no factorization shows that its smallest
 // singular value is about 2^-40, but the reading does. A variable goes out for a slack, and what
 // was to be said of the point before belongs to labels that are gone.
-TEST(FinishedPoint, ARepairDiscardsTheAnswer) {
-    constexpr std::size_t m = 42;
-    std::vector<std::vector<double>> rows(m, std::vector<double>(m + 1, 0.0));
-    for (std::size_t i = 0; i < m; ++i) {
-        rows[i][i] = 1.0;
-        std::fill(rows[i].begin() + static_cast<std::ptrdiff_t>(i) + 1, rows[i].end() - 1, -1.0);
+struct TriangleOfOnes {
+    static constexpr std::size_t m = 42;
+    static std::vector<std::vector<double>> rows() {
+        std::vector<std::vector<double>> a(m, std::vector<double>(m + 1, 0.0));
+        for (std::size_t i = 0; i < m; ++i) {
+            a[i][i] = 1.0;
+            std::fill(a[i].begin() + static_cast<std::ptrdiff_t>(i) + 1, a[i].end() - 1, -1.0);
+        }
+        return a;
     }
-    std::vector<Qp::Sides> box(m + 1, {-1.0, 1.0});
-    box.back() = {0.0, 1.0};
-    Qp q{rows, std::vector<Qp::Sides>(m, {0.0, 0.0}), box};
-    q.cost.back() = 1.0;
-    const Hessian h(static_cast<int>(m + 1), {{static_cast<int>(m), static_cast<int>(m), -1.0}});
-    KernelInput in = q.input();
-    in.hessian = h.view();
-    std::vector<S> states(2 * m + 1, S::kNonbasic);
-    std::fill_n(states.begin(), m, S::kBasic);
+    TriangleOfOnes() {
+        q.lower.back() = 0.0;
+        q.cost.back() = 1.0;
+        std::fill_n(states.begin(), m, S::kBasic);
+        in = q.input();
+        in.hessian = h.view();
+    }
+    Qp q{rows(), std::vector<Qp::Sides>(m, {0.0, 0.0}), std::vector<Qp::Sides>(m + 1, {-1.0, 1.0})};
+    const Hessian h{static_cast<int>(m + 1), {{static_cast<int>(m), static_cast<int>(m), -1.0}}};
+    std::vector<S> states = std::vector<S>(2 * m + 1, S::kNonbasic);
+    KernelInput in;
+};
+TEST(FinishedPoint, ARepairDiscardsTheAnswer) {
+    TriangleOfOnes t;
+    KernelInput &in = t.in;
+    const std::vector<S> &states = t.states;
     const KernelResult r = solve(in, warm(states));
     EXPECT_GE(r.optimality.repaired_columns, 1);
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);
     EXPECT_TRUE(r.finished->evidence.temporary_left);
-    EXPECT_EQ(r.x, Point(m + 1, 0.0));
+    EXPECT_EQ(r.x, Point(t.m + 1, 0.0));
     in.convex_declared = true; // nothing is read then
     const KernelResult kept = solve(in, warm(states));
     expect_optimal(kept, Report::kDeclared);
     EXPECT_EQ(kept.optimality.repaired_columns, 0);
     EXPECT_EQ(kept.counters.exit_answer_discarded, 0);
     EXPECT_EQ(kept.labels.state, states);
+}
+
+// A layer that the caller keeps still has the number of superbasic labels of the solve before.
+// Without rows it is not started again.
+TEST(FinishedPoint, TheSolveBeforeWithTheSameLayerIsForgotten) {
+    hven::detail::basis::BasisLayer layer{hven::detail::basis::BasisOptions{}};
+    const Qp before{{{1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}}};
+    KernelStart start;
+    start.x = {0.5};
+    (void)find_feasible_point(before.input(), start, {}, layer);
+    ASSERT_EQ(layer.superbasics(), 1);
+
+    Qp q{{}, {}, {{0.0, 1.0}}};
+    q.cost = {1.0};
+    const Hessian h(1, {{0, 0, -1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    expect_optimal(minimize(in, {}, {}, layer), Report::kCertifiedStrict);
+}
+
+// The mode is lost at the event of the repair that the reading of the basis makes: the tests of the
+// point were of other labels.
+TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
+    const TriangleOfOnes t;
+    KernelOptions options;
+    int repairs = 0;
+    options.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kRepair) {
+            ++repairs;
+            std::fesetround(FE_UPWARD);
+        }
+    };
+    const KernelResult r = minimize(t.in, warm(t.states), options);
+    std::fesetround(FE_TONEAREST);
+    ASSERT_GE(repairs, 1);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported) << to_string(r.reason);
+    EXPECT_FALSE(r.finished.has_value());
 }
 
 // ---- a subproblem with two local minimizers ----------------------------------------------------

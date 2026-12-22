@@ -196,7 +196,11 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     // Without a superbasic label no direction keeps the working sides, and there is nothing to
     // factorize. With one nothing is claimed: this version does not form the reduced Hessian, and
     // ends before it gets here.
-    e.reduced_positive_definite = layer_.superbasics() == 0 && unread == BasisReason::kNone;
+    // The layer is not asked for their number: without rows it is not started, and one that the
+    // caller keeps would answer for the solve before.
+    e.reduced_positive_definite =
+        std::count(before.begin(), before.end(), cert::Standing::kSuperbasic) == 0 &&
+        unread == BasisReason::kNone;
     f.evidence = e;
     f.second_order = cert::second_order(e);
     return Work::kGoOn;

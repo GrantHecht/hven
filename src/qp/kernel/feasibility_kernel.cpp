@@ -1349,6 +1349,7 @@ void Solve::run(const KernelStart &start, bool optimize) {
         try {
             part();
         } catch (const ModeLost &) {
+            out_.finished.reset(); // a repair can have changed the labels it speaks of
             end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         } catch (const NonfiniteRow &) {
             raise(fit_labels() ? BasisReason::kNonfiniteSolve : BasisReason::kLuContractViolation);
