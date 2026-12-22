@@ -647,6 +647,11 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     bad = f.t.p;
     bad.start[1] = 9;
     EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
+    for (const Index off : {-1, 1}) { // increasing, but the last one is not the number of entries
+        bad = f.t.p;
+        bad.start.back() += off;
+        EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
+    }
     bad = f.t.p;
     bad.value.pop_back();
     EXPECT_TRUE(refused([&] { (void)run_on(bad, f.h, {3}, solver); }));
@@ -656,6 +661,7 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     const std::array<Index, 6> outer{0, 1, 2, 3, 4, 5};
     const std::array<Index, 6> from_one{1, 1, 2, 3, 4, 5};
     const std::array<Index, 6> decreasing{0, 1000, 2, 3, 4, 5};
+    const std::array<Index, 6> last_decreases{0, 1, 2, 3, 4, 3};
     const std::array<Index, 6> empty{};
     const std::array<Index, 5> inner{0, 1, 2, 3, 4};
     const std::array<Index, 5> high{0, 1, 2, 3, 5};
@@ -667,6 +673,7 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
         for (const View h : {View{5, nullptr, inner.data(), ones.data()},
                              View{5, from_one.data(), inner.data(), ones.data()},
                              View{5, decreasing.data(), inner.data(), ones.data()},
+                             View{5, last_decreases.data(), inner.data(), ones.data()},
                              View{5, outer.data(), high.data(), ones.data()},
                              View{5, outer.data(), low.data(), ones.data()},
                              View{5, outer.data(), nullptr, ones.data()},

@@ -143,4 +143,34 @@ TEST_F(ReducedHessianRunSeams, ASolveThatRepairsTheBasis) {
     }
 }
 
+// What the solver itself says of such a solve, for a caller that has no other look at the basis.
+TEST_F(ReducedHessianRunSeams, TheAnswerOfASolveThatRepairs) {
+    for (const bool transposed : {false, true}) {
+        SCOPED_TRACE(transposed);
+        Seam::reset();
+        SetUp();
+        ASSERT_FALSE(HasFatalFailure());
+        ASSERT_EQ(layer.refactorize(t.point()).event, LayerEvent::kDone);
+        LayerSolver solver(layer, t.point());
+        spoil(0);
+        Seam::on_factorize =
+            [done = false](const Seam::Request &q) mutable -> std::optional<Seam::FactorAnswer> {
+            if (q.object != Seam::Object::kRank || done) {
+                return std::nullopt;
+            }
+            done = true;
+            return Seam::FactorAnswer{Seam::Status::kSingular, {{0, 0}}};
+        };
+        const Values by_row(3, 1.0);
+        const Values by_label(8, 1.0);
+        Values x(8, -7.0);
+        Values y(3);
+        EXPECT_EQ(transposed ? solver.solve_transpose(by_label, y) : solver.solve(by_row, x),
+                  BasisSolver::Answer::kBasisChanged);
+        Seam::reset();
+        EXPECT_EQ(x, Values(8, -7.0));
+        EXPECT_NE(layer.state(0), S::kBasic);
+    }
+}
+
 } // namespace

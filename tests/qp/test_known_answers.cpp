@@ -310,6 +310,24 @@ TEST(KnownAnswers, ANullVectorIsFoundByElimination) {
     EXPECT_FALSE(found({{0.0, 1.0, 1.0}, {1.0, 0.0, 1.0}, {1.0, 1.0, 2.0}, {1.0, 1.0, 1.0}}, 3));
 }
 
+// By the entries alone: each case has one minor that shows it, or none.
+TEST(KnownAnswers, AnIndefiniteMatrixIsShownByItsMinors) {
+    const auto shown = [](const Dense &h) {
+        Problem p; // no ray
+        p.h = h;
+        return detail_check::shown_indefinite(p);
+    };
+    EXPECT_TRUE(shown({{-1.0}}));
+    EXPECT_TRUE(shown({{1.0, 0.0}, {0.0, -0x1p-1074}}));
+    EXPECT_TRUE(shown({{1.0, 2.0}, {2.0, 1.0}}));
+    EXPECT_TRUE(shown({{0.0, 1.0}, {1.0, 0.0}}));
+    EXPECT_TRUE(shown({{1.0, 0.0, 1.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 1.0 - 0x1p-53}}));
+    EXPECT_FALSE(shown({}));
+    EXPECT_FALSE(shown({{0.0}}));
+    EXPECT_FALSE(shown({{1.0, -1.0}, {-1.0, 1.0}}));
+    EXPECT_FALSE(shown({{2.0, -1.5, -1.5}, {-1.5, 2.0, -1.5}, {-1.5, -1.5, 2.0}})); // it is
+}
+
 // Reports of the second order that are wrong on purpose, with ends that are right.
 TEST(KnownAnswers, AWrongReportOfTheSecondOrder) {
     using Report = SecondOrderReport;
