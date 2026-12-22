@@ -23,7 +23,9 @@
 
 namespace hven::detail::cert {
 
-using Index = std::ptrdiff_t;
+/// The same type as basis::Index on every platform. (std::ptrdiff_t is another type of the same
+/// width on macOS, and spans of the two do not convert.)
+using Index = std::int64_t;
 
 /// Unit roundoff of binary64, u = 2^-53.
 inline constexpr double kUnitRoundoff = 0x1p-53;

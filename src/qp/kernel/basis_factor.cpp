@@ -14,6 +14,7 @@
 #include <limits>
 #include <new>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include <fmt/format.h>
@@ -26,6 +27,9 @@
 #endif
 
 namespace hven::detail::basis {
+
+// Labels, rows and column starts go to the certificates and to the LU library as they are.
+static_assert(std::is_same_v<Index, cert::Index> && std::is_same_v<Index, std::int64_t>);
 
 namespace {
 
@@ -768,11 +772,11 @@ struct BasisFactor::Impl : MatrixFacts {
                 if (r < 0) {
                     out.coupling.push_back(v);
                 } else {
-                    out.row.push_back(static_cast<std::ptrdiff_t>(r));
+                    out.row.push_back(r);
                     out.value.push_back(v);
                 }
             });
-            out.start.push_back(static_cast<std::ptrdiff_t>(out.row.size()));
+            out.start.push_back(static_cast<Index>(out.row.size()));
         }
         return out;
     }
@@ -802,23 +806,23 @@ struct BasisFactor::Impl : MatrixFacts {
     // ---- certified bounds ------------------------------------------------------------------
     // The arithmetic is in basis_certificate.h; here are only its input and what becomes of it.
 
-    // B compressed by columns, in the index type of the certificate.
+    // B compressed by columns.
     struct Columns {
-        std::vector<std::ptrdiff_t> start{0};
-        std::vector<std::ptrdiff_t> row;
+        std::vector<Index> start{0};
+        std::vector<Index> row;
         std::vector<double> value;
         [[nodiscard]] cert::SparseColumns view() const {
-            return {static_cast<std::ptrdiff_t>(start.size()) - 1, start, row, value};
+            return {static_cast<Index>(start.size()) - 1, start, row, value};
         }
     };
     [[nodiscard]] Columns columns_of(const MatrixView &matrix) const {
         Columns out;
         for (const Index l : lab) {
             for_column(matrix, l, [&](Index i, double v) {
-                out.row.push_back(static_cast<std::ptrdiff_t>(i));
+                out.row.push_back(i);
                 out.value.push_back(v);
             });
-            out.start.push_back(static_cast<std::ptrdiff_t>(out.row.size()));
+            out.start.push_back(static_cast<Index>(out.row.size()));
         }
         return out;
     }
@@ -843,7 +847,7 @@ struct BasisFactor::Impl : MatrixFacts {
         bound.phi_estimate = bound.phi_hi;
         bound_lost = false;
         const Nucleus n = nucleus();
-        cert::InverseRows rows({static_cast<std::ptrdiff_t>(k), n.start, n.row, n.value});
+        cert::InverseRows rows({k, n.start, n.row, n.value});
         std::vector<double> y(lab.size());
         std::vector<double> z(n.rows.size());
         for (const Index position : n.positions) {
@@ -859,9 +863,7 @@ struct BasisFactor::Impl : MatrixFacts {
                 return BoundReading::kRefuted;
             }
         }
-        const cert::InverseBound b =
-            cert::basis_bound(rows.finish(), static_cast<std::ptrdiff_t>(k), n.coupling,
-                              static_cast<std::ptrdiff_t>(n.slacks));
+        const cert::InverseBound b = cert::basis_bound(rows.finish(), k, n.coupling, n.slacks);
         if (!b.defined) {
             ++count.readings_unresolved;
             return BoundReading::kUnresolved;
@@ -885,10 +887,10 @@ struct BasisFactor::Impl : MatrixFacts {
             return;
         }
         const Index position = pos[static_cast<std::size_t>(leaving)];
-        std::vector<std::ptrdiff_t> a_row;
+        std::vector<Index> a_row;
         std::vector<double> a_value;
         for_column(entering, [&](Index i, double v) {
-            a_row.push_back(static_cast<std::ptrdiff_t>(i));
+            a_row.push_back(i);
             a_value.push_back(v);
         });
         std::vector<double> x(column.begin(), column.end());
@@ -911,8 +913,7 @@ struct BasisFactor::Impl : MatrixFacts {
         if (ok) {
             const Columns b = columns_of(a);
             const cert::ExchangedBound next = cert::exchanged_bound(
-                b.view(), bound.phi_hi, bound.phi_estimate,
-                {static_cast<std::ptrdiff_t>(position), a_row, a_value, x, z, u});
+                b.view(), bound.phi_hi, bound.phi_estimate, {position, a_row, a_value, x, z, u});
             if (next.bound.defined) {
                 followed.bound = {BoundSource::kExchange, bound.reading,     bound.steps + 1,
                                   next.bound.sigma_lo,    next.bound.phi_hi, next.estimate};

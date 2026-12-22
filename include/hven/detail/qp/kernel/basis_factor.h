@@ -174,9 +174,9 @@ enum class BoundReading : std::uint8_t {
 struct Nucleus {
     std::vector<Index> rows;      ///< nucleus row -> row of the basis, increasing
     std::vector<Index> positions; ///< nucleus column -> position in the basis, increasing
-    // B11 compressed by columns, in the index type of the certificate kernels (fp_outward.h).
-    std::vector<std::ptrdiff_t> start;
-    std::vector<std::ptrdiff_t> row;
+    // B11 compressed by columns.
+    std::vector<Index> start;
+    std::vector<Index> row;
     std::vector<double> value;
     std::vector<double> coupling; ///< the entries of B21
     Index slacks = 0;             ///< the order of -I
