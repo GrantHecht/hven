@@ -1497,6 +1497,8 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         return out;
     }
     out.snapped = p.snapped;
+    out.row_multipliers.assign(at(m), 0.0);
+    out.bound_multipliers.assign(at(n), 0.0);
     out.counters.bounds_snapped = static_cast<Index>(p.snapped.size());
     if (reading.crossed >= 0) {
         out.status = KernelStatus::kInfeasible;
