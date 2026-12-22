@@ -60,6 +60,8 @@ HVEN_CERT_NOINLINE FarkasMargin margin_body(const ScaledRows &rows, std::span<co
         const double b = std::fabs(side[i]);
         sum = add_up(sum, mul_up(y, mul_up(ftol, std::max(1.0, b))));
 
+        out.least = add_up(out.least, mul_up(y, ftol));
+
         const auto first = static_cast<std::size_t>(rows.start[i]);
         const auto last = static_cast<std::size_t>(rows.start[i + 1]);
         double reach = b; // |b_i| + sum |a_ij| X_j
@@ -71,7 +73,9 @@ HVEN_CERT_NOINLINE FarkasMargin margin_body(const ScaledRows &rows, std::span<co
             }
             const auto j = static_cast<std::size_t>(rows.column[t]);
             const double largest = std::max(std::fabs(lower[j]), std::fabs(upper[j]));
-            reach = add_up(reach, largest >= infinite_bound ? kInfinity : mul_up(a, largest));
+            const bool open = largest >= infinite_bound;
+            out.open = out.open || open;
+            reach = add_up(reach, open ? kInfinity : mul_up(a, largest));
             norm1 = add_up(norm1, a);
         }
         const auto terms = static_cast<double>(last - first);

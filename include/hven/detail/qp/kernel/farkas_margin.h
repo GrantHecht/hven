@@ -34,6 +34,8 @@ namespace hven::detail::cert {
 struct FarkasMargin {
     double tolerance = 0.0; ///< infinite if it overflows
     double limit = 0.0;     ///< infinite if it overflows or does not exist
+    double least = 0.0;     ///< the weighted sum of the tolerances alone: neither is below it
+    bool open = false;      ///< a weighted row has an entry in a column without a side
     /// Of the smaller one; that the gap has to exceed it is the caller's test. Infinite: no gap
     /// does.
     [[nodiscard]] double value() const { return limit < tolerance ? limit : tolerance; }

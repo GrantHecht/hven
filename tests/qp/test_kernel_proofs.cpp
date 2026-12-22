@@ -12,6 +12,7 @@
 
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 
+#include "qp/support/derived_sides_oracle.h"
 #include "qp/support/kernel_random_problems.h"
 #include "qp/support/kernel_test_support.h"
 
@@ -151,6 +152,267 @@ TEST(KernelProofs, RandomProblemsNearTheLimit) {
         }
     }
     EXPECT_GT(won, 5);
+}
+
+// ---- sides derived from the rows ----------------------------------------------------------------
+
+struct Derived {
+    KernelResult r;
+    std::vector<double> lower; // the box of the second reading
+    std::vector<double> upper;
+};
+
+// `q` is the problem in the box that the certificates are read against.
+Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &start = {}) {
+    Derived out;
+    out.lower = q.lower;
+    out.upper = q.upper;
+    KernelOptions o;
+    o.derive_sides = true;
+    o.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kDerivedLower) {
+            out.lower[static_cast<std::size_t>(e.label)] = e.value;
+        } else if (e.kind == TraceKind::kDerivedUpper) {
+            out.upper[static_cast<std::size_t>(e.label)] = e.value;
+        }
+    };
+    out.r = find_feasible_point(in, start, o);
+    EXPECT_EQ(end_defect(in, out.r), "");
+    const DerivedSideCounters &c = out.r.derived_sides;
+    EXPECT_LE(c.second_calls, c.side_missing + c.limit_missing);
+    EXPECT_EQ(c.derived, c.side_missing + c.limit_missing > 0 ? 1 : 0);
+    EXPECT_LE(c.entries, 4 * static_cast<Index>(q.a.value.size()));
+    EXPECT_EQ(c.refused_end, out.r.reason == KernelReason::kInfeasibleUncertified ? 1 : 0);
+    EXPECT_LE(c.limit_absent, c.refused_end);
+    if (c.certified == 0) {
+        EXPECT_TRUE(out.r.status != KernelStatus::kInfeasible ||
+                    out.r.reason != KernelReason::kFarkasCertificate ||
+                    q.proves_infeasible(out.r.multipliers, true));
+    }
+    return out;
+}
+
+// The two parts of a proof by the second reading, in exact arithmetic: each derived side follows
+// from one row and the sides before it, and the multipliers prove that this box has no point.
+bool proves(const Qp &q, const Derived &d) {
+    hven::kernel_test::StoredRows rows;
+    rows.lower = q.lower;
+    rows.upper = q.upper;
+    for (std::size_t i = 0; i < q.row_lower.size(); ++i) {
+        std::vector<hven::kernel_test::StoredRows::Entry> entries;
+        for (std::size_t j = 0; j < q.lower.size(); ++j) {
+            for (Index t = q.a.start[j]; t < q.a.start[j + 1]; ++t) {
+                if (static_cast<std::size_t>(q.a.row[static_cast<std::size_t>(t)]) == i) {
+                    entries.push_back({j, q.a.value[static_cast<std::size_t>(t)]});
+                }
+            }
+        }
+        rows.row(q.row_lower[i], entries, q.row_upper[i]);
+    }
+    Qp box = q;
+    box.lower = d.lower;
+    box.upper = d.upper;
+    return rows.follow(d.lower, d.upper) && box.proves_infeasible(d.r.multipliers, true);
+}
+
+void expect_proved_with(Index sides, const Qp &q, const Derived &d) {
+    ASSERT_EQ(d.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(d.r.reason, KernelReason::kFarkasCertificate);
+    EXPECT_EQ(d.r.derived_sides.sides, sides);
+    EXPECT_EQ(d.r.derived_sides.second_calls, 1);
+    EXPECT_EQ(d.r.derived_sides.certified, 1);
+    EXPECT_EQ(d.r.proofs.limit_margin, 1);
+    EXPECT_EQ(d.r.row_sides.moved, 0);
+    EXPECT_TRUE(proves(q, d));
+}
+
+// x_k - factor x_{k-1} = 0 for k = 1..n with x_0 in [0, 1], and x_n >= last.
+Qp chain(std::size_t n, double factor, double last, Qp::Sides others = {-kInf, kInf},
+         const std::vector<std::size_t> &order = {}, double sign = 1.0) {
+    std::vector<std::vector<double>> rows;
+    std::vector<Qp::Sides> sides;
+    for (std::size_t at = 0; at <= n; ++at) {
+        const std::size_t k = order.empty() ? at : order[at];
+        std::vector<double> row(n + 1, 0.0);
+        if (k < n) {
+            row[k] = -factor * sign;
+        }
+        row[k < n ? k + 1 : n] = sign;
+        rows.push_back(row);
+        sides.push_back(k < n ? Qp::Sides{0.0, 0.0}
+                              : (sign > 0.0 ? Qp::Sides{last, kInf} : Qp::Sides{-kInf, -last}));
+    }
+    std::vector<Qp::Sides> box(n + 1, others);
+    box[0] = {0.0, 1.0};
+    return Qp(rows, sides, box);
+}
+
+TEST(KernelDerivedSides, AChainOfRows) {
+    for (const double sign : {1.0, -1.0}) {
+        const Qp q = chain(3, 0.1, 1.0, {-kInf, kInf}, {}, sign);
+        const Derived d = solve_derived(q, q.input());
+        expect_proved_with(6, q, d);
+        EXPECT_EQ(d.r.derived_sides.side_missing, 1);
+        EXPECT_EQ(d.r.derived_sides.entries, 26);
+        EXPECT_NEAR(d.upper[2], 0.01 + 1.1e-9, 1e-14);
+        EXPECT_NEAR(d.lower[3], 1.0 - 1e-9, 1e-14);
+        // Without them there is no verdict.
+        const KernelResult r = solve(q.input());
+        expect_undecided(r);
+        EXPECT_EQ(r.row_sides.moved, 1);
+        EXPECT_EQ(r.derived_sides.side_missing, 0);
+    }
+}
+
+// The needed sides exist, or the trust region is finite: nothing is derived.
+TEST(KernelDerivedSides, NothingIsDerivedWhereNothingIsMissing) {
+    const Qp q = chain(3, 0.1, 1.0, {0.0, kInf});
+    const Derived d = solve_derived(q, q.input());
+    EXPECT_EQ(d.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(d.r.derived_sides.derived, 0);
+    const Qp open = chain(3, 0.1, 1.0);
+    KernelInput in = open.input();
+    in.trust_radius = 10.0;
+    const Derived e = solve_derived(open.within(10.0), in);
+    EXPECT_EQ(e.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(e.r.derived_sides.derived, 0);
+}
+
+// The second reading refuses, and the solve goes on as without it.
+TEST(KernelDerivedSides, ASmallContradictionIsLeftToTheMove) {
+    const Qp q = chain(3, 0.1, 1e-3 + 1.5e-9);
+    const Derived d = solve_derived(q, q.input());
+    ASSERT_EQ(d.r.status, KernelStatus::kFeasible);
+    EXPECT_NEAR(d.r.x[3], 1.0000005625e-3, 1e-15);
+    EXPECT_EQ(d.r.row_sides.moved, 1);
+    EXPECT_EQ(d.r.derived_sides.derived, 1);
+    EXPECT_EQ(d.r.derived_sides.certified, 0);
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.x, d.r.x);
+    EXPECT_EQ(r.iterations, d.r.iterations);
+    EXPECT_EQ(r.labels.state, d.r.labels.state);
+}
+
+TEST(KernelDerivedSides, TheOrderOfTheRowsDoesNotMatterToAChain) {
+    for (const std::vector<std::size_t> &order :
+         {std::vector<std::size_t>{0, 1, 2, 3, 4, 5, 6, 7, 8}, {4, 3, 5, 2, 6, 1, 7, 0, 8}}) {
+        const Qp q = chain(8, 0.7, 20.0, {-kInf, kInf}, order);
+        const Derived d = solve_derived(q, q.input());
+        expect_proved_with(16, q, d);
+        EXPECT_EQ(d.r.derived_sides.entries, 66);
+    }
+}
+
+// All needed sides exist, but a weighted row reaches a variable that lacks the other one: the
+// second margin does not exist in the caller's box, and it does in the derived one.
+TEST(KernelDerivedSides, ASideForTheSecondMarginOnly) {
+    struct Case {
+        Qp q;
+        double tolerance;
+        double upper;
+        double accuracy;
+        Index released;
+    };
+    const std::vector<Case> cases{
+        {Qp({{1.0}, {1.0}}, {{-kInf, 0.0}, {2.01e-9, kInf}}, {{-1.0, kInf}}), 1e-9, 1e-9, 1e-20, 0},
+        {Qp({{1.0, 3e-11}, {0.0, 1.0}}, {{0.0, 0.0}, {1e5, kInf}}, {{0.0, 1.0}, {0.0, kInf}}), 1e-6,
+         33333.3, 0.1, 1},
+        {Qp({{1.0, 3e-11, -5e-7}, {0.0, 1.0, 0.0}}, {{0.0, 0.0}, {1e5, kInf}},
+            {{0.0, 1.0}, {0.0, kInf}, {0.0, 1.0}}),
+         1e-6, 50000.0, 0.1, 1}};
+    for (const Case &c : cases) {
+        KernelInput in = c.q.input();
+        in.feasibility_tolerance = c.tolerance;
+        const Derived d = solve_derived(c.q, in);
+        ASSERT_EQ(d.r.status, KernelStatus::kInfeasible);
+        EXPECT_EQ(d.r.derived_sides.side_missing, 0);
+        EXPECT_EQ(d.r.derived_sides.limit_missing, 1);
+        EXPECT_EQ(d.r.derived_sides.second_calls, 1);
+        EXPECT_EQ(d.r.derived_sides.certified, 1);
+        EXPECT_EQ(d.r.derived_sides.sides, 1);
+        EXPECT_EQ(d.r.proofs.limit_margin, 1);
+        EXPECT_EQ(d.r.row_sides.moved, 0);
+        EXPECT_EQ(d.r.counters.rows_released, c.released);
+        EXPECT_NEAR(d.upper[c.q.upper.size() == 1 ? 0 : 1], c.upper, c.accuracy);
+    }
+}
+
+// Two rows in two free variables: no side follows, and no second reading is made.
+TEST(KernelDerivedSides, NoSideFollows) {
+    const Qp q({{1.0, 1.0}, {1.0, 1.0}}, {{-kInf, 0.0}, {2.01e-9, kInf}},
+               {{-kInf, kInf}, {-kInf, kInf}});
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_EQ(d.r.derived_sides.side_missing, 0);
+    EXPECT_GE(d.r.derived_sides.limit_missing, 1);
+    EXPECT_EQ(d.r.derived_sides.derived, 1);
+    EXPECT_EQ(d.r.derived_sides.sides, 0);
+    EXPECT_EQ(d.r.derived_sides.second_calls, 0);
+    EXPECT_EQ(d.r.derived_sides.limit_absent, 1);
+}
+
+// The first reading suffices, with the first margin: nothing is derived, although a side follows.
+TEST(KernelDerivedSides, ACertificateIsLeftAsItIs) {
+    const Qp q({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.0, kInf}}, {{-1.0, kInf}});
+    const Derived d = solve_derived(q, q.input());
+    EXPECT_EQ(d.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(d.r.derived_sides.derived, 0);
+    EXPECT_EQ(d.r.proofs.limit_margin, 0);
+}
+
+// Three free variables that only the rounding of the coefficients makes contradictory: a needed
+// side stays missing, and the refusal is right, for a point with a very large x_0 exists.
+TEST(KernelDerivedSides, ANeededSideCanStayMissing) {
+    const auto problem = [](double size) {
+        return Qp({{-0.1, 1.0, 0.0}, {0.0, -0.3, 1.0}, {-0.03, 0.0, 1.0}},
+                  {{0.0, 0.0}, {0.0, 0.0}, {1.0, kInf}},
+                  {{-size, size}, {-kInf, kInf}, {-kInf, kInf}});
+    };
+    const Qp q = problem(kInf);
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_EQ(d.r.row_sides.moved, 1);
+    EXPECT_GE(d.r.derived_sides.side_missing, 1);
+    EXPECT_EQ(d.r.derived_sides.sides, 0);
+    EXPECT_EQ(d.r.derived_sides.limit_absent, 0);
+    const Qp bounded = problem(1e6);
+    const Derived e = solve_derived(bounded, bounded.input());
+    ASSERT_EQ(e.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(e.r.row_sides.moved, 0);
+}
+
+// The random problems without a trust region and with half of the sides of the variables removed.
+// With the switch the solves differ only where a certificate is refused, and every proof by the
+// second reading holds in exact arithmetic.
+TEST(KernelDerivedSides, RandomProblemsWithOpenSides) {
+    hven::basis_test::Draw draw(hven::kernel_test::kLimitSeed);
+    hven::basis_test::Draw remove(20261230);
+    int won = 0;
+    int undecided = 0;
+    for (int c = 0; c < 6000; ++c) {
+        auto p = hven::kernel_test::next_limit_problem(draw, c);
+        p.trust_radius = kInf;
+        for (std::size_t j = 0; j < p.q.lower.size(); ++j) {
+            p.q.lower[j] = remove.below(2) == 0 ? -kInf : p.q.lower[j];
+            p.q.upper[j] = remove.below(2) == 0 ? kInf : p.q.upper[j];
+        }
+        const KernelInput in = p.input();
+        const Qp q = p.q.within(kInf);
+        const KernelResult without = solve(in, true, p.start);
+        const Derived with = solve_derived(q, in, p.start);
+        undecided += without.status == KernelStatus::kNumericalError ? 1 : 0;
+        if (with.r.derived_sides.certified == 1) {
+            ASSERT_TRUE(proves(q, with)) << c;
+            ASSERT_NE(without.status, KernelStatus::kFeasible) << c;
+            won += without.status == KernelStatus::kNumericalError ? 1 : 0;
+        } else {
+            ASSERT_EQ(with.r.status, without.status) << c;
+            ASSERT_EQ(with.r.x, without.x) << c;
+            ASSERT_EQ(with.r.iterations, without.iterations) << c;
+        }
+    }
+    EXPECT_GT(won, 40);
+    EXPECT_LT(won, undecided);
 }
 
 } // namespace

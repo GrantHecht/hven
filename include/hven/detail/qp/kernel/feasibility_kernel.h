@@ -100,6 +100,8 @@ enum class TraceKind : std::uint8_t {
                  ///< barred label or (-1) by the test of the saved point
     kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
     kSidesMoved, ///< the row sides were moved; value: the working rows that left their sides
+    kDerivedLower, ///< the rows give variable label the lower side value, for certificates only
+    kDerivedUpper, ///< likewise an upper side
 };
 struct TraceEvent {
     TraceKind kind;
@@ -129,6 +131,10 @@ struct KernelOptions {
     /// cert::farkas_margin, the sum of the weighted limits of the row test. The first one is ten
     /// times the weighted tolerances and grows with the sides.
     bool row_limit_margin = true;
+    /// Where a certificate is refused because a side of a variable is missing, derive finite sides
+    /// from the rows (cert::derive_sides) and read it a second time. They are used for nothing
+    /// else.
+    bool derive_sides = false;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
@@ -245,6 +251,21 @@ struct ProofCounters {
     Index limit_margin = 0;
 };
 
+/// All 0 without KernelOptions::derive_sides.
+struct DerivedSideCounters {
+    Index side_missing = 0;  ///< certificates refused because a needed side is missing
+    Index limit_missing = 0; ///< refused by the first margin where the second one does not exist,
+                             ///< because a weighted row reaches a variable without a side
+    Index second_calls = 0;  ///< certificates read again with the derived sides
+    Index derived = 0;       ///< 1: the sides were derived, once in a solve, though perhaps none
+    Index sides = 0;         ///< derived
+    Index entries = 0;       ///< read for them, at most 4 times the stored ones
+    Index certified = 0;     ///< 1: the second reading proved the problem infeasible
+    Index limit_absent = 0;  ///< 1: refused_end, and the last certificate failed for want of the
+                             ///< second margin though its gap exceeds the weighted tolerances
+    Index refused_end = 0;   ///< 1: phase 1 ended without a verdict at its optimum
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -300,6 +321,7 @@ struct KernelResult {
     KernelCounters counters;
     RowSideCounters row_sides;
     ProofCounters proofs;
+    DerivedSideCounters derived_sides;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

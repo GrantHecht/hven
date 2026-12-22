@@ -25,6 +25,7 @@
 #include <immintrin.h>
 #endif
 
+#include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -138,6 +139,7 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
     const std::array<double, 2> two{1.0, 2.0};
     const std::array<double, 2> low{-1.0, -1.0};
     const std::array<double, 2> high{3.0, 3.0};
+    const std::array<double, 2> none{-std::numeric_limits<double>::infinity(), 0.0};
     const std::array<std::int64_t, 2> start{0, 2};
     const std::array<std::int64_t, 2> column{0, 1};
     const std::array<double, 1> below{-4.0};
@@ -163,6 +165,7 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         (void)end_point_tolerance(1e-9, 1.0, 1.0, 1.0, 0);
         const ScaledRows a{start, column, two, below, above, exponent};
         (void)farkas_margin(a, above, above, low, high, 1e20, 1e-9, 10.0);
+        (void)derive_sides(a, below, above, none, high, 1e20, 1e-9);
         end = read_end_point(a, low, low, high, 1e-9);
         rows = read_rows(a, low, 1e-9, failed);
         (void)read_change(a, low, high, 1e-9);

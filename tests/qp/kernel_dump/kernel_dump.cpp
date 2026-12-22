@@ -117,6 +117,8 @@ void set_rule(KernelOptions &options, const std::string &rule) {
         options.crossed_rows_as_two = on;
     } else if (name == "row_limit_margin") {
         options.row_limit_margin = on;
+    } else if (name == "derive_sides") {
+        options.derive_sides = on;
     } else {
         throw std::invalid_argument("no rule " + name);
     }
@@ -183,6 +185,10 @@ std::string solve(const hven::kernel_test::LimitProblem &p, bool return_to_saved
     if (r.proofs.limit_margin != 0) {
         l.name("proofs");
         l.counters(r.proofs);
+    }
+    if (r.derived_sides.derived != 0 || r.derived_sides.refused_end != 0) {
+        l.name("derived_sides");
+        l.counters(r.derived_sides);
     }
     l.name("trace");
     l.put(hash.count());

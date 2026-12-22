@@ -61,6 +61,7 @@ struct KernelProblem {
     double feasibility_tolerance = 0.0;
     double optimality_tolerance = 0.0;
     double trust_radius = 0.0;
+    double infinite_bound = 0.0;
 
     std::vector<Index> col_start; ///< by columns, scaled
     std::vector<Index> row_index;

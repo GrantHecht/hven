@@ -315,6 +315,7 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     p.cols = n;
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
+    p.infinite_bound = in.infinite_bound;
     p.trust_radius = in.trust_radius;
     p.crossed_rows_as_two = crossed_rows_as_two;
     const std::vector<Pair> given = pairs;

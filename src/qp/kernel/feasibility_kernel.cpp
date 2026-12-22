@@ -840,18 +840,73 @@ bool Solve::certify_infeasible() {
     in.y_i = inequality.weight;
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
-    // Infinite if it overflows: then the verifier refuses.
-    const cert::FarkasMargin margin =
-        cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,
-                            p_.feasibility_tolerance, kInfeasibilityMargin);
-    in.margin = options_.row_limit_margin ? margin.value() : margin.tolerance;
-    const bool certified = cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
-    trace(TraceKind::kVerifier, -1, certified ? 1.0 : 0.0);
+    // Infinite margins: then the verifier refuses.
+    const auto margin_over_box = [&] {
+        return cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,
+                                   p_.feasibility_tolerance, kInfeasibilityMargin);
+    };
+    const auto read = [&](const cert::FarkasMargin &margin) {
+        in.margin = options_.row_limit_margin ? margin.value() : margin.tolerance;
+        const cert::FarkasReading r = cert::verify_farkas_exact(in);
+        trace(TraceKind::kVerifier, -1, r.verdict == cert::FarkasVerdict::kCertified ? 1.0 : 0.0);
+        return r;
+    };
+    cert::FarkasMargin margin = margin_over_box();
+    cert::FarkasReading reading = read(margin);
+    bool certified = reading.verdict == cert::FarkasVerdict::kCertified;
+    limit_absent_ = false;
+    if (!certified && options_.derive_sides &&
+        reading.verdict == cert::FarkasVerdict::kNotCertified) {
+        DerivedSideCounters &count = out_.derived_sides;
+        const bool side_missing = reading.refusal == cert::FarkasRefusal::kAbsentSide;
+        const bool limit_missing = !side_missing && options_.row_limit_margin && margin.open;
+        count.side_missing += side_missing ? 1 : 0;
+        count.limit_missing += limit_missing ? 1 : 0;
+        if (side_missing || limit_missing) {
+            derive_sides();
+            in.lower = derived_->lower;
+            in.upper = derived_->upper;
+            margin = margin_over_box();
+            // Where no needed side was missing the gap is the same, and so is the first margin.
+            if (side_missing || margin.is_limit()) {
+                ++count.second_calls;
+                reading = read(margin);
+                certified = reading.verdict == cert::FarkasVerdict::kCertified;
+                count.certified = certified ? 1 : 0;
+            }
+            if (!certified && margin.open && reading.refusal == cert::FarkasRefusal::kNone) {
+                in.margin = margin.least;
+                limit_absent_ =
+                    cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+            }
+        }
+    }
     if (certified) {
         out_.multipliers = std::move(y);
         out_.proofs.limit_margin = options_.row_limit_margin && margin.is_limit() ? 1 : 0;
     }
     return certified;
+}
+
+// Once in a solve: neither the caller's rows nor the box of the certificates change in it.
+void Solve::derive_sides() {
+    if (derived_) {
+        return;
+    }
+    derived_ =
+        cert::derive_sides(rows(), p_.verifier_row_lower, p_.verifier_row_upper, p_.verifier_lower,
+                           p_.verifier_upper, p_.infinite_bound, p_.feasibility_tolerance);
+    out_.derived_sides.derived = 1;
+    out_.derived_sides.sides = derived_->sides;
+    out_.derived_sides.entries = derived_->entries_read;
+    for (Index j = 0; j < n_; ++j) {
+        if (derived_->lower[at(j)] != p_.verifier_lower[at(j)]) {
+            trace(TraceKind::kDerivedLower, j, derived_->lower[at(j)]);
+        }
+        if (derived_->upper[at(j)] != p_.verifier_upper[at(j)]) {
+            trace(TraceKind::kDerivedUpper, j, derived_->upper[at(j)]);
+        }
+    }
 }
 
 Solve::Opening Solve::open_pairs() {
@@ -1233,6 +1288,10 @@ void Solve::end_without_verdict() {
     if (layer_.factor().counters().repair_nonfinite_removed > nonfinite_removed_) {
         raise(BasisReason::kNonfiniteSolve);
     } else {
+        if (options_.derive_sides) {
+            out_.derived_sides.refused_end = 1;
+            out_.derived_sides.limit_absent = limit_absent_ ? 1 : 0;
+        }
         end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
     }
 }

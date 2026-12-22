@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 
+#include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -245,6 +246,7 @@ class Solve {
     Answer commit_step(Index q, const Stop &stop, double alpha);
     Answer make_step(Index q, const Stop &stop, double alpha);
     bool certify_infeasible();
+    void derive_sides();
     // Gives the snapped pairs their whole ranges, once in a solve.
     Opening open_pairs();
 
@@ -275,8 +277,10 @@ class Solve {
     std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
-    bool sides_moved_ = false;              // never cleared
-    std::optional<BeforeMove> before_move_; // while the moved sides are in force
+    bool sides_moved_ = false;                  // never cleared
+    std::optional<cert::DerivedSides> derived_; // for certificates only
+    bool limit_absent_ = false;                 // of the last one: DerivedSideCounters
+    std::optional<BeforeMove> before_move_;     // while the moved sides are in force
     cert::EndPoint end_point_;
     cert::RowTest row_test_;
     std::vector<std::uint8_t> failed_; // by row: it failed row_test_
