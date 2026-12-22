@@ -59,6 +59,8 @@ import QpKernelProofs.TermQpTest
 import QpKernelProofs.TermQpLeast
 import QpKernelProofs.TermQpModels
 import QpKernelProofs.TermQpEpochs
+import QpKernelProofs.TermQpRepeat
+import QpKernelProofs.RebasisStart
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -182,6 +184,11 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   choices, and small instances.
 * `QpKernelProofs.TermQpEpochs` — the least-label result when the epoch changes finitely often in an
   arbitrary way; that the changes are finitely many is a hypothesis.
+* `QpKernelProofs.TermQpRepeat` — the least-label rule, for the deleted label and the blocker, is
+  needed only after the key of a departure has repeated at the same point.
+* `QpKernelProofs.RebasisStart` — a re-basis attempt at the start of a solve: what a rejected attempt
+  restores, how far the estimate can fall over several attempts, when the trigger fires, and the
+  factorizations of such a start.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

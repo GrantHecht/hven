@@ -434,7 +434,7 @@ the divisor. Non-finiteness itself has no counterpart in the no-overflow model.
 
 EDGE EXAMPLES (documented, NOT Lean theorems):
 
-* **Binary64 one-row hand check** (the review's, reproduced 2026-12-14 by a Python binary64
+* **Binary64 one-row check** (the review's, reproduced 2026-12-14 by a Python binary64
   transcription of the `FO.cpp` primitives — a scratch check, not committed): `B = X̂ = [1]`, the
   computed residual `[0]` with error-vector reading `[0]`, the BK-NRM readings
   `nrm2_hi([0]) = 0x1.bb67ae8584cabp-537`, `nrm2_hi([1]) = 0x1.0000000000002p+0`; row reading

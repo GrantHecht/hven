@@ -39,7 +39,7 @@ commit f651ed1f8; the IPM tree these statements were written against is diff-ide
 - The certificate slot is instantiated by `Wb05Cert ε₂ := fun _χ α pred => ε₂ * α ≤ pred` —
   WB05 Lemma 2's conclusion `m_k(α) ≤ −ε₂·α` (the (18)/Lemma 5 lineage: (18)'s α_min and
   Lemma 5's (31) both run through this slope bound and the switching (9)). A slot-arity note
-  for the reviewer: Lemma 5's committed-step decrease (31) is a function of θ_k, which the
+  for the review: Lemma 5's committed-step decrease (31) is a function of θ_k, which the
   slot `C (χ, Δ, pred)` cannot see — (31) therefore stays where it already is
   (`wb_cert`/`filter_step_class`, feeding Theorem 1), and the slot carries the slope form,
   which is what the OPTIMALITY half (Lemmas 7–10) consumes.
@@ -350,7 +350,7 @@ The oracle's trial family `trial x α` is therefore the SCALED family, and IL2/I
 uniform-in-k constants quantify over it — the interior-point uniformity (α_max,k not
 degenerating) is part of IL2's uniformity content, exactly where WB05's barrier adaptation
 (§4.3: start from α_max,k) parks the same issue. Not a deviation; a scoping fact the
-reviewer should sign off on.
+review should sign off on.
 
 **F2 — f-type accepts: the θ_min switching gate (code (19) vs WB05 (9)).** SATISFIES the
 statements on the tail; MIS-CLASSIFIES early majors. `compute_switching_holds` (`:1795-1807`)
@@ -628,7 +628,7 @@ The review judged IF-2 well calibrated; three touch-ups land here, all same-day:
   docstring, not checked against the code: the theorem binds runs whose oracle satisfies IL7θ
   as stated.
 - **Positive consistency witness**: `CriticalityModels.wb_theorem2_pos_consistent` adds the
-  reviewer-requested model with `θ_k = |x_k| > 0` at every major and one genuine backtrack
+  review-requested model with `θ_k = |x_k| > 0` at every major and one genuine backtrack
   (major 0 rejects α = 1 on the filter's θmax ceiling and commits α = 1/2); the earlier
   `ifRun` witness is relabelled "consistent (DEGENERATE witness)" with its non-exercised
   features listed (θ ≡ 0, α ≡ 1). [Scoped re-review, 2026-12-14:] the positive witness has its

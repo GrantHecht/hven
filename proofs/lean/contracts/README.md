@@ -1,5 +1,7 @@
 # Oracle contract sheets: SQP driver model (IPM: second half of this file)
 
+The authors and readers named in these records are automated; no human review is claimed.
+
 Status: **P0 APPROVED** 2026-12-14, with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
 P1 modules, notes §7 and corrections 15-17. The P1 revisions to these sheets (C1 upgrades
