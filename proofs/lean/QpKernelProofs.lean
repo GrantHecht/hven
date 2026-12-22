@@ -46,6 +46,7 @@ import QpKernelProofs.TwoSum
 import QpKernelProofs.LuCert
 import QpKernelProofs.RepairInput
 import QpKernelProofs.KernelTerminal
+import QpKernelProofs.MultiplierBound
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.PricingLink
@@ -60,6 +61,8 @@ import QpKernelProofs.TermQpLeast
 import QpKernelProofs.TermQpModels
 import QpKernelProofs.TermQpEpochs
 import QpKernelProofs.TermQpRepeat
+import QpKernelProofs.TermQpPhaseOne
+import QpKernelProofs.TermQpFront
 import QpKernelProofs.RebasisStart
 
 /-!
@@ -156,6 +159,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   structural columns only, and rounds are bounded by the structural columns at the start.
 * `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
   snapped variable, and infeasibility proved over a larger box.
+* `QpKernelProofs.MultiplierBound` — a computable bound for the error of a computed multiplier, and
+  when its sign is the sign of the exact one.
 * `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
   of the basis, and a re-basis that keeps the basic slacks of equality rows.
 * `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
@@ -186,6 +191,11 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   arbitrary way; that the changes are finitely many is a hypothesis.
 * `QpKernelProofs.TermQpRepeat` — the least-label rule, for the deleted label and the blocker, is
   needed only after the key of a departure has repeated at the same point.
+* `QpKernelProofs.TermQpPhaseOne` — phase 1 with a fixed violated set is an epoch of the machine;
+  one stay in phase 1 is finite under the repeat rule if the other changes of the epoch are finitely
+  many; what a positive sum without a candidate says.
+* `QpKernelProofs.TermQpFront` — the repeat rule with an order of the labels that may change, but
+  not within a stall; labels that are moved to the front when a stall begins.
 * `QpKernelProofs.RebasisStart` — a re-basis attempt at the start of a solve: what a rejected attempt
   restores, how far the estimate can fall over several attempts, when the trigger fires, and the
   factorizations of such a start.
