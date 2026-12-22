@@ -15,7 +15,9 @@
 // asked for in the same way. on_change may alter the exact change of the objective between the two
 // stored points, which is asked for where a step has no certificate, and is told the label that
 // stops the step. on_caps may alter the tests of a finished point, and on_reading the answer of the
-// basis layer to the last reading of the basis. Everything that follows is the production code.
+// basis layer to the last reading of the basis. stops ends the loop at a chosen place as if the
+// curvature had no bound, and without_matrix lets the loop's run over the labels of the factor
+// fail. Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -29,6 +31,7 @@
 
 #include <functional>
 #include <span>
+#include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
@@ -50,6 +53,17 @@ struct OptimalityPhaseSeam {
         on_change{};
     static inline thread_local std::function<void(cert::TerminalCaps &)> on_caps{};
     static inline thread_local std::function<void(basis::LayerOutcome &)> on_reading{};
+    /// May alter the list of superbasic labels that the judgement reads from the states.
+    static inline thread_local std::function<void(std::vector<cert::Index> &)> on_free{};
+    /// Asked before each part of an iteration, with the iteration and the released label or -1:
+    /// true ends the solve as if the curvature had no bound.
+    static inline thread_local std::function<bool(cert::Index, cert::Index)> stops{};
+    /// Asked in the same places: a held label that is from now on the released one, as if it had
+    /// moved here, or -1.
+    static inline thread_local std::function<cert::Index()> carries{};
+    /// Asked after each run over the labels of the factor: true takes away its matrix and its
+    /// bound, as if the reduced Hessian were not positive definite.
+    static inline thread_local std::function<bool()> without_matrix{};
 
     static void reset() {
         on_multipliers = nullptr;
@@ -61,6 +75,10 @@ struct OptimalityPhaseSeam {
         on_change = nullptr;
         on_caps = nullptr;
         on_reading = nullptr;
+        on_free = nullptr;
+        stops = nullptr;
+        carries = nullptr;
+        without_matrix = nullptr;
     }
 };
 

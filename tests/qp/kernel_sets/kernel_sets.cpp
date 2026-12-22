@@ -201,6 +201,9 @@ struct Row {
     int indicated = 0;
     int indicated_at_known = 0;
     int indicated_unknown = 0; // the result does not say
+    int strict = 0;            // reported as certified strict
+    int strict_superbasic = 0; // of these, with a superbasic label
+    int strict_slack = 0;      // of these, one that is a slack
     int checked = 0;
     int refused = 0; // by the exact checker
     long long iterations = 0;
@@ -274,6 +277,10 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     }
     const std::optional<bool> indicated = hven::kernel_sets::only_indicated(r);
     row.indicated_unknown += indicated ? 0 : 1;
+    const hven::kernel_sets::Strict strict = hven::kernel_sets::strict_of(r);
+    row.strict += strict.reported ? 1 : 0;
+    row.strict_superbasic += strict.superbasic ? 1 : 0;
+    row.strict_slack += strict.slack ? 1 : 0;
     row.indicated += indicated.value_or(false) ? 1 : 0;
     row.indicated_at_known += indicated.value_or(false) && v.at_known ? 1 : 0;
 
@@ -339,17 +346,21 @@ void print_tables(const Table &table) {
         fmt::print("\n");
     }
     // only_indicated: not called optimal for want of a proof of the second order, and nothing else.
-    fmt::print("\n{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10}\n", "",
-               "only_indicated", "of_these_known", "no_answer_known", "rows_beyond", "checked",
-               "refused", "threw", "iterations");
+    // strict: reported as a certified strict minimizer; strict_superbasic: of these, with a
+    // superbasic label, so that the report rests on more than a corner; strict_slack: of these,
+    // with a slack among them.
+    fmt::print(
+        "\n{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} {:>12}\n", "",
+        "only_indicated", "of_these_known", "no_answer_known", "rows_beyond", "checked", "refused",
+        "threw", "iterations", "strict", "strict_superbasic", "strict_slack");
     for (const auto &[name, row] : table) {
         const bool said = row.indicated_unknown == 0;
-        fmt::print("{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10}\n", name,
-                   said ? std::to_string(row.indicated) : "not_reported",
-                   said ? std::to_string(row.indicated_at_known) : "not_reported",
-                   row.no_answer_at_known, row.beyond_rows,
-                   row.checked == 0 ? "none" : std::to_string(row.checked), row.refused, row.threw,
-                   row.iterations);
+        fmt::print(
+            "{:<24} {:>14} {:>14} {:>16} {:>11} {:>7} {:>7} {:>6} {:>10} {:>7} {:>17} {:>12}\n",
+            name, said ? std::to_string(row.indicated) : "not_reported",
+            said ? std::to_string(row.indicated_at_known) : "not_reported", row.no_answer_at_known,
+            row.beyond_rows, row.checked == 0 ? "none" : std::to_string(row.checked), row.refused,
+            row.threw, row.iterations, row.strict, row.strict_superbasic, row.strict_slack);
     }
 }
 

@@ -195,14 +195,8 @@ Refusal refusal_of(const KernelResult &r) {
     case KernelReason::kIterationCap:
     case KernelReason::kPhase1Budget:
         return Refusal::kIterationLimit;
-    case KernelReason::kReducedHessianNotAvailable:
-        return Refusal::kReducedHessian;
-    case KernelReason::kMultiplierUndecided:
-        return Refusal::kMultiplierUndecided;
     case KernelReason::kRankUndecided:
         return Refusal::kRankUndecided;
-    case KernelReason::kCurvatureUndecided:
-        return Refusal::kCurvatureUndecided;
     case KernelReason::kDescentUncertified:
         return Refusal::kDescentUncertified;
     case KernelReason::kSideOutOfReach:
@@ -267,14 +261,8 @@ const char *to_string(KernelQpRefusal r) noexcept {
         return "iteration_limit";
     case Refusal::kSuperbasicLimit:
         return "superbasic_limit";
-    case Refusal::kReducedHessian:
-        return "reduced_hessian";
-    case Refusal::kMultiplierUndecided:
-        return "multiplier_undecided";
     case Refusal::kRankUndecided:
         return "rank_undecided";
-    case Refusal::kCurvatureUndecided:
-        return "curvature_undecided";
     case Refusal::kDescentUncertified:
         return "descent_uncertified";
     case Refusal::kSideOutOfReach:

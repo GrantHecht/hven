@@ -177,7 +177,11 @@ bool Solve::absorb(const LayerOutcome &o) {
         count_.repair_in_phase1 += iterations_ > 0 ? repaired : 0;
     }
     if (o.event != LayerEvent::kDone) {
-        two_.carried = -1; // its direction is one of the old basis
+        (void)two_.let_go(); // its direction is one of the old basis
+        if (two_.on) {
+            clear_reduced(); // and so is the matrix
+            two_.start_reduced = true;
+        }
     }
     if (repaired > 0) {
         two_.released = -1; // the labels are those of the repair
@@ -1283,6 +1287,18 @@ Solve::Next Solve::iterate() {
     }
 }
 
+// Not every round is an iteration, so the iteration limit does not end every circle. A test must
+// not hang where one is not bounded by itself.
+#ifdef HVEN_TESTING
+void Solve::count_round() {
+    if (++rounds_ > 4 * (iterations_ + total()) + 100) {
+        throw std::logic_error(fmt::format("QP kernel: {} rounds of the optimality phase in {} "
+                                           "iterations",
+                                           rounds_, iterations_));
+    }
+}
+#endif
+
 void Solve::solve(const KernelStart &start, Index cap) {
     if (!set_start(start)) {
         return;
@@ -1475,6 +1491,7 @@ void Solve::write_result() {
     if (out_.multipliers.empty()) {
         out_.multipliers.assign(at(m_), 0.0);
     }
+    report_reduced();
     report_multipliers();
     if (out_.reason == KernelReason::kFarkasCertificate) {
         out_.multiplier_state = MultiplierState::kProof;
@@ -1614,10 +1631,10 @@ std::string_view to_string(KernelReason reason) {
         return "rank_undecided";
     case KernelReason::kDescentUncertified:
         return "descent_uncertified";
-    case KernelReason::kCurvatureUndecided:
-        return "curvature_undecided";
     case KernelReason::kSideOutOfReach:
         return "side_out_of_reach";
+    case KernelReason::kSuperbasicLimit:
+        return "superbasic_limit";
     case KernelReason::kRowFeasibility:
         return "row_feasibility";
     case KernelReason::kMultiplierSign:
@@ -1628,12 +1645,8 @@ std::string_view to_string(KernelReason reason) {
         return "complementarity";
     case KernelReason::kSecondOrderUnverified:
         return "second_order_unverified";
-    case KernelReason::kMultiplierUndecided:
-        return "multiplier_undecided";
     case KernelReason::kTerminalUntested:
         return "terminal_untested";
-    case KernelReason::kReducedHessianNotAvailable:
-        return "reduced_hessian_not_available";
     }
     return "none";
 }

@@ -52,6 +52,14 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
 
 bool good_pivot(double v) { return std::isfinite(v) && v > 0.0; }
 
+// The trace of R'R plus `sum`.
+HVEN_CERT_NOINLINE double trace_with(std::span<const double> r, double sum) {
+    for (const double v : r) {
+        sum += v * v;
+    }
+    return sum;
+}
+
 // ---- the choice of the labels -----------------------------------------------------------------
 
 HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
@@ -63,21 +71,20 @@ HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
     }
 }
 
-bool accepted(double pivot, double largest) {
-    return good_pivot(pivot) && pivot > kPivotTolerance * largest;
+// What a pivot has to exceed among `order` labels with the trace given, its own included.
+double pivot_limit(std::size_t order, double trace) {
+    return std::max(kPivotTolerance, (static_cast<double>(order) + 1.0) * 0x1p-53) * trace;
 }
 
 // Every open pivot is finite. -1 if there is none.
 HVEN_CERT_NOINLINE Index largest_open(std::span<const double> pivot,
-                                      std::span<const std::uint8_t> state, double largest,
-                                      bool &passes) {
+                                      std::span<const std::uint8_t> state) {
     Index best = -1;
     for (std::size_t i = 0; i < pivot.size(); ++i) {
         if (state[i] == kOpen && (best < 0 || pivot[i] > pivot[at(best)])) {
             best = static_cast<Index>(i);
         }
     }
-    passes = best >= 0 && accepted(pivot[at(best)], largest);
     return best;
 }
 
@@ -95,7 +102,7 @@ HVEN_CERT_NOINLINE bool finite_where_open(std::span<const double> column,
 // pivot of k fails.
 HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k, std::size_t taken,
                                   std::span<double> rows, std::span<double> pivot,
-                                  std::span<const std::uint8_t> state, double &largest) {
+                                  std::span<const std::uint8_t> state, double &trace) {
     const std::size_t n = column.size();
     const std::span<double> row = rows.subspan(taken * n, n);
     std::copy(column.begin(), column.end(), row.begin());
@@ -106,10 +113,11 @@ HVEN_CERT_NOINLINE bool eliminate(std::span<const double> column, std::size_t k,
             row[i] = row[i] - before[i] * f;
         }
     }
-    if (!accepted(row[k], largest)) {
+    const double with = trace + column[k];
+    if (!good_pivot(row[k]) || !(row[k] > pivot_limit(taken + 1, with))) {
         return false;
     }
-    largest = std::max(largest, row[k]);
+    trace = with;
     const double root = std::sqrt(row[k]);
     for (std::size_t i = 0; i < n; ++i) {
         row[i] = row[i] / root;
@@ -215,7 +223,8 @@ HVEN_CERT_NOINLINE void solve_body(std::span<const double> r, std::span<double> 
 } // namespace
 
 PartialCholesky::PartialCholesky(std::span<const double> diagonal, Index limit)
-    : pivot_(diagonal.begin(), diagonal.end()), state_(diagonal.size(), kOpen), limit_(limit) {
+    : diagonal_(diagonal.begin(), diagonal.end()), pivot_(diagonal_),
+      state_(diagonal.size(), kOpen), limit_(limit) {
     if (limit < 0) {
         throw std::invalid_argument(fmt::format("reduced factor: a limit of {}", limit));
     }
@@ -231,7 +240,9 @@ void PartialCholesky::choose() {
     {
         const FpEnvGuard guard;
         refuse_nonfinite(pivot_, state_);
-        next_ = largest_open(pivot_, state_, largest_, passes);
+        next_ = largest_open(pivot_, state_);
+        passes = next_ >= 0 && good_pivot(pivot_[at(next_)]) &&
+                 pivot_[at(next_)] > pivot_limit(taken_.size() + 1, trace_ + diagonal_[at(next_)]);
     }
     stop_ = next_ < 0                                     ? Stop::kNoCandidate
             : !passes                                     ? Stop::kPivot
@@ -255,7 +266,7 @@ bool PartialCholesky::take(std::span<const double> column) {
         const FpEnvGuard guard;
         state_[k] = kTaken;
         good = finite_where_open(column, state_) &&
-               eliminate(column, k, taken_.size(), row_, pivot_, state_, largest_);
+               eliminate(column, k, taken_.size(), row_, pivot_, state_, trace_);
     }
     if (good) {
         taken_.push_back(next_);
@@ -323,15 +334,40 @@ bool ReducedFactor::make(std::span<const double> matrix) {
     return stands_;
 }
 
-bool ReducedFactor::append(Index label, std::span<const double> column) {
-    const std::size_t n = labels_.size();
-    check_size(column.size(), n + 1, "the new column");
+// Its column of R is not written yet.
+void ReducedFactor::add(Index label) {
     if (full() || position(label) >= 0) {
         throw std::invalid_argument(fmt::format("reduced factor: label {} {}", label,
                                                 full() ? "finds no room" : "is there already"));
     }
-    r_.resize(packed(n + 1));
+    r_.resize(packed(labels_.size() + 1));
     labels_.push_back(label);
+}
+
+bool ReducedFactor::accepts(double curvature, double lambda_lo, double diagonal) const {
+    if (!FpEnvGuard::supported()) {
+        return false;
+    }
+    if (!stands_) {
+        throw std::invalid_argument("reduced factor: a pivot test without a factor");
+    }
+    const FpEnvGuard guard;
+    // A sum that is not finite leaves a limit that nothing is above.
+    const std::span<const double> r = std::span<const double>(r_).first(packed(labels_.size()));
+    const double limit = pivot_limit(labels_.size() + 1, trace_with(r, diagonal));
+    const auto above = [&](double v) { return std::isfinite(v) && v > limit; };
+    return diagonal > 0.0 && above(curvature) && (labels_.empty() || above(lambda_lo));
+}
+
+void ReducedFactor::join(Index label) {
+    add(label);
+    lose();
+}
+
+bool ReducedFactor::append(Index label, std::span<const double> column) {
+    const std::size_t n = labels_.size();
+    check_size(column.size(), n + 1, "the new column");
+    add(label);
     if (stands_) {
         const FpEnvGuard guard;
         stands_ = append_body(r_, n, column);

@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,49 +90,95 @@ inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
     return true;
 }
 
-/// v modulo the prime 2^61 - 1, where 2^61 = 1.
-inline std::uint64_t residue(double v) {
-    constexpr std::uint64_t p = (std::uint64_t{1} << 61) - 1;
-    int e = 0;
-    const double f = std::frexp(std::abs(v), &e);
-    std::uint64_t r = static_cast<std::uint64_t>(std::ldexp(f, 53)) % p;
-    for (int k = ((e - 53) % 61 + 61) % 61; k > 0; --k) {
-        r = 2 * r % p;
-    }
-    return v < 0.0 && r != 0 ? p - r : r;
-}
+using cert_oracle::BigInt;
+using cert_oracle::IntMatrix;
 
-/// Whether the determinant is not 0 modulo that prime. Then the matrix is nonsingular. A regular
-/// matrix can fail it only if its determinant, an integer times a power of 2, is a multiple of the
-/// prime.
-inline bool nonsingular(const std::vector<std::vector<double>> &a) {
-    constexpr std::uint64_t p = (std::uint64_t{1} << 61) - 1;
-    const auto times = [](std::uint64_t u, std::uint64_t v) {
-        return static_cast<std::uint64_t>(static_cast<unsigned __int128>(u) * v % p);
-    };
-    const std::size_t m = a.size();
-    std::vector<std::vector<std::uint64_t>> r(m, std::vector<std::uint64_t>(m));
-    for (std::size_t i = 0; i < m; ++i) {
-        std::transform(a[i].begin(), a[i].end(), r[i].begin(), residue);
-    }
-    for (std::size_t k = 0; k < m; ++k) {
+/// [B C] with B the first columns, as many as there are rows, is changed to [D I, D B^-1 C], where
+/// D = det B or -det B. False if B is singular. Elimination in integers after Bareiss: every
+/// division is exact, and no entry gets larger than a minor of [B C].
+inline bool eliminate_basis(IntMatrix &a) {
+    BigInt last(1);
+    for (std::size_t k = 0; k < a.size(); ++k) {
         std::size_t pivot = k;
-        while (pivot < m && r[pivot][k] == 0) {
+        while (pivot < a.size() && a[pivot][k].is_zero()) {
             ++pivot;
         }
-        if (pivot == m) {
+        if (pivot == a.size()) {
             return false;
         }
-        std::swap(r[k], r[pivot]);
-        for (std::size_t i = k + 1; i < m;
-             ++i) { // row i times the pivot less row k times its entry
-            const std::uint64_t entry = r[i][k];
-            for (std::size_t j = k; j < m; ++j) {
-                r[i][j] = (times(r[i][j], r[k][k]) + p - times(entry, r[k][j])) % p;
+        std::swap(a[k], a[pivot]);
+        const BigInt by = a[k][k];
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (i == k) {
+                continue;
+            }
+            const BigInt entry = a[i][k];
+            for (std::size_t j = 0; j < a[i].size(); ++j) {
+                a[i][j] = BigInt::div_exact(by * a[i][j] - entry * a[k][j], last);
+            }
+        }
+        last = by;
+    }
+    return true;
+}
+
+/// Whether a symmetric matrix is positive definite: every leading minor is above 0.
+inline bool positive_definite(IntMatrix m) {
+    BigInt last(1);
+    for (std::size_t k = 0; k < m.size(); ++k) {
+        if (m[k][k].sign() <= 0) {
+            return false;
+        }
+        for (std::size_t i = k + 1; i < m.size(); ++i) {
+            for (std::size_t j = k + 1; j < m.size(); ++j) {
+                m[i][j] = BigInt::div_exact(m[k][k] * m[i][j] - m[i][k] * m[k][j], last);
+            }
+        }
+        last = m[k][k];
+    }
+    return true;
+}
+
+/// D^2 Z'HZ but for a power of 2, where the columns of Z solve A x = s: one for each of the labels
+/// `reduced`, with 1 there, 0 at the others of them and at the working labels, and the rest at the
+/// labels `basic`. `a` is what eliminate_basis() leaves of the columns of [A -I] at both.
+inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t n,
+                                 const IntMatrix &a, const std::vector<std::size_t> &basic,
+                                 const std::vector<std::size_t> &reduced) {
+    const BigInt d = basic.empty() ? BigInt(1) : a[0][0];
+    IntMatrix z(reduced.size(), std::vector<BigInt>(n)); // D times each column
+    for (std::size_t c = 0; c < reduced.size(); ++c) {
+        for (std::size_t k = 0; k < basic.size(); ++k) {
+            if (basic[k] < n) {
+                z[c][basic[k]] = -a[k][basic.size() + c];
+            }
+        }
+        if (reduced[c] < n) {
+            z[c][reduced[c]] = d;
+        }
+    }
+    IntMatrix out(reduced.size(), std::vector<BigInt>(reduced.size()));
+    if (h.outer == nullptr) {
+        return out;
+    }
+    const auto count = static_cast<std::size_t>(h.outer[n]);
+    const std::vector<BigInt> values =
+        cert_oracle::to_common_scale(std::vector<double>(h.values, h.values + count)).ints;
+    for (std::size_t c = 0; c < out.size(); ++c) {
+        std::vector<BigInt> product(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            for (auto t = static_cast<std::size_t>(h.outer[j]);
+                 t < static_cast<std::size_t>(h.outer[j + 1]); ++t) {
+                product[j] = product[j] + values[t] * z[c][static_cast<std::size_t>(h.inner[t])];
+            }
+        }
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                out[i][c] = out[i][c] + z[i][j] * product[j];
             }
         }
     }
-    return true;
+    return out;
 }
 
 } // namespace exact_terminal
@@ -286,11 +331,12 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
     return {};
 }
 
-/// The first thing that contradicts the report "certified strict" of an end without a superbasic
-/// label; empty if nothing does. The labels hold a corner: one basic label for each row, no
-/// superbasic and no temporary one, and a basis that is nonsingular. Every working label with two
-/// different sides has a multiplier that is not 0 and of its right sign. Then x is a strict local
-/// minimizer for the multipliers returned, whatever H is.
+/// The first thing that contradicts the report "certified strict" of an end; empty if nothing does.
+/// There is one basic label for each row, their columns are nonsingular, and no temporary label is
+/// left. Every working label with two different sides has a multiplier that is not 0 and of its
+/// right sign. The Hessian reduced to the superbasic labels is positive definite. Then x is a
+/// strict local minimizer for the multipliers returned. Everything is decided exactly, on dense
+/// copies.
 inline std::string strict_defect(const detail::kernel::KernelInput &in,
                                  const detail::kernel::KernelResult &r) {
     using namespace exact_terminal;
@@ -301,23 +347,15 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
     const auto named = [](const char *what, std::size_t l) {
         return std::string(what) + " " + std::to_string(l);
     };
-    std::vector<std::vector<double>> basis; // its columns
+    std::vector<std::size_t> basic;
+    std::vector<std::size_t> reduced;
     for (std::size_t l = 0; l < n + m; ++l) {
         const LabelState state = r.labels.state[l];
-        if (state == LabelState::kSuperbasic || state == LabelState::kTemporary) {
-            return named("neither basic nor on a side: label", l);
+        if (state == LabelState::kTemporary) {
+            return named("a temporary label is left: label", l);
         }
-        if (state == LabelState::kBasic) {
-            std::vector<double> column(m, 0.0);
-            if (l >= n) {
-                column[l - n] = -1.0;
-            } else {
-                for (Index t = in.a.col_start[l]; t < in.a.col_start[l + 1]; ++t) {
-                    const auto k = static_cast<std::size_t>(t);
-                    column[static_cast<std::size_t>(in.a.row_index[k])] = in.a.values[k];
-                }
-            }
-            basis.push_back(std::move(column));
+        if (state == LabelState::kBasic || state == LabelState::kSuperbasic) {
+            (state == LabelState::kBasic ? basic : reduced).push_back(l);
             continue;
         }
         const Held sides = l < n ? held_box(in, l, r.snapped)
@@ -329,10 +367,34 @@ inline std::string strict_defect(const detail::kernel::KernelInput &in,
             return named("no multiplier of the right sign: label", l);
         }
     }
-    if (basis.size() != m) {
+    if (basic.size() != m) {
         return "not one basic label for each row";
     }
-    return nonsingular(basis) ? "" : "a singular basis";
+    const std::size_t width = m + reduced.size();
+    std::vector<double> entries(m * width, 0.0); // by rows
+    for (std::size_t c = 0; c < width; ++c) {
+        const std::size_t l = c < m ? basic[c] : reduced[c - m];
+        if (l >= n) {
+            entries[(l - n) * width + c] = -1.0;
+            continue;
+        }
+        for (Index t = in.a.col_start[l]; t < in.a.col_start[l + 1]; ++t) {
+            const auto k = static_cast<std::size_t>(t);
+            entries[static_cast<std::size_t>(in.a.row_index[k]) * width + c] = in.a.values[k];
+        }
+    }
+    const std::vector<BigInt> ints = cert_oracle::to_common_scale(entries).ints;
+    IntMatrix columns(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto row = ints.begin() + static_cast<std::ptrdiff_t>(i * width);
+        columns[i].assign(row, row + static_cast<std::ptrdiff_t>(width));
+    }
+    if (!eliminate_basis(columns)) {
+        return "a singular basis";
+    }
+    return positive_definite(reduced_hessian(in.hessian, n, columns, basic, reduced))
+               ? ""
+               : "a reduced Hessian that is not positive definite";
 }
 
 } // namespace hven::kernel_test

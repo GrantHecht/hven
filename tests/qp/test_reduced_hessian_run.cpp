@@ -31,6 +31,7 @@
 namespace {
 
 using namespace hven::reduced_run_test;
+namespace cert = hven::detail::cert;
 using hven::basis_test::Draw;
 using hven::basis_test::Scene;
 using hven::basis_test::sigma_min_at_least;
@@ -84,31 +85,6 @@ class Scripted final : public BasisSolver {
         std::copy(from.begin(), from.end(), out.begin());
         return Answer::kSolved;
     }
-};
-
-// Another solver with something done after each call, counted from 0: the result can be changed, or
-// another answer given.
-class Hooked final : public BasisSolver {
-  public:
-    using After = std::function<std::optional<Answer>(int call, std::span<double> result)>;
-    Hooked(BasisSolver &inner, After after) : inner_(inner), after_(std::move(after)) {}
-    std::optional<BasisSigma> given;
-
-    std::span<const Index> labels() const override { return inner_.labels(); }
-    BasisSigma sigma() const override { return given ? *given : inner_.sigma(); }
-    Answer solve(std::span<const double> rhs, std::span<double> x) override {
-        const Answer a = inner_.solve(rhs, x);
-        return after_(calls_++, x).value_or(a);
-    }
-    Answer solve_transpose(std::span<const double> c, std::span<double> y) override {
-        const Answer a = inner_.solve_transpose(c, y);
-        return after_(calls_++, y).value_or(a);
-    }
-
-  private:
-    BasisSolver &inner_;
-    After after_;
-    int calls_ = 0;
 };
 
 // Three rows and five columns, the first three basic; then x1 leaves for the slack of row 1, so the
@@ -625,6 +601,59 @@ template <class Call> testing::AssertionResult refused(const Call &call) {
                                                         : testing::AssertionFailure() << what;
     }
     return testing::AssertionFailure() << "not refused";
+}
+
+// A column that is formed alone has the entries of the run, in whatever order the labels before it
+// are asked for; and its first half is enough for the diagonal.
+TEST_F(ReducedHessianRun, AColumnAlone) {
+    Fixture f;
+    const Hessian h(f.h);
+    const cert::SparseColumns a{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
+    LayerSolver solver(f.layer, f.t.point());
+    const ReducedRun run = run_reduced_hessian(a, h.view(), f.reduced, solver);
+    const BasicLabels began = basic_labels(a, f.reduced, solver);
+    const auto basis = [&](const std::vector<Index> &labels) {
+        return cert::ReducedBasis{a, began.labels, std::span(began.marks).first(5), labels, {}};
+    };
+    ReducedColumn column; // its arrays are used again
+    const std::vector<std::vector<std::size_t>> orders{{1, 2, 0}, {0, 2, 1}, {1, 0, 2}, {2}};
+    for (const std::vector<std::size_t> &order : orders) {
+        std::vector<Index> labels;
+        for (const std::size_t k : order) {
+            labels.push_back(f.reduced[k]);
+        }
+        const std::vector<Index> alone{labels.back()};
+        ASSERT_EQ(start_reduced_column(basis(alone), h.view(), began, solver, column),
+                  ReducedReason::kNone);
+        double diagonal = 0.0;
+        for (std::size_t j = 0; j < column.z.size(); ++j) {
+            diagonal += column.z[j] * column.h_z[j];
+        }
+        ASSERT_EQ(finish_reduced_column(basis(labels), began, solver, column),
+                  ReducedReason::kNone);
+        ASSERT_EQ(column.residuals.entry.size(), order.size());
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            const double expected = run.matrix[order[i] + 3 * order.back()];
+            if (order[i] <= order.back()) {
+                EXPECT_EQ(column.residuals.entry[i], expected);
+            } else { // the run has it from the column of the other label
+                EXPECT_NEAR(column.residuals.entry[i], expected, 1e-14);
+            }
+        }
+        EXPECT_NEAR(diagonal, column.residuals.entry.back(), 1e-14);
+    }
+    // In another order they are the same basis; with one of them missing they are not.
+    std::vector<Index> now(began.labels.rbegin(), began.labels.rend());
+    EXPECT_TRUE(began.same(now));
+    now.pop_back();
+    EXPECT_FALSE(began.same(now));
+    const std::vector<double> units{1.0, 1.0, 1.0};
+    cert::ReducedBasis wrong = basis(f.reduced);
+    wrong.unit = units;
+    EXPECT_THROW((void)start_reduced_column(wrong, h.view(), began, solver, column),
+                 std::invalid_argument);
+    EXPECT_THROW((void)start_reduced_column(basis({}), h.view(), began, solver, column),
+                 std::invalid_argument);
 }
 
 TEST_F(ReducedHessianRun, WrongInputIsRefused) {

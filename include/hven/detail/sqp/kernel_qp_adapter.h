@@ -49,10 +49,7 @@ enum class KernelQpRefusal : std::uint8_t {
     // Ends of the kernel.
     kIterationLimit,
     kSuperbasicLimit,
-    kReducedHessian,      ///< a minimizer along a line, in a version without the reduced Hessian
-    kMultiplierUndecided, ///< and the next: the sign or the rank could not be told from rounding
-    kRankUndecided,
-    kCurvatureUndecided,
+    kRankUndecided, ///< no column with a large enough pivot could take a place in the basis
     kDescentUncertified,
     kSideOutOfReach,
     kFeasibilityUncertified,

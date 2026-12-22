@@ -43,9 +43,10 @@ namespace hven::detail::cert {
 ///   while ((k = p.next()) >= 0) p.take(column k of M);
 ///
 /// Of the candidates left the one with the largest pivot is named, of equal ones the first: give
-/// them in increasing order of their labels. It stops when that pivot is not > 0 or not > 100 u
-/// times the largest pivot accepted so far (u = 2^-53), at `limit` candidates, and when none is
-/// left.
+/// them in increasing order of their labels. It stops when that pivot is not > 0 or not >
+/// max(100, n + 1) u tr, at `limit` candidates, and when none is left. u = 2^-53, tr is the sum of
+/// the diagonal entries of M over the candidates taken and this one, and n is their number: below
+/// that no bound of the smallest eigenvalue can be expected (ReducedFactor::accepts()).
 ///
 /// A candidate whose pivot is not finite is refused, and the others go on without it, however it
 /// came about: as a diagonal entry, as the entry that replaces it in take(), or by the elimination
@@ -82,11 +83,12 @@ class PartialCholesky {
   private:
     friend class ReducedFactor;
     void choose();
+    std::vector<double> diagonal_;    // as given, by candidate
     std::vector<double> pivot_;       // by candidate: what is left of its diagonal entry
     std::vector<double> row_;         // R by rows, each by candidate
     std::vector<std::uint8_t> state_; // by candidate: open, taken, refused
     std::vector<Index> taken_;
-    double largest_ = 0.0; // the largest pivot accepted
+    double trace_ = 0.0; // the diagonal entries of those taken
     Index limit_ = 0;
     Index next_ = -1;
     Stop stop_ = Stop::kNotYet;
@@ -130,6 +132,27 @@ class ReducedFactor {
     /// @throws std::invalid_argument if the size differs, the label is here, or the factor is full.
     bool append(Index label, std::span<const double> column);
 
+    /// Whether a label may join the labels here without a move: only if a bound of the smallest
+    /// eigenvalue can be expected for the enlarged M. With tr the sum of its diagonal entries,
+    /// those of the labels here (as the factor has them) and `diagonal`, the label's own, and n
+    /// their number, both of these must be > max(100, n + 1) u tr:
+    /// - `curvature`, the label's pivot, i.e. what is left of `diagonal` along the direction
+    ///   conjugate to the labels here; it can be a lower bound;
+    /// - `lambda_lo`, a lower bound of the smallest eigenvalue of the present M; it is not read if
+    ///   there is no label here.
+    /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
+    /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
+    /// the test is met does not make the bound certain. Not every label here has passed it: one
+    /// that joins where its step has ended is not asked. False if a number that is read is not
+    /// finite or there is no guard for this environment.
+    /// @throws std::invalid_argument if the factor does not stand.
+    [[nodiscard]] bool accepts(double curvature, double lambda_lo, double diagonal) const;
+
+    /// A label joins at the end without its column, and the factor is lost: for a caller that forms
+    /// the whole matrix anew before it solves again. @throws std::invalid_argument if the label is
+    /// here or the factor is full.
+    void join(Index label);
+
     /// The label at `k` leaves, the basis stays: the row and the column k of M go. Returns
     /// stands(); without a label left it stands, also if it was lost before. @throws
     /// std::invalid_argument if there is no position k.
@@ -149,6 +172,7 @@ class ReducedFactor {
     [[nodiscard]] double entry(Index i, Index j) const;
 
   private:
+    void add(Index label);
     std::vector<double> r_; // by columns, packed: R_ij at i + j (j + 1) / 2
     std::vector<double> work_;
     std::vector<Index> labels_;

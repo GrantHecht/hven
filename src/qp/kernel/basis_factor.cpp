@@ -850,6 +850,12 @@ struct BasisFactor::Impl : MatrixFacts {
         // What the bound has lost so far stays lost, whether or not the reading helps.
         bound.phi_estimate = bound.phi_hi;
         bound_lost = false;
+#ifdef HVEN_TESTING
+        if (testing::BasisFactorSeam::refutes && testing::BasisFactorSeam::refutes()) {
+            ++count.readings_refuted;
+            return BoundReading::kRefuted;
+        }
+#endif
         const Nucleus n = nucleus();
         cert::InverseRows rows({k, n.start, n.row, n.value});
         std::vector<double> y(lab.size());

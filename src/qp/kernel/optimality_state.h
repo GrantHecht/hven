@@ -7,22 +7,60 @@
 // within its iterations, beside the state it shares with the feasibility phases (solve.h).
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
+#include <hven/detail/qp/kernel/reduced_factor.h>
+#include <hven/detail/qp/kernel/reduced_hessian.h>
 
 namespace hven::detail::kernel {
+
+// How the last label came into the factor whose matrix has had no bound since.
+enum class Joined : std::uint8_t {
+    kNone,      // there is a bound, or no label
+    kTested,    // through a test of its pivot: in the first choice, or without a move
+    kMinimizer, // at the minimizer along its line, where no such test is made
+};
+// Bits of OptimalityState::no_room.
+inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
+inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
+
+// In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
+// other two are room for rounding. A factor of rounding noise lets every step fall a little,
+// without end, so that another one needs the bound that shows the matrix to be positive definite.
+inline constexpr int kFullNewtonSteps = 3;
 
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve
 
-    // The superbasic label that has been released, or -1, and the direction it moves in: `entry` is
-    // its own rate, +1 or -1, `direction` that of every structural. They stay until a side is added
-    // or a repair changes the basis.
+    // Every superbasic label is in the factor or is the carried one; all others are held as
+    // temporaries. `curvature` is a lower bound of the smallest eigenvalue of the matrix M that
+    // belongs to the present basis and the labels of the factor, not of the factor itself, which
+    // can be lost while the bound stands. Not defined: nothing is known, and then no label may be
+    // released and none may join.
+    cert::ReducedFactor reduced{0};
+    cert::CurvatureBound curvature;
+    Joined joined = Joined::kNone;
+    bool start_reduced = false; // the first factor is to be chosen
+    int newton_steps = 0;       // full ones since the labels of the factor changed
+    // Of the Newton step: the answer "stationary" was given at this x, for these labels and
+    // factors.
+    bool stationary = false;
+    basis::Index stationary_factorization = 0;
+    basis::Index stationary_updates = 0;
+    std::vector<std::uint8_t> refused; // by label: may not join this factor without a move
+    std::vector<std::uint8_t> no_room; // by label, never cleared
+
+    // The superbasic label that has been released, or -1. `direction` is by label, 0 at every
+    // label that does not move: that of the carried label, whose own rate is +1 or -1, conjugate to
+    // the labels of the factor; or, if `newton` is set, the Newton direction on these. The first
+    // stays until a side is added or a repair changes the basis, the second for one step.
     basis::Index carried = -1;
-    double entry = 0.0;
+    bool newton = false;
     std::vector<double> direction;
     int undecided_steps = 0; // in a row, along this direction
     // The labels that stopped a step whose rounding cost more than it gained, since the last reset.
@@ -32,10 +70,17 @@ struct OptimalityState {
     basis::Index released = -1;
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
-    // The factors the direction was formed with, and whether it is to be formed anew.
+    // The factors the direction was formed with, and whether that of the carried label is to be
+    // formed anew. INVARIANT: `renew` only with carried >= 0. So the carried label is given up in
+    // one way alone, by let_go().
     basis::Index factorization = 0;
     basis::Index updates = 0;
     bool renew = false;
+    // There is no carried label any more. Returns what it was, or -1.
+    basis::Index let_go() {
+        renew = false;
+        return std::exchange(carried, -1);
+    }
 
     // Sides that the ratio test had passed over and that belong to the direction: they count for
     // the rest of the iteration, as long as the direction stays.
@@ -62,7 +107,15 @@ struct OptimalityState {
     std::vector<double> correction;        // of it, by label: the sum of those made
     std::vector<double> correction_low;    // its second part (cert::TwoPartVector)
     std::vector<double> next_correction;
-    std::vector<double> product; // H d
+    std::vector<double> price; // the multipliers of the corrected direction, by row
+    std::vector<double> price_low;
+    std::vector<double> next_price;
+    std::vector<double> no_price;        // 0 by row
+    std::vector<double> omega_basic;     // residuals by basic position
+    std::vector<double> omega_reduced;   // by label of the factor
+    std::vector<double> omega;           // both by label
+    std::vector<EnteringColumn> columns; // that can take the place of a basic label
+    std::vector<double> product;         // H d
     std::vector<double> product_error;
     std::vector<double> multiplier; // by label
     std::vector<double> residual;   // of the multipliers' equations, by basic position

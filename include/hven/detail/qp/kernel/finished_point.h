@@ -45,7 +45,8 @@ enum class HeldBy : std::uint8_t {
     kWindowUpper,
 };
 
-/// The reading of a point at which nothing was left to release.
+/// The reading of a point at which nothing was left to release, or at which the optimality phase
+/// could not decide how to go on.
 struct FinishedPoint {
     /// The four tests: every reading with its limit, the set of those that fail, the scale s, the
     /// objective and x'Hx enclosed at the returned x for the caller's c and H, and the
@@ -58,8 +59,10 @@ struct FinishedPoint {
     /// The basis is read once more for it, but only where that can change the statement. If the
     /// reading ends with a status and the labels are as before, the statement is kUnverified and
     /// KernelResult::basis_reason names the status; the end is that of the tests all the same.
-    /// It is kUnverified also with a superbasic label, unless H is convex or declared so: this
-    /// version does not form the reduced Hessian.
+    /// With superbasic labels the reduced Hessian is formed over all of them, for this statement
+    /// alone; the same holds if one of its solves ends with a status. A label that is held as a
+    /// temporary forbids any statement but that H is convex or declared so: that the objective
+    /// curves upwards along each of them alone does not make it convex over all.
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
 

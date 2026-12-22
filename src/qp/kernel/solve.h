@@ -24,6 +24,7 @@
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
+#include <hven/detail/qp/kernel/reduced_hessian_run.h>
 
 #include "build_mode.h"
 #include "optimality_state.h"
@@ -271,10 +272,12 @@ class Solve {
     bool start_optimality();
     bool read_gradient(); // at x, as cost_, with its error and the tolerance of a multiplier
     bool relabel(Index l, LabelState to);
-    bool hold_superbasics();
     Next optimality_iteration();
     Next optimality_reset(ResetKind kind);
-    // Releases the label that is to move next, or says that there is none.
+    // What is to move next: the labels of the reduced factor, or one that is released. Or nothing.
+    Work choose();
+    // Releases the label that is to move next, or says that there is none. After
+    // read_multipliers().
     Work release();
     // The solve ends, or the choice is made again: a label released without a step gets its old
     // state back. Not at the end kUnbounded: the label whose direction that is stays superbasic.
@@ -289,6 +292,11 @@ class Solve {
     // before_end(), and if the end stands, that end.
     Work take_end(KernelStatus status, KernelReason reason, EndOf what);
     [[nodiscard]] bool factors_are_updated() const;
+#ifdef HVEN_TESTING
+    void count_round();
+#else
+    void count_round() {}
+#endif
     [[nodiscard]] bool direction_is_old() const;
     // Tries the labels whose sign is open, the first by price_order.h first, until the column solve
     // certifies one: `chosen`, whose direction then stands.
@@ -296,9 +304,10 @@ class Solve {
                           const cert::MultiplierErrorPass &pass, Index &chosen);
     void report_multipliers();
     Work read_multipliers();
-    // The direction in which q moves at `rate` and the basis with it; everything else stands.
+    // The direction in which q moves at `rate` and the basis with it; everything else stands. It is
+    // not yet conjugate to the labels of the reduced factor.
     Work read_direction(Index q, double rate);
-    // A step along the carried direction and what follows from it.
+    // A step along the present direction and what follows from it.
     Work follow_direction();
     void read_rates();
     void collect_optimality_sides();
@@ -318,12 +327,54 @@ class Solve {
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
     [[nodiscard]] std::vector<cert::Standing> standing() const;
     void callers_scaled_sides(std::vector<double> &lower, std::vector<double> &upper) const;
-    // The column that is to enter for the basic label r.
+    // The same if the reduced factor has labels.
+    Work correct_reduced_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,
+                                   std::vector<double> &correction, int &why);
+    // The column that is to enter for the basic label r, of those in two_.columns.
     Work find_entering(Index r, EnteringChoice &choice);
     // The stop is added where x stands.
     Work zero_step(const Stop &stop);
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
+
+    // ---- the labels of the reduced factor (reduced_space.cpp) ----------------------------------
+
+    [[nodiscard]] cert::SparseColumns columns() const;
+    // After the solves of a series. kGoOn: the basis is what it was. kAgain: so are its labels, but
+    // the factors were made anew. kDone: a repair. kEnd: the solve has ended.
+    Work settle(const LayerSolver &solver);
+    void clear_reduced();
+    // The matrix, or a label's place in it, is another one: what was found with it is void.
+    void reduced_has_changed();
+    void join(Index l, Joined how);
+    // Chooses the first factor if that is due and holds every other superbasic label but the
+    // carried one. False: the solve has ended.
+    bool hold_superbasics();
+    // Forms the matrix if the factor has labels and is lost, or, with `bound`, if the matrix has no
+    // bound. kGoOn does not say that there is one now. Otherwise as settle().
+    Work form_reduced(bool bound);
+    // The same, and the solve ends if there is no factor or no bound: no label may be released.
+    Work need_bound();
+    // Something that the next step rests on is not known. On fresh factors the point is judged as
+    // it stands: what its result says rests on its own tests and on no part of the loop. `what` as
+    // in before_end().
+    Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
+    [[nodiscard]] bool is_stationary() const;
+    void keep_stationary();
+    // kGoOn: two_.newton says whether there is a direction, or nothing to do.
+    Work move_reduced();
+    // Makes two_.direction, that of q, conjugate to the labels of the factor.
+    Work conjugate(Index q);
+    // Lets one temporary join whose multiplier is within the tolerance: kDone.
+    Work thaw();
+    void pass_over(Index l); // because the factor is full
+    // The carried label has reached the minimizer along its line.
+    Work join_carried();
+    // The carried direction with the side of l added; `row` as direction_past_side() has it.
+    // `stays`: there is one. Before the label or the basis changes.
+    Work turn_carried(Index l, std::span<const double> row, bool &stays);
+    bool hold_carried();
+    void report_reduced();
 
     KernelProblem &p_;
     const KernelOptions &options_;
@@ -358,6 +409,9 @@ class Solve {
     std::vector<signed char> beyond_; // by label: -1 below its lower side, +1 above its upper one
 
     Index iterations_ = 0;
+#ifdef HVEN_TESTING
+    Index rounds_ = 0; // of the optimality phase, an iteration has at least one
+#endif
     Index k_ = 0;
     Index length_ = kExpandLength;
     Index zero_run_ = 0;
