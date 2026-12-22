@@ -26,6 +26,7 @@ set(_hven_ipm_sources
     test_ipm_stop_reason.cpp
     test_ipm_trace.cpp
     test_ipm_warm_start.cpp
+    test_ipm_watchdog_returned_point.cpp
     test_l1_restoration.cpp
     test_line_search_alpha_min.cpp
     test_merit_rules.cpp

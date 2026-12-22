@@ -91,6 +91,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   barrier parameter or, when it cannot, to stop. In a `IpmPhase::kSolve` phase with a line search
   on, a restoration phase could start between the second such step and that request, which could
   then stop the solve at the phase's first iterate.
+- **Fixed (`advanced.watchdog`, off by default, on in the preset `soc_recovery_l1`): a result could
+  describe two points.** When the watchdog gave up a trial and went back to its saved point, `x`
+  and the multipliers were the saved point's, while `f`, `g`, `stationarity`, `feasibility` and
+  `complementarity` were the trial's. A solve that ended in that iteration could be reported
+  `optimal` without meeting its tolerances. Going back now takes effect after the exit test, so
+  every number belongs to the returned `x`. Some such solves now end `acceptable` instead.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

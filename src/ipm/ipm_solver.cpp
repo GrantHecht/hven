@@ -3701,6 +3701,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // residual g + s - relax of the restored point is then the one it was accepted with. Empty
     // when the solve had relaxed nothing yet; restored by swap.
     Eigen::VectorXd rollback_slack_relaxation;
+    // The other point of a watchdog revert (exchange_watchdog_points); sized only under the option.
+    Eigen::VectorXd watchdog_other_xsl;
+    BoundDualState watchdog_other_duals;
+    Eigen::VectorXd watchdog_other_relaxation;
     bool rollback_relaxation_saved = false;
     double rollback_alpha = 0.0;
     double rollback_cap = 1.0;
@@ -4758,6 +4762,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             !this->restoration_->is_active()) {
             const double theta_fs = this->constraint_violation_l1(v_rhs);
             if (feas_stall.observe(theta_fs)) {
+                // On the phase's last iteration nothing evaluates the reference point any more, so
+                // a cancel below is taken back: the phase ends at the point this row measured.
+                const bool last_iteration = i + 1 >= this->effective_max_iters_;
+                if (opts_.advanced.watchdog && last_iteration) {
+                    watchdog_other_xsl = XSL;
+                    watchdog_other_duals = this->bound_duals_;
+                    watchdog_other_relaxation = this->slack_relaxation_;
+                }
                 if (this->restoration_->entry_permitted(theta_fs, ctx) &&
                     this->recovery_->cancel_watchdog(XSL, ctx)) {
                     // An open watchdog window cancels to its reference point instead of entering
@@ -4767,6 +4779,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // discarded and the loop re-evaluates at the reference point, where the
                     // detector reads again (its window is not re-armed: a stall it still sees
                     // there enters at once).
+                    if (last_iteration) {
+                        XSL = watchdog_other_xsl;
+                        this->bound_duals_ = watchdog_other_duals;
+                        this->slack_relaxation_ = watchdog_other_relaxation;
+                        ctx.slack_relaxation_ = this->slack_relaxation();
+                        QPtimer.stop();
+                        rollback_valid = false;
+                        continue;
+                    }
                     this->cur_eval_prov_.at_returned_point = false;
                     iters.pop_back();
                     QPtimer.stop();
@@ -5766,6 +5787,24 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // then the elastic re-centre, then restoration entry, and failing all
         // three kNumericalError with the failed factorization named. The
         // wrong-inertia order (re-centre, entry, SINGULAR_KKT) is unchanged.
+        //
+        // A WATCHDOG REVERT TAKES EFFECT AT THE COMMIT. The chain writes the reference point into
+        // XSL (and its bound multipliers and slack relaxations into the engine), but RHS, prim_obj
+        // and this iteration's row were measured at the point being left. So the left point is put
+        // back for the bookkeeping and the exit test below, which then read one point, and the
+        // reference point goes in at the commit site, to be evaluated by the next iteration.
+        bool watchdog_reverted = false;
+        if (opts_.advanced.watchdog) {
+            watchdog_other_xsl = XSL;
+            watchdog_other_duals = this->bound_duals_;
+            watchdog_other_relaxation = this->slack_relaxation_;
+        }
+        auto exchange_watchdog_points = [&] {
+            std::swap_ranges(XSL.data(), XSL.data() + XSL.size(), watchdog_other_xsl.data());
+            std::swap(this->bound_duals_, watchdog_other_duals);
+            this->slack_relaxation_.swap(watchdog_other_relaxation);
+            ctx.slack_relaxation_ = this->slack_relaxation();
+        };
         if (tiny_step_floor) [[unlikely]] {
             // THE TINY-STEP RULE'S ENDING (W&B 2006 §3.9; experimental
             // `ipm.line_search_alpha_min`): two consecutive tiny steps and mu already at its floor
@@ -5821,6 +5860,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // computation failure inside the watchdog runs StopWatchDog first).
                     alpha = 0.0;
                     resolved_depth = kRecoveryDepthWatchdog;
+                    watchdog_reverted = true;
                 } else if (this->restoration_ && !this->restoration_->is_active() &&
                            this->restoration_->entry_permitted(violation_sk, ctx)) {
                     // Enter feasibility restoration, skipping the soft
@@ -5929,6 +5969,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         alpha = 0.0;
                         Citer.accepted = false;
                         resolved_depth = kRecoveryDepthWatchdog;
+                        watchdog_reverted = true;
                     } else if (this->restoration_ && !this->restoration_->is_active() &&
                                this->restoration_->entry_permitted(violation_ue, ctx)) {
                         this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
@@ -6019,6 +6060,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             case RecoveryChain::Action::kRetry:
                 // The recovery chain committed a corrected/reverted step into
                 // DXSL/alpha.
+                watchdog_reverted = resolved_depth == kRecoveryDepthWatchdog;
                 break;
             case RecoveryChain::Action::kSwitchToFeasibility: {
                 // Enter feasibility-restoration mode. The recovery link only
@@ -6172,6 +6214,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // iteration count here (watchdog.h).
             this->recovery_->notify_step_accepted();
         }
+
+        if (watchdog_reverted)
+            exchange_watchdog_points();
 
         // Re-arm the one-shot second-level re-center budget on any accepted step
         // (nested l1 restoration only, disclosure (f) in l1_restoration.h): an
@@ -6445,6 +6490,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // whole of their fraction-to-boundary-scaled block (W&B 2006 (14c)), not alpha of it; the
         // primal block and the equality multipliers keep alpha (W&B (14a)-(14b), Ipopt's default
         // alpha_for_y "primal"). A zero step moves nothing.
+        if (watchdog_reverted)
+            exchange_watchdog_points();
         const bool undamped_duals = this->experimental_.undamped_bound_multiplier_step;
         if (undamped_duals && alpha > 0.0 && this->inequal_cons_ > 0) [[unlikely]]
             this->undamped_iq_scratch_ = v_xsl.iq_lmults();
