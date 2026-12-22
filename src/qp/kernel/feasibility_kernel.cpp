@@ -863,6 +863,19 @@ Solve::Opening Solve::open_pairs() {
     if (opened.empty()) {
         return Opening::kNothing;
     }
+    if (p_.crossed_rows_as_two) {
+        // A range ends at the side of the other direction, so what the test of an end leaves of the
+        // tolerance counts from there. Only the opened rows change.
+        std::vector<double> lower = p_.delta_lower;
+        std::vector<double> upper = p_.delta_upper;
+        limit_tolerances(lower, upper);
+        for (const Index l : opened) {
+            if (is_slack(l)) {
+                p_.delta_lower[at(l - n_)] = lower[at(l - n_)];
+                p_.delta_upper[at(l - n_)] = upper[at(l - n_)];
+            }
+        }
+    }
     for (const Index l : opened) {
         layer_upper_[at(l)] = p_.upper[at(l)];
         // The saved labels are opened too, with the tolerances of the new sides.
@@ -903,7 +916,7 @@ Solve::Opening Solve::open_pairs() {
 // one.
 void Solve::read_tests(std::span<const double> x) {
     end_point_ = end_point_at(x);
-    row_test_ = cert::read_rows(rows(), x, p_.feasibility_tolerance, failed_);
+    row_test_ = read_rows(x, failed_);
     out_.end_row = end_point_.row;
     out_.end_residual = end_point_.residual;
     out_.end_tolerance = end_point_.tolerance;
@@ -1003,8 +1016,7 @@ Solve::Correction Solve::correct_once() {
     if (!form_step(1.0, {})) {
         return Correction::kGivenUp;
     }
-    const cert::RowTest rows_there =
-        cert::read_rows(rows(), x_new_, p_.feasibility_tolerance, row_mark_);
+    const cert::RowTest rows_there = read_rows(x_new_, row_mark_);
     if (!cert::rows_improve(row_test_, rows_there) ||
         (end_point_.passed && !end_point_at(x_new_).passed)) {
         return Correction::kGivenUp;
@@ -1030,7 +1042,8 @@ bool Solve::release_rows() {
         }
         saved_ = std::move(s);
     }
-    lower_tolerances();
+    limit_tolerances(p_.delta_lower, p_.delta_upper);
+    delta_min_ = p_.smallest_tolerance();
     Index freed = 0;
     for (Index i = 0; i < m_; ++i) {
         const Index l = n_ + i;
@@ -1362,15 +1375,14 @@ void Solve::report_rows() {
     std::vector<double> lower = p_.verifier_row_lower;
     std::vector<double> upper = p_.verifier_row_upper;
     for (const SnappedPair &s : p_.snapped) {
-        if (is_slack(s.label)) {
+        if (is_slack(s.label) && !p_.crossed_rows_as_two) {
             std::swap(lower[at(s.label - n_)], upper[at(s.label - n_)]);
         }
     }
     const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
-    out_.rows_beyond_tol =
-        cert::read_rows(rows(), out_.x, p_.feasibility_tolerance, failed_).failed;
+    out_.rows_beyond_tol = read_rows(out_.x, failed_).failed;
 }
 
 void Solve::write_result() {
@@ -1413,11 +1425,11 @@ void Solve::write_result() {
             const bool row = is_slack(s.label);
             const Index i = s.label - n_;
             s.value = row ? std::ldexp(activity_[at(i)], -p_.exponent[at(i)]) : x_[at(s.label)];
-            s.above_upper = s.value - (row ? p_.verifier_row_lower[at(i)] //
-                                           : p_.verifier_lower[at(s.label)]);
-            s.below_lower = (row ? p_.verifier_row_upper[at(i)] //
-                                 : p_.verifier_upper[at(s.label)]) -
-                            s.value;
+            // The caller's sides, crossed.
+            const double a = row ? p_.verifier_row_lower[at(i)] : p_.verifier_lower[at(s.label)];
+            const double b = row ? p_.verifier_row_upper[at(i)] : p_.verifier_upper[at(s.label)];
+            s.above_upper = s.value - std::min(a, b);
+            s.below_lower = std::max(a, b) - s.value;
         }
     }
     out_.snapped = p_.snapped;
@@ -1454,7 +1466,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         throw std::invalid_argument(
             fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
     }
-    ProblemReading reading = read_problem(in);
+    ProblemReading reading = read_problem(in, options.crossed_rows_as_two);
     KernelProblem &p = reading.problem;
     const Index n = in.a.cols;
     const Index m = in.a.rows;

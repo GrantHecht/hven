@@ -118,6 +118,13 @@ struct KernelOptions {
     /// Status and reason do not change. For a phase that can go on from there; without one the end
     /// point of phase 1 is the plainer answer.
     bool return_to_saved = false;
+    /// Read a row whose own sides cross, lower > upper, like the two rows with one side each that
+    /// it stands for: every test of an end, the certificate and the release read both of the
+    /// caller's sides, and the sides may cross by as much as leaves a point that passes the test at
+    /// both (cert::crossed_row_tolerance), about twice the feasibility tolerance. Without it they
+    /// may cross by the tolerance, like bounds of a variable, and the tests read the value or the
+    /// range between them.
+    bool crossed_rows_as_two = false;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = false;
     /// Called for each event, in the caller's floating-point mode. The events of one step come

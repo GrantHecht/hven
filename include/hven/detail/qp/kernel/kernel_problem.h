@@ -42,9 +42,9 @@ struct KernelInput {
     double infinite_bound = 1e20;
 };
 
-/// A pair of bounds crossed by no more than the feasibility tolerance: both became the midpoint,
-/// and `value` is that, until open_snapped gives the label the range [upper, lower] between the
-/// two.
+/// A pair of bounds that cross, but by so little that it is taken for a rounding: both became the
+/// midpoint, and `value` is that, until open_snapped gives the label the range [upper, lower]
+/// between the two.
 struct SnappedPair {
     Index label;
     double value;
@@ -81,8 +81,16 @@ struct KernelProblem {
     std::vector<int> exponent; ///< row i was multiplied by 2^exponent[i]
     std::vector<std::uint8_t> off_scale;
 
+    /// Whether a row whose own sides cross is read like the two rows with one side each that it
+    /// stands for (KernelOptions::crossed_rows_as_two).
+    bool crossed_rows_as_two = false;
+    /// By row: the caller's sides, scaled; lower > upper where they cross.
+    std::vector<double> caller_lower;
+    std::vector<double> caller_upper;
+
     /// What an infeasibility certificate is read against: the box with [upper, lower] of a snapped
-    /// pair in place of its value, and the unscaled row sides, likewise.
+    /// pair in place of its value, and the unscaled row sides, likewise, unless crossed_rows_as_two
+    /// is set: then the caller's sides also where they cross.
     std::vector<double> verifier_lower;
     std::vector<double> verifier_upper;
     std::vector<double> verifier_row_lower;
@@ -105,13 +113,16 @@ struct KernelProblem {
 };
 
 /// Opens the snapped pairs: a variable gets the part of [upper, lower] within the trust radius of
-/// its value, a row gets both sides back, with their tolerances. Changes only the labels that end
-/// with lower < upper, and marks them. Returns them, by increasing label.
+/// its value, a row gets both sides back, with their tolerances. With crossed_rows_as_two a row
+/// whose sides cross by more than the feasibility tolerance keeps its value: its range has points
+/// too far from one of the sides. Changes only the labels that end with lower < upper, and marks
+/// them. Returns them, by increasing label.
 std::vector<Index> open_snapped(KernelProblem &problem);
 
 struct ProblemReading {
-    /// The smallest label whose bounds cross by more than the feasibility tolerance, -1 if there is
-    /// none. Then the problem has no feasible point and `problem` is not complete.
+    /// The smallest label whose bounds cross by more than the feasibility tolerance, or, for a row
+    /// with crossed_rows_as_two, by more than cert::crossed_row_tolerance; -1 if there is none.
+    /// Then the problem has no feasible point and `problem` is not complete.
     Index crossed = -1;
     /// lower <= upper for every structural of the box; false is a defect.
     bool box_ordered = true;
@@ -129,6 +140,6 @@ struct ProblemReading {
 /// too), an H that is not exactly symmetric with both triangles stored and sorted, a trust radius
 /// that is NaN or negative, or a tolerance or infinite_bound that is not positive (a tolerance:
 /// finite too).
-[[nodiscard]] ProblemReading read_problem(const KernelInput &in);
+[[nodiscard]] ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two = false);
 
 } // namespace hven::detail::kernel

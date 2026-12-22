@@ -261,9 +261,14 @@ std::vector<Index> open_snapped(KernelProblem &p) {
             p.upper[at(l)] = w.upper;
         } else {
             const Index i = l - p.cols;
-            const RowSides r =
-                scale_sides({p.verifier_row_lower[at(i)], p.verifier_row_upper[at(i)]},
-                            p.feasibility_tolerance, p.exponent[at(i)]);
+            const double a = p.verifier_row_lower[at(i)];
+            const double b = p.verifier_row_upper[at(i)];
+            if (p.crossed_rows_as_two &&
+                cert::read_pair(a, b, p.feasibility_tolerance) == cert::PairOrder::kCrossed) {
+                continue;
+            }
+            const RowSides r = scale_sides({std::min(a, b), std::max(a, b)},
+                                           p.feasibility_tolerance, p.exponent[at(i)]);
             p.lower[at(l)] = r.side.lower;
             p.upper[at(l)] = r.side.upper;
             p.delta_lower[at(i)] = r.delta.lower;
@@ -275,7 +280,7 @@ std::vector<Index> open_snapped(KernelProblem &p) {
     return opened;
 }
 
-ProblemReading read_problem(const KernelInput &in) {
+ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     check_matrix(in.a);
     const Index m = in.a.rows;
     const Index n = in.a.cols;
@@ -311,9 +316,21 @@ ProblemReading read_problem(const KernelInput &in) {
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
     p.trust_radius = in.trust_radius;
+    p.crossed_rows_as_two = crossed_rows_as_two;
     const std::vector<Pair> given = pairs;
+    std::vector<Index> entries(at(m), 0); // of the rows, without zeros
+    for (std::size_t t = 0; crossed_rows_as_two && t < at(in.a.col_start[at(n)]); ++t) {
+        entries[at(in.a.row_index[t])] += magnitude_bits(in.a.values[t]) != 0 ? 1 : 0;
+    }
     for (Index l = 0; l < n + m; ++l) {
-        if (!settle_pair(pairs[at(l)], l, in.feasibility_tolerance, p.snapped)) {
+        Pair &b = pairs[at(l)];
+        // Both sides are finite if they cross.
+        const double tolerance =
+            crossed_rows_as_two && l >= n && b.lower > b.upper
+                ? cert::crossed_row_tolerance(entries[at(l - n)], b.lower, b.upper,
+                                              in.feasibility_tolerance)
+                : in.feasibility_tolerance;
+        if (!settle_pair(b, l, tolerance, p.snapped)) {
             out.crossed = l;
             return out;
         }
@@ -358,15 +375,16 @@ ProblemReading read_problem(const KernelInput &in) {
     for (Index i = 0; i < m; ++i) {
         const Pair &b = pairs[at(n + i)];
         const bool snapped = was_crossed[at(n + i)] != 0;
-        p.verifier_row_lower.push_back(snapped ? given[at(n + i)].upper : b.lower);
-        p.verifier_row_upper.push_back(snapped ? given[at(n + i)].lower : b.upper);
+        const Pair &own = given[at(n + i)];
+        const bool hull = snapped && !crossed_rows_as_two;
+        p.verifier_row_lower.push_back(hull ? own.upper : own.lower);
+        p.verifier_row_upper.push_back(hull ? own.lower : own.upper);
 
         const auto first = at(p.row_start[at(i)]);
         const std::span<double> row(p.row_values.data() + first,
                                     at(p.row_start[at(i) + 1]) - first);
         // The sides of a snapped pair are multiplied too, should it be opened.
-        const double sides[4] = {b.lower, b.upper, p.verifier_row_lower.back(),
-                                 p.verifier_row_upper.back()};
+        const double sides[4] = {b.lower, b.upper, own.lower, own.upper};
         const cert::RowPower s = cert::row_scale(row, sides);
         p.exponent.push_back(s.exponent);
         p.off_scale.push_back(s.off_scale ? 1 : 0);
@@ -380,6 +398,11 @@ ProblemReading read_problem(const KernelInput &in) {
         p.delta_lower.push_back(r.delta.lower);
         p.delta_upper.push_back(r.delta.upper);
         out.scaling_exact = out.scaling_exact && r.exact;
+        const double caller[2] = {own.lower, own.upper};
+        double stored[2];
+        cert::scale_by_power(caller, s.exponent, stored);
+        p.caller_lower.push_back(stored[0]);
+        p.caller_upper.push_back(stored[1]);
     }
     store_by_columns(p);
     return out;

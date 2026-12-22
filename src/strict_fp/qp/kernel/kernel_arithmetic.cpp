@@ -288,16 +288,24 @@ RowSize size_of(const ScaledRows &rows, std::size_t i, std::span<const double> x
     }
     return out;
 }
+// gamma_{terms+1}
+double gamma_dn(double terms) {
+    const double k = (terms + 1.0) * kUnitRoundoff; // exact
+    return std::max(0.0, div_dn(k, sub_up(1.0, k)));
+}
 // The part of a limit that covers the rounding of x and of the row.
 double rounding_of(const RowSize &row, double side) {
-    const double k = (row.terms + 1.0) * kUnitRoundoff; // exact
-    const double gamma = std::max(0.0, div_dn(k, sub_up(1.0, k)));
-    const double rounding = product_dn(gamma, sum_dn(row.weighted, std::fabs(side)));
+    const double rounding = product_dn(gamma_dn(row.terms), sum_dn(row.weighted, std::fabs(side)));
     const double underflow = product_dn(sum_dn(row.terms, row.sum), kEtaSubnormal);
     return sum_dn(rounding, underflow);
 }
 double limit_of(const RowSize &row, double side, double ftol) {
     return sum_dn(ftol, rounding_of(row, side));
+}
+
+HVEN_CERT_NOINLINE double crossed_row_body(double terms, double l, double u, double ftol) {
+    const double rounding = product_dn(gamma_dn(terms), std::min(std::fabs(l), std::fabs(u)));
+    return std::min(2.0 * sum_dn(ftol, rounding), std::numeric_limits<double>::max());
 }
 
 HVEN_CERT_NOINLINE RowChange change_body(const ScaledRows &rows, std::span<const double> x,
@@ -476,7 +484,7 @@ HVEN_CERT_NOINLINE void at_move_body(const ScaledRows &rows, std::span<const dou
 
 HVEN_CERT_NOINLINE void moved_body(const ScaledRows &rows, std::span<const double> lower,
                                    std::span<const double> upper, std::span<const double> x,
-                                   double ftol, std::span<double> tolerance_lower,
+                                   double ftol, bool moved, std::span<double> tolerance_lower,
                                    std::span<double> tolerance_upper) {
     const double rest = product_dn(kRowSideRest, ftol);
     for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
@@ -493,8 +501,9 @@ HVEN_CERT_NOINLINE void moved_body(const ScaledRows &rows, std::span<const doubl
                 crossed ? succ(std::scalbn(std::max(0.0, beyond), -rows.exponent[i]))
                         : mul_up(kRowSideMove, ftol);
             const double limit = limit_of(size, std::scalbn(stored, -rows.exponent[i]), ftol);
+            const bool same = !crossed && !moved;
             lower_to((below ? tolerance_lower : tolerance_upper)[i],
-                     std::max(sub_dn(limit, distance), rest), rows.exponent[i]);
+                     same ? limit : std::max(sub_dn(limit, distance), rest), rows.exponent[i]);
         }
     }
 }
@@ -567,6 +576,12 @@ HVEN_CERT_NOINLINE double margin_body(std::span<const double> weight, std::span<
 PairOrder read_pair(double lower, double upper, double tolerance) {
     const FpEnvGuard guard;
     return pair_body(lower, upper, tolerance);
+}
+
+double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
+                             double feasibility_tolerance) {
+    const FpEnvGuard guard;
+    return crossed_row_body(static_cast<double>(terms), lower, upper, feasibility_tolerance);
 }
 
 double snap_value(double lower, double upper) {
@@ -668,15 +683,16 @@ void lower_tolerances_at_move(const ScaledRows &rows, std::span<const double> x,
 
 void lower_moved_tolerances(const ScaledRows &rows, std::span<const double> lower,
                             std::span<const double> upper, std::span<const double> x,
-                            double feasibility_tolerance, std::span<double> tolerance_lower,
-                            std::span<double> tolerance_upper) {
+                            double feasibility_tolerance, bool moved,
+                            std::span<double> tolerance_lower, std::span<double> tolerance_upper) {
     check_rows(rows);
     check_size(lower.size(), rows.exponent.size(), "the present lower sides");
     check_size(upper.size(), rows.exponent.size(), "the present upper sides");
     check_size(tolerance_lower.size(), rows.exponent.size(), "the lower tolerances");
     check_size(tolerance_upper.size(), rows.exponent.size(), "the upper tolerances");
     const FpEnvGuard guard;
-    moved_body(rows, lower, upper, x, feasibility_tolerance, tolerance_lower, tolerance_upper);
+    moved_body(rows, lower, upper, x, feasibility_tolerance, moved, tolerance_lower,
+               tolerance_upper);
 }
 
 RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x,

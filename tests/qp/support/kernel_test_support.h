@@ -78,9 +78,11 @@ inline std::vector<ExactRow> exact_rows(const detail::kernel::KernelInput &in,
 
 // Whether x is acceptable as a feasible end. Every bound holds exactly, also that of the trust
 // region, and no side of a row is exceeded by more than its limit (ExactRow). A crossed pair has
-// both sides at its midpoint, or is the range between the two once it was opened.
+// both sides at its midpoint, or is the range between the two once it was opened. With
+// crossed_rows_as_two a crossed row has the caller's two sides, and each has to be met.
 inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<double> &x,
-                    const std::vector<detail::kernel::SnappedPair> &snapped = {}) {
+                    const std::vector<detail::kernel::SnappedPair> &snapped = {},
+                    bool crossed_rows_as_two = false) {
     using namespace cert_oracle;
     struct Pair {
         double lower;
@@ -113,7 +115,11 @@ inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<dou
     }
     const std::vector<ExactRow> rows = exact_rows(in, x);
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        const Pair b = sides(in.row_lower[i], in.row_upper[i], in.a.cols + static_cast<Index>(i));
+        const double l = in.row_lower[i];
+        const double u = in.row_upper[i];
+        const Pair b = crossed_rows_as_two && l > u
+                           ? Pair{l, u, 0.0}
+                           : sides(l, u, in.a.cols + static_cast<Index>(i));
         for (const bool below : {true, false}) {
             const double side = below ? b.lower : b.upper;
             if (finite(side) && rows[i].against_limit(rows[i].violation(side, below), side,
@@ -127,11 +133,12 @@ inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<dou
 
 // What is true of every end, against the data. Empty if all of it is.
 inline std::string end_defect(const detail::kernel::KernelInput &in,
-                              const detail::kernel::KernelResult &r) {
+                              const detail::kernel::KernelResult &r,
+                              bool crossed_rows_as_two = false) {
     using namespace cert_oracle;
     const auto &c = r.counters;
     if (r.status == detail::kernel::KernelStatus::kFeasible) {
-        if (!accepts(in, r.x, r.snapped)) {
+        if (!accepts(in, r.x, r.snapped, crossed_rows_as_two)) {
             return "a feasible end that is not acceptable";
         }
         if (r.rows_beyond_tol != 0) {
@@ -249,7 +256,8 @@ struct Qp {
     //   row_lower_i,
     // where a crossed pair is the range between its two values. False if y weights a side that does
     // not exist.
-    bool proves_infeasible(const std::vector<double> &y) const {
+    // The range between two crossed sides counts; with crossed_rows_as_two both sides of a row do.
+    bool proves_infeasible(const std::vector<double> &y, bool crossed_rows_as_two = false) const {
         using namespace cert_oracle;
         const auto exists = [](double v) { return v > -kInf && v < kInf; };
         if (y.size() != row_lower.size()) {
@@ -260,8 +268,10 @@ struct Qp {
             if (y[i] == 0.0) {
                 continue;
             }
-            const double side = y[i] > 0.0 ? std::max(row_upper[i], row_lower[i])
-                                           : std::min(row_lower[i], row_upper[i]);
+            const double range = y[i] > 0.0 ? std::max(row_upper[i], row_lower[i])
+                                            : std::min(row_lower[i], row_upper[i]);
+            const double own = y[i] > 0.0 ? row_upper[i] : row_lower[i];
+            const double side = crossed_rows_as_two ? own : range;
             if (!exists(side)) {
                 return false;
             }

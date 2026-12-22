@@ -113,6 +113,8 @@ void set_rule(KernelOptions &options, const std::string &rule) {
     }
     if (name == "move_row_sides") {
         options.move_row_sides = on;
+    } else if (name == "crossed_rows_as_two") {
+        options.crossed_rows_as_two = on;
     } else {
         throw std::invalid_argument("no rule " + name);
     }

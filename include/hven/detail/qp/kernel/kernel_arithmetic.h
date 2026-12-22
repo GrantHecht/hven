@@ -33,6 +33,12 @@ enum class PairOrder : std::uint8_t {
 /// positive.
 [[nodiscard]] PairOrder read_pair(double lower, double upper, double tolerance);
 
+/// The most by which the two sides of a row may cross for a point between them to pass read_rows at
+/// both: 2 (feasibility_tolerance + gamma_{terms+1} min(|lower|, |upper|)), every operation rounded
+/// down, with the number of stored entries of the row. Finite.
+[[nodiscard]] double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
+                                           double feasibility_tolerance);
+
 /// The value both sides of a near pair take: the rounded midpoint, held inside [upper, lower].
 [[nodiscard]] double snap_value(double lower, double upper);
 
@@ -176,15 +182,16 @@ inline constexpr double kRowSideRest = 3.0 / 64.0;
 void lower_tolerances_at_move(const ScaledRows &rows, std::span<const double> x,
                               double feasibility_tolerance, std::span<double> tolerance_lower,
                               std::span<double> tolerance_upper);
-/// lower_tolerances after a move, where a tolerance counts from the moved side `lower` or `upper`:
-/// the limit of read_rows less the distance of that side from the caller's, but not less than
-/// kRowSideRest feasibility_tolerance. The distance is taken as kRowSideMove feasibility_tolerance;
-/// for a row whose sides cross it is computed. `rows` as for move_row_sides.
+/// lower_tolerances where phase 1 has other sides than the caller, so that a tolerance counts from
+/// the present side `lower` or `upper`: the limit of read_rows less the distance of that side from
+/// the caller's, but not less than kRowSideRest feasibility_tolerance. For a row whose sides cross
+/// the distance is computed; for any other it is taken as kRowSideMove feasibility_tolerance if the
+/// sides were moved, and is 0 if not. `rows` as for move_row_sides.
 /// @throws std::invalid_argument if the sizes differ.
 void lower_moved_tolerances(const ScaledRows &rows, std::span<const double> lower,
                             std::span<const double> upper, std::span<const double> x,
-                            double feasibility_tolerance, std::span<double> tolerance_lower,
-                            std::span<double> tolerance_upper);
+                            double feasibility_tolerance, bool moved,
+                            std::span<double> tolerance_lower, std::span<double> tolerance_upper);
 
 /// The largest violation of a row side, summed exactly and rounded up, in the caller's units; 0 at
 /// row -1 if no side is violated. A violation that is not finite counts as infinite. `lower` and

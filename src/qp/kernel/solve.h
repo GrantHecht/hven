@@ -87,13 +87,10 @@ class Solve {
         std::vector<double> delta_upper;
         bool sides_moved; // the row sides had been moved before
     };
-    // The stored row sides before they were moved, by row. caller_*: the same, but the caller's two
-    // sides where they cross.
+    // The stored row sides before they were moved, by row.
     struct BeforeMove {
         std::vector<double> lower;
         std::vector<double> upper;
-        std::vector<double> caller_lower;
-        std::vector<double> caller_upper;
     };
     // Where a step ends.
     struct Stop {
@@ -131,11 +128,21 @@ class Solve {
                                              std::span<const double> upper) const {
         return {p_.row_start, p_.col_index, p_.row_values, lower, upper, p_.exponent};
     }
-    // As every test of an end reads them: never at moved sides.
+    // The rows as phase 1 has them, but never at moved sides. A crossed pair is at its value or,
+    // once opened, its range.
     [[nodiscard]] cert::ScaledRows rows() const {
         return before_move_ ? rows_with(before_move_->lower, before_move_->upper)
                             : rows_with(std::span<const double>(p_.lower).subspan(at(n_)),
                                         std::span<const double>(p_.upper).subspan(at(n_)));
+    }
+    [[nodiscard]] cert::ScaledRows caller_rows() const {
+        return rows_with(p_.caller_lower, p_.caller_upper);
+    }
+    // For the test behind every verdict.
+    [[nodiscard]] cert::RowTest read_rows(std::span<const double> x,
+                                          std::span<std::uint8_t> failed) const {
+        return cert::read_rows(p_.crossed_rows_as_two ? caller_rows() : rows(), x,
+                               p_.feasibility_tolerance, failed);
     }
     [[nodiscard]] cert::EndPoint end_point_at(std::span<const double> x) const {
         return cert::read_end_point(rows(), x, std::span<const double>(p_.lower).first(at(n_)),
@@ -246,7 +253,7 @@ class Solve {
     // Once in a solve. Phase 1 goes on, unless nothing has changed.
     Move move_row_sides();
     void undo_move();
-    void lower_tolerances();
+    void limit_tolerances(std::span<double> lower, std::span<double> upper) const;
     void return_to_caller_sides(); // of the labels and shifts of the result
     void count_move();
 

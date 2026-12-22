@@ -33,19 +33,7 @@ Solve::Move Solve::move_row_sides() {
     const std::span<double> upper = slacks(p_.upper);
     before.lower.assign(lower.begin(), lower.end());
     before.upper.assign(upper.begin(), upper.end());
-    before.caller_lower = before.lower;
-    before.caller_upper = before.upper;
-    for (const SnappedPair &s : p_.snapped) {
-        if (is_slack(s.label)) { // the caller's two sides, crossed
-            const std::size_t i = at(s.label - n_);
-            const double crossed[2] = {p_.verifier_row_upper[i], p_.verifier_row_lower[i]};
-            double stored[2];
-            cert::scale_by_power(crossed, p_.exponent[i], stored);
-            before.caller_lower[i] = stored[0];
-            before.caller_upper[i] = stored[1];
-        }
-    }
-    const cert::ScaledRows caller = rows_with(before.caller_lower, before.caller_upper);
+    const cert::ScaledRows caller = caller_rows();
     if (cert::move_row_sides(caller, p_.feasibility_tolerance, lower, upper) == 0) {
         return Move::kNothing; // phase 1 would end in the same way again
     }
@@ -90,19 +78,17 @@ void Solve::undo_move() {
     ++out_.row_sides.undone;
 }
 
-// A release counts the limits of the row test from the sides that phase 1 has.
-void Solve::lower_tolerances() {
-    if (before_move_) {
+// Lowers the tolerances of the rows to what the test of an end leaves of them at x, counted from
+// the sides that phase 1 has.
+void Solve::limit_tolerances(std::span<double> lower, std::span<double> upper) const {
+    if (before_move_ || p_.crossed_rows_as_two) {
         cert::lower_moved_tolerances(
-            rows_with(before_move_->caller_lower, before_move_->caller_upper),
-            std::span<const double>(p_.lower).subspan(at(n_)),
+            caller_rows(), std::span<const double>(p_.lower).subspan(at(n_)),
             std::span<const double>(p_.upper).subspan(at(n_)), x_, p_.feasibility_tolerance,
-            p_.delta_lower, p_.delta_upper);
+            before_move_.has_value(), lower, upper);
     } else {
-        cert::lower_tolerances(rows(), x_, p_.feasibility_tolerance, p_.delta_lower,
-                               p_.delta_upper);
+        cert::lower_tolerances(rows(), x_, p_.feasibility_tolerance, lower, upper);
     }
-    delta_min_ = p_.smallest_tolerance();
 }
 
 // The caller knows nothing of the move: a working row stands at the caller's side, and one with two

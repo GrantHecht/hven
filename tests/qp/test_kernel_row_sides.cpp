@@ -36,6 +36,7 @@ struct Setting {
     double radius = kInf;
     bool move = true;
     bool return_to_saved = false;
+    bool as_two = false;
 };
 
 Outcome solve(const Qp &q, const Setting &s = {}, const KernelStart &start = {}) {
@@ -46,9 +47,10 @@ Outcome solve(const Qp &q, const Setting &s = {}, const KernelStart &start = {})
     KernelOptions o;
     o.move_row_sides = s.move;
     o.return_to_saved = s.return_to_saved;
+    o.crossed_rows_as_two = s.as_two;
     o.trace = [&](const TraceEvent &e) { out.trace.push_back(e); };
     out.r = find_feasible_point(in, start, o);
-    EXPECT_EQ(end_defect(in, out.r), "");
+    EXPECT_EQ(end_defect(in, out.r, s.as_two), "");
     EXPECT_EQ(out.of(T::kSidesMoved).size(), static_cast<std::size_t>(out.r.row_sides.moved));
     return out;
 }
@@ -290,6 +292,147 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
     }
     EXPECT_GT(moved, 50);
     EXPECT_GT(won, 5);
+}
+
+// ---- a row whose own sides cross --------------------------------------------------------------
+
+constexpr Setting kAsTwo{.as_two = true};
+
+// x in [-1, 1] and one row x with the sides l > u.
+Qp crossed_row(double l, double u) { return Qp({{1.0}}, {{l, u}}, {{-1.0, 1.0}}); }
+
+TEST(KernelCrossedRows, TheSidesMayCrossByTwiceTheTolerance) {
+    for (const double gap : {0.5e-9, 1e-9, 1.5e-9, 1.99e-9}) {
+        const Outcome s = solve(crossed_row(gap, 0.0), kAsTwo);
+        ASSERT_EQ(s.r.status, KernelStatus::kFeasible) << gap;
+        EXPECT_NEAR(s.r.x[0], 0.5 * gap, 1e-15);
+        EXPECT_NEAR(s.r.row_violation_abs, 0.5 * gap, 1e-15);
+        EXPECT_EQ(s.r.counters.bounds_snapped, 1);
+        EXPECT_EQ(s.r.counters.bounds_opened, 0);
+        EXPECT_EQ(s.r.row_sides.moved, 0);
+        ASSERT_EQ(s.r.snapped.size(), 1U);
+        EXPECT_NEAR(s.r.snapped[0].above_upper, 0.5 * gap, 1e-15);
+        EXPECT_NEAR(s.r.snapped[0].below_lower, 0.5 * gap, 1e-15);
+        // Without the rule a row is read like bounds of a variable.
+        const Outcome without = solve(crossed_row(gap, 0.0));
+        EXPECT_EQ(without.r.status,
+                  gap <= 1e-9 ? KernelStatus::kFeasible : KernelStatus::kInfeasible);
+    }
+    const Outcome beyond = solve(crossed_row(2.01e-9, 0.0), kAsTwo);
+    EXPECT_EQ(beyond.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(beyond.r.reason, KernelReason::kCrossedBounds);
+    EXPECT_EQ(beyond.r.label, 1);
+}
+
+// The bounds of a variable have no tolerance.
+TEST(KernelCrossedRows, BoundsOfVariablesMayNot) {
+    for (const double gap : {0.5e-9, 1e-9, 1.5e-9, 1.99e-9}) {
+        const Qp q({{1.0}}, {{-1.0, 1.0}}, {{gap, 0.0}});
+        const Outcome s = solve(q, kAsTwo);
+        EXPECT_EQ(s.r.reason, gap <= 1e-9 ? KernelReason::kNone : KernelReason::kCrossedBounds);
+    }
+}
+
+// From 2^24 on one unit in the last place is more than twice the tolerance.
+TEST(KernelCrossedRows, OneUnitInTheLastPlaceIsNoContradiction) {
+    for (const double b :
+         {1e3, 1e7, 0x1p24 - 1.0, 0x1p24, 0x1p24 + 2.0, 1e8, 0x1p33 + 1.0, 0x1p40, 1e15, 0x1p60}) {
+        const Outcome above =
+            solve(Qp({{1.0}}, {{std::nextafter(b, kInf), b}}, {{0.0, 2.0 * b}}), kAsTwo);
+        EXPECT_EQ(above.r.status, KernelStatus::kFeasible) << b;
+        const Outcome below =
+            solve(Qp({{1.0}}, {{-b, std::nextafter(-b, -kInf)}}, {{-2.0 * b, 0.0}}), kAsTwo);
+        EXPECT_EQ(below.r.status, KernelStatus::kFeasible) << b;
+    }
+}
+
+// x has the sides 0 and -0.5e-9 in one row and is at least v in another. The caller's side -0.5e-9
+// decides, not the end 0 of the range.
+TEST(KernelCrossedRows, TheCallersSidesDecide) {
+    const auto at_least = [](double v) {
+        return Qp({{1.0}, {1.0}}, {{0.0, -0.5e-9}, {v, kInf}}, {{-1.0, 1.0}});
+    };
+    for (const double v : {1.2e-9, 1.4e-9}) {
+        const Outcome s = solve(at_least(v), kAsTwo);
+        ASSERT_EQ(s.r.status, KernelStatus::kFeasible) << v;
+        EXPECT_NEAR(s.r.x[0], v == 1.2e-9 ? 0.2625e-9 : 0.4375e-9, 1e-15);
+        EXPECT_EQ(s.r.counters.bounds_opened, 1);
+        EXPECT_EQ(s.r.row_sides.moved, 1);
+    }
+    // No point is within the tolerance of both.
+    expect_undecided(solve(at_least(1.7e-9), kAsTwo));
+}
+
+// The first row crosses by half of the tolerance and is held at the value in between. The first
+// variable stands at the value of its own pair, so the first row takes up what the second one
+// leaves over. The tolerance around the value in between reaches further than the one around the
+// caller's side, and phase 1 called a point feasible that is 1.087 limits from that side.
+TEST(KernelCrossedRows, AFeasibleEndIsWithinTheLimitOfBothSides) {
+    const Qp q({{-4.0, -2.0}, {0.6, -1.2}},
+               {{-0x1.9249ed849e524p+10, -0x1.9249ed849ed85p+10},
+                {-0x1.e2796e713080bp+9, -0x1.e2796e713080bp+9}},
+               {{0x1.73a3174270839p-3, 0x1.73a3173a3173ap-3}, {0.0, 1024.0}});
+    // The check itself, on the end without the rule: the rows are read as the caller gave them.
+    const KernelResult without = find_feasible_point(q.input(), {}, {});
+    ASSERT_EQ(without.status, KernelStatus::kFeasible);
+    EXPECT_FALSE(hven::kernel_test::accepts(q.input(), without.x, without.snapped, true));
+
+    for (const bool move : {false, true}) {
+        const Outcome s = solve(q, {.move = move, .as_two = true});
+        if (s.r.status == KernelStatus::kFeasible) {
+            EXPECT_TRUE(hven::kernel_test::accepts(q.input(), s.r.x, s.r.snapped, true));
+        }
+        EXPECT_EQ(s.r.status, KernelStatus::kFeasible) << move;
+    }
+}
+
+// The range of a row that crosses by more than the tolerance has points too far from one side.
+TEST(KernelCrossedRows, ARowThatCrossesByMoreIsNotOpened) {
+    const Qp q({{1.0}, {1000.0}}, {{0.0, -1.5e-9}, {-kInf, -0.95e-6}}, {{-1.0, 1.0}});
+    const Outcome s = solve(q, kAsTwo);
+    expect_undecided(s);
+    EXPECT_EQ(s.r.counters.bounds_opened, 0);
+    EXPECT_EQ(s.r.row_sides.moved, 1);
+}
+
+// x0 + x1 is at least 11 tolerances and the caller's upper side is 0: that is more than the margin
+// of a proof. Against the end 1.5e-9 of the range it would be less.
+TEST(KernelCrossedRows, AProofReadsTheCallersSides) {
+    const Qp q({{1.0, 1.0}}, {{1.5e-9, 0.0}}, {{11e-9, 1.0}, {0.0, 1.0}});
+    const Outcome s = solve(q, kAsTwo);
+    ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(s.r.reason, KernelReason::kFarkasCertificate);
+    EXPECT_TRUE(q.proves_infeasible(s.r.multipliers, true));
+}
+
+TEST(KernelCrossedRows, RandomProblemsNearTheLimit) {
+    hven::basis_test::Draw draw(hven::kernel_test::kLimitSeed);
+    int crossed = 0;
+    for (int c = 0; c < 6000; ++c) {
+        const auto p = hven::kernel_test::next_limit_problem(draw, c);
+        const KernelInput in = p.input();
+        KernelOptions o;
+        o.return_to_saved = c % 8 >= 4;
+        o.move_row_sides = true;
+        const KernelResult without = find_feasible_point(in, p.start, o);
+        o.crossed_rows_as_two = true;
+        const KernelResult with = find_feasible_point(in, p.start, o);
+        ASSERT_EQ(end_defect(in, with, true), "") << c;
+        if (with.reason == KernelReason::kFarkasCertificate) {
+            ASSERT_TRUE(p.q.within(p.trust_radius).proves_infeasible(with.multipliers, true)) << c;
+        }
+        bool any = false;
+        for (std::size_t i = 0; i < in.row_lower.size(); ++i) {
+            any = any || in.row_lower[i] > in.row_upper[i];
+        }
+        if (!any) {
+            ASSERT_EQ(with.status, without.status) << c;
+            ASSERT_EQ(with.x, without.x) << c;
+            ASSERT_EQ(with.tolerance_lower, without.tolerance_lower) << c;
+        }
+        crossed += any ? 1 : 0;
+    }
+    EXPECT_GT(crossed, 200);
 }
 
 } // namespace
