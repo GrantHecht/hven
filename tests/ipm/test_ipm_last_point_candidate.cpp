@@ -47,12 +47,13 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 enum class Callback { kF, kGradient };
 enum class Failure { kThrow, kNaN, kRuntimeError };
 
-// f = offset + sum(q x^2 / 2 + c x), rows a x + d x^2 = b, and a box. f and its gradient fail
-// where `fails` says so; `asked` is how often that callback was asked for this x, this call too.
+// f = offset + sum(q x^2 / 2 + c x), rows a x + d x^2 + e r(x) = b with r(x) = sign(x) |x|^0.49 (e
+// empty: without that term), and a box. f and its gradient fail where `fails` says so; `asked` is
+// how often that callback was asked for this x, this call too.
 struct QuadraticNlp : hven::Nlp {
     double offset = 0.0;
     Vec q, c, b, x0, xl, xu;
-    Mat a, d;
+    Mat a, d, e;
 
     std::function<bool(Callback, ConstVecRef, int asked)> fails;
     Failure how = Failure::kThrow;
@@ -65,8 +66,17 @@ struct QuadraticNlp : hven::Nlp {
         return offset + (0.5 * q.array() * x.array().square() + c.array() * x.array()).sum();
     }
     Vec gradient(ConstVecRef x) const { return q.cwiseProduct(x) + c; }
-    Vec rows(ConstVecRef x) const { return a * x + d * Vec(x.array().square()); }
-    Mat jacobian(ConstVecRef x) const { return a + 2.0 * d * x.asDiagonal(); }
+    Vec rows(ConstVecRef x) const {
+        const Vec polynomial = a * x + d * Vec(x.array().square());
+        return e.size() == 0
+                   ? polynomial
+                   : Vec(polynomial + e * Vec(x.array().sign() * x.array().abs().pow(0.49)));
+    }
+    Mat jacobian(ConstVecRef x) const {
+        const Mat polynomial = a + 2.0 * d * x.asDiagonal();
+        const Vec slope = 0.49 * x.array().abs().pow(-0.51);
+        return e.size() == 0 ? polynomial : Mat(polynomial + e * slope.asDiagonal());
+    }
     double violation(ConstVecRef x) const {
         return std::max(
             {0.0, (rows(x) - b).cwiseAbs().maxCoeff(), (xl - x).maxCoeff(), (x - xu).maxCoeff()});
@@ -129,9 +139,13 @@ struct QuadraticNlp : hven::Nlp {
                 col[k] = j;
             }
     }
-    void eval_hessian(ConstVecRef, double obj_factor, ConstVecRef lambda,
+    void eval_hessian(ConstVecRef x, double obj_factor, ConstVecRef lambda,
                       VecRef out) const override {
-        const Vec diagonal = obj_factor * q + 2.0 * d.transpose() * lambda;
+        Vec diagonal = obj_factor * q + 2.0 * d.transpose() * lambda;
+        if (e.size() != 0) {
+            const Vec curvature = -0.2499 * x.array().sign() * x.array().abs().pow(-1.51);
+            diagonal += curvature.cwiseProduct(e.transpose() * lambda);
+        }
         for (Index i = 0, k = 0; i < n(); ++i)
             for (Index j = 0; j <= i; ++j, ++k)
                 out[k] = i == j ? diagonal[i] : 0.0;
@@ -159,17 +173,24 @@ ProblemPtr returning_problem() {
     return p;
 }
 
-// A feasibility phase that stalls and returns from restoration at a better point than the best
-// iterate: it violates by 0.302, the best iterate by 0.656.
-ProblemPtr stalling_problem() {
+// A feasibility phase that returns from restoration at a better point than the best iterate, by
+// construction: r(x1) + 0.001 x2 = 10 from (1, 10^4), where the violation is 1.
+// ENTERED: the least step to the linearized row is in x1, and overshoots: x1 becomes -1.04 x1. The
+// phase takes every step, so the violation grows by 2 % an iteration without end, which is the
+// worsening that phase answers with a restoration; the best iterate is the start.
+// RETURNED AT A BETTER POINT: the restoration measures a step relative to the point it starts from,
+// and x2 is a thousand times x1 there, so its step is in x2, in which the row is linear: it takes
+// away all but a small part of the violation.
+ProblemPtr overshooting_problem() {
     auto p = std::make_shared<QuadraticNlp>();
     p->offset = 3.0;
-    p->q = Vec{{0.19, 1.67}};
-    p->c = Vec{{0.05, -0.77}};
-    p->a = Mat{{0.27, 0.71}, {0.15, -0.56}};
-    p->d = Mat{{0.14, -0.23}, {-0.54, 0.89}};
-    p->b = Vec{{0.14, 0.76}};
-    p->x0 = Vec{{0.24, -0.68}};
+    p->q = Vec{{0.19, 0.0}};
+    p->c = Vec{{0.05, 0.001}};
+    p->a = Mat{{0.0, 0.001}};
+    p->d = Mat::Zero(1, 2);
+    p->e = Mat{{1.0, 0.0}};
+    p->b = Vec{{10.0}};
+    p->x0 = Vec{{1.0, 1e4}};
     p->xl = Vec::Constant(2, -kInf);
     p->xu = Vec::Constant(2, kInf);
     return p;
@@ -397,10 +418,12 @@ TEST(IpmLastPointCandidate, AFailedGradientCostsTheBetterLastPointItsStationarit
 }
 
 TEST(IpmLastPointCandidate, AFeasibilityPhasesLastPointIsOrderedByItsViolationAlone) {
-    const int limit = limit_ending_with("resumed", stalling_problem, IpmPhase::kSolve);
-    ASSERT_GT(limit, 0);
-    const ProblemPtr off = stalling_problem(), on = stalling_problem();
+    const int limit = limit_ending_with("resumed", overshooting_problem, IpmPhase::kSolve);
+    ASSERT_GT(limit, 0) << "PREMISE: no limit ends on a return";
+    const ProblemPtr off = overshooting_problem(), on = overshooting_problem();
     const Vec last = solve(off, IpmPhase::kSolve, limit, ReturnBest::kNever).result.x;
+    ASSERT_LT(off->violation(last), 0.5 * off->violation(off->x0))
+        << "PREMISE: the last point is not better than the start";
     const SolveRun best = solve(on, IpmPhase::kSolve, limit, ReturnBest::kOnLimit);
     EXPECT_TRUE(same(best.result.x, last));
     expect_best(best.result);
@@ -412,13 +435,16 @@ TEST(IpmLastPointCandidate, AFeasibilityPhasesLastPointIsOrderedByItsViolationAl
 }
 
 TEST(IpmLastPointCandidate, APointWhoseObjectiveFailsIsNoCandidate) {
-    const int limit = limit_ending_with("resumed", stalling_problem, IpmPhase::kSolve);
-    ASSERT_GT(limit, 0);
+    const int limit = limit_ending_with("resumed", overshooting_problem, IpmPhase::kSolve);
+    ASSERT_GT(limit, 0) << "PREMISE: no limit ends on a return";
     const Vec last =
-        solve(stalling_problem(), IpmPhase::kSolve, limit, ReturnBest::kNever).result.x;
+        solve(overshooting_problem(), IpmPhase::kSolve, limit, ReturnBest::kNever).result.x;
+    ASSERT_LT(overshooting_problem()->violation(last),
+              0.5 * overshooting_problem()->violation(overshooting_problem()->x0))
+        << "PREMISE: the last point is not better than the start";
     for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
         SCOPED_TRACE(how == Failure::kNaN ? "NaN" : "throw");
-        const ProblemPtr p = stalling_problem();
+        const ProblemPtr p = overshooting_problem();
         p->how = how;
         p->fails = [&](Callback at, ConstVecRef x, int) {
             return at == Callback::kF && same(x, last);
