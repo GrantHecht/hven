@@ -6,13 +6,17 @@ certificate, its counters and its proofs are claims here. There is no oracle: wh
 infeasible or a point optimal is judge.py's question.
 
 usage: kernel_judge.py run   REPLAY LISTFILE CORPUSROOT RUNDIR [--arms A,..] [--cap S]
-       kernel_judge.py judge LISTFILE CORPUSROOT RUNDIR [--rows OUT.tsv]
+       kernel_judge.py judge LISTFILE CORPUSROOT RUNDIR [--lifted IDS] [--rows OUT.tsv]
 
 run    one process at a time, one per (QP, arm), each with a wall-clock cap; a result that exists is
        kept. run_pool.py with QPH_PER_ARM=1 writes the same files, pinned and co-run.
 judge  prints the tables; the exit code is 1 if a class that must be empty is not.
 LISTFILE: one dump per line, its path below CORPUSROOT. A main subproblem is one whose file name
 ends in `_main.txt`, as the library writes it, and that is not of a restoration (`_d1_`).
+IDS lists the main subproblems that carry the extra variables of a quasi-Newton Hessian; they get a
+column of their own. "Given" counts the answers of the kernel, "given and accepted" those that the SQP
+driver would use at its default tolerances: optimal, infeasible, and an inexact one with the verdict
+that the arm has taken from the library.
 
 Classes that must be empty (arms kernel and kernel_plain):
   bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly
@@ -42,6 +46,7 @@ TOL = F(1, 10**6)
 NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
 MANY = 200      # basic structurals from which on a basis is as a rule not certified
 KERNEL = ('kernel', 'kernel_plain')
+VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
 WRONG = ('bad_proof', 'not_first_order', 'above_zero', 'above_allowance', 'wrong_reading')
 ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
         'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
@@ -218,18 +223,20 @@ def check(p, arm, r):
 
 
 class Table:
-    """Counts by name, main subproblems and the others apart, each with and without a radius."""
+    """Counts by name, main subproblems, the lifted ones among them and the others apart, the first and
+    the last with and without a radius."""
 
     def __init__(self):
-        self.count = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
+        self.count = collections.defaultdict(lambda: [0] * 6)
 
     def add(self, name, column, by=1):
         self.count[name][0] += by
         self.count[name][column] += by
 
     def show(self, title, names=None):
-        print(f'\n{title}\n\n| | all | main, radius | main, no radius | other, radius | other, no radius |')
-        print('|---|---:|---:|---:|---:|---:|')
+        print(f'\n{title}\n\n| | all | main, radius | main, no radius | other, radius | '
+              'other, no radius | main, lifted |')
+        print('|---|---:|---:|---:|---:|---:|---:|')
         for name in sorted(self.count) if names is None else names:
             print('| ' + ' | '.join([name] + [str(v) for v in self.count[name]]) + ' |')
 
@@ -258,7 +265,9 @@ def judge(args):
     outcome, wrong, against = ({a: Table() for a in KERNEL} for _ in range(3))
     zero, sizes = Table(), Table()
     largest = collections.defaultdict(float)
-    urgent, listed, rows = [], [], []
+    urgent, lost, listed, rows = [], [], [], []
+    work = {a: [] for a in KERNEL}
+    lifted = {s.strip() for s in open(args.lifted)} if args.lifted else set()
     for i in [s.strip() for s in open(args.list) if s.strip()]:
         results = {a: load(args.rundir, i, a) for a in ('base', 'wit', 'ipqp', 'ssn') + KERNEL}
         results = {a: r for a, r in results.items() if r is not None}
@@ -266,6 +275,7 @@ def judge(args):
             continue
         p = Exact(os.path.join(args.root, i))
         column = (1 if i.endswith('_main.txt') and '_d1_' not in i else 3) + (p.radius is None)
+        column = 5 if i in lifted else column
         points = {a: r['x'] for a, r in results.items()
                   if r['status'] in ('optimal', 'inexact') and len(r['x']) == p.n and finite(r['x'])}
         if finite(p.x_final):
@@ -283,7 +293,13 @@ def judge(args):
             k, status = r['k'], r['status']
             t = outcome[arm]
             t.add('asked', column)
-            t.add('taken' if status in ('optimal', 'inexact', 'infeasible') else 'not taken', column)
+            given = status in ('optimal', 'inexact', 'infeasible')
+            t.add('given' if given else 'not given', column)
+            if status == 'inexact':
+                v = VERDICT[int(k['driver_verdict'])]
+                t.add(f'inexact, the driver: {v}', column)
+                given = v == 'accepted'
+            t.add('given and accepted', column, int(given))
             t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
             bad, facts = check(p, arm, r)
             for w in bad:
@@ -293,6 +309,13 @@ def judge(args):
             if status == 'infeasible':
                 urgent += [f'{arm}: {a} has a point that violates by {plain:.1e}: {i}'
                            for a, (plain, _) in near.items()]
+            solved = [a for a in results if a not in KERNEL and results[a]['status'] == 'optimal']
+            if status == 'refused' and solved:
+                lost.append(f'{arm} {r["reason"]}, optimal in {", ".join(solved)}'
+                            f'{", which has a point within 1e-6" if set(solved) & set(near) else ""}: {i}')
+            if status in ('optimal', 'inexact') and base in ('optimal', 'inexact'):
+                w = results['base']['k']
+                work[arm].append([k['minors'], w['minors'], k['facts'], w['facts']])
             if status == 'optimal' and near and 'value' in facts:
                 a, (_, v) = min(near.items(), key=lambda e: e[1][1])
                 gap = float(facts['value'] - v)
@@ -326,21 +349,29 @@ def judge(args):
                          facts.get('above', '')] +
                         [k.get(c, '') for c in ('solves', 'minors', 'start', 'report', 'basis_evidence',
                                                 'basic_structurals', 'superbasics', 'zero_missed',
-                                                'zero_first_excess')] + [base])
+                                                'zero_first_excess', 'facts', 'driver_verdict')] + [base])
     for arm in KERNEL:
         c = outcome[arm].count
         if not c:
             continue
-        first = ['asked', 'taken', 'not taken']
-        outcome[arm].show(f'## {arm}: asked, taken, not taken and why', first + sorted(set(c) - set(first)))
+        first = ['asked', 'given', 'given and accepted', 'not given']
+        outcome[arm].show(f'## {arm}: asked, given, not given and why', first + sorted(set(c) - set(first)))
         wrong[arm].show(f'## {arm}: wrong, must be 0', WRONG)
         against[arm].show(f'## {arm} against the other arms')
+        print(f'\n## {arm}: work, {len(work[arm])} QPs where the walk gave a point too\n')
+        print('| | kernel | walk | kernel less | the same | kernel more |\n|---|---:|---:|---:|---:|---:|')
+        for name, c in (('iterations', 0), ('factorizations', 2)):
+            a, b = [w[c] for w in work[arm]], [w[c + 1] for w in work[arm]]
+            print(f'| {name}, sum | {sum(a):.0f} | {sum(b):.0f} | {sum(x < y for x, y in zip(a, b))} | '
+                  f'{sum(x == y for x, y in zip(a, b))} | {sum(x > y for x, y in zip(a, b))} |')
     zero.show('## kernel: the comparison with 0')
     print(f'\nLargest amount: of a first answer {largest["first"]:.3e}, of a second one that was given '
           f'all the same {largest["given"]:.3e}')
     sizes.show('## Size of the basis')
     print(f'\n## "Infeasible" where a point is near: {len(urgent)}\n')
     print('\n'.join(urgent))
+    print(f'\n## No answer where another arm says optimal: {len(lost)}\n')
+    print('\n'.join(lost))
     print(f'\n## One by one: {len(listed)}\n')
     print('\n'.join(listed))
     if args.rows:
@@ -349,7 +380,7 @@ def judge(args):
                                'kernel_status', 'kernel_reason', 'worst', 'worst_error', 'above_zero',
                                'solves', 'iterations', 'start', 'report', 'basis_evidence',
                                'basic_structurals', 'superbasics', 'zero_missed', 'zero_first_excess',
-                               'walk']) + '\n')
+                               'factorizations', 'driver_verdict', 'walk']) + '\n')
             f.writelines('\t'.join(map(str, row)) + '\n' for row in rows)
     return 1 if any(wrong[a].count[w][0] for a in KERNEL for w in WRONG) else 0
 
@@ -386,6 +417,7 @@ def main():
         s.add_argument('rundir')
     r.add_argument('--arms', default='base,kernel,kernel_plain')
     r.add_argument('--cap', type=float, default=600.0)
+    j.add_argument('--lifted')
     j.add_argument('--rows')
     args = a.parse_args()
     return run(args) if args.mode == 'run' else judge(args)

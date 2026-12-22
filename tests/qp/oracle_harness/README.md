@@ -75,6 +75,8 @@ has the lines of the other arms. What is new in it:
 - `status refused`, with the adapter's reason: there is no answer. `judge.py` counts it with
   `honest_failure`.
 - `s <name> <word>`: how the kernel ended.
+- `k driver_verdict` with an inexact answer: what the SQP driver would do with it at its default tolerances
+  (`detail::QpInexactVerdict`).
 - `proof_e` and `proof_i` after the vectors: the proof of an "infeasible".
 
 ```
@@ -85,7 +87,9 @@ python3 kernel_judge.py judge list.txt $HVB_DATA/qp-corpus runs/kernel --rows ke
 ```
 
 or `QPH_PER_ARM=1 run_pool.py replay ...` with the same arms, and then `judge.py` against the oracles
-and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty.
+and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty. `judge --lifted IDS` gives
+the main subproblems with the extra variables of a quasi-Newton Hessian a column of their own; the
+manifests show them by a larger `n` than the same problem has in a run with exact Hessians.
 
 ## Reading the table
 

@@ -55,6 +55,8 @@
 
 #ifdef HVEN_QPH_KERNEL
 #include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/sqp/sqp_options.h>
 #endif
 
 #include "qp/support/qp_dump.h"
@@ -464,6 +466,16 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.tr_active = a.solution.tr_active;
         o.proof_e = a.proof_e;
         o.proof_i = a.proof_i;
+        o.k.emplace_back("facts", static_cast<double>(a.solution.counters.factorizations));
+        if (a.solution.status == QpStatus::kInexact) {
+            // What the SQP driver would do with it at its default tolerances (QpInexactVerdict).
+            const hven::SqpOptions sqp;
+            const auto bounds = hven::detail::qp_inexact_bounds(opts, sqp.common.feasibility_tol,
+                                                                sqp.common.optimality_tol);
+            o.k.emplace_back("driver_verdict",
+                             static_cast<double>(static_cast<int>(hven::detail::qp_inexact_verdict(
+                                 a.solution.certificate, bounds))));
+        }
     } else {
         o.status = "refused";
         o.reason = to_string(a.refusal);
