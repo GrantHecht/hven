@@ -130,6 +130,14 @@ hven::IpmResult solve(const hven::IpmOptions &o, const std::shared_ptr<hven::Nlp
     return solver.solve(problem, start);
 }
 
+// The solve's teardown turns a converged verdict that arrives while a phase is active into kStalled
+// with this text. It is a second line of defence: a solve that reports it got past a check that
+// should have held the phase's verdict, and no solve here may.
+bool ended_by_teardown(const hven::IpmResult &r) {
+    return r.message.find("converged without returning to the original problem") !=
+           std::string::npos;
+}
+
 bool success(SolveStatus s) { return s == SolveStatus::kOptimal || s == SolveStatus::kAcceptable; }
 
 // The smallest case: violation 1e-3 at every point near the start, a thousand times the
@@ -160,20 +168,41 @@ TEST(RestorationVerdict, AnAcceptableFirstPhasePointIsNotAnAcceptableInfeasibleP
     EXPECT_NEAR(nlp->violation(r.x), 1e-3, 1e-6);
 }
 
+// The first case with a violation of 1e-5: ten times the feasibility tolerance, within the phase's
+// failure threshold (a hundred times it). The phase's next converged point then tightens the
+// phase's tolerances instead of classifying it, and that verdict is not the solve's either: the
+// phase goes on, converges again and ends kInfeasible, the violation being above the tightened
+// threshold.
+TEST(RestorationVerdict, AConvergedPhasePointThatTightensThePhaseIsNotTheSolvesVerdict) {
+    const auto nlp = std::make_shared<ShiftedSquare>(0.0, 1e-5);
+    hven::IpmOptions o = quiet(1.0, 1e-6);
+    o.termination.acceptable_equality_tol = 1e-6;
+    o.termination.acceptable_inequality_tol = 1e-6;
+    const hven::IpmResult r = solve(o, nlp, Eigen::VectorXd::Zero(1));
+    EXPECT_GE(r.counters.restoration_entries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+    EXPECT_NEAR(nlp->violation(r.x), 1e-5, 1e-8);
+}
+
 // The phase's stationarity does not contain the objective gradient. With equal tolerances of 1
 // the start is within the feasibility tolerance and far from stationary (|b| > 1); before 0.2.3
 // the phase's first point ended the solve kOptimal there.
 TEST(RestorationVerdict, AConvergedFirstPhasePointIsNotAnOptimalNonStationaryPoint) {
+    int entered = 0;
     for (const double v : {0.1, 0.5})
         for (const double b : {2.0, 5.0, 50.0}) {
             SCOPED_TRACE("v " + std::to_string(v) + " b " + std::to_string(b));
             const auto nlp = std::make_shared<ShiftedSquare>(b, v);
             const hven::IpmResult r = solve(quiet(1.0, 1.0), nlp, Eigen::VectorXd::Zero(1));
+            entered += r.counters.restoration_entries > 0;
+            EXPECT_FALSE(ended_by_teardown(r)) << r.message;
             if (success(r.status)) {
                 EXPECT_LE(nlp->violation(r.x), 1.0) << r.message;
                 EXPECT_LE(nlp->stationarity(r.x, r.lambda), 1.0) << r.message << " x " << r.x[0];
             }
         }
+    EXPECT_GE(entered, 3) << "vacuous: at least three of these ended falsely before 0.2.3";
 }
 
 // The rule itself over tolerances (equal ones of 1 included), both rows, both globalizations, the
@@ -217,9 +246,17 @@ TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
                                 o.termination.acceptable_inequality_tol = tol_f;
                                 o.termination.acceptable_iterations = window;
                                 const auto nlp = std::make_shared<ShiftedSquare>(b, v, equality);
+                                const auto where = [&](const hven::IpmResult &r) {
+                                    return name + ": tolerances " + std::to_string(tol_o) + " " +
+                                           std::to_string(tol_f) + (equality ? " =" : " <=") +
+                                           " b " + std::to_string(b) + " v " + std::to_string(v) +
+                                           " x0 " + std::to_string(x0) + " window " +
+                                           std::to_string(window) + ": " + r.message;
+                                };
                                 const hven::IpmResult r =
                                     solve(o, nlp, Eigen::VectorXd::Constant(1, x0));
                                 entries += static_cast<int>(r.counters.restoration_entries);
+                                EXPECT_FALSE(ended_by_teardown(r)) << where(r);
                                 if (!success(r.status))
                                     continue;
                                 ++successes;
@@ -227,17 +264,10 @@ TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
                                     tol_o, r.status == SolveStatus::kOptimal
                                                ? tol_o
                                                : o.termination.acceptable_stationarity_tol);
-                                const auto where = [&] {
-                                    return name + ": tolerances " + std::to_string(tol_o) + " " +
-                                           std::to_string(tol_f) + (equality ? " =" : " <=") +
-                                           " b " + std::to_string(b) + " v " + std::to_string(v) +
-                                           " x0 " + std::to_string(x0) + " window " +
-                                           std::to_string(window) + ": " + r.message;
-                                };
-                                EXPECT_LE(nlp->violation(r.x), tol_f * (1.0 + 1e-6)) << where();
+                                EXPECT_LE(nlp->violation(r.x), tol_f * (1.0 + 1e-6)) << where(r);
                                 EXPECT_LE(nlp->stationarity(r.x, r.lambda),
                                           stationarity_bound * (1.0 + 1e-6))
-                                    << where();
+                                    << where(r);
                             }
     EXPECT_GT(successes, 0) << "vacuous: no solve converged";
     EXPECT_GT(entries, 0) << "vacuous: no solve entered restoration";

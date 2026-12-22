@@ -4966,9 +4966,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
-            // THE BEST ITERATE FOR THIS DOOR: the result already reads the best
-            // row when the mode applies (`return_best_applied` below), so the pair must be it
-            // too. Before G-RB this door claimed the best but returned the last point.
+            // THE BEST ITERATE FOR THIS DOOR, substituted on the same terms as at the other exits:
+            // the result's row and its returned_best_iterate follow best_substituted.
             if (rb_applies(ExitCode) && best_recorded) {
                 XSL = BestXSL;
                 RHS = BestRHS;
@@ -5143,7 +5142,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // `ipm.line_search_alpha_min`; tiny_step_floor is the termination, taken below without a
         // step.
         // Not inside a restoration phase of either kind: the rule's ending tests the iterate's
-        // residuals, and there they are the phase's.
+        // residuals, and there they are the phase's. A request can outlive the entry: no tiny step
+        // is taken inside a phase, but the solve-equations stall above enters one between the
+        // second tiny step and this statement.
         const bool tiny_step_mu =
             tiny_step_pending && !(this->restoration_ && this->restoration_->is_active());
         tiny_step_pending = false;
@@ -6753,16 +6754,18 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     assert(!iters.empty());
     assert(opts_.common.return_best == ReturnBest::kNever ||
            BestIter < static_cast<int>(iters.size()));
-    // THE ROW THE RESULT DESCRIBES IS THE ROW OF THE POINT IT RETURNS: the best iterate's exactly
-    // when an exit substituted it (best_substituted, set at every substitution and nowhere else),
-    // otherwise the last one. Read from what happened, not from the exit's status: a phase whose
-    // last allowed iteration left restoration ends by exhausting the loop, below every
-    // substitution, and returns the last point under a status `return_best` covers.
+    // THE ROW THE RESULT DESCRIBES: the best iterate's exactly when an exit substituted it
+    // (best_substituted, set at every substitution and nowhere else), otherwise the last recorded
+    // one. Read from what happened, not from the exit's status: when the last allowed iteration
+    // discarded its row and went round (a restoration return, a cancelled watchdog window) the
+    // loop ends by exhaustion, below every substitution, and the point is returned under a status
+    // `return_best` covers. There the last recorded row is NOT the returned point's: after a
+    // restoration return it is an earlier row of the phase, whose residuals and objective are the
+    // restoration subproblem's (after an optimize phase result_.f above reads the same row).
     const bool return_best_applied = best_substituted;
     const int retiter = return_best_applied ? BestIter : static_cast<int>(iters.size()) - 1;
-    // THE ROW THE RESULT DESCRIBES: the restoration-entry stash's when a token
-    // stop inside restoration returned that point, otherwise the row
-    // selected just above.
+    // The restoration-entry stash's row when a stop inside restoration returned
+    // that point, otherwise the row selected just above.
     const IpmIterate &ret_row = stash_exit ? this->resto_stash_.row : iters[retiter];
     // The four residual columns of the row selected just above; written per
     // phase, last phase wins. Scales and the restoration-mode caveat:

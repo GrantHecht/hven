@@ -201,6 +201,8 @@ namespace {
 constexpr int kRefuseReturns = -1;
 // `reject_nested_ladder` value: every trial of the original problem is refused.
 constexpr int kRefuseOuterTrials = -2;
+// `reject_nested_ladder` value: every trial of the original problem is accepted.
+constexpr int kAcceptOuterTrials = -3;
 
 // Delegates every call to the solver's own strategy and records what the nested phase hands it.
 // `reject_nested_ladder`: every trial of that nested ladder (1-based) is refused, so the ladder
@@ -246,6 +248,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
         }
         if (reject_ == kRefuseOuterTrials && !NestedRestorationProbe::nested_active(impl_))
             return false;
+        if (reject_ == kAcceptOuterTrials && !NestedRestorationProbe::restoration_active(impl_))
+            return true;
         const bool accepted =
             inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
         if (!NestedRestorationProbe::nested_active(impl_))
@@ -827,6 +831,117 @@ TEST(NestedRestorationSolver, TheSolveEquationsStallEntryCancelsAnOpenWatchdogWi
     EXPECT_TRUE(spy->cancelled_outside_restoration_);
 }
 
+// The tiny-step rule's request (two consecutive tiny steps ask the next iteration to reduce the
+// barrier parameter, or to stop when there is none left to reduce) does not act inside a
+// restoration phase. A phase of the solve-equations stage can start between the two: the stall
+// test runs at the top of the iteration, before the request is read.
+//
+// The program walks the start 94 to the entry. Its one row c(x) = 0 has the violation 1 at the
+// start and 2 from the first step on, so the stall test fires at iteration 50, and its derivative
+// sets the length of each Newton step -c/c':
+//   iterations 0 to 44    x = 94 - 2k, steps of -2
+//   iterations 45 to 47   from x = 4 to 2^-10, to 2^-34, to 0 (in stages, so that an error of 1e-8
+//                         relative to each step leaves x far below the next steps)
+//   iterations 48 and 49  x = 0 and -1e-15, steps of -1e-15: tiny (below 10 eps (1 + |x|))
+//   the phase, from x = -2e-15: a step of -2, to a point with c = 0
+// The solve must go through the phase to that point, a solution. With the request acting in the
+// phase the solve ends kStalled at the phase's first iterate instead. The violation and the
+// derivative are functions of x alone, as the callbacks must be: a program that changed them
+// between iterations would be read at the old values wherever the iterate did not move (the
+// evaluations are kept per iterate), and a tiny step can leave it where it was.
+namespace {
+
+struct StagedRow final : hven::Nlp {
+    static constexpr double kStart = 94.0;
+    static constexpr double kTinyStep = 1.0e-15;
+    static double value(double x) { return x > kStart - 1.0 ? 1.0 : (x > -1.0 ? 2.0 : 0.0); }
+    static double newton_step(double x) {
+        if (x > 5.0)
+            return -2.0;
+        if (x > 2.0)
+            return 0x1p-10 - x;
+        if (x > 0x1p-20)
+            return 0x1p-34 - x;
+        if (x > 0x1p-40)
+            return -x;
+        if (x > -1.5 * kTinyStep)
+            return -kTinyStep;
+        return -2.0;
+    }
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef) const override { return 0.0; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << value(x[0]); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        const double c = value(x[0]);
+        a << (c > 0.0 ? -c / newton_step(x[0]) : 1.0);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef h) const override {
+        h << 1.0;
+    }
+    std::string name() const override { return "StagedRow"; }
+};
+
+} // namespace
+
+TEST(ProximalRestorationSolver, ATinyStepRequestFromBeforeThePhaseDoesNotEndTheSolveInIt) {
+    hven::IpmOptions o;
+    o.phases = {hven::IpmPhase::kSolve};
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 200;
+    o.advanced.solve_line_search_mode = hven::IpmLineSearchMode::kAugmentedLagrangian;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    o.advanced.max_restoration_entries = 1;
+    // No barrier schedule without a barrier term, so the request is to stop, not to reduce mu.
+    o.experimental.set("ipm.monotone_barrier", "false");
+    // The multiplier of the earlier iterations times the 2e15 derivative is not divergence.
+    o.termination.divergence_stationarity_tol = 1.0e300;
+
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    const auto nlp = std::make_shared<StagedRow>();
+    bool wrapped = false;
+    int outer_rows = 0, phase_rows = 0;
+    solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+        if (!wrapped) {
+            auto &acc = NestedRestorationProbe::acceptance(impl);
+            acc = std::make_unique<RecordingWrapper>(std::move(acc), impl, kAcceptOuterTrials);
+            wrapped = true;
+        }
+        if (e.recovering)
+            ++phase_rows;
+        else if (phase_rows == 0)
+            ++outer_rows;
+        return hven::CallbackAction::kContinue;
+    });
+    const auto program = hven::detail::make_nlp_program(nlp);
+    const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program),
+                                           Eigen::VectorXd::Constant(1, StagedRow::kStart));
+    // The fixture's premise: the two tiny steps are the last two before the entry.
+    ASSERT_EQ(r.counters.restoration_entries, 1) << r.message;
+    ASSERT_EQ(outer_rows, 50);
+    ASSERT_EQ(r.counters.diagnostics.experimental.get("ipm.line_search_tiny_steps"), 2);
+    ASSERT_GE(phase_rows, 1);
+    EXPECT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(StagedRow::value(r.x[0]), 0.0) << r.x[0];
+}
+
 // v0.2.1 H4. Under ipm.line_search_alpha_min with nested restoration a failed line search at an
 // acceptable iterate ends the solve there (Ipopt BacktrackingLineSearch::FindAcceptableTrialPoint:
 // CurrentIsAcceptable before the almost-feasible guard and PerformRestoration). Every original
@@ -1172,6 +1287,11 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
             continue; // this configuration never enters the phase from this start
         EXPECT_EQ(r.result.status, hven::SolveStatus::kStalled) << r.result.message;
         EXPECT_EQ(r.result.stop_reason, hven::StopReason::kStageStalled);
+        // The phase's own classification, not the solve's teardown of a converged verdict that got
+        // past the tightening, which reports the same status and reason.
+        EXPECT_EQ(r.result.message.find("converged without returning to the original problem"),
+                  std::string::npos)
+            << r.result.message;
         EXPECT_FALSE(r.wrapper->exits_.empty());
         // Tightened exactly once, inside the phase, and only to 1e-2.
         ASSERT_FALSE(r.nested_tolerance_factors.empty());
