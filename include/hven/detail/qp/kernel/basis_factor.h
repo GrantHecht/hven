@@ -259,8 +259,9 @@ struct BasisOptions {
     BasisTolerances tol;
     Index max_updates = 50;                    ///< the published factorization frequency for QP
     std::int64_t max_storage = Index{1} << 26; ///< entries per LU object; 0 = none
-    /// The work limit of the certified readings (reading_affordable): their solves may be this
-    /// fraction of all others, plus an allowance. Provisional, until measured.
+    /// The work limit of the certified readings (reading_affordable): since the last reset() their
+    /// solves may be this fraction of all others, plus an allowance. A reading takes up to one
+    /// solve for each basic structural. Provisional, until measured.
     double reading_fraction = 0.25;
     Index reading_allowance = 200;
     bool certify_always = false; ///< no such limit

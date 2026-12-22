@@ -139,14 +139,17 @@ enum class KernelStatus : std::uint8_t {
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
     /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
-    /// the objective is convex, or the caller has said so, or the objective is proved to curve
-    /// upwards in every direction that keeps the working sides: then x is a strict local minimizer
-    /// of a problem that differs from this one within the tolerances of the tests, but for a side
-    /// with a very small multiplier, which can lie further away. finished->second_order says which
-    /// of the three. It does not say that the objective is within a tolerance of the best value,
-    /// and with the last of the three a better point can exist. No limit on the sum of the row
-    /// violations is read. kOptimal alone never stands for descent: the objective at x can be above
-    /// that of the start, and finished->caps.objective encloses it.
+    /// one of three things is known of the objective; finished->report says which. It is
+    /// convex, or the caller has said so and the word is not tested: then, if that is true, no
+    /// point that meets the bounds and the rows is better by more than an amount that grows with
+    /// its distance from x and with the size of the cost, of H x and of the objective
+    /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
+    /// every direction that keeps the working sides: then x is a strict local minimizer of a
+    /// problem that differs from this one within the tolerances of the tests, but for a side with a
+    /// very small multiplier, which can lie further away; a better point can exist elsewhere. None
+    /// of the three says that the objective is within a tolerance of the best value. No limit on
+    /// the sum of the row violations is read. kOptimal alone never stands for descent: the
+    /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     kOptimal,
     kInexact,   ///< nothing was left to release, but one of these conditions is not met: the reason
     kNoVerdict, ///< the optimality phase needs a rule that this version does not have
@@ -168,11 +171,16 @@ enum class KernelReason : std::uint8_t {
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
     // The optimality phase.
-    kUnbounded,     ///< the objective falls along a direction towards which no real side was
-                    ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
-                    ///< is approached as slowly as the rounding of the direction explains was
-                    ///< taken for none, and the problem can have a minimizer
-    kRankUndecided, ///< a side with too small a pivot stops the step at length 0
+    kUnbounded, ///< the objective falls along a direction towards which no real side was
+                ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
+                ///< is approached as slowly as the rounding of the direction explains was
+                ///< taken for none, and the problem can have a minimizer
+    /// A side stops the step at length 0, and no column can take its place in the basis with a
+    /// pivot that is large enough. It says NOTHING about the problem, and x can be a minimizer
+    /// already. Without a trust radius it is the usual end where the minimizer is so far away that
+    /// only an entry below about 4e-11 of its scaled row leads to it; with a finite radius it is
+    /// rare. Rows that depend on each other to within the rounding can give it too.
+    kRankUndecided,
     kDescentUncertified, ///< no step along a direction of descent could be certified
     kCurvatureUndecided, ///< the curvature along a direction has no certified sign
     kSideOutOfReach,     ///< no side was met along a direction of descent, but one that the ratio
@@ -330,7 +338,7 @@ struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
     /// Of kBasis. Otherwise a status of the basis that did not end the solve: kSideOutOfReach,
-    /// FinishedPoint::second_order.
+    /// FinishedPoint::report.
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 
@@ -364,9 +372,10 @@ struct KernelResult {
     std::vector<HeldBy> held_by; ///< by variable
 
     /// Of kOptimal and kInexact. Also of an error that was found when the point was tested: a
-    /// multiplier that is not finite, kBoxContractViolation (caps.defect), or
-    /// kFeasibilityUncertified. Then the returned multipliers are 0 and not those that were read.
-    /// Empty at every other end.
+    /// multiplier that is not finite, kBoxContractViolation (caps.defect), kFeasibilityUncertified,
+    /// or kFpEnvironmentUnsupported if the tests themselves had no support (caps.outcome). Then the
+    /// returned multipliers are 0 and not those that were read. Empty at every other end, also if
+    /// the floating-point mode was lost later.
     std::optional<FinishedPoint> finished;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
@@ -423,6 +432,11 @@ struct KernelResult {
 /// options stand in place of options.basis, except for a seeded start's factorization; the
 /// result's layer and factor counters are the layer's, over all its solves. The layer must not be
 /// used for anything but the next call here afterwards: the matrix it refers to is gone.
+///
+/// It may be kept between solves of the same shape: the same numbers of rows and columns, and
+/// labels that mean the same. This is not tested. The condition record of the earlier solves can
+/// make a warm start choose another basis (BasisLayer::start), and the solve can then have another
+/// end than with a new layer, one that holds just as well.
 [[nodiscard]] KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                                const KernelOptions &options,
                                                basis::BasisLayer &layer);

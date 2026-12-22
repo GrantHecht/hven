@@ -52,7 +52,7 @@ class FinishedPointSeams : public ::testing::Test {
         EXPECT_EQ(r.row_multipliers, Point{0.0});
         EXPECT_EQ(r.within_rounding_only, -1);
         ASSERT_TRUE(r.finished.has_value());
-        EXPECT_EQ(r.finished->second_order, SecondOrder::kUnverified);
+        EXPECT_EQ(r.finished->report, SecondOrder::kUnverified);
     }
     Qp q{{{1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}}};
     const std::vector<hven::detail::cert::Index> outer{0, 1};
@@ -80,7 +80,7 @@ TEST_F(FinishedPointSeams, TheFirstTestThatFailsIsTheReason) {
         EXPECT_EQ(r.multiplier_state, MultiplierState::kTested);
         EXPECT_EQ(r.bound_multipliers, Point{1.0});
         ASSERT_TRUE(r.finished.has_value());
-        EXPECT_EQ(r.finished->second_order, SecondOrder::kCertifiedStrict); // of H and the sides
+        EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict); // of H and the sides
         EXPECT_EQ(r.within_rounding_only, first == 0 ? -1 : 0);
     }
 }
@@ -113,7 +113,7 @@ TEST_F(FinishedPointSeams, AStatusOfTheReadingDoesNotEndTheSolve) {
         EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
         EXPECT_EQ(r.basis_reason, of);
         ASSERT_TRUE(r.finished.has_value());
-        EXPECT_EQ(r.finished->second_order, SecondOrder::kUnverified);
+        EXPECT_EQ(r.finished->report, SecondOrder::kUnverified);
         EXPECT_TRUE(r.finished->caps.failed.empty());
         EXPECT_EQ(r.bound_multipliers, Point{1.0});
         EXPECT_EQ(r.x, Point{0.0});
@@ -139,13 +139,76 @@ TEST_F(FinishedPointSeams, NothingIsReadThatCannotChangeTheStatement) {
     EXPECT_EQ(readings, 1);
     const KernelResult declared = solve(true);
     EXPECT_EQ(declared.status, KernelStatus::kOptimal);
-    EXPECT_EQ(declared.finished->second_order, SecondOrder::kDeclared);
+    EXPECT_EQ(declared.finished->report, SecondOrder::kDeclared);
     EXPECT_EQ(readings, 1);
     q.cost = {0.0}; // the side is weakly active
-    EXPECT_EQ(solve().finished->second_order, SecondOrder::kIndicated);
+    EXPECT_EQ(solve().finished->report, SecondOrder::kIndicated);
     EXPECT_EQ(readings, 1);
     (void)minimize(q.input(), {}); // H = 0
     EXPECT_EQ(readings, 1);
+    // x0 + x1 = 0 with x0 basic and x1 at 0: here only an estimate is known.
+    const std::vector<hven::detail::cert::Index> two_outer{0, 0, 1};
+    const std::vector<hven::detail::cert::Index> two_inner{1};
+    const Qp basic{{{1.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}}};
+    KernelInput in = basic.input();
+    in.hessian = {2, two_outer.data(), two_inner.data(), value.data()};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult weak = minimize(in, start);
+    EXPECT_EQ(weak.finished->report, SecondOrder::kIndicated);
+    EXPECT_EQ(weak.finished->evidence.sigma_certified, 0.0); // the estimate is no proof
+    EXPECT_GT(weak.finished->evidence.sigma_indicated, 0.0);
+    EXPECT_EQ(readings, 1);
+    // x0 stays at 1/2, between its bounds.
+    Qp left{{{1.0, 0.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    left.cost = {0.0, 1.0};
+    in = left.input();
+    in.hessian = {2, two_outer.data(), two_inner.data(), value.data()};
+    start = {};
+    start.x = {0.5, 0.0};
+    EXPECT_TRUE(minimize(in, start).finished->evidence.temporary_left);
+    EXPECT_EQ(readings, 1);
+    Qp alone{{}, {}, {{0.0, 1.0}}};
+    alone.cost = {1.0};
+    in = alone.input();
+    in.hessian = {1, outer.data(), inner.data(), value.data()};
+    EXPECT_EQ(minimize(in, {}).finished->report, SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(readings, 1);
+}
+
+// Whatever a repair has done to the labels, the tests before it do not count.
+TEST_F(FinishedPointSeams, AfterARepairThePointIsTestedAgain) {
+    int readings = 0;
+    int tests = 0;
+    Phase::on_caps = [&](TerminalCaps &) { ++tests; };
+    Phase::on_reading = [&](LayerOutcome &o) {
+        if (++readings == 1) {
+            o.event = LayerEvent::kRepaired;
+        }
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_EQ(readings, 2);
+    EXPECT_EQ(tests, 2);
+}
+
+// The rows are tested in two ways. Where both fail the point itself is the reason.
+TEST_F(FinishedPointSeams, APointThatMissesARowByBothTestsHasNoAnswer) {
+    bool tested = false;
+    Phase::on_caps = [&](TerminalCaps &c) {
+        tested = true;
+        c.outcome = CapsOutcome::kFailed;
+        c.failed.add(Cap::kRows);
+    };
+    EXPECT_EQ(solve().reason, KernelReason::kRowFeasibility);
+    tested = false;
+    Phase::refuses_end_point = [&] { return tested; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
 }
 
 // The mode is tested once more after everything else: what was found goes with it.

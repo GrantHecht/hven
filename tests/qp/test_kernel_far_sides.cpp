@@ -95,6 +95,23 @@ TEST(KernelFarSides, ARowWithASmallEntryStopsTheStep) {
     }
 }
 
+// Two such rows, y <= 2^44 and y / 4 <= (1/4 - 25 2^-35) 2^44. The second one, with the smaller
+// pivot, is met first; the tolerance that the step may use is worth four times as much there.
+TEST(KernelFarSides, TheSmallestAndTheLargestPivotAreKept) {
+    constexpr double e = 0x1p-44;
+    Qp q{{{1.0, 0.0, e}, {0.0, 1.0, 0.25 * e}},
+         {{-kInf, 1.0}, {-kInf, 0.25 - 25.0 * 0x1p-35}},
+         {{0.0, 1.0}, {0.0, 1.0}, kFree}};
+    q.cost = {0.0, 0.0, -1.0};
+    const KernelResult r = solve(q);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.far_pivot_min, 0.125 * e); // the stored rows are half the given ones
+    EXPECT_EQ(r.optimality.far_pivot_max, 0.5 * e);
+    // Every iteration finds the sides for itself, also where the direction stays.
+    EXPECT_GE(r.optimality.capped_steps, 1);
+    EXPECT_EQ(r.optimality.far_sides, r.optimality.capped_steps + 1);
+}
+
 TEST(KernelFarSides, WithoutTheSideOfTheRowTheRayIsProved) {
     Qp q{{{1.0, 0x1p-42}}, {kFree}, {{0.0, 1.0}, kFree}};
     q.cost = {0.0, -1.0};
@@ -145,6 +162,29 @@ TEST(KernelFarSides, ABoundOfABasicVariableStopsTheStep) {
         fresh += asked.size();
     }
     EXPECT_GE(fresh, 1U);
+}
+
+// Two directions in one solve. Along w, on a basis with two columns that differ by 2^-28, y meets
+// its bound and leaves the basis; several corrections are needed. Along v nothing is met but noise.
+// What was found for the first direction is no part of the second, in which y does not move.
+TEST(KernelFarSides, EachDirectionHasItsOwnCorrections) {
+    constexpr double close = 7.0 + 0x1p-28;
+    Qp q{{{0x1p200, 0x1p-1000, 0.0, 0.0, 0.0, 0.0},
+          {3.0, 0.0, -5.0, 7.0, 0.0, 0.0},
+          {3.0, 0.0, -5.0, close, 0.0, 0.0},
+          {0.0, 0.0, 0.0, 0.0, 3.0, -1.0},
+          {0.0, 0.0, 0.0, 0.0, -3.0, 1.0}},
+         {{-1.0, kInf}, {0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {-kInf, 1.0}},
+         {{0.0, 1.0}, {0.0, 0.0}, kFree, kFree, kFree, kFree}};
+    q.cost = {0.0, 0.0, -10.0, 0.0, 0.0, -1.0};
+    const KernelResult r = solve_from(q, {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kBasic,
+                                          S::kBasic, S::kSuperbasic, S::kBasic, S::kNonbasic,
+                                          S::kNonbasic, S::kNonbasic, S::kBasic});
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.x[0], 1.0);
+    EXPECT_EQ(r.labels.state[0], S::kNonbasic);
+    EXPECT_EQ(r.optimality.far_sides, 1);
+    EXPECT_GE(r.optimality.far_corrections, 3); // the second direction needs two
 }
 
 // The mirror image: the lower bound of y is met from above.

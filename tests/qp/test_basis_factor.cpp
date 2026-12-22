@@ -1194,6 +1194,11 @@ TEST(BasisFactor, ReadingSolvesHaveAWorkLimitAndNeedFactors) {
     EXPECT_TRUE(f.reading_affordable(allowed));
     EXPECT_FALSE(f.reading_affordable(allowed + 1));
 
+    // What was solved before a reset counts on neither side.
+    f.reset(p.view(), Labels{0, 1});
+    EXPECT_TRUE(f.reading_affordable(5));
+    EXPECT_FALSE(f.reading_affordable(6));
+
     o.certify_always = true;
     EXPECT_TRUE(BasisFactor(o).reading_affordable(1000000));
 }

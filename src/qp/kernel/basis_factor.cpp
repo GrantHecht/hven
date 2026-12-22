@@ -262,6 +262,8 @@ struct BasisFactor::Impl : MatrixFacts {
     } prior;
 
     BasisCounters count;
+    Index solves_before = 0; // the counters at the last reset(), for the work limit
+    Index reading_solves_before = 0;
     Index matrices = 0; // ids given out
     std::vector<double> xw, piw, rw, dw, cw;
 
@@ -798,9 +800,11 @@ struct BasisFactor::Impl : MatrixFacts {
     }
 
     [[nodiscard]] bool affordable(Index solves) const {
-        return opt.certify_always || static_cast<double>(count.reading_solves + solves) <=
-                                         opt.reading_fraction * static_cast<double>(count.solves) +
-                                             static_cast<double>(opt.reading_allowance);
+        const auto read = static_cast<double>(count.reading_solves - reading_solves_before);
+        const auto others = static_cast<double>(count.solves - solves_before);
+        return opt.certify_always ||
+               read + static_cast<double>(solves) <=
+                   opt.reading_fraction * others + static_cast<double>(opt.reading_allowance);
     }
 
     // ---- certified bounds ------------------------------------------------------------------
@@ -1584,6 +1588,8 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     s.ref = {};
     s.after_unstable = false;
     s.entry = 0;
+    s.solves_before = s.count.solves;
+    s.reading_solves_before = s.count.reading_solves;
 }
 
 void BasisFactor::set_basis(std::span<const Index> labels) {

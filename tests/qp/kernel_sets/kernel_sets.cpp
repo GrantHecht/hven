@@ -6,15 +6,24 @@
 // end. A tool, not a test:
 //
 //   hven_qp_kernel_sets [--count N] [--first K] [--family NAME] [--truth NAME] [--quiet]
-//                       [--list-unbounded]
+//                       [--list-unbounded] [--radius R]
 //
 // --count  problems of each family and each answer, 1000 if not given
 // --first  the number of the first one, 0 if not given
-// --family dependent, linear, small, convex, indefinite or recorded (six unbounded ones, numbers 0
-//          to 5); --truth bounded, unbounded or infeasible
+// --family dependent, linear, small, convex, indefinite, recorded (six unbounded ones, numbers 0
+//          to 5) or medium, which is solved only if it is named; --truth bounded, unbounded or
+//          infeasible
 // --quiet  only the lines of the problems whose end is not right and claims something
 // --list-unbounded  a wrong "unbounded" is counted and listed, but does not make the program fail:
 //          for a version of the kernel that does not prove the word
+// --radius a finite number > 0: the trust radius of every problem, none if not given
+//
+// WITH A RADIUS the known answer stays only where support/known_answers_radius.h shows that it
+// does. Every other problem is marked "answer_not_known": there the exact checker alone judges an
+// end that is called optimal, and the exact reading of its own multipliers one that is called
+// infeasible. The names "bounded" and "unbounded" are those of the problem without the radius. A
+// last table counts the problems for which a minimizer is known to exist and the ends that do not
+// find it.
 //
 // "row violation" is the kernel's own number, summed exactly; "beyond": a row fails the test with
 // the tolerance, which grows with the point. "above known" and "allowed" are formed in double and
@@ -41,6 +50,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <map>
 #include <optional>
@@ -55,6 +65,7 @@
 
 #include "qp/kernel_sets/ends.h"
 #include "qp/support/known_answers.h"
+#include "qp/support/known_answers_radius.h"
 #include "qp/support/known_answers_recorded.h"
 
 namespace {
@@ -69,6 +80,7 @@ struct Arguments {
     std::optional<Truth> truth;
     bool quiet = false;
     bool list_unbounded = false;
+    std::optional<double> radius;
 };
 
 // Whole numbers below 10^6: the numbers of a family.
@@ -82,6 +94,15 @@ std::optional<int> number(std::string_view text) {
             return std::nullopt;
         }
         out = 10 * out + (c - '0');
+    }
+    return out;
+}
+
+std::optional<double> positive(const char *text) {
+    char *end = nullptr;
+    const double out = std::strtod(text, &end);
+    if (end == text || *end != '\0' || !(out > 0.0 && finite(out))) {
+        return std::nullopt;
     }
     return out;
 }
@@ -108,12 +129,17 @@ std::optional<Arguments> read_arguments(int argc, char **argv) {
                 return std::nullopt;
             }
             (name == "--count" ? out.count : out.first) = *v;
+        } else if (name == "--radius") {
+            out.radius = positive(argv[k]);
+            if (!out.radius) {
+                return std::nullopt;
+            }
         } else if (name == "--family") {
             for (const Family f : kFamilies) {
                 out.family = value == name_of(f) ? f : out.family;
             }
-            if (value == name_of(Family::kRecorded)) {
-                out.family = Family::kRecorded;
+            for (const Family f : {Family::kRecorded, Family::kMediumEntries}) {
+                out.family = value == name_of(f) ? f : out.family;
             }
             if (!out.family || value != name_of(*out.family)) {
                 return std::nullopt;
@@ -179,6 +205,10 @@ struct Row {
     int refused = 0; // by the exact checker
     long long iterations = 0;
     std::map<std::string, int> ends;
+    // With a radius.
+    int answered = 0;
+    int solvable = 0;                // a minimizer is known to exist
+    std::map<std::string, int> lost; // of these, the ends that are not called optimal
 };
 
 struct Totals {
@@ -191,12 +221,20 @@ struct Totals {
     std::vector<std::string> threw;
 };
 
-void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
-    const std::string which = fmt::format("--family {} --truth {} --first {} --count 1",
-                                          name_of(p.family), name_of(p.truth), p.number);
+void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
+    std::string which = fmt::format("--family {} --truth {} --first {} --count 1",
+                                    name_of(p.family), name_of(p.truth), p.number);
     const Known known = check_certificate(p);
     const Stored stored(p);
-    const KernelInput in = stored.input();
+    KernelInput in = stored.input();
+    std::optional<WithinRadius> cut;
+    if (a.radius) {
+        which += fmt::format(" --radius {}", *a.radius);
+        in.trust_radius = *a.radius;
+        cut = within_radius(p, in);
+    }
+    const bool answered = !cut || cut->answered;
+    const bool solvable = cut ? cut->point_inside : p.truth == Truth::kBounded;
     ++row.problems;
     const std::string head = fmt::format("{} {} {} n {} m {}", name_of(p.family), name_of(p.truth),
                                          p.number, p.n(), p.m());
@@ -216,7 +254,16 @@ void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
     const Claim claim = hven::kernel_sets::claim_of(r);
     const bool optimal = r.status == KernelStatus::kOptimal; // not by ends.h, which it tests
     const Tolerances tolerance{in.feasibility_tolerance, 10.0 * in.optimality_tolerance};
-    const Verdict v = judge(p, known, claim, r.x, tolerance, hven::kernel_sets::report_of(r));
+    const SecondOrderReport report = hven::kernel_sets::report_of(r);
+    const Verdict v = cut ? judge(*cut, claim, r.x, r.multipliers, tolerance, report)
+                          : judge(p, known, claim, r.x, tolerance, report);
+    if (cut) {
+        row.answered += answered ? 1 : 0;
+        row.solvable += solvable ? 1 : 0;
+        if (solvable && !optimal) {
+            ++row.lost[end];
+        }
+    }
     ++row.judged[static_cast<std::size_t>(v.what)];
     row.no_answer_at_known += v.what == Judgement::kNoAnswer && v.at_known ? 1 : 0;
     const bool rows_met = hven::kernel_test::accepts(in, r.x, r.snapped);
@@ -239,19 +286,20 @@ void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
     if (optimal != (claim == Claim::kOptimal) || optimal != defect.has_value()) {
         totals.not_judged.push_back(which);
     }
-    totals.bounded += p.truth == Truth::kBounded ? 1 : 0;
-    totals.bounded_optimal += p.truth == Truth::kBounded && optimal ? 1 : 0;
+    totals.bounded += solvable ? 1 : 0;
+    totals.bounded_optimal += solvable && optimal ? 1 : 0;
     const bool refused = defect && !defect->empty();
     if (refused) {
         ++row.refused;
         totals.refused.push_back(which);
     }
-    if (quiet && !wrong && !beyond && !refused) {
+    if (a.quiet && !wrong && !beyond && !refused) {
         return;
     }
     std::string line = fmt::format("{} | {} | iterations {} superbasics {} | {}", head, end,
                                    r.iterations, r.superbasics, name_of(v.what));
-    if (p.truth == Truth::kBounded) {
+    line += answered ? "" : " | answer_not_known";
+    if (p.truth == Truth::kBounded && answered) {
         line += fmt::format(" | above known {:.6g} allowed {:.6g}{}", v.excess, v.allowance,
                             v.at_known ? " at_known" : "");
     }
@@ -305,6 +353,29 @@ void print_tables(const Table &table) {
     }
 }
 
+void print_radius(const Table &table, double radius) {
+    fmt::print(
+        "\nWITH THE TRUST RADIUS {}\n"
+        "known: the answer is known. solvable: a minimizer is known to exist. The answers that "
+        "are not known are judged by the exact checker alone.\n"
+        "{:<24} {:>7} {:>7} {:>9} {:>8} {:>7}\n",
+        radius, "", "number", "known", "solvable", "optimal", "lost");
+    for (const auto &[name, row] : table) {
+        int lost = 0;
+        for (const auto &[end, count] : row.lost) {
+            lost += count;
+        }
+        fmt::print("{:<24} {:>7} {:>7} {:>9} {:>8} {:>7}\n", name, row.problems, row.answered,
+                   row.solvable, row.solvable - lost, lost);
+    }
+    fmt::print("\nLOST MINIMIZERS by status and reason\n");
+    for (const auto &[name, row] : table) {
+        for (const auto &[end, count] : row.lost) {
+            fmt::print("{:<24} {:<46} {:>7}\n", name, end, count);
+        }
+    }
+}
+
 void print_list(const char *what, const std::vector<std::string> &which) {
     if (!which.empty()) {
         fmt::print("\n{} {}\n", what, which.size());
@@ -318,14 +389,21 @@ int run(const Arguments &a) {
     Table table;
     Totals totals;
     fmt::print("QP kernel, ORDINARY MODE only, cold start, default options\n");
-    for (const Family family : kFamilies) {
+    if (a.radius) {
+        fmt::print("TRUST RADIUS {}\n", *a.radius);
+    }
+    std::vector<Family> families(kFamilies.begin(), kFamilies.end());
+    if (a.family == Family::kMediumEntries) {
+        families.push_back(Family::kMediumEntries);
+    }
+    for (const Family family : families) {
         for (const Truth truth : kTruths) {
             if ((a.family && *a.family != family) || (a.truth && *a.truth != truth)) {
                 continue;
             }
             Row row;
             for (int k = a.first; k < a.first + a.count; ++k) {
-                solve_one(make_problem(family, truth, k), a.quiet, row, totals);
+                solve_one(make_problem(family, truth, k), a, row, totals);
             }
             table.emplace_back(fmt::format("{} {}", name_of(family), name_of(truth)),
                                std::move(row));
@@ -335,7 +413,7 @@ int run(const Arguments &a) {
         (!a.truth || *a.truth == Truth::kUnbounded) && a.first < kRecorded) {
         Row row;
         for (int k = a.first; k < std::min(a.first + a.count, kRecorded); ++k) {
-            solve_one(recorded_problem(k), a.quiet, row, totals);
+            solve_one(recorded_problem(k), a, row, totals);
         }
         table.emplace_back("recorded unbounded", std::move(row));
     }
@@ -348,6 +426,9 @@ int run(const Arguments &a) {
         return 2;
     }
     print_tables(table);
+    if (a.radius) {
+        print_radius(table, *a.radius);
+    }
     bool failed = !totals.beyond.empty() || !totals.refused.empty() || !totals.threw.empty();
     for (const auto &[what, which] : totals.wrong) {
         print_list(name_of(what), which);
@@ -374,7 +455,7 @@ int main(int argc, char **argv) {
         const std::optional<Arguments> a = read_arguments(argc, argv);
         if (!a) {
             std::fputs("usage: hven_qp_kernel_sets [--count N] [--first K] [--family NAME] "
-                       "[--truth NAME] [--quiet] [--list-unbounded]\n",
+                       "[--truth NAME] [--quiet] [--list-unbounded] [--radius R]\n",
                        stderr);
             return 2;
         }

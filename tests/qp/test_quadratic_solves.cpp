@@ -107,7 +107,7 @@ class QuadraticSolves : public ::testing::Test {
         EXPECT_EQ(r.status, status);
         EXPECT_EQ(r.reason, reason) << to_string(r.reason);
         ASSERT_TRUE(r.finished.has_value());
-        EXPECT_EQ(r.finished->second_order, report);
+        EXPECT_EQ(r.finished->report, report);
         EXPECT_EQ(r.multiplier_state, MultiplierState::kTested);
         expect_near(r.x, x, "x");
         expect_near(r.row_multipliers, y, "y");
@@ -348,7 +348,7 @@ TEST_F(QuadraticSolvesWithTwoEnds, ASeedOfWorkingSidesKeepsTheWorseOne) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     expect_near(r.x, {-1.0, 1.0, 0.5}, "x"); // the basis can be p1 or p2 with the row's slack
     ASSERT_TRUE(r.finished.has_value());
-    EXPECT_EQ(r.finished->second_order, Report::kCertifiedStrict);
+    EXPECT_EQ(r.finished->report, Report::kCertifiedStrict);
 }
 
 // ---- a reduced Hessian that cannot be certified ------------------------------------------------

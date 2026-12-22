@@ -23,15 +23,18 @@
 /// factorization fails, its status ends the solve, not the end it was made for;
 /// OptimalityCounters::exit_refactorized_status tells.
 ///
-/// THIS VERSION IS INCOMPLETE, and it never says that a point is optimal. It ends with
-/// KernelStatus::kNoVerdict and the rule that is missing. It holds every superbasic label at its
-/// value (LabelState::kTemporary) and releases one label at a time, which then moves until a side
-/// stops it: first the held label with the largest multiplier in the caller's units, then, if none
-/// is left, the working row or the variable on a bound that price_rule.h puts first. A label is
-/// released only if its multiplier is beyond the optimality tolerance and beyond a bound of its own
-/// rounding error. That bound needs one for the inverse of the basis. Where the basis layer has
-/// proved none, which is the rule, its estimate stands in, and the sign is likely, not proved.
-/// Nothing prevents cycling but the iteration limit.
+/// When nothing is left to release, the point is tested on the caller's data (finished_point.h):
+/// KernelStatus::kOptimal or kInexact.
+///
+/// THIS VERSION IS INCOMPLETE. Where a rule is missing it ends with KernelStatus::kNoVerdict and
+/// the name of that rule. It holds every superbasic label at its value (LabelState::kTemporary) and
+/// releases one label at a time, which then moves until a side stops it: first the held label with
+/// the largest multiplier in the caller's units, then, if none is left, the working row or the
+/// variable on a bound that price_rule.h puts first. A label is released only if its multiplier is
+/// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
+/// one for the inverse of the basis. Where the basis layer has proved none, which is the rule, its
+/// estimate stands in, and the sign is likely, not proved. Nothing prevents cycling but the
+/// iteration limit.
 ///
 /// The ratio test passes over a side whose rate is within the rounding noise of the direction, but
 /// for those of the label that moves. Before "unbounded" these sides are read once with exact sums
@@ -45,7 +48,10 @@
 /// Missing:
 ///   - the factor of the reduced Hessian, which a minimizer along a line needs
 ///     (kReducedHessianNotAvailable),
-///   - the tests of a last point (kTerminalUntested),
+///   - the same factor at a last point with a superbasic label. No such point is reached here; one
+///     with a held label is optimal only if the objective is convex or declared so,
+///   - the correction of a last point that misses a row by more than the tolerance, and another
+///     start of the feasibility phases from it,
 ///   - before "unbounded", a correction of a point that misses a row, on which the direction can
 ///     rest,
 ///   - the correction of the drift of the working rows between resets,
@@ -57,6 +63,7 @@ namespace hven::detail::kernel {
 /// @throws as find_feasible_point
 [[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
                                     const KernelOptions &options = {});
+/// With a basis layer that is kept from solve to solve, as find_feasible_point says.
 [[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
                                     const KernelOptions &options, basis::BasisLayer &layer);
 
