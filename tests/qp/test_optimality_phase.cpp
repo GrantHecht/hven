@@ -931,6 +931,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     int beyond = 0;
     int optimal = 0;
     int strict = 0;
+    int strict_superbasic = 0; // of these, with a superbasic label: no corner
     int second_order = 0;
     int row_feasibility = 0;
     for (int trial = 0; trial < 4000; ++trial) {
@@ -1018,6 +1019,10 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
                 ASSERT_TRUE(r.finished.has_value());
                 if (r.finished->second_order == hven::detail::cert::SecondOrder::kCertifiedStrict) {
                     ++strict;
+                    strict_superbasic +=
+                        std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic) > 0
+                            ? 1
+                            : 0;
                     EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
                 } else {
                     EXPECT_EQ(r.finished->second_order, hven::detail::cert::SecondOrder::kConvex);
@@ -1054,9 +1059,9 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     EXPECT_LT(others, 20);
     EXPECT_LT(beyond, 40);
     EXPECT_GT(strict, 0);
-    std::printf(
-        "RandomWarmStarts: strict %d, optimal %d, second_order_unverified %d, row_feasibility %d\n",
-        strict, optimal, second_order, row_feasibility);
+    std::printf("RandomWarmStarts: strict %d, with a superbasic label %d, optimal %d, "
+                "second_order_unverified %d, row_feasibility %d\n",
+                strict, strict_superbasic, optimal, second_order, row_feasibility);
     RecordProperty("terminal", terminal);
     RecordProperty("terminal_with_h", terminal_with_h);
     RecordProperty("unbounded", unbounded);

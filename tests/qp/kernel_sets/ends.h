@@ -3,9 +3,10 @@
 
 #pragma once
 
-// ends.h -- the four places at which kernel_sets.cpp depends on what the kernel's result carries.
+// ends.h -- the five places at which kernel_sets.cpp depends on what the kernel's result carries.
 // A change of the result type is followed here and nowhere else in the program.
 
+#include <algorithm>
 #include <optional>
 #include <string>
 
@@ -59,6 +60,21 @@ inline known_answers::SecondOrderReport report_of(const detail::kernel::KernelRe
 /// proof: every test of a finished point holds, and the report is "indicated".
 inline std::optional<bool> only_indicated(const detail::kernel::KernelResult &r) {
     return r.finished && r.finished->only_indicated();
+}
+
+/// Whether an end is reported as a certified strict minimizer, and whether it has a superbasic
+/// label: then the report rests on the reduced Hessian and not on a corner alone.
+struct Strict {
+    bool reported = false;
+    bool superbasic = false;
+};
+inline Strict strict_of(const detail::kernel::KernelResult &r) {
+    Strict out;
+    out.reported =
+        r.finished && r.finished->second_order == detail::cert::SecondOrder::kCertifiedStrict;
+    out.superbasic = out.reported && std::count(r.labels.state.begin(), r.labels.state.end(),
+                                                detail::basis::LabelState::kSuperbasic) > 0;
+    return out;
 }
 
 /// The exact check of an end that is called optimal, on the caller's data and what was returned.
