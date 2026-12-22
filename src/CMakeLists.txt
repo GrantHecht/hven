@@ -296,7 +296,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 81. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 82. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
