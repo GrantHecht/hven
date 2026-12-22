@@ -33,6 +33,8 @@
 ///   - the factor of the reduced Hessian, which a minimizer along a line needs
 ///     (kReducedHessianNotAvailable),
 ///   - the tests of a last point (kTerminalUntested),
+///   - a second look, before "unbounded", at the sides that the ratio test has passed over
+///     (kUnbounded is no proof),
 ///   - the correction of the drift of the working rows between resets,
 ///   - a report of how much the resets have raised the objective.
 

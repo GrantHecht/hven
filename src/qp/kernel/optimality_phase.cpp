@@ -665,8 +665,8 @@ Solve::Work Solve::follow_direction() {
     collect_optimality_sides();
     const OptimalityRatio ratio = optimality_ratio(sides_, norm.value);
     Index blocker = ratio.blocker;
-    // Without a limit only if no side stops the direction. If every quotient overflows, a side
-    // does, and this is not "unbounded".
+    // Without a limit only if the ratio test met no side; it passes over those whose rate is not
+    // beyond the noise. If every quotient overflows, it has met one, and this is not "unbounded".
     double limit = !ratio.stopped      ? kInf
                    : ratio.binding < 0 ? std::numeric_limits<double>::max()
                                        : ratio.step;
