@@ -1497,13 +1497,13 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     KernelResult out;
     out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
     out.multipliers.assign(at(m), 0.0);
+    out.row_multipliers.assign(at(m), 0.0);
+    out.bound_multipliers.assign(at(n), 0.0);
     if (!guard.holds()) { // whatever the reading said about crossed bounds
         out.reason = KernelReason::kFpEnvironmentUnsupported;
         return out;
     }
     out.snapped = p.snapped;
-    out.row_multipliers.assign(at(m), 0.0);
-    out.bound_multipliers.assign(at(n), 0.0);
     out.counters.bounds_snapped = static_cast<Index>(p.snapped.size());
     if (reading.crossed >= 0) {
         out.status = KernelStatus::kInfeasible;
