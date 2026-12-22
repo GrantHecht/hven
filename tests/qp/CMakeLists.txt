@@ -36,6 +36,8 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
+    test_kernel_crash.cpp
+    test_kernel_expand.cpp
     test_lusol_smoke.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp

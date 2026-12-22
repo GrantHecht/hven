@@ -86,7 +86,9 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
     qp/kernel/basis_factor.cpp   # detail/qp/kernel/basis_factor.h: ordinary flags (estimates only)
     qp/kernel/basis_layer.cpp    # detail/qp/kernel/basis_layer.h: ordinary flags (partition, repair)
+    qp/kernel/crash.cpp          # detail/qp/kernel/crash.h: ordinary flags (the first basis)
     qp/kernel/descent_certificate.cpp # detail/qp/kernel/descent_certificate.h: strict-FP TU, see below
+    qp/kernel/expand.cpp         # detail/qp/kernel/expand.h: ordinary flags (step lengths)
     qp/kernel/farkas_verifier.cpp # detail/qp/kernel/farkas_verifier.h: ordinary flags (bit-level only)
     qp/kernel/fp_outward.cpp     # detail/qp/kernel/fp_outward.h: strict-FP TU, see below
     qp/kernel/rank_certificate.cpp # detail/qp/kernel/rank_certificate.h: strict-FP TU, see below
@@ -287,7 +289,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 81 (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
+# Current count: 83 (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
 # strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's fast-math flags
 # must not be consumed by it; qp-terminal-cert added qp/walk/terminal_certificate.cpp, OUT of the PCH on the
@@ -313,10 +315,11 @@ endif()
 # added qp/kernel/farkas_verifier.cpp, OUT of the PCH on the unmeasured-default footing: one call
 # per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
-# OUT of the PCH on the same footing). Every source since the 29th has
+# OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp and
+# qp/kernel/expand.cpp, OUT of the PCH on the same footing). Every source since the 29th has
 # stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 81)
+set(_hven_expected_source_count 83)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
