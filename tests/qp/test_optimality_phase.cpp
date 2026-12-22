@@ -1,0 +1,907 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The optimality phase of the QP kernel. It ends without a verdict in this version, so each test
+// says why it ended, where, and by which steps.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <random>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/expand.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
+
+#include "qp/support/cert_exact_oracle.h"
+#include "qp/support/kernel_test_support.h"
+
+namespace {
+
+using namespace hven::detail::kernel;
+using hven::kernel_test::accepts;
+using hven::kernel_test::events;
+using hven::kernel_test::kInf;
+using hven::kernel_test::Qp;
+using S = LabelState;
+namespace hc = hven::detail::cert;
+
+// A dense symmetric H with its storage.
+struct Hessian {
+    explicit Hessian(const std::vector<std::vector<double>> &rows) {
+        for (const std::vector<double> &r : rows) {
+            for (std::size_t k = 0; k < r.size(); ++k) {
+                if (r[k] != 0.0) {
+                    inner.push_back(static_cast<hc::Index>(k));
+                    values.push_back(r[k]);
+                }
+            }
+            outer.push_back(static_cast<hc::Index>(values.size()));
+        }
+    }
+    [[nodiscard]] hc::SymCsrView view() const {
+        return {static_cast<hc::Index>(outer.size()) - 1, outer.data(), inner.data(),
+                values.data()};
+    }
+    std::vector<hc::Index> outer{0};
+    std::vector<hc::Index> inner;
+    std::vector<double> values;
+};
+
+class OptimalityPhase : public ::testing::Test {
+  protected:
+    KernelResult solve(const KernelInput &in, const KernelStart &start = {}) {
+        trace.clear();
+        KernelOptions o = options;
+        o.trace = [this](const TraceEvent &e) { trace.push_back(e); };
+        KernelResult r = minimize(in, start, o);
+        EXPECT_TRUE(accepts(in, r.x)); // every end of this phase is at a feasible point
+        EXPECT_EQ(std::count(r.multipliers.begin(), r.multipliers.end(), 0.0),
+                  static_cast<std::ptrdiff_t>(r.multipliers.size()));
+        return r;
+    }
+    KernelResult solve(const Qp &q, const Hessian &h) {
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        return solve(in);
+    }
+    std::vector<Index> released() const {
+        std::vector<Index> out;
+        for (const TraceEvent &e : events(trace, TraceKind::kEnter)) {
+            out.push_back(e.label);
+        }
+        return out;
+    }
+    std::vector<double> steps() const {
+        std::vector<double> out;
+        for (const TraceEvent &e : events(trace, TraceKind::kStep)) {
+            out.push_back(e.value);
+        }
+        return out;
+    }
+    KernelOptions options;
+    std::vector<TraceEvent> trace;
+};
+
+// min -2 x0 - x1 with x0 + x1 <= 4. The larger multiplier goes first and stops at the row, which
+// replaces its slack in the basis. Then x1 has the multiplier 1 the other way and pulls x0 along,
+// until x0 is on its bound.
+TEST_F(OptimalityPhase, ALinearProblemOfTwoSteps) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kNoVerdict);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{10.0, -6.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
+    EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
+    EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
+    EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.iterations, 4); // phase 1 finds the point feasible in one
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.optimality.iterations, 3);
+    EXPECT_EQ(r.optimality.held, 2);
+    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_EQ(r.optimality.steps, 2);
+    EXPECT_EQ(r.optimality.exact_line_models, 0);
+    EXPECT_EQ(r.optimality.curvature_exact_zero, 2); // there is no H
+    EXPECT_EQ(r.expand_step, 4);                     // the sequence goes on from phase 1
+}
+
+TEST_F(OptimalityPhase, TheFeasibilityPhasesAloneStopBeforeIt) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    const KernelResult r = find_feasible_point(q.input(), {});
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.starts, 0);
+}
+
+// The multiplier of a row's slack is compared in the units of the caller's row, and a tie goes to
+// the smallest label. Here every column has an entry, so that the rows are scaled.
+TEST_F(OptimalityPhase, TheLargestMultiplierIsReadInTheCallersUnits) {
+    // Start: x0 basic in row 0, which is far from its sides, its slack superbasic; x1 superbasic.
+    // The cost 1 of x0 is 1/1024 for a unit of the row 1024 x0, and 1/2 in the row 2 x0.
+    for (const double scale : {1024.0, 2.0}) {
+        SCOPED_TRACE(scale);
+        Qp q{{{scale, 0.0}}, {{-1e6, 1e6}}, {{-100.0, 100.0}, {-1.0, 1.0}}};
+        q.cost = {1.0, 0.0625};
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.x = {1.0, 0.0};
+        start.labels.state = {S::kBasic, S::kSuperbasic, S::kSuperbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+        const KernelResult r = solve(q.input(), start);
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, (std::vector<double>{-100.0, -1.0}));
+        EXPECT_EQ(released(), scale > 16.0 ? (std::vector<Index>{1, 2}) //
+                                           : (std::vector<Index>{2, 1}));
+    }
+    Qp tie{{}, {}, {{-1.0, 1.0}, {-1.0, 1.0}}};
+    tie.cost = {1.0, -1.0};
+    EXPECT_EQ(solve(tie.input()).x, (std::vector<double>{-1.0, 1.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
+}
+
+// A multiplier of up to ten optimality tolerances times max(1, |c|, |Hx|) is 0.
+TEST_F(OptimalityPhase, AMultiplierWithinTheToleranceIsNoReason) {
+    Qp q{{}, {}, {{-1.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {0.9e-8, 0.0};
+    EXPECT_EQ(solve(q.input()).x[0], 0.0);
+    q.cost = {1.1e-8, 0.0};
+    EXPECT_EQ(solve(q.input()).x[0], -1.0);
+    q.cost = {1.1e-8, 100.0};
+    EXPECT_EQ(solve(q.input()).x[0], 0.0);
+    // The scale is read at the present x: 1 where the phase starts, 100 after the first step.
+    Qp p{{}, {}, {{-1.0, 100.0}, {-1.0, 1.0}}};
+    p.cost = {-1.0, -5e-7};
+    const KernelResult r = solve(p, Hessian({{-1.0, 0.0}, {0.0, 0.0}}));
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{100.0, 0.0}));
+    EXPECT_EQ(r.optimality.released, 1);
+}
+
+// The norm of the stored column decides, not the multiplier alone: the row 4 x0 + x1 <= 4 is stored
+// as (1/2, 1/8), and the scores are 2 / (1/2) and 1 / (1/8).
+TEST_F(OptimalityPhase, AMultiplierIsWeighedByItsColumn) {
+    Qp q{{{4.0, 1.0}}, {{-kInf, 4.0}}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 4.0}));
+    EXPECT_EQ(released(), std::vector<Index>{1});
+    EXPECT_EQ(r.iterations, 3);
+    EXPECT_EQ(r.optimality.price_weight_reset, 0);
+    options.price_rule = PriceRule::kLargestPrice;
+    r = solve(q.input());
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 4.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
+    EXPECT_EQ(r.iterations, 4);
+}
+
+TEST_F(OptimalityPhase, TheOrderOfThreeColumns) {
+    Qp q{{{2.0, 2.0, -2.0}, {-2.0, -2.0, -1.0}},
+         {{-kInf, 6.0}, {-kInf, 6.0}},
+         {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -5.0, -4.0};
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.x, (std::vector<double>{3.0, 10.0, 10.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{2, 1, 0}));
+    EXPECT_EQ(r.iterations, 5);
+    EXPECT_EQ(r.optimality.exact_line_models, 0); // H = 0: the curvature is exactly 0
+    options.price_rule = PriceRule::kLargestPrice;
+    r = solve(q.input());
+    EXPECT_EQ(r.x, (std::vector<double>{3.0, 10.0, 10.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{1, 2, 3, 0}));
+    EXPECT_EQ(r.iterations, 6);
+}
+
+// A common factor of the stored rows changes nothing in the order by weights. The factor comes from
+// a fixed variable whose entry is that much larger than the others; it is never released.
+TEST_F(OptimalityPhase, ACommonFactorOfTheRowsDoesNotChangeTheOrder) {
+    for (const double large : {0x1p6, 0x1p31}) {
+        SCOPED_TRACE(large);
+        Qp q{{{2.0, 2.0, -2.0, large}, {-2.0, -2.0, -1.0, large}},
+             {{-kInf, 6.0}, {-kInf, 6.0}},
+             {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}, {0.0, 0.0}}};
+        q.cost = {-2.0, -5.0, -4.0, 0.0};
+        const KernelResult r = solve(q.input());
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, (std::vector<double>{3.0, 10.0, 10.0, 0.0}));
+        EXPECT_EQ(released(), (std::vector<Index>{2, 1, 0}));
+        EXPECT_EQ(r.iterations, 5);
+    }
+}
+
+// A column without an entry has the weight 1: scores 2 and 1. A stored 0 is no entry.
+TEST_F(OptimalityPhase, AnEmptyColumnHasTheWeightOne) {
+    Qp q{{{1.0, 0.0}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-1.0, -1.0};
+    const std::vector<Index> start{0, 1, 2};
+    const std::vector<Index> row{0, 0};
+    const std::vector<double> value{1.0, 0.0};
+    KernelInput stored_zero = q.input();
+    stored_zero.a = {1, 2, start, row, value};
+    for (const KernelInput &in : {q.input(), stored_zero}) {
+        const KernelResult r = solve(in);
+        EXPECT_EQ(r.x, (std::vector<double>{1.0, 1.0}));
+        EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
+        EXPECT_EQ(r.optimality.price_weight_reset, 1);
+    }
+}
+
+// The stored rows are (1/2, 1/8) and (1/8, 1/2), so both columns weigh the same. The columns of the
+// caller, about 1024 and 4096, would put x0 first.
+TEST_F(OptimalityPhase, TheWeightsAreThoseOfTheStoredColumns) {
+    Qp q{{{4.0, 1.0}, {1024.0, 4096.0}},
+         {{-kInf, 4.0}, {-kInf, 4096.0}},
+         {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -3.0};
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_NEAR(r.x[0], 0.8, 1e-9);
+    EXPECT_NEAR(r.x[1], 0.8, 1e-9);
+    EXPECT_EQ(released(), (std::vector<Index>{1, 0}));
+}
+
+// At 0 the multiplier -5e-7 of x1 would be beyond the tolerance 1e-8. x0 goes first, and at 100 the
+// tolerance is 1e-6.
+TEST_F(OptimalityPhase, TheToleranceOfASideIsThatOfThePresentPoint) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 200.0}}, {{0.0, 100.0}, {0.0, 1.0}}};
+    q.cost = {-1.0, -5e-7};
+    const Hessian h({{-1.0, 0.0}, {0.0, 0.0}});
+    for (const PriceRule rule : {PriceRule::kColumnNorm, PriceRule::kLargestPrice}) {
+        options.price_rule = rule;
+        const KernelResult r = solve(q, h);
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, (std::vector<double>{100.0, 0.0}));
+        EXPECT_EQ(r.optimality.iterations, 2);
+    }
+}
+
+// A held label goes before every side, whatever their multipliers.
+TEST_F(OptimalityPhase, HeldLabelsAreReleasedBeforeSides) {
+    Qp q{{}, {}, {{0.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {-9.0, -1.0};
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 1.0}));
+    EXPECT_EQ(released(), (std::vector<Index>{1, 0}));
+}
+
+TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
+    Qp q{{{0.0, 1.0}}, {{-kInf, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0};
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.steps, 0);
+    EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
+}
+
+// The distance over the rate is no double. The side is there all the same, so this is not
+// "unbounded". The longest step there is cannot be certified, and nothing changes.
+TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
+    Qp bounds{{}, {}, {{-1.5e308, 1.5e308}}};
+    bounds.cost = {-1.0};
+    KernelStart start;
+    start.x = {-1.5e308};
+    for (const double infinite_bound : {kInf, 1.7e308}) {
+        KernelInput in = bounds.input();
+        in.infinite_bound = infinite_bound;
+        const KernelResult r = solve(in, start);
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+        EXPECT_EQ(r.x, start.x);
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
+    }
+    // The row holds up to 1e19 / 2^-962.
+    Qp row{{{0x1p-962}}, {{-kInf, 1e19}}, {{-kInf, kInf}}};
+    row.cost = {-1.0};
+    const KernelResult r = solve(row.input());
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0}));
+    row.row_upper = {kInf}; // without it nothing stops x0
+    EXPECT_EQ(solve(row.input()).reason, KernelReason::kUnbounded);
+}
+
+// A shift left by a step is taken back also before "unbounded", and the answer is read again.
+TEST_F(OptimalityPhase, AShiftIsTakenBackBeforeUnbounded) {
+    Qp q{{{1.0, 1.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -0.5};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    ASSERT_EQ(steps().size(), 1U);
+    EXPECT_GT(steps()[0], 0.0);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.counters.exit_tests_reevaluated, 1);
+}
+
+// Every end has multipliers for all rows and variables, also one before the solve begins.
+TEST_F(OptimalityPhase, CrossedBoundsReturnMultipliersOfFullLength) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{1.0, -1.0}, {-10.0, 10.0}}};
+    const KernelResult r = minimize(q.input(), {});
+    EXPECT_EQ(r.reason, KernelReason::kCrossedBounds);
+    EXPECT_EQ(r.row_multipliers, (std::vector<double>{0.0}));
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
+}
+
+// A side is left for a multiplier of the wrong sign, and a fixed variable for none.
+TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
+    Qp q{{}, {}, {{0.0, 10.0}}};
+    for (const double c : {-1.0, 1.0}) {
+        q.cost = {c};
+        KernelResult r = solve(q.input()); // starts on its lower bound
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x[0], c < 0.0 ? 10.0 : 0.0);
+        EXPECT_EQ(r.optimality.released_sides, c < 0.0 ? 1 : 0);
+        EXPECT_EQ(r.optimality.released_held, 0);
+        KernelStart start;
+        start.x = {10.0};
+        r = solve(q.input(), start);
+        EXPECT_EQ(r.x[0], c < 0.0 ? 10.0 : 0.0);
+        EXPECT_EQ(r.optimality.released_sides, c < 0.0 ? 0 : 1);
+    }
+    q.cost = {-1.0};
+    q.lower = q.upper = {0.0};
+    const KernelResult r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.optimality.released, 0);
+}
+
+// This version cannot go on from a minimizer along a line, and says so.
+TEST_F(OptimalityPhase, AMinimizerAlongALineEndsThePhase) {
+    Qp p{{}, {}, {{-10.0, 10.0}}};
+    p.cost = {-1.0};
+    KernelResult r = solve(p, Hessian({{1.0}}));
+    EXPECT_EQ(r.status, KernelStatus::kNoVerdict);
+    EXPECT_EQ(r.reason, KernelReason::kReducedHessianNotAvailable);
+    EXPECT_EQ(r.x[0], 1.0);
+    EXPECT_EQ(r.optimality.curvature_exact_zero, 0);
+    p.upper = {0.5}; // before the minimizer
+    r = solve(p, Hessian({{1.0}}));
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 0.5);
+    EXPECT_EQ(r.labels.state[0], S::kNonbasic);
+}
+
+// x1 = x0 and H = (1, -1; -1, 1): d'Hd = 0 along (1, 1) by cancellation, which the rounded
+// enclosure cannot tell from a small curvature of either sign. A step is as long as that allows:
+// about 2^50 (1 - 12 u |x|), as the slope is -1 with an error of 12 u |x|.
+class OptimalityPhaseCurvature : public OptimalityPhase {
+  protected:
+    KernelResult solve_from(double x) {
+        Qp q{{{-1.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+        q.cost = {-1.0, 0.0};
+        const Hessian h({{1.0, -1.0}, {-1.0, 1.0}});
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.x = {x, x};
+        start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+        return solve(in, start);
+    }
+};
+
+// The steps go past 0, where the error is small. The third in a row is the last.
+TEST_F(OptimalityPhaseCurvature, WithoutASignEndsAfterThreeSteps) {
+    const KernelResult r = solve_from(-0x1p49);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.optimality.steps, 3);
+    EXPECT_EQ(r.optimality.released, 1);
+    EXPECT_EQ(r.optimality.exact_line_models, 0);
+    EXPECT_GT(r.x[0], 0x1p49);
+    EXPECT_EQ(r.x[0], r.x[1]);
+}
+
+// From 0 one step makes the error as large as the slope. The exact sums are asked, and they give
+// the curvature 0: nothing stops the direction.
+TEST_F(OptimalityPhaseCurvature, IsZeroByExactSums) {
+    const KernelResult r = solve_from(0.0);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    EXPECT_EQ(r.optimality.steps, 1);
+    EXPECT_EQ(r.optimality.exact_line_models, 1);
+}
+
+// The row is met at its side. The step is not 0 but its expansion over the rate, which leaves a
+// shift; before the end the working row is brought back to its side, and the end is read again.
+TEST_F(OptimalityPhase, AShiftIsTakenBackBeforeTheEnd) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 0.0);
+    ASSERT_EQ(steps().size(), 1U);
+    EXPECT_NEAR(steps()[0], 0.98e-10, 1e-24); // 1e-9 (0.99 - 0.5) / 5
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.counters.exit_tests_reevaluated, 1);
+    EXPECT_EQ(r.expand_length, kExpandLength); // the end of a sequence alone makes the next longer
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.expand_step, 0);
+}
+
+// The row's entry for x0 is below the pivot tolerance and no other column can replace its slack:
+// the row ends the steps, but is not added, and x0 keeps its direction. Each step reaches the
+// tolerance of the present k. After the sequence ends it is smaller, and nothing is left.
+TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheStepOnly) {
+    Qp q{{{1e-11, 1.0}}, {{-kInf, 0.0}}, {{-1000.0, 1000.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided);
+    EXPECT_EQ(r.optimality.capped_steps, 4); // k = 2, 3, 4, 5
+    EXPECT_EQ(r.optimality.steps, 4);
+    EXPECT_EQ(r.optimality.released, 1);
+    ASSERT_EQ(steps().size(), 4U);
+    EXPECT_NEAR(steps()[0], 69.6, 1e-9); // 1e-9 (0.5 + 0.49 * 2 / 5) / 1e-11
+    EXPECT_NEAR(steps()[1], 9.8, 1e-9);
+    EXPECT_NEAR(r.x[0], 99.0, 1e-9);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kNonbasic, S::kBasic}));
+}
+
+// x1 = 1e8 + x0 and a way of 1e-8 to the bound of x0. The objective is -x1, whose neighbour is
+// 1.5e-8 away: the error bound of the stored step is larger than its gain. Exact sums of the line
+// change nothing about that. The point stays, and the released label is held again.
+TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsNotMade) {
+    Qp q{{{-1.0, 1.0}}, {{1e8, 1e8}}, {{-1.0, 1e-8}, {-kInf, kInf}}};
+    q.cost = {0.0, -1.0};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 1e8};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kBasic, S::kNonbasic}));
+    EXPECT_EQ(r.optimality.exact_line_models, 1);
+    EXPECT_EQ(r.optimality.steps, 0);
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+    q.upper[0] = 1e-7; // seven units
+    r = solve(q.input(), start);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 1e-7);
+    EXPECT_EQ(r.optimality.exact_line_models, 0);
+}
+
+TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    options.max_iterations = 2;
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.iterations, 2);
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    options.max_iterations = 4;
+    EXPECT_EQ(solve(q.input()).reason, KernelReason::kTerminalUntested);
+    options.superbasic_limit = -1;
+    EXPECT_THROW((void)minimize(q.input(), {}, options), std::invalid_argument);
+}
+
+// The same line after an exchange of x2. The third step does not end the solve on updated factors;
+// the count starts again with fresh ones, and the next reading is one of exact sums.
+TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
+    Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+         {{0.0, 0.0}, {-kInf, 1.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -8.0};
+    const Hessian h({{1.0, -1.0, 0.0}, {-1.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {-0x1p49, -0x1p49, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    options.refactor_before_end = false;
+    KernelResult r = solve(in, start);
+    EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.optimality.steps, 4);
+    EXPECT_EQ(r.optimality.exit_refactorized, 0);
+    const double third = r.x[0];
+    options.refactor_before_end = true;
+    r = solve(in, start);
+    EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
+    EXPECT_NE(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_GE(r.x[0], third);
+    EXPECT_EQ(r.iterations, 6); // that of phase 1, x2, three steps, and the one that ends
+}
+
+// Started where the slope is only just larger than its error, so that the first steps are short:
+// the third is the last on updated factors, and three more follow on fresh ones.
+TEST_F(OptimalityPhase, ThreeMoreStepsOnFreshFactors) {
+    Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+         {{0.0, 0.0}, {-kInf, 1.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -8.0};
+    const Hessian h({{1.0, -1.0, 0.0}, {-1.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    const double x = -0x1p53 / 12.0 * (1.0 - 0x1p-8);
+    start.x = {std::floor(x), std::floor(x), 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = solve(in, start);
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.steps, 7); // that of x2, three and three
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
+}
+
+// ---- multipliers -------------------------------------------------------------------------------
+
+// The limit returns the multipliers of the last evaluation, or none if one of them overflows in the
+// caller's units; those of phase 1 belong to another objective.
+TEST_F(OptimalityPhase, TheIterationLimitReturnsMultipliers) {
+    constexpr double c = 0x1p508;
+    Qp q{{{0x1p-520, 0.0, 0.0}}, {{1.0, kInf}}, {{0.0, 0x1p524}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {c, -c, -c};
+    const std::vector<double> none(3, 0.0);
+    options.max_iterations = 4;
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.x, (std::vector<double>{0x1p520, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+
+    q = Qp{{{1.0, 0.0, 0.0}}, {{1e10, kInf}}, {{0.0, 1e12}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {c, -c, -c};
+    r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.x, (std::vector<double>{1e10, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{c});
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, -c, -c}));
+    options.max_iterations = 2;
+    r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kPhase1Budget);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+    options.max_iterations = 0;
+    r = solve(q.input()); // another end
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+}
+
+// Two columns of the basis are nearly parallel, and x3 is one of them; the residual of the first
+// multiplier over the small singular value hides the signs of x3 and x4, a column solve shows them.
+TEST_F(OptimalityPhase, AColumnSolveShowsASignThatTheNormsHide) {
+    const double third = 1.0 / 3.0;
+    Qp q{{{third, 0.0, 0.0, 0.0, 0.0},
+          {0.0, 0.5, 0.5, 0.5, 0.5},
+          {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
+         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+         {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic,    S::kBasic,    S::kBasic,    S::kNonbasic,
+                          S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(8, NonbasicSide::kLower);
+    q.cost = {1.0, 0.0, 0.0, -0x1p-24, 0.0};
+    KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 3);
+    EXPECT_EQ(r.optimality.undecided_column_solves, 1);
+    EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 1);
+    // The order is that of the multipliers over the norms, and the first that is certified goes.
+    q.cost = {1.0, 0.0, 0.0, -0x1p-24, -0x1p-23};
+    r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 4);
+    // Held labels likewise.
+    start.labels.state[3] = start.labels.state[4] = S::kSuperbasic;
+    q.lower[3] = q.lower[4] = -1.0;
+    r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 4);
+    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
+}
+
+// ---- random linear problems --------------------------------------------------------------------
+
+// The best objective value that the duals pi of the labels' basis prove, by weak duality: for any y
+//   c'x >= sum_j min over the box of (c - A'y)_j x_j + sum_i min over the sides of y_i s_i.
+// y = pi is found here by elimination on the caller's rows, without a function of the kernel. A
+// coefficient below `zero` is taken for 0.
+struct Bound {
+    bool exists = true;
+    long double value = 0.0L;
+};
+Bound weak_duality(const Qp &q, const std::vector<std::vector<double>> &a,
+                   const std::vector<S> &state, long double zero = 1e-12L) {
+    const std::size_t n = q.cost.size();
+    const std::size_t m = a.size();
+    // B'y = c_B, one equation for each basic label; that of a slack is y_i = 0.
+    std::vector<std::vector<long double>> t;
+    for (std::size_t l = 0; l < n + m; ++l) {
+        if (state[l] == S::kBasic) {
+            std::vector<long double> e(m + 1, 0.0L);
+            for (std::size_t i = 0; i < m; ++i) {
+                e[i] = l < n ? a[i][l] : (l - n == i ? 1.0L : 0.0L);
+            }
+            e[m] = l < n ? q.cost[l] : 0.0L;
+            t.push_back(e);
+        }
+    }
+    EXPECT_EQ(t.size(), m);
+    for (std::size_t k = 0; k < m; ++k) {
+        std::size_t p = k;
+        for (std::size_t i = k; i < m; ++i) {
+            p = std::abs(t[i][k]) > std::abs(t[p][k]) ? i : p;
+        }
+        std::swap(t[k], t[p]);
+        EXPECT_GT(std::abs(t[k][k]), 1e-9L);
+        for (std::size_t i = 0; i < m; ++i) {
+            const long double f = i == k ? 0.0L : t[i][k] / t[k][k];
+            for (std::size_t j = k; f != 0.0L && j <= m; ++j) {
+                t[i][j] -= f * t[k][j];
+            }
+        }
+    }
+    Bound out;
+    const auto add = [&](long double w, double lower, double upper) {
+        if (std::abs(w) < zero) {
+            return;
+        }
+        const double end = w > 0.0L ? lower : upper;
+        out.exists = out.exists && end > -kInf && end < kInf;
+        out.value += out.exists ? w * end : 0.0L;
+    };
+    std::vector<long double> y(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        y[i] = t[i][m] / t[i][i];
+        add(y[i], q.row_lower[i], q.row_upper[i]);
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        long double d = q.cost[j];
+        for (std::size_t i = 0; i < m; ++i) {
+            d -= y[i] * a[i][j];
+        }
+        add(d, q.lower[j], q.upper[j]);
+    }
+    return out;
+}
+
+// Integers, half of the variables on a bound at the start, ties of every kind. "Terminal" has to be
+// an optimum, "unbounded" a problem whose value falls with the box; every end is feasible; the
+// objective is never above that of the start; a second solve gives the same bits; and both orders
+// of release end alike. The one other end is a step to a bound that is a few units in the last
+// place away, too short to be certified; it is no verdict, and rare.
+TEST_F(OptimalityPhase, RandomProblems) {
+    using namespace cert_oracle;
+    std::mt19937_64 rng(20261222);
+    const auto pick = [&](int lo, int hi) {
+        return static_cast<double>(
+            lo + static_cast<int>(rng() % static_cast<std::uint64_t>(hi - lo + 1)));
+    };
+    int terminal = 0;
+    int unbounded = 0;
+    int uncertified = 0;
+    Index total_steps = 0;
+    Index sides_left = 0;
+    for (int trial = 0; trial < 4000; ++trial) {
+        SCOPED_TRACE(trial);
+        const auto n = static_cast<std::size_t>(pick(1, 7));
+        const auto m = static_cast<std::size_t>(pick(0, 6));
+        std::vector<std::vector<double>> a(m, std::vector<double>(n));
+        std::vector<Qp::Sides> sides;
+        for (auto &row : a) {
+            for (double &v : row) {
+                v = pick(0, 2) == 0.0 ? 0.0 : pick(-3, 3);
+            }
+            const int kind = static_cast<int>(pick(0, 7));
+            sides.push_back(kind == 0  ? Qp::Sides{0.0, 0.0}
+                            : kind < 4 ? Qp::Sides{-kInf, pick(0, 6)}
+                                       : Qp::Sides{pick(-6, 0), pick(1, 6)});
+        }
+        std::vector<Qp::Sides> box;
+        for (std::size_t j = 0; j < n; ++j) {
+            const double lower = pick(0, 1) == 0.0 ? 0.0 : pick(-5, -1);
+            box.push_back(
+                {pick(0, 8) == 0.0 ? -kInf : lower, pick(0, 5) == 0.0 ? kInf : pick(1, 5)});
+        }
+        Qp q{a, sides, box};
+        for (double &c : q.cost) {
+            c = pick(-4, 4);
+        }
+        const KernelResult r = solve(q.input());
+        total_steps += r.optimality.steps;
+        sides_left += r.optimality.released_sides;
+        Dyadic exact = dy_zero(); // 0 at the start
+        long double objective = 0.0L;
+        for (std::size_t j = 0; j < n; ++j) {
+            exact = dy_add(exact, dy_mul(decode(q.cost[j]), decode(r.x[j])));
+            objective += static_cast<long double>(q.cost[j]) * r.x[j];
+        }
+        EXPECT_LE(dy_sign(exact), 0);
+        EXPECT_EQ(r.expand_length, kExpandLength + kExpandLengthIncrement * r.counters.resets_a);
+        if (r.reason == KernelReason::kTerminalUntested) {
+            ++terminal;
+            const Bound best = weak_duality(q, a, r.labels.state);
+            ASSERT_TRUE(best.exists);
+            EXPECT_NEAR(static_cast<double>(objective - best.value), 0.0, 1e-7);
+        } else if (r.reason == KernelReason::kDescentUncertified) {
+            ++uncertified;
+            double nearest = kInf;
+            for (std::size_t j = 0; j < n; ++j) {
+                for (const double end : {q.lower[j], q.upper[j]}) {
+                    if (end != r.x[j]) {
+                        nearest = std::min(nearest, std::abs(end - r.x[j]));
+                    }
+                }
+            }
+            EXPECT_LT(nearest, 1e-14);
+        } else {
+            ASSERT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+            ++unbounded;
+            KernelInput boxed = q.input();
+            double last = static_cast<double>(objective);
+            for (const double radius : {1e3, 1e4}) {
+                boxed.trust_radius = radius;
+                const KernelResult far = minimize(boxed, {});
+                ASSERT_EQ(far.reason, KernelReason::kTerminalUntested);
+                double value = 0.0;
+                for (std::size_t j = 0; j < n; ++j) {
+                    value += q.cost[j] * far.x[j];
+                }
+                EXPECT_LT(value, last - 50.0);
+                last = value;
+            }
+        }
+        const KernelResult again = minimize(q.input(), {});
+        EXPECT_EQ(again.x, r.x);
+        EXPECT_EQ(again.labels.state, r.labels.state);
+        EXPECT_EQ(again.iterations, r.iterations);
+        KernelOptions other;
+        other.price_rule = PriceRule::kLargestPrice;
+        const KernelReason second = minimize(q.input(), {}, other).reason;
+        EXPECT_TRUE(second == r.reason || second == KernelReason::kDescentUncertified ||
+                    r.reason == KernelReason::kDescentUncertified);
+    }
+    EXPECT_GT(terminal, 1000);
+    EXPECT_GT(unbounded, 100);
+    EXPECT_LT(uncertified, 40);
+    RecordProperty("terminal", terminal);
+    RecordProperty("unbounded", unbounded);
+    RecordProperty("uncertified", uncertified);
+    RecordProperty("steps", static_cast<int>(total_steps));
+    RecordProperty("sides_left", static_cast<int>(sides_left));
+}
+
+// Started from any labels and any point in the box, rows and columns in units of their own, some
+// with a small H. At a "terminal" point no other feasible one is better to first order: x minimizes
+// g'y over the polyhedron, g the gradient at x.
+TEST_F(OptimalityPhase, RandomWarmStarts) {
+    std::mt19937_64 rng(20261223);
+    const auto pick = [&](int lo, int hi) {
+        return static_cast<double>(
+            lo + static_cast<int>(rng() % static_cast<std::uint64_t>(hi - lo + 1)));
+    };
+    int terminal = 0;
+    int terminal_with_h = 0;
+    int unbounded = 0;
+    int others = 0;
+    int beyond = 0;
+    for (int trial = 0; trial < 4000; ++trial) {
+        SCOPED_TRACE(trial);
+        const auto n = static_cast<std::size_t>(pick(1, 6));
+        const auto m = static_cast<std::size_t>(pick(1, 5));
+        std::vector<double> unit(n);
+        for (double &u : unit) {
+            u = std::ldexp(1.0, static_cast<int>(pick(-4, 4)));
+        }
+        std::vector<std::vector<double>> a(m, std::vector<double>(n));
+        std::vector<Qp::Sides> sides;
+        for (auto &row : a) {
+            const double r = std::ldexp(1.0, static_cast<int>(pick(-4, 4)));
+            for (std::size_t j = 0; j < n; ++j) {
+                row[j] = pick(0, 2) == 0.0 ? 0.0 : pick(-3, 3) * r * unit[j];
+            }
+            const double upper = r * pick(0, 6);
+            sides.push_back(pick(0, 1) == 0.0 ? Qp::Sides{-kInf, upper}
+                                              : Qp::Sides{r * pick(-6, 0), upper});
+        }
+        std::vector<Qp::Sides> box;
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        for (std::size_t j = 0; j < n; ++j) {
+            const double lower = pick(-5, 0);
+            const double upper = pick(1, 5);
+            box.push_back({pick(0, 8) == 0.0 ? -kInf : lower / unit[j],
+                           pick(0, 5) == 0.0 ? kInf : upper / unit[j]});
+            start.x.push_back((lower + (upper - lower) * pick(0, 4) / 4.0) / unit[j]);
+        }
+        Qp q{a, sides, box};
+        std::size_t basics = 0;
+        for (std::size_t l = 0; l < n + m; ++l) {
+            const int kind = static_cast<int>(pick(0, 3));
+            const bool basic = kind < 2 && basics < m;
+            basics += basic ? 1 : 0;
+            const bool lower = l < n ? q.lower[l] > -kInf : q.row_lower[l - n] > -kInf;
+            const bool upper = l < n ? q.upper[l] < kInf : q.row_upper[l - n] < kInf;
+            start.labels.state.push_back(basic                             ? S::kBasic
+                                         : kind == 2 || (!lower && !upper) ? S::kSuperbasic
+                                                                           : S::kNonbasic);
+            start.labels.side.push_back(lower && (!upper || pick(0, 1) == 0.0)
+                                            ? NonbasicSide::kLower
+                                            : NonbasicSide::kUpper);
+        }
+        std::vector<std::vector<double>> h(n, std::vector<double>(n, 0.0));
+        const bool quadratic = pick(0, 3) == 0.0;
+        for (std::size_t j = 0; j < n; ++j) {
+            q.cost[j] = pick(-4, 4) * unit[j];
+            for (std::size_t k = 0; quadratic && k <= j; ++k) {
+                h[j][k] = h[k][j] = pick(-1, 1) * unit[j] * unit[k] / 64.0;
+            }
+        }
+        const Hessian hessian(h);
+        KernelInput in = q.input();
+        if (quadratic) {
+            in.hessian = hessian.view();
+        }
+        const KernelResult r = minimize(in, start);
+        if (r.reason == KernelReason::kTerminalUntested) {
+            ++terminal;
+            terminal_with_h += quadratic ? 1 : 0;
+            Qp there = q;
+            long double value = 0.0L;
+            for (std::size_t j = 0; j < n; ++j) {
+                for (std::size_t k = 0; k < n; ++k) {
+                    there.cost[j] += h[j][k] * r.x[k];
+                }
+                value += static_cast<long double>(there.cost[j]) * r.x[j];
+            }
+            const Bound best = weak_duality(there, a, r.labels.state, 1e-6L);
+            ASSERT_TRUE(best.exists);
+            EXPECT_NEAR(static_cast<double>(value - best.value), 0.0, 1e-5);
+            // A reset tests the new point against tolerances that grow with x, not the caller's.
+            beyond += accepts(in, r.x) ? 0 : 1;
+            EXPECT_LT(r.row_violation_abs, 1e-7);
+        } else {
+            unbounded += r.reason == KernelReason::kUnbounded ? 1 : 0;
+            others += r.reason == KernelReason::kUnbounded ||
+                              (quadratic && r.reason == KernelReason::kReducedHessianNotAvailable)
+                          ? 0
+                          : 1;
+        }
+    }
+    EXPECT_GT(terminal, 2000);
+    EXPECT_GT(terminal_with_h, 100);
+    EXPECT_GT(unbounded, 100);
+    EXPECT_LT(others, 20);
+    EXPECT_LT(beyond, 40);
+    RecordProperty("terminal", terminal);
+    RecordProperty("terminal_with_h", terminal_with_h);
+    RecordProperty("unbounded", unbounded);
+    RecordProperty("others", others);
+    RecordProperty("beyond", beyond);
+}
+
+} // namespace

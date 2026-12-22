@@ -97,6 +97,12 @@ struct KernelProblem {
     std::vector<double> verifier_row_lower;
     std::vector<double> verifier_row_upper;
 
+    /// The objective c'x + x'Hx / 2, not scaled. H has both triangles, each row sorted.
+    std::vector<double> cost;
+    std::vector<Index> hessian_start;
+    std::vector<Index> hessian_index;
+    std::vector<double> hessian_values;
+
     std::vector<SnappedPair> snapped;
     std::vector<Index> trust_region_pins; ///< structurals that only the trust region fixed
     Index rows_off_scale = 0;
@@ -106,6 +112,9 @@ struct KernelProblem {
         return {rows, cols, col_start, row_index, values};
     }
     [[nodiscard]] basis::LabelBox box() const { return {lower, upper}; }
+    [[nodiscard]] cert::SymCsrView hessian() const {
+        return {cols, hessian_start.data(), hessian_index.data(), hessian_values.data()};
+    }
     [[nodiscard]] bool fixed(Index label) const {
         return lower[static_cast<std::size_t>(label)] == upper[static_cast<std::size_t>(label)];
     }

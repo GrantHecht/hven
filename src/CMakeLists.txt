@@ -105,6 +105,9 @@ set(_hven_qp_kernel_sources
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
     qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1 (solve.h)
     qp/kernel/kernel_problem.cpp     # detail/qp/kernel/kernel_problem.h: the scaled problem
+    qp/kernel/optimality_phase.cpp   # detail/qp/kernel/optimality_phase.h: phase 2 (solve.h)
+    qp/kernel/optimality_ratio.cpp   # detail/qp/kernel/optimality_ratio.h: phase-2 step lengths
+    qp/kernel/price_rule.cpp         # detail/qp/kernel/price_rule.h: weights of the multipliers
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
@@ -296,7 +299,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 82. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 85. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
@@ -327,10 +330,11 @@ endif()
 # OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
 # qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, and
 # later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing, and out of a build with
-# HVEN_FP_MODE=FAST). Every source since the 29th has
-# stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
+# HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
+# qp/kernel/optimality_phase.cpp and qp/kernel/price_rule.cpp, likewise). Every source since the
+# 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 82)
+set(_hven_expected_source_count 85)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

@@ -27,6 +27,7 @@
 #include <hven/detail/qp/kernel/feasibility_kernel_seam.h> // nothing without HVEN_TESTING
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "build_mode.h"
 #include "solve.h"
@@ -45,8 +46,7 @@ namespace {
 
 constexpr double kInfeasibilityMargin = 10.0;
 constexpr double kWeakRate = 0x1p-20; // relative to the direction: phase1_weak_stop
-constexpr Index kResetsAtOptimum = 2;
-constexpr int kFinalCorrections = 2; // attempts where an end point fails its tests
+constexpr int kFinalCorrections = 2;  // attempts where an end point fails its tests
 constexpr Index kIterationFloor = 500;
 constexpr Index kIterationsPerLabel = 5;
 
@@ -171,9 +171,23 @@ bool Solve::absorb(const LayerOutcome &o) {
     for (const basis::Repaired &r : o.repaired) {
         trace(TraceKind::kRepair, r.label, static_cast<double>(r.row));
     }
-    count_.repair_in_phase1 += iterations_ > 0 ? static_cast<Index>(o.repaired.size()) : 0;
+    const auto repaired = static_cast<Index>(o.repaired.size());
+    if (two_.on) {
+        out_.optimality.repaired_columns += repaired;
+    } else {
+        count_.repair_in_phase1 += iterations_ > 0 ? repaired : 0;
+    }
+    if (o.event != LayerEvent::kDone) {
+        two_.carried = -1; // its direction is one of the old basis
+    }
+    if (repaired > 0) {
+        two_.released = -1; // the labels are those of the repair
+    }
     if (o.event == LayerEvent::kStatus) {
         end(o.reason);
+        if (two_.on && o.reason == BasisReason::kRepairNsCap) {
+            out_.status = KernelStatus::kSizeLimit;
+        }
         return false;
     }
     return true;
@@ -366,7 +380,7 @@ Solve::Next Solve::reset(ResetKind kind) {
         for (Index i = 0; i < m_; ++i) {
             rhs_[at(i)] = working(i) ? bound(n_ + i, side_[at(n_ + i)]) - activity_[at(i)] : 0.0;
         }
-        const LayerOutcome o = layer_.solve(point(), rhs_, by_position_);
+        const LayerOutcome o = layer_.solve(point(), rhs_, by_position_, superbasic_limit());
         if (!absorb(o)) {
             return Next::kEnd;
         }
@@ -1009,6 +1023,10 @@ Solve::Next Solve::hand_over() {
             end_feasible();
             return Next::kEnd;
         }
+        if (optimize_ && release_used_ && end_point_.passed) {
+            end_feasible(); // good enough for the optimality phase, which does not call it feasible
+            return Next::kEnd;
+        }
         if (m_ == 0 || release_used_) {
             end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
             return Next::kEnd;
@@ -1369,7 +1387,6 @@ Solve::Next Solve::iterate() {
 }
 
 void Solve::solve(const KernelStart &start, Index cap) {
-    const Index phase1_budget = std::max<Index>(1, cap / 2);
     if (!set_start(start)) {
         return;
     }
@@ -1384,6 +1401,11 @@ void Solve::solve(const KernelStart &start, Index cap) {
 #ifdef HVEN_TESTING
     move_by(testing::FeasibilityKernelSeam::after_phase0);
 #endif
+    phase1(cap);
+}
+
+void Solve::phase1(Index cap) {
+    const Index budget = std::max<Index>(1, cap / 2);
     for (;;) {
         check_mode();
         refix_released();
@@ -1404,11 +1426,12 @@ void Solve::solve(const KernelStart &start, Index cap) {
             end(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
             return;
         }
-        if (iterations_ == phase1_budget) {
+        if (phase1_iterations_ == budget) {
             end(KernelStatus::kIterationLimit, KernelReason::kPhase1Budget);
             return;
         }
         ++iterations_;
+        ++phase1_iterations_;
         ++k_;
         if (iterate() == Next::kEnd) {
             return;
@@ -1416,7 +1439,8 @@ void Solve::solve(const KernelStart &start, Index cap) {
     }
 }
 
-void Solve::run(const KernelStart &start) {
+void Solve::run(const KernelStart &start, bool optimize) {
+    optimize_ = optimize;
     Index inequalities = 0;
     for (Index i = 0; i < m_; ++i) {
         inequalities += p_.fixed(n_ + i) ? 0 : 1;
@@ -1433,7 +1457,13 @@ void Solve::run(const KernelStart &start) {
             raise(fit_labels() ? BasisReason::kNonfiniteSolve : BasisReason::kLuContractViolation);
         }
     };
-    run_to_end([&] { solve(start, out_.iteration_cap); });
+    run_to_end([&] {
+        solve(start, out_.iteration_cap);
+        while (optimize_ && out_.status == KernelStatus::kFeasible &&
+               optimality(out_.iteration_cap) == Next::kReentry) {
+            phase1(out_.iteration_cap);
+        }
+    });
     if (options_.return_to_saved && return_due()) {
         run_to_end([&] {
             check_mode();
@@ -1514,6 +1544,7 @@ void Solve::write_result() {
     if (out_.multipliers.empty()) {
         out_.multipliers.assign(at(m_), 0.0);
     }
+    report_multipliers();
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
     // Everything a verdict rests on lies between two tests of the mode; this is the last one, after
@@ -1521,6 +1552,8 @@ void Solve::write_result() {
     if (!guard_.holds() && out_.status != KernelStatus::kNumericalError) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);
+        out_.row_multipliers.assign(at(m_), 0.0);
+        out_.bound_multipliers.assign(at(n_), 0.0);
     }
     count_move();
     if (guard_.holds()) {
@@ -1533,11 +1566,15 @@ namespace {
 // All of it runs in the mode `guard` has set, and is kept out of line for that.
 HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const KernelStart &start,
                                                 const KernelOptions &options,
-                                                basis::BasisLayer &layer,
-                                                cert::SolveFpGuard &guard) {
+                                                basis::BasisLayer &layer, cert::SolveFpGuard &guard,
+                                                bool optimize) {
     if (options.max_iterations < 0) {
         throw std::invalid_argument(
             fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
+    }
+    if (options.superbasic_limit < 0) {
+        throw std::invalid_argument(
+            fmt::format("QP kernel: the limit of superbasics is {}", options.superbasic_limit));
     }
     ProblemReading reading = read_problem(in, options.crossed_rows_as_two);
     KernelProblem &p = reading.problem;
@@ -1564,6 +1601,8 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     KernelResult out;
     out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
     out.multipliers.assign(at(m), 0.0);
+    out.row_multipliers.assign(at(m), 0.0);
+    out.bound_multipliers.assign(at(n), 0.0);
     if (!guard.holds()) { // whatever the reading said about crossed bounds
         out.reason = KernelReason::kFpEnvironmentUnsupported;
         return out;
@@ -1593,16 +1632,16 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         return out;
     }
     out.multipliers.clear();
-    Solve(p, options, out, layer, guard).run(start);
+    Solve(p, options, out, layer, guard).run(start, optimize);
     return out;
 }
 
 HVEN_KERNEL_NOINLINE KernelResult solve_with_own_layer(const KernelInput &in,
                                                        const KernelStart &start,
                                                        const KernelOptions &options,
-                                                       cert::SolveFpGuard &guard) {
+                                                       cert::SolveFpGuard &guard, bool optimize) {
     basis::BasisLayer layer(options.basis);
-    return solve_guarded(in, start, options, layer, guard);
+    return solve_guarded(in, start, options, layer, guard, optimize);
 }
 
 } // namespace
@@ -1629,6 +1668,20 @@ std::string_view to_string(KernelReason reason) {
         return "box_contract_violation";
     case KernelReason::kBasis:
         return "basis";
+    case KernelReason::kUnbounded:
+        return "unbounded";
+    case KernelReason::kRankUndecided:
+        return "rank_undecided";
+    case KernelReason::kDescentUncertified:
+        return "descent_uncertified";
+    case KernelReason::kCurvatureUndecided:
+        return "curvature_undecided";
+    case KernelReason::kMultiplierUndecided:
+        return "multiplier_undecided";
+    case KernelReason::kTerminalUntested:
+        return "terminal_untested";
+    case KernelReason::kReducedHessianNotAvailable:
+        return "reduced_hessian_not_available";
     }
     return "none";
 }
@@ -1636,13 +1689,25 @@ std::string_view to_string(KernelReason reason) {
 KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                  const KernelOptions &options) {
     cert::SolveFpGuard guard; // first, and no arithmetic here
-    return solve_with_own_layer(in, start, options, guard);
+    return solve_with_own_layer(in, start, options, guard, false);
 }
 
 KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                  const KernelOptions &options, basis::BasisLayer &layer) {
     cert::SolveFpGuard guard;
-    return solve_guarded(in, start, options, layer, guard);
+    return solve_guarded(in, start, options, layer, guard, false);
+}
+
+KernelResult minimize(const KernelInput &in, const KernelStart &start,
+                      const KernelOptions &options) {
+    cert::SolveFpGuard guard; // first, and no arithmetic here
+    return solve_with_own_layer(in, start, options, guard, true);
+}
+
+KernelResult minimize(const KernelInput &in, const KernelStart &start, const KernelOptions &options,
+                      basis::BasisLayer &layer) {
+    cert::SolveFpGuard guard;
+    return solve_guarded(in, start, options, layer, guard, true);
 }
 
 } // namespace hven::detail::kernel

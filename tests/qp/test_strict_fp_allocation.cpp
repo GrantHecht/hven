@@ -30,6 +30,8 @@
 #include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/multiplier_bound.h>
+#include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
 
 namespace {
@@ -195,6 +197,79 @@ TEST_F(StrictAllocation, TheDescentCertificate) {
     const Count n = run([&] { ok = certified_axpy(x, 0.5, d, low, high, snaps, plus, delta); });
     EXPECT_TRUE(ok);
     EXPECT_GE(n.calls, 2);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
+    const std::array<Index, 3> outer{0, 2, 4};
+    const std::array<Index, 4> inner{0, 1, 0, 1};
+    const std::array<double, 4> values{2.0, 1.0, 1.0, 2.0};
+    const SymCsrView h{2, outer.data(), inner.data(), values.data()};
+    const std::array<double, 2> c{-1.0, 0.0};
+    const std::array<double, 2> x{0.5, 0.5};
+    const std::array<double, 2> d{1.0, 0.0};
+    std::array<double, 2> g{};
+    std::array<double, 2> eps_g{};
+    std::array<double, 2> h_d{};
+    std::array<double, 2> eps_h{};
+    double tolerance = 0.0;
+    LineModel rounded{};
+    LineModel exact{};
+    StepChoice step{};
+    const Count n = run([&] {
+        (void)scaled_tolerance(h, c, x, 1e-8, tolerance);
+        (void)gradient_with_bound(h, c, x, g, eps_g);
+        (void)hessian_product_with_bound(h, d, h_d, eps_h);
+        rounded = bound_line_model(h, g, eps_g, d, h_d, eps_h);
+        exact = exact_line_model(h, c, x, d);
+        step = choose_step(exact, 1.0);
+        (void)slope_within(-1.0, tolerance, 1.0, 3);
+        (void)certify_descent(step.alpha, rounded, g, eps_g, h_d, eps_h, eps_h, 2.0);
+    });
+    EXPECT_GT(tolerance, 0.0);
+    EXPECT_TRUE(rounded.valid);
+    EXPECT_EQ(exact.kappa_hat, 2.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+TEST_F(StrictAllocation, TheMultiplierBound) {
+    const std::array<Index, 3> start{0, 2, 3};
+    const std::array<Index, 3> row{0, 1, 1};
+    const std::array<double, 3> value{1.0, 2.0, 1.0};
+    const std::array<double, 4> gradient{1.0, -1.0, 0.0, 0.0};
+    const std::array<double, 2> pi{0.5, 0.25};
+    const std::array<Index, 2> basic{0, 3};
+    std::array<double, 4> price{};
+    std::array<double, 2> norm{};
+    double e = 0.0;
+    double solved = 0.0;
+    const Count n = run([&] {
+        const SparseColumns a{2, start, row, value};
+        multipliers(a, gradient, pi, price);
+        const double rho = basis_residual_bound(a, basic, gradient, gradient, pi);
+        const MultiplierErrorPass pass =
+            multiplier_error_pass(rho, norm_bound(pi), 0.5, EvidenceClass::kCertified, 2);
+        column_norm_bounds(a, norm);
+        e = multiplier_error_bound(pass, 2, norm[0], 1.0, 0.0);
+        (void)wrong_signed_beyond(1.0, e);
+        std::array<double, 2> by_label{};
+        basis_residual_bounds(a, basic, gradient, gradient, pi, by_label);
+        solved = multiplier_error_bound_solved(pass, weighted_size_bound(by_label, pi),
+                                               column_solve_residual_bound(a, basic, 1, pi),
+                                               multiplier_rounding_bound(a, 1, -1.0, 0.0, pi));
+    });
+    EXPECT_GT(solved, 0.0);
+    EXPECT_GE(n.calls, 2); // the work was done
+    EXPECT_GT(e, 0.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+TEST_F(StrictAllocation, ThePriceOrder) {
+    const std::array<WeightedAmount, 2> candidates{WeightedAmount{1.0, 1.0, 0},
+                                                   WeightedAmount{-3.0, 2.0, 1}};
+    std::int64_t first = -1;
+    const Count n = run([&] { first = first_in_price_order(candidates); });
+    EXPECT_EQ(first, 1);
     EXPECT_EQ(n.guarded, 0);
 }
 

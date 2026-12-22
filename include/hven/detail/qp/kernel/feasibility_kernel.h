@@ -12,6 +12,7 @@
 #include <hven/detail/qp/kernel/crash.h>
 #include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
+#include <hven/detail/qp/kernel/price_rule.h>
 
 /// @file
 /// @brief The feasibility phases of the classical active-set QP kernel: from a problem and a start
@@ -99,9 +100,11 @@ enum class TraceKind : std::uint8_t {
     kReturn,     ///< a return to the saved point was due; value: 1 made, 0 refused, because of the
                  ///< barred label or (-1) by the test of the saved point
     kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
-    kSidesMoved, ///< the row sides were moved; value: the working rows that left their sides
-    kDerivedLower, ///< the rows give variable label the lower side value, for certificates only
-    kDerivedUpper, ///< likewise an upper side
+    kOptimalityPhase, ///< the optimality phase began; value: the superbasics it holds
+    kFreshFactors,    ///< the basis is to be factorized anew before an end; value: its KernelReason
+    kSidesMoved,      ///< the row sides were moved; value: the working rows that left their sides
+    kDerivedLower,    ///< the rows give variable label the lower side value, for certificates only
+    kDerivedUpper,    ///< likewise an upper side
 };
 struct TraceEvent {
     TraceKind kind;
@@ -137,6 +140,15 @@ struct KernelOptions {
     bool derive_sides = true;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
+    /// The most superbasics a repair may leave in the optimality phase; one that leaves more ends
+    /// the solve with kSizeLimit.
+    Index superbasic_limit = 1000;
+    /// The order in which the optimality phase releases sides.
+    PriceRule price_rule = PriceRule::kColumnNorm;
+    /// The optimality phase ends only on multipliers and directions of fresh factors: where they
+    /// were updated, the basis is factorized anew first and the end is asked for once more. For
+    /// tests and measurements it can be off.
+    bool refactor_before_end = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -149,6 +161,8 @@ enum class KernelStatus : std::uint8_t {
     kInfeasible,
     kIterationLimit,
     kNumericalError,
+    kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
+    kNoVerdict, ///< the optimality phase needs a rule that this version does not have
 };
 enum class KernelReason : std::uint8_t {
     kNone,
@@ -162,6 +176,15 @@ enum class KernelReason : std::uint8_t {
     kFpEnvironmentUnsupported, ///< no guard for this target, or not rounding to nearest
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
+    // The optimality phase.
+    kUnbounded,          ///< no side stops a direction of descent; no proof
+    kRankUndecided,      ///< a side with too small a pivot stops the step at length 0
+    kDescentUncertified, ///< no step along a direction of descent could be certified
+    kCurvatureUndecided, ///< the curvature along a direction has no certified sign
+    // Of kNoVerdict.
+    kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
+    kTerminalUntested,           ///< nothing is left to release: x can be optimal
+    kReducedHessianNotAvailable, ///< x is a minimizer along a line
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
@@ -277,6 +300,36 @@ struct DerivedSideCounters {
     Index refused_end = 0; ///< 1: phase 1 ended without a verdict at its optimum
 };
 
+/// Of the optimality phase; repairs there are counted here, everything else that both phases do in
+/// KernelCounters.
+struct OptimalityCounters {
+    Index starts = 0;             ///< feasible ends it went on from
+    Index iterations = 0;         ///< of KernelResult::iterations
+    Index held = 0;               ///< superbasics it made temporary
+    Index released = 0;           ///< labels it let go, the next two together
+    Index released_held = 0;      ///< temporaries
+    Index released_sides = 0;     ///< working rows and variables on a bound
+    Index releases_undone = 0;    ///< labels put back because the solve ended without a step
+    Index price_weight_reset = 0; ///< columns whose norm is no weight
+    Index steps = 0;              ///< of positive length
+    Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
+    Index exact_line_models = 0;        ///< directions read by exact sums
+    Index curvature_exact_zero = 0;     ///< directions along which every term of d'Hd is 0
+    Index barred_candidate_skipped = 0; ///< exchanges in which a barred column had a larger entry
+    Index unsound_exchanges = 0;        ///< with an entry below kPivotTolerance
+    Index repaired_columns = 0;
+    // Before an end (KernelOptions::refactor_before_end).
+    Index exit_refactorized = 0;           ///< factorizations made for it
+    Index exit_refactorized_withdrawn = 0; ///< after which "optimal" or "unbounded" did not hold
+    Index exit_refactorized_status = 0;    ///< 1: the solve ended because it failed
+    KernelReason exit_refactorized_end = KernelReason::kNone; ///< the end it was made for, then
+    Index directions_renewed = 0; ///< directions formed anew with the fresh factors
+    // Labels whose sign only the bound with a column solve can show (multiplier_bound.h).
+    Index undecided_column_solves = 0;
+    Index undecided_resolved_by_solve = 0;
+    Index reentries = 0; ///< resets after which the feasibility phases had to go on
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -304,6 +357,13 @@ struct KernelResult {
     /// while every x that satisfies the rows has <=. The box is the kernel's, with the range
     /// [upper, lower] of every snapped pair. No entry weights a side that does not exist.
     std::vector<double> multipliers;
+    /// By row and by variable, in the caller's units, with c + H x - A'y = z: the multipliers of
+    /// the optimality phase, y_i > 0 at a lower side. Not 0 only for kIterationLimit in that phase:
+    /// then they are those of the last evaluation of all multipliers since it last began. Nothing
+    /// has tested them, a sign can be wrong, and they can belong to the point before the last step.
+    /// All are 0 if one of them is not finite, or if there was no evaluation.
+    std::vector<double> row_multipliers;
+    std::vector<double> bound_multipliers;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
     /// exactly and rounded up, with its row; 0 and -1 if none is violated. For a crossed pair these
@@ -333,6 +393,7 @@ struct KernelResult {
     RowSideCounters row_sides;
     ProofCounters proofs;
     DerivedSideCounters derived_sides;
+    OptimalityCounters optimality;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

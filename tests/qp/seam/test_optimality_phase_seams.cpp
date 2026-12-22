@@ -1,0 +1,949 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The optimality phase of the QP kernel where a step is refused, a pivot is small or a call of the
+// basis layer fails, scripted through OptimalityPhaseSeam and BasisFactorSeam.
+
+#include <algorithm>
+#include <cfenv>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
+#include <hven/detail/qp/kernel/feasibility_kernel_seam.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
+#include <hven/detail/qp/kernel/optimality_phase_seam.h>
+
+#include "qp/support/kernel_test_support.h"
+
+namespace {
+
+using namespace hven::detail::kernel;
+using hven::detail::basis::BasisReason;
+using hven::detail::basis::UpdateOutcome;
+using hven::kernel_test::events;
+using hven::kernel_test::kInf;
+using hven::kernel_test::Qp;
+using S = LabelState;
+using Factor = hven::detail::testing::BasisFactorSeam;
+using Phase = hven::detail::testing::OptimalityPhaseSeam;
+using Phase1 = hven::detail::testing::FeasibilityKernelSeam;
+
+constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+const std::vector<double> kOptimum{10.0, -6.0};
+
+class OptimalityPhaseSeams : public ::testing::Test {
+  protected:
+    OptimalityPhaseSeams() { q.cost = {-2.0, -1.0}; }
+    void SetUp() override { reset(); }
+    void TearDown() override { reset(); }
+    static void reset() {
+        Factor::reset();
+        Phase::reset();
+        Phase1::reset();
+    }
+    KernelResult solve() {
+        trace.clear();
+        KernelOptions o = options;
+        o.trace = [this](const TraceEvent &e) {
+            trace.push_back(e);
+            if (on_event) {
+                on_event(e);
+            }
+        };
+        return minimize(q.input(), start, o);
+    }
+    std::vector<double> steps() const {
+        std::vector<double> out;
+        for (const TraceEvent &e : events(trace, TraceKind::kStep)) {
+            out.push_back(e.value);
+        }
+        return out;
+    }
+    // x0 and the slack of row 0: x0 is superbasic at 0, everything else is held at a bound.
+    void one_mover(std::size_t n) {
+        start.kind = StartKind::kWarm;
+        start.labels.state.assign(n + 1, S::kNonbasic);
+        start.labels.state.front() = S::kSuperbasic;
+        start.labels.state.back() = S::kBasic;
+        start.labels.side.assign(n + 1, NonbasicSide::kLower);
+    }
+
+    // x0 goes to the row at 4 and replaces its slack; x1 goes down and takes x0 to its bound.
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    KernelStart start;
+    KernelOptions options;
+    std::vector<TraceEvent> trace;
+    std::function<void(const TraceEvent &)> on_event;
+};
+
+TEST_F(OptimalityPhaseSeams, WithoutAFault) {
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
+}
+
+// ---- a step that is not certified --------------------------------------------------------------
+
+TEST_F(OptimalityPhaseSeams, ARefusedStepIsReadOnceMoreByExactSums) {
+    int asked = 0;
+    Phase::refuses_descent = [&](bool exact) {
+        ++asked;
+        return !exact;
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(asked, 4);
+    EXPECT_EQ(r.optimality.exact_line_models, 2);
+    EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
+}
+
+TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
+    Phase::refuses_descent = [](bool) { return true; };
+    KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+    EXPECT_TRUE(steps().empty());
+
+    Phase::reset();
+    Phase::refuses_end_point = [] { return true; };
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
+    EXPECT_EQ(r.end_row, 0);
+    EXPECT_TRUE(steps().empty());
+}
+
+// A side that was left for nothing is on its bound again, a row with its shift.
+TEST_F(OptimalityPhaseSeams, ASideLeftForNothingIsTakenBack) {
+    start.kind = StartKind::kWarm;
+    start.x = {4.0, 0.0};
+    start.labels.state = {S::kBasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side = {NonbasicSide::kLower, NonbasicSide::kLower, NonbasicSide::kUpper};
+    q.lower[1] = 0.0;
+    q.cost = {1.0, 1.0};
+    const KernelResult free = solve();
+    EXPECT_EQ(events(trace, TraceKind::kEnter).front().label, 2);
+    EXPECT_EQ(free.x, (std::vector<double>{-10.0, 0.0}));
+    Phase::refuses_descent = [](bool) { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_EQ(r.labels.state, start.labels.state);
+    EXPECT_EQ(r.labels.side, start.labels.side);
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+}
+
+// A side within reach of its expansion is added at the present x where its step is refused.
+TEST_F(OptimalityPhaseSeams, ASideCloseByIsAddedWithoutAStep) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    one_mover(2);
+    Phase::refuses_descent = [](bool) { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_EQ(steps(), std::vector<double>{0.0});
+    EXPECT_EQ(r.counters.zero_steps, 1);
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic}));
+    EXPECT_EQ(r.optimality.exact_line_models, 0);
+    EXPECT_EQ(r.optimality.steps, 0);
+}
+
+// ---- small pivots ------------------------------------------------------------------------------
+
+// x1 is fixed; its rate makes the direction so large that a rate of 1 is no pivot.
+TEST_F(OptimalityPhaseSeams, ASideWithASmallPivot) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 3.0}}, {{-10.0, 10.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    one_mover(2);
+    Phase::on_rates = [](std::span<double> rate) { rate[1] = 1e12; };
+    // A column can replace the slack: the row is added.
+    KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 3.0);
+    EXPECT_EQ(r.labels.state[0], S::kBasic);
+    EXPECT_EQ(r.optimality.capped_steps, 0);
+    // The side is that of the label that moves.
+    q.upper[0] = 2.0;
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x[0], 2.0);
+    EXPECT_EQ(r.labels.state[0], S::kNonbasic);
+    EXPECT_EQ(r.optimality.capped_steps, 0);
+    // Neither: the step goes to the tolerance of the row, and the label keeps its direction.
+    q.upper[0] = 10.0;
+    Phase::on_entering = [](EnteringColumn &c) { c.entry = 1e-12; };
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided);
+    EXPECT_EQ(r.optimality.capped_steps, 4);
+    EXPECT_EQ(r.optimality.released, 1);
+    ASSERT_FALSE(steps().empty());
+    EXPECT_NEAR(steps()[0], 3.0 + 3.0 * 0.696e-9, 1e-14); // the tolerance grows with the side
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kNonbasic, S::kBasic}));
+}
+
+// x1 is basic on its bound with the rate 0. Rounding noise towards the bound does not stop x0; a
+// rate just beyond the limit of the noise does.
+TEST_F(OptimalityPhaseSeams, NoiseTowardsABoundDoesNotStopTheStep) {
+    q = Qp{{{0.0, 1.0}}, {{0.0, 0.0}}, {{-1.0, 3.0}, {0.0, 5.0}}};
+    q.cost = {-1.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    for (const double noise : {0.0, -0x1p-54, -0x1p-43}) {
+        SCOPED_TRACE(noise);
+        Phase::on_rates = [noise](std::span<double> rate) { rate[1] = noise; };
+        const KernelResult r = solve();
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, (std::vector<double>{3.0, 0.0}));
+        EXPECT_EQ(steps(), std::vector<double>{3.0});
+    }
+    Phase::on_rates = [](std::span<double> rate) { rate[1] = -0x1.0000001p-43; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+}
+
+TEST_F(OptimalityPhaseSeams, AnExchangeOnASmallEntryIsReadAndCounted) {
+    int readings = 0;
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        readings += f.object == Factor::Object::kRank ? 1 : 0;
+        return std::nullopt;
+    };
+    EXPECT_EQ(solve().x, kOptimum);
+    EXPECT_EQ(readings, 0);
+    Phase::on_entering = [](EnteringColumn &c) { c.entry = 1e-12; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(r.optimality.unsound_exchanges, 2);
+    EXPECT_EQ(readings, 2);
+}
+
+// The step stands, and so do the old basic labels.
+TEST_F(OptimalityPhaseSeams, ABarredColumnEndsTheSolveAtTheNewPoint) {
+    Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+}
+
+// x1 has the larger entry in the row, but it is held: it keeps value and state.
+TEST_F(OptimalityPhaseSeams, AHeldLabelIsNoCandidate) {
+    q = Qp{{{1.0, 8.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    std::vector<Index> offered;
+    Phase::on_entering = [&](EnteringColumn &c) { offered.push_back(c.label); };
+    options.max_iterations = 2;
+    const KernelResult r = solve();
+    EXPECT_EQ(offered, std::vector<Index>{0});
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kTemporary, S::kNonbasic}));
+}
+
+// ---- what an update can answer -----------------------------------------------------------------
+
+TEST_F(OptimalityPhaseSeams, AnUpdateThatCostsTheFactorsCostsNoMore) {
+    for (const UpdateOutcome o :
+         {UpdateOutcome::kUnstable, UpdateOutcome::kSingular, UpdateOutcome::kNonfiniteDiagonal,
+          UpdateOutcome::kNoFactors, UpdateOutcome::kOutOfStorage}) {
+        SCOPED_TRACE(static_cast<int>(o));
+        int updates = 0;
+        Factor::on_update = [&](Factor::Update &u) {
+            ++updates;
+            u.outcome = o;
+        };
+        const KernelResult r = solve();
+        EXPECT_EQ(updates, 2);
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, kOptimum);
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
+        EXPECT_EQ(r.optimality.repaired_columns, 0);
+    }
+}
+
+TEST_F(OptimalityPhaseSeams, ASpikeThatStaysNonfiniteEndsTheSolveAtTheNewPoint) {
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (kind == Factor::Solve::kSpike) {
+            out[0] = kNan;
+        }
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.basis_reason, BasisReason::kNonfiniteSolve);
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+}
+
+// The second exchange, x1 for x0, finds the old basis singular. The repair takes x0 out for the
+// slack: x0 and x1 are superbasic then, are held, and are released again.
+TEST_F(OptimalityPhaseSeams, ARepairInsideAnExchange) {
+    const auto script = [] {
+        int updates = 0;
+        bool spoiled = false;
+        bool answered = false;
+        Factor::on_update = [updates](Factor::Update &) mutable { ++updates; };
+        Factor::on_solve = [spoiled, spikes = 0](Factor::Solve kind,
+                                                 std::span<double> out) mutable {
+            if (kind == Factor::Solve::kSpike && ++spikes >= 2 && !spoiled) {
+                spoiled = true;
+                out[0] = kNan;
+            }
+        };
+        Factor::on_factorize =
+            [answered,
+             working = 0](const Factor::Request &f) mutable -> std::optional<Factor::FactorAnswer> {
+            // The first working factorization is that of the start, the second that of the old
+            // basis after the spike.
+            if (f.object != Factor::Object::kWorking || ++working != 2 || answered) {
+                return std::nullopt;
+            }
+            answered = true;
+            return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+        };
+    };
+    script();
+    KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.counters.repair_in_phase1, 0);
+    EXPECT_EQ(r.optimality.held, 4);
+    EXPECT_EQ(r.optimality.released, 4);
+
+    // The same repair where two superbasics are too many.
+    options.superbasic_limit = 1;
+    script();
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairNsCap);
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kBasic}));
+}
+
+// ---- solves, resets, the mode ------------------------------------------------------------------
+
+// Multipliers and direction come from one set of factors: the choice is made again.
+TEST_F(OptimalityPhaseSeams, ARefactorizationRepeatsTheChoice) {
+    bool updated = false;
+    bool spoiled = false;
+    int duals = 0;
+    Factor::on_update = [&](Factor::Update &) { updated = true; };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        duals += spoiled && kind == Factor::Solve::kTranspose ? 1 : 0;
+        if (kind == Factor::Solve::kForward && updated && !spoiled) {
+            spoiled = true;
+            out[0] = kNan;
+        }
+    };
+    const KernelResult r = solve();
+    ASSERT_TRUE(spoiled);
+    EXPECT_EQ(r.x, kOptimum);
+    EXPECT_EQ(r.iterations, 4);
+    EXPECT_EQ(r.optimality.released, 2);
+    // The evaluation of the new factors, the choice again, the column that enters, the last
+    // multipliers; and before the end new factors and these multipliers once more.
+    EXPECT_EQ(duals, 6);
+}
+
+// The point after a reset stands also if it fails its test; then phase 1 goes on from it.
+TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {-1.0, -1.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    int asked = 0;
+    Phase::refuses_end_point = [&] { return ++asked == 2; }; // the first is that of the step
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.optimality.starts, 2);
+    EXPECT_EQ(r.optimality.held, 3); // x0 and x1, then x1 once more
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.iterations, 5);
+    EXPECT_EQ(r.optimality.iterations, 3);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kTemporary, S::kNonbasic}));
+}
+
+// Two repairs take x0 out of the basis, so that it may not enter again. It goes to its bound 3, x1
+// enters, and x0 is released from the bound and moves: only the exchange that would bring it in is
+// refused.
+TEST_F(OptimalityPhaseSeams, ABarredLabelIsReleasedFromItsBound) {
+    q = Qp{{{1.0, 1.0, 1.0, 2.0}}, {{2.0, 4.0}}, {{0.0, 3.0}, {0.0, 3.0}, {0.0, 2.0}, {0.0, 3.0}}};
+    q.cost = {-4.0, -6.0, 5.0, 5.0};
+    start.x = {0.5, 0.0, 0.5, 0.0};
+    int repairs = 0;
+    bool in_basis = false;
+    Index entered = -1;
+    on_event = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kEnter) {
+            entered = e.label;
+        } else if (e.kind == TraceKind::kExchange) {
+            in_basis = entered == 0;
+        } else if (e.kind == TraceKind::kRepair && e.label == 0) {
+            ++repairs;
+        }
+    };
+    // Each time x0 has entered, the refactorization finds it dependent.
+    Factor::on_update = [&](Factor::Update &u) {
+        if (repairs < 2) {
+            u.outcome = UpdateOutcome::kUnstable;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (f.object != Factor::Object::kWorking || !in_basis || repairs == 2) {
+            return std::nullopt;
+        }
+        in_basis = false;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(repairs, 2);
+    EXPECT_EQ(r.layer.repair_recurrence, 1);
+    std::vector<TraceEvent> of_x0;
+    for (const TraceEvent &e : trace) {
+        if (e.label == 0 && (e.kind == TraceKind::kRelabel || e.kind == TraceKind::kEnter)) {
+            of_x0.push_back(e);
+        }
+    }
+    ASSERT_GE(of_x0.size(), 3U);
+    const TraceEvent *last = &of_x0[of_x0.size() - 3];
+    EXPECT_EQ(last[0].value, static_cast<double>(S::kNonbasic));
+    EXPECT_EQ(last[1].kind, TraceKind::kEnter);
+    EXPECT_GT(last[1].value, 0.0); // wrong at an upper bound
+    EXPECT_EQ(last[2].value, static_cast<double>(S::kSuperbasic));
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 3.0, 0.0, 0.0}));
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+}
+
+// Labels that each take their row's slack out of the basis, one iteration each.
+class OptimalityPhaseSequence : public OptimalityPhaseSeams {
+  protected:
+    static constexpr std::size_t kRows = 28;
+    OptimalityPhaseSequence() {
+        std::vector<std::vector<double>> rows(kRows, std::vector<double>(kRows, 0.0));
+        for (std::size_t i = 0; i < kRows; ++i) {
+            rows[i][i] = 1.0;
+        }
+        q = Qp(rows, std::vector<Qp::Sides>(kRows, {-kInf, 1.0}),
+               std::vector<Qp::Sides>(kRows, {-10.0, 10.0}));
+        q.cost.assign(kRows, -1.0);
+    }
+};
+
+// A repair that a due refactorization finds where a sequence ends: neither the iteration nor k
+// moves, then comes the reset, and then one iteration is counted.
+TEST_F(OptimalityPhaseSequence, ARepairWhereTheSequenceEnds) {
+    int updates = 0; // the first iteration is that of phase 1, so the fourth update ends k = 5
+    bool answered = false;
+    options.basis.max_updates = 4;
+    Factor::on_update = [&](Factor::Update &) { ++updates; };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (updates != 4 || answered || f.object != Factor::Object::kWorking) {
+            return std::nullopt;
+        }
+        answered = true;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    for (const double v : r.x) {
+        EXPECT_NEAR(v, 1.0, 1e-9);
+    }
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    std::vector<TraceEvent> there;
+    for (const TraceEvent &e : trace) {
+        if (e.kind == TraceKind::kRepair || (e.kind == TraceKind::kReset && there.size() == 1) ||
+            (e.kind == TraceKind::kIteration && e.iteration == 6)) {
+            there.push_back(e);
+        }
+    }
+    ASSERT_EQ(there.size(), 3U);
+    EXPECT_EQ(there[0].kind, TraceKind::kRepair);
+    EXPECT_EQ(there[0].iteration, 5);
+    EXPECT_EQ(there[0].step, 5);
+    EXPECT_EQ(there[1].kind, TraceKind::kReset);
+    EXPECT_EQ(there[1].iteration, 5);
+    EXPECT_EQ(there[1].step, 5);
+    EXPECT_EQ(there[2].kind, TraceKind::kIteration);
+    EXPECT_EQ(there[2].step, 1);
+}
+
+// Every reset loses the end point. Each makes the next sequence longer, so few fit into a limit.
+TEST_F(OptimalityPhaseSequence, ReentriesAreFew) {
+    bool after_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        after_reset = after_reset || e.kind == TraceKind::kReset;
+    };
+    Phase::refuses_end_point = [&] { return std::exchange(after_reset, false); };
+    options.max_iterations = 25;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.counters.resets_a, 2);
+    EXPECT_EQ(r.counters.resets_b, 0);
+    EXPECT_EQ(r.optimality.reentries, 2);
+    EXPECT_EQ(r.expand_length, 25);
+}
+
+// Phase 1 goes on after the reset, and the limit ends it: the multipliers of the phase before are
+// not those of this point.
+TEST_F(OptimalityPhaseSequence, TheLimitAfterAReentryReturnsNoMultipliers) {
+    bool after_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        after_reset = after_reset || e.kind == TraceKind::kReset;
+    };
+    options.max_iterations = 5;
+    const KernelResult without = solve();
+    EXPECT_EQ(without.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(without.optimality.reentries, 0);
+    EXPECT_NE(without.row_multipliers, std::vector<double>(kRows, 0.0));
+    after_reset = false;
+    Phase::refuses_end_point = [&] { return std::exchange(after_reset, false); };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.iterations, 5);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>(kRows, 0.0));
+    EXPECT_EQ(r.bound_multipliers, std::vector<double>(kRows, 0.0));
+}
+
+// A row that the release left unseen fails the caller's tolerance again. The point is an end point
+// all the same, and the optimality phase starts from it. From then on nothing returns to the point
+// of the release, however the solve ends.
+TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
+    q = Qp({{1.0, 3e-11}, {0.0, 1.0}}, {{0.0, 0.0}, {1e5, kInf}}, {{0.0, 1.0}, {0.0, 1e6}});
+    q.cost = {1.0, 1.0};
+    Phase1::hides_after_release = [](Index l) { return l == 2; };
+    options.return_to_saved = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
+    EXPECT_EQ(r.rows_beyond_tol, 1);
+
+    bool started = false;
+    on_event = [&](const TraceEvent &e) {
+        started = started || e.kind == TraceKind::kOptimalityPhase;
+    };
+    Factor::on_solve = [&](Factor::Solve, std::span<double> out) {
+        if (started) {
+            out[0] = kNan;
+        }
+    };
+    const KernelResult failed = solve();
+    ASSERT_TRUE(started);
+    EXPECT_EQ(failed.reason, KernelReason::kBasis);
+    EXPECT_EQ(failed.counters.rows_unmet_kept, 0);
+    EXPECT_TRUE(events(trace, TraceKind::kReturn).empty());
+
+    // The end point is refused as well: nothing starts.
+    on_event = nullptr;
+    Factor::reset();
+    int tests = 0;
+    Phase1::on_end_point = [&](std::span<double> x) { x[0] = ++tests == 1 ? 0.0 : 1.0; };
+    options.return_to_saved = false;
+    const KernelResult far = solve();
+    EXPECT_EQ(far.reason, KernelReason::kFeasibilityUncertified) << to_string(far.reason);
+    EXPECT_EQ(far.optimality.starts, 0);
+}
+
+// A repair inside the move of a reset at an answer: the move is not made again, the answer is not
+// taken, and the use of the reset is spent.
+TEST_F(OptimalityPhaseSeams, ARepairInsideAResetAtTheAnswer) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult undisturbed = solve();
+    ASSERT_EQ(undisturbed.counters.resets_b, 1);
+    bool resetting = false;
+    bool answered = false;
+    on_event = [&](const TraceEvent &e) { resetting = resetting || e.kind == TraceKind::kReset; };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (resetting && !answered && kind == Factor::Solve::kForward) {
+            out[0] = kNan;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (!resetting || answered || f.object != Factor::Object::kRank) {
+            return std::nullopt;
+        }
+        answered = true;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    const std::vector<TraceEvent> resets = events(trace, TraceKind::kReset);
+    ASSERT_FALSE(resets.empty());
+    EXPECT_EQ(
+        std::count_if(resets.begin(), resets.end(),
+                      [&](const TraceEvent &e) { return e.iteration == resets[0].iteration; }),
+        1);
+    EXPECT_GT(r.iterations, undisturbed.iterations);
+}
+
+TEST_F(OptimalityPhaseSeams, ACallerThatChangesTheRoundingEndsTheSolve) {
+    on_event = [](const TraceEvent &e) {
+        if (e.kind == TraceKind::kExchange) {
+            std::fesetround(FE_UPWARD);
+        }
+    };
+    const KernelResult r = solve();
+    std::fesetround(FE_TONEAREST);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported);
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+}
+
+// At the last step x0 is basic and on its bound with the exact rate 0. A solver may compute
+// rounding noise there, and toward the bound that would be a step of length 0 with no pivot.
+TEST_F(OptimalityPhaseSeams, NoiseInARateThatIsZeroStopsNothing) {
+    q = Qp{{{0.0, -1.0, -2.0, 2.0},
+            {-3.0, -2.0, 0.0, -1.0},
+            {-3.0, 0.0, 0.0, -2.0},
+            {2.0, 1.0, 1.0, 0.0},
+            {1.0, -1.0, -1.0, 0.0},
+            {-1.0, -1.0, 0.0, 0.0},
+            {2.0, 1.0, 3.0, 2.0},
+            {1.0, -2.0, 2.0, -2.0}},
+           {{-kInf, -0.5},
+            {-kInf, -1.5},
+            {-kInf, -1.0},
+            {-kInf, 1.5},
+            {-kInf, -1.5},
+            {-kInf, -0.5},
+            {-kInf, 5.5},
+            {-kInf, 0.0}},
+           {{0.0, 2.0}, {0.0, 2.0}, {0.0, 2.0}, {0.0, 2.0}}};
+    q.cost = {-3.0, 3.0, 2.0, -2.0};
+    int replaced = 0;
+    for (const bool noise : {false, true}) {
+        SCOPED_TRACE(noise);
+        if (noise) {
+            Phase::on_rates = [&](std::span<double> rate) {
+                if (std::abs(rate[0]) < 0x1p-40) {
+                    rate[0] = -0x1p-54;
+                    ++replaced;
+                }
+            };
+        }
+        const KernelResult r = solve();
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+        EXPECT_NEAR(-3.0 * r.x[0] + 3.0 * r.x[1] + 2.0 * r.x[2] - 2.0 * r.x[3], 1.5, 1e-12);
+    }
+    EXPECT_GT(replaced, 0);
+}
+
+// ---- ends on fresh factors ---------------------------------------------------------------------
+
+class OptimalityPhaseEnds : public OptimalityPhaseSeams {
+  protected:
+    // x0 goes to the row and replaces its slack. The multiplier of the row is -8 then and x1 goes
+    // on to 2; with 4 less, on updated factors, nothing seems to be left.
+    OptimalityPhaseEnds() {
+        q = Qp{{{1.0, 0.25}}, {{-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}}};
+        q.cost = {-2.0, -1.0};
+        options.price_rule = PriceRule::kLargestPrice;
+    }
+    void spoil_updated_multipliers() {
+        Phase::on_multipliers = [this](std::span<double> pi, bool updated) {
+            pi[0] += updated ? -4.0 : 0.0;
+            seen_updated = seen_updated || updated;
+        };
+    }
+    // The point and iteration at which the factors were made anew.
+    void watch() {
+        on_event = [this](const TraceEvent &e) {
+            if (e.kind == TraceKind::kFreshFactors) {
+                asked.push_back(e);
+            }
+        };
+    }
+    bool seen_updated = false;
+    std::vector<TraceEvent> asked;
+};
+const std::vector<double> kBest{0.0, 2.0};
+const std::vector<double> kHalfway{0.5, 0.0};
+
+TEST_F(OptimalityPhaseEnds, NoAnswerOnUpdatedFactors) {
+    spoil_updated_multipliers();
+    KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, kBest);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_status, 0);
+    options.refactor_before_end = false;
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.optimality.exit_refactorized, 0);
+}
+
+TEST_F(OptimalityPhaseEnds, FreshFactorsAreLeftAlone) {
+    q = Qp{{{1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}}};
+    q.cost = {-1.0};
+    watch();
+    const KernelResult r = solve();
+    EXPECT_EQ(r.x, std::vector<double>{1.0});
+    EXPECT_EQ(r.optimality.exit_refactorized, 0);
+    EXPECT_TRUE(asked.empty());
+}
+
+// The answers a factorization on request can give, at the first end on updated factors: that is
+// the second working factorization. The point is that of before.
+TEST_F(OptimalityPhaseEnds, WhatTheFactorizationCanAnswer) {
+    using Status = Factor::Status;
+    q.cost = {-2.0, -0.25}; // at (1/2, 0) nothing is left
+    const auto answer = [this](std::optional<Status> status, bool every) {
+        seen_updated = false;
+        Factor::on_update = [this](Factor::Update &) { seen_updated = true; };
+        Factor::on_factorize =
+            [this, status, every, done = false](
+                const Factor::Request &f) mutable -> std::optional<Factor::FactorAnswer> {
+            if (!status || !seen_updated || f.object != Factor::Object::kWorking || done) {
+                return std::nullopt;
+            }
+            done = !every;
+            Factor::FactorAnswer a{*status, {}};
+            if (*status == Status::kSingular) {
+                a.flags = {{0, 0}}; // x0 goes out for the slack
+            }
+            return a;
+        };
+    };
+    answer(std::nullopt, false);
+    KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 0);
+    const Index iterations = r.iterations;
+
+    answer(Status::kSingular, false); // a repair: the answer is not taken, a new iteration
+    r = solve();
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_GT(r.iterations, iterations);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+
+    options.superbasic_limit = 0; // the same, and one superbasic is too many
+    answer(Status::kSingular, false);
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairNsCap);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
+    EXPECT_EQ(r.optimality.exit_refactorized_status, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_end, KernelReason::kTerminalUntested);
+    options.superbasic_limit = 1000;
+
+    for (const auto &[status, reason] :
+         {std::pair{Status::kOutOfStorage, BasisReason::kLuOutOfStorage},
+          std::pair{Status::kNonFinite, BasisReason::kLuNonfiniteFactors}}) {
+        SCOPED_TRACE(static_cast<int>(status));
+        for (const bool on : {true, false}) {
+            options.refactor_before_end = on;
+            answer(status, true);
+            r = solve();
+            EXPECT_EQ(r.x, kHalfway);
+            EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kTerminalUntested);
+            EXPECT_EQ(r.basis_reason, on ? reason : BasisReason::kNone);
+            EXPECT_EQ(r.optimality.exit_refactorized_status, on ? 1 : 0);
+            EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+        }
+        options.refactor_before_end = true;
+    }
+}
+
+// No ladder entry solves accurately.
+TEST_F(OptimalityPhaseEnds, TheFactorizationCanExhaustItsLadder) {
+    q.cost = {-2.0, -0.25};
+    for (const bool on : {true, false}) {
+        SCOPED_TRACE(on);
+        options.refactor_before_end = on;
+        seen_updated = false;
+        Factor::on_update = [this](Factor::Update &) { seen_updated = true; };
+        Factor::on_solve = [this](Factor::Solve kind, std::span<double> out) {
+            if (seen_updated && kind == Factor::Solve::kForward) {
+                out[0] += 1e-3;
+            }
+        };
+        const KernelResult r = solve();
+        ASSERT_TRUE(seen_updated);
+        EXPECT_EQ(r.x, kHalfway);
+        EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.basis_reason, on ? BasisReason::kLuLadderExhausted : BasisReason::kNone);
+        EXPECT_EQ(r.optimality.exit_refactorized_status, on ? 1 : 0);
+    }
+}
+
+// The multiplier of the row is off by more than the reduced cost of x1, and both bounds say so,
+// with updated factors and with fresh ones.
+TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
+    q.cost = {-2.0, -0.5 + 0x1p-20}; // the exact reduced cost at (1/2, 0) is 2^-20
+    Phase::on_multipliers = [](std::span<double> pi, bool) {
+        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.optimality.undecided_column_solves, 2);
+    EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 0);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.released, 1);
+}
+
+// An end without a step: the label goes back first, then the same iteration chooses again.
+TEST_F(OptimalityPhaseEnds, ATrialIsRepeatedInTheSameIteration) {
+    watch();
+    bool fresh_too = false;
+    bool updated = false;
+    Phase::on_direction = [&](std::span<double>, bool u) { updated = u; };
+    Phase::refuses_descent = [&](bool) { return updated || (fresh_too && !asked.empty()); };
+    KernelResult r = solve();
+    EXPECT_EQ(r.x, kBest);
+    ASSERT_EQ(asked.size(), 1u);
+    EXPECT_EQ(asked[0].value, static_cast<double>(KernelReason::kDescentUncertified));
+    const Index iteration = asked[0].iteration;
+    const std::vector<TraceEvent> chosen = events(trace, TraceKind::kEnter);
+    ASSERT_EQ(chosen.size(), 3u); // x0, then x1 twice
+    EXPECT_EQ(chosen[1].label, 1);
+    EXPECT_EQ(chosen[2].label, 1);
+    EXPECT_EQ(chosen[1].iteration, iteration);
+    EXPECT_EQ(chosen[2].iteration, iteration);
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+
+    fresh_too = true;
+    asked.clear();
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(asked.size(), 1u);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.iterations, iteration);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic}));
+
+    // The other ends without a step.
+    fresh_too = false;
+    Phase::refuses_descent = nullptr;
+    Phase::refuses_end_point = [&] { return updated; };
+    asked.clear();
+    r = solve();
+    EXPECT_EQ(r.x, kBest);
+    ASSERT_FALSE(asked.empty());
+    EXPECT_EQ(asked[0].value, static_cast<double>(KernelReason::kFeasibilityUncertified));
+    EXPECT_EQ(r.end_row, 0); // the last test passed
+}
+
+// The step before a barred exchange stands. The iteration is over, and the next one meets the same
+// side again.
+TEST_F(OptimalityPhaseEnds, AStepIsNotTakenBack) {
+    q.upper[1] = 3.0; // x0 stops x1 at 2
+    watch();
+    int asked_to_enter = 0;
+    bool always = false;
+    Phase::on_entering = [&](EnteringColumn &c) {
+        ++asked_to_enter;
+        c.allowed = asked_to_enter == 1 || (!always && asked_to_enter > 2);
+    };
+    KernelResult r = solve();
+    EXPECT_EQ(r.x, kBest);
+    ASSERT_EQ(asked.size(), 2u); // and at the answer
+    EXPECT_EQ(asked[0].value, static_cast<double>(KernelReason::kBasis));
+    const Index iteration = asked[0].iteration;
+    std::vector<TraceEvent> exchanged = events(trace, TraceKind::kExchange);
+    ASSERT_EQ(exchanged.size(), 2u);
+    EXPECT_EQ(exchanged[1].iteration, iteration + 1);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
+    EXPECT_EQ(r.optimality.released, 2);
+
+    always = true;
+    asked_to_enter = 0;
+    asked.clear();
+    r = solve();
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.x, kBest);
+    EXPECT_EQ(asked.size(), 1u);
+    EXPECT_EQ(r.iterations, iteration + 1);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kSuperbasic, S::kNonbasic}));
+}
+
+// A direction of an earlier iteration is formed anew with the fresh factors, not tried again; also
+// if the factors were made anew since, and then only the direction is.
+TEST_F(OptimalityPhaseEnds, ADirectionOfOldFactorsIsFormedAnew) {
+    q.upper[1] = 3.0; // x0 stops x1 at 2
+    watch();
+    // The first exchange, on fresh factors, stands. In the second x0 may not leave: the step is
+    // made, and x1 keeps its direction.
+    for (const bool refactorized_before : {false, true}) {
+        SCOPED_TRACE(refactorized_before);
+        asked.clear();
+        int entering = 0;
+        bool solving = false;
+        bool updated = false;
+        Factor::on_update = [&](Factor::Update &) { updated = true; };
+        Phase::on_entering = [&](EnteringColumn &c) {
+            c.allowed = ++entering != 2;
+            solving = false;
+        };
+        Phase::on_multipliers = [&](std::span<double>, bool) { solving = updated; };
+        Factor::on_solve = [&, spoiled = false](Factor::Solve kind, std::span<double> out) mutable {
+            if (refactorized_before && solving && !spoiled && kind == Factor::Solve::kTranspose) {
+                spoiled = true; // the solve for the entering column makes the factors anew
+                out[0] = kNan;
+            }
+        };
+        std::vector<std::vector<double>> rates;
+        Phase::on_rates = [&](std::span<double> rate) {
+            rates.emplace_back(rate.begin(), rate.end());
+        };
+        Phase::on_direction = [&, calls = 0](std::span<double> d, bool) mutable {
+            if (++calls == 3) {
+                d[0] = 7.0;
+            }
+        };
+        const KernelResult r = solve();
+        EXPECT_EQ(r.x, kBest);
+        EXPECT_EQ(r.optimality.directions_renewed, 1);
+        ASSERT_EQ(rates.size(), 3u);
+        EXPECT_EQ(rates[1], (std::vector<double>{-0.25, 1.0, 0.0}));
+        EXPECT_EQ(rates[2], rates[1]);
+        ASSERT_EQ(asked.size(), refactorized_before ? 1u : 2u);
+        EXPECT_EQ(asked.back().value, static_cast<double>(KernelReason::kTerminalUntested));
+    }
+}
+
+} // namespace

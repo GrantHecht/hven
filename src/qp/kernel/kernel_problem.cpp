@@ -318,6 +318,16 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     p.infinite_bound = in.infinite_bound;
     p.trust_radius = in.trust_radius;
     p.crossed_rows_as_two = crossed_rows_as_two;
+    p.cost.assign(in.cost.begin(), in.cost.end());
+    if (in.hessian.outer == nullptr) {
+        p.hessian_start.assign(at(n + 1), 0);
+    } else {
+        const cert::SymCsrView &h = in.hessian;
+        const Index entries = h.outer[n];
+        p.hessian_start.assign(h.outer, h.outer + n + 1);
+        p.hessian_index.assign(h.inner, h.inner + entries);
+        p.hessian_values.assign(h.values, h.values + entries);
+    }
     const std::vector<Pair> given = pairs;
     std::vector<Index> entries(at(m), 0); // of the rows, without zeros
     for (std::size_t t = 0; crossed_rows_as_two && t < at(in.a.col_start[at(n)]); ++t) {
