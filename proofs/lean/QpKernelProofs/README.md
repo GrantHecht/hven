@@ -359,6 +359,22 @@ names the review commit of its group (the Lean docstrings carry no review status
   right. Not covered: the proof steps, how large the residuals of a real solve are, other orders of summation, overflow, and any C++
   procedure. It gives no permitted wording.
 
+- **Group 17, the bound of `‖B⁻¹‖_F²` from a reading by rows** (`PhiConvert`, and the events
+  `freshRows` and `nucleusRows` of `LuCert`) — statement review, 2026-12-21, read before it was
+  committed (`c909c3311`). Two automated authors wrote and read it: each statement was read by the
+  one that did not write it, and by no other reader. First part, 5 theorems (`frobConvert_sound`,
+  `streamSigmaLoGuarded_frob`, `po_l2a_phi`, `frobConvert_needs_frob`, `third_trigger_implied`): 3
+  FAITHFUL, 2 FAITHFUL WITH NOTE, "SIGNOFF: yes". The notes: the order in which a column is summed,
+  and a hypothesis on `σ²·Φ` that was only argued. The reader answered both with statements of its
+  own. Second part, 11 theorems, the definitions `rowPhi`, `rowResidOrd` and `RowReading` and the
+  two events, written by that reader and read by the author of the first part: 9 FAITHFUL, 2
+  FAITHFUL WITH NOTE (`po_l2a_phi_ordered`, `refresh_rows_consistent`), "SIGNOFF: yes". The notes:
+  that entries which are not stored may be left out of a sum is said in a docstring and not proved;
+  the example does not say which event it uses. `refresh_invariant` keeps its text and now also
+  covers the two events. The statements were compared by reading with code that is not yet part of
+  the repository. Not covered: the proof steps, that the C++ performs the operations of the model,
+  overflow, and any C++ procedure. It gives no permitted wording.
+
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
   (2 blocking findings, both in the text at the head of the module: it equated a small `G` with
@@ -1322,7 +1338,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
-### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`)
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`; the `PhiConvert` row and the two events of the `LuCert` row @ `c909c3311`)
 
 *(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
 code exists. Independent automated readers compared each statement with the design; "reviewed" means that the statements
