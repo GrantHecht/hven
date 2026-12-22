@@ -120,7 +120,9 @@ struct ProblemReading {
     KernelProblem problem;
 };
 
-/// Validates and copies the problem.
+/// Validates and copies the problem. For a thread that does not flush subnormal numbers, as inside
+/// a solve (cert::SolveFpGuard): two bounds can differ by so little. It holds no guard of its own,
+/// because it allocates.
 /// @throws std::invalid_argument naming the offending index: inconsistent sizes, a malformed or
 /// repeated matrix entry, a value of A, c or H that is not finite, a NaN bound, a lower side at or
 /// above infinite_bound or an upper side at or below its negative (so two equal sides beyond it,

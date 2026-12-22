@@ -61,7 +61,8 @@ double inside(double v, double lower, double upper) { return std::min(std::max(v
 
 // The floating-point mode of the solve is gone: nothing computed since the last test counts.
 struct ModeLost {};
-// A row's activity, or the way to one of its sides, overflowed at a point that is finite.
+// A row's activity, or the way to one of its sides, overflowed at a point that is finite. The point
+// stands.
 struct NonfiniteRow {};
 
 class Solve {
@@ -136,8 +137,8 @@ class Solve {
         }
     }
     void emit(const TraceEvent &e);
-    static void check_mode() {
-        if (!cert::SolveFpGuard::holds()) {
+    void check_mode() {
+        if (!guard_.holds()) {
             throw ModeLost{};
         }
     }
@@ -154,6 +155,7 @@ class Solve {
     // The only way to kFeasible.
     void end_feasible();
     void end_without_verdict();
+    bool fit_labels();
     void write_result();
 
     // ---- state changes -----------------------------------------------------------------------
@@ -167,7 +169,7 @@ class Solve {
     void set_step_box();
     // Writes x_new_; false if certified_axpy refuses the step.
     bool form_step(double alpha, std::span<const cert::Snap> snaps);
-    // Makes x_new_ the point.
+    // Makes x_new_ the point and reads the rows there.
     void take_step();
 
     // ---- the phases --------------------------------------------------------------------------
@@ -222,7 +224,8 @@ class Solve {
     bool holding_ = false; // events wait until the step they belong to is complete
     std::vector<TraceEvent> held_;
     bool finishing_ = false;
-    bool mode_lost_ = false; // by a call of the trace while finishing
+    // The entering label while x has moved it and the exchange it needs is not made.
+    Index moved_entering_ = -1;
 
     // Work space.
     std::vector<double> rhs_;
@@ -254,19 +257,12 @@ class Solve {
 };
 
 void Solve::emit(const TraceEvent &e) {
-    // Before the call too: setting the mode anew after it would hide that it was lost before.
-    if (finishing_) {
-        mode_lost_ = mode_lost_ || !cert::SolveFpGuard::holds();
-    } else {
-        check_mode();
-    }
     {
         const cert::SolveFpGuard::Suspended callers_mode(guard_);
         options_.trace(e);
     }
-    if (finishing_) {
-        mode_lost_ = mode_lost_ || !cert::SolveFpGuard::holds();
-    } else {
+    // Lost by the call, or before it: the guard remembers. The end of a solve tests once more.
+    if (!finishing_) {
         check_mode();
     }
 }
@@ -274,16 +270,18 @@ void Solve::emit(const TraceEvent &e) {
 // ---- state changes ---------------------------------------------------------------------------
 
 void Solve::refresh_activity() {
+    bool all_finite = true;
     for (Index i = 0; i < m_; ++i) {
         double sum = 0.0;
         for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
             sum += p_.row_values[at(t)] * x_[at(p_.col_index[at(t)])];
         }
         activity_[at(i)] = sum;
-        // As NaN it would pass for a row that holds.
-        if (!finite(sum) && !finishing_) {
-            throw NonfiniteRow{};
-        }
+        all_finite = all_finite && finite(sum);
+    }
+    // As NaN it would pass for a row that holds.
+    if (!all_finite && !finishing_) {
+        throw NonfiniteRow{};
     }
 }
 
@@ -783,7 +781,8 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     const BreakpointSearch sum = breakpoint_search(breakpoints_, slope_);
     Stop stop{};
     double alpha = 0.0;
-    if (side_stops_first(hard, sum)) {
+    const bool side_stops = side_stops_first(hard, sum);
+    if (side_stops) {
         stop = {sides_[at(hard.blocker)].label, sides_at_[at(hard.blocker)]};
         alpha = hard.step;
     } else if (sum.index >= 0) {
@@ -813,7 +812,8 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     const auto weak = [&](Index l) { // only basic labels move besides q
         return l != q && std::abs(rate_[at(l)]) < kWeakRate * norm_;
     };
-    const bool limited = hard.binding >= 0 && weak(sides_[at(hard.binding)].label);
+    // The side that gave the limit limits this step only if a side ends it.
+    const bool limited = side_stops && weak(sides_[at(hard.binding)].label);
     count_.phase1_weak_stop += weak(stop.label) || limited ? 1 : 0;
     answer = commit_step(q, stop, alpha);
     return true;
@@ -862,7 +862,9 @@ Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
     return answer;
 }
 
-// The point first, then the shifts a clamp changed, then the labels.
+// The point first, then the shifts a clamp changed, then the labels. The rows are read, and tested,
+// at the new point before the exchange: if one overflows, the solve ends at that point, and only
+// here is it known which labels fit it.
 Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
     assert(finite(bound(stop.label, stop.side)));
     Index clamped = cert::mark_clamped(x_, alpha, d_, x_new_, clamped_);
@@ -870,12 +872,21 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
         clamped_[at(stop.label)] = 0; // it was snapped
         --clamped;
     }
+    const bool was_superbasic = layer_.state(q) == LabelState::kSuperbasic;
+    if (stop.label != q) {
+        moved_entering_ = alpha > 0.0 ? q : -1;
+    } else {
+        side_[at(q)] = stop.side;
+        if (was_superbasic && !layer_.to_nonbasic(q)) {
+            raise(BasisReason::kLuContractViolation);
+            return Answer::kEnd;
+        }
+    }
     take_step();
     trace(TraceKind::kStep, stop.label, alpha);
     zero_run_ = alpha == 0.0 ? zero_run_ + 1 : 0;
     count_.zero_steps += alpha == 0.0 ? 1 : 0;
     count_.zero_step_run_max = std::max(count_.zero_step_run_max, zero_run_);
-    const bool was_superbasic = layer_.state(q) == LabelState::kSuperbasic;
     count_.phase1_superbasic_moves += was_superbasic ? 1 : 0;
 
     reread_clamped_shifts(q, clamped);
@@ -885,13 +896,7 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
     }
     if (stop.label == q) {
         trace(TraceKind::kNonbasic, q, bound(q, stop.side));
-        if (was_superbasic) {
-            ++count_.phase1_superbasic_to_nonbasic;
-            if (!layer_.to_nonbasic(q)) {
-                raise(BasisReason::kLuContractViolation);
-                return Answer::kEnd;
-            }
-        }
+        count_.phase1_superbasic_to_nonbasic += was_superbasic ? 1 : 0;
         return Answer::kStepped;
     }
 
@@ -901,6 +906,7 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
     const bool band = pivot < kPivotTolerance * norm_;
     trace(TraceKind::kExchange, stop.label, pivot);
     find_violations(q, stop.label); // the layer reads the costs of the new basis at the new point
+    moved_entering_ = -1;           // from here on the layer sees to it
     const LayerOutcome o = layer_.exchange({stop.label, q, band, alpha > 0.0}, point());
     count_.phase1_band_pivots += band ? 1 : 0;
     count_.phase1_band_pivots_repaired += band && !o.repaired.empty() ? 1 : 0;
@@ -947,7 +953,7 @@ bool Solve::certify_infeasible() {
     Rows equality;
     Rows inequality;
     std::vector<double> weight;
-    std::vector<double> tolerance;
+    std::vector<double> weighted_side;
     for (Index i = 0; i < m_; ++i) {
         const double lower = p_.verifier_row_lower[at(i)];
         const double upper = p_.verifier_row_upper[at(i)];
@@ -975,7 +981,7 @@ bool Solve::certify_infeasible() {
         to.side.push_back(negated ? -side : side);
         to.weight.push_back(negated ? -y[at(i)] : y[at(i)]);
         weight.push_back(y[at(i)]);
-        tolerance.push_back(p_.feasibility_tolerance * std::max(1.0, std::abs(side)));
+        weighted_side.push_back(side);
     }
     cert::FarkasInput in;
     in.ae = equality.view(n_);
@@ -986,7 +992,9 @@ bool Solve::certify_infeasible() {
     in.y_i = inequality.weight;
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
-    in.margin = cert::weighted_margin(weight, tolerance, kInfeasibilityMargin);
+    // Infinite if it overflows: then the verifier refuses.
+    in.margin = cert::weighted_margin(weight, weighted_side, p_.feasibility_tolerance,
+                                      kInfeasibilityMargin);
     const bool certified = cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
     trace(TraceKind::kVerifier, -1, certified ? 1.0 : 0.0);
     if (certified) {
@@ -1056,6 +1064,13 @@ void Solve::end_without_verdict() {
     } else {
         end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
     }
+}
+
+// After a step whose rows overflowed. The point is the new one, and the labels must fit it: while the
+// exchange is not made they are the old ones, but an entering label has left its side.
+bool Solve::fit_labels() {
+    const Index q = std::exchange(moved_entering_, -1);
+    return q < 0 || layer_.state(q) != LabelState::kNonbasic || layer_.to_superbasic(q);
 }
 
 // ---- the iteration ---------------------------------------------------------------------------
@@ -1157,7 +1172,7 @@ void Solve::run(const KernelStart &start) {
     } catch (const ModeLost &) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
     } catch (const NonfiniteRow &) {
-        raise(BasisReason::kNonfiniteSolve);
+        raise(fit_labels() ? BasisReason::kNonfiniteSolve : BasisReason::kLuContractViolation);
     }
     write_result();
 }
@@ -1217,9 +1232,9 @@ void Solve::write_result() {
     }
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
-    // Everything a verdict rests on lies between two tests of the mode.
-    if (out_.status != KernelStatus::kNumericalError &&
-        (mode_lost_ || !cert::SolveFpGuard::holds())) {
+    // Everything a verdict rests on lies between two tests of the mode; this is the last one, after
+    // the last event of the trace.
+    if (!guard_.holds() && out_.status != KernelStatus::kNumericalError) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);
     }
@@ -1259,7 +1274,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     KernelResult out;
     out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
     out.multipliers.assign(at(m), 0.0);
-    if (!cert::SolveFpGuard::holds()) { // whatever the reading said about crossed bounds
+    if (!guard.holds()) { // whatever the reading said about crossed bounds
         out.reason = KernelReason::kFpEnvironmentUnsupported;
         return out;
     }

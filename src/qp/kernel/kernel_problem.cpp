@@ -210,13 +210,15 @@ struct RowSides {
     bool exact; // every finite side stayed finite, and nonzero if it was
 };
 RowSides scale_sides(const Pair &b, double feasibility_tolerance, int exponent) {
-    const double given[4] = {b.lower, b.upper,
-                             feasibility_tolerance * std::max(1.0, std::abs(b.lower)),
-                             feasibility_tolerance * std::max(1.0, std::abs(b.upper))};
+    // A tolerance that overflows is the largest double, before and after the scaling: the expanding
+    // one is computed from it, and too small a tolerance makes no false answer here.
+    constexpr double kLargest = std::numeric_limits<double>::max();
+    const auto tolerance = [&](double side) {
+        return std::min(feasibility_tolerance * std::max(1.0, std::abs(side)), kLargest);
+    };
+    const double given[4] = {b.lower, b.upper, tolerance(b.lower), tolerance(b.upper)};
     double scaled[4];
     cert::scale_by_power(given, exponent, scaled);
-    // A tolerance that overflows is the largest double: the expanding one is computed from it.
-    constexpr double kLargest = std::numeric_limits<double>::max();
     RowSides out{{scaled[0], scaled[1]},
                  {finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
                   finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
@@ -274,8 +276,6 @@ std::vector<Index> open_snapped(KernelProblem &p) {
 }
 
 ProblemReading read_problem(const KernelInput &in) {
-    // Bounds can differ by a subnormal amount.
-    const cert::FpEnvGuard guard;
     check_matrix(in.a);
     const Index m = in.a.rows;
     const Index n = in.a.cols;
@@ -367,7 +367,7 @@ ProblemReading read_problem(const KernelInput &in) {
         // The sides of a snapped pair are multiplied too, should it be opened.
         const double sides[4] = {b.lower, b.upper, p.verifier_row_lower.back(),
                                  p.verifier_row_upper.back()};
-        const cert::RowScale s = cert::row_scale(row, sides);
+        const cert::RowPower s = cert::row_scale(row, sides);
         p.exponent.push_back(s.exponent);
         p.off_scale.push_back(s.off_scale ? 1 : 0);
         p.rows_off_scale += s.off_scale ? 1 : 0;
