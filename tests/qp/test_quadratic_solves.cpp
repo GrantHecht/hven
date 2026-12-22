@@ -353,39 +353,84 @@ TEST_F(QuadraticSolvesWithTwoEnds, ASeedOfWorkingSidesKeepsTheWorseOne) {
 
 // ---- a reduced Hessian that cannot be certified ------------------------------------------------
 
-// M = diag(1, 2^-60) is positive definite, and its rounding error is larger than 2^-60. The third
-// label could join it, for which M has to be certified: the solve stops there. Nothing is wrong
-// with the point, and H is convex by its entries.
+Hessian diagonal(const Point &d) {
+    std::vector<Point> rows(d.size(), Point(d.size(), 0.0));
+    for (std::size_t k = 0; k < d.size(); ++k) {
+        rows[k][k] = d[k];
+    }
+    return Hessian(rows);
+}
+
+// x0 and x1 have nothing to gain at 0. x1 joins x0 in the factor if its curvature is above 100 u,
+// about 2^-46.4, times that of x0. Below that it is held, and M can be certified: otherwise x2
+// could not be let go.
+TEST_F(QuadraticSolves, APivotOnEachSideOfTheLimit) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 2.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    for (const auto &[small, state] :
+         {std::pair{0x1p-40, S::kSuperbasic}, std::pair{0x1p-50, S::kTemporary},
+          std::pair{0x1p-60, S::kTemporary}}) {
+        SCOPED_TRACE(small);
+        const KernelResult r = solve(q, diagonal({1.0, small, 1.0}));
+        expect_optimal(r, Report::kConvex, {0.0, 0.0, 1.0}, {}, {0.0, 0.0, 0.0});
+        expect_released({2});
+        expect_steps({{-1, 1.0}});
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, state, S::kSuperbasic}));
+    }
+}
+
+// Label by label x0 joins first, because nothing is there to compare its curvature 2^-60 with, and
+// then x1. diag(2^-60, 1) has no certificate: its rounding error is larger than 2^-60. So x2 cannot
+// join, and the solve stops there. Nothing is wrong with the point, and H is convex by its entries.
+// A first factor that takes the largest pivots first leaves x0 out and gets to the same end.
 TEST_F(QuadraticSolves, AStopWithoutACertificateAtAMinimizer) {
     const Qp q{{}, {}, {kFree, kFree, kFree}};
-    const KernelResult r =
-        solve(q, Hessian({{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, 0x1p-60}}));
+    const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
     expect_optimal(r, Report::kConvex, {0.0, 0.0, 0.0}, {}, {0.0, 0.0, 0.0});
     expect_steps({});
 }
 
-// The same stop where x2 would have to be let go: its multiplier is -1 at the lower side.
-TEST_F(QuadraticSolves, AStopWithoutACertificateElsewhere) {
-    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
-    q.cost = {0.0, 0.0, -1.0};
-    const KernelResult r =
-        solve(q, Hessian({{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, 1.0}}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
-               {0.0, 0.0, 0.0}, {}, {0.0, 0.0, -1.0});
+// 30 free variables with the curvature 1 and one with 2^-46, which passes the limit. The rounding
+// error of a factorization of that order is larger than 2^-46, so M has no certificate. The last
+// variable is in [0, 1] with the curvature and the cost given.
+class QuadraticSolvesOfMany : public QuadraticSolves {
+  protected:
+    static constexpr std::size_t kMany = 30;
+    KernelResult solve_with(double curvature, double cost) {
+        std::vector<Qp::Sides> box(kMany + 1, kFree);
+        box.push_back({0.0, 1.0});
+        Qp q{{}, {}, box};
+        q.cost.back() = cost;
+        Point d(kMany, 1.0);
+        d.push_back(0x1p-46);
+        d.push_back(curvature);
+        return solve(q, diagonal(d));
+    }
+    static Point last(double z) {
+        Point out(kMany + 2, 0.0);
+        out.back() = z;
+        return out;
+    }
+};
+
+// The last one would have to be let go: its multiplier is -1 at the lower side.
+TEST_F(QuadraticSolvesOfMany, AStopWithoutACertificateElsewhere) {
+    const KernelResult r = solve_with(1.0, -1.0);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex, last(0.0),
+               {}, last(-1.0));
     expect_steps({});
 }
 
-// The report has to be about EVERY superbasic label. Here x2 is at a strictly active side and H is
-// not convex. M of x0 and x1 is not certified; either label alone would give a certificate.
-TEST_F(QuadraticSolves, TheReportIsAboutEverySuperbasicLabel) {
-    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
-    q.cost = {0.0, 0.0, 1.0};
-    const KernelResult r =
-        solve(q, Hessian({{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, -1.0}}));
+// The report has to be about EVERY superbasic label. Here the last variable is at a strictly active
+// side and H is not convex. Without the label of the small curvature there would be a certificate.
+TEST_F(QuadraticSolvesOfMany, TheReportIsAboutEverySuperbasicLabel) {
+    const KernelResult r = solve_with(-1.0, 1.0);
     ASSERT_NO_FATAL_FAILURE(expect_end(r, KernelStatus::kInexact,
                                        KernelReason::kSecondOrderUnverified, Report::kUnverified,
-                                       {0.0, 0.0, 0.0}, {}, {0.0, 0.0, 1.0}));
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
+                                       last(0.0), {}, last(1.0)));
+    std::vector<S> states(kMany + 1, S::kSuperbasic);
+    states.push_back(S::kNonbasic);
+    EXPECT_EQ(r.labels.state, states);
     EXPECT_FALSE(r.finished->evidence.temporary_left);
 }
 
