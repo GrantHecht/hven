@@ -210,8 +210,10 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     EXPECT_EQ(res.stop_reason, StopReason::kNone) << "the basis's own exit is retired";
     // RE-DERIVED: the certified message names the second-order check's state; an
     // affine pair's violation is convex, so the check passes.
-    EXPECT_EQ(res.message, "locally infeasible (certified: restoration reached a stationary point "
-                           "of the infeasibility measure, and it passed the second-order check)");
+    EXPECT_EQ(res.message,
+              "locally infeasible (certified: the constraints linearized at the returned "
+              "point have no solution within the variable bounds; the point passed the "
+              "second-order check)");
     EXPECT_EQ(res.infeasibility_second_order, hven::SecondOrderCheckState::kPassed);
     const SqpEqualityBasisReport &rep = res.equality_basis;
     EXPECT_TRUE(rep.handed_off);

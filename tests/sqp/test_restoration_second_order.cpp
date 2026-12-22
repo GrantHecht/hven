@@ -1262,7 +1262,7 @@ TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses
                   GetParam() ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed)
             << basis;
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << basis;
-        EXPECT_NE(r.message.find(GetParam() ? "certified to first order"
+        EXPECT_NE(r.message.find(GetParam() ? "the second-order check was limited"
                                             : "passed the second-order check"),
                   std::string::npos)
             << basis << " " << r.message;
@@ -1283,11 +1283,12 @@ TEST_P(SqpSecondOrderCertificate, ANonsmoothGenuineMinimumStaysCertifiedAndSaysI
     const FnModel m = lewispol();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(r.infeasibility_certified);
+    // The slope of the kink row in x1 is -2 x1: only an exact 0 contradicts the other row.
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
     EXPECT_GE(r.counters.diagnostics.restoration_second_order_limited, 1);
-    EXPECT_NE(r.message.find("certified to first order"), std::string::npos) << r.message;
+    EXPECT_NE(r.message.find("the second-order check was limited"), std::string::npos) << r.message;
 }
 
 TEST_P(SqpSecondOrderCertificate, ReviewA_DuplicateKinkRowsSolve) {
@@ -1654,7 +1655,6 @@ TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
     SecondOrderMessages msgs;
     const SqpResult r = solve(m, options(GetParam()), &msgs);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-    EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 1);

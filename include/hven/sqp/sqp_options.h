@@ -550,15 +550,17 @@ struct SqpAdvancedOptions {
     /// must be >= 0.
     ///
     /// A kOptimal restoration sub-solve at a point that still violates the constraints is
-    /// first-order evidence of local infeasibility only. Before it is certified the point
-    /// must pass the second-order necessary condition of the feasibility problem on its
-    /// critical cone (detail/sqp/globalization/second_order_certificate.h): where the
+    /// first-order evidence of local infeasibility only. Before the solve ends there, the
+    /// point is checked against the second-order necessary condition of the feasibility
+    /// problem on its critical cone
+    /// (detail/sqp/globalization/second_order_certificate.h). A check that cannot decide
+    /// lets the solve end (SecondOrderCheckState::kLimited). Where the
     /// violation's composite second derivative along a critical direction is negative (exact
     /// second derivatives: a proof the point is not a local minimizer; quasi-Newton: a
     /// differenced reading, verifying only a strictly lower-violation point within the local
     /// radius) AND the true violation decreases along it at three shrinking scales, the
-    /// certificate is refused and the phase restarts from the lower-violation point found --
-    /// an ESCAPE. The check runs only at that certification event, so a solve that
+    /// point is refused and the phase restarts from the lower-violation point found --
+    /// an ESCAPE. The check runs only at such a point, so a solve that
     /// never reaches one is untouched. Once an entry has escaped this many times a further
     /// refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore
     /// keeps the check and never escapes. Together with `max_restoration_entries` this

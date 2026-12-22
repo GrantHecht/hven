@@ -242,10 +242,10 @@ struct SqpTiming {
 /// shared SolveResult diagnostics are a different, declared-space measurement.
 ///
 /// All four are NaN on the non-finite-iterate kNumericalError exit: nothing was
-/// measured there. On a certified kInfeasible exit they measure the problem's
-/// own KKT conditions at the returned (infeasible) point, so `feasibility` is
-/// large by construction and `stationarity` is the ordinary grad-L measure, not
-/// the subgradient certificate's residual.
+/// measured there. On a kInfeasible exit they measure the problem's own KKT
+/// conditions at the returned (infeasible) point, so `feasibility` is large by
+/// construction and `stationarity` is the ordinary grad-L measure, not the slope
+/// of the constraint violation.
 ///
 /// One qualification, on the engine's own columns: when
 /// `counters.ssn.ssn_sign_swept > 0` the sign sweep clamped negative inequality
@@ -286,18 +286,19 @@ struct SqpConvergence {
 /// are whatever the last successful subproblem priced -- NOT cleared, because they
 /// are the caller's evidence about where the solve stopped.
 ///
-/// On a certified kInfeasible exit the multipliers mean something stronger and
-/// DIFFERENT, and must not be read as prices of the NLP's own constraints: they
-/// are the RESTORATION problem's multipliers, a SUBGRADIENT CERTIFICATE that the
-/// returned x is a stationary point of h(x) = the sum of the rows' violations
-/// (the l1 norm of the equality residuals plus the positive parts of the
-/// inequality ones). Over the rows: the Jacobian-transpose product of `lambda`
-/// minus `z` is zero; an equality row's multiplier lies in [-1, 1] and equals the
-/// sign of its residual wherever that is nonzero; an inequality row's multiplier
-/// lies in [0, 1], is 1 where the row is violated and 0 where it is slack. There
-/// is no objective-gradient term, which is what makes it a certificate of
-/// infeasibility rather than of optimality. `z` on this exit is likewise the
-/// restoration problem's bound price.
+/// On a kInfeasible exit with stop reason kNone, certified or not, the multipliers
+/// mean something DIFFERENT, and must not be read as prices of the NLP's own
+/// constraints: they are the RESTORATION problem's multipliers, the subgradient
+/// from which its convergence test read that the returned x is a stationary point,
+/// to its tolerances, of h(x) = the sum of the rows' violations (the l1 norm of the
+/// equality residuals plus the positive parts of the inequality ones). To those
+/// tolerances, over the rows: the Jacobian-transpose product of `lambda` minus `z`
+/// is zero; an equality row's multiplier lies in [-1, 1] and equals the sign of its
+/// residual wherever that is nonzero; an inequality row's multiplier lies in [0, 1],
+/// is 1 where the row is violated and 0 where it is slack. There is no
+/// objective-gradient term: they describe the violation, not the objective. They
+/// are not the proof behind SolveResult::infeasibility_certified, which may use other
+/// multipliers. `z` on this exit is likewise the restoration problem's bound price.
 ///
 /// The one exception is the non-finite-iterate kNumericalError exit, where
 /// `lambda` and `z` are cleared: at a NaN iterate nothing was measured. `f` is

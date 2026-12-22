@@ -484,15 +484,17 @@
       "must be >= 0.\n"                                                                            \
       "\n"                                                                                         \
       "A kOptimal restoration sub-solve at a point that still violates the constraints is\n"       \
-      "first-order evidence of local infeasibility only. Before it is certified the point\n"       \
-      "must pass the second-order necessary condition of the feasibility problem on its\n"         \
-      "critical cone (detail/sqp/globalization/second_order_certificate.h): where the\n"           \
+      "first-order evidence of local infeasibility only. Before the solve ends there, the\n"       \
+      "point is checked against the second-order necessary condition of the feasibility\n"         \
+      "problem on its critical cone\n"                                                             \
+      "(detail/sqp/globalization/second_order_certificate.h). A check that cannot decide\n"        \
+      "lets the solve end (SecondOrderCheckState::kLimited). Where the\n"                          \
       "violation's composite second derivative along a critical direction is negative (exact\n"    \
       "second derivatives: a proof the point is not a local minimizer; quasi-Newton: a\n"          \
       "differenced reading, verifying only a strictly lower-violation point within the local\n"    \
       "radius) AND the true violation decreases along it at three shrinking scales, the\n"         \
-      "certificate is refused and the phase restarts from the lower-violation point found --\n"    \
-      "an ESCAPE. The check runs only at that certification event, so a solve that\n"              \
+      "point is refused and the phase restarts from the lower-violation point found --\n"          \
+      "an ESCAPE. The check runs only at such a point, so a solve that\n"                          \
       "never reaches one is untouched. Once an entry has escaped this many times a further\n"      \
       "refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore\n"      \
       "keeps the check and never escapes. Together with `max_restoration_entries` this\n"          \

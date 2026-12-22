@@ -230,6 +230,19 @@ reads the first level-2 heading as the release's version. At the release it beco
   the size of its terms; the text of `common.optimality_tol` now says so.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
+- **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
+  constraints linearized at the returned point have no solution within the variable bounds,
+  whatever the length of the step, proved in exact arithmetic. Before, it meant that the
+  restoration phase had converged at an infeasible point, with a slope of the violation below
+  `common.optimality_tol`; a feasible problem with a small slope could get it. The status is
+  unchanged: such solves still end `kInfeasible`, now often without the flag, above all when
+  variables have no bounds. `infeasibility_second_order` keeps its value there. The flag proves
+  the problem itself infeasible only for affine equality and convex inequality constraints, and
+  only if the values and derivatives of the caller's functions are exact.
+- **Added: a proved distance in the message of an uncertified `kInfeasible`.** Where it can be
+  proved, the message says that every solution of the linearized constraints within the variable
+  bounds moves at least one variable by more than a stated distance, in a direction in which it has
+  no bound.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

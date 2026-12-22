@@ -44,6 +44,7 @@
 #include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "sqp/support/unproved_infeasibility.h"
 
 using namespace hven::detail;
 
@@ -1083,7 +1084,7 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, arm.switches);
         // The same certified answer either way.
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -1179,7 +1180,7 @@ TEST(SqpLadderSeam, AnExhaustedElasticTierInsideThePhaseTakesTheRegularizedResta
         EXPECT_EQ(sol.counters.restoration_entries, 1);
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, switches ? 1 : 0);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -1424,7 +1425,7 @@ TEST(SqpLadderSeam, EveryRowBlockIsReadOncePerCountedQueryWithBothRowKinds) {
         ASSERT_GE(sol.counters.restoration_entries, 1) << "fixture premise: the phase runs";
         EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, forced);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
         EXPECT_EQ(model.n_ci, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
     }
@@ -2009,7 +2010,7 @@ TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
     EXPECT_EQ(refused.counters.elastic_activations, plain.counters.elastic_activations);
     EXPECT_EQ(refused.counters.restoration_iters, plain.counters.restoration_iters);
     EXPECT_EQ(refused.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(refused.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(refused));
 }
 
 // A must-kill: the reduction resume reads the stall's

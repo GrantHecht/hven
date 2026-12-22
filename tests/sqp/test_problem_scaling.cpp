@@ -41,6 +41,7 @@
 
 #include "model/support/claim_stream_double.h"
 #include "model/support/hs_problems.h"
+#include "sqp/support/unproved_infeasibility.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -1151,7 +1152,7 @@ TEST(ProblemScalingRestoration, TheAdoptedSelectorsAreNotMappedTwice) {
     SqpSolver off{off_opts};
     const SqpResult a = off.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(SolveStatus::kInfeasible, a.status);
-    ASSERT_TRUE(a.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(a));
 
     SqpOptions on_opts = off_opts;
     on_opts.row_scaling = true;
@@ -1165,7 +1166,7 @@ TEST(ProblemScalingRestoration, TheAdoptedSelectorsAreNotMappedTwice) {
     EXPECT_DOUBLE_EQ(1.0, b.scaling.row_max);
     ASSERT_EQ(SolveStatus::kInfeasible, b.status)
         << "the scaled solve must still reach the restoration exit this pin is about";
-    EXPECT_TRUE(b.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(b));
 
     // THE SELECTORS ARE THE SUB-SOLVE'S OWN, on the caller's scale, and they
     // are ADMISSIBLE -- |selector| <= 1 is what makes them a certificate at

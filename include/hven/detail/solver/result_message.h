@@ -41,9 +41,12 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 ///        status stands: a scaled solve's final measurement failed
 ///        (SqpSolverImpl::last_unmeasured_reason()). A clause after the status'
 ///        words; empty adds nothing.
+/// @param proved_distance SqpSolverImpl::last_proved_distance(); read on an uncertified
+///        kInfeasible with stop reason kNone only.
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget, const std::string &unmeasured = {});
+                               const SolveBudget &budget, const std::string &unmeasured = {},
+                               const std::string &proved_distance = {});
 
 /// @brief One line describing an exception for a result message: its what() when
 ///        it derives from std::exception, a fixed phrase otherwise. Never throws

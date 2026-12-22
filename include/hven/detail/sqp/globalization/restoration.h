@@ -311,9 +311,9 @@ class RestorationModel final : public NlpModel {
     /// rather than of some trade-off against f. At zeta > 0 the x-block is
     /// `zeta D^2 (x - x_k)` and the stationarity claim changes with it -- what a
     /// stationary point of the wrapper is then stationary for is `h + P`, which
-    /// is why the driver computes `||J^T lambda - z_sub||_inf` EXPLICITLY before
-    /// it certifies anything, rather than reading the claim off the sub-solve's
-    /// own kOptimal (SqpResult::infeasibility_certified). The argument is named
+    /// is why the driver computes `||J^T lambda - z_sub||_inf` EXPLICITLY for its
+    /// first-order test (feasibility_subsolve_certifies), rather than reading it off
+    /// the sub-solve's own kOptimal. The argument is named
     /// at both weights because the vector depends on it at one of them.
     Vec eval_grad(const Vec &y) const override;
 
@@ -421,7 +421,7 @@ class RestorationModel final : public NlpModel {
 /// `||Je^T lambda_e + Ji^T lambda_i - z||_inf`.
 ///
 /// A subgradient of `h`, not of the Lagrangian: there is NO `grad f` term --
-/// that absence is what makes it a certificate of infeasibility -- and `z` is
+/// that absence is what makes it a first-order statement about the violation -- and `z` is
 /// the restoration sub-problem's own bound price, UNCORRECTED. Subtracting
 /// `grad P` from it would make this identically zero at every
 /// wrapper-stationary point, i.e. certify everything.
@@ -432,8 +432,9 @@ class RestorationModel final : public NlpModel {
 double subgradient_certificate_residual_inf(const NlpEval &ev, const Vec &lambda_e,
                                             const Vec &lambda_i, const Vec &z);
 
-/// @brief The certificate's GATE at a kOptimal feasibility sub-solve: may that
-/// sub-solve's verdict be read as a certificate of infeasibility for `h`?
+/// @brief The first-order test at a kOptimal feasibility sub-solve: may that
+/// sub-solve's verdict be read as stationarity of `h`, to the tolerance? It is not a
+/// proof of infeasibility and does not set SolveResult::infeasibility_certified.
 ///
 /// AT `proximity == 0` THE ANSWER IS YES WITHOUT READING ANYTHING, and that is
 /// the point of this function's shape rather than an optimization. The

@@ -213,7 +213,8 @@ struct SolveResult {
 
     /// @brief Which of the engine's exits produced @ref status. kNone when the
     ///        status names the cause on its own (kOptimal, kAcceptable,
-    ///        kIterationLimit, kWorkLimit, kTimeLimit, a certified kInfeasible).
+    ///        kIterationLimit, kWorkLimit, kTimeLimit, and the SQP's kInfeasible
+    ///        when its restoration phase converged).
     ///        The interior-point engine reports its last phase's reason
     ///        (IpmPhaseReport::stop_reason). After a solve an exception escaped,
     ///        the solver's `last_result()` carries kException.
@@ -275,33 +276,39 @@ struct SolveResult {
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
-    ///        only on the certified infeasibility exit: the restoration phase ran
-    ///        to its own KKT test, that test passed, and the returned point fails
-    ///        the convergence test's inf-norm feasibility reading, so
-    ///        (x, lambda, z) is a subgradient certificate that no direction
-    ///        reduces the constraint violation from `x`.
+    ///        means: the constraints, linearized at `x`, have no solution within the
+    ///        variable bounds, whatever the length of the step.
     ///
-    /// The certificate requires the restoration point's inf-norm violation to
-    /// exceed `2 * feasibility_tol`; a point at or below that takes the no-claim exit
-    /// (kNumericalError). At `sqp.restoration_proximity > 0` the driver
-    /// also recomputes the certificate residual explicitly at the restored point
-    /// and requires it to be <= common.optimality_tol.
+    /// Proved in exact arithmetic from the constraint values and the Jacobian that the solve
+    /// formed from the caller's functions at `x`; errors in those values are not covered. The proof
+    /// must exceed a margin for rounding. If every equality constraint is affine and every
+    /// inequality constraint (as c(x) <= 0) convex, and those values and derivatives are exact, no
+    /// point within the bounds is feasible. Otherwise it is a statement about the linearization at
+    /// this point only: xyz = 1 at the origin has the linearization -1 = 0, yet (1, 1, 1) is
+    /// feasible.
+    ///
+    /// Tried only where the solve ends kInfeasible with stop reason kNone. The multipliers of the
+    /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
+    /// prove it. False does not say that the linearized constraints have a solution. Without
+    /// bounds on the variables the proof often fails, also on an infeasible problem; `message` can
+    /// then state a proved distance: every such solution moves some variable by more than it, in a
+    /// direction in which that variable has no bound.
     ///
     /// Never set on an interrupted exit: a stop landing on the restoration phase's
     /// converged row leaves that phase's verdict alone (converged beats stop), so the
-    /// exit stays kInfeasible and certified.
+    /// exit stays kInfeasible, and the proof is still tried.
     ///
     /// False on every other exit, including other kInfeasible ones, and it is not
     /// derivable from the status or the counters: it is the only field that tells
-    /// a certified kInfeasible from an uncertified one. A one-way guarantee: true
-    /// means the certificate holds; false means no claim is made about the model.
+    /// a certified kInfeasible from an uncertified one.
     bool infeasibility_certified = false;
 
     /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
-    ///        restoration certificate's second-order check established behind a kInfeasible
-    ///        verdict: kPassed or kLimited on a certified one (kLimited: a first-order
-    ///        certificate only -- never to be read as kPassed), kRefuted on the uncertified
-    ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else
+    ///        restoration phase's second-order check established behind a kInfeasible
+    ///        verdict: kPassed or kLimited where the phase converged (kLimited: the check could
+    ///        not decide -- never to be read as kPassed), kRefuted on the uncertified
+    ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else. It has no
+    ///        part in @ref infeasibility_certified and can be set without it
     ///        (core/solver_status.h; docs/notes/2026-12-ainf-second-order-certificate.md).
     SecondOrderCheckState infeasibility_second_order = SecondOrderCheckState::kNotRun;
 

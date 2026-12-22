@@ -40,6 +40,7 @@
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
 #include <hven/detail/sqp/globalization/funnel.h>
+#include <hven/detail/sqp/globalization/linearized_infeasibility.h>
 #include <hven/detail/sqp/globalization/restoration.h>
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
@@ -1299,6 +1300,11 @@ class SqpSolverImpl {
     ///        solve kept its status and stop reason: its final measurement failed. Empty
     ///        otherwise; where the failure changed the status, last_stop_detail() says it.
     const std::string &last_unmeasured_reason() const noexcept { return unmeasured_reason_; }
+    /// @brief On an uncertified kInfeasible exit, a number M such that every solution of the
+    ///        constraints linearized at the returned point moves at least one variable by more
+    ///        than M in a direction in which it has no bound
+    ///        (detail::LinearizedInfeasibility::distance); empty when none was proved.
+    const std::string &last_proved_distance() const noexcept { return proved_distance_; }
     /// @brief What a solve an exception interrupted reached (status
     ///        kInterrupted, the majors taken, the current iterate and its
     ///        multipliers in the caller's units and variables, the counters);
@@ -2484,6 +2490,21 @@ class SqpSolverImpl {
     /// mapped, z = z~ / d; the exported warm start mapped and stripped of
     /// scaled-space state.
     void map_column_scaled_answer(SqpResult &out);
+    /// @brief Sets SolveResult::infeasibility_certified, the only place that does: true iff the
+    ///        constraints linearized at the returned point are proved to have no solution within
+    ///        the variable bounds (detail/sqp/globalization/linearized_infeasibility.h), with the
+    ///        returned multipliers as weights. Called by solve_impl on the finished result in the
+    ///        caller's units, before the `sqp.solve.end` emission; not for a restoration sub-solve.
+    ///
+    /// Tried only on a kInfeasible result with stop reason kNone whose multipliers are the
+    /// feasibility problem's (`finish_exported_feasibility_price_`, false when the exit put the
+    /// restoration-entry point back) and whose rows (`returned_rows_`) were taken at exactly the
+    /// returned x. Otherwise the flag stays false. Without a proof it keeps the proved distance,
+    /// if there is one, for the message (last_proved_distance()). No evaluation, no change of any
+    /// other field.
+    ///
+    /// @param caller_seam The seam of the caller's variables: its bounds are read.
+    void prove_returned_infeasibility(const AssemblyEvalSeam &caller_seam, SqpResult &out);
     /// The acceptable label's caller-unit half: true on an unscaled solve; on a scaled one
     /// (row/objective or column layer), the point @p x at the engine prices @p lambda_e,
     /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
@@ -2570,6 +2591,13 @@ class SqpSolverImpl {
     // The best iterate a success status does not report, kept until the final measurement of a
     // scaled solve has succeeded.
     std::optional<IterationSnapshot> withheld_best_;
+    // THE CALLER'S CONSTRAINTS AT THE RETURNED POINT, unscaled, for
+    // prove_returned_infeasibility: kept where a kInfeasible exit has them anyway (the restored
+    // point's evaluation; on a scaled solve the caller-unit re-measurement). Reset at
+    // solve_impl's entry and consumed at its end.
+    std::optional<detail::LinearizedRows> returned_rows_;
+    // See last_proved_distance().
+    std::string proved_distance_;
     // ONE engine for the whole driver, deliberately: it is what makes warm seeding
     // possible across majors, and it makes SqpSolver exactly as thread-unsafe as
     // QpEngine -- use one driver per thread.

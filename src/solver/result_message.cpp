@@ -135,9 +135,51 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
     return "unrecognized status";
 }
 
+// kInfeasible with stop reason kNone: what was proved about the constraints linearized at the
+// returned point, how the restoration phase ended there, and what the second-order check said.
+std::string linearized_infeasibility_message(const SqpResult &result, const std::string &detail,
+                                             const std::string &proved_distance) {
+    std::string second_order;
+    if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
+        second_order = "; the point passed the second-order check";
+    } else if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
+        // `detail` (the engine's) says why, where the reason is one a reader must see: a limit in
+        // force at the check's entry, or a differenced search that found no negative curvature.
+        second_order =
+            detail.empty()
+                ? "; the second-order check was limited and established nothing more"
+                : fmt::format(
+                      "; the second-order check was limited and established nothing more: {}",
+                      detail);
+    }
+    if (result.infeasibility_certified) {
+        return fmt::format("locally infeasible (certified: the constraints linearized at the "
+                           "returned point have no solution within the variable bounds{})",
+                           second_order);
+    }
+    // The check runs only at a point that passed the first-order test.
+    const char *first_order =
+        result.infeasibility_second_order == SecondOrderCheckState::kNotRun
+            ? "the restored point did not pass the first-order test for a stationary point of the "
+              "infeasibility measure"
+            : "restoration reached a stationary point of the infeasibility measure, to first order "
+              "within the tolerance";
+    const std::string distance =
+        proved_distance.empty()
+            ? std::string()
+            : fmt::format("; every such solution moves at least one variable by more than {} in a "
+                          "direction in which it has no bound",
+                          proved_distance);
+    return fmt::format(
+        "locally infeasible (uncertified: {}; it was not proved, with a margin for "
+        "rounding errors, that the constraints linearized at the returned point have "
+        "no solution within the variable bounds{}{})",
+        first_order, distance, second_order);
+}
+
 std::string sqp_status_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget) {
+                               const SolveBudget &budget, const std::string &proved_distance) {
     const CommonOptions &common = options.common;
     switch (result.status) {
     case SolveStatus::kOptimal:
@@ -151,29 +193,6 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
     case SolveStatus::kIterationLimit:
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
-        if (result.infeasibility_certified) {
-            if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
-                return "locally infeasible (certified: restoration reached a stationary point of "
-                       "the infeasibility measure, and it passed the second-order check)";
-            }
-            if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
-                // `detail` (the engine's) says why, where the reason is one a reader must see:
-                // a limit in force at the check's entry, or a differenced search that found no
-                // negative curvature (ainf-fix v3).
-                if (!detail.empty()) {
-                    return fmt::format("locally infeasible (certified to first order: restoration "
-                                       "reached a stationary point of the infeasibility measure; "
-                                       "the second-order check was limited and established "
-                                       "nothing more: {})",
-                                       detail);
-                }
-                return "locally infeasible (certified to first order: restoration reached a "
-                       "stationary point of the infeasibility measure; the second-order check "
-                       "was limited and established nothing more)";
-            }
-            return "locally infeasible (certified: restoration reached a stationary point of the "
-                   "infeasibility measure)";
-        }
         if (reason == StopReason::kRestorationSecondOrderRefuted) {
             // `detail` (the engine's) states what the check verified -- exact second
             // derivatives: a proved local decrease; differenced: a strictly lower point within
@@ -189,7 +208,7 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         if (reason == StopReason::kSubproblemFailure) {
             return "locally infeasible (uncertified: the QP subproblem is infeasible)";
         }
-        return "locally infeasible (uncertified: no claim is made about the model)";
+        return linearized_infeasibility_message(result, detail, proved_distance);
     case SolveStatus::kStalled:
         if (reason == StopReason::kSubproblemIterationLimit) {
             return "stalled: the QP subproblem reached its minor-iteration cap and its retry "
@@ -263,8 +282,10 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget, const std::string &unmeasured) {
-    std::string message = sqp_status_message(result, reason, detail, options, budget);
+                               const SolveBudget &budget, const std::string &unmeasured,
+                               const std::string &proved_distance) {
+    std::string message =
+        sqp_status_message(result, reason, detail, options, budget, proved_distance);
     if (!unmeasured.empty()) {
         message += "; " + unmeasured;
     }

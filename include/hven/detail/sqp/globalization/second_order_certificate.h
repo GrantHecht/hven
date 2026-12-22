@@ -3,17 +3,20 @@
 
 #pragma once
 
-// second_order_certificate.h -- the second-order check a restoration certificate of local
-// infeasibility must pass before it is certified. Defined in
+// second_order_certificate.h -- the second-order check of a point at which the restoration phase
+// converged and that still violates the constraints. Defined in
 // src/sqp/globalization/second_order_certificate.cpp; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md, which this note only summarizes.
 //
-// THE CLAIM. A certified kInfeasible says the restored point x is a local minimizer of
+// THE QUESTION. Is the restored point x a local minimizer of
 //
-//     h(x) = ||cE(x)||_1 + sum_j max(0, cI_j(x))     over  l <= x <= u,
+//     h(x) = ||cE(x)||_1 + sum_j max(0, cI_j(x))     over  l <= x <= u ?
 //
-// and the restoration sub-solve's kOptimal establishes first-order stationarity only. The
-// check runs only at a point that has already passed the first-order certificate gate.
+// The restoration sub-solve's kOptimal tests first-order stationarity only, to the phase's
+// tolerance. The check runs only at a point that has already passed the first-order gate. It has
+// no part in SolveResult::infeasibility_certified, which is a proof about the linearized
+// constraints at x; that proof does not say that x is a local minimizer of h, and a point that
+// this check refutes is never certified.
 //
 // TWO SEPARATE QUESTIONS, and what each MODE verifies.
 //  (i) REFUTE: along a critical direction d (h'(x; d) = 0, d feasible for the box), the
@@ -53,7 +56,7 @@
 //
 // OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode), kRefuted
 // (exact: a proved local decrease; differenced: a strictly lower point verified as above; x_escape
-// is lower either way), kLimited (neither: the first-order certificate stands, and the result says
+// is lower either way), kLimited (neither: only the first-order test stands, and the result says
 // so -- including a limit already in force when the check starts, which does no work at all), and
 // kStopped (a work, time or stop limit arriving inside the check, honoured before an operation:
 // no verdict). A limit arriving DURING the operation that completes a verdict leaves that

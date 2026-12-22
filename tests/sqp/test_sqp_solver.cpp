@@ -136,6 +136,7 @@
 #include "qp/support/ipqp_test_support.h"
 #include "qp/support/witness_view.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "sqp/support/unproved_infeasibility.h"
 #include "support/console_capture.h"
 #include "support/route_reference.h"
 
@@ -6582,8 +6583,8 @@ TEST(SqpSolverElastic, EarlyExitOnADegenerateRelaxationStillCertifiesCorrectly) 
 
     EXPECT_EQ(off.status, SolveStatus::kInfeasible);
     EXPECT_EQ(on.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(off.infeasibility_certified);
-    EXPECT_TRUE(on.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(off));
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(on));
     // THE SAME CERTIFICATE, to a tolerance set by opts.kkt_tol's default
     // (1e-6) -- both reach the circle's nearest point to the line,
     // independent of which mechanism (elastic exhaustion vs. the radius
@@ -10250,7 +10251,7 @@ TEST(SqpSolverContract, TheTerminalKktMeasurementOnACertifiedInfeasibleExitMeasu
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     ASSERT_EQ(sol.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(sol.infeasibility_certified);
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(sol));
 
     EXPECT_GT(sol.convergence.feasibility, opts.common.feasibility_tol)
         << "the returned point is infeasible; a small feasibility measure here would mean "

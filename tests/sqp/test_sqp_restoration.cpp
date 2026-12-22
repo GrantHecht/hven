@@ -71,6 +71,7 @@
 #include "model/support/derivative_check.h"
 #include "model/support/hs_problems.h"
 #include "sqp/support/nlp_kkt_check.h"
+#include "sqp/support/unproved_infeasibility.h"
 #include "support/route_reference.h"
 
 // by-value oracle of the in-place hot path; migration is a separate task
@@ -1307,8 +1308,8 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified)
-            << "the status alone does not say whether a certificate exists; this flag does";
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol))
+            << "the status alone does not say whether the first-order test passed";
         EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN, not been skipped";
         // BOUNDED, and bounded by the VERDICT rather than by the budget: the
         // solve stops because the feasibility problem converged, with majors
@@ -1402,7 +1403,12 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible)
             << "the STATUS is not what the term moves -- the flag is";
         EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
-        EXPECT_EQ(sol.infeasibility_certified, arm.certified);
+        // The rows of this fixture are not proved inconsistent on any arm (no bounds; the slopes do
+        // not cancel exactly); what the term withholds is the first-order test's own verdict.
+        EXPECT_FALSE(sol.infeasibility_certified);
+        EXPECT_EQ(static_cast<bool>(hven::test_support::stationary_and_unproved(sol)),
+                  arm.certified)
+            << sol.message;
 
         // AND THE GATE'S OWN QUANTITY, recomputed from the model by the same
         // helper the certified exit has always been checked with.
@@ -1581,7 +1587,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -2076,7 +2082,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
         // And the phase ran, and produced the same verdict and the same
         // certificate as the elastic tier's route does (InfeasibleNlpCertifies).
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_GE(sol.counters.restoration_iters, 1);
 #endif
@@ -2463,7 +2469,7 @@ TEST(SqpSolverRestorationSeed, TheFailedStepKeepsTheCertifiedAnswer) {
         const SqpResult sol =
             SqpSolver(opts).solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -2511,7 +2517,7 @@ static void run_the_offered_candidate_no_longer_measures_better_and_is_not_taken
 
     // AND THE ANSWER IS UNCHANGED by the better start.
     EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
     const double t = 1.0 / std::sqrt(2.0);
     EXPECT_NEAR(sol.x(0), t, 1e-5);
     EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -2579,7 +2585,7 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
             fmt::format("seeded_rows={}", seeded_rows(sol)));
 #endif
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -2619,7 +2625,7 @@ TEST(SqpSolverRestorationSeed, TheIndependentWorkingSetReachesTheSameCertifiedAn
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -2650,7 +2656,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         // fixture (measured: kRestore in both configs with it, kReject in Debug
         // without); the seeding rule itself is the same at either site.
         opts.row_scaling = true;
-        opts.advanced.qp_failure_step = false; // pre-failure-step route (family note)
+        opts.advanced.qp_failure_step = false;            // pre-failure-step route (family note)
         opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -2684,7 +2690,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         }
 #endif
         EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
     }
 }
 
@@ -2745,7 +2751,7 @@ TEST(SqpSolverRestorationSeed, AWorseElasticCandidateIsRefusedOnTheSameModel) {
     EXPECT_EQ(StepVerdict::kRestore,
               sol.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject));
     EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
 }
 
 // A ZERO STEP IS NOT A CANDIDATE. This fixture's ladder exhausts AT the bound
@@ -2820,7 +2826,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
         const bool refused_signature =
-            sol.status == SolveStatus::kInfeasible && sol.infeasibility_certified &&
+            static_cast<bool>(hven::test_support::stationary_and_unproved(sol)) &&
             seeded_rows(sol) == 0 && sol.counters.restoration_iters >= 1 &&
             sol.counters.nonfinite_step_rollbacks == 0 && model.poisoned == 1;
         // THE KILL: mutant M7 (jacobian_values_finite dropped) reaches this
@@ -2839,7 +2845,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
         // (poisoned >= 1), and the kill half above holds at every k.
         if (k >= 2 && k <= 8) {
             EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-            EXPECT_TRUE(sol.infeasibility_certified);
+            EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
             EXPECT_NEAR(sol.x(0), std::sqrt(0.5), 1e-3);
             EXPECT_NEAR(sol.x(1), std::sqrt(0.5), 1e-3);
             EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
@@ -2973,7 +2979,7 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
                                          seeded_rows(sol), saw_restore_row, saw_reject_row));
 #endif
     EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
 }
 
 TEST(SqpSolverRestorationSeed, TheOffDiagonalStartOffersTheLadderStepAndTheGuardRefusesIt) {
@@ -3283,7 +3289,8 @@ TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     ASSERT_EQ(sol.status, SolveStatus::kInfeasible);
-    ASSERT_TRUE(sol.infeasibility_certified) << "fixture premise: the CERTIFIED terminal arm";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(sol))
+        << "fixture premise: the terminal arm that passed the first-order test";
     EXPECT_EQ(sol.counters.restoration_entries, 1);
 
     // h_out ABOVE feas_tol is what says this entry took the other arm -- no
@@ -3424,7 +3431,8 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     ASSERT_EQ(converged.counters.restoration_entries, 1);
 #else
     if (converged.status == SolveStatus::kInfeasible) {
-        EXPECT_TRUE(converged.infeasibility_certified) << "an infeasibility verdict is certified";
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(converged))
+            << "the point passed the first-order test";
     }
     if (converged.status != SolveStatus::kInfeasible ||
         converged.counters.restoration_entries != 1) {
@@ -3478,7 +3486,7 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     // AND EACH AGREES WITH THE EXIT IT IMPLIES. The certificate gate hangs off
     // the sub-solve's `kOptimal` arm, so a cut-off sub-solve cannot certify --
     // and this is a REFUSAL BY ARM, not a refusal by residual.
-    EXPECT_TRUE(converged.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(converged));
     EXPECT_FALSE(cut_off.infeasibility_certified);
     EXPECT_EQ(cut_off.status, SolveStatus::kIterationLimit);
 
@@ -3782,7 +3790,7 @@ TEST(RestorationResumeReductionOption, ACertifyingSubSolveKeepsItsCertificate) {
               0.999 * sol.counters.diagnostics.restoration_h_in);
     EXPECT_EQ(sol.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(sol.infeasibility_certified);
+    EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
 }
 
 // =========================================================================
@@ -5309,7 +5317,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
@@ -5372,7 +5380,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
             EXPECT_GE(h.sqp->trust_radius, opts.trust_region_min) << "trial " << h.iteration;
         }
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
         const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
         EXPECT_NEAR(c.h, 2.0 - std::sqrt(2.0), 1e-6);
         EXPECT_LE(c.stationarity, opts.common.optimality_tol);
@@ -5425,7 +5433,7 @@ TEST(SqpSolverRestorationSeed, TheElasticSiteOfferIsGatedByTheOption) {
                 SqpSolver(opts).solve(hven::detail::problem_ref(model), (model).start_point());
             seeded[offer ? 1 : 0] = seeded_rows(sol);
             EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
-            EXPECT_TRUE(sol.infeasibility_certified);
+            EXPECT_TRUE(hven::test_support::stationary_and_unproved(sol));
             EXPECT_EQ(1, sol.counters.restoration_entries);
             EXPECT_NEAR(sol.x(0), 1.0 / std::sqrt(2.0), 1e-5);
         }

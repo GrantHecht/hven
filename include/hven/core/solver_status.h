@@ -134,25 +134,28 @@ enum class QpInexactDisposition {
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
 ///
-/// kInfeasible has two shapes on the SQP engine, told apart by
-/// SolveResult::infeasibility_certified:
-/// - Certified (stop reason kNone): the restoration phase reached a stationary point of
-///   the infeasibility measure h at which h is still above feasibility_tol (the
-///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
-///   the second-order check. No first-order direction reduces the constraint violation
-///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
+/// kInfeasible means that the solve stopped at a point that still violates the constraints. It
+/// does not prove that the problem has no feasible point. SolveResult::infeasibility_certified
+/// says whether the constraints linearized at that point were proved to have no solution within
+/// the variable bounds.
+///
+/// On the SQP engine the stop reason tells two shapes apart:
+/// - kNone, certified or not: the restoration phase met its own convergence test, so the slope of
+///   the infeasibility measure h at `x`, within the variable bounds, is zero to
+///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion); the largest
+///   violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point.
+///   SolveResult::infeasibility_second_order says what that check established:
 ///   kPassed (the second-order necessary condition holds on the critical cone to the stated
 ///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
 ///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
 ///   check could not decide, or ran under differenced second derivatives on a cone of
-///   dimension > 0 and found nothing; a first-order certificate, as other solvers report).
-/// - Not certified: the sub-solve converged with h above feasibility_tol but the
-///   certificate gate refused it (sqp.restoration_proximity > 0, stop reason kNone), the QP
+///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
+///   can be above the tolerance; the check then does not run (kNotRun).
+/// - Any other reason, never certified: the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
 ///   lower-violation point (exact second derivatives: a proved local decrease of h;
 ///   differenced: a strictly lower point within the local radius at three shrinking scales)
-///   and no escape to it was taken (kRestorationSecondOrderRefuted). No claim is made about
-///   the model.
+///   and no escape to it was taken (kRestorationSecondOrderRefuted).
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -236,8 +239,8 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///        `IpmPhaseReport::stop_reason`).
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
-/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible (and, on the SQP,
-/// the uncertified kInfeasible of a refused certificate gate at sqp.restoration_proximity > 0).
+/// kIterationLimit, kWorkLimit, kTimeLimit and the SQP's kInfeasible when its restoration phase
+/// converged, certified or not.
 /// Every other value names which of the engine's exits produced the status beside it. As with
 /// SolveStatus, each engine reaches a subset; the engines column below says which.
 enum class StopReason {
@@ -350,7 +353,8 @@ enum class StopReason {
 ///        kInfeasible verdict (SolveResult::infeasibility_second_order).
 enum class SecondOrderCheckState {
     /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
-    /// engine, or a certificate gate that refused before the check could run. The default.
+    /// engine, or a restored point that did not pass the first-order test, so that the check did
+    /// not run (sqp.restoration_proximity > 0 only). The default.
     kNotRun = 0,
     /// The single-multiplier second-order necessary condition holds on the critical cone TO
     /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
@@ -368,7 +372,7 @@ enum class SecondOrderCheckState {
     /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
     /// unclean numerics, or a stop (a stop token or a callback's stop, alike), deadline or
     /// exhausted factorization budget already in force when it started (it then does no
-    /// work). The certificate is first-order only.
+    /// work). Only the first-order test of the restoration phase stands behind the exit.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
     /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a

@@ -4698,8 +4698,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4720,8 +4720,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4742,8 +4742,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4764,8 +4764,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4786,8 +4786,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4808,8 +4808,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4830,8 +4830,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -4852,8 +4852,8 @@ struct SqpDiagnosticCounters {
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
     ///        violation it claims, past the first-order certificate gate -- so a solve that
     ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
-    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
-    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        run = `_passed` (the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
     ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
@@ -8388,9 +8388,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8418,9 +8418,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8448,9 +8448,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8478,9 +8478,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8508,9 +8508,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8538,9 +8538,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8568,9 +8568,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
@@ -8598,9 +8598,9 @@ struct SqpCounters {
       "       violation it claims, past the first-order certificate gate -- so a solve that\n"     \
       "       never reaches one reads 0 in all eight. `restoration_second_order_checks` = "        \
       "checks\n"                                                                                   \
-      "       run = `_passed` (certified; the necessary condition holds on the cone, "             \
+      "       run = `_passed` (the necessary condition holds on the cone, "                        \
       "exhaustively)\n"                                                                            \
-      "       + `_limited` (certified to first order only; "                                       \
+      "       + `_limited` (the check could not decide; "                                          \
       "SolveResult::infeasibility_second_order\n"                                                  \
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
