@@ -900,7 +900,7 @@ theorem gridModel_hyps :
         |GridModel.gridModel.fl x - x| ≤ |z - x| :=
   ⟨fun _ => Iff.rfl, fun x z hz => (GridModel.gridFl_nearest x).2 z hz⟩
 
-/-! ### A rounded window can exclude points of the exact one -/
+/-! ### A window rounded to nearest can exclude points of the exact one -/
 
 /-- The only grid number in `[1, 1 + 2⁻⁵³]` is `1`. -/
 theorem isDyad_eq_one {z : ℝ} (hz : IsDyad z) (h1 : 1 ≤ z) (h2 : z ≤ 1 + HoleModel.U) : z = 1 := by
@@ -939,10 +939,13 @@ theorem isDyad_eq_one {z : ℝ} (hz : IsDyad z) (h1 : 1 ≤ z) (h2 : z ≤ 1 + H
   push_cast at hz
   exact mul_right_cancel₀ (by positivity : (2 : ℝ) ^ 52 ≠ 0) (by rw [hz]; norm_num)
 
-/-- **The stored window can be smaller than the exact one, and infeasibility does not carry over**
-(RULE-LEVEL counterexample, for every nearest rounding on the grid; no code path is claimed). Centre
-`1`, half-width `Δ = 2⁻⁵⁴`, a second variable fixed at `y = Δ`, the row `x − y ≥ 1`. All data are doubles.
-The exact window `x ≤ 1 + Δ` contains a feasible point; the stored window `x ≤ fl (1 + Δ)` contains none. -/
+/-- **An example in which the stored window is smaller than the exact one, and infeasibility does
+not carry over** (RULE-LEVEL counterexample, for every nearest rounding on the grid; no code path
+is claimed). Centre `1`, half-width `Δ = 2⁻⁵⁴`, a second variable fixed at `y = Δ`, the row
+`x − y ≥ 1`. All data are doubles. The exact window `x ≤ 1 + Δ` contains a feasible point; the stored
+window `x ≤ fl (1 + Δ)` contains none. Only this example is claimed: rounding to nearest can also
+move a side outward (`nearest_side_outside`), and `WindowInward` has the window whose sides are
+always rounded inward. -/
 theorem window_rounds_inward {fl : ℝ → ℝ} (h : IsNearest fl) :
     let Δ := HoleModel.U / 2
     IsDyad Δ ∧ (∃ x y : ℝ, x ≤ 1 + Δ ∧ y = Δ ∧ 1 ≤ x - y) ∧

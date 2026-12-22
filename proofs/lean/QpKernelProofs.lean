@@ -43,6 +43,7 @@ import QpKernelProofs.Phase1Labels
 import QpKernelProofs.DriftModel
 import QpKernelProofs.SnapBox
 import QpKernelProofs.TwoSum
+import QpKernelProofs.WindowInward
 import QpKernelProofs.PhiConvert
 import QpKernelProofs.LuCert
 import QpKernelProofs.RepairInput
@@ -155,6 +156,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   and the trust-region window cannot cross.
 * `QpKernelProofs.TwoSum` — TwoSum is exact under any nearest rounding on the 53-bit
   grid with gradual underflow, and this does not follow from the abstract model.
+* `QpKernelProofs.WindowInward` — the trust-region window with its sides rounded inward lies in
+  the exact window, contains all its grid points and is never empty.
 * `QpKernelProofs.PhiConvert` — a reading by approximate inverse rows bounds the squared Frobenius
   norm of the inverse without the dimension as a factor.
 * `QpKernelProofs.LuCert` — slack reduction for `±1` slack columns, a lower bound on the

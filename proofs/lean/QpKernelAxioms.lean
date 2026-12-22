@@ -1329,3 +1329,20 @@ import QpKernelProofs
 #print axioms QpKernelProofs.Refresh.Step.carried_diff
 #print axioms QpKernelProofs.refresh_carried_two
 #print axioms QpKernelProofs.MultiplierBound.residual_prog
+-- WindowInward: the window with its sides rounded inward
+#print axioms QpKernelProofs.gridFloor_isGreatest
+#print axioms QpKernelProofs.gridCeil_isLeast
+#print axioms QpKernelProofs.gridFloor_exact
+#print axioms QpKernelProofs.gridCeil_exact
+#print axioms QpKernelProofs.window_up_inward
+#print axioms QpKernelProofs.window_lo_inward
+#print axioms QpKernelProofs.window_inward_ordered
+#print axioms QpKernelProofs.window_inward_zero
+#print axioms QpKernelProofs.window_inward_feasible
+#print axioms QpKernelProofs.gridFloor_of_nearest_le
+#print axioms QpKernelProofs.gridFloor_of_nearest_gt
+#print axioms QpKernelProofs.gridFloor_add
+#print axioms QpKernelProofs.gridCeil_sub
+#print axioms QpKernelProofs.isDyad_gap
+#print axioms QpKernelProofs.nearest_side_outside
+#print axioms QpKernelProofs.inward_excludes_reals
