@@ -38,6 +38,18 @@ void check_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
         throw std::invalid_argument(fmt::format(
             "reduced Hessian run: H has {} rows and the matrix {} columns", h.n, a.cols()));
     }
+    if (h.n > 0) { // the starts first: the entries are found by them
+        const auto bad_starts = [&] {
+            return h.outer == nullptr || h.outer[0] != 0 ||
+                   !std::is_sorted(h.outer, h.outer + h.n + 1);
+        };
+        if (bad_starts() ||
+            (h.outer[h.n] > 0 && (h.inner == nullptr || h.values == nullptr ||
+                                  std::any_of(h.inner, h.inner + h.outer[h.n],
+                                              [&](auto i) { return i < 0 || i >= h.n; })))) {
+            throw std::invalid_argument("reduced Hessian run: malformed H");
+        }
+    }
     std::vector<std::uint8_t> seen(at(a.cols() + a.rows), 0);
     for (const Index l : reduced) {
         if (l < 0 || l >= a.cols() + a.rows || seen[at(l)] != 0) {
@@ -181,16 +193,20 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
     const std::size_t count = reduced.size();
     ReducedRun out;
     out.sigma = m == 0 ? BasisSigma{cert::EvidenceClass::kCertified, kInf} : solver.sigma();
-    if (count == 0) {
-        out.positive_definite = true;
-        out.error = 0.0;
-        return out;
-    }
     const auto ended = [&](ReducedReason reason, Index label = -1) {
         out.reason = reason;
         out.label = label;
         return out;
     };
+    const bool sigma_fails = m > 0 && !usable(out.sigma);
+    if (count == 0) {
+        out.error = 0.0;
+        if (sigma_fails) { // B can be singular, and then a direction is left
+            return ended(ReducedReason::kSigma);
+        }
+        out.positive_definite = true;
+        return out;
+    }
     if (!cert::FpEnvGuard::supported()) {
         return ended(ReducedReason::kUnsupported);
     }
@@ -264,7 +280,7 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
 
     out.matrix = std::move(matrix);
     out.error = cert::reduced_error_bound(column_bound);
-    if (m > 0 && !usable(out.sigma)) {
+    if (sigma_fails) {
         return ended(ReducedReason::kSigma);
     }
     if (!std::isfinite(out.error)) {
