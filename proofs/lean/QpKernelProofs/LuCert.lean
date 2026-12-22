@@ -311,7 +311,8 @@ inductive Step : State m → State m → Prop
       (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
       (hb : M.weylBound Φ ρs γs ε = some Φ') :
       Step ⟨diagonal rO * AO * diagonal cO, some Φ⟩ ⟨diagonal rN * AN * diagonal cN, some Φ'⟩
-  /-- Nothing changes. -/
+  /-- Nothing changes. This is also the event of an exchange that fails and leaves the old basis:
+  the bound belongs to the matrix, not to its factors. -/
   | keep (s : State m) : Step s s
   /-- Two events that leave the same basis with two bounds: keep the smaller. -/
   | best {s : State m} {B' : Matrix (Fin m) (Fin m) ℝ} {Φ₁ Φ₂ : ℝ} (h₁ : Step s ⟨B', some Φ₁⟩)
