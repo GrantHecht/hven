@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <limits>
 #include <span>
 #include <vector>
 
@@ -49,11 +48,13 @@ inline constexpr Index kExpandLengthIncrement = 10;
 [[nodiscard]] bool rate_counts(double rate, double direction_norm, bool entering);
 
 /// The part of a correction that can be made: `fraction`, or less if a variable `distance` away
-/// from a side that holds reaches it sooner at `speed` > 0 per whole correction. `direction_norm`
-/// is the largest speed of the correction; the present rule has no test for a speed that is
-/// rounding noise and does not read it.
+/// from a side that holds reaches it sooner at `speed` > 0 per whole correction. A speed of at most
+/// 2^-12 delta_min sets no limit, and neither does a quotient that overflows: a clamp then stops
+/// the variable. `delta_min` is the smallest feasibility tolerance of a finite row side, scaled as
+/// the rows are, 0 if there is none; so all these clamps together change the activity of a row of n
+/// entries and norm 1 by at most sqrt(n) 2^-12 of its tolerance.
 [[nodiscard]] double limit_correction(double fraction, double distance, double speed,
-                                      double direction_norm);
+                                      double delta_min);
 
 /// The largest residual at which a row side that is neither working nor violated stays out of the
 /// violated set while the expansion is frozen:
@@ -77,16 +78,19 @@ struct HardSide {
     bool row;
 };
 struct RatioTest {
-    double limit =
-        std::numeric_limits<double>::infinity(); ///< pass 1: no side passes its tolerance
-    double step = std::numeric_limits<double>::infinity();
-    Index blocker = -1; ///< index into the sides, -1 if there is none
+    Index binding = -1; ///< index of the side that gave the limit; -1: no side stops the step
+    Index blocker = -1; ///< index of the side the step ends at; -1 exactly if binding is
+    double limit = 0.0; ///< pass 1: no side passes its tolerance. Read only if binding >= 0
+    double step = 0.0;  ///< read only if blocker >= 0
 };
 /// Pass 1 finds the longest step at which every side stays within its tolerance. Pass 2 takes,
 /// among the sides reached by then, the one with the largest rate, ties to the smallest label. The
 /// step goes exactly to a bound; to a row side it is at least the minimum step and at most the
-/// limit.
+/// limit. A side whose distance over rate overflows takes part in neither pass.
 [[nodiscard]] RatioTest ratio_test(std::span<const HardSide> sides);
+/// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side takes part whatever the
+/// comparison of the two quotients says, so there always is a blocker.
+[[nodiscard]] RatioTest second_pass(std::span<const HardSide> sides, double limit, Index binding);
 
 /// A violated side, reached after `step`; its contribution to the slope, -rate, ends there.
 struct Breakpoint {
@@ -95,11 +99,14 @@ struct Breakpoint {
     double rate;
 };
 struct BreakpointSearch {
-    double step = std::numeric_limits<double>::infinity();
-    Index index = -1; ///< into the sorted breakpoints, -1 if there is none
+    Index index = -1;  ///< into the sorted breakpoints, -1 if there is none
+    double step = 0.0; ///< read only if index >= 0
 };
 /// The first breakpoint at which the slope of the sum of infeasibilities is no longer negative, or
 /// the last one. Sorts the breakpoints by step, then label.
 [[nodiscard]] BreakpointSearch breakpoint_search(std::vector<Breakpoint> &points, double slope);
+
+/// Whether the ratio test decides the step: it has a side, and no breakpoint comes before it.
+[[nodiscard]] bool side_stops_first(const RatioTest &hard, const BreakpointSearch &sum);
 
 } // namespace hven::detail::kernel

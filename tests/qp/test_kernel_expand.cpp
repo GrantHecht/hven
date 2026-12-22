@@ -3,7 +3,7 @@
 
 // The expanding tolerance, the two-pass ratio test and the breakpoint search of the QP kernel.
 
-#include <limits>
+#include <cmath>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -13,8 +13,6 @@
 namespace {
 
 using namespace hven::detail::kernel;
-
-constexpr double kInf = std::numeric_limits<double>::infinity();
 
 HardSide bound(Index label, double residual, double rate) {
     return {label, residual, rate, 0.0, 0.0, false};
@@ -44,11 +42,21 @@ TEST(KernelExpand, ARateCountsFromTheAbsoluteThresholdOn) {
     }
 }
 
-TEST(KernelExpand, TheNearestSideLimitsACorrectionAtAnySpeed) {
-    EXPECT_EQ(limit_correction(1.0, 3.0, 2.0, 2.0), 1.0);
-    EXPECT_EQ(limit_correction(1.0, 1.0, 2.0, 2.0), 0.5);
-    EXPECT_EQ(limit_correction(0.25, 1.0, 2.0, 2.0), 0.25);
-    EXPECT_EQ(limit_correction(1.0, 0.0, 3.7e-27, 1e8), 0.0);
+TEST(KernelExpand, TheNearestSideLimitsACorrection) {
+    EXPECT_EQ(limit_correction(1.0, 3.0, 2.0, 1.0), 1.0);
+    EXPECT_EQ(limit_correction(1.0, 1.0, 2.0, 1.0), 0.5);
+    EXPECT_EQ(limit_correction(0.25, 1.0, 2.0, 1.0), 0.25);
+}
+
+// A variable at its bound blocks the correction, unless all of it moves the variable by no more
+// than a harmless part of the smallest row tolerance.
+TEST(KernelExpand, AHarmlessMoveDoesNotLimitACorrection) {
+    for (const double delta : {1e-9, 1.0}) {
+        EXPECT_EQ(limit_correction(1.0, 0.0, 0x1p-12 * delta, delta), 1.0);
+        EXPECT_EQ(limit_correction(1.0, 0.0, 0x1p-11 * delta, delta), 0.0);
+    }
+    EXPECT_EQ(limit_correction(1.0, 0.0, 1e-300, 0.0), 0.0);   // no finite row side
+    EXPECT_EQ(limit_correction(1.0, 1e300, 1e-300, 0.0), 1.0); // the quotient overflows
 }
 
 // In units of delta, at the tolerance 0.5.
@@ -67,9 +75,41 @@ TEST(KernelExpand, FrozenThresholdCapsTheSum) {
 
 TEST(KernelExpand, NoSideNoLimit) {
     const RatioTest r = ratio_test({});
+    EXPECT_EQ(r.binding, -1);
     EXPECT_EQ(r.blocker, -1);
-    EXPECT_EQ(r.step, kInf);
-    EXPECT_EQ(r.limit, kInf);
+}
+
+// A side whose quotient overflows cannot stop the step, not even as the only one.
+TEST(KernelExpand, ASideWhoseQuotientOverflowsIsLeftOut) {
+    const HardSide far = bound(0, -1e300, 1e-300);
+    EXPECT_EQ(ratio_test(std::vector<HardSide>{far}).binding, -1);
+    const std::vector<HardSide> sides{far, bound(1, -1.0, 1.0)};
+    const RatioTest r = ratio_test(sides);
+    EXPECT_EQ(r.binding, 1);
+    EXPECT_EQ(r.blocker, 1);
+    EXPECT_EQ(r.step, 1.0);
+}
+
+// The binding side is a candidate by its index: rounding can put its own quotient above the limit.
+TEST(KernelExpand, TheBindingSideIsACandidateWhateverItsQuotient) {
+    const std::vector<HardSide> sides{bound(0, -1.0, 1.0)};
+    const RatioTest r = second_pass(sides, std::nextafter(1.0, 0.0), 0);
+    EXPECT_EQ(r.blocker, 0);
+    EXPECT_EQ(r.step, 1.0); // the bound itself
+}
+
+TEST(KernelExpand, ASideStopsBeforeABreakpointAsFar) {
+    RatioTest hard;
+    BreakpointSearch sum;
+    EXPECT_FALSE(side_stops_first(hard, sum));
+    sum = {0, 2.0};
+    EXPECT_FALSE(side_stops_first(hard, sum));
+    hard.binding = hard.blocker = 0;
+    hard.step = 2.0;
+    EXPECT_TRUE(side_stops_first(hard, sum));
+    hard.step = 3.0;
+    EXPECT_FALSE(side_stops_first(hard, sum));
+    EXPECT_TRUE(side_stops_first(hard, {}));
 }
 
 TEST(KernelExpand, StepEndsExactlyAtABound) {
@@ -140,7 +180,6 @@ TEST(KernelExpand, SearchEndsAtTheLastBreakpoint) {
     EXPECT_EQ(s.index, 1);
     std::vector<Breakpoint> none;
     EXPECT_EQ(breakpoint_search(none, -1.0).index, -1);
-    EXPECT_EQ(breakpoint_search(none, -1.0).step, kInf);
 }
 
 TEST(KernelExpand, EqualBreakpointsGoByLabel) {

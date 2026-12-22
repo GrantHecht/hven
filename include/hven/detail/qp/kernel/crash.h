@@ -48,11 +48,13 @@ struct StartingLabels {
 /// chooses the basic ones; a row it finds no pivot for keeps its slack basic. Slacks of all other
 /// rows are basic. Structurals that are neither held nor chosen are placed as in cold_crash.
 ///
-/// If the factorization overflows, no structural is chosen: every row starts with a basic slack.
-/// `reason` is the status of a factorization that ran out of storage or failed (the labels are
-/// then those of the slack basis), kNone otherwise.
+/// Without a factorization no structural is chosen: every row starts with a basic slack, and the
+/// held structurals stay held.
 struct SeededCrash {
     StartingLabels labels;
+    /// The factorization overflowed or ran out of storage.
+    bool failed = false;
+    /// The status of a factorization that ended in any other way, kNone otherwise.
     basis::BasisReason reason = basis::BasisReason::kNone;
     Index rows_released = 0; ///< rows of the guess that do not work at the start
 };
