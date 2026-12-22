@@ -20,8 +20,10 @@
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/optimality_ratio.h>
 
 #include "build_mode.h"
+#include "optimality_state.h"
 
 namespace hven::detail::kernel {
 
@@ -32,6 +34,7 @@ using basis::LayerOutcome;
 inline constexpr double kInf = std::numeric_limits<double>::infinity();
 // Of the optimality tolerance: reduced costs and slopes.
 inline constexpr double kSlopeFactor = 10.0;
+inline constexpr Index kResetsAtOptimum = 2;
 
 inline std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -62,10 +65,12 @@ class Solve {
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
           layer_upper_(problem.upper) {}
 
-    void run(const KernelStart &start);
+    // With `optimize` the optimality phase follows a feasible end.
+    void run(const KernelStart &start, bool optimize);
 
   private:
-    enum class Next { kGoOn, kNewIteration, kEnd };
+    // kReentry: from the optimality phase back to phase 1.
+    enum class Next { kGoOn, kNewIteration, kReentry, kEnd };
     enum class Answer { kStepped, kNewIteration, kEnd, kFeasible, kBarred, kOptimum };
     enum class ResetKind { kSequenceEnd, kOptimum };
     enum class Opening { kNothing, kOpened, kEnd };
@@ -211,6 +216,7 @@ class Solve {
     // ---- the phases --------------------------------------------------------------------------
 
     void solve(const KernelStart &start, Index cap);
+    void phase1(Index cap);
     bool set_start(const KernelStart &start);
     bool phase0();
     Next iterate();
@@ -228,6 +234,45 @@ class Solve {
     bool certify_infeasible();
     // Gives the snapped pairs their whole ranges, once in a solve.
     Opening open_pairs();
+
+    // ---- the optimality phase (optimality_phase.cpp) ------------------------------------------
+
+    // kDone: the iteration is over. kAgain: the factors were made anew, so the choice is too.
+    // kGoOn: the part asked for is done.
+    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
+
+    [[nodiscard]] LabelState state(Index l) const { // the layer needs a row
+        return started_ ? layer_.state(l) : out_.labels.state[at(l)];
+    }
+    [[nodiscard]] Index superbasic_limit() const {
+        return two_.on ? options_.superbasic_limit : basis::kNoSuperbasicLimit;
+    }
+    [[nodiscard]] cert::EndPoint end_point_of_step(std::span<const double> x) const;
+    [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
+    [[nodiscard]] bool beyond_tolerance(Index l, double multiplier) const;
+
+    // kEnd or kReentry.
+    Next optimality(Index cap);
+    // These return false if the solve has ended.
+    bool start_optimality();
+    bool read_gradient(); // at x, as cost_, with its error and the tolerance of a multiplier
+    bool relabel(Index l, LabelState to);
+    bool hold_superbasics();
+    Next optimality_iteration();
+    Next optimality_reset(ResetKind kind);
+    // Releases the temporary label that is to move next, or says that there is none.
+    Work release();
+    Work read_multipliers();
+    // The direction in which q moves at `rate` and the basis with it; everything else stands.
+    Work read_direction(Index q, double rate);
+    // A step along the carried direction and what follows from it.
+    Work follow_direction();
+    void read_rates();
+    void collect_optimality_sides();
+    // The column that is to enter for the basic label r.
+    Work find_entering(Index r, EnteringChoice &choice);
+    // The label of the stop becomes nonbasic at its side, at the present x.
+    Work add_side(const Stop &stop, bool moved);
 
     KernelProblem &p_;
     const KernelOptions &options_;
@@ -300,6 +345,9 @@ class Solve {
     Candidate within_{0, -1,
                       0};      // the largest reduced cost of the pass that is within the threshold
     bool passed_over_ = false; // the pass tried a label
+
+    Index phase1_iterations_ = 0; // over all visits
+    OptimalityState two_;
 };
 
 } // namespace hven::detail::kernel

@@ -311,6 +311,16 @@ ProblemReading read_problem(const KernelInput &in) {
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
     p.trust_radius = in.trust_radius;
+    p.cost.assign(in.cost.begin(), in.cost.end());
+    if (in.hessian.outer == nullptr) {
+        p.hessian_start.assign(at(n + 1), 0);
+    } else {
+        const cert::SymCsrView &h = in.hessian;
+        const Index entries = h.outer[n];
+        p.hessian_start.assign(h.outer, h.outer + n + 1);
+        p.hessian_index.assign(h.inner, h.inner + entries);
+        p.hessian_values.assign(h.values, h.values + entries);
+    }
     const std::vector<Pair> given = pairs;
     for (Index l = 0; l < n + m; ++l) {
         if (!settle_pair(pairs[at(l)], l, in.feasibility_tolerance, p.snapped)) {

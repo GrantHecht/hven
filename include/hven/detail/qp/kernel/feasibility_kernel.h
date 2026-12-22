@@ -93,6 +93,7 @@ enum class TraceKind : std::uint8_t {
     kReturn,     ///< a return to the saved point was due; value: 1 made, 0 refused, because of the
                  ///< barred label or (-1) by the test of the saved point
     kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
+    kOptimalityPhase, ///< the optimality phase began; value: the superbasics it holds
 };
 struct TraceEvent {
     TraceKind kind;
@@ -111,6 +112,9 @@ struct KernelOptions {
     /// Status and reason do not change. For a phase that can go on from there; without one the end
     /// point of phase 1 is the plainer answer.
     bool return_to_saved = false;
+    /// The most superbasics a repair may leave in the optimality phase; one that leaves more ends
+    /// the solve with kSizeLimit.
+    Index superbasic_limit = 1000;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -123,6 +127,8 @@ enum class KernelStatus : std::uint8_t {
     kInfeasible,
     kIterationLimit,
     kNumericalError,
+    kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
+    kNoVerdict, ///< the optimality phase needs a rule that this version does not have
 };
 enum class KernelReason : std::uint8_t {
     kNone,
@@ -136,6 +142,16 @@ enum class KernelReason : std::uint8_t {
     kFpEnvironmentUnsupported, ///< no guard for this target, or not rounding to nearest
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
+    // The optimality phase.
+    kUnbounded,          ///< no side stops a direction of descent; no proof
+    kRankUndecided,      ///< a side with too small a pivot stops the step at length 0
+    kDescentUncertified, ///< no step along a direction of descent could be certified
+    kCurvatureUndecided, ///< the curvature along a direction has no certified sign
+    // Of kNoVerdict.
+    kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
+    kTerminalUntested,           ///< nothing is left to release: x can be optimal
+    kReleaseNotAvailable,        ///< a working row or a variable on a bound is to be released
+    kReducedHessianNotAvailable, ///< x is a minimizer along a line
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
@@ -209,6 +225,22 @@ struct KernelCounters {
     Index rows_unmet_kept_refused = 0;  ///< not made: the saved point failed its test
 };
 
+/// Of the optimality phase; repairs there are counted here, everything else that both phases do in
+/// KernelCounters.
+struct OptimalityCounters {
+    Index starts = 0;       ///< feasible ends it went on from
+    Index iterations = 0;   ///< of KernelResult::iterations
+    Index held = 0;         ///< superbasics it made temporary
+    Index released = 0;     ///< temporaries it let go
+    Index steps = 0;        ///< of positive length
+    Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
+    Index exact_line_models = 0;        ///< directions read by exact sums
+    Index barred_candidate_skipped = 0; ///< exchanges in which a barred column had a larger entry
+    Index unsound_exchanges = 0;        ///< with an entry below kPivotTolerance
+    Index repaired_columns = 0;
+    Index reentries = 0; ///< resets after which the feasibility phases had to go on
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -259,6 +291,7 @@ struct KernelResult {
     std::vector<SnappedPair> snapped; ///< an opened one with its value at x
     std::vector<Index> trust_region_pins;
     KernelCounters counters;
+    OptimalityCounters optimality;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

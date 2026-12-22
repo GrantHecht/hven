@@ -105,6 +105,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
     qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1 (solve.h)
     qp/kernel/kernel_problem.cpp     # detail/qp/kernel/kernel_problem.h: the scaled problem
+    qp/kernel/optimality_phase.cpp   # detail/qp/kernel/optimality_phase.h: phase 2 (solve.h)
     qp/kernel/optimality_ratio.cpp   # detail/qp/kernel/optimality_ratio.h: phase-2 step lengths
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
@@ -327,10 +328,10 @@ endif()
 # OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
 # qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, OUT of
 # the PCH on the same footing, and out of a build with HVEN_FP_MODE=FAST; its optimality phase
-# added qp/kernel/optimality_ratio.cpp, likewise). Every source since the 29th has
+# added qp/kernel/optimality_ratio.cpp and qp/kernel/optimality_phase.cpp, likewise). Every source since the 29th has
 # stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 82)
+set(_hven_expected_source_count 83)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count
