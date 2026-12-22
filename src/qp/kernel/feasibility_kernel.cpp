@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <span>
@@ -184,9 +185,12 @@ class Solve {
     }
     // The same for a reason found here: the layer counts it.
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
-    // Phase 1 has no violated side left. The only way to kFeasible.
+    // Phase 1 has no violated side left.
     Next hand_over();
-    void read_tests();
+    // The only way to kFeasible, right after both tests have passed at x.
+    void end_feasible();
+    // Both tests of an end point.
+    void read_tests(std::span<const double> x);
     [[nodiscard]] bool tests_passed() const { return end_point_.passed && row_test_.passed; }
     // False: the solve has ended.
     bool correct_rows();
@@ -196,6 +200,8 @@ class Solve {
     [[nodiscard]] bool return_due() const;
     void put_back();
     void report_rows();
+    // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
+    bool clamped_point_is_feasible();
     void end_without_verdict();
     bool fit_labels();
     void write_result();
@@ -204,6 +210,10 @@ class Solve {
 
     void refresh_activity();
     void read_shift(Index row);
+    void read_shifts(); // of all working rows
+#ifdef HVEN_TESTING
+    void move_by(const std::function<void(std::span<double>)> &hook);
+#endif
     // With `entering` as a basic label in place of `leaving`, if they are given.
     void find_violations(Index entering = -1, Index leaving = -1);
     // False: the solve has ended.
@@ -349,6 +359,24 @@ void Solve::read_shift(Index row) {
         throw NonfiniteRow{};
     }
 }
+
+void Solve::read_shifts() {
+    for (Index i = 0; i < m_; ++i) {
+        if (started_ && working(i)) {
+            read_shift(i);
+        }
+    }
+}
+
+#ifdef HVEN_TESTING
+void Solve::move_by(const std::function<void(std::span<double>)> &hook) {
+    if (hook) {
+        hook(x_);
+        refresh_activity();
+        read_shifts();
+    }
+}
+#endif
 
 void Solve::find_violations(Index entering, Index leaving) {
     violated_.clear();
@@ -644,11 +672,7 @@ Solve::Next Solve::reset(ResetKind kind) {
                 return Next::kEnd;
             }
             take_step();
-            for (Index i = 0; i < m_; ++i) {
-                if (working(i)) {
-                    read_shift(i);
-                }
-            }
+            read_shifts();
             trace(TraceKind::kResetMove, -1, theta);
         }
         break;
@@ -1145,11 +1169,11 @@ Solve::Opening Solve::open_pairs() {
 
 // ---- the ends --------------------------------------------------------------------------------
 
-// Both tests of an end point at x: rows and bounds against tolerances that grow with x, and the
-// caller's rows against the absolute one.
-void Solve::read_tests() {
-    end_point_ = end_point_at(x_);
-    row_test_ = cert::read_rows(rows(), x_, p_.feasibility_tolerance, failed_);
+// Rows and bounds against tolerances that grow with x, and the caller's rows against the absolute
+// one.
+void Solve::read_tests(std::span<const double> x) {
+    end_point_ = end_point_at(x);
+    row_test_ = cert::read_rows(rows(), x, p_.feasibility_tolerance, failed_);
     out_.end_row = end_point_.row;
     out_.end_residual = end_point_.residual;
     out_.end_tolerance = end_point_.tolerance;
@@ -1164,23 +1188,14 @@ void Solve::read_tests() {
 Solve::Next Solve::hand_over() {
     for (;;) {
 #ifdef HVEN_TESTING
-        if (testing::FeasibilityKernelSeam::on_end_point) {
-            testing::FeasibilityKernelSeam::on_end_point(x_);
-            refresh_activity();
-            for (Index i = 0; i < m_; ++i) {
-                if (started_ && working(i)) {
-                    read_shift(i);
-                }
-            }
-        }
+        move_by(testing::FeasibilityKernelSeam::on_end_point);
 #endif
-        read_tests();
+        read_tests(x_);
         if (m_ > 0 && !correct_rows()) {
             return Next::kEnd;
         }
         if (tests_passed()) {
-            fix_released_slacks();
-            end(KernelStatus::kFeasible, KernelReason::kNone);
+            end_feasible();
             return Next::kEnd;
         }
         if (m_ == 0 || release_used_) {
@@ -1195,6 +1210,11 @@ Solve::Next Solve::hand_over() {
         }
         // Phase 1 has nothing to do at the new tolerances either: no iteration is spent on that.
     }
+}
+
+void Solve::end_feasible() {
+    fix_released_slacks();
+    end(KernelStatus::kFeasible, KernelReason::kNone);
 }
 
 // Up to two attempts for each time the tests fail; one that is not kept would only be repeated.
@@ -1257,12 +1277,8 @@ Solve::Correction Solve::correct_once() {
         return Correction::kGivenUp;
     }
     take_step();
-    for (Index i = 0; i < m_; ++i) {
-        if (working(i)) {
-            read_shift(i);
-        }
-    }
-    read_tests();
+    read_shifts();
+    read_tests(x_);
     return Correction::kKept;
 }
 
@@ -1403,7 +1419,52 @@ void Solve::put_back() {
     if (!absorb(o)) {
         return;
     }
-    read_tests();
+    read_tests(x_);
+}
+
+// Phase 1 is at its end, no proof was found, and nothing is left to open or to reset. A basic
+// variable that is a rounding error outside its bound stays there: every step that would bring it
+// back is blocked. So the point inside the bounds is tested as an end point like any other, once.
+// Also if no variable is outside: a row can exceed the tolerance of phase 1 and still pass. There
+// is neither a correction nor a release here, and if the answer is no, nothing has changed.
+bool Solve::clamped_point_is_feasible() {
+    ++count_.clamped_points;
+    std::vector<cert::Snap> snaps;
+    Index furthest = -1;
+    double largest = 0.0;
+    for (Index j = 0; j < n_; ++j) {
+        const double v = inside(x_[at(j)], p_.lower[at(j)], p_.upper[at(j)]);
+        if (v != x_[at(j)]) {
+            snaps.push_back({static_cast<cert::Index>(j), v});
+            const double move = std::abs(v - x_[at(j)]);
+            if (furthest < 0 || move > largest) {
+                furthest = j;
+                largest = move;
+            }
+        }
+    }
+    trace(TraceKind::kClampedPoint, furthest, largest);
+    std::fill(d_.begin(), d_.end(), 0.0);
+    std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
+    std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
+    // The limit is on the rows, not on the variables: x may not be carried to a feasible point.
+    if (!form_step(1.0, snaps) ||
+        !cert::read_change(rows(), x_, x_new_, p_.feasibility_tolerance).allowed) {
+        ++count_.clamped_points_too_far;
+        return false;
+    }
+    read_tests(x_new_);
+    if (!tests_passed()) {
+        ++(end_point_.passed ? count_.clamped_points_rows : count_.clamped_points_end_point);
+        return false;
+    }
+    ++count_.clamped_points_feasible;
+    count_.clamped_variables += static_cast<Index>(snaps.size());
+    // No label changes: a basic variable that was moved is basic on its bound. The working rows
+    // take their present activities as their targets.
+    take_step();
+    read_shifts();
+    return true;
 }
 
 void Solve::end_without_verdict() {
@@ -1454,7 +1515,11 @@ Solve::Next Solve::iterate() {
             return opening == Opening::kOpened ? Next::kNewIteration : Next::kEnd;
         }
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
-            end_without_verdict();
+            if (clamped_point_is_feasible()) {
+                end_feasible();
+            } else {
+                end_without_verdict();
+            }
             return Next::kEnd;
         }
         const Next next = reset(ResetKind::kOptimum);
@@ -1480,6 +1545,9 @@ void Solve::solve(const KernelStart &start, Index cap) {
     if (!phase0()) {
         return;
     }
+#ifdef HVEN_TESTING
+    move_by(testing::FeasibilityKernelSeam::after_phase0);
+#endif
     for (;;) {
         check_mode();
         refix_released();

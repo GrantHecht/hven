@@ -35,6 +35,13 @@
 /// tolerance of every row is lowered to what the test allows, the working rows that fail leave
 /// their sides, and phase 1 goes on.
 ///
+/// Where phase 1 ends with a violated side and no proof, one more point is tested: its own, with
+/// every variable put back into its bounds. A basic variable can be a rounding error outside, and
+/// no step can bring it back. It has to pass the same two tests, and putting the variables back may
+/// change no row by more than the drift a working row may have: this is no search for a feasible
+/// point. If it passes, the labels stay as they are, also where a basic variable is now on its
+/// bound.
+///
 /// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
 /// mode, exception flags included; a caller that rounds otherwise gets kFpEnvironmentUnsupported.
@@ -81,6 +88,8 @@ enum class TraceKind : std::uint8_t {
     kCorrection,   ///< x was to be corrected for the row of the slack label; value: 0 not kept, 1
                    ///< kept, 2 kept and both tests pass
     kRelease,      ///< the tolerances were lowered; value: the working rows that left their sides
+    kClampedPoint, ///< the point put back into its bounds is to be tested; label: the variable that
+                   ///< moves furthest, or -1; value: how far
     kReturn,     ///< a return to the saved point was due; value: 1 made, 0 refused, because of the
                  ///< barred label or (-1) by the test of the saved point
     kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
@@ -186,6 +195,14 @@ struct KernelCounters {
     /// Slacks of released rows with equal sides that were still superbasic at a feasible end, where
     /// they become nonbasic again.
     Index released_slacks_fixed = 0;
+    /// Ends of phase 1 without a verdict at which the point put back into its bounds was tested: 0
+    /// or 1, i.e. the next four together.
+    Index clamped_points = 0;
+    Index clamped_points_feasible = 0;
+    Index clamped_points_too_far = 0;   ///< a row would change by more than the drift allowed
+    Index clamped_points_end_point = 0; ///< within that, but cert::read_end_point did not pass it
+    Index clamped_points_rows = 0;      ///< that passed it, but not cert::read_rows
+    Index clamped_variables = 0;        ///< variables moved to a feasible clamped point; can be 0
     Index rows_unmet_kept = 0;          ///< returns that were due, i.e. the next three together
     Index rows_unmet_kept_returned = 0; ///< made
     Index rows_unmet_kept_barred = 0;   ///< not made: a basic label of the saved point is barred
