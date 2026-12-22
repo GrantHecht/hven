@@ -224,6 +224,7 @@ Solve::Next Solve::optimality_iteration() {
             undo_release();
             return Next::kEnd;
         default:
+            asked_again = false; // it stands
             break;
         }
         // The answer is not taken while the working rows are off their sides.
