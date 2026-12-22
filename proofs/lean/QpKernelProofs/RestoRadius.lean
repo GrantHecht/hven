@@ -53,7 +53,8 @@ The present choice is `10⁻⁸, 10⁻⁶, 10⁻⁴, 10⁻²`; no statement uses
   may lie within the radii: `cap_row_accepted`, the row `1 − z² = 0` at `z = 0`.
 * **`x` in the box is a hypothesis.** The solver has to refuse otherwise; `Verdict` contains it.
 * **No theorem justifies `ε`, `X`, the thresholds of the ladder, or the points at which `B` is
-  taken.** The examples show what each choice is for, not that it is sufficient.
+  taken.** The examples show what the radii `θ / κ_j`, the ladder and the entries at other points
+  are for, not that they are sufficient.
 * **Not modelled**: a separate falsification test, outside this module; what the solver does after
   a refusal; entries that are not finite; rounding.
 -/
@@ -566,8 +567,9 @@ theorem Accepts.weighted_ge {y : RowMult κE κI} (h : Accepts (P.scale sE sI) X
 
 /-- **No feasible point of the box within `t` times the radii of an accepted multiplier**, for
 `t ≥ 1` with `t ε < 1`. For affine equality rows and convex inequality rows (`FirstOrder`).
-Remarks, not theorems here: `x` in the box (for `t > 1`) and `t ≥ 1` are needed; at `t ε = 1` a
-feasible point is possible; `B ≥ 0` only keeps the radii from being negative. -/
+Remarks, not theorems here: `x` in the box is needed for `t > 1`; `t ≥ 1` matters only for `ε ≥ 1`
+(for `ε < 1` smaller `t` follow from `t = 1`); at `t ε = 1` a feasible point is possible; `B ≥ 0`
+only keeps the radii from being negative. -/
 theorem Accepts.not_feasible {y : RowMult κE κI} (h : Accepts (P.scale sE sI) X BE BI ε y)
     (hy : y.Valid) (hsE : ∀ i, 0 ≤ sE i) (hsI : ∀ i, 0 ≤ sI i) (hBE : ∀ i j, 0 ≤ BE i j)
     (hBI : ∀ i j, 0 ≤ BI i j) (hx : P.InBox P.x) {t : ℝ} (ht : 1 ≤ t) (htε : t * ε < 1)
@@ -995,8 +997,8 @@ choice of the multipliers). The second row holds at `0` with the margin `δ` and
 `1`; the satisfied row `w = 0` has the multiplier `τ`. For `0 < δ ≤ ε < 1` the rows have no common
 solution. Every valid multiplier with `0` on the second row fails, and the given ones fail because
 of `τ`. So the former ladder (`formerLadderExample`), which sets `0` on the rows with `c_i < 0` in
-every other member, refuses for every list `ts`. The rule accepts if some threshold is at least `τ`
-and below `1`. -/
+every member except the first, refuses for every list `ts`. The rule accepts if some threshold is
+at least `τ` and below `1`. -/
 theorem satisfied_row_needed {δ ε τ : ℝ} (hδ : 0 < δ) (hδε : δ ≤ ε) (hε : ε < 1) (hτ : 0 < τ)
     (hτ1 : τ ≤ 1) (ts : List ℝ) (X : ℝ) :
     (edgeRows δ).cI 1 < 0 ∧ (∀ d, 0 < (edgeRows δ).linViol d) ∧
