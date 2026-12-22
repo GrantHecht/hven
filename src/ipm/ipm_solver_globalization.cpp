@@ -2637,7 +2637,7 @@ bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_t
     }
 
     // (1a) two-condition margin test (WB Eqs. (18a)/(18b)); both margins scale
-    // by θ_current, matching Ipopt. Plain ≤ (see the Compare_le divergence note).
+    // by θ_current, matching Ipopt. Plain ≤ unless roundoff_relaxation() is on.
     if (roundoff_relaxation()) {
         // W&B 2006 §3.10 on (18a)/(18b), Ipopt IsAcceptableToCurrentIterate's Compare_le pair
         // (the experimental `ipm.line_search_alpha_min`): theta relaxed against theta_current,

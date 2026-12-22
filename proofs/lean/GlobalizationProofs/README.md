@@ -73,6 +73,7 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `FilterParams.Shrink` | hven `Filter::clear`, `restore_acceptance_state` | `F ← G` with `F_0 ⊆ G ⊆ F`, `G` up-closed; no trigger (any shrink at any step) |
 | `LsSlack.slackAccept`, `carryAccept`, `debtNext` | WB06 §3.10 | the Armijo test with the round-off slack at every step (the default interior-point search), and with the slack carried as a debt (a rule that is not in the code @ 22b0d355d) |
 | `LsSlack.DebtStep`, `LsSlack.ChargedStep` | — | f-type steps with the debt, h-type steps and restorations. In `ChargedStep` the filter entry and (18b) read `φ − debt`, and (18b) has the slack; (18a) has none, unlike the code. Rules, not the code @ 22b0d355d |
+| hypotheses at the iterate `K` of `LsSlack.charged_tail` (`LsMixedMore`) | hven `Filter::clear`, `reset_barrier_history`, `prepare_restoration_start`, `notify_switch_to_optimality` (@ 95d966134) | a run that follows `ChargedStep` only from `K` on. The filter at `K` is up-closed and contains `F_0`; the point `K` may lie in it. The code's corner list with the separate ceiling `θ_max` is always such a set, also after a clear and after an addition outside an accept |
 
 ## What is proved (theorem names, in plain words)
 
@@ -118,13 +119,19 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
   not a machine execution of the full solver; every modelled acceptance predicate and the commit
   match the code.
 
-**Round-off slack (`LsSlack`, `LsMixed`)** (B: rules in the abstract; see the entry of 2026-12-21)
+**Round-off slack (`LsSlack`, `LsMixed`, `LsMixedMore`)** (B: rules in the abstract; see the entries
+of 2026-12-21)
 - With the slack `10 ε |φ|` at every step the filter and the funnel line search can repeat full
   steps for ever without decrease (`filter_slack_cycles`, `funnel_slack_cycles`, RULE-LEVEL).
 - With the slack carried as a debt and charged to the filter, every accepted step is a step of the
-  exact method for `φ − debt` (`charged_isRun`). `θ → 0` follows if the slopes and `|φ|` are
-  bounded on the run (`charged_theta_tendsto`). Without the charge it fails
+  exact method for `φ − debt` (`charged_isRun`). For the slack `10 ε |φ|`, `θ → 0` follows if the
+  slopes are bounded and `φ` is bounded below on the run (`charged_theta_tendsto_rel`), also if
+  finitely many steps are of another kind (`charged_tail_rel`). Without the charge it fails
   (`uncharged_theta_not_tendsto`, RULE-LEVEL).
+- The debt excludes an endless repetition; it does not end one soon. With `η = 1e-8`, `κ = 5`
+  and no debt at the start, the f-type test accepts steps that leave `φ` unchanged and promise at
+  most `κ` slacks at least `2e7` times in a row (arithmetic from `carry_null_steps`, not a
+  measurement).
 
 **Funnel (`Funnel`, `FunnelCounterexample`)**
 - `klv_lawful`, `max_lawful`: both width updates are lawful. The max form's width bound needs the
@@ -2342,34 +2349,46 @@ the code as shipped. Code read at `22b0d355d` (`armijo_holds`, `roundoff_le`,
 - **`LsSlack`, one stretch of f-type steps.** With the slack `10 ε |φ|` at every step a strictly
   convex function of one variable gives an endless run of full steps between two points
   (`filter_slack_cycles`, `funnel_slack_cycles`, `no_cycle_needs_exact_test`; RULE-LEVEL,
-  degenerate: `θ = 0`). A larger `η`, an augmentation at these steps, or a limit on the promised
-  decrease alone does not exclude it. The carried rule grants the slack once per stretch: what was
+  degenerate: `θ = 0`). A larger `η` (`larger_eta_cycles`), an augmentation at these steps
+  (`augmenting_cycles`) or a limit on the promised decrease alone (`small_promise_cycles`) does not
+  exclude it; all three are RULE-LEVEL, on the same example, two of them with a larger constant in
+  the objective. The carried rule grants the slack once per stretch: what was
   used is a debt `e`, and a promise above `κ δ` gets no slack. A stretch then loses at most one
   slack in total (`carry_total`), and no step of it is refused if every step truly decreases `φ` by
   at least `c m` with `κ (c − η) ≥ 1`, every computed value has an error of at most `δ/2`, and the
   stretch begins without a debt (`carry_no_false_refusal`). Below the limit a full debt can refuse
   a good step at every length (`full_debt_refuses`, RULE-LEVEL).
+- **The carried rule limits the loss, not the number of steps.** A step that leaves `φ` unchanged
+  adds `η m` to the debt. From debt zero, with a constant slack `δ` and a constant promise
+  `m ≤ κ δ`, `K` such steps are all accepted exactly when `K η m ≤ δ` (`carry_null_steps`). That
+  holds for every `K ≤ 1/(η κ)`, which is `2e7` for `η = 1e-8` and `κ = 5`, and a smaller promise
+  allows more. So such a repetition ends, but only after more steps than any practical iteration
+  limit. This is arithmetic from the statement, not a measurement. Such a step is refused at once
+  only if its promise is above `κ δ` (`carry_refuses_null`). The charged rule treats
+  f-type steps in the same way.
 - **`LsMixed`, f-type steps, h-type steps and restorations.** In the charged rule the filter entry
   and (18b) read `φ − e`, and the overrun of (18b), at most one slack, is the new debt. Every
   accepted step is then a step of the exact method for `φ − e` (`charged_isRun`), and `(θ, φ − e)`
-  is never in the filter (`charged_T1`). `θ → 0` if the slopes are bounded, `φ` is bounded below
-  and the slacks are bounded, for `10 ε |φ|` thus if `|φ|` is bounded on the run
-  (`charged_theta_tendsto`). With an uncharged filter `θ → 0` fails, whatever remains of the debt
-  after an augmentation (`uncharged_theta_not_tendsto`: RULE-LEVEL, a constant slack, abstract
+  is never in the filter (`charged_T1`). `θ → 0` if the slopes are bounded and `φ` is bounded below,
+  for the slack `10 ε |φ|` (`charged_theta_tendsto_rel`, in `LsMixedMore`; a general slack has to be
+  bounded on the run, `charged_theta_tendsto`). With an uncharged filter `θ → 0` fails, whatever
+  remains of the debt after an augmentation (`uncharged_theta_not_tendsto`: RULE-LEVEL, a constant
+  slack, abstract
   data, no smooth problem). The funnel needs no charge (`funnel_theta_tendsto`).
-- **What "no cycle" means here.** `charged_no_cycle` and `debt_no_cycle` exclude a period in the
-  measures and the promised decreases together. Unlike `filter_no_cycle` they do not exclude a
-  period in `(θ, φ)` alone, which is possible with promises that tend to zero. For the charged rule
-  a period in `(θ, φ − e)` is excluded, by `charged_isRun` and `filter_no_cycle`. All of them
-  assume a negative model value wherever `θ = 0`.
+- **What "no cycle" means here.** Not for ever; it does not mean "soon" (see the number above).
+  `charged_no_cycle` and `debt_no_cycle` exclude a period in the measures and the promised decreases
+  together. Unlike `filter_no_cycle` they do not exclude a period in `(θ, φ)` alone, which is
+  possible with promises that tend to zero (`measures_can_repeat`: RULE-LEVEL, degenerate, `θ = 0`
+  and a constant slack, abstract data). For the charged rule a period in `(θ, φ − e)` is excluded
+  (`charged_no_period_owing`). All of them assume a negative model value wherever `θ = 0`.
 - **Assumption on steps without a test.** Every step of the run is one of the tested kinds, so a
-  step that raises `φ` without touching the debt is outside. Finitely many such steps would do no
-  harm to `θ → 0` for the charged rule: `charged_refStep` needs only an up-closed filter, and one
-  tested step after the last untested one the run meets the start conditions of
-  `IpmV021.WB_theorem1_from` for `φ − e`. This is an argument, not a theorem of the modules. For
-  infinitely many nothing is claimed.
+  step that raises `φ` without touching the debt is outside. Finitely many such steps do no harm to
+  `θ → 0` for the charged rule (`charged_tail`, `charged_tail_rel`): it is enough that from some
+  iterate `K` on every step is a tested one, and that the filter at `K` is up-closed and contains
+  `F_0`. For infinitely many nothing is claimed.
 - **NOT covered:** second-order corrections; steps accepted without a test (soft step, watchdog,
-  tiny step); removal of filter entries (the filter-reset rule); changes of the barrier parameter;
+  tiny step); removal of filter entries (the filter-reset rule); changes of the barrier parameter
+  (for `θ → 0` with the charged rule: infinitely many of these four kinds);
   criticality, the termination of the line search and `α_min` (the charged rule can refuse trials
   that the exact method for `φ − e` accepts); the rounding of the tests, of the debt and of the
   stored entry; a slack in (18a), which the code has and the charged rule has not. The gate
@@ -2389,3 +2408,48 @@ about refused trials do not carry over, that (18a) has no slack in the charged r
 examples of the cycle are degenerate. They are applied in the reader's words; no other reader has
 seen them. Not covered: the papers, which were not opened, and any C++ implementation of the rule.
 Reviewed means that the statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-21 (append, REVIEWED 2026-12-21; see the review record below) — sharper hypotheses for
+the charged slack (`LsMixedMore`).** Kind (B): theorems about rules that are not in the code @
+`95d966134`. The entry on `LsSlack` and `LsMixed` above now cites them.
+- **`φ` bounded below is enough.** For a slack `ρ |φ(x_k)|` with `η κ ρ + 2 ρ ≤ 1/2`, `θ → 0` holds
+  under the hypotheses of `WB_theorem1` (`charged_theta_tendsto_rel`), and for the funnel with
+  KLV24's published width update, the debt set to zero at each update, under those of `KLV_theorem1`
+  (`funnel_theta_tendsto_rel`). A large debt needs a large `|φ|` at the step before, and if `φ` then
+  falls, the fall pays the debt. With `ρ = 10 · 2⁻⁵²` the slack is `eps10`, the one of `roundoff_le`
+  with the base `φ(x_k)`, and the condition holds whenever `η κ ≤ 1`.
+- **Finitely many other steps.** `charged_tail` and `charged_tail_rel` ask for charged steps and for
+  the bounds only from an iterate `K` on. The point `K` may lie in the filter and its debt may be
+  any number, because after one charged step `(θ, φ − e)` is outside the filter
+  (`charged_step_owing`).
+- **What this asks of the code.** The two conditions on the filter at `K` always hold there: it is a
+  list of corners with the ceiling `θ_max`, and the removal of dominated corners does not change the
+  set. What interrupts a run of the relation is a clear of the filter (the reset rule, a change of
+  the barrier parameter, `reset_barrier_history`), a corner added outside an accepted step (the
+  start of the soft step, the return from the experimental proximal restoration), a retraction, a
+  new `θ_max`, and a step without a test. `K` has to lie after the last of them.
+- **Periods.** `charged_no_cycle_all` and `debt_no_cycle_all` need no upper bound of the slacks.
+  `charged_no_period_owing` is the analogue of `filter_no_cycle` for `(θ, φ − e)`.
+  `measures_can_repeat` (RULE-LEVEL, degenerate: `θ = 0`, a constant slack, abstract data) shows
+  that `(θ, φ)` alone can repeat for ever. None of them limits the number of steps in practice; see
+  the number in the entry above.
+- `charged_step_debt`: after a step the debt is at most the slack of that step.
+- **NOT covered:** as in the entry above; `ChargedStep` with a slack whose base is not `φ(x_k)`, for
+  example `φ(x_k) − e`.
+- Audit: 10 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-21 (review record — sharper hypotheses for the charged slack).** The statements of
+`LsMixedMore` (10 theorems) are REVIEWED 2026-12-21 (independent statement review @ `9fd965799`),
+by one automated reader, the one of the record above, against the code at `95d966134`. Verdict:
+sign-off, on condition of comment changes. Not all of the module had an independent reader:
+`charged_no_period_owing` and `measures_can_repeat` are the reader's own statements and proofs,
+which the automated author of the module took over unchanged, so the author is their only reader.
+`charged_tail` began as a statement of the reader; the author weakened its hypotheses, and the
+reader checked the new form. The reader also checked in Lean, outside this library, that the
+hypotheses of the two `ρ |φ|` theorems can hold together for `η = 1e-8`, `κ = 5` and
+`ρ = 10 · 2⁻⁵²` (for the filter with `θ > 0` at every iterate and a positive debt after the first
+step; for the funnel only with `θ = 0`), and that `charged_tail` applies to a run whose first point
+lies in the filter. The changed comments and the README texts are the reader's words; no other
+reader has seen them. Not covered: the papers, which were not opened, and any C++ implementation of
+the rule. Reviewed means that the statements and the prose are faithful as scoped, nothing more.
