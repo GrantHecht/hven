@@ -1249,8 +1249,11 @@ Solve::Correction Solve::correct_once() {
     if (!std::all_of(rhs_.begin(), rhs_.end(), finite)) {
         return Correction::kGivenUp;
     }
-    // A solve that fails its check makes the layer refactorize, and may end in a repair. The labels
-    // are then others and x is what it was.
+    // NOT YET AS IT SHOULD BE. A correction is to be given up where its solve fails the check: one
+    // solve with the standing factors, at most one refinement, no refactorization, no repair and
+    // no status. The layer has no such call, and does not say beforehand that it is going to react.
+    // So a failed check still makes it refactorize here, and may end in a repair: the labels are
+    // then others, x is what it was, and the correction is given up.
     const LayerOutcome o = layer_.solve(point(), rhs_, by_position_);
     if (!absorb(o)) {
         return Correction::kEnd;
