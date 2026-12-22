@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.2.3 — a false `optimal` out of feasibility restoration
+
+A patch release with one correctness fix in the interior-point solver, and one fix to its
+`return_best` option. The SQP solver is unchanged.
+
+#### Interior point
+
+- **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
+  point that is not stationary, when feasibility restoration was entered.** A nested restoration
+  phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary variables that
+  absorb the constraint violation, so its first point has almost no violation of the phase's own
+  constraints. If that point also passed the phase's own convergence test, the phase's verdict was
+  returned as the verdict of the whole solve. The result then said `optimal` with
+  `convergence.feasibility` near 0, while the shared `feasibility` and `stationarity` fields were
+  NaN. Two wrong answers were possible:
+  - an infeasible point. This needs a complementarity tolerance looser than
+    `common.feasibility_tol` (by default the complementarity tolerance is `common.optimality_tol`),
+    or the same relation between the acceptable tolerances. That is necessary, not sufficient: the
+    wrong answers we observed also had an optimality tolerance of 1 or more. The smallest case found
+    is: minimize `x^2/2` subject to `x^2 + 1e-3 <= 0` from `x = 0` with `optimality_tol = 1` and
+    `feasibility_tol = 1e-6`, which ended `optimal` with a violation of 1e-3;
+  - a point within the feasibility tolerance at which the objective is not stationary, because the
+    phase's test does not contain the objective's gradient. This does not need unequal tolerances;
+    it was seen with all tolerances at 1.
+
+  With the default tolerances a point that violates the constraints by more than `feasibility_tol`
+  could not be reported this way. The second case is not excluded by the default tolerances, but
+  needs multipliers that agree with the phase's to about 1e-6; we have not observed it there.
+
+  Now a converged verdict of the phase never ends the solve as a success. Such a solve goes on in
+  the phase, and either returns to your problem and continues, or ends with the phase's own
+  outcome (`infeasible` or `stalled`) or at a limit. A callback or stop token that stops the solve at
+  that point now ends it `interrupted`, where the false verdict used to win. If you rely on loose
+  tolerances with the interior-point solver, re-run solves that ended `optimal` or `acceptable` with
+  NaN in `feasibility`.
+- **Fixed: `common.return_best` after a restoration phase.** When a phase had returned to the
+  original problem before the solve ended, the result's `convergence` fields could describe another
+  iterate than the best one that was returned (or read past the end of the iteration history), and a
+  solve whose last allowed iteration left restoration set `returned_best_iterate` although it
+  returned the last point. The fields now belong to the returned point, and the flag is set only when
+  the best iterate was substituted; `best_iterate` holds it in either case. The option is off by
+  default.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

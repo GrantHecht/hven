@@ -1,4 +1,4 @@
-hven 0.2.2 -- SQP engine
+hven 0.2.3 -- SQP engine
 problem    variables 3 (lower 3) · constraints 1 (upper 1) · absent bounds 0
 engine     QP mode walk (schur_border) · Hessian exact · row scaling off · column scaling auto
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
