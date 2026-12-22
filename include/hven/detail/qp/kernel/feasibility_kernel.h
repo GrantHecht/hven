@@ -24,9 +24,16 @@
 /// only. "Infeasible" is reported only on crossed bounds or on a certificate that
 /// verify_farkas_exact accepted; a phase-1 optimum with a positive sum of infeasibilities proves
 /// nothing by itself (TermQpPhaseOne.P1.never_priced_not_infeasible and tightened_not_infeasible in
-/// proofs/lean/QpKernelProofs). "Feasible" is reported only after cert::read_end_point has passed
-/// all rows and bounds at the returned point: that phase 1 finds no violated side does not say so,
-/// since a working row is not among the sides it reads.
+/// proofs/lean/QpKernelProofs).
+///
+/// "Feasible" is reported only after cert::read_end_point and cert::read_rows have passed all rows
+/// and bounds at the returned point. The second decides: it reads the caller's rows, and its
+/// tolerance is absolute but for the rounding error of the row. That phase 1 finds no violated side
+/// does not say as much, since a working row is not among the sides it reads and its own tolerance
+/// grows with the side. Where a test fails, x is first corrected: the working rows are brought to
+/// their sides, at most twice. If a test still fails, the solve makes its one release: the
+/// tolerance of every row is lowered to what the test allows, the working rows that fail leave
+/// their sides, and phase 1 goes on.
 ///
 /// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
@@ -69,8 +76,14 @@ enum class TraceKind : std::uint8_t {
     kVerifier,       ///< a certificate was read; value: 1 if it proves infeasibility
     kOpened,       ///< label, a snapped pair, got its whole range; value: its state, as LabelState
     kSubtolerance, ///< the solve ends without a verdict though label has the reduced cost value
-    kEndPoint,     ///< the end point was tested; the worst row's slack label and its residual
-    kFinalClamp,   ///< variable label was outside its bounds at the end and is returned at value
+    kEndPoint,     ///< cert::read_end_point was asked; the worst row's slack label and its residual
+    kRowTest,      ///< cert::read_rows was asked; the worst row's slack label and its violation
+    kCorrection,   ///< x was to be corrected for the row of the slack label; value: 0 not kept, 1
+                   ///< kept, 2 kept and both tests pass
+    kRelease,      ///< the tolerances were lowered; value: the working rows that left their sides
+    kReturn,     ///< a return to the saved point was due; value: 1 made, 0 refused, because of the
+                 ///< barred label or (-1) by the test of the saved point
+    kFinalClamp, ///< variable label was outside its bounds at the end and is returned at value
 };
 struct TraceEvent {
     TraceKind kind;
@@ -84,6 +97,11 @@ struct KernelOptions {
     /// 0: max(500, 5 (variables + inequality rows + variables with a finite bound)).
     Index max_iterations = 0;
     basis::BasisOptions basis;
+    /// A solve that ends without a verdict after a release returns to the point the release was
+    /// made at, if cert::read_end_point passed it: x, labels and shifts are those of that point.
+    /// Status and reason do not change. For a phase that can go on from there; without one the end
+    /// point of phase 1 is the plainer answer.
+    bool return_to_saved = false;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -92,7 +110,7 @@ struct KernelOptions {
 };
 
 enum class KernelStatus : std::uint8_t {
-    kFeasible, ///< every bound holds at x, and every row within cert::end_point_tolerance
+    kFeasible, ///< x is inside every bound and passes cert::read_rows
     kInfeasible,
     kIterationLimit,
     kNumericalError,
@@ -104,7 +122,8 @@ enum class KernelReason : std::uint8_t {
     kIterationCap,           ///< the iteration limit
     kPhase1Budget,           ///< half of it, at least 1
     kInfeasibleUncertified,  ///< no feasible point found and no proof: the problem can be feasible
-    kFeasibilityUncertified, ///< no violated side was left, but the end point failed its test
+    kFeasibilityUncertified, ///< no violated side was left, but the end point failed its tests, a
+                             ///< second time after a release
     kFpEnvironmentUnsupported, ///< no guard for this target, or not rounding to nearest
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
@@ -158,6 +177,19 @@ struct KernelCounters {
     Index repair_in_phase1 = 0;             ///< columns replaced after the start
     Index exit_tests_reevaluated = 0;
     Index exit_answer_discarded = 0;
+    /// Attempts to correct x where an end point failed its tests, kept or not; at most two each
+    /// time.
+    Index final_corrections = 0;
+    Index final_corrections_repaired = 0; ///< times that this made the tests pass
+    Index rows_released = 0;              ///< releases: 0 or 1
+    Index released_rows_unseen = 0;       ///< failing rows that phase 1 did not see as violated
+    /// Slacks of released rows with equal sides that were still superbasic at a feasible end, where
+    /// they become nonbasic again.
+    Index released_slacks_fixed = 0;
+    Index rows_unmet_kept = 0;          ///< returns that were due, i.e. the next three together
+    Index rows_unmet_kept_returned = 0; ///< made
+    Index rows_unmet_kept_barred = 0;   ///< not made: a basic label of the saved point is barred
+    Index rows_unmet_kept_refused = 0;  ///< not made: the saved point failed its test
 };
 
 struct KernelResult {
@@ -173,6 +205,10 @@ struct KernelResult {
     StartingLabels labels;     ///< empty if the solve never began
     std::vector<double> shift; ///< by row: a working row's residual at its side, scaled; else 0
     Index superbasics = 0;
+    /// The feasibility tolerances of the row sides, scaled, that the phase ended with, for a phase
+    /// that goes on from here; 0 for a side that does not exist.
+    std::vector<double> tolerance_lower;
+    std::vector<double> tolerance_upper;
     /// By row, of the caller's rows; 0 unless the reason is kFarkasCertificate. Then y proves by
     /// itself that the rows cannot hold in the box, and is bitwise what verify_farkas_exact read:
     ///   min over the box of sum y_i a_i'x > sum_{y_i > 0} y_i row_upper_i
@@ -181,8 +217,19 @@ struct KernelResult {
     /// [upper, lower] of every snapped pair. No entry weights a side that does not exist.
     std::vector<double> multipliers;
 
-    /// The test of the end point: the row whose residual was the largest part of its tolerance,
-    /// both in the caller's units. -1 if there was no test, or no row with a finite side.
+    /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
+    /// exactly and rounded up, with its row; 0 and -1 if none is violated. For a crossed pair these
+    /// are the caller's two sides, so it can be positive at every point.
+    double row_violation_abs = 0.0;
+    Index row_violation_row = -1;
+    /// Rows that fail cert::read_rows; a crossed pair counts with the value or, once opened, the
+    /// range it was given. 0 for kFeasible. -1: not read, because the solve did not begin or its
+    /// floating-point mode was lost.
+    Index rows_beyond_tol = -1;
+
+    /// The last test of cert::read_end_point: the row whose residual was the largest part of its
+    /// tolerance, both in the caller's units. -1 if there was no test, or no row with a finite
+    /// side.
     Index end_row = -1;
     double end_residual = 0.0;
     double end_tolerance = 0.0;
