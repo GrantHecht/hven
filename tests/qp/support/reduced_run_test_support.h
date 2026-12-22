@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -183,6 +185,31 @@ inline ReducedRun run_on(const Problem &p, const Dense &h, const std::vector<Ind
     const Hessian stored(h);
     return run_reduced_hessian({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
 }
+
+// Another solver with something done after each call, counted from 0: the result can be changed, or
+// another answer given.
+class Hooked final : public BasisSolver {
+  public:
+    using After = std::function<std::optional<Answer>(int call, std::span<double> result)>;
+    Hooked(BasisSolver &inner, After after) : inner_(inner), after_(std::move(after)) {}
+    std::optional<BasisSigma> given;
+
+    std::span<const Index> labels() const override { return inner_.labels(); }
+    BasisSigma sigma() const override { return given ? *given : inner_.sigma(); }
+    Answer solve(std::span<const double> rhs, std::span<double> x) override {
+        const Answer a = inner_.solve(rhs, x);
+        return after_(calls_++, x).value_or(a);
+    }
+    Answer solve_transpose(std::span<const double> c, std::span<double> y) override {
+        const Answer a = inner_.solve_transpose(c, y);
+        return after_(calls_++, y).value_or(a);
+    }
+
+  private:
+    BasisSolver &inner_;
+    After after_;
+    int calls_ = 0;
+};
 
 // What holds for every result. A caller that reads `positive_definite` alone is never misled.
 inline void expect_consistent(const ReducedRun &run, std::size_t labels) {

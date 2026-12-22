@@ -114,8 +114,7 @@ Labels labels(const ReducedFactor &f) { return {f.labels().begin(), f.labels().e
 ReducedFactor made(const Matrix &m, const Labels &order) {
     ReducedFactor f(static_cast<Index>(order.size()));
     for (const Index label : order) {
-        f.lose();
-        (void)f.append(label, Values(at(f.size()) + 1));
+        f.join(label);
     }
     (void)f.make(m.of(order).v);
     return f;
@@ -226,6 +225,70 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
         expect_same(f, made(m, label_order(n)));
         ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
     }
+}
+
+// 100 u lies between 2^-47 and 2^-46.
+TEST_F(ReducedFactorTest, ThePivotTestBesideTheLabelsHere) {
+    ReducedFactor f(3);
+    EXPECT_TRUE(f.accepts(0x1p-50, 0x1p-50)); // alone, any curvature above 0
+    EXPECT_FALSE(f.accepts(0x1p-50, 1.0));    // but not beside what was lost of it
+    EXPECT_FALSE(f.accepts(0.0, 0.0));
+    EXPECT_FALSE(f.accepts(-1.0, 1.0));
+    ASSERT_TRUE(f.append(0, Values{1.0}));
+    EXPECT_TRUE(f.accepts(0x1p-40, 0x1p-40));
+    EXPECT_TRUE(f.accepts(0x1p-46, 0x1p-46));
+    EXPECT_FALSE(f.accepts(0x1p-47, 0x1p-47));
+    EXPECT_FALSE(f.accepts(100.0 * 0x1p-53, 0.0)); // the limit itself
+    EXPECT_TRUE(f.accepts(0x1.9000000000001p-47, 0.0));
+    // Of the second column 3 and 4 the diagonal entry is 25: all of it counts, and the largest.
+    ASSERT_TRUE(f.append(1, Values{3.0, 25.0}));
+    ASSERT_TRUE(f.append(2, Values{0.0, 0.0, 4.0}));
+    EXPECT_TRUE(f.accepts(0x1p-41, 0.0));
+    EXPECT_FALSE(f.accepts(0x1p-42, 0.0));
+    for (const double bad : {kInf, kNaN}) {
+        EXPECT_FALSE(f.accepts(bad, 1.0));
+        EXPECT_FALSE(f.accepts(1.0, bad));
+        EXPECT_FALSE(f.accepts(1.0, -bad));
+    }
+    ReducedFactor large(1);
+    ASSERT_TRUE(large.append(0, Values{0x1.fffffffffffffp1023}));
+    EXPECT_FALSE(large.accepts(1.0, 1.0));
+    f.lose();
+    EXPECT_THROW((void)f.accepts(1.0, 1.0), std::invalid_argument);
+}
+
+// It is the test that PartialCholesky makes.
+TEST_F(ReducedFactorTest, ThePivotTestIsThatOfTheStart) {
+    for (const double pivot : {0x1p-40, 0x1p-46, 0x1p-47, 0x1p-50, 0.0, -1.0}) {
+        SCOPED_TRACE(pivot);
+        PartialCholesky p(Values{1.0, pivot}, 2);
+        ASSERT_EQ(p.next(), 0);
+        ASSERT_TRUE(p.take(Values{1.0, 0.0}));
+        ReducedFactor f(2);
+        ASSERT_TRUE(f.append(0, Values{1.0}));
+        EXPECT_EQ(f.accepts(pivot, pivot), p.next() == 1);
+    }
+}
+
+// A label without its column: the others stay in their order, and make() is the way back.
+TEST_F(ReducedFactorTest, ALabelThatJoinsWithoutItsColumn) {
+    const Matrix m{{4.0, 2.0, 0.0}, {2.0, 17.0, 4.0}, {0.0, 4.0, 5.0}};
+    ReducedFactor f(3);
+    f.join(1); // the first one too
+    EXPECT_FALSE(f.stands());
+    EXPECT_EQ(labels(f), Labels{1});
+    ASSERT_TRUE(f.make(m.of({1}).v));
+    EXPECT_THROW(f.join(1), std::invalid_argument);
+    EXPECT_TRUE(f.stands()); // a call that is refused changes nothing
+    f.join(0);
+    EXPECT_FALSE(f.stands());
+    EXPECT_FALSE(f.append(2, Values{0.0, 0.0, 5.0})); // goes on with the labels alone
+    EXPECT_EQ(labels(f), (Labels{1, 0, 2}));
+    ASSERT_TRUE(f.make(m.of({1, 0, 2}).v));
+    expect_same(f, made(m, {1, 0, 2}));
+    EXPECT_THROW(f.join(3), std::invalid_argument); // full
+    EXPECT_TRUE(f.stands());
+    EXPECT_EQ(f.size(), 3);
 }
 
 // Labels leave and join; the factor stays that of the labels that are there.
