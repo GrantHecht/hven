@@ -323,15 +323,25 @@ bool ReducedFactor::make(std::span<const double> matrix) {
     return stands_;
 }
 
-bool ReducedFactor::append(Index label, std::span<const double> column) {
-    const std::size_t n = labels_.size();
-    check_size(column.size(), n + 1, "the new column");
+// Its column of R is not written yet.
+void ReducedFactor::add(Index label) {
     if (full() || position(label) >= 0) {
         throw std::invalid_argument(fmt::format("reduced factor: label {} {}", label,
                                                 full() ? "finds no room" : "is there already"));
     }
-    r_.resize(packed(n + 1));
+    r_.resize(packed(labels_.size() + 1));
     labels_.push_back(label);
+}
+
+void ReducedFactor::join(Index label) {
+    add(label);
+    lose();
+}
+
+bool ReducedFactor::append(Index label, std::span<const double> column) {
+    const std::size_t n = labels_.size();
+    check_size(column.size(), n + 1, "the new column");
+    add(label);
     if (stands_) {
         const FpEnvGuard guard;
         stands_ = append_body(r_, n, column);

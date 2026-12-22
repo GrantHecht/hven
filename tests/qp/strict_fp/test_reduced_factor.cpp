@@ -114,8 +114,7 @@ Labels labels(const ReducedFactor &f) { return {f.labels().begin(), f.labels().e
 ReducedFactor made(const Matrix &m, const Labels &order) {
     ReducedFactor f(static_cast<Index>(order.size()));
     for (const Index label : order) {
-        f.lose();
-        (void)f.append(label, Values(at(f.size()) + 1));
+        f.join(label);
     }
     (void)f.make(m.of(order).v);
     return f;
@@ -226,6 +225,27 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
         expect_same(f, made(m, label_order(n)));
         ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
     }
+}
+
+// A label without its column: the others stay in their order, and make() is the way back.
+TEST_F(ReducedFactorTest, ALabelThatJoinsWithoutItsColumn) {
+    const Matrix m{{4.0, 2.0, 0.0}, {2.0, 17.0, 4.0}, {0.0, 4.0, 5.0}};
+    ReducedFactor f(3);
+    f.join(1); // the first one too
+    EXPECT_FALSE(f.stands());
+    EXPECT_EQ(labels(f), Labels{1});
+    ASSERT_TRUE(f.make(m.of({1}).v));
+    EXPECT_THROW(f.join(1), std::invalid_argument);
+    EXPECT_TRUE(f.stands()); // a call that is refused changes nothing
+    f.join(0);
+    EXPECT_FALSE(f.stands());
+    EXPECT_FALSE(f.append(2, Values{0.0, 0.0, 5.0})); // goes on with the labels alone
+    EXPECT_EQ(labels(f), (Labels{1, 0, 2}));
+    ASSERT_TRUE(f.make(m.of({1, 0, 2}).v));
+    expect_same(f, made(m, {1, 0, 2}));
+    EXPECT_THROW(f.join(3), std::invalid_argument); // full
+    EXPECT_TRUE(f.stands());
+    EXPECT_EQ(f.size(), 3);
 }
 
 // Labels leave and join; the factor stays that of the labels that are there.
