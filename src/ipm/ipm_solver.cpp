@@ -4266,14 +4266,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 bool returnable = false;
 
                 if (this->resto_first_iter_) {
-                    // First phase iteration: take at least one step before any exit
-                    // test (Ipopt first_resto_iter_). Re-seed the entry baseline.
+                    // First phase iteration: no exit test, so the phase takes at least one step.
+                    // Re-seed the entry baseline.
                     this->resto_first_iter_ = false;
                     this->resto_theta_orig_prev_ = theta_orig;
                     this->restoration_->note_iteration();
                     // The elastic variables close the violated rows at the entry, so this point can
                     // already pass the PHASE's convergence test. That says nothing about the
                     // original problem: the phase goes on, and its next point is classified below.
+                    // More cautious than Ipopt 3.14, which on its first restoration iteration skips
+                    // only the return test (first_resto_iter_) and still runs the subproblem's
+                    // convergence test: a point that passes it there tightens the phase's
+                    // tolerance or ends the phase as failed or locally infeasible, before any step.
+                    // Such a point is the one the phase was entered at, and with loose tolerances
+                    // it can pass although a step would reduce the violation.
                     if (PreExitCode == SolveStatus::kOptimal ||
                         PreExitCode == SolveStatus::kAcceptable)
                         PreExitCode = SolveStatus::kIterationLimit;

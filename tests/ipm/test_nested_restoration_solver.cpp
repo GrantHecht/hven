@@ -87,6 +87,39 @@ struct WaechterBieglerExample final : hven::Nlp {
     std::string name() const override { return "WaechterBieglerExample"; }
 };
 
+// The same program with x1, x2 >= 0 written as rows instead of variable bounds.
+struct WaechterBieglerRows final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {3, 4, 6, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 1.0, 0.5, 0.0, 0.0;
+        gu << 1.0, 0.5, inf, inf;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 0.0, 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] - x[1], x[0] - x[2], x[1], x[2];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1, 2, 3;
+        c << 0, 1, 0, 2, 1, 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], -1.0, 1.0, -1.0, 1.0, 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0];
+    }
+    std::string name() const override { return "WaechterBieglerRows"; }
+};
+
 // Locally infeasible equality row: x0^2 + x1^2 + 1 = 0 has no solution; the l1 violation
 // x0^2 + x1^2 + 1 has its (global) minimizer at the origin, violation 1.
 struct InfeasibleCircle final : hven::Nlp {
@@ -180,6 +213,16 @@ struct NestedRestorationProbe {
         return s.resto_entry_z_lower_;
     }
     static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
+    static const Eigen::VectorXd &entry_slacks(const IpmSolverImpl &s) {
+        return s.resto_entry_slacks_;
+    }
+    static const Eigen::VectorXd &entry_iq_mults(const IpmSolverImpl &s) {
+        return s.resto_entry_iq_mults_;
+    }
+    // The slacks at the phase's last evaluated point: (g + s) - g of its inequality rows.
+    static Eigen::VectorXd phase_slacks(const IpmSolverImpl &s) {
+        return s.resto_ic_scratch_ - s.resto_ig_scratch_;
+    }
     static double ic_delta_last(const IpmSolverImpl &s) { return s.ic_delta_last_; }
     static void set_ic_delta_last(IpmSolverImpl &s, double v) { s.ic_delta_last_ = v; }
     static bool dc_latched(const IpmSolverImpl &s) { return s.dc_latched_; }
@@ -309,7 +352,10 @@ class RecordingWrapper final : public AcceptanceStrategy {
                             NestedRestorationProbe::entry_z_lower(impl_),
                             NestedRestorationProbe::bound_duals(impl_).z_lower_,
                             NestedRestorationProbe::stashed_mu(impl_),
-                            rows_ != nullptr ? rows_->size() : 0});
+                            rows_ != nullptr ? rows_->size() : 0,
+                            NestedRestorationProbe::entry_slacks(impl_),
+                            NestedRestorationProbe::entry_iq_mults(impl_),
+                            NestedRestorationProbe::phase_slacks(impl_)});
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_in_phase_.push_back(s->theta_max());
         ic_memory_at_return_.push_back({NestedRestorationProbe::ic_delta_last(impl_),
@@ -367,10 +413,13 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // At each return: the entry primals and lower-bound multipliers, the returned lower-bound
     // multipliers, and the outer mu.
     // row: the index the next recorded row takes (the returned point's).
+    // s_entry, y_entry, s_returned: the inequality rows' slacks and multipliers at the entry, and
+    // the slacks at the returned point.
     struct Return {
         Eigen::VectorXd x_entry, z_entry, z_returned;
         double mu;
         std::size_t row;
+        Eigen::VectorXd s_entry, y_entry, s_returned;
     };
     std::vector<Return> returns_;
     // The inertia-correction memory (delta_w^last, the degeneracy latch) at each entry, before the
@@ -393,6 +442,7 @@ struct SolveRecord {
     hven::IpmResult result;
     RecordingWrapper *wrapper = nullptr;
     std::vector<Eigen::VectorXd> xs;
+    std::vector<Eigen::VectorXd> lambdas; // the row multipliers, beside xs
     std::vector<std::size_t> nested_free_filter_sizes;
     std::vector<double> nested_tolerance_factors;
     std::vector<bool> recovering;
@@ -440,6 +490,7 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
                 acc = std::move(w);
             }
             r.xs.emplace_back(e.x);
+            r.lambdas.emplace_back(e.lambda);
             r.recovering.push_back(e.recovering);
             if (on_row)
                 on_row(impl, r.xs.size());
@@ -1040,6 +1091,69 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
     EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
 }
 
+// The equality multipliers of a nested phase are the restoration subproblem's: the original problem
+// resumes with zero ones (Ipopt MinC_1NrmRestorationPhase: least_square_mults at the default reset
+// threshold 0). Both rows of the program are equalities, so the first row after a return shows
+// every one of them.
+TEST(NestedRestorationSolver, TheReturnDoesNotKeepThePhasesEqualityMultipliers) {
+    int checked = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {-3.0, -2.0, -1.0, -0.5, 0.0}) {
+            SCOPED_TRACE(name + " from x0 " + std::to_string(x0));
+            const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, 0.1, 0.1));
+            for (std::size_t k = 1; k < r.recovering.size(); ++k) {
+                if (!r.recovering[k - 1] || r.recovering[k])
+                    continue;
+                if (r.lambdas[k - 1].lpNorm<Eigen::Infinity>() > 0.0)
+                    ++checked;
+                EXPECT_EQ(r.lambdas[k].lpNorm<Eigen::Infinity>(), 0.0) << "row " << k;
+            }
+        }
+    EXPECT_GT(checked, 0) << "vacuous: no return from a phase with nonzero multipliers";
+}
+
+// The one step from the entry iterate (TheReturnsMultiplierStepIsOneStepFromTheEntryIterate), for
+// the inequality rows' multipliers, d the row's slack: neither the phase's multipliers nor the
+// clamped ones it started from are kept.
+TEST(NestedRestorationSolver, TheReturnsRowMultiplierStepIsOneStepFromTheEntryIterate) {
+    int checked = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                SCOPED_TRACE(name + " from x0 " + std::to_string(x0) +
+                             ", x1 = x2 = " + std::to_string(x12));
+                const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, x12, x12),
+                                               std::make_shared<WaechterBieglerRows>());
+                ASSERT_NE(r.wrapper, nullptr);
+                for (const auto &ret : r.wrapper->returns_) {
+                    if (ret.row == 0 || ret.row >= r.xs.size() || r.recovering[ret.row])
+                        continue; // the teardown of a phase that ended the solve
+                    ASSERT_EQ(ret.y_entry.size(), 2);
+                    const Eigen::Vector2d y = r.lambdas[ret.row].tail(2).cwiseAbs();
+                    if ((y.array() == 1.0).all())
+                        continue; // reset to 1 (above the threshold)
+                    ++checked;
+                    Eigen::Vector2d dy;
+                    for (int i = 0; i < 2; ++i)
+                        dy[i] = (ret.mu + ret.y_entry[i] * (ret.s_entry[i] - ret.s_returned[i])) /
+                                    ret.s_entry[i] -
+                                ret.y_entry[i];
+                    // The shared step length, read from the row that moves more.
+                    Eigen::Index m = 0;
+                    const double dy_max = dy.cwiseAbs().maxCoeff(&m);
+                    ASSERT_GT(dy_max, 0.0);
+                    const double alpha = (y[m] - ret.y_entry[m]) / dy[m];
+                    for (int i = 0; i < 2; ++i)
+                        EXPECT_NEAR(y[i], ret.y_entry[i] + alpha * dy[i],
+                                    1e-8 * std::max({1.0, y[i], ret.y_entry[i], dy_max}))
+                            << "row " << i;
+                    EXPECT_GT(alpha, 0.0);
+                    EXPECT_LE(alpha, 1.0 + 1e-9);
+                }
+            }
+    EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
+}
+
 // The phase keeps its own inertia-correction memory (Ipopt's restoration algorithm has its own
 // PDPerturbationHandler, initialized at each call; the original problem's handler is untouched
 // by the phase): under Algorithm IC (the experimental `ipm.published_inertia_correction`) the
@@ -1301,6 +1415,48 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
             EXPECT_TRUE(f == 1.0 || f == 1e-2) << f;
         EXPECT_LE(l1_violation(r.result.x), 1e2 * 1e-6);
     }
+}
+
+// The first point of EVERY phase of a solve is held, not only of the first phase: the guard is
+// armed at each entry. The program has no feasible point and every trial of the original problem is
+// refused, so each return is followed by another entry. The optimality tolerance is above the
+// phase's penalty parameter (1000), so the point a phase is entered at always passes the phase's
+// own convergence test. The phase must still take a step before it may end the solve: with the
+// guard armed only once per solve, the second phase ended it kInfeasible at its entry point, where
+// a step still reduces the violation.
+TEST(NestedRestorationSolver, EveryPhaseOfASolveTakesAStepBeforeItMayEndIt) {
+    int later_phases = 0, ended_in_a_later_phase = 0;
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {1.0, 2.0, 3.0}) {
+            SCOPED_TRACE(name + " from x0 " + std::to_string(x0));
+            hven::IpmOptions o = options;
+            o.common.optimality_tol = 1.0e4;
+            o.common.max_iterations = 100;
+            o.advanced.max_restoration_entries = 100;
+            const SolveRecord r = run_with(o, kRefuseOuterTrials, Eigen::Vector2d(x0, 0.5),
+                                           std::make_shared<InfeasibleCircle>());
+            // The rows of the last phase. A return drops the row it leaves from.
+            std::size_t last = 0;
+            int phases = 0;
+            for (std::size_t k = 0; k < r.recovering.size(); ++k) {
+                if (!r.recovering[k])
+                    continue;
+                if (k == 0 || !r.recovering[k - 1]) {
+                    ++phases;
+                    last = 0;
+                }
+                ++last;
+            }
+            if (phases < 2)
+                continue;
+            later_phases += phases - 1;
+            if (r.result.status == hven::SolveStatus::kInfeasible && r.recovering.back()) {
+                ++ended_in_a_later_phase;
+                EXPECT_GE(last, 2U) << r.result.message;
+            }
+        }
+    EXPECT_GT(later_phases, 0) << "vacuous: no solve entered twice";
+    EXPECT_GT(ended_in_a_later_phase, 0) << "vacuous: no later phase ended a solve";
 }
 
 // The tightened tolerance belongs to the phase: a solve an exception ends inside a tightened phase

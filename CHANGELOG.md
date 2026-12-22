@@ -61,8 +61,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   `acceptable`. Such a solve goes on in the phase. It either returns to your problem and continues,
   or ends there: `infeasible`, `stalled`, at a limit, `diverging`, `numerical_error`, or
   `interrupted`. A callback or stop token that stops the solve at that point now ends it
-  `interrupted`, where the false verdict used to win. One related gap remains, in how the window of
-  consecutive acceptable iterates counts across a restoration phase: see
+  `interrupted`, where the false verdict used to win. Two related gaps remain with loose tolerances:
+  the window of consecutive acceptable iterates also counts iterates of a restoration phase, and a
+  phase can end `infeasible` at a point that satisfies your constraints. See
   [known limitations](docs/known-limitations.md), "Interior-point restoration exits".
 
   If you use loose tolerances with the interior-point solver, re-run the solves that ended `optimal`
