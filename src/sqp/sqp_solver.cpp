@@ -4677,6 +4677,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // THE STOP REASON AND THE INTERRUPTED RESULT ARE THIS CALL'S.
     last_stop_reason_ = StopReason::kNone;
     stop_detail_.clear();
+    unmeasured_reason_.clear();
     interrupted_ready_ = false;
     caller_guard_acceptable_ = false;
     validate(budget);
@@ -14192,6 +14193,8 @@ void SqpSolverImpl::fail_final_measurement(SqpResult &out, const std::string &wh
             out.best_iterate = std::move(withheld_best_);
         }
         withheld_best_.reset();
+    } else {
+        unmeasured_reason_ = why;
     }
 }
 
@@ -14218,6 +14221,11 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     ++out.counters.evals_full;
     // Not asked for again by the column layer's measurement of this point.
     returned_point_failed_ = !ev.all_finite || !jacobian_values_finite(ev);
+    if (returned_point_failed_ && column_units_ != nullptr) {
+        // The column layer then measures nothing: every diagnostic goes out as NaN.
+        unmeasured_reason_ = fmt::format("the final measurement of the returned point failed: {}",
+                                         out.evaluation_errors.last_message);
+    }
     if (!ev.all_finite) {
         return false;
     }

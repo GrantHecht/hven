@@ -44,13 +44,18 @@ using hven::detail::IpmPhaseStop;
 // ---------------------------------------------------------------------------
 
 TEST(StatusMapping, AHeldVerdictOutranksEveryRecordedStop) {
-    const IpmPhaseStop stops[] = {
-        IpmPhaseStop::kNone,           IpmPhaseStop::kIterationLimit,
-        IpmPhaseStop::kRestorationLocallyInfeasible, IpmPhaseStop::kStageStalled,
-        IpmPhaseStop::kCallbackStop,   IpmPhaseStop::kStopRequested,
-        IpmPhaseStop::kWorkLimit,      IpmPhaseStop::kTimeLimit,
-        IpmPhaseStop::kNonFiniteStart, IpmPhaseStop::kNonFiniteIterate,
-        IpmPhaseStop::kEvaluationFailure, IpmPhaseStop::kException};
+    const IpmPhaseStop stops[] = {IpmPhaseStop::kNone,
+                                  IpmPhaseStop::kIterationLimit,
+                                  IpmPhaseStop::kRestorationLocallyInfeasible,
+                                  IpmPhaseStop::kStageStalled,
+                                  IpmPhaseStop::kCallbackStop,
+                                  IpmPhaseStop::kStopRequested,
+                                  IpmPhaseStop::kWorkLimit,
+                                  IpmPhaseStop::kTimeLimit,
+                                  IpmPhaseStop::kNonFiniteStart,
+                                  IpmPhaseStop::kNonFiniteIterate,
+                                  IpmPhaseStop::kEvaluationFailure,
+                                  IpmPhaseStop::kException};
     for (SolveStatus held : {SolveStatus::kOptimal, SolveStatus::kAcceptable,
                              SolveStatus::kNumericalError, SolveStatus::kStalled}) {
         for (IpmPhaseStop stop : stops) {
@@ -154,7 +159,8 @@ bool has(const std::string &hay, const char *needle) {
 }
 
 TEST(StatusMapping, IpmMessageForEveryStatus) {
-    EXPECT_EQ(ipm_msg(SolveStatus::kOptimal), "converged: optimality and feasibility tolerances met");
+    EXPECT_EQ(ipm_msg(SolveStatus::kOptimal),
+              "converged: optimality and feasibility tolerances met");
     EXPECT_EQ(ipm_msg(SolveStatus::kAcceptable),
               "converged to an acceptable level: the acceptable tolerances were met");
     EXPECT_EQ(ipm_msg(SolveStatus::kAcceptable, StopReason::kNone, "no numerics left"),
@@ -170,7 +176,8 @@ TEST(StatusMapping, IpmMessageForEveryStatus) {
               "numerical error: inertia ladder");
     EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kNonFiniteStart, "grad[3] is NaN"),
               "numerical error: grad[3] is NaN");
-    EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kEvaluationFailure), "numerical error");
+    EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kEvaluationFailure),
+              "numerical error");
     // A reason that carries no detail rule keeps the bare label whatever detail is passed.
     EXPECT_EQ(ipm_msg(SolveStatus::kNumericalError, StopReason::kSubproblemFailure, "ignored"),
               "numerical error");
@@ -217,15 +224,17 @@ TEST(StatusMapping, TheThreeInterruptedExitsKeepDistinctWording) {
 }
 
 TEST(StatusMapping, TheBestIterateClauseRidesOnAnyStatusItIsSetWith) {
-    EXPECT_EQ(ipm_msg(SolveStatus::kStalled, StopReason::kNone, "", IpmOptions{}, SolveBudget{}, true),
-              ipm_msg(SolveStatus::kStalled) + "; returned the best iterate");
+    EXPECT_EQ(
+        ipm_msg(SolveStatus::kStalled, StopReason::kNone, "", IpmOptions{}, SolveBudget{}, true),
+        ipm_msg(SolveStatus::kStalled) + "; returned the best iterate");
     EXPECT_EQ(sqp_msg(SolveStatus::kInterrupted, StopReason::kCallbackStop, "", SqpOptions{},
                       SolveBudget{}, true),
               "interrupted by the iteration callback; returned the best iterate");
 }
 
 TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
-    EXPECT_EQ(sqp_msg(SolveStatus::kOptimal), "converged: optimality and feasibility tolerances met");
+    EXPECT_EQ(sqp_msg(SolveStatus::kOptimal),
+              "converged: optimality and feasibility tolerances met");
     EXPECT_EQ(sqp_msg(SolveStatus::kAcceptable),
               "converged to an acceptable level: the solve stopped at a point inside the "
               "acceptable tolerances");
@@ -260,6 +269,23 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }
 
+// A status that stands although the returned point could not be measured says so, after its own
+// words and before the best-iterate clause.
+TEST(StatusMapping, SqpMessageNamesAFailedFinalMeasurement) {
+    SqpResult res;
+    res.status = SolveStatus::kIterationLimit;
+    SqpOptions o;
+    o.common.max_iterations = 5;
+    const auto message = [&] {
+        return hven::detail::sqp_result_message(res, StopReason::kNone, "", o, SolveBudget{},
+                                                "the measurement failed");
+    };
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 5); the measurement failed");
+    res.returned_best_iterate = true;
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 5); the measurement failed; "
+                         "returned the best iterate");
+}
+
 TEST(StatusMapping, SqpNumericalErrorWordsEachRestorationCauseDistinctly) {
     EXPECT_EQ(sqp_msg(SolveStatus::kNumericalError, StopReason::kNonFiniteStart, "f is NaN"),
               "numerical error: f is NaN");
@@ -292,9 +318,9 @@ TEST(StatusMapping, SqpWorkLimitDistinguishesTheMinorIterationBudget) {
               "work limit reached: minor-iteration budget");
     SolveBudget b;
     b.max_minor_iterations = 40;
-    EXPECT_EQ(sqp_msg(SolveStatus::kWorkLimit, StopReason::kNone, "", SqpOptions{}, b, false, false,
-                      3),
-              "work limit reached: minor-iteration budget (minor_budget = 40)");
+    EXPECT_EQ(
+        sqp_msg(SolveStatus::kWorkLimit, StopReason::kNone, "", SqpOptions{}, b, false, false, 3),
+        "work limit reached: minor-iteration budget (minor_budget = 40)");
     SqpOptions o;
     o.common.time_limit_seconds = 9.0;
     o.common.max_iterations = 5;

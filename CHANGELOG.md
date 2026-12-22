@@ -153,7 +153,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   iterate it had reached with its multipliers (whatever `common.return_best` says), NaN for the
   diagnostics it could not measure, and one count in `evaluation_errors`; `kOptimal`,
   `kAcceptable` and `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`,
-  and any other status stays. A point that has just failed is not evaluated again. Any other
+  and any other status stays, with the failed measurement named in the message. A point that has
+  just failed is not evaluated again. Any other
   exception thrown there still propagates, and `last_result()` holds what the solve had reached.
 - **Fixed: an exit that clears `lambda` clears `z` too.** A restoration that ended where the model
   is not finite (`kRestorationNonFinite`) returned the bound multipliers that belong to the

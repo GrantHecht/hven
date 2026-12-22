@@ -1290,6 +1290,10 @@ class SqpSolverImpl {
     ///        non-finite quantity and where it was met, or the exception's
     ///        description. Empty when the reason needs none.
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
+    /// @brief Why the diagnostics of the returned point are unmeasured although the most recent
+    ///        solve kept its status and stop reason: its final measurement failed. Empty
+    ///        otherwise; where the failure changed the status, last_stop_detail() says it.
+    const std::string &last_unmeasured_reason() const noexcept { return unmeasured_reason_; }
     /// @brief What a solve an exception interrupted reached (status
     ///        kInterrupted, the majors taken, the current iterate and its
     ///        multipliers in the caller's units and variables, the counters);
@@ -1310,6 +1314,7 @@ class SqpSolverImpl {
     void note_exception_stop(std::string what) noexcept {
         last_stop_reason_ = StopReason::kException;
         stop_detail_ = std::move(what);
+        unmeasured_reason_.clear();
     }
 
     /// @brief Solves from the model's own start_point().
@@ -2668,10 +2673,11 @@ class SqpSolverImpl {
     Index solve_absent_bounds_ = 0;
 
     // THE STOP REASON AND THE INTERRUPTED SOLVE: see last_stop_reason(),
-    // last_stop_detail(), take_interrupted_result() and last_result(). The first
-    // three are reset at every solve_impl entry.
+    // last_stop_detail(), last_unmeasured_reason(), take_interrupted_result() and
+    // last_result(). All but the last are reset at every solve_impl entry.
     StopReason last_stop_reason_ = StopReason::kNone;
     std::string stop_detail_;
+    std::string unmeasured_reason_;
     SqpResult interrupted_result_;
     bool interrupted_ready_ = false;
     SqpResult last_result_;

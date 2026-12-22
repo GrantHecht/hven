@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -261,9 +262,12 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
-                               const SolveBudget &budget) {
-    return with_best_clause(sqp_status_message(result, reason, detail, options, budget),
-                            result.returned_best_iterate);
+                               const SolveBudget &budget, const std::string &unmeasured) {
+    std::string message = sqp_status_message(result, reason, detail, options, budget);
+    if (!unmeasured.empty()) {
+        message += "; " + unmeasured;
+    }
+    return with_best_clause(std::move(message), result.returned_best_iterate);
 }
 
 std::string describe_exception(const std::exception_ptr &error) noexcept {

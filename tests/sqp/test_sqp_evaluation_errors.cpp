@@ -308,6 +308,30 @@ Def badly_scaled() {
     return d;
 }
 
+// Under a quasi-Newton model of unit curvature relative to the gradient and a radius that starts at
+// its floor: the first step goes to (1, 0), the row s y == 0 falls from 0.1 to 0, the objective
+// weight * (100 x^2 - x) rises from 0 to 99 weight, the step is rejected, and restoration is asked
+// for with that trial as its offered start.
+Def rejected_at_the_floor(double s, double weight) {
+    Def d;
+    d.label = "rejected_at_the_floor";
+    d.x0 = vec2(0.0, 0.1 / s);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Zero(1);
+    d.gu = d.gl;
+    d.f = [weight](const VectorXd &x) { return weight * (100.0 * x(0) * x(0) - x(0)); };
+    d.grad = [weight](const VectorXd &x) { return vec2(weight * (200.0 * x(0) - 1.0), 0.0); };
+    d.g = [s](const VectorXd &x) { return VectorXd::Constant(1, s * x(1)); };
+    d.jac = [s](const VectorXd &) { return MatrixXd(vec2(0.0, s).transpose()); };
+    d.hess = [weight](const VectorXd &, double of, const VectorXd &) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 200.0 * weight * of;
+        return H;
+    };
+    return d;
+}
+
 struct Outcome {
     SqpResult r;
     SqpResult last;
@@ -727,7 +751,7 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementKeepsTheAnswerAndIsNoSuccess) {
     }
 }
 
-// A limit says why the iteration ended, and stays true.
+// A limit says why the iteration ended, and stays true; the message adds what is unmeasured.
 TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesALimitALimit) {
     for (FinalCase &c : final_cases()) {
         SCOPED_TRACE(c.label);
@@ -743,10 +767,154 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesALimitALimit) {
             ASSERT_FALSE(t.threw_evaluation);
             EXPECT_EQ(t.r.status, SolveStatus::kIterationLimit) << t.r.message;
             EXPECT_EQ(t.r.stop_reason, clean.r.stop_reason);
+            EXPECT_EQ(t.r.message.find(clean.r.message), 0u) << t.r.message;
+            EXPECT_NE(t.r.message.find("final measurement"), std::string::npos) << t.r.message;
             EXPECT_EQ(t.r.evaluation_errors.count, 1);
             expect_same_answer(t.r, clean.r);
             expect_unmeasured(t.r);
         }
+    }
+}
+
+// So does a stop the user asked for.
+TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesAStopAStop) {
+    for (const FinalCase &c : final_cases()) {
+        SCOPED_TRACE(c.label);
+        const auto stopped = [&](const std::shared_ptr<RecordingNlp> &nlp) {
+            Problem problem(nlp);
+            SqpSolver solver(c.options);
+            solver.set_iteration_callback([](const hven::IterationEvent &e) {
+                return e.iteration >= 1 ? hven::CallbackAction::kStop
+                                        : hven::CallbackAction::kContinue;
+            });
+            return solver.solve(problem, c.def.x0);
+        };
+        auto clean_nlp = make(c.def);
+        const SqpResult clean = stopped(clean_nlp);
+        ASSERT_EQ(clean.stop_reason, StopReason::kCallbackStop) << clean.message;
+        const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
+        auto nlp = make(c.def);
+        nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == at.back(); };
+        const SqpResult r = stopped(nlp);
+        EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kCallbackStop);
+        EXPECT_EQ(r.message.find(clean.message), 0u) << r.message;
+        EXPECT_NE(r.message.find("final measurement"), std::string::npos) << r.message;
+        EXPECT_EQ(r.evaluation_errors.count, 1);
+        expect_same_answer(r, clean);
+        expect_unmeasured(r);
+    }
+}
+
+// A failure exit inside the acceptable tolerances is labelled kAcceptable, which on a scaled solve
+// takes one read of the point more. Where that read fails there is no label and the exit keeps its
+// status; where the measurement after it fails, the label does not outlive it.
+TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
+    std::vector<FinalCase> cases = final_cases();
+    for (FinalCase &c : cases) {
+        const bool columns = c.label != "rows";
+        c.def = rejected_at_the_floor(columns ? 1e-9 : 1.0, 1e4);
+        for (const hven::ReturnBest best :
+             {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
+            SCOPED_TRACE(c.label + (best == hven::ReturnBest::kNever ? "" : ", return best"));
+            SqpOptions o = c.options;
+            o.common.return_best = best;
+            o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
+            o.trust_region_min = o.trust_region_initial;
+            o.advanced.second_order_correction = false;
+            o.advanced.max_restoration_entries = 0; // the request is refused, and the solve ends
+            o.termination.acceptable_stationarity_tol = 1e10;
+            o.termination.acceptable_equality_tol = 1e10;
+            o.termination.acceptable_inequality_tol = 1e10;
+            o.termination.acceptable_complementarity_tol = 1e10;
+            auto clean_nlp = make(c.def);
+            const Outcome clean = run(clean_nlp, o);
+            ASSERT_EQ(clean.r.status, SolveStatus::kAcceptable) << clean.r.message;
+            const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
+            ASSERT_EQ(clean.r.scaling.columns_active, columns) << "premise";
+            const std::size_t label_read = at[at.size() - (columns ? 2 : 1)];
+            ASSERT_EQ(clean_nlp->log[label_read].x, clean.r.x) << "premise: the label's read";
+            for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                SCOPED_TRACE(mode == Mode::kThrow ? "throw" : "nan");
+                auto nlp = make(c.def, mode);
+                nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == label_read; };
+                const Outcome t = run(nlp, o);
+                ASSERT_FALSE(t.threw_evaluation);
+                EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+                EXPECT_EQ(t.r.stop_reason, StopReason::kRestorationRefused) << t.r.message;
+                EXPECT_EQ(t.r.evaluation_errors.count, 1);
+                expect_same_answer(t.r, clean.r);
+                EXPECT_EQ(t.r.message.find("final measurement") != std::string::npos, columns)
+                    << t.r.message;
+                if (columns) {
+                    expect_unmeasured(t.r);
+                    for (std::size_t i = label_read + 1; i < nlp->log.size(); ++i) {
+                        EXPECT_NE(nlp->log[i].kind, Kind::kF)
+                            << "the point that had just failed was evaluated again";
+                    }
+                } else {
+                    EXPECT_EQ(t.r.stationarity, clean.r.stationarity) << "measured before";
+                }
+                if (!columns) {
+                    continue;
+                }
+                auto last = make(c.def, mode);
+                last->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == at.back(); };
+                const Outcome u = run(last, o);
+                ASSERT_FALSE(u.threw_evaluation);
+                EXPECT_EQ(u.r.status, SolveStatus::kNumericalError) << u.r.message;
+                EXPECT_EQ(u.r.stop_reason, StopReason::kNonFiniteIterate) << u.r.message;
+                EXPECT_EQ(u.r.evaluation_errors.count, 1);
+                EXPECT_EQ(u.r.best_iterate.has_value(), best != hven::ReturnBest::kNever);
+                expect_same_answer(u.r, clean.r);
+                expect_unmeasured(u.r);
+            }
+        }
+    }
+}
+
+// Nor is a claim about the model made at a point that could not be measured.
+TEST(SqpEvaluationErrors, AFailedFinalMeasurementWithdrawsAnInfeasibleVerdict) {
+    constexpr double s = 1e-9; // a^2 + u^2 + 1 == 0 with a = x0, u = s x1
+    Def d = shifted_circle();
+    d.label = "badly_scaled_shifted_circle";
+    d.x0 = vec2(1.0, 0.5 / s);
+    d.f = [](const VectorXd &x) { return x(0) + s * x(1); };
+    d.grad = [](const VectorXd &) { return vec2(1.0, s); };
+    d.g = [](const VectorXd &x) {
+        return VectorXd::Constant(1, x(0) * x(0) + s * x(1) * (s * x(1)) + 1.0);
+    };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1))).transpose());
+    };
+    d.hess = [](const VectorXd &, double, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * l(0);
+        H(1, 1) = 2.0 * l(0) * s * s;
+        return H;
+    };
+    SqpOptions o;
+    o.column_scaling = hven::SqpColumnScaling::kAlways;
+    auto clean_nlp = make(d);
+    const Outcome clean = run(clean_nlp, o);
+    ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
+    ASSERT_TRUE(clean.r.infeasibility_certified) << clean.r.message;
+    ASSERT_TRUE(clean.r.scaling.columns_active) << "premise";
+    const std::size_t index = clean_nlp->indices(Kind::kGrad).back();
+    ASSERT_EQ(clean_nlp->log[index].x, clean.r.x) << "premise: a final measurement";
+    for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+        SCOPED_TRACE(mode == Mode::kThrow ? "throw" : "nan");
+        auto nlp = make(d, mode);
+        nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
+        const Outcome t = run(nlp, o);
+        ASSERT_FALSE(t.threw_evaluation);
+        EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+        EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteIterate) << t.r.message;
+        EXPECT_FALSE(t.r.infeasibility_certified);
+        EXPECT_EQ(t.r.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
+        EXPECT_EQ(t.r.evaluation_errors.count, 1);
+        expect_same_answer(t.r, clean.r);
+        expect_unmeasured(t.r);
     }
 }
 
@@ -1034,24 +1202,7 @@ TEST(SqpEvaluationErrors, AKeptFailureCountsOncePerRejection) {
 // advanced.lbfgs_update_on_reject they are read for the quasi-Newton pair, and once more where the
 // same trial is then offered to restoration as its start.
 TEST(SqpEvaluationErrors, ARejectedTrialWhoseDerivativesAreReadTwiceIsCountedOnce) {
-    // The first step goes to (1, 0): the row falls from 0.1 to 0, the objective rises from 0 to
-    // 99, and the halved radius is below the floor, so restoration is asked for there.
-    Def d;
-    d.label = "steep_objective";
-    d.x0 = vec2(0.0, 0.1);
-    d.xl = vec2(-kInf, -kInf);
-    d.xu = vec2(kInf, kInf);
-    d.gl = VectorXd::Zero(1);
-    d.gu = d.gl;
-    d.f = [](const VectorXd &x) { return -x(0) + 100.0 * x(0) * x(0); };
-    d.grad = [](const VectorXd &x) { return vec2(-1.0 + 200.0 * x(0), 0.0); };
-    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x(1)); };
-    d.jac = [](const VectorXd &) { return MatrixXd(vec2(0.0, 1.0).transpose()); };
-    d.hess = [](const VectorXd &, double of, const VectorXd &) {
-        MatrixXd H = MatrixXd::Zero(2, 2);
-        H(0, 0) = 200.0 * of;
-        return H;
-    };
+    const Def d = rejected_at_the_floor(1.0, 1.0);
     SqpOptions o;
     o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
     o.trust_region_min = o.trust_region_initial;
