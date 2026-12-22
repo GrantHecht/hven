@@ -792,6 +792,7 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
 
 // Reads -pi, on the unscaled rows, as a proof that the rows cannot hold inside the box.
 bool Solve::certify_infeasible() {
+    limit_absent_ = false; // whatever this one ends with
     std::vector<double> y(at(m_));
     for (Index i = 0; i < m_; ++i) {
         y[at(i)] = std::ldexp(-pi_[at(i)], p_.exponent[at(i)]);
@@ -874,7 +875,6 @@ bool Solve::certify_infeasible() {
     cert::FarkasMargin margin = margin_over_box();
     cert::FarkasReading reading = read(margin);
     bool certified = reading.verdict == cert::FarkasVerdict::kCertified;
-    limit_absent_ = false;
     if (!certified && options_.derive_sides &&
         reading.verdict == cert::FarkasVerdict::kNotCertified) {
         DerivedSideCounters &count = out_.derived_sides;

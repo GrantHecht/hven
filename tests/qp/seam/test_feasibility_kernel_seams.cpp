@@ -239,6 +239,31 @@ TEST_F(FeasibilityKernelSeams, AWeightOnASideThatDoesNotExistIsRemoved) {
     EXPECT_TRUE(q.proves_infeasible(r.multipliers));
 }
 
+// Two rows in two free variables, 2.01 tolerances apart: the certificate fails for want of the
+// second margin, before the move and after it. If the multipliers after the move are not finite,
+// there is no last certificate, and the one before does not speak for it.
+TEST_F(FeasibilityKernelSeams, OnlyTheLastCertificateIsReported) {
+    q = Qp({{1.0, 1.0}, {1.0, 1.0}}, {{-kInf, 0.0}, {2.01e-9, kInf}},
+           {{-kInf, kInf}, {-kInf, kInf}});
+    move_row_sides = true;
+    row_limit_margin = true;
+    for (const bool spoil : {false, true}) {
+        SCOPED_TRACE(spoil);
+        bool moved = false;
+        on_event = [&](const TraceEvent &e) { moved = moved || e.kind == TraceKind::kSidesMoved; };
+        KernelSeam::on_multipliers = [&](std::span<double> pi, bool) {
+            if (spoil && moved) {
+                std::fill(pi.begin(), pi.end(), kNan);
+            }
+        };
+        const KernelResult r = solve();
+        ASSERT_TRUE(moved);
+        EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+        EXPECT_EQ(r.derived_sides.refused_end, 1);
+        EXPECT_EQ(r.derived_sides.limit_absent, spoil ? 0 : 1);
+    }
+}
+
 // ---- the correction of an end point ----------------------------------------------------------
 
 // The model of these numbers is exact fractions. x0 is at 0; x1 and the slack of the second row are
