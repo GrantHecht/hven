@@ -6066,6 +6066,10 @@ struct SqpSolverImpl::MajorState {
     // commit keeps the multipliers and does not grow the radius.
     bool failure_step = false;
 
+    // THE REJECTED TRIAL'S DERIVATIVES FAILED IN THE UPDATE-ON-REJECT READ and are in
+    // evaluation_errors: the same trial offered to restoration is not a second rejection.
+    bool trial_derivatives_counted = false;
+
     // THE STOP TOKEN, NOT THE CALLBACK, ENDED THIS MAJOR: set with
     // `interrupted_exit` at the exit conjunction, and at the post-push poll of
     // an accepted step, when `SolveBudget::stop` was found requested and no
@@ -7918,11 +7922,15 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 // place -- one query RECLASSIFIED, never a second one
                 // charged (solver_counters.h's EVAL ECONOMICS exception).
                 // A failure here leaves the bundle non-finite, which the screen
-                // below refuses: counted here, for no rollback follows it.
+                // below refuses: counted here, for no rollback follows it -- once
+                // per rejected trial, so not where the read for the quasi-Newton
+                // pair has just failed at the same trial and was counted.
                 std::string cand_failure;
                 refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
-                note_derivative_failure(st.out.evaluation_errors, *cand.values_ev, cand_failure,
-                                        "at a restoration start candidate");
+                if (!mj.trial_derivatives_counted) {
+                    note_derivative_failure(st.out.evaluation_errors, *cand.values_ev, cand_failure,
+                                            "at a restoration start candidate");
+                }
                 ++st.out.counters.evals_full;
                 --st.out.counters.diagnostics.evals_values;
                 // Charged even if the finiteness screen below then refuses:
@@ -12667,8 +12675,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             NlpEval ev_t = mj.ev_trial;
             std::string ev_t_failure;
             refresh_derivatives_at(seam, ev_t, mj.x_trial, ev_t_failure);
+            const Index counted = st.out.evaluation_errors.count;
             note_derivative_failure(st.out.evaluation_errors, ev_t, ev_t_failure,
                                     "at a rejected trial point");
+            mj.trial_derivatives_counted = st.out.evaluation_errors.count > counted;
             ++st.out.counters.evals_full;
             Vec le_qp;
             (void)st.eqb.basis.lift(mj.qs.lambda_e, le_qp);

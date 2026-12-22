@@ -1030,4 +1030,63 @@ TEST(SqpEvaluationErrors, AKeptFailureCountsOncePerRejection) {
     EXPECT_EQ(t.r.evaluation_errors.count, t.r.counters.nonfinite_step_rollbacks);
 }
 
+// A rejected trial is one rejection, however often its derivatives are read: under
+// advanced.lbfgs_update_on_reject they are read for the quasi-Newton pair, and once more where the
+// same trial is then offered to restoration as its start.
+TEST(SqpEvaluationErrors, ARejectedTrialWhoseDerivativesAreReadTwiceIsCountedOnce) {
+    // The first step goes to (1, 0): the row falls from 0.1 to 0, the objective rises from 0 to
+    // 99, and the halved radius is below the floor, so restoration is asked for there.
+    Def d;
+    d.label = "steep_objective";
+    d.x0 = vec2(0.0, 0.1);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Zero(1);
+    d.gu = d.gl;
+    d.f = [](const VectorXd &x) { return -x(0) + 100.0 * x(0) * x(0); };
+    d.grad = [](const VectorXd &x) { return vec2(-1.0 + 200.0 * x(0), 0.0); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x(1)); };
+    d.jac = [](const VectorXd &) { return MatrixXd(vec2(0.0, 1.0).transpose()); };
+    d.hess = [](const VectorXd &, double of, const VectorXd &) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 200.0 * of;
+        return H;
+    };
+    SqpOptions o;
+    o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
+    o.trust_region_min = o.trust_region_initial;
+    o.advanced.second_order_correction = false;
+    o.advanced.lbfgs_update_on_reject = true;
+    const auto at_trial = [](const VectorXd &x) { return near(x, vec2(1.0, 0.0), 1e-2); };
+    for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+        for (const std::vector<Index> &reads :
+             {std::vector<Index>{1}, std::vector<Index>{2}, std::vector<Index>{1, 2}}) {
+            SCOPED_TRACE(std::string(mode == Mode::kThrow ? "throw" : "nan") + ", first read " +
+                         std::to_string(reads.front()) + " of " + std::to_string(reads.size()));
+            auto nlp = make(d, mode);
+            Index read = 0;
+            nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+                return k == Kind::kGrad && at_trial(x) &&
+                       std::find(reads.begin(), reads.end(), ++read) != reads.end();
+            };
+            const Outcome t = run(nlp, o);
+            ASSERT_FALSE(t.threw_evaluation);
+            ASSERT_EQ(nlp->failed(), static_cast<Index>(reads.size()));
+            // PREMISE: the two reads belong to one rejection -- no trial value between them.
+            std::vector<std::size_t> at;
+            for (const std::size_t i : nlp->indices(Kind::kGrad)) {
+                if (at_trial(nlp->log[i].x)) {
+                    at.push_back(i);
+                }
+            }
+            ASSERT_GE(at.size(), 2u);
+            ASSERT_EQ(nlp->log[at[0]].x, nlp->log[at[1]].x);
+            for (std::size_t i = at[0]; i < at[1]; ++i) {
+                ASSERT_NE(nlp->log[i].kind, Kind::kF) << "premise: read twice in one rejection";
+            }
+            EXPECT_EQ(t.r.evaluation_errors.count, 1) << t.r.evaluation_errors.last_message;
+        }
+    }
+}
+
 } // namespace
