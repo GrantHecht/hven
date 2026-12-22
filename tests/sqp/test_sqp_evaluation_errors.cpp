@@ -707,6 +707,7 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementKeepsTheAnswerAndIsNoSuccess) {
             const Outcome clean = run(clean_nlp, o);
             SCOPED_TRACE(c.label + (best == hven::ReturnBest::kNever ? "" : ", return best"));
             ASSERT_EQ(clean.r.status, SolveStatus::kOptimal) << clean.r.message;
+            EXPECT_FALSE(clean.r.best_iterate.has_value()) << "a success reports none";
             ASSERT_EQ(clean.r.scaling.columns_active, c.label != "rows") << "premise";
             if (c.label == "rows") {
                 ASSERT_NE(clean.r.scaling.objective, 1.0) << "premise: the units differ";
@@ -833,6 +834,7 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
             auto clean_nlp = make(c.def);
             const Outcome clean = run(clean_nlp, o);
             ASSERT_EQ(clean.r.status, SolveStatus::kAcceptable) << clean.r.message;
+            EXPECT_FALSE(clean.r.best_iterate.has_value()) << "a success reports none";
             const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
             ASSERT_EQ(clean.r.scaling.columns_active, columns) << "premise";
             const std::size_t label_read = at[at.size() - (columns ? 2 : 1)];
@@ -1080,6 +1082,8 @@ TEST(SqpEvaluationErrors, AForeignExceptionFromTheFinalMeasurementKeepsWhatWasRe
             EXPECT_TRUE(near(t.last.lambda, clean.r.lambda,
                              1e-9 * std::max(1.0, clean.r.lambda.lpNorm<Eigen::Infinity>())));
             EXPECT_TRUE(std::isnan(t.last.stationarity));
+            EXPECT_TRUE(std::isnan(t.last.f));
+            EXPECT_FALSE(t.last.sqp_warm_start.valid());
         }
     }
 }
@@ -1105,6 +1109,7 @@ TEST(SqpEvaluationErrors, ASolverSolvesOnAfterAFailedFinalMeasurement) {
             Problem sound(make(c.def));
             const SqpResult again = solver.solve(sound, c.def.x0);
             EXPECT_EQ(again.status, clean.r.status) << again.message;
+            EXPECT_EQ(again.message, clean.r.message);
             EXPECT_EQ(again.evaluation_errors.count, 0);
             expect_same_answer(again, clean.r);
             EXPECT_EQ(again.stationarity, clean.r.stationarity);
