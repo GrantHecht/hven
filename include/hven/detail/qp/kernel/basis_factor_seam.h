@@ -9,12 +9,14 @@
 // WHAT IT DOES. Per-thread hooks sit where the wrapper receives an answer from the library: after a
 // factorization or a pivot selection is asked for (the hook may answer in the library's place),
 // after a solve (the hook may alter the output) and after an update (the hook may alter the
-// result). One more may alter the condition reading that factor_condition() returns. The reactions
+// result). Two more may alter the condition reading that factor_condition() returns, and answer a
+// certified reading that is about to be made as one that refutes the basis. The reactions
 // that follow are the production code. An injected factorization answer leaves the library's object
 // untouched and is treated as leaving no usable factors.
 //
 // WHY. An unstable factorization at a chosen ladder entry, an overflow on a chosen object and the
-// library's misuse statuses are not reachable, or not at a chosen place, from finite input.
+// library's misuse statuses are not reachable, or not at a chosen place, from finite input. A
+// reading bounds its own error, so no altered solve makes it refute a sound basis.
 //
 // It compiles to nothing without HVEN_TESTING.
 
@@ -60,6 +62,8 @@ struct BasisFactorSeam {
     static inline thread_local std::function<std::optional<Status>()> on_select{};
     /// May alter a defined condition reading on its way to the caller.
     static inline thread_local std::function<void(double &)> on_condition{};
+    /// Asked before a certified reading is made: true refutes the basis.
+    static inline thread_local std::function<bool()> refutes{};
 
     static void reset() {
         on_factorize = nullptr;
@@ -67,6 +71,7 @@ struct BasisFactorSeam {
         on_update = nullptr;
         on_select = nullptr;
         on_condition = nullptr;
+        refutes = nullptr;
     }
 };
 

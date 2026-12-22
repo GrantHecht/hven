@@ -116,8 +116,10 @@ struct KernelOptions {
     /// Status and reason do not change. For a phase that can go on from there; without one the end
     /// point of phase 1 is the plainer answer.
     bool return_to_saved = false;
-    /// The most superbasics a repair may leave in the optimality phase; one that leaves more ends
-    /// the solve with kSizeLimit.
+    /// The most superbasics that move together in the optimality phase, each with a column of the
+    /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
+    /// and the solve goes on; the second time the same one needs a place, the solve ends with
+    /// kSizeLimit. So it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
@@ -187,6 +189,8 @@ enum class KernelReason : std::uint8_t {
                          ///< test passed over may be real, and the direction does not lead to it or
                          ///< that is not decided: OptimalityCounters::far_undecided. x is the last
                          ///< point. `basis_reason` is set if a solve of that test failed
+    kSuperbasicLimit,    ///< of kSizeLimit: a label needed a place among those that move together,
+                         ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
     kRowFeasibility, ///< a row is missed by more than its tolerance
     kMultiplierSign, ///< a multiplier has the wrong sign
@@ -195,11 +199,10 @@ enum class KernelReason : std::uint8_t {
     kSecondOrderUnverified, ///< all four hold, but of the second order nothing is known, or there
                             ///< is only an estimate. The point can even be a maximum
     // Of kNoVerdict.
-    kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
-    kTerminalUntested,           ///< nothing is left to release. No solve ends with it: it names
-                                 ///< the answer in KernelOptions::trace and
-                                 ///< OptimalityCounters::exit_refactorized_end
-    kReducedHessianNotAvailable, ///< x is a minimizer along a line
+    kMultiplierUndecided, ///< a multiplier beyond the tolerance is within its error bound
+    kTerminalUntested,    ///< nothing is left to release. No solve ends with it: it names
+                          ///< the answer in KernelOptions::trace and
+                          ///< OptimalityCounters::exit_refactorized_end
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
@@ -334,8 +337,39 @@ struct OptimalityCounters {
                              ///< nothing; it can even be higher
 };
 
-/// Of the optimality phase, about its superbasic labels. None of them is read by a rule.
+/// Of the optimality phase, about the superbasic labels that move together (reduced_factor.h). None
+/// of them is read by a rule.
 struct ReducedCounters {
+    // The first choice of labels, at the start of the phase and after a repair.
+    Index starts = 0;
+    Index start_columns = 0; ///< solved for
+    Index start_taken = 0;
+    Index start_no_room = 0; ///< labels held because the limit was reached
+    // Later ones.
+    Index joined = 0;             ///< at the minimizer along the label's line
+    Index thawed = 0;             ///< without a move: its multiplier is 0 within the tolerance
+    Index thaw_refused_pivot = 0; ///< not so, because no bound could be expected with it
+    // The reduced Hessian (ReducedRun).
+    Index runs = 0;            ///< times that it was formed
+    Index run_columns = 0;     ///< together
+    Index runs_for_factor = 0; ///< of the runs, those that a known bound did not need
+    Index newton_directions = 0;
+    Index stationary_kept = 0; ///< of these, those along which nothing is to be gained
+    // Exchanges whose entering label was one of those that move together, or the released one while
+    // there are such labels.
+    Index exchanges_reduced = 0;
+    Index exchanges_carried = 0;
+    Index carried_to_temporary = 0; ///< released labels whose direction could not go past a side
+    Index directions_cancelled = 0; ///< that went past one and lost more than 20 bits on the way
+    Index limit_passed = 0;         ///< labels that found no place, each counted once
+    Index limit_held = 0;           ///< of these, those that are temporaries at the end
+    // Ends at which the point was judged as it stood, by cause. The end can be kOptimal: its tests
+    // and its proof are its own.
+    Index stops_no_bound = 0;  ///< the reduced Hessian was not shown to be positive definite
+    Index stops_no_factor = 0; ///< and has no factor either
+    // Of both together: how the last label came in.
+    Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
+    Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
     // The run of the last test (finished_point.h).
     Index judged_runs = 0;
     Index judged_columns = 0;

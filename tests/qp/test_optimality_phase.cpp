@@ -410,14 +410,14 @@ TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
     EXPECT_EQ(r.optimality.released, 0);
 }
 
-// This version cannot go on from a minimizer along a line, and says so.
-TEST_F(OptimalityPhase, AMinimizerAlongALineEndsThePhase) {
+// The label stays at the minimizer along its line, where its multiplier is 0.
+TEST_F(OptimalityPhase, AMinimizerAlongALineEndsTheMove) {
     Qp p{{}, {}, {{-10.0, 10.0}}};
     p.cost = {-1.0};
     KernelResult r = solve(p, Hessian({{1.0}}));
-    EXPECT_EQ(r.status, KernelStatus::kNoVerdict);
-    EXPECT_EQ(r.reason, KernelReason::kReducedHessianNotAvailable);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 1.0);
+    EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
     EXPECT_EQ(r.optimality.curvature_exact_zero, 0);
     p.upper = {0.5}; // before the minimizer
     r = solve(p, Hessian({{1.0}}));
@@ -1047,10 +1047,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             EXPECT_LT(r.row_violation_abs, 1e-7);
         } else {
             unbounded += r.reason == KernelReason::kUnbounded ? 1 : 0;
-            others += r.reason == KernelReason::kUnbounded ||
-                              (quadratic && r.reason == KernelReason::kReducedHessianNotAvailable)
-                          ? 0
-                          : 1;
+            others += r.reason == KernelReason::kUnbounded ? 0 : 1;
         }
     }
     EXPECT_GT(terminal, 2000);
@@ -1059,6 +1056,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     EXPECT_LT(others, 20);
     EXPECT_LT(beyond, 40);
     EXPECT_GT(strict, 0);
+    EXPECT_GT(strict_superbasic, 0);
     std::printf("RandomWarmStarts: strict %d, with a superbasic label %d, optimal %d, "
                 "second_order_unverified %d, row_feasibility %d\n",
                 strict, strict_superbasic, optimal, second_order, row_feasibility);

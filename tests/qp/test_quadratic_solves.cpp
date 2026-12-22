@@ -65,9 +65,9 @@ void expect_near(const Point &found, const Point &expected, const char *what) {
 
 constexpr Qp::Sides kFree{-kInf, kInf};
 
-// Whether the solve begins with the first factor of reduced_start.h. To be changed with the loop.
+// Whether the solve begins with the first factor of reduced_start.h.
 // It changes nothing but the one length that asks for it here.
-constexpr bool kFirstFactor = false;
+constexpr bool kFirstFactor = true;
 
 class QuadraticSolves : public ::testing::Test {
   protected:

@@ -63,16 +63,22 @@ inline std::optional<bool> only_indicated(const detail::kernel::KernelResult &r)
 }
 
 /// Whether an end is reported as a certified strict minimizer, and whether it has a superbasic
-/// label: then the report rests on the reduced Hessian and not on a corner alone.
+/// label: then the report rests on the reduced Hessian and not on a corner alone. `slack`: one of
+/// these labels is a slack.
 struct Strict {
     bool reported = false;
     bool superbasic = false;
+    bool slack = false;
 };
 inline Strict strict_of(const detail::kernel::KernelResult &r) {
     Strict out;
     out.reported = r.finished && r.finished->report == detail::cert::SecondOrder::kCertifiedStrict;
     out.superbasic = out.reported && std::count(r.labels.state.begin(), r.labels.state.end(),
                                                 detail::basis::LabelState::kSuperbasic) > 0;
+    const auto slacks =
+        r.labels.state.end() - static_cast<std::ptrdiff_t>(r.row_multipliers.size());
+    out.slack = out.superbasic && std::count(slacks, r.labels.state.end(),
+                                             detail::basis::LabelState::kSuperbasic) > 0;
     return out;
 }
 

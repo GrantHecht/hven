@@ -18,19 +18,35 @@
 ///
 /// Neither "terminal" nor "unbounded" nor an error that this phase finds itself rests on
 /// multipliers or on a direction formed with updated factors: the basis is factorized anew first
-/// (KernelOptions::refactor_before_end). That is not so for kReducedHessianNotAvailable, for the
-/// iteration limit with its multipliers, and for what the basis layer reports. If that
+/// (KernelOptions::refactor_before_end). That is not so for the iteration limit with its
+/// multipliers, for kSuperbasicLimit, and for what the basis layer reports. If that
 /// factorization fails, its status ends the solve, not the end it was made for;
 /// OptimalityCounters::exit_refactorized_status tells.
 ///
 /// When nothing is left to release, the point is tested on the caller's data (finished_point.h):
 /// KernelStatus::kOptimal or kInexact.
 ///
+/// The superbasic labels that move together are those of a factor of the reduced Hessian
+/// (reduced_factor.h), at most KernelOptions::superbasic_limit; the others are held at their values
+/// (LabelState::kTemporary). In each iteration the first of these applies:
+///   - the label that was released before moves on, in a direction conjugate to those of the
+///   factor;
+///   - if a multiplier of a label of the factor is beyond the tolerance, all of them take the
+///   Newton
+///     step;
+///   - a held label whose multiplier is within the tolerance joins the factor without a move, if
+///     the objective curves upwards along its direction and enough so that a bound of the
+///     curvature can be expected with it;
+///   - one label is released, first the held one with the largest multiplier in the caller's units,
+///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
+///     first. It moves until a side stops it or, at the minimizer along its line, joins the factor.
+/// The last two need a bound that shows the present reduced Hessian to be positive definite. Where
+/// none is found, on fresh factors of the basis, the point is judged as it stands. What the result
+/// then says rests on the tests of the point, with a reduced Hessian that is formed for them alone,
+/// and on nothing that the loop has kept: such an end can be kOptimal. ReducedCounters tells.
+///
 /// THIS VERSION IS INCOMPLETE. Where a rule is missing it ends with KernelStatus::kNoVerdict and
-/// the name of that rule. It holds every superbasic label at its value (LabelState::kTemporary) and
-/// releases one label at a time, which then moves until a side stops it: first the held label with
-/// the largest multiplier in the caller's units, then, if none is left, the working row or the
-/// variable on a bound that price_rule.h puts first. A label is released only if its multiplier is
+/// the name of that rule. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
 /// one for the inverse of the basis. Where the basis layer has proved none, which is the rule, its
 /// estimate stands in, and the sign is likely, not proved. Nothing prevents cycling but the
@@ -46,10 +62,8 @@
 /// OptimalityCounters::ray_exact, ray_length and ray_fall say what is proved.
 ///
 /// Missing:
-///   - the factor of the reduced Hessian, which a minimizer along a line needs
-///     (kReducedHessianNotAvailable),
-///   - the same factor at a last point with a superbasic label. No such point is reached here; one
-///     with a held label is optimal only if the objective is convex or declared so,
+///   - a proof of the rank of the basis where the bound of the curvature or the sign of a
+///     multiplier fails for want of one,
 ///   - the correction of a last point that misses a row by more than the tolerance, and another
 ///     start of the feasibility phases from it,
 ///   - before "unbounded", a correction of a point that misses a row, on which the direction can

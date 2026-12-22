@@ -1766,6 +1766,8 @@ library arrives: no deviation, no `notices/` entry.
   or an exhausted storage cap.
 * `on_condition(kappa)` may alter the condition reading `factor_condition()` returns. Finite input can
   make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
+* `refutes()` is asked before a certified reading is made and may answer that it refutes the basis. A reading
+  bounds its own error, so no altered solve makes it refute a sound basis.
 
 **Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
 place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the
@@ -1808,8 +1810,9 @@ not what a later repair would do.
 ## A sixteenth seam, on the QP kernel's optimality phase (0.2.4)
 
 `hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
-under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`).
-They sit in `src/qp/kernel/optimality_phase.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
+`FinishedPointSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`).
+They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
   `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
@@ -1820,13 +1823,26 @@ They sit in `src/qp/kernel/optimality_phase.cpp`, hven's own Apache-2.0 code: no
 * `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
 * `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
   asked for where a step has no certificate. `label` is the one that stops the step, or -1.
+* `on_caps(tests)` may alter the tests of a finished point, and `on_reading(outcome)` the answer of the basis layer
+  to the last reading of the basis. `on_free(labels)` may alter the list of superbasic labels that the
+  judgement of that point reads from the states.
+* `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if the
+  reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
+  had moved to where it stands.
+* `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
+  away, as if the reduced Hessian were not positive definite.
+
+Under `HVEN_TESTING` the solve also counts the rounds of the optimality phase, of which an iteration has at least
+one, and throws `std::logic_error` above `4 (iterations + n + m) + 100`: the iteration limit does not end a circle
+that counts no iteration, and a test must not hang in one.
 
 **Why it is needed.** A solve that is off by much is caught by its own check, so how far updated factors put a
 multiplier off is rounding noise, and what the rule against ends on such factors prevents cannot be shown from
 input. The same holds for a rate that is noise on a bound, a step refused at a chosen place, and a column that
 repairs have barred just before it is to enter. **What it is not faithful for:** a barred column is an answer,
 not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
-than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed.
+than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
+chosen place shows what is said of the point there, not that the loop would have to stop.
 
 ## The linear injectors through the public handles (M8)
 
