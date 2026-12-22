@@ -60,13 +60,13 @@ struct FinishedPoint {
     /// KernelResult::basis_reason names the status; the end is that of the tests all the same.
     /// It is kUnverified also with a superbasic label, unless H is convex or declared so: this
     /// version does not form the reduced Hessian.
-    cert::SecondOrder second_order = cert::SecondOrder::kUnverified;
+    cert::SecondOrder report = cert::SecondOrder::kUnverified;
     cert::SecondOrderEvidence evidence;
 
     /// Every test holds, and yet the end is kInexact, only because what is known of the second
     /// order is an estimate and no proof.
     [[nodiscard]] bool only_indicated() const {
-        return caps.passed() && second_order == cert::SecondOrder::kIndicated;
+        return caps.passed() && report == cert::SecondOrder::kIndicated;
     }
 };
 

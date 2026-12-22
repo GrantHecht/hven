@@ -65,7 +65,7 @@ KernelResult solve(const KernelInput &in, const KernelStart &start = {},
     KernelResult r = minimize(in, start, options);
     if (r.status == KernelStatus::kOptimal) {
         EXPECT_EQ(terminal_defect(in, r), "");
-        if (r.finished && r.finished->second_order == Report::kCertifiedStrict) {
+        if (r.finished && r.finished->report == Report::kCertifiedStrict) {
             EXPECT_EQ(strict_defect(in, r), "");
         }
         EXPECT_EQ(r.reason, KernelReason::kNone);
@@ -86,7 +86,7 @@ void expect_end(const KernelResult &r, KernelStatus status, KernelReason reason,
     EXPECT_EQ(r.status, status);
     EXPECT_EQ(r.reason, reason) << to_string(r.reason);
     ASSERT_TRUE(r.finished.has_value());
-    EXPECT_EQ(r.finished->second_order, report);
+    EXPECT_EQ(r.finished->report, report);
     EXPECT_EQ(r.multiplier_state, MultiplierState::kTested);
 }
 void expect_optimal(const KernelResult &r, Report report) {

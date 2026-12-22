@@ -44,7 +44,7 @@ inline known_answers::SecondOrderReport report_of(const detail::kernel::KernelRe
     if (!r.finished) {
         return SecondOrderReport::kNone;
     }
-    switch (r.finished->second_order) {
+    switch (r.finished->report) {
     case SecondOrder::kConvex:
     case SecondOrder::kDeclared:
         return SecondOrderReport::kConvex;
@@ -71,8 +71,8 @@ inline std::optional<std::string> check_end(const known_answers::Problem & /*pro
         return std::nullopt;
     }
     const std::string defect = kernel_test::terminal_defect(input, result);
-    const bool strict = result.finished && result.finished->second_order ==
-                                               detail::cert::SecondOrder::kCertifiedStrict;
+    const bool strict =
+        result.finished && result.finished->report == detail::cert::SecondOrder::kCertifiedStrict;
     return defect.empty() && strict ? kernel_test::strict_defect(input, result) : defect;
 }
 
