@@ -321,10 +321,6 @@ struct SolveResult {
     ///        zero (of the order of the final barrier parameter divided by the
     ///        distance to the bound). It is the value the engine computed and is
     ///        reported as such, never zeroed.
-    ///        SQP engine: NaN at an active bound in one rare case: the last iteration
-    ///        rounded the point onto its bounds, and the gradient of the objective could
-    ///        not be evaluated in the final measurement. The warm starts carry 0 there.
-    ///        Replace a NaN by 0 before passing z to WarmStart::seed.
     Vec z;
 
     /// @brief Objective value at @ref x, on the caller's scale. NaN when

@@ -200,6 +200,15 @@ reads the first level-2 heading as the release's version. At the release it beco
   An exception of any type out of the model during the check was read as a failed evaluation. Only
   `EvaluationError` is now; any other exception propagates out of `solve()` unchanged, as from
   every other evaluation, and `last_result()` includes the work the check had done.
+- **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
+  Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
+  the iterate onto them. It then went on with the residuals of the point before the move. If the
+  model changes fast just outside the bound, a solve could end `kOptimal` at an infeasible point
+  (through the first-order test that is used where the Hessian is not finite) or `kAcceptable` at a
+  point that is not stationary; and `z`, `f`, `convergence` and the warm starts of a solve that
+  ended in that iteration were those of the point before. All of them now describe the returned
+  point, and so does that iteration's record. A Lagrangian gradient that overflows at the moved
+  point ends the solve as not finite.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

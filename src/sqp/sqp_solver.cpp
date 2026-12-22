@@ -557,14 +557,6 @@ Vec detail::warm_start_prices(const Vec &z) {
     return z.unaryExpr([](double v) { return detail::is_finite(v) ? v : 0.0; });
 }
 
-void detail::drop_stale_prices(Vec &z, const Vec &x, const Vec &lower, const Vec &upper,
-                               double bound_tol) {
-    for (Index i = 0; i < z.size(); ++i) {
-        const bool active = x(i) - lower(i) <= bound_tol || upper(i) - x(i) <= bound_tol;
-        z(i) = active ? std::numeric_limits<double>::quiet_NaN() : 0.0;
-    }
-}
-
 // THE SHARED DECLARED DIAGNOSTICS OF ONE POINT. Declared in
 // sqp/sqp_solver.h, defined here with its free-function neighbours.
 DeclaredDiagnosticsStash detail::stash_declared_diagnostics(
@@ -4809,13 +4801,9 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         // not a measurement of this model, so it stays the mapped one; grad L's is
         // re-measured, and stays the mapped one where the measurement had no gradient to
         // form it with.
-        if (!feasibility_price && !finish_cleared_prices_) {
-            if (k.finite && measured.gradient_measured) {
-                out.z = k.z;
-            } else if (held_z_predates_x_) {
-                detail::drop_stale_prices(out.z, out.x, seam.lower(), seam.upper(),
-                                          opts_.common.feasibility_tol);
-            }
+        if (!feasibility_price && !finish_cleared_prices_ && k.finite &&
+            measured.gradient_measured) {
+            out.z = k.z;
         }
         if (k.finite) {
             record_terminal_kkt(out, k);
@@ -5086,7 +5074,6 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     finish_exported_feasibility_price_ = false;
     finish_cleared_prices_ = false;
     missing_at_return_ = MissingValues{};
-    held_z_predates_x_ = false;
     before_label_.reset();
     withheld_best_.reset();
     struct SubDriverAbortGuard {
@@ -9833,7 +9820,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // -- this overload of evaluate_kkt reads an NlpEval already in
     // hand and calls the model not at all.
     mj.kkt = measure_kkt(seam, st.ev, st.x, st.lambda_e, st.lambda_i);
-    held_z_predates_x_ = false;
 
     mj.row.trial = iter;
     // THE ARM THAT OWNS THIS ROW'S QP, for `sqp.major` alone. Starts at the
@@ -11071,9 +11057,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         ++st.out.counters.evals_full;
         st.x = xc;
-        held_z_predates_x_ = true;
         st.ev = std::move(evc);
         st.derivative_failure = std::move(evc_failure);
+        // EVERY READER BELOW DESCRIBES THE MOVED POINT: the certificate's feasibility gates, the
+        // failure exits and the pushed row are read from this measurement. The move is of
+        // rounding size and what the model returns past a bound need not be near its value on it.
+        mj.kkt = measure_kkt(seam, st.ev, st.x, st.lambda_e, st.lambda_i);
+        measure_iterate();
+        if (row_at_xk) {
+            row_at_xk = mj.row;
+        }
         if (qn_mode) {
             st.qp = build_qn_subproblem(st, mj.kkt, seam);
         } else {
@@ -11103,7 +11096,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // THE SAME SCREEN COVERS THE BOX AND THE LIFT (subproblem_admissible): an illegal box, and
     // under the quasi-Newton lift a lifted problem whose model terms are not finite, take this
     // exit too.
-    if (!subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr)) {
+    //
+    // SO DOES A POINT MOVED ONTO ITS BOUNDS that cannot be measured there: finite data whose
+    // Lagrangian gradient overflows (anywhere else the iterate measurement above has caught it).
+    if (!mj.kkt.finite || !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr)) {
         // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). Only the Hessian is not
         // finite here (a |t|^p term, 1 < p < 2, at t = 0; or eval_hess threw) while f, c, the
         // gradient and the Jacobian are: the iterate may already be a KKT point whose prices
@@ -11119,7 +11115,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 st.lambda_e = std::move(le);
                 st.lambda_i = std::move(li);
                 mj.kkt = std::move(k);
-                held_z_predates_x_ = false;
                 measure_iterate();
                 mj.converged = true;
                 push_history(mj.row);
@@ -11128,11 +11123,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         // The subproblem's own data and box pass when the screen refused the quasi-Newton lift;
         // the note a rollback records names that cause, not the Lagrangian gradient.
-        const std::string cause = subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
-                                      ? std::string("non-finite quasi-Newton model entry") +
-                                            (at_start_point(st) ? std::string(" at the start point")
-                                                                : fmt::format(" at major {}", iter))
-                                      : describe_nonfinite_point(st, iter);
+        const std::string cause =
+            mj.kkt.finite && subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
+                ? std::string("non-finite quasi-Newton model entry") +
+                      (at_start_point(st) ? std::string(" at the start point")
+                                          : fmt::format(" at major {}", iter))
+                : describe_nonfinite_point(st, iter);
         if (roll_back_nonfinite_step(&cause)) {
             return MajorOutcome::kContinue;
         }
@@ -13151,7 +13147,6 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         const auto finish_best = [&](SolveStatus status, bool may_seed = true) {
             // Those were the current iterate's, not the best one's.
             missing_at_return_ = MissingValues{};
-            held_z_predates_x_ = false;
             const bool best_is_current =
                 may_seed && mj.kkt.feasibility == st.mb.h && mj.row.f == st.mb.f;
             st.out.returned_best_iterate = true;
@@ -13468,15 +13463,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             }
             const bool nonfinite_exit = st.exit_reason == StopReason::kNonFiniteStart ||
                                         st.exit_reason == StopReason::kNonFiniteIterate;
-            if (held_z_predates_x_) {
-                // The box projection moved x after the major's measurement: what is reported is
-                // read from the evaluation at the projected point.
-                mj.kkt = measure_kkt(seam, st.ev, st.x, st.lambda_e, st.lambda_i);
-                mj.row.f = st.ev.f;
-                held_z_predates_x_ = false;
-            }
             // The Hessian alone may have failed: the point is then still measurable.
-            if (!st.ev.all_finite || !jacobian_values_finite(st.ev)) {
+            if (!mj.kkt.finite || !jacobian_values_finite(st.ev)) {
                 missing_at_return_ = MissingValues{true, true, true};
             }
             if (nonfinite_exit) {
@@ -14270,10 +14258,6 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             out.z = caller_kkt.z;
         } else {
             out.z = kkt.z / sc.obj;
-            if (held_z_predates_x_) {
-                detail::drop_stale_prices(out.z, x, seam.lower(), seam.upper(),
-                                          opts_.common.feasibility_tol);
-            }
         }
         // AND THE SHARED DECLARED DIAGNOSTICS FROM THE SAME MEASUREMENT, not
         // from the stash. The stash was taken in the space the solve RAN in;

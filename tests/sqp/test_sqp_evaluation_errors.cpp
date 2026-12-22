@@ -2258,25 +2258,13 @@ TEST(SqpEvaluationErrors, AnOverflowInTheFinalMeasurementWithdrawsAnInfeasibleVe
     EXPECT_FALSE(r.infeasibility_certified);
 }
 
-// What the warm starts carry of prices that were not measured, and which prices are given up when
-// the only ones in hand belong to another point.
+// What the warm starts carry of prices that were not measured.
 TEST(SqpEvaluationErrors, AWarmStartCarriesNoPriceThatWasNotMeasured) {
     VectorXd z(5);
     z << -0.1, kNaN, 3.0, kInf, -kInf;
     VectorXd want(5);
     want << -0.1, 0.0, 3.0, 0.0, 0.0;
     EXPECT_EQ(hven::detail::warm_start_prices(z), want);
-
-    VectorXd held(4), x(4), lower(4), upper(4);
-    held << 1.0, 2.0, 3.0, 4.0;
-    x << 0.0, 0.5, 1.0, 0.5;
-    lower << 0.0, 0.0, 0.0, -kInf;
-    upper << 1.0, 1.0, 1.0, kInf;
-    hven::detail::drop_stale_prices(held, x, lower, upper, 1e-8);
-    EXPECT_TRUE(std::isnan(held(0)));
-    EXPECT_EQ(held(1), 0.0);
-    EXPECT_TRUE(std::isnan(held(2)));
-    EXPECT_EQ(held(3), 0.0);
 }
 
 // The gradient of the Lagrangian without the objective's is no stationarity: not at the multipliers
@@ -2449,6 +2437,215 @@ TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
 
 // Rejections are counted, not calls: a radius that does not cut the step leads back to the same
 // point, whose one failed Jacobian is kept and rejects it again.
+// A start one rounding below the bound x0 >= 0, where the model differs from its values on the
+// bound by an amount of order one and has no finite Hessian: the solve moves the point onto the
+// bound before the first subproblem. What it then reports, and what it decides, is of that point.
+
+// The callback stops the solve on the row of the iteration that moved the point.
+TEST(SqpEvaluationErrors, AStopAfterAMoveOntoTheBoundsReportsTheMovedPoint) {
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled ? "rows" : "unscaled");
+        const double weight = scaled ? 1e3 : 1.0;
+        Def d = start_below_a_bound(weight);
+        d.f = [weight](const VectorXd &x) {
+            return weight * (3.0 * x(0) + 0.5e10 * x(0) * x(0) + 0.5 * x(1) * x(1));
+        };
+        d.grad = [weight](const VectorXd &x) {
+            return VectorXd(weight * vec2(3.0 + 1e10 * x(0), x(1)));
+        };
+        d.hess = [weight](const VectorXd &x, double of, const VectorXd &) {
+            MatrixXd H = weight * of * MatrixXd::Identity(2, 2);
+            H(0, 0) = x(0) < 0.0 ? kInf : weight * of * 1e10;
+            return H;
+        };
+        Problem problem(make(d));
+        SqpOptions o;
+        o.project_start_point = false;
+        o.row_scaling = scaled;
+        SqpSolver solver(o);
+        std::vector<VectorXd> event_x;
+        std::vector<double> event_f;
+        solver.set_iteration_callback(
+            [&](const hven::IterationEvent &e) {
+                event_x.push_back(e.x);
+                event_f.push_back(e.f);
+                return hven::CallbackAction::kStop;
+            },
+            hven::kDefaultIterationPayload);
+        const SqpResult r = solver.solve(problem, d.x0);
+        ASSERT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+        ASSERT_EQ(r.counters.diagnostics.nonfinite_box_projections, 1) << "premise";
+        ASSERT_EQ(r.x, vec2(0.0, 0.5)) << "premise: the moved point";
+        const VectorXd grad_lag = d.grad(r.x) + d.jac(r.x).transpose() * r.lambda;
+        EXPECT_NEAR(r.z(0), grad_lag(0), 1e-12 * weight) << "z of another point";
+        EXPECT_NEAR(r.warm_start.z()(0), grad_lag(0), 1e-12 * weight);
+        EXPECT_NEAR(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).z(0), grad_lag(0),
+                    1e-12 * weight);
+        EXPECT_EQ(r.f, d.f(r.x)) << "f of another point";
+        ASSERT_EQ(event_x.size(), 1u);
+        EXPECT_EQ(event_x[0], r.x);
+        EXPECT_DOUBLE_EQ(event_f[0], r.f);
+        expect_consistent(d, r);
+    }
+}
+
+// The same where a stop is asked for while the subproblem at the moved point is built: the row that
+// is written then, and the result, are the moved point's.
+TEST(SqpEvaluationErrors, AStopDuringTheSubproblemAtAMovedPointReportsTheMovedPoint) {
+    Def d = start_below_a_bound(1.0);
+    d.f = [](const VectorXd &x) { return 3.0 * x(0) + std::min(0.0, 1e16 * x(0)) + 0.5 * x(1); };
+    d.grad = [](const VectorXd &) { return vec2(3.0, 0.5); };
+    ASSERT_LT(d.f(d.x0), -0.7) << "premise: the values differ by an amount of order one";
+    hven::StopSource source;
+    auto nlp = make(d);
+    nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+        if (k == Kind::kHess && x == vec2(0.0, 0.5)) {
+            source.request_stop();
+        }
+        return false;
+    };
+    Problem problem(nlp);
+    SqpOptions o;
+    o.project_start_point = false;
+    o.column_scaling = hven::SqpColumnScaling::kOff;
+    o.common.return_best = hven::ReturnBest::kNever; // the point before the move has the lower f
+    const SqpResult r =
+        SqpSolver(o).solve(problem, d.x0, hven::SolveBudget{.stop = source.token()});
+    ASSERT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+    ASSERT_EQ(r.stop_reason, StopReason::kStopRequested);
+    ASSERT_EQ(r.x, vec2(0.0, 0.5)) << "premise: the moved point";
+    EXPECT_EQ(r.counters.qp_minor_iters, 0) << "premise: no subproblem was solved";
+    EXPECT_EQ(r.f, d.f(r.x));
+    ASSERT_FALSE(r.history.empty());
+    ASSERT_TRUE(r.history.back().f.has_value());
+    EXPECT_EQ(*r.history.back().f, d.f(r.x));
+    expect_consistent(d, r);
+}
+
+// The row 0.9 + min(0, 9e15 x0) <= 0 holds before the move and is violated by 0.9 after it. The
+// Hessian is finite nowhere, so the first-order test at least-squares multipliers is asked, and
+// they make the moved point stationary.
+TEST(SqpEvaluationErrors, AMoveOntoTheBoundsIsNotJudgedByTheFeasibilityBeforeIt) {
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled ? "rows" : "unscaled");
+        const double weight = scaled ? 1e3 : 1.0;
+        Def d;
+        d.label = "violated_on_the_bound";
+        d.x0 = vec2(-1e-16, 0.0);
+        d.xl = vec2(0.0, -kInf);
+        d.xu = vec2(kInf, kInf);
+        d.gl = vec2(-kInf, 0.0);
+        d.gu = vec2(0.0, 0.0);
+        d.f = [weight](const VectorXd &x) { return weight * (3.0 * x(0) + x(1)); };
+        d.grad = [weight](const VectorXd &) { return vec2(3.0 * weight, weight); };
+        d.g = [](const VectorXd &x) { return vec2(0.9 + std::min(0.0, 9e15 * x(0)), x(1)); };
+        d.jac = [](const VectorXd &) {
+            MatrixXd J = MatrixXd::Zero(2, 2);
+            J(1, 1) = 1.0;
+            return J;
+        };
+        d.hess = [](const VectorXd &, double, const VectorXd &) {
+            return MatrixXd(MatrixXd::Constant(2, 2, kInf));
+        };
+        ASSERT_NEAR(d.g(d.x0)(0), 0.0, 1e-12) << "premise: feasible before the move";
+        SqpOptions o;
+        o.project_start_point = false;
+        o.row_scaling = scaled;
+        const Outcome t = run(make(d), o);
+        ASSERT_FALSE(t.threw_evaluation);
+        ASSERT_EQ(t.r.counters.diagnostics.nonfinite_box_projections, 1) << "premise";
+        ASSERT_EQ(t.r.x, vec2(0.0, 0.0)) << "premise: the moved point";
+        EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+        EXPECT_NEAR(t.r.feasibility, 0.9, 1e-12);
+        expect_consistent(d, t.r);
+        // With the row out of the way the same multipliers do end the solve.
+        Def sound = d;
+        sound.gu = vec2(1.0, 0.0);
+        const Outcome s = run(make(sound), o);
+        EXPECT_EQ(s.r.status, SolveStatus::kOptimal) << s.r.message;
+        EXPECT_EQ(s.r.counters.diagnostics.hessian_free_certifications, 1) << "premise";
+    }
+}
+
+// The gradient's second entry is 1e-5 before the move and 1 after it. The subproblem at the moved
+// point meets its iteration cap with a step as long as the radius, which cannot shrink: the solve
+// ends in that same iteration.
+TEST(SqpEvaluationErrors, AMoveOntoTheBoundsIsNotLabelledByTheStationarityBeforeIt) {
+    Def d;
+    d.label = "not_stationary_on_the_bound";
+    d.x0 = VectorXd::Zero(4);
+    d.x0(0) = -1e-16;
+    d.x0(1) = 1.0;
+    d.xl = VectorXd::Constant(4, -kInf);
+    d.xl(0) = 0.0;
+    d.xu = VectorXd::Constant(4, kInf);
+    d.xu(2) = d.xu(3) = 1e-3;
+    d.gl = VectorXd::Constant(1, -kInf);
+    d.gu = VectorXd::Constant(1, 100.0);
+    const auto step = [](const VectorXd &x) { return std::max(-1.0 + 1e-5, 1e16 * x(0)); };
+    const auto cut = [step](const VectorXd &x) { return x(0) < 0.0 ? step(x) : 0.0; };
+    d.f = [cut](const VectorXd &x) {
+        return 3.0 * x(0) + 0.5 * x(1) * x(1) + cut(x) * x(1) - 1e-5 * (x(2) + x(3));
+    };
+    d.grad = [cut](const VectorXd &x) {
+        VectorXd out(4);
+        out << 3.0, x(1) + cut(x), -1e-5, -1e-5;
+        return out;
+    };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x.sum()); };
+    d.jac = [](const VectorXd &) { return MatrixXd(MatrixXd::Ones(1, 4)); };
+    d.hess = [](const VectorXd &x, double of, const VectorXd &) {
+        MatrixXd H = MatrixXd::Zero(4, 4);
+        H(0, 0) = x(0) < 0.0 ? kInf : of;
+        H(1, 1) = of;
+        H(2, 2) = H(3, 3) = 1e-6 * of;
+        return H;
+    };
+    SqpOptions o;
+    o.project_start_point = false;
+    o.column_scaling = hven::SqpColumnScaling::kOff;
+    o.qp.max_iterations = 3;
+    o.advanced.qp_failure_step = false; // the failed subproblem's step is not tried
+    o.trust_region_initial = o.trust_region_min = 1e-3;
+    // PREMISE: the point before the move is acceptable and not optimal.
+    ASSERT_NEAR(d.grad(d.x0)(1), 1e-5, 1e-12);
+    ASSERT_GT(o.termination.acceptable_stationarity_tol, 1e-5);
+    const Outcome t = run(make(d), o);
+    ASSERT_EQ(t.r.counters.diagnostics.nonfinite_box_projections, 1) << "premise";
+    ASSERT_EQ(t.r.x(0), 0.0) << "premise: the moved point";
+    ASSERT_EQ(t.r.x(1), 1.0) << "premise: no step was taken";
+    ASSERT_EQ(t.r.counters.major_iters, 1) << "premise: the iteration that moved the point";
+    EXPECT_EQ(t.r.status, SolveStatus::kStalled) << t.r.message;
+    EXPECT_EQ(t.r.stop_reason, StopReason::kSubproblemIterationLimit) << t.r.message;
+    EXPECT_NEAR(t.r.stationarity, 1.0, 1e-9);
+    expect_consistent(d, t.r);
+}
+
+// Every value is finite at the moved point and the Lagrangian gradient's sum is not.
+TEST(SqpEvaluationErrors, AnOverflowAtAPointMovedOntoItsBoundsIsNoPriceOfZero) {
+    Def d = start_below_a_bound(1.0);
+    d.grad = [](const VectorXd &x) { return x(0) < 0.0 ? vec2(3.0, 0.5) : vec2(1.2e308, 0.5); };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(x(0) < 0.0 ? 1.0 : 1.2e308, 1.0).transpose());
+    };
+    SqpOptions o;
+    o.project_start_point = false;
+    o.column_scaling = hven::SqpColumnScaling::kOff;
+    Problem problem(make(d));
+    SqpSolver solver(o);
+    hven::WarmStart seed =
+        hven::WarmStart::seed(problem, d.x0, VectorXd::Ones(1), VectorXd::Zero(2));
+    const SqpResult r = solver.solve(problem, d.x0, seed);
+    ASSERT_EQ(r.counters.diagnostics.nonfinite_box_projections, 1) << r.message;
+    ASSERT_EQ(r.x, vec2(0.0, 0.5)) << "premise: the moved point";
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_NE(r.message.find("Lagrangian gradient"), std::string::npos) << r.message;
+    EXPECT_EQ(r.counters.qp_minor_iters, 0) << "no subproblem was solved there";
+    EXPECT_TRUE((r.lambda.array() == 0.0).all()) << "cleared with z";
+    EXPECT_TRUE((r.z.array() == 0.0).all());
+    expect_unmeasured(r);
+}
+
 TEST(SqpEvaluationErrors, AKeptFailureCountsOncePerRejection) {
     Def d;
     d.label = "quadratic";

@@ -231,10 +231,6 @@ stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt, const Vec &x, c
 ///        a suggestion, and 0 is no price there. Every place that fills one calls this.
 Vec warm_start_prices(const Vec &z);
 
-/// @brief Replaces bound prices that belong to another point than @p x: NaN at a bound active
-///        within @p bound_tol, 0 (by definition) at none.
-void drop_stale_prices(Vec &z, const Vec &x, const Vec &lower, const Vec &upper, double bound_tol);
-
 /// @brief The arithmetic of evaluate_kkt, over the five quantities it reads off
 ///        its first argument. Evaluates nothing: every model quantity arrives
 ///        in @p ev, and both public entries forward here.
@@ -2562,9 +2558,6 @@ class SqpSolverImpl {
         }
     };
     MissingValues missing_at_return_;
-    // The held bound price is of the point before the box-rounding projection moved x: set there,
-    // cleared when the iterate is measured again.
-    bool held_z_predates_x_ = false;
     // THE EXIT BEFORE THE ACCEPTABLE LABEL, put back when the measurement after the label fails.
     // Kept on a column-scaled solve only: no other has a measurement after it.
     struct ExitBeforeLabel {
