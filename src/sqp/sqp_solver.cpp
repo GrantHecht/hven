@@ -13027,19 +13027,28 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             const bool floor_exit = st.exit_reason == StopReason::kTrustRegionFloor;
             const SolveStatus qp_exit_status =
                 (minor_cap_exit || floor_exit) ? SolveStatus::kStalled : map_status(mj.qs.status);
-            // A WALK THE CYCLE RULE ENDED CARRIES THE CAP'S STATUS SHORT OF THE CAP (walk_engine.h,
-            // THE CYCLE-PROOF MEMORY). Status and stop reason stay the cap's; the message says
-            // which of the two it was, from the count the walk made and the cap it was given.
-            if (minor_cap_exit && mj.qs.counters.diagnostics.cycle_stops > 0) {
+            // A WALK THE CYCLE RULE OR THE STAGNATION RULE ENDED CARRIES THE CAP'S STATUS SHORT OF
+            // THE CAP (walk_engine.h, THE CYCLE-PROOF MEMORY and THE STAGNATION READING). Status
+            // and stop reason stay the cap's; the message says which of the three it was, from the
+            // counts the walk made and the cap it was given. Each rule ends the walk where it
+            // counts, so one walk counts at most one of them and their order here decides nothing.
+            const char *const ended_by =
+                mj.qs.counters.diagnostics.cycle_stops > 0
+                    ? "the cycle rule (it kept returning to working sets it had left, without "
+                      "progress)"
+                : mj.qs.counters.diagnostics.stagnation_stops > 0
+                    ? "the stagnation rule (its steps on an unchanged working set made no further "
+                      "progress, and it could drop no further constraint)"
+                    : nullptr;
+            if (minor_cap_exit && ended_by != nullptr) {
                 const Index cap =
                     mj.walk_cap_factor * detail::effective_qp_max_iter(
                                              st.qn_bridge ? st.qn_bridge->lift_of(st.qp) : st.qp,
                                              opts_.qp.max_iterations);
-                st.exit_detail = fmt::format(
-                    "the active-set walk of the QP subproblem was ended by the cycle rule (it kept "
-                    "returning to working sets it had left, without progress) after {} minor "
-                    "iterations, with a cap of {}",
-                    mj.qs.counters.minor_iters, cap);
+                st.exit_detail =
+                    fmt::format("the active-set walk of the QP subproblem was ended by {} after {} "
+                                "minor iterations, with a cap of {}",
+                                ended_by, mj.qs.counters.minor_iters, cap);
             }
             publish_stop_at(iter,
                             st.exit_reason != StopReason::kNone ? st.exit_reason

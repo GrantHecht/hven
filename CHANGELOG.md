@@ -31,9 +31,10 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
-- **Changed: the message of an SQP solve that stalls because the walk's cycle rule ended its last
-  QP.** It said that the QP had reached its minor-iteration cap; it now names the cycle rule and
-  gives the walk's iteration count and the cap. Status and stop reason are unchanged.
+- **Changed: the message of an SQP solve that stalls because the walk's cycle rule or its
+  stagnation rule ended its last QP.** It said that the QP had reached its minor-iteration cap; it
+  now names the rule and gives the walk's iteration count and the cap. Status and stop reason are
+  unchanged.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

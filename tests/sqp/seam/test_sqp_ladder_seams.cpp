@@ -1770,57 +1770,120 @@ TEST(Rf1RetryLadderSeam, ASubproblemFailureAtAnAcceptablePointIsLabelledAndNothi
     EXPECT_TRUE((wide.x.array() == tight.x.array()).all());
 }
 
-// A WALK THE CYCLE RULE ENDED carries the cap's status short of the cap. Status and stop reason are
-// the cap's; the message names the rule, with the count the walk made and the cap it was given,
-// also inside an acceptable label. An exit without a cycle stop keeps the cap's own words.
-TEST(Rf1RetryLadderSeam, ACycleStopKeepsTheCapsStatusAndIsNamedInTheMessage) {
-    const SeamReset guard;
-    const auto run = [](bool cycle_stop, double acceptable) {
-        SqpOptions o = quiet();
-        o.qp.max_iterations = 40;
-        o.advanced.max_consecutive_qp_failures = 1;
-        o.termination.acceptable_stationarity_tol = std::max(acceptable, o.common.optimality_tol);
-        o.termination.acceptable_equality_tol = std::max(acceptable, o.common.feasibility_tol);
-        o.termination.acceptable_inequality_tol = std::max(acceptable, o.common.feasibility_tol);
-        o.termination.acceptable_complementarity_tol =
-            std::max(acceptable, o.common.optimality_tol);
-        Seam::reset();
-        Seam::fail_walk_qps = 1000;
-        Seam::as_e2_termination = false;
-        Seam::as_iteration_limit = true;
-        Seam::as_cycle_stop = cycle_stop;
-        Seam::forced_point = {0.5, 1.5};
-        return solve_line(vec2(0.0, 2.0), o);
-    };
+namespace {
 
-    const SqpResult capped = run(false, 0.0);
-    const SqpResult cycled = run(true, 0.0);
+// A WALK THE CYCLE RULE OR THE STAGNATION RULE ENDED carries the cap's status short of the cap.
+// Status and stop reason are the cap's; the message names the rule, with the count the walk made
+// and the cap it was given, also inside an acceptable label. An exit without either stop keeps the
+// cap's own words. `rule` is the message's text up to the count.
+constexpr const char *kCycleRuleText =
+    "the active-set walk of the QP subproblem was ended by the cycle rule (it kept returning to "
+    "working sets it had left, without progress)";
+constexpr const char *kStagnationRuleText =
+    "the active-set walk of the QP subproblem was ended by the stagnation rule (its steps on an "
+    "unchanged working set made no further progress, and it could drop no further constraint)";
+
+SqpOptions early_end_options(Index cap) {
+    SqpOptions o = quiet();
+    o.qp.max_iterations = cap;
+    o.advanced.max_consecutive_qp_failures = 1;
+    return o;
+}
+
+// Every kOptimal walk answer reads kIterationLimit; `stamp` (null: none) says which rule ended it.
+SqpResult solve_early_end(bool *stamp, const SqpOptions &o) {
+    Seam::reset();
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    Seam::as_iteration_limit = true;
+    if (stamp != nullptr) {
+        *stamp = true;
+    }
+    Seam::forced_point = {0.5, 1.5};
+    return solve_line(vec2(0.0, 2.0), o);
+}
+
+// The last QP's minor iterations, as the message counts them; -1 without a record.
+Index last_qp_minors(const SqpResult &sol) {
+    return sol.history.empty() ? Index{-1}
+                               : sol.history.back().sqp->qp_minor_iterations.value_or(-1);
+}
+
+std::string early_end_text(const char *rule, Index minors, Index cap) {
+    return std::string(rule) + " after " + std::to_string(minors) +
+           " minor iterations, with a cap of " + std::to_string(cap);
+}
+
+void expect_an_early_end_is_named(bool *stamp, const char *rule) {
+    const SeamReset guard;
+    const SqpOptions tight = early_end_options(40);
+    SqpOptions wide = tight;
+    wide.termination.acceptable_stationarity_tol = 1e10;
+    wide.termination.acceptable_equality_tol = 1e10;
+    wide.termination.acceptable_inequality_tol = 1e10;
+    wide.termination.acceptable_complementarity_tol = 1e10;
+
+    const SqpResult capped = solve_early_end(nullptr, tight);
+    const SqpResult ended = solve_early_end(stamp, tight);
     ASSERT_EQ(capped.status, SolveStatus::kStalled) << capped.message;
     ASSERT_EQ(capped.stop_reason, StopReason::kSubproblemIterationLimit);
     EXPECT_EQ(capped.message, "stalled: the QP subproblem reached its minor-iteration cap and its "
                               "retry budget was spent");
 
-    EXPECT_EQ(cycled.status, SolveStatus::kStalled);
-    EXPECT_EQ(cycled.stop_reason, StopReason::kSubproblemIterationLimit);
-    ASSERT_FALSE(cycled.history.empty());
-    ASSERT_TRUE(cycled.history.back().sqp->qp_minor_iterations.has_value());
-    const Index minors = *cycled.history.back().sqp->qp_minor_iterations;
+    EXPECT_EQ(ended.status, SolveStatus::kStalled);
+    EXPECT_EQ(ended.stop_reason, StopReason::kSubproblemIterationLimit);
+    const Index minors = last_qp_minors(ended);
+    ASSERT_GE(minors, 0);
     ASSERT_LT(minors, 40) << "premise: the walk ended short of its cap";
-    const std::string named =
-        "the active-set walk of the QP subproblem was ended by the cycle rule (it kept returning "
-        "to working sets it had left, without progress) after " +
-        std::to_string(minors) + " minor iterations, with a cap of 40";
-    EXPECT_EQ(cycled.message, "stalled: " + named + "; the retry budget was spent");
-    EXPECT_EQ(cycled.counters.major_iters, capped.counters.major_iters);
-    EXPECT_EQ(cycled.counters.factorizations, capped.counters.factorizations);
-    EXPECT_TRUE((cycled.x.array() == capped.x.array()).all());
+    const std::string named = early_end_text(rule, minors, 40);
+    EXPECT_EQ(ended.message, "stalled: " + named + "; the retry budget was spent");
+    EXPECT_EQ(ended.counters.major_iters, capped.counters.major_iters);
+    EXPECT_EQ(ended.counters.factorizations, capped.counters.factorizations);
+    EXPECT_TRUE((ended.x.array() == capped.x.array()).all());
 
-    const SqpResult wide = run(true, 1e10);
-    EXPECT_EQ(wide.status, SolveStatus::kAcceptable);
-    EXPECT_EQ(wide.stop_reason, StopReason::kNone);
-    EXPECT_EQ(wide.message, "converged to an acceptable level: the solve stopped at a point inside "
-                            "the acceptable tolerances: exit subproblem_iteration_limit (" +
-                                named + ")");
+    const SqpResult acceptable = solve_early_end(stamp, wide);
+    EXPECT_EQ(acceptable.status, SolveStatus::kAcceptable);
+    EXPECT_EQ(acceptable.stop_reason, StopReason::kNone);
+    EXPECT_EQ(acceptable.message,
+              "converged to an acceptable level: the solve stopped at a point inside the "
+              "acceptable tolerances: exit subproblem_iteration_limit (" +
+                  named + ")");
+}
+
+// AFTER THE CAP RETRY (advanced.qp_iteration_limit_retry) the walk that ended had twice the cap,
+// and the message gives that one. The first attempt runs into its cap by itself; the seam ends the
+// retry's kOptimal answer.
+void expect_the_doubled_cap(bool *stamp, const char *rule) {
+    const SeamReset guard;
+    constexpr Index kCap = 1;
+    SqpOptions o = early_end_options(kCap);
+    o.advanced.qp_iteration_limit_retry = true;
+    const SqpResult sol = solve_early_end(stamp, o);
+    ASSERT_EQ(sol.status, SolveStatus::kStalled) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemIterationLimit);
+    ASSERT_EQ(sol.counters.diagnostics.qp_cap_retries, sol.counters.major_iters)
+        << "premise: every QP ran into its cap and was retried";
+    ASSERT_EQ(Seam::forced, sol.counters.major_iters) << "premise: every retry was answered";
+    EXPECT_EQ(sol.message, "stalled: " + early_end_text(rule, last_qp_minors(sol), 2 * kCap) +
+                               "; the retry budget was spent");
+}
+
+} // namespace
+
+TEST(Rf1RetryLadderSeam, ACycleStopKeepsTheCapsStatusAndIsNamedInTheMessage) {
+    expect_an_early_end_is_named(&Seam::as_cycle_stop, kCycleRuleText);
+}
+
+TEST(Rf1RetryLadderSeam, AStagnationStopKeepsTheCapsStatusAndIsNamedInTheMessage) {
+    expect_an_early_end_is_named(&Seam::as_stagnation_stop, kStagnationRuleText);
+}
+
+TEST(Rf1RetryLadderSeam, ACycleStopOfTheCapRetryReportsTheDoubledCap) {
+    expect_the_doubled_cap(&Seam::as_cycle_stop, kCycleRuleText);
+}
+
+TEST(Rf1RetryLadderSeam, AStagnationStopOfTheCapRetryReportsTheDoubledCap) {
+    expect_the_doubled_cap(&Seam::as_stagnation_stop, kStagnationRuleText);
 }
 
 // v0.2.2: an acceptable tier below convergence is legal and is read at the convergence

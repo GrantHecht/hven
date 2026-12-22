@@ -1367,9 +1367,10 @@ feasible iterate). One knob added at SDL-6: `as_row_refusal` stamps the exit
 `certificate_row_refusals = 1`, the certificate's row-half refusal (a structural row
 violation with no verified Farkas certificate), routed the same way. `as_cycle_stop`, used with
 `as_iteration_limit`, stamps the exit `cycle_stops = 1`, the end by the walk's cycle rule, which no
-small model reaches repeatably (it turns on rounding); it pins that exit's message. One knob added
-at M7 RST: `fail_restoration_walk_qps` ends that many kOptimal walk subproblems of
-the RESTORATION SUB-DRIVER the same way (no E2 stamp) -- with its companion below, the
+small model reaches repeatably (it turns on rounding); it pins that exit's message, also after the
+cap retry. `as_stagnation_stop` (`stagnation_stops = 1`) does the same for the end by the walk's
+stagnation rule. One knob added at M7 RST: `fail_restoration_walk_qps` ends that many kOptimal walk
+subproblems of the RESTORATION SUB-DRIVER the same way (no E2 stamp) -- with its companion below, the
 only knobs that touch the sub-driver -- so the phase's curvature switch
 (`SqpOptions::restoration_curvature == kModelThenRegularized`) has a fixture; the
 nonconvex restoration QPs it stands in for (BRITGAS's, NET3's) are far too large for a

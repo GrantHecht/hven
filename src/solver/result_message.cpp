@@ -191,7 +191,8 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         return "locally infeasible (uncertified: no claim is made about the model)";
     case SolveStatus::kStalled:
         if (reason == StopReason::kSubproblemIterationLimit) {
-            // The detail names an early end that carries the cap's status: the walk's cycle rule.
+            // The detail names an early end that carries the cap's status: the walk's cycle rule or
+            // its stagnation rule.
             if (!detail.empty()) {
                 return fmt::format("stalled: {}; the retry budget was spent", detail);
             }

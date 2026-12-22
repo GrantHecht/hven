@@ -70,7 +70,7 @@ means no claim is made about the model.
 | `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. |
 | `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify. |
 | `kRestorationFailed` | SQP | `kNumericalError` or `kAcceptable` | The restoration sub-solve itself ended `kNumericalError`. |
-| `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. The active-set walk's cycle rule can end a QP with the same status before the cap; the message then says so, with the iteration count and the cap. |
+| `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. The active-set walk's cycle rule and its stagnation rule can end a QP with the same status before the cap; the message then names the rule, with the iteration count and the cap. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
 | `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
