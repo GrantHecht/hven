@@ -1,4 +1,4 @@
-import QpKernelProofs.FpModel
+import QpKernelProofs.FpKernels
 import QpKernelProofs.RankRepair
 
 /-!
@@ -27,6 +27,9 @@ for **every** `s` with `0 < s ≤ ρ_sγ_s`: the proof uses nothing else about `
 instance `s = ρ_s ×dn γ_s`. The instance `s = ρ_sγ_s` is the bound of a program whose scale factors
 are powers of two, so that it has the product exactly. That bound does not follow from
 `weylBound_sound`: `×dn` steps down also when the product is exact, so it uses a smaller `s`.
+
+`diff_norm` gives the `ε` of these theorems from the differences of the two matrices, as a program
+computes it.
 -/
 
 namespace QpKernelProofs
@@ -131,6 +134,36 @@ theorem weylBound_sound {n : Type*} [Fintype n] [DecidableEq n]
       frobSq (diagonal rN * AN * diagonal cN)⁻¹ ≤ bnd :=
   M.weylAt_sound rO rN cO cN hrO hrN hcO hcN AO AN hBO hΦ hρs hγs hρle hγle (M.mulDn_le ρs γs) hε0
     hε hb
+
+/-- **The computed norm of the differences bounds `‖T − S‖₂`.** `L` lists every place where `T` and
+`S` differ, no place twice, and has at most `2²⁶` places; it may contain places where they agree.
+The size of each difference is stepped up, and the norm of these numbers is computed with `nrm2_hi`.
+`T` and `S` are the exact matrices: if `S` is a scaled matrix, its entries must have been computed
+without rounding. An entry stored in several parts is not one place. -/
+theorem diff_norm {n : Type*} [Fintype n] [DecidableEq n] (T S : Matrix n n ℝ)
+    (L : List (n × n)) (hL : L.Nodup) (hc : ∀ i j, T i j ≠ S i j → (i, j) ∈ L)
+    (hN : L.length ≤ 2 ^ 26) (v : n → ℝ) :
+    vn ((T - S) *ᵥ v) ≤ M.nrm2Hi (M.sumSquares
+      (L.map fun p => M.succ |M.fl (T p.1 p.2 - S p.1 p.2)|)) L.length * vn v := by
+  refine (vn_mulVec_le _ _).trans (mul_le_mul_of_nonneg_right ?_ (vn_nonneg v))
+  have h := M.nrm2Hi_any (L.map fun p => M.succ |M.fl (T p.1 p.2 - S p.1 p.2)|) (by simpa using hN)
+  rw [List.length_map] at h
+  refine le_trans (Real.sqrt_le_sqrt ?_) h
+  have e1 : frobSq (T - S) = ∑ p ∈ L.toFinset, (T p.1 p.2 - S p.1 p.2) ^ 2 := by
+    rw [frobSq, ← Finset.sum_product']
+    symm
+    apply Finset.sum_subset (Finset.subset_univ _)
+    intro p _ hp
+    have : T p.1 p.2 = S p.1 p.2 := by
+      by_contra hne
+      exact hp (List.mem_toFinset.mpr (hc _ _ hne))
+    simp [this]
+  rw [e1, List.sum_toFinset _ hL, List.map_map]
+  refine List.sum_le_sum fun p _ => ?_
+  have h0 := M.abs_sub_le_succ (T p.1 p.2) (S p.1 p.2)
+  simp only [Function.comp]
+  rw [← sq_abs, pow_two]
+  exact mul_self_le_mul_self (abs_nonneg _) h0
 
 end FPModel
 

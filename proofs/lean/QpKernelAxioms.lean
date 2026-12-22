@@ -1319,3 +1319,13 @@ import QpKernelProofs
 #print axioms QpKernelProofs.MultiplierBound.dHat_err_eDot
 #print axioms QpKernelProofs.MultiplierBound.absSum_ge
 #print axioms QpKernelProofs.MultiplierBound.residual_ge
+-- FpKernels, WeylFp: computed norms of entries that need not be stored doubles
+#print axioms QpKernelProofs.FPModel.sumSquares_bounds_any
+#print axioms QpKernelProofs.FPModel.nrm2Hi_any
+#print axioms QpKernelProofs.FPModel.abs_sub_le_succ
+#print axioms QpKernelProofs.FPModel.nrm2HiV_any
+#print axioms QpKernelProofs.FPModel.diff_norm
+-- LuCert, MultiplierBound: the carried bound and the residual with computed norms
+#print axioms QpKernelProofs.Refresh.Step.carried_diff
+#print axioms QpKernelProofs.refresh_carried_two
+#print axioms QpKernelProofs.MultiplierBound.residual_prog

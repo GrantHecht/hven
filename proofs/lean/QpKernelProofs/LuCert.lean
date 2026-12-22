@@ -18,7 +18,8 @@ import QpKernelProofs.PhiConvert
   basis" is inductive. A reading by approximate inverse rows has two events of its own
   (`freshRows`, `nucleusRows`): its conversion needs no factor for the dimension (`PhiConvert`).
   A bound carried to a changed matrix may use any scale factor `0 < s ≤ ρ_sγ_s` (`Step.warm`); the
-  rounded and the exact product are instances (`Step.warm_rounded`, `Step.carried`).
+  rounded and the exact product are instances (`Step.warm_rounded`, `Step.carried`), and
+  `Step.carried_diff` has the `ε` that a program computes from the differences.
 * `all_slack_order`, `Refresh.allSlack_order`: the record of the all-slack basis in any order of its
   columns.
 
@@ -486,6 +487,22 @@ theorem Step.carried (F T : Matrix (Fin m) (Fin m) ℝ) (r c : Fin m → ℝ) (h
     (fun v => by rw [Matrix.mul_sub, Matrix.sub_mul, hT]; exact hε v) hb
   rwa [hF, hT] at h
 
+/-- **The carried bound with the computed `ε`**: `Step.carried` with the computed norm of the
+differences between `T` and the scaled matrix `S = diag(r)·F·diag(c)` (`FPModel.diff_norm`), so no
+bound of a norm is left as a hypothesis. `L` lists every place where they differ, no place twice,
+and has at most `2²⁶` places. That the program has the entries of `S` and the product `ρs·γs` exactly is
+a hypothesis on the program: they stand here as exact numbers. -/
+theorem Step.carried_diff (F T : Matrix (Fin m) (Fin m) ℝ) (r c : Fin m → ℝ) (hr : ∀ i, 0 < r i)
+    (hc : ∀ i, 0 < c i) {Φ ρs γs Φ' : ℝ} (hρs : 0 < ρs) (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ r i)
+    (hγ : ∀ i, γs ≤ c i) (L : List (Fin m × Fin m)) (hL : L.Nodup)
+    (hcov : ∀ i j, T i j ≠ (diagonal r * F * diagonal c) i j → (i, j) ∈ L)
+    (hN : L.length ≤ 2 ^ 26)
+    (hb : M.weylAt Φ (ρs * γs) (M.nrm2Hi (M.sumSquares (L.map fun p =>
+      M.succ |M.fl (T p.1 p.2 - (diagonal r * F * diagonal c) p.1 p.2)|)) L.length) = some Φ') :
+    Step M ⟨F, some Φ⟩ ⟨T, some Φ'⟩ :=
+  .carried F T r c hr hc hρs hγs hρ hγ ((Real.sqrt_nonneg _).trans (M.sqrtUp_ge _))
+    (M.diff_norm _ _ L hL hcov hN) hb
+
 /-- The all-slack basis with its columns in any order is reached from every state, by `allSlack` and
 `reorder`, with the bound `m`. So the bound does not depend on the event that led to this basis. -/
 theorem allSlack_order (s : State m) (e : Equiv.Perm (Fin m)) :
@@ -666,5 +683,67 @@ theorem refresh_carried_consistent : ∃ Φ,
     simp [Matrix.mulVec, dotProduct]
     ring
   rw [h, vn_neg, one_mul]
+
+/-- A run of dimension two that carries the bound of `−I` to `[[−2, 1/2], [0, −2]]` by
+`Step.carried_diff`: row factors `2` and `4`, column factors `1` and `1/2`, so the scale factor is
+`2·(1/2) = 1`, and one difference, outside the diagonal, with its computed norm as `ε`. Here the
+least factor is not the only one. Not exercised: rounding (exact arithmetic with outward steps), several
+differences, and a scale factor other than `1`. -/
+theorem refresh_carried_two : ∃ Φ,
+    Relation.ReflTransGen (Refresh.Step exactModel) ⟨(1 : Matrix (Fin 2) (Fin 2) ℝ), none⟩
+      ⟨!![-2, 1 / 2; 0, -2], some Φ⟩ := by
+  have hη := eta_pos
+  have hη' := eta_small
+  let S : Matrix (Fin 2) (Fin 2) ℝ := diagonal ![2, 4] * (-1) * diagonal ![1, 1 / 2]
+  let T : Matrix (Fin 2) (Fin 2) ℝ := !![-2, 1 / 2; 0, -2]
+  have hS : S = !![-2, 0; 0, -2] := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> norm_num [S, Matrix.mul_apply, Matrix.diagonal]
+  let L : List (Fin 2 × Fin 2) := [(0, 1)]
+  set ε := exactModel.nrm2Hi (exactModel.sumSquares (L.map fun p =>
+    exactModel.succ |exactModel.fl (T p.1 p.2 - S p.1 p.2)|)) L.length with hεdef
+  have hε0 : 0 ≤ ε := (Real.sqrt_nonneg _).trans (exactModel.sqrtUp_ge _)
+  have key : ∀ g t : ℝ, g ≤ 1 / 1024 → 0 < t → t ≤ 1 / 1024 →
+      √(((1 / 2 + t) * (1 / 2 + t) + t + t) / (1 - g - t) + t) + t ≤ 11 / 20 := by
+    intro g t hg ht ht'
+    have h1 : ((1 / 2 + t) * (1 / 2 + t) + t + t) / (1 - g - t) ≤ 27 / 100 := by
+      rw [div_le_iff₀ (by linarith)]
+      nlinarith
+    have h2 : √(((1 / 2 + t) * (1 / 2 + t) + t + t) / (1 - g - t) + t) ≤ 53 / 100 :=
+      Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith⟩
+    linarith
+  have hε : ε ≤ 11 / 20 := by
+    have hg := (exactModel.gammaUp_bounds (k := 1) (by norm_num)).2
+    have h1 : exactModel.η = eta := rfl
+    have e : ε = √(((1 / 2 + eta) * (1 / 2 + eta) + eta + eta) /
+        (1 - exactModel.gammaUp 1 - eta) + eta) + eta := by
+      simp [hεdef, L, hS, T, FPModel.nrm2Hi, FPModel.sumSquares, FPModel.sqrtUp, FPModel.divUp,
+        FPModel.addUp, FPModel.subDn, exact_fl, exact_succ, exact_pred, h1]
+    exact e.trans_le (key _ _ (hg.trans (half_pow_le 20 (by norm_num))) hη hη')
+  have hb : ∃ Φ, exactModel.weylAt ((2 : ℕ) : ℝ) (2 * (1 / 2)) ε = some Φ := by
+    simp only [FPModel.weylAt, FPModel.divUp, FPModel.mulUp, FPModel.sqrtUp, FPModel.subDn,
+      exact_fl, exact_succ, exact_pred, Nat.cast_ofNat]
+    norm_num only [div_one]
+    set x := 2 + eta + eta with hx
+    have hx0 : 0 < x := by positivity
+    have h1 : √x ≤ 3 / 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by rw [hx]; linarith⟩
+    have h2 : (√x + eta) * ε ≤ (3 / 2 + eta) * (11 / 20) :=
+      mul_le_mul (by linarith) hε hε0 (by linarith)
+    have hd : 0 < 1 - ((√x + eta) * ε + eta) - eta := by linarith
+    rw [ite_eq_right (by norm_num), ite_eq_right (by linarith), ite_eq_right (not_le.mpr hd),
+      ite_eq_right (not_le.mpr (by positivity))]
+    exact ⟨_, rfl⟩
+  obtain ⟨Φ, hΦ⟩ := hb
+  refine ⟨Φ, (Relation.ReflTransGen.single (Refresh.Step.allSlack _)).tail
+    (Refresh.Step.carried_diff (-1) T ![2, 4] ![1, 1 / 2] ?_ ?_ two_pos (by norm_num) ?_ ?_ L
+      (by simp [L]) ?_ (by norm_num [L]) hΦ)⟩
+  · intro i; fin_cases i <;> norm_num
+  · intro i; fin_cases i <;> norm_num
+  · intro i; fin_cases i <;> norm_num
+  · intro i; fin_cases i <;> norm_num
+  · intro i j h
+    change T i j ≠ S i j at h
+    rw [hS] at h
+    fin_cases i <;> fin_cases j <;> simp_all [L, T]
 
 end QpKernelProofs

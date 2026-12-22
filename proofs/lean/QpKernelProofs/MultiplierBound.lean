@@ -13,7 +13,8 @@ the exact multiplier.
 
 * `ztw_eq`, `zt_defect`, `zt_defect_norm`: `Zᵀw = (w_S − Sᵀŷ) + SᵀB⁻ᵀρ` for `Z = [−B⁻¹S; I]`.
 * `mult_defect`, `mult_err_exact`: the same for one column, and with an error of the gradient.
-* `dHat_err_eDot`, `absSum_ge`, `residual_ge`: the residual of a computed solution of a system.
+* `dHat_err_eDot`, `absSum_ge`, `residual_ge`, `residual_prog`: the residual of a computed solution
+  of a system.
 * `dHat_err_raw`, `rhoHi_ge`, `mult_err`, `mult_err_cheap`: the bound in the rounding model.
 * `neg_certified`, `pos_certified`, `certified_iff`: what may be concluded from it.
 * `slack_*`, `mult_scaled`: the multiplier of a row, and scaling of rows.
@@ -30,6 +31,18 @@ and an unbounded exponent (`FPModelR`): executions with an overflow are outside.
 list of its stored entries. Nothing is said about how many signs are decided, or about the
 termination of an active-set method.
 -/
+
+namespace QpKernelProofs
+
+/-- The upper bound of `nrm2Hi_any` for a vector. -/
+theorem FPModel.nrm2HiV_any (M : FPModel) {N : ℕ} (hN : N ≤ 2 ^ 26) (x : Fin N → ℝ) :
+    vn x ≤ M.nrm2Hi (M.sumSquares (List.ofFn x)) N := by
+  have h := M.nrm2Hi_any (List.ofFn x) (by simpa using hN)
+  rw [List.length_ofFn] at h
+  refine le_trans (le_of_eq ?_) h
+  simp [vn, dotProduct, List.map_ofFn, List.sum_ofFn, Function.comp_def]
+
+end QpKernelProofs
 
 namespace QpKernelProofs.MultiplierBound
 
@@ -351,6 +364,19 @@ theorem residual_ge (A : Matrix m m ℝ) (rows : m → List (m × ℝ)) (hrows :
   rw [vn_neg] at t
   rw [hsplit]
   linarith [M.addUp_ge a b]
+
+/-- **The residual of a computed solution as a program forms it**: `residual_ge` with the loop of
+`absSum_ge` for each `P i` and with the computed norms `nrm2_hi` of the two vectors, so no reading
+is left as a hypothesis. Every row has fewer than `2²⁶` stored entries. -/
+theorem residual_prog {k : ℕ} (hk : k ≤ 2 ^ 26) (A : Matrix (Fin k) (Fin k) ℝ)
+    (rows : Fin k → List (Fin k × ℝ)) (hrows : ∀ i, vec (rows i) = A i)
+    (hlen : ∀ i, (rows i).length + 1 ≤ 2 ^ 26) (g x : Fin k → ℝ) (hg : ∀ i, M.rep (g i)) :
+    vn (A *ᵥ x - g) ≤ M.addUp
+      (M.nrm2Hi (M.sumSquares (List.ofFn fun i => dHat M (g i) (rows i) x)) k)
+      (M.nrm2Hi (M.sumSquares (List.ofFn fun i => M.eDot ((rows i).length + 1)
+        (((rows i).map fun q => M.mulUp |q.2| |x q.1|).foldl M.addUp |g i|))) k) :=
+  residual_ge M A rows hrows hlen g x _ hg (fun i => absSum_ge M (g i) (rows i) x)
+    (M.nrm2HiV_any hk _) (M.nrm2HiV_any hk _)
 
 /-- `‖ρ‖^hi`: the norm of the computed residual, of its rounding bounds `E`, and of the bounds `eB`
 of the stored gradient on the basis, each rounded up and added upward. -/
