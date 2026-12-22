@@ -46,6 +46,7 @@ import QpKernelProofs.TwoSum
 import QpKernelProofs.LuCert
 import QpKernelProofs.RepairInput
 import QpKernelProofs.KernelTerminal
+import QpKernelProofs.MultiplierBound
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.PricingLink
@@ -158,6 +159,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   structural columns only, and rounds are bounded by the structural columns at the start.
 * `QpKernelProofs.KernelTerminal` — the guard for a skipped blocker, multipliers of a
   snapped variable, and infeasibility proved over a larger box.
+* `QpKernelProofs.MultiplierBound` — a computable bound for the error of a computed multiplier, and
+  when its sign is the sign of the exact one.
 * `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
   of the basis, and a re-basis that keeps the basic slacks of equality rows.
 * `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
