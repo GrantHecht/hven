@@ -559,18 +559,6 @@ HVEN_CERT_NOINLINE Index clamped_body(std::span<const double> x, double alpha,
     return count;
 }
 
-HVEN_CERT_NOINLINE double margin_body(std::span<const double> weight, std::span<const double> side,
-                                      double ftol, double factor) {
-    double sum = 0.0;
-    for (std::size_t i = 0; i < weight.size(); ++i) {
-        if (weight[i] != 0.0) {
-            const double tolerance = mul_up(ftol, std::max(1.0, std::fabs(side[i])));
-            sum = add_up(sum, mul_up(std::fabs(weight[i]), tolerance));
-        }
-    }
-    return mul_up(factor, sum); // infinite if anything overflowed: succ keeps an infinity
-}
-
 } // namespace
 
 PairOrder read_pair(double lower, double upper, double tolerance) {
@@ -722,13 +710,6 @@ Index mark_clamped(std::span<const double> x, double alpha, std::span<const doub
     check_size(clamped.size(), x.size(), "clamped");
     const FpEnvGuard guard;
     return clamped_body(x, alpha, d, x_plus, clamped);
-}
-
-double weighted_margin(std::span<const double> weight, std::span<const double> side,
-                       double feasibility_tolerance, double factor) {
-    check_size(side.size(), weight.size(), "side");
-    const FpEnvGuard guard;
-    return margin_body(weight, side, feasibility_tolerance, factor);
 }
 
 } // namespace hven::detail::cert

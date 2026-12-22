@@ -258,69 +258,11 @@ TEST(KernelArithmetic, MarksWhatAStepClamped) {
     EXPECT_EQ(clamped, (std::vector<std::uint8_t>{1, 0, 0}));
 }
 
-TEST(KernelArithmetic, MarginIsAnUpperBound) {
-    Draw draw(11);
-    for (int c = 0; c < 500; ++c) {
-        std::vector<double> weight;
-        std::vector<double> side;
-        Dyadic exact = dy_zero();
-        for (int i = 0; i < 9; ++i) {
-            const Index w = draw.below(1 << 30);
-            const Index b = draw.below(1 << 30);
-            weight.push_back(static_cast<double>(w - (1 << 29)) / 3.0);
-            side.push_back(static_cast<double>(b - (1 << 29)) * 0x1p-27);
-            const Dyadic size = decode(std::max(1.0, std::abs(side.back())));
-            exact = dy_add(exact, dy_mul(dy_abs(decode(weight.back())), size));
-        }
-        const double margin = weighted_margin(weight, side, 1e-9, 10.0);
-        exact = dy_mul(exact, dy_mul(decode(1e-9), decode(10.0)));
-        EXPECT_GE(dy_cmp(decode(margin), exact), 0);
-        EXPECT_LE(dy_cmp(decode(margin * (1.0 - 1e-13)), exact), 0);
-    }
-    // Eight products of 1.25 units of the smallest double: rounded to nearest they lose two units.
-    const std::vector<double> small(8, 5.0 * kTiny);
-    EXPECT_GE(weighted_margin(small, std::vector<double>(8, 1.0), 0.25, 1.0), 10.0 * kTiny);
-    // The tolerance alone, 1.25 units of the smallest double, is rounded up too.
-    const std::vector<double> weight{0x1p40};
-    EXPECT_GE(weighted_margin(weight, std::vector<double>{1.25}, kTiny, 1.0), 1.25 * 0x1p-1034);
-}
-
-// An upper bound, not the nearest double: above 0 also where the exact value is 0. A gap that is
-// not positive does not pass either of the two.
-TEST(KernelArithmetic, TheMarginOfNoWeightIsTheSmallestDouble) {
-    for (const std::size_t rows : {std::size_t{0}, std::size_t{2}}) {
-        const std::vector<double> none(rows, 0.0);
-        const std::vector<double> absent(rows, kInf); // the side of a weight of 0 is not read
-        const double margin = weighted_margin(none, absent, 1e-9, 10.0);
-        EXPECT_GE(margin, 0.0);
-        EXPECT_LE(margin, kTiny);
-    }
-}
-
-// Whatever overflows, the margin is infinite and not the largest double.
-TEST(KernelArithmetic, AMarginThatOverflowsIsInfinite) {
-    // x <= 1e300 (1 - 5e-9) against x >= 1e300 with the weight 1e17: the gap is 5e308, a double cut
-    // off at the largest one would be 1.8e308 and pass it, and the margin is 1e309.
-    EXPECT_EQ(weighted_margin(std::vector<double>{-1e17}, std::vector<double>{1e300}, 1e-9, 10.0),
-              kInf);
-    const std::vector<double> one{1.0};
-    const std::vector<double> large{-1e300};
-    EXPECT_EQ(weighted_margin(one, large, 1e10, 1.0), kInf); // the tolerance
-    EXPECT_EQ(weighted_margin(std::vector<double>{1e-10}, large, 1e10, 1.0), kInf);
-    EXPECT_EQ(weighted_margin(std::vector<double>{1e20}, large, 1.0, 1.0), kInf); // a term
-    EXPECT_EQ(weighted_margin(std::vector<double>{-1e8, 1e8}, std::vector<double>{1e300, 1e300},
-                              1.0, 1.0),
-              kInf);                                                              // the sum
-    EXPECT_EQ(weighted_margin(std::vector<double>{1e8}, large, 0.5, 10.0), kInf); // the factor
-    EXPECT_LT(weighted_margin(std::vector<double>{1e8}, large, 0.5, 1.0), kInf);
-}
-
 TEST(KernelArithmetic, RefusesInconsistentSizes) {
     std::vector<double> two(2);
     std::vector<std::uint8_t> marks(2);
     const std::vector<double> one(1);
     EXPECT_THROW(scale_by_power(one, 0, two), std::invalid_argument);
-    EXPECT_THROW((void)weighted_margin(one, two, 1.0, 1.0), std::invalid_argument);
     EXPECT_THROW((void)mark_clamped(one, 0.0, two, one, marks), std::invalid_argument);
 }
 

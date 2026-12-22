@@ -26,6 +26,7 @@
 #endif
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
@@ -160,8 +161,8 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         (void)phase1_slope(two);
         (void)mark_clamped(low, 1.0, two, two, marks);
         (void)end_point_tolerance(1e-9, 1.0, 1.0, 1.0, 0);
-        (void)weighted_margin(two, two, 1e-9, 10.0);
         const ScaledRows a{start, column, two, below, above, exponent};
+        (void)farkas_margin(a, above, above, low, high, 1e20, 1e-9, 10.0);
         end = read_end_point(a, low, low, high, 1e-9);
         rows = read_rows(a, low, 1e-9, failed);
         (void)read_change(a, low, high, 1e-9);

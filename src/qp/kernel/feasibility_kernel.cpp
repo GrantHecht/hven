@@ -21,6 +21,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/feasibility_kernel_seam.h> // nothing without HVEN_TESTING
@@ -801,8 +802,7 @@ bool Solve::certify_infeasible() {
     };
     Rows equality;
     Rows inequality;
-    std::vector<double> weight;
-    std::vector<double> weighted_side;
+    std::vector<double> weighted_side(at(m_), 0.0);
     for (Index i = 0; i < m_; ++i) {
         const double lower = p_.verifier_row_lower[at(i)];
         const double upper = p_.verifier_row_upper[at(i)];
@@ -829,8 +829,7 @@ bool Solve::certify_infeasible() {
         to.outer.push_back(static_cast<int>(to.values.size()));
         to.side.push_back(negated ? -side : side);
         to.weight.push_back(negated ? -y[at(i)] : y[at(i)]);
-        weight.push_back(y[at(i)]);
-        weighted_side.push_back(side);
+        weighted_side[at(i)] = side;
     }
     cert::FarkasInput in;
     in.ae = equality.view(n_);
@@ -842,12 +841,15 @@ bool Solve::certify_infeasible() {
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
     // Infinite if it overflows: then the verifier refuses.
-    in.margin = cert::weighted_margin(weight, weighted_side, p_.feasibility_tolerance,
-                                      kInfeasibilityMargin);
+    const cert::FarkasMargin margin =
+        cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,
+                            p_.feasibility_tolerance, kInfeasibilityMargin);
+    in.margin = options_.row_limit_margin ? margin.value() : margin.tolerance;
     const bool certified = cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
     trace(TraceKind::kVerifier, -1, certified ? 1.0 : 0.0);
     if (certified) {
         out_.multipliers = std::move(y);
+        out_.proofs.limit_margin = options_.row_limit_margin && margin.is_limit() ? 1 : 0;
     }
     return certified;
 }

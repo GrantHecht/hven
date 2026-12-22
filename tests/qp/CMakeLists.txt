@@ -64,13 +64,14 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_kernel_crash.cpp
         test_kernel_expand.cpp
         test_kernel_problem.cpp
+        test_kernel_proofs.cpp
         test_kernel_row_sides.cpp
     )
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp)
 else()
     _hven_claim_test_sources(hven_qp_tests test_feasibility_kernel.cpp test_kernel_crash.cpp
-        test_kernel_expand.cpp test_kernel_problem.cpp test_kernel_row_sides.cpp
-        seam/test_feasibility_kernel_seams.cpp)
+        test_kernel_expand.cpp test_kernel_problem.cpp test_kernel_proofs.cpp
+        test_kernel_row_sides.cpp seam/test_feasibility_kernel_seams.cpp)
 endif()
 # ... and none of its files compiles where NaN and infinity are assumed away.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
@@ -101,7 +102,8 @@ hven_add_test_executable(hven_qp_tests
 #     every build type and on every platform (their determinism hash pins assert it);
 #   - test_basis_certificate.cpp repeats a reading's written sequence of operations and compares the
 #     results bit for bit;
-#   - test_kernel_arithmetic.cpp builds cases at the edge of the exact decisions it checks;
+#   - test_kernel_arithmetic.cpp and test_farkas_margin.cpp build cases at the edge of the exact
+#     decisions and bounds they check;
 #   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
 #     like the library it calls. hven links that PRIVATE, so its headers reach this executable
 #     only through its own link.

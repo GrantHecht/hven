@@ -212,16 +212,4 @@ void exact_distances(const ScaledRows &rows, std::span<const double> x,
                      std::span<const double> target, std::span<const std::uint8_t> wanted,
                      std::span<double> distance);
 
-/// The margin of an infeasibility certificate: an upper bound of
-///   factor * sum_i |weight_i| feasibility_tolerance max(1, |side_i|),
-/// `side_i` being the side weight i is on, in the units of the weights. Rounded up throughout, and
-/// +inf if anything overflows. This is the one place where a tolerance that is too small makes a
-/// false answer easier, so unlike end_point_tolerance it is not cut off at the largest double: the
-/// verifier refuses an infinite margin. Rows with weight 0 are left out. Never below the smallest
-/// subnormal number, also for an empty sum. Factor and tolerance are finite and positive, the sides
-/// of nonzero weights finite.
-/// @throws std::invalid_argument if the sizes differ.
-[[nodiscard]] double weighted_margin(std::span<const double> weight, std::span<const double> side,
-                                     double feasibility_tolerance, double factor);
-
 } // namespace hven::detail::cert

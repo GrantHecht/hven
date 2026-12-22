@@ -125,6 +125,10 @@ struct KernelOptions {
     /// may cross by the tolerance, like bounds of a variable, and the tests read the value or the
     /// range between them.
     bool crossed_rows_as_two = true;
+    /// Accept a certificate of infeasibility also where its gap exceeds only the second margin of
+    /// cert::farkas_margin, the sum of the weighted limits of the row test. The first one is ten
+    /// times the weighted tolerances and grows with the sides.
+    bool row_limit_margin = false;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
@@ -235,6 +239,12 @@ struct RowSideCounters {
     Index undone = 0;          ///< returns to a point saved before the move
 };
 
+struct ProofCounters {
+    /// Certificates whose gap exceeds the second margin and that is the smaller one: then no point
+    /// of the box passes the row test. Otherwise no point satisfies the rows within the tolerance.
+    Index limit_margin = 0;
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -289,6 +299,7 @@ struct KernelResult {
     std::vector<Index> trust_region_pins;
     KernelCounters counters;
     RowSideCounters row_sides;
+    ProofCounters proofs;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };
