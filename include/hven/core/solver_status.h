@@ -22,11 +22,11 @@ namespace hven {
 ///
 /// kOptimal: what it certifies depends on the QP engine that produced the answer (see
 /// docs/qp-subproblems.md). From the active-set walk, including the walk's face refinement of an
-/// SSN or IPQP answer, it is a certified claim (except an accepted kInexact answer, below): the
-/// answer passed the walk's optimality test, the terminal certificate (primal and dual
-/// feasibility, stationarity, complementarity, and, on the active-set walk, an agreeing inertia
-/// read when the Hessian is not known convex; see QpSecondOrder). On an answer taken from the
-/// semismooth-Newton
+/// SSN or IPQP answer, it is a checked first-order claim (except an accepted kInexact
+/// answer, below): the answer passed the walk's optimality test, the terminal
+/// certificate (primal and dual feasibility, stationarity, complementarity, and, on the
+/// active-set walk, an agreeing inertia read when the Hessian is not known convex; see
+/// QpSecondOrder). On an answer taken from the semismooth-Newton
 /// engine without that refinement it means the engine ended kOptimal on its own exit test; on an
 /// elastic rung solved by the interior-point engine (SqpElasticRungEngine::kTier) it means the SQP
 /// engine's usable-step test accepted the exit, which admits a downgraded IPQP certificate and an

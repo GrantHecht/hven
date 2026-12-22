@@ -14,11 +14,11 @@ The verdict on one QP solve is a `QpStatus`.
 **`kOptimal`.** What it certifies depends on the QP engine that produced the answer:
 
 - From the active-set walk (the default `qp_mode`), including the walk's face refinement of an SSN
-  or IPQP answer, it is a certified claim, except for an accepted `kInexact` answer (below). The
-  answer passed the walk's optimality test, the terminal certificate: it is primal feasible, its
-  multipliers have the right signs, it is stationary, complementarity holds, and, when the QP's
-  Hessian is not known convex, the inertia reported by the factorization of the final working
-  face agreed with the count a positive definite reduced Hessian gives. That agreement is
+  or IPQP answer, it is a checked first-order claim, except for an accepted `kInexact` answer
+  (below). The answer passed the walk's optimality test, the terminal certificate: it is primal
+  feasible, its multipliers have the right signs, it is stationary, complementarity holds, and, when
+  the QP's Hessian is not known convex, the inertia reported by the factorization of the final
+  working face agreed with the count a positive definite reduced Hessian gives. That agreement is
   evidence, not a proof (see [Second-order evidence](#second-order-evidence)). The other QP
   kernels can return `kOptimal` without it.
 - On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade

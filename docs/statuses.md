@@ -123,8 +123,8 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 
 **`kOptimal`**
 
-- **Walk**, including the walk's face refinement of an SSN or IPQP answer: a certified claim. The
-  answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
+- **Walk**, including the walk's face refinement of an SSN or IPQP answer: a checked first-order
+  claim. The answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
   stationarity, complementarity, and, when the Hessian is not known convex, an inertia read of
   the final working face that agreed with a positive definite reduced Hessian: evidence, not a
   proof ([below](#the-qp-second-order-label)).
