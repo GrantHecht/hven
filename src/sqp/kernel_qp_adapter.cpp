@@ -668,8 +668,9 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
                               report == cert::SecondOrder::kCertifiedStrict;
+    Vec z;
     s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
-                                         -1, second_order);
+                                         -1, second_order, &z);
     // kOptimal needs both: the strict tests of the kernel and this reading, which is rounded and in
     // some of its limits wider. It can lower what the kernel has said and never raise it.
     if (r.status == KernelStatus::kInexact) {
@@ -684,6 +685,17 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
         return refuse(Refusal::kReading);
     }
     s.status = s.certificate.holds ? QpStatus::kOptimal : QpStatus::kInexact;
+    if (s.status == QpStatus::kInexact) {
+        // The caller judges it by the numbers of the reading, so it gets what was read: the bounds
+        // as priced there, also of a variable on a bound at which the kernel does not hold it.
+        s.z = std::move(z);
+        (void)certified_bound_export(cut, s.x, s.z, s.bound_state);
+        for (Index j = 0; j < c.data.n; ++j) {
+            if (s.bound_state[at(j)] != ws.bound_state()[at(j)]) {
+                s.bound_exports.push_back(j);
+            }
+        }
+    }
     release_window(c.data, c.lower, c.upper, s);
     if (s.status == QpStatus::kInexact) {
         s.inexact_reason = public_inexact_reason(s.certificate.reason);

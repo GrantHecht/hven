@@ -101,5 +101,12 @@ for b, holds, wrong in ((0.0, 1.0, ['above_zero']), (0.0, 0.0, ['above_zero']),
     expect(f'zero, {b}, {holds}', ends, r, wrong)
     expect(f'zero, {b}, {holds}, not compared', ends, r, [], arm='kernel_plain')
 
+# The unscaled miss: both sides of an equality row, one side of an inequality row.
+for name, p, x, miss in (('equality, below', equal, [1.0, 0.5], 0.5), ('equality, above', equal, [3.0, 0.0], 1.0),
+                         ('row, inside', row, [0.0, 0.0], 0), ('row, outside', row, [4.0, 0.25], 0.25)):
+    if p.row_miss(kernel_judge.fractions(x)) != miss:
+        failed += 1
+        print(f'FAILED miss, {name}: {p.row_miss(kernel_judge.fractions(x))}')
+
 print('FAILED' if failed else 'passed')
 sys.exit(1 if failed else 0)

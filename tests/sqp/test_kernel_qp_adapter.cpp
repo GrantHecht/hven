@@ -762,6 +762,20 @@ TEST(KernelQpAdapter, TheMultipliersAreThoseThatTheKernelTested) {
     EXPECT_EQ(list(a.solution.z), (Doubles{0.0, 0.0, 1.0}));
 }
 
+// The same three variables beside the two of AReadingThatHoldsDoesNotRaiseWhatTheKernelSays, which
+// make the answer inexact: given is what was read.
+TEST(KernelQpAdapter, TheMultipliersOfAnInexactAnswerAreThoseThatWereRead) {
+    Problem p({1.0, 1.0, 1.0, 0x3p32, -0x1p32}, {0.0, 0.0, 0.0, 0.0, 1.0},
+              {4.0, 4.0, 4.0, 1.0, 1.0});
+    p.equalities(
+        {{1.0, 0.0, -0x1p-53, 0.0, 0.0}, {0.0, 1.0, -0x1p-53, 0.0, 0.0}, {0.0, 0.0, 0.0, 3.0, 0.0}},
+        {1.0, 1.0, 1.0});
+    const KernelQpAnswer a = solve(p.qp);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+    EXPECT_EQ(a.solution.z(2), 1.0 + 0x1p-52);
+}
+
 TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     Problem p({1.0}, {0.0}, {1.0});
     EXPECT_EQ(solve(p.qp).solution.second_order.value, QpSecondOrder::kConvex);

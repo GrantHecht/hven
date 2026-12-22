@@ -178,13 +178,14 @@ struct KernelQpAnswer {
     [[nodiscard]] bool usable() const { return refusal == KernelQpRefusal::kNone; }
 
     /// As the walk would return it: kOptimal, kInexact with its reason, or kInfeasible, and
-    /// `certificate` with the reading. What failed in the kernel is marked as failed there too. The
-    /// multipliers are those that the kernel has tested; the reading prices the bounds once more
-    /// for itself. Its numbers can differ from them by a rounding, and at a kInexact answer by more
-    /// where a variable is on a bound and the kernel does not hold it there. `bound_exports` is
-    /// empty. Of the counters only minor_iters and factorizations (of the basis) are set, for both
-    /// solves if there were two. Without an answer: kNumericalError and nothing else, but for
-    /// `certificate` with kReading and kInexactRefused.
+    /// `certificate` with the reading. What failed in the kernel is marked as failed there too.
+    /// The reading prices the bounds once more. With kOptimal, `z` is what the kernel has tested,
+    /// from which the prices of the reading can differ by a rounding, and `bound_exports` is empty.
+    /// With kInexact, `z` is what was read, and as in the walk a variable on a bound at which the
+    /// kernel does not hold it can have a multiplier there: it is reported at that bound and named
+    /// in `bound_exports`. Of the counters only minor_iters and factorizations (of the basis) are
+    /// set, for both solves if there were two. Without an answer: kNumericalError and nothing else,
+    /// but for `certificate` with kReading and kInexactRefused.
     QpSolution solution;
     /// With kInfeasible and a proof, by row: Ae'proof_e + Ai'proof_i is larger than
     /// be'proof_e + bi'proof_i in the whole box, the window included. proof_i >= 0. Empty with

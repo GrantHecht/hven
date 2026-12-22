@@ -132,6 +132,11 @@ class Exact:
             rel = max(rel, miss / size)
         return rel, plain
 
+    def row_miss(self, x):
+        """The largest amount by which x misses a row, unscaled."""
+        return max((abs(v - b) if i < self.me else max(v - b, F(0))
+                    for i, (v, b) in enumerate(zip(self.times(x), self.b))), default=F(0))
+
     def proves_infeasible(self, y):
         """min over the box of (A'y)'x > b'y, with y >= 0 on the inequality rows."""
         if len(y) != self.me + self.mi or any(v < 0 for v in y[self.me:]):
@@ -267,6 +272,7 @@ def judge(args):
     largest = collections.defaultdict(float)
     urgent, lost, listed, rows = [], [], [], []
     work = {a: [] for a in KERNEL}
+    misses = {a: [] for a in KERNEL}
     lifted = {s.strip() for s in open(args.lifted)} if args.lifted else set()
     for i in [s.strip() for s in open(args.list) if s.strip()]:
         results = {a: load(args.rundir, i, a) for a in ('base', 'wit', 'ipqp', 'ssn') + KERNEL}
@@ -300,6 +306,8 @@ def judge(args):
                 t.add(f'inexact, the driver: {v}', column)
                 given = v == 'accepted'
             t.add('given and accepted', column, int(given))
+            if given and status != 'infeasible' and finite(r['x']):
+                misses[arm].append((float(p.row_miss(fractions(r['x']))), status, i))
             t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
             bad, facts = check(p, arm, r)
             for w in bad:
@@ -364,6 +372,12 @@ def judge(args):
             a, b = [w[c] for w in work[arm]], [w[c + 1] for w in work[arm]]
             print(f'| {name}, sum | {sum(a):.0f} | {sum(b):.0f} | {sum(x < y for x, y in zip(a, b))} | '
                   f'{sum(x == y for x, y in zip(a, b))} | {sum(x > y for x, y in zip(a, b))} |')
+        print(f'\n## {arm}: the largest miss of a row, unscaled, by the points that the driver takes\n')
+        for status in ('optimal', 'inexact'):
+            m = sorted((e for e in misses[arm] if e[1] == status), reverse=True)
+            print(f'- {status}: {len(m)} points, {sum(e[0] > NLP_TOL for e in m)} of them miss a row by '
+                  f'more than {NLP_TOL:g}; the largest: '
+                  + ('; '.join(f'{e[0]:.3e} {e[2]}' for e in m[:5]) or 'none'))
     zero.show('## kernel: the comparison with 0')
     print(f'\nLargest amount: of a first answer {largest["first"]:.3e}, of a second one that was given '
           f'all the same {largest["given"]:.3e}')

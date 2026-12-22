@@ -308,4 +308,46 @@ TEST_F(KernelQpAdapterSeams, AnExceptionLeavesTheCountersAsTheyWere) {
     expect_nothing_kept();
 }
 
+// min x0 on 0 <= x0 <= 1, inexact and with x0 on its bound but not held there, so without a price.
+// The price that was read goes out, with the side; if that side is the window's, as a window.
+TEST_F(KernelQpAdapterSeams, AnInexactAnswerHasThePriceOfABoundThatTheKernelDoesNotHold) {
+    QpProblem &qp = p.qp;
+    qp.g = Vec::Ones(1);
+    qp.H = SpMatRM(1, 1);
+    qp.Ae = SpMatRM(0, 1);
+    qp.be = Vec(0);
+    qp.Ai = SpMatRM(0, 1);
+    qp.lower = Vec::Zero(1);
+    qp.upper = Vec::Ones(1);
+    KernelStatus status = KernelStatus::kInexact;
+    Seam::on_result = [&status](int, KernelResult &r) {
+        r.status = status;
+        r.labels.state[0] = kernel::LabelState::kSuperbasic;
+        r.bound_multipliers[0] = 0.0;
+    };
+    KernelQpAnswer a = adapter.solve({.qp = qp});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+    EXPECT_EQ(a.solution.z(0), 1.0);
+    EXPECT_EQ(a.solution.bound_state[0], BoundState::kAtLower);
+    EXPECT_EQ(a.solution.bound_exports, std::vector<Index>{0});
+    EXPECT_FALSE(a.solution.tr_active[0]);
+
+    qp.lower(0) = -4.0;
+    a = adapter.solve({.qp = qp, .radius = 2.0});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.x(0), -2.0);
+    EXPECT_EQ(a.solution.z(0), 0.0);
+    EXPECT_EQ(a.solution.bound_state[0], BoundState::kFree);
+    EXPECT_TRUE(a.solution.tr_active[0]);
+
+    status = KernelStatus::kOptimal; // then the kernel's own multiplier goes out
+    qp.lower(0) = 0.0;
+    a = adapter.solve({.qp = qp});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.solution.z(0), 0.0);
+    EXPECT_TRUE(a.solution.bound_exports.empty());
+}
+
 } // namespace
