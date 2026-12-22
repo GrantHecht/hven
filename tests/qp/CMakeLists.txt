@@ -13,6 +13,8 @@
 
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
+    test_basis_factor.cpp
+    test_basis_lu_assumptions.cpp
     test_degeneracy_bands.cpp
     test_descent_certificate.cpp
     test_dense_oracle.cpp
@@ -111,6 +113,7 @@ hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
 hven_add_seam_executable(hven_qp_seam_tests
     WHOLE_LIBRARY
     SOURCES
+        seam/test_basis_factor_seams.cpp
         seam/test_dense_solve_wound_seams.cpp
         seam/test_ipqp_seams.cpp
         seam/test_qp_anti_cycling_arm.cpp
@@ -188,7 +191,7 @@ target_compile_definitions(hven_qp_trace_replay PRIVATE
 target_include_directories(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
 target_link_libraries(hven_qp_trace_replay PRIVATE
-    Eigen3::Eigen fmt::fmt-header-only Threads::Threads ${LINK_LIBS})
+    Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
 if(APPLE)
     target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
 endif()

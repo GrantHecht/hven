@@ -1,0 +1,1349 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// basis_factor.cpp -- the QP kernel's basis factorization (detail/qp/kernel/basis_factor.h) over
+// the vendored sparse LU. Compiled under the target's ordinary flags: every number formed here is
+// an estimate or a test quantity. Tests are written so that a NaN fails them, and finiteness is
+// read from the bit pattern, so that no fast-math mode can fold the check away.
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <new>
+#include <stdexcept>
+#include <utility>
+
+#include <fmt/format.h>
+#include <lusol/lusol.hpp>
+
+#include <hven/detail/qp/kernel/basis_factor.h>
+#ifdef HVEN_TESTING
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
+#endif
+
+namespace hven::detail::basis {
+
+namespace {
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kRankFactorTolerance = 2.5; // the published bound for rank-revealing use
+constexpr double kUpdateTolerance = 3.99;
+
+bool finite(const double &v) {
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &v, sizeof bits);
+    return ((bits >> 52U) & 0x7ffU) != 0x7ffU;
+}
+
+bool all_finite(std::span<const double> v) {
+    return std::all_of(v.begin(), v.end(), [](const double &x) { return finite(x); });
+}
+
+// Called on finite vectors only.
+double norm_inf(std::span<const double> v) {
+    double big = 0.0;
+    for (const double x : v) {
+        big = std::max(big, std::abs(x));
+    }
+    return big;
+}
+
+double norm_one(std::span<const double> v) {
+    double sum = 0.0;
+    for (const double x : v) {
+        sum += std::abs(x);
+    }
+    return sum;
+}
+
+// ||r|| <= tol (||B|| ||x|| + ||b||). A non-finite residual fails. A norm of B that overflowed
+// makes the right side infinite and the test vacuous.
+bool residual_passes(std::span<const double> r, double tol, double norm_b, double norm_x,
+                     double norm_rhs) {
+    if (!all_finite(r)) {
+        return false;
+    }
+    const double scale = (norm_x == 0.0 ? 0.0 : norm_b * norm_x) + norm_rhs;
+    return norm_inf(r) <= tol * scale;
+}
+
+// A kernel defect: stops a Debug build; a Release build goes on to report it as a status.
+void contract_violation() {
+    assert(false && "basis factorization: the kernel broke the LU library's contract");
+}
+
+struct LadderEntry {
+    lusol::Pivoting pivoting;
+    double tolerance;
+};
+LadderEntry ladder(int entry) {
+    const auto k = static_cast<std::size_t>(entry - 1);
+    const std::size_t n = kLadderTolerances.size();
+    constexpr std::array<lusol::Pivoting, 3> kModes{
+        lusol::Pivoting::kPartial, lusol::Pivoting::kRook, lusol::Pivoting::kComplete};
+    return {kModes[k / n], kLadderTolerances[k % n]};
+}
+
+constexpr std::uint32_t entry_bit(int entry) { return std::uint32_t{1} << (entry - 1); }
+
+struct SmallestDiagonal {
+    Index label = -1;
+    Index row = -1;
+};
+
+enum class Factored : std::uint8_t {
+    kOk,
+    kSingular,
+    kNonfinite,
+    kOutOfStorage,
+    kInternalError,
+    kContractViolation,
+};
+
+BasisReason reason_of(Factored f) {
+    switch (f) {
+    case Factored::kOutOfStorage:
+        return BasisReason::kLuOutOfStorage;
+    case Factored::kInternalError:
+        return BasisReason::kLuInternalError;
+    case Factored::kContractViolation:
+        return BasisReason::kLuContractViolation;
+    case Factored::kOk:
+    case Factored::kSingular:
+    case Factored::kNonfinite:
+        break;
+    }
+    return BasisReason::kNone;
+}
+
+} // namespace
+
+std::string_view to_string(BasisReason reason) {
+    switch (reason) {
+    case BasisReason::kNone:
+        return "none";
+    case BasisReason::kLuLadderExhausted:
+        return "lu_ladder_exhausted";
+    case BasisReason::kLuNonfiniteFactors:
+        return "lu_nonfinite_factors";
+    case BasisReason::kNonfiniteSolve:
+        return "nonfinite_solve";
+    case BasisReason::kLuNonfiniteSpike:
+        return "lu_nonfinite_spike";
+    case BasisReason::kSolveResidual:
+        return "solve_residual";
+    case BasisReason::kRowResidual:
+        return "row_residual";
+    case BasisReason::kTerminalResidual:
+        return "terminal_residual";
+    case BasisReason::kLuOutOfStorage:
+        return "lu_out_of_storage";
+    case BasisReason::kLuInternalError:
+        return "lu_internal_error";
+    case BasisReason::kLuContractViolation:
+        return "lu_contract_violation";
+    case BasisReason::kRepairNsCap:
+        return "repair_ns_cap";
+    case BasisReason::kRepairNoEvidence:
+        return "repair_no_evidence";
+    case BasisReason::kRepairBarred:
+        return "repair_barred";
+    }
+    throw std::invalid_argument(
+        fmt::format("to_string(BasisReason): unrecognized value ({})", static_cast<int>(reason)));
+}
+
+struct BasisFactor::Impl {
+    enum class Side : std::uint8_t { kForward, kTranspose };
+    enum class Attempt : std::uint8_t { kPass, kFail, kNonfinite };
+    enum class Scope : std::uint8_t { kOutside, kInside };
+    // A solve whose residual test joins a ladder pass's stopping test.
+    struct PendingSolve {
+        Side side;
+        std::span<const double> rhs;
+        std::span<double> out;
+    };
+
+    explicit Impl(const BasisOptions &o) : opt(o) {
+        lusol::Options w;
+        w.update_tolerance = kUpdateTolerance;
+        w.density_dense = 0.6;
+        w.storage.max_length = o.max_storage;
+        w.refactorization.max_updates = o.max_updates;
+        w.singularity_tolerance = o.tol.singularity;
+        w.relative_singularity_tolerance = o.tol.singularity;
+        w.factor_tolerance = kLadderTolerances[0];
+        work.set_options(w);
+        w.pivoting = lusol::Pivoting::kRook;
+        w.factor_tolerance = kRankFactorTolerance;
+        w.keep_factors = false;
+        rank.set_options(w);
+    }
+
+    BasisOptions opt;
+    MatrixView a;
+    lusol::Factorization work;
+    lusol::Factorization rank;
+    std::vector<Index> lab; // position -> label
+    std::vector<Index> pos; // label -> position, -1 if not basic
+
+    bool usable = false;
+    std::uint32_t accepted_entries = 0; // the ladder entries accepted on this basis matrix
+    int entry = 0;                      // the ladder entry of the standing factorization
+    double theta_work = 0.0;            // the singularity tolerance it was made at
+    Index update_count = 0;
+    bool after_unstable = false;
+    double l_max = 0.0;
+    double kappa_u = 0.0;
+    bool kappa_defined = false;
+
+    LatchRecord latch;
+    bool work_jumin_valid = false; // of the last kOk working factorization of this basis matrix
+    SmallestDiagonal work_jumin;
+
+    RankEvidence evidence = RankEvidence::kNone;
+    double sigma_ind = 0.0;
+    double kappa_ind = kInf;
+    bool references_set = false;
+    double x_ref = 0.0;
+    double pi_ref = 0.0;
+
+    bool norms_valid = false;
+    double b_inf = 0.0;
+    double b_one = 0.0;
+
+    BasisCounters count;
+    std::vector<double> xw, piw, rw, dw, cw;
+
+    [[nodiscard]] Index m() const { return a.rows; }
+
+    // ---- the kernel's own B ----------------------------------------------------------------
+
+    // f(row, value) for each entry of the column named by `label`.
+    template <class F> void for_column(Index label, F &&f) const {
+        if (label >= a.cols) {
+            f(label - a.cols, -1.0);
+            return;
+        }
+        const auto j = static_cast<std::size_t>(label);
+        for (Index t = a.col_start[j]; t < a.col_start[j + 1]; ++t) {
+            f(a.row_index[static_cast<std::size_t>(t)], a.values[static_cast<std::size_t>(t)]);
+        }
+    }
+
+    // r := rhs - B x, or rhs - B' x.
+    void residual(Side side, std::span<const double> rhs, std::span<const double> x,
+                  std::vector<double> &r) const {
+        r.assign(rhs.begin(), rhs.end());
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            if (side == Side::kForward) {
+                const double xk = x[k];
+                for_column(lab[k],
+                           [&](Index i, double v) { r[static_cast<std::size_t>(i)] -= v * xk; });
+            } else {
+                double s = r[k];
+                for_column(lab[k],
+                           [&](Index i, double v) { s -= v * x[static_cast<std::size_t>(i)]; });
+                r[k] = s;
+            }
+        }
+    }
+
+    void compute_norms() {
+        if (norms_valid) {
+            return;
+        }
+        std::vector<double> row_sum(lab.size(), 0.0);
+        b_one = 0.0;
+        for (const Index label : lab) {
+            double s = 0.0;
+            for_column(label, [&](Index i, double v) {
+                row_sum[static_cast<std::size_t>(i)] += std::abs(v);
+                s += std::abs(v);
+            });
+            b_one = std::max(b_one, s);
+        }
+        b_inf = row_sum.empty() ? 0.0 : *std::max_element(row_sum.begin(), row_sum.end());
+        norms_valid = true;
+    }
+
+    // ---- maps ------------------------------------------------------------------------------
+
+    [[nodiscard]] std::vector<Index> slack_first() const {
+        std::vector<Index> order;
+        order.reserve(lab.size());
+        for (const Index l : lab) {
+            if (l >= a.cols) {
+                order.push_back(l);
+            }
+        }
+        std::sort(order.begin(), order.end());
+        for (const Index l : lab) {
+            if (l < a.cols) {
+                order.push_back(l);
+            }
+        }
+        return order;
+    }
+
+    // Everything that is known about the basis MATRIX, not about its factors.
+    void basis_changed() {
+        latch = LatchRecord{};
+        accepted_entries = 0;
+        work_jumin_valid = false;
+        norms_valid = false;
+        evidence = RankEvidence::kNone;
+        sigma_ind = 0.0;
+        kappa_ind = kInf;
+    }
+
+    // ---- the two LU objects ----------------------------------------------------------------
+
+    static void set_tolerances(lusol::Factorization &f, double theta) {
+        lusol::Options o = f.options();
+        o.singularity_tolerance = theta;
+        o.relative_singularity_tolerance = theta;
+        f.set_options(o);
+    }
+
+    // One factorization of the current basis on `f`, in the order `order`; `flags` and `jumin`
+    // are translated with that order, the map of the factorization that produced them.
+    Factored run_library(lusol::Factorization &f, [[maybe_unused]] int seam_entry,
+                         const std::vector<Index> &order, std::vector<Removal> &flags,
+                         SmallestDiagonal &jumin) {
+        flags.clear();
+        jumin = SmallestDiagonal{};
+        try {
+#ifdef HVEN_TESTING
+            using Seam = testing::BasisFactorSeam;
+            if (Seam::on_factorize) {
+                const lusol::Options &o = f.options();
+                const Seam::Request request{&f == &work ? Seam::Object::kWorking
+                                                        : Seam::Object::kRank,
+                                            seam_entry,
+                                            static_cast<int>(o.pivoting),
+                                            o.factor_tolerance,
+                                            o.singularity_tolerance,
+                                            o.keep_factors};
+                if (auto answer = Seam::on_factorize(request)) {
+                    flags = std::move(answer->flags);
+                    switch (answer->status) {
+                    case Seam::Status::kSingular:
+                        return Factored::kSingular;
+                    case Seam::Status::kNonFinite:
+                        return Factored::kNonfinite;
+                    case Seam::Status::kOutOfStorage:
+                        return Factored::kOutOfStorage;
+                    case Seam::Status::kNonFiniteInput:
+                    case Seam::Status::kNoDiagonalPivot:
+                        contract_violation();
+                        return Factored::kContractViolation;
+                    }
+                }
+            }
+#endif
+            const lusol::CscView<Index> view{a.rows, a.cols, a.col_start, a.row_index, a.values};
+            const lusol::ColumnSelection<Index> selection{order, -1.0};
+            const lusol::FactorStatus status = f.factorize(view, selection);
+            switch (status) {
+            case lusol::FactorStatus::kOk: {
+                const Index j = f.statistics().min_diagonal_column;
+                if (j >= 0) {
+                    jumin.label = order[static_cast<std::size_t>(j)];
+                    const auto q = f.column_order();
+                    const auto k = std::find(q.begin(), q.end(), j) - q.begin();
+                    jumin.row = f.row_order()[static_cast<std::size_t>(k)];
+                }
+                return Factored::kOk;
+            }
+            case lusol::FactorStatus::kSingular:
+                for (const lusol::Singularity &s : f.singularities()) {
+                    flags.push_back({order[static_cast<std::size_t>(s.column)], s.row});
+                }
+                return Factored::kSingular;
+            case lusol::FactorStatus::kNonFiniteFactors:
+                return Factored::kNonfinite;
+            case lusol::FactorStatus::kOutOfStorage:
+                return Factored::kOutOfStorage;
+            case lusol::FactorStatus::kNonFiniteInput:
+            case lusol::FactorStatus::kNoDiagonalPivot:
+                contract_violation();
+                return Factored::kContractViolation;
+            }
+            contract_violation();
+            return Factored::kContractViolation;
+        } catch (const std::logic_error &) { // the library's misuse signals
+            contract_violation();
+            return Factored::kContractViolation;
+        } catch (const std::runtime_error &) {
+            return Factored::kInternalError;
+        }
+        // std::bad_alloc propagates: the labels are unchanged and `usable` is already false.
+    }
+
+    Factored factor_working(int e, double theta, std::vector<Removal> &flags) {
+        usable = false;
+        const LadderEntry step = ladder(e);
+        lusol::Options o = work.options();
+        const lusol::Options defaults = o;
+        o.pivoting = step.pivoting;
+        o.factor_tolerance = step.tolerance;
+        o.singularity_tolerance = theta;
+        o.relative_singularity_tolerance = theta;
+        work.set_options(o);
+        std::vector<Index> order = slack_first();
+        ++count.working_factorizations;
+        SmallestDiagonal jumin;
+        Factored result = Factored::kOk;
+        try {
+            result = run_library(work, e, order, flags, jumin);
+        } catch (...) {
+            work.set_options(defaults);
+            throw;
+        }
+        work.set_options(defaults); // an update reads the tolerances
+        lab = std::move(order);
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            pos[static_cast<std::size_t>(lab[k])] = static_cast<Index>(k);
+        }
+        entry = e;
+        theta_work = theta;
+        update_count = 0;
+        if (result == Factored::kOk) {
+            work_jumin = jumin;
+            work_jumin_valid = jumin.label >= 0;
+        }
+        return result;
+    }
+
+    // A rank-revealing factorization of the current basis. Sets the latch unless it flags.
+    Factored factor_rank(double theta, std::vector<Removal> &flags) {
+        set_tolerances(rank, theta);
+        ++count.rank_factorizations;
+        SmallestDiagonal jumin;
+        const Factored result = run_library(rank, 0, slack_first(), flags, jumin);
+        if (result == Factored::kOk || result == Factored::kNonfinite) {
+            const bool answered = result == Factored::kOk;
+            count.br_nonfinite += answered ? 0 : 1;
+            latch = LatchRecord{true,
+                                answered ? LatchRecord::Outcome::kNothingFlagged
+                                         : LatchRecord::Outcome::kInconclusive,
+                                jumin.label, jumin.row, theta};
+        }
+        return result;
+    }
+
+    // ---- outcomes --------------------------------------------------------------------------
+
+    BasisOutcome status(BasisReason reason) {
+        switch (reason) {
+        case BasisReason::kLuLadderExhausted:
+            ++count.lu_ladder_exhausted;
+            break;
+        case BasisReason::kLuNonfiniteFactors:
+            ++count.lu_nonfinite_factors;
+            break;
+        case BasisReason::kNonfiniteSolve:
+            ++count.nonfinite_solve;
+            break;
+        case BasisReason::kSolveResidual:
+            ++count.solve_residual;
+            break;
+        case BasisReason::kLuOutOfStorage:
+            ++count.lu_out_of_storage;
+            break;
+        case BasisReason::kLuInternalError:
+            ++count.lu_internal_error;
+            break;
+        case BasisReason::kLuContractViolation:
+            ++count.lu_contract_violation;
+            break;
+        case BasisReason::kRepairNoEvidence:
+            ++count.repair_no_evidence;
+            break;
+        // Raised by the layers above this one.
+        case BasisReason::kNone:
+        case BasisReason::kLuNonfiniteSpike:
+        case BasisReason::kRowResidual:
+        case BasisReason::kTerminalResidual:
+        case BasisReason::kRepairNsCap:
+        case BasisReason::kRepairBarred:
+            break;
+        }
+        BasisOutcome out;
+        out.event = BasisEvent::kStatus;
+        out.reason = reason;
+        return out;
+    }
+
+    BasisOutcome repair(RepairCause cause, std::vector<Removal> removal) {
+        usable = false;
+        BasisOutcome out;
+        out.event = BasisEvent::kRepair;
+        out.cause = cause;
+        out.removal = std::move(removal);
+        return out;
+    }
+
+    // The column a repair removes when nothing was flagged: the rank-revealing factorization's
+    // smallest diagonal, or, when that factorization overflowed, the working one's.
+    BasisOutcome remove_smallest_diagonal(RepairCause cause) {
+        usable = false;
+        SmallestDiagonal d;
+        if (latch.set && latch.outcome == LatchRecord::Outcome::kNothingFlagged) {
+            d = {latch.jumin_label, latch.jumin_row};
+        } else if (work_jumin_valid) {
+            d = work_jumin;
+            ++count.repair_fallback_working_jumin;
+        }
+        if (d.label < 0) {
+            return status(BasisReason::kRepairNoEvidence);
+        }
+        if (cause == RepairCause::kLadderExhausted) {
+            ++count.repair_ladder_exhausted;
+        } else {
+            ++count.repair_nonfinite_removed;
+        }
+        return repair(cause, {{d.label, d.row}});
+    }
+
+    // Runs the rank-revealing factorization a trigger asks for, or reuses the latch record.
+    // Returns true when `out` ends the event (flags or a status); false: nothing flagged.
+    bool latched_rank_reading(BasisOutcome &out) {
+        if (latch.set) {
+            ++count.br_latch_reused;
+            return false;
+        }
+        std::vector<Removal> flags;
+        const Factored f = factor_rank(opt.tol.singularity, flags);
+        if (f == Factored::kSingular) {
+            evidence = RankEvidence::kRefuted;
+            out = repair(RepairCause::kFlagged, std::move(flags));
+            return true;
+        }
+        if (reason_of(f) != BasisReason::kNone) {
+            usable = false;
+            out = status(reason_of(f));
+            return true;
+        }
+        return false;
+    }
+
+    // A singular working factorization outside a repair: partial pivoting does not reveal rank,
+    // so the rank-revealing factorization's flags are preferred when it has any.
+    BasisOutcome singular_outside(std::vector<Removal> flags) {
+        evidence = RankEvidence::kRefuted;
+        if (latch.set) {
+            ++count.br_latch_reused;
+            return repair(RepairCause::kSingular, std::move(flags));
+        }
+        std::vector<Removal> rank_flags;
+        const Factored f = factor_rank(opt.tol.singularity, rank_flags);
+        if (reason_of(f) != BasisReason::kNone) {
+            return status(reason_of(f));
+        }
+        return repair(RepairCause::kSingular,
+                      f == Factored::kSingular ? std::move(rank_flags) : std::move(flags));
+    }
+
+    // ---- solves ----------------------------------------------------------------------------
+
+    // One solve with the working factors. False: a non-finite output.
+    bool raw_solve(Side side, std::span<const double> rhs, std::span<double> out) {
+        ++count.solves;
+        if (side == Side::kForward) {
+            (void)work.solve(rhs, out);
+        } else {
+            (void)work.solve_transpose(rhs, out);
+        }
+#ifdef HVEN_TESTING
+        using Seam = testing::BasisFactorSeam;
+        if (Seam::on_solve) {
+            Seam::on_solve(side == Side::kForward ? Seam::Solve::kForward : Seam::Solve::kTranspose,
+                           out);
+        }
+#endif
+        return all_finite(out);
+    }
+
+    // A solve, its residual test, and one step of iterative refinement if that fails.
+    Attempt attempt(const PendingSolve &s) {
+        if (!raw_solve(s.side, s.rhs, s.out)) {
+            return Attempt::kNonfinite;
+        }
+        compute_norms();
+        const double norm_b = s.side == Side::kForward ? b_inf : b_one;
+        const double norm_rhs = norm_inf(s.rhs);
+        const auto passes = [&] {
+            residual(s.side, s.rhs, s.out, rw);
+            return residual_passes(rw, opt.tol.solve_residual, norm_b, norm_inf(s.out), norm_rhs);
+        };
+        if (passes()) {
+            return Attempt::kPass;
+        }
+        if (!all_finite(rw)) {
+            return Attempt::kFail;
+        }
+        ++count.refinements;
+        dw.resize(lab.size());
+        if (!raw_solve(s.side, rw, dw)) {
+            return Attempt::kNonfinite;
+        }
+        for (std::size_t k = 0; k < dw.size(); ++k) {
+            s.out[k] += dw[k];
+        }
+        if (!all_finite(s.out)) {
+            return Attempt::kNonfinite;
+        }
+        return passes() ? Attempt::kPass : Attempt::kFail;
+    }
+
+    // A decision's solve overflowed on fresh factors: refactorizing would repeat it bit for bit.
+    BasisOutcome nonfinite_decision() {
+        BasisOutcome out;
+        if (latched_rank_reading(out)) {
+            return out;
+        }
+        return status(BasisReason::kNonfiniteSolve);
+    }
+
+    // ---- the inverse-norm estimate ---------------------------------------------------------
+
+    // Hager's method with Higham's modifications for ||B^-1||_1 (Higham, Accuracy and Stability
+    // of Numerical Algorithms, 2nd ed., Algorithm 15.4): at most 11 solves. False if any value it
+    // forms is non-finite; a partial estimate is never used.
+    bool inverse_norm(double &gamma) {
+        const std::size_t n = lab.size();
+        std::vector<double> v(n);
+        std::vector<double> x(n, 1.0 / static_cast<double>(n));
+        std::vector<double> xi(n);
+        const auto sum_ok = [](std::span<const double> w, double &s) {
+            s = norm_one(w);
+            return finite(s);
+        };
+        if (!raw_solve(Side::kForward, x, v) || !sum_ok(v, gamma)) {
+            return false;
+        }
+        if (n == 1) {
+            return true;
+        }
+        const auto sign = [](double t) { return t >= 0.0 ? 1.0 : -1.0; };
+        std::transform(v.begin(), v.end(), xi.begin(), sign);
+        if (!raw_solve(Side::kTranspose, xi, x)) {
+            return false;
+        }
+        const auto largest = [&] {
+            std::size_t j = 0;
+            for (std::size_t i = 1; i < n; ++i) {
+                if (std::abs(x[i]) > std::abs(x[j])) {
+                    j = i;
+                }
+            }
+            return j;
+        };
+        std::vector<double> e(n, 0.0);
+        for (int k = 2; k <= 5; ++k) {
+            const std::size_t j = largest();
+            std::fill(e.begin(), e.end(), 0.0);
+            e[j] = 1.0;
+            if (!raw_solve(Side::kForward, e, v)) {
+                return false;
+            }
+            const double previous = gamma;
+            double now = 0.0;
+            if (!sum_ok(v, now)) {
+                return false;
+            }
+            // The estimate never decreases (LAPACK keeps the larger as well).
+            gamma = std::max(previous, now);
+            bool same_sign = true;
+            for (std::size_t i = 0; i < n; ++i) {
+                same_sign = same_sign && sign(v[i]) == xi[i];
+            }
+            if (same_sign || now <= previous) {
+                break;
+            }
+            std::transform(v.begin(), v.end(), xi.begin(), sign);
+            if (!raw_solve(Side::kTranspose, xi, x)) {
+                return false;
+            }
+            if (std::abs(x[j]) == std::abs(x[largest()])) {
+                break;
+            }
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            const double t = 1.0 + static_cast<double>(i) / static_cast<double>(n - 1);
+            e[i] = i % 2 == 0 ? t : -t;
+        }
+        double s = 0.0;
+        if (!raw_solve(Side::kForward, e, v) || !sum_ok(v, s)) {
+            return false;
+        }
+        const double alternative = 2.0 * (s / (3.0 * static_cast<double>(n)));
+        gamma = std::max(gamma, alternative);
+        return finite(gamma);
+    }
+
+    // ---- the evaluation of a fresh factorization -------------------------------------------
+
+    void read_statistics() {
+        const lusol::Statistics s = work.statistics();
+        l_max = s.l_max;
+        kappa_defined = s.min_diagonal_column >= 0;
+        kappa_u = kappa_defined ? std::max(s.a_max, s.u_max) / s.u_diagonal_min : 0.0;
+    }
+
+    // The stability test: finite statistics, bounded element growth, and small backward errors
+    // of the two recomputations. Growth of x_B or pi is not instability and is not read here.
+    Attempt stability(const Recomputation &data, double &norm_x, double &norm_pi) {
+        const lusol::Statistics s = work.statistics();
+        const std::array<double, 7> stats{s.a_max,          s.ak_max,         s.growth, s.l_max,
+                                          s.u_diagonal_max, s.u_diagonal_min, s.u_max};
+        assert(all_finite(stats) && "a non-finite factorization is a status of its own");
+        read_statistics();
+        if (!all_finite(stats) || !(s.growth <= opt.tol.element_growth)) {
+            return Attempt::kFail;
+        }
+        gather_costs(data);
+        xw.resize(lab.size());
+        piw.resize(lab.size());
+        if (!raw_solve(Side::kForward, data.rhs, xw) || !raw_solve(Side::kTranspose, cw, piw)) {
+            return Attempt::kNonfinite;
+        }
+        norm_x = norm_inf(xw);
+        norm_pi = norm_inf(piw);
+        compute_norms();
+        residual(Side::kForward, data.rhs, xw, rw);
+        if (!residual_passes(rw, opt.tol.backward_error, b_inf, norm_x, norm_inf(data.rhs))) {
+            return Attempt::kFail;
+        }
+        residual(Side::kTranspose, cw, piw, rw);
+        return residual_passes(rw, opt.tol.backward_error, b_one, norm_pi, norm_inf(cw))
+                   ? Attempt::kPass
+                   : Attempt::kFail;
+    }
+
+    void gather_costs(const Recomputation &data) {
+        cw.resize(lab.size());
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            cw[k] = data.cost[static_cast<std::size_t>(lab[k])];
+        }
+    }
+
+    // The factorization passed the stability test: the growth and condition triggers, the
+    // estimate, at most one rank-revealing factorization, and the reference norms.
+    BasisOutcome accept(const Recomputation &data, double norm_x, double norm_pi) {
+        if (!references_set) {
+            x_ref = norm_inf(data.rhs);
+            pi_ref = norm_inf(cw);
+            references_set = true;
+        }
+        const bool grew = !(norm_x <= opt.tol.growth * std::max(1.0, x_ref)) ||
+                          !(norm_pi <= opt.tol.growth * std::max(1.0, pi_ref));
+        const bool ill = kappa_defined && !(kappa_u <= opt.tol.condition);
+        double gamma = 0.0;
+        const bool estimated = inverse_norm(gamma);
+        if (grew || ill || !estimated) {
+            BasisOutcome out;
+            if (latched_rank_reading(out)) {
+                return out;
+            }
+        }
+        sigma_ind = estimated ? 1.0 / gamma : 0.0;
+        kappa_ind = estimated ? b_one * gamma : kInf;
+        x_ref = norm_x;
+        pi_ref = norm_pi;
+        evidence = RankEvidence::kIndicated;
+        accepted_entries |= entry_bit(entry);
+        usable = true;
+        return {};
+    }
+
+    // Factorizes the basis on the working object at ladder entries first, first + 1, ... until
+    // one is stable (and `pending`, if any, passes its residual test on it).
+    BasisOutcome climb(const Recomputation &data, Scope scope, double theta, int first,
+                       const PendingSolve *pending) {
+        // A pass that a residual started had finite factors before it.
+        bool only_overflows = pending == nullptr;
+        for (int e = first; e <= kLadderEntries; ++e) {
+            count.ladder_steps += e > 1 ? 1 : 0;
+            std::vector<Removal> flags;
+            const Factored f = factor_working(e, theta, flags);
+            if (f == Factored::kNonfinite) {
+                continue;
+            }
+            if (f == Factored::kSingular) {
+                if (scope == Scope::kOutside) {
+                    return singular_outside(std::move(flags));
+                }
+                evidence = RankEvidence::kRefuted;
+                return repair(RepairCause::kFlagged, std::move(flags));
+            }
+            if (f != Factored::kOk) {
+                return status(reason_of(f));
+            }
+            only_overflows = false;
+            double norm_x = 0.0;
+            double norm_pi = 0.0;
+            const Attempt s = stability(data, norm_x, norm_pi);
+            if (s == Attempt::kNonfinite) {
+                BasisOutcome out;
+                if (latched_rank_reading(out)) {
+                    return out;
+                }
+                return remove_smallest_diagonal(RepairCause::kNonfiniteRecheck);
+            }
+            if (s == Attempt::kFail) {
+                continue;
+            }
+            if (pending != nullptr) {
+                const Attempt p = attempt(*pending);
+                if (p == Attempt::kNonfinite) {
+                    return nonfinite_decision();
+                }
+                if (p == Attempt::kFail) {
+                    continue;
+                }
+            }
+            return accept(data, norm_x, norm_pi);
+        }
+        if (scope == Scope::kInside) {
+            return remove_smallest_diagonal(RepairCause::kLadderExhausted);
+        }
+        usable = false;
+        if (pending != nullptr) {
+            return status(BasisReason::kSolveResidual);
+        }
+        return status(only_overflows ? BasisReason::kLuNonfiniteFactors
+                                     : BasisReason::kLuLadderExhausted);
+    }
+
+    BasisOutcome remake(int e) {
+        if ((accepted_entries & entry_bit(e)) == 0) {
+            contract_violation();
+            return status(BasisReason::kLuContractViolation);
+        }
+        std::vector<Removal> flags;
+        const Factored f = factor_working(e, opt.tol.singularity, flags);
+        if (f == Factored::kSingular) {
+            return singular_outside(std::move(flags));
+        }
+        if (f != Factored::kOk) {
+            return status(f == Factored::kNonfinite ? BasisReason::kLuNonfiniteFactors
+                                                    : reason_of(f));
+        }
+        read_statistics();
+        usable = true;
+        return {};
+    }
+
+    BasisOutcome reading(const Recomputation &data, double theta) {
+        if (latch.set && latch.theta >= theta) {
+            ++count.br_latch_reused;
+        } else {
+            std::vector<Removal> flags;
+            const Factored f = factor_rank(theta, flags);
+            if (f == Factored::kSingular) {
+                evidence = RankEvidence::kRefuted;
+                return repair(RepairCause::kFlagged, std::move(flags));
+            }
+            if (reason_of(f) != BasisReason::kNone) {
+                usable = false;
+                return status(reason_of(f));
+            }
+        }
+        if (usable && update_count == 0 && theta_work == theta) {
+            return {};
+        }
+        return climb(data, Scope::kInside, theta, 1, nullptr);
+    }
+
+    // `rhs` is by position on the transpose side, in the order before the call.
+    BasisOutcome checked_solve(const Recomputation &data, Side side, std::span<const double> rhs,
+                               std::span<double> out) {
+        if (!usable || !all_finite(rhs)) {
+            contract_violation();
+            return status(BasisReason::kLuContractViolation);
+        }
+        const Attempt first = attempt({side, rhs, out});
+        if (first == Attempt::kPass) {
+            return {};
+        }
+        std::vector<double> moved(rhs.begin(), rhs.end());
+        Attempt now = first;
+        if (update_count > 0) {
+            ++count.demand_refactorizations;
+            std::vector<Index> before = lab;
+            BasisOutcome fresh = climb(data, Scope::kOutside, opt.tol.singularity, 1, nullptr);
+            if (fresh.event != BasisEvent::kAccepted) {
+                return fresh;
+            }
+            if (side == Side::kTranspose && before != lab) {
+                for (std::size_t k = 0; k < before.size(); ++k) {
+                    moved[static_cast<std::size_t>(pos[static_cast<std::size_t>(before[k])])] =
+                        rhs[k];
+                }
+            }
+            now = attempt({side, moved, out});
+            if (now == Attempt::kPass) {
+                return {};
+            }
+        }
+        if (now == Attempt::kNonfinite) {
+            return nonfinite_decision();
+        }
+        const PendingSolve pending{side, moved, out};
+        return climb(data, Scope::kOutside, opt.tol.singularity, entry + 1, &pending);
+    }
+
+    template <class F> BasisOutcome tracked(const Recomputation &data, F &&f) {
+        if (data.rhs.size() != lab.size() || data.cost.size() != pos.size()) {
+            throw std::invalid_argument(fmt::format(
+                "BasisFactor: the recomputation has {} right-hand side and {} cost entries; {} "
+                "rows and {} labels are needed",
+                data.rhs.size(), data.cost.size(), lab.size(), pos.size()));
+        }
+        return tracked(std::forward<F>(f));
+    }
+
+    // Runs `f` and records how it reordered the basis.
+    template <class F> BasisOutcome tracked(F &&f) {
+        const std::vector<Index> before = lab;
+        BasisOutcome out = f();
+        if (before != lab) {
+            std::vector<Index> old(pos.size(), -1);
+            for (std::size_t k = 0; k < before.size(); ++k) {
+                old[static_cast<std::size_t>(before[k])] = static_cast<Index>(k);
+            }
+            out.from_position.reserve(lab.size());
+            for (const Index l : lab) {
+                out.from_position.push_back(old[static_cast<std::size_t>(l)]);
+            }
+        }
+        return out;
+    }
+
+    void check_labels(std::span<const Index> labels, Index rows, Index cols) const {
+        if (static_cast<Index>(labels.size()) != rows) {
+            throw std::invalid_argument(
+                fmt::format("BasisFactor: {} labels for {} rows", labels.size(), rows));
+        }
+        std::vector<char> seen(static_cast<std::size_t>(rows + cols), 0);
+        for (const Index l : labels) {
+            if (l < 0 || l >= rows + cols || seen[static_cast<std::size_t>(l)] != 0) {
+                throw std::invalid_argument(
+                    fmt::format("BasisFactor: label {} is out of range or repeated", l));
+            }
+            seen[static_cast<std::size_t>(l)] = 1;
+        }
+    }
+
+    void assign_labels(std::span<const Index> labels) {
+        lab.assign(labels.begin(), labels.end());
+        std::fill(pos.begin(), pos.end(), Index{-1});
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            pos[static_cast<std::size_t>(lab[k])] = static_cast<Index>(k);
+        }
+        usable = false;
+        update_count = 0;
+    }
+
+    UpdateReport replace(Index leaving, Index entering) {
+        const auto valid = [&](Index l) { return l >= 0 && l < static_cast<Index>(pos.size()); };
+        // The library's update of a rank-deficient factorization can lose U's pivot structure
+        // (UpdateStatus::kRefactorize). A deficient basis is repaired, never updated.
+        if (!usable || !valid(leaving) || !valid(entering) ||
+            pos[static_cast<std::size_t>(leaving)] < 0 ||
+            pos[static_cast<std::size_t>(entering)] >= 0 || work.rank() != m()) {
+            contract_violation();
+            ++count.lu_contract_violation;
+            return {UpdateOutcome::kContractViolation, 0.0, 0.0};
+        }
+        const Index j = pos[static_cast<std::size_t>(leaving)];
+        std::vector<double> column(lab.size(), 0.0);
+        for_column(entering, [&](Index i, double v) { column[static_cast<std::size_t>(i)] += v; });
+
+        UpdateReport report;
+        try {
+            lusol::LSolvedColumn spike;
+            ++count.solves;
+            work.solve_l(column, spike);
+            bool spike_finite = all_finite(spike.values());
+#ifdef HVEN_TESTING
+            using Seam = testing::BasisFactorSeam;
+            if (Seam::on_solve) {
+                std::vector<double> seen(spike.values().begin(), spike.values().end());
+                Seam::on_solve(Seam::Solve::kSpike, seen);
+                spike_finite = all_finite(seen);
+            }
+#endif
+            if (!spike_finite) {
+                return {UpdateOutcome::kNonfiniteSpike, 0.0, 0.0};
+            }
+            const lusol::UpdateResult r = work.replace_column(j, spike);
+            report = {outcome_of(r.status), r.diagonal, r.norm};
+        } catch (const std::logic_error &) {
+            contract_violation();
+            ++count.lu_contract_violation;
+            return {UpdateOutcome::kContractViolation, 0.0, 0.0};
+        } catch (const std::runtime_error &) {
+            usable = false;
+            ++count.lu_internal_error;
+            return {UpdateOutcome::kInternalError, 0.0, 0.0};
+        } catch (...) { // std::bad_alloc: the library dropped the factors
+            usable = usable && work.has_factors();
+            throw;
+        }
+#ifdef HVEN_TESTING
+        using Seam = testing::BasisFactorSeam;
+        if (Seam::on_update) {
+            Seam::Update u{report.outcome, report.diagonal, report.norm};
+            Seam::on_update(u);
+            report = {u.outcome, u.diagonal, u.norm};
+        }
+#endif
+        if (report.outcome == UpdateOutcome::kOk &&
+            (!finite(report.diagonal) || !finite(report.norm))) {
+            assert(false && "the LU library reports an overflowing update as a status");
+            report.outcome = UpdateOutcome::kNonfiniteDiagonal;
+        }
+        commit(report, j, leaving, entering);
+        return report;
+    }
+
+    static UpdateOutcome outcome_of(lusol::UpdateStatus status) {
+        switch (status) {
+        case lusol::UpdateStatus::kOk:
+            return UpdateOutcome::kOk;
+        case lusol::UpdateStatus::kUnstable:
+            return UpdateOutcome::kUnstable;
+        case lusol::UpdateStatus::kSingular:
+            return UpdateOutcome::kSingular;
+        case lusol::UpdateStatus::kOutOfStorage:
+            return UpdateOutcome::kOutOfStorage;
+        case lusol::UpdateStatus::kNonFiniteInput:
+            return UpdateOutcome::kRejectedSpike;
+        case lusol::UpdateStatus::kNonFiniteFactors:
+            return UpdateOutcome::kNoFactors;
+        case lusol::UpdateStatus::kRefactorize:
+            break;
+        }
+        // kRefactorize needs deficient factors, which replace() refuses to update. Like an
+        // overflow it leaves no factors: the new basis is to be factorized.
+        contract_violation();
+        return UpdateOutcome::kNoFactors;
+    }
+
+    // The labels follow the factors: they move exactly when the library moved its factors.
+    void commit(const UpdateReport &report, Index j, Index leaving, Index entering) {
+        switch (report.outcome) {
+        case UpdateOutcome::kRejectedSpike:
+            contract_violation();
+            return;
+        case UpdateOutcome::kNonfiniteSpike:
+        case UpdateOutcome::kContractViolation:
+            return;
+        case UpdateOutcome::kInternalError:
+            usable = false;
+            return;
+        case UpdateOutcome::kNoFactors:
+            ++count.lu_nonfinite_update;
+            usable = false;
+            return;
+        case UpdateOutcome::kOutOfStorage:
+            usable = false;
+            return;
+        case UpdateOutcome::kOk:
+        case UpdateOutcome::kUnstable:
+        case UpdateOutcome::kSingular:
+        case UpdateOutcome::kNonfiniteDiagonal:
+            break;
+        }
+        const double sigma_before = sigma_ind;
+        const double kappa_before = kappa_ind;
+        basis_changed();
+        lab[static_cast<std::size_t>(j)] = entering;
+        pos[static_cast<std::size_t>(entering)] = j;
+        pos[static_cast<std::size_t>(leaving)] = -1;
+        ++update_count;
+        if (report.outcome == UpdateOutcome::kOk) {
+            after_unstable = false;
+            evidence = RankEvidence::kIndicated;
+            sigma_ind = std::min(sigma_before, std::abs(report.diagonal) / std::max(1.0, l_max));
+            kappa_ind = kappa_before;
+            return;
+        }
+        usable = false;
+        if (report.outcome == UpdateOutcome::kSingular) {
+            evidence = RankEvidence::kRefuted;
+        }
+        if (report.outcome == UpdateOutcome::kUnstable) {
+            count.unstable_repeat += after_unstable && update_count == 1 ? 1 : 0;
+            after_unstable = true;
+        }
+    }
+};
+
+BasisFactor::BasisFactor(const BasisOptions &options) : impl_(std::make_unique<Impl>(options)) {}
+BasisFactor::~BasisFactor() = default;
+BasisFactor::BasisFactor(BasisFactor &&) noexcept = default;
+BasisFactor &BasisFactor::operator=(BasisFactor &&) noexcept = default;
+
+void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
+    if (a.rows < 1 || a.cols < 0 || static_cast<Index>(a.col_start.size()) != a.cols + 1 ||
+        a.col_start.front() != 0 || !std::is_sorted(a.col_start.begin(), a.col_start.end()) ||
+        a.col_start.back() > static_cast<Index>(a.row_index.size()) ||
+        a.col_start.back() > static_cast<Index>(a.values.size())) {
+        throw std::invalid_argument(
+            fmt::format("BasisFactor::reset: inconsistent {} x {} matrix view", a.rows, a.cols));
+    }
+    for (std::size_t t = 0; t < static_cast<std::size_t>(a.col_start.back()); ++t) {
+        if (a.row_index[t] < 0 || a.row_index[t] >= a.rows || !finite(a.values[t])) {
+            throw std::invalid_argument(fmt::format(
+                "BasisFactor::reset: entry {} has a row out of range or a non-finite value", t));
+        }
+    }
+    Impl &s = *impl_;
+    s.check_labels(labels, a.rows, a.cols);
+    s.a = a;
+    s.pos.assign(static_cast<std::size_t>(a.rows + a.cols), -1);
+    s.assign_labels(labels);
+    s.basis_changed();
+    s.references_set = false;
+    s.after_unstable = false;
+    s.entry = 0;
+}
+
+void BasisFactor::set_basis(std::span<const Index> labels) {
+    Impl &s = *impl_;
+    s.check_labels(labels, s.a.rows, s.a.cols);
+    const bool same = std::all_of(labels.begin(), labels.end(),
+                                  [&](Index l) { return s.pos[static_cast<std::size_t>(l)] >= 0; });
+    s.assign_labels(labels);
+    if (!same) {
+        s.basis_changed();
+    }
+}
+
+namespace {
+void check_entry(int entry) {
+    if (entry < 1 || entry > kLadderEntries) {
+        throw std::invalid_argument(
+            fmt::format("BasisFactor: ladder entry {} is out of range", entry));
+    }
+}
+} // namespace
+
+BasisOutcome BasisFactor::remake(int entry) {
+    check_entry(entry);
+    Impl &s = *impl_;
+    return s.tracked([&] { return s.remake(entry); });
+}
+
+BasisOutcome BasisFactor::factorize(const Recomputation &data, int entry) {
+    check_entry(entry);
+    Impl &s = *impl_;
+    return s.tracked(data, [&] {
+        return s.climb(data, Impl::Scope::kOutside, s.opt.tol.singularity, entry, nullptr);
+    });
+}
+
+BasisOutcome BasisFactor::reading(const Recomputation &data, double theta) {
+    Impl &s = *impl_;
+    return s.tracked(data, [&] { return s.reading(data, theta); });
+}
+
+namespace {
+void check_vectors(Index m, std::size_t in, std::size_t out) {
+    if (static_cast<Index>(in) != m || static_cast<Index>(out) != m) {
+        throw std::invalid_argument(fmt::format(
+            "BasisFactor: a solve needs vectors of {} entries, got {} and {}", m, in, out));
+    }
+}
+} // namespace
+
+BasisOutcome BasisFactor::solve(const Recomputation &data, std::span<const double> b,
+                                std::span<double> x) {
+    Impl &s = *impl_;
+    check_vectors(s.m(), b.size(), x.size());
+    return s.tracked(data, [&] { return s.checked_solve(data, Impl::Side::kForward, b, x); });
+}
+
+BasisOutcome BasisFactor::solve_transpose(const Recomputation &data, std::span<const double> c,
+                                          std::span<double> y) {
+    Impl &s = *impl_;
+    check_vectors(s.m(), c.size(), y.size());
+    return s.tracked(data, [&] { return s.checked_solve(data, Impl::Side::kTranspose, c, y); });
+}
+
+UpdateReport BasisFactor::replace(Index leaving, Index entering) {
+    return impl_->replace(leaving, entering);
+}
+
+Index BasisFactor::rows() const { return impl_->m(); }
+std::span<const Index> BasisFactor::labels() const { return impl_->lab; }
+Index BasisFactor::position(Index label) const {
+    if (label < 0 || label >= static_cast<Index>(impl_->pos.size())) {
+        throw std::invalid_argument(
+            fmt::format("BasisFactor::position: label {} is out of range", label));
+    }
+    return impl_->pos[static_cast<std::size_t>(label)];
+}
+bool BasisFactor::usable() const { return impl_->usable; }
+Index BasisFactor::updates() const { return impl_->update_count; }
+bool BasisFactor::refactorization_due() const {
+    return !impl_->usable || impl_->work.refactorization_advice().due();
+}
+int BasisFactor::ladder_entry() const { return impl_->entry; }
+RankEvidence BasisFactor::evidence() const { return impl_->evidence; }
+double BasisFactor::sigma_ind() const { return impl_->sigma_ind; }
+double BasisFactor::condition_estimate() const { return impl_->kappa_ind; }
+bool BasisFactor::factor_condition(double &kappa) const {
+    kappa = impl_->kappa_u;
+    return impl_->kappa_defined;
+}
+const LatchRecord &BasisFactor::latch() const { return impl_->latch; }
+double BasisFactor::reference_x() const { return impl_->x_ref; }
+double BasisFactor::reference_pi() const { return impl_->pi_ref; }
+const BasisCounters &BasisFactor::counters() const { return impl_->count; }
+
+FactorExport BasisFactor::export_factors() const {
+    const Impl &s = *impl_;
+    if (!s.usable || s.update_count != 0 || s.work.l_size() != s.work.l_initial_size()) {
+        return {};
+    }
+    RawFactors raw;
+    raw.row_order.assign(s.work.row_order().begin(), s.work.row_order().end());
+    raw.column_order.assign(s.work.column_order().begin(), s.work.column_order().end());
+    raw.ops.reserve(static_cast<std::size_t>(s.work.l_size()));
+    for (Index t = 0; t < s.work.l_size(); ++t) {
+        const lusol::LEntry e = s.work.l_entry(t);
+        raw.ops.push_back({e.row, e.pivot_row, e.value});
+    }
+    raw.upper_start.push_back(0);
+    for (Index k = 0; k < s.m(); ++k) {
+        const lusol::URow u = s.work.u_row(k);
+        raw.upper_column.push_back(u.column);
+        raw.upper_value.push_back(u.diagonal);
+        raw.upper_column.insert(raw.upper_column.end(), u.columns.begin(), u.columns.end());
+        raw.upper_value.insert(raw.upper_value.end(), u.values.begin(), u.values.end());
+        raw.upper_start.push_back(static_cast<Index>(raw.upper_column.size()));
+    }
+    return build_export(raw);
+}
+
+// ---- the checked export ------------------------------------------------------------------------
+
+namespace {
+
+bool invert(const std::vector<Index> &order, std::vector<Index> &inverse) {
+    inverse.assign(order.size(), -1);
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        const Index i = order[k];
+        if (i < 0 || i >= static_cast<Index>(order.size()) ||
+            inverse[static_cast<std::size_t>(i)] >= 0) {
+            return false;
+        }
+        inverse[static_cast<std::size_t>(i)] = static_cast<Index>(k);
+    }
+    return true;
+}
+
+using Row = std::vector<std::pair<Index, double>>;
+
+// Sorts each row by column and sums the entries at one place.
+TriangularRows compress(std::vector<Row> &rows) {
+    TriangularRows out;
+    out.start.push_back(0);
+    for (Row &row : rows) {
+        std::stable_sort(row.begin(), row.end(),
+                         [](const auto &x, const auto &y) { return x.first < y.first; });
+        for (std::size_t t = 0; t < row.size(); ++t) {
+            if (t > 0 && row[t].first == row[t - 1].first) {
+                out.value.back() += row[t].second;
+            } else {
+                out.column.push_back(row[t].first);
+                out.value.push_back(row[t].second);
+            }
+        }
+        out.start.push_back(static_cast<Index>(out.column.size()));
+    }
+    return out;
+}
+
+} // namespace
+
+FactorExport build_export(const RawFactors &raw) {
+    FactorExport out;
+    const auto fail = [&](ExportStatus status) {
+        FactorExport none;
+        none.status = status;
+        return none;
+    };
+    const std::size_t m = raw.row_order.size();
+    std::vector<Index> pinv;
+    std::vector<Index> qinv;
+    if (raw.column_order.size() != m || !invert(raw.row_order, pinv) ||
+        !invert(raw.column_order, qinv)) {
+        return fail(ExportStatus::kNotPermutation);
+    }
+    const auto in_range = [&](Index i) { return i >= 0 && i < static_cast<Index>(m); };
+    if (raw.upper_start.size() != m + 1 || raw.upper_start.front() != 0 ||
+        raw.upper_start.back() != static_cast<Index>(raw.upper_column.size()) ||
+        raw.upper_column.size() != raw.upper_value.size()) {
+        return fail(ExportStatus::kNotTriangular);
+    }
+
+    std::vector<Row> lower(m);
+    Index last_pivot = 0;
+    for (const RawFactors::Operation &op : raw.ops) {
+        if (!in_range(op.row) || !in_range(op.pivot_row)) {
+            return fail(ExportStatus::kNotTriangular);
+        }
+        const Index i = pinv[static_cast<std::size_t>(op.row)];
+        const Index k = pinv[static_cast<std::size_t>(op.pivot_row)];
+        if (i <= k) {
+            return fail(ExportStatus::kNotTriangular);
+        }
+        if (k < last_pivot) { // an earlier operation would have to act on this one's result
+            return fail(ExportStatus::kOperationOrder);
+        }
+        last_pivot = k;
+        lower[static_cast<std::size_t>(i)].emplace_back(k, -op.value);
+    }
+    std::vector<Row> upper(m);
+    for (std::size_t k = 0; k < m; ++k) {
+        const Index begin = raw.upper_start[k];
+        const Index end = raw.upper_start[k + 1];
+        if (begin >= end) {
+            return fail(ExportStatus::kNotTriangular);
+        }
+        for (Index t = begin; t < end; ++t) {
+            const Index c = raw.upper_column[static_cast<std::size_t>(t)];
+            const Index col = in_range(c) ? qinv[static_cast<std::size_t>(c)] : Index{-1};
+            // The first entry is the diagonal, every other lies to its right.
+            if (t == begin ? col != static_cast<Index>(k) : col <= static_cast<Index>(k)) {
+                return fail(ExportStatus::kNotTriangular);
+            }
+            upper[k].emplace_back(col, raw.upper_value[static_cast<std::size_t>(t)]);
+        }
+    }
+    out.lower = compress(lower);
+    out.upper = compress(upper);
+    if (!all_finite(out.lower.value) || !all_finite(out.upper.value)) {
+        return fail(ExportStatus::kNonfinite);
+    }
+    for (std::size_t k = 0; k < m; ++k) {
+        if (out.upper.value[static_cast<std::size_t>(out.upper.start[k])] == 0.0) {
+            return fail(ExportStatus::kNotTriangular);
+        }
+    }
+    out.row_order = raw.row_order;
+    out.column_order = raw.column_order;
+    out.status = ExportStatus::kOk;
+    return out;
+}
+
+} // namespace hven::detail::basis

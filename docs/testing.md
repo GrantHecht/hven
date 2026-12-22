@@ -1749,6 +1749,26 @@ Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSea
 `hven_ipm_seam_tests`). Cost to production: none; the struct and both reads compile only under
 `HVEN_TESTING`.
 
+## A fourteenth seam, on the QP kernel's basis factorization (0.2.3)
+
+`hven/detail/qp/kernel/basis_factor_seam.h` holds `BasisFactorSeam`: per-thread hooks, compiled only under
+`HVEN_TESTING` and read only by `hven_qp_seam_tests` (`BasisFactorSeams.*`). They sit in
+`src/qp/kernel/basis_factor.cpp`, hven's own Apache-2.0 code around lusol-cpp, where an answer of the LU
+library arrives: no deviation, no `notices/` entry.
+
+* `on_factorize(request)` sees every factorization asked for (which LU object, ladder entry, pivoting,
+  tolerances) and may answer in the library's place. An injected answer leaves the library's object alone and
+  counts as leaving no usable factors.
+* `on_solve(kind, output)` may alter the output of a forward, transposed or spike solve.
+* `on_update(result)` may alter the outcome, the diagonal or the norm of a column replacement.
+
+**Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
+place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the
+rank-revealing factorization alone, a residual that fails on fresh factors, the library's misuse statuses.
+**What it is not faithful for:** after an injected update outcome the library's factors are those of the real
+update, so a test may read the labels, the flags and the counters, not solve with the factors. What the library
+itself does is asserted without the seam, in `BasisLuAssumptions.*`.
+
 ## The linear injectors through the public handles (M8)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),
