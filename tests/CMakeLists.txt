@@ -57,6 +57,18 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 set(INSTALL_GTEST OFF)   # keep gtest out of any future cmake --install of hven
 FetchContent_MakeAvailable(googletest)
 
+# A sanitizer build instruments Google Test with the tests. AddressSanitizer marks the unused
+# capacity of a std::vector, and only instrumented code keeps the marks right: with Google Test
+# left out, a vector that both sides grow (its test registry) is reported as a heap buffer
+# overflow before the first test runs.
+if(HVEN_ENABLE_SANITIZERS)
+    foreach(_t gtest gtest_main gmock gmock_main)
+        if(TARGET ${_t})
+            target_compile_options(${_t} PRIVATE ${SANITIZER_COMPILE_FLAGS})
+        endif()
+    endforeach()
+endif()
+
 # Clang with MSVC headers: suppress char8_t->char32_t implicit conversion
 # (gmock/gmock_main compile gtest-printers.h too, and are built even though
 # only gtest_main is linked; clang 22 -- required by the 14.52 MSVC STL --
