@@ -859,6 +859,7 @@ bool Solve::certify_infeasible() {
     in.y_i = inequality.weight;
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
+    in.infinite_bound = p_.infinite_bound; // a window can end beyond it, and has no side there
     // Infinite margins: then the verifier refuses.
     const auto margin_over_box = [&] {
         return cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,

@@ -282,6 +282,30 @@ TEST(KernelDerivedSides, NothingIsDerivedWhereNothingIsMissing) {
     EXPECT_EQ(e.r.derived_sides.derived, 0);
 }
 
+// A trust region that ends at the size of an infinite bound or beyond it gives a variable no sides:
+// a proof does not depend on whether the caller writes "infinite" or a number of that size.
+TEST(KernelDerivedSides, AHugeTrustRegionGivesNoSides) {
+    const Qp q = chain(3, 0.1, 1.0);
+    for (const double radius : {1e20, 1e21, 1e30, kInf}) {
+        SCOPED_TRACE(radius);
+        KernelInput in = q.input();
+        in.trust_radius = radius;
+        const Derived d = solve_derived(q.within(radius), in);
+        ASSERT_EQ(d.r.status, KernelStatus::kInfeasible);
+        EXPECT_EQ(d.r.derived_sides.side_missing, 1);
+        EXPECT_EQ(d.r.derived_sides.certified, 1);
+        EXPECT_EQ(d.r.proofs.limit_margin, 1);
+        EXPECT_NEAR(d.upper[2], 0.01 + 1.1e-9, 1e-14);
+        // Of the box around it only the sides below that size count.
+        Derived open = d;
+        for (std::size_t j = 0; j < q.lower.size(); ++j) {
+            open.lower[j] = d.lower[j] <= -in.infinite_bound ? -kInf : d.lower[j];
+            open.upper[j] = d.upper[j] >= in.infinite_bound ? kInf : d.upper[j];
+        }
+        EXPECT_TRUE(proves(q, open));
+    }
+}
+
 // The second reading refuses, and the solve goes on as without it.
 TEST(KernelDerivedSides, ASmallContradictionIsLeftToTheMove) {
     const Qp q = chain(3, 0.1, 1e-3 + 1.5e-9);
