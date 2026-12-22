@@ -82,7 +82,8 @@ enum class RejectionCause {
 ///      step is a descent direction for φ:
 ///          α_k ·(m_f/α_k)^{s_φ} > δ ·θ_k^{s_θ}.
 ///      F-TYPE (holds): accept iff Armijo holds (Eq. 20,
-///      φ(trial) ≤ φ(current) − η_φ·m_f); else reject (kArmijo).
+///      φ(trial) ≤ φ(current) − η_φ·m_f, relaxed by 10 ε |φ(current)| when
+///      set_roundoff_relaxation is on, W&B 2006 Sec. 3.10); else reject (kArmijo).
 ///      H-TYPE (fails): accept iff is_h_type_progress_acceptable(); else
 ///      reject (kHTypeProgress).
 ///   4. On any accept: register_accepted_step(current, trial, h_type). h_type names the

@@ -106,9 +106,12 @@ class Filter {
 ///      (ii) two-condition margin (WB Eqs. (18a)/(18b)):
 ///          theta_trial <= (1-gamma_theta)*theta_ref  OR
 ///          phi_trial <= phi_ref - gamma_phi*theta_ref.
-///          BOTH margins scale by theta_ref. Plain <= is used where the
-///          reference applies a machine-epsilon-scaled comparison (affects only
-///          trials within a few ULP of a margin; matches the paper's stated form).
+///          BOTH margins scale by theta_ref. With set_roundoff_relaxation on
+///          (the default outside kClassicMerit) the two comparisons are relaxed
+///          by 10 eps theta_ref and 10 eps |phi_ref| (W&B 2006 Sec. 3.10); the
+///          entry added at augmentation is not, so a step that passes only
+///          through one of the two slacks ends inside the entry it adds. Off:
+///          plain <=.
 ///  - MEMBERSHIP (every trial, F-type included): acceptable w.r.t. EVERY stored
 ///    entry (per-coordinate <=); no margin is re-applied here — margins are
 ///    baked into stored pairs at augmentation time.
