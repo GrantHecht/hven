@@ -2548,26 +2548,28 @@ code has no such answer. **Not checked by the reader:** a build at this commit (
 with the audit), the line numbers at `907091f84`, and a run of hven. Reviewed means that the
 statements and the prose are faithful as scoped, nothing more.
 
-**2026-12-22 (append; UNREVIEWED) — the non-finite exit of the restoration with two flags
-(`SqpDriver`, `SqpDriverRestoExit`). This describes the code AFTER a change that is decided and
-not merged yet.** At the code pins of the model one flag says that everything at the restored
-point is finite, and every other answer takes the non-finite exit. After the change `SubOut` has
-two: `rowsFin` for the constraints, their Jacobians and the row multipliers, `objFin` for `f` and
-its gradient. With a missing objective the exit depends on the verdict: it is the general exit if
-the restoration claims infeasibility (`Claims`), else the non-finite one (`NonFinExit`).
-`contracts/README.md`, item 42; row RS-10.
+**2026-12-22 (append; reviewed, see the review record below) — the non-finite exit of the
+restoration with two flags (`SqpDriver`, `SqpDriverRestoExit`). This describes the code AFTER a
+change that is decided and not merged yet.** At the code pins of the model one flag says that
+everything at the restored point is finite, and every other answer takes the non-finite exit.
+After the change `SubOut` has two: `rowsFin` for the constraint data (the `finite` of the
+measurement in which a missing `f` or gradient is replaced by 0), `objFin` for `f` and its
+gradient. The flag of today is their conjunction. With a missing objective the exit depends on the
+verdict: it is the general exit if the restoration claims infeasibility (`Claims`), else the
+non-finite one (`NonFinExit`). `contracts/README.md`, item 42; row RS-10.
 - `exitState_nonfin`, `exitState_general`: the writes of the two exits, for every answer.
 - `resumed_finite`: the answer that a resume installs has a point, finite constraint data and a
-  finite objective, and claims no infeasibility. `claims_no_resume` and `resumeGate_not_nonFin`:
-  no answer that claims infeasibility, and none that takes the non-finite exit, passes the resume
-  gate.
+  finite objective, and claims no infeasibility; the state after the resume is the one that
+  `resumeState` makes of it. `claims_no_resume` and `resumeGate_not_nonFin`: no answer that claims
+  infeasibility, and none that takes the non-finite exit, passes the resume gate.
 - `nonFinExit_of_objFin`: with a finite objective the rule is the one of the single flag;
   `nonFinExit_of_claims`: with a claim the objective is not read.
 - `restoStep_second_ignores_objFin`: if the run over all rows follows, the result does not depend
   on the objective flag of the first answer.
 - `missing_objective_exits`: the three-row example with a missing objective ends at the certified
   point if the sub-solve ended `optimal`, and at the entry point with multipliers `0` if it ended
-  at its iteration limit.
+  at its iteration limit. The entry multipliers are `(1, 1, 1)`, so the example shows that the
+  non-finite exit clears them; the general exit keeps them.
 - **Changed statements.** `exitState` takes the options as an argument; `exitState_frame`,
   `exitState_x`, `restoStep_admitted` and `restoStep_cases` change in that argument only.
   `exitState_certified` asks for an answer that does not take the non-finite exit, in place of the
@@ -2575,6 +2577,23 @@ the restoration claims infeasibility (`Claims`), else the non-finite one (`NonFi
   theorem is retired, and none became false.
 - **NOT covered:** the status and the reason that the parent reports, and the record of the
   excursion, which are not part of the model's state; that a real sub-solve returns such an
-  answer; the C++ code, which does not have the two flags yet.
+  answer; that the certified bit is set only with a claim; the C++ code, which does not have the
+  two flags yet.
 - Audit: 9 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
   `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (review record — the non-finite exit with two flags).** The definitions `Claims`,
+`NonFinExit`, `ResumeGate`, `exitState` and `restoStep` and the nine theorems of the entry above
+are REVIEWED 2026-12-22 (independent statement review @ `e64361994`) by one automated reader,
+against the decided rule and the code @ `22b0d355d`. The reader wrote none of the statements, but
+is not fully independent: earlier it had written that two flags are needed here, and had proposed
+the rule at the restored point as one of two options. Verdict: sign-off for the definitions and
+theorems, and three changes of texts, all made: what `rowsFin` means exactly, the notes at KM-2
+and KM-2b, and the remark that the change is not merged yet at three more places. **Changed after
+the review, on the reader's suggestion:** `resumed_finite` also says what the state after the
+resume is, and `missing_objective_exits` starts from entry multipliers that are not `0` and has
+two more lines. The reader had checked in Lean, outside this library, statements of this kind; no
+other reader has seen the final form. **Not checked by the reader:** a build, the line numbers at
+`907091f84`, the code after the change, which does not exist yet, and a run with an overflow of
+the Lagrangian sum. The rows of the contract are to be pinned again when the change is merged.
+Reviewed means that the statements and the prose are faithful as scoped, nothing more.

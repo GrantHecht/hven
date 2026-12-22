@@ -18,7 +18,7 @@ sub-solve that ended `optimal`. Until 2026-12-22 the model asked for a sub-solve
 **When the non-finite exit is taken** (RS-10, `NonFinExit`). **This part describes the code AFTER a
 change that is decided and not merged yet** (2026-12-22); at the pins above one flag decides, and
 every answer that is not finite takes that exit. After the change there are two flags, one for the
-restored point's constraints, Jacobians and row multipliers, one for the objective and its gradient,
+restored point's constraint data (`SubOut.rowsFin`), one for the objective and its gradient,
 and with a missing objective the exit depends on whether the restoration claims infeasibility.
 * `exitState_nonfin`, `exitState_general`: the writes of the two exits.
 * `resumed_finite`, `claims_no_resume`: an answer with anything not finite never resumes, and
@@ -183,19 +183,22 @@ theorem resumeGate_not_nonFin {o : SubOut σ} {hIn : Rd} (h : ResumeGate cfg hIn
   · simp [h] at h3
 
 /-- **An answer with anything not finite never resumes** (RS-7 with RS-10): the answer that a resume
-installs, the first or that of the run over all rows, has a point, finite constraint data and a
-finite objective, and it does not claim infeasibility. MODEL statement. -/
+installs, the first or that of the run over all rows, has a point, both flags true, and it does not
+claim infeasibility. The state after the resume is the one that `resumeState` makes of this answer.
+"Finite" means the two flags, not the values in `evr`. MODEL statement. -/
 theorem resumed_finite {s s' : DState σ} {o₁ o₂ : SubOut σ}
     (h : restoStep cfg s o₁ o₂ = .resumed s') :
-    ∃ o, (o = o₁ ∨ o = o₂) ∧ o.xr = some s'.x ∧ o.rowsFin = true ∧ o.objFin = true ∧
-      ¬ Claims cfg o := by
+    ∃ q o, (q = admitState s false o₁ ∧ o = o₁ ∨
+        q = admitState (admitState s false o₁) true o₂ ∧ o = o₂) ∧
+      o.xr = some s'.x ∧ o.rowsFin = true ∧ o.objFin = true ∧ ¬ Claims cfg o ∧
+      s' = resumeState cfg q o s'.x := by
   by_cases hr : RefuseEntry cfg s false ∨ RefuseBudget cfg s
   · rw [restoStep_refuse hr] at h
     cases h
   · rw [not_or] at hr
     obtain ⟨q, o, x, hq, ⟨hg, hx, he⟩ | he⟩ :=
       restoStep_admitted (o₁ := o₁) (o₂ := o₂) hr.1 hr.2 <;> rw [he] at h <;> cases h
-    exact ⟨o, hq.imp And.right And.right, hx, hg.2.1.1, hg.2.1.2, fun hc => claims_no_resume hc hg⟩
+    exact ⟨q, o, hq, hx, hg.2.1.1, hg.2.1.2, fun hc => claims_no_resume hc hg, rfl⟩
 
 /-- **RS-10, the writes of the non-finite exit** (S:8487-8515): the point does not move; the
 multipliers are `0`, but for a stopped phase, which gets back the entry point's (RS-15); the latch
@@ -228,18 +231,26 @@ theorem restoStep_second_ignores_objFin (s : DState σ) {o₁ : SubOut σ} (o₂
   | none => simp [restoStep, hx, exitState, admitState]
   | some x => simp [restoStep, hx, hf, h3, admitState]
 
-/-- **The example with a missing objective.** The certified answer of the example above, with `f`
-not finite, claims infeasibility for every feasibility tolerance below `1/2`, and the exit is the
-general one: the point `x = 0` with its multipliers. If the same sub-solve ends at its iteration
-limit, there is no claim, and the exit is the non-finite one: the entry point `x = 1/2` with
-multipliers `0`, also if the restored point is no worse. -/
+/-- The entry state of the example with multipliers that are not `0`. -/
+def rxEntryOne : DState rxSig := { rxEntry with lamE := ![1, 1, 1] }
+
+/-- **The example with a missing objective**, from an entry state with the multipliers `(1, 1, 1)`.
+The certified answer of the example above, with `f` not finite, claims infeasibility for every
+feasibility tolerance below `1/2`, and the exit is the general one: the point `x = 0` with its
+multipliers. If the same sub-solve ends at its iteration limit, there is no claim, and the exit is
+the non-finite one: the entry point `x = 1/2` with multipliers `0`, also if the restored point is no
+worse. The last two lines are the same end at the iteration limit with a finite objective and a worse
+point: the general exit goes back to the entry point and keeps its multipliers. (An exit does not
+read `evr`, so its values are left as they were.) -/
 theorem missing_objective_exits (h1 : cfg.feasTol < 1 / 2) (b : Bool) :
-    (exitState cfg rxEntry { rxCert with objFin := false }).x = (fun _ => 0) ∧
-      (exitState cfg rxEntry { rxCert with objFin := false }).lamE = ![1 / 2, 1 / 2, -1] ∧
-      (exitState cfg rxEntry
+    (exitState cfg rxEntryOne { rxCert with objFin := false }).x = (fun _ => 0) ∧
+      (exitState cfg rxEntryOne { rxCert with objFin := false }).lamE = ![1 / 2, 1 / 2, -1] ∧
+      (exitState cfg rxEntryOne
         { rxCert with objFin := false, status := .iterLimit, noWorse := b }).x = (fun _ => 1 / 2) ∧
-      (exitState cfg rxEntry
-        { rxCert with objFin := false, status := .iterLimit, noWorse := b }).lamE = 0 := by
+      (exitState cfg rxEntryOne
+        { rxCert with objFin := false, status := .iterLimit, noWorse := b }).lamE = 0 ∧
+      (exitState cfg rxEntryOne { rxCert with status := .iterLimit }).x = (fun _ => 1 / 2) ∧
+      (exitState cfg rxEntryOne { rxCert with status := .iterLimit }).lamE = ![1, 1, 1] := by
   have hc : Claims cfg { rxCert with objFin := false } := by
     refine ⟨rfl, ⟨_, rfl, EReal.coe_lt_coe_iff.mpr (by linarith)⟩, ?_⟩
     rintro ⟨r, hr, hle⟩
@@ -250,11 +261,14 @@ theorem missing_objective_exits (h1 : cfg.feasTol < 1 / 2) (b : Bool) :
   have hn : ¬ NonFinExit cfg { rxCert with objFin := false } := by
     rw [nonFinExit_of_claims hc]
     simp [rxCert]
-  have e1 := exitState_certified rxEntry { rxCert with objFin := false } rfl hn rfl rfl rfl
+  have e1 := exitState_certified rxEntryOne { rxCert with objFin := false } rfl hn rfl rfl rfl
   have h2 : NonFinExit cfg { rxCert with objFin := false, status := .iterLimit, noWorse := b } :=
     Or.inr (Or.inr ⟨rfl, fun h => by cases h.1⟩)
-  rw [e1, exitState_nonfin rxEntry h2]
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  have e3 : exitState cfg rxEntryOne { rxCert with status := .iterLimit } =
+      { rxEntryOne with latch := rxCert.latch } := by
+    simp [exitState, NonFinExit, rxCert]
+  rw [e1, exitState_nonfin rxEntryOne h2, e3]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end
 

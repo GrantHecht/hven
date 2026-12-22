@@ -575,8 +575,11 @@ structure SubOut (σ : Sig) where
   status : SolveStatus
   xr : Option (Vec σ.n)
   evr : Vals σ
-  /-- The constraints, their Jacobians and the row multipliers are finite at the restored point.
-  With `objFin` it replaces one flag, `kkt_r.finite` (see `NonFinExit`). -/
+  /-- `finite` of the measurement at the restored point in which a missing `f` or gradient of `f`
+  is replaced by `0`: the constraints, their Jacobians, the row multipliers and the gradient of the
+  Lagrangian formed there are finite. So an overflow of that sum counts here, not in `objFin`. After
+  a change that is decided and not merged yet it replaces, with `objFin`, one flag, `kkt_r.finite`,
+  which is the conjunction of the two (see `NonFinExit`). -/
   rowsFin : Bool
   /-- `f` and its gradient are finite at the restored point -/
   objFin : Bool
@@ -1427,9 +1430,9 @@ restored point has no part in it. -/
 def Claims (cfg : Cfg) (o : SubOut σ) : Prop :=
   o.status = .optimal ∧ o.pricedFeas.gtR (2 * cfg.feasTol) ∧ ¬ o.feasR.leR cfg.feasTol
 
-/-- **RS-10: when an answer takes the non-finite exit.** The restored point, its constraints, their
-Jacobians or the row multipliers are not finite; or only `f` or its gradient is not finite, and the
-restoration does not claim infeasibility.
+/-- **RS-10: when an answer takes the non-finite exit.** The restored point or its constraint data
+(`rowsFin`) are not finite; or only `f` or its gradient is not finite, and the restoration does not
+claim infeasibility.
 
 **This is the code AFTER a change that is decided and not merged yet** (2026-12-22). At the code
 pins of this module one flag, `kkt_r.finite`, covers both parts, and every answer that is not
@@ -1438,7 +1441,7 @@ def NonFinExit (cfg : Cfg) (o : SubOut σ) : Prop :=
   o.xr = none ∨ o.rowsFin = false ∨ (o.objFin = false ∧ ¬ Claims cfg o)
 
 /-- RS-7: the resume gate (S:8566-8583), with `h_in = constraint_violation_l1(st.ev)` at entry
-(S:7489). A resume needs both flags. -/
+(S:7489). A resume needs both flags (today one flag, see `NonFinExit`). -/
 def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
   o.xr.isSome ∧ (o.rowsFin = true ∧ o.objFin = true) ∧ o.stopped = false ∧
     (o.feasR.leR cfg.feasTol ∨
@@ -1543,7 +1546,9 @@ def restoStep (cfg : Cfg) (s : DState σ) (o₁ o₂ : SubOut σ) : RestoResult 
     | some x₁ =>
       if o₁.rowsFin = true ∧ o₁.r3 = true then
         -- R3: the all-rows continuation (S:8538-8549): no entry refusal, no entry count; its
-        -- budget refusal is unreachable (R3's guard has the budget conjunct, recorded in `r3`)
+        -- budget refusal is unreachable (R3's guard has the budget conjunct, recorded in `r3`).
+        -- `rowsFin` alone is the rule after the change described at `NonFinExit`; today the code
+        -- asks for `kkt_r.finite`, and a missing objective exits before this test
         let s₂ := admitState s₁ true o₂
         match o₂.xr with
         | some x₂ => if ResumeGate cfg s.ev.h o₂ then .resumed (resumeState cfg s₂ o₂ x₂)

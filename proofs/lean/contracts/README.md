@@ -969,22 +969,32 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     sheet had named one factor of it only. The model does not enforce this: `exitState` keeps an
     answer that is `optimal` and certified without a claim. The code has no such answer, so the
     model allows more than the code there.
-42. **RS-10 after a decided change (2026-12-22); UNREVIEWED. This describes the code AFTER a
-    change that is decided and not merged yet; at the pins of the sheet the code has one flag.**
-    Today `kkt_r.finite` covers the constraints and the objective, and every answer that is not
-    finite takes the non-finite exit. After the change there are two flags: `rowsFin` (the
-    constraints, their Jacobians and the row multipliers) and `objFin` (`f` and its gradient). The
-    non-finite exit is taken if the point or `rowsFin` fails, or if only `objFin` fails and the
-    phase does not claim infeasibility (`NonFinExit`, `Claims`). With a claim the exit is the
-    general one: whether a point is infeasible is read from the constraints alone. The resume
-    needs both flags; the second run over all rows needs `rowsFin` of the first answer only. The
-    model has the new rule since this item. If both flags are true or `rowsFin` is false, nothing
-    changes (`nonFinExit_of_objFin`). `exitState` takes the options as an argument, because the
+42. **RS-10 after a decided change (2026-12-22); REVIEWED, with the changes named at the end. This
+    describes the code AFTER a change that is decided and not merged yet; at the pins of the sheet
+    the code has one flag.** Today `kkt_r.finite` covers the constraints and the objective, and
+    every answer that is not finite takes the non-finite exit. After the change there are two
+    flags: `rowsFin`, the `finite` of the measurement in which a missing `f` or gradient is
+    replaced by 0 (the constraints, their Jacobians, the row multipliers and the gradient of the
+    Lagrangian formed there), and `objFin` (`f` and its gradient). Today's flag is their
+    conjunction. An overflow of the Lagrangian sum belongs to `rowsFin`, so such a point ends as
+    it does today. The non-finite exit is taken if the point or `rowsFin` fails, or if only
+    `objFin` fails and the phase does not claim infeasibility (`NonFinExit`, `Claims`). With a
+    claim the exit is the general one: whether a point is infeasible is read from the constraints
+    alone. The resume needs both flags; the second run over all rows needs `rowsFin` of the first
+    answer only. That the second run follows although the first answer misses the objective is a
+    choice of this project; today such a case ends in the non-finite exit. The model has the new
+    rule since this item. If both flags are true or `rowsFin` is false, nothing changes (for the
+    first case `nonFinExit_of_objFin`). `exitState` takes the options as an argument, because the
     claim reads the feasibility tolerance; the theorems that name it change only in this argument,
     and `exitState_certified` now asks for an answer that does not take the non-finite exit. No
     theorem is retired. The lines of the new code are to be read off the commit that makes the
-    change, and the rows re-pinned to it. Rows: RS-7, RS-9, RS-10, RS-11, RS-13, RS-15, RS-18 and
-    the worklist item RS-10; RS-8 and RS-22 are unchanged.
+    change, and the rows re-pinned to it. Rows: RS-7, RS-9, RS-10, RS-11, RS-13, RS-15, RS-18,
+    KM-2 (its read-back half), and the worklist items RS-10 and KM-2b; RS-8 and RS-22 are
+    unchanged. The model does not tie the certified bit to a claim (item 41). Changed after the
+    review (2026-12-22, one automated reader): the definition of `rowsFin`, the notes at KM-2 and
+    KM-2b, the remarks "not merged yet" in the model, and the choice about the second run, all
+    asked for by the reader; `resumed_finite` in a stronger form, and other entry multipliers in
+    `missing_objective_exits`, both suggested by the reader.
 
 ---
 
