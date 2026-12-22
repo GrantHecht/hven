@@ -8,7 +8,7 @@ reads the first level-2 heading as the release's version. At the release it beco
 #### Build and dependencies
 
 - **Added: lusol-cpp, a sparse LU factorization, as a vendored dependency** (`dep/lusol-cpp`, tag
-  v0.2.0, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
+  v0.3.0, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
   `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; nothing calls it yet.
 - **Changed: the strict floating-point exception is a closed, checked list.** The QP kernel's
