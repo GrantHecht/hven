@@ -47,6 +47,7 @@
 
 #include "qp/support/basis_test_support.h"
 #include "qp/support/cert_exact_oracle.h"
+#include "qp/support/exact_data.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace hven::known_answers {
@@ -776,39 +777,7 @@ inline Verdict judge(const Problem &p, const Known &known, Claim claim, const Va
 
 namespace detail_make {
 
-// An exact sum, and the doubles next to it.
-class Sum {
-  public:
-    Sum &add(double a, double b = 1.0) {
-        sum_.add_product({a, b});
-        return *this;
-    }
-    Sum &add_dot(const Values &a, const Values &b) {
-        for (std::size_t k = 0; k < a.size(); ++k) {
-            sum_.add_product({a[k], b[k]});
-        }
-        return *this;
-    }
-    int sign() {
-        const detail::ExactSign s = sum_.sign();
-        return s == detail::ExactSign::kPositive ? 1 : s == detail::ExactSign::kNegative ? -1 : 0;
-    }
-    double nearest() { return sum_.value(); }
-    bool exact() { return rest() == 0; }
-    double up() { return rest() > 0 ? std::nextafter(nearest(), kInf) : nearest(); }
-    double down() { return rest() < 0 ? std::nextafter(nearest(), -kInf) : nearest(); }
-
-  private:
-    // The sign of what nearest() leaves out.
-    int rest() {
-        const double v = nearest();
-        sum_.add_product({v}, true);
-        const int s = sign();
-        sum_.add_product({v});
-        return s;
-    }
-    detail::ExactAccumulator sum_;
-};
+using exact_data::Sum;
 
 inline double whole(Draw &draw, Index low, Index high) {
     return static_cast<double>(low + draw.below(high - low + 1));
@@ -989,7 +958,7 @@ inline Polyhedron polyhedron(Draw &draw, const Entries &entry, bool dependent, b
         const double side = Sum().add(u, p.sides[i].upper).add(v, p.sides[k].upper).nearest();
         const double upper = std::max(side, met) + room;
         p.sides.push_back({-kInf, upper});
-        p.tight.push_back(upper - met <= 0x1p-40 ? 1 : 0);
+        p.tight.push_back(Sum().add(upper).add(-met).nearest() <= 0x1p-40 ? 1 : 0);
         p.a.push_back(std::move(row));
     }
     return p;

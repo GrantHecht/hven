@@ -10,9 +10,10 @@
 // One line for each problem and each value of KernelOptions::return_to_saved. Doubles are written
 // as the 16 hexadecimal digits of their bits, counters in the order of their declaration. Of the
 // trace, the number of events and a 64-bit FNV-1a hash of all their fields. The hash is no proof
-// of equality, but every other field is written in full. The files are only comparable between
-// builds with the same compiler and flags on the same machine: contraction and the order of
-// operations are the compiler's choice in the kernel's ordinary files.
+// of equality, but every other field is written in full. "input" is a hash of the bits of the
+// problem and the start. It is the same in every build (support/kernel_random_problems.h). The
+// results are only comparable between builds with the same compiler and flags on the same machine:
+// contraction and the order of operations are the compiler's choice in the kernel's ordinary files.
 
 #include <bit>
 #include <cstdint>
@@ -29,6 +30,7 @@
 
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 
+#include "qp/support/input_checksum.h"
 #include "qp/support/kernel_random_problems.h"
 
 namespace {
@@ -165,8 +167,11 @@ int main(int argc, char **argv) {
         hven::basis_test::Draw draw(hven::kernel_test::kLimitSeed);
         for (int c = 0; c < hven::kernel_test::kLimitProblems; ++c) {
             const auto p = hven::kernel_test::next_limit_problem(draw, c);
+            hven::kernel_test::InputChecksum bits;
+            bits.add(p.input(), p.start);
+            const std::string input = fmt::format(" input {:016x}", bits.value());
             for (const bool back : {false, true}) {
-                out << c << (back ? " return" : " plain") << solve(p, back) << '\n';
+                out << c << (back ? " return" : " plain") << input << solve(p, back) << '\n';
             }
         }
         out.close();
