@@ -97,8 +97,14 @@ struct LinearizedInfeasibility {
 /// distance, which is tried only up to kDistanceNonzeros; no factorization, no evaluation. The
 /// exact products are the expensive part, and nothing interrupts them.
 /// Sizes that disagree, or an exception of the verifier, are no proof; nothing is thrown.
+///
+/// @param returned_x  The point that the answer returns. Rows taken at any other point prove
+///                    nothing about it: then there is neither a proof nor a distance. The two
+///                    points are the same when they have the same size and every entry is the same
+///                    number (-0 and 0 are: the linearization is the same); a NaN is no number.
 [[nodiscard]] LinearizedInfeasibility
-prove_linearized_infeasible(const LinearizedRows &rows, const Vec &lower, const Vec &upper,
-                            const Vec &y_e, const Vec &y_i, double infinite_bound);
+prove_linearized_infeasible(const Vec &returned_x, const LinearizedRows &rows, const Vec &lower,
+                            const Vec &upper, const Vec &y_e, const Vec &y_i,
+                            double infinite_bound);
 
 } // namespace hven::detail

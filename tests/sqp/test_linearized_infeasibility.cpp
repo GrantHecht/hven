@@ -69,7 +69,7 @@ struct System {
         return *this;
     }
     [[nodiscard]] LinearizedInfeasibility prove(double infinite_bound = kBig) const {
-        return prove_linearized_infeasible(rows, lower, upper, y_e, y_i, infinite_bound);
+        return prove_linearized_infeasible(rows.x, rows, lower, upper, y_e, y_i, infinite_bound);
     }
     [[nodiscard]] double margin() const {
         return linearized_rounding_margin(rows, lower, upper, y_e, y_i);
@@ -342,6 +342,45 @@ TEST(LinearizedInfeasibility, TinyValuesAreNoProofInEitherEnvironment) {
             EXPECT_EQ(proof, k.proof) << k.what << (flush ? ", flush-to-zero" : "");
             EXPECT_FALSE(other_sign) << k.what << (flush ? ", flush-to-zero" : "");
         }
+    }
+}
+
+TEST(LinearizedInfeasibility, RowsOfAnotherPointProveNothing) {
+    // 1 + x^2 <= 0 within [-5, 5]. At 0 the linearized row reads 1 <= 0, so weight 1 is a proof.
+    // At 1 it reads 2 + 2 (z - 1) <= 0, which z = 0 solves: were 1 returned, a proof from the
+    // rows of 0 would be a false statement.
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    const System at_0 = System({0.0}, {-5.0}, {5.0}).inequalities({1.0}, {{0.0}}, {1.0});
+    const System at_1 = System({1.0}, {-5.0}, {5.0}).inequalities({2.0}, {{2.0}}, {1.0});
+    const System at_nan = System({kNaN}, {-5.0}, {5.0}).inequalities({1.0}, {{0.0}}, {1.0});
+    // Two variables, 1 <= 0 at (0, 3).
+    const System two =
+        System({0.0, 3.0}, {-5.0, -5.0}, {5.0, 5.0}).inequalities({1.0}, {{0.0, 0.0}}, {1.0});
+    // At 1/2 without bounds: 5/4 + (z - 1/2) <= 0 has solutions, all of them 5/4 or more away.
+    const System open = System({0.5}, {-kInf}, {kInf}).inequalities({1.25}, {{1.0}}, {1.0});
+    const auto prove = [](const std::vector<double> &returned, const System &s) {
+        return prove_linearized_infeasible(vec(returned), s.rows, s.lower, s.upper, s.y_e, s.y_i,
+                                           kBig);
+    };
+    for (const bool flush : {false, true}) {
+        if (flush && !FlushToZero::kSupported) {
+            break;
+        }
+        SCOPED_TRACE(flush);
+        std::vector<bool> yes, no;
+        {
+            const FlushToZero env(flush);
+            yes = {prove({0.0}, at_0).proved, prove({-0.0}, at_0).proved,
+                   prove({0.0, 3.0}, two).proved, !prove({0.5}, open).distance.empty()};
+            no = {prove({1.0}, at_1).proved,           prove({1.0}, at_0).proved,
+                  prove({0x1p-1074}, at_0).proved,     prove({-0x1p-1074}, at_0).proved,
+                  prove({kNaN}, at_0).proved,          prove({kNaN}, at_nan).proved,
+                  prove({0.0, 0.0}, at_0).proved,      prove({}, at_0).proved,
+                  prove({0.0, 4.0}, two).proved,       prove({1.0, 3.0}, two).proved,
+                  !prove({1.0}, open).distance.empty()};
+        }
+        EXPECT_EQ(yes, std::vector<bool>(yes.size(), true));
+        EXPECT_EQ(no, std::vector<bool>(no.size(), false));
     }
 }
 

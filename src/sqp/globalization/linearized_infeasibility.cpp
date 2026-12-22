@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,27 @@ constexpr double kMax = std::numeric_limits<double>::max();
 constexpr double kMarginFactor = 0x1p-43;
 
 bool absent(double side) { return std::isinf(side); }
+
+// The same number, read off the bits: a comparison of doubles in a flush-to-zero environment can
+// call a subnormal number equal to 0. The shift drops the sign; what is above infinity is a NaN.
+bool same_number(double a, double b) {
+    constexpr std::uint64_t kInfShifted = std::uint64_t{0x7FF0'0000'0000'0000} << 1;
+    const auto p = std::bit_cast<std::uint64_t>(a);
+    const auto q = std::bit_cast<std::uint64_t>(b);
+    return p == q ? (p << 1) <= kInfShifted : ((p | q) << 1) == 0;
+}
+
+bool same_point(const Vec &a, const Vec &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (Eigen::Index j = 0; j < a.size(); ++j) {
+        if (!same_number(a(j), b(j))) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // [J, -J, J] in compressed rows.
 struct TripledRows {
@@ -278,10 +300,14 @@ bool linearized_rows_excluded(const LinearizedRows &rows, const Vec &lower, cons
     return proves(LinearizedSystem(rows, lower, upper).gap(y_e, y_i, distance, margin));
 }
 
-LinearizedInfeasibility prove_linearized_infeasible(const LinearizedRows &rows, const Vec &lower,
+LinearizedInfeasibility prove_linearized_infeasible(const Vec &returned_x,
+                                                    const LinearizedRows &rows, const Vec &lower,
                                                     const Vec &upper, const Vec &y_e,
                                                     const Vec &y_i, double infinite_bound) {
     LinearizedInfeasibility out;
+    if (!same_point(rows.x, returned_x)) {
+        return out;
+    }
     if (y_e.size() != rows.ce.size() || y_i.size() != rows.ci.size()) {
         return out;
     }

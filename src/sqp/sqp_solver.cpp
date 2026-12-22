@@ -4862,14 +4862,11 @@ void SqpSolverImpl::prove_returned_infeasibility(const AssemblyEvalSeam &caller_
         !finish_exported_feasibility_price_ || !rows) {
         return;
     }
-    // The rows must belong to the point that is returned.
-    if (rows->x.size() != out.x.size() || (rows->x.array() != out.x.array()).any()) {
-        return;
-    }
     // The weights are the feasibility problem's prices. Any other source of weights can be tried in
-    // the same way after this one: the check judges each by itself.
+    // the same way after this one: the check judges each by itself. It refuses rows of a point
+    // other than the returned one: those of a restored point that was given up say nothing here.
     detail::LinearizedInfeasibility reading = detail::prove_linearized_infeasible(
-        *rows, caller_seam.lower(), caller_seam.upper(), detail::engine_rows(out).lambda_e,
+        out.x, *rows, caller_seam.lower(), caller_seam.upper(), detail::engine_rows(out).lambda_e,
         detail::engine_rows(out).lambda_i, opts_.common.infinite_bound);
     out.infeasibility_certified = reading.proved;
     proved_distance_ = std::move(reading.distance);
