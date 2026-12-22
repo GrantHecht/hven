@@ -284,7 +284,6 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
     EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
 }
 
-// A side is left for a multiplier of the wrong sign, and a fixed variable for none.
 // The distance over the rate is no double. The side is there all the same, so this is not
 // "unbounded". The longest step there is cannot be certified, and nothing changes.
 TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
@@ -338,6 +337,7 @@ TEST_F(OptimalityPhase, CrossedBoundsReturnMultipliersOfFullLength) {
     EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
 }
 
+// A side is left for a multiplier of the wrong sign, and a fixed variable for none.
 TEST_F(OptimalityPhase, ASideWithAWrongSignIsLeft) {
     Qp q{{}, {}, {{0.0, 10.0}}};
     for (const double c : {-1.0, 1.0}) {
