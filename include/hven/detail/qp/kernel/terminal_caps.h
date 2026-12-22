@@ -23,11 +23,15 @@
 ///
 /// WHAT FOLLOWS IF ALL FOUR TESTS PASS, in exact arithmetic on the stored doubles, with the
 /// returned y and the limits e3, e4 of the tests 3 and 4: for every v in the box that meets every
-/// row, and for any symmetric H,
+/// row between `side_lower` and `side_upper`, and for any symmetric H,
 ///   (c + H x)'(v - x) >= -(e3 sum_j |v_j - x_j| + e4),
 /// and therefore q(x) - q(v) <= e3 sum_j |v_j - x_j| + e4 if H is positive semidefinite. Without
 /// that nothing is said about points far away. The bound grows with the distance: that the
 /// objective is within a tolerance of the best value does not follow.
+///
+/// NOT TESTED, and nothing follows without it: that `rows` and `columns` hold the same matrix
+/// (tests 1 and 4 read the one, test 3 the other), and that H is symmetric with both triangles
+/// stored.
 ///
 /// NOT COVERED: a limit that the caller sets on the sum of the row violations. "Passed" means these
 /// four tests and nothing more; it is no status of a solve.
@@ -48,7 +52,7 @@ struct TerminalPoint {
     SymCsrView hessian{0, nullptr, nullptr, nullptr}; ///< one row per column, also if H = 0
     std::span<const double> cost;
     ScaledRows rows;       ///< with the CALLER's sides, also where they cross or were moved: test 1
-    SparseColumns columns; ///< the same matrix by columns
+    SparseColumns columns; ///< the same matrix by columns; that it is the same is not tested
     /// The sides that multipliers belong to: the caller's, also after the kernel has moved its own;
     /// for a pair of sides that crosses by a rounding, what the kernel took in their place.
     std::span<const double> side_lower;
@@ -199,7 +203,9 @@ struct TerminalCaps {
     Index exact_columns = 0; ///< columns whose w_j was summed exactly
     /// Working sides of labels with two different sides whose multiplier is at most t.
     Index weak_sides = 0;
-    /// Whether a working side of such a label has a multiplier not strictly of its right sign.
+    /// Whether a working side of such a label has a multiplier not strictly of its right sign. Read
+    /// from the returned y and z, which are rounded: it speaks of the problem whose cost is changed
+    /// by the roundings so that these are its multipliers.
     bool weakly_active = false;
 
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
@@ -220,22 +226,25 @@ struct TerminalCaps {
 ///   1. read_rows on `rows` passes.
 ///   2. The largest wrong-signed part of a multiplier is at most t: of the y_i as in (ii); of the
 ///      z_j of nonbasic columns likewise, none if lower = upper; |w_j| of a temporary column.
-///   3. For every column rho_j, the part of the exact w_j that no multiplier of a bound can take,
-///   is
-///      at most e3: |w_j| if the column is basic, superbasic or temporary; the part below 0 at its
-///      lower and above 0 at its upper side; 0 if it is nonbasic with lower = upper. In double:
+///   3. For every column rho_j is at most e3, the part of the exact w_j that no multiplier of a
+///      bound can take: |w_j| if the column is basic, superbasic or temporary; the part below 0 at
+///      its lower and above 0 at its upper side; 0 if it is nonbasic with lower = upper. In double:
 ///      rho_j + floor <= t + floor. With the exact sum: rho_j <= t. The rounded z_j is subtracted
 ///      from nothing.
 ///   4. sum_i |y_i| |a_i'x - r_i| <= e4, with r_i the side that y_i weights: the lower one if
 ///      y_i > 0, the upper one if y_i < 0. Bounds have no part in it, because a nonbasic x_j lies
 ///      on its side exactly. e4 = 100 feasibility_tolerance max(1, |q(x)|), rounded down, with the
 ///      lower bound of |q(x)| that TerminalCaps::objective gives; a NaN if 2 q(x) is not finite.
-/// Tests 2 and 3 fail if t is not finite, test 4 if e4 is not finite.
+/// Tests 2 and 3 fail if t is not finite, test 4 if e4 is not finite. Both tolerances must be
+/// finite and > 0; that is not tested here.
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every
 /// other outcome both are all 0, because a part of a multiplier vector says nothing. With
-/// kNonfiniteMultiplier the readings that need x only are there: test 1, t, s, q(x) and x'Hx.
-/// @throws std::invalid_argument if the sizes differ or a view is malformed
+/// kNonfiniteMultiplier the readings that need x only are there: test 1, t, s, q(x) and x'Hx. Both
+/// are set to 0 before the point is read: they must not overlap anything in it, `price` least of
+/// all.
+/// @throws std::invalid_argument if the sizes differ, or if the starts of H, `rows` or `columns` do
+/// not begin at 0 or decrease, or an index in `rows` or `columns` does not exist
 [[nodiscard]] TerminalCaps read_terminal_caps(const TerminalPoint &point, std::span<double> y,
                                               std::span<double> z);
 
@@ -257,6 +266,14 @@ struct SecondOrderEvidence {
     bool convex = false;                    ///< a proof that H is positive semidefinite
     bool declared = false;                  ///< the caller says that it is
     bool reduced_positive_definite = false; ///< H with the working sides held
+    /// The sigma that the bound behind `reduced_positive_definite` was formed with (`sigma` of
+    /// reduced_column_bound()), and whether it was proven at that time to be a lower bound of
+    /// sigma_min of this basis. With an estimate that bound is an indication and stays one: that
+    /// the basis is certified afterwards proves nothing about it, the bound has to be formed anew.
+    EvidenceClass reduced_sigma_class = EvidenceClass::kIndicated;
+    double reduced_sigma = 0.0;
+    /// What is known of the basis at the end. Without rows there is no basis, and nothing in the
+    /// reduced Hessian rests on one: then both classes are kCertified and the three numbers +inf.
     EvidenceClass basis = EvidenceClass::kIndicated;
     double sigma_certified = 0.0; ///< with kCertified: the proven bound for the basis
     double sigma_indicated = 0.0; ///< the estimate
@@ -273,8 +290,9 @@ enum class SecondOrder : std::uint8_t {
     kUnverified,
 };
 /// The first that applies. kCertifiedStrict needs a certified basis with sigma_certified >=
-/// kCertifiedBasisSigma (a NaN is not) and no weakly active side; kIndicated needs
-/// sigma_indicated > 0; both need reduced_positive_definite and no temporary.
+/// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
+/// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
+/// temporary.
 [[nodiscard]] SecondOrder second_order(const SecondOrderEvidence &evidence);
 
 } // namespace hven::detail::cert

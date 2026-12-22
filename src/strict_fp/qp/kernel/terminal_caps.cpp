@@ -84,6 +84,23 @@ void check_point(const TerminalPoint &p, std::span<double> y, std::span<double> 
             throw std::invalid_argument(fmt::format("terminal caps: row {} of {}", i, m));
         }
     }
+    const ScaledRows &rows = p.rows;
+    check_size(rows.start.size(), m + 1, "the start of the rows");
+    if (rows.start.front() != 0) {
+        throw std::invalid_argument("terminal caps: the rows do not start at 0");
+    }
+    for (std::size_t i = 0; i < m; ++i) {
+        if (rows.start[i + 1] < rows.start[i]) {
+            throw std::invalid_argument(
+                fmt::format("terminal caps: the start of row {} is decreasing", i));
+        }
+    }
+    // The other sizes of `rows` are checked by read_rows().
+    for (const std::int64_t j : rows.column) {
+        if (j < 0 || static_cast<std::size_t>(j) >= n) {
+            throw std::invalid_argument(fmt::format("terminal caps: column {} of {}", j, n));
+        }
+    }
 }
 
 void check_square(const SymCsrView &h) {
@@ -433,7 +450,8 @@ HVEN_CERT_NOINLINE SecondOrder order_body(const SecondOrderEvidence &e) {
         return SecondOrder::kConvex;
     }
     const bool reduced = e.reduced_positive_definite && !e.temporary_left;
-    if (reduced && !e.weakly_active && e.basis == EvidenceClass::kCertified &&
+    const bool proven = e.reduced_sigma_class == EvidenceClass::kCertified && e.reduced_sigma > 0.0;
+    if (reduced && proven && !e.weakly_active && e.basis == EvidenceClass::kCertified &&
         e.sigma_certified >= kCertifiedBasisSigma) {
         return SecondOrder::kCertifiedStrict;
     }

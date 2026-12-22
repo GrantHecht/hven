@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/basis_factor.h>
+#include <hven/detail/qp/kernel/reduced_hessian.h>
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
 #include "qp/support/basis_test_support.h"
@@ -658,8 +659,6 @@ TEST_F(TerminalCapsTest, TheScale) {
     EXPECT_TRUE(std::isnan(read(p).caps.scale));
 }
 
-// The multiplier belongs to `side_lower` and `side_upper`, not to the sides of the first test.
-// Sides that cross by a rounding: 1e-9 and 0, read at 0.5e-9.
 // The distance is rounded on the kernel's row, where it can be subnormal or 0 although it is
 // neither in the caller's units.
 TEST_F(TerminalCapsTest, ADistanceThatIsSubnormalOnTheScaledRow) {
@@ -676,6 +675,8 @@ TEST_F(TerminalCapsTest, ADistanceThatIsSubnormalOnTheScaledRow) {
     }
 }
 
+// The multiplier belongs to `side_lower` and `side_upper`, not to the sides of the first test.
+// Sides that cross by a rounding: 1e-9 and 0, read at 0.5e-9.
 TEST_F(TerminalCapsTest, TheTwoPairsOfSides) {
     End p({1e3});
     p.x[0] = 0.5e-9;
@@ -1030,6 +1031,47 @@ TEST_F(TerminalCapsTest, SizesAreChecked) {
     EXPECT_THROW((void)read_terminal_caps(bad, {}, z), std::invalid_argument);
 }
 
+// One column and two rows, x = 0: the first row has an entry, the second one none.
+TEST_F(TerminalCapsTest, AMalformedViewByRowsIsRefused) {
+    using Starts = std::vector<std::int64_t>;
+    const Values one(1, 0.0);
+    const Values entry(1, 1.0);
+    const Values low(2, -kInf);
+    const Values high(2, kInf);
+    const Values price(2, 0.0);
+    const std::vector<int> exponent(2, 0);
+    const std::vector<Index> no_hessian{0, 0};
+    const std::vector<Index> column_start{0, 1};
+    const std::vector<Index> row{0};
+    const std::vector<S> standing(3, S::kBasic);
+    const auto read_with = [&](const Starts &start, const Starts &column, const Values &value) {
+        TerminalPoint in;
+        in.hessian = {1, no_hessian.data(), nullptr, nullptr};
+        in.cost = in.lower = in.upper = in.x = one;
+        in.columns = {2, column_start, row, entry};
+        in.rows = {start, column, value, low, high, exponent};
+        in.side_lower = low;
+        in.side_upper = high;
+        in.standing = standing;
+        in.price = price;
+        in.feasibility_tolerance = 1e-9;
+        in.dual_tolerance = kTau;
+        Values y(2);
+        Values z(1);
+        return read_terminal_caps(in, y, z);
+    };
+    EXPECT_TRUE(read_with({0, 1, 1}, {0}, entry).passed());
+    EXPECT_THROW((void)read_with({0, 1, 1}, {5}, entry), std::invalid_argument); // no column 5
+    EXPECT_THROW((void)read_with({0, 1, 1}, {1}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({0, 1, 1}, {-1}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({1, 1, 1}, {0}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({0, 2, 1}, {0}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({0, 1}, {0}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({}, {0}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({0, 1, 2}, {0}, entry), std::invalid_argument);
+    EXPECT_THROW((void)read_with({0, 1, 1}, {0}, {}), std::invalid_argument);
+}
+
 // ---- against exact arithmetic -----------------------------------------------------------------
 
 double small(Draw &draw) { return static_cast<double>(draw.below(9) - 4); }
@@ -1381,6 +1423,8 @@ TEST_F(TerminalCapsTest, ConvexityFromTheEntries) {
 TEST_F(TerminalCapsTest, AProvenBoundThatIsTooSmallIsNoCertificate) {
     SecondOrderEvidence e;
     e.reduced_positive_definite = true;
+    e.reduced_sigma_class = EvidenceClass::kCertified;
+    e.reduced_sigma = 1e-3;
     e.basis = EvidenceClass::kCertified;
     e.sigma_indicated = 1e-3;
     e.sigma_certified = 1.85e-11;
@@ -1397,7 +1441,8 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     using Order = SecondOrder;
     SecondOrderEvidence all;
     all.convex = all.declared = all.reduced_positive_definite = true;
-    all.basis = EvidenceClass::kCertified;
+    all.basis = all.reduced_sigma_class = EvidenceClass::kCertified;
+    all.reduced_sigma = 1.0;
     all.sigma_certified = all.sigma_indicated = 1.0;
     const auto with = [&](auto &&change) {
         SecondOrderEvidence e = all;
@@ -1411,6 +1456,12 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kDeclared);
     EXPECT_EQ(with([](auto &e) { e.basis = EvidenceClass::kIndicated; }), Order::kDeclared);
     EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kDeclared);
+    EXPECT_EQ(with([](auto &e) { e.reduced_sigma_class = EvidenceClass::kIndicated; }),
+              Order::kDeclared);
+    for (const double sigma : {0.0, -1.0, kNaN}) {
+        EXPECT_EQ(with([&](auto &e) { e.reduced_sigma = sigma; }), Order::kDeclared) << sigma;
+    }
+    EXPECT_EQ(with([](auto &e) { e.reduced_sigma = 1e-300; }), Order::kCertifiedStrict);
     all.declared = false;
     all.weakly_active = true;
     EXPECT_EQ(second_order(all), Order::kIndicated);
@@ -1419,6 +1470,92 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     EXPECT_EQ(with([](auto &e) { e.sigma_indicated = 0.0; }), Order::kUnverified);
     EXPECT_EQ(with([](auto &e) { e.sigma_indicated = kNaN; }), Order::kUnverified);
     EXPECT_EQ(second_order({}), Order::kUnverified);
+}
+
+// Whether the bound of the reduced Hessian is defined, for one basic label in one row, or none
+// without rows, and for columns of Z and second solutions that are given.
+bool reduced_is_positive_definite(const SparseColumns &a, const Hessian &h,
+                                  const std::vector<Index> &basic,
+                                  const std::vector<Index> &reduced, const Dense &z,
+                                  const Values &y, double sigma) {
+    const std::size_t n = a.start.size() - 1;
+    const std::size_t k = reduced.size();
+    std::vector<std::uint8_t> marks(n, 0);
+    for (const Index l : basic) {
+        marks[at(l)] = 1;
+    }
+    const auto basis = [&](std::size_t count) {
+        return ReducedBasis{a, basic, marks, {reduced.data(), count}, {}};
+    };
+    const double size = basic_hessian_bound(basis(k), h.view());
+    ReducedColumnSums sums;
+    sums.reset(a.rows);
+    Values matrix(k * k);
+    Values error;
+    for (std::size_t j = 0; j < k; ++j) {
+        Values h_z(n);
+        Values h_z_error(n);
+        EXPECT_TRUE(hessian_product_with_bound(h.view(), std::span<const double>(z[j]).first(n),
+                                               h_z, h_z_error));
+        const ReducedDirection d{z[j], h_z, h_z_error, y};
+        DirectionResiduals r;
+        direction_residuals(basis(j + 1), d, r);
+        for (std::size_t i = 0; i <= j; ++i) {
+            matrix[i + j * k] = matrix[j + i * k] = r.entry[i];
+        }
+        error.push_back(reduced_column_bound(basis(j + 1), d, r, sigma, size, sums));
+    }
+    Values work(k * (k + 1));
+    return bound_smallest_eigenvalue(matrix, static_cast<Index>(k), reduced_error_bound(error),
+                                     work)
+        .bound.defined;
+}
+
+// A basic and a superbasic column with the entry 2^-35 in the only row, so sigma_min(B) = 2^-35,
+// which is large enough for a certificate. The reduced Hessian is -a^2/2, a = 2^-20: a direction of
+// descent. The solution for z_B is wrong by a, and the computed entry is +a^2/2. With the true
+// sigma the error bound is above it. With an estimate that is 4 times too large it is not, and the
+// matrix is called positive definite. That the basis is certified afterwards changes nothing.
+TEST_F(TerminalCapsTest, ABoundFromAnEstimatedSigmaIsNoProof) {
+    const double b = 0x1p-35;
+    const double a = 0x1p-20;
+    const std::vector<Index> start{0, 1, 2};
+    const std::vector<Index> row{0, 0};
+    const Values value{b, b};
+    const Hessian h({{-1.0, -1.0 + a}, {-1.0 + a, -1.0 + 2.0 * a - 0.5 * a * a}});
+    const auto positive_definite = [&](double sigma) {
+        return reduced_is_positive_definite({1, start, row, value}, h, {0}, {1},
+                                            {{-1.0 + a, 1.0, 0.0}}, {0.0}, sigma);
+    };
+    SecondOrderEvidence e;
+    e.basis = EvidenceClass::kCertified;
+    e.sigma_certified = e.sigma_indicated = b;
+    ASSERT_GT(b, kCertifiedBasisSigma);
+
+    e.reduced_sigma = 4.0 * b; // the estimate
+    e.reduced_positive_definite = positive_definite(e.reduced_sigma);
+    ASSERT_TRUE(e.reduced_positive_definite);
+    EXPECT_EQ(second_order(e), SecondOrder::kIndicated);
+
+    e.reduced_sigma = b;
+    e.reduced_sigma_class = EvidenceClass::kCertified;
+    e.reduced_positive_definite = positive_definite(e.reduced_sigma);
+    EXPECT_FALSE(e.reduced_positive_definite);
+    EXPECT_EQ(second_order(e), SecondOrder::kUnverified);
+}
+
+// Without rows there is no basis: its sigma is proven, and infinite.
+TEST_F(TerminalCapsTest, AStrictMinimizerWithoutRows) {
+    const Hessian h({{2.0, 1.0}, {1.0, 2.0}});
+    ASSERT_FALSE(convex_by_entries(h.view()));
+    const std::vector<Index> start{0, 0, 0};
+    SecondOrderEvidence e;
+    e.basis = e.reduced_sigma_class = EvidenceClass::kCertified;
+    e.sigma_certified = e.sigma_indicated = e.reduced_sigma = kInf;
+    e.reduced_positive_definite = reduced_is_positive_definite({0, start, {}, {}}, h, {}, {0, 1},
+                                                               {{1.0, 0.0}, {0.0, 1.0}}, {}, kInf);
+    ASSERT_TRUE(e.reduced_positive_definite);
+    EXPECT_EQ(second_order(e), SecondOrder::kCertifiedStrict);
 }
 
 // ---- the caller's floating-point mode ---------------------------------------------------------
