@@ -66,6 +66,7 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_kernel_optimality_ratio.cpp
         test_kernel_problem.cpp
         test_kernel_price_rule.cpp
+        test_known_answers.cpp
         test_optimality_phase.cpp
     )
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp
@@ -73,8 +74,8 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
 else()
     _hven_claim_test_sources(hven_qp_tests test_feasibility_kernel.cpp test_kernel_crash.cpp
         test_kernel_expand.cpp test_kernel_optimality_ratio.cpp test_kernel_problem.cpp
-        test_kernel_price_rule.cpp test_optimality_phase.cpp seam/test_feasibility_kernel_seams.cpp
-        seam/test_optimality_phase_seams.cpp)
+        test_kernel_price_rule.cpp test_known_answers.cpp test_optimality_phase.cpp
+        seam/test_feasibility_kernel_seams.cpp seam/test_optimality_phase_seams.cpp)
 endif()
 # ... and none of its files compiles where NaN and infinity are assumed away.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
@@ -242,6 +243,20 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
     target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
     target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
     set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
+endif()
+
+################################################################################
+# QP kernel sets (kernel_sets/kernel_sets.cpp): a TEST-ONLY plain executable like the one above. It
+# solves problems with a known answer (support/known_answers.h) and judges every end. The problems
+# and the judgement have a test in hven_qp_tests, test_known_answers.cpp.
+################################################################################
+
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    add_executable(hven_qp_kernel_sets kernel_sets/kernel_sets.cpp)
+    target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
+    target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
+    target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
 endif()
 
 ################################################################################
