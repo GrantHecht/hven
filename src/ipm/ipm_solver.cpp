@@ -5197,6 +5197,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // are empty by default, and an empty limit reads nothing. The count is
         // the whole solve's, every phase included.
         if (const IpmPhaseStop limit = this->limit_reached(); limit != IpmPhaseStop::kNone) {
+            // The iterate the limit stops at is scored first, as at a stop's door.
+            if (this->best_tracking_armed() &&
+                !(this->restoration_ && this->restoration_->is_active()))
+                offer_last_row();
             iters.back().mu = mu;
             QPtimer.stop();
             ExitCode = SolveStatus::kIterationLimit;

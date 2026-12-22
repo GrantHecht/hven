@@ -132,6 +132,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   so a worse one could be returned. A solve that enters restoration in its first iteration now has
   a best iterate. No evaluation is added. With several phases this too can move the point the next
   phase starts at, with the consequences named in the entry above.
+- **Changed: `common.return_best` and `best_iterate` also consider the iterate at which a work or
+  time limit stops the solve** (`common.max_factorizations`, `common.time_limit_seconds`). It was
+  not compared, so an earlier and worse iterate could be returned.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

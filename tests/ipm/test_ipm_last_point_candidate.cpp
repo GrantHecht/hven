@@ -16,6 +16,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -448,6 +449,49 @@ TEST(IpmLastPointCandidate, ACallbacksBestIterateIsTheLastPointToo) {
     ASSERT_TRUE(r.best_iterate.has_value());
     EXPECT_TRUE(same(r.best_iterate->x, r.x));
     EXPECT_NEAR(r.best_iterate->feasibility, p->violation(r.x), 1e-10);
+}
+
+// A limit on the work or the time stops at the top of an iteration, at a point the callback has
+// just shown. It is a candidate too: no point shown is better than the returned one.
+TEST(IpmLastPointCandidate, AWorkOrTimeLimitsLastPointIsACandidate) {
+    const auto stopped = [](const std::optional<Index> work, const std::optional<double> seconds) {
+        const auto p = returning_problem();
+        hven::IpmOptions o;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.common.return_best = ReturnBest::kOnLimit;
+        o.common.max_factorizations = work;
+        o.common.time_limit_seconds = seconds;
+        std::vector<Vec> shown;
+        bool recovering = false;
+        hven::IpmSolver solver(o);
+        solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+            recovering = recovering || e.recovering;
+            shown.push_back(e.x);
+            return hven::CallbackAction::kContinue;
+        });
+        hven::Problem problem(p);
+        const hven::IpmResult r = solver.solve(problem, p->x0);
+        if (recovering ||
+            (r.status != SolveStatus::kWorkLimit && r.status != SolveStatus::kTimeLimit))
+            return -1; // past the entry of the restoration, or not stopped by the limit
+        EXPECT_TRUE(r.returned_best_iterate) << r.message;
+        EXPECT_EQ(r.f, p->f(r.x));
+        const double tol = o.common.feasibility_tol;
+        for (const Vec &x : shown) {
+            const double v = p->violation(x), best = p->violation(r.x);
+            EXPECT_FALSE(v < best && best > tol) << v << " given up for " << best;
+        }
+        return same(r.x, shown.back()) ? 1 : 0;
+    };
+    int last_returned = 0;
+    for (Index work = 1; work <= 12; ++work) {
+        SCOPED_TRACE(work);
+        last_returned += stopped(work, std::nullopt) == 1 ? 1 : 0;
+    }
+    EXPECT_GE(last_returned, 2) << "vacuous: the last point was never the best";
+    // The limit is used up at the first iterate: that one is returned, and claimed.
+    EXPECT_EQ(stopped(std::nullopt, 1e-12), 1);
 }
 
 } // namespace
