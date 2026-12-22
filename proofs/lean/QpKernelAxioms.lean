@@ -1289,3 +1289,21 @@ import QpKernelProofs
 #print axioms QpKernelProofs.RestoRadius.Reach.of_rounded_top
 #print axioms QpKernelProofs.RestoRadius.far_attained
 #print axioms QpKernelProofs.RestoRadius.reach_example
+-- PhiConvert: the reading by rows bounds the squared Frobenius norm of the inverse
+#print axioms QpKernelProofs.FPModel.frobConvert_sound
+#print axioms QpKernelProofs.FPModel.streamSigmaLoGuarded_frob
+#print axioms QpKernelProofs.FPModel.po_l2a_phi_rows
+#print axioms QpKernelProofs.FPModel.po_l2a_phi
+#print axioms QpKernelProofs.FPModel.rowResidOrd_err
+#print axioms QpKernelProofs.FPModel.po_l2a_phi_ordered
+#print axioms QpKernelProofs.FPModel.RowReading.sound
+#print axioms QpKernelProofs.FPModel.sigmaOfPhi_sound
+#print axioms QpKernelProofs.FPModel.one_le_sq_mul_rowPhi
+#print axioms QpKernelProofs.FPModel.half_le_sq_mul_sigmaOfPhi
+#print axioms QpKernelProofs.FPModel.trigger_computed
+#print axioms QpKernelProofs.frobConvert_needs_frob
+#print axioms QpKernelProofs.third_trigger_implied
+#print axioms QpKernelProofs.rowReading_one
+#print axioms QpKernelProofs.rowReading_consistent
+-- LuCert: the refresh rule with a reading by rows
+#print axioms QpKernelProofs.refresh_rows_consistent

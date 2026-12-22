@@ -3,6 +3,7 @@ import QpKernelProofs.BandFp
 import QpKernelProofs.FrobTrackFpFix
 import QpKernelProofs.WeylFp
 import QpKernelProofs.R1Fp
+import QpKernelProofs.PhiConvert
 
 /-!
 # Basis certificates: signed slack block, the triangular-factor reading, and the refresh rule
@@ -14,7 +15,8 @@ import QpKernelProofs.R1Fp
 * `po_l1_lusol`: a lower bound on `σ_min(B)` from computed triangular factors with a certified residual.
 * `Refresh.Step`, `refresh_invariant`: a transition system over the events that set, keep, transform or
   drop a certified bound `Φ ≥ ‖B⁻¹‖_F²`; the invariant "a certified `Φ` is a true bound for the CURRENT
-  basis" is inductive.
+  basis" is inductive. A reading by approximate inverse rows has two events of its own
+  (`freshRows`, `nucleusRows`): its conversion needs no factor for the dimension (`PhiConvert`).
 
 Everything is over the abstract arithmetic model: executions in which no operation overflows. The
 finiteness refusals of the rules are therefore not modelled; they only remove cases.
@@ -296,6 +298,17 @@ inductive Step : State m → State m → Prop
       (d : Fin s → ℝ) (hd : ∀ i, |d i| = 1) (hB : B.submatrix e f = fromBlocks B11 0 B21 (diagonal d))
       {σ Φ₁₁ ν : ℝ} (hr : Reading M B11 σ) (hΦ : M.r1Convert k σ = some Φ₁₁) (hν0 : 0 ≤ ν)
       (hν : ∀ v, vn (B21 *ᵥ v) ≤ ν * vn v) : Step ⟨B, c⟩ ⟨B, some (M.nucleusConv ν Φ₁₁ s)⟩
+  /-- A fresh reading of the whole basis by approximate inverse rows. It proves `σ·‖B⁻¹‖_F ≤ 1`,
+  so the conversion needs no factor `m`: `Φ = (1 /up σ) /up σ`. -/
+  | freshRows {B : Matrix (Fin m) (Fin m) ℝ} {c : Option ℝ} {σ : ℝ} (hr : M.RowReading B σ) :
+      Step ⟨B, c⟩ ⟨B, some (M.rowPhi σ)⟩
+  /-- The same reading of the nucleus, with the nucleus conversion of `freshNucleus`. -/
+  | nucleusRows {B : Matrix (Fin m) (Fin m) ℝ} {c : Option ℝ} {k s : ℕ}
+      (e f : Fin k ⊕ Fin s ≃ Fin m) (B11 : Matrix (Fin k) (Fin k) ℝ)
+      (B21 : Matrix (Fin s) (Fin k) ℝ) (d : Fin s → ℝ) (hd : ∀ i, |d i| = 1)
+      (hB : B.submatrix e f = fromBlocks B11 0 B21 (diagonal d)) {σ ν : ℝ}
+      (hr : M.RowReading B11 σ) (hν0 : 0 ≤ ν) (hν : ∀ v, vn (B21 *ᵥ v) ≤ ν * vn v) :
+      Step ⟨B, c⟩ ⟨B, some (M.nucleusConv ν (M.rowPhi σ) s)⟩
   /-- An exchange carried by the tracker: column `I.j` becomes `a`. The tracker reads the stored bound
   (`I.Φ`) and residual bounds formed from the current basis; it did not refuse. -/
   | exchange {B : Matrix (Fin m) (Fin m) ℝ} (I : FPModel.FT m) (a : Fin m → ℝ) (hm : m ≤ 2 ^ 26)
@@ -343,6 +356,18 @@ theorem Step.inv {s s' : State m} (h : Step M s s') (hs : Inv s) : Inv s' := by
   | @freshNucleus B c k s e f B11 B21 d hd hB σ Φ₁₁ ν hr hΦ hν0 hν =>
     rintro _ ⟨⟩
     obtain ⟨h1, h2⟩ := M.r1Convert_sound B11 hr.sound (by rwa [Fintype.card_fin])
+    obtain ⟨h3, h4⟩ := M.nucleusConv_sound B11 B21 hd h1 hν0 hν h2
+    rw [← hB] at h3 h4
+    rw [isUnit_det_submatrix] at h3
+    rw [frobSq_inv_submatrix, Fintype.card_fin] at h4
+    exact ⟨h3, h4⟩
+  | freshRows hr =>
+    rintro _ ⟨⟩
+    obtain ⟨-, h1, -, h2⟩ := hr.sound
+    exact ⟨h1, h2⟩
+  | @nucleusRows B c k s e f B11 B21 d hd hB σ ν hr hν0 hν =>
+    rintro _ ⟨⟩
+    obtain ⟨-, h1, -, h2⟩ := hr.sound
     obtain ⟨h3, h4⟩ := M.nucleusConv_sound B11 B21 hd h1 hν0 hν h2
     rw [← hB] at h3 h4
     rw [isUnit_det_submatrix] at h3
@@ -515,5 +540,25 @@ theorem refresh_exchange_consistent : ∃ Φ,
   · rw [h1]; norm_num [I]
   · rw [h2]; norm_num [I]
   · rw [h3]; norm_num [I]
+
+/-- An event that reads the nucleus `[1]` of the basis `[[1, 0], [1, −1]]` by rows and stores the
+bound of the basis. A degenerate instance: a nucleus of dimension one, one slack, no residual, no
+rounding. Not exercised: `freshRows`, and what `rowReading_consistent` lists. -/
+theorem refresh_rows_consistent : ∃ (B : Matrix (Fin 2) (Fin 2) ℝ) (Φ : ℝ),
+    B 0 0 = 1 ∧ B 0 1 = 0 ∧ B 1 0 = 1 ∧ B 1 1 = -1 ∧
+      Refresh.Step trivialModel ⟨B, none⟩ ⟨B, some Φ⟩ := by
+  obtain ⟨σ, hσ⟩ := rowReading_consistent
+  let N : Matrix (Fin 1 ⊕ Fin 1) (Fin 1 ⊕ Fin 1) ℝ := fromBlocks 1 0 1 (diagonal fun _ => -1)
+  let e : Fin 1 ⊕ Fin 1 ≃ Fin 2 := finSumFinEquiv
+  refine ⟨N.submatrix e.symm e.symm, _, ?_, ?_, ?_, ?_,
+    .nucleusRows (ν := 1) e e 1 1 (fun _ => -1) (fun _ => by simp) ?_ hσ zero_le_one
+      fun v => by rw [one_mulVec, one_mul]⟩
+  · rw [submatrix_apply, show e.symm 0 = Sum.inl 0 from rfl]; simp [N]
+  · rw [submatrix_apply, show e.symm 0 = Sum.inl 0 from rfl, show e.symm 1 = Sum.inr 0 from rfl]
+    simp [N]
+  · rw [submatrix_apply, show e.symm 0 = Sum.inl 0 from rfl, show e.symm 1 = Sum.inr 0 from rfl]
+    simp [N]
+  · rw [submatrix_apply, show e.symm 1 = Sum.inr 0 from rfl]; simp [N]
+  · rw [submatrix_submatrix, Equiv.symm_comp_self, submatrix_id_id]
 
 end QpKernelProofs
