@@ -2973,7 +2973,9 @@ void hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
         this->best_elapsed_scratch_ =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - this->entry_time_)
                 .count();
-        BestIter = i;
+        // The scored row's index in the history, not the loop's: a restoration return drops its
+        // row, so the history can be shorter than i + 1.
+        BestIter = static_cast<int>(iters.size()) - 1;
     }
 }
 
@@ -3681,9 +3683,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // tracker runs). Read by the non-finite abort exit: with return_best on it
     // returns that iterate in full, and without one it returns the failed point.
     bool best_recorded = false;
-    // The non-finite abort found return_best on and nothing to return: the
-    // failed point stands, so the result must not claim the best iterate.
-    bool abort_without_best = false;
 
     // THE NON-FINITE STEP ROLLBACK'S STATE (see the committed point's
     // evaluation at the top of the loop). The snapshot is the iterate a step
@@ -4018,7 +4017,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // Nothing to return but the failed point (the start, or a
                 // phase's first iterate, or return_best off): the point with
                 // its multipliers cleared, and no best-iterate claim.
-                abort_without_best = rb_applies(SolveStatus::kNumericalError);
                 if (this->equal_cons_ > 0)
                     v_xsl.eq_lmults().setZero();
                 if (this->inequal_cons_ > 0)
@@ -4273,6 +4271,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     this->resto_first_iter_ = false;
                     this->resto_theta_orig_prev_ = theta_orig;
                     this->restoration_->note_iteration();
+                    // The elastic variables close the violated rows at the entry, so this point can
+                    // already pass the PHASE's convergence test. That says nothing about the
+                    // original problem: the phase goes on, and its next point is classified below.
+                    if (PreExitCode == SolveStatus::kOptimal ||
+                        PreExitCode == SolveStatus::kAcceptable)
+                        PreExitCode = SolveStatus::kIterationLimit;
                 } else if (PreExitCode == SolveStatus::kOptimal ||
                            PreExitCode == SolveStatus::kAcceptable ||
                            PreExitCode == SolveStatus::kIterationLimit) {
@@ -5138,7 +5142,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // very small (tol/10), the algorithm terminates"). Set only under the experimental
         // `ipm.line_search_alpha_min`; tiny_step_floor is the termination, taken below without a
         // step.
-        const bool tiny_step_mu = tiny_step_pending && !nested_active;
+        // Not inside a restoration phase of either kind: the rule's ending tests the iterate's
+        // residuals, and there they are the phase's.
+        const bool tiny_step_mu =
+            tiny_step_pending && !(this->restoration_ && this->restoration_->is_active());
         tiny_step_pending = false;
         bool tiny_step_floor = false;
         // The barrier parameter is updated whenever there is a barrier term to
@@ -6230,12 +6237,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // and the two dispatch sites above.
 
         ExitCode = this->converge_check(iters);
-        // A nested restoration phase's row converged at the top of this iteration only with a
-        // tightened phase tolerance (it would have left the phase there otherwise), and the
+        // While a restoration phase is active the row holds the phase's residuals, and the
         // phase's convergence is never the solve's: the verdict on it is taken by the exit tests
-        // at the top of the next iteration. Dead off the nested path.
-        if (nested_active && (ExitCode == SolveStatus::kOptimal ||
-                              ExitCode == SolveStatus::kAcceptable)) [[unlikely]]
+        // at the top of the next iteration. The state is read here, not from the top of the
+        // iteration (nested_active): the iteration that ENTERS a phase has already refilled its row
+        // with the phase's residuals. exit_at_acceptable below cannot undo this: it is set only
+        // from the original problem's residuals, on paths that neither enter a phase nor run
+        // inside one.
+        if (this->restoration_ && this->restoration_->is_active() &&
+            (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable))
+            [[unlikely]]
             ExitCode = SolveStatus::kIterationLimit;
         // A factorization that left no numerics has no direction, not a
         // non-finite one: it is never DIVERGING (it ends below, or continues
@@ -6558,6 +6569,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // is_active() false, so `restoration_ && restoration_->is_active()` can no
     // longer be re-tested there.
     if (this->restoration_ && this->restoration_->is_active()) {
+        // A converged verdict taken while a phase is active is the phase's, never the solve's. The
+        // loop holds every such verdict; should one still arrive here, the solve is kStalled.
+        const bool phase_verdict =
+            ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable;
+        assert(!phase_verdict &&
+               "a restoration phase's converged verdict reached the solve's exit");
+        if (phase_verdict) [[unlikely]] {
+            ExitCode = SolveStatus::kIterationLimit;
+            this->result_.status = ExitCode;
+            this->last_stop_reason_ = IpmPhaseStop::kStageStalled;
+            this->stop_detail_ = "feasibility restoration converged without returning to the "
+                                 "original problem";
+        }
         // The barrier auxiliary is not recomputed here (the phase is ending
         // and the next reset() clears everything). The objective, however,
         // must be the TRUE objective, not φ_prox (this->restoration_->
@@ -6727,39 +6751,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     assert(!iters.empty());
     assert(opts_.common.return_best == ReturnBest::kNever ||
            BestIter < static_cast<int>(iters.size()));
-    // The reported iterate, and not simply the return_best_ pick: the
-    // substitution that makes primals_/obj_val_/the multiplier blocks describe
-    // BestIter is itself guarded on the exit not being converged (both break
-    // sites above), because a converged solve reports the point it converged
-    // at. Mirroring that guard here is what makes `iters[retiter]` the iterate
-    // the result describes on every path -- harmless while this row fed only
-    // print_exit_stats, a wrong-answer shape once it is promoted onto
-    // SolveResult.
-    //
-    // AND THE INTERRUPT EXIT IS NOT ONE OF THEM. That exit
-    // deliberately does NOT substitute -- a caller that stopped on a point it
-    // was just shown gets that point back -- so its row must be the LAST one
-    // too, or the four residual columns below would describe the best iterate
-    // beside primals describing the current one. Written as a third conjunct
-    // rather than by reading `best_substituted`, so that every pre-existing
-    // path takes exactly the expression it always took.
-    //
-    // HOISTED INTO A NAMED BOOL, and the expression is
-    // character-for-character the one that stood in the ternary: the
-    // phase-exit event reports WHETHER the substitution applied, and reading
-    // it back off `retiter == BestIter` would say "yes" whenever the best
-    // iterate happened to be the last one. Same operands, same short-circuit
-    // order, same value.
-    // A non-finite abort with return_best on substitutes the best iterate in full
-    // when one was recorded (best_substituted, set at the abort); with none
-    // (abort_without_best) it returns the failed point and claims nothing.
-    // With no recorded best nothing was substituted, and BestIter is not a row of this phase's
-    // walk: the row is the last one, as the point is.
-    const bool return_best_applied =
-        (rb_applies(ExitCode) && this->last_stop_reason_ != IpmPhaseStop::kCallbackStop &&
-         this->last_stop_reason_ != IpmPhaseStop::kStopRequested && !abort_without_best &&
-         best_recorded) ||
-        stop_best_applied;
+    // THE ROW THE RESULT DESCRIBES IS THE ROW OF THE POINT IT RETURNS: the best iterate's exactly
+    // when an exit substituted it (best_substituted, set at every substitution and nowhere else),
+    // otherwise the last one. Read from what happened, not from the exit's status: a phase whose
+    // last allowed iteration left restoration ends by exhausting the loop, below every
+    // substitution, and returns the last point under a status `return_best` covers.
+    const bool return_best_applied = best_substituted;
     const int retiter = return_best_applied ? BestIter : static_cast<int>(iters.size()) - 1;
     // THE ROW THE RESULT DESCRIBES: the restoration-entry stash's when a token
     // stop inside restoration returned that point, otherwise the row
@@ -6768,9 +6765,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // The four residual columns of the row selected just above; written per
     // phase, last phase wins. Scales and the restoration-mode caveat:
     // SolveResult's field note.
-    // The claim needs a recorded best to stand on: a phase that left before the
-    // tracker recorded anything (a limit at its first row) substituted nothing.
-    this->result_.returned_best_iterate = return_best_applied && best_recorded;
+    this->result_.returned_best_iterate = return_best_applied;
     this->result_.returned_pre_restoration_point = stash_exit;
     this->result_.convergence.stationarity = ret_row.kkt_inf;
     this->result_.convergence.complementarity = ret_row.barr_inf;

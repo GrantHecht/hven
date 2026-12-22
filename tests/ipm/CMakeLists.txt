@@ -44,6 +44,7 @@ set(_hven_ipm_sources
     test_relax_inequality_rows.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp
+    test_restoration_verdict.cpp
     test_soc.cpp
     test_stop_recovery.cpp
     test_structure_epoch_gating.cpp
