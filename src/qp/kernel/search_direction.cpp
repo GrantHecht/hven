@@ -84,6 +84,9 @@ class Solves {
             put(moved, entry);
         }
         if (m_ > 0) {
+            if (finite(rhs) != DirectionReason::kNone) {
+                return DirectionReason::kNotFinite;
+            }
             const DirectionReason why = reason_of(s_.solver.solve(rhs, next_));
             if (why != DirectionReason::kNone) {
                 return why;
@@ -92,8 +95,13 @@ class Solves {
         return finite(next_);
     }
 
+    // c is read at the basic labels.
     DirectionReason transposed(std::span<const double> c, std::vector<double> &y) {
         y.assign(m_, 0.0);
+        if (!std::all_of(began_.labels.begin(), began_.labels.end(),
+                         [&](Index l) { return std::isfinite(c[at(l)]); })) {
+            return DirectionReason::kNotFinite;
+        }
         return m_ > 0 ? reason_of(s_.solver.solve_transpose(c, y)) : DirectionReason::kNone;
     }
 
@@ -215,7 +223,8 @@ DirectionReason make_conjugate(const DirectionSystem &s, Index q, std::span<doub
 }
 
 DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
-                                    std::span<const double> row, std::span<double> d) {
+                                    std::span<const double> row, std::span<double> d,
+                                    bool *cancelled) {
     if (q < 0) {
         throw std::invalid_argument("direction past a side: no label");
     }
@@ -248,11 +257,19 @@ DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
         return DirectionReason::kVanishes;
     }
     const double t = d[at(l)] / r[at(l)];
+    double taken_off = 0.0;
+    double left = 0.0;
     for (std::size_t j = 0; j < r.size(); ++j) {
-        r[j] = d[j] - t * r[j]; // r is 0 at q
+        const double term = t * r[j]; // 0 at q
+        r[j] = at(l) == j ? 0.0 : d[j] - term;
+        taken_off = std::max(taken_off, std::abs(term));
+        left = std::max(left, std::abs(r[j]));
     }
-    r[at(l)] = 0.0;
-    return give(Solves::finite(r), r, d);
+    const DirectionReason why = Solves::finite(r);
+    if (cancelled != nullptr && why == DirectionReason::kNone) {
+        *cancelled = taken_off > 0x1p20 * left;
+    }
+    return give(why, r, d);
 }
 
 DirectionReason ray_correction(const DirectionSystem &s, std::span<const double> rho,

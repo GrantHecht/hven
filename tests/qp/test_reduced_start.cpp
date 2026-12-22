@@ -71,7 +71,7 @@ ReducedStart start_free(const Dense &h, ReducedFactor &factor) {
     return start_reduced_factor({0, starts, {}, {}}, Hessian(h).view(), all, solver, factor);
 }
 
-// 100 u = 2^-46.4 is the limit beside a pivot of 1.
+// 100 u = 2^-46.4 is the limit beside an entry of 1.
 TEST_F(ReducedStartTest, WhereItStops) {
     const auto two = [](double first, double second) {
         ReducedFactor factor(2);
