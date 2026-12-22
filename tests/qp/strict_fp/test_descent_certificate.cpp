@@ -1825,6 +1825,44 @@ TEST(DescentCertScale, IsReadAtThePointAndRoundedDown) {
     EXPECT_FALSE(hc::scaled_tolerance(h, small, {{0.0, 0.0, 0x1p1023}}, 1.0, t)); // 3 x overflows
 }
 
+// The product with tau is rounded down too, whichever way the nearest double lies.
+TEST(DescentCertScale, TheProductWithTheToleranceIsRoundedDown) {
+    const std::vector<hc::Index> empty(2, 0);
+    const hc::SymCsrView none{1, empty.data(), nullptr, nullptr};
+    int above = 0;
+    for (int k = 1; k <= 200; ++k) {
+        SCOPED_TRACE(k);
+        const double tau = 1e-9 * k;
+        const double scale = 1.0 + k / 7.0;
+        double t = -1.0;
+        ASSERT_TRUE(hc::scaled_tolerance(none, {{-scale}}, {{0.0}}, tau, t));
+        EXPECT_GE(std::fma(tau, scale, -t), 0.0);
+        above += std::fma(tau, scale, -(tau * scale)) < 0.0 ? 1 : 0;
+    }
+    EXPECT_GT(above, 50); // where the nearest double would be too large
+}
+
+TEST(DescentCertScale, DoesNotDependOnTheCallersRounding) {
+    const std::vector<hc::Index> outer{0, 2, 4};
+    const std::vector<hc::Index> inner{0, 1, 0, 1};
+    const std::vector<double> values{0.3, 0.7, 0.7, 1.1};
+    const hc::SymCsrView h{2, outer.data(), inner.data(), values.data()};
+    const std::vector<double> c{0.1, -0.2};
+    const std::vector<double> x{12.3, 4.7};
+    double expected = 0.0;
+    ASSERT_TRUE(hc::scaled_tolerance(h, c, x, 1.1e-8, expected));
+    const int before = std::fegetround();
+    for (const int mode : kRoundModes) {
+        SCOPED_TRACE(mode);
+        double t = 0.0;
+        std::fesetround(mode);
+        const bool ok = hc::scaled_tolerance(h, c, x, 1.1e-8, t);
+        std::fesetround(before);
+        EXPECT_TRUE(ok);
+        EXPECT_EQ(t, expected);
+    }
+}
+
 // Zero and near-zero directions.
 TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
     {

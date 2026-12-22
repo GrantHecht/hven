@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -427,6 +428,77 @@ TEST(MultiplierBound, EveryOperationIsRoundedUp) {
         const Dyadic square = sum_squares_exact(v);
         EXPECT_TRUE(covers(norm, square));
         EXPECT_FALSE(covers(norm * (1.0 - 0x1p-46), square));
+    }
+}
+
+// The same for the bound with a column solve.
+TEST(MultiplierBound, EveryOperationOfTheSolvedBoundIsRoundedUp) {
+    Draw draw(8);
+    const auto number = [&] {
+        const Index v = draw.below(Index{1} << 52);
+        return 1.0 + std::ldexp(static_cast<double>(v), -52);
+    };
+    for (int trial = 0; trial < 200; ++trial) {
+        SCOPED_TRACE(trial);
+        const MultiplierErrorPass pass =
+            multiplier_error_pass(number(), number(), number(), kSure, 3);
+        ASSERT_TRUE(pass.valid);
+        const double rho_w = number();
+        const double r_w = number();
+        const double rounding = number();
+        const double e = multiplier_error_bound_solved(pass, rho_w, r_w, rounding);
+        const FpEnvGuard guard;
+        EXPECT_EQ(e, add_up(add_up(rho_w, mul_up(pass.rho_over_sigma, r_w)), rounding));
+    }
+}
+
+// The numbers of a pass that is not valid are not read, also if they are finite.
+TEST(MultiplierBound, AWithdrawnPassBoundsNoSolvedColumn) {
+    MultiplierErrorPass pass = multiplier_error_pass(1.0, 1.0, 1.0, kSure, 3);
+    ASSERT_TRUE(std::isfinite(multiplier_error_bound_solved(pass, 1.0, 1.0, 1.0)));
+    pass.valid = false;
+    EXPECT_EQ(multiplier_error_bound_solved(pass, 1.0, 1.0, 1.0), kInf);
+}
+
+// Row 0 is -1 - 2^-53 - ... - 2^-53. Each difference is a tie that goes back to -1: the errors all
+// have one sign, and their sum is the number of products times half a unit.
+TEST(MultiplierBound, EveryProductOfAColumnSolveCounts) {
+    constexpr Index m = 64;
+    Columns a;
+    std::vector<Index> basic;
+    for (Index k = 0; k < m; ++k) {
+        std::vector<double> column(at(m), 0.0);
+        column[0] = 1.0;
+        a.add(column);
+        basic.push_back(k);
+    }
+    std::vector<double> last(at(m), 0.0);
+    last[0] = -1.0;
+    a.add(last);
+    const double exact = 1.0 + static_cast<double>(m) * 0x1p-53;
+    const double bound = column_solve_residual_bound(a.view(), basic, m, Row(at(m), 0x1p-53));
+    EXPECT_GE(bound, exact);
+    EXPECT_LE(bound, exact + 0x1p-44);
+}
+
+TEST(MultiplierBound, TheResidualsDoNotDependOnTheCallersRounding) {
+    Columns a;
+    a.add({0.7, 0.1});
+    a.add({-0.3, 1.1});
+    const Row gradient{0.1, 0.2, 0.0, 0.3};
+    const Row error{0.01, 0.02, 0.0, 0.03};
+    const Row pi{0.3, 0.9};
+    const std::vector<Index> basic{0, 3};
+    Row expected(2);
+    basis_residual_bounds(a.view(), basic, gradient, error, pi, expected);
+    const int before = std::fegetround();
+    for (const int mode : {FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
+        SCOPED_TRACE(mode);
+        Row found(2);
+        std::fesetround(mode);
+        basis_residual_bounds(a.view(), basic, gradient, error, pi, found);
+        std::fesetround(before);
+        EXPECT_EQ(found, expected);
     }
 }
 
