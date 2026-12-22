@@ -61,9 +61,12 @@ class Solves {
     }
 
     // The direction with u at the labels of the factor and `entry` at the label `moved`, if there
-    // is one.
-    DirectionReason whole(std::span<const double> u, Index moved, double entry) {
-        std::vector<double> rhs(m_, 0.0);
+    // is one; its rows are to be `rows`, 0 if that is empty.
+    DirectionReason whole(std::span<const double> u, Index moved, double entry,
+                          std::span<const double> rows = {}) {
+        std::fill(next_.begin(), next_.end(), 0.0);
+        std::vector<double> rhs(rows.begin(), rows.end());
+        rhs.resize(m_, 0.0);
         const auto put = [&](Index l, double v) {
             next_[at(l)] = v;
             if (at(l) >= n_) {
@@ -94,6 +97,13 @@ class Solves {
         return m_ > 0 ? reason_of(s_.solver.solve_transpose(c, y)) : DirectionReason::kNone;
     }
 
+    // H v by label; that of a slack is 0. False: not finite.
+    [[nodiscard]] bool product(std::span<const double> v, std::vector<double> &out) const {
+        out.assign(n_ + m_, 0.0);
+        std::vector<double> error(n_);
+        return cert::hessian_product_with_bound(s_.h, v.first(n_), std::span(out).first(n_), error);
+    }
+
     [[nodiscard]] static DirectionReason finite(std::span<const double> v) {
         return std::all_of(v.begin(), v.end(), [](double e) { return std::isfinite(e); })
                    ? DirectionReason::kNone
@@ -120,6 +130,7 @@ class Solves {
     std::vector<double> next_; // by label
 };
 
+// The result goes to the caller only if there is one.
 DirectionReason give(DirectionReason why, const std::vector<double> &made, std::span<double> d) {
     if (why == DirectionReason::kNone) {
         std::copy(made.begin(), made.end(), d.begin());
@@ -187,11 +198,8 @@ DirectionReason make_conjugate(const DirectionSystem &s, Index q, std::span<doub
     if (!s.factor.stands()) {
         return DirectionReason::kNoFactor;
     }
-    const std::size_t n = solves.structurals();
-    std::vector<double> product(d.size(), 0.0); // H p by label; that of a slack is 0
-    std::vector<double> error(n);
-    if (!cert::hessian_product_with_bound(s.h, std::span<const double>(d).first(n),
-                                          std::span(product).first(n), error)) {
+    std::vector<double> product;
+    if (!solves.product(d, product)) {
         return DirectionReason::kNotFinite;
     }
     std::vector<double> y;
@@ -245,6 +253,63 @@ DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
     }
     r[at(l)] = 0.0;
     return give(Solves::finite(r), r, d);
+}
+
+DirectionReason ray_correction(const DirectionSystem &s, std::span<const double> rho,
+                               std::span<const double> omega, std::span<double> e,
+                               std::span<double> dy) {
+    Solves solves(s, e, -1);
+    if (rho.size() != solves.rows() || omega.size() != e.size() || dy.size() != rho.size()) {
+        throw std::invalid_argument(
+            fmt::format("correction of a direction: {} and {} residuals, {} multipliers for {} "
+                        "labels and {} rows",
+                        rho.size(), omega.size(), dy.size(), e.size(), solves.rows()));
+    }
+    std::vector<double> rows(rho.begin(), rho.end());
+    for (double &v : rows) {
+        v = -v;
+    }
+    if (s.factor.size() == 0) {
+        const DirectionReason why = solves.whole({}, -1, 0.0, rows);
+        give(why, std::vector<double>(dy.size(), 0.0), dy);
+        return give(why, solves.direction(), e);
+    }
+    if (!s.factor.stands()) {
+        return DirectionReason::kNoFactor;
+    }
+    // omega + H v for the present direction v, and y from B'y = its part in the basis.
+    std::vector<double> slope;
+    std::vector<double> y;
+    const auto price = [&] {
+        if (!solves.product(solves.direction(), slope)) {
+            return DirectionReason::kNotFinite;
+        }
+        for (std::size_t l = 0; l < slope.size(); ++l) {
+            slope[l] += omega[l];
+        }
+        return solves.transposed(slope, y);
+    };
+    DirectionReason why = solves.whole({}, -1, 0.0, rows);
+    if (why == DirectionReason::kNone) {
+        why = price();
+    }
+    if (why != DirectionReason::kNone) {
+        return why;
+    }
+    std::vector<double> u;
+    for (const Index l : s.factor.labels()) {
+        u.push_back(solves.times_column(l, y) - slope[at(l)]);
+    }
+    s.factor.solve(u);
+    why = solves.whole(u, -1, 0.0, rows);
+    if (why == DirectionReason::kNone) {
+        why = price();
+    }
+    if (why == DirectionReason::kNone) {
+        why = Solves::finite(y);
+    }
+    give(why, y, dy);
+    return give(why, solves.direction(), e);
 }
 
 void read_line(cert::SymCsrView h, std::span<const double> gradient,

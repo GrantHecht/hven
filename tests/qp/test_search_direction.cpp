@@ -305,6 +305,43 @@ TEST_F(SearchDirection, RandomProblems) {
             EXPECT_NEAR(c.curvature(column, d), 0.0, 1e-9 * (1.0 + largest(d)));
         }
 
+        // The residuals that a given correction makes give it back.
+        Values e(total, 0.0);
+        Values dy(at(m));
+        for (Index l = 0; l < n + m; ++l) {
+            if (l < m || c.factor.position(l) >= 0) {
+                e[at(l)] = static_cast<double>(draw.below(9) - 4);
+            }
+        }
+        for (double &v : dy) {
+            v = static_cast<double>(draw.below(9) - 4);
+        }
+        Values rho = c.rates(e);
+        for (std::size_t i = 0; i < at(m); ++i) {
+            rho[i] = e[at(n) + i] - rho[i];
+        }
+        Values omega(total, 0.0); // a_l'dy - (H e)_l
+        for (std::size_t i = 0; i < at(m); ++i) {
+            omega[at(n) + i] = -dy[i];
+            for (std::size_t l = 0; l < at(n); ++l) {
+                omega[l] += rows[i][l] * dy[i];
+            }
+        }
+        for (std::size_t l = 0; l < at(n); ++l) {
+            for (std::size_t k = 0; k < at(n); ++k) {
+                omega[l] -= h[l][k] * e[k];
+            }
+        }
+        Values found(total);
+        Values found_dy(at(m));
+        ASSERT_EQ(ray_correction(c.system(), rho, omega, found, found_dy), R::kNone);
+        for (std::size_t l = 0; l < total; ++l) {
+            EXPECT_NEAR(found[l], e[l], 1e-9) << l;
+        }
+        for (std::size_t i = 0; i < at(m); ++i) {
+            EXPECT_NEAR(found_dy[i], dy[i], 1e-8) << i;
+        }
+
         for (const Index l : {draw.below(m), reduced[at(draw.below(2))]}) {
             const bool is_basic = l < m;
             const Values row = is_basic ? c.row_of(l) : Values{};
@@ -551,6 +588,70 @@ TEST_F(SearchDirection, WrongInputIsRefused) {
     BasicVariable none({});
     refused([&] { return newton_direction(none.system(), m, d); });
     refused([&] { return direction_past_side(none.system(), 2, 0, row, d); });
+}
+
+// ---- a correction ------------------------------------------------------------------------------
+
+// The direction of ABasicVariable is (3/4, 5/2, -1, 0) with the multiplier 3/2.
+TEST_F(SearchDirection, OneCorrection) {
+    BasicVariable c({1});
+    Values e(4, 7.0);
+    Values dy(1, 7.0);
+    // At (1, 2, -1, 0) with 1: H d = (4, 1, 1), so omega = (2, 0) at x0 and x1.
+    ASSERT_EQ(ray_correction(c.system(), Values{0.0}, Values{2.0, 0.0, 9.0, 9.0}, e, dy), R::kNone);
+    expect_near(e, {-0.25, 0.5, 0.0, 0.0});
+    expect_near(dy, {0.5});
+    // At (1, 5/2, -1, 0) with 1: the row is 1/2, omega = (2, 1/2).
+    ASSERT_EQ(ray_correction(c.system(), Values{0.5}, Values{2.0, 0.5, 9.0, 9.0}, e, dy), R::kNone);
+    expect_near(e, {-0.25, 0.0, 0.0, 0.0});
+    expect_near(dy, {0.5});
+
+    BasicVariable none({}); // the row alone
+    ASSERT_EQ(ray_correction(none.system(), Values{0.5}, Values{2.0, 0.5, 9.0, 9.0}, e, dy),
+              R::kNone);
+    EXPECT_EQ(e, (Values{-0.25, 0.0, 0.0, 0.0}));
+    EXPECT_EQ(dy, Values{0.0});
+}
+
+TEST_F(SearchDirection, ACorrectionThatFails) {
+    using A = BasisSolver::Answer;
+    BasicVariable c({1});
+    const Values rho{0.5};
+    const Values omega{2.0, 0.5, 9.0, 9.0};
+    Values e(4, 7.0);
+    Values dy(1, 7.0);
+    const auto expect = [&](BasisSolver &solver, R reason) {
+        EXPECT_EQ(ray_correction(c.system(solver), rho, omega, e, dy), reason);
+        EXPECT_EQ(e, Values(4, 7.0));
+        EXPECT_EQ(dy, Values(1, 7.0));
+    };
+    for (int when = 0; when < 4; ++when) {
+        SCOPED_TRACE(when);
+        Hooked failing(*c.solver, [&](int call, std::span<double>) {
+            return call == when ? std::optional(A::kFailed) : std::nullopt;
+        });
+        expect(failing, R::kSolveFailed);
+        Hooked changing(*c.solver, [&](int call, std::span<double>) {
+            return call == when ? std::optional(A::kBasisChanged) : std::nullopt;
+        });
+        expect(changing, R::kBasisChanged);
+        if (when != 1) { // the solve after that one refuses what comes of it
+            Hooked spoiling(*c.solver, [&](int call, std::span<double> x) -> std::optional<A> {
+                x[0] = call == when ? kInf : x[0];
+                return std::nullopt;
+            });
+            expect(spoiling, R::kNotFinite);
+        }
+    }
+    Values one(1);
+    Values two(2);
+    const auto refused = [](auto &&call) { EXPECT_THROW((void)call(), std::invalid_argument); };
+    refused([&] { return ray_correction(c.system(), two, omega, e, dy); });
+    refused([&] { return ray_correction(c.system(), rho, one, e, dy); });
+    refused([&] { return ray_correction(c.system(), rho, omega, one, dy); });
+    refused([&] { return ray_correction(c.system(), rho, omega, e, two); });
+    c.factor.lose();
+    expect(*c.solver, R::kNoFactor);
 }
 
 // ---- the line ----------------------------------------------------------------------------------

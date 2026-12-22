@@ -52,6 +52,19 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
 
 bool good_pivot(double v) { return std::isfinite(v) && v > 0.0; }
 
+// The largest diagonal entry of R'R, or `least` if that is larger.
+HVEN_CERT_NOINLINE double largest_diagonal(std::span<const double> r, std::size_t n, double least) {
+    double out = least;
+    for (std::size_t j = 0; j < n; ++j) {
+        double sum = 0.0;
+        for (const double v : r.subspan(packed(j), j + 1)) {
+            sum += v * v;
+        }
+        out = sum > out ? sum : out;
+    }
+    return out;
+}
+
 // ---- the choice of the labels -----------------------------------------------------------------
 
 HVEN_CERT_NOINLINE void refuse_nonfinite(std::span<const double> pivot,
@@ -331,6 +344,19 @@ void ReducedFactor::add(Index label) {
     }
     r_.resize(packed(labels_.size() + 1));
     labels_.push_back(label);
+}
+
+bool ReducedFactor::accepts(double curvature, double diagonal) const {
+    if (!FpEnvGuard::supported()) {
+        return false;
+    }
+    if (!stands_) {
+        throw std::invalid_argument("reduced factor: a pivot test without a factor");
+    }
+    const FpEnvGuard guard;
+    // A diagonal entry that is not finite leaves a comparison that fails.
+    return std::isfinite(diagonal) &&
+           accepted(curvature, largest_diagonal(r_, labels_.size(), diagonal));
 }
 
 void ReducedFactor::join(Index label) {
