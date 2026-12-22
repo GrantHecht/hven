@@ -26,8 +26,23 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
-void check_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
-                 std::span<const Index> reduced) {
+bool usable(const BasisSigma &sigma) { return std::isfinite(sigma.value) && sigma.value > 0.0; }
+
+ReducedReason reason_of(BasisSolver::Answer answer, const BasicLabels &began,
+                        const BasisSolver &solver) {
+    if (answer == BasisSolver::Answer::kBasisChanged || !began.same(solver.labels())) {
+        return ReducedReason::kBasisChanged;
+    }
+    return answer == BasisSolver::Answer::kSolved ? ReducedReason::kNone
+                                                  : ReducedReason::kSolveFailed;
+}
+
+} // namespace
+
+// ---- the input ---------------------------------------------------------------------------------
+
+void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
+                         std::span<const Index> reduced) {
     if (a.rows < 0 || a.start.empty() || a.start.front() != 0 ||
         !std::is_sorted(a.start.begin(), a.start.end()) || at(a.start.back()) != a.row.size() ||
         a.row.size() != a.value.size() ||
@@ -59,19 +74,6 @@ void check_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
         seen[at(l)] = 1;
     }
 }
-
-bool usable(const BasisSigma &sigma) { return std::isfinite(sigma.value) && sigma.value > 0.0; }
-
-ReducedReason reason_of(BasisSolver::Answer answer, const BasicLabels &began,
-                        const BasisSolver &solver) {
-    if (answer == BasisSolver::Answer::kBasisChanged || !began.same(solver.labels())) {
-        return ReducedReason::kBasisChanged;
-    }
-    return answer == BasisSolver::Answer::kSolved ? ReducedReason::kNone
-                                                  : ReducedReason::kSolveFailed;
-}
-
-} // namespace
 
 // ---- the basic labels --------------------------------------------------------------------------
 
@@ -249,7 +251,7 @@ ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, const Basic
 
 ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
                                std::span<const Index> reduced, BasisSolver &solver) {
-    check_input(a, h, reduced);
+    check_reduced_input(a, h, reduced);
     const std::size_t n = at(a.cols());
     const std::size_t m = at(a.rows);
     const std::size_t count = reduced.size();
