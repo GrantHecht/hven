@@ -273,6 +273,7 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
         const KernelInput in = p.input();
         KernelOptions o;
         o.return_to_saved = c % 2 == 1;
+        o.move_row_sides = false;
         const KernelResult without = find_feasible_point(in, p.start, o);
         o.move_row_sides = true;
         const KernelResult with = find_feasible_point(in, p.start, o);

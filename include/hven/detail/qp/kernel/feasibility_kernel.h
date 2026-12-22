@@ -126,7 +126,7 @@ struct KernelOptions {
     /// range between them.
     bool crossed_rows_as_two = false;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
-    bool move_row_sides = false;
+    bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -208,8 +208,9 @@ struct KernelCounters {
     Index final_corrections_repaired = 0; ///< times that this made the tests pass
     Index rows_released = 0;              ///< releases: 0 or 1
     Index released_rows_unseen = 0;       ///< failing rows that phase 1 did not see as violated
-    /// Slacks of released rows with equal sides that were still superbasic at a feasible end, where
-    /// they become nonbasic again.
+    /// Slacks of rows with equal sides that a release had freed, or a move of the row sides that
+    /// rounding undid, and that were still superbasic at a feasible end, where they become nonbasic
+    /// again.
     Index released_slacks_fixed = 0;
     /// Ends of phase 1 without a verdict at which the point put back into its bounds was tested,
     /// i.e. the next four together: 0 or 1, and at most one more where the row sides were moved.
