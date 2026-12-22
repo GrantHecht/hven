@@ -393,10 +393,13 @@ names the review commit of its group (the Lean docstrings carry no review status
   argument of `Step.carried_diff`. The notes: the entries of the scaled matrix are exact numbers
   there, so a program must refuse a scaled entry that was rounded; and a place stands for one
   stored entry, so an entry stored in several parts is not covered. The docstrings of the second
-  part and the proof of `refresh_carried_two` are by its reader, and nothing else has read them.
-  The statements were compared by reading with an earlier copy of code that is not part of the
-  repository. Not covered: the proof steps, that the C++ performs the operations of the model,
-  overflow, and any C++ procedure. It gives no permitted wording.
+  part and the proof of `refresh_carried_two` are by its reader; a third automated reader, which
+  had proposed the form of `weylAt_sound`, read them on the same day: one docstring lacked the
+  limit of `2²⁶` entries (`nrm2Hi_any`), now added, and that of `residual_prog` now names the
+  limit on the order and that the right side is stored; otherwise they claim no more than the
+  statements. The statements were compared by reading with an earlier copy of code that is not
+  part of the repository. Not covered: the proof steps, that the C++ performs the operations of
+  the model, overflow, and any C++ procedure. It gives no permitted wording.
 
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"

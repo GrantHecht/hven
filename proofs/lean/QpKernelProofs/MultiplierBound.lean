@@ -367,7 +367,8 @@ theorem residual_ge (A : Matrix m m ℝ) (rows : m → List (m × ℝ)) (hrows :
 
 /-- **The residual of a computed solution as a program forms it**: `residual_ge` with the loop of
 `absSum_ge` for each `P i` and with the computed norms `nrm2_hi` of the two vectors, so no reading
-is left as a hypothesis. Every row has fewer than `2²⁶` stored entries. -/
+is left as a hypothesis. The order is at most `2²⁶`, every row has fewer than `2²⁶` stored entries,
+and the right side `g` consists of stored numbers. -/
 theorem residual_prog {k : ℕ} (hk : k ≤ 2 ^ 26) (A : Matrix (Fin k) (Fin k) ℝ)
     (rows : Fin k → List (Fin k × ℝ)) (hrows : ∀ i, vec (rows i) = A i)
     (hlen : ∀ i, (rows i).length + 1 ≤ 2 ^ 26) (g x : Fin k → ℝ) (hg : ∀ i, M.rep (g i)) :

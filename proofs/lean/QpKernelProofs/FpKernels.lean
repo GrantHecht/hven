@@ -403,9 +403,9 @@ theorem nrm2_sound (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.lengt
     simp only [List.mem_map]; rintro _ ⟨v, _, rfl⟩; exact mul_self_nonneg v)
   exact ⟨M.nrm2Lo_le hN hS0 h2, M.nrm2Hi_ge hN hS0 h1⟩
 
-/-- **The upper bound of a computed norm holds for any list of reals.** `nrm2_sound` asks for stored
-doubles; the laws of the model do not say that `succ` returns one. This form also covers entries
-that were rounded outward. -/
+/-- **The upper bound of a computed norm holds for any list of at most `2²⁶` reals.** `nrm2_sound`
+asks for stored doubles; the laws of the model do not say that `succ` returns one. This form also
+covers entries that were rounded outward. -/
 theorem nrm2Hi_any (xs : List ℝ) (hN : xs.length ≤ 2 ^ 26) :
     √((xs.map fun v => v * v).sum) ≤ M.nrm2Hi (M.sumSquares xs) xs.length :=
   M.nrm2Hi_ge hN (List.sum_nonneg (by
