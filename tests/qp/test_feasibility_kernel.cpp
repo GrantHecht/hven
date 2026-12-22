@@ -209,7 +209,7 @@ TEST(FeasibilityKernel, AWorkingRowBeyondItsToleranceIsSeenAtTheEnd) {
         EXPECT_EQ(s.r.counters.rows_unmet_kept, 0);
         ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
         EXPECT_EQ(s.r.reason, KernelReason::kFarkasCertificate);
-        EXPECT_TRUE(q.proves_infeasible(s.r.multipliers));
+        EXPECT_TRUE(q.proves_infeasible(s.r.multipliers, tolerance));
     }
 }
 
@@ -226,7 +226,7 @@ TEST(FeasibilityKernel, ACorrectionDoesNotMoveAVariableAboveItsBound) {
         EXPECT_EQ(s.of(T::kCorrection)[0].value, 0.0);
         EXPECT_EQ(s.r.counters.rows_released, 1);
         ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
-        EXPECT_TRUE(q.proves_infeasible(s.r.multipliers));
+        EXPECT_TRUE(q.proves_infeasible(s.r.multipliers, tolerance));
     }
 }
 
@@ -528,9 +528,9 @@ TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
         EXPECT_EQ(s.r.shift[3], 0.0);
         const double full = as_two ? 1e-6 - 0x1p-21 : back ? 1e-4 : 1e-6;
         const double expected = 0.5 * full; // the row is halved
-        const double error = as_two || !back ? 1e-13 : 1e-8 * expected;
-        EXPECT_NEAR(s.r.tolerance_lower[3], expected, error) << setting;
-        EXPECT_NEAR(s.r.tolerance_upper[3], expected, error) << setting;
+        const bool exact = as_two || !back;
+        EXPECT_NEAR(s.r.tolerance_lower[3], expected, exact ? 1e-13 : 1e-9 * expected) << setting;
+        EXPECT_NEAR(s.r.tolerance_upper[3], expected, exact ? 1e-13 : 1e-8 * expected) << setting;
     }
 }
 
@@ -1547,7 +1547,8 @@ TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
         } else if (s.r.status == KernelStatus::kInfeasible) {
             ++tally.infeasible;
             tally.proofs += s.r.counters.rows_released > 0 ? 1 : 0;
-            ASSERT_TRUE(q.within(in.trust_radius).proves_infeasible(s.r.multipliers, true))
+            ASSERT_TRUE(q.within(in.trust_radius)
+                            .proves_infeasible(s.r.multipliers, in.feasibility_tolerance))
                 << "problem " << c;
         } else {
             ++tally.without_verdict;

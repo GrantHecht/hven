@@ -251,13 +251,12 @@ struct Qp {
         return out;
     }
 
-    // Exactly: whether y proves that the rows cannot hold in the box,
+    // Exactly: whether y proves that no point of the box meets every row within `tolerance`,
     //   min over the box of sum y_i a_i'x > sum_{y_i>0} y_i row_upper_i + sum_{y_i<0} y_i
-    //   row_lower_i,
-    // where a crossed pair is the range between its two values. False if y weights a side that does
-    // not exist.
-    // The range between two crossed sides counts; with crossed_rows_as_two both sides of a row do.
-    bool proves_infeasible(const std::vector<double> &y, bool crossed_rows_as_two = false) const {
+    //   row_lower_i + sum |y_i| tolerance.
+    // The caller's sides count, also where those of a row cross; the box has the range between two
+    // crossed bounds. False if y weights a side that does not exist.
+    bool proves_infeasible(const std::vector<double> &y, double tolerance = 1e-9) const {
         using namespace cert_oracle;
         const auto exists = [](double v) { return v > -kInf && v < kInf; };
         if (y.size() != row_lower.size()) {
@@ -268,14 +267,12 @@ struct Qp {
             if (y[i] == 0.0) {
                 continue;
             }
-            const double range = y[i] > 0.0 ? std::max(row_upper[i], row_lower[i])
-                                            : std::min(row_lower[i], row_upper[i]);
-            const double own = y[i] > 0.0 ? row_upper[i] : row_lower[i];
-            const double side = crossed_rows_as_two ? own : range;
+            const double side = y[i] > 0.0 ? row_upper[i] : row_lower[i];
             if (!exists(side)) {
                 return false;
             }
             gap = dy_sub(gap, dy_mul(decode(y[i]), decode(side)));
+            gap = dy_sub(gap, dy_mul(dy_abs(decode(y[i])), decode(tolerance)));
         }
         for (std::size_t j = 0; j < lower.size(); ++j) {
             Dyadic w = dy_zero();

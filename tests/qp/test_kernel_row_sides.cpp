@@ -332,7 +332,9 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
         const KernelResult with = find_feasible_point(in, p.start, o);
         ASSERT_EQ(end_defect(in, with), "") << c;
         if (with.status == KernelStatus::kInfeasible) {
-            ASSERT_TRUE(p.q.within(p.trust_radius).proves_infeasible(with.multipliers)) << c;
+            ASSERT_TRUE(p.q.within(p.trust_radius)
+                            .proves_infeasible(with.multipliers, in.feasibility_tolerance))
+                << c;
         }
         if (with.row_sides.moved == 0) {
             ASSERT_EQ(with.status, without.status) << c;
@@ -535,7 +537,7 @@ TEST(KernelCrossedRows, AProofReadsTheCallersSides) {
     const Outcome s = solve(q, kAsTwo);
     ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(s.r.reason, KernelReason::kFarkasCertificate);
-    EXPECT_TRUE(q.proves_infeasible(s.r.multipliers, true));
+    EXPECT_TRUE(q.proves_infeasible(s.r.multipliers));
 }
 
 TEST(KernelCrossedRows, RandomProblemsNearTheLimit) {
@@ -552,7 +554,9 @@ TEST(KernelCrossedRows, RandomProblemsNearTheLimit) {
         const KernelResult with = find_feasible_point(in, p.start, o);
         ASSERT_EQ(end_defect(in, with, true), "") << c;
         if (with.reason == KernelReason::kFarkasCertificate) {
-            ASSERT_TRUE(p.q.within(p.trust_radius).proves_infeasible(with.multipliers, true)) << c;
+            ASSERT_TRUE(p.q.within(p.trust_radius)
+                            .proves_infeasible(with.multipliers, in.feasibility_tolerance))
+                << c;
         }
         bool any = false;
         for (std::size_t i = 0; i < in.row_lower.size(); ++i) {

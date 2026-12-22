@@ -45,7 +45,7 @@ void expect_undecided(const KernelResult &r) {
 void expect_proved(const Qp &q, const KernelResult &r) {
     ASSERT_EQ(r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate);
-    EXPECT_TRUE(q.proves_infeasible(r.multipliers, true));
+    EXPECT_TRUE(q.proves_infeasible(r.multipliers));
     EXPECT_EQ(r.proofs.limit_margin, 1);
     EXPECT_EQ(r.row_sides.moved, 0);
     EXPECT_EQ(r.counters.clamped_points, 0);
@@ -106,10 +106,20 @@ TEST(KernelProofs, WithFreeVariablesOnlyTheFirstMarginIsLeft) {
     const Qp q = rows(1.0);
     const KernelResult far = solve(q.input());
     ASSERT_EQ(far.status, KernelStatus::kInfeasible);
-    EXPECT_TRUE(q.proves_infeasible(far.multipliers, true));
+    EXPECT_TRUE(q.proves_infeasible(far.multipliers));
     EXPECT_EQ(far.proofs.limit_margin, 0);
     // No point satisfies the rows within the tolerance, but this one passes the row test.
     EXPECT_TRUE(accepts(q.input(), {0x1p60, -0x1p60}));
+}
+
+// The check of these tests asks for as much as "infeasible" says: a gap beyond the weighted
+// tolerances of the rows, here 2e-9, exactly.
+TEST(KernelProofs, TheCheckAsksForMoreThanTheTolerancesOfTheRows) {
+    const std::vector<double> y{1.0, -1.0};
+    EXPECT_FALSE(gap_at(0.0, 1e-9, {-1.0, 1.0}).proves_infeasible(y));
+    EXPECT_FALSE(gap_at(0.0, 2.0 * 1e-9, {-1.0, 1.0}).proves_infeasible(y));
+    EXPECT_TRUE(gap_at(0.0, std::nextafter(2.0 * 1e-9, 1.0), {-1.0, 1.0}).proves_infeasible(y));
+    EXPECT_FALSE(gap_at(0.0, 3e-9, {-1.0, 1.0}).proves_infeasible(y, 1e-6));
 }
 
 // Rows whose own sides cross, and the caller's side counts.
@@ -145,7 +155,9 @@ TEST(KernelProofs, RandomProblemsNearTheLimit) {
         const KernelResult without = solve(in, false, p.start);
         const KernelResult with = solve(in, true, p.start);
         if (with.proofs.limit_margin == 1) {
-            ASSERT_TRUE(p.q.within(p.trust_radius).proves_infeasible(with.multipliers, true)) << c;
+            ASSERT_TRUE(p.q.within(p.trust_radius)
+                            .proves_infeasible(with.multipliers, in.feasibility_tolerance))
+                << c;
             ASSERT_NE(without.status, KernelStatus::kFeasible) << c;
             won += without.status == KernelStatus::kNumericalError ? 1 : 0;
         } else {
@@ -162,6 +174,7 @@ struct Derived {
     KernelResult r;
     std::vector<double> lower; // the box of the second reading
     std::vector<double> upper;
+    double tolerance = 0.0;
 };
 
 // `q` is the problem in the box that the certificates are read against.
@@ -169,6 +182,7 @@ Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &sta
     Derived out;
     out.lower = q.lower;
     out.upper = q.upper;
+    out.tolerance = in.feasibility_tolerance;
     KernelOptions o;
     o.derive_sides = true;
     o.trace = [&](const TraceEvent &e) {
@@ -190,7 +204,7 @@ Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &sta
     if (c.certified == 0) {
         EXPECT_TRUE(out.r.status != KernelStatus::kInfeasible ||
                     out.r.reason != KernelReason::kFarkasCertificate ||
-                    q.proves_infeasible(out.r.multipliers, true));
+                    q.proves_infeasible(out.r.multipliers, out.tolerance));
     }
     return out;
 }
@@ -216,7 +230,7 @@ bool proves(const Qp &q, const Derived &d) {
     Qp box = q;
     box.lower = d.lower;
     box.upper = d.upper;
-    return rows.follow(d.lower, d.upper, 4) && box.proves_infeasible(d.r.multipliers, true);
+    return rows.follow(d.lower, d.upper, 4) && box.proves_infeasible(d.r.multipliers, d.tolerance);
 }
 
 void expect_proved_with(Index sides, const Qp &q, const Derived &d) {
@@ -385,7 +399,7 @@ TEST(KernelDerivedSides, AProofByTheDerivedSidesAndTheFirstMargin) {
     EXPECT_EQ(d.r.proofs.limit_margin, 0);
     // The derived sides are part of the proof: the multipliers alone show nothing.
     EXPECT_TRUE(proves(q, d));
-    EXPECT_FALSE(q.proves_infeasible(d.r.multipliers, true));
+    EXPECT_FALSE(q.proves_infeasible(d.r.multipliers));
     // The point returned with the proof passes the row test.
     EXPECT_TRUE(accepts(q.input(), d.r.x, d.r.snapped, true));
     EXPECT_EQ(d.r.rows_beyond_tol, 0);
