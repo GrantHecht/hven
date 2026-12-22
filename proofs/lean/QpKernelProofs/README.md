@@ -359,6 +359,22 @@ names the review commit of its group (the Lean docstrings carry no review status
   right. Not covered: the proof steps, how large the residuals of a real solve are, other orders of summation, overflow, and any C++
   procedure. It gives no permitted wording.
 
+- **Group 17, the bound of `‖B⁻¹‖_F²` from a reading by rows** (`PhiConvert`, and the events
+  `freshRows` and `nucleusRows` of `LuCert`) — statement review, 2026-12-21, read before it was
+  committed (`c909c3311`). Two automated authors wrote and read it: each statement was read by the
+  one that did not write it, and by no other reader. First part, 5 theorems (`frobConvert_sound`,
+  `streamSigmaLoGuarded_frob`, `po_l2a_phi`, `frobConvert_needs_frob`, `third_trigger_implied`): 3
+  FAITHFUL, 2 FAITHFUL WITH NOTE, "SIGNOFF: yes". The notes: the order in which a column is summed,
+  and a hypothesis on `σ²·Φ` that was only argued. The reader answered both with statements of its
+  own. Second part, 11 theorems, the definitions `rowPhi`, `rowResidOrd` and `RowReading` and the
+  two events, written by that reader and read by the author of the first part: 9 FAITHFUL, 2
+  FAITHFUL WITH NOTE (`po_l2a_phi_ordered`, `refresh_rows_consistent`), "SIGNOFF: yes". The notes:
+  that entries which are not stored may be left out of a sum is said in a docstring and not proved;
+  the example does not say which event it uses. `refresh_invariant` keeps its text and now also
+  covers the two events. The statements were compared by reading with code that is not yet part of
+  the repository. Not covered: the proof steps, that the C++ performs the operations of the model,
+  overflow, and any C++ procedure. It gives no permitted wording.
+
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
   (2 blocking findings, both in the text at the head of the module: it equated a small `G` with
@@ -485,6 +501,7 @@ Linux implementations.
 | `Phase1RT.lean` | two-phase kernel rules | one phase-1 iteration: the ratio test, the breakpoint search, the per-call box (group 17) |
 | `SnapBox.lean` | two-phase kernel rules | a crossed pair within tolerance is snapped to one point; the window around the centre is ordered (group 17) |
 | `TwoSum.lean` | two-phase kernel rules | TwoSum is exact on the 53-bit grid with gradual underflow and no overflow; an inhabitant of `FPModelR` on that grid (group 17) |
+| `PhiConvert.lean` | two-phase kernel rules | a reading by approximate inverse rows bounds `‖B⁻¹‖_F²` without the dimension as a factor (group 17) |
 | `LuCert.lean` | two-phase kernel rules | signed slack reduction, a lower bound on `σ_min` from triangular factors, the refresh rule (group 17) |
 | `RepairInput.lean` | two-phase kernel rules | with slacks selected first, a repair round removes structural columns only (group 17) |
 | `KernelTerminal.lean` | two-phase kernel rules | the guard for a skipped blocker, multipliers of a snapped variable, infeasibility over a larger box (group 17) |
@@ -1321,7 +1338,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
-### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`)
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`; the `PhiConvert` row and the two events of the `LuCert` row @ `c909c3311`)
 
 *(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
 code exists. Independent automated readers compared each statement with the design; "reviewed" means that the statements
@@ -1351,8 +1368,9 @@ variable is nonbasic at a side that does not exist after the entry and through p
 `LuCert` only docstrings changed.
 
 Four kinds of result, not to be confused:
-- *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `LuCert`, `KernelTerminal`,
-  `MultiplierBound`, `SlopeBound`. The exponent range is unbounded, so overflow is outside the statements;
+- *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `PhiConvert`, `LuCert`,
+  `KernelTerminal`, `MultiplierBound`, `SlopeBound`. The exponent range is unbounded, so overflow is
+  outside the statements;
 - *the 53-bit grid*: `TwoSum` proves exactness for every nearest rounding with subnormals, without overflow. It
   cannot be derived from the laws of `FPModel` (`twosum_not_from_FPModel`);
 - *abstract machines*: `TermRep`, `TermZero`, `ResetModel`, `Phase1Labels`, `EntryLabels`, `RebasisStart`,
@@ -1369,7 +1387,8 @@ Four kinds of result, not to be confused:
 | `Phase1RT` | `search_ends_passing`, `pivot_passes`, `held_sides`, `clamp_reread`, `stays_in_box` | for an eligible entering variable the two-pass ratio test ends at a finite step, at a basic variable that passed the element test or at a side or breakpoint of the entering variable itself; every exchange pivot is at least `τ` in magnitude; sides that were held stay held after the clamped step, and a point in the box stays in it; after a clamped step the residual of a row differs from its shift by a bounded amount | one phase-1 iteration; rounding monotone with `fl 0 = 0`; the inner difference is assumed not to overflow; residuals in `clamp_reread` are exact |
 | `SnapBox` | `snap_box_consistent`, `window_ordered`, `window_inf`, `centre_rep` | a box crossed by at most the tolerance is snapped to one point within the tolerance of both sides; the trust-region window cannot cross | finite sides are doubles; the half-width is not negative |
 | `TwoSum` | `twoSum_exact`, `twosum_decision`, `window_rounds_inward` | the entry decision `l − u ≤ t` is exact; the stored window can be smaller than the exact one, so infeasibility in it does not carry over | `l`, `u`, `t` are doubles; operands in the order `(l, −u)`; no overflow; subnormals kept |
-| `LuCert` | `slack_red_signed`, `nucleusConv_sound`, `po_l1_lusol`, `Refresh.refresh_invariant` | with slack columns `±e_i`, a bound for the nucleus gives one for the basis; a lower bound on `σ_min` from triangular factors with a certified residual; from a start without a bound, the refresh rule never stores an unsound one | how bounds on the inverses of the triangular factors are computed is not modelled; the reading from factors is switched off in the rule |
+| `PhiConvert` | `po_l2a_phi`, `po_l2a_phi_ordered`, `RowReading.sound`, `sigmaOfPhi_sound`; limit `frobConvert_needs_frob`; `third_trigger_implied` | the guarded reading by approximate inverse rows returns `σ` with `σ·‖B⁻¹‖_F ≤ 1`, so `(1 /up σ) /up σ` bounds `‖B⁻¹‖_F²`; the way back from a bound to a `σ` of the same kind; a refresh trigger on `σ` that follows from the one on the bound and its estimate | needs what the reading proves: for a `σ` that is only at most `σ_min(B)` the statement is false and the factor `m` is needed (`frobConvert_needs_frob`, a LOGICAL COUNTERMODEL); the upper readings of the norms are hypotheses; at most one entry for each row and column, in any order; no overflow; that the estimate is close to the true norm is not claimed; the instance `rowReading_consistent` is degenerate |
+| `LuCert` | `slack_red_signed`, `nucleusConv_sound`, `po_l1_lusol`, `Refresh.refresh_invariant` | with slack columns `±e_i`, a bound for the nucleus gives one for the basis; a lower bound on `σ_min` from triangular factors with a certified residual; from a start without a bound, the refresh rule never stores an unsound one, whether a reading is converted with the dimension as a factor or, for a reading by rows, without it | how bounds on the inverses of the triangular factors are computed is not modelled; the reading from factors is switched off in the rule; when a reading is due is not modelled |
 | `RepairInput` | `slack_isLib`, `round_spec`, `rounds_le`, `slacks_first_needed`, `remove_ne_fails` | with slacks selected first a repair round removes structural columns only, and there are at most as many rounds as structural columns at the start; without that order a round can remove nothing | the library facts are hypotheses; `rounds_le` assumes that every round names a column; that a rejected basis names a column is not derived |
 | `KernelTerminal` | `depblk_guard_sound`, `depblk_guard_fp`, `depblk_zero_tol_fp`, `snapped_kkt`, `label_sound_snapped`, `label_sound_hull` | the guard for a skipped blocker is sound, and as computed it never holds at tolerance zero; the multiplier of a snapped variable, of either sign, splits into two valid ones; infeasibility of a box carries over to boxes inside it | computed rate and residual are given numbers |
 | `MultiplierBound` | `zt_defect`, `rhoHi_ge`, `mult_err`, `mult_err_cheap`, `neg_certified`, `pos_certified`, `certified_iff`, `slack_err`, `mult_scaled`, `slope_err_exact`; limit `sigma_needed` | for any computed solution of the transposed system, the computed multiplier of a column differs from the exact one of the stored basis by at most a bound made of the residual, a lower bound of the smallest singular value, the norm of the column, the rounding of one dot product and the error of the gradient; a sign read beyond the bound is the exact sign; if no exact multiplier lies between minus twice its bound and 0, exactly the negative ones are certified | the lower bound of the singular value is a hypothesis, which an estimate of a condition number does not give; without it a sign read beyond the bound can be false (`sigma_needed`, a LOGICAL COUNTERMODEL in exact arithmetic); no overflow; the entries are taken in the stored order, without fused operations; the upper readings are hypotheses, `rhoHi_ge` proves the one of the residual from the others; the only instance (`certified_example`) is degenerate; nothing about termination |

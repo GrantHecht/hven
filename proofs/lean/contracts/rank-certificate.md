@@ -119,7 +119,8 @@ UNGUARDED `po_l2a_sound` is not an executable contract (its `σ_lo` may be `≤ 
 "Assertable" = a runtime check or a validation the C++ can state; "not assertable" = an exact
 (analytic) fact or an operation-shape requirement the code cannot check about itself, with the
 test that stands in for it. Rows L1–L8 map the theorems' hypotheses; rows L9–L17 are the review's
-implementation requirements (the C++ work order).
+implementation requirements (the C++ work order); rows L18–L21, added 2026-12-21, treat the bound of
+`‖B⁻¹‖_F²` that is stored with `σ_lo`.
 
 | # | Row | Lean source | Class | Assertable? | Assert / test shape |
 |---|---|---|---|---|---|
@@ -140,6 +141,10 @@ implementation requirements (the C++ work order).
 | L15 | Edge test, binary64 one-row check (review; reproduced in a Python transcription) | documented in `BandFp.lean` group 16c — not a Lean theorem | test oracle | — | `B = X̂ = [1]`: `ρ_acc = 14η`, `ξ_acc = 0x1.0000000000006p+0`, `σ_lo = 0x1.ffffffffffff6p-1`, the final guard passes |
 | L16 | **errata G16 (binding)**: final `σ_lo = div_dn(num, sqrt_up(ξ_acc))` finite and STRICTLY POSITIVE, else UNRESOLVED | `streamSigmaLoGuarded` test 4; `streamSigmaLoGuarded_refuses` | code-checkable guard | assertable | `if (!(std::isfinite(sigma_lo) && sigma_lo > 0.0)) return UNRESOLVED;` — the pattern of `rank_certificate.cpp:264-266` @ `61aad73a5`; test: `ξ_acc = +∞` gives `div_dn(num, +∞) = pred(0) = −η` unguarded and must end UNRESOLVED |
 | L17 | Compute `K := σ_up /up σ_lo` and issue BAND only AFTER L16 | `band_window` needs `0 < σ_lo` (`band_untied_refuted`) | code-checkable (control flow) | assertable | `assert(sigma_lo > 0.0)` before forming `K`; test: no BAND verdict with `σ_lo ≤ 0` |
+| L18 | Bound of the inverse: `Φ_hi = div_up(div_up(1.0, sigma_lo), sigma_lo)`, computed after L16; finite and `> 0`, else UNRESOLVED. No factor `m`: the reading proves `σ_lo·‖B⁻¹‖_F ≤ 1` | `po_l2a_phi`, `frobConvert_sound` (`PhiConvert.lean`) | operation shape + code-checkable guard | assertable (the guard) | `if (!(std::isfinite(phi_hi) && phi_hi > 0.0)) return UNRESOLVED;`; never divide by `sigma_lo * sigma_lo`, which can underflow; tests: `σ_lo = 1` gives `0x1.0000000000002p+0`, `σ_lo = 2⁻⁵¹²` must end UNRESOLVED |
+| L19 | `Φ_hi` is stored as its own number and never formed again from a stored `σ_lo`. A lower bound that proves only `σ_lo ≤ σ_min(B)` (the dense reading, triangular factors) is converted with the factor: `(m /up σ_lo) /up σ_lo` | `frobConvert_needs_frob`, `r1Convert_sound`, `all_slack_certificate` | operation shape | not assertable | test: the all-slack basis of dimension `m` stores `σ_lo = 1` and `Φ_hi = m` |
+| L20 | At most one stored entry for each row and column. The order of the entries in a column is free: the error bound of L4 does not depend on it | `rowResidOrd_err`, `po_l2a_phi_ordered` | code-checkable precondition | assertable | refuse a matrix with a repeated entry before the reading; test: a column stored in descending order of rows |
+| L21 | Basis from its nucleus: `Φ = add_up(mul_up(add_up(1, mul_up(ν, ν)), Φ₁₁), s)`, then `σ_lo = div_dn(1.0, sqrt_up(Φ))`, both finite and `> 0` | `nucleusConv_sound` (`LuCert.lean`), `sigmaOfPhi_sound`, `Refresh.Step.nucleusRows` | operation shape + code-checkable guard | assertable (the guard) | as L18; test: exact oracle `‖B⁻¹‖_F² ≤ Φ` for a basis with slacks |
 
-Counts: 17 rows — 10 assertable (L1, L3, L7, L8, L11–L14, L16, L17); 6 not assertable, each
-with its stand-in test (L2, L4, L5, L6, L9, L10); 1 test oracle (L15).
+Counts: 21 rows — 13 assertable (L1, L3, L7, L8, L11–L14, L16–L18, L20, L21); 7 not assertable,
+each with its stand-in test (L2, L4, L5, L6, L9, L10, L19); 1 test oracle (L15).
