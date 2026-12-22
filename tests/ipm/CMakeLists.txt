@@ -20,6 +20,7 @@ set(_hven_ipm_sources
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp
     test_ipm_default_search.cpp
+    test_ipm_entry_point_candidate.cpp
     test_ipm_last_point_candidate.cpp
     test_ipm_late_writes.cpp
     test_ipm_evaluation_containment.cpp

@@ -2505,12 +2505,11 @@ class IpmSolverImpl {
     // the phase's first iterate), snapshots XSL/RHS into best_xsl_scratch_/
     // best_rhs_scratch_, snapshots bound_duals_ into best_bound_duals_scratch_
     // (the z pair has no XSL/RHS-carried counterpart), and records the
-    // criterion value and iteration index. The return_best_ / restoration-
+    // criterion value. Returns whether it did. The return_best_ / restoration-
     // active guard stays at the call sites, which differ in why they are
     // reached; only the scoring and snapshot live here.
-    void track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,
-                            const VectorXd &RHS, double &BestCriteriaVal, int &BestIter,
-                            bool &recorded);
+    bool track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,
+                            const VectorXd &RHS, double &BestCriteriaVal, bool &recorded);
 
     /// True when the best tracker runs: a return-best option, an installed
     /// callback or a stop token that can fire. Latched at the

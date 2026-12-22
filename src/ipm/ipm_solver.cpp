@@ -2972,10 +2972,9 @@ std::uint64_t hven::detail::IpmSolverImpl::next_owner_id() {
     return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-void hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterate> &iters, int i,
+bool hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterate> &iters, int i,
                                                      const VectorXd &XSL, const VectorXd &RHS,
-                                                     double &BestCriteriaVal, int &BestIter,
-                                                     bool &recorded) {
+                                                     double &BestCriteriaVal, bool &recorded) {
     const IpmIterate &iter = iters.back();
     // The convergence feasibility (max of the two residuals; NaN if either is), the same
     // quantity the result's `convergence.feasibility` reports.
@@ -3012,10 +3011,9 @@ void hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
         this->best_elapsed_scratch_ =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - this->entry_time_)
                 .count();
-        // The scored row's index in the history, not the loop's: a restoration return drops its
-        // row, so the history can be shorter than i + 1.
-        BestIter = static_cast<int>(iters.size()) - 1;
+        return true;
     }
+    return false;
 }
 
 void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
@@ -3701,7 +3699,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     Eigen::VectorXd &BestXSL = this->best_xsl_scratch_;
     Eigen::VectorXd &BestRHS = this->best_rhs_scratch_;
     double BestCriteriaVal = 1.0e10;
-    int BestIter = 0;
+    // The best iterate's own row, kept with it: a restoration's entry point is recorded before the
+    // entry, and the row the table keeps for it is written after.
+    IpmIterate best_row;
     // Whether common.return_best substitutes the best iterate for an exit whose raw verdict
     // is @p raw: the shared rule over the RESOLVED status, so an exit that
     // reports kInfeasible, kInterrupted or a status outside the mode never does.
@@ -3949,6 +3949,34 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // more record than `iters` exactly when the trace and the event stream did.
     Index terminal_rows = 0;
     int i = 0;
+    // Offers the iterate of the table's last row to the best-iterate tracker, and keeps its row and
+    // its reading by the acceptable tier where it is recorded.
+    const auto offer_last_row = [&] {
+        if (!this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, best_recorded))
+            return;
+        best_row = iters.back();
+        best_acceptable = this->iterate_acceptable(best_row);
+    };
+    // A RESTORATION'S ENTRY, from every door. The point it is entered from is an iterate like any
+    // other, but the tracker is suspended by the end of its iteration: it is offered here, before
+    // the entry changes the measure of the rows and the multipliers. `row` holds the original
+    // problem's residuals from the top of the iteration. A door after the factorization sees the
+    // mu-form bound terms in the primal block; the tracker keeps the form an iteration's top
+    // builds.
+    const auto enter_restoration = [&](const IpmIterate &row, double prim_obj, double barr_obj,
+                                       double theta) {
+        if (this->best_tracking_armed()) {
+            if (this->bounds_)
+                v_rhs.prim_grad().swap(this->bound_grad_scratch_);
+            iters.push_back(row);
+            offer_last_row();
+            iters.pop_back();
+            if (this->bounds_)
+                v_rhs.prim_grad().swap(this->bound_grad_scratch_);
+        }
+        this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu, theta, feas_stall, row,
+                                         true);
+    };
     // THE LAST POINT AS A CANDIDATE. The tracker scores a point at the end of the iteration that
     // starts from it. Where a phase spends its last iteration on a restoration's return, or on a
     // restoration's entry before that iteration's step, the point it stands on starts none, so it
@@ -3976,9 +4004,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     const auto record_last_point = [&](const IpmIterate &row) {
         // The row is not one of the phase's iterations: it is in the table for the tracker alone.
         iters.push_back(row);
-        this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter, best_recorded);
+        offer_last_row();
         iters.pop_back();
-        best_acceptable = this->iterate_acceptable(row);
         last_point_row = row;
         last_point_best = true;
     };
@@ -4694,9 +4721,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     this->emit_iter(*sink, iters);
                     Printtimer.stop();
                 }
-                // Only a recorded best is substituted: a phase that entered restoration before the
-                // tracker ran has none, and BestXSL is then empty or a previous phase's (as at the
-                // G-RB door).
+                // Only a recorded best is substituted: a phase that offered no finite iterate has
+                // none, and BestXSL is then empty or a previous phase's (as at the G-RB door).
                 // Nor is it when the exit point's own objective could not be evaluated.
                 if (detail::is_finite(restoration_true_obj) && rb_applies(ExitCode) &&
                     best_recorded) {
@@ -4789,10 +4815,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // restoration handling above).
             if (this->best_tracking_armed() &&
                 !(this->restoration_ && this->restoration_->is_active())) {
-                this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
-                                         best_recorded);
-                if (BestIter == static_cast<int>(iters.size()) - 1)
-                    best_acceptable = this->iterate_acceptable(iters.back());
+                offer_last_row();
             }
 
             // SITE 1 OF 2 (`ipm.iter`): the CONVERGE-CHECK EARLY EXIT,
@@ -4991,6 +5014,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         if (last_point_improves(row))
                             record_last_point(row);
                         iters.push_back(row);
+                    } else if (this->best_tracking_armed()) {
+                        offer_last_row();
                     }
                     this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu, theta_fs,
                                                      feas_stall, Citer, false);
@@ -5096,10 +5121,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // where the tracker is suspended.
             if (this->best_tracking_armed() &&
                 !(this->restoration_ && this->restoration_->is_active())) {
-                this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
-                                         best_recorded);
-                if (BestIter == static_cast<int>(iters.size()) - 1)
-                    best_acceptable = this->iterate_acceptable(iters.back());
+                offer_last_row();
             }
             // kStopReturnBest: the best iterate is the returned point, as at the
             // return_best exits below; an empty tracker leaves the shown point.
@@ -6068,8 +6090,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // pre-stage, whose trial would be the very direction the
                     // exhausted factorization produced -- the same precedent as
                     // the un-evaluable-step dispatch in the chain below.
-                    this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu, violation_sk,
-                                                     feas_stall, Citer, true);
+                    enter_restoration(Citer, prim_obj, barr_obj, violation_sk);
                     alpha = 0.0;
                     resolved_depth = kRecoveryDepthRestoration;
                 } else if (kkt_no_numerics_numeric) {
@@ -6173,8 +6194,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         watchdog_reverted = true;
                     } else if (this->restoration_ && !this->restoration_->is_active() &&
                                this->restoration_->entry_permitted(violation_ue, ctx)) {
-                        this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
-                                                         violation_ue, feas_stall, Citer, true);
+                        enter_restoration(Citer, prim_obj, barr_obj, violation_ue);
                         alpha = 0.0;
                         Citer.accepted = false;
                         // Deliberately overwrites resolved_depth on a watchdog-resolved
@@ -6293,9 +6313,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         Citer.iteration);
                     break;
                 }
-                this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
-                                                 this->constraint_violation_l1(v_rhs), feas_stall,
-                                                 Citer, true);
+                enter_restoration(Citer, prim_obj, barr_obj, this->constraint_violation_l1(v_rhs));
                 alpha = 0.0;
                 break;
             }
@@ -6391,9 +6409,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         line_search_abort = true;
                     }
                 } else {
-                    this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
-                                                     this->constraint_violation_l1(v_rhs),
-                                                     feas_stall, Citer, true);
+                    enter_restoration(Citer, prim_obj, barr_obj,
+                                      this->constraint_violation_l1(v_rhs));
                     alpha = 0.0;
                 }
                 break;
@@ -6463,9 +6480,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // report a mixed-scale winner.
         if (this->best_tracking_armed() &&
             !(this->restoration_ && this->restoration_->is_active())) {
-            this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter, best_recorded);
-            if (BestIter == static_cast<int>(iters.size()) - 1)
-                best_acceptable = this->iterate_acceptable(iters.back());
+            offer_last_row();
         }
 
         // SITE 2 OF 2 (`ipm.iter`): the ORDINARY END-OF-ITERATION site, after
@@ -7138,7 +7153,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         return_best_applied ? last_point_best : returned_unmeasured || entry_dropped_row;
     const IpmIterate &ret_row = stash_exit            ? this->resto_stash_.row
                                 : last_point_returned ? last_point_row
-                                : return_best_applied ? iters[static_cast<std::size_t>(BestIter)]
+                                : return_best_applied ? best_row
                                                       : iters.back();
     // The four residual columns of the row selected just above; written per
     // phase, last phase wins. Scales and the restoration-mode caveat:

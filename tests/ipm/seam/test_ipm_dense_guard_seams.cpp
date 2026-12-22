@@ -561,9 +561,9 @@ TEST(IpmNoNumericsSeam, ALadderEndingWithoutNumericsReturnsTheBestIterateUnderRe
 }
 
 // The 0.2.1 search (nested restoration on) with return_best: the first factorization leaves no
-// numerics, so restoration is entered before the best-iterate tracker has recorded a row. The
-// solve must end without substituting a best it never recorded (it read an empty snapshot, a
-// segfault, before the guard) and must not claim one.
+// numerics, so restoration is entered before any iteration has ended. The entry point is the one
+// iterate recorded (nothing was, and an empty snapshot was read, a segfault, before the guard): the
+// solve returns it as the best, described in the original problem's measure.
 TEST(IpmNoNumericsSeam, TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirstRecord) {
     // The 0.2.1 search, written out (it reached the crash: nested restoration entered before the
     // best tracker recorded a row).
@@ -590,18 +590,22 @@ TEST(IpmNoNumericsSeam, TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirs
     EXPECT_NE(r.status, hven::SolveStatus::kOptimal) << r.message;
     ASSERT_EQ(r.x.size(), 4);
     EXPECT_TRUE(r.x.allFinite());
-    EXPECT_FALSE(r.returned_best_iterate) << r.message;
-    // No best was substituted, so the result describes the last row, as without return_best.
+    EXPECT_TRUE(r.returned_best_iterate) << r.message;
+    ASSERT_TRUE(r.best_iterate.has_value());
+    EXPECT_EQ(r.x, r.best_iterate->x);
+    // The same point as without return_best, whose block is the restoration's last row.
     o.common.return_best = hven::ReturnBest::kNever;
     RecordedSolve plain;
     {
         const Armed armed(1);
         ASSERT_NO_THROW(plain = solve_hs071_dense(o));
     }
+    EXPECT_EQ(r.status, plain.result.status);
     EXPECT_EQ(r.x, plain.result.x);
-    EXPECT_EQ(r.convergence.stationarity, plain.result.convergence.stationarity);
-    EXPECT_EQ(r.convergence.feasibility, plain.result.convergence.feasibility);
-    EXPECT_EQ(r.convergence.complementarity, plain.result.convergence.complementarity);
+    EXPECT_EQ(r.f, plain.result.f);
+    // At the start of hs071 the equality, sum of squares = 40, is violated by about 12.
+    EXPECT_NEAR(r.convergence.equality, std::abs(r.x.squaredNorm() - 40.0), 1e-10);
+    EXPECT_GT(r.convergence.equality, 10.0);
 }
 
 // Restoration configured: the numeric refusal at the first iteration enters it, with no step and

@@ -229,10 +229,11 @@ struct SolveResult {
     /// Armed whenever a return-best option is on, an iteration callback is
     /// installed or SolveBudget::stop can fire. Never affects the trajectory.
     /// Best by the shared ordering (see ReturnBest; interior-point: last phase that ran), over the
-    /// caller's own iterates, never a feasibility-restoration point; the point restoration returned
-    /// in a phase's last iteration is the caller's again, and counts. Every vector is filled;
-    /// `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's own event (a point
-    /// returned in the last iteration has none: its `iteration` is the next one's number).
+    /// caller's own iterates, never a feasibility-restoration point; the point restoration was
+    /// entered from is one of them, and so is the one it returned in a phase's last iteration.
+    /// Every vector is filled; `iteration`, `step_norm` and `ipm`/`sqp` are those of the iterate's
+    /// own event (a point returned in the last iteration has none: its `iteration` is the next
+    /// one's number).
     /// @ref returned_best_iterate says whether the primary point is this one.
     /// Invariant, both engines: returned_best_iterate implies best_iterate is set.
     /// It is set whenever the best was substituted for the primary point

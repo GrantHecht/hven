@@ -127,6 +127,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   one: on inequality constraints the order of "best" reads the solver's own residual, which
   includes the slack variables. The next phase can take another path and end with another status,
   better or worse. Solves with one phase, and all solves with `return_best` off, keep their path.
+- **Changed: `common.return_best`, `best_iterate` and `kStopReturnBest` also consider the point at
+  which feasibility restoration was entered.** It is an ordinary iterate, but it was not compared,
+  so a worse one could be returned. A solve that enters restoration in its first iteration now has
+  a best iterate. No evaluation is added. With several phases this too can move the point the next
+  phase starts at, with the consequences named in the entry above.
 
 ## 0.2.2 — exact bounds, termination and reporting
 
