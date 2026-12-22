@@ -1913,3 +1913,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.LsSlack.debt_no_cycle
 #print axioms GlobalizationProofs.LsSlack.charged_no_cycle
 #print axioms GlobalizationProofs.LsSlack.uncharged_theta_not_tendsto
+#print axioms GlobalizationProofs.LsSlack.charged_step_debt
+#print axioms GlobalizationProofs.LsSlack.charged_no_cycle_all
+#print axioms GlobalizationProofs.LsSlack.debt_no_cycle_all
+#print axioms GlobalizationProofs.LsSlack.charged_no_period_owing
+#print axioms GlobalizationProofs.LsSlack.measures_can_repeat
+#print axioms GlobalizationProofs.LsSlack.charged_step_owing
+#print axioms GlobalizationProofs.LsSlack.charged_tail
+#print axioms GlobalizationProofs.LsSlack.charged_tail_rel
+#print axioms GlobalizationProofs.LsSlack.charged_theta_tendsto_rel
+#print axioms GlobalizationProofs.LsSlack.funnel_theta_tendsto_rel

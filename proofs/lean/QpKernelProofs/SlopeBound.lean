@@ -19,7 +19,8 @@ the exact slope along the stored `p`.
 * `least_certified`: a test on computed numbers that shows that a label is the least one.
 
 Scope. No bound of a singular value is used, so nothing is said about the exact solution of the
-linear system or about the sign of a multiplier. The step is the exact point `x + αp`: a rounded
+linear system, nor, but for `least_certified`, about the sign of a multiplier; there the error
+bounds of the multipliers are a hypothesis. The step is the exact point `x + αp`: a rounded
 step, a clamped or a snapped coordinate is not covered. The list of members is fixed; `step_lowers`
 is about the signed distances to the sides, which are the violations only as long as no member
 passes its side. That the lists contain every violated member is for the caller to ensure: a member
@@ -311,7 +312,8 @@ end Fp
 that a negative value is wrong. The label `j` is certified, and every label before it is certified
 on the other side: `e ≤ d̂`. Then `j` is the least label with a negative exact multiplier. A label
 for which both signs are wrong (a superbasic one) must not come before `j`: for it `0 ≤ d` is not
-enough. -/
+enough. `ι` is the type of the labels that the rule may choose; all others are left out of it. The
+test fails if a label before `j` is undecided, or certified but not taken; then nothing is said. -/
 theorem least_certified {ι : Type*} (r : ι → ι → Prop) (dh d e : ι → ℝ)
     (h : ∀ j, |dh j - d j| ≤ e j) {j : ι} (hj : e j < -dh j) (hb : ∀ i, r i j → e i ≤ dh i) :
     d j < 0 ∧ ∀ i, r i j → 0 ≤ d i :=

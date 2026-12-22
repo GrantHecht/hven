@@ -19,7 +19,8 @@ Results.
 1. `debt_no_cycle`, `charged_no_cycle`: with either rule no run is eventually periodic in the
    measures AND the promises. This is weaker than `filter_no_cycle`, which excludes a period in the
    measures alone. That is false here: null steps whose promises are small and have a small sum are
-   all accepted.
+   all accepted. "No cycle" means not for ever; it gives no useful limit on the number of steps
+   (`carry_null_steps`).
 2. `uncharged_theta_not_tendsto` (**RULE-LEVEL**): with `DebtStep` and ANY `u`, `θ → 0` fails.
 3. `charged_isRun`: a run of `ChargedStep` IS a run of the exact reference method for the values
    `φ - e`. So `charged_theta_tendsto` and `charged_T1` follow from `WB_theorem1` and

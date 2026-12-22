@@ -18,7 +18,8 @@ assumed that the value tested at a trial is the value used as "current" at the n
 * `slackAccept`: the rule with the slack granted at every step.
 * `carryAccept`, `debtNext`: the carried rule; it is not in the code at 22b0d355d. The slack is
   granted once per stretch and not once per step (what was used is carried as a debt), and only
-  when the promised decrease is at most `κ δ`.
+  when the promised decrease is at most `κ δ`. This limits the loss of a stretch, not the number of
+  its steps: for a small `η` steps without decrease end only after very many (`carry_null_steps`).
 
 **Scope.** Consecutive f-type accepts at one barrier parameter. Not modelled: the rounding of the
 tests themselves, h-type steps between f-type steps, second-order corrections, steps taken without
@@ -528,7 +529,8 @@ theorem carry_refuses_reported {η Ft e : ℝ} (hη : 0 < η) (he : 0 ≤ e)
   carry_refuses_null hη he (by norm_num) (by norm_num) hF
 
 /-- **What is left below the limit.** `K ≥ 1` null steps of constant promise `m ≤ κ δ` are all
-accepted exactly when `K · η m ≤ δ`. For a small `η` this is finite but can be large. -/
+accepted exactly when `K · η m ≤ δ`. For a small `η` this is finite but large: `m ≤ κ δ` admits
+every `K ≤ 1 / (η κ)`, which is `2 · 10⁷` for `η = 10⁻⁸` and `κ = 5`. -/
 theorem carry_null_steps {η κ δ F m : ℝ} (hη : 0 ≤ η) (hm : 0 ≤ m) (hlim : m ≤ κ * δ) {K : ℕ}
     (hK : 0 < K) : (∀ k < K, carryAccept η κ δ F F m (k * (η * m))) ↔ K * (η * m) ≤ δ := by
   have h0 : 0 ≤ η * m := mul_nonneg hη hm
@@ -547,7 +549,7 @@ theorem carry_null_steps {η κ δ F m : ℝ} (hη : 0 ≤ η) (hm : 0 ≤ m) (h
 
 /-- Without the limit on the promise (`κ` so large that it never binds) the example with `off = 10⁶`
 and `η = 10⁻⁸` ends after exactly three null accepts: three fit in the slack, four do not
-(`carry_null_steps`). -/
+(`carry_null_steps`). It ends so soon only because the promise is about `3 · 10⁷` slacks. -/
 theorem carry_reported_three :
     (3 : ℝ) * (1 / 10 ^ 8 * (64 / 1000)) ≤ 10 / 2 ^ 52 * (10 ^ 6 + 19 / 1000) ∧
       ¬ (4 : ℝ) * (1 / 10 ^ 8 * (64 / 1000)) ≤ 10 / 2 ^ 52 * (10 ^ 6 + 19 / 1000) := by
