@@ -191,6 +191,38 @@ TEST_F(StrictAllocation, TheDescentCertificate) {
     EXPECT_EQ(n.guarded, 0);
 }
 
+TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
+    const std::array<Index, 3> outer{0, 2, 4};
+    const std::array<Index, 4> inner{0, 1, 0, 1};
+    const std::array<double, 4> values{2.0, 1.0, 1.0, 2.0};
+    const SymCsrView h{2, outer.data(), inner.data(), values.data()};
+    const std::array<double, 2> c{-1.0, 0.0};
+    const std::array<double, 2> x{0.5, 0.5};
+    const std::array<double, 2> d{1.0, 0.0};
+    std::array<double, 2> g{};
+    std::array<double, 2> eps_g{};
+    std::array<double, 2> h_d{};
+    std::array<double, 2> eps_h{};
+    double tolerance = 0.0;
+    LineModel rounded{};
+    LineModel exact{};
+    StepChoice step{};
+    const Count n = run([&] {
+        (void)scaled_tolerance(h, c, x, 1e-8, tolerance);
+        (void)gradient_with_bound(h, c, x, g, eps_g);
+        (void)hessian_product_with_bound(h, d, h_d, eps_h);
+        rounded = bound_line_model(h, g, eps_g, d, h_d, eps_h);
+        exact = exact_line_model(h, c, x, d);
+        step = choose_step(exact, 1.0);
+        (void)slope_within(-1.0, tolerance, 1.0, 3);
+        (void)certify_descent(step.alpha, rounded, g, eps_g, h_d, eps_h, eps_h, 2.0);
+    });
+    EXPECT_GT(tolerance, 0.0);
+    EXPECT_TRUE(rounded.valid);
+    EXPECT_EQ(exact.kappa_hat, 2.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
 TEST_F(StrictAllocation, TheMultiplierBound) {
     const std::array<Index, 3> start{0, 2, 3};
     const std::array<Index, 3> row{0, 1, 1};
