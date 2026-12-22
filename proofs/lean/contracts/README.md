@@ -994,7 +994,8 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     review (2026-12-22, one automated reader): the definition of `rowsFin`, the notes at KM-2 and
     KM-2b, the remarks "not merged yet" in the model, and the choice about the second run, all
     asked for by the reader; `resumed_finite` in a stronger form, and other entry multipliers in
-    `missing_objective_exits`, both suggested by the reader.
+    `missing_objective_exits`, both suggested by the reader. The reader has read the final form
+    too and asked for one more sentence at KM-2, which is there now.
 
 ---
 

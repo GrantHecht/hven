@@ -2592,8 +2592,9 @@ theorems, and three changes of texts, all made: what `rowsFin` means exactly, th
 and KM-2b, and the remark that the change is not merged yet at three more places. **Changed after
 the review, on the reader's suggestion:** `resumed_finite` also says what the state after the
 resume is, and `missing_objective_exits` starts from entry multipliers that are not `0` and has
-two more lines. The reader had checked in Lean, outside this library, statements of this kind; no
-other reader has seen the final form. **Not checked by the reader:** a build, the line numbers at
-`907091f84`, the code after the change, which does not exist yet, and a run with an overflow of
-the Lagrangian sum. The rows of the contract are to be pinned again when the change is merged.
-Reviewed means that the statements and the prose are faithful as scoped, nothing more.
+two more lines. The same reader has read these final forms and the changed texts @ `a57f3e454`,
+without compiling them: sign-off, with one more sentence at KM-2, which was added. No other reader
+has seen them. **Not checked by the reader:** a build, the line numbers at `907091f84`, the code
+after the change, which does not exist yet, and a run with an overflow of the Lagrangian sum. The
+rows of the contract are to be pinned again when the change is merged. Reviewed means that the
+statements and the prose are faithful as scoped, nothing more.
