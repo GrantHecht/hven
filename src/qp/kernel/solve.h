@@ -174,7 +174,8 @@ class Solve {
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
     // Phase 1 has no violated side left.
     Next hand_over();
-    // The only way to kFeasible, right after both tests have passed at x.
+    // The only way to kFeasible, right after both tests have passed at x; before the optimality
+    // phase, once the release has been used, also if only cert::read_end_point has.
     void end_feasible();
     // Both tests of an end point.
     void read_tests(std::span<const double> x);
@@ -309,6 +310,7 @@ class Solve {
 
     bool release_used_ = false;       // never cleared
     std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
+    bool optimize_ = false;           // the optimality phase follows
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
     cert::EndPoint end_point_;

@@ -942,6 +942,10 @@ Solve::Next Solve::hand_over() {
             end_feasible();
             return Next::kEnd;
         }
+        if (optimize_ && release_used_ && end_point_.passed) {
+            end_feasible(); // good enough for the optimality phase, which does not call it feasible
+            return Next::kEnd;
+        }
         if (m_ == 0 || release_used_) {
             end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
             return Next::kEnd;
@@ -1333,6 +1337,7 @@ void Solve::phase1(Index cap) {
 }
 
 void Solve::run(const KernelStart &start, bool optimize) {
+    optimize_ = optimize;
     Index inequalities = 0;
     for (Index i = 0; i < m_; ++i) {
         inequalities += p_.fixed(n_ + i) ? 0 : 1;
@@ -1351,7 +1356,7 @@ void Solve::run(const KernelStart &start, bool optimize) {
     };
     run_to_end([&] {
         solve(start, out_.iteration_cap);
-        while (optimize && out_.status == KernelStatus::kFeasible &&
+        while (optimize_ && out_.status == KernelStatus::kFeasible &&
                optimality(out_.iteration_cap) == Next::kReentry) {
             phase1(out_.iteration_cap);
         }

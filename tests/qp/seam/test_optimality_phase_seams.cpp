@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
+#include <hven/detail/qp/kernel/feasibility_kernel_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
 
@@ -34,6 +35,7 @@ using hven::kernel_test::Qp;
 using S = LabelState;
 using Factor = hven::detail::testing::BasisFactorSeam;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
+using Phase1 = hven::detail::testing::FeasibilityKernelSeam;
 
 constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 const std::vector<double> kOptimum{10.0, -6.0};
@@ -46,6 +48,7 @@ class OptimalityPhaseSeams : public ::testing::Test {
     static void reset() {
         Factor::reset();
         Phase::reset();
+        Phase1::reset();
     }
     KernelResult solve() {
         trace.clear();
@@ -502,6 +505,70 @@ TEST_F(OptimalityPhaseSequence, ReentriesAreFew) {
     EXPECT_EQ(r.counters.resets_b, 0);
     EXPECT_EQ(r.optimality.reentries, 2);
     EXPECT_EQ(r.expand_length, 25);
+}
+
+// Phase 1 goes on after the reset, and the limit ends it: the multipliers of the phase before are
+// not those of this point.
+TEST_F(OptimalityPhaseSequence, TheLimitAfterAReentryReturnsNoMultipliers) {
+    bool after_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        after_reset = after_reset || e.kind == TraceKind::kReset;
+    };
+    options.max_iterations = 5;
+    const KernelResult without = solve();
+    EXPECT_EQ(without.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(without.optimality.reentries, 0);
+    EXPECT_NE(without.row_multipliers, std::vector<double>(kRows, 0.0));
+    after_reset = false;
+    Phase::refuses_end_point = [&] { return std::exchange(after_reset, false); };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.iterations, 5);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>(kRows, 0.0));
+    EXPECT_EQ(r.bound_multipliers, std::vector<double>(kRows, 0.0));
+}
+
+// A row that the release left unseen fails the caller's tolerance again. The point is an end point
+// all the same, and the optimality phase starts from it. From then on nothing returns to the point
+// of the release, however the solve ends.
+TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
+    q = Qp({{1.0, 3e-11}, {0.0, 1.0}}, {{0.0, 0.0}, {1e5, kInf}}, {{0.0, 1.0}, {0.0, 1e6}});
+    q.cost = {1.0, 1.0};
+    Phase1::hides_after_release = [](Index l) { return l == 2; };
+    options.return_to_saved = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
+    EXPECT_EQ(r.rows_beyond_tol, 1);
+
+    bool started = false;
+    on_event = [&](const TraceEvent &e) {
+        started = started || e.kind == TraceKind::kOptimalityPhase;
+    };
+    Factor::on_solve = [&](Factor::Solve, std::span<double> out) {
+        if (started) {
+            out[0] = kNan;
+        }
+    };
+    const KernelResult failed = solve();
+    ASSERT_TRUE(started);
+    EXPECT_EQ(failed.reason, KernelReason::kBasis);
+    EXPECT_EQ(failed.counters.rows_unmet_kept, 0);
+    EXPECT_TRUE(events(trace, TraceKind::kReturn).empty());
+
+    // The end point is refused as well: nothing starts.
+    on_event = nullptr;
+    Factor::reset();
+    int tests = 0;
+    Phase1::on_end_point = [&](std::span<double> x) { x[0] = ++tests == 1 ? 0.0 : 1.0; };
+    options.return_to_saved = false;
+    const KernelResult far = solve();
+    EXPECT_EQ(far.reason, KernelReason::kFeasibilityUncertified) << to_string(far.reason);
+    EXPECT_EQ(far.optimality.starts, 0);
 }
 
 // A repair inside the move of a reset at an answer: the move is not made again, the answer is not
