@@ -585,9 +585,15 @@ bool Solve::improves(Index l, double d, double threshold) const {
 }
 
 namespace {
-// Heap order: the largest reduced cost first, ties to the smallest label.
+// THE PRICING RULE, in this one place: whether label a is to enter before label b, given the sizes
+// of their reduced costs. The largest first, ties to the smallest label. It must be a strict total
+// order of the labels: that phase 1 ends when steps have length 0 rests on it.
+constexpr bool enters_before(double size_a, Index a, double size_b, Index b) {
+    return size_a > size_b || (size_a == size_b && a < b);
+}
+// The same as a heap order, the first to enter on top.
 constexpr auto kWorse = [](const auto &a, const auto &b) {
-    return a.size < b.size || (a.size == b.size && a.label > b.label);
+    return enters_before(b.size, b.label, a.size, a.label);
 };
 } // namespace
 
@@ -611,7 +617,9 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
             barred = barred || improves(l, d, threshold_);
         } else if (improves(l, d, threshold_)) {
             candidates.push_back({std::abs(d), l, d > 0.0 ? -1.0 : 1.0});
-        } else if (improves(l, d, 0.0) && std::abs(d) > within_.size) {
+        } else if (improves(l, d, 0.0) &&
+                   (within_.label < 0 ||
+                    enters_before(std::abs(d), l, within_.size, within_.label))) {
             within_ = {std::abs(d), l, d > 0.0 ? -1.0 : 1.0};
         }
     }
