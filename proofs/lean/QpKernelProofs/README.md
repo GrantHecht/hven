@@ -232,15 +232,16 @@ names the review commit of its group (the Lean docstrings carry no review status
   the draft: "SIGNOFF: yes, with the text changes N1 and N2 applied", no blocking finding; they were applied.
   That reader wrote `endNone_without_run`, `side_split` and `passes_between`. The second reader read these three,
   `path_without_run` (shortened after the first reading), three docstrings and the texts for this README in the
-  form with these changes: every statement true, but "SIGNOFF: no (2 blocking findings)", both on wording. The
+  form with these changes: the four statements true, but "SIGNOFF: no (2 blocking findings)", both on wording. The
   docstrings of `passes_between` and `passes_work` spoke of every state between two events, the theorem of one;
-  and two README texts said "every run" without the condition that a restart empties the ineligible set. Both are
-  closed with the second reader's own words, taken over unchanged, and so are the notes on `entry_passes_work`
-  and `endNone_without_run`. `PricingLink` at `6935fbf48` is byte for byte the file that this reader compiled with
-  them; the code is the one that was read. There was no further reading after these changes, and no other reader
-  has seen the four docstrings. Read by no reader: this record, and the entry for the module in
-  `QpKernelProofs.lean`. Not covered: the proof steps, how many events return to pricing, and any C++ procedure.
-  It gives no permitted wording.
+  and two README texts left out the condition that a restart empties the ineligible set. Both are closed with the
+  second reader's own words, taken over unchanged, and so are the notes on `entry_passes_work` and
+  `endNone_without_run`. `PricingLink` at `6935fbf48` is byte for byte the file that this reader compiled with
+  them; the code is the one that was read. This reader then read the changes in place at `76042cfea` and ended
+  with "SIGNOFF: yes", on condition of two text changes: the entry for the module in `QpKernelProofs.lean`, and
+  this record. Both are made in this reader's words. No other reader has seen these two texts, the four
+  docstrings or the new README texts. Not covered: the proof steps, how many events return to pricing, and any
+  C++ procedure. It gives no permitted wording.
 
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
