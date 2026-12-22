@@ -642,6 +642,11 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
         }
         EXPECT_NEAR(diagonal, column.residuals.entry.back(), 1e-14);
     }
+    // In another order they are the same basis; with one of them missing they are not.
+    std::vector<Index> now(began.labels.rbegin(), began.labels.rend());
+    EXPECT_TRUE(began.same(now));
+    now.pop_back();
+    EXPECT_FALSE(began.same(now));
     const std::vector<double> units{1.0, 1.0, 1.0};
     cert::ReducedBasis wrong = basis(f.reduced);
     wrong.unit = units;

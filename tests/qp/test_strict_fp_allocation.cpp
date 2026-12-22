@@ -328,7 +328,7 @@ TEST_F(StrictAllocation, TheReducedFactor) {
         ReducedFactor f(2);
         f.start(p, label);
         stands = f.remove(0) && f.remove(0) && f.append(7, only) && f.append(8, first);
-        stands = stands && f.make(matrix);
+        stands = stands && f.make(matrix) && f.accepts(1.0, 1.0);
         f.solve(b);
     });
     EXPECT_TRUE(stands); // the work was done
