@@ -139,17 +139,17 @@ enum class KernelStatus : std::uint8_t {
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
     /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
-    /// one of three things is known of the objective; finished->second_order says which. It is
+    /// one of three things is known of the objective; finished->report says which. It is
     /// convex, or the caller has said so and the word is not tested: then, if that is true, no
     /// point that meets the bounds and the rows is better by more than an amount that grows with
-    /// its distance from x and with the size of the multipliers (terminal_caps.h). x need not be
-    /// the only minimizer. Or it is proved to curve upwards in every direction that keeps the
-    /// working sides: then x is a strict local minimizer of a problem that differs from this one
-    /// within the tolerances of the tests, but for a side with a very small multiplier, which can
-    /// lie further away; a better point can exist elsewhere. None of the three says that the
-    /// objective is within a tolerance of the best value. No limit on the sum of the row violations
-    /// is read. kOptimal alone never stands for descent: the objective at x can be above that of
-    /// the start, and finished->caps.objective encloses it.
+    /// its distance from x and with the size of the cost, of H x and of the objective
+    /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
+    /// every direction that keeps the working sides: then x is a strict local minimizer of a
+    /// problem that differs from this one within the tolerances of the tests, but for a side with a
+    /// very small multiplier, which can lie further away; a better point can exist elsewhere. None
+    /// of the three says that the objective is within a tolerance of the best value. No limit on
+    /// the sum of the row violations is read. kOptimal alone never stands for descent: the
+    /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     kOptimal,
     kInexact,   ///< nothing was left to release, but one of these conditions is not met: the reason
     kNoVerdict, ///< the optimality phase needs a rule that this version does not have
@@ -338,7 +338,7 @@ struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
     /// Of kBasis. Otherwise a status of the basis that did not end the solve: kSideOutOfReach,
-    /// FinishedPoint::second_order.
+    /// FinishedPoint::report.
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 

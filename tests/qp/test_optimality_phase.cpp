@@ -1017,7 +1017,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             if (r.status == KernelStatus::kOptimal) {
                 EXPECT_EQ(hven::kernel_test::terminal_defect(in, r), "");
                 ASSERT_TRUE(r.finished.has_value());
-                if (r.finished->second_order == hven::detail::cert::SecondOrder::kCertifiedStrict) {
+                if (r.finished->report == hven::detail::cert::SecondOrder::kCertifiedStrict) {
                     ++strict;
                     strict_superbasic +=
                         std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic) > 0
@@ -1025,7 +1025,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
                             : 0;
                     EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
                 } else {
-                    EXPECT_EQ(r.finished->second_order, hven::detail::cert::SecondOrder::kConvex);
+                    EXPECT_EQ(r.finished->report, hven::detail::cert::SecondOrder::kConvex);
                     EXPECT_TRUE(convex);
                 }
             }
