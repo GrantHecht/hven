@@ -130,7 +130,7 @@ Solve::Next Solve::optimality(Index cap) {
 
 bool Solve::start_optimality() {
     two_.on = true;
-    two_.carried = -1;
+    (void)two_.let_go();
     two_.released = -1;
     two_.start_reduced = true;
     two_.evaluated.clear();
@@ -317,7 +317,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         return read_gradient() ? Next::kGoOn : Next::kEnd;
     }
     ++out_.optimality.reentries;
-    two_.carried = -1;
+    (void)two_.let_go();
     clear_reduced();
     for (Index l = 0; l < total(); ++l) {
         if (state(l) == LabelState::kTemporary && !relabel(l, LabelState::kSuperbasic)) {
@@ -603,7 +603,7 @@ void Solve::undo_release() {
         return; // it entered the basis or became nonbasic at another side
     }
     ++out_.optimality.releases_undone;
-    two_.carried = -1;
+    (void)two_.let_go();
     // Its side and shift are what they were: a reset in between has left its row where it was, but
     // for rounding.
     (void)relabel(q, two_.released_from);
@@ -612,6 +612,7 @@ void Solve::undo_release() {
 Solve::Work Solve::read_direction(Index q, double rate) {
     two_.far.clear();
     std::fill(two_.direction.begin(), two_.direction.end(), 0.0);
+    two_.direction[at(q)] = rate; // before the solve: a renewal that is repeated reads it here
     if (m_ > 0) {
         std::fill(rhs_.begin(), rhs_.end(), 0.0);
         if (is_slack(q)) {
@@ -636,7 +637,6 @@ Solve::Work Solve::read_direction(Index q, double rate) {
             two_.direction[at(labels[c])] = by_position_[c];
         }
     }
-    two_.direction[at(q)] = rate;
     two_.renew = false;
     two_.updates = layer_.factor().updates();
     two_.factorization = layer_.factor().counters().working_factorizations;
@@ -897,7 +897,11 @@ Solve::Work Solve::follow_direction() {
         testing::OptimalityPhaseSeam::on_direction(two_.direction, factors_are_updated());
     }
 #endif
-    if (two_.renew) { // in exact arithmetic the same direction
+    if (two_.renew) {           // in exact arithmetic the same direction
+        if (two_.carried < 0) { // excluded by let_go(); without a label there is nothing to read
+            raise(BasisReason::kLuContractViolation);
+            return Work::kEnd;
+        }
         Work work = form_reduced(false);
         if (work != Work::kGoOn) {
             return work;
@@ -908,11 +912,12 @@ Solve::Work Solve::follow_direction() {
         work = read_direction(two_.carried, two_.direction[at(two_.carried)]);
         if (work == Work::kGoOn) {
             work = conjugate(two_.carried);
+            out_.optimality.directions_renewed +=
+                work == Work::kGoOn || work == Work::kAgain ? 1 : 0;
         }
         if (work != Work::kGoOn) {
             return work;
         }
-        ++out_.optimality.directions_renewed;
     }
     const cert::SymCsrView h = p_.hessian();
     const std::span<const double> gradient = std::span<const double>(cost_).first(at(n_));
@@ -1179,7 +1184,7 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
 Solve::Work Solve::add_side(const Stop &stop, bool moved) {
     const Index l = stop.label;
     if (l == two_.carried) {
-        two_.carried = -1;
+        (void)two_.let_go();
         side_[at(l)] = stop.side;
         if (is_slack(l)) {
             read_shift(l - n_);
@@ -1232,7 +1237,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
         }
     }
     if (consumed) {
-        two_.carried = -1;
+        (void)two_.let_go();
     }
     side_[at(l)] = stop.side;
     if (is_slack(l)) {

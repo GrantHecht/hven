@@ -318,7 +318,7 @@ void Solve::pass_over(Index l) {
 }
 
 Solve::Work Solve::join_carried() {
-    const Index q = std::exchange(two_.carried, -1);
+    const Index q = two_.let_go();
     two_.released = -1; // it stays where it is, also if it has not moved
     if (!two_.reduced.full()) {
         join(q, Joined::kMinimizer);
@@ -358,7 +358,7 @@ Solve::Work Solve::turn_carried(Index l, std::span<const double> row, bool &stay
 }
 
 bool Solve::hold_carried() {
-    const Index q = std::exchange(two_.carried, -1);
+    const Index q = two_.let_go();
     two_.released = -1;
     ++out_.reduced.carried_to_temporary;
     return relabel(q, LabelState::kTemporary);

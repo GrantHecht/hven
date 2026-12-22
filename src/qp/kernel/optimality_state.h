@@ -7,6 +7,7 @@
 // within its iterations, beside the state it shares with the feasibility phases (solve.h).
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
@@ -63,10 +64,17 @@ struct OptimalityState {
     basis::Index released = -1;
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
-    // The factors the direction was formed with, and whether it is to be formed anew.
+    // The factors the direction was formed with, and whether that of the carried label is to be
+    // formed anew. INVARIANT: `renew` only with carried >= 0. So the carried label is given up in
+    // one way alone, by let_go().
     basis::Index factorization = 0;
     basis::Index updates = 0;
     bool renew = false;
+    // There is no carried label any more. Returns what it was, or -1.
+    basis::Index let_go() {
+        renew = false;
+        return std::exchange(carried, -1);
+    }
 
     // Sides that the ratio test had passed over and that belong to the direction: they count for
     // the rest of the iteration, as long as the direction stays.

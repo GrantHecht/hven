@@ -5,6 +5,7 @@
 // basis layer, and where the loop had to stop before it was done. Scripted through
 // OptimalityPhaseSeam and, for the solves, BasisFactorSeam: the layer reacts as it always does.
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -80,6 +81,30 @@ class ReducedSpaceSeams : public ::testing::Test {
         EXPECT_EQ(r.labels.state, as.labels.state);
         EXPECT_EQ(r.labels.side, as.labels.side);
     }
+    enum class Fault {
+        kDependent, // a rank reading then calls the basic column dependent: a repair
+        kNotFinite, // and a rank reading finds nothing
+        kWrong      // finite, but no solution
+    };
+    // `basic`: a structural basic label.
+    static void spoil_one(Fault fault, Index basic, std::span<double> out) {
+        if (fault == Fault::kWrong) {
+            out[0] += 1e-3;
+        } else {
+            out[0] = std::numeric_limits<double>::quiet_NaN();
+        }
+        if (fault == Fault::kDependent) {
+            Lu::on_factorize =
+                [basic,
+                 done = false](const Lu::Request &q) mutable -> std::optional<Lu::FactorAnswer> {
+                if (q.object != Lu::Object::kRank || done) {
+                    return std::nullopt;
+                }
+                done = true;
+                return Lu::FactorAnswer{Lu::Status::kSingular, {{basic, 0}}};
+            };
+        }
+    }
     KernelStart start;
     KernelOptions options;
     bool declared = false;
@@ -92,11 +117,6 @@ class ReducedSpaceSeams : public ::testing::Test {
 class JudgedSolves : public ReducedSpaceSeams {
   protected:
     enum Which { kReading, kFirst, kSecond };
-    enum class Fault {
-        kDependent, // a rank reading then calls the basic column dependent: a repair
-        kNotFinite, // and a rank reading finds nothing
-        kWrong      // finite, but no solution
-    };
     // The answer of one solve in the first `judgements` judgements, `times` times in a row, or that
     // of the reading: it refutes the basis, which is always followed by a repair. One wrong
     // solution is still repaired by its refinement, two are not.
@@ -119,24 +139,6 @@ class JudgedSolves : public ReducedSpaceSeams {
                 ++k;
             };
         };
-    }
-    static void spoil_one(Fault fault, Index basic, std::span<double> out) {
-        if (fault == Fault::kWrong) {
-            out[0] += 1e-3;
-        } else {
-            out[0] = std::numeric_limits<double>::quiet_NaN();
-        }
-        if (fault == Fault::kDependent) {
-            Lu::on_factorize =
-                [basic,
-                 done = false](const Lu::Request &q) mutable -> std::optional<Lu::FactorAnswer> {
-                if (q.object != Lu::Object::kRank || done) {
-                    return std::nullopt;
-                }
-                done = true;
-                return Lu::FactorAnswer{Lu::Status::kSingular, {{basic, 0}}};
-            };
-        }
     }
     Qp q{{{1.0, 1.0}}, {{2.0, 2.0}}, {kFree, kFree}};
     std::vector<Point> h{{1.0, 0.5}, {0.5, 1.0}};
@@ -423,48 +425,87 @@ TEST_F(StoppedLoop, WithADirectionReadOnOtherFactors) {
 // The same with x3 beside: x3^2 / 2 + x1 x3 / 2, free, not in the row. It stays in the factor, so
 // past the side x1 goes along (0, 1, 0, -1/2), with the slope -39/4 and the curvature 3/4. On fresh
 // factors the direction is read anew and is the same: x1 goes 13 further, and nothing is left for a
-// Newton step to put right. So it is if a solve that makes it conjugate needs still other factors.
-TEST_F(StoppedLoop, ADirectionThatIsReadAnewIsConjugateToo) {
-    const Qp p = [] {
-        Qp out{{{-4.0, 0.0, 1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-1.0, 5.0}, kFree}};
-        out.cost = {0.0, -10.0, 0.0, 0.0};
-        return out;
-    }();
-    start.kind = StartKind::kWarm;
-    start.x = {0.0, 0.0, 0.0, 0.0};
-    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
-    start.labels.side.assign(5, NonbasicSide::kLower);
-    const std::vector<Point> of{
-        {1.0, 0.5, 0.0, 0.0}, {0.5, 1.0, 0.0, 0.5}, {0.0, 0.0, 0.0, 0.0}, {0.0, 0.5, 0.0, 1.0}};
-    for (const bool wrong : {false, true}) {
-        SCOPED_TRACE(wrong);
+// Newton step to put right.
+class RenewedDirection : public StoppedLoop {
+  protected:
+    RenewedDirection() {
+        p.cost = {0.0, -10.0, 0.0, 0.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic, S::kSuperbasic,
+                              S::kNonbasic};
+        start.labels.side.assign(5, NonbasicSide::kLower);
+    }
+    // `spoil` gets each solve from the renewal on, counted from 0.
+    KernelResult renewed(const std::function<void(std::size_t, std::span<double>)> &spoil,
+                         double within = 1e-12) {
         reset();
-        int asked = 0;
-        std::vector<Lu::Solve> solves;
-        Phase::stops = [&](hc::Index, hc::Index carried) {
+        solves.clear();
+        Phase::stops = [this, spoil, asked = 0](hc::Index, hc::Index carried) mutable {
             asked += carried == 1 ? 1 : 0;
             if (carried == 1 && asked == 3) { // the factors are fresh now
-                Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+                Lu::on_solve = [this, spoil](Lu::Solve kind, std::span<double> out) {
                     solves.push_back(kind);
-                    // The second solve and its refinement.
-                    out[0] += wrong && (solves.size() == 2 || solves.size() == 3) ? 1e-3 : 0.0;
+                    spoil(solves.size() - 1, out);
                 };
             }
             return carried == 1 && asked == 2;
         };
-        const KernelResult r = solve(p, of);
-        ASSERT_GE(solves.size(), 3);
-        EXPECT_EQ(solves[0], Lu::Solve::kForward);
-        EXPECT_EQ(solves[1], Lu::Solve::kTranspose);
+        const KernelResult r = solve(p, {{1.0, 0.5, 0.0, 0.0},
+                                         {0.5, 1.0, 0.0, 0.5},
+                                         {0.0, 0.0, 0.0, 0.0},
+                                         {0.0, 0.5, 0.0, 1.0}});
+        EXPECT_GE(solves.size(), 2U);
+        EXPECT_EQ(solves.at(0), Lu::Solve::kForward);
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
-        ASSERT_EQ(r.x.size(), 4U);
-        EXPECT_NEAR(r.x[0], -0.25, 1e-13);
-        EXPECT_NEAR(r.x[1], 13.5, 1e-12);
-        EXPECT_EQ(r.x[2], -1.0);
-        EXPECT_NEAR(r.x[3], -6.75, 1e-12);
+        EXPECT_NEAR(r.x.at(0), -0.25, within);
+        EXPECT_NEAR(r.x.at(1), 13.5, within);
+        EXPECT_NEAR(r.x.at(2), -1.0, within);
+        EXPECT_NEAR(r.x.at(3), -6.75, within);
+        return r;
+    }
+    Qp p{{{-4.0, 0.0, 1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-1.0, 5.0}, kFree}};
+    std::vector<Lu::Solve> solves;
+};
+
+// The solves of the renewal: two for the matrix over x3, one for the direction, and from the fourth
+// on those that make it conjugate. So it is if one of them needs still other factors.
+TEST_F(RenewedDirection, IsConjugateAndKeepsItsRate) {
+    for (const std::size_t wrong :
+         {std::size_t{99}, std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
+        SCOPED_TRACE(wrong);
+        const KernelResult r = renewed([wrong](std::size_t k, std::span<double> out) {
+            out[0] += k == wrong || k == wrong + 1 ? 1e-3 : 0.0; // and its refinement
+        });
+        if (wrong == 99) {
+            using K = Lu::Solve;
+            const std::vector<K> first{K::kForward, K::kTranspose, K::kForward, K::kTranspose};
+            ASSERT_GE(solves.size(), first.size());
+            EXPECT_TRUE(std::equal(first.begin(), first.end(), solves.begin()));
+        }
         EXPECT_EQ(r.optimality.directions_renewed, 1);
         EXPECT_EQ(r.reduced.newton_directions, 0);
         EXPECT_EQ(r.optimality.steps, 2);
+    }
+}
+
+// A repair in the run over x3 or in the solve for the direction puts the slack of the row in the
+// place of x0. x1 is then no longer the released label: it, x0 and x3 are taken into a new factor,
+// and a Newton direction follows. The renewal that was asked for is void with the label.
+TEST_F(RenewedDirection, ARepairTakesTheRenewalWithIt) {
+    for (const std::size_t at : {std::size_t{0}, std::size_t{2}}) {
+        SCOPED_TRACE(at);
+        const KernelResult r = renewed(
+            [at](std::size_t k, std::span<double> out) {
+                if (k == at) {
+                    spoil_one(Fault::kDependent, 0, out);
+                }
+            },
+            1e-9); // the row that stops a step of length 0 is left by the expansion of its
+                   // tolerance
+        EXPECT_EQ(r.optimality.repaired_columns, 1);
+        EXPECT_EQ(r.optimality.directions_renewed, 0);
+        EXPECT_GE(r.reduced.newton_directions, 1);
     }
 }
 

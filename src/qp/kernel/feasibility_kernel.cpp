@@ -177,7 +177,7 @@ bool Solve::absorb(const LayerOutcome &o) {
         count_.repair_in_phase1 += iterations_ > 0 ? repaired : 0;
     }
     if (o.event != LayerEvent::kDone) {
-        two_.carried = -1; // its direction is one of the old basis
+        (void)two_.let_go(); // its direction is one of the old basis
         if (two_.on) {
             clear_reduced(); // and so is the matrix
             two_.start_reduced = true;
