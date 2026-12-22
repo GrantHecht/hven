@@ -51,7 +51,7 @@ struct DirectionSystem {
     BasisSolver &solver; ///< not used if there is no row
 };
 
-/// The four below write `d` only if they return kNone; otherwise it is what it was. All throw
+/// The next four write `d` only if they return kNone; otherwise it is what it was. All throw
 /// std::invalid_argument for sizes that do not fit and labels that do not belong where they stand.
 
 /// `multiplier` by label, g_s - a_s'pi; read at the labels of the factor, which must not be empty.
@@ -76,6 +76,17 @@ newton_direction(const DirectionSystem &s, std::span<const double> multiplier, s
 /// others, d and `row` are void, and nothing here can notice it as long as l is still basic.
 [[nodiscard]] DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
                                                   std::span<const double> row, std::span<double> d);
+
+/// One correction of a direction d that is to be read to more digits than a solve gives
+/// (ray_certificate.h): from the residuals `rho` by row and `omega` by label of ray_residuals(),
+/// `omega` read at the basic labels and at those of the factor, the correction `e` of d by label
+/// and `dy` of its multipliers by row. The system is solved as it is written there: two solves with
+/// B, two with B' and two products with H. If R is empty it is one solve, `omega` is not read and
+/// dy is 0. `e` is 0 at every label that is neither basic nor in the factor. Both are written only
+/// if kNone is returned.
+[[nodiscard]] DirectionReason ray_correction(const DirectionSystem &s, std::span<const double> rho,
+                                             std::span<const double> omega, std::span<double> e,
+                                             std::span<double> dy);
 
 /// Slope and curvature of the objective along the structurals of d, with H d and its error, turned
 /// so that gamma_hat <= 0. To be read again whenever x has moved. Where gamma_hat = 0 both ways are
