@@ -1805,6 +1805,27 @@ rounding error of its activity is below the rest. **What it is not faithful for:
 answer, not the state: the layer's removal counts stay as they are, so a test may read which way the return went,
 not what a later repair would do.
 
+## A sixteenth seam, on the QP kernel's optimality phase (0.2.4)
+
+`hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`).
+They sit in `src/qp/kernel/optimality_phase.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
+  `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
+  updated since they were made.
+* `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
+* `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
+  have barred it.
+* `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
+
+**Why it is needed.** A solve that is off by much is caught by its own check, so how far updated factors put a
+multiplier off is rounding noise, and what the rule against ends on such factors prevents cannot be shown from
+input. The same holds for a rate that is noise on a bound, a step refused at a chosen place, and a column that
+repairs have barred just before it is to enter. **What it is not faithful for:** a barred column is an answer,
+not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
+than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed.
+
 ## The linear injectors through the public handles (M8)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),
