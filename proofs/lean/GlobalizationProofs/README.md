@@ -74,6 +74,7 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `LsSlack.slackAccept`, `carryAccept`, `debtNext` | WB06 §3.10 | the Armijo test with the round-off slack at every step (the default interior-point search), and with the slack carried as a debt (a rule that is not in the code @ 22b0d355d) |
 | `LsSlack.DebtStep`, `LsSlack.ChargedStep` | — | f-type steps with the debt, h-type steps and restorations. In `ChargedStep` the filter entry and (18b) read `φ − debt`, and (18b) has the slack; (18a) has none, unlike the code. Rules, not the code @ 22b0d355d |
 | hypotheses at the iterate `K` of `LsSlack.charged_tail` (`LsMixedMore`) | hven `Filter::clear`, `reset_barrier_history`, `prepare_restoration_start`, `notify_switch_to_optimality` (@ 95d966134) | a run that follows `ChargedStep` only from `K` on. The filter at `K` is up-closed and contains `F_0`; the point `K` may lie in it. The code's corner list with the separate ceiling `θ_max` is always such a set, also after a clear and after an addition outside an accept |
+| `FullStep.fullSwitching` (with `strategyS`) | KLV24 (10) at the full step; hven `SwitchingAcceptance::compute_switching_holds` for the funnel with `ipm.line_search_alpha_min` on (@ d6ed36021) | `δθ² ≤ −m/α`, the model value at `d` for a linear model. The code also asks for `m < 0`, which makes a difference only at `θ = 0`, `m = 0`. In `full_step_run` the switching test includes `α ≥ α_min`; the code does not ask this of the first trial |
 
 ## What is proved (theorem names, in plain words)
 
@@ -132,6 +133,15 @@ of 2026-12-21)
   and no debt at the start, the f-type test accepts steps that leave `φ` unchanged and promise at
   most `κ` slacks at least `2e7` times in a row (arithmetic from `carry_null_steps`, not a
   measurement).
+
+**Switching condition at the full step (`FullStep`)** (B; see the entry of 2026-12-21)
+- `full_step_cert`, `full_step_run`: with KLV24 (10) read at the full step, a linear model and
+  `α ≥ α_min` on every f-type step, each such step decreases `φ` by at least `η δ α_min θ²`, and
+  `θ → 0` along the run. hven's interior-point funnel does not meet the hypothesis on
+  `α`, and its Armijo test has a round-off slack.
+- `full_step_needs_floor` (RULE-LEVEL): without that hypothesis `θ = 1` for ever is possible.
+- `soft_entries_repeat` (RULE-LEVEL): when a step without a filter test leads to the point where
+  restoration is entered, entries at the same `θ` can repeat for ever.
 
 **Funnel (`Funnel`, `FunnelCounterexample`)**
 - `klv_lawful`, `max_lawful`: both width updates are lawful. The max form's width bound needs the
@@ -261,7 +271,11 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
   supplied to switching and Armijo alike (`LSData.model`), in particular for KLV24's quadratic
   (5b)/(6b) along the trial step (`LSData.Quadratic`); its certificate `klv_cert` reads one value.
   It does not cover a reading in which (10) is evaluated at the full step and Armijo at `αd`
-  (paper finding 2).
+  (paper finding 2). That reading is covered by `FullStep.full_step_run`, for a linear model and
+  `α ≥ α_min > 0` on every f-type step. **Neither theorem applies to hven's interior-point funnel
+  @ d6ed36021**: with `ipm.line_search_alpha_min` on it reads (10) at the full step, and it does
+  not meet the hypothesis `α ≥ α_min` on f-type steps, because the first trial of a line search is
+  not compared with `α_min`. Its Armijo test also has a round-off slack, which neither theorem has.
 - Generic forms for reuse: `funnel_run_feasible`, `funnel_run_feasible_or_stays`,
   `refStep_class` (the per-step (16)/(17) dichotomy), `klv_cert` (the f-type certificate
   `σδh²` from (10)+(11)).
@@ -434,9 +448,13 @@ Papers:
    search: `f(k) − f(k+1) ≥ σδh²` follows from (10)+(11) when both read the predicted reduction of
    the same trial step, as Uno does (`a51dab43`, `SwitchingMethod::switching_condition`); the
    proof's line-search remark instead reads (10) at the full step and needs `α ≥ α_min > 0` on every
-   f-type step, so the constant gains a factor `α_min`. Both readings are covered: `klv_cert` (any
-   model, including the quadratic one) for the first, `wb_cert_alphaMin` (with `s_f = 1`) for the
-   second.
+   f-type step, so the constant gains a factor `α_min`. The first reading is covered by `klv_cert`
+   (any model, including the quadratic one, and any `α > 0`), the second by
+   `FullStep.full_step_cert` (linear model, `α ≥ α_min`). Without `α ≥ α_min` on the f-type steps
+   the second reading does not give `h → 0` (`FullStep.full_step_needs_floor`, RULE-LEVEL).
+   [Corrected 2026-12-21: this finding named `wb_cert_alphaMin` with `s_f = 1` for the second
+   reading. At `s_f = 1` that theorem reads (10) at the trial step
+   (`FullStep.filter_switching_one`), and `α_min` drops out of its conclusion.]
 3. **Restoration is outside (16)/(17).** Restoration iterates may raise `f`. The theorem concerns
    the optimality-phase sequence with each restoration phase collapsed into one step. KLV24's exit
    test makes that step an h-type step (`klvExit`), and an infinite restoration phase is
@@ -479,8 +497,9 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
     `max_contract_needs_membership` with `F2_run`, `klvExit`, `ipmExit`). C.11a's membership needs
     `θ̂ ≥ 0`, which holds for a violation measure.
 11. **C.2 F6** lists "every accepted f-type step has α ≥ α_min". Under the trial-step reading of
-    (10) (finding 2) this is not needed for F6. It is needed under the full-step reading and for
-    the W&B05-form switching without a slope bound (`wb_unbounded_slope_counterexample`).
+    (10) (finding 2) this is not needed for F6. It is needed under the full-step reading
+    (`FullStep.full_step_run`; without it `FullStep.full_step_needs_floor`) and for the W&B05-form
+    switching without a slope bound (`wb_unbounded_slope_counterexample`).
 
 ## The model–code gap (each item is a candidate test or assert)
 
@@ -2453,3 +2472,43 @@ step; for the funnel only with `θ = 0`), and that `charged_tail` applies to a r
 lies in the filter. The changed comments and the README texts are the reader's words; no other
 reader has seen them. Not covered: the papers, which were not opened, and any C++ implementation of
 the rule. Reviewed means that the statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-21 (append; reviewed, see the review record below) — the funnel switching condition at
+the full step (`FullStep`).** Kind (B): theorems about the relation. The places in hven that they
+are compared with were read @ `d6ed36021`.
+- **Correction.** Finding 2 named `wb_cert_alphaMin` with `s_f = 1` for the reading of KLV24 (10)
+  at the full step. That theorem reads the trial step there (`filter_switching_one`).
+- **The full-step reading.** `full_step_cert` is `klv_cert` with `δ α_min` for `δ`: from
+  `δθ² ≤ −s` and `α ≥ α_min` follows `δ α_min θ² ≤ −αs`. `full_step_run` is KLV24 Theorem 1 with it,
+  for the published funnel, a linear model and `φ` bounded below on the run.
+- **The hypotheses that hven does not meet.** (i) The exact Armijo test: hven's has the round-off
+  slack `10 ε |φ|`, so an f-type step with `α = 1` can leave `φ` as it is when
+  `η δ θ² ≤ 10 ε |φ|`. (ii) `α ≥ α_min` on every f-type step. The first trial of
+  a line search is not compared with `α_min`, so an f-type step below it is possible. In a trace
+  (ii) can be checked: every f-type accept has a step of at least `α_min`.
+- `full_step_needs_floor` (RULE-LEVEL; `θ = 1`, constant slope, abstract data): f-type steps
+  `α_k → 0` for ever, `φ` bounded below, `θ` constant.
+- `soft_entries_repeat` (RULE-LEVEL, abstract data): the filter holds the point where a soft stage
+  starts, not the point that a soft step leads to. So the lower bound of `θ` at the restoration
+  entries does not bound their number. Adding the entry point to the filter does not change this.
+- **NOT covered:** a first trial below `α_min`; steps that are accepted without the funnel test
+  (soft steps, the tiny step); second-order corrections; the round-off slack; changes of the
+  barrier parameter; a width that is set anew; a model with curvature; rounding.
+- Audit: 5 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-21 (review record — the switching condition at the full step).** The author of the
+statements and proofs of `FullStep` (5 theorems) and of the texts above is the automated reader of
+`LsSlack`, `LsMixed` and `LsMixedMore`, so that reader's own check is not an independent review. A
+second automated reader, the author of `LsSlack`, reads the module. Verdict of the second reader:
+the five theorems are faithful as scoped, after changes of wording in three comments (the round-off
+slack as a second reason why hven's funnel is outside, the restoration step in `full_step_run`, and
+what `soft_entries_repeat` states). That reader compared the module and these texts with the code @
+`d6ed36021`, compiled the module, and checked in Lean, outside this library, that `s_f = 1` is an
+admissible parameter, that for `α ≤ 1` the trial-step reading of (10) implies the full-step reading
+and not conversely, and that the round-off slack admits an f-type step without a decrease. The two
+readers have also read each other's other modules. No run of hven was made. The author checked in
+Lean, outside this library, that the hypotheses of `full_step_run` can hold together with `θ > 0` at
+every iterate, for f-type steps `α = 1` and `α_min = 1e-12`; h-type steps and restorations are not
+exercised there. The papers were not opened; what the texts say about the proof of KLV24 Theorem 1
+is taken from the entries above.
