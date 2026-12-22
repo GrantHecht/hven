@@ -15,6 +15,8 @@
 
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 
+#include "running_norm.h"
+
 #if defined(__clang__)
 #pragma float_control(precise, on)
 #pragma clang fp contract(off)
@@ -98,41 +100,6 @@ double multiplier_rounding(const SparseColumns &a, Index label, double g,
     }
     return add_up(mul_up(gamma_up(entries + 1), size), eta_times(entries));
 }
-
-// v 2^k rounded up. The power is never a number of its own: it can be infinite.
-double ldexp_up(double v, int k) { return succ(std::ldexp(v, k)); }
-
-// An upper bound of the 2-norm of numbers that come one by one, given as magnitudes. Every
-// operation is rounded up, and the exponent of the largest one so far is kept beside the sum, so
-// that neither a square nor the sum leaves the range before the norm does.
-class RunningNorm {
-  public:
-    void add(double v) {
-        if (!(v >= 0.0) || !std::isfinite(v)) {
-            sum_ = kInf;
-            return;
-        }
-        if (v == 0.0) { // seen here: a sum that is rounded up does not stay 0
-            return;
-        }
-        const int e = std::ilogb(v);
-        if (sum_ == 0.0) {
-            exponent_ = e;
-        } else if (e > exponent_) {
-            sum_ = ldexp_up(sum_, 2 * (exponent_ - e));
-            exponent_ = e;
-        }
-        const double w = ldexp_up(v, -exponent_);
-        sum_ = add_up(sum_, mul_up(w, w));
-    }
-    [[nodiscard]] double value() const {
-        return sum_ == 0.0 ? 0.0 : ldexp_up(sqrt_up(sum_), exponent_);
-    }
-
-  private:
-    double sum_ = 0.0; // of the squares, times 2^(-2 exponent_)
-    int exponent_ = 0;
-};
 
 HVEN_CERT_NOINLINE double residual_body(const SparseColumns &a, std::span<const Index> basic,
                                         std::span<const double> gradient,

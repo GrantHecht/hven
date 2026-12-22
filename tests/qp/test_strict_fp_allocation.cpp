@@ -31,6 +31,7 @@
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
+#include <hven/detail/qp/kernel/reduced_hessian.h>
 
 namespace {
 constexpr unsigned kFlushToZero = 0x8000U;
@@ -265,6 +266,49 @@ TEST_F(StrictAllocation, ThePriceOrder) {
     std::int64_t first = -1;
     const Count n = run([&] { first = first_in_price_order(candidates); });
     EXPECT_EQ(first, 1);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+// One row x0 + x1 + x2 with x0 basic and the identity as H: M = (2, 1; 1, 2).
+TEST_F(StrictAllocation, TheReducedHessian) {
+    const std::array<Index, 4> start{0, 1, 2, 3};
+    const std::array<Index, 3> row{0, 0, 0};
+    const std::array<double, 3> value{1.0, 1.0, 1.0};
+    const std::array<Index, 4> outer{0, 1, 2, 3};
+    const std::array<Index, 3> inner{0, 1, 2};
+    const SymCsrView h{3, outer.data(), inner.data(), value.data()};
+    const std::array<Index, 1> basic{0};
+    const std::array<std::uint8_t, 3> marks{1, 0, 0};
+    const std::array<Index, 2> reduced{1, 2};
+    const std::array<double, 4> z{-1.0, 1.0, 0.0, 0.0};
+    const std::array<double, 4> d{-0.5, -0.5, 1.0, 0.0};
+    const std::array<double, 3> no_error{};
+    const std::array<double, 1> y{-1.0};
+    const std::array<double, 1> y_d{-0.5};
+    const std::array<double, 4> matrix{2.0, 1.0, 1.0, 2.0};
+    std::array<double, 6> work{};
+    std::array<double, 1> column{};
+    EigenvalueBound eigenvalue;
+    CurvatureBound next;
+    const Count n = run([&] {
+        const ReducedBasis b{{1, start, row, value}, basic, marks, std::span(reduced).first(1), {}};
+        const ReducedNorms norms = reduced_norms(b, h);
+        const ReducedDirection first{z, std::span(reduced).first(1), std::span(z).first(3),
+                                     no_error, y};
+        const ReducedDirection second{d, reduced, std::span(d).first(3), no_error, y_d};
+        DirectionResiduals r;
+        ReducedColumnSums sums;
+        sums.reset(1);
+        direction_residuals(b, first, r);
+        column[0] = reduced_column_bound(b, first, r, 1.0, norms.basic_hessian, sums);
+        eigenvalue = bound_smallest_eigenvalue(matrix, 2, reduced_error_bound(column), work);
+        direction_residuals(b, second, r);
+        next = tracked_curvature({true, 1.0}, false, append_bounds(b, second, r, 1.5, 1.0, norms),
+                                 1.0);
+    });
+    EXPECT_TRUE(eigenvalue.bound.defined); // the work was done
+    EXPECT_TRUE(next.defined);
+    EXPECT_GE(n.calls, 8);
     EXPECT_EQ(n.guarded, 0);
 }
 
