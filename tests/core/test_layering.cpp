@@ -423,7 +423,11 @@ std::optional<Placed> classify(const std::string &rel) {
     if (rel == "include/hven/hven.h" || rel == "src/hven_pch.h") {
         return Placed{Layer::kUmbrella, {}};
     }
-    const std::vector<std::string> parts = split_path(rel);
+    std::vector<std::string> parts = split_path(rel);
+    // src/strict_fp/<component>/ holds that component's strict floating-point TUs.
+    if (rel.rfind("src/strict_fp/", 0) == 0) {
+        parts.erase(parts.begin() + 1);
+    }
     std::string comp;
     std::string sub; // the directory below the component, when the file is not directly in it
     enum { kPublic, kDetail, kSrc } where;
@@ -660,6 +664,7 @@ TEST(Layering, TheScanReadsTheWholeTree) {
         {"include/hven/detail/kkt/kkt_assembly.h", Layer::kKkt, ""},
         {"include/hven/detail/qp/walk/walk_engine.h", Layer::kQpEngines, ""},
         {"src/qp/ipqp/ipqp_engine.cpp", Layer::kQpEngines, ""},
+        {"src/strict_fp/qp/walk/exact_sum.cpp", Layer::kQpEngines, ""},
         {"include/hven/warmstart/warm_start.h", Layer::kWarmstart, ""},
         {"src/solver/result_message.cpp", Layer::kSolver, ""},
         {"include/hven/ipm/ipm_solver.h", Layer::kEnginePublic, "ipm"},

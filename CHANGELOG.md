@@ -11,10 +11,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   v0.3.0, MIT OR BSD-3-Clause, `notices/lusol-cpp-mit-bsd3.txt`): a static library hven links
   privately, installed as `libhven_lusol.a` beside `libhven.a` and exported with hven's targets, so
   `find_package(hven)` and `add_subdirectory(hven)` consumers need no change; nothing calls it yet.
-- **Changed: the strict floating-point exception is a closed, checked list.** The QP kernel's
-  certificate translation units, `exact_sum.cpp`, their bit-reproducible tests and lusol-cpp
-  compile with no fast-math-class flag and no contraction; `cmake/hven_strict_fp.cmake` holds the
-  list and fails the configure if a listed unit loses its strict options or the list grows.
+- **Changed: the strict floating-point exception is a checked set of directories.** The QP kernel's
+  certificate translation units and `exact_sum.cpp` (`src/strict_fp/`), their bit-reproducible
+  tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
+  contraction. Everything in those directories is strict and nothing outside them is;
+  `cmake/hven_strict_fp.cmake` fails the configure if that stops holding.
 
 #### QP
 

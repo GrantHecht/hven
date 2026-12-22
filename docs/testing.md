@@ -13,7 +13,8 @@ model, kkt, qp, warmstart, solver, trace, ipm, sqp; `bench/` pins the bench inst
 live in `tests/<dir>/support/` and are included from the tests root (`"qp/support/ssn_fixtures.h"`);
 `tests/support/` holds fixtures no component owns. Bench headers are included as `"bench/<h>.h"`
 (repository root, `INCLUDE_BENCH`). Fixture basenames are unique across all `support/`
-directories (the configure refuses a repeat). Also here: `golden_rig/` (below) and `install_smoke/`
+directories (the configure refuses a repeat). Sources in `tests/<dir>/strict_fp/` are compiled
+strict floating-point (CLAUDE.md section 7; `cmake/hven_strict_fp.cmake`). Also here: `golden_rig/` (below) and `install_smoke/`
 (a standalone consumer of an installed package, driven by `scripts/check_install_smoke.sh`).
 
 **Executables.** One `hven_<dir>_tests` per directory, at most one `hven_<dir>_seam_tests` (its

@@ -7,8 +7,7 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level, except test_rank_certificate.cpp, test_descent_certificate.cpp and
-# test_lusol_smoke.cpp (strict-FP, below).
+# Flags: the project's level, except the sources in strict_fp/ (strict floating point, below).
 ################################################################################
 
 set(_hven_qp_sources)
@@ -17,7 +16,6 @@ list(APPEND _hven_qp_sources
     test_basis_layer.cpp
     test_basis_lu_assumptions.cpp
     test_degeneracy_bands.cpp
-    test_descent_certificate.cpp
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
@@ -36,7 +34,6 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
-    test_lusol_smoke.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
@@ -48,7 +45,6 @@ list(APPEND _hven_qp_sources
     test_qp_warm_start.cpp
     test_terminal_certificate_gate.cpp
     test_qp_ws_independence.cpp
-    test_rank_certificate.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
     test_stationarity_witness.cpp
@@ -74,24 +70,20 @@ hven_add_test_executable(hven_qp_tests
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")
 
-# test_rank_certificate.cpp generates its cases with floating-point code (Householder, R^-1, least
-# squares) whose results must be bit-identical in every build type and on every platform -- its
-# RankCertDeterminism hash pins assert it -- so it is compiled strict-FP, like the module it tests
-# (cmake/hven_strict_fp.cmake, the closed list of CLAUDE.md section 7). Appended after the target's
-# flags, so it wins.
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_rank_certificate.cpp")
-# test_descent_certificate.cpp likewise: its case generators must give the same doubles in every
-# build and on every platform (its DescentCertDeterminism hash pins assert it).
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_descent_certificate.cpp")
-
-# test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly: hven links it
-# PRIVATE, so its headers reach this executable only through its own link. Compiled strict-FP
-# like the library it calls (the closed list of CLAUDE.md section 7).
+# The strict floating-point sources of this executable, strict_fp/*.cpp (CLAUDE.md section 7):
+#   - test_rank_certificate.cpp and test_descent_certificate.cpp generate their cases with
+#     floating-point code (Householder, R^-1, least squares) whose results must be bit-identical in
+#     every build type and on every platform (their determinism hash pins assert it);
+#   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
+#     like the library it calls. hven links that PRIVATE, so its headers reach this executable
+#     only through its own link.
 target_link_libraries(hven_qp_tests PRIVATE lusol::lusol)
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_lusol_smoke.cpp")
+hven_add_strict_fp_library(hven_qp_strict_fp_tests
+    LIKE hven_qp_tests
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/strict_fp")
+target_sources(hven_qp_tests PRIVATE $<TARGET_OBJECTS:hven_qp_strict_fp_tests>)
+get_target_property(_hven_qp_strict_sources hven_qp_strict_fp_tests SOURCES)
+_hven_claim_test_sources(hven_qp_tests ${_hven_qp_strict_sources})
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
@@ -187,6 +179,7 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_re
 # tool: no gtest, no ctest registration. Run by hand, serialized on a quiet machine.
 _hven_testing_library()
 add_executable(hven_qp_trace_replay $<TARGET_OBJECTS:hven_testing_library>
+    $<TARGET_OBJECTS:hven_strict_fp_testing>
     oracle_harness/qp_trace_replay.cpp)
 target_compile_definitions(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
