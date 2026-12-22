@@ -323,6 +323,18 @@ experimental options).*
       `include/hven/detail/qp/walk/walk_engine.h` ("THE CYCLE-PROOF MEMORY"). It is not mechanized.
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
+    - Rounding alone can lead there. At a stationary point of the current working set the walk still
+      takes the small step its equation solve leaves over. On data of large size that step can be
+      pure rounding error and yet as long as the distance to a bound, for example with a small trust
+      region; it then adds the bound, and the walk may go on to drop and re-add bounds until the
+      cycle rule ends it. An SQP solve that cannot recover ends `kStalled` with stop reason
+      `kSubproblemIterationLimit`, never with a false `kOptimal`. The last bit of the data can decide
+      whether it happens. *Today:* the message names the cycle rule, with the walk's iteration count
+      and its cap; rescaling the problem, or a slightly different start point, may avoid it.
+
+    A replacement for this walk is being developed. Its design compares such a step's rates with a
+    bound on their own rounding error and does not act on one below it, which is meant to remove
+    this case. It is not finished and is not part of any release.
 
 27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
