@@ -11,15 +11,15 @@
 /// @file
 /// @brief The exact decisions and one-sided bounds of the QP kernel's feasibility phases that
 /// depend on IEEE evaluation: crossed bounds, the box, the scaling of a row, the slope of the sum
-/// of infeasibilities, which coordinates a step clamped, the test of the point the phases end at,
-/// and the margin of an infeasibility certificate.
+/// of infeasibilities, which coordinates a step clamped, the two tests of the point the phases end
+/// at with the limits they use, and the margin of an infeasibility certificate.
 ///
 /// Free functions over plain arrays; no solver state. They run in a strict-FP translation unit
 /// under FpEnvGuard, so a result does not depend on the caller's floating-point environment. The
 /// decisions for a pair of bounds and for the window are proved in proofs/lean/QpKernelProofs:
-/// TwoSum.twosum_decision, TwoSum.window_rounds_inward, SnapBox.snap_box_consistent,
-/// SnapBox.window_ordered. None of these functions reports an unsupported environment: the caller
-/// tests FpEnvGuard::supported() once.
+/// TwoSum.twosum_decision, SnapBox.snap_box_consistent, SnapBox.window_ordered; that no end of the
+/// window lies outside the exact one is tested, not proved there. None of these functions reports
+/// an unsupported environment: the caller tests FpEnvGuard::supported() once.
 
 namespace hven::detail::cert {
 
@@ -36,7 +36,9 @@ enum class PairOrder : std::uint8_t {
 [[nodiscard]] double snap_value(double lower, double upper);
 
 /// [lower, upper] cut to `radius` around the point of the box nearest 0. lower <= upper, radius in
-/// [0, inf]. The result is ordered; rounding can only make it smaller than the exact window.
+/// [0, inf]. The result is ordered. Each end is the exact one or, if that is no double, the next
+/// double towards the centre: the window is never larger than the exact one, and it can be smaller.
+/// An end at a finite radius is finite.
 struct Window {
     double lower;
     double upper;
@@ -50,11 +52,11 @@ struct Window {
 /// range in which every entry and every finite side is multiplied exactly. off_scale: the limit
 /// was felt, or the outward-rounded norm of the scaled row exceeds 1. Zero entries are ignored; a
 /// row without a nonzero has exponent 0 and is not flagged. Entries must be finite.
-struct RowScale {
+struct RowPower {
     int exponent = 0;
     bool off_scale = false;
 };
-[[nodiscard]] RowScale row_scale(std::span<const double> entries, std::span<const double> sides);
+[[nodiscard]] RowPower row_scale(std::span<const double> entries, std::span<const double> sides);
 
 /// out_i = in_i 2^exponent, exact for an exponent from row_scale. The spans may be the same.
 /// @throws std::invalid_argument if their sizes differ.
@@ -83,13 +85,15 @@ struct ScaledRows {
 };
 
 /// The largest residual, in the scaled row, at which the point the phases end at is accepted:
-///   feasibility_tolerance max(2^exponent, |side|, norm1 x_max), rounded down.
+///   feasibility_tolerance max(2^exponent, |side|, norm1 x_max), rounded down, where the power is
+///   applied as a change of the exponent, never as a factor of its own, which can be infinite.
 /// Finite: a product that overflows counts as the largest double, which is below it.
 /// `norm1` is the 1-norm of the scaled row, `x_max` the largest |x_j|.
 [[nodiscard]] double end_point_tolerance(double feasibility_tolerance, double side, double norm1,
                                          double x_max, int exponent);
 
-/// What read_end_point found. The row is the one whose residual is the largest part of its
+/// What read_end_point found. A point that passes need not be feasible: the tolerance grows with x.
+/// read_rows decides that. The row is the one whose residual is the largest part of its
 /// tolerance; residual and tolerance are in the caller's units.
 struct EndPoint {
     bool passed = false;
@@ -106,10 +110,64 @@ struct EndPoint {
                                       std::span<const double> lower, std::span<const double> upper,
                                       double feasibility_tolerance);
 
-/// An upper bound of factor * sum_i |weight_i| tolerance_i; +inf if it overflows, NaN if an
-/// argument is. Tolerances and factor are not negative.
+/// What read_rows found, in the caller's units. The row is the one with the largest quotient of
+/// violation and limit.
+struct RowTest {
+    bool passed = false;
+    std::int64_t failed = 0; ///< rows with a side that fails
+    std::int64_t row = -1;   ///< -1 if no row has a finite side
+    double violation = 0.0;  ///< of its worse side; an upper bound, negative inside
+    double limit = 0.0;      ///< of that side
+    double worst = 0.0;      ///< the quotient, 0 where no side is violated
+};
+/// The test a feasible point has to pass, on the caller's rows a_i = (stored row) 2^-exponent[i].
+/// A finite side b is met if its violation, summed exactly and rounded up, is at most
+///   feasibility_tolerance + gamma_{n+1} (|a_i|'|x| + |b|) + (n + |a_i|_1) eta,
+/// every operation of it rounded down, n being the number of stored entries, gamma_k = k u / (1 -
+/// k u) and eta the smallest subnormal double. The tolerance is absolute; the other terms cover the
+/// rounding of x and of the row and nothing else. The limit is finite; a violation that is not
+/// finite fails. failed[i] is set to 1 for a row that fails, else to 0.
 /// @throws std::invalid_argument if the sizes differ.
-[[nodiscard]] double weighted_margin(std::span<const double> weight,
-                                     std::span<const double> tolerance, double factor);
+[[nodiscard]] RowTest read_rows(const ScaledRows &rows, std::span<const double> x,
+                                double feasibility_tolerance, std::span<std::uint8_t> failed);
+/// Whether the largest quotient of violation and limit is smaller at `after`.
+[[nodiscard]] bool rows_improve(const RowTest &before, const RowTest &after);
+/// Lowers the tolerance of every finite side, given for the stored rows, to the limit read_rows has
+/// for it at x, times 2^exponent[i]. The result is a number and does not follow x.
+/// @throws std::invalid_argument if the sizes differ.
+void lower_tolerances(const ScaledRows &rows, std::span<const double> x,
+                      double feasibility_tolerance, std::span<double> tolerance_lower,
+                      std::span<double> tolerance_upper);
+
+/// The largest violation of a row side, summed exactly and rounded up, in the caller's units; 0 at
+/// row -1 if no side is violated. A violation that is not finite counts as infinite. `lower` and
+/// `upper` are sides of the caller's rows and stand in place of those in `rows`.
+/// @throws std::invalid_argument if the sizes differ.
+struct RowViolation {
+    double size = 0.0;
+    std::int64_t row = -1;
+};
+[[nodiscard]] RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x,
+                                             std::span<const double> lower,
+                                             std::span<const double> upper);
+
+/// distance_i = target_i - a_i'x on the stored rows where wanted[i] is not 0, summed exactly and
+/// rounded once, to nearest; 0 elsewhere. Not finite if it overflows or x is not finite.
+/// @throws std::invalid_argument if the sizes differ.
+void exact_distances(const ScaledRows &rows, std::span<const double> x,
+                     std::span<const double> target, std::span<const std::uint8_t> wanted,
+                     std::span<double> distance);
+
+/// The margin of an infeasibility certificate: an upper bound of
+///   factor * sum_i |weight_i| feasibility_tolerance max(1, |side_i|),
+/// `side_i` being the side weight i is on, in the units of the weights. Rounded up throughout, and
+/// +inf if anything overflows. This is the one place where a tolerance that is too small makes a
+/// false answer easier, so unlike end_point_tolerance it is not cut off at the largest double: the
+/// verifier refuses an infinite margin. Rows with weight 0 are left out. Never below the smallest
+/// subnormal number, also for an empty sum. Factor and tolerance are finite and positive, the sides
+/// of nonzero weights finite.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] double weighted_margin(std::span<const double> weight, std::span<const double> side,
+                                     double feasibility_tolerance, double factor);
 
 } // namespace hven::detail::cert
