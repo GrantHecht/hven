@@ -94,6 +94,7 @@ TEST(KernelCrash, SeededRowsThatDependReleaseOne) {
         std::vector<Side>(5, Side::kUpper)};
     const SeededCrash c = seeded_crash(t.p.view(), t.box(), t.x, seed, {});
     ASSERT_EQ(c.reason, hven::detail::basis::BasisReason::kNone);
+    EXPECT_FALSE(c.failed);
     EXPECT_EQ(c.rows_released, 1);
     EXPECT_EQ(basic_labels(c.labels).size(), 3U);
     EXPECT_EQ(c.labels.state[4], S::kBasic);

@@ -180,7 +180,8 @@ SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
         const basis::PivotSelection s = factor.select_pivots(
             basis::MatrixView{static_cast<Index>(rows.size()), static_cast<Index>(offered.size()),
                               start, index, value});
-        out.reason = s.reason;
+        out.failed = s.inconclusive || s.reason == basis::BasisReason::kLuOutOfStorage;
+        out.reason = out.failed ? basis::BasisReason::kNone : s.reason;
         // Nothing is pivoted if the factorization overflowed or ended with a reason.
         for (const basis::PivotSelection::Pivot &p : s.pivoted) {
             chosen[at(offered[at(p.column)])] = 1;
