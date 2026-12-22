@@ -2513,12 +2513,13 @@ every iterate, for f-type steps `α = 1` and `α_min = 1e-12`; h-type steps and 
 exercised there. The papers were not opened; what the texts say about the proof of KLV24 Theorem 1
 is taken from the entries above.
 
-**2026-12-22 (append; UNREVIEWED) — a correction of the SQP driver model: the exit of a certified
-restoration (`SqpDriver`, `SqpDriverRestoExit`).** `exitState` kept the restored point of a
-certified infeasible verdict only if the sub-solve's status was `infeasible`. The code tests the
-parent's status, which is `kInfeasible` exactly where the sub-solve ended `kOptimal` with a claim.
-The condition is now `o.status = .optimal ∧ o.certified = true` (`contracts/README.md`, correction
-41; row RS-11). This is a correction of the model; the code was right, and nothing in it changes.
+**2026-12-22 (append; reviewed, see the review record below) — a correction of the SQP driver
+model: the exit of a certified restoration (`SqpDriver`, `SqpDriverRestoExit`).** `exitState` kept
+the restored point of a certified infeasible verdict only if the sub-solve's status was
+`infeasible`. The code tests the parent's status, which is `kInfeasible` exactly where the
+sub-solve ended `kOptimal` with a claim. The condition is now `o.status = .optimal ∧ o.certified =
+true` (`contracts/README.md`, correction 41; row RS-11). This is a correction of the model; the
+code was right, and nothing in it changes.
 - `exitState_certified`: a finite, certified answer of a phase that was not stopped is reported with
   its own point and multipliers, also when it is worse than the entry point.
 - `certified_exit_differs`: with the rows `x = 0`, `x = 0`, `x = 1`, the entry point `x = 1/2` and
@@ -2531,6 +2532,21 @@ The condition is now `o.status = .optimal ∧ o.certified = true` (`contracts/RE
   status that the parent reports, which is not part of the model's state.
 - Audit: 3 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
   `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (review record — the exit of a certified restoration).** The corrected `exitState`
+and the three theorems of `SqpDriverRestoExit` are REVIEWED 2026-12-22 (independent statement
+review @ `78e3ca25e`) by one automated reader, which wrote none of the statements, against the
+code @ `22b0d355d`. Verdict: sign-off, with one change of a text. The reader found that the keep
+test is the one of the code, that no other statement about `exitState` or `restoStep` became
+weaker or empty, and that the example is right. **Changed after the review:** the description of
+the field `certified`, in `SubOut` and in the contract sheet. The flag needs a claim, no
+refutation by the second-order check, and the certificate test; the sheet had named the last one
+only. The new description is in the reader's words; no other reader has seen it. **An
+over-approximation:** the model does not tie the bit to a claim, so it keeps an answer that is
+`optimal` and certified without one (the reader checked this in Lean, outside this library). The
+code has no such answer. **Not checked by the reader:** a build at this commit (made afterwards,
+with the audit), the line numbers at `907091f84`, and a run of hven. Reviewed means that the
+statements and the prose are faithful as scoped, nothing more.
 
 **2026-12-22 (append; UNREVIEWED) — the non-finite exit of the restoration with two flags
 (`SqpDriver`, `SqpDriverRestoExit`). This describes the code AFTER a change that is decided and
