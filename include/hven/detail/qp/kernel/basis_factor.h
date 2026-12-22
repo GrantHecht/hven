@@ -32,17 +32,22 @@
 /// Nothing here repairs a basis or knows the partition: an outcome kRepair names the columns to
 /// remove, and the caller acts on it. Nothing in the shipped engines calls this module yet.
 ///
-/// Everything computed here is an estimate or an indication, with one exception: the bounds of the
-/// slack basis. The certified bound of any other basis comes from a certified reading, which this
-/// class supplies with its input (nucleus, reading_solve) and whose result it keeps with the basis
-/// (record_bound, certified_bound).
+/// Everything computed here is an estimate or an indication, with one exception: certified_bound(),
+/// a proved lower bound on the smallest singular value of the basis. The slack basis has one
+/// without work. Any other basis gets one from a certified reading (read_bound), which costs a
+/// solve for every structural basic column and is made only within a work limit; from then on the
+/// bound can be followed over exchanges (follow_exchange) and carried over to new data
+/// (carry_bound) at a few solves or none. Where none of this has been done, or has been refused,
+/// the bound is undefined. There is no other reading for a small dense nucleus: a basis whose
+/// reading does not fit the work limit stays without a bound, whatever its size.
 
 namespace hven::detail::basis {
 
 using Index = std::int64_t;
 
-/// The constraint matrix A (m x n, compressed sparse columns). The storage is the caller's and
-/// must outlive its use here. Entries must be finite, with at most one for each row and column.
+/// The constraint matrix A (m x n, compressed sparse columns), m >= 1: a problem without rows has
+/// no basis, and its caller has no use for this module. The storage is the caller's and must
+/// outlive its use here. Entries must be finite, with at most one for each row and column.
 struct MatrixView {
     Index rows = 0;
     Index cols = 0;
@@ -106,8 +111,15 @@ struct BasisCounters : BasisEndings {
     Index solves = 0;
     Index refinements = 0;
     Index demand_refactorizations = 0; ///< refactorizations a solve on updated factors asked for
-    Index reading_solves = 0;          ///< reading_solve()
-    Index certified_readings = 0;      ///< record_bound()
+    Index reading_solves = 0;          ///< solves made for certified bounds only
+    Index certified_readings = 0;      ///< readings that gave a bound
+    Index readings_unresolved = 0;     ///< readings that proved nothing
+    Index readings_refuted = 0;        ///< readings that proved the basis nearly singular
+    Index readings_unaffordable = 0;   ///< readings the work limit did not allow
+    Index bounds_followed = 0;         ///< bounds of an exchange's new basis, found before it
+    Index bounds_lost = 0;             ///< exchanges for which that failed
+    Index bounds_unaffordable = 0;     ///< exchanges for which the work limit did not allow it
+    Index bounds_carried = 0;          ///< bounds carried over to new data
 };
 
 /// The rank evidence of the current basis matrix. kIndicated carries an estimate, never a bound;
@@ -118,16 +130,41 @@ enum class RankEvidence : std::uint8_t { kNone, kIndicated, kCertified, kRefuted
 enum class BoundSource : std::uint8_t {
     kNone,       ///< there is no bound
     kSlackBasis, ///< every basic column is a slack: B = -I
-    kReading,    ///< a certified reading
+    kReading,    ///< a certified reading of this basis
+    kExchange,   ///< from the bound of the basis before the last exchange
+    kNewData,    ///< from the bound of the same labels with the data before the last reset
 };
 /// What is proved about the current basis matrix B. It belongs to the matrix, not to the factors:
-/// it holds until the set of basic labels or the problem data change, whether or not factors stand.
+/// it holds until the set of basic labels or the problem data change, whether or not factors stand,
+/// and whatever the factorizations say. B is the matrix of the stored values. Ask defined() first:
+/// without a bound the numbers are 0 and infinity, which bound nothing.
+///
+/// A defined bound is true, but it is not the label CERTIFIED. A consumer that needs the label must
+/// ask BasisFactor::evidence(): after an update the LU library calls singular that is kRefuted
+/// while the bound found before the update is still defined.
 struct CertifiedBound {
-    BoundSource source = BoundSource::kNone; ///< where sigma_lo came from
-    Index reading = 0;     ///< kReading: the value of certified_readings that reading had
+    BoundSource source = BoundSource::kNone; ///< the last step that led to it
+    /// The reading it goes back to: the value of certified_readings that reading had; 0 if it goes
+    /// back to a slack basis.
+    Index reading = 0;
+    Index steps = 0;       ///< exchanges and changes of the data since then
     double sigma_lo = 0.0; ///< 0 < sigma_lo <= sigma_min(B); 0 without a bound
-    double phi_hi = std::numeric_limits<double>::infinity(); ///< >= ||B^-1||_F^2
+    /// >= ||B^-1||_F^2. A number of its own, never to be computed from sigma_lo: the slack basis
+    /// has sigma_lo = 1 and phi_hi = m.
+    double phi_hi = std::numeric_limits<double>::infinity();
+    /// An estimate of ||B^-1||_F^2 (the Frobenius norm, not the spectral one) that proves nothing:
+    /// phi_hi at the last reading attempted, successful or not, or the last change of the data (m
+    /// at a slack basis), and from there followed over the exchanges without their error terms.
+    /// What phi_hi exceeds it by is lost to those errors.
+    double phi_estimate = std::numeric_limits<double>::infinity();
     [[nodiscard]] bool defined() const { return source != BoundSource::kNone; }
+};
+
+enum class BoundReading : std::uint8_t {
+    kBound,      ///< certified_bound() is defined
+    kRefuted,    ///< the smallest singular value is below BasisTolerances::refuted: read_refuted()
+    kUnresolved, ///< neither could be proved
+    kSkipped,    ///< not made: over the work limit, or already made with these factors
 };
 
 /// The input of a certified reading. Up to the order of rows and columns the basis is
@@ -211,6 +248,9 @@ struct BasisTolerances {
     double backward_error = 1e-10;
     double solve_residual = 1e-9;
     double condition = 1e12; ///< max(Amax, Umax) / DUmin that asks for a rank-revealing answer
+    /// A basis whose smallest singular value is proved to be smaller is repaired: half the
+    /// singularity tolerance.
+    double refuted = 1.85e-11;
 };
 
 struct BasisOptions {
@@ -415,10 +455,34 @@ class BasisFactor {
     [[nodiscard]] bool reading_solve(Index position, std::span<double> y);
     /// Whether that many more reading solves stay within the work limit (BasisOptions).
     [[nodiscard]] bool reading_affordable(Index solves) const;
-    /// Keeps what a certified reading proved about the current basis matrix. A bound that is
-    /// already known and better stays, each of the two by itself.
-    /// @throws std::invalid_argument unless both numbers are finite and positive.
-    void record_bound(double sigma_lo, double phi_hi);
+    /// Makes a certified reading of the current basis with the standing factors, fresh or updated,
+    /// and keeps its bound if it is better than the one there is. Makes none if a reading gave the
+    /// present bound, or if one was made with fresh factors of this basis at this ladder entry.
+    /// The basis and its factors are not touched. A contract violation without usable factors.
+    BoundReading read_bound();
+    /// Before an exchange, with usable factors: finds the bound of the basis in which `entering`
+    /// takes the place of `leaving` from the bound of the present one. It becomes certified_bound()
+    /// when exactly that exchange is made next, by replace(), set_basis() or try_basis(). Costs
+    /// one solve and one more for each empty span: `column` approximates the solution of B x =
+    /// (the entering column), by position, `row` that of B' y = e_{position(leaving)}, by row.
+    /// Any numbers are safe; inaccurate ones lose the bound. Does nothing without a bound, or over
+    /// the work limit.
+    /// @throws std::invalid_argument on a label that is not (respectively is) basic, or a wrong
+    /// size.
+    void follow_exchange(Index leaving, Index entering, std::span<const double> column = {},
+                         std::span<const double> row = {});
+    /// The last exchange lost the bound, or the errors of the exchanges have made it more than
+    /// twice its Frobenius estimate (phi_hi > 2 phi_estimate, or an unusable estimate), so that a
+    /// reading may improve it. False once one was attempted, whatever it gave.
+    [[nodiscard]] bool bound_reading_due() const;
+    /// After reset(): finds the bound of the current basis from the one its labels had with the
+    /// data before the reset. Needs keep_data(true) before both resets. The row scaling between the
+    /// two is recognized as far as it is by powers of two. Can be tried once after each reset;
+    /// false if there is no such bound, the labels are others, or the data have changed too much.
+    bool carry_bound();
+    /// Whether reset() keeps a copy of the constraint matrix, for carry_bound() after the next one.
+    /// The present matrix is not copied: its storage may be gone.
+    void keep_data(bool on);
     [[nodiscard]] const CertifiedBound &certified_bound() const;
 
     [[nodiscard]] Index rows() const;

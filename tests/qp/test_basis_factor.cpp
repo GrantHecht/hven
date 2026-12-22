@@ -115,6 +115,9 @@ TEST(BasisFactor, RejectsInconsistentInput) {
     bad = p;
     bad.row[3] = 0; // column 1 twice in row 0, in a basis or not
     EXPECT_THROW(f.reset(bad.view(), Labels{0, 2}), std::invalid_argument);
+    // A problem without rows has no basis.
+    EXPECT_THROW(f.reset({0, 1, std::vector<Index>{0, 0}, {}, {}}, Labels{}),
+                 std::invalid_argument);
     f.reset(p.view(), Labels{0, 1});
     const std::vector<double> short_vector(1, 0.0);
     EXPECT_THROW((void)f.factorize({short_vector, short_vector}), std::invalid_argument);
@@ -549,31 +552,55 @@ TEST(BasisFactor, AnOverflowingUpdateNormCostsOneReadingAndRemovesNothing) {
     EXPECT_EQ(f.position(3), 0);
     EXPECT_EQ(f.evidence(), RankEvidence::kIndicated);
 
-    // A bound proved meanwhile is kept, but only an accepted factorization ends the refutation.
+    // The exchange overflows a certified bound's arithmetic too: it is lost, not wrong.
     f.reset(p.view(), Labels{0, 1, 2});
     ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    f.follow_exchange(0, 3);
+    EXPECT_EQ(f.counters().bounds_lost, 1);
     ASSERT_EQ(f.replace(0, 3).outcome, UpdateOutcome::kSingular);
-    f.record_bound(0.5, 4.0);
-    EXPECT_EQ(f.certified_bound().sigma_lo, 0.5);
-    EXPECT_EQ(f.evidence(), RankEvidence::kRefuted);
-    ASSERT_EQ(f.reading(d.view(), 3.7e-11).event, BasisEvent::kAccepted);
-    EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
+    EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_TRUE(f.bound_reading_due());
 }
 
 // ---- the certified bound -----------------------------------------------------------------------
 
-void expect_bound(const BasisFactor &f, BoundSource source, Index reading, double sigma_lo,
-                  double phi_hi) {
+// What the bound says is true, decided exactly.
+void expect_true_bound(const Problem &p, const BasisFactor &f) {
+    const CertifiedBound &b = f.certified_bound();
+    ASSERT_TRUE(b.defined());
+    EXPECT_GT(b.sigma_lo, 0.0);
+    EXPECT_TRUE(sigma_min_at_least(p.basis(f.labels()), p.m, b.sigma_lo));
+    // Both numbers come from one: sigma_lo = 1 / sqrt(phi_hi), each rounded to its safe side.
+    EXPECT_GE(b.phi_hi * b.sigma_lo * b.sigma_lo, 1.0 - 1e-12);
+}
+void expect_source(const BasisFactor &f, BoundSource source, Index reading, Index steps) {
     const CertifiedBound &b = f.certified_bound();
     EXPECT_EQ(b.source, source);
     EXPECT_EQ(b.reading, reading);
-    EXPECT_EQ(b.sigma_lo, sigma_lo);
-    EXPECT_EQ(b.phi_hi, phi_hi);
-    EXPECT_TRUE(b.defined());
+    EXPECT_EQ(b.steps, steps);
+    EXPECT_EQ(b.defined(), source != BoundSource::kNone);
+}
+void expect_same(const CertifiedBound &b, const CertifiedBound &want) {
+    EXPECT_EQ(b.source, want.source);
+    EXPECT_EQ(b.reading, want.reading);
+    EXPECT_EQ(b.steps, want.steps);
+    EXPECT_EQ(b.sigma_lo, want.sigma_lo);
+    EXPECT_EQ(b.phi_hi, want.phi_hi);
+    EXPECT_EQ(b.phi_estimate, want.phi_estimate);
+}
+
+TEST(BasisFactor, WithoutABoundTheNumbersBoundNothing) {
+    const CertifiedBound none;
+    EXPECT_FALSE(none.defined());
+    EXPECT_EQ(none.source, BoundSource::kNone);
+    EXPECT_EQ(none.sigma_lo, 0.0);
+    EXPECT_EQ(none.phi_hi, std::numeric_limits<double>::infinity());
 }
 
 TEST(BasisFactor, TheCertifiedBoundBelongsToTheBasisMatrix) {
-    // B = [x0 x1] has sigma_min 1.84 and an inverse of squared norm 14 / 36.
+    // B = [x0 x1] has sigma_min 1.84 and an inverse of squared norm 14 / 36; for [x0 x2] the
+    // squared norm is 6.
     const Problem p = Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}});
     const Data d(p);
     BasisFactor f;
@@ -583,48 +610,58 @@ TEST(BasisFactor, TheCertifiedBoundBelongsToTheBasisMatrix) {
     ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
     EXPECT_EQ(f.evidence(), RankEvidence::kIndicated);
     EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_FALSE(f.bound_reading_due()); // nothing was lost
     const double estimate = f.sigma_ind();
+    const Index solves = f.counters().solves;
 
-    f.record_bound(0.5, 8.0);
-    expect_bound(f, BoundSource::kReading, 1, 0.5, 8.0);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    expect_source(f, BoundSource::kReading, 1, 0);
+    expect_true_bound(p, f);
+    EXPECT_NEAR(f.certified_bound().phi_hi, 14.0 / 36.0, 1e-9);
+    EXPECT_NEAR(f.certified_bound().sigma_lo, std::sqrt(36.0 / 14.0), 1e-9);
+    EXPECT_EQ(f.certified_bound().phi_estimate, f.certified_bound().phi_hi);
     EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
     EXPECT_EQ(f.sigma_ind(), estimate);
-    // The better of two bounds, each number by itself, with the reading that gave sigma_lo.
-    f.record_bound(0.25, 4.0);
-    expect_bound(f, BoundSource::kReading, 1, 0.5, 4.0);
-    f.record_bound(0.75, 100.0);
-    expect_bound(f, BoundSource::kReading, 3, 0.75, 4.0);
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();
-    for (const double bad : {0.0, -1.0, nan, inf}) {
-        EXPECT_THROW(f.record_bound(bad, 1.0), std::invalid_argument);
-        EXPECT_THROW(f.record_bound(1.0, bad), std::invalid_argument);
-    }
-    expect_bound(f, BoundSource::kReading, 3, 0.75, 4.0);
-    EXPECT_EQ(f.counters().certified_readings, 3);
+    EXPECT_EQ(f.counters().reading_solves, 2);
+    EXPECT_EQ(f.counters().solves, solves);
+    EXPECT_FALSE(f.bound_reading_due());
+    // A second one would give the same.
+    EXPECT_EQ(f.read_bound(), BoundReading::kSkipped);
+    EXPECT_EQ(f.counters().reading_solves, 2);
+    const CertifiedBound first = f.certified_bound();
 
     // The same columns in another order, with new factors or none.
     f.set_basis(Labels{1, 0});
     EXPECT_FALSE(f.usable());
-    expect_bound(f, BoundSource::kReading, 3, 0.75, 4.0);
+    expect_same(f.certified_bound(), first);
     ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
-    expect_bound(f, BoundSource::kReading, 3, 0.75, 4.0);
+    expect_same(f.certified_bound(), first);
     // Another basis that is given up, after a bound for it was found: the old one comes back.
     f.try_basis(Labels{0, 2});
     EXPECT_FALSE(f.certified_bound().defined());
-    f.record_bound(0.25, 7.0);
-    expect_bound(f, BoundSource::kReading, 4, 0.25, 7.0);
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    expect_source(f, BoundSource::kReading, 2, 0);
+    EXPECT_NEAR(f.certified_bound().phi_hi, 6.0, 1e-9);
     f.put_back();
-    expect_bound(f, BoundSource::kReading, 3, 0.75, 4.0);
+    expect_same(f.certified_bound(), first);
 
-    // An exchange and new data end it.
+    // An exchange that was not followed ends it, and so do new data.
     ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
     ASSERT_EQ(f.replace(1, 2).outcome, UpdateOutcome::kOk);
     EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_TRUE(f.bound_reading_due());
     EXPECT_EQ(f.evidence(), RankEvidence::kIndicated);
-    f.record_bound(0.25, 7.0);
-    f.reset(p.view(), f.labels());
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound); // with updated factors
+    expect_source(f, BoundSource::kReading, 3, 0);
+    EXPECT_FALSE(f.bound_reading_due());
+    const Labels labels = labels_of(f);
+    f.reset(p.view(), labels);
     EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_FALSE(f.bound_reading_due());
+    EXPECT_FALSE(f.carry_bound()); // no copy of the data was kept
+    f.set_basis(Labels{0, 1});     // from one without a bound to another
+    EXPECT_FALSE(f.bound_reading_due());
 }
 
 TEST(BasisFactor, TheSlackBasisIsCertifiedWithoutAReading) {
@@ -632,19 +669,415 @@ TEST(BasisFactor, TheSlackBasisIsCertifiedWithoutAReading) {
     const Data d(p);
     BasisFactor f;
     const Labels slacks{p.slack(0), p.slack(1), p.slack(2)};
+    const auto expect_slack_bound = [&] {
+        expect_same(f.certified_bound(), {BoundSource::kSlackBasis, 0, 0, 1.0, 3.0, 3.0});
+    };
     f.reset(p.view(), slacks);
-    expect_bound(f, BoundSource::kSlackBasis, 0, 1.0, 3.0);
+    expect_slack_bound();
     ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
-    expect_bound(f, BoundSource::kSlackBasis, 0, 1.0, 3.0);
+    expect_slack_bound();
     EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
-    f.record_bound(0.5, 5.0); // true and worse
-    expect_bound(f, BoundSource::kSlackBasis, 0, 1.0, 3.0);
+    EXPECT_EQ(f.read_bound(), BoundReading::kSkipped);
+    expect_slack_bound();
     ASSERT_EQ(f.replace(p.slack(1), 0).outcome, UpdateOutcome::kOk);
     EXPECT_FALSE(f.certified_bound().defined());
     ASSERT_EQ(f.replace(0, p.slack(1)).outcome, UpdateOutcome::kOk);
-    expect_bound(f, BoundSource::kSlackBasis, 0, 1.0, 3.0);
+    expect_slack_bound();
     f.set_basis(Labels{p.slack(0), 0, p.slack(2)});
     EXPECT_FALSE(f.certified_bound().defined());
+    // Reading [[1, 0, 0], ...]: the nucleus is (1), the coupling (2, 4), two slacks.
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    EXPECT_NEAR(f.certified_bound().phi_hi, 1.0 + 4.0 + 16.0 + 2.0, 1e-9);
+    EXPECT_EQ(f.counters().reading_solves, 1);
+}
+
+// A followed bound is the new basis's, and only that exchange brings it into force.
+TEST(BasisFactor, AFollowedBoundWaitsForItsExchange) {
+    const Problem p = Problem::from_rows({{2.0, 0.0, 1.0, 1.0}, {1.0, 3.0, 0.0, 5.0}});
+    const Data d(p);
+    BasisFactor f;
+    f.reset(p.view(), Labels{0, 1});
+    f.follow_exchange(1, 2); // no bound to follow, and no factors
+    EXPECT_EQ(f.counters().reading_solves, 0);
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    f.follow_exchange(1, 2);
+    EXPECT_EQ(f.counters().reading_solves, 0);
+    EXPECT_EQ(f.counters().bounds_lost, 0);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    const CertifiedBound old = f.certified_bound();
+    ASSERT_EQ(f.counters().reading_solves, 2);
+
+    f.follow_exchange(1, 2);
+    EXPECT_EQ(f.counters().reading_solves, 5);
+    EXPECT_EQ(f.counters().bounds_followed, 1);
+    expect_same(f.certified_bound(), old); // nothing has been exchanged
+    // Tried and given up: the old bound, by the same names.
+    f.try_basis(Labels{0, 2});
+    expect_source(f, BoundSource::kExchange, 1, 1);
+    EXPECT_NEAR(f.certified_bound().phi_hi, 6.0, 1e-9);
+    EXPECT_NEAR(f.certified_bound().phi_estimate, 6.0, 1e-9);
+    expect_true_bound(p, f);
+    f.put_back();
+    expect_same(f.certified_bound(), old);
+    // Made after all, in the other form.
+    f.set_basis(Labels{2, 0});
+    expect_source(f, BoundSource::kExchange, 1, 1);
+    expect_true_bound(p, f);
+
+    const auto again = [&] {
+        f.reset(p.view(), Labels{0, 1});
+        ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+        ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+        f.follow_exchange(1, 2);
+    };
+    again();
+    (void)f.replace(1, 2);
+    expect_source(f, BoundSource::kExchange, 2, 1);
+    expect_true_bound(p, f);
+    // The next step goes on from there.
+    f.follow_exchange(0, 3);
+    (void)f.replace(0, 3);
+    expect_source(f, BoundSource::kExchange, 2, 2);
+    expect_true_bound(p, f);
+
+    // Any other exchange, or two of them, drops it.
+    again();
+    (void)f.replace(1, 3);
+    EXPECT_FALSE(f.certified_bound().defined());
+    again();
+    (void)f.replace(0, 2);
+    EXPECT_FALSE(f.certified_bound().defined());
+    again();
+    f.set_basis(Labels{1, 2}); // x2, but for x0
+    EXPECT_FALSE(f.certified_bound().defined());
+    again();
+    f.set_basis(Labels{0, 3});
+    EXPECT_FALSE(f.certified_bound().defined());
+    again();
+    f.set_basis(Labels{2, 3});
+    EXPECT_FALSE(f.certified_bound().defined());
+    // The same labels with other data are another basis.
+    again();
+    f.reset(p.view(), Labels{0, 1});
+    f.set_basis(Labels{0, 2});
+    EXPECT_FALSE(f.certified_bound().defined());
+
+    f.set_basis(Labels{0, 1});
+    EXPECT_NO_THROW(f.follow_exchange(0, 3));
+    EXPECT_THROW(f.follow_exchange(2, 3), std::invalid_argument);
+    EXPECT_THROW(f.follow_exchange(0, 1), std::invalid_argument);
+    EXPECT_THROW(f.follow_exchange(0, 3, std::vector<double>(3)), std::invalid_argument);
+    EXPECT_THROW(f.follow_exchange(0, 3, {}, std::vector<double>(1)), std::invalid_argument);
+}
+
+// The library's verdict is about computed factors, the bound about the matrix: [[1e-11, 0], [1, 1]]
+// has a diagonal below the singularity tolerance, and an inverse of squared norm 2e22 + 1.
+TEST(BasisFactor, ASingularUpdateLeavesTheBoundFoundBeforeIt) {
+    const Problem p = Problem::from_rows({{1.0, 0.0, 1e-11}, {0.0, 1.0, 1.0}});
+    const Data d(p);
+    BasisFactor f;
+    f.reset(p.view(), Labels{0, 1});
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    f.follow_exchange(0, 2);
+    const UpdateReport u = f.replace(0, 2);
+    ASSERT_EQ(u.outcome, UpdateOutcome::kSingular);
+    EXPECT_TRUE(std::isfinite(u.norm));
+    expect_source(f, BoundSource::kExchange, 1, 1);
+    expect_true_bound(p, f);
+    EXPECT_GE(f.certified_bound().phi_hi, 2e22);
+    EXPECT_LE(f.certified_bound().phi_hi, 1.001 * 2e22);
+    EXPECT_FALSE(f.bound_reading_due());
+    // True, and still not the label.
+    EXPECT_EQ(f.evidence(), RankEvidence::kRefuted);
+    EXPECT_FALSE(f.usable());
+    const CertifiedBound found = f.certified_bound();
+
+    // The basis is repaired all the same, and the bound goes with it.
+    const BasisOutcome out = f.reading(d.view(), 3.7e-11);
+    ASSERT_EQ(out.event, BasisEvent::kRepair);
+    ASSERT_EQ(out.removal.size(), 1u);
+    EXPECT_EQ(out.removal[0].row, 0);
+    EXPECT_EQ(f.evidence(), RankEvidence::kRefuted);
+    expect_same(f.certified_bound(), found);
+    f.set_basis(Labels{out.removal[0].label == 1 ? 2 : 1, p.slack(0)});
+    EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_NE(f.evidence(), RankEvidence::kRefuted);
+}
+
+TEST(BasisFactor, TheCallersSolutionsSaveSolvesAndCannotDeceive) {
+    const Problem p = Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}});
+    const Data d(p);
+    // B^-1 (1, 0) = (1/2, -1/6), and row 1 of B^-1 is (-1/6, 1/3); positions of (0, 1).
+    const std::vector<double> column{0.5, -1.0 / 6.0};
+    const std::vector<double> row{-1.0 / 6.0, 1.0 / 3.0};
+    const auto follow = [&](const std::vector<double> &x, const std::vector<double> &z,
+                            Index solves) {
+        BasisFactor f;
+        f.reset(p.view(), Labels{0, 1});
+        EXPECT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+        EXPECT_EQ(f.position(0), 0);
+        EXPECT_EQ(f.read_bound(), BoundReading::kBound);
+        f.follow_exchange(1, 2, x, z);
+        EXPECT_EQ(f.counters().reading_solves, 2 + solves);
+        EXPECT_EQ(f.replace(1, 2).outcome, UpdateOutcome::kOk);
+        if (f.certified_bound().defined()) {
+            expect_true_bound(p, f);
+        }
+        return f.certified_bound();
+    };
+    for (const CertifiedBound &b :
+         {follow({}, {}, 3), follow(column, {}, 2), follow({}, row, 2), follow(column, row, 1)}) {
+        EXPECT_NEAR(b.phi_hi, 6.0, 1e-9);
+    }
+    // The solutions of other systems.
+    EXPECT_FALSE(follow({5.0, 7.0}, row, 1).defined());
+    EXPECT_FALSE(follow({std::numeric_limits<double>::quiet_NaN(), 1.0}, row, 0).defined());
+    EXPECT_FALSE(follow(column, {0.0, std::numeric_limits<double>::infinity()}, 0).defined());
+    // Slightly wrong ones cost much of the bound, which asks for a reading.
+    BasisFactor f;
+    f.reset(p.view(), Labels{0, 1});
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    f.follow_exchange(1, 2, std::vector<double>{0.5, -1.0 / 6.0 - 0.05}, row);
+    ASSERT_EQ(f.replace(1, 2).outcome, UpdateOutcome::kOk);
+    ASSERT_TRUE(f.certified_bound().defined());
+    expect_true_bound(p, f);
+    EXPECT_GT(f.certified_bound().phi_hi, 2.0 * f.certified_bound().phi_estimate);
+    EXPECT_TRUE(f.bound_reading_due());
+    // The next exchange passes on what was lost: the two numbers stay apart.
+    const double lost = f.certified_bound().phi_hi - f.certified_bound().phi_estimate;
+    f.follow_exchange(2, 1);
+    f.try_basis(Labels{0, 1});
+    ASSERT_TRUE(f.certified_bound().defined());
+    EXPECT_NEAR(f.certified_bound().phi_hi - f.certified_bound().phi_estimate, lost, 1e-6);
+    f.put_back();
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    expect_source(f, BoundSource::kReading, 2, 0);
+    EXPECT_NEAR(f.certified_bound().phi_hi, 6.0, 1e-9);
+    EXPECT_FALSE(f.bound_reading_due());
+}
+
+// Chains of followed exchanges: every bound that is there is true, and few are lost.
+TEST(BasisFactor, BoundsFollowChainsOfExchanges) {
+    Index followed = 0;
+    Index lost = 0;
+    Index readings = 0;
+    for (std::uint64_t seed = 1; seed <= 120; ++seed) {
+        Draw draw(seed);
+        const Index m = 2 + draw.below(6);
+        const Problem p = random_problem(draw, m, 2 * m, 50);
+        const Data d(p);
+        BasisOptions o;
+        o.certify_always = true;
+        BasisFactor f(o);
+        Labels slacks;
+        for (Index i = 0; i < m; ++i) {
+            slacks.push_back(p.slack(i));
+        }
+        f.reset(p.view(), slacks);
+        ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+        for (int step = 0; step < 40; ++step) {
+            SCOPED_TRACE(testing::Message() << "seed " << seed << " step " << step);
+            const Index entering = draw.below(p.n + m);
+            const Index r = draw.below(m);
+            if (f.position(entering) >= 0) {
+                continue;
+            }
+            const std::vector<double> a = p.basis(Labels{entering});
+            std::vector<double> x(static_cast<std::size_t>(m));
+            ASSERT_EQ(f.solve(d.view(), {a.data(), x.size()}, x).event, BasisEvent::kAccepted);
+            if (!(std::fabs(x[static_cast<std::size_t>(r)]) > 0.01)) {
+                continue;
+            }
+            const Index leaving = f.labels()[static_cast<std::size_t>(r)];
+            const bool had = f.certified_bound().defined();
+            f.follow_exchange(leaving, entering, x);
+            const UpdateReport u = f.replace(leaving, entering);
+            if (f.certified_bound().defined()) {
+                ++followed;
+                expect_true_bound(p, f);
+            } else {
+                lost += had ? 1 : 0;
+            }
+            if (u.outcome != UpdateOutcome::kOk || f.updates() >= 10) {
+                if (f.factorize(d.view()).event != BasisEvent::kAccepted) {
+                    break;
+                }
+            }
+            if (f.bound_reading_due() && f.read_bound() == BoundReading::kBound) {
+                ++readings;
+                expect_true_bound(p, f);
+            }
+        }
+    }
+    EXPECT_GE(followed, 500);
+    EXPECT_LE(lost, followed / 20);
+    RecordProperty("readings", static_cast<int>(readings));
+}
+
+TEST(BasisFactor, ReadingsAndFollowedBoundsKeepToTheWorkLimit) {
+    const Problem p = Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}});
+    const Data d(p);
+    BasisOptions o;
+    o.reading_fraction = 0.0;
+    o.reading_allowance = 1;
+    BasisFactor f(o);
+    f.reset(p.view(), Labels{0, 1});
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    EXPECT_EQ(f.read_bound(), BoundReading::kSkipped);
+    EXPECT_EQ(f.counters().readings_unaffordable, 1);
+    EXPECT_EQ(f.counters().reading_solves, 0);
+    EXPECT_FALSE(f.certified_bound().defined());
+
+    // From the slack basis: one solve of the three is affordable, with the caller's other two.
+    const Labels slacks{p.slack(0), p.slack(1)};
+    f.reset(p.view(), slacks);
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    f.follow_exchange(p.slack(0), 0);
+    EXPECT_EQ(f.counters().bounds_unaffordable, 1);
+    f.follow_exchange(p.slack(0), 0, std::vector<double>{-2.0, -1.0});
+    EXPECT_EQ(f.counters().bounds_unaffordable, 2);
+    EXPECT_EQ(f.counters().reading_solves, 0);
+    const std::vector<double> x{-2.0, -1.0};
+    const std::vector<double> z{-1.0, 0.0};
+    f.follow_exchange(p.slack(0), 0, {}, z);
+    EXPECT_EQ(f.counters().bounds_unaffordable, 3);
+    EXPECT_EQ(f.counters().reading_solves, 0);
+    ASSERT_EQ(f.position(p.slack(0)), 0);
+    f.follow_exchange(p.slack(0), 0, x, z);
+    EXPECT_EQ(f.counters().reading_solves, 1);
+    ASSERT_EQ(f.replace(p.slack(0), 0).outcome, UpdateOutcome::kOk);
+    expect_source(f, BoundSource::kExchange, 0, 1);
+    expect_true_bound(p, f);
+    EXPECT_EQ(f.read_bound(), BoundReading::kSkipped); // the allowance is spent
+}
+
+TEST(BasisFactor, AReadingRefutesWhatTheFactorsDoNotShow) {
+    // Every diagonal of U is one, and the smallest singular value is about 2^-40.
+    const Problem p = triangular_ones(42);
+    const Data d(p);
+    BasisFactor f;
+    f.reset(p.view(), structurals(p));
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    EXPECT_EQ(f.read_bound(), BoundReading::kRefuted);
+    EXPECT_EQ(f.counters().readings_refuted, 1);
+    EXPECT_LT(f.counters().reading_solves, 42); // the first large row decides
+    EXPECT_FALSE(f.certified_bound().defined());
+    EXPECT_EQ(f.read_refuted().event, BasisEvent::kRepair);
+    // An order that is not refuted has a bound.
+    const Problem small = triangular_ones(8);
+    const Data e(small);
+    f.reset(small.view(), structurals(small));
+    ASSERT_EQ(f.factorize(e.view()).event, BasisEvent::kAccepted);
+    EXPECT_EQ(f.read_bound(), BoundReading::kBound);
+    expect_true_bound(small, f);
+}
+
+#ifdef NDEBUG
+TEST(BasisFactor, ReadingABoundNeedsFactors) {
+    const Problem p = Problem::from_rows({{2.0}});
+    BasisFactor f;
+    f.reset(p.view(), Labels{0});
+    EXPECT_EQ(f.read_bound(), BoundReading::kSkipped);
+    EXPECT_EQ(f.counters().lu_contract_violation, 1);
+}
+#endif
+
+TEST(BasisFactor, ABoundIsCarriedToNewData) {
+    const Problem p = Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}, {4.0, 1.0, 1.0}});
+    const Data d(p);
+    const Labels labels{0, 1, p.slack(2)};
+    BasisFactor f;
+    const auto first = [&](const Problem &from) {
+        f = BasisFactor();
+        f.keep_data(true);
+        f.reset(from.view(), labels);
+        ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+        ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    };
+    // The caller's matrix need not outlive the solve.
+    double old = 0.0;
+    {
+        const Problem gone = p;
+        first(gone);
+        old = f.certified_bound().phi_hi;
+    }
+    // Row 0 scaled by 4 and row 2 by 1/8, whose slack is basic; and a small change.
+    Problem next = p;
+    for (std::size_t t = 0; t < next.value.size(); ++t) {
+        next.value[t] *= next.row[t] == 0 ? 4.0 : next.row[t] == 2 ? 0.125 : 1.0;
+    }
+    next.value[0] += 1e-6;
+    // By way of another basis, as a start does it.
+    f.reset(next.view(), Labels{next.slack(0), next.slack(1), next.slack(2)});
+    f.set_basis(Labels{1, next.slack(2), 0});
+    EXPECT_FALSE(f.certified_bound().defined());
+    ASSERT_TRUE(f.carry_bound());
+    expect_source(f, BoundSource::kNewData, 1, 1);
+    expect_true_bound(next, f);
+    EXPECT_LE(f.certified_bound().phi_hi, 65.0 * old); // 8^2, for the slack's column
+    EXPECT_EQ(f.certified_bound().phi_estimate, f.certified_bound().phi_hi);
+    EXPECT_EQ(f.counters().bounds_carried, 1);
+    EXPECT_EQ(f.counters().reading_solves, 2); // no solve
+    EXPECT_FALSE(f.carry_bound());             // once
+    // Fresh factors are read as for any basis without a reading of its own.
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    expect_source(f, BoundSource::kReading, 2, 0);
+
+    // The same data: the same numbers.
+    first(p);
+    const CertifiedBound same = f.certified_bound();
+    f.reset(p.view(), labels);
+    ASSERT_TRUE(f.carry_bound());
+    EXPECT_EQ(f.certified_bound().sigma_lo, same.sigma_lo);
+    EXPECT_EQ(f.certified_bound().phi_hi, same.phi_hi);
+    // Again, from a carried bound.
+    f.reset(p.view(), labels);
+    ASSERT_TRUE(f.carry_bound());
+    expect_source(f, BoundSource::kNewData, 1, 2);
+
+    // Other labels, another size, and data that have changed too much.
+    first(p);
+    f.reset(p.view(), Labels{0, 2, p.slack(2)});
+    EXPECT_FALSE(f.carry_bound());
+    const Problem wide =
+        Problem::from_rows({{2.0, 0.0, 1.0, 1.0}, {1.0, 3.0, 0.0, 1.0}, {4.0, 1.0, 1.0, 1.0}});
+    for (const Problem *to : {&p, &wide}) { // the same basic columns, but another label set
+        f = BasisFactor();
+        f.keep_data(true);
+        f.reset(p.view(), Labels{0, 1, 2});
+        ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+        ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+        f.reset(to->view(), Labels{0, 1, 2});
+        EXPECT_EQ(f.carry_bound(), to == &p);
+    }
+    first(p);
+    Problem other = p;
+    other.value[1] = -6.0;
+    f.reset(other.view(), labels);
+    EXPECT_FALSE(f.carry_bound());
+    EXPECT_FALSE(f.certified_bound().defined());
+    // Not kept any more, or no bound to keep.
+    first(p);
+    f.keep_data(false);
+    f.reset(p.view(), labels);
+    EXPECT_FALSE(f.carry_bound());
+    first(p);
+    f.reset(p.view(), labels);
+    f.reset(p.view(), labels); // the reset in between had no bound
+    EXPECT_FALSE(f.carry_bound());
+    // Kept from the next reset on: that one has nothing to compare with.
+    f = BasisFactor();
+    f.reset(p.view(), labels);
+    ASSERT_EQ(f.factorize(d.view()).event, BasisEvent::kAccepted);
+    ASSERT_EQ(f.read_bound(), BoundReading::kBound);
+    f.keep_data(true);
+    f.reset(p.view(), labels);
+    EXPECT_FALSE(f.carry_bound());
 }
 
 // The nucleus and the coupling are the basis without its slack columns, and the reading's solves

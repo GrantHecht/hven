@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -18,6 +19,7 @@
 #include <fmt/format.h>
 #include <lusol/lusol.hpp>
 
+#include <hven/detail/qp/kernel/basis_certificate.h>
 #include <hven/detail/qp/kernel/basis_factor.h>
 #ifdef HVEN_TESTING
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
@@ -120,6 +122,7 @@ BasisReason reason_of(Factored f) {
 
 // What is known about a basis MATRIX, whether or not its factors stand.
 struct MatrixFacts {
+    Index id = 0;                       // names the matrix; never used twice
     std::uint32_t accepted_entries = 0; // the ladder entries accepted on it
     bool factored = false;              // a working factorization of it gave factors
     LatchRecord latch;
@@ -129,6 +132,8 @@ struct MatrixFacts {
     double sigma_ind = 0.0;
     double kappa_ind = kInf;
     CertifiedBound bound;
+    int read_entry = 0;      // the ladder entry of fresh factors a certified reading was made with
+    bool bound_lost = false; // the exchange that led to it could not take the old bound along
     bool norms_valid = false;
     double b_inf = 0.0;
     double b_one = 0.0;
@@ -228,7 +233,32 @@ struct BasisFactor::Impl : MatrixFacts {
         BasisEndings endings;
     } held;
 
+    // The bound of the basis that one exchange would make of the matrix `from`.
+    struct Followed {
+        Index from = 0;
+        Index leaving = -1;
+        Index entering = -1;
+        CertifiedBound bound;
+    } followed;
+
+    struct Data { // a copy of a constraint matrix
+        Index rows = 0;
+        Index cols = 0;
+        std::vector<Index> col_start;
+        std::vector<Index> row_index;
+        std::vector<double> values;
+        [[nodiscard]] MatrixView view() const { return {rows, cols, col_start, row_index, values}; }
+    };
+    bool keep = false;
+    Data own;      // the matrix of the last reset(), if `keep` was set then
+    struct Prior { // the basis at the last reset
+        Data data;
+        std::vector<Index> labels;
+        CertifiedBound bound;
+    } prior;
+
     BasisCounters count;
+    Index matrices = 0; // ids given out
     std::vector<double> xw, piw, rw, dw, cw;
 
     [[nodiscard]] Index m() const { return a.rows; }
@@ -237,6 +267,9 @@ struct BasisFactor::Impl : MatrixFacts {
 
     // f(row, value) for each entry of the column named by `label`.
     template <class F> void for_column(Index label, F &&f) const {
+        for_column(a, label, std::forward<F>(f));
+    }
+    template <class F> static void for_column(const MatrixView &a, Index label, F &&f) {
         if (label >= a.cols) {
             f(label - a.cols, -1.0);
             return;
@@ -303,13 +336,26 @@ struct BasisFactor::Impl : MatrixFacts {
     }
 
     [[nodiscard]] MatrixFacts &facts() { return *this; }
-    // The label set (already the new one) or the data have changed. The slack basis needs no
-    // reading: -I has sigma_min = 1 and an inverse of squared norm m.
-    void basis_changed() {
+    // The label set (already the new one) or the data have changed. `known` is what was proved
+    // about the new basis before. The slack basis needs no reading: -I has sigma_min = 1 and an
+    // inverse of squared norm m.
+    void basis_changed(const CertifiedBound &known = {}) {
+        const bool had = bound.defined();
         facts() = MatrixFacts{};
+        id = ++matrices;
+        bound = known;
         if (std::all_of(lab.begin(), lab.end(), [&](Index l) { return l >= a.cols; })) {
-            bound = {BoundSource::kSlackBasis, 0, 1.0, static_cast<double>(m())};
+            const auto size = static_cast<double>(m());
+            bound = {BoundSource::kSlackBasis, 0, 0, 1.0, size, size};
         }
+        bound_lost = had && !bound.defined();
+    }
+
+    // What follow_exchange() found, if that exchange is the one being made.
+    [[nodiscard]] CertifiedBound followed_bound(Index leaving, Index entering) const {
+        return followed.from == id && followed.leaving == leaving && followed.entering == entering
+                   ? followed.bound
+                   : CertifiedBound{};
     }
 
     // ---- the two LU objects ----------------------------------------------------------------
@@ -731,16 +777,220 @@ struct BasisFactor::Impl : MatrixFacts {
         return out;
     }
 
+    bool bound_solve(Side side, std::span<const double> rhs, std::span<double> out) {
+        ++count.reading_solves;
+        return library_solve(side, rhs, out);
+    }
+
     bool reading_solve(Index position, std::span<double> y) {
         if (!usable) {
             contract_violation();
             ++count.lu_contract_violation;
             return false;
         }
-        ++count.reading_solves;
         cw.assign(lab.size(), 0.0);
         cw[static_cast<std::size_t>(position)] = 1.0;
-        return library_solve(Side::kTranspose, cw, y);
+        return bound_solve(Side::kTranspose, cw, y);
+    }
+
+    [[nodiscard]] bool affordable(Index solves) const {
+        return opt.certify_always || static_cast<double>(count.reading_solves + solves) <=
+                                         opt.reading_fraction * static_cast<double>(count.solves) +
+                                             static_cast<double>(opt.reading_allowance);
+    }
+
+    // ---- certified bounds ------------------------------------------------------------------
+    // The arithmetic is in basis_certificate.h; here are only its input and what becomes of it.
+
+    // B compressed by columns, in the index type of the certificate.
+    struct Columns {
+        std::vector<std::ptrdiff_t> start{0};
+        std::vector<std::ptrdiff_t> row;
+        std::vector<double> value;
+        [[nodiscard]] cert::SparseColumns view() const {
+            return {static_cast<std::ptrdiff_t>(start.size()) - 1, start, row, value};
+        }
+    };
+    [[nodiscard]] Columns columns_of(const MatrixView &matrix) const {
+        Columns out;
+        for (const Index l : lab) {
+            for_column(matrix, l, [&](Index i, double v) {
+                out.row.push_back(static_cast<std::ptrdiff_t>(i));
+                out.value.push_back(v);
+            });
+            out.start.push_back(static_cast<std::ptrdiff_t>(out.row.size()));
+        }
+        return out;
+    }
+
+    BoundReading read_bound() {
+        if (!usable) {
+            contract_violation();
+            ++count.lu_contract_violation;
+            return BoundReading::kSkipped;
+        }
+        const Index k = std::count_if(lab.begin(), lab.end(), [&](Index l) { return l < a.cols; });
+        const bool fresh = update_count == 0;
+        if (k == 0 || bound.source == BoundSource::kReading || (fresh && read_entry == entry)) {
+            return BoundReading::kSkipped;
+        }
+        if (!affordable(k)) {
+            ++count.readings_unaffordable;
+            return BoundReading::kSkipped;
+        }
+        read_entry = fresh ? entry : read_entry;
+        // What the bound has lost so far stays lost, whether or not the reading helps.
+        bound.phi_estimate = bound.phi_hi;
+        bound_lost = false;
+        const Nucleus n = nucleus();
+        cert::InverseRows rows({static_cast<std::ptrdiff_t>(k), n.start, n.row, n.value});
+        std::vector<double> y(lab.size());
+        std::vector<double> z(n.rows.size());
+        for (const Index position : n.positions) {
+            const bool solved = reading_solve(position, y);
+            std::transform(n.rows.begin(), n.rows.end(), z.begin(),
+                           [&](Index i) { return y[static_cast<std::size_t>(i)]; });
+            if (!solved || !rows.add_row(z)) {
+                ++count.readings_unresolved;
+                return BoundReading::kUnresolved;
+            }
+            if (rows.sigma_up() < opt.tol.refuted) { // the rest cannot change that
+                ++count.readings_refuted;
+                return BoundReading::kRefuted;
+            }
+        }
+        const cert::InverseBound b =
+            cert::basis_bound(rows.finish(), static_cast<std::ptrdiff_t>(k), n.coupling,
+                              static_cast<std::ptrdiff_t>(n.slacks));
+        if (!b.defined) {
+            ++count.readings_unresolved;
+            return BoundReading::kUnresolved;
+        }
+        ++count.certified_readings;
+        if (b.sigma_lo > bound.sigma_lo) {
+            bound = {
+                BoundSource::kReading, count.certified_readings, 0, b.sigma_lo, b.phi_hi, b.phi_hi};
+        }
+        return BoundReading::kBound;
+    }
+
+    void follow_exchange(Index leaving, Index entering, std::span<const double> column,
+                         std::span<const double> row) {
+        followed = {id, leaving, entering, {}};
+        if (!bound.defined() || !usable) {
+            return;
+        }
+        if (!affordable(1 + (column.empty() ? 1 : 0) + (row.empty() ? 1 : 0))) {
+            ++count.bounds_unaffordable;
+            return;
+        }
+        const Index position = pos[static_cast<std::size_t>(leaving)];
+        std::vector<std::ptrdiff_t> a_row;
+        std::vector<double> a_value;
+        for_column(entering, [&](Index i, double v) {
+            a_row.push_back(static_cast<std::ptrdiff_t>(i));
+            a_value.push_back(v);
+        });
+        std::vector<double> x(column.begin(), column.end());
+        std::vector<double> z(row.begin(), row.end());
+        std::vector<double> u(lab.size());
+        std::vector<double> rhs(lab.size(), 0.0);
+        bool ok = true;
+        if (column.empty()) {
+            for (std::size_t t = 0; t < a_row.size(); ++t) {
+                rhs[static_cast<std::size_t>(a_row[t])] = a_value[t];
+            }
+            x.resize(lab.size());
+            ok = bound_solve(Side::kForward, rhs, x);
+        }
+        if (ok && row.empty()) {
+            z.resize(lab.size());
+            ok = reading_solve(position, z);
+        }
+        ok = ok && all_finite(x) && all_finite(z) && bound_solve(Side::kForward, z, u);
+        if (ok) {
+            const Columns b = columns_of(a);
+            const cert::ExchangedBound next = cert::exchanged_bound(
+                b.view(), bound.phi_hi, bound.phi_estimate,
+                {static_cast<std::ptrdiff_t>(position), a_row, a_value, x, z, u});
+            if (next.bound.defined) {
+                followed.bound = {BoundSource::kExchange, bound.reading,     bound.steps + 1,
+                                  next.bound.sigma_lo,    next.bound.phi_hi, next.estimate};
+            }
+        }
+        ++(followed.bound.defined() ? count.bounds_followed : count.bounds_lost);
+    }
+
+    [[nodiscard]] bool bound_reading_due() const {
+        if (bound_lost) {
+            return true;
+        }
+        if (!bound.defined()) {
+            return false;
+        }
+        const double estimate = bound.phi_estimate;
+        return !finite(estimate) || !(estimate > 0.0) || bound.phi_hi - estimate > estimate;
+    }
+
+    static Data copy(const MatrixView &from) {
+        const Index entries = from.col_start.back();
+        return {from.rows,
+                from.cols,
+                {from.col_start.begin(), from.col_start.end()},
+                {from.row_index.begin(), from.row_index.begin() + entries},
+                {from.values.begin(), from.values.begin() + entries}};
+    }
+
+    bool carry_bound() {
+        const Prior old = std::exchange(prior, {});
+        if (!old.bound.defined() || old.data.rows != a.rows || old.data.cols != a.cols ||
+            std::any_of(old.labels.begin(), old.labels.end(),
+                        [&](Index l) { return pos[static_cast<std::size_t>(l)] < 0; })) {
+            return false;
+        }
+        // The rescaling of a row shows in its largest entry; a wrong guess only loses the bound.
+        std::vector<double> before(lab.size(), 0.0);
+        std::vector<double> after(lab.size(), 0.0);
+        for (const Index l : lab) {
+            if (l < a.cols) {
+                const auto larger = [](std::vector<double> &big) {
+                    return [&big](Index i, double v) {
+                        double &b = big[static_cast<std::size_t>(i)];
+                        b = std::max(b, std::abs(v));
+                    };
+                };
+                for_column(old.data.view(), l, larger(before));
+                for_column(a, l, larger(after));
+            }
+        }
+        std::vector<int> row_exponent(lab.size(), 0);
+        for (std::size_t i = 0; i < lab.size(); ++i) {
+            const double ratio = after[i] / before[i];
+            if (before[i] > 0.0 && ratio > 0.0 && finite(ratio)) {
+                row_exponent[i] = std::ilogb(ratio * 1.4142135623730951); // the nearest one
+            }
+        }
+        // A slack column is -e_i in both bases, whatever the scale of its row.
+        std::vector<int> column_exponent(lab.size(), 0);
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            if (lab[k] >= a.cols) {
+                column_exponent[k] = -row_exponent[static_cast<std::size_t>(lab[k] - a.cols)];
+            }
+        }
+        const Columns from = columns_of(old.data.view());
+        const Columns to = columns_of(a);
+        const cert::InverseBound next =
+            cert::carried_bound({true, old.bound.sigma_lo, old.bound.phi_hi}, from.view(),
+                                to.view(), row_exponent, column_exponent);
+        if (!next.defined) {
+            return false;
+        }
+        ++count.bounds_carried;
+        if (next.sigma_lo > bound.sigma_lo) {
+            bound = {BoundSource::kNewData, old.bound.reading, old.bound.steps + 1,
+                     next.sigma_lo,         next.phi_hi,       next.phi_hi};
+        }
+        return true;
     }
 
     // A decision's solve overflowed on fresh factors: refactorizing would repeat it bit for bit.
@@ -1257,10 +1507,11 @@ struct BasisFactor::Impl : MatrixFacts {
         }
         const double sigma_before = sigma_ind;
         const double kappa_before = kappa_ind;
+        const CertifiedBound known = followed_bound(leaving, entering);
         lab[static_cast<std::size_t>(j)] = entering;
         pos[static_cast<std::size_t>(entering)] = j;
         pos[static_cast<std::size_t>(leaving)] = -1;
-        basis_changed();
+        basis_changed(known);
         ++update_count;
         if (report.outcome == UpdateOutcome::kOk) {
             after_unstable = false;
@@ -1314,10 +1565,21 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     }
     Impl &s = *impl_;
     s.check_labels(labels, a.rows, a.cols);
+    // Everything that can fail to be stored comes before the first change.
+    Impl::Data data = s.keep ? Impl::copy(a) : Impl::Data{};
+    Impl::Prior prior;
+    if (s.keep && s.bound.defined()) {
+        prior.labels = s.lab;
+        prior.bound = s.bound;
+        prior.data = std::move(s.own);
+    }
+    s.prior = std::move(prior);
+    s.own = std::move(data);
     s.a = a;
     s.pos.assign(static_cast<std::size_t>(a.rows + a.cols), -1);
     s.assign_labels(labels);
     s.basis_changed();
+    s.bound_lost = false;
     s.ref = {};
     s.after_unstable = false;
     s.entry = 0;
@@ -1326,11 +1588,16 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
 void BasisFactor::set_basis(std::span<const Index> labels) {
     Impl &s = *impl_;
     s.check_labels(labels, s.a.rows, s.a.cols);
-    const bool same = std::all_of(labels.begin(), labels.end(),
-                                  [&](Index l) { return s.pos[static_cast<std::size_t>(l)] >= 0; });
+    const auto missing = [&](Index l) { return s.pos[static_cast<std::size_t>(l)] < 0; };
+    const Index added = std::count_if(labels.begin(), labels.end(), missing);
+    CertifiedBound known;
+    if (added == 1 && std::find(labels.begin(), labels.end(), s.followed.leaving) == labels.end()) {
+        known = s.followed_bound(s.followed.leaving,
+                                 *std::find_if(labels.begin(), labels.end(), missing));
+    }
     s.assign_labels(labels);
-    if (!same) {
-        s.basis_changed();
+    if (added != 0) {
+        s.basis_changed(known);
     }
 }
 
@@ -1460,26 +1727,28 @@ bool BasisFactor::reading_solve(Index position, std::span<double> y) {
     }
     return impl_->reading_solve(position, y);
 }
-bool BasisFactor::reading_affordable(Index solves) const {
-    const Impl &s = *impl_;
-    return s.opt.certify_always ||
-           static_cast<double>(s.count.reading_solves + solves) <=
-               s.opt.reading_fraction * static_cast<double>(s.count.solves) +
-                   static_cast<double>(s.opt.reading_allowance);
+bool BasisFactor::reading_affordable(Index solves) const { return impl_->affordable(solves); }
+BoundReading BasisFactor::read_bound() { return impl_->read_bound(); }
+void BasisFactor::follow_exchange(Index leaving, Index entering, std::span<const double> column,
+                                  std::span<const double> row) {
+    const std::size_t m = impl_->lab.size();
+    if (position(leaving) < 0 || position(entering) >= 0 ||
+        (!column.empty() && column.size() != m) || (!row.empty() && row.size() != m)) {
+        throw std::invalid_argument(
+            fmt::format("BasisFactor::follow_exchange: label {} for label {}, vectors of {} and {} "
+                        "entries for {} rows",
+                        entering, leaving, column.size(), row.size(), m));
+    }
+    impl_->follow_exchange(leaving, entering, column, row);
 }
-void BasisFactor::record_bound(double sigma_lo, double phi_hi) {
-    if (!finite(sigma_lo) || !finite(phi_hi) || !(sigma_lo > 0.0) || !(phi_hi > 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "BasisFactor::record_bound: {} and {} do not bound an inverse", sigma_lo, phi_hi));
+bool BasisFactor::bound_reading_due() const { return impl_->bound_reading_due(); }
+bool BasisFactor::carry_bound() { return impl_->carry_bound(); }
+void BasisFactor::keep_data(bool on) {
+    impl_->keep = on;
+    if (!on) {
+        impl_->own = {};
+        impl_->prior = {};
     }
-    Impl &s = *impl_;
-    ++s.count.certified_readings;
-    if (sigma_lo > s.bound.sigma_lo) {
-        s.bound.source = BoundSource::kReading;
-        s.bound.reading = s.count.certified_readings;
-        s.bound.sigma_lo = sigma_lo;
-    }
-    s.bound.phi_hi = std::min(s.bound.phi_hi, phi_hi);
 }
 const CertifiedBound &BasisFactor::certified_bound() const { return impl_->bound; }
 

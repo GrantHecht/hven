@@ -76,6 +76,8 @@ hven_add_test_executable(hven_qp_tests
 #   - test_rank_certificate.cpp and test_descent_certificate.cpp generate their cases with
 #     floating-point code (Householder, R^-1, least squares) whose results must be bit-identical in
 #     every build type and on every platform (their determinism hash pins assert it);
+#   - test_basis_certificate.cpp repeats a reading's written sequence of operations and compares the
+#     results bit for bit;
 #   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
 #     like the library it calls. hven links that PRIVATE, so its headers reach this executable
 #     only through its own link.

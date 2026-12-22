@@ -74,6 +74,12 @@ struct SeedChanges {
 /// an infinite value.
 SeedChanges fit_start_labels(const LabelBox &box, const StartLabels &labels);
 
+/// Where the labels a solve starts from come from.
+enum class SeedOrigin : std::uint8_t {
+    kEarlierSolve, ///< a warm start: the labels an earlier solve of the same shape ended with
+    kNew,          ///< a cold or seeded start: a crash chose them. There is no re-basis
+};
+
 /// A re-basis may lower the estimate of the smallest singular value to this fraction of its value
 /// for the basis it replaces (BasisLayer::start).
 inline constexpr double kRebasisKeepFraction = 0.1;
@@ -90,6 +96,12 @@ struct Exchange {
     /// The step that led to the exchange moved the entering variable: whenever the exchange is not
     /// made, a nonbasic entering label becomes superbasic at its value.
     bool moved = false;
+    /// What the caller has computed with the standing factors, if anything: the solutions of B x =
+    /// (the entering column), by position, and of B' y = e_{position of leaving}, by row. They save
+    /// solves while certified bounds are followed (BasisFactor::follow_exchange), and are not read
+    /// otherwise.
+    std::span<const double> column = {};
+    std::span<const double> row = {};
 };
 
 /// One column a repair replaced. label is -1 where the starting basis was short of a column.
@@ -151,9 +163,9 @@ class BasisLayer {
 
     /// Starts a solve from labels that fit the box (fit_start_labels), at most m of them basic. A
     /// short basis is completed with slacks of the rows a rank-revealing factorization leaves
-    /// uncovered. Then the basis is factorized. If its factors look more than ten times as
-    /// ill-conditioned as condition_record() (never, if there is none), the basic set is chosen
-    /// anew, once, from the basics and superbasics: a re-basis.
+    /// uncovered. Then the basis is factorized. If the labels are those of an earlier solve and the
+    /// factors look more than ten times as ill-conditioned as condition_record() (never, if there
+    /// is none), the basic set is chosen anew, once, from the basics and superbasics: a re-basis.
     ///
     /// A re-basis is given up if the new basis is not accepted as it is (no repair is started on
     /// it), or if its sigma_ind() is below kRebasisKeepFraction times that of the basis it is to
@@ -170,7 +182,8 @@ class BasisLayer {
     /// @throws std::invalid_argument on inconsistent sizes, a box fit_start_labels rejects, a label
     /// that does not fit, or more than m basic labels.
     LayerOutcome start(const MatrixView &a, const LabelBox &box, std::span<const LabelState> seed,
-                       const KernelPoint &point, Index superbasic_limit = kNoSuperbasicLimit);
+                       const KernelPoint &point, Index superbasic_limit = kNoSuperbasicLimit,
+                       SeedOrigin origin = SeedOrigin::kEarlierSolve);
 
     /// Moves of one label that leave the basis alone. False (a defect; Debug asserts): the guard
     /// failed and nothing changed.
@@ -213,6 +226,20 @@ class BasisLayer {
     LayerOutcome solve_transpose(const KernelPoint &point, std::span<const double> c,
                                  std::span<double> y, Index superbasic_limit = kNoSuperbasicLimit);
 
+    /// Whether the layer looks for certified bounds of its own accord, from this call on; it does
+    /// not at first. While it does, every call but remake() that ends with a fresh factorization
+    /// makes a certified reading of the basis, every exchange takes the bound along (and is
+    /// followed by a reading if that has cost too much of it), and a start with the labels of the
+    /// previous solve takes over that solve's bound. All of it stays within the work limit
+    /// (BasisOptions) and changes no decision, with one exception: a basis that a reading proves
+    /// nearly singular is repaired.
+    void certify_bounds(bool on);
+    /// One certified reading of the current basis, for a caller that needs its bound now; no more
+    /// than certified_bound() may already hold. kDone says nothing about a bound: ask
+    /// factor().certified_bound(). kRepaired: the reading proved the basis nearly singular.
+    /// Refused as a contract violation without usable factors.
+    LayerOutcome certify(const KernelPoint &point, Index superbasic_limit = kNoSuperbasicLimit);
+
     /// A certified reading proved the basis near-singular: it is repaired, never accepted.
     LayerOutcome repair_refuted(const KernelPoint &point,
                                 Index superbasic_limit = kNoSuperbasicLimit);
@@ -221,20 +248,32 @@ class BasisLayer {
     [[nodiscard]] bool entry_allowed(Index label) const;
     /// How often repairs of this solve removed it.
     [[nodiscard]] int repair_removals(Index label) const;
-    /// The status of a caller that could proceed only by bringing a barred label into the basis.
+    /// The status of a caller that could proceed only by bringing a barred label into the basis:
+    /// end_solve(BasisReason::kRepairBarred).
     LayerOutcome end_barred();
+    /// The status of a caller that has to end the solve for a reason of this list it found itself,
+    /// such as a step that overflows (kNonfiniteSolve). Counted under the reason's name like the
+    /// layer's own, so only for what no call here has returned as a status already. Labels and
+    /// factors stay as they are.
+    /// @throws std::invalid_argument for kNone.
+    LayerOutcome end_solve(BasisReason reason);
 
     [[nodiscard]] LabelState state(Index label) const;
     [[nodiscard]] std::span<const Index> labels() const; ///< position -> basic label
     [[nodiscard]] Index superbasics() const;             ///< temporaries not counted
-    /// certified_bound() there is what is proved about the current basis, and by what.
+    /// certified_bound() there is what is proved about the current basis, and by what; whether the
+    /// basis may be called certified is evidence(), which a singular update turns to kRefuted
+    /// though a bound found before it stays defined. A bound of the error of a computed multiplier
+    /// or step takes its sigma_lo, and does not exist without it; sigma_ind() is an estimate and
+    /// must not stand in for it.
     [[nodiscard]] const BasisFactor &factor() const;
     [[nodiscard]] const LayerCounters &counters() const;
     /// The condition reading (BasisFactor::factor_condition) that the next start compares its own
     /// with. It is recorded when a repair or a re-basis has ended, given up or not, and at a start
     /// that finds none on record; it lives on from solve to solve and drops by a tenth at every
-    /// start that asks for no re-basis. None where the reading to record is not finite or the basis
-    /// has no pivoted structural: that is not a small reading, and at a start it asks for nothing.
+    /// start from an earlier solve's labels that asks for no re-basis. None where the reading to
+    /// record is not finite or the basis has no pivoted structural: that is not a small reading,
+    /// and at a start it asks for nothing.
     [[nodiscard]] std::optional<double> condition_record() const;
 
     /// Checks the partition against the factorization's labels, the box and the removal record; the

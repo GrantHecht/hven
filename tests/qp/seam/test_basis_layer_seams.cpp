@@ -30,6 +30,7 @@ using namespace hven::detail::basis;
 using hven::basis_test::check_solve;
 using hven::basis_test::Problem;
 using hven::basis_test::Scene;
+using hven::basis_test::sigma_min_at_least;
 using hven::basis_test::start_with_a_repair;
 using Seam = hven::detail::testing::BasisFactorSeam;
 using S = LabelState;
@@ -213,6 +214,88 @@ TEST_F(BasisLayerSeams, AnExchangeThatFailsKeepsTheCertifiedBoundOfTheOldBasis) 
     // A repair down to the slack basis proves it again.
     ASSERT_EQ(layer.repair_refuted(t.point()).event, LayerEvent::kRepaired);
     expect_slack_bound();
+}
+
+// And for a basis with a reading of its own, after the new basis's bound had been found.
+TEST_F(BasisLayerSeams, AnExchangeThatFailsAfterItsBoundWasFoundKeepsTheOldBound) {
+    layer.certify_bounds(true);
+    ASSERT_EQ(layer.refactorize(t.point()).event, LayerEvent::kDone);
+    const CertifiedBound old = layer.factor().certified_bound();
+    ASSERT_EQ(old.source, BoundSource::kReading);
+    const auto expect_old_bound = [&] {
+        const CertifiedBound &now = layer.factor().certified_bound();
+        EXPECT_EQ(now.source, old.source);
+        EXPECT_EQ(now.reading, old.reading);
+        EXPECT_EQ(now.steps, old.steps);
+        EXPECT_EQ(now.sigma_lo, old.sigma_lo);
+        EXPECT_EQ(now.phi_hi, old.phi_hi);
+        EXPECT_EQ(now.phi_estimate, old.phi_estimate);
+    };
+    const Index followed = layer.factor().counters().bounds_followed;
+    force(UpdateOutcome::kNoFactors);
+    answer(Seam::Object::kWorking, kLadderEntries, {Seam::Status::kNonFinite, {}});
+    ASSERT_EQ(layer.exchange({0, 3}, t.point()).event, LayerEvent::kStatus);
+    Seam::reset();
+    EXPECT_EQ(layer.factor().counters().bounds_followed, followed + 1);
+    expect_old_basis();
+    EXPECT_FALSE(layer.factor().usable());
+    expect_old_bound();
+
+    // Without the fault the same exchange has the bound that was found.
+    ASSERT_EQ(layer.maintain(t.point()).event, LayerEvent::kDone);
+    expect_old_bound();
+    ASSERT_EQ(layer.exchange({0, 3}, t.point()).event, LayerEvent::kDone);
+    EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kExchange);
+    EXPECT_NE(layer.factor().certified_bound().sigma_lo, old.sigma_lo);
+}
+
+// The exchange stands on new factors: the bound that was found is there, and a reading follows.
+TEST_F(BasisLayerSeams, TheFollowedBoundDoesNotDependOnTheUpdate) {
+    BasisOptions opt;
+    opt.reading_fraction = 0.0;
+    opt.reading_allowance = 6; // a reading and one exchange
+    for (const UpdateOutcome o : {UpdateOutcome::kUnstable, UpdateOutcome::kNonfiniteDiagonal,
+                                  UpdateOutcome::kSingular, UpdateOutcome::kNoFactors}) {
+        SCOPED_TRACE(static_cast<int>(o));
+        layer = BasisLayer(opt);
+        layer.certify_bounds(true);
+        const std::vector<S> seed{S::kBasic,    S::kBasic,    S::kBasic,   S::kNonbasic,
+                                  S::kNonbasic, S::kNonbasic, S::kNonbasic};
+        ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+        ASSERT_EQ(layer.factor().certified_bound().source, BoundSource::kReading);
+        force(o);
+        const LayerOutcome out = layer.exchange({0, 3}, t.point());
+        Seam::reset();
+        ASSERT_EQ(out.event, LayerEvent::kDone);
+        EXPECT_TRUE(out.refactorized);
+        EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kExchange);
+        EXPECT_TRUE(sigma_min_at_least(t.p.basis(layer.labels()), 3,
+                                       layer.factor().certified_bound().sigma_lo));
+        EXPECT_EQ(layer.factor().evidence(), RankEvidence::kCertified);
+        EXPECT_EQ(layer.factor().counters().readings_unaffordable, 1);
+    }
+}
+
+// An event that ends the solve after a singular update leaves the refutation and the bound beside
+// each other: a caller that asks for the label is told the first.
+TEST_F(BasisLayerSeams, ARefutedBasisMayKeepItsBoundButNotTheLabel) {
+    layer.certify_bounds(true);
+    ASSERT_EQ(layer.refactorize(t.point()).event, LayerEvent::kDone);
+    force(UpdateOutcome::kSingular);
+    answer(Seam::Object::kRank, 1, {Seam::Status::kOutOfStorage, {}});
+    const LayerOutcome out = layer.exchange({0, 3}, t.point());
+    Seam::reset();
+    ASSERT_EQ(out.event, LayerEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kLuOutOfStorage);
+    EXPECT_TRUE(out.committed);
+    const CertifiedBound &b = layer.factor().certified_bound();
+    ASSERT_EQ(b.source, BoundSource::kExchange);
+    EXPECT_TRUE(sigma_min_at_least(t.p.basis(layer.labels()), 3, b.sigma_lo));
+    EXPECT_EQ(layer.factor().evidence(), RankEvidence::kRefuted);
+    EXPECT_FALSE(layer.factor().usable());
+    // An accepted factorization ends the refutation.
+    ASSERT_EQ(layer.maintain(t.point()).event, LayerEvent::kDone);
+    EXPECT_EQ(layer.factor().evidence(), RankEvidence::kCertified);
 }
 
 TEST_F(BasisLayerSeams, ARankReadingWithoutStorageEndsTheSolve) {
