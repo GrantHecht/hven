@@ -1,0 +1,308 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// A restoration phase's convergence is never the solve's. A nested l1 phase starts with elastic
+// variables that close the violated rows, so its first point can already pass the phase's own
+// convergence test. Before 0.2.3 that verdict could leave the solve as kOptimal or kAcceptable:
+//   - from the check at the end of the iteration that ENTERS the phase, whose row already holds
+//     the phase's residuals;
+//   - from the check at the start of the phase's first iteration, whose stationarity leaves out
+//     the objective: also a false verdict at a point within the feasibility tolerance.
+// The tests compute the original problem's violation and stationarity from the returned point,
+// never from the result's own residual fields.
+//
+// Also here: which row and which claim a `return_best` exit reports after a phase that returned.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Core>
+#include <gtest/gtest.h>
+
+#include <hven/ipm/ipm_solver.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
+
+namespace {
+
+using hven::SolveStatus;
+
+// min b x + x^2/2  s.t.  x^2 + v <= 0 (or = 0). No feasible point for v > 0; the violation is
+// smallest at x = 0.
+struct ShiftedSquare final : hven::Nlp {
+    double b, v;
+    bool equality;
+    ShiftedSquare(double b_, double v_, bool equality_ = false)
+        : b(b_), v(v_), equality(equality_) {}
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << (equality ? 0.0 : -inf);
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return b * x[0] + 0.5 * x[0] * x[0]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << b + x[0]; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] * x[0] + v; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override { a << 2.0 * x[0]; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << sigma + 2.0 * lambda[0];
+    }
+    std::string name() const override { return "ShiftedSquare"; }
+
+    double violation(const Eigen::VectorXd &x) const {
+        const double c = x[0] * x[0] + v;
+        return equality ? std::abs(c) : std::max(c, 0.0);
+    }
+    double stationarity(const Eigen::VectorXd &x, const Eigen::VectorXd &lambda) const {
+        return std::abs(b + x[0] + 2.0 * x[0] * lambda[0]);
+    }
+};
+
+// Waechter & Biegler's 2000 example: min x0 s.t. x0^2 - x1 = 1, x0 - x2 = 1/2, x1, x2 >= 0.
+struct WaechterBiegler final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {3, 2, 4, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, 0.0, 0.0;
+        xu.setConstant(inf);
+        gl << 1.0, 0.5;
+        gu << 1.0, 0.5;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 0.0, 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] - x[1], x[0] - x[2];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1;
+        c << 0, 1, 0, 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        a << 2.0 * x[0], -1.0, 1.0, -1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << 2.0 * lambda[0];
+    }
+    std::string name() const override { return "WaechterBiegler"; }
+
+    static double violation(const Eigen::VectorXd &x) {
+        return std::max(std::abs(x[0] * x[0] - x[1] - 1.0), std::abs(x[0] - x[2] - 0.5));
+    }
+};
+
+hven::IpmOptions quiet(double optimality_tol, double feasibility_tol) {
+    hven::IpmOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.optimality_tol = optimality_tol;
+    o.common.feasibility_tol = feasibility_tol;
+    return o;
+}
+
+hven::IpmResult solve(const hven::IpmOptions &o, const std::shared_ptr<hven::Nlp> &nlp,
+                      const Eigen::VectorXd &start, const hven::IterationCallback &cb = nullptr) {
+    hven::IpmSolver solver(o);
+    if (cb)
+        solver.set_iteration_callback(cb);
+    hven::Problem problem(nlp);
+    return solver.solve(problem, start);
+}
+
+bool success(SolveStatus s) { return s == SolveStatus::kOptimal || s == SolveStatus::kAcceptable; }
+
+// The smallest case: violation 1e-3 at every point near the start, a thousand times the
+// feasibility tolerance and ten times the phase's failure threshold, so the phase's
+// classification is kInfeasible. Before 0.2.3: kOptimal after 3 iterations.
+TEST(RestorationVerdict, AConvergedFirstPhasePointIsNotAnOptimalInfeasiblePoint) {
+    const auto nlp = std::make_shared<ShiftedSquare>(0.0, 1e-3);
+    const hven::IpmResult r = solve(quiet(1.0, 1e-6), nlp, Eigen::VectorXd::Zero(1));
+    EXPECT_GE(r.counters.restoration_entries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+    EXPECT_NEAR(nlp->violation(r.x), 1e-3, 1e-6);
+}
+
+// The same exits through the acceptable tier: the convergence tolerances are out of reach, the
+// acceptable ones are the loose ones of the case above and the window is one iterate long.
+TEST(RestorationVerdict, AnAcceptableFirstPhasePointIsNotAnAcceptableInfeasiblePoint) {
+    const auto nlp = std::make_shared<ShiftedSquare>(0.0, 1e-3);
+    hven::IpmOptions o = quiet(1e-6, 1e-6);
+    o.termination.acceptable_stationarity_tol = 1.0;
+    o.termination.acceptable_complementarity_tol = 1.0;
+    o.termination.acceptable_equality_tol = 1e-6;
+    o.termination.acceptable_inequality_tol = 1e-6;
+    o.termination.acceptable_iterations = 1;
+    const hven::IpmResult r = solve(o, nlp, Eigen::VectorXd::Zero(1));
+    EXPECT_GE(r.counters.restoration_entries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NEAR(nlp->violation(r.x), 1e-3, 1e-6);
+}
+
+// The phase's stationarity does not contain the objective gradient. With equal tolerances of 1
+// the start is within the feasibility tolerance and far from stationary (|b| > 1); before 0.2.3
+// the phase's first point ended the solve kOptimal there.
+TEST(RestorationVerdict, AConvergedFirstPhasePointIsNotAnOptimalNonStationaryPoint) {
+    for (const double v : {0.1, 0.5})
+        for (const double b : {2.0, 5.0, 50.0}) {
+            SCOPED_TRACE("v " + std::to_string(v) + " b " + std::to_string(b));
+            const auto nlp = std::make_shared<ShiftedSquare>(b, v);
+            const hven::IpmResult r = solve(quiet(1.0, 1.0), nlp, Eigen::VectorXd::Zero(1));
+            if (success(r.status)) {
+                EXPECT_LE(nlp->violation(r.x), 1.0) << r.message;
+                EXPECT_LE(nlp->stationarity(r.x, r.lambda), 1.0) << r.message << " x " << r.x[0];
+            }
+        }
+}
+
+// The rule itself over tolerances (equal ones of 1 included), both rows, both globalizations, the
+// nested presets, the proximal restoration mode and a solve stage: every converged verdict holds
+// for the ORIGINAL problem at the returned point.
+TEST(RestorationVerdict, EveryConvergedVerdictHoldsForTheOriginalProblem) {
+    std::vector<std::pair<std::string, hven::IpmOptions>> configurations;
+    configurations.emplace_back("default", hven::IpmOptions{});
+    {
+        hven::IpmOptions o;
+        o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
+        configurations.emplace_back("funnel", o);
+        o = {};
+        o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+        configurations.emplace_back("proximal", o);
+        o = {};
+        o.phases = {hven::IpmPhase::kSolve, hven::IpmPhase::kOptimize};
+        configurations.emplace_back("solve, optimize", o);
+    }
+    for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"})
+        configurations.emplace_back(preset, hven::ipm_preset(preset));
+
+    int successes = 0, entries = 0;
+    for (const auto &[name, options] : configurations)
+        for (const auto &[tol_o, tol_f] : std::vector<std::pair<double, double>>{
+                 {1e-6, 1e-6}, {1.0, 1.0}, {1.0, 1e-6}, {10.0, 1e-6}, {10.0, 1e-3}})
+            for (const bool equality : {false, true})
+                for (const double b : {0.0, 2.0, 50.0})
+                    for (const double v : {1e-5, 1e-3, 0.1, 0.5})
+                        for (const double x0 : {0.0, 0.5})
+                            for (const int window : {1, 15}) {
+                                hven::IpmOptions o = options;
+                                o.common.verbosity = hven::Verbosity::kSilent;
+                                o.common.threads = 1;
+                                o.common.max_iterations = 200;
+                                o.common.optimality_tol = tol_o;
+                                o.common.feasibility_tol = tol_f;
+                                // The acceptable feasibility test at the convergence one, so one
+                                // bound judges both statuses.
+                                o.termination.acceptable_equality_tol = tol_f;
+                                o.termination.acceptable_inequality_tol = tol_f;
+                                o.termination.acceptable_iterations = window;
+                                const auto nlp = std::make_shared<ShiftedSquare>(b, v, equality);
+                                const hven::IpmResult r =
+                                    solve(o, nlp, Eigen::VectorXd::Constant(1, x0));
+                                entries += static_cast<int>(r.counters.restoration_entries);
+                                if (!success(r.status))
+                                    continue;
+                                ++successes;
+                                const double stationarity_bound = std::max(
+                                    tol_o, r.status == SolveStatus::kOptimal
+                                               ? tol_o
+                                               : o.termination.acceptable_stationarity_tol);
+                                const auto where = [&] {
+                                    return name + ": tolerances " + std::to_string(tol_o) + " " +
+                                           std::to_string(tol_f) + (equality ? " =" : " <=") +
+                                           " b " + std::to_string(b) + " v " + std::to_string(v) +
+                                           " x0 " + std::to_string(x0) + " window " +
+                                           std::to_string(window) + ": " + r.message;
+                                };
+                                EXPECT_LE(nlp->violation(r.x), tol_f * (1.0 + 1e-6)) << where();
+                                EXPECT_LE(nlp->stationarity(r.x, r.lambda),
+                                          stationarity_bound * (1.0 + 1e-6))
+                                    << where();
+                            }
+    EXPECT_GT(successes, 0) << "vacuous: no solve converged";
+    EXPECT_GT(entries, 0) << "vacuous: no solve entered restoration";
+}
+
+// "A converged verdict beats a stop" is about the solve's verdict: a stop at the phase's first
+// point, converged for the phase only, interrupts the solve and returns the point the phase was
+// entered from.
+TEST(RestorationVerdict, AStopAtAConvergedFirstPhasePointInterruptsTheSolve) {
+    const auto nlp = std::make_shared<ShiftedSquare>(50.0, 0.1);
+    const hven::IpmResult r =
+        solve(quiet(1.0, 1.0), nlp, Eigen::VectorXd::Zero(1), [](const hven::IterationEvent &e) {
+            return e.recovering ? hven::CallbackAction::kStop : hven::CallbackAction::kContinue;
+        });
+    ASSERT_GE(r.counters.restoration_entries, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+    EXPECT_TRUE(r.returned_pre_restoration_point);
+}
+
+// `return_best` after a restoration return. The return drops its row, so the history is shorter
+// than the iteration index; the row reported with the best iterate must still be the best
+// iterate's. Every iteration cap is tried, so the exit falls on every iteration of the solve,
+// the one that leaves restoration included: there nothing is substituted, and the result must
+// not claim it. Before 0.2.3 the reported row was another iterate's (or past the end of the
+// history, an assertion in Debug) and the claim was made without the point.
+TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
+    const auto nlp = std::make_shared<WaechterBiegler>();
+    const Eigen::Vector3d start(-0.5, 0.1, 0.1);
+    int returned_after_a_return = 0, unclaimed = 0;
+    for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"}) {
+        SCOPED_TRACE(preset);
+        for (hven::Index cap = 1; cap <= 60; ++cap) {
+            SCOPED_TRACE(cap);
+            hven::IpmOptions o = hven::ipm_preset(preset);
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.threads = 1;
+            o.common.max_iterations = cap;
+            o.common.return_best = hven::ReturnBest::kOnLimit;
+            int recovering = 0;
+            bool resumed = false;
+            const hven::IpmResult r = solve(o, nlp, start, [&](const hven::IterationEvent &e) {
+                if (e.recovering)
+                    ++recovering;
+                else if (recovering > 0)
+                    resumed = true;
+                return hven::CallbackAction::kContinue;
+            });
+            if (r.status != SolveStatus::kIterationLimit)
+                break; // the cap no longer ends the solve
+            ASSERT_TRUE(r.best_iterate.has_value());
+            if (!r.returned_best_iterate) {
+                ++unclaimed;
+                EXPECT_NE((r.x - r.best_iterate->x).lpNorm<Eigen::Infinity>(), 0.0);
+                continue;
+            }
+            EXPECT_EQ((r.x - r.best_iterate->x).lpNorm<Eigen::Infinity>(), 0.0);
+            // Equality rows only and unit scales: the row's residual is the point's violation.
+            EXPECT_NEAR(r.convergence.feasibility, WaechterBiegler::violation(r.x),
+                        1e-12 * std::max(1.0, WaechterBiegler::violation(r.x)));
+            if (resumed)
+                ++returned_after_a_return;
+        }
+    }
+    EXPECT_GT(returned_after_a_return, 0) << "vacuous: no capped solve ran past a return";
+    EXPECT_GT(unclaimed, 0) << "vacuous: no cap fell on a return";
+}
+
+} // namespace

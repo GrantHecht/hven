@@ -208,7 +208,9 @@ struct SolveResult {
     /// and every residual column -- with this set, when one was recorded; when none was (a
     /// non-finite start, a phase's first iterate, a failed initial factorization) it returns
     /// the failed point with its multipliers cleared and this false. The interior-point engine
-    /// substitutes in the last phase that ran. The message gains "; returned the best iterate"
+    /// substitutes in the last phase that ran; when the last allowed iteration is the one that
+    /// leaves feasibility restoration it returns the point restoration reached, with this false
+    /// and the best in @ref best_iterate. The message gains "; returned the best iterate"
     /// whenever it is set. Also set, on both engines, by a callback's
     /// CallbackAction::kStopReturnBest that found a recorded best iterate (with
     /// kInterrupted).
