@@ -11,8 +11,8 @@
 /// the run-time FP-environment guard, outward-rounded scalar
 /// operations, the constant Gamma(k), and the bulk-kernel error bounds BK-DOT / BK-ABS / BK-NRM.
 ///
-/// Every function here is defined in a strict-FP translation unit (src/qp/kernel/fp_outward.cpp,
-/// compiled -fno-fast-math -ffp-contract=off like exact_sum.cpp) and is correct only under
+/// Every function here is defined in a strict-FP translation unit (fp_outward.cpp under
+/// src/strict_fp/qp/kernel/, compiled like exact_sum.cpp) and is correct only under
 /// round-to-nearest-even with gradual underflow: call it inside an FpEnvGuard scope. The
 /// certificate modules' public entry points construct the guard themselves.
 ///

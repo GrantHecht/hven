@@ -2,30 +2,28 @@
 # The strict floating-point exception (CLAUDE.md section 7).
 #
 # hven compiles under one uniform flag regime, which in Release is fast-math class
-# (HVEN_FP_MODE, cmake/hven_compile_options.cmake). A short, CLOSED list of translation units and
-# one vendored target are the exception: their correctness arguments assume IEEE binary64
-# round-to-nearest evaluation, one operation at a time, without contraction or reassociation, so
-# they are compiled strict. The list is _hven_strict_fp_closed_list below; adding to it needs the
-# same approval the exception itself had, except that a further certificate module of the QP
-# kernel and its test file carry a standing approval (CLAUDE.md section 7); they are still
-# listed here explicitly.
+# (HVEN_FP_MODE, cmake/hven_compile_options.cmake). The exception is code whose correctness
+# argument assumes IEEE binary64 round-to-nearest evaluation, one operation at a time, without
+# contraction or reassociation. That code lives in the strict directories (src/strict_fp/ and
+# tests/qp/strict_fp/): every .cpp under one of them is compiled strict, and nothing outside them
+# is, except the vendored LU library target `lusol`. Adding a file to a strict directory needs
+# the same approval the exception itself had, except that a further certificate module of the QP
+# kernel and its test file carry a standing approval (CLAUDE.md section 7).
 #
-#   hven_strict_fp_options(<out-var> [GROUP])
-#       The options that make a TU strict on this toolchain: /fp:strict under an MSVC-style
-#       frontend, -fno-fast-math -ffp-contract=off otherwise. They are appended AFTER the
-#       target's own options (source-level options come last on the compile line, and a target's
-#       own options come after the directory's), so they override any fast-math flag given
-#       earlier: clang's -fno-fast-math resets every fast-math sub-flag set before it.
-#       De-duplication: CMake drops a repeated single option, keeping the FIRST copy. lusol-cpp
-#       sets -ffp-contract=off itself, so on its target a plain list would lose our later copy
-#       and leave -fno-fast-math last, whose effect on the contraction setting has differed
-#       between clang versions. GROUP returns the options as one SHELL: group, which is kept
-#       whole and in place; it is the form for target options. Source COMPILE_OPTIONS do not
-#       accept SHELL: (it reaches the compiler verbatim) and are not de-duplicated against the
-#       target's options (checked: both copies stay on the line), so sources take the plain list.
+#   hven_strict_fp_options(<out-var>)
+#       The strict options as one SHELL: group: /fp:strict under an MSVC-style frontend,
+#       -fno-fast-math -ffp-contract=off otherwise. A group is kept whole and in place:
+#       CMake's de-duplication would otherwise drop a repeated single option keeping the FIRST
+#       copy (lusol-cpp sets -ffp-contract=off itself), leaving -fno-fast-math last, whose
+#       effect on the contraction setting has differed between clang versions.
 #
-#   hven_strict_fp_sources(TARGET_DIRECTORY <target> SOURCES <absolute path>...)
-#       Compile these sources of <target> strict, and register them for the check.
+#   hven_add_strict_fp_library(<name> LIKE <target> DIRECTORY <absolute dir>)
+#       An OBJECT library of every .cpp under <dir>, compiled as <target>'s own sources are
+#       (include directories, definitions, compile features, options and link libraries are read
+#       from <target>, the link libraries as they stand at the call) with the strict group appended to its options, so it overrides any
+#       fast-math flag given earlier: clang's -fno-fast-math resets every fast-math sub-flag set
+#       before it. The caller absorbs $<TARGET_OBJECTS:<name>>; the library is never linked, so
+#       it appears in no export set.
 #
 #   hven_strict_fp_target(<target>)
 #       Compile every source of <target> strict (a vendored library), and register it.
@@ -33,41 +31,24 @@
 #   hven_check_strict_fp()
 #       The postcondition, run DEFERRED at the end of the project's top directory (after
 #       tests/ has been added). It fails the configure if
-#         - something is registered that is not on the closed list, or a closed-list entry
-#           whose owner is configured (the library always, a test when its target exists)
-#           is not registered;
-#         - a registered source does not END with the strict options (each held once), or
-#           carries a forbidden flag in its own COMPILE_OPTIONS or COMPILE_FLAGS;
-#         - a registered library source (under src/) lacks the in-file pragmas that hold it
-#           strict in the HVEN_TESTING object library, a different directory scope the source
-#           property does not reach;
-#         - a registered target's COMPILE_OPTIONS do not END with the strict group (held once), a library
-#           it links contributes compile options (they would land after the strict ones), or one
-#           of its sources carries a forbidden flag.
+#         - a strict library's COMPILE_OPTIONS do not END with the strict group (held once), one
+#           of its sources carries a forbidden flag, or a library <target> links contributes a
+#           forbidden one;
+#         - a source under src/strict_fp/ lacks the in-file pragmas that also hold it strict
+#           under clang;
+#         - hven does not absorb hven_strict_fp's objects;
+#         - hven, or a <target> above, compiles a strict-directory source itself (without the
+#           strict options) or gives one of its own sources the strict options;
+#         - a registered vendored target is not exactly `lusol`, its COMPILE_OPTIONS do not END
+#           with the strict group, a library it links contributes compile options (they would
+#           land after the strict ones), or one of its sources carries a forbidden flag.
 #       It reads back what will be on the compile line rather than trusting that the helpers
-#       above were called, so a later set_source_files_properties() that replaces the property,
-#       a source moved to another target, or a deleted line all trip it.
+#       above were called, so a replaced property or a deleted line trips it.
 ################################################################################
 
-# The closed list. Paths are relative to the project's source directory; a target is
-# "target:<name>".
-set(_hven_strict_fp_closed_list
-    # The exact Farkas recheck's error-free summation (the precedent).
-    "src/qp/walk/exact_sum.cpp"
-    # The QP kernel's certificate translation units.
-    "src/qp/kernel/fp_outward.cpp"
-    "src/qp/kernel/rank_certificate.cpp"
-    "src/qp/kernel/descent_certificate.cpp"
-    # The rank certificate's test: its case generators must give the same doubles in every
-    # build and on every platform (its hash pins assert it).
-    "tests/qp/test_rank_certificate.cpp"
-    # The descent certificate's test, for the same reason.
-    "tests/qp/test_descent_certificate.cpp"
-    # The vendored sparse LU (dep/lusol-cpp), validated bit-for-bit with contraction off.
-    "target:lusol"
-    # The smoke test that calls it, compiled under the same regime.
-    "tests/qp/test_lusol_smoke.cpp"
-)
+# The one strict target that is not built from a strict directory: the vendored sparse LU
+# (dep/lusol-cpp), validated bit-for-bit with contraction off.
+set(_hven_strict_fp_vendored_targets lusol)
 
 # Flags that must not appear in a registered source's or target's own options. The strict
 # options come last, so a forbidden flag earlier on the line is overridden; one in these
@@ -79,33 +60,47 @@ function(hven_strict_fp_options out)
     if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
         set(_opts "/fp:strict")
     else()
-        set(_opts "-fno-fast-math;-ffp-contract=off")
+        set(_opts "-fno-fast-math -ffp-contract=off")
     endif()
-    if("GROUP" IN_LIST ARGN)
-        list(JOIN _opts " " _opts)
-        set(_opts "SHELL:${_opts}")
-    endif()
-    set(${out} "${_opts}" PARENT_SCOPE)
+    set(${out} "SHELL:${_opts}" PARENT_SCOPE)
 endfunction()
 
-function(hven_strict_fp_sources)
-    cmake_parse_arguments(PARSE_ARGV 0 A "" "TARGET_DIRECTORY" "SOURCES")
-    if(NOT A_TARGET_DIRECTORY OR NOT A_SOURCES)
-        message(FATAL_ERROR "hven_strict_fp_sources: TARGET_DIRECTORY and SOURCES are required")
+# <target>'s link libraries as plain names and paths, any $<BUILD_INTERFACE:...> wrapper removed
+# (a wrapped list is one expression holding semicolons, so it is unwrapped on the whole string).
+function(_hven_strict_fp_link_libraries out target)
+    get_target_property(_libs ${target} LINK_LIBRARIES)
+    if(NOT _libs)
+        set(_libs "")
     endif()
-    hven_strict_fp_options(_opts)
-    foreach(_src IN LISTS A_SOURCES)
-        if(NOT IS_ABSOLUTE "${_src}")
-            message(FATAL_ERROR "hven_strict_fp_sources: ${_src} is not an absolute path")
-        endif()
-        set_source_files_properties("${_src}" TARGET_DIRECTORY ${A_TARGET_DIRECTORY}
-            PROPERTIES COMPILE_OPTIONS "${_opts}")
-        set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_SOURCES "${A_TARGET_DIRECTORY}|${_src}")
-    endforeach()
+    string(REGEX REPLACE "\\$<BUILD_INTERFACE:([^<>]*)>" "\\1" _libs "${_libs}")
+    set(${out} "${_libs}" PARENT_SCOPE)
+endfunction()
+
+function(hven_add_strict_fp_library name)
+    cmake_parse_arguments(PARSE_ARGV 1 A "" "LIKE;DIRECTORY" "")
+    if(NOT A_LIKE OR NOT A_DIRECTORY)
+        message(FATAL_ERROR "hven_add_strict_fp_library: LIKE and DIRECTORY are required")
+    endif()
+    file(GLOB_RECURSE _srcs CONFIGURE_DEPENDS "${A_DIRECTORY}/*.cpp")
+    if(NOT _srcs)
+        message(FATAL_ERROR "hven_add_strict_fp_library: no .cpp under ${A_DIRECTORY}")
+    endif()
+    list(SORT _srcs)
+    hven_strict_fp_options(_strict)
+    add_library(${name} OBJECT ${_srcs})
+    target_include_directories(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},INCLUDE_DIRECTORIES>)
+    target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},COMPILE_DEFINITIONS>)
+    target_compile_features(${name} PRIVATE $<TARGET_PROPERTY:${A_LIKE},COMPILE_FEATURES>)
+    _hven_strict_fp_link_libraries(_libs ${A_LIKE})
+    target_link_libraries(${name} PRIVATE ${_libs})
+    # Last: the strict group must end the option list.
+    target_compile_options(${name} PRIVATE
+        $<TARGET_PROPERTY:${A_LIKE},COMPILE_OPTIONS> ${_strict})
+    set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_LIBRARIES "${name}|${A_LIKE}")
 endfunction()
 
 function(hven_strict_fp_target target)
-    hven_strict_fp_options(_opts GROUP)
+    hven_strict_fp_options(_opts)
     target_compile_options(${target} PRIVATE ${_opts})
     set_property(GLOBAL APPEND PROPERTY HVEN_STRICT_FP_TARGETS "${target}")
 endfunction()
@@ -134,14 +129,14 @@ function(_hven_strict_fp_require_tail what opts strict)
     endforeach()
     if(NOT "${_tail}" STREQUAL "${strict}" OR NOT _once)
         message(FATAL_ERROR
-            "hven: ${what} is on the strict floating-point list (CLAUDE.md section 7) but its "
+            "hven: ${what} is strict floating-point (CLAUDE.md section 7) but its "
             "options do not end with the strict ones '${strict}', each held once: '${opts}'. "
             "Something replaced, duplicated or appended to them; the strict options must come "
             "last.")
     endif()
     if("${opts}" MATCHES "${_hven_strict_fp_forbidden_regex}")
         message(FATAL_ERROR
-            "hven: ${what} is on the strict floating-point list (CLAUDE.md section 7) but its own "
+            "hven: ${what} is strict floating-point (CLAUDE.md section 7) but its own "
             "options name a forbidden flag ('${CMAKE_MATCH_2}'): '${opts}'.")
     endif()
 endfunction()
@@ -149,71 +144,128 @@ endfunction()
 function(_hven_strict_fp_require_no_forbidden what flags)
     if("${flags}" MATCHES "${_hven_strict_fp_forbidden_regex}")
         message(FATAL_ERROR
-            "hven: ${what} is on the strict floating-point list (CLAUDE.md section 7) but carries "
+            "hven: ${what} is strict floating-point (CLAUDE.md section 7) but carries "
             "a forbidden flag ('${CMAKE_MATCH_2}'): '${flags}'.")
     endif()
 endfunction()
 
-function(hven_check_strict_fp)
-    get_property(_sources GLOBAL PROPERTY HVEN_STRICT_FP_SOURCES)
-    get_property(_targets GLOBAL PROPERTY HVEN_STRICT_FP_TARGETS)
-    set(_registered "")
-
-    foreach(_entry IN LISTS _sources)
-        string(REPLACE "|" ";" _pair "${_entry}")
-        list(GET _pair 0 _tgt)
-        list(GET _pair 1 _src)
-        file(RELATIVE_PATH _rel "${PROJECT_SOURCE_DIR}" "${_src}")
-        list(APPEND _registered "${_rel}")
-        if(NOT TARGET ${_tgt})
-            message(FATAL_ERROR "hven: strict floating-point source ${_rel} names target "
-                "${_tgt}, which does not exist.")
+# The absolute paths of <target>'s compiled sources (object-library entries left out).
+function(_hven_strict_fp_target_sources out target)
+    get_target_property(_tsrcs ${target} SOURCES)
+    get_target_property(_tdir ${target} SOURCE_DIR)
+    set(_abs "")
+    foreach(_s IN LISTS _tsrcs)
+        if(_s MATCHES "^\\$<")
+            continue()
         endif()
-        get_target_property(_tsrcs ${_tgt} SOURCES)
-        get_target_property(_tdir ${_tgt} SOURCE_DIR)
-        set(_found FALSE)
-        foreach(_s IN LISTS _tsrcs)
-            if(NOT IS_ABSOLUTE "${_s}")
-                set(_s "${_tdir}/${_s}")
-            endif()
-            if(_s STREQUAL _src)
-                set(_found TRUE)
+        if(NOT IS_ABSOLUTE "${_s}")
+            set(_s "${_tdir}/${_s}")
+        endif()
+        list(APPEND _abs "${_s}")
+    endforeach()
+    set(${out} "${_abs}" PARENT_SCOPE)
+endfunction()
+
+# No source of <target> may carry a forbidden flag in its own properties.
+function(_hven_strict_fp_require_clean_sources target)
+    _hven_strict_fp_target_sources(_srcs ${target})
+    foreach(_s IN LISTS _srcs)
+        foreach(_prop IN ITEMS COMPILE_OPTIONS COMPILE_FLAGS)
+            get_source_file_property(_v "${_s}" TARGET_DIRECTORY ${target} ${_prop})
+            if(_v)
+                _hven_strict_fp_require_no_forbidden("${_s} (target ${target})" "${_v}")
             endif()
         endforeach()
-        if(NOT _found)
-            message(FATAL_ERROR "hven: strict floating-point source ${_rel} is not a source of "
-                "${_tgt}: the source moved, so its strict options no longer apply where it is "
-                "compiled.")
+    endforeach()
+endfunction()
+
+# <target> is an ordinary one: it compiles nothing from a strict directory and gives none of its
+# own sources the strict options. Either would be strictness decided outside the directories.
+function(_hven_strict_fp_require_ordinary target)
+    _hven_strict_fp_target_sources(_srcs ${target})
+    foreach(_s IN LISTS _srcs)
+        file(RELATIVE_PATH _rel "${PROJECT_SOURCE_DIR}" "${_s}")
+        if(_rel MATCHES "(^|/)strict_fp/")
+            message(FATAL_ERROR "hven: ${_rel} is under a strict floating-point directory but "
+                "target ${target} compiles it itself, without the strict options.")
         endif()
-        get_source_file_property(_opts "${_src}" TARGET_DIRECTORY ${_tgt} COMPILE_OPTIONS)
-        if(NOT _opts)
-            set(_opts "")
-        endif()
-        hven_strict_fp_options(_strict)
-        _hven_strict_fp_require_tail("${_rel} (target ${_tgt})" "${_opts}" "${_strict}")
-        get_source_file_property(_flags "${_src}" TARGET_DIRECTORY ${_tgt} COMPILE_FLAGS)
-        if(_flags)
-            _hven_strict_fp_require_no_forbidden("${_rel} (target ${_tgt})" "${_flags}")
-        endif()
-        if(_rel MATCHES "^src/")
-            file(READ "${_src}" _text)
-            foreach(_p IN ITEMS "#pragma float_control(precise, on)"
-                                "#pragma clang fp contract(off)"
-                                "#pragma clang fp reassociate(off)")
-                string(FIND "${_text}" "${_p}" _at)
-                if(_at EQUAL -1)
-                    message(FATAL_ERROR "hven: strict floating-point library source ${_rel} "
-                        "lacks '${_p}'. The HVEN_TESTING object library compiles it in another "
-                        "directory scope, where only the in-file pragmas hold it strict.")
+        foreach(_prop IN ITEMS COMPILE_OPTIONS COMPILE_FLAGS)
+            get_source_file_property(_v "${_s}" TARGET_DIRECTORY ${target} ${_prop})
+            if(_v MATCHES "-fno-fast-math|-ffp-contract=off|[/-]fp:strict")
+                message(FATAL_ERROR "hven: ${_rel} (target ${target}) is given strict "
+                    "floating-point options of its own ('${_v}'). Strict code lives in a strict "
+                    "directory (CLAUDE.md section 7).")
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
+function(hven_check_strict_fp)
+    get_property(_libraries GLOBAL PROPERTY HVEN_STRICT_FP_LIBRARIES)
+    get_property(_targets GLOBAL PROPERTY HVEN_STRICT_FP_TARGETS)
+    hven_strict_fp_options(_group)
+
+    set(_ordinary hven)
+    set(_names "")
+    foreach(_entry IN LISTS _libraries)
+        string(REPLACE "|" ";" _pair "${_entry}")
+        list(GET _pair 0 _lib)
+        list(GET _pair 1 _like)
+        list(APPEND _names "${_lib}")
+        list(APPEND _ordinary "${_like}")
+        get_target_property(_opts ${_lib} COMPILE_OPTIONS)
+        _hven_strict_fp_require_tail("target ${_lib}" "${_opts}" "${_group}")
+        _hven_strict_fp_require_clean_sources(${_lib})
+        # A dependency's interface options land after the target's own, the strict group
+        # included.
+        _hven_strict_fp_link_libraries(_deps ${_lib})
+        foreach(_d IN LISTS _deps)
+            if(TARGET ${_d})
+                get_target_property(_iopts ${_d} INTERFACE_COMPILE_OPTIONS)
+                if(_iopts)
+                    _hven_strict_fp_require_no_forbidden("${_d}, linked by ${_lib}," "${_iopts}")
                 endif()
-            endforeach()
-        endif()
+            endif()
+        endforeach()
+        _hven_strict_fp_target_sources(_srcs ${_lib})
+        foreach(_src IN LISTS _srcs)
+            file(RELATIVE_PATH _rel "${PROJECT_SOURCE_DIR}" "${_src}")
+            if(_rel MATCHES "^src/")
+                file(READ "${_src}" _text)
+                foreach(_p IN ITEMS "#pragma float_control(precise, on)"
+                                    "#pragma clang fp contract(off)"
+                                    "#pragma clang fp reassociate(off)")
+                    string(FIND "${_text}" "${_p}" _at)
+                    if(_at EQUAL -1)
+                        message(FATAL_ERROR "hven: strict floating-point library source ${_rel} "
+                            "lacks '${_p}'.")
+                    endif()
+                endforeach()
+            endif()
+        endforeach()
     endforeach()
 
+    if(NOT "hven_strict_fp" IN_LIST _names)
+        message(FATAL_ERROR "hven: the strict floating-point library hven_strict_fp was not "
+            "declared.")
+    endif()
+    get_target_property(_hsrcs hven SOURCES)
+    if(NOT "$<TARGET_OBJECTS:hven_strict_fp>" IN_LIST _hsrcs)
+        message(FATAL_ERROR "hven: the hven target does not absorb the objects of "
+            "hven_strict_fp.")
+    endif()
+
+    list(REMOVE_DUPLICATES _ordinary)
+    foreach(_t IN LISTS _ordinary)
+        _hven_strict_fp_require_ordinary(${_t})
+    endforeach()
+
+    if(NOT "${_targets}" STREQUAL "${_hven_strict_fp_vendored_targets}")
+        message(FATAL_ERROR "hven: the vendored targets compiled strict floating-point are "
+            "'${_targets}', not '${_hven_strict_fp_vendored_targets}' (CLAUDE.md section 7).")
+    endif()
     foreach(_tgt IN LISTS _targets)
-        list(APPEND _registered "target:${_tgt}")
         get_target_property(_opts ${_tgt} COMPILE_OPTIONS)
-        hven_strict_fp_options(_group GROUP)
         _hven_strict_fp_require_tail("target ${_tgt}" "${_opts}" "${_group}")
         get_target_property(_libs ${_tgt} LINK_LIBRARIES)
         if(_libs)
@@ -228,37 +280,6 @@ function(hven_check_strict_fp)
                 endif()
             endforeach()
         endif()
-        get_target_property(_tsrcs ${_tgt} SOURCES)
-        get_target_property(_tdir ${_tgt} SOURCE_DIR)
-        foreach(_s IN LISTS _tsrcs)
-            if(NOT IS_ABSOLUTE "${_s}")
-                set(_s "${_tdir}/${_s}")
-            endif()
-            foreach(_prop IN ITEMS COMPILE_OPTIONS COMPILE_FLAGS)
-                get_source_file_property(_v "${_s}" TARGET_DIRECTORY ${_tgt} ${_prop})
-                if(_v)
-                    _hven_strict_fp_require_no_forbidden("${_s} (target ${_tgt})" "${_v}")
-                endif()
-            endforeach()
-        endforeach()
-    endforeach()
-
-    # The list is closed: nothing registered beyond it, and nothing on it left out. A test
-    # entry is owed only when the tests are configured.
-    foreach(_r IN LISTS _registered)
-        if(NOT _r IN_LIST _hven_strict_fp_closed_list)
-            message(FATAL_ERROR "hven: ${_r} is compiled strict floating-point but is not on the "
-                "closed list in cmake/hven_strict_fp.cmake. The list is closed (CLAUDE.md "
-                "section 7): an addition needs approval.")
-        endif()
-    endforeach()
-    foreach(_c IN LISTS _hven_strict_fp_closed_list)
-        if(_c MATCHES "^tests/" AND NOT HVEN_BUILD_TESTS)
-            continue()
-        endif()
-        if(NOT _c IN_LIST _registered)
-            message(FATAL_ERROR "hven: ${_c} is on the strict floating-point list but is not "
-                "compiled strict in this configuration.")
-        endif()
+        _hven_strict_fp_require_clean_sources(${_tgt})
     endforeach()
 endfunction()

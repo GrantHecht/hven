@@ -253,7 +253,8 @@ endforeach()
 #     time, so it needs its own process (hven_add_isolated_test_executable).
 #
 # COMPILE FLAGS, one rule per directory. Every test target takes ${COMPILE_FLAGS}, the same flag
-# regime as the library (CLAUDE.md section 7). A directory whose fixtures are compile-heavy and
+# regime as the library (CLAUDE.md section 7); sources in tests/<dir>/strict_fp/ are compiled
+# strict floating-point (cmake/hven_strict_fp.cmake). A directory whose fixtures are compile-heavy and
 # whose tests do not depend on the optimisation level of the test code itself builds at -O1 in
 # Release (the RELEASE_O1 argument of its hven_add_test_executable call): ipm, model, solver and
 # trace. The others build at the project's level. There is no per-file override and no unity
@@ -436,7 +437,10 @@ function(_hven_testing_library)
     if(TARGET hven_testing_library)
         return()
     endif()
-    add_library(hven_testing_library OBJECT $<TARGET_PROPERTY:hven,SOURCES>)
+    # hven's compiled sources; the absorbed strict objects are rebuilt below, with HVEN_TESTING.
+    get_target_property(_srcs hven SOURCES)
+    list(FILTER _srcs EXCLUDE REGEX "^\\$<TARGET_OBJECTS:")
+    add_library(hven_testing_library OBJECT ${_srcs})
     target_compile_definitions(hven_testing_library PRIVATE
         $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
     target_include_directories(hven_testing_library PRIVATE
@@ -447,6 +451,10 @@ function(_hven_testing_library)
         target_link_libraries(hven_testing_library PRIVATE AccelerateSparse::AccelerateSparse)
     endif()
     target_compile_options(hven_testing_library PRIVATE ${COMPILE_FLAGS})
+    # The strict floating-point half of the same HVEN_TESTING library.
+    hven_add_strict_fp_library(hven_strict_fp_testing
+        LIKE hven_testing_library
+        DIRECTORY "${HVEN_REPO_ROOT}/src/strict_fp")
 endfunction()
 
 # hven_add_seam_executable(<name>
@@ -467,7 +475,8 @@ function(hven_add_seam_executable name)
     _hven_check_seam_placement(${name} TRUE ${A_SOURCES})
     if(A_WHOLE_LIBRARY)
         _hven_testing_library()
-        add_executable(${name} $<TARGET_OBJECTS:hven_testing_library> ${A_SOURCES})
+        add_executable(${name} $<TARGET_OBJECTS:hven_testing_library>
+            $<TARGET_OBJECTS:hven_strict_fp_testing> ${A_SOURCES})
         target_compile_definitions(${name} PRIVATE
             $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1 ${A_DEFINITIONS})
         target_include_directories(${name} PRIVATE
@@ -501,7 +510,7 @@ function(hven_check_test_source_membership)
     foreach(_d IN ITEMS core linear model kkt qp warmstart solver trace ipm sqp bench compat)
         file(GLOB _g RELATIVE "${HVEN_TESTS_ROOT}" CONFIGURE_DEPENDS
             "${HVEN_TESTS_ROOT}/${_d}/*.cpp" "${HVEN_TESTS_ROOT}/${_d}/support/*.cpp"
-            "${HVEN_TESTS_ROOT}/${_d}/seam/*.cpp")
+            "${HVEN_TESTS_ROOT}/${_d}/seam/*.cpp" "${HVEN_TESTS_ROOT}/${_d}/strict_fp/*.cpp")
         list(APPEND _globbed ${_g})
     endforeach()
     get_property(_claimed GLOBAL PROPERTY HVEN_TEST_SRC_CLAIMED)
