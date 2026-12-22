@@ -5,6 +5,7 @@
 // known exactly.
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cfenv>
 #include <cmath>
@@ -833,6 +834,18 @@ TEST(ColumnNormBound, RefusesInconsistentSizes) {
     EXPECT_THROW(column_norm_bounds({1, start, row, {}}, one), Bad);
 }
 
+// The multiplier of a slack without a gradient is read off pi. Its only error is that of the
+// gradient, and without a bound of that there is none for the multiplier.
+TEST(MultiplierBound, ASlackWhoseGradientHasNoErrorBoundHasNone) {
+    Columns a;
+    a.add({1.0, 2.0});
+    const Row pi{0.3, 0.7};
+    EXPECT_EQ(multiplier_rounding_bound(a.view(), 1, 0.0, 0.25, pi), 0.25);
+    for (const double error : {kNaN, kInf, -0.25}) {
+        EXPECT_EQ(multiplier_rounding_bound(a.view(), 1, 0.0, error, pi), kInf);
+    }
+}
+
 #if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 // The same bits for a caller that flushes subnormals or rounds upward.
 TEST(MultiplierBound, DoesNotDependOnTheCallersMode) {
@@ -870,6 +883,45 @@ TEST(MultiplierBound, DoesNotDependOnTheCallersMode) {
         _mm_setcsr(before | mode);
         const auto found = run();
         _mm_setcsr(before);
+        EXPECT_EQ(found, expected);
+    }
+}
+
+// A strict function called directly, not within a solve: a caller that traps exceptions gets the
+// same values and no signal, and keeps its traps. The calls are inexact, overflow, underflow and
+// compare a NaN.
+TEST(MultiplierBound, ACallerThatTrapsGetsNoSignal) {
+    constexpr unsigned flags = 0x003FU;
+    constexpr unsigned masks = 0x1F80U;
+    Columns a;
+    a.add({1.0, 2.0});
+    const Row third{0.1, 0.2};
+    const Row huge{kMax, kMax};
+    const Row tiny{kEta, 0x1.8p-1070};
+    const Row pi{0.3, 0.7};
+    std::array<double, 4> expected{};
+    std::array<double, 4> found{};
+    const auto run = [&](std::array<double, 4> &out) {
+        out[0] = weighted_size_bound(third, pi);
+        out[1] = weighted_size_bound(huge, huge);
+        out[2] = weighted_size_bound(tiny, pi);
+        out[3] = multiplier_rounding_bound(a.view(), 1, 0.0, kNaN, pi);
+    };
+    run(expected);
+    EXPECT_GT(expected[0], 0.0);
+    EXPECT_EQ(expected[1], kInf);
+    EXPECT_GT(expected[2], 0.0);
+    EXPECT_EQ(expected[3], kInf);
+    const unsigned before = _mm_getcsr();
+    // Invalid, overflow, underflow, inexact, and all of them with the other two.
+    for (const unsigned enabled : {0x0080U, 0x0400U, 0x0800U, 0x1000U, masks}) {
+        const unsigned trapping = before & ~enabled & ~flags;
+        found = {};
+        _mm_setcsr(trapping);
+        run(found);
+        const unsigned after = _mm_getcsr();
+        _mm_setcsr(before);
+        EXPECT_EQ(after & ~flags, trapping);
         EXPECT_EQ(found, expected);
     }
 }
