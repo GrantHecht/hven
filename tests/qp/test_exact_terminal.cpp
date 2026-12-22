@@ -92,10 +92,10 @@ TEST_F(ExactTerminal, ACornerIsStrictWithMultipliersThatAreNotZero) {
     a.y = {0.0};
     EXPECT_EQ(strict(), "no multiplier of the right sign: label 2");
     a.y = {1.0};
-    for (const LabelState s : {LabelState::kTemporary, LabelState::kSuperbasic}) {
-        a.state[1] = s;
-        EXPECT_EQ(strict(), "neither basic nor on a side: label 1");
-    }
+    a.state[1] = LabelState::kTemporary;
+    EXPECT_EQ(strict(), "a temporary label is left: label 1");
+    a.state[1] = LabelState::kSuperbasic; // without a Hessian
+    EXPECT_EQ(strict(), "a reduced Hessian that is not positive definite");
     a.state = {kN, kN, kN};
     a.z = {1.0, 0.5};
     EXPECT_EQ(strict(), "not one basic label for each row");
@@ -112,6 +112,131 @@ TEST(ExactTerminalBasis, ASingularBasisHoldsNoCorner) {
                      {{0.0, 0.0}, {0.0, 0.0}},
                      {{-kInf, kInf}, {-kInf, kInf}}};
     EXPECT_EQ(strict_defect(regular.input(), a.result()), "");
+}
+
+// strict_defect() with the Hessian h and the labels `state`, every working one of a row with equal
+// sides or of a fixed variable.
+class ExactTerminalCurvature : public ::testing::Test {
+  protected:
+    using Dense = std::vector<std::vector<double>>;
+    static std::string defect(const Dense &rows, const Dense &h,
+                              const std::vector<LabelState> &state) {
+        const std::vector<Qp::Sides> equal(rows.size(), {0.0, 0.0});
+        std::vector<Qp::Sides> box(h.size(), {-kInf, kInf});
+        for (std::size_t j = 0; j < h.size(); ++j) {
+            box[j] = state[j] == kN ? Qp::Sides{0.0, 0.0} : box[j];
+        }
+        const Qp q(rows, equal, box);
+        std::vector<hven::detail::cert::Index> outer{0};
+        std::vector<hven::detail::cert::Index> inner;
+        std::vector<double> values;
+        for (const std::vector<double> &row : h) {
+            for (std::size_t k = 0; k < row.size(); ++k) {
+                if (row[k] != 0.0) {
+                    inner.push_back(static_cast<hven::detail::cert::Index>(k));
+                    values.push_back(row[k]);
+                }
+            }
+            outer.push_back(static_cast<hven::detail::cert::Index>(values.size()));
+        }
+        KernelInput in = q.input();
+        in.hessian = {static_cast<hven::detail::cert::Index>(h.size()), outer.data(), inner.data(),
+                      values.data()};
+        const std::vector<double> x(h.size(), 0.0);
+        const std::vector<double> y(rows.size(), 0.0);
+        return strict_defect(
+            in, Answer{x, y, x, state, std::vector<NonbasicSide>(state.size(), kLo), {}}.result());
+    }
+    static constexpr LabelState kS = LabelState::kSuperbasic;
+    static constexpr LabelState kT = LabelState::kTemporary;
+    const std::string wrong = "a reduced Hessian that is not positive definite";
+};
+
+TEST_F(ExactTerminalCurvature, WithoutARow) {
+    const auto two = [&](double a, double b, double c) {
+        return defect({}, {{a, b}, {b, c}}, {kS, kS});
+    };
+    EXPECT_EQ(two(2.0, 1.0, 2.0), "");
+    EXPECT_EQ(two(1.0, 2.0, 1.0), wrong); // indefinite, with positive entries
+    EXPECT_EQ(two(-1.0, 0.0, 1.0), wrong);
+    EXPECT_EQ(two(1.0, 0.0, -1.0), wrong);
+    EXPECT_EQ(two(-2.0, 1.0, -2.0), wrong); // the determinant is positive
+    EXPECT_EQ(two(1.0, 1.0, 1.0), wrong);   // singular, and one unit in the last place beside it
+    EXPECT_EQ(two(1.0, 1.0, std::nextafter(1.0, 2.0)), "");
+    EXPECT_EQ(two(1.0, 1.0, std::nextafter(1.0, 0.0)), wrong);
+    EXPECT_EQ(two(0x1p-500, 0.0, 0x1p500), "");
+    // (4, 2, 2; 2, 5, 3; 2, 3, c) has the determinant 16 c - 32.
+    const auto three = [&](double c) {
+        return defect({}, {{4.0, 2.0, 2.0}, {2.0, 5.0, 3.0}, {2.0, 3.0, c}}, {kS, kS, kS});
+    };
+    EXPECT_EQ(three(std::nextafter(2.0, 3.0)), "");
+    EXPECT_EQ(three(2.0), wrong);
+}
+
+// (1, 2; 2, 1) at 0 has every multiplier 0 and is a saddle. A label that is not superbasic must not
+// be passed over in silence.
+TEST_F(ExactTerminalCurvature, ATemporaryLabelIsRefused) {
+    const Dense saddle{{1.0, 2.0}, {2.0, 1.0}};
+    EXPECT_EQ(defect({}, saddle, {kT, kT}), "a temporary label is left: label 0");
+    EXPECT_EQ(defect({}, saddle, {kS, kT}), "a temporary label is left: label 1");
+    EXPECT_EQ(defect({}, saddle, {kS, kS}), wrong);
+    EXPECT_EQ(defect({}, saddle, {kS, kN}), ""); // x1 is fixed
+}
+
+// x0^2 / 2 - x1^2 / 2 at 0, both superbasic, only x0 in a factor of the kernel: the labels returned
+// decide, and the certificate for x0 alone is worth nothing.
+TEST_F(ExactTerminalCurvature, EverySuperbasicLabelCounts) {
+    const Dense h{{1.0, 0.0}, {0.0, -1.0}};
+    EXPECT_EQ(defect({}, h, {kS, kS}), wrong);
+    EXPECT_EQ(defect({}, h, {kS, kN}), ""); // x1 is fixed
+    // One label with a certificate, and a saddle in the other two, each with the curvature 1.
+    const Dense three{{1.0, 0.0, 0.0}, {0.0, 1.0, 2.0}, {0.0, 2.0, 1.0}};
+    EXPECT_EQ(defect({}, three, {kS, kS, kS}), wrong);
+    EXPECT_EQ(defect({}, three, {kS, kT, kT}), "a temporary label is left: label 1");
+    EXPECT_EQ(defect({}, three, {kS, kS, kN}), "");
+}
+
+TEST_F(ExactTerminalCurvature, OneRow) {
+    // x0 + x1 = 0, Z = (-1, 1): h00 - 2 h01 + h11.
+    const auto sum = [&](double a, double b, double c) {
+        return defect({{1.0, 1.0}}, {{a, b}, {b, c}}, {kB, kS, kN});
+    };
+    EXPECT_EQ(sum(1.0, -1.0, 0.0), ""); // H itself is indefinite
+    EXPECT_EQ(sum(0.0, 1.0, 1.0), wrong);
+    EXPECT_EQ(sum(1.0, 1.0, 1.0), wrong); // 0
+    // -x0 + x1 = 0: the determinant of the basis is negative, Z = (1, 1), and the value is 3.
+    EXPECT_EQ(defect({{-1.0, 1.0}}, {{1.0, 1.0}, {1.0, 0.0}}, {kB, kS, kN}), "");
+    // x0 + x1 + 2 x2 = 0, two columns: (h + 1, 2 h; 2 h, 4 h + 1) has the determinant 5 h + 1.
+    const auto two = [&](double first) {
+        return defect({{1.0, 1.0, 2.0}}, {{first, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+                      {kB, kS, kS, kN});
+    };
+    EXPECT_EQ(two(-0.1875), "");
+    EXPECT_EQ(two(-0.25), wrong);
+    // The slack of 2 x0 is superbasic: x0 = s / 2, and x1 is fixed.
+    EXPECT_EQ(defect({{2.0, 1.0}}, {{3.0, 0.0}, {0.0, -1.0}}, {kB, kN, kS}), "");
+    EXPECT_EQ(defect({{2.0, 1.0}}, {{-3.0, 0.0}, {0.0, 1.0}}, {kB, kN, kS}), wrong);
+    // The slack is basic, and the row does not matter.
+    EXPECT_EQ(defect({{2.0, 1.0}}, {{1.0, 0.0}, {0.0, 1.0}}, {kS, kS, kB}), "");
+    EXPECT_EQ(defect({{2.0, 1.0}}, {{1.0, 0.0}, {0.0, -1.0}}, {kS, kS, kB}), wrong);
+}
+
+TEST_F(ExactTerminalCurvature, TwoRows) {
+    const auto with = [&](const Dense &rows, double a, double b, double c) {
+        return defect(rows, {{a, 0.0, 0.0}, {0.0, b, 0.0}, {0.0, 0.0, c}}, {kB, kB, kS, kN, kN});
+    };
+    // The rows have to change places: x1 = -x2 and x0 = -2 x2.
+    const Dense crossed{{0.0, 1.0, 1.0}, {1.0, 0.0, 2.0}};
+    EXPECT_EQ(with(crossed, 1.0, -3.0, 0.0), "");
+    EXPECT_EQ(with(crossed, -1.0, 3.0, 0.0), wrong);
+    EXPECT_EQ(with(crossed, 1.0, -4.0, 0.0), wrong); // 0
+    // det B = 5 and Z = (-2/5, -1/5, 1): 0.16 is no double.
+    const Dense fifths{{2.0, 1.0, 1.0}, {1.0, 3.0, 1.0}};
+    EXPECT_EQ(with(fifths, -1.0, 0.0, 0.25), "");
+    EXPECT_EQ(with(fifths, -1.0, 0.0, 0.125), wrong);
+    EXPECT_EQ(with(fifths, -25.0, 0.0, 4.0), wrong); // 0
+    EXPECT_EQ(with(fifths, -25.0, 1.0, 4.0), "");
+    EXPECT_EQ(with({{1.0, 2.0, 1.0}, {2.0, 4.0, 1.0}}, 1.0, 1.0, 1.0), "a singular basis");
 }
 
 // The limit of the row is 1e-9 and 3 u / (1 - 3 u) times about 4, so 2^-30 = 9.3e-10 is within it
