@@ -42,10 +42,10 @@ void expect_undecided(const KernelResult &r) {
 
 // A proof on the caller's own sides, by a gap beyond the limits of the rows: without a step beyond
 // the first optimum of phase 1.
-void expect_proved(const Qp &q, const KernelResult &r) {
+void expect_proved(const Qp &q, const KernelResult &r, double tolerance = 1e-9) {
     ASSERT_EQ(r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate);
-    EXPECT_TRUE(q.proves_infeasible(r.multipliers));
+    EXPECT_TRUE(q.proves_infeasible(r.multipliers, tolerance));
     EXPECT_EQ(r.proofs.limit_margin, 1);
     EXPECT_EQ(r.row_sides.moved, 0);
     EXPECT_EQ(r.counters.clamped_points, 0);
@@ -66,7 +66,8 @@ TEST(KernelProofs, LargeMultipliersDoNotHideALargeContradiction) {
     }
     const auto p = hven::kernel_test::next_limit_problem(draw, kProblem);
     expect_undecided(solve(p.input(), false, p.start));
-    expect_proved(p.q.within(p.trust_radius), solve(p.input(), true, p.start));
+    expect_proved(p.q.within(p.trust_radius), solve(p.input(), true, p.start),
+                  p.feasibility_tolerance);
 }
 
 TEST(KernelProofs, AGapBeyondTwoTolerancesIsAProof) {
@@ -397,9 +398,10 @@ TEST(KernelDerivedSides, AProofByTheDerivedSidesAndTheFirstMargin) {
     EXPECT_EQ(d.r.reason, KernelReason::kFarkasCertificate);
     EXPECT_EQ(d.r.derived_sides.certified, 1);
     EXPECT_EQ(d.r.proofs.limit_margin, 0);
-    // The derived sides are part of the proof: the multipliers alone show nothing.
+    // The derived sides are part of the proof: the multipliers alone show nothing, not even that no
+    // point meets the rows exactly.
     EXPECT_TRUE(proves(q, d));
-    EXPECT_FALSE(q.proves_infeasible(d.r.multipliers));
+    EXPECT_FALSE(q.proves_infeasible(d.r.multipliers, 0.0));
     // The point returned with the proof passes the row test.
     EXPECT_TRUE(accepts(q.input(), d.r.x, d.r.snapped, true));
     EXPECT_EQ(d.r.rows_beyond_tol, 0);
