@@ -18,6 +18,7 @@
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/linear/symmetric_factor.h>
@@ -189,10 +190,23 @@ class Checker {
         poll();
         ++res_.factorizations;
     }
+    /// Every call of the model goes through here. An EvaluationError is the model's word for "not
+    /// here" (EvalFailed); any other exception is the caller's and leaves the check unchanged,
+    /// past run()'s net for the check's own arithmetic.
+    template <class Call> void call_model(Call &&call) {
+        try {
+            call();
+        } catch (const EvaluationError &) {
+            throw EvalFailed{};
+        } catch (...) {
+            foreign_exception_ = true;
+            throw;
+        }
+    }
     void jac_at(const Vec &xp, SpMatRM &Je, SpMatRM &Ji) {
         poll();
         ++res_.jacobian_evals;
-        try {
+        call_model([&] {
             Je.resize(me_, n_);
             Ji.resize(mi_, n_);
             if (me_ > 0) {
@@ -201,9 +215,7 @@ class Checker {
             if (mi_ > 0) {
                 model_.eval_jac_i_in_place(xp, Ji);
             }
-        } catch (const std::exception &) {
-            throw EvalFailed{};
-        }
+        });
         for (Index k = 0; k < Je.nonZeros(); ++k) {
             if (!std::isfinite(Je.valuePtr()[k])) {
                 throw EvalFailed{};
@@ -223,7 +235,9 @@ class Checker {
     double h_at(const Vec &xp) {
         poll();
         ++res_.value_evals;
-        return restoration_violation_l1(model_, xp);
+        double h = kInf;
+        call_model([&] { h = restoration_violation_l1(model_, xp); });
+        return h;
     }
     Vec jt_m(const SpMatRM &Je, const SpMatRM &Ji) const {
         Vec g = Vec::Zero(n_);
@@ -264,6 +278,7 @@ class Checker {
     const Index n_, me_, mi_;
     const Vec &lo_, &up_;
     SecondOrderCheckResult &res_;
+    bool foreign_exception_ = false; ///< The model threw something else than EvaluationError.
 
     Vec ce_, ci_;
     SpMatRM Je_, Ji_;
@@ -290,11 +305,7 @@ SpMatRM Checker::hessian_with(const Vec &le, const Vec &li) {
     ++res_.hessian_evals;
     ++curvature_evals_;
     SpMatRM H;
-    try {
-        model_.eval_hess_in_place(x_, 0.0, le, li, H);
-    } catch (const std::exception &) {
-        throw EvalFailed{};
-    }
+    call_model([&] { model_.eval_hess_in_place(x_, 0.0, le, li, H); });
     if (H.rows() != n_ || H.cols() != n_) {
         throw EvalFailed{};
     }
@@ -393,7 +404,7 @@ bool Checker::read_point() {
     } else {
         poll();
         ++res_.full_evals; // counted whether or not it throws
-        try {
+        call_model([&] {
             ce_ = Vec(0);
             ci_ = Vec(0);
             Je_.resize(me_, n_);
@@ -406,9 +417,7 @@ bool Checker::read_point() {
                 model_.eval_ci_in_place(x_, ci_);
                 model_.eval_jac_i_in_place(x_, Ji_);
             }
-        } catch (const std::exception &) {
-            return false;
-        }
+        });
     }
     if (!ce_.allFinite() || !ci_.allFinite()) {
         return false;
@@ -842,11 +851,7 @@ void Checker::run_dense() {
         poll();
         ++res_.hessian_evals; // attempted
         SpMatRM Hu;
-        try {
-            model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu);
-        } catch (const std::exception &) {
-            throw EvalFailed{};
-        }
+        call_model([&] { model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu); });
         for (Index r = 0; r < Hu.outerSize(); ++r) {
             for (SpMatRM::InnerIterator it(Hu, r); it; ++it) {
                 H(r, it.col()) = it.value();
@@ -1114,11 +1119,7 @@ void Checker::run_large() {
     if (exact) {
         poll();
         ++res_.hessian_evals;
-        try {
-            model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu);
-        } catch (const std::exception &) {
-            throw EvalFailed{};
-        }
+        call_model([&] { model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu); });
         for (Index k = 0; k < Hu.nonZeros(); ++k) {
             const double v = Hu.valuePtr()[k];
             if (!std::isfinite(v)) {
@@ -1414,6 +1415,11 @@ void Checker::run() {
         limited(SecondOrderLimitedReason::kNumerical);
         res_.x_escape = Vec();
     } catch (const std::exception &) {
+        // The check's own arithmetic: a decomposition, a backend, an allocation. An exception of
+        // another type out of the model is not that, and is the caller's.
+        if (foreign_exception_) {
+            throw;
+        }
         limited(SecondOrderLimitedReason::kNumerical);
         res_.x_escape = Vec();
     }
@@ -1513,12 +1519,18 @@ double restoration_violation_l1(const NlpModel &model, const Vec &x) {
             h += c.cwiseMax(0.0).sum();
         }
         return std::isfinite(h) ? h : kInf;
-    } catch (const std::exception &) {
+    } catch (const EvaluationError &) {
         return kInf;
     }
 }
 
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in) {
+    SecondOrderCheckResult res;
+    check_restoration_second_order(in, res);
+    return res;
+}
+
+void check_restoration_second_order(const SecondOrderCheckInput &in, SecondOrderCheckResult &res) {
     if (in.model == nullptr) {
         throw std::invalid_argument("check_restoration_second_order: null model");
     }
@@ -1531,9 +1543,8 @@ SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInpu
             "disagree with the model ({} x {} + {})",
             in.x.size(), in.lambda_e.size(), in.lambda_i.size(), in.threads, n, me, mi));
     }
-    SecondOrderCheckResult res;
+    res = SecondOrderCheckResult{};
     Checker(in, res).run();
-    return res;
 }
 
 } // namespace hven::detail

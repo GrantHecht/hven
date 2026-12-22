@@ -877,6 +877,18 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
             const std::size_t calls = clean_nlp->log.size();
             for (std::size_t index = 0; index < calls; ++index) {
                 const Kind kind = clean_nlp->log[index].kind;
+                {
+                    // Any other exception leaves the solve, whichever call it comes from.
+                    SCOPED_TRACE("call " + std::to_string(index) + " of " + std::to_string(calls) +
+                                 " (" + name(kind) + "), foreign");
+                    auto nlp = make(d, Mode::kForeign);
+                    nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
+                    const Outcome t = run(nlp, c.options);
+                    EXPECT_TRUE(t.threw_foreign);
+                    EXPECT_EQ(t.last.status, SolveStatus::kInterrupted);
+                    EXPECT_EQ(t.last.stop_reason, StopReason::kException);
+                    EXPECT_EQ(nlp->log.size(), index + 1) << "the model was called on";
+                }
                 std::optional<SqpResult> thrown;
                 for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
                     SCOPED_TRACE("call " + std::to_string(index) + " of " + std::to_string(calls) +

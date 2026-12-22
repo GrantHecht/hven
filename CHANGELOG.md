@@ -170,6 +170,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   failure in the derivatives of a rejected trial (offered as a restoration start, or read under
   `advanced.lbfgs_update_on_reject`). `solver/solve_result.h` now says what is counted and what is
   not. No status, point or other counter changes.
+- **Fixed: the second-order check of a restored point no longer swallows a model's own exceptions.**
+  An exception of any type out of the model during the check was read as a failed evaluation. Only
+  `EvaluationError` is now; any other exception propagates out of `solve()` unchanged, as from
+  every other evaluation, and `last_result()` includes the work the check had done.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

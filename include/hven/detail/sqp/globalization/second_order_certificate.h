@@ -122,7 +122,7 @@ enum class SecondOrderLimitedReason {
     kNumerical,              ///< a decomposition, factorization or solve failed or was unclean
     kRankUnestablished,      ///< large tier: full row rank of the held rows not established
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
-    kEvaluationFailed,       ///< a model evaluation threw or was not finite
+    kEvaluationFailed,       ///< a model evaluation threw EvaluationError or was not finite
     kLimitInForce,           ///< a stop, deadline or exhausted factorization budget was already
                              ///< in force at entry: no work done (stopped_by names it)
     kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
@@ -179,14 +179,18 @@ struct SecondOrderCheckResult {
 };
 
 /// @brief The second-order check of a restoration certificate (file note). Never throws on a
-/// model failure: an evaluation that throws or is not finite makes the outcome kLimited
-/// (kEvaluationFailed), never kRefuted. A limit in force at entry (poll() not kNone, or
+/// model failure: an evaluation that throws EvaluationError or is not finite makes the outcome
+/// kLimited (kEvaluationFailed), never kRefuted. An exception of any other type out of the model
+/// propagates unchanged. A limit in force at entry (poll() not kNone, or
 /// factorizations_left == 0) makes it kLimited (kLimitInForce) with no callback or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in);
+/// @brief The same, into @p res, whose work counts are what the check had spent when an exception
+/// leaves it.
+void check_restoration_second_order(const SecondOrderCheckInput &in, SecondOrderCheckResult &res);
 
 /// @brief h(x) = ||cE||_1 + sum max(0, cI) of @p model at @p x (one row evaluation);
-/// +inf when an evaluation throws or is not finite.
+/// +inf when an evaluation throws EvaluationError or is not finite.
 double restoration_violation_l1(const NlpModel &model, const Vec &x);
 
 /// The large tier's differenced operator product (box_differenced_hv).

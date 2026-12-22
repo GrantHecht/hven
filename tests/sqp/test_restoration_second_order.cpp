@@ -31,6 +31,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -39,6 +40,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
@@ -906,6 +908,68 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
                       k == 1 ? SecondOrderOutcome::kLimited : SecondOrderOutcome::kStopped)
                 << k;
             EXPECT_EQ(r.stopped_by, which) << k;
+        }
+    }
+}
+
+// WHICHEVER CALL OF THE MODEL FAILS: an EvaluationError is contained and never makes the check
+// pass; an exception of any other type leaves it unchanged, with the work done so far reported.
+TEST_P(SecondOrderCheck, OnlyAnEvaluationErrorIsAFailedEvaluation) {
+    struct Case {
+        const char *name;
+        FnModel m;
+        SecondOrderCheckInput in;
+    };
+    std::vector<Case> cases;
+    cases.push_back({"maximum", fletcher(), {}});
+    cases.back().in = input_at(cases.back().m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
+    cases.push_back({"saddle", saddle(), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(2), Vec(0), Vec{{1.0}}, GetParam());
+    cases.push_back({"minimum", convex_pair(), {}});
+    cases.back().in =
+        input_at(cases.back().m, Vec{{0.75, 0.75}}, Vec{{1.0, -1.0}}, Vec(0), GetParam());
+    cases.push_back({"large saddle", large_quadratic(1.0), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(kLargeN), Vec{{1.0}}, Vec(0), GetParam());
+    cases.push_back({"large minimum", large_quadratic(-1.0), {}});
+    cases.back().in = input_at(cases.back().m, Vec::Zero(kLargeN), Vec{{1.0}}, Vec(0), GetParam());
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        const CallCounting clean(c.m);
+        SecondOrderCheckInput in = c.in;
+        in.model = &clean;
+        (void)check_restoration_second_order(in);
+        const Index calls = clean.calls;
+        ASSERT_GE(calls, 2) << "the rows and the Jacobian at the point";
+        for (Index k = 1; k <= calls; ++k) {
+            if (k > 12 && k + 6 < calls) {
+                continue; // the large tier's differenced products are all one kind of call
+            }
+            SCOPED_TRACE("call " + std::to_string(k) + " of " + std::to_string(calls));
+            CallCounting failing(c.m);
+            failing.act_at = k;
+            failing.act = [] { throw EvaluationError("not here"); };
+            in.model = &failing;
+            SecondOrderCheckResult r;
+            ASSERT_NO_THROW(r = check_restoration_second_order(in));
+            EXPECT_GE(failing.calls, k);
+            EXPECT_NE(r.outcome, SecondOrderOutcome::kPassed);
+            if (k <= 2) {
+                EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+                EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kEvaluationFailed);
+            }
+
+            CallCounting foreign(c.m);
+            foreign.act_at = k;
+            foreign.act = [] { throw std::runtime_error("the caller's own"); };
+            in.model = &foreign;
+            SecondOrderCheckResult partial;
+            try {
+                check_restoration_second_order(in, partial);
+                ADD_FAILURE() << "the model's std::runtime_error was swallowed";
+            } catch (const std::runtime_error &e) {
+                EXPECT_STREQ(e.what(), "the caller's own");
+            }
+            EXPECT_EQ(partial.full_evals, 1) << "the work done is still reported";
         }
     }
 }

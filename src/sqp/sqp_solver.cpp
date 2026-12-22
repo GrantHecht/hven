@@ -8768,16 +8768,26 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         check.at_x = &at_x;
         const auto check_start = std::chrono::steady_clock::now();
-        const detail::SecondOrderCheckResult so = detail::check_restoration_second_order(check);
-        st.out.timing.restoration_second_order_seconds +=
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count();
+        detail::SecondOrderCheckResult so;
+        const auto fold_check_work = [&] {
+            st.out.timing.restoration_second_order_seconds +=
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
+                    .count();
+            c.factorizations += so.factorizations;
+            c.diagnostics.restoration_second_order_factorizations += so.factorizations;
+            c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
+            c.evals_full += so.full_evals;
+            c.diagnostics.evals_values += so.value_evals;
+            c.diagnostics.eval_hess_calls += so.hessian_evals;
+        };
+        {
+            // The work of a check an exception leaves is this solve's too; the check itself is
+            // not counted, for it had no outcome.
+            const OnUnwind fold_on_exception{fold_check_work, true};
+            detail::check_restoration_second_order(check, so);
+        }
+        fold_check_work();
         ++c.diagnostics.restoration_second_order_checks;
-        c.factorizations += so.factorizations;
-        c.diagnostics.restoration_second_order_factorizations += so.factorizations;
-        c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
-        c.evals_full += so.full_evals;
-        c.diagnostics.evals_values += so.value_evals;
-        c.diagnostics.eval_hess_calls += so.hessian_evals;
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
         const bool can_escape =
