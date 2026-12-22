@@ -901,4 +901,34 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
     }
 }
 
+// --- The multipliers of a restoration that ended where the model is not finite
+// --------------------
+
+// The exit returns the point restoration was asked for at, with its multipliers cleared: the bound
+// prices too, which belong to the row multipliers that were discarded.
+TEST(SqpEvaluationErrors, ANonFiniteRestorationClearsTheBoundPricesWithTheRowOnes) {
+    Def d = shifted_circle();
+    d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
+    for (const int scaling : {0, 1, 2}) {
+        SCOPED_TRACE(scaling);
+        SqpOptions o;
+        o.row_scaling = scaling == 1;
+        o.column_scaling =
+            scaling == 2 ? hven::SqpColumnScaling::kAlways : hven::SqpColumnScaling::kOff;
+        auto nlp = make(d, Mode::kNaN);
+        nlp->fault = [](Kind k, const VectorXd &x, std::size_t) {
+            return k == Kind::kF && near(x, vec2(1.0, 0.0), 0.05);
+        };
+        const Outcome t = run(nlp, o);
+        ASSERT_EQ(t.r.stop_reason, StopReason::kRestorationNonFinite) << t.r.message;
+        ASSERT_LE(t.r.x(0), 1.0 + 1e-9) << "premise: the bound is active";
+        ASSERT_EQ(t.r.z.size(), 2);
+        EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
+        EXPECT_TRUE((t.r.z.array() == 0.0).all()) << t.r.z.transpose();
+        EXPECT_TRUE(std::isnan(t.r.stationarity)) << "no prices, no stationarity";
+        EXPECT_TRUE(std::isnan(t.r.complementarity));
+        EXPECT_TRUE(std::isfinite(t.r.feasibility)) << "the point itself was measured";
+    }
+}
+
 } // namespace

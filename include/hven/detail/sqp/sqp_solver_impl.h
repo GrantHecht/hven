@@ -2527,6 +2527,9 @@ class SqpSolverImpl {
     // solve_impl's entry; the non-finite-iterate exit, which bypasses finish,
     // leaves it false.
     bool finish_exported_feasibility_price_ = false;
+    // An exit that cleared the row multipliers cleared z too, which the column layer then does
+    // not measure again. Reset at solve_impl's entry.
+    bool finish_cleared_prices_ = false;
     // THE RETURNED POINT IS ONE THE MODEL COULD NOT BE EVALUATED AT, so a scaled solve does not
     // measure it (again): set where the solve hands back the iterate that failed, and where the
     // final measurement or the acceptable label's read failed. Reset at solve_impl's entry.

@@ -4583,7 +4583,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         // price (finish's note on the adopting restoration exits, every status) is
         // not a measurement of this model, so it stays the mapped one; grad L's is
         // re-measured, and stays the mapped one where the measurement failed.
-        if (!feasibility_price && measured.failure.empty()) {
+        if (!feasibility_price && !finish_cleared_prices_ && measured.failure.empty()) {
             out.z = k.z;
         }
         if (measured.failure.empty()) {
@@ -4849,6 +4849,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         });
     }
     finish_exported_feasibility_price_ = false;
+    finish_cleared_prices_ = false;
     returned_point_failed_ = false;
     withheld_best_.reset();
     struct SubDriverAbortGuard {
@@ -12860,6 +12861,21 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                           // THE BEST POINT'S OWN STASH, taken when it was captured.
                           st.mb.diag);
         };
+        // THE EXITS THAT CLEAR THE ROW MULTIPLIERS clear the bound prices with them, in the
+        // warm start too: z is grad L's at the discarded ones.
+        const auto clear_prices = [&](SqpResult &finished) {
+            finished.z.setZero();
+            detail::SqpWarmAccess::mutable_state(finished.sqp_warm_start).z.setZero();
+            finish_cleared_prices_ = true;
+        };
+        const auto finish_restoration = [&](SqpResult finished) {
+            if (st.resto.duals_cleared) {
+                clear_prices(finished);
+                finished.stationarity = std::numeric_limits<double>::quiet_NaN();
+                finished.complementarity = std::numeric_limits<double>::quiet_NaN();
+            }
+            return finished;
+        };
         // THE NON-LIMIT NON-OPTIMAL EXITS (kOnAnyNonOptimal): the shared rule
         // decides, by the status the exit would report. kInfeasible and kInterrupted never
         // substitute; no recorded best falls back to the ordinary exit.
@@ -13172,7 +13188,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                                   opts_.common.feasibility_tol));
             if (nonfinite_exit) {
                 // After the diagnostics, which no longer describe z on this exit (above).
-                finished.z.setZero();
+                clear_prices(finished);
             }
             return finished;
         }
@@ -13195,7 +13211,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (!mj.interrupted_exit && best_applies(st.resto.status)) {
                 return finish_best(st.resto.status, false);
             }
-            return finish(
+            return finish_restoration(finish(
                 seam, std::move(st.out),
                 // THE PARENT'S LATCH OUTRANKS THE PHASE'S VERDICT.
                 // A stop taken inside restoration makes this
@@ -13221,7 +13237,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                  : stash_declared_diagnostics(
                                        st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
                                        !st.resto.duals_cleared, opts_.common.feasibility_tol),
-                st.resto.multipliers_are_caller_scale);
+                st.resto.multipliers_are_caller_scale));
         case MajorOutcome::kFinishRestorationQp:
             // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
             // VARIABLES -- a failed solve's activity at the floor, or the
@@ -13239,23 +13255,23 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             if (!mj.interrupted_exit && best_applies(st.resto.status)) {
                 return finish_best(st.resto.status, false);
             }
-            return finish(seam, std::move(st.out),
-                          // The parent's latch outranks the phase's verdict; see the seed
-                          // arm above.
-                          mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.x,
-                          st.lambda_e, st.lambda_i, st.resto.kkt, st.resto.f,
-                          make_warm_start(seam, st.resto.moved_x ? nullptr : &mj.qs, st.qp,
-                                          st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                          opts_.qp.primal_regularization, st.strategy.get(),
-                                          engine_->hot_state()),
-                          // Same rule as the seed arm: the stash follows the
-                          // point `moved_x` says is being returned.
-                          st.resto.moved_x
-                              ? st.resto.diag
-                              : stash_declared_diagnostics(
-                                    st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
-                                    !st.resto.duals_cleared, opts_.common.feasibility_tol),
-                          st.resto.multipliers_are_caller_scale);
+            return finish_restoration(finish(
+                seam, std::move(st.out),
+                // The parent's latch outranks the phase's verdict; see the seed
+                // arm above.
+                mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.x,
+                st.lambda_e, st.lambda_i, st.resto.kkt, st.resto.f,
+                make_warm_start(seam, st.resto.moved_x ? nullptr : &mj.qs, st.qp, st.qp_built,
+                                &st.ev, &st.x, st.delta, st.last_dual_mu,
+                                opts_.qp.primal_regularization, st.strategy.get(),
+                                engine_->hot_state()),
+                // Same rule as the seed arm: the stash follows the
+                // point `moved_x` says is being returned.
+                st.resto.moved_x ? st.resto.diag
+                                 : stash_declared_diagnostics(
+                                       st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
+                                       !st.resto.duals_cleared, opts_.common.feasibility_tol),
+                st.resto.multipliers_are_caller_scale));
         }
     }
 }

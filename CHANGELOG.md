@@ -155,6 +155,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   `kAcceptable` and `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`,
   and any other status stays. A point that has just failed is not evaluated again. Any other
   exception thrown there still propagates, and `last_result()` holds what the solve had reached.
+- **Fixed: an exit that clears `lambda` clears `z` too.** A restoration that ended where the model
+  is not finite (`kRestorationNonFinite`) returned the bound multipliers that belong to the
+  discarded row multipliers; `z` is now zero there, in the warm start as well, and `stationarity`
+  and `complementarity` read NaN. A column-scaled solve ending `kNonFiniteIterate` no longer puts
+  a measured `z` back.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 
