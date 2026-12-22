@@ -1193,13 +1193,20 @@ TEST(BasisLayer, BoundsHoldThroughoutChainsOfExchanges) {
 
 TEST(BasisLayer, ANewSolveStartsFromTheOldBoundWhereAReadingCostsTooMuch) {
     BasisOptions opt;
-    opt.reading_fraction = 0.0;
-    opt.reading_allowance = 2;
+    opt.reading_fraction = 0.02;
+    opt.reading_allowance = 0;
     BasisLayer layer(opt);
     layer.certify_bounds(true);
     Scene t(Problem::from_rows({{2.0, 0.0, 1.0}, {1.0, 3.0, 0.0}}));
     const States seed{S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
     ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+    // A hundred solves pay for the two of a reading. The next solve starts with a few.
+    std::vector<double> y(2);
+    for (int k = 0; k < 100; ++k) {
+        ASSERT_EQ(layer.solve_transpose(t.point(), std::vector<double>{1.0, 1.0}, y).event,
+                  LayerEvent::kDone);
+    }
+    ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
     EXPECT_EQ(layer.factor().certified_bound().source, BoundSource::kReading);
     const Scene next(Problem::from_rows({{8.0, 0.0, 4.0}, {1.0, 3.0 + 1e-7, 0.0}}));
     ASSERT_EQ(layer.start(next.p.view(), next.box(), seed, next.point()).event, LayerEvent::kDone);

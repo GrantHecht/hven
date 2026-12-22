@@ -291,6 +291,38 @@ TEST(FinishedPoint, TheSolveBeforeWithTheSameLayerIsForgotten) {
     expect_optimal(minimize(in, {}, {}, layer), Report::kCertifiedStrict);
 }
 
+// x_i + x_(i-1) / 4 - w_i = 0 with x free and basic and w in [0, 1] at 0, where the objective
+// w_i cost - w_i^2 / 2 has a strict corner. To certify the basis takes 60 solves of 200, in each
+// solve anew.
+TEST(FinishedPoint, EachSolveWithAKeptLayerCertifiesItsBasis) {
+    constexpr std::size_t m = 60;
+    std::vector<std::vector<double>> rows(m, std::vector<double>(2 * m, 0.0));
+    std::vector<Qp::Sides> box(2 * m, {-kInf, kInf});
+    std::vector<Entry> entries;
+    for (std::size_t i = 0; i < m; ++i) {
+        rows[i][i] = 1.0;
+        if (i > 0) {
+            rows[i][i - 1] = 0.25;
+        }
+        rows[i][m + i] = -1.0;
+        box[m + i] = {0.0, 1.0};
+        entries.push_back({static_cast<int>(m + i), static_cast<int>(m + i), -1.0});
+    }
+    Qp q{rows, std::vector<Qp::Sides>(m, {0.0, 0.0}), box};
+    const Hessian h(static_cast<int>(2 * m), entries);
+    std::vector<S> states(3 * m, S::kNonbasic);
+    std::fill_n(states.begin(), m, S::kBasic);
+    hven::detail::basis::BasisLayer layer{hven::detail::basis::BasisOptions{}};
+    for (int k = 0; k < 6; ++k) {
+        SCOPED_TRACE(k);
+        std::fill(q.cost.begin() + m, q.cost.end(), 2.0 + 0.125 * k);
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        expect_optimal(minimize(in, warm(states), {}, layer), Report::kCertifiedStrict);
+        EXPECT_EQ(layer.factor().counters().reading_solves, static_cast<Index>(m) * (k + 1));
+    }
+}
+
 // The mode is lost at the event of the repair that the reading of the basis makes: the tests of the
 // point were of other labels.
 TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {

@@ -424,6 +424,11 @@ struct KernelResult {
 /// options stand in place of options.basis, except for a seeded start's factorization; the
 /// result's layer and factor counters are the layer's, over all its solves. The layer must not be
 /// used for anything but the next call here afterwards: the matrix it refers to is gone.
+///
+/// It may be kept between solves of the same shape: the same numbers of rows and columns, and
+/// labels that mean the same. This is not tested. The condition record of the earlier solves can
+/// make a warm start choose another basis (BasisLayer::start), and the solve can then have another
+/// end than with a new layer, one that holds just as well.
 [[nodiscard]] KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                                const KernelOptions &options,
                                                basis::BasisLayer &layer);

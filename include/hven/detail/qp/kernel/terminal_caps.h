@@ -296,6 +296,11 @@ enum class SecondOrder : std::uint8_t {
 /// kCertifiedBasisSigma, a certified reduced_sigma > 0 (a NaN is neither) and no weakly active
 /// side; kIndicated needs sigma_indicated > 0; both need reduced_positive_definite and no
 /// temporary.
+///
+/// A basis is certified by a reading, which has a work limit (basis::BasisOptions). With the
+/// default one and more than about 200 basic structurals, unless the solve was long, there is no
+/// reading, and a corner of a problem that is neither convex by its entries nor declared convex is
+/// kIndicated at best.
 [[nodiscard]] SecondOrder second_order(const SecondOrderEvidence &evidence);
 
 } // namespace hven::detail::cert

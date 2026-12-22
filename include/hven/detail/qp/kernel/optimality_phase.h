@@ -57,6 +57,7 @@ namespace hven::detail::kernel {
 /// @throws as find_feasible_point
 [[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
                                     const KernelOptions &options = {});
+/// With a basis layer that is kept from solve to solve, as find_feasible_point says.
 [[nodiscard]] KernelResult minimize(const KernelInput &in, const KernelStart &start,
                                     const KernelOptions &options, basis::BasisLayer &layer);
 
