@@ -598,7 +598,8 @@ What each value does, on both engines:
 - `kOnAnyNonOptimal` adds every other non-optimal exit (kStalled, kDiverging, kNumericalError,
   kAcceptable). The SQP gains it here: its non-finite iterate and subproblem-failure exits and its
   restoration exits now return the best iterate in full when one was recorded, as the interior-point
-  engine does. The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
+  engine does (from 0.2.3 a `kNonFiniteIterate` exit that comes only from a failed final measurement
+  of a scaled solve keeps its last accepted iterate). The IPM gains `kOnLimit` (it had only the all-or-nothing bool).
 - **A kInfeasible exit never substitutes**, certified or not, and neither does kInterrupted or
   kOptimal. A best point is not evidence about infeasibility.
 - The interior-point engine's work and time limit exits under return-best used to claim

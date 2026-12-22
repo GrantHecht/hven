@@ -128,7 +128,8 @@ class SqpSolver {
     ///         is not at the problem's declared dimensions; or the declaration
     ///         stamp is not this problem's.
     /// @throws hven::EvaluationError if the model throws one at the
-    ///         start point. At a trial point it is a rejected trial, never
+    ///         start point or where the sparsity pattern is read before the first
+    ///         iteration (model/nlp.h). At a trial point it is a rejected trial, never
     ///         thrown; a non-finite value is treated exactly the same, and at
     ///         the start point ends the solve `kNumericalError` (core/errors.h
     ///         states the whole contract).
@@ -176,7 +177,9 @@ class SqpSolver {
     /// start point with no majors when nothing was reached. `z` is read off the
     /// iterate's last evaluation, and is empty when there is none for it. The
     /// other evaluation-derived fields are unmeasured (`g` empty, `f` and the
-    /// shared diagnostics NaN): the exception may have arrived mid-evaluation. A
+    /// shared diagnostics NaN): the exception may have arrived mid-evaluation.
+    /// Neither warm-start value is filled (`warm_start` is empty and
+    /// `sqp_warm_start.valid()` is false): start the next solve from `x`. A
     /// `solve()` that
     /// returns leaves it empty (default-constructed): the returned value is the
     /// result. Cleared at the start of every `solve()`; default-constructed
@@ -273,8 +276,8 @@ class SqpSolver {
     /// a caller's sink and the caller's stream is the same with printing on and
     /// off. A console sink the caller attaches itself prints in addition to that
     /// one: a hand-built `ConsoleTraceSink` together with a non-silent
-    /// `common.verbosity` prints twice. The restoration phase's internal sub-solver never prints. The sink
-    /// is also forwarded to the internal IPQP engine.
+    /// `common.verbosity` prints twice. The restoration phase's internal sub-solver never prints.
+    /// The sink is also forwarded to the internal IPQP engine.
     /// @throws std::logic_error if a solve is in flight. The composition is
     ///         fixed for the solve, so a call from inside a callback or a sink
     ///         could not take effect in it.
