@@ -13,6 +13,11 @@
 /// proves, for the stored points, that the objective c'x + x'Hx / 2 falls, and if the new point
 /// passes cert::read_end_point. Otherwise point and labels stay what they were.
 ///
+/// No end rests on multipliers or on a direction formed with updated factors: the basis is
+/// factorized anew first (KernelOptions::refactor_before_end). If that factorization fails, its
+/// status ends the solve, not the end it was made for; OptimalityCounters::exit_refactorized_status
+/// tells.
+///
 /// THIS VERSION IS INCOMPLETE, and it never says that a point is optimal. It ends with
 /// KernelStatus::kNoVerdict and the rule that is missing. It holds every superbasic label at its
 /// value (LabelState::kTemporary) and releases one label at a time, which then moves until a side

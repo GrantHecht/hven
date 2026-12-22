@@ -28,6 +28,10 @@ struct OptimalityState {
     basis::Index released = -1;
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
+    // The factors the direction was formed with, and whether it is to be formed anew.
+    basis::Index factorization = 0;
+    basis::Index updates = 0;
+    bool renew = false;
 
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
@@ -36,11 +40,21 @@ struct OptimalityState {
     basis::Index longest_column = 0;
     std::vector<double> weight; // by label (price_rule.h)
 
+    // The multipliers of the last evaluation, stored units, 0 where no side is held; empty if there
+    // was none since the phase last began.
+    std::vector<double> evaluated;
+
     // Work space.
     std::vector<double> product; // H d
     std::vector<double> product_error;
     std::vector<double> multiplier; // by label
+    std::vector<double> residual;   // of the multipliers' equations, by basic position
+    // Labels whose multiplier is beyond the tolerance: temporaries and nonbasic ones, each with a
+    // certified sign or with an open one.
+    std::vector<cert::WeightedAmount> held;
+    std::vector<cert::WeightedAmount> held_open;
     std::vector<cert::WeightedAmount> sides;
+    std::vector<cert::WeightedAmount> sides_open;
 };
 
 } // namespace hven::detail::kernel

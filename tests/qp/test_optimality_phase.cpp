@@ -428,6 +428,105 @@ TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
     EXPECT_THROW((void)minimize(q.input(), {}, options), std::invalid_argument);
 }
 
+// The same line after an exchange of x2. The third step does not end the solve on updated factors;
+// the count starts again with fresh ones, and the next reading is one of exact sums.
+TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
+    Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+         {{0.0, 0.0}, {-kInf, 1.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -8.0};
+    const Hessian h({{1.0, -1.0, 0.0}, {-1.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {-0x1p49, -0x1p49, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    options.refactor_before_end = false;
+    KernelResult r = solve(in, start);
+    EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.optimality.steps, 4);
+    EXPECT_EQ(r.optimality.exit_refactorized, 0);
+    const double third = r.x[0];
+    options.refactor_before_end = true;
+    r = solve(in, start);
+    EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
+    EXPECT_NE(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_GE(r.x[0], third);
+    EXPECT_EQ(r.iterations, 6); // that of phase 1, x2, three steps, and the one that ends
+}
+
+// ---- multipliers -------------------------------------------------------------------------------
+
+// The limit returns the multipliers of the last evaluation, or none if one of them overflows in the
+// caller's units; those of phase 1 belong to another objective.
+TEST_F(OptimalityPhase, TheIterationLimitReturnsMultipliers) {
+    constexpr double c = 0x1p508;
+    Qp q{{{0x1p-520, 0.0, 0.0}}, {{1.0, kInf}}, {{0.0, 0x1p524}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {c, -c, -c};
+    const std::vector<double> none(3, 0.0);
+    options.max_iterations = 4;
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.x, (std::vector<double>{0x1p520, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+
+    q = Qp{{{1.0, 0.0, 0.0}}, {{1e10, kInf}}, {{0.0, 1e12}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {c, -c, -c};
+    r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.x, (std::vector<double>{1e10, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{c});
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, -c, -c}));
+    options.max_iterations = 2;
+    r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kPhase1Budget);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+    options.max_iterations = 0;
+    r = solve(q.input()); // another end
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+    EXPECT_EQ(r.bound_multipliers, none);
+}
+
+// Two columns of the basis are nearly parallel, and x3 is one of them; the residual of the first
+// multiplier over the small singular value hides the signs of x3 and x4, a column solve shows them.
+TEST_F(OptimalityPhase, AColumnSolveShowsASignThatTheNormsHide) {
+    const double third = 1.0 / 3.0;
+    Qp q{{{third, 0.0, 0.0, 0.0, 0.0},
+          {0.0, 0.5, 0.5, 0.5, 0.5},
+          {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
+         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+         {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic,    S::kBasic,    S::kBasic,    S::kNonbasic,
+                          S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(8, NonbasicSide::kLower);
+    q.cost = {1.0, 0.0, 0.0, -0x1p-24, 0.0};
+    KernelResult r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 3);
+    EXPECT_EQ(r.optimality.undecided_column_solves, 1);
+    EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 1);
+    // The order is that of the multipliers over the norms, and the first that is certified goes.
+    q.cost = {1.0, 0.0, 0.0, -0x1p-24, -0x1p-23};
+    r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 4);
+    // Held labels likewise.
+    start.labels.state[3] = start.labels.state[4] = S::kSuperbasic;
+    q.lower[3] = q.lower[4] = -1.0;
+    r = solve(q.input(), start);
+    EXPECT_EQ(released().front(), 4);
+    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
+}
+
 // ---- random linear problems --------------------------------------------------------------------
 
 // The best objective value that the duals pi of the labels' basis prove, by weak duality: for any y

@@ -1436,6 +1436,7 @@ void Solve::write_result() {
     if (out_.multipliers.empty()) {
         out_.multipliers.assign(at(m_), 0.0);
     }
+    report_multipliers();
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
     // Everything a verdict rests on lies between two tests of the mode; this is the last one, after
@@ -1443,6 +1444,8 @@ void Solve::write_result() {
     if (!guard_.holds() && out_.status != KernelStatus::kNumericalError) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);
+        out_.row_multipliers.assign(at(m_), 0.0);
+        out_.bound_multipliers.assign(at(n_), 0.0);
     }
     if (guard_.holds()) {
         report_rows();

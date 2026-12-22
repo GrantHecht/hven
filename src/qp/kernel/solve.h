@@ -20,6 +20,7 @@
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 
 #include "build_mode.h"
@@ -264,6 +265,22 @@ class Solve {
     Work release();
     // The solve has ended: a label released without a step gets its old state back.
     void undo_release();
+    // An end is about to be taken. kGoOn: it stands. Otherwise the factors were not fresh, or the
+    // direction was not formed with them, and now they are: kAgain, the work of this iteration
+    // starts again; kDone, the iteration is over; kEnd, the factorization failed and has ended the
+    // solve. Before that a label that was released without a step gets its old state back, unless
+    // the end is an answer that is evaluated once more as it is.
+    enum class EndOf { kAnswer, kTrial, kCommittedStep };
+    Work before_end(KernelReason reason, EndOf what);
+    // before_end(), and if the end stands, that end.
+    Work take_end(KernelStatus status, KernelReason reason, EndOf what);
+    [[nodiscard]] bool factors_are_updated() const;
+    [[nodiscard]] bool direction_is_old() const;
+    // Tries the labels whose sign is open, the first by price_order.h first, until the column solve
+    // certifies one: `chosen`, whose direction then stands.
+    Work certify_by_solve(std::vector<cert::WeightedAmount> &open,
+                          const cert::MultiplierErrorPass &pass, Index &chosen);
+    void report_multipliers();
     Work read_multipliers();
     // The direction in which q moves at `rate` and the basis with it; everything else stands.
     Work read_direction(Index q, double rate);

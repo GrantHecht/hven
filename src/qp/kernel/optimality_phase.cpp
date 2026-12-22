@@ -114,6 +114,7 @@ bool Solve::start_optimality() {
     two_.on = true;
     two_.carried = -1;
     two_.released = -1;
+    two_.evaluated.clear();
     saved_.reset(); // the present point has passed both tests, the saved one had not
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(n_), 0.0);
@@ -189,8 +190,13 @@ bool Solve::hold_superbasics() {
 Solve::Next Solve::optimality_iteration() {
     trace(TraceKind::kIteration, -1, 0.0);
     two_.released = -1; // a direction that is still carried has moved x
+    bool asked_again = false;
     for (;;) {
         const Work work = two_.carried >= 0 ? follow_direction() : release();
+        if (asked_again && (work == Work::kGoOn || work == Work::kDone)) {
+            ++out_.optimality.exit_refactorized_withdrawn;
+            asked_again = false;
+        }
         switch (work) {
         case Work::kGoOn: // a direction was chosen; the step along it is of the same iteration
         case Work::kAgain:
@@ -202,6 +208,22 @@ Solve::Next Solve::optimality_iteration() {
             return Next::kEnd;
         case Work::kTerminal:
         case Work::kUnbounded:
+            break;
+        }
+        const Index made = out_.optimality.exit_refactorized;
+        switch (before_end(work == Work::kUnbounded ? KernelReason::kUnbounded
+                                                    : KernelReason::kTerminalUntested,
+                           EndOf::kAnswer)) {
+        case Work::kAgain:
+            asked_again = out_.optimality.exit_refactorized > made;
+            continue;
+        case Work::kDone:
+            ++count_.exit_answer_discarded;
+            return Next::kNewIteration;
+        case Work::kEnd:
+            undo_release();
+            return Next::kEnd;
+        default:
             break;
         }
         // The answer is not taken while the working rows are off their sides.
@@ -244,6 +266,72 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
     return Next::kReentry;
 }
 
+// ---- ends ------------------------------------------------------------------------------------
+
+// Or there are none that can be used.
+bool Solve::factors_are_updated() const {
+    const basis::BasisFactor &f = layer_.factor();
+    return started_ && !(f.usable() && f.updates() == 0);
+}
+
+bool Solve::direction_is_old() const {
+    const basis::BasisFactor &f = layer_.factor();
+    return two_.carried >= 0 && (two_.updates != f.updates() ||
+                                 two_.factorization != f.counters().working_factorizations);
+}
+
+Solve::Work Solve::before_end(KernelReason reason, EndOf what) {
+    if (!options_.refactor_before_end || !started_) {
+        return Work::kGoOn;
+    }
+    // THE REFACTORIZATION ON REQUEST, in this one place: fresh factors are left alone and counted
+    // nowhere, updated ones are made anew from the first ladder entry.
+    const bool fresh = !factors_are_updated();
+    if (fresh && !direction_is_old()) {
+        return Work::kGoOn;
+    }
+    if (what == EndOf::kTrial) {
+        undo_release();
+    } else if (what == EndOf::kCommittedStep && !read_gradient()) { // the costs at the new point
+        return Work::kEnd;
+    }
+    if (!fresh) {
+        ++out_.optimality.exit_refactorized;
+        trace(TraceKind::kFreshFactors, -1, static_cast<double>(reason));
+        const LayerOutcome o = layer_.refactorize(point(), 1, superbasic_limit());
+        if (!absorb(o)) {
+            ++out_.optimality.exit_refactorized_status;
+            out_.optimality.exit_refactorized_end = reason;
+            return Work::kEnd;
+        }
+        if (o.event == LayerEvent::kRepaired) {
+            return Work::kDone;
+        }
+    }
+    two_.renew = two_.carried >= 0;
+    if (what == EndOf::kCommittedStep) {
+        two_.undecided_steps = 0;
+        return Work::kDone;
+    }
+    return Work::kAgain;
+}
+
+void Solve::report_multipliers() {
+    out_.row_multipliers.assign(at(m_), 0.0);
+    out_.bound_multipliers.assign(at(n_), 0.0);
+    if (!two_.on || out_.status != KernelStatus::kIterationLimit || two_.evaluated.empty()) {
+        return;
+    }
+    std::copy_n(two_.evaluated.begin(), n_, out_.bound_multipliers.begin());
+    for (Index i = 0; i < m_; ++i) {
+        out_.row_multipliers[at(i)] = std::ldexp(two_.evaluated[at(n_ + i)], p_.exponent[at(i)]);
+    }
+    if (!all_finite(out_.row_multipliers) || !all_finite(out_.bound_multipliers)) {
+        out_.row_multipliers.assign(at(m_), 0.0); // the limit is still what ended the solve
+        out_.bound_multipliers.assign(at(n_), 0.0);
+    }
+}
+
 // ---- the choice of a direction ---------------------------------------------------------------
 
 Solve::Work Solve::read_multipliers() {
@@ -260,11 +348,60 @@ Solve::Work Solve::read_multipliers() {
         if (o.event == LayerEvent::kRepaired) {
             return Work::kDone;
         }
+#ifdef HVEN_TESTING
+        if (testing::OptimalityPhaseSeam::on_multipliers) {
+            testing::OptimalityPhaseSeam::on_multipliers(pi_, factors_are_updated());
+        }
+#endif
     }
     cert::multipliers(columns_of(p_), cost_, pi_, two_.multiplier);
     if (!all_finite(two_.multiplier)) {
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
+    }
+    two_.evaluated = two_.multiplier;
+    for (Index l = 0; l < total(); ++l) {
+        const LabelState s = state(l);
+        if (s != LabelState::kNonbasic && !(is_slack(l) && s == LabelState::kTemporary)) {
+            two_.evaluated[at(l)] = 0.0;
+        }
+    }
+    return Work::kGoOn;
+}
+
+Solve::Work Solve::certify_by_solve(std::vector<cert::WeightedAmount> &open,
+                                    const cert::MultiplierErrorPass &pass, Index &chosen) {
+    if (open.empty() || m_ == 0) { // without a row there is nothing to solve
+        return Work::kGoOn;
+    }
+    two_.residual.resize(at(m_));
+    cert::basis_residual_bounds(columns_of(p_), layer_.labels(), cost_, two_.gradient_error, pi_,
+                                two_.residual);
+    while (!open.empty()) {
+        const std::int64_t first = cert::first_in_price_order(open);
+        const auto l = static_cast<Index>(open[at(first)].key);
+        open[at(first)] = open.back();
+        open.pop_back();
+        const double d = two_.multiplier[at(l)];
+        const double rate = d > 0.0 ? -1.0 : 1.0;
+        const Work work = read_direction(l, rate);
+        if (work != Work::kGoOn) {
+            return work;
+        }
+        ++out_.optimality.undecided_column_solves;
+        for (double &v : by_position_) { // B w = a_l from B p = -rate a_l
+            v *= -rate;
+        }
+        const double e = cert::multiplier_error_bound_solved(
+            pass, cert::weighted_size_bound(two_.residual, by_position_),
+            cert::column_solve_residual_bound(columns_of(p_), layer_.labels(), l, by_position_),
+            cert::multiplier_rounding_bound(columns_of(p_), l, cost_[at(l)],
+                                            two_.gradient_error[at(l)], pi_));
+        if (cert::wrong_signed_beyond(std::abs(d), e)) {
+            ++out_.optimality.undecided_resolved_by_solve;
+            chosen = l;
+            break;
+        }
     }
     return Work::kGoOn;
 }
@@ -290,9 +427,10 @@ Solve::Work Solve::release() {
             certified ? cert::EvidenceClass::kCertified : cert::EvidenceClass::kIndicated,
             two_.longest_column);
     }
-    Index best = -1;
     bool undecided = false;
-    two_.sides.clear();
+    for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
+        list->clear();
+    }
     for (Index l = 0; l < total(); ++l) {
         const LabelState s = state(l);
         const double d = two_.multiplier[at(l)];
@@ -307,24 +445,46 @@ Solve::Work Solve::release() {
                 : cert::multiplier_error_bound(pass, p_.col_start[at(l) + 1] - p_.col_start[at(l)],
                                                two_.column_norm[at(l)], cost_[at(l)],
                                                two_.gradient_error[at(l)]);
-        if (!cert::wrong_signed_beyond(std::abs(d), e)) {
-            undecided = true;
-        } else if (wrong_side) {
-            // Also a barred label: it may move, and only not enter the basis.
-            two_.sides.push_back({d, two_.weight[at(l)], l});
-        } else if (best < 0 || size_in_callers_units(l, d) >
-                                   size_in_callers_units(best, two_.multiplier[at(best)])) {
-            best = l;
+        const bool certified = cert::wrong_signed_beyond(std::abs(d), e);
+        undecided = undecided || !certified;
+        if (!certified && !cert::multiplier_bound_defined(e)) {
+            continue;
+        }
+        // Also a barred label: it may move, and only not enter the basis. A temporary counts with
+        // the size of its multiplier in the caller's units.
+        if (wrong_side) {
+            (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
+        } else {
+            (certified ? two_.held : two_.held_open)
+                .push_back({size_in_callers_units(l, d), 1.0, l});
         }
     }
-    if (best < 0 && !two_.sides.empty()) {
-        best = static_cast<Index>(two_.sides[at(cert::first_in_price_order(two_.sides))].key);
+    // The temporaries first. A column solve is made only where no label of the kind has a
+    // certified sign without one.
+    Index best = -1;
+    bool direction_stands = false;
+    for (auto [certified, open] :
+         {std::pair{&two_.held, &two_.held_open}, std::pair{&two_.sides, &two_.sides_open}}) {
+        if (!certified->empty()) {
+            best = static_cast<Index>((*certified)[at(cert::first_in_price_order(*certified))].key);
+        } else {
+            const Work work = certify_by_solve(*open, pass, best);
+            if (work != Work::kGoOn) {
+                return work;
+            }
+            direction_stands = best >= 0;
+        }
+        if (best >= 0) {
+            break;
+        }
     }
     if (best >= 0) {
         const double d = two_.multiplier[at(best)];
-        const Work work = read_direction(best, d > 0.0 ? -1.0 : 1.0);
-        if (work != Work::kGoOn) {
-            return work;
+        if (!direction_stands) {
+            const Work work = read_direction(best, d > 0.0 ? -1.0 : 1.0);
+            if (work != Work::kGoOn) {
+                return work;
+            }
         }
         trace(TraceKind::kEnter, best, d);
         two_.undecided_steps = 0;
@@ -343,7 +503,15 @@ Solve::Work Solve::release() {
     if (!undecided) {
         return Work::kTerminal;
     }
-    end(KernelStatus::kNoVerdict, KernelReason::kMultiplierUndecided);
+    return take_end(KernelStatus::kNoVerdict, KernelReason::kMultiplierUndecided, EndOf::kTrial);
+}
+
+Solve::Work Solve::take_end(KernelStatus status, KernelReason reason, EndOf what) {
+    const Work work = before_end(reason, what);
+    if (work != Work::kGoOn) {
+        return work;
+    }
+    end(status, reason);
     return Work::kEnd;
 }
 
@@ -353,7 +521,10 @@ void Solve::undo_release() {
         return; // it entered the basis or became nonbasic at another side
     }
     ++out_.optimality.releases_undone;
-    (void)relabel(q, two_.released_from); // side, shift and x are what they were
+    two_.carried = -1;
+    // Its side and shift are what they were: a reset in between has left its row where it was, but
+    // for rounding.
+    (void)relabel(q, two_.released_from);
 }
 
 Solve::Work Solve::read_direction(Index q, double rate) {
@@ -388,6 +559,9 @@ Solve::Work Solve::read_direction(Index q, double rate) {
         two_.direction[at(q)] = rate;
     }
     two_.entry = rate;
+    two_.renew = false;
+    two_.updates = layer_.factor().updates();
+    two_.factorization = layer_.factor().counters().working_factorizations;
     return Work::kGoOn;
 }
 
@@ -438,6 +612,18 @@ void Solve::collect_optimality_sides() {
 }
 
 Solve::Work Solve::follow_direction() {
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_direction) {
+        testing::OptimalityPhaseSeam::on_direction(two_.direction, factors_are_updated());
+    }
+#endif
+    if (two_.renew) { // in exact arithmetic the same direction
+        const Work work = read_direction(two_.carried, two_.entry);
+        if (work != Work::kGoOn) {
+            return work;
+        }
+        ++out_.optimality.directions_renewed;
+    }
     const cert::SymCsrView h = p_.hessian();
     const std::span<const double> gradient = std::span<const double>(cost_).first(at(n_));
     const std::span<const double> error =
@@ -491,8 +677,8 @@ Solve::Work Solve::follow_direction() {
             blocker = ratio.binding;
             limit = optimality_step_to(binding, ratio.limit);
         } else if (ratio.limit == 0.0) {
-            end(KernelStatus::kNumericalError, KernelReason::kRankUndecided);
-            return Work::kEnd;
+            return take_end(KernelStatus::kNumericalError, KernelReason::kRankUndecided,
+                            EndOf::kTrial);
         } else {
             limit = ratio.limit;
         }
@@ -532,11 +718,15 @@ Solve::Work Solve::follow_direction() {
             if (certified) {
                 const cert::EndPoint there = end_point_of_step(x_new_);
                 if (!there.passed) {
-                    out_.end_row = there.row;
-                    out_.end_residual = there.residual;
-                    out_.end_tolerance = there.tolerance;
-                    end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
-                    return Work::kEnd;
+                    const Work work =
+                        take_end(KernelStatus::kNumericalError,
+                                 KernelReason::kFeasibilityUncertified, EndOf::kTrial);
+                    if (out_.reason == KernelReason::kFeasibilityUncertified) {
+                        out_.end_row = there.row;
+                        out_.end_residual = there.residual;
+                        out_.end_tolerance = there.tolerance;
+                    }
+                    return work;
                 }
                 two_.moved = true;
                 take_step();
@@ -557,8 +747,8 @@ Solve::Work Solve::follow_direction() {
                     return Work::kEnd;
                 }
                 if (two_.undecided_steps == kUndecidedSteps) {
-                    end(KernelStatus::kNumericalError, KernelReason::kCurvatureUndecided);
-                    return Work::kEnd;
+                    return take_end(KernelStatus::kNumericalError,
+                                    KernelReason::kCurvatureUndecided, EndOf::kCommittedStep);
                 }
                 return Work::kDone;
             }
@@ -574,13 +764,15 @@ Solve::Work Solve::follow_direction() {
     // The slope is that of the carried label's multiplier times its rate.
     const int exponent = is_slack(two_.carried) ? p_.exponent[at(two_.carried - n_)] : 0;
     if (!cert::slope_within(model.gamma_hat, two_.tolerance, two_.entry, exponent)) {
-        end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
-    } else if (model.kappa_lo > 0.0) {
-        end(KernelStatus::kNoVerdict, KernelReason::kReducedHessianNotAvailable);
-    } else {
-        end(KernelStatus::kNumericalError, KernelReason::kCurvatureUndecided);
+        return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
+                        EndOf::kTrial);
     }
-    return Work::kEnd;
+    if (model.kappa_lo > 0.0) {
+        end(KernelStatus::kNoVerdict, KernelReason::kReducedHessianNotAvailable);
+        return Work::kEnd;
+    }
+    return take_end(KernelStatus::kNumericalError, KernelReason::kCurvatureUndecided,
+                    EndOf::kTrial);
 }
 
 // ---- a new side ------------------------------------------------------------------------------
@@ -639,8 +831,13 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
         return work;
     }
     if (choice.index < 0) {
-        end(layer_.end_barred().reason);
-        return Work::kEnd;
+        const Work ask =
+            before_end(KernelReason::kBasis, moved ? EndOf::kCommittedStep : EndOf::kTrial);
+        if (ask == Work::kGoOn) {
+            end(layer_.end_barred().reason);
+            return Work::kEnd;
+        }
+        return ask;
     }
     out_.optimality.barred_candidate_skipped += choice.passed ? 1 : 0;
     out_.optimality.unsound_exchanges += choice.sound ? 0 : 1;
