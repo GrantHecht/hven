@@ -58,6 +58,9 @@ carry `hev` (`commitS_eval_error`).
 
 **Tolerance gaps (rule 7).** Exact reals throughout. The A-5.5 gate, the `κ_soc` test, the filter
 test on the corrected point and (19)/(20) at `α_{k,0}` are exact here and toleranced in the code.
+The code's slack in (18) and (20) (WB06 §3.10) is not modelled: the statements do not cover a run
+with infinitely many steps that pass only through it, nor T1 (i) at a step that passes (18) only
+through it.
 One μ-phase (F9).
 -/
 

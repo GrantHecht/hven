@@ -142,7 +142,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    stationarity (optimality) result is proved for either engine. For a line-search funnel, the
    interior-point engine's `kFunnel` mode, such a result is open in the literature. The SQP
    engine's step does not yet guarantee a sufficient decrease of the model, which the convergence
-   theory of its trust-region funnel method assumes of every step; that is planned work.
+   theory of its trust-region funnel method assumes of every step; that is planned work. The
+   convergence results use the acceptance tests without the round-off slack of the interior-point
+   line search. With the slack, the default search can repeat steps that do not decrease the
+   objective, when the objective is very large compared with its possible decrease, for example
+   because of a large constant part. *Today:* subtract the constant from the objective.
 10. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
     model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
     not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a

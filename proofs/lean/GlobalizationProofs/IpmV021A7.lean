@@ -65,6 +65,8 @@ hypotheses beyond the reviewed `SocCommit.v021S_theorem2`: `hcoh` (see its docst
 
 **Tolerance gaps (rule 7).** Exact reals. The code compares `θ ≤ θ_min`, evaluates (19) with
 `std::pow`, uses the roundoff-relaxed Armijo test under the key and a margined filter entry;
+the statements do not cover a run with infinitely many steps that pass only through the round-off
+slack of (18) or (20), nor T1 (i) at a step that passes (18) only through it.
 `θ_min`'s lazy derivation from `θ₀` is not modelled. One μ-phase (F9). The filter-reset
 heuristic of `register_accepted_step` (`:2676-2690`) is a filter shrink, not an ordinary commit;
 it is an exception (`Exc.revert`-shaped), not modelled by the unlabelled constructors.

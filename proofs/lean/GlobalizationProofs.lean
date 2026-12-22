@@ -87,3 +87,5 @@ import GlobalizationProofs.IpmDriverModel
 import GlobalizationProofs.IpmDriverStep
 import GlobalizationProofs.IpmDriverModelProofs
 import GlobalizationProofs.IpmDriverStepProofs
+import GlobalizationProofs.LsSlack
+import GlobalizationProofs.LsMixed
