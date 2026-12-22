@@ -5697,8 +5697,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // non-finite verdict dominates and needs no special-casing here.
         // `|| kkt_no_numerics` is redundant (no line search ran to accept
         // anything); it states that a no-numerics iteration is never accepted.
-        if (kkt_exhausted || kkt_no_numerics)
+        if (kkt_exhausted || kkt_no_numerics) {
+            // The line search has already registered its accept (filter entry, reset counters);
+            // the step is not taken, so the acceptance takes the registration back. Only for an
+            // accept of this iteration: with no line search, an earlier step's accept is armed.
+            if (Citer.accepted)
+                this->acceptance_->retract_last_acceptance();
             Citer.accepted = false;
+        }
 
         // The tiny-step rule's run (experimental `ipm.line_search_alpha_min` only): a taken tiny
         // step extends it, anything else ends it; the second consecutive one asks the next

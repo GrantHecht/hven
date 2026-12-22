@@ -97,6 +97,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   `complementarity` were the trial's. A solve that ended in that iteration could be reported
   `optimal` without meeting its tolerances. Going back now takes effect after the exit test, so
   every number belongs to the returned `x`. Some such solves now end `acceptable` instead.
+- **Fixed: a step that was not taken left an entry in the filter.** When the inertia correction was
+  exhausted or a refactorization left no numerics, the line search had already recorded its accept.
+  The record is now taken back.
 
 ## 0.2.2 — exact bounds, termination and reporting
 
