@@ -134,7 +134,7 @@ struct KernelOptions {
     /// Where a certificate is refused because a side of a variable is missing, derive finite sides
     /// from the rows (cert::derive_sides) and read it a second time. They are used for nothing
     /// else.
-    bool derive_sides = false;
+    bool derive_sides = true;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come

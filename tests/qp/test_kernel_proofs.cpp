@@ -28,6 +28,7 @@ using hven::kernel_test::Qp;
 KernelResult solve(const KernelInput &in, bool limit = true, const KernelStart &start = {}) {
     KernelOptions o;
     o.row_limit_margin = limit;
+    o.derive_sides = false;
     KernelResult r = find_feasible_point(in, start, o);
     EXPECT_EQ(end_defect(in, r), "");
     EXPECT_LE(r.proofs.limit_margin, r.reason == KernelReason::kFarkasCertificate ? 1 : 0);

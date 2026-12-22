@@ -58,13 +58,14 @@ Outcome solve(const KernelInput &in, const KernelStart &start = {}, Index limit 
     o.move_row_sides = !plain;
     o.row_limit_margin = !plain;
     o.crossed_rows_as_two = crossed_rows_as_two;
+    o.derive_sides = !plain;
     o.trace = [&](const TraceEvent &e) { out.trace.push_back(e); };
     out.r = find_feasible_point(in, start, o);
     EXPECT_EQ(end_defect(in, out.r), ""); // after every solve of this file
     return out;
 }
 
-// Without the move of the row sides and without the second margin of a proof, for the tests
+// Without the move of the row sides, the second margin of a proof and derived sides, for the tests
 // of what phase 1 does where neither applies. test_kernel_row_sides.cpp and test_kernel_proofs.cpp
 // have the rest.
 Outcome solve_plain(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
