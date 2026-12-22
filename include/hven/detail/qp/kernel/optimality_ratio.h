@@ -36,8 +36,9 @@ struct DirectionNorm {
 
 /// As RatioTest, but the limit can stand without a blocker.
 struct OptimalityRatio {
-    bool stopped = false; ///< a side has a rate beyond the noise, however far away it is. Only if
-                          ///< this is false does no side stop the direction
+    bool stopped = false; ///< a side has a rate beyond the noise, however far away it is. If this
+                          ///< is false, no side was met. That is no proof that there is none: the
+                          ///< sides whose rate is not beyond the noise were passed over
     Index binding = -1;   ///< index of the side that gave the limit; -1: there is none, or the
                           ///< distance over the rate overflows for every one
     double limit = 0.0;   ///< read only if binding >= 0

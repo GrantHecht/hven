@@ -151,7 +151,9 @@ enum class KernelReason : std::uint8_t {
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
     // The optimality phase.
-    kUnbounded,          ///< no side stops a direction of descent; no proof
+    kUnbounded,          ///< the ratio test met no side along a direction of descent. NO PROOF: it
+                         ///< passes over every side whose rate is below its threshold (see
+                         ///< optimality_ratio.h), so the problem can have a minimizer
     kRankUndecided,      ///< a side with too small a pivot stops the step at length 0
     kDescentUncertified, ///< no step along a direction of descent could be certified
     kCurvatureUndecided, ///< the curvature along a direction has no certified sign

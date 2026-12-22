@@ -362,6 +362,150 @@ TEST_F(OptimalityPhaseBooked, AnExchangeThatIsGivenUpKeepsTheStepAndItsCost) {
     expect_cost(r);
 }
 
+// ---- the direction -----------------------------------------------------------------------------
+
+// A direction is formed downhill. One that points uphill is turned.
+TEST_F(OptimalityPhaseSeams, ADirectionThatPointsUphillIsTurned) {
+    for (const bool uphill : {false, true}) {
+        SCOPED_TRACE(uphill);
+        int formed = 0;
+        Phase::on_direction = [&](std::span<double> d, bool) {
+            ++formed;
+            EXPECT_LT(q.cost[0] * d[0] + q.cost[1] * d[1], 0.0);
+            for (double &v : d) {
+                v = uphill ? -v : v;
+            }
+        };
+        const KernelResult r = solve();
+        EXPECT_EQ(formed, 2);
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, kOptimum);
+        EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
+    }
+}
+
+// Without a slope there is nothing whose descent could be uncertified.
+TEST_F(OptimalityPhaseSeams, ADirectionWithoutASlope) {
+    Phase::on_direction = [](std::span<double> d, bool) {
+        d[0] = 1.0;
+        d[1] = -2.0;
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+}
+
+// The slope along the slack of a row is read per unit of the caller's row. The stored row has the
+// entry 1/2: the slope 2^-20 counts as 2^-21 if the caller's entry is 1, and as 2^-41 if it is
+// 2^20.
+TEST_F(OptimalityPhaseSeams, ASlopeIsReadInTheUnitsOfTheRow) {
+    for (const bool large_row : {false, true}) {
+        SCOPED_TRACE(large_row);
+        q = Qp{{{large_row ? 0x1p20 : 1.0}}, {{-5.0, 0.0}}, {{-kInf, kInf}}};
+        q.cost = {1.0};
+        start.kind = StartKind::kWarm;
+        start.labels.state = {S::kBasic, S::kNonbasic};
+        start.labels.side.assign(2, NonbasicSide::kUpper);
+        Phase::on_direction = [](std::span<double> d, bool) { d[0] = -0x1p-20; };
+        no_descent_is_shown();
+        const KernelResult r = solve();
+        EXPECT_EQ(r.reason, large_row ? KernelReason::kCurvatureUndecided
+                                      : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.x, std::vector<double>{0.0});
+    }
+}
+
+// ---- the choice --------------------------------------------------------------------------------
+
+// Only an estimate is known of the smallest singular value of the basis, x0 to x3. The multiplier
+// of row 0 is off, which changes the reduced cost of x4 by e = 2^-11, and e is also the bound
+// without a factor for the norm of the estimate. The computed reduced cost, -3/2 e, is below
+// sqrt(4) e: a column solve certifies it, the norms do not.
+TEST_F(OptimalityPhaseSeams, AnEstimateIsOneOfAnotherNorm) {
+    q = Qp{{{1.0, 0.0, 0.0, 0.0, 1.0},
+            {0.0, 1.0, 0.0, 0.0, 0.0},
+            {0.0, 0.0, 1.0, 0.0, 0.0},
+            {0.0, 0.0, 0.0, 1.0, 0.0}},
+           {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+           {{-9.0, 9.0}, {-9.0, 9.0}, {-9.0, 9.0}, {-9.0, 9.0}, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, 0.0, 0.0, -0x1p-12};
+    start.kind = StartKind::kWarm;
+    start.labels.state.assign(9, S::kNonbasic);
+    std::fill_n(start.labels.state.begin(), 4, S::kBasic);
+    start.labels.side.assign(9, NonbasicSide::kLower);
+    Phase::on_multipliers = [](std::span<double> pi, bool) { pi[0] = 0x1p-10; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{-1.0, 0.0, 0.0, 0.0, 1.0}));
+    EXPECT_EQ(r.optimality.undecided_column_solves, 1);
+    EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 1);
+}
+
+// Two columns of the basis are nearly parallel and x3 is one of them. The multiplier of row 0 is
+// off by 2^-10. x4 comes first, its exact reduced cost is 0 and the solve certifies nothing; x3
+// has no entry in row 0 and is certified by the next solve.
+TEST_F(OptimalityPhaseSeams, AfterASolveThatCertifiesNothingTheNextIsMade) {
+    q = Qp{
+        {{1.0, 0.0, 0.0, 0.0, 1.0}, {0.0, 0.5, 0.5, 0.5, 0.5}, {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
+        {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+        {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1.0, 0.0, 0.0, -0x1p-20, 1.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state.assign(8, S::kNonbasic);
+    std::fill_n(start.labels.state.begin(), 3, S::kBasic);
+    start.labels.side.assign(8, NonbasicSide::kLower);
+    bool first = true;
+    Phase::on_multipliers = [&](std::span<double> pi, bool) {
+        pi[0] += std::exchange(first, false) ? 0x1p-10 : 0.0;
+    };
+    const KernelResult r = solve();
+    const std::vector<TraceEvent> chosen = events(trace, TraceKind::kEnter);
+    ASSERT_FALSE(chosen.empty());
+    EXPECT_EQ(chosen[0].label, 3);
+    EXPECT_GE(r.optimality.undecided_column_solves, 2);
+    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
+}
+
+// The multipliers of a limit are those of the sides that hold a label. Here x0 is basic and x1 is
+// held away from its bounds: both have none, whatever their computed reduced costs are.
+TEST_F(OptimalityPhaseSeams, AVariableOffItsBoundsHasNoMultiplierAtTheLimit) {
+    Phase::on_multipliers = [](std::span<double> pi, bool) {
+        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-20;
+    };
+    options.max_iterations = 3; // one of them in phase 1
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(events(trace, TraceKind::kExchange).size(), 2U);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{-2.0 + 0x1p-21});
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
+}
+
+// x0 goes from 0 to the row at 4, and its gradient from -20 to -16. The exchange has to factorize
+// anew; the solve that tests the new factors uses the costs at the new point.
+TEST_F(OptimalityPhaseSeams, AnExchangeUsesTheCostsAtTheNewPoint) {
+    q.cost = {-20.0, 0.0};
+    const std::vector<hven::detail::cert::Index> outer{0, 1, 1};
+    const std::vector<hven::detail::cert::Index> inner{0};
+    const std::vector<double> one{1.0};
+    KernelInput in = q.input();
+    in.hessian = {2, outer.data(), inner.data(), one.data()};
+    bool updated = false;
+    std::vector<double> solved;
+    Factor::on_update = [&](Factor::Update &u) {
+        u.outcome = UpdateOutcome::kUnstable;
+        updated = true;
+    };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (updated && kind == Factor::Solve::kTranspose) {
+            solved.push_back(std::abs(out[0]));
+        }
+    };
+    (void)minimize(in, start, options);
+    ASSERT_FALSE(solved.empty());
+    EXPECT_EQ(solved.front(), 2.0 * 16.0); // the stored row has the entries 1/2
+}
+
 // ---- small pivots ------------------------------------------------------------------------------
 
 // x1 is fixed; its rate makes the direction so large that a rate of 1 is no pivot.
