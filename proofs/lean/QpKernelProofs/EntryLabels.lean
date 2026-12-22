@@ -7,7 +7,10 @@ A solve may inherit a basis and a set of superbasics from an earlier solve whose
 different. Before phase 1 the labels are reconciled with the new box, the basis is completed by
 slacks, and a re-basis may choose a better conditioned basis from the basic and superbasic columns.
 A label is *pinned* when its box has zero width: a fixed structural, or the slack of an equality
-row.
+row; both its sides are finite. A label is *free* when neither side of its box is finite. The box is
+the one the solve works with, one and the same in the entry and in phase 1: bounds after snapping
+and the trust region, row sides after scaling. That both sides of a pinned label are finite in it is
+the hypothesis `hbox`. The wider box a single step may be clamped to plays no part here.
 
 **Matrices.** Let `W` hold the basic and superbasic columns. The slacks of a set `E` of rows stay
 basic, and the re-basis works on the reduced matrix: `W` without these slack columns and without the
@@ -24,18 +27,26 @@ rows `E`.
 basic or nonbasic.
 * `reconcile_part`, `completed_part`, `rebasis_part`: the rule holds after the reconciliation of
   arbitrary labels, and is kept by the completion of the basis and by the reduced re-basis.
+* `reconcile_side`, `entry_sides`, `entry_then_phase1_sides`: from arbitrary inherited labels, every
+  nonbasic label is at a finite side after the entry, and stays so through phase 1 if every step
+  ends at a finite side. So a free label is never nonbasic.
+* `reconcile_count`, `ingested_super_le`: a free label that was nonbasic adds one superbasic; a
+  label that moves to its other side changes no count. Neither is a removal, and the basis is kept.
+* `exit_relabel`: the labels left by a solve that ends inside an exchange.
 * `entry_part`, `entry_then_phase1`: the whole entry, followed by any sequence of phase-1 events.
-* `temporary_escapes`, `stale_kept_set_breaks_part`, `shortfall_frees_row`,
-  `reduced_choice_ignores_coupling`: why the rules are worded as they are, and what they do not
-  give.
+* `temporary_escapes`, `former_rule_keeps_free`, `one_sided_escapes`, `step_needs_side`,
+  `stale_kept_set_breaks_part`, `shortfall_frees_row`, `reduced_choice_ignores_coupling`: why the
+  rules are worded as they are, and what they do not give.
 
 **Inherited temporaries.** Phase 1 has no temporaries, so an inherited temporary is read as a
 superbasic: a pinned one becomes nonbasic like a pinned superbasic, any other one superbasic.
 
 Not modelled: floating-point rank decisions, tolerances and conditioning; how the columns to remove
-and the rows to fill are found; the values of the variables and the phase-0 step; how an inherited
-label outside the new box, or at an infinite side, is ingested before the reconciliation; the limit
-on repeated removals of one column; an entry that ends with an error. The inherited labels are those
+and the rows to fill are found; when a re-basis is made; the values of the variables, that of a
+relabelled free structural included (a superbasic slack has the value of its row, which is not
+stored; a structural whose label moves to its other side has to be moved to that bound), and the
+phase-0 step; how an inherited value outside the new box is ingested; the limit on
+repeated removals of one column; an entry that ends with an error. The inherited labels are those
 found after every earlier step of the start: seeded fixings dropped, starting basis chosen. The two
 parts are not linked by a theorem: that the labels chosen as basic form a nonsingular matrix is not
 part of the label model.
@@ -177,6 +188,14 @@ theorem full_row_rank_of_basis [Fintype κ] {A : Matrix ι κ ℝ} {f : ι → �
   intro y z hyz
   exact h (funext fun j => congrFun hyz (f j))
 
+omit [DecidableEq ι] in
+/-- **More columns keep full row rank**: if some columns of `A` have full row rank, so has `A`. So
+superbasics that are added at the entry cannot break the hypothesis of `bs_reduced_extends`. -/
+theorem full_row_rank_of_columns {κ' : Type*} [Fintype κ] [Fintype κ'] {A : Matrix ι κ ℝ}
+    (g : κ' → κ) (h : (A.submatrix id g).rank = Fintype.card ι) : A.rank = Fintype.card ι := by
+  rw [← row_indep_iff_rank, row_indep_iff] at h ⊢
+  exact fun z hz => h z (funext fun j => congrFun hz (g j))
+
 /-- The columns of a nonsingular choice are distinct. -/
 theorem choice_injective {A : Matrix ι κ ℝ} {f : ι → κ}
     (h : IsUnit (A.submatrix id f).det) : Function.Injective f := by
@@ -295,36 +314,84 @@ section Labels
 
 variable {L : Type*}
 
+/-- Every nonbasic label is at a finite side. `bd l b` says that side `b` of `l` is finite. -/
+def SideIn (bd : L → Bool → Prop) (st : L → Lab) : Prop := ∀ l b, st l = .nonb b → bd l b
+
+/-- The label `l` is free: neither side of its box is finite. -/
+def NoSide (bd : L → Bool → Prop) (l : L) : Prop := ∀ b, ¬ bd l b
+
+open Classical in
+/-- A nonbasic label at an infinite side moves to the other side if that one is finite, and becomes
+superbasic if it is not. Every other label is unchanged. -/
+noncomputable def settle (bd : L → Bool → Prop) (l : L) : Lab → Lab
+  | .nonb b => if bd l b then .nonb b else if bd l (!b) then .nonb (!b) else .super
+  | c => c
+
 open Classical in
 /-- **Reconciliation** of an inherited label with the new box. A pinned label stays only if it is
 nonbasic, or a basic slack; otherwise it becomes nonbasic, at the nominal side `side l` (its two
-sides coincide). Labels that are not pinned are unchanged. -/
-noncomputable def reconcile (pin struct : L → Prop) (side : L → Bool) (st : L → Lab) : L → Lab :=
+sides coincide). A nonbasic label at an infinite side is settled: it moves to its finite side, or
+becomes superbasic if it is free. Every other label is unchanged. -/
+noncomputable def reconcile (pin struct : L → Prop) (bd : L → Bool → Prop) (side : L → Bool)
+    (st : L → Lab) : L → Lab :=
   fun l => if pin l ∧ (st l = .super ∨ st l = .temp ∨ struct l ∧ st l = .basic)
-    then .nonb (side l) else st l
+    then .nonb (side l) else settle bd l (st l)
 
-variable {pin struct : L → Prop} {side : L → Bool} {st st' : L → Lab}
+variable {pin struct : L → Prop} {bd : L → Bool → Prop} {side : L → Bool} {st st' : L → Lab}
+
+/-- A settled label that is nonbasic is at a finite side. -/
+theorem settle_side {l : L} {c : Lab} {b : Bool} (h : settle bd l c = .nonb b) : bd l b := by
+  cases c with
+  | nonb a =>
+    dsimp only [settle] at h
+    by_cases h1 : bd l a
+    · rw [ite_eq_left h1] at h; cases h; exact h1
+    · rw [ite_eq_right h1] at h
+      by_cases h2 : bd l (!a)
+      · rw [ite_eq_left h2] at h; cases h; exact h2
+      · rw [ite_eq_right h2] at h; cases h
+  | _ => cases h
+
+/-- A label that is not at an infinite side is not changed by settling. -/
+theorem settle_of_side {l : L} {c : Lab} (h : ∀ b, c = .nonb b → bd l b) : settle bd l c = c := by
+  cases c with
+  | nonb a => exact ite_eq_left (h a rfl)
+  | _ => rfl
 
 /-- A pinned structural becomes nonbasic, whatever its inherited label. -/
-theorem reconcile_structural {l : L} (hp : pin l) (hs : struct l) :
-    ∃ b, reconcile pin struct side st l = .nonb b := by
+theorem reconcile_structural {l : L} (hp : pin l) (hb : ∀ b, bd l b) (hs : struct l) :
+    ∃ b, reconcile pin struct bd side st l = .nonb b := by
   unfold reconcile
-  cases h : st l <;> simp [hp, hs]
+  cases h : st l <;> simp [hp, hb, hs, settle]
 
 /-- **The rule holds after the reconciliation, from arbitrary inherited labels.** -/
-theorem reconcile_part (pin struct : L → Prop) (side : L → Bool) (st : L → Lab) :
-    PartOk pin struct (reconcile pin struct side st) := by
+theorem reconcile_part (hbox : ∀ l b, pin l → bd l b) (struct : L → Prop) (side : L → Bool)
+    (st : L → Lab) : PartOk pin struct (reconcile pin struct bd side st) := by
   intro l hl
   unfold reconcile
   split_ifs with h
   · simp
-  · simp only [hl, true_and, not_or, not_and] at h
+  · rw [settle_of_side fun b _ => hbox l b hl]
+    simp only [hl, true_and, not_or, not_and] at h
     exact h
 
-/-- Labels that already satisfy the rule are not changed. -/
-theorem reconcile_of_part (h : PartOk pin struct st) : reconcile pin struct side st = st := by
+/-- **Every nonbasic label is at a finite side after the reconciliation**, from arbitrary inherited
+labels. -/
+theorem reconcile_side (hbox : ∀ l b, pin l → bd l b) :
+    SideIn bd (reconcile pin struct bd side st) := by
+  intro l b h
+  by_cases h1 : pin l ∧ (st l = .super ∨ st l = .temp ∨ struct l ∧ st l = .basic)
+  · exact hbox l b h1.1
+  · have e : reconcile pin struct bd side st l = settle bd l (st l) := ite_eq_right h1
+    rw [e] at h
+    exact settle_side h
+
+/-- Labels that already satisfy the rule, with every nonbasic one at a finite side, are not
+changed. -/
+theorem reconcile_of_part (h : PartOk pin struct st) (hs : SideIn bd st) :
+    reconcile pin struct bd side st = st := by
   funext l
-  refine ite_eq_right ?_
+  refine (ite_eq_right ?_).trans (settle_of_side (hs l))
   rintro ⟨hp, h1 | h1 | ⟨h1, h2⟩⟩
   · exact (h l hp).1 h1
   · exact (h l hp).2.1 h1
@@ -346,16 +413,21 @@ section Count
 variable [Fintype L]
 
 open Classical in
-/-- The reconciliation shortens the basis by the number of pinned structurals in it, and the
-superbasics by the number of pinned ones. -/
-theorem reconcile_count (pin struct : L → Prop) (side : L → Bool) (st : L → Lab) :
-    num .basic (reconcile pin struct side st)
+/-- The reconciliation shortens the basis by the number of pinned structurals in it. The superbasics
+lose the pinned ones and gain the free labels that were nonbasic. A label that moves to its finite
+side changes neither number. -/
+theorem reconcile_count (pin struct : L → Prop) (bd : L → Bool → Prop) (side : L → Bool)
+    (st : L → Lab) :
+    num .basic (reconcile pin struct bd side st)
         + (Finset.univ.filter fun l => pin l ∧ struct l ∧ st l = .basic).card = num .basic st ∧
-      num .super (reconcile pin struct side st)
-        + (Finset.univ.filter fun l => pin l ∧ st l = .super).card = num .super st := by
+      num .super (reconcile pin struct bd side st)
+        + (Finset.univ.filter fun l => pin l ∧ st l = .super).card = num .super st
+          + (Finset.univ.filter fun l => NoSide bd l ∧ ∃ b, st l = .nonb b).card := by
   simp only [num_eq_sum, Finset.card_filter, ← Finset.sum_add_distrib]
   constructor <;> refine Finset.sum_congr rfl fun l _ => ?_ <;> unfold reconcile <;>
-    by_cases hp : pin l <;> by_cases hs : struct l <;> cases st l <;> simp [hp, hs]
+    by_cases hp : pin l <;> by_cases hs : struct l <;> by_cases h0 : bd l false <;>
+      by_cases h1 : bd l true <;> rcases st l with _ | _ | (_ | _) | _ <;>
+      simp [hp, hs, h0, h1, settle, NoSide]
 
 end Count
 
@@ -382,6 +454,32 @@ theorem exchange_part {J S : Finset L} (out : ∀ l ∈ J, struct l ∧ st l = .
   by_cases hS : l ∈ S
   · simp [repaired, hJ, hS, ins l hS]
   · simpa [repaired, hJ, hS] using h0
+
+omit [DecidableEq L] in
+/-- A re-entry makes no label nonbasic. -/
+theorem reenter_side (hP : SideIn bd st) : SideIn bd (reenter st) := by
+  intro l b h
+  by_cases ht : st l = .temp
+  · simp [reenter, ht] at h
+  · exact hP l b (by simpa [reenter, ht] using h)
+
+/-- A repair or a completion makes no label nonbasic. -/
+theorem repaired_side {J S : Finset L} (hP : SideIn bd st) :
+    SideIn bd (repaired st J S) := by
+  intro l b h
+  by_cases hJ : l ∈ J
+  · simp [repaired, hJ] at h
+  · by_cases hS : l ∈ S
+    · simp [repaired, hJ, hS] at h
+    · exact hP l b (by simpa [repaired, hJ, hS] using h)
+
+/-- An abandoned exchange makes no label nonbasic. -/
+theorem relabel_side {q : L} (hP : SideIn bd st) :
+    SideIn bd (relabel st q) := by
+  intro l b h
+  by_cases hl : l = q
+  · subst hl; simp [relabel] at h
+  · exact hP l b (by simpa [relabel, Function.update_of_ne hl] using h)
 
 section Count
 
@@ -517,6 +615,20 @@ theorem rebasis_part {K : L → Prop} (h : ReBasis struct K st st')
     · rw [e]; simp [hs]
 
 omit [DecidableEq L] in
+/-- The re-basis makes no label nonbasic. -/
+theorem rebasis_side {K : L → Prop} (h : ReBasis struct K st st')
+    (hP : SideIn bd st) : SideIn bd st' := by
+  intro l b e
+  by_cases hK : K l
+  · rw [h.keep l hK] at e; exact hP l b e
+  · by_cases ho : st l = .basic ∨ st l = .super
+    · rcases h.offered l hK ho with e' | e' <;> simp [e'] at e
+    · rw [not_or] at ho
+      rcases h.rest l ho.1 ho.2 with e' | ⟨-, e'⟩
+      · rw [e'] at e; exact hP l b e
+      · simp [e'] at e
+
+omit [DecidableEq L] in
 /-- **Superbasics after the re-basis**: their number rises by the number of slacks inserted on a
 shortfall that were neither basic nor superbasic. -/
 theorem rebasis_count {K : L → Prop} (h : ReBasis struct K st st') :
@@ -591,38 +703,59 @@ theorem shortfall_frees_row :
 /-! ### The whole entry -/
 
 /-- The labels handed to the first factorization: inherited labels are reconciled with the box, and
-the temporaries that remain become superbasic. -/
-noncomputable def ingested (pin struct : L → Prop) (side : L → Bool) (st : L → Lab) : L → Lab :=
-  reenter (reconcile pin struct side st)
+the temporaries that remain become superbasic. With `bd` true everywhere no label is settled: only
+pinned labels and temporaries change. -/
+noncomputable def ingested (pin struct : L → Prop) (bd : L → Bool → Prop) (side : L → Bool)
+    (st : L → Lab) : L → Lab :=
+  reenter (reconcile pin struct bd side st)
 
 omit [DecidableEq L] [Fintype L] in
-theorem ingested_part (pin struct : L → Prop) (side : L → Bool) (st : L → Lab) :
-    PartOk pin struct (ingested pin struct side st) ∧ ∀ l, ingested pin struct side st l ≠ .temp :=
-  ⟨reenter_part (reconcile_part pin struct side st), fun l => by
+theorem ingested_part (hbox : ∀ l b, pin l → bd l b) (struct : L → Prop) (side : L → Bool)
+    (st : L → Lab) : PartOk pin struct (ingested pin struct bd side st) ∧
+      ∀ l, ingested pin struct bd side st l ≠ .temp :=
+  ⟨reenter_part (reconcile_part hbox struct side st), fun l => by
     unfold ingested reenter; split_ifs with h
     · simp
     · exact h⟩
+
+open Classical in
+omit [DecidableEq L] in
+/-- **Superbasics handed to the first factorization**: at most the inherited superbasics and
+temporaries, and one for each free label that was nonbasic. -/
+theorem ingested_super_le (pin struct : L → Prop) (bd : L → Bool → Prop) (side : L → Bool)
+    (st : L → Lab) :
+    num .super (ingested pin struct bd side st) ≤ num .super st + num .temp st
+      + (Finset.univ.filter fun l => NoSide bd l ∧ ∃ b, st l = .nonb b).card := by
+  simp only [num_eq_sum, Finset.card_filter, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun l _ => ?_
+  unfold ingested reenter reconcile
+  by_cases hp : pin l <;> by_cases hs : struct l <;> by_cases h0 : bd l false <;>
+    by_cases h1 : bd l true <;> rcases st l with _ | _ | (_ | _) | _ <;>
+    simp [hp, hs, h0, h1, settle, NoSide]
 
 /-- One repair of a basis of full size, on the labels and the count of removed labels. -/
 def Repairs (struct : L → Prop) (p p' : (L → Lab) × ℕ) : Prop :=
   ∃ J S, RepairOk struct p.1 J S ∧ p' = (repaired p.1 J S, p.2 + J.card)
 
 /-- **The entry of a solve**, from arbitrary inherited labels `st₀` to the labels `st` phase 1
-starts from, with the number `rep` of labels the entry has removed: ingestion; completion of the
+starts from, with the number `rep` of labels the entry has removed (a label that the ingestion
+changes is not counted): ingestion; completion of the
 basis to `m` columns, possibly with removals; one reduced re-basis (the identity if it is skipped)
 that keeps the basic slacks of equality rows AS THEY ARE AFTER THE COMPLETION; then any number of
 repairs, caused by the factorizations of the new basis. -/
-inductive Entry (pin struct : L → Prop) (m : ℕ) (st₀ st : L → Lab) (rep : ℕ) : Prop
+inductive Entry (pin struct : L → Prop) (bd : L → Bool → Prop) (m : ℕ) (st₀ st : L → Lab)
+    (rep : ℕ) : Prop
   | mk {side : L → Bool} {J S : Finset L} {st₁ : L → Lab}
-      (complete : CompletionOk struct m (ingested pin struct side st₀) J S)
+      (complete : CompletionOk struct m (ingested pin struct bd side st₀) J S)
       (rebasis : ReBasis struct
-        (Kept pin struct (repaired (ingested pin struct side st₀) J S))
-        (repaired (ingested pin struct side st₀) J S) st₁)
+        (Kept pin struct (repaired (ingested pin struct bd side st₀) J S))
+        (repaired (ingested pin struct bd side st₀) J S) st₁)
       (repairs : Relation.ReflTransGen (Repairs struct) (st₁, J.card) (st, rep))
 
 /-- **After the entry** the partition rule holds, no label is temporary, and the basis has `m`
 columns, whatever the inherited labels were. -/
-theorem entry_part {m rep : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st₀ st rep) :
+theorem entry_part {m rep : ℕ} {st₀ : L → Lab} (hbox : ∀ l b, pin l → bd l b)
+    (h : Entry pin struct bd m st₀ st rep) :
     PartOk pin struct st ∧ (∀ l, st l ≠ .temp) ∧ num .basic st = m := by
   have hrep : ∀ {s : L → Lab} {J S : Finset L}, (∀ l, s l ≠ .temp) →
       ∀ l, repaired s J S l ≠ .temp := by
@@ -633,17 +766,17 @@ theorem entry_part {m rep : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st�
     · simp
     · exact hs l
   obtain @⟨side, J, S, st₁, h1, h2, h3⟩ := h
-  obtain ⟨p0, t0⟩ := ingested_part pin struct side st₀
+  obtain ⟨p0, t0⟩ := ingested_part hbox struct side st₀
   have p1 := completed_part h1 p0
   have t1 := hrep (J := J) (S := S) t0
   have n1 := (completed_count h1).1
   have p2 := rebasis_part h2 (fun _ h => h) p1
   have t2 : ∀ l, st₁ l ≠ .temp := by
     intro l
-    by_cases hK : Kept pin struct (repaired (ingested pin struct side st₀) J S) l
+    by_cases hK : Kept pin struct (repaired (ingested pin struct bd side st₀) J S) l
     · rw [h2.keep l hK]; exact t1 l
-    · by_cases ho : repaired (ingested pin struct side st₀) J S l = .basic ∨
-          repaired (ingested pin struct side st₀) J S l = .super
+    · by_cases ho : repaired (ingested pin struct bd side st₀) J S l = .basic ∨
+          repaired (ingested pin struct bd side st₀) J S l = .super
       · rcases h2.offered l hK ho with e | e <;> simp [e]
       · rw [not_or] at ho
         rcases h2.rest l ho.1 ho.2 with e | ⟨-, e⟩
@@ -660,6 +793,21 @@ theorem entry_part {m rep : ℕ} {st₀ : L → Lab} (h : Entry pin struct m st�
       exact ⟨repaired_part hr ih.1, hrep ih.2.1, (repair_count hr).1.trans ih.2.2⟩
   exact key _ h3
 
+/-- **After the entry every nonbasic label is at a finite side**, whatever the inherited labels
+were. -/
+theorem entry_sides {m rep : ℕ} {st₀ : L → Lab} (hbox : ∀ l b, pin l → bd l b)
+    (h : Entry pin struct bd m st₀ st rep) : SideIn bd st := by
+  obtain @⟨side, J, S, st₁, -, h2, h3⟩ := h
+  have p1 : SideIn bd st₁ := rebasis_side h2 (repaired_side (reenter_side (reconcile_side hbox)))
+  have key : ∀ p, Relation.ReflTransGen (Repairs struct) (st₁, J.card) p → SideIn bd p.1 := by
+    intro p hp
+    induction hp with
+    | refl => exact p1
+    | tail _ hr ih =>
+      obtain ⟨J', S', -, rfl⟩ := hr
+      exact repaired_side ih
+  exact key _ h3
+
 /-- The state in which phase 1 starts pricing: nothing has been tried, and the count of removed
 labels starts at `rep`, the removals made during the entry. -/
 def startState {X V : Type*} (st : L → Lab) (x : X) (viol : V) (rep : ℕ) : PState L X V :=
@@ -668,29 +816,254 @@ def startState {X V : Type*} (st : L → Lab) (x : X) (viol : V) (rep : ℕ) : P
 /-- **The rule from the start of a solve.** From arbitrary inherited labels, through the entry and
 any sequence of phase-1 events: no pinned label is superbasic or temporary, no pinned structural is
 basic, and the basis has `m` columns. With `nx + m` labels a pricing pass makes at most `nx`
-direction solves between two restarts on new factors. -/
+direction solves between two restarts on new factors. Here `nx` counts nonbasic AND superbasic
+labels, so a label that the entry moves from one kind to the other does not change the bound. -/
 theorem entry_then_phase1 {X V : Type*} {clr : Bool} {m nx rep : ℕ} {st₀ : L → Lab} {x : X}
-    {viol : V} {es : List (Ev L)} {t : PState L X V} (h : Entry pin struct m st₀ st rep)
+    {viol : V} {es : List (Ev L)} {t : PState L X V} (hbox : ∀ l b, pin l → bd l b)
+    (h : Entry pin struct bd m st₀ st rep)
     (hp : Path clr pin struct (startState st x viol rep) es t) (hL : Fintype.card L = nx + m) :
     PartOk pin struct t.st ∧ num .basic t.st = m ∧ t.solves ≤ nx := by
-  obtain ⟨h1, -, h2⟩ := entry_part h
+  obtain ⟨h1, -, h2⟩ := entry_part hbox h
   exact ⟨(part_path hp h1 (by simp [startState])).1, (basis_path hp).trans h2,
     solves_le hp ⟨by simp [startState], by simp [startState]⟩ hL h2⟩
 
+/-! ### Free labels through phase 1 -/
+
+section Sides
+
+variable {X V : Type*} {clr : Bool}
+
+/-- A label that a step makes nonbasic is at a finite side. The label model alone does not say
+this (`step_needs_side`); the ratio test does: a step ends at a finite side of the variable that
+leaves the basis, or at a finite side of the entering variable. -/
+def Lands (bd : L → Bool → Prop) (st st' : L → Lab) : Prop :=
+  ∀ l b, st' l = .nonb b → st l = .nonb b ∨ bd l b
+
+/-- A sequence of phase-1 events in which every step ends at a finite side. -/
+inductive SidePath (bd : L → Bool → Prop) (clr : Bool) (pin struct : L → Prop) :
+    PState L X V → List (Ev L) → PState L X V → Prop
+  | nil {s : PState L X V} : SidePath bd clr pin struct s [] s
+  | cons {s t u : PState L X V} {e : Ev L} {es : List (Ev L)} :
+      PStep clr pin struct s e t → (e = .step → Lands bd s.st t.st) →
+      SidePath bd clr pin struct t es u → SidePath bd clr pin struct s (e :: es) u
+
+omit [Fintype L] in
+theorem SidePath.path {s t : PState L X V} {es : List (Ev L)}
+    (h : SidePath bd clr pin struct s es t) : Path clr pin struct s es t := by
+  induction h with
+  | nil => exact .nil
+  | cons h _ _ ih => exact .cons h ih
+
+omit [Fintype L] in
+/-- **Phase 1 puts no label at a side it does not have**: a step ends at a finite side, and no other
+event makes a label nonbasic. -/
+theorem path_sides {s t : PState L X V} {es : List (Ev L)}
+    (h : SidePath bd clr pin struct s es t) (hP : SideIn bd s.st) : SideIn bd t.st := by
+  induction h with
+  | nil => exact hP
+  | cons h hl _ ih =>
+    refine ih ?_
+    cases h with
+    | step _ _ =>
+      intro l b e
+      rcases hl rfl l b e with e' | e'
+      · exact hP l b e'
+      · exact e'
+    | abandon _ h0 _ =>
+      rcases h0 with rfl | ⟨_, rfl⟩
+      · exact repaired_side hP
+      · exact repaired_side (relabel_side hP)
+    | restart _ _ => exact repaired_side hP
+    | discard _ _ => exact repaired_side hP
+    | _ => exact hP
+
+/-- **Every nonbasic label is at a finite side** after the entry and through phase 1, whatever the
+inherited labels were, if both sides of a pinned label are finite and every step ends at a finite
+side. In particular a free label is never nonbasic. -/
+theorem entry_then_phase1_sides {m rep : ℕ} {st₀ : L → Lab} {x : X} {viol : V}
+    {es : List (Ev L)} {t : PState L X V} (hbox : ∀ l b, pin l → bd l b)
+    (h : Entry pin struct bd m st₀ st rep)
+    (hp : SidePath bd clr pin struct (startState st x viol rep) es t) :
+    (∀ l b, t.st l = .nonb b → bd l b) ∧ ∀ l, NoSide bd l → ∀ b, t.st l ≠ .nonb b := by
+  have h1 : SideIn bd t.st := path_sides hp (entry_sides hbox h)
+  exact ⟨h1, fun l hl b e => hl b (h1 l b e)⟩
+
+omit [Fintype L] in
+/-- Every other label keeps its value when `q` is relabelled. -/
+theorem relabel_other {q l : L} (hl : l ≠ q) : relabel st q l = st l :=
+  Function.update_of_ne hl _ _
+
+/-- **The labels of a solve that ends inside an exchange.** On every exit with a status while an
+exchange is in progress, after a step of positive length, the entering variable `q` becomes
+superbasic and all other old labels stand. For a nonbasic `q` (a superbasic one keeps its label):
+the partition rule and the finite sides are kept, the basis is unchanged, there is one superbasic
+more, and one nonbasic label less at the side where `q` was. `q` was a candidate, so it is not
+pinned. That the step had positive length is not part of the statement, and the label model has no
+event for such an end. -/
+theorem exit_relabel {q : L} {b : Bool} (hq : st q = .nonb b) (hp : ¬ pin q)
+    (hP : PartOk pin struct st) (hS : SideIn bd st) :
+    relabel st q q = .super ∧ (∀ l, l ≠ q → relabel st q l = st l) ∧
+    PartOk pin struct (relabel st q) ∧ SideIn bd (relabel st q) ∧
+      (∀ l, relabel st q l = .basic ↔ st l = .basic) ∧
+      num .super (relabel st q) = num .super st + 1 ∧
+      num (.nonb b) (relabel st q) + 1 = num (.nonb b) st ∧
+      num (.nonb !b) (relabel st q) = num (.nonb !b) st := by
+  refine ⟨by simp [relabel], fun _ => relabel_other, relabel_part hp hP, relabel_side hS,
+    fun l => ?_, (relabel_count hq).2, ?_, ?_⟩
+  · by_cases hl : l = q
+    · subst hl; simp [relabel, hq]
+    · rw [relabel_other hl]
+  · have h := num_update (.nonb b) st q .super
+    simpa [hq, relabel] using h
+  · have h := num_update (.nonb !b) st q .super
+    simpa [hq, relabel] using h
+
+/-- An entry that only ingests: no slack is missing, and there is no re-basis and no repair. -/
+theorem entry_ingest {m : ℕ} {st₀ : L → Lab} (side : L → Bool)
+    (h : num .basic (ingested pin struct bd side st₀) = m) :
+    Entry pin struct bd m st₀ (ingested pin struct bd side st₀) 0 := by
+  have e : repaired (ingested pin struct bd side st₀) ∅ ∅
+      = ingested pin struct bd side st₀ := by
+    funext l; simp [repaired]
+  refine .mk (side := side) (J := ∅) (S := ∅) (st₁ := ingested pin struct bd side st₀)
+    ⟨by simp, by simp, by simp [h]⟩ ?_ .refl
+  rw [e]
+  exact rebasis_refl _ _ _
+
+end Sides
+
+/-- **The former rule leaves a free variable nonbasic** (RULE-LEVEL counterexample to a
+reconciliation that changes pinned labels only; that rule is the case in which every side counts as
+finite). Label `0` is a structural without a finite side, inherited as nonbasic; label `1` is the
+basic slack of the only row. Under the former rule the entry leaves label `0` at a side that does
+not exist; under the present rule it is superbasic. Neither entry removes a label. A small instance:
+one row, nothing pinned, no completion, re-basis or repair. -/
+theorem former_rule_keeps_free :
+    ∃ (bd : Fin 2 → Bool → Prop) (struct : Fin 2 → Prop) (st₀ st st' : Fin 2 → Lab),
+      NoSide bd 0 ∧ num .basic st₀ = 1 ∧
+      Entry (fun _ => False) struct (fun _ _ => True) 1 st₀ st 0 ∧ st 0 = .nonb false ∧
+      Entry (fun _ => False) struct bd 1 st₀ st' 0 ∧ st' 0 = .super := by
+  have e1 : ingested (fun _ : Fin 2 => False) (fun l => l = 0) (fun _ _ => True) (fun _ => false)
+      ![.nonb false, .basic] = ![.nonb false, .basic] := by
+    funext l; fin_cases l <;> simp [ingested, reenter, reconcile, settle]
+  have e2 : ingested (fun _ : Fin 2 => False) (fun l => l = 0) (fun l _ => l = 1) (fun _ => false)
+      ![.nonb false, .basic] = ![.super, .basic] := by
+    funext l; fin_cases l <;> simp [ingested, reenter, reconcile, settle]
+  exact ⟨fun l _ => l = 1, fun l => l = 0, ![.nonb false, .basic], _, _, by simp [NoSide],
+    by decide, entry_ingest (fun _ => false) (by rw [e1]; decide), by rw [e1]; rfl,
+    entry_ingest (fun _ => false) (by rw [e2]; decide), by rw [e2]; rfl⟩
+
+/-- **Treating free variables only is not enough** (RULE-LEVEL counterexample to a reconciliation
+that leaves every other nonbasic label where it is; that rule is the case in which both sides of a
+variable count as finite as soon as one is). Label `0` has a finite lower side only and is inherited
+as nonbasic at its upper side. That rule leaves it there; the present rule moves it to its lower
+side, where it stays nonbasic. Neither entry removes a label. A small instance, as in
+`former_rule_keeps_free`. -/
+theorem one_sided_escapes :
+    ∃ (bd : Fin 2 → Bool → Prop) (struct : Fin 2 → Prop) (st₀ st st' : Fin 2 → Lab),
+      bd 0 false ∧ ¬ bd 0 true ∧
+      Entry (fun _ => False) struct (fun l _ => ¬ NoSide bd l) 1 st₀ st 0 ∧ st 0 = .nonb true ∧
+      Entry (fun _ => False) struct bd 1 st₀ st' 0 ∧ st' 0 = .nonb false := by
+  have e1 : ingested (fun _ : Fin 2 => False) (fun l => l = 0)
+      (fun l _ => ¬ NoSide (fun l b => l = 1 ∨ b = false) l) (fun _ => false)
+      ![.nonb true, .basic] = ![.nonb true, .basic] := by
+    funext l; fin_cases l <;> simp [ingested, reenter, reconcile, settle, NoSide]
+  have e2 : ingested (fun _ : Fin 2 => False) (fun l => l = 0) (fun l b => l = 1 ∨ b = false)
+      (fun _ => false) ![.nonb true, .basic] = ![.nonb false, .basic] := by
+    funext l; fin_cases l <;> simp [ingested, reenter, reconcile, settle]
+  exact ⟨fun l b => l = 1 ∨ b = false, fun l => l = 0, ![.nonb true, .basic], _, _, by simp,
+    by simp, entry_ingest (fun _ => false) (by rw [e1]; decide), by rw [e1]; rfl,
+    entry_ingest (fun _ => false) (by rw [e2]; decide), by rw [e2]; rfl⟩
+
+/-- **The label model alone does not keep a free variable out of the nonbasic labels** (LOGICAL
+COUNTERMODEL: the ratio test never ends a step at an infinite side). Label `1` is free and basic,
+label `0` nonbasic at a finite side, nothing is pinned, and the entry changes no label. An exchange
+of the label model may put label `1` at a side that does not exist. So `entry_then_phase1_sides`
+needs its hypothesis on the steps. -/
+theorem step_needs_side :
+    ∃ (bd : Fin 2 → Bool → Prop) (st : Fin 2 → Lab) (t : PState (Fin 2) Unit Unit),
+      NoSide bd 1 ∧ st 1 = .basic ∧ Entry (fun _ => False) (fun l => l = 0) bd 1 st st 0 ∧
+      Path true (fun _ => False) (fun l => l = 0) (startState st () () 0) [.pick 0, .step] t ∧
+      t.st 1 = .nonb false := by
+  have e : ingested (fun _ : Fin 2 => False) (fun l => l = 0) (fun l _ => l = 0) (fun _ => false)
+      ![.nonb false, .basic] = ![.nonb false, .basic] := by
+    funext l; fin_cases l <;> simp [ingested, reenter, reconcile, settle]
+  have hE := entry_ingest (pin := fun _ : Fin 2 => False) (struct := fun l => l = 0)
+    (bd := fun l _ => l = 0) (m := 1) (st₀ := ![.nonb false, .basic]) (fun _ => false)
+    (by rw [e]; decide)
+  rw [e] at hE
+  have p1 := PStep.pick (X := Unit) (V := Unit) (clr := true)
+    (pin := fun _ => False) (struct := fun l : Fin 2 => l = 0)
+    (s := startState ![.nonb false, .basic] () () 0) (q := 0) rfl (by simp [startState]) id
+    (Or.inl ⟨false, rfl⟩)
+  have p2 := PStep.step (X := Unit) (V := Unit) (clr := true)
+    (pin := fun _ => False) (struct := fun l : Fin 2 => l = 0)
+    (s := ⟨![.nonb false, .basic], (), (), ∅, .picked 0, 1, 0⟩) (x' := ()) (v' := ()) rfl
+    (LStep.exchange (v := 1) (side := false) (Or.inl ⟨false, rfl⟩) rfl)
+  exact ⟨_, _, _, by simp [NoSide], rfl, hE, .cons p1 (.cons p2 .nil), by decide⟩
+
+/-- **The hypotheses of `entry_then_phase1_sides` and of `exit_relabel` can be met.** Structurals
+`0`, `1`, `2`; slacks `3`, `4`. Label `0` is free, `1` has a finite lower side only, `2` is pinned,
+both slacks have two finite sides. Inherited: `0`, `4` nonbasic at the lower side, `1` nonbasic at
+its infinite side, `2`, `3` basic. The entry makes `0` superbasic, moves `1` to its lower side,
+makes the pinned `2` nonbasic, inserts the slack `4` and removes nothing. Then `0` is priced and
+enters the basis, and the slack `3` leaves at its upper side. After the entry, `1` satisfies the
+hypotheses on the entering variable of `exit_relabel`. Not exercised: a removal, an inherited
+temporary, a pinned slack, a slack with an infinite side, a re-basis that changes labels, a repair,
+and every phase-1 event other than one pick and one step. -/
+theorem sides_example :
+    ∃ (pin struct : Fin 5 → Prop) (bd : Fin 5 → Bool → Prop) (st : Fin 5 → Lab)
+      (t : PState (Fin 5) Unit Unit),
+      (∀ l b, pin l → bd l b) ∧ pin 2 ∧ NoSide bd 0 ∧ bd 1 false ∧ ¬ bd 1 true ∧
+      Entry pin struct bd 2 ![.nonb false, .nonb true, .basic, .basic, .nonb false] st 0 ∧
+      st = ![.super, .nonb false, .nonb false, .basic, .basic] ∧
+      (¬ pin 1 ∧ PartOk pin struct st ∧ SideIn bd st) ∧
+      SidePath bd true pin struct (startState st () () 0) [.pick 0, .step] t ∧
+      t.st = ![.basic, .nonb false, .nonb false, .nonb true, .basic] := by
+  let pin : Fin 5 → Prop := fun l => l = 2
+  let struct : Fin 5 → Prop := fun l => l = 0 ∨ l = 1 ∨ l = 2
+  let bd : Fin 5 → Bool → Prop := fun l b => l = 2 ∨ l = 3 ∨ l = 4 ∨ l = 1 ∧ b = false
+  let st : Fin 5 → Lab := ![.super, .nonb false, .nonb false, .basic, .basic]
+  have hbox : ∀ l b, pin l → bd l b := fun l b h => Or.inl h
+  have e : ingested pin struct bd (fun _ => false)
+      ![.nonb false, .nonb true, .basic, .basic, .nonb false]
+      = ![.super, .nonb false, .nonb false, .basic, .nonb false] := by
+    funext l
+    fin_cases l <;> simp [ingested, reenter, reconcile, settle, pin, struct, bd]
+  have e' : repaired ![.super, .nonb false, .nonb false, .basic, .nonb false] ∅ {4} = st := by
+    funext l; fin_cases l <;> simp [repaired, st]
+  have hE : Entry pin struct bd 2 ![.nonb false, .nonb true, .basic, .basic, .nonb false] st 0 := by
+    refine .mk (side := fun _ => false) (J := ∅) (S := {4}) (st₁ := st) ?_ ?_ .refl <;> rw [e]
+    · exact ⟨by simp, by simp [struct], by decide⟩
+    · rw [e']; exact rebasis_refl _ _ _
+  have p1 := PStep.pick (X := Unit) (V := Unit) (clr := true) (pin := pin) (struct := struct)
+    (s := startState st () () 0) (q := 0) rfl (by simp [startState]) (by simp [pin]) (Or.inr rfl)
+  have p2 := PStep.step (X := Unit) (V := Unit) (clr := true) (pin := pin) (struct := struct)
+    (s := ⟨st, (), (), ∅, .picked 0, 1, 0⟩) (x' := ()) (v' := ()) rfl
+    (LStep.exchange (v := 3) (side := true) (Or.inr rfl) rfl)
+  refine ⟨pin, struct, bd, st, _, hbox, rfl, by simp [NoSide, bd], by simp [bd], by simp [bd], hE,
+    rfl, ⟨by simp [pin], (entry_part hbox hE).1, entry_sides hbox hE⟩,
+    .cons p1 (by simp) (.cons p2 ?_ .nil), ?_⟩
+  · intro _ l b h
+    fin_cases l <;> simp_all [st, bd]
+  · funext l; fin_cases l <;> simp [st]
+
 /-- **An entry with a reconciliation, an inserted slack and a re-basis.** It has no removal, no
-inherited temporary and no rank shortfall. Structurals `0`, `1`; slacks `2`, `3`, `4`; pinned: `0`,
+inherited temporary, no infinite side and no rank shortfall.
+Structurals `0`, `1`; slacks `2`, `3`, `4`; pinned: `0`,
 `2`, `3`. Inherited: `0`, `3`, `4` basic, `1`, `2` superbasic. The reconciliation makes `0` and `2`
 nonbasic; the completion inserts `2` and removes nothing; the re-basis keeps the slacks `2` and `3`
 and exchanges `4` for `1`. -/
 theorem entry_example :
-    Entry (fun l : Fin 5 => l = 0 ∨ l = 2 ∨ l = 3) (fun l => l = 0 ∨ l = 1) 3
+    Entry (fun l : Fin 5 => l = 0 ∨ l = 2 ∨ l = 3) (fun l => l = 0 ∨ l = 1)
+      (fun _ _ => True) 3
       ![.basic, .super, .super, .basic, .basic]
       ![.nonb false, .basic, .basic, .basic, .super] 0 := by
   have e : ingested (fun l : Fin 5 => l = 0 ∨ l = 2 ∨ l = 3) (fun l => l = 0 ∨ l = 1)
-      (fun _ => false) ![.basic, .super, .super, .basic, .basic]
+      (fun _ _ => True) (fun _ => false) ![.basic, .super, .super, .basic, .basic]
       = ![.nonb false, .super, .nonb false, .basic, .basic] := by
     funext l
-    fin_cases l <;> simp [ingested, reenter, reconcile]
+    fin_cases l <;> simp [ingested, reenter, reconcile, settle]
   refine .mk (side := fun _ => false) (J := ∅) (S := {2}) ?_ ?_ .refl <;> rw [e]
   · exact ⟨by decide, by decide, by decide⟩
   · refine ⟨?_, ?_, by decide, by decide⟩ <;> simp only [Kept] <;> decide

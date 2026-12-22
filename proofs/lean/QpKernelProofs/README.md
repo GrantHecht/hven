@@ -83,7 +83,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -212,6 +212,20 @@ names the review commit of its group (the Lean docstrings carry no review status
   docstring changes, with the verdict "SIGNOFF: yes" (1 FAITHFUL, 2 FAITHFUL WITH NOTE). For `dependent_rows_not_enabled` only the idea is the reader's;
   the author restated and proved it, and the first reader alone read it. Not covered: the proof steps,
   this README, and any C++ procedure. It gives no permitted wording.
+
+- **Group 17, labels at infinite sides** (`EntryLabels`, and docstrings of `Phase1Labels` and `LuCert`) —
+  independent statement review, 2026-12-21, with one cross-read. New against the review at `b499bb8f1`:
+  the entry reads which sides are finite; `reconcile_structural`, `reconcile_part`, `ingested_part`,
+  `entry_part`, `entry_then_phase1` and `reconcile_of_part` have one more hypothesis; `reconcile_count`
+  counts the variables without a finite side; `entry_example` has all sides finite; twenty theorems are new. Verdict: "SIGNOFF: yes", no blocking
+  finding. Classification (28 new or changed theorems): 23 FAITHFUL, 5 FAITHFUL WITH NOTE. The text was read
+  before it was committed; afterwards the reader's notes were applied in the reader's own text, and
+  `EntryLabels` at `19aeef4b4` is byte for byte the version that the reader compiled with them. Two statements
+  thus go back to the reader: the first two parts of `exit_relabel`, and `step_needs_side`. A second reader
+  read these two and the docstrings of `keep` and `drop` in `LuCert`: "SIGNOFF: yes" (2 FAITHFUL, 2 FAITHFUL
+  WITH NOTE); the two docstrings at `19aeef4b4` are the text that this reader proposed, and no other
+  reader has read them. Not covered: the proof steps, this README except the table row, which the first
+  reader saw as a draft, and any C++ procedure. It gives no permitted wording.
 
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
   file at `c10218270` is byte for byte the text that the first reader read last. Verdict: first "no signoff"
@@ -1104,7 +1118,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
-### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`)
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`)
 
 *(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
 code exists. Independent readers compared each statement with the design; "reviewed" means that the statements
@@ -1123,6 +1137,12 @@ open, and the review holds for everything that remains. The agreement of the two
 and 17 above): an epoch now needs finitely many stationary values, not points, and for two small
 quadratic programs a run to a terminal state at a solution is proved from every state that satisfies the
 invariant and the condition `P` of `Enabled`.
+
+*(2026-12-21)* `EntryLabels` changed after that review and was read again @ `19aeef4b4` (see its record above). The
+entry now also treats inherited nonbasic labels at an infinite side: such a label moves to the other side if
+that is finite, else the variable becomes superbasic. So, under the two hypotheses named in the table, no
+variable is nonbasic at a side that does not exist after the entry and through phase 1. In `Phase1Labels` and
+`LuCert` only docstrings changed.
 
 Three kinds of result, not to be confused:
 - *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `LuCert`, `KernelTerminal`. The
@@ -1145,7 +1165,7 @@ Three kinds of result, not to be confused:
 | `TermRep` | `step_measure_lt_rep`, `no_infinite_run_rep`, `stutter_bound`; countermodels `no_bar_diverges`, `data_change_diverges`, `stutter_between_only_fails`; examples `line_run`, `lineQP_reaches`, `model_reaches`, `frozen_at_bound_no_run` | no infinite run across basis repairs when a label removed twice may not enter again; without that bar, or when the data change without a repair, there is one | exact arithmetic; finitely many stationary values per epoch (a working set may have a line of stationary points, `line_run`); departures have positive length; the three countermodels are about the abstract machine, not a QP; the examples are two small convex QPs |
 | `ResetModel` | `reentry_bound`, `bound_attained`, `bound_fails_without_raise` | at most `2 + √(M/5)` re-entries to phase 1 in `M` minor iterations; this fails if a re-entry does not lengthen the sequence | counters only |
 | `Phase1Labels` | `superbasic_count`, `solves_le`, `tried_once`, `next_pass_differs`, `pass_separated`, `cut_short_by_restart`, `part_path`, `basis_path` | the number of superbasics does not rise at a step; at most `nx` direction solves between two restarts of a pass; a variable with equal bounds never becomes superbasic, if the partition rule holds at the start | label moves of phase 1 only; which variables have equal bounds is given; termination of phase 1 is not claimed |
-| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds through the entry and phase 1; a good choice on the reduced rows can be badly conditioned on all rows | the matrix part and the label part are not linked by a theorem; no bound on conditioning |
+| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `entry_then_phase1_sides`, `exit_relabel`, `one_sided_escapes`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds, and every nonbasic variable is at a finite side, after the entry and through phase 1; so a variable without a finite side is never nonbasic, and making it superbasic is not a removal; a solve that ends inside an exchange returns labels that satisfy the same rules; a good choice on the reduced rows can be badly conditioned on all rows | which sides are finite is given, for one box in the entry and in phase 1; that both sides of a variable or row with equal bounds are finite is a hypothesis; the entry check of the kernel has to guarantee it; that a phase-1 step ends at a finite side is a hypothesis too; values are not modelled; the matrix part and the label part are not linked by a theorem; no bound on conditioning |
 | `PricingRestart` | `restarts_le`, `restarts_attained`, `segment_solves_le`, `pass_solves_le`, `result_from_standing` | at most 21 restarts in one pass, and the model allows 21; at most `n` direction solves between two restarts, `n` the size of a set that contains every candidate; at most `22·nx` in the whole pass, `nx` the number of labels that are not basic; the result rests on the factors that stand at the end | what makes a solve fail is a free choice; solves repeated inside a reaction to test new factors are not counted; that a run is a path of the label model in `Phase1Labels` is not proved |
 | `DriftModel` | `protocol_bound`, `protocol_progress`, `protocol_status`, `unfixable_once`, `quiescent_only`, `exit_rerun_bound`, `answer_not_stale`, `phase_one_residual` | work of one drift protocol run (at most 23 factorizations, 22 without a remake); checks run only at quiescent points; an exit answer is acted on only after its tests were evaluated at the current point and with the standing factors | drift is a function of the point and the working data (a deterministic row pass in the code); that one evaluation of the exit tests uses the standing factors is part of the rules |
 

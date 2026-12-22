@@ -311,7 +311,10 @@ inductive Step : State m → State m → Prop
       (hε : ∀ v, vn ((diagonal rN * (AN - AO) * diagonal cN) *ᵥ v) ≤ ε * vn v)
       (hb : M.weylBound Φ ρs γs ε = some Φ') :
       Step ⟨diagonal rO * AO * diagonal cO, some Φ⟩ ⟨diagonal rN * AN * diagonal cN, some Φ'⟩
-  /-- Nothing changes. -/
+  /-- Nothing changes. This is also the event of an exchange that fails and leaves the old basis
+  (the update lost the factors, and the new basis could not be factorized): the bound belongs to
+  the matrix, not to its factors. The factors, the rank record and the labels are not part of the
+  state. -/
   | keep (s : State m) : Step s s
   /-- Two events that leave the same basis with two bounds: keep the smaller. -/
   | best {s : State m} {B' : Matrix (Fin m) (Fin m) ℝ} {Φ₁ Φ₂ : ℝ} (h₁ : Step s ⟨B', some Φ₁⟩)
@@ -321,8 +324,9 @@ inductive Step : State m → State m → Prop
       Step ⟨B, c⟩ ⟨B.submatrix id e, c⟩
   /-- The all-slack basis `−I`, whatever was there before: `Φ = m`. -/
   | allSlack (s : State m) : Step s ⟨-1, some m⟩
-  /-- A failed guard, a non-finite value, a refused update, a repair, a stability step or a basis
-  change without a tracked bound: the status drops, with any new basis. -/
+  /-- A failed guard, a non-finite value or a refusal in the computation of a bound, a repair, a
+  stability step or a basis change without a tracked bound: the status drops, with any new basis. A
+  failed exchange that leaves the old basis is not such an event (`keep`). -/
   | drop (s : State m) (B' : Matrix (Fin m) (Fin m) ℝ) : Step s ⟨B', none⟩
 
 variable {M}

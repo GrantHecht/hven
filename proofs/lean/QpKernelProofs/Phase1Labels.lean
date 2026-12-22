@@ -60,7 +60,9 @@ structure RepairOk (struct : L → Prop) (st : L → Lab) (J S : Finset L) : Pro
   card : S.card = J.card
 
 /-- The labels after an exchange is abandoned although its step was taken: the nonbasic entering
-variable `q` becomes superbasic. Applied to the old labels, BEFORE the paired repair. -/
+variable `q` becomes superbasic. Applied to the old labels: BEFORE the paired repair, or, when the
+solve ends with a status while the exchange is in progress, to the labels it returns. In both cases
+only if the step had positive length; all other old labels stand. -/
 def relabel (st : L → Lab) (q : L) : L → Lab := Function.update st q .super
 
 /-- Phase 1 is re-entered: every temporary becomes superbasic. -/
