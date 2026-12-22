@@ -284,33 +284,38 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
     EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
 }
 
-// A LIMITATION, not a rule: the end is wrong. The ratio test passes over a side whose rate is at
-// most 2^-43 of the largest one. The stored row has half the entries of these: with 2^-42 its rate
-// is at the threshold, and the row, which holds y at 2^42, is not met.
-TEST_F(OptimalityPhase, LimitationARowWithASmallEntryIsPassedOver) {
+// The ratio test passes over a side whose rate is at most 2^-43 of the largest one. The stored row
+// has half the entries of these: with 2^-42 its rate is at the threshold. The exact sums before
+// "unbounded" find the row, which holds y at 1 / entry; its slack cannot leave the basis.
+TEST_F(OptimalityPhase, ARowWithASmallEntryIsFoundBeforeUnbounded) {
     for (const double entry : {0x1p-44, 0x1p-42}) {
         SCOPED_TRACE(entry);
         Qp q{{{1.0, entry}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
         q.cost = {0.0, -1.0};
         const KernelResult r = solve(q.input());
         EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, KernelReason::kUnbounded);
-        EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+        EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+        EXPECT_EQ(r.x[0], 0.0);
+        EXPECT_GE(r.x[1], 1.0 / entry);
+        EXPECT_LE(r.x[1], (1.0 + 1e-9) / entry);
+        EXPECT_GE(r.optimality.far_sides, 1);
     }
     Qp q{{{1.0, 0x1p-30}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {-kInf, kInf}}}; // far above it
     q.cost = {0.0, -1.0};
     EXPECT_EQ(solve(q.input()).x, (std::vector<double>{0.0, 0x1p30}));
 }
 
-// The same for a bound. The entry 2^-1000 keeps the row from being scaled by less than 2^-74. The
-// slack has then the rate 2^126 and the variable, whose bound 1 is the minimizer, the rate 1.
-TEST_F(OptimalityPhase, LimitationABoundBesideALargeEntryIsPassedOver) {
+// The bounds of the label that moves count at any rate. The entry 2^-1000 keeps the row from being
+// scaled by less than 2^-74. The slack has then the rate 2^126 and the variable, whose bound 1 is
+// the minimizer, the rate 1.
+TEST_F(OptimalityPhase, ABoundOfTheMovingLabelIsMetBesideALargeEntry) {
     Qp q{{{0x1p200, 0x1p-1000}}, {{-1.0, kInf}}, {{0.0, 1.0}, {0.0, 0.0}}};
     q.cost = {-1.0, 0.0};
     KernelResult r = solve(q.input());
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
-    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.status, KernelStatus::kNoVerdict);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 0.0}));
+    EXPECT_EQ(r.optimality.far_sides, 0);
     q = Qp{{{0x1p100, 0x1p-1000}}, {{-1.0, kInf}}, {{0.0, 1.0}, {0.0, 0.0}}};
     q.cost = {-1.0, 0.0};
     r = solve(q.input()); // here the rate of the slack is 2^26
@@ -978,8 +983,8 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             const Bound best = weak_duality(there, a, r.labels.state, 1e-6L);
             ASSERT_TRUE(best.exists);
             EXPECT_NEAR(static_cast<double>(value - best.value), 0.0, 1e-5);
-            // A shift below kNontrivialShift is not taken back before an end. It belongs to the scaled
-            // row, so in the caller's it can be more than the tolerance.
+            // A shift below kNontrivialShift is not taken back before an end. It belongs to the
+            // scaled row, so in the caller's it can be more than the tolerance.
             beyond += accepts(in, r.x) ? 0 : 1;
             EXPECT_LT(r.row_violation_abs, 1e-7);
         } else {

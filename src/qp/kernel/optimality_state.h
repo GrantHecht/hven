@@ -6,10 +6,12 @@
 // optimality_state.h -- private to src/qp/kernel/. What the optimality phase keeps between and
 // within its iterations, beside the state it shares with the feasibility phases (solve.h).
 
+#include <cstdint>
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/price_order.h>
+#include <hven/detail/qp/kernel/ray_certificate.h>
 
 namespace hven::detail::kernel {
 
@@ -35,6 +37,13 @@ struct OptimalityState {
     basis::Index updates = 0;
     bool renew = false;
 
+    // Sides that the ratio test had passed over and that belong to the direction: they count for
+    // the rest of the iteration, as long as the direction stays.
+    std::vector<cert::RealSide> far;
+    // Upper bounds of the slope and of the curvature along the direction that no side stopped.
+    double slope_hi = 0.0;
+    double curvature_hi = 0.0;
+
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
     double largest_entry = 0.0;         // of H
@@ -47,6 +56,12 @@ struct OptimalityState {
     std::vector<double> evaluated;
 
     // Work space.
+    std::vector<std::uint8_t> side_counts; // by hard side of the ratio test: whatever its rate
+    std::vector<cert::RayLabel> role;      // by label
+    std::vector<double> whole_direction;   // by label
+    std::vector<double> correction;        // of it, by label: the sum of those made
+    std::vector<double> correction_low;    // its second part (cert::TwoPartVector)
+    std::vector<double> next_correction;
     std::vector<double> product; // H d
     std::vector<double> product_error;
     std::vector<double> multiplier; // by label

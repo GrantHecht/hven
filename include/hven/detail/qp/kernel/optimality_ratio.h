@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <span>
 
 #include <hven/detail/qp/kernel/expand.h>
@@ -12,8 +13,8 @@
 /// and the side its step ends at.
 ///
 /// Two passes as in expand.h. The differences: a side takes part if its rate is beyond the rounding
-/// noise of the direction, and a small pivot does not exclude it from the limit, only from being
-/// the blocker.
+/// noise of the direction, or if the caller knows that the rate is no noise; and a small pivot does
+/// not exclude it from the limit, only from being the blocker.
 
 namespace hven::detail::kernel {
 
@@ -36,9 +37,9 @@ struct DirectionNorm {
 
 /// As RatioTest, but the limit can stand without a blocker.
 struct OptimalityRatio {
-    bool stopped = false; ///< a side has a rate beyond the noise, however far away it is. If this
-                          ///< is false, no side was met. That is no proof that there is none: the
-                          ///< sides whose rate is not beyond the noise were passed over
+    bool stopped = false; ///< a side counts, however far away it is. If this is false, no side was
+                          ///< met. That is no proof that there is none: the sides whose rate is not
+                          ///< beyond the noise were passed over (ray_certificate.h reads them)
     Index binding = -1;   ///< index of the side that gave the limit; -1: there is none, or the
                           ///< distance over the rate overflows for every one
     double limit = 0.0;   ///< read only if binding >= 0
@@ -46,13 +47,16 @@ struct OptimalityRatio {
                           ///< reached by then has a rate of kPivotTolerance times the norm
     double step = 0.0;    ///< read only if blocker >= 0
 };
-/// Pass 1: the largest step at which every side with rate_beyond_noise stays within its tolerance.
+/// Pass 1: the largest step at which every side that counts stays within its tolerance. A side
+/// counts with rate_beyond_noise, and also, however small its rate, where `counts` is not 0; that
+/// has one entry for each side or none at all.
 /// Pass 2: among the sides reached by then whose rate is at least kPivotTolerance `norm`, the one
 /// with the largest rate, ties to the smallest label. The step goes exactly to a bound; to a row
 /// side it is at least its expansion / rate and at most the limit. A side whose distance over rate
 /// overflows is only counted (OptimalityRatio::stopped). `norm` is the finite value of
 /// direction_norm.
-[[nodiscard]] OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm);
+[[nodiscard]] OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
+                                               std::span<const std::uint8_t> counts = {});
 /// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side is reached whatever the
 /// comparison of the two quotients says.
 [[nodiscard]] OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double norm,
@@ -77,6 +81,7 @@ struct EnteringChoice {
     Index index = -1;    ///< -1: every column that could enter is barred
     bool sound = false;  ///< its entry has at least the size kPivotTolerance
     bool passed = false; ///< a barred column of the factor has a larger entry
+    double entry = 0.0;  ///< its entry; 0 without one
 };
 /// Of the allowed columns, first the one of the factor with the largest entry if that is sound,
 /// then the carried one if its entry is, then whichever has the largest entry, ties to the factor

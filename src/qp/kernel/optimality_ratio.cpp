@@ -42,10 +42,11 @@ DirectionNorm direction_norm(std::span<const double> structurals, std::span<cons
 
 bool rate_beyond_noise(double rate, double norm) { return rate > kNoise * norm; }
 
-OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm) {
+OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
+                                 std::span<const std::uint8_t> counts) {
     OptimalityRatio out;
     for (std::size_t c = 0; c < sides.size(); ++c) {
-        if (!rate_beyond_noise(sides[c].rate, norm)) {
+        if (!(c < counts.size() && counts[c] != 0) && !rate_beyond_noise(sides[c].rate, norm)) {
             continue;
         }
         out.stopped = true;
@@ -133,6 +134,7 @@ EnteringChoice entering_column(std::span<const EnteringColumn> columns) {
             out.index = c;
             out.sound = true;
             out.passed = c == factored && size_of(barred) > size_of(c);
+            out.entry = columns[static_cast<std::size_t>(c)].entry;
             return out;
         }
     }
@@ -142,6 +144,7 @@ EnteringChoice entering_column(std::span<const EnteringColumn> columns) {
         return out;
     }
     out.index = any;
+    out.entry = any < 0 ? 0.0 : columns[static_cast<std::size_t>(any)].entry;
     return out;
 }
 

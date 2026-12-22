@@ -31,12 +31,23 @@
 /// released only if its multiplier is beyond the optimality tolerance and beyond a bound of its own
 /// rounding error. That bound needs one for the inverse of the basis. Where the basis layer has
 /// proved none, which is the rule, its estimate stands in, and the sign is likely, not proved.
-/// Nothing prevents cycling but the iteration limit. Missing:
+/// Nothing prevents cycling but the iteration limit.
+///
+/// The ratio test passes over a side whose rate is within the rounding noise of the direction, but
+/// for those of the label that moves. Before "unbounded" these sides are read once with exact sums
+/// and corrected directions (ray_certificate.h). If one of them is real and the
+/// direction leads to it, it counts for the rest of the iteration and the step goes there; the
+/// label of such a side can as a rule not leave the basis, so that the solve ends with
+/// kRankUndecided at that side. If the direction does not lead to it, or nothing is decided, the
+/// solve ends with kSideOutOfReach. If none is real, it ends with kUnbounded, and
+/// OptimalityCounters::ray_exact, ray_length and ray_fall say what is proved.
+///
+/// Missing:
 ///   - the factor of the reduced Hessian, which a minimizer along a line needs
 ///     (kReducedHessianNotAvailable),
 ///   - the tests of a last point (kTerminalUntested),
-///   - a second look, before "unbounded", at the sides that the ratio test has passed over
-///     (kUnbounded is no proof),
+///   - before "unbounded", a correction of a point that misses a row, on which the direction can
+///     rest,
 ///   - the correction of the drift of the working rows between resets,
 ///   - a report of how much the resets have raised the objective.
 

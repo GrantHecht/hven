@@ -22,6 +22,7 @@
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/ray_certificate.h>
 
 #include "build_mode.h"
 #include "optimality_state.h"
@@ -187,6 +188,7 @@ class Solve {
     void fix_released_slacks();
     [[nodiscard]] bool return_due() const;
     void put_back();
+    void callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     void report_rows();
     // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
     bool clamped_point_is_feasible();
@@ -290,6 +292,15 @@ class Solve {
     Work follow_direction();
     void read_rates();
     void collect_optimality_sides();
+    // The direction meets no side that counted. Are those that the ratio test has passed over real?
+    // kGoOn: the answer stands. kAgain: the ratio test is made once more, with two_.far, or the
+    // factors were made anew. kDone, kEnd: as elsewhere.
+    Work read_far_sides();
+    // The next correction, at the direction plus those made. `why` is set
+    // (OptimalityCounters::far_undecided) if there is none.
+    Work correct_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,
+                           std::vector<double> &correction, int &why);
+    void report_unbounded();
     // The column that is to enter for the basic label r.
     Work find_entering(Index r, EnteringChoice &choice);
     // The stop is added where x stands.

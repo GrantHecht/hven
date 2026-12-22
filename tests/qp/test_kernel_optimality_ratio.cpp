@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -143,6 +144,22 @@ TEST(KernelOptimalityRatio, ASideWhoseQuotientOverflowsIsStillASide) {
     EXPECT_TRUE(r.stopped);
 }
 
+// One that is known to be no noise counts at any rate; it gives the limit, and with its small pivot
+// it is no blocker.
+TEST(KernelOptimalityRatio, ASideCanCountWhateverItsRate) {
+    const Sides sides{bound(0, -1.0, 0x1p-60), bound(1, -0x1p61, 1.0)};
+    const std::vector<std::uint8_t> first{1, 0};
+    OptimalityRatio r = optimality_ratio(sides, 1.0);
+    EXPECT_EQ(r.binding, 1);
+    r = optimality_ratio(sides, 1.0, first);
+    EXPECT_EQ(r.binding, 0);
+    EXPECT_EQ(r.limit, 0x1p60);
+    EXPECT_EQ(r.blocker, -1);
+    r = optimality_ratio(Sides{sides[0]}, 1.0, std::vector<std::uint8_t>{1});
+    EXPECT_TRUE(r.stopped);
+    EXPECT_FALSE(optimality_ratio(Sides{sides[0]}, 1.0, std::vector<std::uint8_t>{0}).stopped);
+}
+
 // ---- the step to one side, and whether it may have length 0 ----
 
 TEST(KernelOptimalityRatio, TheStepToOneSide) {
@@ -186,6 +203,15 @@ TEST(KernelEnteringColumn, AColumnOfTheFactorComesBeforeTheCarriedOne) {
               (Entering{3, true, false}));
     EXPECT_EQ(enter({{3, std::nextafter(kPivotTolerance, 0.0), false, true}, {1, 9.0, true, true}}),
               (Entering{1, true, false}));
+}
+
+TEST(KernelEnteringColumn, TheEntryIsThatOfTheChosenColumn) {
+    const auto entry = [](const std::vector<EnteringColumn> &c) {
+        return entering_column(c).entry;
+    };
+    EXPECT_EQ(entry({{3, -1e-6, false, true}, {1, 9.0, true, true}}), -1e-6);
+    EXPECT_EQ(entry({{1, 1e-12, true, true}, {3, -2e-12, false, true}}), -2e-12);
+    EXPECT_EQ(entry({{1, 1.0, true, false}}), 0.0);
 }
 
 TEST(KernelEnteringColumn, WithoutASoundEntryTheLargestEnters) {

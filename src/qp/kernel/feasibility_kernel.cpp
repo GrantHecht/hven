@@ -1370,15 +1370,22 @@ void Solve::run(const KernelStart &start, bool optimize) {
     write_result();
 }
 
-// The rows at the returned x, against the caller's own sides, crossed or not.
-void Solve::report_rows() {
-    std::vector<double> lower = p_.verifier_row_lower;
-    std::vector<double> upper = p_.verifier_row_upper;
+// Of the caller, crossed or not.
+void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const {
+    lower = p_.verifier_row_lower;
+    upper = p_.verifier_row_upper;
     for (const SnappedPair &s : p_.snapped) {
         if (is_slack(s.label)) {
             std::swap(lower[at(s.label - n_)], upper[at(s.label - n_)]);
         }
     }
+}
+
+// The rows at the returned x.
+void Solve::report_rows() {
+    std::vector<double> lower;
+    std::vector<double> upper;
+    callers_row_sides(lower, upper);
     const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
@@ -1572,6 +1579,8 @@ std::string_view to_string(KernelReason reason) {
         return "descent_uncertified";
     case KernelReason::kCurvatureUndecided:
         return "curvature_undecided";
+    case KernelReason::kSideOutOfReach:
+        return "side_out_of_reach";
     case KernelReason::kMultiplierUndecided:
         return "multiplier_undecided";
     case KernelReason::kTerminalUntested:

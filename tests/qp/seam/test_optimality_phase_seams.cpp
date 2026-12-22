@@ -561,6 +561,192 @@ TEST_F(OptimalityPhaseSeams, NoiseTowardsABoundDoesNotStopTheStep) {
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
 }
 
+// The slack of x + y <= 5 is released, x is basic and y held. Along (2^60, -2^60) the row's sum is
+// 0, but the slack moves at the rate 1. The stored row has half the entries and the side 5/2.
+TEST_F(OptimalityPhaseSeams, TheRateOfAReleasedSlackIsItsOwnEntry) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, -1.0 + 0x1p-10};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic, S::kSuperbasic, S::kSuperbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    Phase::on_direction = [first = true](std::span<double> d, bool) mutable {
+        if (first) {
+            d[0] = 0x1p60;
+            d[1] = -0x1p60;
+        }
+        first = false;
+    };
+    (void)solve();
+    ASSERT_FALSE(events(trace, TraceKind::kEnter).empty());
+    EXPECT_EQ(events(trace, TraceKind::kEnter)[0].label, 2);
+    ASSERT_FALSE(steps().empty());
+    EXPECT_EQ(steps()[0], 2.5);
+}
+
+// 2x - z = 0 and z falls without limit. With another entry of x the correction is as large as the
+// direction itself: nothing is decided about the sides of the row.
+TEST_F(OptimalityPhaseSeams, ADirectionThatIsFarOffDecidesNothing) {
+    q = Qp{{{2.0, -1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {0.0, -1.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.ray_exact, 1);
+    double entry = 0.25;
+    Phase::on_direction = [&](std::span<double> d, bool) { d[0] = entry; };
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.far_undecided, 2);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+    // A small error is corrected, and no side is left.
+    entry = 0.5 + 0x1p-20;
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.ray_exact, 0);
+
+    // No solve for the correction passes its check.
+    bool broken = false;
+    Phase::on_direction = [&](std::span<double> d, bool) {
+        d[0] = entry;
+        broken = true;
+    };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (broken && kind == Factor::Solve::kForward) {
+            out[0] += 1e-3;
+        }
+    };
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.far_undecided, 3);
+    EXPECT_EQ(r.basis_reason, BasisReason::kSolveResidual);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+}
+
+// 3x - z = 0: the entry of x is 1/3, no double, and it is off by 2^-12. The corrections add up to
+// more digits than one double has. Then z - 3x <= 0 is seen to be approached by noise alone.
+TEST_F(OptimalityPhaseSeams, ALargeErrorOfADirectionIsCorrected) {
+    q = Qp{{{3.0, -1.0}, {-3.0, 1.0}}, {{0.0, 0.0}, {-kInf, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {0.0, -1.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    Phase::on_direction = [](std::span<double> d, bool) { d[0] = 1.0 / 3.0 + 0x1p-12; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.far_corrections, 3);
+    EXPECT_EQ(r.optimality.far_sides, 0);
+    EXPECT_EQ(r.optimality.far_undecided, 0);
+    EXPECT_EQ(r.optimality.ray_exact, 0);
+}
+
+// 2x - z = 0 again; the solve for the first correction finds something about the factors.
+class OptimalityPhaseCorrection : public OptimalityPhaseSeams {
+  protected:
+    OptimalityPhaseCorrection() {
+        q = Qp{{{2.0, -1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+        q.cost = {0.0, -1.0};
+        start.kind = StartKind::kWarm;
+        start.labels.state = {S::kBasic, S::kSuperbasic, S::kNonbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+    }
+    // After the first direction every solve is wrong until the basis is factorized anew. That
+    // factorization gets the answer, if there is one; `every`: all later ones too.
+    void fail(std::optional<Factor::Status> status, bool every) {
+        in_pass = spoiled = factorized = false;
+        Phase::on_direction = [this, first = true](std::span<double> d, bool) mutable {
+            if (first) {
+                d[0] = 0.5 + 0x1p-20;
+                in_pass = true;
+            }
+            first = false;
+        };
+        Factor::on_solve = [this](Factor::Solve kind, std::span<double> out) {
+            if (in_pass && !factorized && kind == Factor::Solve::kForward) {
+                out[0] += 1e-3; // some 1000 times the answer
+                spoiled = true;
+            }
+        };
+        Factor::on_factorize =
+            [this, status, every, done = false](
+                const Factor::Request &f) mutable -> std::optional<Factor::FactorAnswer> {
+            if (!spoiled || f.object != Factor::Object::kWorking) {
+                return std::nullopt;
+            }
+            factorized = true;
+            if (!status || done) {
+                return std::nullopt;
+            }
+            done = !every;
+            Factor::FactorAnswer a{*status, {}};
+            if (*status == Factor::Status::kSingular) {
+                a.flags = {{0, 0}}; // x0 goes out for the slack
+            }
+            return a;
+        };
+    }
+    bool in_pass = false;
+    bool spoiled = false;
+    bool factorized = false;
+};
+
+TEST_F(OptimalityPhaseCorrection, FactorsMadeAnewRepeatTheChoice) {
+    fail(std::nullopt, false);
+    const KernelResult r = solve();
+    ASSERT_TRUE(spoiled);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
+    EXPECT_EQ(r.optimality.ray_exact, 1); // the renewed direction is the exact one
+    EXPECT_EQ(r.optimality.iterations, 1);
+}
+
+TEST_F(OptimalityPhaseCorrection, ARepairStartsANewIteration) {
+    fail(Factor::Status::kSingular, false);
+    KernelResult r = solve();
+    ASSERT_TRUE(spoiled);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_GT(r.optimality.iterations, 1);
+    // One superbasic too many is a limit, not an open question.
+    options.superbasic_limit = 1;
+    fail(Factor::Status::kSingular, false);
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairNsCap);
+    EXPECT_EQ(r.optimality.far_undecided, 0);
+}
+
+TEST_F(OptimalityPhaseCorrection, OnlyAFailedCheckLeavesTheSidesOpen) {
+    fail(Factor::Status::kOutOfStorage, true);
+    KernelResult r = solve();
+    ASSERT_TRUE(spoiled);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuOutOfStorage);
+    EXPECT_EQ(r.optimality.far_undecided, 0);
+    fail(Factor::Status::kNonFinite, true);
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kSolveResidual); // what the pass was made for
+    EXPECT_EQ(r.optimality.far_undecided, 3);
+    EXPECT_EQ(r.optimality.far_corrections, 0); // none was formed
+    // On fresh factors a solve that is not finite is not repeated.
+    fail(std::nullopt, false);
+    Factor::on_solve = [this](Factor::Solve kind, std::span<double> out) {
+        if (in_pass && kind == Factor::Solve::kForward) {
+            out[0] = kNan;
+        }
+    };
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kNonfiniteSolve);
+    EXPECT_EQ(r.optimality.far_undecided, 3);
+}
+
 TEST_F(OptimalityPhaseSeams, AnExchangeOnASmallEntryIsReadAndCounted) {
     int readings = 0;
     Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {

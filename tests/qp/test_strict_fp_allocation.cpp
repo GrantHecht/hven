@@ -31,6 +31,7 @@
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
+#include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
 
 namespace {
@@ -300,6 +301,59 @@ TEST_F(StrictAllocation, TheReducedHessian) {
     });
     EXPECT_TRUE(eigenvalue.bound.defined); // the work was done
     EXPECT_GE(n.calls, 8);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+// One row x0 + x1 <= 1 with x0 basic, x1 superbasic and the identity as H.
+TEST_F(StrictAllocation, TheRayCertificate) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    const std::array<std::int64_t, 2> row_start{0, 2};
+    const std::array<std::int64_t, 2> row_column{0, 1};
+    const std::array<double, 2> ones{1.0, 1.0};
+    const std::array<double, 1> row_lower{-kInf};
+    const std::array<double, 1> row_upper{1.0};
+    const std::array<int, 1> exponent{0};
+    const std::array<double, 2> lower{-kInf, -kInf};
+    const std::array<double, 2> upper{4.0, kInf};
+    const std::array<Index, 3> start{0, 1, 2};
+    const std::array<Index, 2> row{0, 0};
+    const std::array<Index, 3> outer{0, 1, 2};
+    const std::array<Index, 2> inner{0, 1};
+    const std::array<RayLabel, 3> role{RayLabel::kBasic, RayLabel::kReduced, RayLabel::kGiven};
+    const std::array<Index, 1> basic{0};
+    const std::array<Index, 1> reduced{1};
+    const std::array<double, 3> d{1.0, 1.0, 0.0};
+    const std::array<double, 3> none{};
+    const std::array<double, 1> y{1.0};
+    std::array<double, 1> rho{};
+    std::array<double, 1> omega_b{};
+    std::array<double, 1> omega_r{};
+    std::array<RealSide, 2> list{};
+    std::array<double, 3> sum{};
+    std::array<double, 3> sum_low{};
+    Index approached = -1;
+    RayResidual found = RayResidual::kInvalid;
+    CorrectionJudgement judgement;
+    SideReading reading;
+    RayReport report;
+    const Count n = run([&] {
+        const SymCsrView h{2, outer.data(), inner.data(), ones.data()};
+        const ScaledRows rows{row_start, row_column, ones, row_lower, row_upper, exponent};
+        const RaySystem s{rows, lower, upper, {1, start, row, ones}, h, role, basic, reduced};
+        approached = approached_sides(s, d);
+        add_correction(sum, sum_low, none);
+        const TwoPartVector e{sum, sum_low};
+        found = ray_residuals(s, d, e, y, {}, {rho, omega_b, omega_r});
+        judgement = judge_correction(d, none, 1.0, 2, 2);
+        reading = read_sides(s, d, e, none, list);
+        report = report_ray(rows, row_lower, row_upper, lower, upper, h, std::span(none).first(2),
+                            std::span(d).first(2), -1.0, 0.0, 1e-9);
+    });
+    EXPECT_EQ(approached, 2); // the work was done
+    EXPECT_EQ(found, RayResidual::kNonzero);
+    EXPECT_EQ(judgement.verdict, CorrectionVerdict::kStop);
+    EXPECT_EQ(reading.real, 1);
+    EXPECT_GT(report.fall, 0.0);
     EXPECT_EQ(n.guarded, 0);
 }
 

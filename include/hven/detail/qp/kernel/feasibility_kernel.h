@@ -151,12 +151,17 @@ enum class KernelReason : std::uint8_t {
     kBoxContractViolation,     ///< the kernel's box is not ordered (a defect)
     kBasis,                    ///< `basis_reason`
     // The optimality phase.
-    kUnbounded,          ///< the ratio test met no side along a direction of descent. NO PROOF: it
-                         ///< passes over every side whose rate is below its threshold (see
-                         ///< optimality_ratio.h), so the problem can have a minimizer
-    kRankUndecided,      ///< a side with too small a pivot stops the step at length 0
+    kUnbounded,     ///< the objective falls along a direction towards which no real side was
+                    ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
+                    ///< is approached as slowly as the rounding of the direction explains was
+                    ///< taken for none, and the problem can have a minimizer
+    kRankUndecided, ///< a side with too small a pivot stops the step at length 0
     kDescentUncertified, ///< no step along a direction of descent could be certified
     kCurvatureUndecided, ///< the curvature along a direction has no certified sign
+    kSideOutOfReach,     ///< no side was met along a direction of descent, but one that the ratio
+                         ///< test passed over may be real, and the direction does not lead to it or
+                         ///< that is not decided: OptimalityCounters::far_undecided. x is the last
+                         ///< point. `basis_reason` is set if a solve of that test failed
     // Of kNoVerdict.
     kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
     kTerminalUntested,           ///< nothing is left to release: x can be optimal
@@ -268,6 +273,27 @@ struct OptimalityCounters {
     Index steps_booked = 0;        ///< it does not, but the step without rounding lowers it
     double step_ascent_hi = 0.0;   ///< an upper bound of what the latter have cost together
     bool ascent_unbounded = false; ///< that bound is no double: nothing is claimed
+    // Before "unbounded" the sides that the ratio test has passed over are read
+    // (ray_certificate.h).
+    Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none
+    Index far_sides = 0;       ///< answers "unbounded" taken back, because the direction meets one
+    int far_undecided = 0; ///< why kSideOutOfReach: 1 a side belongs to the true direction, but the
+                           ///< stored one does not approach it; 2 not decided; 3 a solve did
+                           ///< not pass its check, or a number is not finite
+    /// How often such a side limited a step, or allowed only one of length 0, and no column could
+    /// replace its label but with an entry below kPivotTolerance; the smallest and the largest size
+    /// of that entry, read only if the number is not 0.
+    Index far_small_pivots = 0;
+    double far_pivot_min = 0.0;
+    double far_pivot_max = 0.0;
+    // Of kUnbounded, at x and along the direction found.
+    int ray_exact = -1; ///< 1: if any point meets all bounds and rows, the objective has no lower
+                        ///< limit. 0: not proved. -1: another end
+    double ray_length = 0.0; ///< so far the variable that moves most can go with every bound met
+                             ///< and no row missed by more than the feasibility tolerance or, if
+                             ///< that is more, than at x. +inf: no side is approached
+    double ray_fall = 0.0;   ///< above 0: the objective is lower by at least this there. 0 says
+                             ///< nothing; it can even be higher
 };
 
 struct KernelResult {
