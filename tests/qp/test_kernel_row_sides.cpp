@@ -48,6 +48,7 @@ Outcome solve(const Qp &q, const Setting &s = {}, const KernelStart &start = {})
     o.move_row_sides = s.move;
     o.return_to_saved = s.return_to_saved;
     o.crossed_rows_as_two = s.as_two;
+    o.row_limit_margin = false; // it proves some of these problems infeasible before anything moves
     o.trace = [&](const TraceEvent &e) { out.trace.push_back(e); };
     out.r = find_feasible_point(in, start, o);
     EXPECT_EQ(end_defect(in, out.r, s.as_two), "");

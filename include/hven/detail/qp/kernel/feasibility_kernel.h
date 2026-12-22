@@ -128,7 +128,7 @@ struct KernelOptions {
     /// Accept a certificate of infeasibility also where its gap exceeds only the second margin of
     /// cert::farkas_margin, the sum of the weighted limits of the row test. The first one is ten
     /// times the weighted tolerances and grows with the sides.
-    bool row_limit_margin = false;
+    bool row_limit_margin = true;
     /// Move the row sides once before phase 1 ends without a verdict (see the head of this file).
     bool move_row_sides = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come

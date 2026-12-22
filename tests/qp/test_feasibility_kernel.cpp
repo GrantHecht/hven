@@ -50,13 +50,13 @@ struct Outcome {
 };
 
 Outcome solve(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
-              bool return_to_saved = false, bool move_row_sides = true,
-              bool crossed_rows_as_two = true) {
+              bool return_to_saved = false, bool plain = false, bool crossed_rows_as_two = true) {
     Outcome out;
     KernelOptions o;
     o.max_iterations = limit;
     o.return_to_saved = return_to_saved;
-    o.move_row_sides = move_row_sides;
+    o.move_row_sides = !plain;
+    o.row_limit_margin = !plain;
     o.crossed_rows_as_two = crossed_rows_as_two;
     o.trace = [&](const TraceEvent &e) { out.trace.push_back(e); };
     out.r = find_feasible_point(in, start, o);
@@ -64,11 +64,12 @@ Outcome solve(const KernelInput &in, const KernelStart &start = {}, Index limit 
     return out;
 }
 
-// For the tests of what comes before the move of the row sides: test_kernel_row_sides.cpp has the
-// rest.
-Outcome solve_without_move(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
-                           bool return_to_saved = false, bool crossed_rows_as_two = true) {
-    return solve(in, start, limit, return_to_saved, false, crossed_rows_as_two);
+// Without the move of the row sides and without the second margin of a proof, for the tests
+// of what phase 1 does where neither applies. test_kernel_row_sides.cpp and test_kernel_proofs.cpp
+// have the rest.
+Outcome solve_plain(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
+                    bool return_to_saved = false, bool crossed_rows_as_two = true) {
+    return solve(in, start, limit, return_to_saved, true, crossed_rows_as_two);
 }
 
 // x0 + x1 + x2 = 10, with x0 basic at the start.
@@ -233,7 +234,7 @@ TEST(FeasibilityKernel, AViolationWithinTheMarginOfAProofEndsWithoutAVerdict) {
     const Qp q = far_row(3e-11);
     KernelInput in = q.input();
     in.feasibility_tolerance = 1e-6;
-    const Outcome s = solve_without_move(in);
+    const Outcome s = solve_plain(in);
     EXPECT_EQ(s.r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.counters.rows_released, 1);
@@ -243,7 +244,7 @@ TEST(FeasibilityKernel, AViolationWithinTheMarginOfAProofEndsWithoutAVerdict) {
     EXPECT_EQ(s.of(T::kClampedPoint)[0].label, -1);
     EXPECT_EQ(s.r.counters.clamped_points_rows, 1);
 
-    const Outcome back = solve_without_move(in, {}, 0, true);
+    const Outcome back = solve_plain(in, {}, 0, true);
     EXPECT_EQ(back.r.status, s.r.status);
     EXPECT_EQ(back.r.reason, s.r.reason);
     EXPECT_EQ(back.r.counters.rows_unmet_kept, 1);
@@ -306,7 +307,7 @@ TEST(FeasibilityKernel, APointThatPassesTheTestsAsItIsIsFeasible) {
 // 1.6e-11 is allowed.
 TEST(FeasibilityKernel, APointFarFromItsBoundsIsNotPutBack) {
     const Qp q({{-3.0, -1.0}}, {{3.0000000009, 3.0000000009}}, {{-1.0, 2.0}, {0.0, 4.0}});
-    const Outcome s = solve_without_move(q.input());
+    const Outcome s = solve_plain(q.input());
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.counters.clamped_points_too_far, 1);
     EXPECT_TRUE(q.accepts({-1.0, 0.0}, 1e-9));
@@ -335,7 +336,7 @@ TEST(FeasibilityKernel, AProofComesBeforeThePointPutBack) {
 TEST(FeasibilityKernel, WithoutTheMoveTwoRowsThatOnlyTheirTolerancesReconcileStayUndecided) {
     const Qp q({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}});
     EXPECT_TRUE(q.accepts({0.9e-9}, 1e-9));
-    const Outcome s = solve_without_move(q.input());
+    const Outcome s = solve_plain(q.input());
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.x, (std::vector<double>{0.0}));
     EXPECT_EQ(s.r.counters.rows_released, 0);
@@ -445,14 +446,14 @@ TEST(FeasibilityKernel, ASolveReturnsToThePointOfItsRelease) {
     const Qp q = out_of_reach();
     KernelInput in = q.input();
     in.feasibility_tolerance = 1e-6;
-    const Outcome present = solve_without_move(in);
+    const Outcome present = solve_plain(in);
     EXPECT_EQ(present.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(present.r.x, (std::vector<double>{0.0, 1e5, 1.0}));
     EXPECT_EQ(present.r.counters.final_corrections, 1);
     EXPECT_EQ(present.r.counters.rows_released, 1);
     EXPECT_NEAR(present.r.tolerance_lower[1], 0.5e-6, 1e-10); // lowered from 0.05
 
-    const Outcome s = solve_without_move(in, {}, 0, true);
+    const Outcome s = solve_plain(in, {}, 0, true);
     EXPECT_EQ(s.r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.x, (std::vector<double>{0.0, 1e5, 0.0}));
@@ -478,14 +479,14 @@ TEST(FeasibilityKernel, ASolveReturnsToThePointOfItsRelease) {
     EXPECT_EQ(s.r.counters.resets_b, present.r.counters.resets_b);
 
     // A limit of half the iterations returns too, the iteration limit itself does not.
-    const Outcome budget = solve_without_move(in, {}, 4, true);
+    const Outcome budget = solve_plain(in, {}, 4, true);
     EXPECT_EQ(budget.r.reason, KernelReason::kPhase1Budget);
     EXPECT_EQ(budget.r.counters.rows_unmet_kept_returned, 1);
     EXPECT_EQ(budget.r.labels.state, s.r.labels.state);
     EXPECT_EQ(budget.r.tolerance_lower, s.r.tolerance_lower);
     // Nor does a proof.
     in.feasibility_tolerance = 1e-9;
-    const Outcome proof = solve_without_move(in, {}, 0, true);
+    const Outcome proof = solve_plain(in, {}, 0, true);
     EXPECT_EQ(proof.r.status, KernelStatus::kInfeasible);
     EXPECT_TRUE(q.proves_infeasible(proof.r.multipliers));
     EXPECT_EQ(proof.r.counters.final_corrections, 1);
@@ -511,7 +512,7 @@ TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
     for (int setting = 0; setting < 4; ++setting) {
         const bool as_two = setting >= 2;
         const bool back = setting % 2 == 1;
-        const Outcome s = solve_without_move(in, {}, 0, back, as_two);
+        const Outcome s = solve_plain(in, {}, 0, back, as_two);
         EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
         EXPECT_EQ(s.r.counters.rows_released, 1);
         EXPECT_EQ(s.r.counters.bounds_opened, 2);
@@ -703,7 +704,7 @@ TEST(FeasibilityKernel, ALabelWithoutARealDescentIsPassedOver) {
 TEST(FeasibilityKernel, AnOptimumIsNoProofOfInfeasibility) {
     const Qp q({{-1e11, 1.0}, {1.0, 0.0}}, {{0.0, 0.0}, {1.0, kInf}},
                {{-kInf, kInf}, {-kInf, kInf}});
-    const Outcome s = solve_without_move(q.input());
+    const Outcome s = solve_plain(q.input());
     EXPECT_EQ(s.r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.counters.phase1_optimum_subtol, 1);
@@ -746,7 +747,7 @@ TEST(FeasibilityKernel, AResetAtAnOptimumReturnsTheRowToItsSide) {
     in.feasibility_tolerance = 1e-3;
     KernelStart start;
     start.x = {1.0004};
-    const Outcome s = solve_without_move(in, start);
+    const Outcome s = solve_plain(in, start);
     EXPECT_EQ(s.r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.iterations, 2);
@@ -781,7 +782,7 @@ TEST(FeasibilityKernel, AfterAResetTheViolationsAreReadAnew) {
     in.feasibility_tolerance = 1e-3;
     KernelStart start;
     start.x = {1.0004, 0.0};
-    const Outcome s = solve_without_move(in, start);
+    const Outcome s = solve_plain(in, start);
     EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
     EXPECT_EQ(s.r.counters.resets_b, 1);
     EXPECT_NEAR(s.r.x[0], 1.0, 1e-15);
@@ -801,7 +802,7 @@ TEST(FeasibilityKernel, AVariableOnItsWayToABoundLimitsAReset) {
         in.feasibility_tolerance = 1e-3;
         KernelStart start;
         start.x = {x0, 0.0};
-        const Outcome s = solve_without_move(in, start);
+        const Outcome s = solve_plain(in, start);
         EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
         EXPECT_EQ(s.r.counters.resets_b, 2);
         EXPECT_EQ(s.r.counters.expand_reset_partial_zero + s.r.counters.expand_reset_partial_cut,
@@ -828,7 +829,7 @@ TEST(FeasibilityKernel, AVariableThatHardlyMovesDoesNotLimitAReset) {
         in.feasibility_tolerance = 1e-3;
         KernelStart start;
         start.x = {x0, 0.0};
-        const Outcome s = solve_without_move(in, start);
+        const Outcome s = solve_plain(in, start);
         EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
         EXPECT_EQ(s.r.counters.resets_b, 1);
         EXPECT_EQ(s.r.counters.expand_reset_partial_zero, 0);
@@ -1296,12 +1297,12 @@ TEST(FeasibilityKernel, AMarginThatOverflowsProvesNothing) {
 }
 
 // A gap of 5e-9 of the side is less than the margin, ten tolerances of it; 5e-8 is more.
-TEST(FeasibilityKernel, TheMarginGrowsWithTheSide) {
+TEST(FeasibilityKernel, TheFirstMarginGrowsWithTheSide) {
     for (const bool wide : {false, true}) {
         const Qp q({{1.0}}, {{1e300, kInf}}, {{0.0, 1e300 * (1.0 - (wide ? 5e-8 : 5e-9))}});
         KernelInput in = q.input();
         in.infinite_bound = kInf;
-        const Outcome s = solve(in);
+        const Outcome s = solve_plain(in);
         EXPECT_EQ(s.r.status, wide ? KernelStatus::kInfeasible : KernelStatus::kNumericalError);
         EXPECT_EQ(s.r.reason,
                   wide ? KernelReason::kFarkasCertificate : KernelReason::kInfeasibleUncertified);

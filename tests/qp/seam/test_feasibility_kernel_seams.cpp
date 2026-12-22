@@ -57,6 +57,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
         o.max_iterations = limit;
         o.return_to_saved = return_to_saved;
         o.move_row_sides = move_row_sides;
+        o.row_limit_margin = row_limit_margin;
         if (traced) {
             o.trace = [this](const TraceEvent &e) {
                 trace.push_back(e);
@@ -88,6 +89,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
     Index limit = 0;
     bool return_to_saved = false;
     bool move_row_sides = false;
+    bool row_limit_margin = false; // it would end some of these solves before their event
     bool traced = true;
 };
 
