@@ -2541,7 +2541,10 @@ test is the one of the code, that no other statement about `exitState` or `resto
 weaker or empty, and that the example is right. **Changed after the review:** the description of
 the field `certified`, in `SubOut` and in the contract sheet. The flag needs a claim, no
 refutation by the second-order check, and the certificate test; the sheet had named the last one
-only. The new description is in the reader's words; no other reader has seen it. **An
+only. The new description is in the reader's words. A second automated reader, which wrote the
+Lean text of this entry and had put the description into the files, compared it with the code @
+`907091f84` and @ `22b0d355d` and found it exact: it asks for the three things that the code
+tests, and for no other. A check that ended without a decision does not refute a point. **An
 over-approximation:** the model does not tie the bit to a claim, so it keeps an answer that is
 `optimal` and certified without one (the reader checked this in Lean, outside this library). The
 code has no such answer. **Not checked by the reader:** a build at this commit (made afterwards,

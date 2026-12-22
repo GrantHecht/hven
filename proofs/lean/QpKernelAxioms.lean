@@ -1346,3 +1346,9 @@ import QpKernelProofs
 #print axioms QpKernelProofs.isDyad_gap
 #print axioms QpKernelProofs.nearest_side_outside
 #print axioms QpKernelProofs.inward_excludes_reals
+-- WindowInward: the sides if an operation overflows
+#print axioms QpKernelProofs.window_up_over
+#print axioms QpKernelProofs.window_lo_over
+#print axioms QpKernelProofs.gridCeil_of_nearest_lt
+#print axioms QpKernelProofs.gridFloor_add_over
+#print axioms QpKernelProofs.gridCeil_sub_over

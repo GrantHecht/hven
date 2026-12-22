@@ -19,12 +19,40 @@ it is.
 * `window_inward_feasible`: a point of the stored window is a point of the exact one; if no point of
   the stored window has a property, no point of the exact one WHOSE COORDINATES ARE ON THE GRID has
   it. `inward_excludes_reals`: for real points this is false.
-* `gridFloor_add`, `gridCeil_sub`: how to compute the sides. With `(s, e) = TwoSum(c, Δ)`, the
-  upper side is `s` if `0 ≤ e`, else the grid number before `s`; the lower side is the mirror image.
+* `gridFloor_add`, `gridCeil_sub`: how to compute the sides, if none of the six operations of
+  TwoSum overflows. With `(s, e) = TwoSum(c, Δ)`, the upper side is `s` if `0 ≤ e`, else the grid
+  number before `s`; the lower side is the mirror image.
+* `gridFloor_add_over`, `gridCeil_sub_over`: the sides if `s` is finite and the step `s − c` of
+  TwoSum overflows: the grid number before `s`, or after it.
+* `window_up_over`, `window_lo_over`: the sides if the sum itself overflows: the largest finite
+  double `Ω`, or `−Ω`, in the place of the rounded sum.
 
 **The grid** is that of `TwoSum`: the finite doubles, subnormals included, without the upper limit
-on the exponent. **Not modelled:** overflow of `c + Δ` or `c − Δ` for a finite `Δ`. An infinite
-`Δ` is `window_inf`. No code is claimed to compute the window in this way.
+on the exponent. **The model has real numbers and a rounding that never overflows, so a finite
+error term `e` is an assumption of `gridFloor_add` and `gridCeil_sub`, not a result.** In a
+program `e` can fail to be a number although `s` is finite. No code is claimed to compute the
+window in this way.
+
+**Which cases are covered**, for finite doubles `c` and `Δ ≥ 0` (an infinite `Δ` is `window_inf`).
+`Ω` is the largest finite double. The upper side; the lower one is the mirror image.
+* No operation overflows: `gridFloor_add`.
+* `s` is finite and `s − c` overflows. Then `e` is not a number. `gridFloor_add_over` says that
+  the side is the grid number before `s`. So a program has to write the side as "`s` if `e ≥ 0`,
+  else the number before `s`"; an `e` that is not a number then takes the second branch. The form
+  "the number before `s` if `e < 0`, else `s`" returns `s`, which lies outside the exact window.
+  For the lower side: "`s` if `e ≤ 0`, else the number after `s`".
+* `c + Δ` overflows: `window_up_over`, under the hypothesis `Ω ≤ c + Δ`. That the rounded sum
+  overflows only then is not part of the model.
+
+**No other step of TwoSum overflows if `s` and `s − c` do not.** This is an argument on paper, not
+a theorem, for rounding to nearest with ties to even. There a finite result has an error of at
+most `2⁹⁷⁰`, and a result overflows only from `Ω + 2⁹⁷⁰` on. Let `η₀` and `η₁` be the errors of
+`s` and of `b' = fl (s − c)`. Then `s − b' = c − η₁`. If `|c| = Ω`, then `|Δ| ≤ |c|`, so `s − c`
+is on the grid and `η₁ = 0`; else `|c| ≤ Ω − 2⁹⁷¹`. In both cases `|s − b'| < Ω + 2⁹⁷⁰`, and its
+rounded value differs from `c` by at most `2⁹⁷¹`. The step `Δ − b' = −(η₀ + η₁)` is at most `2⁹⁷¹`
+in size, and so are the two terms of the last sum. The same argument shows when `s − c = Δ + η₀`
+overflows: only for `Δ = Ω`, and only for `c < 0`, because for `c ≥ 0` a finite `s` is at most `Ω`
+and `s − c ≤ Ω`.
 -/
 
 namespace QpKernelProofs
@@ -137,6 +165,34 @@ theorem window_inward_feasible {ι : Type*} (P : (ι → ℝ) → Prop) {l' u' :
     exact hno ⟨x, fun i => ⟨(window_lo_inward (hc i) (hl i) (hΔ i)).2.2 _ (hx i) (hE i).1.1
       (hE i).2.1, (window_up_inward (hc i) (hu i) (hΔ i)).2.2 _ (hx i) (hE i).1.2 (hE i).2.2⟩, hP⟩
 
+/-! ### The sides if the sum overflows -/
+
+/-- **The upper side if the sum overflows**: `Ω`, the largest finite double, in the place of the
+rounded sum. If `c + Δ` is at least `Ω`, the three parts of `window_up_inward` hold for `min u' Ω`,
+the last one for every number that is at most `Ω`, so for every finite double. That the rounded sum
+overflows only if `c + Δ` is at least `Ω` is not part of the model. -/
+theorem window_up_over {u' : EReal} {c Δ Ω : ℝ} (hc : c ≤ Ω) (hu : (c : EReal) ≤ u')
+    (ho : Ω ≤ c + Δ) :
+    (c : EReal) ≤ min u' (Ω : EReal) ∧
+      (∀ x : ℝ, (x : EReal) ≤ min u' (Ω : EReal) → (x : EReal) ≤ u' ∧ x ≤ c + Δ) ∧
+      ∀ z : ℝ, z ≤ Ω → (z : EReal) ≤ u' → (z : EReal) ≤ min u' (Ω : EReal) := by
+  refine ⟨le_min hu (EReal.coe_le_coe_iff.mpr hc), fun x hx => ?_,
+    fun z hz h => le_min h (EReal.coe_le_coe_iff.mpr hz)⟩
+  obtain ⟨h1, h2⟩ := le_min_iff.mp hx
+  exact ⟨h1, (EReal.coe_le_coe_iff.mp h2).trans ho⟩
+
+/-- **The lower side if the sum overflows**: the mirror image of `window_up_over`, with `−Ω` in the
+place of the rounded sum, if `c − Δ` is at most `−Ω`. -/
+theorem window_lo_over {l' : EReal} {c Δ Ω : ℝ} (hc : -Ω ≤ c) (hl : l' ≤ (c : EReal))
+    (ho : c - Δ ≤ -Ω) :
+    max l' ((-Ω : ℝ) : EReal) ≤ (c : EReal) ∧
+      (∀ x : ℝ, max l' ((-Ω : ℝ) : EReal) ≤ (x : EReal) → l' ≤ (x : EReal) ∧ c - Δ ≤ x) ∧
+      ∀ z : ℝ, -Ω ≤ z → l' ≤ (z : EReal) → max l' ((-Ω : ℝ) : EReal) ≤ (z : EReal) := by
+  refine ⟨max_le hl (EReal.coe_le_coe_iff.mpr hc), fun x hx => ?_,
+    fun z hz h => max_le h (EReal.coe_le_coe_iff.mpr hz)⟩
+  obtain ⟨h1, h2⟩ := max_le_iff.mp hx
+  exact ⟨h1, ho.trans (EReal.coe_le_coe_iff.mp h2)⟩
+
 /-! ### How to compute the sides -/
 
 /-- If a nearest number to `t` is not above `t`, it is the largest one that is not above. -/
@@ -196,6 +252,44 @@ theorem gridCeil_sub {fl : ℝ → ℝ} (h : IsNearest fl) {c Δ : ℝ} (hc : Is
     have := hn z hz
     rw [abs_of_neg (by linarith), abs_of_neg (by linarith)] at this
     linarith
+
+/-- If a nearest number to `t` is below `t`, the smallest number not below `t` is the one just after
+it. -/
+theorem gridCeil_of_nearest_lt {fl : ℝ → ℝ} (h : IsNearest fl) {t : ℝ} (hlt : fl t < t) :
+    IsLeast {z | IsDyad z ∧ fl t < z} (gridCeil t) := by
+  obtain ⟨⟨h1, h2⟩, h3⟩ := gridCeil_isLeast t
+  refine ⟨⟨h1, hlt.trans_le h2⟩, ?_⟩
+  rintro z ⟨hz, hzs⟩
+  refine h3 ⟨hz, ?_⟩
+  by_contra hc
+  have hc := not_le.mp hc
+  have := (h t).2 z hz
+  rw [abs_of_neg (by linarith), abs_of_neg (by linarith)] at this
+  linarith
+
+/-- **The upper side if the step `s − c` of TwoSum overflows.** `s = fl (c + Δ)` for any nearest
+rounding, `Δ ≤ Ω` and `s − c > Ω`. Then `s` is above `c + Δ`, and `⌊c + Δ⌋` is the largest grid
+number below `s`. What it stands for: `Ω` is the largest finite double, so `Δ ≤ Ω` always holds, and
+in a program with a finite `s` the step `s − c` overflows upward only if `s − c > Ω`; the error term
+`e` is then not a number, and "`s` if `e ≥ 0`, else the number before `s`" takes the second branch.
+This theorem says that this branch is right. That `s − c` overflows only then, and what `e` becomes,
+are not part of the model. -/
+theorem gridFloor_add_over {fl : ℝ → ℝ} (h : IsNearest fl) {c Δ Ω : ℝ} (hΔ : Δ ≤ Ω)
+    (ho : Ω < twoSumS fl c Δ - c) :
+    c + Δ < twoSumS fl c Δ ∧
+      IsGreatest {z | IsDyad z ∧ z < twoSumS fl c Δ} (gridFloor (c + Δ)) :=
+  have hgt : c + Δ < twoSumS fl c Δ := by linarith
+  ⟨hgt, gridFloor_of_nearest_gt h hgt⟩
+
+/-- **The lower side if the step `s − c` of TwoSum overflows**: the mirror image of
+`gridFloor_add_over`, with `s = fl (c − Δ)` and `s − c < −Ω`. `⌈c − Δ⌉` is the smallest grid number
+above `s`, as "`s` if `e ≤ 0`, else the number after `s`" gives it when `e` is not a number. -/
+theorem gridCeil_sub_over {fl : ℝ → ℝ} (h : IsNearest fl) {c Δ Ω : ℝ} (hΔ : Δ ≤ Ω)
+    (ho : twoSumS fl c (-Δ) - c < -Ω) :
+    twoSumS fl c (-Δ) < c - Δ ∧
+      IsLeast {z | IsDyad z ∧ twoSumS fl c (-Δ) < z} (gridCeil (c - Δ)) :=
+  have hlt : twoSumS fl c (-Δ) < c - Δ := by linarith
+  ⟨hlt, gridCeil_of_nearest_lt h hlt⟩
 
 /-! ### Two examples: why nearest rounding does not do, and why only grid points carry over -/
 

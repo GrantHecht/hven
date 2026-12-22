@@ -1256,3 +1256,8 @@
 'QpKernelProofs.isDyad_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.nearest_side_outside' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.inward_excludes_reals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.window_up_over' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.window_lo_over' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.gridCeil_of_nearest_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.gridFloor_add_over' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.gridCeil_sub_over' depends on axioms: [propext, Classical.choice, Quot.sound]
