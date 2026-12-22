@@ -163,8 +163,8 @@ TEST_F(ReducedStartTest, ACandidateThatIsNotFinite) {
         EXPECT_EQ(labels(factor), (Labels{1, 3}));
     }
     // The same for the columns: the direction of label 2 when it is formed the second time, and the
-    // solution of its solve with B'.
-    for (const int when : {3, 4}) {
+    // solution of its solve with B'; and the direction of label 1 after label 2 was taken.
+    for (const int when : {3, 4, 5}) {
         SCOPED_TRACE(when);
         OneRow c;
         int calls = 0;
@@ -177,8 +177,8 @@ TEST_F(ReducedStartTest, ACandidateThatIsNotFinite) {
         ReducedFactor factor(3);
         const ReducedStart s = c.start({1, 2, 3}, solver, factor);
         EXPECT_EQ(s.reason, ReducedReason::kNone);
-        EXPECT_EQ(labels(factor), (Labels{1, 3}));
-        EXPECT_EQ(calls, when == 3 ? 8 : 9); // no solve with B' for a direction that is not finite
+        EXPECT_EQ(labels(factor), when == 5 ? (Labels{2, 3}) : (Labels{1, 3}));
+        EXPECT_EQ(calls, when == 4 ? 9 : 8); // no solve with B' for a direction that is not finite
     }
 }
 
