@@ -71,11 +71,10 @@ hven_add_test_executable(hven_sqp_tests
 # They must run in the phase-gate Debug sweep and in Release CI gate runs; see the
 # banners in test_scale_smoke.cpp and test_hs_sweeps.cpp for each member's measured cost.
 
-# Continuation.ProbeBudgetBoundsAFailingProposal takes ~780 s in Debug, above the default ctest
-# timeout. gtest_discover_tests() tests do not exist at configure time (a generated script defines
-# them at ctest time), so set_tests_properties() here would fail to find the test: append a second
-# include file, after gtest_discover_tests()'s own, that raises that one test's TIMEOUT once it is
-# defined.
+# The probe-budget tests of test_continuation.cpp have a raised TIMEOUT (the included file says why).
+# gtest_discover_tests() tests do not exist at configure time (a generated script defines them at
+# ctest time), so set_tests_properties() here would fail to find them: append a second include file,
+# after gtest_discover_tests()'s own, that sets the property once they are defined.
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/continuation_probe_budget_timeout.cmake")
 

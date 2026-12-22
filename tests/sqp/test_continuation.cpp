@@ -113,6 +113,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -1101,6 +1102,146 @@ TEST(Continuation, ColdStepFollowsTheSameBudgetRule) {
 }
 
 // =============================================================================
+// THE PROBE BUDGET, ON SMALL PROBLEMS. F7CollocationChain with two states and two controls per
+// node, swept p: 0.3 -> 0.9 with a first proposal of 0.3 -> 0.7. These tests assert the claims
+// themselves, as orderings and bounds that hold on any backend; the exact counts of the 100-node
+// fixture have one test of their own, further down.
+//
+// THE SIZES. How many minors the proposal's one long QP needs moves abruptly with the node count
+// (it follows the grid's distance from the path constraint's junction), so a size is usable only
+// when that need is far from the cap. The sizes below were chosen where it is well above it
+// (observed on macOS/Accelerate: about twice the cap at 55 nodes, 1.7 times at 40).
+// =============================================================================
+
+constexpr Index kSmallNodes = 55;
+// The cap of a QP that is made to fail. Not below the budget's floor: smaller caps let the whole
+// failing proposal end before the budget is spent.
+constexpr Index kSmallCap = 200;
+
+// The options of the 100-node fixture below (its comments give the reasons). An empty cap is the
+// shipped size-derived one. Without restoration a proposal whose QP hits its cap fails at once.
+SqpOptions small_sweep_options(std::optional<Index> cap, bool restoration) {
+    SqpOptions opts;
+    opts.common.optimality_tol = 1e-8;
+    opts.common.feasibility_tol = 1e-8;
+    opts.common.max_iterations = 100;
+    opts.common.start_level = StartLevel::kWarm;
+    opts.advanced.adaptive_dual_regularization = false;
+    opts.advanced.warm_full_step = true;
+    opts.advanced.max_consecutive_qp_failures = 1;
+    opts.qp.max_iterations = cap;
+    if (!restoration) {
+        opts.advanced.max_restoration_entries = 0;
+    }
+    return opts;
+}
+
+ContinuationResult small_sweep(Index nodes, const SqpOptions &opts, int probe_budget, double p1) {
+    ContinuationOptions copts;
+    copts.use_predictor = false;
+    copts.dp_init = 0.4;
+    copts.dp_max = 0.4;
+    copts.probe_budget = probe_budget;
+    copts.suspend_growth_after_failure = false;
+    F7CollocationChain model(nodes, 2, 2, 0.3, 1.0);
+    SqpSolver driver(opts);
+    return run_continuation(model, p_vec(0.3), p_vec(p1), driver, copts);
+}
+
+// A failing proposal costs its budget and not its full price, and nothing else about the sweep
+// moves: same proposals, same converged steps.
+TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
+    const SqpOptions opts = small_sweep_options(kSmallCap, /*restoration=*/false);
+    const ContinuationResult off = small_sweep(kSmallNodes, opts, 0, 0.9);
+    ASSERT_TRUE(off.reached_p1) << trajectory(off);
+    ASSERT_GE(off.steps.size(), 3u) << trajectory(off);
+    ASSERT_EQ(off.proposals_full_cost, 1) << "premise: one proposal fails at full price\n"
+                                          << trajectory(off);
+    ASSERT_NE(off.steps[1].status, SolveStatus::kOptimal) << "premise: it is the first one\n"
+                                                          << trajectory(off);
+    EXPECT_EQ(off.proposals_abandoned, 0) << "nothing can be abandoned with the budget off";
+    EXPECT_EQ(off.steps[1].counters.diagnostics.probe_budget_stops, 0);
+
+    // The second arm is budgeted mode (return_best): its own exhaustion means "continue at the same
+    // parameter", a probe stop the opposite, so a probe stop must keep its ordinary status there.
+    SqpOptions return_best = opts;
+    return_best.common.return_best = hven::ReturnBest::kOnLimit;
+    for (const SqpOptions &arm : {opts, return_best}) {
+        SCOPED_TRACE(arm.common.return_best == hven::ReturnBest::kOnLimit ? "return_best kOnLimit"
+                                                                          : "as configured");
+        const ContinuationResult on = small_sweep(kSmallNodes, arm, 2, 0.9);
+        ASSERT_TRUE(on.reached_p1) << trajectory(on);
+        ASSERT_EQ(on.steps.size(), off.steps.size())
+            << "abandonment is a cost rule: it must not move a proposal\n"
+            << trajectory(on);
+        EXPECT_EQ(on.proposals_abandoned, 1) << trajectory(on);
+        EXPECT_EQ(on.proposals_full_cost, 0) << trajectory(on);
+        EXPECT_EQ(on.steps[1].status, SolveStatus::kWorkLimit) << trajectory(on);
+        EXPECT_EQ(on.steps[1].counters.diagnostics.probe_budget_stops, 1) << trajectory(on);
+        // The bound: the budget (here its floor) plus the one major that crossed it, which is one
+        // capped QP. At full price the proposal costs more than that.
+        const Index bound = continuation_detail::kProbeBudgetFloor + kSmallCap;
+        EXPECT_LE(on.steps[1].counters.qp_minor_iters, bound) << trajectory(on);
+        EXPECT_GT(off.steps[1].counters.qp_minor_iters, bound) << trajectory(off);
+        EXPECT_LT(on.steps[1].counters.major_iters, off.steps[1].counters.major_iters)
+            << trajectory(on);
+        // The converged steps are untouched: what was saved is thrown-away work, not answers.
+        for (std::size_t i = 0; i < on.steps.size(); ++i) {
+            SCOPED_TRACE(fmt::format("step {}\n{}", i, trajectory(on)));
+            EXPECT_EQ(on.steps[i].p(0), off.steps[i].p(0));
+            EXPECT_EQ(on.steps[i].dp, off.steps[i].dp);
+            if (i == 1) {
+                continue; // the failed proposal
+            }
+            EXPECT_EQ(on.steps[i].status, SolveStatus::kOptimal);
+            EXPECT_EQ(on.steps[i].counters.major_iters, off.steps[i].counters.major_iters);
+            EXPECT_EQ(on.steps[i].counters.qp_minor_iters, off.steps[i].counters.qp_minor_iters);
+            EXPECT_EQ(on.steps[i].counters.factorizations, off.steps[i].counters.factorizations);
+            EXPECT_LT((on.steps[i].x - off.steps[i].x).norm(), 1e-12);
+        }
+    }
+}
+
+// The shipped size-derived cap solves the same proposal, at a price above the cap that made it
+// fail; the budget is a rule about cost, so it abandons that proposal all the same.
+TEST(Continuation, ProbeBudgetStopsAProposalTheSizeDerivedCapSolves) {
+    const SqpOptions opts = small_sweep_options(std::nullopt, /*restoration=*/true);
+    const ContinuationResult off = small_sweep(kSmallNodes, opts, 0, 0.9);
+    ASSERT_TRUE(off.reached_p1) << trajectory(off);
+    for (const auto &step : off.steps) {
+        EXPECT_EQ(step.status, SolveStatus::kOptimal) << trajectory(off);
+    }
+    EXPECT_EQ(off.proposals_full_cost, 0) << trajectory(off);
+    EXPECT_GT(off.steps[1].counters.qp_minor_iters, kSmallCap) << trajectory(off);
+
+    const ContinuationResult on = small_sweep(kSmallNodes, opts, 2, 0.9);
+    ASSERT_TRUE(on.reached_p1) << trajectory(on);
+    EXPECT_EQ(on.proposals_abandoned, 1) << trajectory(on);
+    EXPECT_EQ(on.steps[1].status, SolveStatus::kWorkLimit) << trajectory(on);
+    EXPECT_EQ(on.steps[1].counters.diagnostics.probe_budget_stops, 1) << trajectory(on);
+    EXPECT_GT(on.steps.size(), off.steps.size()) << "the sweep backs off once\n" << trajectory(on);
+}
+
+// A proposal whose QP hits its cap is rescued: it fails with restoration off and converges, in the
+// same single proposal, as shipped. No probe budget is involved.
+TEST(Continuation, RestorationRescuesACappedProposal) {
+    constexpr Index kNodes = 40;
+    constexpr Index kCap = 100;
+    const ContinuationResult plain =
+        small_sweep(kNodes, small_sweep_options(kCap, /*restoration=*/false), 0, 0.7);
+    ASSERT_EQ(plain.proposals_full_cost, 1) << "premise: unaided, the proposal fails\n"
+                                            << trajectory(plain);
+    const ContinuationResult rescued =
+        small_sweep(kNodes, small_sweep_options(kCap, /*restoration=*/true), 0, 0.7);
+    ASSERT_TRUE(rescued.reached_p1) << trajectory(rescued);
+    EXPECT_EQ(rescued.proposals_full_cost, 0) << trajectory(rescued);
+    for (const auto &step : rescued.steps) {
+        EXPECT_EQ(step.status, SolveStatus::kOptimal) << trajectory(rescued);
+    }
+    EXPECT_GE(rescued.steps[1].counters.restoration_entries, 1) << trajectory(rescued);
+}
+
+// =============================================================================
 // RETRY ECONOMICS (continuation.h's RETRY ECONOMICS note).
 //
 // THE FIXTURE, and why it is this one. F7CollocationChain
@@ -1130,7 +1271,15 @@ TEST(Continuation, ColdStepFollowsTheSameBudgetRule) {
 // asserted as such, is the ORDERING -- an abandoned proposal costs strictly
 // less than the same proposal paid in full, the two arms propose the same
 // parameter values, and the converged steps are identical between them.
-TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
+//
+// RELEASE ONLY: the counts are Release's (Debug takes a route of its own), and arms A and F, which
+// run long restoration phases, cost minutes in Debug. The claims are asserted in every build by the
+// small tests above.
+TEST(Continuation, ProbeBudgetExactCountsAtOneHundredNodes) {
+#if !HVEN_TEST_RELEASE_BUILD
+    GTEST_SKIP() << "exact counts of a Release build; the small tests above assert the claims in "
+                    "every build";
+#endif
     const auto make_options = [] {
         constexpr int kFailingProposalCap = 200;
         // The bench's own settings (bench/bench_scale.cpp bench_options), so
@@ -1259,8 +1408,8 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // Declared pin change: 200 -> 18 on MKL -- the grey re-read
     // reads the cap-pinned QPs' converged grey admissions dependent; majors,
     // minors and statuses unchanged. Accelerate UNOBSERVED.
-    // With the QP-failure retry ladder: CONFIG-SPLIT at the 200 cap -- Release 559, Debug 501 (the
-    // restoration phase's factorizations; majors, minors and the status agree).
+    // With the QP-failure retry ladder, at the 200 cap: Release 559 (Debug read 501 while this test
+    // still ran there: the restoration phase's factorizations; majors, minors and status agreed).
     // macOS (Accelerate) Release reads 686 (CI run 44991274789); Windows Release reads 559.
     // An off-reference Intel Linux Release runner (Xeon 6975P-C, avx512, mkl_auto_branch=14; CI
     // run 45064036804) reads 558: off the reference build, 558 or 559 is accepted (recorded).
@@ -1271,12 +1420,10 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // reference build 558, 559 or 560 is accepted (recorded).
 #if defined(USE_ACCELERATE_SPARSE)
     constexpr Index kArmAFactorizations = 686;
-#elif defined(NDEBUG)
-    constexpr Index kArmAFactorizations = 559;
 #else
-    constexpr Index kArmAFactorizations = 501;
+    constexpr Index kArmAFactorizations = 559;
 #endif
-#if defined(NDEBUG) && !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
+#if !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     hven::test_support::record_off_reference_route(
         "Continuation.probe_budget_arm_a_factorizations",
         std::to_string(off.steps[1].counters.factorizations));

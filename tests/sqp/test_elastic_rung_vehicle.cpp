@@ -47,8 +47,7 @@ using hven::test_support::F7InconsistentChain;
 // The sizes step 2a measures. RELEASE SWEEPS ALL FOUR; DEBUG SWEEPS THE TWO
 // SMALL ONES, and that split is declared rather than quiet: the cost this cell
 // exists to measure is O(n) walk minors each costing O(n) work, so N = 800 is
-// 30 s in Release and would be minutes in Debug -- a second
-// `Continuation.ProbeBudgetBoundsAFailingProposal` is not worth a pin that the
+// 30 s in Release and would be minutes in Debug -- a cost not worth paying for a pin that the
 // two small sizes already carry (the firing MECHANISM is size-independent; what
 // grows with N is only its price, which is a Release measurement anyway).
 #if defined(NDEBUG)

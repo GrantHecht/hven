@@ -137,6 +137,25 @@ MKL pin is 18; macOS run
 Accelerate pinned to one thread by B0) reads 18, so the test asserts 18 on both backends. The
 pre-E2 304 / 303 are history.
 
+**LATER DISPOSITION (2026-12-22) — append-only; nothing above is altered.** The 100-node counts now
+live in `Continuation.ProbeBudgetExactCountsAtOneHundredNodes`, Release only;
+`Continuation.ProbeBudgetBoundsAFailingProposal` keeps the name but is a small problem that asserts
+a bound and no count. Arm A's failed proposal reads **686** factorizations on Accelerate (the MKL
+pin is 559), and a Release build with `HVEN_ENABLE_SANITIZERS` reads **685**. The difference is
+round-off, not a sanitizer finding (observed on macOS, arm64, one Accelerate thread):
+
+- *It follows the library's build, not the test's.* Ordinary and instrumented objects of the test,
+  each linked with the ordinary library, read 686; each linked with the instrumented library, 685.
+- *Where it starts.* In the solver traces the first differing value is the constraint violation of
+  the first step, in its last bit (0.8976080103973344 against ...346). In the failing solve the
+  first differing factorization count is a subproblem of 201 against 200.
+- *The ordinary build does the same.* With the start point moved by k * 1e-15 relative, k from -10
+  to 10, it reads 686 in 16 of 21 runs, 685 in two, and 652, 653 and 668 in one each. Majors (3),
+  minors (1202), status and restoration entries are the same in all 21.
+
+So this count is a property of one compilation, and the pin is kept for the ordinary Release build
+alone. Whether the MKL value moves in the same way is UNOBSERVED.
+
 ### M3-3 — the task-6b float columns cannot be pinned on this lane
 
 `tests/sqp/test_corpus_cells.cpp`,
