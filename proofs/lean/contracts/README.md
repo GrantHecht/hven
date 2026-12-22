@@ -964,6 +964,9 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     meaning with it. Lean: `exitState_certified`, and an example with three rows on which the two
     exits end at different points (`certified_exit_differs`, `certified_can_be_worse`), in the new
     module `SqpDriverRestoExit`. Row: RS-11.
+    Since then `infeasibility_certified` means a proof that the linearized constraints are infeasible
+    and is decided after this exit; the code tests the same expression as before under the name
+    `first_order_test_passed`, and the model's `certified` is that value.
     After the review (2026-12-22, one automated reader) the field `certified` is described as the
     code writes it: the flag also needs a claim and no refutation by the second-order check. The
     sheet had named one factor of it only. The model does not enforce this: `exitState` keeps an

@@ -20,9 +20,11 @@
 ///
 /// so that z - w + p runs over the box, cut off at the distance M from x on its absent sides;
 /// M = +inf is the statement itself. No l - x, u - x or J x is ever formed. One rounding is
-/// older than this code: the solver forms c as a value minus a bound. The exact difference lies
-/// between the two neighbours of c, so each right-hand side is the neighbour of -c on the side
-/// that weakens the proof.
+/// older than this code: the solver forms c as a value minus a bound. Where |c| >= 2^-969 the exact
+/// difference lies between the two neighbours of c, in every rounding mode and also where the
+/// environment flushes subnormal numbers to zero (which moves a difference by almost 2^-1022, or
+/// 2^-1021 if both numbers were flushed), and the right-hand side is the neighbour of -c on the
+/// side that weakens the proof. Where |c| is smaller, it is 2^-968 on that side.
 ///
 /// THE MARGIN. The verifier's gap must exceed
 ///
@@ -34,9 +36,11 @@
 /// errors per term, and its derivative one: together at most (m + 3) u times the sum above, to
 /// first order, which covers m up to about 1000. OUTSIDE that model, and not covered: terms that
 /// cancel inside a function (or a constant that cancels against the constraint's bound) and are
-/// much larger than those of the row, values from an iteration or a table, wrong derivatives, and
-/// a slope in a variable without a bound that comes out as exactly 0. The statement above does
-/// not depend on T: a margin only makes the test harder.
+/// much larger than those of the row, values from an iteration or a table, wrong derivatives, and,
+/// in a variable without a bound on one side or on both, a weighted slope that is 0 or points to
+/// the bound only by less than the rounding of its terms: the slope of the unrounded rows can then
+/// point to the open side. The statement above does not depend on T: a margin only makes the test
+/// harder.
 
 #include <string>
 
@@ -68,11 +72,14 @@ struct LinearizedRows {
                                             const Vec &upper, const Vec &y_e, const Vec &y_i,
                                             double distance, double margin);
 
+/// The distance is not tried for Jacobians with more nonzeros than this, both blocks together.
+inline constexpr Eigen::Index kDistanceNonzeros = 100'000;
+
 /// What was proved about the linearized constraints.
 struct LinearizedInfeasibility {
     /// They have no solution within the variable bounds.
     bool proved = false;
-    /// Set only when `proved` is false, empty when nothing was proved: a decimal number M such
+    /// Set only when `proved` is false, empty when nothing was proved or tried: a decimal M such
     /// that every solution within the bounds moves at least one variable by more than M in a
     /// direction in which it has no bound. Three digits, rounded down.
     std::string distance;
@@ -85,7 +92,10 @@ struct LinearizedInfeasibility {
 /// which the rounded ones give for rows with small integer entries. The distance is the largest
 /// of the three. It is at most half of @p infinite_bound.
 ///
-/// Cost: at most twelve exact products with the Jacobian; no factorization, no evaluation.
+/// Cost: at most three exact products with the Jacobian for the proof (weights that rounded sums
+/// already show to leave a slope towards an absent side are not tried) and at most nine for the
+/// distance, which is tried only up to kDistanceNonzeros; no factorization, no evaluation. The
+/// exact products are the expensive part, and nothing interrupts them.
 /// Sizes that disagree, or an exception of the verifier, are no proof; nothing is thrown.
 [[nodiscard]] LinearizedInfeasibility
 prove_linearized_infeasible(const LinearizedRows &rows, const Vec &lower, const Vec &upper,

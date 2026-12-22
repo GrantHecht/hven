@@ -36,7 +36,8 @@ the returned point, have no solution within the variable bounds. This is proved 
 arithmetic from the constraint values and the Jacobian that the solve formed from your functions
 at that point; errors in those values are not covered. The proof must hold with a small margin for
 rounding errors in your functions; the margin is a safeguard, not a guarantee. False means that no
-such proof was found, and nothing more.
+such proof was found, and nothing more: the problem may still be infeasible. The message says what
+was found instead.
 
 What it says about the problem itself depends on the constraints:
 
@@ -46,12 +47,12 @@ What it says about the problem itself depends on the constraints:
 - Otherwise it is a statement about the linearization at this point only. `x*y*z = 1` at the origin
   has the linearization `-1 = 0`, which has no solution, but `(1, 1, 1)` solves the problem.
 
-An infeasible problem can end without the flag. This is common when variables have no bounds: a
-slope of the violation that is not exactly zero, however small, can then allow a long step that
-satisfies the linearized constraints; and where no step does, the proof still needs multipliers
-that are exact in double precision. Finite bounds on the variables make the proof much easier.
-Give realistic bounds, not very large ones: the margin grows with them, and with bounds of about
-`1e13` or more even contradictory constraints can lose the flag.
+An infeasible problem can end without the flag. When variables have no bounds, the flag is the
+exception, also for convex problems: a slope of the violation that is not exactly zero, however
+small, can then allow a long step that satisfies the linearized constraints; and where no step does,
+the proof still needs multipliers that are exact in double precision. Finite bounds on the variables
+make the proof much easier. Give realistic bounds, not very large ones: the margin grows with them,
+and with bounds of about `1e13` or more even contradictory constraints can lose the flag.
 
 Without the flag, the message can still state a distance `M` that was proved in the same way: every
 solution of the linearized constraints within the variable bounds moves at least one variable by
@@ -59,7 +60,12 @@ more than `M`, in a direction in which it has no bound. `M` is measured from the
 the units of your variables. If the equality constraints are affine and the inequality constraints
 convex, and your values and derivatives are exact, the same holds for every feasible point of the
 problem. For `1 - x/1e6 <= 0`, ended at `x = 0`, the message states `9.99e+05`; the solutions begin
-at `1e6`. The larger `M` is, the more it depends on small errors in your derivatives.
+at `1e6`. The larger `M` is, the more it depends on small errors in your derivatives. `M` is not
+tried when the constraint Jacobian has more than 100,000 nonzeros.
+
+The proof is tried once, after the solve has ended, and neither `common.time_limit_seconds` nor a
+stop request interrupts it: at most three exact products with the constraint Jacobian, which can
+take seconds with millions of nonzeros.
 
 - **Interior-point engine:** only uncertified, with stop reason `kRestorationLocallyInfeasible`.
   Feasibility restoration converged to a point that is still infeasible.

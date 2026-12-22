@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <random>
 #include <string>
@@ -19,6 +20,10 @@
 #include <hven/detail/sqp/globalization/linearized_infeasibility.h>
 
 #include "qp/support/cert_exact_oracle.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <xmmintrin.h>
+#endif
 
 namespace {
 
@@ -229,23 +234,114 @@ TEST(LinearizedInfeasibility, ThePrintedDistanceIsNeverAboveAVerifiedOne) {
 }
 
 TEST(LinearizedInfeasibility, TheRightSideMovesToTheWeakNeighbour) {
-    // One variable fixed at 0, one row whose value c is the smallest positive number: the
-    // caller's value minus the caller's bound can be 0, so this is no proof, whatever the sign
-    // of the weight; twice that number is one.
-    const double eta = cert::kEtaSubnormal;
-    const double two_eta = cert::succ(eta); // not 2 * eta: a flushing environment gives 0
+    // One variable fixed at -1, linearized at 0, one row c + z = 0: solved exactly when c = 1. The
+    // exact value behind a computed c = 1 + 2^-52 can be 1, so this is no proof, whatever the sign
+    // of the weight; the next number is one.
+    const double next = cert::succ(1.0);
     for (const double sign : {1.0, -1.0}) {
-        System s({0.0}, {0.0}, {0.0});
-        s.equalities({sign > 0.0 ? eta : -eta}, {{1.0}}, {sign});
+        System s({0.0}, {-sign}, {-sign});
+        s.equalities({sign * next}, {{1.0}}, {sign});
         EXPECT_FALSE(s.excluded(kInf, 0.0)) << sign;
-        s.rows.ce(0) = sign > 0.0 ? two_eta : -two_eta;
+        s.rows.ce(0) = sign * cert::succ(next);
         EXPECT_TRUE(s.excluded(kInf, 0.0)) << sign;
     }
-    System i({0.0}, {0.0}, {0.0});
-    i.inequalities({eta}, {{1.0}}, {1.0});
+    System i({0.0}, {-1.0}, {-1.0});
+    i.inequalities({next}, {{1.0}}, {1.0});
     EXPECT_FALSE(i.excluded(kInf, 0.0));
-    i.rows.ci(0) = two_eta;
+    i.rows.ci(0) = cert::succ(next);
     EXPECT_TRUE(i.excluded(kInf, 0.0));
+}
+
+// Sets flush-to-zero (on x86-64 with denormals-are-zero) and restores the environment.
+class FlushToZero {
+  public:
+    explicit FlushToZero(bool on) {
+#if defined(__x86_64__) || defined(_M_X64)
+        saved_ = _mm_getcsr();
+        if (on) {
+            _mm_setcsr(static_cast<unsigned>(saved_) | 0x8040u);
+        }
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+        __asm__ __volatile__("mrs %0, fpcr" : "=r"(saved_));
+        const std::uint64_t set = saved_ | (on ? std::uint64_t{1} << 24 : std::uint64_t{0});
+        __asm__ __volatile__("msr fpcr, %0" : : "r"(set));
+#else
+        (void)on;
+#endif
+    }
+    ~FlushToZero() {
+#if defined(__x86_64__) || defined(_M_X64)
+        _mm_setcsr(static_cast<unsigned>(saved_));
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+        __asm__ __volatile__("msr fpcr, %0" : : "r"(saved_));
+#endif
+    }
+    FlushToZero(const FlushToZero &) = delete;
+    FlushToZero &operator=(const FlushToZero &) = delete;
+
+  private:
+    std::uint64_t saved_ = 0;
+};
+
+TEST(LinearizedInfeasibility, TinyValuesAreNoProofInEitherEnvironment) {
+    // c + z = 0 linearized at 0 with z fixed, built in the normal environment.
+    struct Case {
+        const char *what;
+        System system;
+        bool proof;
+    };
+    std::vector<Case> cases;
+    const auto add = [&](const char *what, double c, double z, bool proof) {
+        for (const double sign : {1.0, -1.0}) {
+            System s({0.0}, {sign * z}, {sign * z});
+            s.equalities({sign * c}, {{1.0}}, {sign});
+            cases.push_back({what, s, proof});
+        }
+    };
+    add("solved by z = 2^-1030", -0x1p-1030, 0x1p-1030, false);
+    add("solved by z = -2^-1030", 0x1p-1030, -0x1p-1030, false);
+    // A value 2^-1022 minus a constraint bound of 2^-1023 that is read as 0: the exact difference
+    // is 2^-1023, and z = -2^-1023 solves the row.
+    add("a flushed constraint bound", 0x1p-1022, -0x1p-1023, false);
+    // Both read as 0: 1.5 * 2^-1023 - (-1.5 * 2^-1023) gives c = 0, and the exact difference is
+    // 1.5 * 2^-1022, more than 2^-1022.
+    add("value and constraint bound flushed", 0.0, -0x1.8p-1022, false);
+    add("below the threshold", cert::pred(0x1p-969), 0.0, false);
+    add("at the threshold", 0x1p-969, 0.0, true);
+    for (const bool flush : {false, true}) {
+        for (Case &k : cases) {
+            bool proof = false;
+            bool other_sign = false;
+            {
+                const FlushToZero env(flush);
+                proof = k.system.excluded(kInf, 0.0);
+                k.system.y_e = -k.system.y_e;
+                other_sign = k.system.excluded(kInf, 0.0);
+                k.system.y_e = -k.system.y_e;
+            }
+            EXPECT_EQ(proof, k.proof) << k.what << (flush ? ", flush-to-zero" : "");
+            EXPECT_FALSE(other_sign) << k.what << (flush ? ", flush-to-zero" : "");
+        }
+    }
+}
+
+TEST(LinearizedInfeasibility, NoDistanceIsTriedOnALargeJacobian) {
+    // 1 - x/1e6 <= 0 and rows 0 x <= 1 of weight 0, stored.
+    for (const Eigen::Index nonzeros :
+         {hven::detail::kDistanceNonzeros, hven::detail::kDistanceNonzeros + 1}) {
+        System s({0.0}, {-kInf}, {kInf});
+        const auto rows = static_cast<std::size_t>(nonzeros);
+        std::vector<double> c(rows, -1.0), y(rows, 0.0);
+        Rows j(rows, {0.0});
+        c[0] = y[0] = 1.0;
+        j[0] = {-1e-6};
+        s.inequalities(c, j, y);
+        ASSERT_EQ(s.rows.Ji.nonZeros(), nonzeros);
+        expect_distance(s, nonzeros == hven::detail::kDistanceNonzeros ? "9.99e+05" : "");
+        s.lower(0) = -1e5;
+        s.upper(0) = 1e5;
+        expect_proof(s); // the proof itself has no such limit
+    }
 }
 
 TEST(LinearizedInfeasibility, ANegativeWeightOfAnInequalityCountsAsZero) {
@@ -274,6 +370,38 @@ TEST(LinearizedInfeasibility, APointOutsideItsOneBoundStillCounts) {
     expect_distance(s, "9.99e+05");
     s.rows.Ji.coeffRef(0, 0) = 1e-6; // now x >= 0 is the side that matters
     expect_proof(s);
+    // The mirror image: x = 1e-9 with x <= 0.
+    System m({1e-9}, {-kInf}, {0.0});
+    m.inequalities({1.0}, {{1e-6}}, {1.0});
+    expect_distance(m, "9.99e+05");
+    m.rows.Ji.coeffRef(0, 0) = -1e-6;
+    expect_proof(m);
+}
+
+TEST(LinearizedInfeasibility, TheOpenSideOfAHalfBoundedVariableIsCutOffNowhere) {
+    // Straight to the exact statement, past the early end of prove_linearized_infeasible: solved by
+    // x = 1e6 and by x = -1e6.
+    System up = small_slope(0.0, kInf);
+    System down({0.0}, {-kInf}, {0.0});
+    down.inequalities({1.0}, {{1e-6}}, {1.0});
+    for (const System *s : {&up, &down}) {
+        EXPECT_FALSE(s->excluded(kInf, 0.0));
+        EXPECT_FALSE(s->excluded(1.1e6, 0.0));
+        EXPECT_TRUE(s->excluded(0.9e6, 0.0));
+    }
+}
+
+TEST(LinearizedInfeasibility, TheEarlyEndLosesNoProof) {
+    // The slopes of three rows cancel exactly, (1 + e)^2 - (1 + 2e) - e^2 = 0 with e = 2^-52, but
+    // their rounded sum need not be 0.
+    System s({0.0}, {-kInf}, {kInf});
+    s.equalities({1.0, 0.0, 0.0}, {{1.0 + 0x1p-52}, {-(1.0 + 0x1p-51)}, {-0x1p-104}},
+                 {1.0 + 0x1p-52, 1.0, 1.0});
+    expect_proof(s);
+    // A negative weight of an inequality counts as 0, its slope too.
+    System n({0.0}, {-kInf}, {kInf});
+    n.inequalities({1.0, -1.0}, {{0.0}, {5.0}}, {1.0, -1.0});
+    expect_proof(n);
 }
 
 TEST(LinearizedInfeasibility, NonFiniteDataIsNoProof) {

@@ -1241,9 +1241,9 @@ apart directly rather than by inference:
                      not a reading.
   `kOptimal`         the sub-solve converged on the feasibility problem.
                      On this value, and only on it, the parent puts the
-                     CERTIFICATE gate to the returned point, so
-                     `SqpResult::infeasibility_certified` carries a
-                     decision rather than a structural `false`.
+                     first-order gate to the returned point; past it
+                     `SqpResult::infeasibility_certified` says whether
+                     the linearized constraints were proved infeasible.
   `kInfeasible`      the feasibility problem ITSELF raised a restoration
                      request, which nothing can service (a nested
                      restoration is refused); that refusal reads

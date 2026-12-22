@@ -8938,19 +8938,19 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
 
     // THE SECOND-ORDER CERTIFICATE
     // (detail/sqp/globalization/second_order_certificate.h, whose note and the design note
-    // docs/notes/2026-12-ainf-second-order-certificate.md are the argument). A certified
-    // kInfeasible asserts a local MINIMIZER of the violation h; the sub-solve's kOptimal is
-    // first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at saddles and
-    // maxima of h). ORDER: the existing first-order certificate gate runs FIRST -- the
+    // docs/notes/2026-12-ainf-second-order-certificate.md are the argument). kInfeasible
+    // with StopReason::kNone stands for a local MINIMIZER of the violation h; the sub-solve's
+    // kOptimal is first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at
+    // saddles and maxima of h). ORDER: the existing first-order certificate gate runs FIRST -- the
     // certificate-claim test and `feasibility_subsolve_certifies` -- and the check runs only at a
     // point that passes it, so never at a point stationary only for h + the proximity term.
     // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a
-    // critical cone {0} in either mode, a first-order fact) certifies; REFUTED (exact: a proved
-    // local decrease of h; differenced: a strictly lower point verified within the local radius at
-    // three shrinking scales) restarts the phase from the lower point, at most
+    // critical cone {0} in either mode, a first-order fact) keeps the verdict; REFUTED (exact: a
+    // proved local decrease of h; differenced: a strictly lower point verified within the local
+    // radius at three shrinking scales) restarts the phase from the lower point, at most
     // `advanced.max_restoration_escapes` times per entry, past which (or when the lower point
-    // cannot be evaluated) the exit is kInfeasible UNCERTIFIED with
-    // StopReason::kRestorationSecondOrderRefuted; LIMITED certifies to first order and says so
+    // cannot be evaluated) the exit is kInfeasible with
+    // StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a first-order one and says so
     // (SolveResult::infeasibility_second_order, and the message's detail); a work, time or stop
     // limit arriving inside the check is that limit's exit, never a verdict, while one already in
     // force when it starts makes it LIMITED with no work done. Every factorization it performs is

@@ -1256,6 +1256,8 @@ TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses
         o.advanced.equality_basis = basis;
         const SqpResult r = solve(m, o);
         ASSERT_EQ(r.status, SolveStatus::kInfeasible) << basis;
+        // Provable without bounds: the two rows have equal coefficients, so opposite weights cancel
+        // the slopes exactly, and the check also tries the weights rounded to 2^-10.
         EXPECT_TRUE(r.infeasibility_certified) << basis;
         EXPECT_EQ(r.stop_reason, StopReason::kNone) << basis;
         EXPECT_EQ(r.infeasibility_second_order,
@@ -1274,6 +1276,8 @@ TEST_P(SqpSecondOrderCertificate, AGenuinelyInfeasibleFlatProblemStaysCertified)
     const FnModel m = annulus();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    // Provable without bounds: the two rows have opposite coefficients at every point, so equal
+    // weights cancel the slopes exactly, and the check also tries the weights rounded to 2^-10.
     EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
@@ -1283,7 +1287,8 @@ TEST_P(SqpSecondOrderCertificate, ANonsmoothGenuineMinimumStaysCertifiedAndSaysI
     const FnModel m = lewispol();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-    // The slope of the kink row in x1 is -2 x1: only an exact 0 contradicts the other row.
+    // The slope of the kink row in x1 is -2 x1, and x1 has no bound: only an exact 0 gives a proof.
+    // Whether the solve returns 0 or a value near 1e-25 depends on the platform's arithmetic.
     EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
@@ -1558,6 +1563,7 @@ TEST_P(SqpSecondOrderCertificate, V3_2_DifferencedModeNeverPasses) {
     const FnModel m = convex_pair();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    // The rows of AConvexInconsistentPairStaysCertifiedAndPasses: the slopes cancel exactly.
     EXPECT_TRUE(r.infeasibility_certified);
     if (GetParam()) {
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);

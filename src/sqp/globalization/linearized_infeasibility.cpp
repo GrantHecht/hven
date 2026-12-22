@@ -72,13 +72,23 @@ std::span<const double> view(const Vec &v) {
     return {v.data(), static_cast<std::size_t>(v.size())};
 }
 
-// The right-hand sides of one block: the neighbour of -c on the weak side, by the sign of the
-// weight (its sign BIT: a subnormal weight has one too). Lowering c weakens a row of positive
-// weight, raising it one of negative weight.
+// The right-hand sides of one block: moved from -c to the weak side, by the sign of the weight (its
+// sign BIT: a subnormal weight has one too). Lowering c weakens a row of positive weight, raising
+// it one of negative weight.
 Vec weak_right_side(const Vec &c, const Vec &y) {
+    // A flush of a subnormal number can have moved c by almost 2^-1022, or by almost 2^-1021 if
+    // both numbers were flushed (then c is 0). Below 2^-969 the neighbours of c are not always as
+    // far as that; from there on they are. So succ and pred see only normal numbers here, of which
+    // they change the bit pattern in every environment.
+    constexpr double kSmall = 0x1p-969;
     Vec b(c.size());
     for (Eigen::Index i = 0; i < c.size(); ++i) {
-        b(i) = std::signbit(y(i)) ? cert::pred(-c(i)) : cert::succ(-c(i));
+        const bool negative = std::signbit(y(i));
+        if (std::abs(c(i)) < kSmall) {
+            b(i) = negative ? -2.0 * kSmall : 2.0 * kSmall;
+        } else {
+            b(i) = negative ? cert::pred(-c(i)) : cert::succ(-c(i));
+        }
     }
     return b;
 }
@@ -140,6 +150,38 @@ class LinearizedSystem {
             up_(2 * n_ + j) = absent(upper_(j)) ? 1.0 : 0.0;
         }
         return read(Vec::Zero(y_e.size()), Vec::Zero(y_i.size()), y_e, y_i, 0.0);
+    }
+
+    // True when rounded sums already show a slope that is not 0 towards an absent side: the gap is
+    // then -inf and there is no proof. Only a saving: false says nothing.
+    [[nodiscard]] bool open_slope_seen(const Vec &y_e, const Vec &y_i) const {
+        Vec slope = Vec::Zero(n_);
+        Vec size = Vec::Zero(n_);
+        Vec terms = Vec::Zero(n_);
+        const auto add = [&](const RowMatrix &jac, const Vec &y, bool clip) {
+            for (Eigen::Index i = 0; i < jac.outerSize(); ++i) {
+                if (clip && !(y(i) > 0.0)) {
+                    continue;
+                }
+                for (RowMatrix::InnerIterator it(jac, i); it; ++it) {
+                    const double term = it.value() * y(i);
+                    slope(it.col()) += term;
+                    size(it.col()) += std::abs(term);
+                    terms(it.col()) += 1.0;
+                }
+            }
+        };
+        add(rows_.Je, y_e, false);
+        add(rows_.Ji, y_i, true);
+        for (Eigen::Index j = 0; j < n_; ++j) {
+            // k products and k additions, twice their rounding errors, flushes included.
+            const double error = (terms(j) + 2.0) * 0x1p-52 * size(j) + terms(j) * 0x1p-1021;
+            if ((slope(j) > error && absent(lower_(j))) ||
+                (slope(j) < -error && absent(upper_(j)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
   private:
@@ -255,10 +297,13 @@ LinearizedInfeasibility prove_linearized_infeasible(const LinearizedRows &rows, 
                                      Weights{rounded_to(y_e, 0x1p-10), rounded_to(y_i, 0x1p-10)}};
         for (Weights &y : tried) {
             y.margin = linearized_rounding_margin(rows, lower, upper, y.e, y.i);
-            if (proves(system.gap(y.e, y.i, kInf, y.margin))) {
+            if (!system.open_slope_seen(y.e, y.i) && proves(system.gap(y.e, y.i, kInf, y.margin))) {
                 out.proved = true;
                 return out;
             }
+        }
+        if (rows.Je.nonZeros() + rows.Ji.nonZeros() > kDistanceNonzeros) {
+            return out;
         }
         const double cap = 0.5 * std::min(infinite_bound, kMax);
         double best = 0.0;

@@ -289,10 +289,11 @@ struct SolveResult {
     ///
     /// Tried only where the solve ends kInfeasible with stop reason kNone. The multipliers of the
     /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
-    /// prove it. False does not say that the linearized constraints have a solution. Without
-    /// bounds on the variables the proof often fails, also on an infeasible problem; `message` can
-    /// then state a proved distance: every such solution moves some variable by more than it, in a
-    /// direction in which that variable has no bound.
+    /// prove it. False says neither that the linearized constraints have a solution nor that the
+    /// problem is feasible. Without bounds on the variables the proof is the exception, also on a
+    /// convex infeasible problem. `message` says what was found instead, and can state a proved
+    /// distance: every such solution moves some variable by more than it, in a direction in which
+    /// that variable has no bound.
     ///
     /// Never set on an interrupted exit: a stop landing on the restoration phase's
     /// converged row leaves that phase's verdict alone (converged beats stop), so the

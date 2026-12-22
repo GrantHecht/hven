@@ -15,6 +15,7 @@
 #include <hven/core/compiler.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/experimental/options.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
@@ -235,8 +236,9 @@ TEST(InfeasibilityFlag, ACurvedInfeasibleProblemNeedsBoundsOrAnExactZeroSlope) {
 
 TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
     // xyz = 1 is feasible ((1, 1, 1)), but from (1, 0, 1) the solve ends at the origin, where the
-    // linearization is -1 = 0. The flag is true, and that is its meaning.
-    Model m(Vec{{1.0, 0.0, 1.0}});
+    // linearization is -1 = 0. The flag is true, and that is its meaning. The bounds keep the test
+    // from needing slopes that are exactly 0: a point near the origin has the same answer.
+    Model m(Vec{{1.0, 0.0, 1.0}}, 2.0);
     m.weight = 2.0;
     m.rows_e = 1;
     m.eq = [](const Vec &x) { return Vec{{x(0) * x(1) * x(2) - 1.0}}; };
@@ -252,23 +254,97 @@ TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
 }
 
-TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
-    // 3 - 3x <= 0, 2.3x <= 0, 1.7x <= 0 from 0.5, free. The sum of the violations is least at 0,
-    // where the largest violation (3) is worse than at the start (1.5). A point that passed the
-    // first-order test is returned all the same, proved or not; the slopes cancel only for
-    // 2.3a + 1.7b = 3, which the doubles near the phase's prices miss.
-    Model m(Vec::Constant(1, 0.5));
+/// 3 - 3x <= 0, twice 1.45x + x^2/4 <= 0 and t (1.3x + x^2) <= 0 from 0.5. For a small t >= 0 the
+/// sum of the violations is least near 0.1, where the largest one is 2.7; between 0.5 and 1.5,
+/// where restoration is entered, it is less.
+Model worse_where_the_sum_is_least(double bound, double t) {
+    Model m(Vec::Constant(1, 0.5), bound);
     m.weight = 1e-3;
-    m.rows_i = 3;
-    m.iq = [](const Vec &x) { return Vec{{3.0 - 3.0 * x(0), 2.3 * x(0), 1.7 * x(0)}}; };
-    m.iq_jac = [](const Vec &) { return Mat{{-3.0}, {2.3}, {1.7}}; };
+    m.rows_i = 4;
+    m.iq = [t](const Vec &x) {
+        const double q = 1.45 * x(0) + 0.25 * x(0) * x(0);
+        return Vec{{3.0 - 3.0 * x(0), q, q, t * (1.3 * x(0) + x(0) * x(0))}};
+    };
+    m.iq_jac = [t](const Vec &x) {
+        const double dq = 1.45 + 0.5 * x(0);
+        return Mat{{-3.0}, {dq}, {dq}, {t * (1.3 + 2.0 * x(0))}};
+    };
+    m.curvature = [t](const Vec &, const Vec &, const Vec &li) {
+        return Mat{{0.5 * (li(1) + li(2)) + 2.0 * t * li(3)}};
+    };
+    return m;
+}
+
+/// The proximity term moves the phase's answer a little, so that the first-order test refuses it.
+SqpOptions with_proximity() {
+    SqpOptions opts;
+    opts.experimental.set<experimental::SqpRestorationProximity>(1e-2);
+    return opts;
+}
+
+TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
+    // Free, and all four rows have weight 1: a proof needs slopes that add up to exactly 0, and the
+    // last one, near 1.5e-3, has bits far below those of the others.
+    const Model m = worse_where_the_sum_is_least(kInf, 1e-3);
+    const SqpResult entry = solve(m, with_proximity());
     const SqpResult r = solve(m);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     ASSERT_FALSE(r.infeasibility_certified) << "the premise: no proof";
-    EXPECT_NEAR(r.x(0), 0.0, 1e-6);
-    EXPECT_NEAR(r.feasibility, 3.0, 1e-5);
+    ASSERT_LT(entry.feasibility, r.feasibility) << "the premise: the entry point is the better one";
+    // A point that passed the first-order test is returned all the same, proved or not.
+    EXPECT_NEAR(r.x(0), 0.0985, 1e-4);
+    EXPECT_NEAR(r.feasibility, 2.7045, 1e-3);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_TRUE(says(r, kStationary)) << r.message;
+}
+
+TEST(InfeasibilityFlag, NothingIsClaimedWhenTheEntryPointIsPutBack) {
+    const Model m = worse_where_the_sum_is_least(10.0, 0.0);
+    const SqpResult plain = solve(m);
+    ASSERT_EQ(plain.status, SolveStatus::kInfeasible);
+    EXPECT_NEAR(plain.x(0), 0.1, 1e-5);
+    EXPECT_TRUE(plain.infeasibility_certified) << plain.message;
+
+    // The first-order test refuses the phase's answer, and the no-worse rule returns the entry
+    // point. The flag speaks only of a point that the phase reached.
+    SqpSolver solver(with_proximity());
+    const Model first = small_slope(); // leaves a distance behind in the solver object
+    const SqpResult before = solver.solve(detail::problem_ref(first), first.start_point());
+    ASSERT_TRUE(says(before, "moves at least one variable")) << before.message;
+    const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_GT(r.x(0), 0.4) << "the premise: the entry point is back";
+    ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_TRUE(says(r, "(uncertified: the restored point did not pass the first-order test"))
+        << r.message;
+    EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
+}
+
+TEST(InfeasibilityFlag, ARefutedPointIsNotCertifiedAlthoughItsLinearizationIsInfeasible) {
+    // 1 - x^2 <= 0 at 0: the linearization reads 1 <= 0, but the violation has a maximum there,
+    // which the second-order check sees. 1e4 (x - 50) <= 0 makes the row scaling act.
+    Model m(Vec::Zero(1), 100.0);
+    m.weight = 1e-3;
+    m.rows_i = 2;
+    m.iq = [](const Vec &x) { return Vec{{1.0 - x(0) * x(0), 1e4 * (x(0) - 50.0)}}; };
+    m.iq_jac = [](const Vec &x) { return Mat{{-2.0 * x(0)}, {1e4}}; };
+    m.curvature = [](const Vec &, const Vec &, const Vec &li) { return Mat{{-2.0 * li(0)}}; };
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        SqpOptions opts;
+        opts.advanced.max_restoration_escapes = 0;
+        opts.row_scaling = scaled;
+        const SqpResult r = solve(m, opts);
+        ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        ASSERT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted) << r.message;
+        ASSERT_EQ(r.x(0), 0.0);
+        EXPECT_EQ(r.scaling.active, scaled);
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
+    }
 }
 
 } // namespace
