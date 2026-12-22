@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -130,6 +131,10 @@ struct KernelOptions {
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
     /// those of the end.
     std::function<void(const TraceEvent &)> trace;
+    /// Null, or a flag that asks the solve to end. It is read before each iteration of both phases
+    /// and nowhere else, so the start and an iteration that has begun are completed. The solve then
+    /// ends with kIterationLimit and kStopRequested.
+    const std::atomic<bool> *stop = nullptr;
 };
 
 enum class KernelStatus : std::uint8_t {
@@ -164,6 +169,7 @@ enum class KernelReason : std::uint8_t {
     kFarkasCertificate,      ///< `multipliers` proves infeasibility
     kIterationCap,           ///< the iteration limit
     kPhase1Budget,           ///< half of it, at least 1
+    kStopRequested,          ///< KernelOptions::stop was set
     kInfeasibleUncertified,  ///< no feasible point found and no proof: the problem can be feasible
     kFeasibilityUncertified, ///< no violated side was left, but the end point failed its tests, a
                              ///< second time after a release

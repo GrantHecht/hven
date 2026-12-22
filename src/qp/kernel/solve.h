@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 
+#include <hven/detail/core/stop_poll.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -173,6 +174,14 @@ class Solve {
     }
     // The same for a reason found here: the layer counts it.
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
+    // True: the caller has asked for the end, and the solve has ended.
+    bool stopped() {
+        if (!stop_flag_set(options_.stop)) {
+            return false;
+        }
+        end(KernelStatus::kIterationLimit, KernelReason::kStopRequested);
+        return true;
+    }
     // Phase 1 has no violated side left.
     Next hand_over();
     // The only way to kFeasible, right after both tests have passed at x; before the optimality

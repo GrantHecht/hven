@@ -1319,6 +1319,9 @@ void Solve::phase1(Index cap) {
         if (k_ == length_ && reset(ResetKind::kSequenceEnd) == Next::kEnd) {
             return;
         }
+        if (stopped()) {
+            return;
+        }
         if (iterations_ == cap) {
             end(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
             return;
@@ -1593,6 +1596,8 @@ std::string_view to_string(KernelReason reason) {
         return "iteration_cap";
     case KernelReason::kPhase1Budget:
         return "phase1_budget";
+    case KernelReason::kStopRequested:
+        return "stop_requested";
     case KernelReason::kInfeasibleUncertified:
         return "infeasible_uncertified";
     case KernelReason::kFeasibilityUncertified:

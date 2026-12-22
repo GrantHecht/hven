@@ -5,6 +5,7 @@
 // says why it ended, where, and by which steps.
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -576,6 +577,36 @@ TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     EXPECT_EQ(r.optimality.steps, 0);
     EXPECT_EQ(r.optimality.steps_booked, 0);
     EXPECT_EQ(r.optimality.steps_exact_descent, 0);
+}
+
+TEST_F(OptimalityPhase, AStopEndsThePhaseBeforeTheNextIteration) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    std::atomic<bool> stop{false};
+    options.stop = &stop;
+    KernelResult r = solve(q.input()); // a flag that is not set changes nothing
+    const std::vector<TraceEvent> armed = trace;
+    options.stop = nullptr;
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(solve(q.input()).x, r.x);
+    ASSERT_EQ(trace.size(), armed.size());
+    for (std::size_t i = 0; i < trace.size(); ++i) {
+        EXPECT_EQ(trace[i].kind, armed[i].kind);
+        EXPECT_EQ(trace[i].label, armed[i].label);
+        EXPECT_EQ(trace[i].value, armed[i].value);
+    }
+
+    KernelOptions o;
+    o.stop = &stop;
+    o.trace = [&](const TraceEvent &e) { stop = stop || e.kind == TraceKind::kStep; };
+    r = minimize(q.input(), {}, o);
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kStopRequested);
+    EXPECT_EQ(r.iterations, 2); // one of phase 1, and the step to the row
+    EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
+    r = solve(q.input(), {StartKind::kWarm, r.x, r.labels});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(r.x, (std::vector<double>{10.0, -6.0}));
 }
 
 TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
