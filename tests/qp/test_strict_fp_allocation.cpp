@@ -185,6 +185,27 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
     EXPECT_EQ(n.guarded, 0);
 }
 
+// Two rows determine two variables without sides, so the sides come from the block of both.
+TEST_F(StrictAllocation, TheSidesDerivedFromABlock) {
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    const std::array<std::int64_t, 3> start{0, 3, 6};
+    const std::array<std::int64_t, 6> column{0, 1, 2, 0, 1, 2};
+    const std::array<double, 6> value{-0.1, 1.0, -0.1, -0.3, 0.1, 1.0};
+    const std::array<double, 2> side{0.0, 0.0};
+    const std::array<int, 2> exponent{0, 0};
+    const std::array<double, 3> lower{0.0, -kInfinity, -kInfinity};
+    const std::array<double, 3> upper{1.0, kInfinity, kInfinity};
+    DerivedSides out;
+    const Count n = run([&] {
+        out = derive_sides({start, column, value, side, side, exponent}, side, side, lower, upper,
+                           1e20, 1e-9);
+    });
+    EXPECT_EQ(out.blocks_used, 1);
+    EXPECT_EQ(out.sides, 4);
+    EXPECT_GT(n.calls, 0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
 TEST_F(StrictAllocation, TheDescentCertificate) {
     const std::array<double, 2> x{0.5, 0.5};
     const std::array<double, 2> d{1.0, -1.0};

@@ -365,6 +365,32 @@ TEST(KernelDerivedSides, ASideForTheSecondMarginOnly) {
     }
 }
 
+// x0 - 3 x1 is 0 in the first row and at least 6e-7 / 0.7 in the second, but for the rounding of
+// the coefficients, and x0 is free. The derived sides bound it by 3 * 2^30. The gap is more than
+// ten weighted tolerances, so no point is within the tolerance. The limits of the row test are
+// larger there: a point passes, the solve starts at it, and without the derived sides it ends
+// feasible.
+TEST(KernelDerivedSides, AProofByTheDerivedSidesAndTheFirstMargin) {
+    const Qp q({{0.1, -0.3}, {0.7, -2.1}}, {{0.0, 0.0}, {6e-7, kInf}},
+               {{-kInf, kInf}, {0.0, 0x1p30}});
+    KernelStart start;
+    start.x = {3.0 * 0x1p30, 0x1p30};
+    const KernelResult without = solve(q.input(), true, start);
+    ASSERT_EQ(without.status, KernelStatus::kFeasible);
+    EXPECT_GT(without.row_violation_abs, 1e-9);
+    const Derived d = solve_derived(q, q.input(), start);
+    ASSERT_EQ(d.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(d.r.reason, KernelReason::kFarkasCertificate);
+    EXPECT_EQ(d.r.derived_sides.certified, 1);
+    EXPECT_EQ(d.r.proofs.limit_margin, 0);
+    // The derived sides are part of the proof: the multipliers alone show nothing.
+    EXPECT_TRUE(proves(q, d));
+    EXPECT_FALSE(q.proves_infeasible(d.r.multipliers, true));
+    // The point returned with the proof passes the row test.
+    EXPECT_TRUE(accepts(q.input(), d.r.x, d.r.snapped, true));
+    EXPECT_EQ(d.r.rows_beyond_tol, 0);
+}
+
 // Two rows in two free variables: no side follows, and no second reading is made.
 TEST(KernelDerivedSides, NoSideFollows) {
     const Qp q({{1.0, 1.0}, {1.0, 1.0}}, {{-kInf, 0.0}, {2.01e-9, kInf}},
@@ -554,6 +580,7 @@ TEST(KernelDerivedSides, RandomProblemsWithOpenSides) {
         }
         if (with.r.derived_sides.certified == 1) {
             ASSERT_TRUE(proves(q, with)) << c;
+            // True of this set, not in general: AProofByTheDerivedSidesAndTheFirstMargin.
             ASSERT_NE(without.status, KernelStatus::kFeasible) << c;
             won += without.status == KernelStatus::kNumericalError ? 1 : 0;
         } else {
