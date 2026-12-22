@@ -953,6 +953,12 @@ void Solve::derive_sides() {
 }
 
 Solve::Opening Solve::open_pairs() {
+#ifdef HVEN_TESTING
+    if (testing::FeasibilityKernelSeam::skips_opening &&
+        testing::FeasibilityKernelSeam::skips_opening()) {
+        return Opening::kNothing;
+    }
+#endif
     if (opening_tried_) {
         return Opening::kNothing;
     }

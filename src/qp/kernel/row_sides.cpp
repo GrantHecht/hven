@@ -44,6 +44,12 @@ Solve::Move Solve::move_row_sides() {
     if (sides_moved_) {
         return Move::kNothing;
     }
+    // The sides kept here are those that the tests of an end read from now on. An opening after the
+    // move would change the sides of phase 1 and not these.
+    if (!opening_tried_) {
+        raise(BasisReason::kLuContractViolation);
+        return Move::kEnd;
+    }
     BeforeMove before;
     const auto slacks = [this](std::vector<double> &v) { return std::span(v).subspan(at(n_)); };
     const std::span<double> lower = slacks(p_.lower);

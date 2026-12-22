@@ -287,7 +287,8 @@ class Solve {
     // factors, which are now made anew. kDone: that has repaired the basis, and the iteration is
     // over. kEnd: it has failed and has ended the solve.
     Work freshen_optimum();
-    // Once in a solve. Phase 1 goes on, unless nothing has changed.
+    // Once in a solve, and only after open_pairs(): anything else is a defect and ends the solve as
+    // one. Phase 1 goes on, unless nothing has changed.
     Move move_row_sides();
     void undo_move();
     void limit_tolerances(std::span<double> lower, std::span<double> upper) const;

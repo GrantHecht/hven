@@ -767,6 +767,21 @@ TEST_F(FeasibilityKernelSeams, ALabelThatTheLayerRefusesEndsTheSolve) {
     EXPECT_EQ(events(trace, TraceKind::kVerifier).size(), 1U);
 }
 
+// The move keeps the sides that the tests of an end read from then on. A later opening would not
+// reach them, so a move without an earlier try to open is a defect.
+TEST_F(FeasibilityKernelSeams, TheRowSidesAreMovedOnlyAfterTheOpeningWasTried) {
+    q = Qp({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}});
+    KernelResult r = find_feasible_point(q.input(), {}, KernelOptions{});
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.row_sides.moved, 1);
+
+    KernelSeam::skips_opening = [] { return true; };
+    r = find_feasible_point(q.input(), {}, KernelOptions{});
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
+    EXPECT_EQ(r.row_sides.moved, 0);
+}
+
 // ---- the last optimum before a move of the row sides ------------------------------------------
 
 // x0 goes to the second row and replaces its slack. The multipliers of the stored rows, which are

@@ -6,13 +6,14 @@
 // feasibility_kernel_seam.h -- a test seam on the QP kernel's feasibility phases
 // (src/qp/kernel/feasibility_kernel.cpp), on the HVEN_TESTING convention of docs/testing.md.
 //
-// WHAT IT DOES. Per-thread hooks sit at six places of the solve: after phase 0 and before the end
+// WHAT IT DOES. Per-thread hooks sit at seven places of the solve: after phase 0 and before the end
 // point is tested (the hook may move x; the rows and the shifts are then read there), where a label
 // is asked to become superbasic (the hook may refuse, as the basis layer does for a contract
 // violation), after a release (the hook may hide a violated label), where the return to a saved
 // point asks whether a label may enter the basis (the hook may say that repairs have barred it),
-// and after the solve for the multipliers of phase 1 (the hook may change them; it is told whether
-// the factors were updated since they were made). Everything that follows is the production code.
+// after the solve for the multipliers of phase 1 (the hook may change them; it is told whether the
+// factors were updated since they were made), and where the snapped pairs are to be opened (the
+// hook may leave that out). Everything that follows is the production code.
 //
 // WHY. No input is known that begins or ends phase 1 at a chosen point off its working rows (phase
 // 0 puts the basic variables of a start back onto them), that makes the layer refuse a label, or
@@ -20,7 +21,8 @@
 // factors put a multiplier off is a matter of rounding, and a solve that is off by much is caught
 // by its check. A failing row that phase 1 does not see after a release cannot come from input
 // here: the violation is above the limit, the row counts as violated from half of it on, and the
-// rounding of its activity is smaller than the rest.
+// rounding of its activity is smaller than the rest. And the solve always tries the opening before
+// it moves the row sides; what the move does otherwise cannot be seen from input.
 //
 // It compiles to nothing without HVEN_TESTING.
 
@@ -40,6 +42,7 @@ struct FeasibilityKernelSeam {
     static inline thread_local std::function<bool(basis::Index)> hides_after_release{};
     static inline thread_local std::function<bool(basis::Index)> barred_at_return{};
     static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
+    static inline thread_local std::function<bool()> skips_opening{};
 
     static void reset() {
         after_phase0 = nullptr;
@@ -48,6 +51,7 @@ struct FeasibilityKernelSeam {
         hides_after_release = nullptr;
         barred_at_return = nullptr;
         on_multipliers = nullptr;
+        skips_opening = nullptr;
     }
 };
 

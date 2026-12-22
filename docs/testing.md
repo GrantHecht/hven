@@ -1797,6 +1797,7 @@ under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`FeasibilityKernelSe
 * `barred_at_return(label)` says at the return to a saved point that repairs have barred a label.
 * `on_multipliers(pi, updated)` may change the multipliers of phase 1 after the check of their solve. `updated` says
   whether the factors were updated since they were made.
+* `skips_opening()` leaves out the opening of the snapped pairs, as a wrong order of the late steps of phase 1 would.
 
 **Why it is needed.** The final correction, the release of failing rows, the return and the test of the point put
 back into its bounds are the answer to rare points. A chosen point off its working rows (phase 0 puts the basic
@@ -1805,6 +1806,7 @@ a release and the return are not known to follow from any input. A failing row t
 release cannot follow from one: its violation is above the limit, half the limit makes it a violated row, and the
 rounding error of its activity is below the rest. An error of the multipliers that comes from updated factors is
 rounding noise, so what the factorization before a move of the row sides prevents cannot be shown from input.
+Nor can the check that the row sides are moved only after the opening was tried: the order of the calls sees to it.
 **What it is not faithful for:** `barred_at_return` gives the answer, not the state: the layer's removal counts stay
 as they are, so a test may read which way the return went, not what a later repair would do. The errors that the
 tests give to `on_multipliers` are larger than any an accepted solve leaves: they show what the rule does, not how
