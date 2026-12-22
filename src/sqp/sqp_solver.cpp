@@ -14302,7 +14302,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             caller_scale_declared.ce = caller_ev.ce;
             caller_scale_declared.ci = caller_ev.ci;
             caller_scale_declared.measured = true;
-            caller_scale_declared.duals_measured = true;
+            // An exit that cleared its multipliers has no dual measurement, scaled or not.
+            caller_scale_declared.duals_measured = !(stash.measured && !stash.duals_measured);
             caller_scale_declared.lambda_i_at = detail::engine_rows(out).lambda_i;
             caller_scale_declared.z_at = out.z;
         } else {

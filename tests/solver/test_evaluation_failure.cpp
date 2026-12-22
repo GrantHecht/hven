@@ -1743,6 +1743,8 @@ TEST(ClearedDualExit, AHessianAloneDoesNotKeepAScaledSolveFromMeasuringItsPoint)
     EXPECT_EQ(r.f, 125.0);
     EXPECT_EQ(r.feasibility, 0.0);
     EXPECT_TRUE(std::isfinite(r.convergence.stationarity));
+    EXPECT_TRUE(std::isnan(r.stationarity)) << "as on an unscaled solve";
+    EXPECT_TRUE(std::isnan(r.complementarity));
     EXPECT_EQ(r.evaluation_errors.count, 0);
     EXPECT_TRUE(all_zero(r.lambda));
     EXPECT_TRUE(all_zero(r.z));

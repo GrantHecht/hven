@@ -179,6 +179,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   a solve that ended at a point that is not finite (`kNonFiniteStart`, `kNonFiniteIterate`)
   returned `lambda` zero and, at an active bound, a `z` measured again for that `lambda`; it too is
   now zero, in the result and in the warm starts.
+- **Changed: a scaled solve that ends with its multipliers cleared** (`kRestorationNonFinite`, or a
+  subproblem that is not finite) reports `stationarity` and `complementarity` as NaN (not
+  measured), as an unscaled solve already did. It reported numbers for multipliers of zero. Status,
+  point, objective and feasibility are unchanged.
 - **Fixed: no subproblem is solved at a point whose objective is NaN.** Where the solve moved an
   iterate that was outside its bounds by rounding back onto them and the objective was NaN there,
   the next subproblem was built with a zero gradient and empty Jacobians. The solve now stops at

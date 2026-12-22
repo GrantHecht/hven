@@ -1680,10 +1680,8 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
                     ASSERT_EQ(r.z.size(), 2);
                     EXPECT_TRUE((r.z.array() == 0.0).all()) << r.z.transpose();
                     EXPECT_EQ(r.f, d.f(r.x));
-                    if (!r.scaling.active) {
-                        EXPECT_TRUE(std::isnan(r.stationarity)) << "no prices, no stationarity";
-                        EXPECT_TRUE(std::isnan(r.complementarity));
-                    }
+                    EXPECT_TRUE(std::isnan(r.stationarity)) << "no prices, no stationarity";
+                    EXPECT_TRUE(std::isnan(r.complementarity));
                     ASSERT_EQ(r.scaling.active, o.row_scaling) << "premise";
                     ASSERT_EQ(r.scaling.columns_active,
                               o.column_scaling == hven::SqpColumnScaling::kAlways)
