@@ -83,7 +83,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -243,6 +243,22 @@ names the review commit of its group (the Lean docstrings carry no review status
   covered: the proof steps, and any C++ procedure; no code computes the certificate yet. It gives no
   permitted wording.
 
+- **Group 18, the rule for the radii** (`RestoRadius`) — independent statement review, 2026-12-21, by two
+  readers, in three versions of the text, read before it was committed. First version (52 theorems): "SIGNOFF:
+  no", 44 FAITHFUL, 6 FAITHFUL WITH NOTE, 2 NOT FAITHFUL with one cause: the two theorems on nonlinear rows
+  spoke of the radii of some valid multiplier, not of one that passed the test. They were replaced by
+  `Accepts.weighted_ge` and `Accepts.not_feasible`, which the first reader wrote. Second version (50
+  theorems): the first reader signed off all but these two; the second reader signed off these two. Third
+  version: `satisfied_row_needed` was replaced, mostly by a text of the first reader, and the second reader
+  read it: FAITHFUL WITH NOTE. The second reader also read a draft of the README text for this module and found
+  one sentence false: the row "the rule" did not say that the steps must end in the box. The reader's own
+  sentence stands there now. `RestoRadius` at `25207d6e9` differs from the third version in three docstrings only,
+  in the second reader's words, which no other reader has seen. Read by no reader: this record, the words
+  "after every step that ends in the box and stays within the radii" in the row "closed form", and the entry
+  for the module in `QpKernelProofs.lean`. Not covered: the proof steps, rounding, the attribution to
+  Oettli and Prager (not checked against the source), whether the rule chooses good radii, and any C++
+  procedure. It gives no permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
@@ -309,6 +325,7 @@ Linux implementations.
 | `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
 | `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
 | `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
+| `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, and examples of its limits (group 18) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 (independent review at `f67159034`, with a 19-row per-theorem classification; see Independent
@@ -1165,7 +1182,7 @@ Three kinds of result, not to be confused:
 | `TermRep` | `step_measure_lt_rep`, `no_infinite_run_rep`, `stutter_bound`; countermodels `no_bar_diverges`, `data_change_diverges`, `stutter_between_only_fails`; examples `line_run`, `lineQP_reaches`, `model_reaches`, `frozen_at_bound_no_run` | no infinite run across basis repairs when a label removed twice may not enter again; without that bar, or when the data change without a repair, there is one | exact arithmetic; finitely many stationary values per epoch (a working set may have a line of stationary points, `line_run`); departures have positive length; the three countermodels are about the abstract machine, not a QP; the examples are two small convex QPs |
 | `ResetModel` | `reentry_bound`, `bound_attained`, `bound_fails_without_raise` | at most `2 + √(M/5)` re-entries to phase 1 in `M` minor iterations; this fails if a re-entry does not lengthen the sequence | counters only |
 | `Phase1Labels` | `superbasic_count`, `solves_le`, `tried_once`, `next_pass_differs`, `pass_separated`, `cut_short_by_restart`, `part_path`, `basis_path` | the number of superbasics does not rise at a step; at most `nx` direction solves between two restarts of a pass; a variable with equal bounds never becomes superbasic, if the partition rule holds at the start | label moves of phase 1 only; which variables have equal bounds is given; termination of phase 1 is not claimed |
-| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `entry_then_phase1_sides`, `exit_relabel`, `one_sided_escapes`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds, and every nonbasic variable is at a finite side, after the entry and through phase 1; so a variable without a finite side is never nonbasic, and making it superbasic is not a removal; a solve that ends inside an exchange returns labels that satisfy the same rules; a good choice on the reduced rows can be badly conditioned on all rows | which sides are finite is given, for one box in the entry and in phase 1; that both sides of a variable or row with equal bounds are finite is a hypothesis; the entry check of the kernel has to guarantee it; that a phase-1 step ends at a finite side is a hypothesis too; values are not modelled; the matrix part and the label part are not linked by a theorem; no bound on conditioning |
+| `EntryLabels` | `bs_reduced_extends`, `entry_part`, `entry_then_phase1`, `entry_then_phase1_sides`, `exit_relabel`, `one_sided_escapes`, `shortfall_frees_row`, `reduced_choice_ignores_coupling` | if the basic and superbasic columns have full row rank, every nonsingular choice on the reduced matrix gives a nonsingular basis with the kept slacks; from arbitrary inherited labels the partition rule holds, and every nonbasic variable is at a finite side, after the entry and through phase 1; so a variable without a finite side is never nonbasic, and making it superbasic is not a removal; if a solve ends inside an exchange, the old labels with the entering variable made superbasic satisfy the same rules; a good choice on the reduced rows can be badly conditioned on all rows | which sides are finite is given, for one box in the entry and in phase 1; that both sides of a variable or row with equal bounds are finite is a hypothesis; the entry check of the kernel has to guarantee it; that a phase-1 step ends at a finite side is a hypothesis too; values are not modelled; the matrix part and the label part are not linked by a theorem; no bound on conditioning |
 | `PricingRestart` | `restarts_le`, `restarts_attained`, `segment_solves_le`, `pass_solves_le`, `result_from_standing` | at most 21 restarts in one pass, and the model allows 21; at most `n` direction solves between two restarts, `n` the size of a set that contains every candidate; at most `22·nx` in the whole pass, `nx` the number of labels that are not basic; the result rests on the factors that stand at the end | what makes a solve fail is a free choice; solves repeated inside a reaction to test new factors are not counted; that a run is a path of the label model in `Phase1Labels` is not proved |
 | `DriftModel` | `protocol_bound`, `protocol_progress`, `protocol_status`, `unfixable_once`, `quiescent_only`, `exit_rerun_bound`, `answer_not_stale`, `phase_one_residual` | work of one drift protocol run (at most 23 factorizations, 22 without a remake); checks run only at quiescent points; an exit answer is acted on only after its tests were evaluated at the current point and with the standing factors | drift is a function of the point and the working data (a deterministic row pass in the code); that one evaluation of the exit tests uses the standing factors is part of the rules |
 
@@ -1173,7 +1190,7 @@ Three kinds of result, not to be confused:
 accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
 any size. Runs that end in a status are outside the structure.
 
-### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`)
+### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`)
 
 *(2026-12-21)* What the multipliers of an l1 feasibility restoration certify when it stops at a point `x` that
 violates the constraints. A certified point is "locally infeasible" in this sense: no step within the bounds and
@@ -1186,16 +1203,26 @@ procedure is covered by this group.
 Exact real arithmetic. The multipliers are free parameters: any values within the stated limits give a valid
 bound, whether or not the restoration has converged. The rows and the box are the ones the solver works with: an
 inequality row enters with its value without the slack, and the bounds are the relaxed ones. Not modelled:
-rounding; the choice of the radii and of the threshold for `G`; the solver's own residuals and stopping test; the
-proximal-switch mode of the restoration.
+rounding; the choice of the threshold for `G` and, in `RestoCertificate`, of the radii; the solver's own residuals
+and stopping test; the proximal-switch mode of the restoration.
 
-| Part of `RestoCertificate` | Main results | What it says | Scope and hypotheses |
+*(2026-12-21)* `RestoRadius` is about one candidate rule that needs row multipliers only and chooses the radii
+`D_j` itself. The thresholds of its ladder are a parameter of the statements. The examples show what the radii
+`θ / κ_j`, the ladder and the entries at other points are for, not that they are sufficient; an accepted point
+can have a feasible point far away, also in the convex case (`parallel_rows_accepted`).
+
+| Part | Main results | What it says | Scope and hypotheses |
 |---|---|---|---|
 | linearised violation | `linViol_ge_core`, `linViol_ge_lower`, `linViol_ge_of_test`, `linViol_ge_ratio`, `ratio_nonneg` | a lower bound on the l1 violation of the linearised rows after any step that ends in the box: without a radius, within radii, as a test without division, and as the fraction `1 − G` of a positive violation at `x` | equality multipliers in `[-1, 1]`, inequality multipliers in `[0, 1]`, bound multipliers not negative and zero on infinite sides; rows `c_I ≤ 0`. The end of the step lies in the box; `x` itself, and radii that are not negative, only for `ratio_nonneg` |
 | scaled rows | `linViol_scale`, `weighted_ge_lower`, `weighted_ge_of_test`, `weighted_ge_ratio` | a certificate for the rows `s_i c_i` bounds the violation weighted by the `s_i` | factors not negative; the unweighted violation is not certified (`unweighted_countermodel`) |
 | convex rows | `tangent_le_of_convexOn`, `ConvexRows.firstOrder`, `nonlinear_ge_ratio`, `nonlinear_ge_ratio_dilated`, `not_feasible_within`, `not_feasible_of_dist_lt`, `not_feasible_in_box` | the same bounds for the nonlinear weighted violation; `G < 1` excludes feasible points of the box within the radii, at sup-norm distance less than `D / G`, or in the whole box | affine equality rows, inequality rows convex on a set that contains `x` and the points in question, true values and Jacobians at `x`, a positive weighted violation at `x`. The forms beyond the radii (`nonlinear_ge_ratio_dilated`, and `D / G` with a scalar radius `D > 0`) need `x` in the box; the form for the whole box needs, for each column, a zero residual or a radius that covers its interval |
 | limits and countermodels | `first_order_limit`, `small_ratio_slope`, `unweighted_countermodel`; `orientation_countermodel`, `infinite_side_countermodel`, `slack_countermodel` | `G = 0` can hold at a maximum of the violation; a small `G` does not limit the slope; the violation of the unscaled rows is not certified; the bound is false for rows read as `c_I ≥ 0`, for a nonzero multiplier on an infinite side, and for the slack-completed value `g + s` in place of `g` | statements about the certificate and its hypotheses, not about a run of the solver |
 | instances | `example_valid`, `example_attained`, `outside_convexRows`, `outside_valid`, `outside_not_feasible`, `convexRow_not_feasible` | the hypotheses can be met with `0 < G < 1` and both kinds of rows, also with `x` outside the box and with row factors; the bound is attained | small examples; the solver only scales rows down, so it does not produce the factor `2` of the `outside_*` instance; `convexRow_not_feasible` is degenerate (no equality row, no bound) |
+| `RestoRadius`: closed form | `linViol_ge_lowerC`, `neg_travel_le`, `lowerC_attained`, `lower_le_lowerC` | `yᵀc − Σ_j abs t_j * min(D_j, room_j)` with `t = Jᵀy` bounds the linearised violation from below after every step that ends in the box and stays within the radii; it is the minimum of `yᵀc + tᵀd` over these steps, and no bound multipliers improve it | valid row multipliers; the last two need `x` in the box and `D ≥ 0` |
+| `RestoRadius`: the rule | `Verdict.passes`, `passes_of_zeroed`, `Accepts.linViol_ge_dilated`, `Accepts.not_feasible`, `Passes.linViol_ge`, `slope_eq_zero_of_kappa_eq_zero` | radii `D_j = max X (θ / κ_j)`, `κ_j = Σ_i abs y_i * B_ij`; the test may be tried with several multipliers, and one that passes excludes, among the steps that end in the box and stay within `t` times its radii, `t ≥ 1`, those that bring the linearised violation below `(1 − t ε) θ`; for `t ε < 1` no feasible point of the box there | valid row multipliers; `B ≥ abs J` at `x`; `B`, `X` and `ε` are given numbers; `x` in the box; `not_feasible` only for affine equality rows and convex inequality rows. That the rule chooses good radii is not proved |
+| `RestoRadius`: meaning of acceptance | `Accepts.column`, `slope_le_iff_exists_jac`, `Passes.backward_error` | in every column `abs t_j ≤ ε κ_j` or `abs t_j * room_j ≤ ε θ`; for some Jacobian within `ε B` no step in the box, whatever its length, brings the linearised violation below `(1 − ε) θ` | `B ≥ abs J` at `x`, `x` in the box; a statement about a nearby Jacobian, not about the given one |
+| `RestoRadius`: what motivates the rule | `scalar_radius_too_short`, `largest_entry_too_short`, `violated_rows_too_short`; `small_multiplier`, `square_row`, `satisfied_row_needed` | shorter radii accept a point with a feasible point far away, and the rule rejects it; a small multiplier, a radius from the entries at `x` alone, or `0` on a satisfied inequality row can make the test fail on rows that have no solution | small examples about the rule, not about a run of the solver |
+| `RestoRadius`: limits and instances | `cap_row_accepted`; `parallel_rows_accepted`, `other_point_accepted`; `slopeRows_accepted`; `outside_countermodel`; `rule_example` | the rule accepts a nonconvex row with a feasible point within the radius, and affine or convex rows with a feasible point far away; it does not limit the slope of the violation; the comparison with bound multipliers needs `x` in the box; one accepted instance with three kinds of columns | small examples about the rule, not about a run of the solver |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed @ `9b02b23b6`)
 
