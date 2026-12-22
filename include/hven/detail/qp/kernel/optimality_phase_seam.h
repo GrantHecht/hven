@@ -17,7 +17,8 @@
 // stops the step. on_caps may alter the tests of a finished point, and on_reading the answer of the
 // basis layer to the last reading of the basis. stops ends the loop at a chosen place as if the
 // curvature had no bound, and without_matrix lets the loop's run over the labels of the factor
-// fail. Everything that follows is the production code.
+// fail. repeats makes a part of an iteration do nothing but ask for another one. Everything that
+// follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -65,6 +66,9 @@ struct OptimalityPhaseSeam {
     /// bound, as if the reduced Hessian were not positive definite.
     static inline thread_local std::function<bool()> without_matrix{};
 
+    /// Asked before each part of an iteration: true makes this one do nothing but ask for another.
+    static inline thread_local std::function<bool()> repeats{};
+
     static void reset() {
         on_multipliers = nullptr;
         on_direction = nullptr;
@@ -79,6 +83,7 @@ struct OptimalityPhaseSeam {
         stops = nullptr;
         carries = nullptr;
         without_matrix = nullptr;
+        repeats = nullptr;
     }
 };
 

@@ -646,6 +646,43 @@ TEST_F(OptimalityPhaseSeams, ALargeErrorOfADirectionIsCorrected) {
     EXPECT_EQ(r.optimality.ray_exact, 0);
 }
 
+// The same with a label r in the factor, 3x - z + r = 0, and curvature in all three. A correction
+// has a part in the multipliers too. The first one is all of it, and it is added: what is left for
+// the next ones is small.
+TEST_F(OptimalityPhaseSeams, ACorrectionBesideAFactorAddsItsMultipliers) {
+    q = Qp{{{3.0, -1.0, 1.0}, {-3.0, 1.0, -1.0}},
+           {{0.0, 0.0}, {-kInf, 0.0}},
+           {{-kInf, kInf}, {0.0, kInf}, {-kInf, kInf}}};
+    q.cost = {0.0, -1.0, 0.0};
+    const std::vector<Index> outer{0, 1, 3, 5};
+    const std::vector<Index> inner{0, 1, 2, 1, 2};
+    const std::vector<double> values{0.25, -4.0, 0.5, 0.5, 1.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    std::vector<double> parts;
+    bool in_pass = false;
+    Phase::on_direction = [&](std::span<double> d, bool) {
+        d[0] += 0x1p-12;
+        in_pass = true;
+    };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (in_pass && kind == Factor::Solve::kTranspose) {
+            parts.push_back(std::max(std::abs(out[0]), std::abs(out[1])));
+        }
+    };
+    KernelInput in = q.input();
+    in.hessian = {3, outer.data(), inner.data(), values.data()};
+    const KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.start_taken, 1);
+    EXPECT_EQ(r.optimality.far_corrections, 3);
+    EXPECT_EQ(r.optimality.far_sides, 0);
+    ASSERT_GE(parts.size(), 2U);
+    EXPECT_GT(parts.front(), 1e-3);
+    EXPECT_LT(parts.back(), 0x1p-30 * parts.front());
+}
+
 // 2x - z = 0 again; the solve for the first correction finds something about the factors.
 class OptimalityPhaseCorrection : public OptimalityPhaseSeams {
   protected:

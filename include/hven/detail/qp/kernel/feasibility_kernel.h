@@ -133,9 +133,11 @@ struct KernelOptions {
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
     /// those of the end.
     std::function<void(const TraceEvent &)> trace;
-    /// Null, or a flag that asks the solve to end. It is read before each iteration of both phases
-    /// and nowhere else, so the start and an iteration that has begun are completed. The solve then
-    /// ends with kIterationLimit and kStopRequested.
+    /// Null, or a flag that asks the solve to end. It is read before each iteration of both phases,
+    /// in the optimality phase also between the choice of a direction and the step along it and
+    /// wherever a part of the iteration is repeated, and nowhere else. The start is completed, and
+    /// a step is made as a whole or not at all: a label that was released and has not moved gets
+    /// its old state back. The solve then ends with kIterationLimit and kStopRequested.
     const std::atomic<bool> *stop = nullptr;
 };
 
@@ -185,7 +187,9 @@ enum class KernelReason : std::uint8_t {
     kUnbounded, ///< the objective falls along a direction towards which no real side was
                 ///< found. NO PROOF without OptimalityCounters::ray_exact == 1: a side that
                 ///< is approached as slowly as the rounding of the direction explains was
-                ///< taken for none, and the problem can have a minimizer
+                ///< taken for none, and the problem can have a minimizer. The other way
+                ///< round, a convex quadratic problem without a minimizer often ends without
+                ///< this reason and without any claim; with a trust radius it has a minimizer
     /// A side stops the step at length 0, and no column can take its place in the basis with a
     /// pivot that is large enough. It says NOTHING about the problem, and x can be a minimizer
     /// already. Without a trust radius it is the usual end where the minimizer is so far away that
@@ -360,7 +364,8 @@ struct ReducedCounters {
     Index run_columns = 0;     ///< together
     Index runs_for_factor = 0; ///< of the runs, those that a known bound did not need
     Index newton_directions = 0;
-    Index stationary_kept = 0; ///< of these, those along which nothing is to be gained
+    Index stationary_kept = 0;   ///< of these, those along which nothing is to be gained
+    Index newton_not_halved = 0; ///< none was formed: full steps no longer reduce the multipliers
     // Exchanges whose entering label was one of those that move together, or the released one while
     // there are such labels.
     Index exchanges_reduced = 0;
@@ -376,6 +381,7 @@ struct ReducedCounters {
     Index stops_newton = 0;       ///< nor so after several full Newton steps on the same labels
     Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
+    Index stops_no_descent = 0;   ///< a Newton step has no certified descent
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested

@@ -610,6 +610,27 @@ TEST_F(OptimalityPhase, AStopEndsThePhaseBeforeTheNextIteration) {
     EXPECT_EQ(r.x, (std::vector<double>{10.0, -6.0}));
 }
 
+// The flag is set when the label has been chosen: no step is made along it, and it is nonbasic
+// again.
+TEST_F(OptimalityPhase, AStopWithinAnIterationMakesNoStep) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    std::atomic<bool> stop{false};
+    KernelOptions o;
+    o.stop = &stop;
+    o.trace = [&](const TraceEvent &e) { stop = stop || e.kind == TraceKind::kEnter; };
+    KernelResult r = minimize(q.input(), {}, o);
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kStopRequested);
+    EXPECT_EQ(r.optimality.released, 1);
+    EXPECT_EQ(r.optimality.releases_undone, 1);
+    EXPECT_EQ(r.optimality.steps, 0);
+    EXPECT_EQ(std::count(r.labels.state.begin(), r.labels.state.end(), S::kSuperbasic), 0);
+    r = solve(q.input(), {StartKind::kWarm, r.x, r.labels});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal);
+    EXPECT_EQ(r.x, (std::vector<double>{10.0, -6.0}));
+}
+
 TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
     Qp q{{{1.0, 1.0}}, {{-kInf, 4.0}}, {{-10.0, 10.0}, {-10.0, 10.0}}};
     q.cost = {-2.0, -1.0};

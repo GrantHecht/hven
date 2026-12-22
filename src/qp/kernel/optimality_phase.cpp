@@ -207,16 +207,50 @@ bool Solve::relabel(Index l, LabelState to) {
     return true;
 }
 
+namespace {
+
+// The most rounds that one iteration of the phase can take, L the entries of the ladder and R the
+// resets at an optimum. The iteration limit does not end a circle in here, so beyond this number
+// the solve ends. It does not depend on the size of the problem, because an exchange and a repair
+// end the iteration: in between the labels of the basis stay the same.
+//   F <= L     times the factors are made anew: updated ones once, at the first entry, and fresh
+//              ones only at a later entry than theirs.
+//   F + 1      times an end with fresh factors asks for a direction that was read on others: that
+//              which the iteration began with, and one for each time of F. Read anew it is not old.
+//   R          resets.
+// Each of these C = 2 L + 1 + R makes a round, and at most one more follows for the choice of a
+// direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these the answer
+// "unbounded" is refuted by a real side at most once, because the ratio test has that side from
+// then on: C + 1 more.
+constexpr int rounds_of_an_iteration() {
+    constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum);
+    return 3 * (kRepeats + 1);
+}
+
+} // namespace
+
 Solve::Next Solve::optimality_iteration() {
     trace(TraceKind::kIteration, -1, 0.0);
     two_.released = -1; // a direction that is still carried has moved x
     two_.newton = false;
     two_.far.clear();
     bool asked_again = false;
-    for (;;) {
+    for (int round = 1;; ++round) {
         count_round();
+        if (round > rounds_of_an_iteration()) {
+            raise(BasisReason::kLuContractViolation); // a defect: the count above is wrong
+            undo_release();
+            return Next::kEnd;
+        }
+        if (round > 1 && stopped()) {
+            undo_release();
+            return Next::kEnd;
+        }
         Work work = Work::kGoOn;
 #ifdef HVEN_TESTING
+        if (testing::OptimalityPhaseSeam::repeats && testing::OptimalityPhaseSeam::repeats()) {
+            continue;
+        }
         if (testing::OptimalityPhaseSeam::carries && two_.carried < 0) {
             const Index q = testing::OptimalityPhaseSeam::carries();
             if (q >= 0 && state(q) == LabelState::kTemporary) {
@@ -313,7 +347,8 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
     }
     if (end_point_of_step(x_).passed) {
         two_.booked.clear();
-        two_.stationary = false; // x can have moved
+        two_.stationary = false; // x can have moved, and the multipliers with it
+        two_.newton_steps = 0;
         return read_gradient() ? Next::kGoOn : Next::kEnd;
     }
     ++out_.optimality.reentries;
@@ -1106,6 +1141,7 @@ Solve::Work Solve::follow_direction() {
                         return join_carried();
                     }
                     ++two_.newton_steps;
+                    two_.newton_size = largest_reduced_multiplier(); // still that of the old x
                     return Work::kDone;
                 }
                 if (two_.undecided_steps == kUndecidedSteps) {
@@ -1126,11 +1162,18 @@ Solve::Work Solve::follow_direction() {
     const double entry = q >= 0 ? two_.direction[at(q)] : 1.0;
     const int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
     if (!cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
+        // Nothing was released: the point is judged, and its multipliers and readings are of use to
+        // the caller whatever the answer. It can pass: of a slack the tests read the products of
+        // its multiplier with the entries of the row, and here the multiplier itself is read.
+        if (q < 0) {
+            return stop_undecided(&ReducedCounters::stops_no_descent);
+        }
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);
     }
     if (q < 0) {
         keep_stationary();
+        ++out_.reduced.stationary_kept;
         return Work::kDone;
     }
     if (model.kappa_lo > 0.0) {

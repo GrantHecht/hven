@@ -214,13 +214,15 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     } else {
         e.sigma_indicated = kInf;
     }
-    e.basis = e.reduced_sigma_class = sigma.evidence;
-    e.reduced_sigma = sigma.value;
+    e.basis = sigma.evidence;
     e.sigma_certified = sigma.evidence == cert::EvidenceClass::kCertified ? sigma.value : 0.0;
     // Without a superbasic label no direction keeps the working sides. With one the reduced Hessian
     // is formed here, for this point alone; nothing of the loop's matrix, factor or bound is read.
+    // The class of the sigma behind it stays "indicated" until one of the two raises it.
     if (free.empty()) {
         e.reduced_positive_definite = unread == BasisReason::kNone;
+        e.reduced_sigma_class = sigma.evidence;
+        e.reduced_sigma = sigma.value;
     } else if (asked && unread == BasisReason::kNone) {
         // Without rows the layer is not started, and one that the caller keeps would answer for
         // the solve before.
