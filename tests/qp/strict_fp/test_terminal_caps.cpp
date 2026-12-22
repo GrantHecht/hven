@@ -1451,18 +1451,24 @@ TEST_F(TerminalCapsTest, TheOrderOfTheReports) {
     };
     EXPECT_EQ(second_order(all), Order::kConvex);
     all.convex = false;
+    EXPECT_EQ(second_order(all), Order::kDeclared); // whatever is proven besides
+    SecondOrderEvidence word;
+    word.declared = true;
+    EXPECT_EQ(second_order(word), Order::kDeclared);
+    word.temporary_left = word.weakly_active = true;
+    EXPECT_EQ(second_order(word), Order::kDeclared);
+    all.declared = false;
     EXPECT_EQ(second_order(all), Order::kCertifiedStrict);
-    EXPECT_EQ(with([](auto &e) { e.weakly_active = true; }), Order::kDeclared);
-    EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kDeclared);
-    EXPECT_EQ(with([](auto &e) { e.basis = EvidenceClass::kIndicated; }), Order::kDeclared);
-    EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kDeclared);
+    EXPECT_EQ(with([](auto &e) { e.weakly_active = true; }), Order::kIndicated);
+    EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
+    EXPECT_EQ(with([](auto &e) { e.basis = EvidenceClass::kIndicated; }), Order::kIndicated);
+    EXPECT_EQ(with([](auto &e) { e.reduced_positive_definite = false; }), Order::kUnverified);
     EXPECT_EQ(with([](auto &e) { e.reduced_sigma_class = EvidenceClass::kIndicated; }),
-              Order::kDeclared);
+              Order::kIndicated);
     for (const double sigma : {0.0, -1.0, kNaN}) {
-        EXPECT_EQ(with([&](auto &e) { e.reduced_sigma = sigma; }), Order::kDeclared) << sigma;
+        EXPECT_EQ(with([&](auto &e) { e.reduced_sigma = sigma; }), Order::kIndicated) << sigma;
     }
     EXPECT_EQ(with([](auto &e) { e.reduced_sigma = 1e-300; }), Order::kCertifiedStrict);
-    all.declared = false;
     all.weakly_active = true;
     EXPECT_EQ(second_order(all), Order::kIndicated);
     EXPECT_EQ(with([](auto &e) { e.temporary_left = true; }), Order::kUnverified);
