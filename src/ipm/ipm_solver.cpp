@@ -4644,9 +4644,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 }
                 // obj_val_ must describe the RETURNED primals: evaluate after the
                 // return_best_ substitution above (which may have replaced XSL),
-                // unlike the notify measures, which record the exit point. With
-                // return_best_ off the two evaluations coincide.
-                restoration_true_obj = phase_objective(v_xsl.primals());
+                // unlike the notify measures, which record the exit point. Without
+                // a substitution the exit point is the returned one, and it is
+                // measured already.
+                if (best_substituted)
+                    restoration_true_obj = phase_objective(v_xsl.primals());
                 this->result_.status = ExitCode;
                 // THE TERMINAL DISPATCH ON THIS DOOR, below the return_best substitution above for
                 // the

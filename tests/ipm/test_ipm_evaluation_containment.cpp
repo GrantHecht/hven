@@ -945,6 +945,17 @@ TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
     }
 }
 
+// LOCAL INFEASIBILITY READS THE OBJECTIVE ONCE: the point the restoration ends at is the returned
+// one unless return_best replaced it.
+TEST(IpmEvaluationContainment, TheInfeasibleExitMeasuresItsPointOnce) {
+    const ProblemPtr p = waechter(1.0);
+    const SolveRun r = solve(p, quiet_options());
+    ASSERT_EQ(r.result.status, SolveStatus::kInfeasible);
+    EXPECT_EQ(r.result.f, p->f(r.result.x));
+    // The accepted trial's call, and the exit's.
+    EXPECT_EQ(std::count(p->objective_points.begin(), p->objective_points.end(), r.result.x), 2);
+}
+
 // Every single model call of a solve fails once (an IMPURE model wherever the point is asked for
 // again). Nothing escapes past the start point and the structure probe -- the first Jacobian and
 // Hessian calls, before the solve, of which only a throw is seen; no optimality phase ends
