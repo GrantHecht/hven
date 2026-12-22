@@ -373,9 +373,10 @@ struct ReducedCounters {
     // and its proof are its own.
     Index stops_no_bound = 0;     ///< the reduced Hessian was not shown to be positive definite
     Index stops_no_factor = 0;    ///< and has no factor either
+    Index stops_newton = 0;       ///< nor so after several full Newton steps on the same labels
     Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
-    // Of the first two together: how the last label came in.
+    // Of the first three together: how the last label came in.
     Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
     // The run of the last test (finished_point.h).

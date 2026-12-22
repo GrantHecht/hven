@@ -180,6 +180,23 @@ TEST_F(ReducedSpace, LimitationTheSameWithATermOfBoth) {
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
 }
 
+// min x0^2 - x1 with -x0 - 2 x1 <= 5, x0 >= -5 and x1 >= -4, from (4, -4): without a minimizer.
+// Along (0, 2) with the slack of the row there is no curvature, but the rounded direction has an
+// entry at x0 of about 1e-16 and with it a curvature that is truly above 0. The label joins at a
+// minimizer near 1e30, and the factor holds the rounding. Each Newton step falls a little; without
+// a bound the fourth is not made. x1 is basic and its cost of -1 is left: the tests refuse the
+// point.
+TEST_F(ReducedSpace, LimitationAFactorOfRoundingNoiseEndsWithoutAnAnswer) {
+    Qp q{{{-1.0, -2.0}}, {{-kInf, 5.0}}, {{-5.0, kInf}, {-4.0, kInf}}};
+    q.cost = {0.0, -1.0};
+    const KernelResult r = solve(q, Hessian({{2.0, 0.0}, {0.0, 0.0}}), {4.0, -4.0});
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+    EXPECT_LT(r.iterations, 15);
+    EXPECT_EQ(r.reduced.stops_newton, 1);
+    EXPECT_GT(r.x.at(1), 1e20);
+}
+
 // ---- a label of the factor that reaches its bound ----------------------------------------------
 
 // min 5/2 x0^2 + 2 x0 x1 + x1^2 / 2 - 3/2 x0 - x1, both in [0, 5]. At the end x0 is at its bound

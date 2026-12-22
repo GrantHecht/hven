@@ -29,6 +29,11 @@ enum class Joined : std::uint8_t {
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
 
+// In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
+// other two are room for rounding. A factor of rounding noise lets every step fall a little,
+// without end, so that another one needs the bound that shows the matrix to be positive definite.
+inline constexpr int kFullNewtonSteps = 3;
+
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve
 
@@ -41,6 +46,7 @@ struct OptimalityState {
     cert::CurvatureBound curvature;
     Joined joined = Joined::kNone;
     bool start_reduced = false; // the first factor is to be chosen
+    int newton_steps = 0;       // full ones since the labels of the factor changed
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
     // factors.
     bool stationary = false;

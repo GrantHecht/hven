@@ -53,6 +53,7 @@ void Solve::clear_reduced() {
 
 void Solve::reduced_has_changed() {
     std::fill(two_.refused.begin(), two_.refused.end(), std::uint8_t{0});
+    two_.newton_steps = 0;
     two_.stationary = false;
 }
 
@@ -211,12 +212,16 @@ Solve::Work Solve::move_reduced() {
         })) {
         return Work::kGoOn;
     }
-    const Work formed = form_reduced(false);
+    const bool many = two_.newton_steps >= kFullNewtonSteps;
+    const Work formed = form_reduced(many);
     if (formed != Work::kGoOn) {
         return formed;
     }
     if (!two_.reduced.stands()) {
         return stop_undecided(&ReducedCounters::stops_no_factor);
+    }
+    if (many && !two_.curvature.defined) {
+        return stop_undecided(&ReducedCounters::stops_newton);
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
     const DirectionReason why = newton_direction({columns(), p_.hessian(), two_.reduced, solver},

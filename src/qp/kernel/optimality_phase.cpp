@@ -1102,7 +1102,11 @@ Solve::Work Solve::follow_direction() {
                     return Work::kDone;
                 }
                 if (step.kind == cert::StepKind::kLineMinimizer) {
-                    return two_.carried >= 0 ? join_carried() : Work::kDone;
+                    if (two_.carried >= 0) {
+                        return join_carried();
+                    }
+                    ++two_.newton_steps;
+                    return Work::kDone;
                 }
                 if (two_.undecided_steps == kUndecidedSteps) {
                     return stop_undecided(&ReducedCounters::stops_no_curvature,
