@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cfenv>
 #include <cmath>
 #include <cstddef>
@@ -1025,6 +1026,37 @@ TEST(FeasibilityKernel, RunsExactlyTheAllowedIterations) {
     EXPECT_EQ(solve(wide.input()).r.iteration_cap, 1005); // 5 (100 + 1 + 100)
 }
 
+// ---- the stop flag ---------------------------------------------------------------------------
+
+TEST(FeasibilityKernel, AStopEndsTheSolveBeforeTheNextIteration) {
+    const Qp q = three_terms(); // needs 3
+    const Outcome whole = solve(q.input());
+    ASSERT_EQ(whole.r.iterations, 3);
+    for (const Index during : {0, 1, 2, 3}) { // 0: set before the call
+        std::atomic<bool> stop{during == 0};
+        KernelOptions o;
+        o.stop = &stop;
+        o.trace = [&](const TraceEvent &e) {
+            if (e.kind == T::kIteration && e.iteration == during) {
+                stop = true;
+            }
+        };
+        const KernelResult r = find_feasible_point(q.input(), {}, o);
+        EXPECT_EQ(end_defect(q.input(), r), "") << during;
+        EXPECT_EQ(r.iterations, during);
+        if (during == 3) { // the iteration that has begun finds the end
+            EXPECT_EQ(r.status, KernelStatus::kFeasible);
+            EXPECT_EQ(r.x, whole.r.x);
+            continue;
+        }
+        EXPECT_EQ(r.status, KernelStatus::kIterationLimit) << during;
+        EXPECT_EQ(r.reason, KernelReason::kStopRequested) << during;
+        // The point and the labels are a start for the next solve.
+        const Outcome next = solve(q.input(), {StartKind::kWarm, r.x, r.labels});
+        EXPECT_EQ(next.r.status, KernelStatus::kFeasible) << during;
+    }
+}
+
 // ---- the start -------------------------------------------------------------------------------
 
 TEST(FeasibilityKernel, AValueThatIsNotFiniteStartsAtZero) {
@@ -1338,6 +1370,7 @@ TEST(FeasibilityKernel, AMultiplierIsScaledBackByAPowerThatIsNoDouble) {
 
 TEST(FeasibilityKernel, ReasonsHaveNames) {
     EXPECT_EQ(to_string(KernelReason::kPhase1Budget), "phase1_budget");
+    EXPECT_EQ(to_string(KernelReason::kStopRequested), "stop_requested");
     EXPECT_EQ(to_string(KernelReason::kInfeasibleUncertified), "infeasible_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFeasibilityUncertified), "feasibility_uncertified");
     EXPECT_EQ(to_string(KernelReason::kFpEnvironmentUnsupported), "fp_environment_unsupported");

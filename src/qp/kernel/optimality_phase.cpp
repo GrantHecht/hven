@@ -111,6 +111,9 @@ Solve::Next Solve::optimality(Index cap) {
         if (!hold_superbasics()) {
             return Next::kEnd;
         }
+        if (stopped()) {
+            return Next::kEnd;
+        }
         if (iterations_ == cap) {
             end(KernelStatus::kIterationLimit, KernelReason::kIterationCap);
             return Next::kEnd;
