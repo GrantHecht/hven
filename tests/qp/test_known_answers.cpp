@@ -256,9 +256,11 @@ TEST(KnownAnswers, OptimalOnAnUnboundedProblem) {
         return judge(p, check_certificate(p), Claim::kOptimal, {0.0}, {}, report).what;
     };
     EXPECT_EQ(reported(SecondOrderReport::kStrict), Judgement::kOptimalLocally);
-    EXPECT_EQ(reported(SecondOrderReport::kAnyOther), Judgement::kOptimalWithout);
+    EXPECT_EQ(reported(SecondOrderReport::kConvex), Judgement::kOptimalWithout);
+    EXPECT_EQ(reported(SecondOrderReport::kUncertified), Judgement::kOptimalWithout);
     EXPECT_EQ(at(-1.9e-8, 0.0, 0.0), Judgement::kOptimalExplained);
-    EXPECT_EQ(reported(SecondOrderReport::kAnyOther), Judgement::kOptimalExplained);
+    EXPECT_EQ(reported(SecondOrderReport::kConvex), Judgement::kOptimalExplained);
+    EXPECT_EQ(reported(SecondOrderReport::kUncertified), Judgement::kReportIsWrong);
     EXPECT_EQ(at(0.0, -1.0, 0.0), Judgement::kOptimalWithout); // the maximum of -x^2 / 2
     EXPECT_EQ(at(-1e-12, -1.0, 0.0), Judgement::kOptimalWithout);
     EXPECT_EQ(at(1.0, -1.0, 2.0), Judgement::kOptimalWithout);
@@ -283,6 +285,116 @@ TEST(KnownAnswers, OptimalOnAnUnboundedProblem) {
     EXPECT_TRUE(judge(p, {}, Claim::kOptimal, {1e8, 0.0}).refuted);
     EXPECT_FALSE(judge(p, {}, Claim::kOptimal, {1e8, 1.0}).refuted);
     EXPECT_EQ(judged(p, Claim::kOptimal, {1e8, 1.0}), Judgement::kOptimalExplained);
+}
+
+TEST(KnownAnswers, ANullVectorIsFoundByElimination) {
+    const auto found = [](const Dense &rows, std::size_t columns) {
+        std::vector<std::vector<Dyadic>> exact;
+        for (const Values &row : rows) {
+            std::vector<Dyadic> &to = exact.emplace_back();
+            for (const double v : row) {
+                to.push_back(decode(v));
+            }
+        }
+        return detail_check::has_null_vector(exact, columns);
+    };
+    EXPECT_FALSE(found({}, 0));
+    EXPECT_TRUE(found({}, 1));
+    EXPECT_TRUE(found({{1.0, 1.0}}, 2));
+    EXPECT_TRUE(found({{1.0, 3.0}, {0.5, 1.5}}, 2));
+    EXPECT_FALSE(found({{1.0, 1.0}, {1.0, 1.0 + 0x1p-52}}, 2));
+    EXPECT_FALSE(found({{0.0, 1.0}, {1.0, 0.0}}, 2));
+    EXPECT_TRUE(found({{0.0, 1.0}, {0.0, 2.0}}, 2));
+    EXPECT_FALSE(found({{0.0, 0.0, 1.0}, {0.0, 1.0, 5.0}, {2.0, 1.0, 1.0}}, 3));
+    EXPECT_TRUE(found({{0.0, 1.0, 1.0}, {1.0, 0.0, 1.0}, {1.0, 1.0, 2.0}}, 3));
+    EXPECT_FALSE(found({{0.0, 1.0, 1.0}, {1.0, 0.0, 1.0}, {1.0, 1.0, 2.0}, {1.0, 1.0, 1.0}}, 3));
+}
+
+// Reports of the second order that are wrong on purpose, with ends that are right.
+TEST(KnownAnswers, AWrongReportOfTheSecondOrder) {
+    using Report = SecondOrderReport;
+    const auto with = [](const Problem &p, const Values &x, Report report,
+                         Claim claim = Claim::kOptimal) {
+        const Known known = check_certificate(p);
+        EXPECT_EQ(known.defect, "");
+        return judge(p, known, claim, x, {}, report).what;
+    };
+    // By hand: linear, every point of the row is a minimizer. (3, 1) is a vertex, (2, 2) lies
+    // between two others.
+    Problem p = by_hand();
+    EXPECT_EQ(with(p, {3.0, 1.0}, Report::kStrict), Judgement::kRight); // not refuted
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kStrict), Judgement::kReportIsWrong);
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kConvex), Judgement::kRight);
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kNone), Judgement::kRight);
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kUncertified), Judgement::kReportIsWrong);
+    // An end that claims nothing: only "convex" speaks about the problem.
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kStrict, Claim::kNone), Judgement::kNoAnswer);
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kUncertified, Claim::kNone), Judgement::kNoAnswer);
+    // With (x_0 - x_1)^2 / 2 more there is one minimizer, (2, 2); with (x_0 + x_1)^2 / 2 and the
+    // cost to go with it the whole row is again the set of them.
+    p.point = {2.0, 2.0};
+    p.root = {{1.0, -1.0}};
+    p.h = {{1.0, -1.0}, {-1.0, 1.0}};
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kStrict), Judgement::kRight);
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kConvex), Judgement::kRight); // singular, not indefinite
+    // On the row but for a rounding: it still counts as held.
+    EXPECT_EQ(with(p, {2.0, 2.0 - 0x1p-30}, Report::kStrict), Judgement::kRight);
+    p.root = {{1.0, 1.0}};
+    p.h = {{1.0, 1.0}, {1.0, 1.0}};
+    p.cost = {-5.0, -5.0};
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kStrict), Judgement::kReportIsWrong);
+    // The square alone holds x_0 + x_1, and the row is another one, whose side is far away.
+    p.a = {{1.0, -2.0}};
+    p.sides = {{-kInf, 9.0}};
+    p.cost = {-4.0, -4.0};
+    p.y = {0.0};
+    EXPECT_EQ(with(p, {2.0, 2.0}, Report::kStrict), Judgement::kReportIsWrong);
+
+    // An indefinite H without a negative entry on its diagonal, and an unbounded problem whose H
+    // only the ray shows to be indefinite.
+    Problem ray;
+    ray.truth = Truth::kUnbounded;
+    ray.box = {{0.0, kInf}, {-kInf, kInf}};
+    ray.point = {0.0, 0.0};
+    ray.cost = {0.0, 0.0};
+    ray.h = {{0.0, 1.0}, {1.0, 1.0}};
+    ray.ray = {4.0, -1.0};
+    EXPECT_EQ(with(ray, {0.0, 0.0}, Report::kConvex, Claim::kUnbounded), Judgement::kReportIsWrong);
+    EXPECT_EQ(with(ray, {0.0, 0.0}, Report::kNone, Claim::kUnbounded), Judgement::kRight);
+    ray.box.push_back({0.0, kInf});
+    ray.point = {0.0, 0.0, 0.0};
+    ray.cost = {0.0, 0.0, 0.0};
+    ray.h = {{2.0, -1.5, -1.5}, {-1.5, 2.0, -1.5}, {-1.5, -1.5, 2.0}};
+    ray.ray = {1.0, 1.0, 1.0};
+    EXPECT_EQ(with(ray, {0.0, 0.0, 0.0}, Report::kConvex, Claim::kNone), Judgement::kReportIsWrong);
+    EXPECT_EQ(with(ray, {0.0, 0.0, 0.0}, Report::kConvex), Judgement::kOptimalWithout);
+
+    // The families: "convex" is wrong on every indefinite one and right on every other one, the
+    // known point being the end.
+    int not_strict = 0;
+    for (int k = 0; k < 300; ++k) {
+        SCOPED_TRACE(k);
+        const Problem concave = make_problem(Family::kIndefinite, Truth::kBounded, k);
+        ASSERT_EQ(with(concave, concave.point, Report::kConvex), Judgement::kReportIsWrong);
+        const Problem open = make_problem(Family::kIndefinite, Truth::kUnbounded, k);
+        ASSERT_EQ(with(open, open.point, Report::kConvex, Claim::kUnbounded),
+                  Judgement::kReportIsWrong);
+        const Problem convex = make_problem(Family::kConvex, Truth::kBounded, k);
+        ASSERT_EQ(with(convex, convex.point, Report::kConvex), Judgement::kRight);
+        for (const Problem *q : {&concave, &convex}) {
+            not_strict += with(*q, q->point, Report::kStrict) == Judgement::kReportIsWrong ? 1 : 0;
+        }
+        // Inside the box of a column of F, where H is concave.
+        for (std::size_t j = 0; j < concave.n(); ++j) {
+            if (concave.in_f(j)) {
+                Values x = concave.point;
+                x[j] += 0x1p-40;
+                ASSERT_EQ(with(concave, x, Report::kStrict), Judgement::kReportIsWrong);
+            }
+        }
+    }
+    EXPECT_GT(not_strict, 50);
+    EXPECT_LT(not_strict, 550);
 }
 
 // The allowance is a sum of its two parts, each as large as it is said to be.

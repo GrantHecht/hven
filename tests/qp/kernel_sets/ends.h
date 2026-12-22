@@ -40,7 +40,9 @@ inline known_answers::Claim claim_of(const detail::kernel::KernelResult &r) {
     return Claim::kNone;
 }
 
-/// What an end that says "optimal" reports about the second order. This version reports nothing.
+/// What the end reports about the second order, whatever its status is. This version reports
+/// nothing. "Convex by the caller's word" is judged like "convex by a proof": the program must not
+/// give that word for a problem whose H is indefinite, and today it gives it for none.
 inline known_answers::SecondOrderReport report_of(const detail::kernel::KernelResult & /*r*/) {
     return known_answers::SecondOrderReport::kNone;
 }

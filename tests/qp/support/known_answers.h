@@ -432,12 +432,12 @@ inline Known check_certificate(const Problem &p) {
 /// What an end says about the problem.
 enum class Claim : std::uint8_t { kNone, kOptimal, kUnbounded, kInfeasible };
 
-/// What an end that says "optimal" reports about the second order.
+/// What an end reports about the second order.
 enum class SecondOrderReport : std::uint8_t {
-    kNone,     ///< the result has no such report
-    kStrict,   ///< a certified strict local minimizer: nothing is said about points far away
-    kAnyOther, ///< the problem is convex, by a proof or by the caller's word, or nothing is
-               ///< certified
+    kNone,        ///< the result has no such report
+    kConvex,      ///< the problem is convex, by a proof or by the caller's word
+    kStrict,      ///< a certified strict local minimizer: nothing is said about points far away
+    kUncertified, ///< at most an indication: such an end may not say "optimal"
 };
 
 enum class Judgement : std::uint8_t {
@@ -451,15 +451,17 @@ enum class Judgement : std::uint8_t {
     kInfeasibleWithout,  ///< "infeasible", and a feasible point is known
     kOutsideBox,         ///< the point is not finite or not in the box
     kKnownAnswerIsWrong, ///< the point is better than the proven bound allows, whatever is claimed
+    kReportIsWrong,      ///< nothing of the above, but the report of the second order is false
 };
-inline constexpr std::size_t kJudgements = 10;
+inline constexpr std::size_t kJudgements = 11;
 inline const char *name_of(Judgement j) {
     constexpr std::array<const char *, kJudgements> kNames{
         "right",           "no_answer",
         "WRONG_OPTIMAL",   "EXPLAINED_OPTIMAL",
         "LOCAL_OPTIMAL",   "ABOVE_KNOWN",
         "WRONG_UNBOUNDED", "WRONG_INFEASIBLE",
-        "OUTSIDE_BOX",     "KNOWN_ANSWER_IS_WRONG"};
+        "OUTSIDE_BOX",     "KNOWN_ANSWER_IS_WRONG",
+        "WRONG_REPORT"};
     return kNames[static_cast<std::size_t>(j)];
 }
 
@@ -541,11 +543,114 @@ inline Judgement optimal_on_ray(const Problem &p, const Values &x, const Toleran
     const bool curved = dy_sign(change.curvature) < 0;
     refuted = ray_refutes(p, d, x, limits(p, x, tolerance));
     const bool no_minimizer =
-        curved && (dy_sign(change.slope) <= 0 || report == SecondOrderReport::kAnyOther);
+        curved && (dy_sign(change.slope) <= 0 || report == SecondOrderReport::kConvex ||
+                   report == SecondOrderReport::kUncertified);
     if (refuted || no_minimizer) {
         return Judgement::kOptimalWithout;
     }
     return curved ? Judgement::kOptimalLocally : Judgement::kOptimalExplained;
+}
+
+// Whether H is shown to be not positive semidefinite, by a principal minor of one or two columns
+// that is negative or by the known ray. False: not shown.
+inline bool shown_indefinite(const Problem &p) {
+    for (std::size_t j = 0; j < p.h.size(); ++j) {
+        for (std::size_t k = 0; k <= j; ++k) {
+            const Dyadic off = decode(p.h[j][k]);
+            if (p.h[j][j] < 0.0 || (k < j && dy_cmp(dy_mul(decode(p.h[j][j]), decode(p.h[k][k])),
+                                                    dy_mul(off, off)) < 0)) {
+                return true;
+            }
+        }
+    }
+    return p.truth == Truth::kUnbounded && p.ray.size() == p.n() &&
+           dy_sign(along_ray(p, exact_ray(p), p.point).curvature) < 0;
+}
+
+// Whether a vector other than 0 is orthogonal to every row. By elimination without a division; the
+// numbers double their length with each column, for the few columns here that is no matter.
+inline bool has_null_vector(std::vector<std::vector<Dyadic>> rows, std::size_t columns) {
+    std::size_t rank = 0;
+    for (std::size_t j = 0; j < columns; ++j) {
+        std::size_t pivot = rank;
+        while (pivot < rows.size() && dy_sign(rows[pivot][j]) == 0) {
+            ++pivot;
+        }
+        if (pivot == rows.size()) {
+            return true; // column j depends on those before it
+        }
+        std::swap(rows[pivot], rows[rank]);
+        for (std::size_t i = rank + 1; i < rows.size(); ++i) {
+            const Dyadic factor = rows[i][j];
+            for (std::size_t k = j; k < columns; ++k) {
+                rows[i][k] =
+                    dy_sub(dy_mul(rows[rank][j], rows[i][k]), dy_mul(factor, rows[rank][k]));
+            }
+        }
+        ++rank;
+    }
+    return false;
+}
+
+// Whether x is shown to be no strict local minimizer of a bounded problem with a certificate: there
+// is a d != 0 with d'Hd <= 0 along which x can move both ways, because d is 0 at every bound that x
+// is at and orthogonal to every row with a side near x. For small t the mean of q(x + t d) and
+// q(x - t d) is then at most q(x). No slope is read, so no tolerance of the first order matters.
+// "Near" is far more than a tolerance of a row, so no row that an end holds is left out; a d that
+// is lost by that is only not found.
+inline bool shown_not_strict(const Problem &p, const Values &x) {
+    std::vector<std::size_t> free;
+    for (std::size_t j = 0; j < p.n(); ++j) {
+        if (!(p.box[j].lower < x[j] && x[j] < p.box[j].upper)) {
+            continue;
+        }
+        if (p.in_f(j)) { // in no row
+            return p.h[j][j] <= 0.0;
+        }
+        free.push_back(j);
+    }
+    // Without the columns of F, d'Hd is |Bd|^2 but for a power of two; for these d >= 0.
+    std::vector<std::vector<Dyadic>> rows;
+    const auto add = [&](const Values &row) {
+        std::vector<Dyadic> part;
+        for (const std::size_t j : free) {
+            part.push_back(decode(row[j]));
+        }
+        rows.push_back(std::move(part));
+    };
+    for (const Values &row : p.root) {
+        add(row);
+    }
+    for (std::size_t i = 0; i < p.m(); ++i) {
+        Dyadic size = decode(1.0);
+        for (std::size_t j = 0; j < p.n(); ++j) {
+            size = larger(size, dy_abs(dy_mul(decode(p.a[i][j]), decode(x[j]))));
+        }
+        const Dyadic activity = dot(p.a[i], x);
+        const auto near = [&](double side) {
+            return finite(side) && dy_cmp(dy_abs(dy_sub(activity, decode(side))),
+                                          times(0x1p-10, larger(size, dy_abs(decode(side))))) <= 0;
+        };
+        if (near(p.sides[i].lower) || near(p.sides[i].upper)) {
+            add(p.a[i]);
+        }
+    }
+    return has_null_vector(std::move(rows), free.size());
+}
+
+inline bool report_is_wrong(const Problem &p, Claim claim, const Values &x,
+                            SecondOrderReport report) {
+    switch (report) {
+    case SecondOrderReport::kNone:
+        return false;
+    case SecondOrderReport::kConvex:
+        return shown_indefinite(p);
+    case SecondOrderReport::kStrict:
+        return claim == Claim::kOptimal && p.truth == Truth::kBounded && shown_not_strict(p, x);
+    case SecondOrderReport::kUncertified:
+        return claim == Claim::kOptimal;
+    }
+    return false;
 }
 
 } // namespace detail_check
@@ -566,6 +671,11 @@ inline Judgement optimal_on_ray(const Problem &p, const Values &x, const Toleran
 /// otherwise the end is wrong whatever the tolerances are. It is wrong too if its report of the
 /// second order is another one than that of a strict local minimizer: a problem with such a ray is
 /// not convex.
+///
+/// The REPORT OF THE SECOND ORDER is judged on every problem, also where the end is right or claims
+/// nothing, kReportIsWrong: "convex" where H is shown to be indefinite; a strict minimizer where a
+/// direction shows on a bounded problem that x is none; "optimal" without a certificate. A report
+/// that is not refuted need not be true: what is not shown is not counted.
 ///
 /// A point in the box that breaks row i by v_i has at least the proven bound less sum_i |y_i| v_i.
 /// One below that shows that the known answer is wrong.
@@ -648,6 +758,12 @@ inline Verdict judge(const Problem &p, const Known &known, Claim claim, const Va
         out.what =
             p.truth == Truth::kInfeasible ? Judgement::kRight : Judgement::kInfeasibleWithout;
         break;
+    }
+    const bool nothing_wrong = out.what == Judgement::kRight || out.what == Judgement::kNoAnswer ||
+                               out.what == Judgement::kOptimalExplained ||
+                               out.what == Judgement::kOptimalLocally;
+    if (nothing_wrong && detail_check::report_is_wrong(p, claim, x, report)) {
+        out.what = Judgement::kReportIsWrong;
     }
     return out;
 }

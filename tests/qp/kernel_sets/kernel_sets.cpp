@@ -23,11 +23,13 @@
 // every wrong end with the arguments that repeat it alone. What counts as "optimal", and where an
 // exact checker of an end is called, stands in ends.h.
 //
-// Exit status: 0; 1 if an end is wrong, or says "optimal" with a row beyond its tolerance.
+// Exit status: 0; 1 if an end is wrong or its report of the second order is, if an end says
+// "optimal" with a row beyond its tolerance, if a solve threw, or if the exact checker refused one.
 // "Optimal" on an unbounded problem is listed but not counted as wrong where the tolerances explain
 // it (EXPLAINED_OPTIMAL) and where x can be a local minimizer (LOCAL_OPTIMAL): both need a reader.
-// 2 for wrong arguments; 3 for an error of the program itself, a certificate that proves nothing
-// among them.
+// The numbers of these and of the ends without an answer never make the program fail; they stand in
+// the table. 2 for wrong arguments, or if no problem fits them; 3 for an error of the program
+// itself, a certificate that proves nothing among them.
 
 #include <algorithm>
 #include <array>
@@ -316,6 +318,14 @@ int run(const Arguments &a) {
             solve_one(recorded_problem(k), a.quiet, row, totals);
         }
         table.emplace_back("recorded unbounded", std::move(row));
+    }
+    int problems = 0;
+    for (const auto &[name, row] : table) {
+        problems += row.problems;
+    }
+    if (problems == 0) {
+        std::fputs("hven_qp_kernel_sets: no problem fits the arguments\n", stderr);
+        return 2;
     }
     print_tables(table);
     bool failed = !totals.beyond.empty() || !totals.refused.empty() || !totals.threw.empty();
