@@ -169,6 +169,11 @@ TEST_F(SearchDirection, ARateThatIsNoise) {
         EXPECT_EQ(direction_past_side(c.system(), 2, 3, c.row_of(3), past), R::kVanishes);
         EXPECT_EQ(past, d);
     }
+    // The rate 1 of x0 itself, beside a slack that changes by 2^60: that counts too.
+    Case c({{0x1p60, 1.0, 1.0}}, h, {3}, {0});
+    Values past{1.0, 0.0, 1.0, 1.0};
+    EXPECT_EQ(direction_past_side(c.system(), 2, 0, {}, past), R::kVanishes);
+    EXPECT_EQ(past, (Values{1.0, 0.0, 1.0, 1.0}));
 }
 
 // The row 2 x0 + x1 + 4 x2 = 0 with x0 basic, so that H at x0 comes in through the basic part.
@@ -650,8 +655,20 @@ TEST_F(SearchDirection, ACorrectionThatFails) {
     refused([&] { return ray_correction(c.system(), rho, one, e, dy); });
     refused([&] { return ray_correction(c.system(), rho, omega, one, dy); });
     refused([&] { return ray_correction(c.system(), rho, omega, e, two); });
+    refused([&] { return ray_correction(c.system(), two, omega, e, two); });
     c.factor.lose();
     expect(*c.solver, R::kNoFactor);
+}
+
+// H e overflows at x2, which is neither basic nor in the factor: no solve reads that.
+TEST_F(SearchDirection, ACorrectionWithAProductThatIsNotFinite) {
+    Case c({{1.0, 1.0, 1.0}}, {{1.0, 0.0, 0x1p1000}, {0.0, 1.0, 0.0}, {0x1p1000, 0.0, 1.0}}, {0},
+           {1});
+    Values e(4, 7.0);
+    Values dy(1, 7.0);
+    EXPECT_EQ(ray_correction(c.system(), Values{0x1p100}, Values(4, 0.0), e, dy), R::kNotFinite);
+    EXPECT_EQ(e, Values(4, 7.0));
+    EXPECT_EQ(dy, Values(1, 7.0));
 }
 
 // ---- the line ----------------------------------------------------------------------------------
@@ -681,8 +698,11 @@ TEST_F(SearchDirection, TheLineIsTurnedDownhill) {
 TEST_F(SearchDirection, ALineThatOverflows) {
     const Hessian h({{0x1p1000}});
     DirectionLine line;
-    line.turned = true;
-    Values d{0x1p100};
+    Values d{1.0};
+    read_line(h.view(), Values{1.0}, Values{0.0}, d, line);
+    ASSERT_TRUE(line.model.valid); // nothing of an earlier line may stay
+    ASSERT_TRUE(line.turned);
+    d = {0x1p100};
     read_line(h.view(), Values{1.0}, Values{0.0}, d, line); // H d
     EXPECT_FALSE(line.model.valid);
     EXPECT_FALSE(line.turned);

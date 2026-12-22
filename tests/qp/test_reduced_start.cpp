@@ -126,11 +126,12 @@ TEST_F(ReducedStartTest, WithoutAnEntryOfHOrWithoutACandidate) {
 
 // ---- with a basis ------------------------------------------------------------------------------
 
-// The row x0 + x1 + x2 + x3 with x0 basic, H = diag(0, 4, 9, 4). The slack is label 4.
+// The row x0 + x1 + x2 + x3 with x0 basic, H = diag(1, 4, 9, 4), so that
+// M = diag(4, 9, 4) + 1 in every entry. The slack is label 4.
 struct OneRow {
     Scene t{Problem::from_rows({{1.0, 1.0, 1.0, 1.0}})};
     Hessian h{
-        {{0.0, 0.0, 0.0, 0.0}, {0.0, 4.0, 0.0, 0.0}, {0.0, 0.0, 9.0, 0.0}, {0.0, 0.0, 0.0, 4.0}}};
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 4.0, 0.0, 0.0}, {0.0, 0.0, 9.0, 0.0}, {0.0, 0.0, 0.0, 4.0}}};
     BasisLayer layer;
     std::optional<LayerSolver> solver;
     OneRow() {
@@ -166,15 +167,18 @@ TEST_F(ReducedStartTest, ACandidateThatIsNotFinite) {
     for (const int when : {3, 4}) {
         SCOPED_TRACE(when);
         OneRow c;
+        int calls = 0;
         Hooked solver(*c.solver,
                       [&](int call, std::span<double> x) -> std::optional<BasisSolver::Answer> {
                           x[0] = call == when ? kNaN : x[0];
+                          calls = call + 1;
                           return std::nullopt;
                       });
         ReducedFactor factor(3);
         const ReducedStart s = c.start({1, 2, 3}, solver, factor);
         EXPECT_EQ(s.reason, ReducedReason::kNone);
         EXPECT_EQ(labels(factor), (Labels{1, 3}));
+        EXPECT_EQ(calls, when == 3 ? 8 : 9); // no solve with B' for a direction that is not finite
     }
 }
 
