@@ -38,7 +38,7 @@ def problem(g, h, ae, be, ai, bi, lower, upper, radius='inf'):
 
 def answer(x, le, li, z, held=None, read=0.0, holds=1.0):
     return {'status': 'optimal', 'x': x, 'lambda_e': le, 'lambda_i': li, 'z': z,
-            'tr_active': held or [0.0] * len(x), 's': {}, 'k': {'zero_last_read': read, 'zero_holds': holds}}
+            'tr_active': held or [0.0] * len(x), 's': {}, 'k': {'zero_last_read': read, 'against_zero': holds}}
 
 
 def infeasible(e, i):

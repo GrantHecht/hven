@@ -217,7 +217,7 @@ def check(p, arm, r):
             facts['above'] = float(above)
             if above > 0 and missed == 0:
                 wrong.append('above_zero')
-            elif above > 0 and k.get('zero_holds') == 1.0:
+            elif above > 0 and k.get('against_zero') == 1.0:
                 wrong.append('above_allowance')
     return wrong, facts
 

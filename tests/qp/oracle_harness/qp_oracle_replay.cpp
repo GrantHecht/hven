@@ -466,7 +466,6 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.tr_active = a.solution.tr_active;
         o.proof_e = a.proof_e;
         o.proof_i = a.proof_i;
-        o.k.emplace_back("facts", static_cast<double>(a.solution.counters.factorizations));
         if (a.solution.status == QpStatus::kInexact) {
             // What the SQP driver would do with it at its default tolerances (QpInexactVerdict).
             const hven::SqpOptions sqp;
@@ -485,6 +484,7 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.k.emplace_back("kernel_status", static_cast<double>(static_cast<int>(a.status)));
         o.s.emplace_back("kernel_reason", kernel::to_string(a.reason));
         o.k.emplace_back("minors", static_cast<double>(a.iterations));
+        o.k.emplace_back("facts", static_cast<double>(a.factorizations));
         o.k.emplace_back("start", static_cast<double>(static_cast<int>(a.start)));
         o.k.emplace_back("report", static_cast<double>(static_cast<int>(a.report)));
         o.k.emplace_back("basis_evidence", static_cast<double>(static_cast<int>(a.basis_evidence)));
@@ -509,7 +509,8 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
     o.k.emplace_back("zero_value_hi", a.zero.value_hi);
     o.k.emplace_back("zero_allowance", a.zero.allowance);
     o.k.emplace_back("zero_last_read", a.zero.read ? 1.0 : 0.0);
-    o.k.emplace_back("zero_holds", a.zero_holds ? 1.0 : 0.0);
+    // 0 not compared, 1 holds, 2 unproved (ZeroComparison)
+    o.k.emplace_back("against_zero", static_cast<double>(static_cast<int>(a.against_zero)));
     o.k.emplace_back("zero_first_excess", a.zero_first_excess);
     return o;
 }

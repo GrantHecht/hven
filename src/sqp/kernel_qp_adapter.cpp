@@ -23,6 +23,7 @@
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 
 namespace hven::detail {
 
@@ -418,6 +419,35 @@ QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper,
     return s;
 }
 
+// The kernel's kInexact in the reading: the tests that failed there have failed here too, and the
+// reason is again the first of all in the order in which a certificate names one. Its numbers stay
+// what the reading formed.
+void lower_to(const KernelResult &r, TerminalCertificate &c) {
+    using Failed = QpCertificateRefusal;
+    const auto mark = [&c](Failed why) { c.failed |= 1U << static_cast<unsigned>(why); };
+    const cert::CapSet caps = r.finished ? r.finished->caps.failed : cert::CapSet{};
+    for (const auto &[cap, why] :
+         {std::pair{cert::Cap::kRows, Failed::kRowGray}, std::pair{cert::Cap::kSign, Failed::kSign},
+          std::pair{cert::Cap::kStationarity, Failed::kStationarity},
+          std::pair{cert::Cap::kComplementarity, Failed::kComplementarity}}) {
+        if (caps.contains(cap)) {
+            mark(why);
+        }
+    }
+    if (caps.empty()) { // then the second order is what the kernel did not prove
+        mark(Failed::kSecondOrderUnverified);
+    }
+    for (const Failed why : {Failed::kRowStructural, Failed::kBound, Failed::kRowGray,
+                             Failed::kRowAccuracyCap, Failed::kSign, Failed::kStationarity,
+                             Failed::kComplementarity, Failed::kSecondOrderUnverified}) {
+        if (c.fails(why)) {
+            c.reason = why;
+            break;
+        }
+    }
+    c.holds = false;
+}
+
 // A side of the window is not reported as a bound (QpSolution::tr_active). Where it coincides with
 // a bound of the caller, it is that bound.
 void release_window(const KernelData &d, const Vec &lower, const Vec &upper, QpSolution &s) {
@@ -511,6 +541,11 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     ++a.solves;
     try {
         r = kernel::minimize(c.input, start, o, *layer);
+#ifdef HVEN_TESTING
+        if (testing::KernelQpAdapterSeam::on_result) {
+            testing::KernelQpAdapterSeam::on_result(a.solves, r);
+        }
+#endif
     } catch (const std::invalid_argument &) {
         forget();
         r = {};
@@ -528,6 +563,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     a.basis_evidence = r.finished ? r.finished->evidence.basis : cert::EvidenceClass::kIndicated;
     a.superbasics = static_cast<Index>(r.superbasics);
     a.iterations = c.iterations;
+    a.factorizations = c.factorizations;
     a.basic_structurals = 0;
     for (std::size_t j = 0; j < std::min(at(c.data.n), r.labels.state.size()); ++j) {
         a.basic_structurals += r.labels.state[j] == LabelState::kBasic ? 1 : 0;
@@ -580,7 +616,6 @@ Refusal KernelQpAdapter::Impl::repeat(Call &c, KernelResult &r, QpSolution &s) {
         }
         why = read(c, r, s);
     }
-    c.answer.zero_holds = why != Refusal::kNone || holds;
     ++(why != Refusal::kNone ? count.zero_repeat_refused
        : holds               ? count.zero_repaired
                              : count.zero_given_unproved);
@@ -633,9 +668,14 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
                               report == cert::SecondOrder::kCertifiedStrict;
-    Vec z;
     s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
-                                         -1, second_order, &z);
+                                         -1, second_order);
+    // kOptimal needs both: the strict tests of the kernel and this reading, which is rounded and in
+    // some of its limits wider. It can lower what the kernel has said and never raise it.
+    if (r.status == KernelStatus::kInexact) {
+        count.inexact_read_optimal += s.certificate.holds ? 1 : 0;
+        lower_to(r, s.certificate);
+    }
     const auto refuse = [&](Refusal why) {
         c.answer.solution.certificate = s.certificate;
         return why;
@@ -644,13 +684,6 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
         return refuse(Refusal::kReading);
     }
     s.status = s.certificate.holds ? QpStatus::kOptimal : QpStatus::kInexact;
-    s.z = std::move(z);
-    (void)certified_bound_export(cut, s.x, s.z, s.bound_state);
-    for (Index j = 0; j < c.data.n; ++j) {
-        if (s.bound_state[at(j)] != ws.bound_state()[at(j)]) {
-            s.bound_exports.push_back(j);
-        }
-    }
     release_window(c.data, c.lower, c.upper, s);
     if (s.status == QpStatus::kInexact) {
         s.inexact_reason = public_inexact_reason(s.certificate.reason);
@@ -669,8 +702,6 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
                                  s.certificate.weakly_active, options.hessian_known_convex);
     count.optimal_read_inexact +=
         r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
-    count.inexact_read_optimal +=
-        r.status == KernelStatus::kInexact && s.status == QpStatus::kOptimal ? 1 : 0;
     kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
     c.answer.solution = std::move(s);
     return Refusal::kNone;
@@ -683,12 +714,21 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         shape = shape_of(qp);
     }
     std::optional<Kept> last = std::exchange(kept, std::nullopt); // set anew by an answer
-    // The walk's rule for an empty box, in its arithmetic.
-    if ((qp.lower.array() > qp.upper.array() + options.feasibility_tol).any()) {
-        answer.solution = empty_box(qp);
-        return Refusal::kNone;
+    // The walk's rule for an empty box, decided exactly.
+    bool near = false;
+    for (Index j = 0; j < qp.n(); ++j) {
+        switch (cert::read_pair(qp.lower(j), qp.upper(j), options.feasibility_tol)) {
+        case cert::PairOrder::kCrossed:
+            answer.solution = empty_box(qp);
+            return Refusal::kNone;
+        case cert::PairOrder::kNear:
+            near = true;
+            break;
+        case cert::PairOrder::kOrdered:
+            break;
+        }
     }
-    if ((qp.lower.array() > qp.upper.array()).any()) {
+    if (near) {
         return Refusal::kCrossedBounds;
     }
 
@@ -708,6 +748,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
                                       : cert::Window{lower, upper};
         c.lower(j) = w.lower;
         c.upper(j) = w.upper;
+        answer.window_cuts = answer.window_cuts || w.lower > lower || w.upper < upper;
     }
 
     const KernelStart start = first_start(c, std::move(last));
@@ -768,11 +809,19 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
     }
 
     KernelQpAnswer answer;
+    const KernelQpCounters before = impl_->count;
     try {
         answer.refusal = impl_->solve(request, answer);
     } catch (...) {
         impl_->forget();
+        impl_->count = before;
         throw;
+    }
+    if (!answer.usable()) {
+        answer.solution.status = QpStatus::kNumericalError;
+    } else if (answer.zero.read) {
+        answer.against_zero =
+            answer.zero.holds() ? ZeroComparison::kHolds : ZeroComparison::kUnproved;
     }
     KernelQpCounters &count = impl_->count;
     ++count.asked;

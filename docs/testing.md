@@ -1844,6 +1844,22 @@ not the layer's state, as for `barred_at_return` above; and an error in `pi` as 
 than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
 chosen place shows what is said of the point there, not that the loop would have to stop.
 
+## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.4)
+
+`hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: one per-thread hook, compiled only
+under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`). It sits in
+`src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before
+  anything has been read from the result. It may change the result, or throw as if the kernel had.
+
+**Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row, a
+proof that does not hold on the problem as given, a point far off its rows, a number that is not finite, and
+"infeasible" after a point has been found, and it restores its counters and drops the factors when the kernel throws.
+No input is known that has the kernel do any of this. **What it is not faithful for:** the state behind a changed
+result, the basis layer's above all, is that of the solve as it was. So a test may read what the adapter
+makes of the result and not how the kernel would go on from there.
+
 ## The linear injectors through the public handles (M8)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

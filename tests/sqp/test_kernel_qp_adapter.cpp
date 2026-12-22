@@ -121,6 +121,11 @@ void expect_first_order(const QpProblem &qp, const QpSolution &s, double radius,
         EXPECT_LE(gap(i), tol);
         EXPECT_GE(s.lambda_i(i), 0.0);
         EXPECT_LE(std::abs(s.lambda_i(i) * gap(i)), tol);
+        if (s.ineq_active[static_cast<std::size_t>(i)]) {
+            EXPECT_NEAR(gap(i), 0.0, tol);
+        } else {
+            EXPECT_EQ(s.lambda_i(i), 0.0);
+        }
     }
     for (Index j = 0; j < qp.n(); ++j) {
         const auto k = static_cast<std::size_t>(j);
@@ -268,6 +273,13 @@ TEST(KernelQpAdapter, ARadiusOfZeroHoldsEverything) {
     EXPECT_EQ(a.solution.tr_active, (Bools{true, false}));
     EXPECT_EQ(a.solution.bound_state, (std::vector<B>{B::kFree, B::kFixed}));
     EXPECT_EQ(list(a.solution.z), (Doubles{0.0, 1.0}));
+
+    // Cut on one side only, x is at its own bound too; as in the walk the window has it.
+    const Problem q({1.0, 1.0}, {0.0, -1.0}, {1.0, 0.0});
+    const KernelQpAnswer one = solve(q.qp, 0.0);
+    ASSERT_TRUE(one.usable()) << to_string(one.refusal);
+    EXPECT_EQ(one.solution.tr_active, (Bools{true, true}));
+    EXPECT_EQ(list(one.solution.z), (Doubles{0.0, 0.0}));
 }
 
 // 1e20 is no bound of this problem; the window is what stops x.
@@ -343,8 +355,17 @@ TEST(KernelQpAdapter, AProofOfInfeasibilityHasSignsOfItsOwn) {
         EXPECT_EQ(a.solution.lambda_i, Vec::Zero(c.p.qp.mi()));
         EXPECT_EQ(a.solution.z, Vec::Zero(c.p.qp.n()));
         EXPECT_FALSE(a.zero.read);
+        EXPECT_EQ(a.against_zero, ZeroComparison::kNotRead);
+        EXPECT_EQ(a.window_cuts, c.radius == 2.0);
     }
     EXPECT_EQ(solve(window.qp).solution.status, QpStatus::kOptimal);
+    EXPECT_FALSE(solve(window.qp, 10.0).window_cuts);
+    EXPECT_FALSE(solve(above.qp, 1.0).window_cuts);
+    above.qp.lower(0) = -3.0; // cut on one side only
+    EXPECT_TRUE(solve(above.qp, 1.0).window_cuts);
+    above.qp.lower(0) = 0.0;
+    above.qp.upper(1) = 3.0;
+    EXPECT_TRUE(solve(above.qp, 1.0).window_cuts);
 }
 
 TEST(KernelQpAdapter, CrossedBoundsAreSettledBeforeTheKernel) {
@@ -363,6 +384,29 @@ TEST(KernelQpAdapter, CrossedBoundsAreSettledBeforeTheKernel) {
     EXPECT_EQ(refused(adapter, Refusal::kCrossedBounds), 1);
     EXPECT_EQ(adapter.counters().cold, 0);
     expect_sums(adapter.counters());
+}
+
+// The exact difference of the bounds decides, not a sum with the tolerance. With the larger of the
+// two tolerances the sum rounds up to the lower bound of the last case, which is beyond it.
+TEST(KernelQpAdapter, BoundsCrossedByTheToleranceAreNotYetAnEmptyBox) {
+    struct Case {
+        double lower;
+        double tolerance;
+        bool empty;
+    };
+    for (const Case &c :
+         {Case{1.0 + 0x1p-30, 0x1p-30, false}, Case{1.0 + 0x1p-30 + 0x1p-52, 0x1p-30, true},
+          Case{1.0 + 0x1p-30, 0x1p-30 + 0x1.8p-53, false},
+          Case{1.0 + 0x1p-30 + 0x1p-52, 0x1p-30 + 0x1.8p-53, true}}) {
+        const Problem p({1.0, 1.0}, {0.0, c.lower}, {1.0, 1.0});
+        QpOptions options;
+        options.feasibility_tol = c.tolerance;
+        KernelQpAdapter adapter{options};
+        const KernelQpAnswer a = adapter.solve({.qp = p.qp});
+        EXPECT_EQ(a.refusal, c.empty ? Refusal::kNone : Refusal::kCrossedBounds);
+        EXPECT_EQ(a.solution.status, c.empty ? QpStatus::kInfeasible : QpStatus::kNumericalError);
+        EXPECT_EQ(a.solves, 0);
+    }
 }
 
 // ---- the test against x = 0 ------------------------------------------------------------------
@@ -489,6 +533,7 @@ TEST(KernelQpAdapter, TheBetterEndNeedsNoSecondSolve) {
     EXPECT_EQ(a.solves, 1);
     EXPECT_TRUE(a.zero.read);
     EXPECT_TRUE(a.zero.holds());
+    EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
     EXPECT_EQ(a.zero.value_hi, -1.25);
 }
 
@@ -527,6 +572,7 @@ TEST(KernelQpAdapter, AStepWorseThanNoneIsSolvedAgainFromZero) {
         expect_answer(p.qp, other, {-1.0, 1.0}, {-1.0}, {}, {0.25, 0.0}, 4.0);
         EXPECT_EQ(other.solves, 1);
         EXPECT_FALSE(other.zero.read);
+        EXPECT_EQ(other.against_zero, ZeroComparison::kNotRead);
         EXPECT_EQ(other.zero.value_hi, 0.25);
     }
 }
@@ -582,7 +628,7 @@ TEST(KernelQpAdapter, TheOnlyFeasiblePointIsGivenThoughItFails) {
         KernelQpAnswer a = adapter.solve(request);
         ASSERT_TRUE(a.usable()) << to_string(a.refusal);
         EXPECT_EQ(a.solves, 2);
-        EXPECT_FALSE(a.zero_holds);
+        EXPECT_EQ(a.against_zero, ZeroComparison::kUnproved);
         EXPECT_EQ(a.zero.missed, 0x1p-23);
         EXPECT_NEAR(a.zero.excess(), 0x1p-47, 1e-20);
         EXPECT_NEAR(a.solution.x(0), side, 1e-15);
@@ -594,7 +640,7 @@ TEST(KernelQpAdapter, TheOnlyFeasiblePointIsGivenThoughItFails) {
         ASSERT_TRUE(a.usable());
         EXPECT_FALSE(a.zero.read);
         EXPECT_EQ(a.solves, 1);
-        EXPECT_TRUE(a.zero_holds);
+        EXPECT_EQ(a.against_zero, ZeroComparison::kNotRead);
     }
 }
 
@@ -619,7 +665,7 @@ TEST(KernelQpAdapter, TheLargerToleranceDecidesWhetherZeroCounts) {
     // The other end: q = -5/4 + 1e-7, far below the allowance.
     EXPECT_NEAR(a.solution.x(1), -1.0 + 1e-7, 1e-15);
     EXPECT_NEAR(a.zero.value_hi, -1.25 + 1e-7, 1e-15);
-    EXPECT_TRUE(a.zero_holds);
+    EXPECT_EQ(a.against_zero, ZeroComparison::kHolds);
     EXPECT_NEAR(a.zero_first_excess, 0.25, 1e-6); // the first end, with the price of the row
 
     p.qp.be(0) = -1e-7; // and with the row missed on its other side
@@ -666,6 +712,56 @@ TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
     expect_sums(adapter.counters());
 }
 
+// min 3 Y x0 - Y x1 on 3 x0 = 1, x1 = 1, with Y = 2^32. No double meets the row: at the nearest one
+// it is missed by 2^-54, and with its multiplier -Y that is a gap of 2^-22 or more, beyond the
+// kernel's limit of 1e-7. The reading has no equality rows in its gap, and all of it holds. The
+// answer stays what the kernel has called it.
+TEST(KernelQpAdapter, AReadingThatHoldsDoesNotRaiseWhatTheKernelSays) {
+    Problem p({0x3p32, -0x1p32}, {0.0, 1.0}, {1.0, 1.0});
+    p.equalities({{3.0, 0.0}}, {1.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    KernelQpRequest request{.qp = p.qp};
+    KernelQpAnswer a = adapter.solve(request);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_NEAR(a.solution.x(0), 1.0 / 3.0, 1e-15);
+    EXPECT_EQ(a.status, kernel::KernelStatus::kInexact);
+    EXPECT_EQ(a.reason, kernel::KernelReason::kComplementarity);
+    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+    const TerminalCertificate &c = a.solution.certificate;
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, QpCertificateRefusal::kComplementarity);
+    EXPECT_EQ(c.failed, 1U << static_cast<unsigned>(QpCertificateRefusal::kComplementarity));
+    EXPECT_EQ(c.complementarity, 0.0);
+    EXPECT_EQ(a.solution.inexact_reason,
+              public_inexact_reason(QpCertificateRefusal::kComplementarity));
+    EXPECT_EQ(adapter.counters().inexact_read_optimal, 1);
+    EXPECT_EQ(adapter.counters().inexact, 1);
+    EXPECT_EQ(adapter.counters().optimal, 0);
+
+    // The numbers of the reading decide whether the solver takes the step, and they are good.
+    const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+    request.inexact = &bounds;
+    a = adapter.solve(request);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+    expect_sums(adapter.counters());
+}
+
+// x0 - e x2 = 1 and x1 - e x2 = 1 with e = 2^-53 and all costs 1, so both rows have the price 1.
+// The multiplier of x2 at its lower bound is 1 + e + e. The kernel adds from the left, and each sum
+// is rounded to 1; the reading adds the rows first and has 1 + 2 e. Given is what the kernel
+// tested.
+TEST(KernelQpAdapter, TheMultipliersAreThoseThatTheKernelTested) {
+    Problem p({1.0, 1.0, 1.0}, {0.0, 0.0, 0.0}, {4.0, 4.0, 4.0});
+    p.equalities({{1.0, 0.0, -0x1p-53}, {0.0, 1.0, -0x1p-53}}, {1.0, 1.0});
+    const KernelQpAnswer a = solve(p.qp);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(list(a.solution.x), (Doubles{1.0, 1.0, 0.0}));
+    EXPECT_EQ(list(a.solution.lambda_e), (Doubles{-1.0, -1.0}));
+    EXPECT_EQ(list(a.solution.z), (Doubles{0.0, 0.0, 1.0}));
+}
+
 TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     Problem p({1.0}, {0.0}, {1.0});
     EXPECT_EQ(solve(p.qp).solution.second_order.value, QpSecondOrder::kConvex);
@@ -675,6 +771,13 @@ TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
     EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
     EXPECT_EQ(a.solution.second_order.value, QpSecondOrder::kUnverified);
+
+    Problem q({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0}); // convex, which its entries do not show
+    q.hessian({{2.0, 1.0}, {0.0, 2.0}});
+    QpOptions options;
+    options.hessian_known_convex = true; // the caller's word goes to the kernel
+    KernelQpAdapter adapter{options};
+    EXPECT_EQ(adapter.solve({.qp = q.qp}).report, cert::SecondOrder::kDeclared);
 }
 
 // ---- refusals --------------------------------------------------------------------------------
@@ -688,6 +791,7 @@ TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
     EXPECT_EQ(a.refusal, Refusal::kStopped);
     EXPECT_EQ(a.iterations, 0);
     EXPECT_EQ(a.solution.x.size(), 0);
+    EXPECT_EQ(a.solution.status, QpStatus::kNumericalError);
     EXPECT_EQ(refused(adapter, Refusal::kStopped), 1);
     EXPECT_TRUE(adapter.solve({.qp = p.qp}).usable());
     expect_sums(adapter.counters());
@@ -697,7 +801,8 @@ TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
     KernelQpAdapter limited{options};
     a = limited.solve({.qp = p.qp});
     EXPECT_EQ(a.refusal, Refusal::kIterationLimit);
-    EXPECT_EQ(a.iterations, 2);
+    EXPECT_EQ(a.iterations, 2); // the work was done
+    EXPECT_GT(a.factorizations, 0);
     EXPECT_EQ(refused(limited, Refusal::kIterationLimit), 1);
 }
 
@@ -777,25 +882,77 @@ TEST(KernelQpAdapter, TheActivityOfTheLastAnswerIsAWarmStart) {
     expect_sums(c);
 }
 
+// The seeds agree with the last answers in every part, only the number of equality rows does not.
+TEST(KernelQpAdapter, TheLabelsAreNotKeptForAnotherShape) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp});
+    expect_answer(p.qp, a, {10.0, 10.0}, {}, {}, {-2.0, -1.0});
+    p.equalities({{1.0, 1.0}}, {4.0});
+    const KernelQpAnswer b = adapter.solve({.qp = p.qp, .seed = &a.solution});
+    expect_answer(p.qp, b, {10.0, -6.0}, {1.0}, {}, {-1.0, 0.0});
+    EXPECT_EQ(b.start, kernel::StartKind::kSeeded);
+}
+
+// The labels hold x at the side of the window, which the activity does not show. With another
+// radius x starts at the new side.
+TEST(KernelQpAdapter, AWarmStartGoesOnWithAnotherWindow) {
+    Problem p({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    p.inequalities({{1.0, 1.0}}, {4.0});
+    KernelQpAdapter adapter{QpOptions{}};
+    QpSolution seed;
+    const auto solve_in = [&](double radius) {
+        const KernelQpAnswer a = adapter.solve({.qp = p.qp, .seed = &seed, .radius = radius});
+        seed = a.solution;
+        seed.x = vec({0.0, 0.0});
+        return a;
+    };
+    expect_answer(p.qp, solve_in(3.0), {3.0, 1.0}, {}, {1.0}, {0.0, 0.0}, 3.0);
+    for (const double radius : {5.0, 2.5}) {
+        const KernelQpAnswer a = solve_in(radius);
+        expect_answer(p.qp, a, {radius, 4.0 - radius}, {}, {1.0}, {0.0, 0.0}, radius);
+        EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+        EXPECT_EQ(a.solution.tr_active, (Bools{true, false}));
+    }
+    const KernelQpAnswer a = solve_in(1.0); // both sides of the window now, and the row is loose
+    expect_answer(p.qp, a, {1.0, 1.0}, {}, {0.0}, {0.0, 0.0}, 1.0);
+    EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+}
+
 // ---- many small problems ---------------------------------------------------------------------
 
-// Linear and separable convex problems with whole numbers, each cold and from the activity of the
-// answer before. The conditions are recomputed; the walk is asked where the kernel says infeasible.
+// Small problems with whole numbers, linear, or with H = D + v v' for a diagonal D >= 0, which
+// couples the variables. Ten in a row have the same sizes, and two in a row the same matrices. Each
+// starts from the last point found with these sizes: warm if the problem before had one, else from
+// its activity. The conditions are recomputed; the walk is asked where the kernel says infeasible.
 TEST(KernelQpAdapter, SmallConvexProblemsAgainstTheirConditions) {
     std::mt19937 rng(20261222U);
     const auto pick = [&rng](int lo, int hi) {
         return static_cast<double>(lo +
                                    static_cast<int>(rng() % static_cast<unsigned>(hi - lo + 1)));
     };
+    const auto some = [&](int m, int lo, int hi) {
+        Doubles v(static_cast<std::size_t>(m));
+        for (double &e : v) {
+            e = pick(lo, hi);
+        }
+        return v;
+    };
     KernelQpAdapter adapter{QpOptions{}};
-    Index optimal = 0;
+    Index points = 0;
     Index infeasible = 0;
     Index unproved = 0; // the walk found no point, and no proof either
+    Index unknown = 0;  // answers whose second order is not known
+    Index moving = 0;   // answers with superbasic labels
+    bool curved = false;
+    bool warm = false;
     QpSolution last;
+    Problem p({0.0}, {0.0}, {0.0});
     for (int k = 0; k < 600; ++k) {
-        const int n = 2 + k % 4;
-        const int me = k % 3 == 0 ? 1 : 0;
-        const int mi = 1 + k % 3;
+        const int group = k / 10;
+        const int n = 2 + group % 4;
+        const int me = group % 3 == 0 ? 1 : 0;
+        const int mi = 1 + group % 3;
         const auto rows = [&](int m) {
             Rows a(static_cast<std::size_t>(m), Doubles(static_cast<std::size_t>(n), 0.0));
             for (Doubles &r : a) {
@@ -805,26 +962,45 @@ TEST(KernelQpAdapter, SmallConvexProblemsAgainstTheirConditions) {
             }
             return a;
         };
-        const auto some = [&](int m, int lo, int hi) {
-            Doubles v(static_cast<std::size_t>(m));
-            for (double &e : v) {
-                e = pick(lo, hi);
+        Problem next(some(n, -5, 5), some(n, -4, 0), some(n, 0, 4));
+        if (k % 2 == 0) {
+            next.equalities(rows(me), some(me, -4, 4));
+            next.inequalities(rows(mi), some(mi, -4, 6));
+            curved = rng() % 2U == 0U;
+            if (curved) {
+                const Doubles v = some(n, -2, 2);
+                const Doubles diagonal = some(n, 0, 2);
+                Rows h(static_cast<std::size_t>(n), Doubles(static_cast<std::size_t>(n), 0.0));
+                for (std::size_t i = 0; i < h.size(); ++i) {
+                    h[i][i] = diagonal[i];
+                    for (std::size_t j = i; j < h.size(); ++j) {
+                        h[i][j] += v[i] * v[j];
+                    }
+                }
+                next.hessian(h);
             }
-            return v;
-        };
-        Problem p(some(n, -5, 5), some(n, -4, 0), some(n, 0, 4));
-        p.equalities(rows(me), some(me, -4, 4));
-        p.inequalities(rows(mi), some(mi, -4, 6));
-        const double radius = k % 2 == 0 ? kInf : 3.0;
-        const QpSolution *seed = nullptr;
-        if (last.x.size() == n) {
-            last.x.setZero();
-            seed = &last;
+        } else {
+            next.qp.H = p.qp.H;
+            next.qp.Ae = p.qp.Ae;
+            next.qp.Ai = p.qp.Ai;
+            next.qp.be = vec(some(me, -4, 4));
+            next.qp.bi = vec(some(mi, -4, 6));
         }
+        p = next;
+        if (k % 10 == 0) {
+            last = {};
+            warm = false;
+        }
+        const double radius = k % 3 == 0 ? kInf : k % 3 == 1 ? 3.0 : 1.0;
+        const QpSolution *seed = last.x.size() == n ? &last : nullptr;
         const KernelQpAnswer a = adapter.solve({.qp = p.qp, .seed = seed, .radius = radius});
         SCOPED_TRACE(k);
         ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-        if (a.solution.status == QpStatus::kInfeasible) {
+        EXPECT_EQ(a.start, warm              ? kernel::StartKind::kWarm
+                           : seed != nullptr ? kernel::StartKind::kSeeded
+                                             : kernel::StartKind::kCold);
+        warm = a.solution.status != QpStatus::kInfeasible;
+        if (!warm) {
             ++infeasible;
             EXPECT_GT(proof_gap(p.qp, a, radius), 0.0);
             QpSolveOverrides o;
@@ -834,17 +1010,32 @@ TEST(KernelQpAdapter, SmallConvexProblemsAgainstTheirConditions) {
             EXPECT_TRUE(other == QpStatus::kInfeasible || other == QpStatus::kNumericalError);
             unproved += other == QpStatus::kNumericalError ? 1 : 0;
         } else {
-            ++optimal;
-            EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
-            expect_first_order(p.qp, a.solution, radius, 1e-8);
+            ++points;
+            if (a.solution.status == QpStatus::kInexact) { // H can be singular
+                ++unknown;
+                EXPECT_TRUE(curved);
+                EXPECT_EQ(a.solution.certificate.reason,
+                          QpCertificateRefusal::kSecondOrderUnverified);
+            } else {
+                EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+            }
+            moving += a.superbasics > 0 ? 1 : 0;
+            expect_first_order(p.qp, a.solution, radius, 1e-7);
             last = a.solution;
+            last.x.setZero();
         }
     }
-    EXPECT_GT(optimal, 100);
+    const KernelQpCounters &c = adapter.counters();
+    std::printf("points %td (second order unknown %td, with superbasics %td), infeasible %td (the "
+                "walk without a proof: %td), solved again %td, warm %td, seeded %td, cold %td\n",
+                points, unknown, moving, infeasible, unproved, c.zero_failed, c.warm, c.seeded,
+                c.cold);
+    EXPECT_GT(points, 100);
     EXPECT_GT(infeasible, 20);
-    std::printf("optimal %td, infeasible %td (the walk without a proof: %td), solved again %td\n",
-                optimal, infeasible, unproved, adapter.counters().zero_failed);
-    expect_sums(adapter.counters());
+    EXPECT_GT(moving, 50);
+    EXPECT_GT(c.warm, 100);
+    EXPECT_GT(c.seeded, 20);
+    expect_sums(c);
 }
 
 } // namespace
