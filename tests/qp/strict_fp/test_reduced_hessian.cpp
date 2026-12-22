@@ -314,6 +314,27 @@ TEST(ReducedColumnBound, TheRoundingOfTheHessianProduct) {
     expect_covered(r, exact_matrix(p, {decoded({-1.0, -1.0, -1.0, 1.0, 0.0, 0.0, 0.0})}));
 }
 
+// Every sum is 1 and 2^-54 less 1, in this order: 0 as computed, and 2^-54 exactly.
+TEST(ReducedColumnBound, ThePassBoundsItsOwnRounding) {
+    const Problem p(2, {{1.0, 1.0}, {1.0, 0.0}, {-1.0, 1.0}}, Rows(3, Row(3, 0.0)), {0, 1},
+                    std::vector<Index>(1, 2));
+    const Row z{1.0, 0x1p-54, 1.0, 0.0, 0.0};
+    const Row h_z{1.0, 0.0, 1.0};
+    const Row no_error(3, 0.0);
+    const Row y{-0x1p-54, 1.0};
+    DirectionResiduals r;
+    direction_residuals(p.basis(1), {z, h_z, no_error, y}, r);
+    EXPECT_EQ(r.entry[0], 0.0);
+    for (const double bound : {r.rho[0], r.w[0], r.entry_error[0]}) {
+        EXPECT_GE(bound, 0x1p-54);
+        EXPECT_LT(bound, 0x1p-49);
+    }
+    const Row error{0x1p-30, 0.0, 0x1p-20}; // of the product
+    direction_residuals(p.basis(1), {z, h_z, error, y}, r);
+    EXPECT_GE(r.w[0], 0x1p-30);
+    EXPECT_GE(r.entry_error[0], 0x1p-20);
+}
+
 // Dense solution of B x = b, or of B'x = b, with row interchanges.
 Row solve(Rows b, Row x, bool transposed) {
     const std::size_t m = x.size();
@@ -408,6 +429,7 @@ TEST(ReducedColumnBound, ASuperbasicSlack) {
     const Reduced r = reduce(p, {{0.5 + kA}}, {{1.0 - kA}});
     EXPECT_EQ(r.matrix[0], 1.0 - kA);
     expect_covered(r, exact_matrix(p, {decoded({0.5, 1.0})}));
+    EXPECT_LT(r.column[0], 6.0 * kA); // the residuals are 2 kA and 6 kA
 }
 
 TEST(ReducedColumnBound, UndefinedIsInfinite) {
@@ -440,6 +462,10 @@ TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
     b.reduced = none;
     EXPECT_THROW(direction_residuals(b, d, r), std::invalid_argument);
     EXPECT_THROW(direction_residuals(p.basis(0), d, r), std::invalid_argument); // no column
+    const std::vector<Index> basic(1, 0); // a basic label is not superbasic
+    const Row own{1.0, 0.0, 0.0};
+    b.reduced = basic;
+    EXPECT_THROW(direction_residuals(b, {own, q.h_z, q.h_z_error, y}, r), std::invalid_argument);
     ReducedDirection e = d;
     e.y = {};
     EXPECT_THROW(direction_residuals(p.basis(1), e, r), std::invalid_argument);
@@ -742,6 +768,46 @@ TEST(SmallestEigenvalue, TheRoundingIsThatOfOneTermMoreThanTheOrder) {
         ASSERT_TRUE(e.bound.defined) << n;
         EXPECT_NEAR(e.bound.value, 1.05 * bound / 64.0, 1e-3 * bound) << n;
     }
+}
+
+// Subnormal numbers only.
+TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
+    const Problem p(1, {{1.0}, {100.0 * kEta}}, {{40.0 * kEta, 0.0}, {0.0, 0.0}},
+                    std::vector<Index>(1, 0), std::vector<Index>(1, 1));
+    const Row z{8.0 * kEta, 1.0, 0.0};
+    const Row h_z{16.0 * kEta, 32.0 * kEta};
+    const Row h_z_error{kEta, kEta};
+    const Row y{4.0 * kEta};
+    const ReducedDirection d{z, h_z, h_z_error, y};
+    struct Result {
+        DirectionResiduals r;
+        ReducedColumnSums sums;
+        double h = 0.0;
+        double column = 0.0;
+        double error = 0.0;
+    };
+    const auto compute = [&](Result &out) {
+        out.h = basic_hessian_bound(p.basis(1), p.hessian());
+        direction_residuals(p.basis(1), d, out.r);
+        out.sums.reset(1);
+        out.column = reduced_column_bound(p.basis(1), d, out.r, 1.0, out.h, out.sums);
+        out.error = reduced_error_bound({&out.column, 1});
+    };
+    Result expected;
+    compute(expected);
+    Result got;
+    const unsigned before = _mm_getcsr();
+    _mm_setcsr(before | 0x8040U);
+    compute(got);
+    _mm_setcsr(before);
+    EXPECT_GT(expected.column, 0.0);
+    EXPECT_EQ(got.r.entry, expected.r.entry);
+    EXPECT_EQ(got.r.entry_error, expected.r.entry_error);
+    EXPECT_EQ(got.r.rho, expected.r.rho);
+    EXPECT_EQ(got.r.w, expected.r.w);
+    EXPECT_EQ(got.h, expected.h);
+    EXPECT_EQ(got.column, expected.column);
+    EXPECT_EQ(got.error, expected.error);
 }
 
 TEST(SmallestEigenvalue, TheCallersFlushingDoesNotReachIt) {
