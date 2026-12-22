@@ -4,7 +4,6 @@
 #pragma once
 
 #include <cstdint>
-#include <limits>
 #include <span>
 #include <vector>
 
@@ -13,8 +12,7 @@
 #include <hven/detail/qp/kernel/fp_outward.h>
 
 /// @file
-/// @brief A lower bound lambda_lo of the smallest eigenvalue of the reduced Hessian M = Z'HZ, and
-/// how it is carried along when a column joins.
+/// @brief A lower bound lambda_lo of the smallest eigenvalue of the reduced Hessian M = Z'HZ.
 ///
 /// The labels are those of the basis layer: j < n is column j of A, n + i the slack of row i, whose
 /// column is -e_i. For the basis B and the superbasic labels R, column j of Z is the exact solution
@@ -25,18 +23,20 @@
 /// Order of work for the column of label j, the last of `reduced`:
 ///   z from B z_B ~ -unit_j a_j;  h_z = H z with its error (hessian_product_with_bound);
 ///   y from B'y ~ (h_z)_B;  direction_residuals();  reduced_column_bound().
-/// Then reduced_error_bound() over all columns and bound_smallest_eigenvalue(). A direction that
-/// is appended takes the same pass, then append_bounds() and tracked_curvature().
+/// Then reduced_error_bound() over all columns and bound_smallest_eigenvalue().
+///
+/// The entries, the bound and the sums of a column depend on the columns up to it alone. While the
+/// basis, its sigma, A, H and the units stay as they are, a label that joins at the end of
+/// `reduced` needs its own column only, and then the last two steps for the whole matrix.
 ///
 /// THE CALLER ENSURES what is not tested here, because a bound is false without it:
 /// - sigma is a lower bound of sigma_min(B); with an estimate in its place the results are
 ///   indications;
-/// - `moving` names every superbasic label at which the direction is not 0;
-/// - the sums, the norms, lambda and u_q that are handed over belong to the same basis, the same
-///   superbasic labels and the same direction;
+/// - the solutions, the product H z, the residuals, the sums and the norm that are handed over
+///   belong to the same basis, the same superbasic labels and the same column;
 /// - no column stores a row twice, no label is basic twice, and H stores both triangles.
 /// Tested, with an exception: the marks of the basic columns fit the basis, and the direction of a
-/// column has exactly its unit at its own label.
+/// column has exactly its unit at its own label and 0 at every other label that is not basic.
 ///
 /// Free functions of a strict-FP translation unit under FpEnvGuard; no solver state. Work arrays
 /// are sized before the guard. A result that is undefined says so, by `defined` or as +inf (an
@@ -54,10 +54,10 @@ struct ReducedBasis {
     std::span<const double> unit;
 };
 
-/// A direction with the answers of its solve and its Hessian product.
+/// The direction of the last label of `reduced`, with the answers of its solve and its Hessian
+/// product.
 struct ReducedDirection {
-    std::span<const double> z;         ///< by label; 0 at every label not basic and not in `moving`
-    std::span<const Index> moving;     ///< the superbasic labels where z can differ from 0
+    std::span<const double> z;         ///< by label
     std::span<const double> h_z;       ///< H z as computed, by structural
     std::span<const double> h_z_error; ///< and its error bound
     std::span<const double> y;         ///< by row, B'y ~ (h_z)_B
@@ -68,25 +68,21 @@ struct ReducedDirection {
 struct DirectionResiduals {
     std::vector<double> entry; ///< unit_i (h_z_i - a_i'y) by reduced label; y_k for the slack of k
     std::vector<double> entry_error; ///< of that, the error of h_z included
-    std::vector<double> rho;         ///< |B z_B + sum of a_s z_s over `moving`|, by row
+    std::vector<double> rho;         ///< |B z_B + unit_j a_j|, by row
     std::vector<double> w;           ///< |B'y - (H z)_B| for the exact H z, by position
     std::vector<double> size;        // work, by row
     std::vector<Index> products;     // work, by row
 };
-/// @throws std::invalid_argument if sizes do not fit, a label does not exist, or the marks of the
-/// basic columns do not fit the basis.
+/// @throws std::invalid_argument if sizes do not fit, a label does not exist, the marks of the
+/// basic columns do not fit the basis, or the direction is not that of the last label of `reduced`.
 void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
                          DirectionResiduals &out);
 
-/// Norms of the basis' part of H and of the superbasic columns, each an upper bound; +inf if it is
-/// not finite.
-struct ReducedNorms {
-    double basic_hessian = 0.0;   ///< h >= |H_BB|: the largest row sum of magnitudes
-    double reduced_columns = 0.0; ///< Frobenius norm of the columns unit_i a_i of `reduced`
-    double cross_hessian = 0.0;   ///< Frobenius norm of H_BR with its columns times unit_i
-};
-/// @throws as direction_residuals, and if the view of H does not fit.
-[[nodiscard]] ReducedNorms reduced_norms(const ReducedBasis &basis, SymCsrView h);
+/// h >= |H_BB|: the largest row sum of magnitudes in the basis' part of H, rounded up; +inf if it
+/// is not finite.
+/// @throws std::invalid_argument if sizes do not fit, a label does not exist, the marks of the
+/// basic columns do not fit the basis, or the view of H does not fit.
+[[nodiscard]] double basic_hessian_bound(const ReducedBasis &basis, SymCsrView h);
 
 /// Norms over the columns so far: Y of y by row, Q of z by basic position, T of |rho| / sigma and W
 /// of |w|. Each keeps the exponent of its largest number beside the sum of the squares.
@@ -106,8 +102,7 @@ struct ReducedColumnSums {
 ///   sum_k Y_k rho_k + sum_b Q_b w_b + |entry_error| + T |w| + W t + h T t,   t = |rho| / sigma.
 /// Without rows it is |entry_error|, and sigma is not read. +inf: undefined, also if sigma is not
 /// finite or not > 0. The columns must come in order, each once, after reset().
-/// @throws as direction_residuals, and if the direction does not have its unit at the last label
-/// of `reduced`.
+/// @throws as direction_residuals.
 [[nodiscard]] double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d,
                                           const DirectionResiduals &r, double sigma,
                                           double basic_hessian, ReducedColumnSums &sums);
@@ -140,28 +135,5 @@ struct EigenvalueBound {
 /// @throws std::invalid_argument if n < 0, or unless matrix has n^2 and work n (n + 1) entries.
 [[nodiscard]] EigenvalueBound bound_smallest_eigenvalue(std::span<const double> matrix, Index n,
                                                         double error, std::span<double> work);
-
-/// For a direction d with d_q != 0 that joins `reduced`: bounds for the exact null vector that has
-/// the superbasic part of the stored d.
-struct AppendBounds {
-    double curvature_lo = std::numeric_limits<double>::quiet_NaN(); ///< of its curvature
-    double coupling_hi = std::numeric_limits<double>::infinity();   ///< of the norm of Z'H times it
-    double size_hi = std::numeric_limits<double>::infinity(); ///< of |u|, u_i = d_i / unit_i in R
-};
-/// curvature_lo starts from kappa_lo, the lower bound of d'Hd for the stored d.
-/// @throws as direction_residuals.
-[[nodiscard]] AppendBounds append_bounds(const ReducedBasis &basis, const ReducedDirection &d,
-                                         const DirectionResiduals &r, double kappa_lo, double sigma,
-                                         const ReducedNorms &norms);
-/// The bound for the enlarged R, u_q = d_q / unit_q being the direction's own coordinate:
-///   C = lambda k - c^2,  N = lambda (u_q^2 + b^2) + k + 2 c b,
-///   2 C / (N + sqrt(N^2 - 4 u_q^2 C)),   k, c, b the three bounds above,
-/// each rounded to its safe side, after powers of two have been taken out so that no square leaves
-/// the range before the result does. For an empty R, k / u_q^2. Not defined if lambda is not, if
-/// C <= 0, or if something is not finite; the enlarged matrix can then still be positive definite.
-/// The result is no better than what went in: from a lambda that is an indication it is one, also
-/// if sigma is a proven bound by now. CurvatureBound does not say which it is; the caller keeps it.
-[[nodiscard]] CurvatureBound tracked_curvature(const CurvatureBound &lambda, bool reduced_is_empty,
-                                               const AppendBounds &append, double u_q);
 
 } // namespace hven::detail::cert

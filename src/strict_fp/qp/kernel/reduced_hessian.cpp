@@ -87,15 +87,6 @@ void check_basis(const ReducedBasis &b) {
     }
 }
 
-void check_direction(const ReducedBasis &b, const ReducedDirection &d) {
-    const Index n = b.a.cols();
-    check_size(d.z.size(), at(n + b.a.rows), "the direction");
-    check_size(d.h_z.size(), at(n), "the Hessian product");
-    check_size(d.h_z_error.size(), at(n), "the error of the Hessian product");
-    check_size(d.y.size(), at(b.a.rows), "the second solution");
-    check_labels(d.moving, n + b.a.rows);
-}
-
 void check_residuals(const ReducedBasis &b, const DirectionResiduals &r) {
     check_size(r.entry.size(), b.reduced.size(), "the column");
     check_size(r.entry_error.size(), b.reduced.size(), "the error of the column");
@@ -105,17 +96,33 @@ void check_residuals(const ReducedBasis &b, const DirectionResiduals &r) {
 
 double unit(const ReducedBasis &b, std::size_t i) { return b.unit.empty() ? 1.0 : b.unit[i]; }
 
-// The direction of a column has exactly its unit at its own label.
-void check_own_entry(const ReducedBasis &b, const ReducedDirection &d) {
+// The direction of the last label of `reduced`: its unit there, and 0 at every other label that is
+// not basic.
+void check_direction(const ReducedBasis &b, const ReducedDirection &d) {
+    const Index n = b.a.cols();
+    check_size(d.z.size(), at(n + b.a.rows), "the direction");
+    check_size(d.h_z.size(), at(n), "the Hessian product");
+    check_size(d.h_z_error.size(), at(n), "the error of the Hessian product");
+    check_size(d.y.size(), at(b.a.rows), "the second solution");
     if (b.reduced.empty()) {
         throw std::invalid_argument("reduced Hessian: no column");
     }
     const std::size_t last = b.reduced.size() - 1;
-    if (d.z[at(b.reduced[last])] != unit(b, last)) {
+    const double own = d.z[at(b.reduced[last])];
+    if (own != unit(b, last)) {
         throw std::invalid_argument(fmt::format("reduced Hessian: the direction of label {} has {} "
                                                 "there and not its unit {}",
-                                                b.reduced[last], d.z[at(b.reduced[last])],
-                                                unit(b, last)));
+                                                b.reduced[last], own, unit(b, last)));
+    }
+    const auto moves = [](double v) { return v != 0.0; };
+    const std::ptrdiff_t all = std::count_if(d.z.begin(), d.z.end(), moves);
+    const std::ptrdiff_t basic =
+        std::count_if(b.basic.begin(), b.basic.end(), [&](Index l) { return moves(d.z[at(l)]); });
+    if (all != basic + 1) {
+        throw std::invalid_argument(
+            fmt::format("reduced Hessian: the direction of label {} moves {} labels that are not "
+                        "basic",
+                        b.reduced[last], all - basic));
     }
 }
 
@@ -169,9 +176,7 @@ HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirec
     for (const Index label : b.basic) {
         add(label);
     }
-    for (const Index label : d.moving) {
-        add(label);
-    }
+    add(b.reduced.back());
     for (std::size_t k = 0; k < out.rho.size(); ++k) {
         out.rho[k] = add_up(std::fabs(out.rho[k]), sum_error(out.products[k], out.size[k]));
     }
@@ -208,42 +213,21 @@ double norm(std::span<const double> v) {
     return sum.value();
 }
 
-HVEN_CERT_NOINLINE ReducedNorms norms_body(const ReducedBasis &b, const SymCsrView &h) {
-    const SparseColumns &a = b.a;
-    // Calls f(|H_lk|) for the basic k.
-    const auto basic_entries = [&](Index label, auto &&f) {
-        if (label >= h.n) {
-            return;
-        }
-        for (Index p = h.outer[label]; p < h.outer[label + 1]; ++p) {
-            if (b.is_basic[at(h.inner[p])] != 0) {
-                f(std::fabs(h.values[p]));
-            }
-        }
-    };
-    ReducedNorms out;
+HVEN_CERT_NOINLINE double hessian_body(const ReducedBasis &b, const SymCsrView &h) {
+    double largest = 0.0;
     for (const Index label : b.basic) {
-        double sum = 0.0;
-        basic_entries(label, [&](double v) { sum = add_up(sum, v); });
-        out.basic_hessian = std::fmax(out.basic_hessian, defined_or_inf(sum));
-    }
-    RunningNorm columns;
-    RunningNorm cross;
-    for (std::size_t i = 0; i < b.reduced.size(); ++i) {
-        const Index label = b.reduced[i];
-        const double phi = unit(b, i);
-        if (label >= a.cols()) {
-            columns.add(phi);
+        if (label >= h.n) {
             continue;
         }
-        for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
-            columns.add(mul_up(phi, std::fabs(a.value[at(t)])));
+        double sum = 0.0;
+        for (Index p = h.outer[label]; p < h.outer[label + 1]; ++p) {
+            if (b.is_basic[at(h.inner[p])] != 0) {
+                sum = add_up(sum, std::fabs(h.values[p]));
+            }
         }
-        basic_entries(label, [&](double v) { cross.add(mul_up(phi, v)); });
+        largest = std::fmax(largest, defined_or_inf(sum));
     }
-    out.reduced_columns = defined_or_inf(columns.value());
-    out.cross_hessian = defined_or_inf(cross.value());
-    return out;
+    return largest;
 }
 
 // Adds the magnitude to the sum and returns the norm.
@@ -434,99 +418,6 @@ HVEN_CERT_NOINLINE EigenvalueBound eigenvalue_body(std::span<const double> matri
     return out;
 }
 
-HVEN_CERT_NOINLINE AppendBounds append_body(const ReducedBasis &b, const ReducedDirection &d,
-                                            const DirectionResiduals &r, double kappa_lo,
-                                            double sigma, const ReducedNorms &norms) {
-    AppendBounds out;
-    double curvature = kappa_lo;
-    double coupling = add_up(norm(r.entry), norm(r.entry_error));
-    if (!b.basic.empty()) {
-        if (!usable_sigma(sigma)) {
-            return out;
-        }
-        const double h = norms.basic_hessian;
-        const double t = div_up(norm(r.rho), sigma);
-        const double w = norm(r.w);
-        double lost = mul_up(t, w);
-        for (std::size_t k = 0; k < r.rho.size(); ++k) {
-            lost = add_up(lost, mul_up(std::fabs(d.y[k]), r.rho[k]));
-        }
-        curvature = sub_dn(curvature, 2.0 * lost);
-        curvature = sub_dn(curvature, mul_up(mul_up(h, t), t));
-        const double reach = div_up(norms.reduced_columns, sigma);
-        coupling = add_up(coupling, mul_up(reach, w));
-        coupling = add_up(coupling, mul_up(add_up(mul_up(h, reach), norms.cross_hessian), t));
-    }
-    RunningNorm size;
-    for (std::size_t i = 0; i < b.reduced.size(); ++i) {
-        const double v = std::fabs(d.z[at(b.reduced[i])]);
-        size.add(unit(b, i) == 1.0 ? v : div_up(v, unit(b, i)));
-    }
-    if (std::isfinite(curvature)) {
-        out.curvature_lo = curvature;
-    }
-    out.coupling_hi = b.reduced.empty() ? 0.0 : defined_or_inf(coupling);
-    out.size_hi = defined_or_inf(size.value());
-    return out;
-}
-
-// v 2^k for v >= 0: exact, or rounded up or down to the next double.
-double scaled_up(double v, int k) {
-    const double s = std::ldexp(v, k);
-    return std::ldexp(s, -k) == v ? s : succ(s);
-}
-double scaled_dn(double v, int k) {
-    const double s = std::ldexp(v, k);
-    return std::ldexp(s, -k) == v ? s : std::fmax(0.0, pred(s));
-}
-
-HVEN_CERT_NOINLINE CurvatureBound tracked_body(double lambda, bool empty,
-                                               const AppendBounds &append, double u_q) {
-    const double k = append.curvature_lo;
-    const double c = append.coupling_hi;
-    const double b = append.size_hi;
-    const double q = std::fabs(u_q);
-    if (!std::isfinite(k) || !(k > 0.0) || !std::isfinite(q) || !(q > 0.0)) {
-        return {};
-    }
-    double value = 0.0;
-    if (empty) {
-        value = div_dn(div_dn(k, q), q);
-    } else {
-        if (!std::isfinite(lambda) || !(lambda > 0.0) || !std::isfinite(c) || !(c >= 0.0) ||
-            !std::isfinite(b) || !(b >= 0.0)) {
-            return {};
-        }
-        const int s = std::ilogb(lambda);
-        // k / (lambda t^2) must not be large either, or the square of `size` leaves the range.
-        const int t =
-            std::max(std::ilogb(std::fmax(q, b)), (std::ilogb(k) - std::ilogb(lambda) + 1) / 2);
-        const double c_hi = scaled_up(c, -s - t);
-        const double b_hi = scaled_up(b, -t);
-        const double q_hi = scaled_up(q, -t);
-        const double q_lo = scaled_dn(q, -t);
-        const double determinant =
-            sub_dn(mul_dn(scaled_dn(lambda, -s), scaled_dn(k, -s - 2 * t)), mul_up(c_hi, c_hi));
-        if (!(determinant > 0.0)) {
-            return {};
-        }
-        const double squares = add_up(mul_up(q_hi, q_hi), mul_up(b_hi, b_hi));
-        const double size = add_up(mul_up(scaled_up(lambda, -s), squares),
-                                   add_up(scaled_up(k, -s - 2 * t), mul_up(2.0 * c_hi, b_hi)));
-        const double under =
-            sub_up(mul_up(size, size), 4.0 * mul_dn(mul_dn(q_lo, q_lo), determinant));
-        if (!std::isfinite(size) || !std::isfinite(under)) {
-            return {};
-        }
-        const double root = under > 0.0 ? sqrt_up(under) : 0.0;
-        value = scaled_dn(div_dn(2.0 * determinant, add_up(size, root)), s);
-    }
-    if (!std::isfinite(value) || !(value > 0.0)) {
-        return {};
-    }
-    return {true, value};
-}
-
 } // namespace
 
 void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
@@ -548,7 +439,7 @@ void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
     residuals_body(basis, d, out);
 }
 
-ReducedNorms reduced_norms(const ReducedBasis &basis, SymCsrView h) {
+double basic_hessian_bound(const ReducedBasis &basis, SymCsrView h) {
     check_basis(basis);
     if (h.n != basis.a.cols() && h.n != 0) {
         throw std::invalid_argument(fmt::format(
@@ -561,10 +452,10 @@ ReducedNorms reduced_norms(const ReducedBasis &basis, SymCsrView h) {
         }
     }
     if (!FpEnvGuard::supported()) {
-        return {kInf, kInf, kInf};
+        return kInf;
     }
     const FpEnvGuard guard;
-    return norms_body(basis, h);
+    return hessian_body(basis, h);
 }
 
 void ReducedColumnSums::reset(Index rows) {
@@ -580,7 +471,6 @@ double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d
     check_basis(basis);
     check_direction(basis, d);
     check_residuals(basis, r);
-    check_own_entry(basis, d);
     check_size(sums.y.size(), at(basis.a.rows), "the sums by row");
     check_size(sums.z.size(), at(basis.a.rows), "the sums by basic column");
     if (!FpEnvGuard::supported()) {
@@ -610,28 +500,6 @@ EigenvalueBound bound_smallest_eigenvalue(std::span<const double> matrix, Index 
     }
     const FpEnvGuard guard;
     return eigenvalue_body(matrix, at(n), error, work);
-}
-
-AppendBounds append_bounds(const ReducedBasis &basis, const ReducedDirection &d,
-                           const DirectionResiduals &r, double kappa_lo, double sigma,
-                           const ReducedNorms &norms) {
-    check_basis(basis);
-    check_direction(basis, d);
-    check_residuals(basis, r);
-    if (!FpEnvGuard::supported()) {
-        return {};
-    }
-    const FpEnvGuard guard;
-    return append_body(basis, d, r, kappa_lo, sigma, norms);
-}
-
-CurvatureBound tracked_curvature(const CurvatureBound &lambda, bool reduced_is_empty,
-                                 const AppendBounds &append, double u_q) {
-    if ((!lambda.defined && !reduced_is_empty) || !FpEnvGuard::supported()) {
-        return {};
-    }
-    const FpEnvGuard guard;
-    return tracked_body(lambda.value, reduced_is_empty, append, u_q);
 }
 
 } // namespace hven::detail::cert

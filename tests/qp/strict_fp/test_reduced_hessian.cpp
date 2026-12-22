@@ -176,15 +176,14 @@ struct Pass {
     Row h_z_error;
     DirectionResiduals r;
 };
-// For a stored direction z, with the first `count` superbasics as the factored ones.
-Pass pass(const Problem &p, std::size_t count, const Row &z, const std::vector<Index> &moving,
-          const Row &y) {
+// For the stored direction z of the last of the first `count` superbasics.
+Pass pass(const Problem &p, std::size_t count, const Row &z, const Row &y) {
     Pass out;
     out.h_z.resize(at(p.n));
     out.h_z_error.resize(at(p.n));
     EXPECT_TRUE(hessian_product_with_bound(p.hessian(), std::span<const double>(z).first(at(p.n)),
                                            out.h_z, out.h_z_error));
-    direction_residuals(p.basis(count), {z, moving, out.h_z, out.h_z_error, y}, out.r);
+    direction_residuals(p.basis(count), {z, out.h_z, out.h_z_error, y}, out.r);
     return out;
 }
 
@@ -198,19 +197,17 @@ Reduced reduce(const Problem &p, const Rows &z_basic, const Rows &y) {
     const std::size_t k = p.reduced.size();
     Reduced out;
     out.matrix.assign(k * k, 0.0);
-    const ReducedNorms norms = reduced_norms(p.basis(k), p.hessian());
+    const double h = basic_hessian_bound(p.basis(k), p.hessian());
     ReducedColumnSums sums;
     sums.reset(p.m);
     for (std::size_t j = 0; j < k; ++j) {
         const Row z = p.direction(j, z_basic[j]);
-        const std::vector<Index> moving{p.reduced[j]};
-        const Pass q = pass(p, j + 1, z, moving, y[j]);
+        const Pass q = pass(p, j + 1, z, y[j]);
         for (std::size_t i = 0; i <= j; ++i) {
             out.matrix[i + j * k] = out.matrix[j + i * k] = q.r.entry[i];
         }
-        out.column.push_back(reduced_column_bound(p.basis(j + 1),
-                                                  {z, moving, q.h_z, q.h_z_error, y[j]}, q.r,
-                                                  p.sigma, norms.basic_hessian, sums));
+        out.column.push_back(reduced_column_bound(p.basis(j + 1), {z, q.h_z, q.h_z_error, y[j]},
+                                                  q.r, p.sigma, h, sums));
     }
     out.error = reduced_error_bound(out.column);
     return out;
@@ -390,11 +387,9 @@ TEST(ReducedColumnBound, AScaledColumnIsReadInItsUnit) {
     expect_covered(a, exact);
     expect_covered(b, exact);
     for (const Problem *p : {&plain, static_cast<const Problem *>(&scaled)}) {
-        const ReducedNorms norms = reduced_norms(p->basis(2), p->hessian());
-        EXPECT_GE(norms.basic_hessian, 1.0);
-        EXPECT_NEAR(norms.basic_hessian, 1.0, 1e-14);
-        EXPECT_NEAR(norms.reduced_columns, std::sqrt(2.0), 1e-14);
-        EXPECT_NEAR(norms.cross_hessian, std::sqrt(0.3125), 1e-14);
+        const double h = basic_hessian_bound(p->basis(2), p->hessian());
+        EXPECT_GE(h, 1.0);
+        EXPECT_NEAR(h, 1.0, 1e-14);
     }
 }
 
@@ -434,18 +429,18 @@ TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
     const Problem p = one_row(1.0, 0.0, 1.0, 4.0);
     const Row z{-1.0, 1.0, 0.0};
     const Row y{1.0};
-    const std::vector<Index> moving(1, 1);
     const std::vector<Index> none(1, 3);
-    const Pass q = pass(p, 1, z, moving, y);
-    const ReducedDirection d{z, moving, q.h_z, q.h_z_error, y};
+    const Pass q = pass(p, 1, z, y);
+    const ReducedDirection d{z, q.h_z, q.h_z_error, y};
     DirectionResiduals r;
     ReducedBasis b = p.basis(1);
     b.basic = none;
     EXPECT_THROW(direction_residuals(b, d, r), std::invalid_argument);
+    b = p.basis(1);
+    b.reduced = none;
+    EXPECT_THROW(direction_residuals(b, d, r), std::invalid_argument);
+    EXPECT_THROW(direction_residuals(p.basis(0), d, r), std::invalid_argument); // no column
     ReducedDirection e = d;
-    e.moving = none;
-    EXPECT_THROW(direction_residuals(p.basis(1), e, r), std::invalid_argument);
-    e = d;
     e.y = {};
     EXPECT_THROW(direction_residuals(p.basis(1), e, r), std::invalid_argument);
     ReducedColumnSums sums; // not reset
@@ -453,32 +448,37 @@ TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
                  std::invalid_argument);
 }
 
-// With wrong marks the norms of H are too small, and with another entry the matrix is another one.
-TEST(ReducedColumnBound, MarksAndTheOwnEntryAreChecked) {
-    const Problem p = one_row(1.0, 0.0, 1.0, 4.0);
-    ReducedBasis b = p.basis(1);
-    ASSERT_NO_THROW((void)reduced_norms(b, p.hessian()));
-    const std::vector<std::vector<std::uint8_t>> wrong{{0, 0}, {1, 1}, {0, 1}};
+// With wrong marks the norm of H is too small, and with another direction the matrix is another
+// one.
+TEST(ReducedColumnBound, MarksAndTheDirectionAreChecked) {
+    const Problem p = one_row(1.0, 0.0, 1.0, 4.0, 2); // labels: basic, two superbasics, the slack
+    ReducedBasis b = p.basis(2);
+    ASSERT_NO_THROW((void)basic_hessian_bound(b, p.hessian()));
+    const std::vector<std::vector<std::uint8_t>> wrong{{0, 0, 0}, {1, 0, 1}, {0, 0, 1}};
     for (const std::vector<std::uint8_t> &marks : wrong) {
         b.is_basic = marks;
-        EXPECT_THROW((void)reduced_norms(b, p.hessian()), std::invalid_argument);
+        EXPECT_THROW((void)basic_hessian_bound(b, p.hessian()), std::invalid_argument);
     }
-    const std::vector<Index> moving(1, 1);
     const Row y{1.0};
-    for (const double own : {1.0, 1.0 + 0x1p-52, -1.0, 0.0, kNaN}) {
-        const Row z{-1.0, own, 0.0};
-        const Row h_z(2, 0.0);
-        const ReducedDirection d{z, moving, h_z, h_z, y};
+    const Row h_z(3, 0.0);
+    const Row good{-1.0, 0.0, 1.0, 0.0};
+    DirectionResiduals good_residuals;
+    direction_residuals(p.basis(2), {good, h_z, h_z, y}, good_residuals);
+    const auto expect_refused = [&](const Row &z) {
+        const ReducedDirection d{z, h_z, h_z, y};
         DirectionResiduals r;
-        direction_residuals(p.basis(1), d, r); // also for a direction that is appended
+        EXPECT_THROW(direction_residuals(p.basis(2), d, r), std::invalid_argument);
         ReducedColumnSums sums;
         sums.reset(1);
-        const auto bound = [&] { return reduced_column_bound(p.basis(1), d, r, 1.0, 0.0, sums); };
-        if (own == 1.0) {
-            EXPECT_TRUE(std::isfinite(bound()));
-        } else {
-            EXPECT_THROW((void)bound(), std::invalid_argument) << own;
-        }
+        EXPECT_THROW((void)reduced_column_bound(p.basis(2), d, good_residuals, 1.0, 0.0, sums),
+                     std::invalid_argument);
+    };
+    for (const double own : {1.0 + 0x1p-52, -1.0, 0.0, kNaN}) {
+        expect_refused({-1.0, 0.0, own, 0.0});
+    }
+    for (const double other : {1.0, -1.0, kEta, kNaN}) {
+        expect_refused({-1.0, other, 1.0, 0.0}); // the other superbasic
+        expect_refused({-1.0, 0.0, 1.0, other}); // the slack
     }
 }
 
@@ -623,9 +623,8 @@ TEST(ReducedColumnBound, RandomBases) {
         Rows y;
         for (std::size_t j = 0; j < p.reduced.size(); ++j) {
             disturb(draw, c.z[j], by);
-            const std::vector<Index> moving(1, p.reduced[j]);
-            y.push_back(second_solution(
-                c, pass(p, 0, p.direction(j, c.z[j]), moving, Row(at(p.m), 0.0)).h_z));
+            y.push_back(
+                second_solution(c, pass(p, j + 1, p.direction(j, c.z[j]), Row(at(p.m), 0.0)).h_z));
             disturb(draw, y.back(), by);
         }
         const Reduced r = reduce(p, c.z, y);
@@ -796,214 +795,6 @@ TEST(SmallestEigenvalue, RandomMatrices) {
     }
     EXPECT_GT(defined, 800);
     EXPECT_GT(refused, 100); // the singular ones
-}
-
-// ---- a direction that is appended -------------------------------------------------------------
-
-// Without rows: H = (1, 100; 100, c), R = {0}, d = (-100, 1).
-CurvatureBound append_second(double c, double kappa) {
-    const Problem p(0, Rows(2), {{1.0, 100.0}, {100.0, c}}, {}, std::vector<Index>(1, 0));
-    const Row d{-100.0, 1.0};
-    const std::vector<Index> moving{0, 1};
-    const Pass q = pass(p, 1, d, moving, {});
-    const ReducedBasis b = p.basis(1);
-    const AppendBounds a = append_bounds(b, {d, moving, q.h_z, q.h_z_error, {}}, q.r, kappa, kNaN,
-                                         reduced_norms(b, p.hessian()));
-    EXPECT_NEAR(a.size_hi, 100.0, 1e-12);
-    EXPECT_LT(a.coupling_hi, 1e-11);
-    return tracked_curvature({true, 1.0}, false, a, 1.0);
-}
-
-TEST(TrackedCurvature, IsMeasuredInTheCoordinatesOfTheSuperbasics) {
-    const CurvatureBound one = append_second(10001.0, 1.0);
-    ASSERT_TRUE(one.defined);
-    EXPECT_GT(one.value, 9.997e-5); // 1 in the coordinates of the direction
-    EXPECT_LE(one.value, 9.99801e-5);
-    const CurvatureBound two = append_second(20000.0, 1e4);
-    ASSERT_TRUE(two.defined);
-    EXPECT_GT(two.value, 0.4999);
-    EXPECT_LT(two.value, 0.499988);
-}
-
-TEST(TrackedCurvature, TheFirstColumn) {
-    for (const double u : {1.0, -1.0}) {
-        const CurvatureBound c = tracked_curvature({}, true, {3.0, 0.0, 0.0}, u);
-        ASSERT_TRUE(c.defined);
-        EXPECT_LE(c.value, 3.0);
-        EXPECT_GE(c.value, 3.0 * (1.0 - 0x1p-50));
-    }
-    EXPECT_NEAR(tracked_curvature({}, true, {3.0, 0.0, 0.0}, 2.0).value, 0.75, 1e-14);
-}
-
-TEST(TrackedCurvature, UndefinedStaysUndefined) {
-    const AppendBounds good{2.0, 0.5, 1.0};
-    ASSERT_TRUE(tracked_curvature({true, 1.0}, false, good, 1.0).defined);
-    EXPECT_FALSE(tracked_curvature({false, 1.0}, false, good, 1.0).defined);
-    EXPECT_FALSE(tracked_curvature({true, 0.0}, false, good, 1.0).defined);
-    EXPECT_FALSE(tracked_curvature({true, 1.0}, false, good, 0.0).defined);
-    EXPECT_FALSE(tracked_curvature({true, 1.0}, false, {2.0, 1.5, 1.0}, 1.0).defined); // C < 0
-    EXPECT_FALSE(tracked_curvature({}, true, {-1.0, 0.0, 0.0}, 1.0).defined);
-    for (const double bad : {kNaN, kInf}) {
-        EXPECT_FALSE(tracked_curvature({true, bad}, false, good, 1.0).defined);
-        EXPECT_FALSE(tracked_curvature({true, 1.0}, false, {bad, 0.5, 1.0}, 1.0).defined);
-        EXPECT_FALSE(tracked_curvature({true, 1.0}, false, {2.0, bad, 1.0}, 1.0).defined);
-        EXPECT_FALSE(tracked_curvature({true, 1.0}, false, {2.0, 0.5, bad}, 1.0).defined);
-        EXPECT_FALSE(tracked_curvature({true, 1.0}, false, good, bad).defined);
-    }
-}
-
-// H times 2^e, or the direction times 2^e: the bound follows H and does not see the direction's
-// length, bit for bit, also where the squares of its parts are no doubles.
-TEST(TrackedCurvature, HasTheRangeOfItsResult) {
-    const double base = tracked_curvature({true, 1.0}, false, {2.0, 0.5, 1.25}, 0.75).value;
-    ASSERT_GT(base, 0.0);
-    for (const int e : {500, 1000, -500}) {
-        const double f = std::ldexp(1.0, e);
-        const CurvatureBound c =
-            tracked_curvature({true, f}, false, {2.0 * f, 0.5 * f, 1.25}, 0.75);
-        EXPECT_TRUE(c.defined) << e;
-        EXPECT_EQ(c.value, base * f) << e;
-    }
-    for (const int e : {500, -500}) {
-        const double f = std::ldexp(1.0, e);
-        const CurvatureBound c =
-            tracked_curvature({true, 1.0}, false, {2.0 * f * f, 0.5 * f, 1.25 * f}, 0.75 * f);
-        EXPECT_TRUE(c.defined) << e;
-        EXPECT_EQ(c.value, base) << e;
-    }
-}
-
-// A direction whose curvature is far above lambda: the root is (K - 1) / (K + 4), nearly.
-TEST(TrackedCurvature, ALargeCurvatureDoesNotCostTheBound) {
-    for (const int e : {520, 1000}) {
-        const CurvatureBound c =
-            tracked_curvature({true, 1.0}, false, {std::ldexp(1.0, e), 1.0, 1.0}, 1.0);
-        ASSERT_TRUE(c.defined) << e;
-        EXPECT_LT(c.value, 1.0) << e;
-        EXPECT_GT(c.value, 1.0 - 0x1p-40) << e;
-    }
-}
-
-// The problem of AScaledColumnIsReadInItsUnit: the first superbasic is stored times 8. The bounds
-// are those of the plain problem but for the rounding.
-TEST(TrackedCurvature, ADirectionIsReadInTheUnitsOfTheFactoredColumns) {
-    const Problem plain(1, {{1.0}, {1.0}, {1.0}},
-                        {{1.0, 0.5, 0.25}, {0.5, 4.0, 1.0}, {0.25, 1.0, 3.0}},
-                        std::vector<Index>(1, 0), {1, 2});
-    Problem scaled(1, {{1.0}, {8.0}, {1.0}},
-                   {{1.0, 4.0, 0.25}, {4.0, 256.0, 8.0}, {0.25, 8.0, 3.0}},
-                   std::vector<Index>(1, 0), {1, 2});
-    scaled.unit = {0.125, 1.0};
-    const auto bounds = [](const Problem &p, double own) {
-        const Row d{-1.5 + kA, own, 1.0, 0.0};
-        const Row y{-1.0 + kA};
-        const Pass q = pass(p, 1, d, p.reduced, y);
-        const ReducedBasis b = p.basis(1);
-        return append_bounds(b, {d, p.reduced, q.h_z, q.h_z_error, y}, q.r, 5.75, p.sigma,
-                             reduced_norms(b, p.hessian()));
-    };
-    const AppendBounds a = bounds(plain, 0.5);
-    const AppendBounds b = bounds(scaled, 0.0625);
-    EXPECT_NEAR(a.size_hi, 0.5, 1e-14);
-    EXPECT_NEAR(a.coupling_hi, 3.25, 1e-4);
-    EXPECT_NEAR(a.curvature_lo, 5.75, 1e-4);
-    EXPECT_NEAR(b.size_hi, a.size_hi, 1e-13);
-    EXPECT_NEAR(b.coupling_hi, a.coupling_hi, 1e-13);
-    EXPECT_NEAR(b.curvature_lo, a.curvature_lo, 1e-13);
-}
-
-TEST(TrackedCurvature, RandomDirections) {
-    Draw draw(163);
-    int defined = 0;
-    int appended = 0;
-    for (int trial = 0; trial < 1500; ++trial) {
-        SCOPED_TRACE(trial);
-        const Index count = 2 + draw.below(3);
-        Case c = random_case(draw, count);
-        const Problem &whole = c.problem;
-        const std::size_t r = whole.reduced.size() - 1; // factored; the last label joins
-        const double by = trial % 3 == 0 ? 0.0 : power(draw, -20, 20);
-        const Row no_y(at(whole.m), 0.0);
-
-        Problem p = whole;
-        p.reduced.pop_back();
-        Rows y;
-        for (std::size_t j = 0; j < r; ++j) {
-            const std::vector<Index> moving(1, p.reduced[j]);
-            y.push_back(second_solution(c, pass(p, 0, p.direction(j, c.z[j]), moving, no_y).h_z));
-        }
-        const Reduced factored = reduce(p, c.z, y);
-        const EigenvalueBound lambda =
-            smallest(factored.matrix, static_cast<Index>(r), factored.error);
-        if (!lambda.bound.defined) {
-            continue;
-        }
-        ++defined;
-
-        // Superbasic entries near those that make the direction conjugate to R.
-        const std::vector<Exact> exact = exact_matrix(whole, c.exact);
-        Rows matrix(r, Row(r));
-        Row right(r);
-        for (std::size_t i = 0; i < r; ++i) {
-            for (std::size_t j = 0; j < r; ++j) {
-                matrix[i][j] = rounded(exact[i][j]);
-            }
-            right[i] = -rounded(exact[i][r]);
-        }
-        Row u = solve(matrix, right, false);
-        disturb(draw, u, by);
-        u.push_back(1.0);
-        const double sign = draw.below(2) == 0 ? 1.0 : -1.0;
-        for (double &v : u) {
-            v *= sign;
-        }
-        Row basic(at(p.m), 0.0);
-        Exact null(at(p.n + p.m), dy_zero()); // the exact one with the same superbasic part
-        for (std::size_t j = 0; j <= r; ++j) {
-            for (std::size_t k = 0; k < basic.size(); ++k) {
-                basic[k] += u[j] * c.z[j][k];
-            }
-            for (std::size_t l = 0; l < null.size(); ++l) {
-                null[l] = dy_add(null[l], dy_mul(decode(u[j]), c.exact[j][l]));
-            }
-        }
-        disturb(draw, basic, by);
-        Row d = whole.direction(r, basic);
-        for (std::size_t j = 0; j <= r; ++j) {
-            d[at(whole.reduced[j])] = u[j];
-        }
-        Row y_d = second_solution(c, pass(p, 0, d, whole.reduced, no_y).h_z);
-        disturb(draw, y_d, by);
-        const Pass q = pass(p, r, d, whole.reduced, y_d);
-        const Row zero(at(p.n), 0.0);
-        const LineModel line = bound_line_model(
-            p.hessian(), zero, zero, std::span<const double>(d).first(at(p.n)), q.h_z, q.h_z_error);
-        ASSERT_TRUE(line.valid);
-        const ReducedBasis b = p.basis(r);
-        const AppendBounds a = append_bounds(b, {d, whole.reduced, q.h_z, q.h_z_error, y_d}, q.r,
-                                             line.kappa_lo, p.sigma, reduced_norms(b, p.hessian()));
-
-        const Exact h_null = p.hessian_times(null);
-        ASSERT_TRUE(std::isfinite(a.curvature_lo));
-        EXPECT_LE(dy_cmp(decode(a.curvature_lo), dot(structural(p, null), h_null)), 0)
-            << a.curvature_lo;
-        Dyadic coupling = dy_zero();
-        for (std::size_t j = 0; j < r; ++j) {
-            const Dyadic v = dot(structural(p, c.exact[j]), h_null);
-            coupling = dy_add(coupling, dy_mul(v, v));
-        }
-        EXPECT_TRUE(covers(a.coupling_hi, coupling)) << a.coupling_hi;
-        const Exact head = decoded({u.begin(), u.end() - 1});
-        EXPECT_TRUE(covers(a.size_hi, dot(head, head))) << a.size_hi;
-
-        const CurvatureBound next = tracked_curvature(lambda.bound, false, a, u[r]);
-        if (next.defined) {
-            ++appended;
-            EXPECT_TRUE(eigenvalues_from(exact, decode(next.value))) << next.value;
-        }
-    }
-    EXPECT_GT(defined, 700);
-    EXPECT_GT(appended, 300);
 }
 
 } // namespace
