@@ -21,6 +21,7 @@
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 
 #include "qp/support/basis_test_support.h"
+#include "qp/support/kernel_random_problems.h"
 #include "qp/support/kernel_test_support.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
@@ -1429,11 +1430,7 @@ std::vector<Index> counts(const KernelCounters &c) {
     return out;
 }
 
-// Points of size up to 2^30, coefficients down to 1e-11, rows in units from 1e-3 to 1e3 and sides
-// a few tolerances from the activity at a point: a point that phase 1 accepts often fails the test
-// of the end, so corrections, releases and returns are made. Four families: rows with one finite
-// side or two equal ones; also rows with two different finite sides; also crossed pairs of bounds
-// and sides; all of it, with a trust region.
+// The problems are described in kernel_random_problems.h.
 TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
     struct Tally {
         int feasible = 0;
@@ -1469,93 +1466,20 @@ TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
         Index clamped_variables = 0;
         int clamped_released = 0; // feasible that way after a release
     };
-    constexpr int kFamilies = 4;
-    std::array<Tally, kFamilies> tallies{};
-    Draw draw(20261222);
-    for (int c = 0; c < 12000; ++c) {
-        const int family = c % kFamilies;
-        Tally &tally = tallies[static_cast<std::size_t>(family)];
-        const double ftol = draw.below(2) == 0 ? 1e-9 : 1e-6;
-        const Index m = 2 + draw.below(3);
-        const Index n = 2 + draw.below(4);
-        const auto entry = [&]() {
-            const Index roll = draw.below(100);
-            const Index v = draw.below(9);
-            const double size = roll < 45 ? 1.0 : roll < 60 ? 1e-11 : roll < 70 ? 5e-7 : 0.0;
-            return static_cast<double>(v - 4) * size;
-        };
-        std::vector<Qp::Sides> box;
-        std::vector<double> inside;
-        for (Index j = 0; j < n; ++j) {
-            const Index exponent = draw.below(4);
-            const Index place = draw.below(1025);
-            const Index gap = draw.below(1025);
-            const double width = std::ldexp(1.0, static_cast<int>(10 * exponent));
-            const double at = width * static_cast<double>(place) / 1025.0;
-            inside.push_back(at);
-            if (family >= 2 && draw.below(4) == 0 && at < 4.0) {
-                box.push_back({at + ftol * static_cast<double>(gap) / 1100.0, at});
-            } else {
-                box.push_back({0.0, width});
-            }
-        }
-        std::vector<std::vector<double>> rows;
-        std::vector<Qp::Sides> sides;
-        for (Index i = 0; i < m; ++i) {
-            const Index unit = draw.below(4);
-            const double factor = unit == 0 ? 1.0 : unit == 1 ? 1e-3 : unit == 2 ? 0.3 : 1e3;
-            std::vector<double> row;
-            double activity = 0.0;
-            for (Index j = 0; j < n; ++j) {
-                row.push_back(factor * entry());
-                activity += row.back() * inside[static_cast<std::size_t>(j)];
-            }
-            const Index kind = draw.below(4);
-            const Index first = draw.below(9);
-            const Index second = draw.below(9);
-            // One problem in eight can miss a side by far more than the margin of a proof.
-            const double near = ftol * static_cast<double>(first - 2) * (c % 32 < 4 ? 1e4 : 1.0);
-            const double far = factor * static_cast<double>(1 + second);
-            if (kind == 0) {
-                sides.push_back({activity, activity});
-            } else if (kind == 1) {
-                sides.push_back({activity - near, kInf});
-            } else if (kind == 2) {
-                sides.push_back({-kInf, activity + near});
-            } else if (family == 0) {
-                sides.push_back({activity, kInf});
-            } else if (family >= 2 && second < 5) {
-                sides.push_back({activity + ftol * static_cast<double>(second) / 4.1, activity});
-            } else if (first % 2 == 0) {
-                sides.push_back({activity - std::abs(near), activity + far});
-            } else {
-                sides.push_back({activity - far, activity + std::abs(near)});
-            }
-            rows.push_back(std::move(row));
-        }
-        const Qp q(rows, sides, box);
-        KernelInput in = q.input();
-        in.feasibility_tolerance = ftol;
-        const Index radius = draw.below(4);
-        if (family == 3 && radius != 0) {
-            in.trust_radius = std::ldexp(1.0, static_cast<int>(10 * radius)) / 3.0;
-        }
-        KernelStart start;
-        start.kind = draw.below(2) == 0 ? StartKind::kCold : StartKind::kSeeded;
-        for (Index l = 0; l < n + m; ++l) {
-            const Index state = draw.below(3);
-            const Index side = draw.below(2);
-            start.labels.state.push_back(state == 0 ? S::kNonbasic : S::kSuperbasic);
-            start.labels.side.push_back(side == 0 ? Side::kLower : Side::kUpper);
-        }
-        if (draw.below(2) == 0) {
-            start.x = inside;
-        }
+    std::array<Tally, hven::kernel_test::kLimitFamilies> tallies{};
+    Draw draw(hven::kernel_test::kLimitSeed);
+    for (int c = 0; c < hven::kernel_test::kLimitProblems; ++c) {
+        const hven::kernel_test::LimitProblem p = hven::kernel_test::next_limit_problem(draw, c);
+        const Index m = p.m;
+        const Index n = p.n;
+        const Qp &q = p.q;
+        const KernelInput in = p.input();
+        Tally &tally = tallies[static_cast<std::size_t>(p.family)];
         const bool back = c % 8 < 4;
-        const Outcome s = solve(in, start, 0, back); // checks every end exactly
+        const Outcome s = solve(in, p.start, 0, back); // checks every end exactly
         ASSERT_FALSE(::testing::Test::HasFailure()) << "problem " << c;
         if (back) { // the return changes the point that is reported, and nothing else
-            const Outcome plain = solve(in, start);
+            const Outcome plain = solve(in, p.start);
             ASSERT_EQ(plain.r.status, s.r.status) << "problem " << c;
             ASSERT_EQ(plain.r.reason, s.r.reason) << "problem " << c;
             ASSERT_EQ(plain.r.multipliers, s.r.multipliers) << "problem " << c;
@@ -1587,7 +1511,7 @@ TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
             tally.no_test_passed += s.r.reason == KernelReason::kFeasibilityUncertified ? 1 : 0;
             tally.budget += s.r.reason == KernelReason::kPhase1Budget ? 1 : 0;
             tally.undecided_released += s.r.counters.rows_released > 0 ? 1 : 0;
-            tally.undecided_feasible += hven::kernel_test::accepts(in, inside) ? 1 : 0;
+            tally.undecided_feasible += hven::kernel_test::accepts(in, p.inside) ? 1 : 0;
         }
         const KernelCounters &k = s.r.counters;
         ASSERT_EQ(k.rows_unmet_kept_barred + k.rows_unmet_kept_refused, 0) << "problem " << c;
@@ -1628,7 +1552,7 @@ TEST(FeasibilityKernel, RandomProblemsNearTheLimit) {
         }
         if (!release.empty()) {
             const Index row = s.of(T::kRowTest)[0].label - n;
-            const Qp::Sides b = sides[static_cast<std::size_t>(row < 0 ? 0 : row)];
+            const Qp::Sides b = p.sides[static_cast<std::size_t>(row < 0 ? 0 : row)];
             tally.two_sided += row >= 0 && b.lower < b.upper && b.lower > -kInf && b.upper < kInf;
         }
     }

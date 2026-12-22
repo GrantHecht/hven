@@ -224,6 +224,21 @@ endif()
 target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
 
 ################################################################################
+# QP kernel dump (kernel_dump/kernel_dump.cpp): a TEST-ONLY plain executable, like
+# hven_witness_replay above (no gtest, no ctest registration). It writes everything the active-set
+# kernel returns for 12000 random problems, so that the results of two builds can be compared byte
+# for byte. A build with HVEN_FP_MODE=FAST does not contain the kernel.
+################################################################################
+
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    add_executable(hven_qp_kernel_dump kernel_dump/kernel_dump.cpp)
+    target_link_libraries(hven_qp_kernel_dump PRIVATE hven::hven)
+    target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
+    target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
+endif()
+
+################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
 # by version, the twin of QpDump.* (test_qp_dump.cpp). Run isolated (`-I`) wherever a Python 3
 # interpreter is found; the grammar needs neither numpy nor scipy. The third argument is the
