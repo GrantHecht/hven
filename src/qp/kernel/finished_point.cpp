@@ -146,7 +146,7 @@ Solve::Work Solve::judge_finished_point() {
     }
     if (f.caps.outcome == cert::CapsOutcome::kFailed) {
         end(KernelStatus::kInexact, reason_of(f.caps.failed.first()));
-    } else if (is_proof(f.second_order) || f.second_order == cert::SecondOrder::kDeclared) {
+    } else if (is_proof(f.report) || f.report == cert::SecondOrder::kDeclared) {
         end(KernelStatus::kOptimal, KernelReason::kNone);
     } else {
         end(KernelStatus::kInexact, KernelReason::kSecondOrderUnverified);
@@ -202,7 +202,7 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         std::count(before.begin(), before.end(), cert::Standing::kSuperbasic) == 0 &&
         unread == BasisReason::kNone;
     f.evidence = e;
-    f.second_order = cert::second_order(e);
+    f.report = cert::second_order(e);
     return Work::kGoOn;
 }
 

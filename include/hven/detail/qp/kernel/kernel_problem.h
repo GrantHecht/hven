@@ -43,7 +43,7 @@ struct KernelInput {
     /// The caller's word that H is positive semidefinite. It is not checked, and a false word is
     /// not detected: then kOptimal says no more than that the point satisfies the first-order
     /// conditions within the tolerances. A result that rests on the word says so:
-    /// finished->second_order is kDeclared, or kConvex if the entries of H show it by themselves.
+    /// finished->report is kDeclared, or kConvex if the entries of H show it by themselves.
     bool convex_declared = false;
 };
 

@@ -139,7 +139,7 @@ enum class KernelStatus : std::uint8_t {
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
     /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
-    /// one of three things is known of the objective; finished->second_order says which. It is
+    /// one of three things is known of the objective; finished->report says which. It is
     /// convex, or the caller has said so and the word is not tested: then, if that is true, no
     /// point that meets the bounds and the rows is better by more than an amount that grows with
     /// its distance from x and with the size of the cost, of H x and of the objective
@@ -338,7 +338,7 @@ struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
     /// Of kBasis. Otherwise a status of the basis that did not end the solve: kSideOutOfReach,
-    /// FinishedPoint::second_order.
+    /// FinishedPoint::report.
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 
