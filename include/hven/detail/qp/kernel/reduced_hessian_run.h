@@ -175,6 +175,12 @@ struct ReducedRun {
     int factorizations = 0; ///< Cholesky factorizations, at most 4
 };
 
+/// What the functions here and in reduced_start.h ask of the stored matrix, of H and of a list of
+/// labels, which must exist and be given once.
+/// @throws std::invalid_argument
+void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
+                         std::span<const Index> reduced);
+
 /// One column of M, in two halves. The run below forms its columns with these two calls, so a
 /// column that is formed for ReducedFactor or PartialCholesky alone has the same entries, if the
 /// solves give the same answers. Nothing is proved by either call: a bound needs

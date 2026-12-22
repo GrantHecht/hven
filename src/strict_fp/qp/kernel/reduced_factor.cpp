@@ -52,17 +52,12 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
 
 bool good_pivot(double v) { return std::isfinite(v) && v > 0.0; }
 
-// The largest diagonal entry of R'R, or `least` if that is larger.
-HVEN_CERT_NOINLINE double largest_diagonal(std::span<const double> r, std::size_t n, double least) {
-    double out = least;
-    for (std::size_t j = 0; j < n; ++j) {
-        double sum = 0.0;
-        for (const double v : r.subspan(packed(j), j + 1)) {
-            sum += v * v;
-        }
-        out = sum > out ? sum : out;
+// The trace of R'R plus `sum`.
+HVEN_CERT_NOINLINE double trace_with(std::span<const double> r, double sum) {
+    for (const double v : r) {
+        sum += v * v;
     }
-    return out;
+    return sum;
 }
 
 // ---- the choice of the labels -----------------------------------------------------------------
@@ -346,7 +341,7 @@ void ReducedFactor::add(Index label) {
     labels_.push_back(label);
 }
 
-bool ReducedFactor::accepts(double curvature, double diagonal) const {
+bool ReducedFactor::accepts(double curvature, double lambda_lo, double diagonal) const {
     if (!FpEnvGuard::supported()) {
         return false;
     }
@@ -354,9 +349,13 @@ bool ReducedFactor::accepts(double curvature, double diagonal) const {
         throw std::invalid_argument("reduced factor: a pivot test without a factor");
     }
     const FpEnvGuard guard;
-    // A diagonal entry that is not finite leaves a comparison that fails.
-    return std::isfinite(diagonal) &&
-           accepted(curvature, largest_diagonal(r_, labels_.size(), diagonal));
+    const double order = static_cast<double>(labels_.size() + 1);
+    // A sum that is not finite leaves a limit that nothing is above.
+    const double limit =
+        std::max(kPivotTolerance, (order + 1.0) * 0x1p-53) *
+        trace_with(std::span<const double>(r_).first(packed(labels_.size())), diagonal);
+    const auto above = [&](double v) { return std::isfinite(v) && v > limit; };
+    return diagonal > 0.0 && above(curvature) && (labels_.empty() || above(lambda_lo));
 }
 
 void ReducedFactor::join(Index label) {
