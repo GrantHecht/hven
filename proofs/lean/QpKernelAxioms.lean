@@ -1202,3 +1202,24 @@ import QpKernelProofs
 #print axioms QpKernelProofs.QpLink.QpData.leastRank_last_iff
 #print axioms QpKernelProofs.QpLink.QpData.leastRank_empty_iff
 #print axioms QpKernelProofs.QpLink.QpData.wheel_short_memory
+-- TermQpPhaseOne: phase 1 in the finite mode
+#print axioms QpKernelProofs.QpLink.P1.iteration
+#print axioms QpKernelProofs.QpLink.P1.inf_le
+#print axioms QpKernelProofs.QpLink.P1.phase1_finite
+#print axioms QpKernelProofs.QpLink.P1.no_entry
+#print axioms QpKernelProofs.QpLink.P1.entry_from_allowance
+#print axioms QpKernelProofs.QpLink.P1.min_of_no_candidate
+#print axioms QpKernelProofs.QpLink.P1.infeasible_of_no_candidate
+#print axioms QpKernelProofs.QpLink.P1.infeasible_of_widened
+#print axioms QpKernelProofs.QpLink.P1.infeasible_of_gap
+#print axioms QpKernelProofs.QpLink.P1.never_priced_not_infeasible
+#print axioms QpKernelProofs.QpLink.P1.tightened_not_infeasible
+-- TermQpFront: an order that changes when a stall begins
+#print axioms QpKernelProofs.QpLink.QpData.budget_repeat_rank_iter
+#print axioms QpKernelProofs.QpLink.P1.phase1_finite_iter
+#print axioms QpKernelProofs.QpLink.moveFront_injective
+#print axioms QpKernelProofs.QpLink.moveFront_lt_iff
+#print axioms QpKernelProofs.QpLink.moveFront_last
+#print axioms QpKernelProofs.QpLink.FrontRule.injective
+#print axioms QpKernelProofs.QpLink.FrontRule.finite
+#print axioms QpKernelProofs.QpLink.FrontRule.finite_phase1
