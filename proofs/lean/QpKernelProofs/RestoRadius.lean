@@ -40,6 +40,12 @@ The present choice is `10⁻⁸, 10⁻⁶, 10⁻⁴, 10⁻²`; no statement uses
 * `Accepts.column`: acceptance gives `|t_j| ≤ ε κ_j`, or `|t_j| room_j ≤ ε θ`, in every column.
 * `Passes.backward_error`: for the same row values and some Jacobian within `ε B`, no step in the
   box, whatever its length, brings the linearised violation below `(1 − ε) θ`.
+* `Accepts.linViol_pos_of_jac`: for EVERY Jacobian within `δ B`, `δ < (1 − ε) θ / Σ_j κ_j D_j`, no
+  step in the box and within the radii solves the linearised rows.
+* `Accepts.of_rounded`: a pass of the test with outward rounded numbers implies `Accepts`. What the
+  numbers have to satisfy is listed in `RoundedTest.Bounds`, and step by step for the code in
+  `RoundedTest.Sound`; infinite radii are included. `RoundedTest.Sound.linViol_ge` is the claim for
+  the radii as they are stored.
 
 ## What is not proved, and what is false
 
@@ -56,7 +62,8 @@ The present choice is `10⁻⁸, 10⁻⁶, 10⁻⁴, 10⁻²`; no statement uses
   taken.** The examples show what the radii `θ / κ_j`, the ladder and the entries at other points
   are for, not that they are sufficient.
 * **Not modelled**: a separate falsification test, outside this module; what the solver does after
-  a refusal; entries that are not finite; rounding.
+  a refusal; entries that are not finite; how rounded numbers with the properties in
+  `RoundedTest.Sound` are computed; errors in the evaluation of the rows and the Jacobian.
 -/
 
 namespace QpKernelProofs.RestoRadius
@@ -748,7 +755,336 @@ theorem Passes.backward_error (h : Passes P X BE BI ε) (hBE : ∀ i j, |P.JE i 
   rw [hv]
   linarith
 
+/-- **Another Jacobian within `δ B`.** One accepted multiplier bounds the linearised violation of
+the rows with the same values and a changed Jacobian, after a step that ends in the box and stays
+within its radii: each unit of `|d_j|` costs at most `δ κ_j`. -/
+theorem Accepts.linViol_ge_of_jac (h : Accepts P X BE BI ε y) (hy : y.Valid) {δ : ℝ}
+    {JE : Matrix κE ι ℝ} {JI : Matrix κI ι ℝ} (hE : ∀ i j, |JE i j - P.JE i j| ≤ δ * BE i j)
+    (hI : ∀ i j, |JI i j - P.JI i j| ≤ δ * BI i j) {d : ι → ℝ} (hd : P.InBox (P.x + d))
+    (hD : ∀ j, slope P y j ≠ 0 → |d j| ≤ radius P X BE BI y j) :
+    (1 - ε) * P.theta - δ * ∑ j, kappa BE BI y j * |d j| ≤ (withJac P JE JI).linViol d := by
+  have h1 := value_add_slope_le (P := withJac P JE JI) hy d
+  have hv : value (withJac P JE JI) y = value P y := rfl
+  have h2 : ∀ j, |slope P y j - slope (withJac P JE JI) y j| ≤ δ * kappa BE BI y j := fun j => by
+    have e : slope P y j - slope (withJac P JE JI) y j =
+        ∑ i, y.yE i * (P.JE i j - JE i j) + ∑ i, y.yI i * (P.JI i j - JI i j) := by
+      simp only [slope, withJac, Pi.add_apply, vecMul, dotProduct, mul_sub, Finset.sum_sub_distrib]
+      ring
+    rw [e, kappa, mul_add]
+    exact (abs_add_le _ _).trans (add_le_add (abs_sum_mul_sub_le _ fun i => hE i j)
+      (abs_sum_mul_sub_le _ fun i => hI i j))
+  have h3 : ∀ j, -(|slope P y j| * travel P y (radius P X BE BI y) j)
+      - δ * (kappa BE BI y j * |d j|) ≤ slope (withJac P JE JI) y j * d j := fun j => by
+    have a := neg_travel_le (y := y) (D := radius P X BE BI y) hd j (hD j)
+    have b := mul_le_mul_of_nonneg_right (h2 j) (abs_nonneg (d j))
+    rw [← abs_mul, sub_mul] at b
+    have c := (le_abs_self _).trans b
+    linarith
+  have h4 := Finset.sum_le_sum fun j (_ : j ∈ Finset.univ) => h3 j
+  rw [Finset.sum_sub_distrib, Finset.sum_neg_distrib, ← Finset.mul_sum] at h4
+  have h5 := h.2
+  rw [lowerC] at h5
+  rw [hv, dotProduct] at h1
+  linarith
+
+/-- **A change of the Jacobian below a threshold gives no solution within the radii.** If every
+entry changes by at most `δ B` with `δ < (1 − ε) θ / Σ_j κ_j D_j`, the sum over the columns with
+`κ_j > 0`, no step that ends in the box and stays within the radii of an accepted multiplier solves
+the changed linearised rows. The condition is written as a product, so that an empty sum allows
+every `δ`. In a column with `κ_j = 0` the step is not limited. Nothing is said about steps beyond
+the radii: the rows `1 + u + v = 0`, `1 − u − v = 0` have no solution, and a change of one entry by
+any `q > 0` gives the rows of `parallel_rows_accepted`, which have one. -/
+theorem Accepts.linViol_pos_of_jac (h : Accepts P X BE BI ε y) (hy : y.Valid)
+    (hBE : ∀ i j, |P.JE i j| ≤ BE i j) (hBI : ∀ i j, |P.JI i j| ≤ BI i j) {δ : ℝ} (hδ : 0 ≤ δ)
+    (hs : δ * ∑ j with 0 < kappa BE BI y j, kappa BE BI y j * radius P X BE BI y j
+      < (1 - ε) * P.theta)
+    {JE : Matrix κE ι ℝ} {JI : Matrix κI ι ℝ} (hE : ∀ i j, |JE i j - P.JE i j| ≤ δ * BE i j)
+    (hI : ∀ i j, |JI i j - P.JI i j| ≤ δ * BI i j) {d : ι → ℝ} (hd : P.InBox (P.x + d))
+    (hD : ∀ j, 0 < kappa BE BI y j → |d j| ≤ radius P X BE BI y j) :
+    0 < (withJac P JE JI).linViol d := by
+  have hk : ∀ j, 0 ≤ kappa BE BI y j := kappa_nonneg (fun i j => (abs_nonneg _).trans (hBE i j))
+    fun i j => (abs_nonneg _).trans (hBI i j)
+  have h1 := h.linViol_ge_of_jac hy hE hI hd fun j hj =>
+    hD j ((hk j).lt_of_ne fun h0 => hj (slope_eq_zero_of_kappa_eq_zero hBE hBI h0.symm))
+  have h2 : ∑ j, kappa BE BI y j * |d j|
+      ≤ ∑ j with 0 < kappa BE BI y j, kappa BE BI y j * radius P X BE BI y j := by
+    rw [Finset.sum_filter]
+    refine Finset.sum_le_sum fun j _ => ?_
+    split_ifs with h0
+    · exact mul_le_mul_of_nonneg_left (hD j h0) h0.le
+    · rw [le_antisymm (not_lt.1 h0) (hk j), zero_mul]
+  have h3 := mul_le_mul_of_nonneg_left h2 hδ
+  linarith
+
 end Backward
+
+/-! ### The test in rounded arithmetic
+
+A solver can evaluate the test with numbers that are rounded outward. `RoundedTest` lists these
+numbers. `RoundedTest.Bounds` lists the inequalities that a pass needs, and `Accepts.of_rounded`
+says that a pass then implies `Accepts` for the exact quantities. `RoundedTest.Sound` goes one step
+back, to what has to be true of the interval for `t_j`, the sum for `κ_j`, the radius and the
+distances to the bounds, one field per obligation; `RoundedTest.Sound.bounds` derives the
+inequalities. How the numbers are computed (the order of the sums, their format) is left open. -/
+
+section Rounded
+
+/-- The distance to the lower side of the box, `x_j − l_j`, or `⊤` if that side is infinite. -/
+noncomputable def belowSide (P : Rows ι κE κI) (j : ι) : WithTop ℝ :=
+  (P.lo j).elim ⊤ fun a => ((P.x j - a : ℝ) : WithTop ℝ)
+
+/-- The distance to the upper side of the box, `u_j − x_j`, or `⊤` if that side is infinite. -/
+noncomputable def aboveSide (P : Rows ι κE κI) (j : ι) : WithTop ℝ :=
+  (P.hi j).elim ⊤ fun b => ((b - P.x j : ℝ) : WithTop ℝ)
+
+/-- **The numbers of one evaluation of the test**, for one multiplier. `⊤` is `+∞`; only the radii,
+the distances to the bounds and their minimum may be infinite. Every other number is real: an
+evaluation in which one of them is infinite or not a number has no such record, and the code has to
+refuse there. In a column that is not `used` the entries have no meaning. -/
+structure RoundedTest (ι : Type*) where
+  /-- how the code tests a stored number for zero -/
+  isZero : ℝ → Prop
+  /-- the columns that are not skipped -/
+  used : Finset ι
+  /-- lower and upper sum for `θ` -/
+  thetaDn : ℝ
+  thetaUp : ℝ
+  /-- lower sum for `yᵀc` -/
+  valueDn : ℝ
+  /-- the interval for `t_j`, and the larger absolute value of its ends -/
+  tLo : ι → ℝ
+  tHi : ι → ℝ
+  T : ι → ℝ
+  /-- the distances to the two bounds, and the one that is used -/
+  belowUp : ι → WithTop ℝ
+  aboveUp : ι → WithTop ℝ
+  roomUp : ι → WithTop ℝ
+  /-- lower sum for `κ_j`, before it is replaced by `0` if it is not positive -/
+  kappaDn : ι → ℝ
+  /-- the radius `D_j`; the number that is reported -/
+  D : ι → WithTop ℝ
+  /-- `m_j = min(D_j, room_j)` -/
+  m : ι → WithTop ℝ
+  /-- upper sum of the products `T_j m_j` -/
+  travelUp : ℝ
+  /-- `L`, `θ − L` and `ε θ` -/
+  lowerDn : ℝ
+  gapUp : ℝ
+  limitDn : ℝ
+
+/-- The final comparison of the code. -/
+def RoundedTest.Pass (r : RoundedTest ι) : Prop := r.gapUp ≤ r.limitDn
+
+variable [Fintype κE] [Fintype κI]
+
+/-- **The inequalities that a pass needs**, for radii `D'`. `Accepts.of_rounded` takes them with the
+exact radii of the rule, `D' = radius P X BE BI y`. `P`, `ε` and `y` are the stored numbers, taken
+as exact reals: the rows as they were evaluated, the threshold as it is stored (not `1/100`), and
+the multipliers after clamping and after the step of the ladder, the same in all fields. -/
+structure RoundedTest.Bounds (r : RoundedTest ι) (P : Rows ι κE κI) (D' : ι → ℝ) (ε : ℝ)
+    (y : RowMult κE κI) : Prop where
+  /-- both sums for `θ`, and the test that the lower one is positive -/
+  theta_bounds : 0 < r.thetaDn ∧ r.thetaDn ≤ P.theta ∧ P.theta ≤ r.thetaUp
+  /-- lower sum for `yᵀc` -/
+  value_bound : r.valueDn ≤ value P y
+  /-- `T_j` bounds `|t_j|`; a skipped column has `t_j = 0` -/
+  slope_bound : (∀ j ∈ r.used, |slope P y j| ≤ r.T j) ∧ ∀ j ∉ r.used, slope P y j = 0
+  /-- `m_j` is at least `min(D'_j, room_j)` where `t_j ≠ 0`, and it is never infinite -/
+  travel_bound : (∀ j ∈ r.used, slope P y j ≠ 0 → (travel P y D' j : WithTop ℝ) ≤ r.m j) ∧
+    ∀ j ∈ r.used, r.m j ≠ ⊤
+  /-- products and their sum rounded up; `L` rounded down -/
+  sum_bound : ∑ j ∈ r.used, r.T j * (r.m j).untopD 0 ≤ r.travelUp ∧
+    r.lowerDn ≤ r.valueDn - r.travelUp
+  /-- both sides of the comparison are rounded against a pass -/
+  compare_bound : r.thetaUp - r.lowerDn ≤ r.gapUp ∧ r.limitDn ≤ ε * r.thetaDn
+  /-- `m_j ≥ 0` in EVERY used column, also where `t_j = 0`: there `T_j` may be positive, and a
+  negative product would make the test easier to pass -/
+  m_nonneg : ∀ j ∈ r.used, 0 ≤ r.m j
+  /-- the threshold is not negative -/
+  eps_nonneg : 0 ≤ ε
+
+/-- **What the code has to guarantee**, one field per obligation. As in `RoundedTest.Bounds`, `P`,
+`X`, `B`, `ε` and `y` are the stored numbers. The fields for a column are asked only of the used
+columns. -/
+structure RoundedTest.Sound (r : RoundedTest ι) (P : Rows ι κE κI) (X : ℝ) (BE : Matrix κE ι ℝ)
+    (BI : Matrix κI ι ℝ) (ε : ℝ) (y : RowMult κE κI) : Prop where
+  /-- `x` was tested to lie in the box -/
+  x_mem : P.InBox P.x
+  /-- `X` and the threshold are not negative -/
+  X_nonneg : 0 ≤ X
+  eps_nonneg : 0 ≤ ε
+  /-- both sums for `θ`, and the test that the lower one is positive -/
+  theta_bounds : 0 < r.thetaDn ∧ r.thetaDn ≤ P.theta ∧ P.theta ≤ r.thetaUp
+  /-- lower sum for `yᵀc` -/
+  value_bound : r.valueDn ≤ value P y
+  /-- **Assumption about the arithmetic**: a stored number that is not zero is not treated as zero.
+  It fails for subnormal numbers if they are read as zero (denormals-are-zero). -/
+  zero_test : ∀ a, r.isZero a → a = 0
+  /-- a column is skipped only if every product `J_ij y_i` has a zero FACTOR; that a product, or
+  `κ_j`, was rounded to zero is not enough -/
+  skip_rule : ∀ j ∉ r.used, (∀ i, r.isZero (y.yE i) ∨ r.isZero (P.JE i j)) ∧
+    ∀ i, r.isZero (y.yI i) ∨ r.isZero (P.JI i j)
+  /-- the interval contains `t_j` -/
+  tLo_le : ∀ j ∈ r.used, r.tLo j ≤ slope P y j
+  le_tHi : ∀ j ∈ r.used, slope P y j ≤ r.tHi j
+  /-- `T_j` is at least the absolute value of both ends -/
+  abs_le_T : ∀ j ∈ r.used, |r.tLo j| ≤ r.T j ∧ |r.tHi j| ≤ r.T j
+  /-- the distances to the bounds, rounded up; infinite if the side is infinite -/
+  le_belowUp : ∀ j ∈ r.used, belowSide P j ≤ r.belowUp j
+  le_aboveUp : ∀ j ∈ r.used, aboveSide P j ≤ r.aboveUp j
+  /-- the lower side counts if the interval reaches `0` or above, the upper side if it reaches `0`
+  or below; so the larger of the two if the interval contains `0` -/
+  room_of_nonneg : ∀ j ∈ r.used, 0 ≤ r.tHi j → r.belowUp j ≤ r.roomUp j
+  room_of_nonpos : ∀ j ∈ r.used, r.tLo j ≤ 0 → r.aboveUp j ≤ r.roomUp j
+  /-- lower sum for `κ_j` -/
+  kappaDn_le : ∀ j ∈ r.used, r.kappaDn j ≤ kappa BE BI y j
+  /-- the radius if this sum is positive: at least `X`, and at least the quotient, rounded up -/
+  X_le_D : ∀ j ∈ r.used, 0 < r.kappaDn j → (X : WithTop ℝ) ≤ r.D j
+  quot_le_D : ∀ j ∈ r.used, 0 < r.kappaDn j →
+    ((r.thetaUp / r.kappaDn j : ℝ) : WithTop ℝ) ≤ r.D j
+  /-- otherwise `κ_j` counts as `0`, and the radius is infinite -/
+  D_eq_top : ∀ j ∈ r.used, ¬ 0 < r.kappaDn j → r.D j = ⊤
+  /-- `m_j` is the minimum of the two; a used column in which both are infinite makes the test
+  fail -/
+  m_eq : ∀ j ∈ r.used, r.m j = min (r.D j) (r.roomUp j)
+  m_ne_top : ∀ j ∈ r.used, r.m j ≠ ⊤
+  /-- products and their sum rounded up; `L` rounded down -/
+  sum_bound : ∑ j ∈ r.used, r.T j * (r.m j).untopD 0 ≤ r.travelUp ∧
+    r.lowerDn ≤ r.valueDn - r.travelUp
+  /-- both sides of the comparison are rounded against a pass -/
+  compare_bound : r.thetaUp - r.lowerDn ≤ r.gapUp ∧ r.limitDn ≤ ε * r.thetaDn
+
+variable {P : Rows ι κE κI} {X ε : ℝ} {BE : Matrix κE ι ℝ} {BI : Matrix κI ι ℝ}
+  {y : RowMult κE κI} {r : RoundedTest ι} {D' : ι → ℝ}
+
+/-- The obligations give the inequalities, for ANY radii `D'` that are at most the stored ones where
+`t_j ≠ 0`: for the exact radii of the rule, and for the length of a step. -/
+theorem RoundedTest.Sound.bounds (h : r.Sound P X BE BI ε y)
+    (hD : ∀ j ∈ r.used, slope P y j ≠ 0 → (D' j : WithTop ℝ) ≤ r.D j) : r.Bounds P D' ε y := by
+  have hbelow : ∀ j, 0 ≤ belowSide P j := fun j => by
+    rw [belowSide]
+    cases ha : P.lo j with
+    | none => exact le_top
+    | some a => exact WithTop.coe_le_coe.2 (sub_nonneg.2 ((h.x_mem j).1 a ha))
+  have habove : ∀ j, 0 ≤ aboveSide P j := fun j => by
+    rw [aboveSide]
+    cases hb : P.hi j with
+    | none => exact le_top
+    | some b => exact WithTop.coe_le_coe.2 (sub_nonneg.2 ((h.x_mem j).2 b hb))
+  have hpos : ∀ j ∈ r.used, 0 ≤ slope P y j → belowSide P j ≤ r.roomUp j := fun j hj h0 =>
+    (h.le_belowUp j hj).trans (h.room_of_nonneg j hj (h0.trans (h.le_tHi j hj)))
+  have hneg : ∀ j ∈ r.used, slope P y j ≤ 0 → aboveSide P j ≤ r.roomUp j := fun j hj h0 =>
+    (h.le_aboveUp j hj).trans (h.room_of_nonpos j hj ((h.tLo_le j hj).trans h0))
+  refine ⟨h.theta_bounds, h.value_bound, ⟨fun j hj => ?_, fun j hj => ?_⟩,
+    ⟨fun j hj ht => ?_, h.m_ne_top⟩, h.sum_bound, h.compare_bound, fun j hj => ?_, h.eps_nonneg⟩
+  · exact (abs_le_max_abs_abs (h.tLo_le j hj) (h.le_tHi j hj)).trans
+      (max_le (h.abs_le_T j hj).1 (h.abs_le_T j hj).2)
+  · have h1 := h.skip_rule j hj
+    simp only [slope, Pi.add_apply, vecMul, dotProduct]
+    rw [Finset.sum_eq_zero fun i _ => mul_eq_zero.2 ((h1.1 i).imp (h.zero_test _) (h.zero_test _)),
+      Finset.sum_eq_zero fun i _ => mul_eq_zero.2 ((h1.2 i).imp (h.zero_test _) (h.zero_test _)),
+      add_zero]
+  · rw [h.m_eq j hj]
+    refine le_min (le_trans (WithTop.coe_le_coe.2 ?_) (hD j hj ht)) ?_
+    · rw [travel]
+      cases room P (slope P y j) j with
+      | none => exact le_rfl
+      | some a => exact min_le_left _ _
+    · rcases lt_or_gt_of_ne ht with hn | hn
+      · refine le_trans ?_ (hneg j hj hn.le)
+        rw [travel, room, ite_eq_right hn.not_gt, aboveSide]
+        cases P.hi j with
+        | none => exact le_top
+        | some b => exact WithTop.coe_le_coe.2 (min_le_right _ _)
+      · refine le_trans ?_ (hpos j hj hn.le)
+        rw [travel, room, ite_eq_left hn, belowSide]
+        cases P.lo j with
+        | none => exact le_top
+        | some a => exact WithTop.coe_le_coe.2 (min_le_right _ _)
+  · rw [h.m_eq j hj]
+    refine le_min ?_ ((le_total 0 (slope P y j)).elim
+      (fun h0 => (hbelow j).trans (hpos j hj h0)) fun h0 => (habove j).trans (hneg j hj h0))
+    by_cases hk : 0 < r.kappaDn j
+    · exact (WithTop.coe_le_coe.2 h.X_nonneg).trans (h.X_le_D j hj hk)
+    · rw [h.D_eq_top j hj hk]; exact le_top
+
+/-- The exact radius of the rule is at most the stored one. -/
+theorem RoundedTest.Sound.radius_le (h : r.Sound P X BE BI ε y) {j : ι} (hj : j ∈ r.used) :
+    (radius P X BE BI y j : WithTop ℝ) ≤ r.D j := by
+  by_cases hk : 0 < r.kappaDn j
+  · rw [radius, WithTop.coe_max]
+    refine max_le (h.X_le_D j hj hk) ((WithTop.coe_le_coe.2 ?_).trans (h.quot_le_D j hj hk))
+    exact div_le_div₀ (P.theta_nonneg.trans h.theta_bounds.2.2) h.theta_bounds.2.2 hk
+      (h.kappaDn_le j hj)
+  · rw [h.D_eq_top j hj hk]; exact le_top
+
+variable [Fintype ι]
+
+/-- A pass of the rounded test is a pass of the exact comparison with the radii `D'`. -/
+theorem RoundedTest.Bounds.theta_sub_lowerC_le (h : r.Bounds P D' ε y) (hp : r.Pass) :
+    P.theta - lowerC P y D' ≤ ε * P.theta := by
+  have hterm : ∀ j ∈ r.used, |slope P y j| * travel P y D' j ≤ r.T j * (r.m j).untopD 0 :=
+    fun j hj => by
+      obtain ⟨m, hm⟩ := WithTop.ne_top_iff_exists.1 (h.travel_bound.2 j hj)
+      have h0 := h.m_nonneg j hj
+      rw [← hm] at h0 ⊢
+      refine le_trans ?_ (mul_le_mul_of_nonneg_right (h.slope_bound.1 j hj)
+        (WithTop.coe_le_coe.1 h0))
+      rcases eq_or_ne (slope P y j) 0 with ht | ht
+      · rw [ht, abs_zero, zero_mul, zero_mul]
+      · have h1 := h.travel_bound.1 j hj ht
+        rw [← hm] at h1
+        exact mul_le_mul_of_nonneg_left (WithTop.coe_le_coe.1 h1) (abs_nonneg _)
+  have h1 : ∑ j, |slope P y j| * travel P y D' j ≤ r.travelUp := by
+    refine le_trans (le_of_eq ?_) ((Finset.sum_le_sum hterm).trans h.sum_bound.1)
+    exact (Finset.sum_subset (Finset.subset_univ _) fun j _ hj => by
+      rw [h.slope_bound.2 j hj, abs_zero, zero_mul]).symm
+  have h2 := h.value_bound
+  have h3 := h.theta_bounds.2.2
+  have h4 := h.sum_bound.2
+  have h5 := h.compare_bound
+  have h6 := mul_le_mul_of_nonneg_left h.theta_bounds.2.1 h.eps_nonneg
+  have h7 : r.gapUp ≤ r.limitDn := hp
+  rw [lowerC]
+  linarith
+
+/-- **A pass of the rounded test implies `Accepts`** for the exact `θ`, `t`, `κ`, radii and
+distances, if the numbers satisfy the inequalities of `RoundedTest.Bounds`. So every theorem about
+`Accepts` applies to a pass, with the exact radii `max X (θ / κ_j)`. Infinite stored radii are
+included: only `m_j` has to be finite.
+
+Not covered: that the code computes numbers with these properties; and errors in the evaluation of
+the row values and the Jacobian, which are taken as they are stored. That `x` lies in the box, that
+`y` is valid and that `|J_ij| ≤ B_ij` is not needed here, but the theorems about `Accepts` need
+it. -/
+theorem Accepts.of_rounded (h : r.Bounds P (radius P X BE BI y) ε y) (hp : r.Pass) :
+    Accepts P X BE BI ε y :=
+  ⟨h.theta_bounds.1.trans_le h.theta_bounds.2.1, h.theta_sub_lowerC_le hp⟩
+
+/-- The same from the obligations of the code. -/
+theorem RoundedTest.Sound.accepts (h : r.Sound P X BE BI ε y) (hp : r.Pass) :
+    Accepts P X BE BI ε y :=
+  Accepts.of_rounded (h.bounds fun _ hj _ => h.radius_le hj) hp
+
+/-- The same as the general form of the rule: `x` lies in the box, and some valid multiplier
+passes. -/
+theorem RoundedTest.Sound.passes (h : r.Sound P X BE BI ε y) (hp : r.Pass) (hy : y.Valid) :
+    Passes P X BE BI ε :=
+  ⟨h.x_mem, y, hy, h.accepts hp⟩
+
+/-- **What a pass says for the STORED radii**, the numbers that are reported: no step that ends in
+the box, with `|d_j| ≤ D_j` in the used columns with `t_j ≠ 0`, brings the linearised violation
+below `(1 − ε) θ`. If `D_j = ⊤`, the step is limited in column `j` only by the box. This is more
+than `Accepts` gives where the stored radius is larger than the exact one. -/
+theorem RoundedTest.Sound.linViol_ge (h : r.Sound P X BE BI ε y) (hp : r.Pass) (hy : y.Valid)
+    {d : ι → ℝ} (hd : P.InBox (P.x + d))
+    (hD : ∀ j ∈ r.used, slope P y j ≠ 0 → ((|d j| : ℝ) : WithTop ℝ) ≤ r.D j) :
+    (1 - ε) * P.theta ≤ P.linViol d := by
+  have h1 := linViol_ge_lowerC (D := fun j => |d j|) hy hd fun _ _ => le_rfl
+  have h2 := (h.bounds (D' := fun j => |d j|) hD).theta_sub_lowerC_le hp
+  linarith
+
+end Rounded
 
 /-! ### Instances
 
@@ -1296,5 +1632,134 @@ theorem rule_example (ts : List ℝ) :
     · exact ⟨fun a ha => by cases ha; norm_num [okRows], fun a ha => by cases ha; norm_num [okRows]⟩
   · rw [lowerC, hv, hθ, Finset.sum_congr rfl fun j _ => by rw [ht j], hs]
     norm_num [Fin.sum_univ_three]
+
+/-! ### Instances for the test in rounded arithmetic -/
+
+/-- The rows `1 + d₀ + d₁ / 10⁶ = 0` and `1 − (199/200) d₀ ≤ 0` at `0`, with `−1 ≤ d₁ ≤ 2`. Column
+`2` is empty. -/
+noncomputable def roundRows : Rows (Fin 3) (Fin 1) (Fin 1) :=
+  { cE := ![1], cI := ![1], JE := !![1, 1 / 10 ^ 6, 0], JI := !![-199 / 200, 0, 0], x := 0
+    lo := ![none, some (-1), none], hi := ![none, some 2, none] }
+
+/-- Numbers as a rounded evaluation could produce them for `roundRows` with `y = (1, 1)`, `X = 1`,
+`B = |J|` and `ε = 1/100`; the errors are made much larger than those of binary64. -/
+noncomputable def roundTest : RoundedTest (Fin 3) :=
+  { isZero := fun a => a = 0
+    used := {0, 1}
+    thetaDn := 1999 / 1000
+    thetaUp := 2001 / 1000
+    valueDn := 1999 / 1000
+    tLo := ![4 / 1000, -1 / 1000, 0]
+    tHi := ![6 / 1000, 1 / 1000, 0]
+    T := ![6 / 1000, 1 / 1000, 0]
+    belowUp := ![⊤, ((1001 / 1000 : ℝ) : WithTop ℝ), ⊤]
+    aboveUp := ![⊤, ((2001 / 1000 : ℝ) : WithTop ℝ), ⊤]
+    roomUp := ![⊤, ((2001 / 1000 : ℝ) : WithTop ℝ), ⊤]
+    kappaDn := ![199 / 100, 0, 0]
+    D := ![((101 / 100 : ℝ) : WithTop ℝ), ⊤, ⊤]
+    m := ![((101 / 100 : ℝ) : WithTop ℝ), ((2001 / 1000 : ℝ) : WithTop ℝ), ⊤]
+    travelUp := 11 / 1000
+    lowerDn := 1988 / 1000
+    gapUp := 13 / 1000
+    limitDn := 19 / 1000 }
+
+/-- **The obligations can be met, and the test can pass**, with a finite radius above the exact one
+in column `0`, an infinite one in column `1`, and a skipped column `2` (RULE-LEVEL: about the test,
+not about a run of the solver). In column `1` the exact `κ` is positive and only its lower sum is
+`0`, `t` is not `0` while the interval contains `0`, and both bounds are finite. Not exercised:
+`t_j < 0`, `x` on a bound, `D_j = X`, and entries of `B` above `|J|`. -/
+theorem rounded_example :
+    roundTest.Sound roundRows 1 (absMat roundRows.JE) (absMat roundRows.JI) (1 / 100)
+      ⟨![1], ![1]⟩ ∧ roundTest.Pass ∧ roundTest.D 1 = ⊤ ∧
+    0 < kappa (absMat roundRows.JE) (absMat roundRows.JI) ⟨![1], ![1]⟩ 1 ∧
+    slope roundRows ⟨![1], ![1]⟩ 1 ≠ 0 ∧
+    Accepts roundRows 1 (absMat roundRows.JE) (absMat roundRows.JI) (1 / 100) ⟨![1], ![1]⟩ := by
+  have hθ : roundRows.theta = 2 := by simp [Rows.theta, viol, roundRows]; norm_num
+  have hs0 : slope roundRows ⟨![1], ![1]⟩ 0 = 1 / 200 := by simp [slope, roundRows]; norm_num
+  have hs1 : slope roundRows ⟨![1], ![1]⟩ 1 = 1 / 10 ^ 6 := by simp [slope, roundRows]
+  have hv : value roundRows ⟨![1], ![1]⟩ = 2 := by simp [value, roundRows]; norm_num
+  have hk0 : kappa (absMat roundRows.JE) (absMat roundRows.JI) ⟨![1], ![1]⟩ 0 = 399 / 200 := by
+    norm_num [kappa, absMat, roundRows, abs_div]
+  have hk1 : kappa (absMat roundRows.JE) (absMat roundRows.JI) ⟨![1], ![1]⟩ 1 = 1 / 10 ^ 6 := by
+    norm_num [kappa, absMat, roundRows, abs_div]
+  have hu : ∀ {p : Fin 3 → Prop}, p 0 → p 1 → ∀ j ∈ roundTest.used, p j := fun h0 h1 j hj => by
+    rcases Finset.mem_insert.1 hj with rfl | hj
+    · exact h0
+    · rw [Finset.mem_singleton.1 hj]; exact h1
+  have hS : roundTest.Sound roundRows 1 (absMat roundRows.JE) (absMat roundRows.JI) (1 / 100)
+      ⟨![1], ![1]⟩ :=
+    { x_mem := fun j => by
+        fin_cases j
+        · exact ⟨inLo_none _, inHi_none _⟩
+        · exact ⟨fun a ha => by cases ha; norm_num [roundRows],
+            fun a ha => by cases ha; norm_num [roundRows]⟩
+        · exact ⟨inLo_none _, inHi_none _⟩
+      X_nonneg := zero_le_one
+      eps_nonneg := by norm_num
+      theta_bounds := by rw [hθ]; norm_num [roundTest]
+      value_bound := by rw [hv]; norm_num [roundTest]
+      zero_test := fun _ h => h
+      skip_rule := fun j hj => by
+        fin_cases j
+        · exact absurd (by simp [roundTest]) hj
+        · exact absurd (by simp [roundTest]) hj
+        · exact ⟨fun i => Or.inr (by fin_cases i; rfl), fun i => Or.inr (by fin_cases i; rfl)⟩
+      tLo_le := hu (by rw [hs0]; norm_num [roundTest]) (by rw [hs1]; norm_num [roundTest])
+      le_tHi := hu (by rw [hs0]; norm_num [roundTest]) (by rw [hs1]; norm_num [roundTest])
+      abs_le_T := hu (by norm_num [roundTest, abs_div]) (by norm_num [roundTest, abs_div])
+      le_belowUp := hu le_top (WithTop.coe_le_coe.2 (by norm_num [roundRows]))
+      le_aboveUp := hu le_top (WithTop.coe_le_coe.2 (by norm_num [roundRows]))
+      room_of_nonneg := hu (fun _ => le_top) fun _ => WithTop.coe_le_coe.2 (by norm_num)
+      room_of_nonpos := hu (fun _ => le_top) fun _ => le_rfl
+      kappaDn_le := hu (by rw [hk0]; norm_num [roundTest]) (by rw [hk1]; norm_num [roundTest])
+      X_le_D := hu (fun _ => WithTop.coe_le_coe.2 (by norm_num)) fun _ => le_top
+      quot_le_D := hu (fun _ => WithTop.coe_le_coe.2 (by norm_num [roundTest])) fun _ => le_top
+      D_eq_top := hu (fun h => absurd (by norm_num [roundTest]) h) fun _ => rfl
+      m_eq := hu (min_eq_left le_top).symm (min_eq_right le_top).symm
+      m_ne_top := hu WithTop.coe_ne_top WithTop.coe_ne_top
+      sum_bound := by
+        rw [show roundTest.used = {0, 1} from rfl, Finset.sum_pair (by decide)]
+        refine ⟨(?_ : 6 / 1000 * (101 / 100) + 1 / 1000 * (2001 / 1000) ≤ (11 / 1000 : ℝ)), ?_⟩ <;>
+          norm_num [roundTest]
+      compare_bound := by norm_num [roundTest] }
+  have hp : roundTest.Pass := by norm_num [RoundedTest.Pass, roundTest]
+  exact ⟨hS, hp, rfl, by rw [hk1]; norm_num, by rw [hs1]; norm_num, hS.accepts hp⟩
+
+/-- The rows `1 + d = 0` and `1 − d / 2 = 0` at `0`, without bounds. With `y = (1, 1)`, `B = |J|`
+and `X = 1`: `θ = 2`, `t = 1/2`, `κ = 3/2`, and the radius of the rule is `4/3`. -/
+noncomputable def downRows : Rows (Fin 1) (Fin 2) (Fin 0) :=
+  { cE := ![1, 1], cI := 0, JE := !![1; -1 / 2], JI := 0, x := 0
+    lo := fun _ => none, hi := fun _ => none }
+
+/-- **A radius rounded DOWN is not enough** (LOGICAL COUNTERMODEL: it shows that `quot_le_D` is
+needed; `ε` is chosen after the error). For every `D` below the exact radius `4/3`, however near,
+the comparison with `D` passes for the threshold `ε = D / 4`, in exact arithmetic otherwise, while
+`Accepts` is false, and so is `|t| ≤ ε κ`, which `Accepts` implies in a column without bounds.
+Radii `≤ 0` also satisfy the hypothesis; they are degenerate, and the instances just below the
+exact radius are the ones that matter. -/
+theorem radius_down_countermodel {D : ℝ} (hD : D < 4 / 3) :
+    radius downRows 1 (absMat downRows.JE) (absMat downRows.JI) ⟨![1, 1], 0⟩ 0 = 4 / 3 ∧
+    downRows.theta - lowerC downRows ⟨![1, 1], 0⟩ (fun _ => D) ≤ D / 4 * downRows.theta ∧
+    ¬ Accepts downRows 1 (absMat downRows.JE) (absMat downRows.JI) (D / 4) ⟨![1, 1], 0⟩ ∧
+    ¬ |slope downRows ⟨![1, 1], 0⟩ 0|
+      ≤ D / 4 * kappa (absMat downRows.JE) (absMat downRows.JI) ⟨![1, 1], 0⟩ 0 := by
+  have hθ : downRows.theta = 2 := by simp [Rows.theta, viol, downRows]; norm_num
+  have hs : slope downRows ⟨![1, 1], 0⟩ 0 = 1 / 2 := by simp [slope, downRows]; norm_num
+  have hv : value downRows ⟨![1, 1], 0⟩ = 2 := by simp [value, downRows]; norm_num
+  have hk : kappa (absMat downRows.JE) (absMat downRows.JI) ⟨![1, 1], 0⟩ 0 = 3 / 2 := by
+    norm_num [kappa, absMat, downRows, abs_div]
+  have hr : radius downRows 1 (absMat downRows.JE) (absMat downRows.JI) ⟨![1, 1], 0⟩ 0 = 4 / 3 := by
+    rw [radius, hk, hθ]; norm_num
+  have hL : ∀ D' : Fin 1 → ℝ, lowerC downRows ⟨![1, 1], 0⟩ D' = 2 - 1 / 2 * D' 0 := fun D' => by
+    have ht : travel downRows ⟨![1, 1], 0⟩ D' 0 = D' 0 := by simp [travel, room, downRows]
+    rw [lowerC, Fin.sum_univ_one, hv, hs, ht]; norm_num
+  refine ⟨hr, ?_, fun h => ?_, ?_⟩
+  · rw [hL, hθ]; linarith
+  · have h1 := h.2
+    rw [hL, hr, hθ] at h1
+    linarith
+  · rw [hs, hk, abs_of_pos (by norm_num)]
+    intro h
+    linarith
 
 end QpKernelProofs.RestoRadius

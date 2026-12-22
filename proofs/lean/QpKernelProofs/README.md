@@ -83,7 +83,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`; `RestoCurvature` @ `946cccb54`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`, its additions @ `e0907b7ab`; `RestoCurvature` @ `946cccb54`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -274,6 +274,18 @@ names the review commit of its group (the Lean docstrings carry no review status
   entry for the module in `QpKernelProofs.lean`. Not covered: the proof steps, rounding, the choice of `m`, of the radii and of the
   remainder bound, and any C++ procedure; none uses this bound yet. It gives no permitted wording.
 
+- **Group 18, additions to the rule for the radii** (`RestoRadius`: a changed Jacobian, and the rounded test) —
+  independent statement review, 2026-12-21, by one reader, read before it was committed. 11 theorems and the
+  structures `RoundedTest`, `RoundedTest.Bounds` and `RoundedTest.Sound`: 10 FAITHFUL, 1 WITH NOTE, "SIGNOFF:
+  yes". The note is on `radius_down_countermodel`: the reader calls it RULE-LEVEL, the author LOGICAL
+  COUNTERMODEL. The author's label stays, because the rule rounds the radius up and the example shows that this
+  hypothesis is needed; the reader's remark on radii `≤ 0` was added to the docstring. This is the only
+  difference between the text that was read and `e0907b7ab`; the code is the same. The earlier statements of the
+  module are unchanged. The sign-off names the statements and the structures; it does not mention the two new
+  results and the changed limits in the head of the module. Read by no reader: the README text for these
+  additions, this record, and the added remark in its place. Not covered: the proof steps, how code computes numbers with these properties, errors in
+  the evaluation of the rows and the Jacobian, and any C++ procedure. It gives no permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
@@ -340,7 +352,7 @@ Linux implementations.
 | `PricingRestart.lean` | two-phase kernel rules | one pricing pass that starts again on new factors: bounds on restarts and solves (group 17) |
 | `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
 | `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
-| `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, and examples of its limits (group 18) |
+| `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, a changed Jacobian, what a rounded evaluation has to satisfy, and examples of its limits (group 18) |
 | `RestoCurvature.lean` | l1 feasibility restoration | a lower bound on the l1 violation of nonlinear rows from the Hessian of the rows: costs per column, a diagonal-dominance choice, and examples (group 18) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
@@ -789,7 +801,7 @@ formalized" in the group 7 list): for the slack-reduced basis `B = [[B₁₁, 0]
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `frobSq_fromBlocks`, `frobSq_one`, `frobSq_neg`, `frobSq_mul_le` | block Frobenius decomposition; `‖I‖_F² = card`; `‖NM‖_F² ≤ ν²‖M‖_F²` for an operator-2 bound `ν` on `N` | proved | helpers |
-| `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (a `±1` slack diagonal only flips signs in the inverse and is not separately stated). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
+| `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (the same bound for a diagonal block with entries `±1` is `slack_red_signed`, for `−I` `slack_red_neg`, and `slack_red_needs_unit` shows that entries that are only nonzero are not enough; all three in `LuCert.lean`). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
 
 ### Group 14k (CONG-FP, PO-1(a) — conditional component) — proved (statement reviewed @ `79475b9bb`)
 
@@ -1206,7 +1218,7 @@ Three kinds of result, not to be confused:
 accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
 any size. Runs that end in a status are outside the structure.
 
-### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`; the `RestoCurvature` row @ `946cccb54`)
+### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`, those on a changed Jacobian and the rounded test @ `e0907b7ab`; the `RestoCurvature` row @ `946cccb54`)
 
 *(2026-12-21)* What the multipliers of an l1 feasibility restoration certify when it stops at a point `x` that
 violates the constraints. A certified point is "locally infeasible" in this sense: no step within the bounds and
@@ -1219,8 +1231,9 @@ procedure is covered by this group.
 Exact real arithmetic. The multipliers are free parameters: any values within the stated limits give a valid
 bound, whether or not the restoration has converged. The rows and the box are the ones the solver works with: an
 inequality row enters with its value without the slack, and the bounds are the relaxed ones. Not modelled:
-rounding; the choice of the threshold for `G` and, in `RestoCertificate`, of the radii; the solver's own residuals
-and stopping test; the proximal-switch mode of the restoration.
+rounding, except for what the row on the rounded test below assumes; the choice of the threshold for `G` and, in
+`RestoCertificate`, of the radii; the solver's own residuals and stopping test; the proximal-switch mode of the
+restoration.
 
 *(2026-12-21)* `RestoRadius` is about one candidate rule that needs row multipliers only and chooses the radii
 `D_j` itself. The thresholds of its ladder are a parameter of the statements. The examples show what the radii
@@ -1237,6 +1250,8 @@ can have a feasible point far away, also in the convex case (`parallel_rows_acce
 | `RestoRadius`: closed form | `linViol_ge_lowerC`, `neg_travel_le`, `lowerC_attained`, `lower_le_lowerC` | `yᵀc − Σ_j abs t_j * min(D_j, room_j)` with `t = Jᵀy` bounds the linearised violation from below after every step that ends in the box and stays within the radii; it is the minimum of `yᵀc + tᵀd` over these steps, and no bound multipliers improve it | valid row multipliers; the last two need `x` in the box and `D ≥ 0` |
 | `RestoRadius`: the rule | `Verdict.passes`, `passes_of_zeroed`, `Accepts.linViol_ge_dilated`, `Accepts.not_feasible`, `Passes.linViol_ge`, `slope_eq_zero_of_kappa_eq_zero` | radii `D_j = max X (θ / κ_j)`, `κ_j = Σ_i abs y_i * B_ij`; the test may be tried with several multipliers, and one that passes excludes, among the steps that end in the box and stay within `t` times its radii, `t ≥ 1`, those that bring the linearised violation below `(1 − t ε) θ`; for `t ε < 1` no feasible point of the box there | valid row multipliers; `B ≥ abs J` at `x`; `B`, `X` and `ε` are given numbers; `x` in the box; `not_feasible` only for affine equality rows and convex inequality rows. That the rule chooses good radii is not proved |
 | `RestoRadius`: meaning of acceptance | `Accepts.column`, `slope_le_iff_exists_jac`, `Passes.backward_error` | in every column `abs t_j ≤ ε κ_j` or `abs t_j * room_j ≤ ε θ`; for some Jacobian within `ε B` no step in the box, whatever its length, brings the linearised violation below `(1 − ε) θ` | `B ≥ abs J` at `x`, `x` in the box; a statement about a nearby Jacobian, not about the given one |
+| `RestoRadius`: a changed Jacobian | `Accepts.linViol_ge_of_jac`, `Accepts.linViol_pos_of_jac` | for the same row values and any Jacobian within `δ B` of the given one, the lower bound `(1 − ε) θ` falls by at most `δ Σ_j κ_j * abs d_j`, for a step `d` that ends in the box and stays within the exact radii `D_j = max X (θ / κ_j)`; if `δ Σ_j κ_j D_j < (1 − ε) θ`, the sum over the columns with `κ_j > 0`, no step that ends in the box and has `abs d_j ≤ D_j` in these columns solves the changed linearised rows | one accepted valid multiplier, whose radii are meant; for the second theorem also `δ ≥ 0` and `B ≥ abs J` at `x`; nothing about steps beyond the radii |
+| `RestoRadius`: the rounded test | `Accepts.of_rounded`, `RoundedTest.Sound.accepts`, `RoundedTest.Sound.linViol_ge`; `rounded_example`, `radius_down_countermodel` | a pass of the test with outward rounded numbers is a pass of the exact test, so the statements about `Accepts` hold with the EXACT radii `max X (θ / κ_j)`; for the STORED radii, which are not smaller and may be infinite, `RoundedTest.Sound.linViol_ge`: no step that ends in the box and stays within them brings the linearised violation below `(1 − ε) θ`. The obligations can be met; with a radius below the exact one the comparison can pass while the exact test fails | the inequalities listed in `RoundedTest.Bounds` (`Accepts.of_rounded`) or, step by step, in `RoundedTest.Sound` (the other two), which contain `x` in the box and that a number that is not zero is not treated as zero; all numbers finite except radii, distances to the bounds and their minimum, and this minimum finite in every column that is not skipped; the claim for the stored radii needs a valid multiplier, and the statements about `Accepts` keep their own hypotheses. That code computes such numbers is not proved; the rows and the Jacobian are taken as stored |
 | `RestoRadius`: what motivates the rule | `scalar_radius_too_short`, `largest_entry_too_short`, `violated_rows_too_short`; `small_multiplier`, `square_row`, `satisfied_row_needed` | shorter radii accept a point with a feasible point far away, and the rule rejects it; a small multiplier, a radius from the entries at `x` alone, or `0` on a satisfied inequality row can make the test fail on rows that have no solution | small examples about the rule, not about a run of the solver |
 | `RestoRadius`: limits and instances | `cap_row_accepted`; `parallel_rows_accepted`, `other_point_accepted`; `slopeRows_accepted`; `outside_countermodel`; `rule_example` | the rule accepts a nonconvex row with a feasible point within the radius, and affine or convex rows with a feasible point far away; it does not limit the slope of the violation; the comparison with bound multipliers needs `x` in the box; one accepted instance with three kinds of columns | small examples about the rule, not about a run of the solver |
 | `RestoCurvature` | `viol_ge_of_cost`, `loss_le_curvCost`, `viol_ge_curvLower`, `curvCost_isGreatest`, `loss_le_free`, `neg_curvature_cost`, `posSemidef_of_sub_diagonal`, `posSemidef_sub_diagonal`, `quadratic_rows`; `square_accepted`, `line_refused`, `cap_not_covered` | a bound for a possible later check, not part of the rule above: with `H − diag m` positive semidefinite (`m = 0` only if `H` is), the violation after a step is at least `yᵀc` minus one cost per column, minus a remainder bound, for every step whose loss `−(t_j d_j + m_j d_j² / 2)` in each column is at most the cost of that column; the cost for `m_j ≥ 0` in closed form, for steps that end in the box and stay within the radii, and for `m_j > 0` also for steps of any length; for `m_j ≤ 0` from both ends of the interval that contains `d_j`; a Hessian that is not positive semidefinite admits no `m ≥ 0`. Of the three examples one is accepted; in the other two no valid multiplier and no admissible `m` give a positive bound over all steps up to a given length | valid row multipliers; `x` and the end of the step in the box, `D ≥ 0` (for `loss_le_curvCost` and `viol_ge_curvLower`); `H` symmetric for `posSemidef_sub_diagonal`; `H` is the Hessian of the rows alone; remainder zero for quadratic rows, a hypothesis otherwise; the choice of `m` and of the radii is not justified by a theorem. No solver procedure uses this bound yet |
