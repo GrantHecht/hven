@@ -29,6 +29,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   a larger crossing is reported infeasible there), which the verifier refuses, the solver keeps
   its previous reading.
 
+#### SQP
+
+- **Changed: the message of an SQP solve that stalls because the walk's cycle rule ended its last
+  QP.** It said that the QP had reached its minor-iteration cap; it now names the cycle rule and
+  gives the walk's iteration count and the cap. Status and stop reason are unchanged.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

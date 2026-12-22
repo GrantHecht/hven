@@ -293,8 +293,10 @@ enum class StopReason {
     kRestorationFailed = 13,
     /// The last QP subproblem ended at its minor-iteration cap
     /// (`QpStatus::kIterationLimit`) and its retry budget was spent: the solve could
-    /// not make progress, but nothing failed arithmetically. Verdict kStalled
-    /// (kAcceptable at an acceptable point). SQP.
+    /// not make progress, but nothing failed arithmetically. Also the reason when the
+    /// active-set walk's cycle rule ended that QP before the cap, with the same QP status;
+    /// SolveResult::message then says so. Verdict kStalled (kAcceptable at an acceptable
+    /// point). SQP.
     kSubproblemIterationLimit = 14,
     /// The trust-region radius reached its floor at a feasible point whose rejected step
     /// promised less than the objective's rounding floor: restoration there would be a no-op.

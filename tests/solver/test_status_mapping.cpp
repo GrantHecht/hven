@@ -243,6 +243,10 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
                     "minor-iteration cap"));
+    // An early end that carries the cap's status is named by the detail, not called the cap's.
+    EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit,
+                      "the walk was ended by the cycle rule"),
+              "stalled: the walk was ended by the cycle rule; the retry budget was spent");
     EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kRestorationStalled),
               "stalled: the restoration phase made no progress over its stall window and handed "
               "back a point the resume tests refused");

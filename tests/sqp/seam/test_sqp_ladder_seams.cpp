@@ -1770,6 +1770,59 @@ TEST(Rf1RetryLadderSeam, ASubproblemFailureAtAnAcceptablePointIsLabelledAndNothi
     EXPECT_TRUE((wide.x.array() == tight.x.array()).all());
 }
 
+// A WALK THE CYCLE RULE ENDED carries the cap's status short of the cap. Status and stop reason are
+// the cap's; the message names the rule, with the count the walk made and the cap it was given,
+// also inside an acceptable label. An exit without a cycle stop keeps the cap's own words.
+TEST(Rf1RetryLadderSeam, ACycleStopKeepsTheCapsStatusAndIsNamedInTheMessage) {
+    const SeamReset guard;
+    const auto run = [](bool cycle_stop, double acceptable) {
+        SqpOptions o = quiet();
+        o.qp.max_iterations = 40;
+        o.advanced.max_consecutive_qp_failures = 1;
+        o.termination.acceptable_stationarity_tol = std::max(acceptable, o.common.optimality_tol);
+        o.termination.acceptable_equality_tol = std::max(acceptable, o.common.feasibility_tol);
+        o.termination.acceptable_inequality_tol = std::max(acceptable, o.common.feasibility_tol);
+        o.termination.acceptable_complementarity_tol =
+            std::max(acceptable, o.common.optimality_tol);
+        Seam::reset();
+        Seam::fail_walk_qps = 1000;
+        Seam::as_e2_termination = false;
+        Seam::as_iteration_limit = true;
+        Seam::as_cycle_stop = cycle_stop;
+        Seam::forced_point = {0.5, 1.5};
+        return solve_line(vec2(0.0, 2.0), o);
+    };
+
+    const SqpResult capped = run(false, 0.0);
+    const SqpResult cycled = run(true, 0.0);
+    ASSERT_EQ(capped.status, SolveStatus::kStalled) << capped.message;
+    ASSERT_EQ(capped.stop_reason, StopReason::kSubproblemIterationLimit);
+    EXPECT_EQ(capped.message, "stalled: the QP subproblem reached its minor-iteration cap and its "
+                              "retry budget was spent");
+
+    EXPECT_EQ(cycled.status, SolveStatus::kStalled);
+    EXPECT_EQ(cycled.stop_reason, StopReason::kSubproblemIterationLimit);
+    ASSERT_FALSE(cycled.history.empty());
+    ASSERT_TRUE(cycled.history.back().sqp->qp_minor_iterations.has_value());
+    const Index minors = *cycled.history.back().sqp->qp_minor_iterations;
+    ASSERT_LT(minors, 40) << "premise: the walk ended short of its cap";
+    const std::string named =
+        "the active-set walk of the QP subproblem was ended by the cycle rule (it kept returning "
+        "to working sets it had left, without progress) after " +
+        std::to_string(minors) + " minor iterations, with a cap of 40";
+    EXPECT_EQ(cycled.message, "stalled: " + named + "; the retry budget was spent");
+    EXPECT_EQ(cycled.counters.major_iters, capped.counters.major_iters);
+    EXPECT_EQ(cycled.counters.factorizations, capped.counters.factorizations);
+    EXPECT_TRUE((cycled.x.array() == capped.x.array()).all());
+
+    const SqpResult wide = run(true, 1e10);
+    EXPECT_EQ(wide.status, SolveStatus::kAcceptable);
+    EXPECT_EQ(wide.stop_reason, StopReason::kNone);
+    EXPECT_EQ(wide.message, "converged to an acceptable level: the solve stopped at a point inside "
+                            "the acceptable tolerances: exit subproblem_iteration_limit (" +
+                                named + ")");
+}
+
 // v0.2.2: an acceptable tier below convergence is legal and is read at the convergence
 // tolerances. The same failure exit with every acceptable tolerance 1e-12 runs exactly as with the
 // tier at the convergence tolerances (the `tight` solve above): its point (stationarity 2) fails

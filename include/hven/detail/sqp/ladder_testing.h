@@ -53,6 +53,8 @@ struct SqpLadderSeam {
     /// Spell the forced exit kIterationLimit instead of kNumericalError (the other solver
     /// failure the no-restoration-at-a-feasible-point rule covers).
     static inline bool as_iteration_limit = false;
+    /// Stamp the exit as a cycle stop (`cycle_stops` = 1).
+    static inline bool as_cycle_stop = false;
     /// How many of the TOP-LEVEL driver's elastic ladders end unusable (the ladder's own report
     /// is discarded, as for `exhaust_restoration_elastic` on the sub-driver); 0 = off.
     static inline int exhaust_main_elastic = 0;
@@ -298,6 +300,7 @@ struct SqpLadderSeam {
         as_stagnation_stop = false;
         as_replay = false;
         as_iteration_limit = false;
+        as_cycle_stop = false;
         exhaust_main_elastic = 0;
         forced = 0;
         fail_restoration_walk_qps = 0;

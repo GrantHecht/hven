@@ -5873,6 +5873,9 @@ struct SqpSolverImpl::MajorState {
     // True once `caller_row` was measured (a row- or column-scaled solve): the caller-unit
     // feasibility gate of the convergence test is then active.
     bool caller_guard = false;
+    // The factor on the walk's minor-iteration cap for the answer `qs` holds: 2 once the cap retry
+    // replaced it. Read by the exit message of a walk the cycle rule ended.
+    Index walk_cap_factor = 1;
     // The convergence test's feasibility gates at this major's point (detail::FeasibilityGates).
     detail::FeasibilityGates feasibility_gates() const {
         return {kkt.feasibility, caller_row.feasibility, caller_guard};
@@ -11128,6 +11131,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // THE RETRY IS THIS MAJOR'S ANSWER from here down, whatever it says:
         // the row, the census, the routing and map_status all read `mj.qs`.
         mj.qs = std::move(retried);
+        mj.walk_cap_factor = 2;
     }
 
     // THE ELASTIC TIER. See this header's ELASTIC TIER note
@@ -11187,6 +11191,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             if (SqpLadderSeam::as_stagnation_stop) {
                 mj.qs.counters.diagnostics.stagnation_stops = 1;
+            }
+            if (SqpLadderSeam::as_cycle_stop) {
+                mj.qs.counters.diagnostics.cycle_stops = 1;
             }
             if (SqpLadderSeam::as_replay) {
                 mj.qs.counters.minor_iters = 0;
@@ -13020,6 +13027,20 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             const bool floor_exit = st.exit_reason == StopReason::kTrustRegionFloor;
             const SolveStatus qp_exit_status =
                 (minor_cap_exit || floor_exit) ? SolveStatus::kStalled : map_status(mj.qs.status);
+            // A WALK THE CYCLE RULE ENDED CARRIES THE CAP'S STATUS SHORT OF THE CAP (walk_engine.h,
+            // THE CYCLE-PROOF MEMORY). Status and stop reason stay the cap's; the message says
+            // which of the two it was, from the count the walk made and the cap it was given.
+            if (minor_cap_exit && mj.qs.counters.diagnostics.cycle_stops > 0) {
+                const Index cap =
+                    mj.walk_cap_factor * detail::effective_qp_max_iter(
+                                             st.qn_bridge ? st.qn_bridge->lift_of(st.qp) : st.qp,
+                                             opts_.qp.max_iterations);
+                st.exit_detail = fmt::format(
+                    "the active-set walk of the QP subproblem was ended by the cycle rule (it kept "
+                    "returning to working sets it had left, without progress) after {} minor "
+                    "iterations, with a cap of {}",
+                    mj.qs.counters.minor_iters, cap);
+            }
             publish_stop_at(iter,
                             st.exit_reason != StopReason::kNone ? st.exit_reason
                             : minor_cap_exit ? StopReason::kSubproblemIterationLimit

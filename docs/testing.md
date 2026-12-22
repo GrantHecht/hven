@@ -1365,7 +1365,9 @@ whose iterate stands off its box; with an off-box `forced_point` it pins that ex
 elastic route at every `h`, without one its E2-termination routing (the shrink ladder at a
 feasible iterate). One knob added at SDL-6: `as_row_refusal` stamps the exit
 `certificate_row_refusals = 1`, the certificate's row-half refusal (a structural row
-violation with no verified Farkas certificate), routed the same way. One knob added
+violation with no verified Farkas certificate), routed the same way. `as_cycle_stop`, used with
+`as_iteration_limit`, stamps the exit `cycle_stops = 1`, the end by the walk's cycle rule, which no
+small model reaches repeatably (it turns on rounding); it pins that exit's message. One knob added
 at M7 RST: `fail_restoration_walk_qps` ends that many kOptimal walk subproblems of
 the RESTORATION SUB-DRIVER the same way (no E2 stamp) -- with its companion below, the
 only knobs that touch the sub-driver -- so the phase's curvature switch
