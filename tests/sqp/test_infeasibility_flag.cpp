@@ -153,10 +153,9 @@ TEST(InfeasibilityFlag, TheRowsAreTheCallersOnAScaledSolve) {
             return m;
         };
         const SqpResult feasible = solve(two_rows(kInf), opts);
+        ASSERT_EQ(feasible.status, SolveStatus::kInfeasible) << feasible.message;
         EXPECT_FALSE(feasible.infeasibility_certified) << feasible.message;
-        if (feasible.status == SolveStatus::kInfeasible) {
-            EXPECT_TRUE(says(feasible, "more than 9.99e+05")) << feasible.message;
-        }
+        EXPECT_TRUE(says(feasible, "more than 9.99e+05")) << feasible.message;
         const SqpResult infeasible = solve(two_rows(1e5), opts);
         ASSERT_EQ(infeasible.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(infeasible.infeasibility_certified) << infeasible.message;
@@ -254,16 +253,17 @@ TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
 }
 
-/// 3 - 3x <= 0, twice 1.45x + x^2/4 <= 0 and t (1.3x + x^2) <= 0 from 0.5. For a small t >= 0 the
-/// sum of the violations is least near 0.1, where the largest one is 2.7; between 0.5 and 1.5,
-/// where restoration is entered, it is less.
-Model worse_where_the_sum_is_least(double bound, double t) {
+/// 3 - 3x + s <= 0, twice 1.45x + x^2/4 + s <= 0 and t (1.3x + x^2) <= 0 from 0.5. For x in (0, 1)
+/// the sum of the violations has the derivative -0.1 + x + t (1.3 + 2x), so it is least at
+/// x = (0.1 - 1.3t) / (1 + 2t), near 0.1 for a small t >= 0. The largest violation there is near
+/// 2.7 + s; between 0.5 and 1.4, where restoration is entered, it is less than 2.6 + s.
+Model worse_where_the_sum_is_least(double bound, double t, double s = 0.0) {
     Model m(Vec::Constant(1, 0.5), bound);
     m.weight = 1e-3;
     m.rows_i = 4;
-    m.iq = [t](const Vec &x) {
-        const double q = 1.45 * x(0) + 0.25 * x(0) * x(0);
-        return Vec{{3.0 - 3.0 * x(0), q, q, t * (1.3 * x(0) + x(0) * x(0))}};
+    m.iq = [t, s](const Vec &x) {
+        const double q = 1.45 * x(0) + 0.25 * x(0) * x(0) + s;
+        return Vec{{3.0 - 3.0 * x(0) + s, q, q, t * (1.3 * x(0) + x(0) * x(0))}};
     };
     m.iq_jac = [t](const Vec &x) {
         const double dq = 1.45 + 0.5 * x(0);
@@ -276,9 +276,9 @@ Model worse_where_the_sum_is_least(double bound, double t) {
 }
 
 /// The proximity term moves the phase's answer a little, so that the first-order test refuses it.
-SqpOptions with_proximity() {
+SqpOptions with_proximity(double weight = 1e-2) {
     SqpOptions opts;
-    opts.experimental.set<experimental::SqpRestorationProximity>(1e-2);
+    opts.experimental.set<experimental::SqpRestorationProximity>(weight);
     return opts;
 }
 
@@ -291,9 +291,10 @@ TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     ASSERT_FALSE(r.infeasibility_certified) << "the premise: no proof";
     ASSERT_LT(entry.feasibility, r.feasibility) << "the premise: the entry point is the better one";
-    // A point that passed the first-order test is returned all the same, proved or not.
-    EXPECT_NEAR(r.x(0), 0.0985, 1e-4);
-    EXPECT_NEAR(r.feasibility, 2.7045, 1e-3);
+    // A point that passed the first-order test is returned all the same, proved or not. For
+    // t = 1e-3 it is x = 0.0987 / 1.002 = 0.098503, and 3 - 3x = 2.704491 there.
+    EXPECT_NEAR(r.x(0), 0.098503, 1e-5);
+    EXPECT_NEAR(r.feasibility, 2.704491, 1e-4);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_TRUE(says(r, kStationary)) << r.message;
 }
@@ -321,6 +322,63 @@ TEST(InfeasibilityFlag, NothingIsClaimedWhenTheEntryPointIsPutBack) {
     EXPECT_TRUE(says(r, "(uncertified: the restored point did not pass the first-order test"))
         << r.message;
     EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
+}
+
+TEST(InfeasibilityFlag, TheRowsOfTheRestoredPointProveNothingAboutTheEntryPoint) {
+    // As above with s = 1 and 0 <= x <= 1: each of the first three linearized rows is at least 0.99
+    // in the whole box, so any positive weight on one of them would be a proof, taken from rows
+    // that do not belong to the returned point.
+    Model m = worse_where_the_sum_is_least(1.0, 0.0, 1.0);
+    m.lo.setZero();
+    const SqpResult plain = solve(m);
+    ASSERT_EQ(plain.status, SolveStatus::kInfeasible);
+    EXPECT_NEAR(plain.x(0), 0.1, 1e-5);
+    EXPECT_TRUE(plain.infeasibility_certified) << plain.message;
+    // Entered at k, the phase with the proximity weight w = 0.01 stops at (0.1 + w k) / (1 + w):
+    // not above 0.11 / 1.01 < 0.109 for any k in [0, 1]. A point beyond that is the entry point.
+    const SqpResult r = solve(m, with_proximity(0.01));
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_GT(r.x(0), 0.12) << "the premise: the entry point is back";
+    ASSERT_LT(r.feasibility, plain.feasibility) << "the premise: it is the better one";
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+    EXPECT_FALSE(r.infeasibility_certified) << r.message;
+}
+
+TEST(InfeasibilityFlag, ARestoredPointThatFailsTheFirstOrderTestCanStillBeProved) {
+    // x^2 + 1 <= 0 with the proximity term w/2 (d (x - k))^2, k the point where restoration is
+    // entered and d = min(1, 1/|k|). The phase stops at x = w d^2 k / (2 + w d^2), between 0 and k,
+    // so x is the better point and is returned. For w = 0.1 its slope 2|x| is at most
+    // 0.2 / 2.1 < 0.0953 (at |k| = 1), and above 1e-5, ten times the tolerance, from |k| = 1.1e-4
+    // on. The proof does not need a stationary point: within |z| <= 5 the linearized row is at
+    // least 1 + x^2 - 2|x| (5 + |x|), which is above 0.49 for 2|x| <= 0.1.
+    for (const double bound : {5.0, kInf}) {
+        SCOPED_TRACE(bound);
+        const SqpResult r = solve(square_plus_one(0.3, bound), with_proximity(0.1));
+        ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        const double x = std::abs(r.x(0));
+        ASSERT_GT(2.0 * x, 1e-5) << "the premise: not a stationary point";
+        ASSERT_LT(2.0 * x, 0.1);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+        if (bound < kInf) {
+            EXPECT_TRUE(r.infeasibility_certified) << r.message;
+            EXPECT_TRUE(says(r, kCertified)) << r.message;
+            EXPECT_FALSE(says(r, "second-order check")) << r.message;
+            continue;
+        }
+        EXPECT_FALSE(r.infeasibility_certified) << r.message;
+        EXPECT_TRUE(says(r, "(uncertified: the restored point did not pass the first-order test"))
+            << r.message;
+        // The solutions of 1 + x^2 + 2x d <= 0 begin at |d| = (1 + x^2) / (2 |x|). The number is
+        // rounded down to three digits.
+        const std::string words = "; every such solution moves at least one variable by more than ";
+        const std::size_t at = r.message.find(words);
+        ASSERT_NE(at, std::string::npos) << r.message;
+        const double distance = std::stod(r.message.substr(at + words.size()));
+        const double nearest = (1.0 + x * x) / (2.0 * x);
+        EXPECT_LT(distance, nearest);
+        EXPECT_GT(distance, 0.98 * nearest);
+    }
 }
 
 TEST(InfeasibilityFlag, ARefutedPointIsNotCertifiedAlthoughItsLinearizationIsInfeasible) {

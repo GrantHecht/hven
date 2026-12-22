@@ -255,6 +255,20 @@ TEST(LinearizedInfeasibility, TheRightSideMovesToTheWeakNeighbour) {
 // Sets flush-to-zero (on x86-64 with denormals-are-zero) and restores the environment.
 class FlushToZero {
   public:
+#if defined(__x86_64__) || defined(_M_X64) ||                                                      \
+    (defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__)))
+    static constexpr bool kSupported = true;
+#else
+    static constexpr bool kSupported = false;
+#endif
+    /// Whether a subnormal product is 0 now.
+    static bool active() {
+        const volatile double tiny = 0x1p-1030;
+        const volatile double half = 0.5;
+        const volatile double product = tiny * half;
+        return product == 0.0;
+    }
+
     explicit FlushToZero(bool on) {
 #if defined(__x86_64__) || defined(_M_X64)
         saved_ = _mm_getcsr();
@@ -309,16 +323,22 @@ TEST(LinearizedInfeasibility, TinyValuesAreNoProofInEitherEnvironment) {
     add("below the threshold", cert::pred(0x1p-969), 0.0, false);
     add("at the threshold", 0x1p-969, 0.0, true);
     for (const bool flush : {false, true}) {
+        if (flush && !FlushToZero::kSupported) {
+            GTEST_SKIP() << "no way to set flush-to-zero here; the normal environment passed";
+        }
         for (Case &k : cases) {
             bool proof = false;
             bool other_sign = false;
+            bool active = !flush;
             {
                 const FlushToZero env(flush);
+                active = FlushToZero::active();
                 proof = k.system.excluded(kInf, 0.0);
                 k.system.y_e = -k.system.y_e;
                 other_sign = k.system.excluded(kInf, 0.0);
                 k.system.y_e = -k.system.y_e;
             }
+            ASSERT_EQ(active, flush) << "the premise: the environment is the intended one";
             EXPECT_EQ(proof, k.proof) << k.what << (flush ? ", flush-to-zero" : "");
             EXPECT_FALSE(other_sign) << k.what << (flush ? ", flush-to-zero" : "");
         }

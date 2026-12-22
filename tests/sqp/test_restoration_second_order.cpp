@@ -50,6 +50,8 @@
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
 
+#include "sqp/support/unproved_infeasibility.h"
+
 // by-value model callbacks, as every analytic fixture in this directory
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
@@ -1302,7 +1304,10 @@ TEST_P(SqpSecondOrderCertificate, ReviewA_DuplicateKinkRowsSolve) {
         SqpOptions o = options(GetParam());
         o.advanced.equality_basis = basis;
         const SqpResult r = solve(m, o);
-        EXPECT_FALSE(r.status == SolveStatus::kInfeasible && r.infeasibility_certified) << basis;
+        EXPECT_FALSE(r.infeasibility_certified) << basis;
+        // Nor is the saddle accepted by the second-order check. The flag alone would not show that:
+        // without bounds it needs a slope of exactly 0.
+        EXPECT_FALSE(test_support::stationary_and_unproved(r)) << basis;
         if (r.status == SolveStatus::kOptimal) {
             EXPECT_NEAR(r.x(1), 1.0, 1e-5) << basis;
         }
@@ -1313,7 +1318,10 @@ TEST_P(SqpSecondOrderCertificate, ReviewB_TheStrictLocalMinimizerStaysCertified)
     const FnModel m = remote_decrease();
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
-    EXPECT_TRUE(r.infeasibility_certified);
+    // No bounds, and both slopes are 0 only at 0: the proof needs exactly that point.
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NEAR(r.x(0), 0.0, 1e-3);
 }
@@ -1588,7 +1596,10 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedA
     o.common.max_factorizations = full.counters.factorizations - check_f;
     const SqpResult r = solve(m, o);
     EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-    EXPECT_TRUE(r.infeasibility_certified) << "the first-order certificate stands";
+    // The first-order verdict stands (kNone, and the state below). x1 has no bound and its slope is
+    // -2 x1, so a proof needs an exact 0.
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.infeasibility_certified, r.x(0) == 0.0) << r.message;
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 0);
@@ -1662,6 +1673,8 @@ TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
     const SqpResult r = solve(m, options(GetParam()), &msgs);
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    // `infeasibility_certified` is not asserted: without bounds it depends on the last bits of the
+    // multipliers, and the subject is the check.
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);

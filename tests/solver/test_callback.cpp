@@ -988,14 +988,14 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
 
-    // The reference: restoration runs to a CERTIFICATE of local infeasibility.
+    // The reference: restoration runs to a stationary point of the violation (kInfeasible).
     SqpSolver reference_driver(opts);
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
     ASSERT_TRUE(hven::test_support::stationary_and_unproved(reference))
-        << "fixture premise: the restoration phase must reach the certificate, or the pin "
-           "below cannot show a stop withholding it";
+        << "fixture premise: without a stop the restoration phase ends in its own verdict, or the "
+           "statuses below show nothing about a stop";
     ASSERT_GE(reference.counters.restoration_iters, 2);
 
     SqpSolver driver(opts);

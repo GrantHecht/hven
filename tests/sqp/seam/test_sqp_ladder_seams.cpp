@@ -1972,7 +1972,8 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
         return SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     };
     const SqpResult none = solve(1000000);
-    ASSERT_EQ(none.status, SolveStatus::kInfeasible) << "fixture premise: the phase certifies";
+    ASSERT_TRUE(hven::test_support::stationary_and_unproved(none))
+        << "fixture premise: the phase ends in its own verdict";
     for (const Index window : {Index{0}, Index{1}, Index{2}}) {
         SCOPED_TRACE(window);
         const SqpResult cut = solve(window);
@@ -1982,6 +1983,7 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
         EXPECT_EQ(cut.counters.restoration_iters, none.counters.restoration_iters);
         EXPECT_EQ(cut.counters.factorizations, none.counters.factorizations);
         EXPECT_EQ(cut.infeasibility_certified, none.infeasibility_certified);
+        EXPECT_EQ(cut.infeasibility_second_order, none.infeasibility_second_order);
     }
     const double t = 1.0 / std::sqrt(2.0);
     EXPECT_NEAR(none.x(0), t, 1e-5);
@@ -2044,6 +2046,7 @@ TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
               0.1 * on.counters.diagnostics.restoration_h_in);
     EXPECT_GT(on.counters.major_iters, off.counters.major_iters) << "the solve went on";
     EXPECT_FALSE(on.infeasibility_certified);
+    EXPECT_FALSE(hven::test_support::stationary_and_unproved(on)) << "nor to a stationary point";
 }
 
 // A must-kill: the sub-driver hands back the point its
@@ -2510,7 +2513,8 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(sol.counters.restoration_entries, 1);
     ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
-    ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
+    ASSERT_FALSE(sol.infeasibility_certified);
+    ASSERT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun) << "the gate refused";
     ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
         << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";

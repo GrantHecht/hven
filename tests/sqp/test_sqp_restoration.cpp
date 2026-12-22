@@ -1369,13 +1369,13 @@ TEST(SqpSolverRestoration, InfeasibleNlpCertifies) {
 //                      value written EXPLICITLY, so the OFF half of the gate is
 //                      pinned rather than inherited;
 //   zeta tiny       -- the phase moves, the residual stays under kkt_tol, and
-//                      the certificate SURVIVES. This arm is what makes the
+//                      the point still PASSES. This arm is what makes the
 //                      gate a test of the RESIDUAL: a mutant reading
-//                      `certified = (zeta == 0)` passes the other two and dies
+//                      `passed = (zeta == 0)` passes the other two and dies
 //                      here;
-//   zeta = 1e-2     -- the residual is above kkt_tol and the flag is REFUSED
+//   zeta = 1e-2     -- the residual is above kkt_tol and the point is REFUSED
 //                      while the status stays kInfeasible. What the refusal
-//                      withholds is the CLAIM.
+//                      withholds is the CLAIM of a stationary point.
 //
 // The quantity is the UNCORRECTED residual `||J^T lambda - z_sub||_inf`, which
 // `check_certificate` already computes and which needs NO change for any of
@@ -1401,13 +1401,20 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible)
-            << "the STATUS is not what the term moves -- the flag is";
+            << "the STATUS is not what the term moves -- the first-order test's verdict is";
         EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
         // The rows of this fixture are not proved inconsistent on any arm (no bounds; the slopes do
         // not cancel exactly); what the term withholds is the first-order test's own verdict.
         EXPECT_FALSE(sol.infeasibility_certified);
         EXPECT_EQ(static_cast<bool>(hven::test_support::stationary_and_unproved(sol)),
                   arm.certified)
+            << sol.message;
+        EXPECT_EQ(sol.infeasibility_second_order == SecondOrderCheckState::kNotRun, !arm.certified);
+        EXPECT_NE(sol.message.find(arm.certified
+                                       ? "(uncertified: restoration reached a stationary point"
+                                       : "(uncertified: the restored point did not pass the "
+                                         "first-order test"),
+                  std::string::npos)
             << sol.message;
 
         // AND THE GATE'S OWN QUANTITY, recomputed from the model by the same
@@ -3309,11 +3316,11 @@ TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_in,
                      sol.history.back().sqp->violation_l1);
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_in, sol.history.back().f.value());
-    // AND THE ARM IS NAMED, NOT INFERRED. A CERTIFIED terminal
-    // exit is reachable from the sub-solve's own `kOptimal` and from nothing
-    // else -- the gate that sets `infeasibility_certified` hangs off that
-    // switch arm -- so this pin and the `ASSERT_TRUE` above are two readings
-    // of one fact, taken from opposite ends of the phase.
+    // AND THE ARM IS NAMED, NOT INFERRED. A terminal exit that passed the
+    // first-order test is reachable from the sub-solve's own `kOptimal` and from
+    // nothing else -- the test hangs off that switch arm -- so this pin and the
+    // `ASSERT_TRUE` above are two readings of one fact, taken from opposite ends
+    // of the phase.
     EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
 }
 
@@ -3978,8 +3985,9 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
         // The dense arm's window is 6-10 % wide on both sides (kDenseCancellationKktTol): where
         // the proxy and the exact residual fall relative to kkt_tol is a route off the reference
         // build (MKL's per-CPU LAPACK kernels). Recorded, not pinned.
-        // PORTABLE and the fixture's subject: the certificate is read on the EXACT residual, so a
-        // certified verdict implies the exact residual is within kkt_tol -- never the proxy alone.
+        // PORTABLE and the fixture's subject: the first-order test reads the EXACT residual, so a
+        // point that passed it (the second-order check ran) has its exact residual within kkt_tol
+        // -- never the proxy alone.
         const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
         hven::test_support::record_off_reference_route(
             "cancellation_dense",
@@ -3988,9 +3996,9 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
                         static_cast<int>(sol.status), sol.infeasibility_certified,
                         sol.counters.restoration_iters, sol.counters.restoration_entries,
                         c.stationarity, opts.common.optimality_tol));
-        if (sol.infeasibility_certified) {
+        if (sol.infeasibility_second_order != SecondOrderCheckState::kNotRun) {
             EXPECT_LE(c.stationarity, opts.common.optimality_tol)
-                << "certified on the proxy while the exact residual refuses";
+                << "accepted on the proxy while the exact residual refuses";
         }
         return;
     }
@@ -4059,9 +4067,12 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
         << "premise 2: the EXACT residual does not (" << c.stationarity << ")";
     EXPECT_GT(c.h, opts.common.feasibility_tol) << "and the point is genuinely infeasible";
 
-    // THE VERDICT. The old expression sets this true; the exact rule refuses.
-    EXPECT_FALSE(sol.infeasibility_certified)
-        << "the returned point is NOT a certified infeasible stationary point of h: its exact "
+    // THE VERDICT. The old expression accepts the point; the exact rule refuses. A point that the
+    // first-order test accepts goes on to the second-order check, so kNotRun is the refusal. The
+    // flag alone would not show it: without bounds it is false here on either rule.
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun)
+        << "the returned point is NOT an infeasible stationary point of h: its exact "
            "subgradient residual is "
         << c.stationarity << " against a kkt_tol of " << opts.common.optimality_tol;
 
@@ -4594,11 +4605,14 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
     // AND THE CLAIM IS WITHHELD, which is this separation's own corollary and a
     // second reading of it: what the sub-solve's kOptimal certifies is
     // stationarity of `h + P`, and `||grad P||_inf = zeta * 2 = 0.4` here
-    // against a `kkt_tol` of 1e-6, so the M2b gate refuses the certificate
-    // while the status stays kInfeasible (solver_status.h's two shapes). A
-    // fixture whose two centres genuinely separate CANNOT also certify, and
-    // this line says so rather than leaving the reader to wonder.
-    EXPECT_FALSE(sol.infeasibility_certified)
+    // against a `kkt_tol` of 1e-6, so the M2b gate refuses the point while the
+    // status stays kInfeasible. A fixture whose two centres genuinely separate
+    // CANNOT also pass, and this line says so rather than leaving the reader to
+    // wonder. The refusal is read off the second-order check, which runs only at
+    // a point that passed; `infeasibility_certified` is false here in any case
+    // (no bounds).
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun)
         << "at an O(1) proximity displacement the UNCORRECTED residual is zeta * 2, so the "
            "M2b gate refuses the claim -- the separation and the refusal are one fact";
 
