@@ -194,6 +194,11 @@ hven_compile_options()
 include(cmake/hven_strict_fp.cmake)
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_check_strict_fp)
 
+# HVEN_ENABLE_SANITIZERS: every executable stops at an undefined-behaviour finding by default.
+# Deferred, so that it sees the executables of src/, tests/, bench/ and examples/.
+include(cmake/hven_sanitizers.cmake)
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_apply_sanitizer_defaults)
+
 message(STATUS "Floating-point mode: ${HVEN_FP_MODE}")
 if(HVEN_FP_MODE STREQUAL "STRICT")
     message(STATUS "IEEE 754 compliance: STRICT (no fast-math relaxations)")

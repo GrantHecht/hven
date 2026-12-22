@@ -338,9 +338,10 @@ if(HVEN_ENABLE_SANITIZERS)
         list(APPEND SANITIZER_COMPILE_FLAGS
              "-fsanitize=address,undefined"
              "-fno-omit-frame-pointer"
-             # Default to recoverable UBSan so the process continues past the
-             # first diagnostic; use UBSAN_OPTIONS=halt_on_error=1 at runtime
-             # to turn this back on.
+             # Compile every check recoverable, so that the run decides:
+             # hven's own executables stop at the first undefined-behaviour
+             # finding (cmake/hven_sanitizers.cmake), and
+             # UBSAN_OPTIONS=halt_on_error=0 makes them go on past it.
              "-fsanitize-recover=all"
              "-g")
         # Apply link flags globally so any hven shared library / executable

@@ -15,6 +15,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   certificate translation units, `exact_sum.cpp`, their bit-reproducible tests and lusol-cpp
   compile with no fast-math-class flag and no contraction; `cmake/hven_strict_fp.cmake` holds the
   list and fails the configure if a listed unit loses its strict options or the list grows.
+- **Changed: in an `HVEN_ENABLE_SANITIZERS` build an undefined-behaviour finding fails the test.** The
+  project's executables stop at the first finding by default; `UBSAN_OPTIONS=halt_on_error=0` restores
+  the mode that reports and goes on. Google Test is instrumented with the tests, which removes a
+  false heap-buffer-overflow report from its test registry in AppleClang Release builds. Builds
+  without the option are unchanged (`docs/testing.md`, "Sanitizer builds").
 
 #### QP
 

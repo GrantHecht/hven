@@ -53,6 +53,43 @@ named debt in `kAllowed`, an upward forward declaration one in `kKnownForward`.
 directory: ipm, model, solver and trace build at `-O1` in Release (`RELEASE_O1`), the others at the
 project's level; no per-file overrides.
 
+**Sanitizer builds.** `-DHVEN_ENABLE_SANITIZERS=ON` (clang or GCC; there is no preset) compiles the
+library, the tests, the bench programs and Google Test with AddressSanitizer and
+UndefinedBehaviorSanitizer. Use a build directory of its own:
+
+```sh
+cmake -B build-san -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_ENABLE_SANITIZERS=ON
+cmake --build build-san -j4
+ctest --test-dir build-san --output-on-failure -j4
+```
+
+- *A finding fails the test.* AddressSanitizer stops the program at its first finding. For undefined
+  behaviour the runtime's own default is to print the finding and go on, which leaves the test green;
+  hven's executables therefore carry `halt_on_error=1:print_stacktrace=1` as compiled-in defaults
+  (`cmake/hven_sanitizers.cmake`). They hold for every executable of the project, the examples
+  included, and however it is started: by ctest, by test discovery during the build, as the child of
+  another test, or by hand.
+- *The recoverable mode.* `UBSAN_OPTIONS=halt_on_error=0 ctest ...` prints every finding and goes on.
+  The environment is read after the compiled-in options, so an option set there wins; one that is not
+  named keeps the default above. ctest shows the output of a passing test only with `-V`, so in this
+  mode run with `-V`, or run the executable itself, and search the output for `runtime error`.
+- *A failure without a sanitizer report is not a finding.* Instrumented code is optimised differently,
+  and in Release (fast-math) its rounding differs with it. A test that asserts an exact iteration or
+  factorization count, a tight residual or a floating-point exception flag can fail for that reason
+  alone; read the output for `runtime error` or `AddressSanitizer` before looking further.
+- *Google Test is instrumented on purpose.* AddressSanitizer marks the unused capacity of a
+  `std::vector`, and code compiled without it does not keep the marks up to date. With Google Test
+  left out, AppleClang's Release build reported a heap buffer overflow in the test registry before
+  any test ran.
+- *What is not instrumented.* The vendored LU library (`dep/lusol-cpp`), the example programs' own
+  sources (the library code they call is), and the system's sparse backend. A bad access or undefined
+  behaviour inside the LU library is not reported, except in calls the runtime intercepts, such as
+  `memcpy`. It should be instrumented: it is built from source with the project, a wrong size or
+  index handed to it by hven would show inside it, and the sanitizer options leave its strict
+  floating-point options as they are. They would have to be added before
+  `hven_strict_fp_target(lusol)`, because the configure check wants the strict options last. This is
+  not done yet.
+
 **Gates that are not unit tests.** `scripts/check_install_smoke.sh` (install, consume, one TU per
 public header), `scripts/check_export_contract.sh`, `scripts/check_pch_neutrality.sh`, and the
 golden rig below.
