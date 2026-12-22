@@ -99,12 +99,15 @@ class RestorationStrategy {
     /// this guard + budget test and do not override it; test doubles override
     /// it directly for controllability.
     virtual bool entry_permitted(double constraint_violation, const SolverContext &ctx) const {
-        // Under the experimental `ipm.line_search_alpha_min` a nested strategy refuses only at
-        // Ipopt's almost-feasible point (kAlmostFeasibleEntryFactor; W&B 2006 Sec. 3.3: the
-        // restoration phase is not called at theta < tol). Every entry then starts at theta above
-        // a fixed positive floor, which is what keeps entry-return cycles finite: a return is
-        // acceptable to the filter holding the entry pair (or, for the funnel, below beta times
-        // the entry theta). Off the key, and for the proximal switch, kNearFeasibleGuardFactor.
+        // Under the experimental `ipm.line_search_alpha_min` (on by default,
+        // except under kClassicMerit) a nested strategy
+        // refuses only at Ipopt's almost-feasible point (kAlmostFeasibleEntryFactor; W&B 2006
+        // Sec. 3.3: the restoration phase is not called at theta < tol), so every entry starts at
+        // theta above a fixed positive floor. The floor alone does not bound the number of
+        // entries. After an accepted soft step the filter holds the pair of the point where the
+        // soft pre-stage started, not of this entry, and a soft step is not tested against the
+        // filter or the funnel width, so entries at the same theta can repeat; the iteration
+        // limit bounds them. Off the key, and for the proximal switch, kNearFeasibleGuardFactor.
         const bool almost_feasible =
             ctx.alpha_min_ladder_ && is_nested()
                 ? constraint_violation <=

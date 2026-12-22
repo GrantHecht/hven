@@ -29,7 +29,9 @@ inner loop terminates; for the line search "because we switch to a restoration p
    0`. The reading formalized here (switching at the trial step `αd`, as Uno's
    `SwitchingMethod::switching_condition` does at commit a51dab43 with exponent 1) needs no
    `α_min`. It needs no linearity either: `klv_cert` reads one model value, so it holds for
-   KLV24's quadratic (5b)/(6b) model (`LSData.Quadratic`) as for a linear one.
+   KLV24's quadratic (5b)/(6b) model (`LSData.Quadratic`) as for a linear one. The full-step
+   reading, with a linear model and `α ≥ α_min`, is `FullStep.full_step_cert` and
+   `FullStep.full_step_run`; `wb_cert_alphaMin` reads the trial step.
 3. The restoration phase is outside (16)/(17): restoration iterates are accepted on an Armijo
    condition on `h` and may increase `f`. The theorem therefore concerns the optimality-phase
    sequence with each restoration phase collapsed into one step whose exit satisfies (16)

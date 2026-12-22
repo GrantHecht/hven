@@ -2226,6 +2226,8 @@ bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &curren
         // line-search case reads the switching condition on d and the Armijo condition as
         // f_k - f_k+1 >= alpha sigma m_f(d) > alpha_min sigma m_f(d), so the condition holds or
         // fails for the whole ladder, and alpha_min (a constant) ends a failing f-type ladder.
+        // The bound by alpha_min is not ensured for the ladder's first trial, which is tested
+        // without a comparison with alpha_min.
         // No theta_min gate (Eq. (10) has none). The model is the line search's linear model of
         // phi, predicted_reduction.objective = alpha (-grad phi' d); the Armijo test reads the
         // same model, which is all Theorem 1 uses.

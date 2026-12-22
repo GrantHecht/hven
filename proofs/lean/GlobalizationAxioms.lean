@@ -1923,3 +1923,9 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.LsSlack.charged_tail_rel
 #print axioms GlobalizationProofs.LsSlack.charged_theta_tendsto_rel
 #print axioms GlobalizationProofs.LsSlack.funnel_theta_tendsto_rel
+-- FullStep: the funnel switching condition read at the full step
+#print axioms GlobalizationProofs.FullStep.filter_switching_one
+#print axioms GlobalizationProofs.FullStep.full_step_cert
+#print axioms GlobalizationProofs.FullStep.full_step_run
+#print axioms GlobalizationProofs.FullStep.full_step_needs_floor
+#print axioms GlobalizationProofs.FullStep.soft_entries_repeat

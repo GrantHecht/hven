@@ -103,16 +103,26 @@ inline double apply_soft_step_length(KktVector &dxsl, IpmStepLengthRule rule, do
 /// solver — issued exactly once per episode, never during the pre-stage. Soft
 /// steps are ordinary optimality-phase steps; keeping the acceptance strategy
 /// in the optimality phase across the pre-stage is what lets the pre-stage
-/// exit be the ordinary acceptance recovering on its own, and guarantees the
-/// filter augmentation is not issued twice. Disclosed consequence (a deviation
-/// from Ipopt, which augments its filter at soft-stage start): during the
-/// pre-stage the trigger point's (theta, phi) pair has NOT yet been added to
-/// the filter, so soft steps are tested against the un-augmented optimality
-/// state — a soft step accepted here could be one Ipopt would have rejected,
-/// never the reverse (augmentation only shrinks the acceptable region). The
-/// pre-stage cannot loop on this: the counter is cleared only by a genuine
-/// optimality acceptance, so at most kMaxSoftRestoIters such steps occur
-/// before escalation performs the augmentation.
+/// exit be the ordinary acceptance recovering on its own. A soft step is tested
+/// for primal-dual-error reduction only, not against the filter or the funnel
+/// width; the line search that precedes each later soft step reads those.
+///
+/// When the filter is augmented (the funnel has no augmentation):
+///  - `ipm.line_search_alpha_min` on (the default): with the pair of the point
+///    where the pre-stage starts, at that start (prepare_restoration_start), as
+///    Ipopt does. The full entry that follows adds nothing. After an accepted
+///    soft step the filter therefore does not hold the entry point's pair. An
+///    untested tiny step ends a pre-stage but does not re-arm the augmentation:
+///    the next pre-stage then adds nothing.
+///  - off: at the full entry only, with the entry point's pair (a deviation from
+///    Ipopt). The line searches during the pre-stage read the filter without the
+///    pair of its start, so they can accept a step that the augmented filter
+///    would reject, never the reverse.
+///
+/// One pre-stage takes at most kMaxSoftRestoIters soft steps in a row. The
+/// counter is cleared by a step the line search accepts (an untested tiny step
+/// included) and by reset(). The number of pre-stages is not bounded here; the
+/// iteration limit bounds it.
 ///
 /// Ownership: holds only the inner chain plus this link's own soft-pre-stage
 /// counter (cleared by reset()); reset()/notify_step_accepted() thread through

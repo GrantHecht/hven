@@ -140,7 +140,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    schemas: they establish the feasibility half of convergence (`h → 0`) on an abstract model of
    the acceptance core, under stated hypotheses, and are not guarantees about any solver run. No
    stationarity (optimality) result is proved for either engine. For a line-search funnel, the
-   interior-point engine's `kFunnel` mode, such a result is open in the literature. The SQP
+   interior-point engine's `kFunnel` mode, such a result is open in the literature. The
+   feasibility result does not cover that mode (not the default) with
+   `experimental.ipm.line_search_alpha_min` on, for a further reason than the slack named below: it
+   assumes a minimum length for the steps accepted for their decrease of the objective, and the
+   line search does not compare its first trial with the minimum. The SQP
    engine's step does not yet guarantee a sufficient decrease of the model, which the convergence
    theory of its trust-region funnel method assumes of every step; that is planned work. The
    convergence results use the acceptance tests without the round-off slack of the interior-point
