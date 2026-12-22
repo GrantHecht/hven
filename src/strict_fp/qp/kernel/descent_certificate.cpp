@@ -285,6 +285,38 @@ HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double
     return true;
 }
 
+HVEN_CERT_NOINLINE bool scaled_tolerance_body(const SymCsrView &h, std::span<const double> c,
+                                              std::span<const double> x, double tau,
+                                              double &tolerance) {
+    if (h.n >= kMaxCertTerms || !finite_values(h) || !finite_span(c) || !finite_span(x)) {
+        return false;
+    }
+    double scale = 1.0;
+    for (const double v : c) {
+        scale = std::fmax(scale, std::fabs(v));
+    }
+    for (Index j = 0; j < h.n; ++j) {
+        const Index r = h.outer[j + 1] - h.outer[j];
+        if (r >= kMaxCertTerms) {
+            return false;
+        }
+        double s = 0.0;
+        double a = 0.0; // dot_hi(|H_j.|, |x|)
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const double prod = h.values[p] * x[h.inner[p]];
+            s = s + prod;
+            a = add_up(a, mul_up(std::fabs(h.values[p]), std::fabs(x[h.inner[p]])));
+        }
+        const double e = add_up(mul_up(gamma_up(r), a), eta_times(r));
+        if (!std::isfinite(s) || !std::isfinite(e)) {
+            return false;
+        }
+        scale = std::fmax(scale, sub_dn(std::fabs(s), e));
+    }
+    tolerance = mul_dn(tau, scale);
+    return std::isfinite(tolerance);
+}
+
 // ---- the line model ------------------------------------------------------------------------
 
 LineModel invalid_model() { return {kNaN, kNaN, kNaN, kNaN, kNaN, false}; }
@@ -614,6 +646,18 @@ bool slope_within(double slope, double tolerance, double entry, int exponent) {
     }
     const FpEnvGuard guard;
     return slope_body(slope, tolerance, entry, exponent);
+}
+
+bool scaled_tolerance(SymCsrView h, std::span<const double> c, std::span<const double> x,
+                      double tau, double &tolerance) {
+    check_csr(h);
+    check_size(c.size(), h.n, "c");
+    check_size(x.size(), h.n, "x");
+    if (!FpEnvGuard::supported()) {
+        return false;
+    }
+    const FpEnvGuard guard;
+    return scaled_tolerance_body(h, c, x, tau, tolerance);
 }
 
 StepChoice choose_step(const LineModel &m, double alpha_max) {

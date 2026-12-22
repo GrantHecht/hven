@@ -1776,6 +1776,55 @@ TEST(DescentCertSlope, IsTestedPerUnitOfTheLabel) {
     EXPECT_TRUE(hc::slope_within(0.0, t, 1.0, 0));
 }
 
+// tau max(1, |c|, |H x|), the norms being largest magnitudes, never above the exact value and at
+// most a few units below it.
+TEST(DescentCertScale, IsReadAtThePointAndRoundedDown) {
+    const std::vector<hc::Index> outer{0, 1, 3, 4};
+    const std::vector<hc::Index> inner{0, 1, 2, 1};
+    const std::vector<double> values{-1.0, 0.0, 3.0, 3.0};
+    const hc::SymCsrView h{3, outer.data(), inner.data(), values.data()};
+    const std::vector<hc::Index> empty(4, 0);
+    const hc::SymCsrView none{3, empty.data(), nullptr, nullptr};
+    const auto near = [](double got, double exact) {
+        return got <= exact && got >= exact * (1.0 - 0x1p-48);
+    };
+    const std::vector<double> small{0.5, -0.25, 0.0};
+    const std::vector<double> origin(3, 0.0);
+    double t = -1.0;
+    ASSERT_TRUE(hc::scaled_tolerance(none, small, {{7.0, 8.0, 9.0}}, 0x1p-20, t));
+    EXPECT_TRUE(near(t, 0x1p-20)) << t; // 1 is the smallest scale
+    ASSERT_TRUE(hc::scaled_tolerance(none, {{0.5, -16.0, 0.0}}, origin, 0x1p-20, t));
+    EXPECT_TRUE(near(t, 0x1p-16)) << t;
+    ASSERT_TRUE(hc::scaled_tolerance(h, small, origin, 0x1p-20, t));
+    EXPECT_TRUE(near(t, 0x1p-20)) << t;
+    ASSERT_TRUE(hc::scaled_tolerance(h, small, {{128.0, 0.0, 0.0}}, 0x1p-20, t));
+    EXPECT_TRUE(near(t, 0x1p-13)) << t; // |H x| = 128
+    ASSERT_TRUE(hc::scaled_tolerance(h, small, {{0.0, 0.0, 1024.0}}, 0x1p-20, t));
+    EXPECT_TRUE(near(t, 3.0 * 0x1p-10)) << t; // the entry above the diagonal
+    // Eight additions that all round up: the loop gives 1024 + 2^-39, the exact sum is below
+    // 1024 + 2^-40 + 2^-49.
+    constexpr hc::Index n = 9;
+    std::vector<double> rounding(n, 0x1p-43 * (1.0 + 0x1p-10));
+    rounding[0] = 1024.0;
+    std::vector<hc::Index> full_outer(n + 1, n * n);
+    std::vector<hc::Index> full_inner(n * n);
+    for (hc::Index t = 0; t < n * n; ++t) {
+        full_outer[static_cast<std::size_t>(t / n)] = (t / n) * n;
+        full_inner[static_cast<std::size_t>(t)] = t % n;
+    }
+    const std::vector<double> ones(n * n, 1.0);
+    const hc::SymCsrView dense{n, full_outer.data(), full_inner.data(), ones.data()};
+    ASSERT_TRUE(hc::scaled_tolerance(dense, std::vector<double>(n), rounding, 1.0, t));
+    EXPECT_LE(t, 1024.0 + 0x1p-40);
+    EXPECT_GE(t, 1024.0 * (1.0 - 0x1p-46));
+
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(hc::scaled_tolerance(none, {{0.0, nan, 0.0}}, origin, 1.0, t));
+    EXPECT_FALSE(hc::scaled_tolerance(h, small, {{inf, 0.0, 0.0}}, 1.0, t));
+    EXPECT_FALSE(hc::scaled_tolerance(h, small, {{0.0, 0.0, 0x1p1023}}, 1.0, t)); // 3 x overflows
+}
+
 // Zero and near-zero directions.
 TEST(DescentCertFixture, ZeroAndNearZeroDirections) {
     {

@@ -156,6 +156,14 @@ struct LineModel {
 /// for a slack, 0 for a structural. A left side that overflows, or a NaN, is not within.
 [[nodiscard]] bool slope_within(double slope, double tolerance, double entry, int exponent);
 
+/// tolerance <= tau max(1, |c|, |H x|), the norms being largest magnitudes: the size a multiplier
+/// may have, in the caller's units, and still count as 0 at this x. Each |(H x)_j| is replaced by a
+/// lower bound (the plain loop's value less its error bound, as in hessian_product_with_bound) and
+/// the product is rounded down. Returns false on a non-finite value of H, c or x or a product that
+/// overflows, or n or a row length of 2^26 or more.
+[[nodiscard]] bool scaled_tolerance(SymCsrView h, std::span<const double> c,
+                                    std::span<const double> x, double tau, double &tolerance);
+
 /// The step kinds of the step rule (inertia-controlling active-set practice: Gill, Murray,
 /// Saunders and Wright, "Inertia-controlling methods for general quadratic programming", SIAM
 /// Review 33 (1991), with the curvature test replaced by the certified enclosures above).
