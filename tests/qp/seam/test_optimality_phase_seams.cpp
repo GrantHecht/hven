@@ -391,8 +391,9 @@ TEST_F(OptimalityPhaseSeams, ADirectionWithoutASlope) {
         d[1] = -2.0;
     };
     const KernelResult r = solve();
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign); // both labels are held again
+    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
 }
 
@@ -410,8 +411,9 @@ TEST_F(OptimalityPhaseSeams, ASlopeIsReadInTheUnitsOfTheRow) {
         Phase::on_direction = [](std::span<double> d, bool) { d[0] = -0x1p-20; };
         no_descent_is_shown();
         const KernelResult r = solve();
-        EXPECT_EQ(r.reason, large_row ? KernelReason::kCurvatureUndecided
-                                      : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.reason,
+                  large_row ? KernelReason::kMultiplierSign : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.reduced.stops_no_curvature, large_row ? 1 : 0);
         EXPECT_EQ(r.x, std::vector<double>{0.0});
     }
 }
@@ -1356,7 +1358,9 @@ TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
         pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
     };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.stops_no_sign, 1);
     EXPECT_EQ(r.x, kHalfway);
     EXPECT_EQ(r.optimality.undecided_column_solves, 2);
     EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 0);

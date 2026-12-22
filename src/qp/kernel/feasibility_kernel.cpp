@@ -1631,8 +1631,6 @@ std::string_view to_string(KernelReason reason) {
         return "rank_undecided";
     case KernelReason::kDescentUncertified:
         return "descent_uncertified";
-    case KernelReason::kCurvatureUndecided:
-        return "curvature_undecided";
     case KernelReason::kSideOutOfReach:
         return "side_out_of_reach";
     case KernelReason::kSuperbasicLimit:
@@ -1647,8 +1645,6 @@ std::string_view to_string(KernelReason reason) {
         return "complementarity";
     case KernelReason::kSecondOrderUnverified:
         return "second_order_unverified";
-    case KernelReason::kMultiplierUndecided:
-        return "multiplier_undecided";
     case KernelReason::kTerminalUntested:
         return "terminal_untested";
     }

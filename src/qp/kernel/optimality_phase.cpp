@@ -585,7 +585,7 @@ Solve::Work Solve::release() {
     if (!undecided) {
         return Work::kTerminal;
     }
-    return take_end(KernelStatus::kNoVerdict, KernelReason::kMultiplierUndecided, EndOf::kTrial);
+    return stop_undecided(&ReducedCounters::stops_no_sign);
 }
 
 Solve::Work Solve::take_end(KernelStatus status, KernelReason reason, EndOf what) {
@@ -1100,8 +1100,8 @@ Solve::Work Solve::follow_direction() {
                     return two_.carried >= 0 ? join_carried() : Work::kDone;
                 }
                 if (two_.undecided_steps == kUndecidedSteps) {
-                    return take_end(KernelStatus::kNumericalError,
-                                    KernelReason::kCurvatureUndecided, EndOf::kCommittedStep);
+                    return stop_undecided(&ReducedCounters::stops_no_curvature,
+                                          EndOf::kCommittedStep);
                 }
                 return Work::kDone;
             }
@@ -1127,8 +1127,7 @@ Solve::Work Solve::follow_direction() {
     if (model.kappa_lo > 0.0) {
         return join_carried();
     }
-    return take_end(KernelStatus::kNumericalError, KernelReason::kCurvatureUndecided,
-                    EndOf::kTrial);
+    return stop_undecided(&ReducedCounters::stops_no_curvature);
 }
 
 // ---- a new side ------------------------------------------------------------------------------

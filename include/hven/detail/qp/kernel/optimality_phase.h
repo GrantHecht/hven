@@ -45,8 +45,11 @@
 /// then says rests on the tests of the point, with a reduced Hessian that is formed for them alone,
 /// and on nothing that the loop has kept: such an end can be kOptimal. ReducedCounters tells.
 ///
-/// THIS VERSION IS INCOMPLETE. Where a rule is missing it ends with KernelStatus::kNoVerdict and
-/// the name of that rule. A label is released only if its multiplier is
+/// So it is judged where a multiplier beyond the tolerance has no certified sign and no other label
+/// can be released, where the curvature along a direction has none and the slope is within the
+/// tolerance, and after the third step in a row along a direction without such a sign.
+///
+/// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
 /// one for the inverse of the basis. Where the basis layer has proved none, which is the rule, its
 /// estimate stands in, and the sign is likely, not proved. Nothing prevents cycling but the

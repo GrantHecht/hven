@@ -162,14 +162,17 @@ Solve::Work Solve::need_bound() {
     return two_.curvature.defined ? Work::kGoOn : stop_undecided(&ReducedCounters::stops_no_bound);
 }
 
-Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause) {
+Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause, EndOf what) {
     // On fresh factors only: with others the choice is made again, and the matrix with it.
-    const Work ask = before_end(KernelReason::kSecondOrderUnverified, EndOf::kTrial);
+    const Work ask = before_end(KernelReason::kSecondOrderUnverified, what);
     if (ask != Work::kGoOn) {
         return ask;
     }
     undo_release();
-    // The multipliers can be those of an earlier point.
+    // Gradient and multipliers can be those of an earlier point.
+    if (!read_gradient()) {
+        return Work::kEnd;
+    }
     const Work read = read_multipliers();
     if (read != Work::kGoOn) {
         return read;

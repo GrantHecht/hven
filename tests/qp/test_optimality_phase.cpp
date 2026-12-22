@@ -450,8 +450,9 @@ class OptimalityPhaseCurvature : public OptimalityPhase {
 // The steps go past 0, where the error is small. The third in a row is the last.
 TEST_F(OptimalityPhaseCurvature, WithoutASignEndsAfterThreeSteps) {
     const KernelResult r = solve_from(-0x1p49);
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity); // the multiplier of x0 is still -1
+    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
     EXPECT_EQ(r.optimality.steps, 3);
     EXPECT_EQ(r.optimality.released, 1);
     EXPECT_EQ(r.optimality.exact_line_models, 0);
@@ -624,6 +625,32 @@ TEST_F(OptimalityPhase, TheIterationLimitCoversBothPhases) {
     EXPECT_THROW((void)minimize(q.input(), {}, options), std::invalid_argument);
 }
 
+// The point after the third step is judged with its own gradient. Beside the line above, now
+// (1, 1, 2^-30), stands x2 = 2^-30 x0 with the curvature 2, which the entry -2^-30 of H takes away
+// again along the line. The gradient at x2 is x2, and so is the multiplier of its row; with the
+// gradient before the last step it would be the x2 of that point.
+TEST_F(OptimalityPhase, AfterTheThirdStepTheGradientIsReadAnew) {
+    Qp q{{{-1.0, 1.0, 0.0}, {-0x1p-30, 0.0, 1.0}},
+         {{0.0, 0.0}, {0.0, 0.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, 0.0};
+    const Hessian h({{1.0, -1.0, -0x1p-30}, {-1.0, 1.0, 0.0}, {-0x1p-30, 0.0, 2.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    const double v = -7.0 * 0x1p46;
+    start.x = {v, v, 0x1p-30 * v};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = solve(in, start);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.steps, 3);
+    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
+    EXPECT_EQ(r.row_multipliers.at(1), r.x[2]);
+}
+
 // The same line after an exchange of x2. The third step does not end the solve on updated factors;
 // the count starts again with fresh ones, and the next reading is one of exact sums.
 TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
@@ -642,7 +669,8 @@ TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
     options.refactor_before_end = false;
     KernelResult r = solve(in, start);
     EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
-    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity);
+    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
     EXPECT_EQ(r.optimality.steps, 4);
     EXPECT_EQ(r.optimality.exit_refactorized, 0);
     const double third = r.x[0];
@@ -651,7 +679,7 @@ TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
     EXPECT_EQ(released(), (std::vector<Index>{2, 0}));
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.directions_renewed, 1);
-    EXPECT_NE(r.reason, KernelReason::kCurvatureUndecided);
+    EXPECT_EQ(r.reduced.stops_no_curvature, 0);
     EXPECT_GE(r.x[0], third);
     EXPECT_EQ(r.iterations, 6); // that of phase 1, x2, three steps, and the one that ends
 }
@@ -673,7 +701,8 @@ TEST_F(OptimalityPhase, ThreeMoreStepsOnFreshFactors) {
     start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
     start.labels.side.assign(5, NonbasicSide::kLower);
     const KernelResult r = solve(in, start);
-    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
     EXPECT_EQ(r.optimality.steps, 7); // that of x2, three and three
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.directions_renewed, 1);

@@ -45,7 +45,8 @@ enum class HeldBy : std::uint8_t {
     kWindowUpper,
 };
 
-/// The reading of a point at which nothing was left to release.
+/// The reading of a point at which nothing was left to release, or at which the optimality phase
+/// could not decide how to go on.
 struct FinishedPoint {
     /// The four tests: every reading with its limit, the set of those that fail, the scale s, the
     /// objective and x'Hx enclosed at the returned x for the caller's c and H, and the

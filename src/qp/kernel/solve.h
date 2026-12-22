@@ -356,8 +356,9 @@ class Solve {
     // The same, and the solve ends if there is no factor or no bound: no label may be released.
     Work need_bound();
     // Something that the next step rests on is not known. On fresh factors the point is judged as
-    // it stands: what its result says rests on its own tests and on no part of the loop.
-    Work stop_undecided(Index ReducedCounters::*cause);
+    // it stands: what its result says rests on its own tests and on no part of the loop. `what` as
+    // in before_end().
+    Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
     // kGoOn: two_.newton says whether there is a direction, or nothing to do.

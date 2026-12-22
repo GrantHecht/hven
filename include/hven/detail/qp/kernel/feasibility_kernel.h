@@ -158,8 +158,11 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     kOptimal,
-    kInexact,   ///< nothing was left to release, but one of these conditions is not met: the reason
-    kNoVerdict, ///< the optimality phase needs a rule that this version does not have
+    /// One of these conditions is not met: the reason. Either nothing was left to release, or the
+    /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a
+    /// better point can be near.
+    kInexact,
+    kNoVerdict, ///< for a rule that is missing. This version gives it at no end
 };
 enum class KernelReason : std::uint8_t {
     kNone,
@@ -190,7 +193,6 @@ enum class KernelReason : std::uint8_t {
     /// rare. Rows that depend on each other to within the rounding can give it too.
     kRankUndecided,
     kDescentUncertified, ///< no step along a direction of descent could be certified
-    kCurvatureUndecided, ///< the curvature along a direction has no certified sign
     kSideOutOfReach,     ///< no side was met along a direction of descent, but one that the ratio
                          ///< test passed over may be real, and the direction does not lead to it or
                          ///< that is not decided: OptimalityCounters::far_undecided. x is the last
@@ -204,11 +206,9 @@ enum class KernelReason : std::uint8_t {
     kComplementarity,
     kSecondOrderUnverified, ///< all four hold, but of the second order nothing is known, or there
                             ///< is only an estimate. The point can even be a maximum
-    // Of kNoVerdict.
-    kMultiplierUndecided, ///< a multiplier beyond the tolerance is within its error bound
-    kTerminalUntested,    ///< nothing is left to release. No solve ends with it: it names
-                          ///< the answer in KernelOptions::trace and
-                          ///< OptimalityCounters::exit_refactorized_end
+    kTerminalUntested,      ///< nothing is left to release. No solve ends with it: it names
+                            ///< the answer in KernelOptions::trace and
+                            ///< OptimalityCounters::exit_refactorized_end
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
 [[nodiscard]] std::string_view to_string(KernelReason reason);
@@ -371,9 +371,11 @@ struct ReducedCounters {
     Index limit_held = 0;           ///< of these, those that are temporaries at the end
     // Ends at which the point was judged as it stood, by cause. The end can be kOptimal: its tests
     // and its proof are its own.
-    Index stops_no_bound = 0;  ///< the reduced Hessian was not shown to be positive definite
-    Index stops_no_factor = 0; ///< and has no factor either
-    // Of both together: how the last label came in.
+    Index stops_no_bound = 0;     ///< the reduced Hessian was not shown to be positive definite
+    Index stops_no_factor = 0;    ///< and has no factor either
+    Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
+    Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
+    // Of the first two together: how the last label came in.
     Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
     // The run of the last test (finished_point.h).
