@@ -873,6 +873,12 @@ bool Solve::certify_infeasible() {
                 reading = read(margin);
                 certified = reading.verdict == cert::FarkasVerdict::kCertified;
                 count.certified = certified ? 1 : 0;
+                if (side_missing) {
+                    open_variable_ = reading.refusal == cert::FarkasRefusal::kAbsentSide
+                                         ? static_cast<Index>(reading.column)
+                                         : cert::largest_derived_term(rows(), y, p_.verifier_lower,
+                                                                      p_.verifier_upper, *derived_);
+                }
             }
             if (!certified && margin.open && reading.refusal == cert::FarkasRefusal::kNone) {
                 in.margin = margin.least;
@@ -899,6 +905,11 @@ void Solve::derive_sides() {
     out_.derived_sides.derived = 1;
     out_.derived_sides.sides = derived_->sides;
     out_.derived_sides.entries = derived_->entries_read;
+    out_.derived_sides.blocks_used = derived_->blocks_used;
+    out_.derived_sides.blocks_singular = derived_->blocks_singular;
+    out_.derived_sides.blocks_skipped = derived_->blocks_skipped;
+    out_.derived_sides.search_entries = derived_->search_entries;
+    out_.derived_sides.search_stopped = derived_->search_stopped ? 1 : 0;
     for (Index j = 0; j < n_; ++j) {
         if (derived_->lower[at(j)] != p_.verifier_lower[at(j)]) {
             trace(TraceKind::kDerivedLower, j, derived_->lower[at(j)]);
@@ -1291,6 +1302,7 @@ void Solve::end_without_verdict() {
         if (options_.derive_sides) {
             out_.derived_sides.refused_end = 1;
             out_.derived_sides.limit_absent = limit_absent_ ? 1 : 0;
+            out_.derived_sides.open_variable = open_variable_;
         }
         end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
     }

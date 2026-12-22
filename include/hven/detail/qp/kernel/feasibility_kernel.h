@@ -251,19 +251,30 @@ struct ProofCounters {
     Index limit_margin = 0;
 };
 
-/// All 0 without KernelOptions::derive_sides.
+/// As here without KernelOptions::derive_sides.
 struct DerivedSideCounters {
-    Index side_missing = 0;  ///< certificates refused because a needed side is missing
-    Index limit_missing = 0; ///< refused by the first margin where the second one does not exist,
-                             ///< because a weighted row reaches a variable without a side
-    Index second_calls = 0;  ///< certificates read again with the derived sides
-    Index derived = 0;       ///< 1: the sides were derived, once in a solve, though perhaps none
-    Index sides = 0;         ///< derived
-    Index entries = 0;       ///< read for them, at most 4 times the stored ones
-    Index certified = 0;     ///< 1: the second reading proved the problem infeasible
-    Index limit_absent = 0;  ///< 1: refused_end, and the last certificate failed for want of the
-                             ///< second margin though its gap exceeds the weighted tolerances
-    Index refused_end = 0;   ///< 1: phase 1 ended without a verdict at its optimum
+    Index side_missing = 0;    ///< certificates refused because a needed side is missing
+    Index limit_missing = 0;   ///< refused by the first margin where the second one does not exist,
+                               ///< because a weighted row reaches a variable without a side
+    Index second_calls = 0;    ///< certificates read again with the derived sides
+    Index derived = 0;         ///< 1: the sides were derived, once in a solve, though perhaps none
+    Index sides = 0;           ///< derived
+    Index entries = 0;         ///< read for them in single rows, at most 4 times the stored ones
+    Index blocks_used = 0;     ///< square blocks of rows that gave sides
+    Index blocks_singular = 0; ///< that gave none, being too near to a singular one
+    Index blocks_skipped = 0;  ///< of more than 16 variables
+    Index search_entries = 0;  ///< read in the search for the blocks
+    Index search_stopped = 0;  ///< 1: at its limit, and no block was formed
+    Index certified = 0;       ///< 1: the second reading proved the problem infeasible
+    Index limit_absent = 0;    ///< 1: refused_end, and the last certificate failed for want of the
+                               ///< second margin though its gap exceeds the weighted tolerances
+    /// If phase 1 ends without a verdict and a certificate was refused because a needed side is
+    /// missing: a variable, by the caller's index, for which finite bounds may help. The first one
+    /// whose needed side is still missing, or else the one with the largest term of a derived side
+    /// in the last certificate. Others can need bounds too, and only bounds of a sensible size
+    /// help. -1: none. That the problem is infeasible is not said.
+    Index open_variable = -1;
+    Index refused_end = 0; ///< 1: phase 1 ended without a verdict at its optimum
 };
 
 struct KernelResult {

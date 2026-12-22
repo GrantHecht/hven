@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/block_bounds.h>
 #include <hven/detail/qp/kernel/derived_sides.h>
 
 #include "qp/support/basis_test_support.h"
@@ -22,7 +23,9 @@
 namespace {
 
 using hven::basis_test::Draw;
+using hven::detail::cert::bound_block;
 using hven::detail::cert::DerivedSides;
+using hven::detail::cert::largest_derived_term;
 using hven::kernel_test::StoredRows;
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
@@ -158,7 +161,8 @@ TEST(DerivedSides, RowsWithStoredZerosAndLargeSides) {
 TEST(DerivedSides, RandomRowsInTwoOrders) {
     Draw draw(20261228);
     std::int64_t found = 0;
-    for (int c = 0; c < 3000; ++c) {
+    std::int64_t blocks = 0;
+    for (int c = 0; c < 8000; ++c) {
         const auto n = static_cast<std::size_t>(2 + draw.below(5));
         const auto m = static_cast<std::size_t>(1 + draw.below(7));
         const auto number = [&] { return static_cast<double>(draw.below(41) - 20) / 3.0; };
@@ -194,7 +198,8 @@ TEST(DerivedSides, RandomRowsInTwoOrders) {
         const DerivedSides e = two.derive();
         found += d.sides;
         for (const auto &[q, r] : {std::pair{&one, &d}, std::pair{&two, &e}}) {
-            ASSERT_TRUE(q->follow(r->lower, r->upper)) << c;
+            ASSERT_TRUE(q->follow(r->lower, r->upper, 4)) << c;
+            blocks += r->blocks_used;
             ASSERT_LE(r->largest_reads, 2) << c;
             ASSERT_LE(r->entries_read, 4 * static_cast<std::int64_t>(q->value.size())) << c;
         }
@@ -205,7 +210,8 @@ TEST(DerivedSides, RandomRowsInTwoOrders) {
             ASSERT_EQ(d.upper[j] == kInf, e.upper[j] == kInf) << c;
         }
     }
-    EXPECT_GT(found, 3000);
+    EXPECT_GT(found, 8000);
+    EXPECT_GT(blocks, 100);
 }
 
 // x free with a x <= 1.
@@ -247,6 +253,229 @@ TEST(DerivedSides, ValuesAtTheEndsOfTheRange) {
         ASSERT_FALSE(std::isnan(d.lower[0]) || std::isnan(d.upper[0])) << c;
         ASSERT_TRUE(r.follow(d.lower, d.upper)) << c;
     }
+}
+
+// ---- blocks -------------------------------------------------------------------------------------
+
+using Entries = std::vector<StoredRows::Entry>;
+
+void expect_nothing(const DerivedSides &d, const StoredRows &q) {
+    EXPECT_EQ(d.sides, 0);
+    EXPECT_EQ(d.lower, q.lower);
+    EXPECT_EQ(d.upper, q.upper);
+}
+
+StoredRows free_columns(std::size_t n) {
+    StoredRows q;
+    q.lower.assign(n, -kInf);
+    q.upper.assign(n, kInf);
+    return q;
+}
+
+// z_0 in [0, 1], z_1 and z_2 free, in two rows that determine them, and z_1 + z_2 >= 4, after the
+// columns that are there.
+void add_implicit_step(StoredRows &q) {
+    const std::size_t z = q.lower.size();
+    q.lower.insert(q.lower.end(), {0.0, -kInf, -kInf});
+    q.upper.insert(q.upper.end(), {1.0, kInf, kInf});
+    q.row(0.0, {{z, -0.1}, {z + 1, 1.0}, {z + 2, -0.1}}, 0.0);
+    q.row(0.0, {{z, -0.3}, {z + 1, 0.1}, {z + 2, 1.0}}, 0.0);
+    q.row(4.0, {{z + 1, 1.0}, {z + 2, 1.0}}, kInf);
+}
+
+void expect_step_bounded(const DerivedSides &d) {
+    const std::size_t z = d.lower.size() - 3;
+    EXPECT_EQ(d.sides, 4);
+    EXPECT_EQ(d.blocks_used, 1);
+    EXPECT_NEAR(d.lower[z + 1], 0.0, 1e-7);
+    EXPECT_NEAR(d.upper[z + 1], 0.1287129, 1e-7);
+    EXPECT_NEAR(d.lower[z + 2], -0.0099010, 1e-7);
+    EXPECT_NEAR(d.upper[z + 2], 0.2970297, 1e-7);
+}
+
+TEST(DerivedSides, AnImplicitStep) {
+    StoredRows q;
+    add_implicit_step(q);
+    const DerivedSides d = q.derive();
+    expect_step_bounded(d);
+    EXPECT_TRUE(q.follow(d.lower, d.upper, 2));
+    EXPECT_FALSE(q.follow(d.lower, d.upper)); // no single row says it
+}
+
+// The rounding of the rows matters where the block is near a singular one: the ends of the range
+// that the row test accepts, x_0 down to -990000.0000003347 and x_1 up to 1000000.000000333.
+TEST(DerivedSides, ABlockKeepsTheAcceptedPoints) {
+    StoredRows q = free_columns(2);
+    q.row(1e4, {{0, 1.0}, {1, 1.0}}, 1e4);
+    q.row(2e4, {{0, 1.0}, {1, 1.01}}, 2e4);
+    const DerivedSides d = q.derive();
+    EXPECT_EQ(d.blocks_used, 1);
+    EXPECT_LE(d.lower[0], -990000.0000003347);
+    EXPECT_GE(d.upper[1], 1000000.000000333);
+    EXPECT_NEAR(d.lower[0], -990000.0, 1e-5);
+    EXPECT_NEAR(d.upper[1], 1000000.0, 1e-5);
+    EXPECT_TRUE(q.follow(d.lower, d.upper, 2));
+}
+
+TEST(DerivedSides, ABlockNearASingularOne) {
+    for (const double e : {0.0, 0x1p-52, 0x1p-49, 0x1p-40}) {
+        StoredRows q = free_columns(2);
+        q.row(1.0, {{0, 1.0}, {1, 1.0}}, 1.0);
+        q.row(2.0, {{0, 1.0}, {1, 1.0 + e}}, 2.0);
+        const DerivedSides d = q.derive();
+        EXPECT_EQ(d.blocks_singular, e == 0x1p-40 ? 0 : 1);
+        EXPECT_EQ(d.blocks_used, e == 0x1p-40 ? 1 : 0);
+        if (e == 0x1p-40) {
+            EXPECT_EQ(d.sides, 4);
+            EXPECT_TRUE(q.follow(d.lower, d.upper, 2));
+        } else {
+            expect_nothing(d, q);
+        }
+    }
+}
+
+// A row that a successful search has read can be needed by a later one.
+TEST(DerivedSides, ThreeRowsInThreeVariables) {
+    StoredRows q = free_columns(3);
+    q.row(1.0, {{0, 1.0}, {2, 1.0}}, 1.0);
+    q.row(2.0, {{1, 1.0}, {2, 1.0}}, 2.0);
+    q.row(3.0, {{0, 1.0}, {1, 1.0}}, 3.0);
+    const DerivedSides d = q.derive();
+    EXPECT_EQ(d.search_entries, 6);
+    EXPECT_EQ(d.blocks_used, 1);
+    EXPECT_EQ(d.sides, 6);
+    EXPECT_NEAR(d.lower[0], 1.0, 1e-8);
+    EXPECT_NEAR(d.upper[1], 2.0, 1e-8);
+    EXPECT_NEAR(d.upper[2], 0.0, 1e-8);
+    EXPECT_TRUE(q.follow(d.lower, d.upper, 3));
+}
+
+// A block that a second one depends on, and a chain behind both.
+TEST(DerivedSides, BlocksInTurn) {
+    StoredRows q = free_columns(5);
+    q.row(0.0, {{0, 1.0}, {1, 1.0}, {2, -1.0}}, 0.0); // needs the second block
+    q.row(1.0, {{0, 1.0}, {1, -1.0}}, 1.0);
+    q.row(3.0, {{2, 1.0}, {3, 1.0}}, 3.0);
+    q.row(1.0, {{2, 1.0}, {3, -1.0}}, 1.0);
+    q.row(0.0, {{4, 1.0}, {0, -2.0}}, 0.0); // a single row after both
+    const DerivedSides d = q.derive();
+    EXPECT_EQ(d.blocks_used, 2);
+    EXPECT_EQ(d.sides, 10);
+    EXPECT_NEAR(d.upper[2], 2.0, 1e-8);
+    EXPECT_NEAR(d.upper[0], 1.5, 1e-7);
+    EXPECT_NEAR(d.lower[4], 3.0, 1e-7);
+    EXPECT_LE(d.largest_reads, 2);
+    EXPECT_TRUE(q.follow(d.lower, d.upper, 2));
+}
+
+// Steps with two free controls each beside an unrelated block. The rows that a search read in vain
+// are not read again.
+TEST(DerivedSides, SearchesInVainCostLittle) {
+    for (const std::size_t steps : {std::size_t{16}, std::size_t{32}, std::size_t{256}}) {
+        StoredRows q = free_columns(3 * steps + 1);
+        for (std::size_t i = 0; i < steps; ++i) {
+            q.row(0.0, {{3 * i, -1.0}, {3 * i + 1, 0.1}, {3 * i + 2, 0.1}, {3 * i + 3, 1.0}}, 0.0);
+        }
+        add_implicit_step(q);
+        const DerivedSides d = q.derive();
+        expect_step_bounded(d);
+        EXPECT_EQ(d.search_entries, static_cast<std::int64_t>(6 * steps + 2));
+    }
+}
+
+// The search has a limit, and what it costs depends on the order of the columns: a parameter of
+// all steps before them or after them.
+TEST(DerivedSides, TheLimitOfTheSearch) {
+    constexpr std::size_t kSteps = 150;
+    constexpr double kStep = 0x1p-5;
+    for (const bool parameter_first : {true, false}) {
+        StoredRows q = free_columns(2 * kSteps + 3);
+        const std::size_t p = parameter_first ? 0 : 2 * kSteps + 2;
+        const auto x = [&](std::size_t k) { return 2 * k + (parameter_first ? 1 : 0); };
+        for (std::size_t k = 0; k < kSteps; ++k) {
+            const auto step = [&](std::size_t to, std::size_t other, double a) {
+                Entries e{{to + 2, 1.0}, {to, -1.0}, {other, a}, {p, -kStep}};
+                std::sort(e.begin(), e.end(),
+                          [](const auto &u, const auto &v) { return u.column < v.column; });
+                q.row(0.0, e, 0.0);
+            };
+            step(x(k), x(k) + 1, -kStep);
+            step(x(k) + 1, x(k), kStep);
+        }
+        add_implicit_step(q);
+        const DerivedSides d = q.derive();
+        EXPECT_EQ(d.search_stopped, parameter_first);
+        if (parameter_first) {
+            EXPECT_EQ(d.search_entries, 19425);
+            EXPECT_EQ(d.entries_read, 0);
+            EXPECT_EQ(d.blocks_used, 0);
+            expect_nothing(d, q);
+        } else {
+            EXPECT_EQ(d.search_entries, 1951);
+            EXPECT_EQ(d.entries_read, 28);
+            expect_step_bounded(d);
+        }
+    }
+}
+
+TEST(DerivedSides, TheLargestTermOfADerivedSide) {
+    StoredRows q = free_columns(5);
+    q.upper[3] = 2.0;
+    q.row(0.0, {{0, 1.0}, {1, 1.0}, {2, 0.1}, {3, 1.0}}, 0.0, 5);
+    q.row(0.0, {{0, 1.0}, {1, -1.0}, {2, 0.3}, {4, 1.0}}, 0.0);
+    DerivedSides d;
+    d.lower = {-1.0, -10.0, -1e18, -9.0, -1e30};
+    d.upper = {9.0, 7.0, 1e19, 2.0, 1e30};
+    const auto label = [&](const std::vector<double> &y) {
+        return largest_derived_term({q.start, q.column, q.value, {}, {}, q.exponent}, y, q.lower,
+                                    q.upper, d);
+    };
+    EXPECT_EQ(label({1.0, 0.0}), 2);
+    EXPECT_EQ(label({0.0, 0.0}), -1);
+    d.lower[2] = -1.0;
+    d.upper[2] = 1.0;
+    EXPECT_EQ(label({1.0, 0.0}), 1);  // 10 in x_1 and 9 in x_3
+    EXPECT_EQ(label({-1.0, 0.0}), 0); // 9 in x_0; the side of x_3, 2, is not a derived one
+    d.upper[1] = 9.0;
+    EXPECT_EQ(label({-1.0, 0.0}), 0); // the first of two
+    // 3 * 0.1 - 0.3 is 2.8e-17 in exact arithmetic and 5.6e-17 in doubles: a side is needed.
+    d.lower = {0.0, 0.0, -1e19, 0.0, 0.0};
+    d.upper = {0.0, 0.0, 0.0, 2.0, 0.0};
+    EXPECT_EQ(label({3.0, -1.0}), 2);
+    EXPECT_THROW((void)label({1.0}), std::invalid_argument);
+}
+
+TEST(BlockBounds, WhatIsNoNumberGivesNoBox) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<double> eye{1.0, 0.0, 0.0, 1.0};
+    const std::vector<double> least{1.0, 2.0};
+    const std::vector<double> most{1.5, 2.0};
+    const std::vector<double> gamma{0x1p-51, 0x1p-51};
+    std::vector<double> lower(2);
+    std::vector<double> upper(2);
+    const auto bound = [&](const std::vector<double> &d, const std::vector<double> &c,
+                           const std::vector<double> &l, const std::vector<double> &u) {
+        return bound_block(d, c, l, u, gamma, lower, upper);
+    };
+    ASSERT_TRUE(bound(eye, eye, least, most));
+    EXPECT_LE(lower[0], 1.0);
+    EXPECT_GE(upper[0], 1.5);
+    EXPECT_NEAR(lower[0], 1.0, 1e-14);
+    EXPECT_NEAR(upper[1], 2.0, 1e-14);
+    for (std::size_t t = 0; t < 4; ++t) {
+        for (const double bad : {nan, kInf, -kInf}) {
+            std::vector<double> c = eye;
+            c[t] = bad;
+            EXPECT_FALSE(bound(eye, c, least, most)) << t;
+            EXPECT_FALSE(bound(c, eye, least, most)) << t;
+            // The products with a middle of 0 hide it from the first sums.
+            EXPECT_FALSE(bound(eye, c, {0.0, 0.0}, {0.0, 0.0})) << t;
+        }
+    }
+    EXPECT_FALSE(bound(eye, eye, {-kInf, 2.0}, most));
+    EXPECT_FALSE(bound(eye, eye, least, {1.5, kInf}));
+    EXPECT_FALSE(bound(eye, {2.0, 0.0, 0.0, 1.0}, least, most)); // a row sum of 1
+    EXPECT_THROW((void)bound(eye, {1.0}, least, most), std::invalid_argument);
 }
 
 TEST(DerivedSides, CrossedRowsAndBoxes) {

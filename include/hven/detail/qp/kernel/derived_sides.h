@@ -20,6 +20,12 @@
 /// The rows are read from a queue: a row side when at most one of the sides it needs is missing,
 /// and again when a derived side leaves at most one. So each is read at most twice. Which sides are
 /// derived does not depend on the order of the rows, their values can.
+///
+/// Two or more variables without sides that occur only together, as in an implicit integration
+/// step, get none that way. Where as many rows with two sides determine them (column_blocks.h) and
+/// every other variable in these rows has both sides, block_bounds.h bounds them together, and the
+/// queue goes on. A block of more than 16 variables is skipped, and there is none if the search
+/// reads more than 16 times the stored entries.
 
 #pragma once
 
@@ -37,6 +43,11 @@ struct DerivedSides {
     std::int64_t sides = 0;         ///< derived
     std::int64_t entries_read = 0;  ///< at most four times the stored ones
     std::int64_t largest_reads = 0; ///< of one row side, at most 2
+    std::int64_t blocks_used = 0;
+    std::int64_t blocks_singular = 0; ///< too near to a singular one for a bound
+    std::int64_t blocks_skipped = 0;  ///< too large
+    std::int64_t search_entries = 0;  ///< read in the search for the blocks
+    bool search_stopped = false;      ///< at its limit: no block was formed
 };
 
 /// Of `rows` only the entries and exponents are used. [row_lower, row_upper] are the unscaled sides
@@ -49,5 +60,16 @@ struct DerivedSides {
                                         std::span<const double> lower,
                                         std::span<const double> upper, double infinite_bound,
                                         double feasibility_tolerance);
+
+/// The column j with the largest |c_j s_j|, where c = sum weight_i a_i and s_j is the side that a
+/// certificate with these weights reads (the lower one for c_j > 0), among those whose s_j is
+/// derived and not in [lower, upper]. The smallest such j if there are several, -1 if there is
+/// none. Each c_j is the exact sum, rounded once.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] std::int64_t largest_derived_term(const ScaledRows &rows,
+                                                std::span<const double> weight,
+                                                std::span<const double> lower,
+                                                std::span<const double> upper,
+                                                const DerivedSides &derived);
 
 } // namespace hven::detail::cert

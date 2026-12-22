@@ -4,6 +4,7 @@
 // What phase 1 of the QP kernel proves infeasible, and what it leaves undecided.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -184,6 +185,7 @@ Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &sta
     EXPECT_LE(c.entries, 4 * static_cast<Index>(q.a.value.size()));
     EXPECT_EQ(c.refused_end, out.r.reason == KernelReason::kInfeasibleUncertified ? 1 : 0);
     EXPECT_LE(c.limit_absent, c.refused_end);
+    EXPECT_EQ(c.open_variable >= 0, c.refused_end == 1 && c.side_missing > 0);
     if (c.certified == 0) {
         EXPECT_TRUE(out.r.status != KernelStatus::kInfeasible ||
                     out.r.reason != KernelReason::kFarkasCertificate ||
@@ -193,7 +195,8 @@ Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &sta
 }
 
 // The two parts of a proof by the second reading, in exact arithmetic: each derived side follows
-// from one row and the sides before it, and the multipliers prove that this box has no point.
+// from one row or a small block and the sides before it, and the multipliers prove that this box
+// has no point.
 bool proves(const Qp &q, const Derived &d) {
     hven::kernel_test::StoredRows rows;
     rows.lower = q.lower;
@@ -212,7 +215,7 @@ bool proves(const Qp &q, const Derived &d) {
     Qp box = q;
     box.lower = d.lower;
     box.upper = d.upper;
-    return rows.follow(d.lower, d.upper) && box.proves_infeasible(d.r.multipliers, true);
+    return rows.follow(d.lower, d.upper, 4) && box.proves_infeasible(d.r.multipliers, true);
 }
 
 void expect_proved_with(Index sides, const Qp &q, const Derived &d) {
@@ -375,10 +378,127 @@ TEST(KernelDerivedSides, ANeededSideCanStayMissing) {
     EXPECT_GE(d.r.derived_sides.side_missing, 1);
     EXPECT_EQ(d.r.derived_sides.sides, 0);
     EXPECT_EQ(d.r.derived_sides.limit_absent, 0);
+    EXPECT_EQ(d.r.derived_sides.open_variable, 0);
     const Qp bounded = problem(1e6);
     const Derived e = solve_derived(bounded, bounded.input());
     ASSERT_EQ(e.r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(e.r.row_sides.moved, 0);
+}
+
+// z_0 in [0, 1], z_1 and z_2 free in two rows that determine them, and z_1 + z_2 >= 4, behind the
+// rows and columns given. All sides of the rows given are 0, and all their columns are free.
+Qp with_implicit_step(std::vector<std::vector<double>> rows, std::size_t columns) {
+    std::vector<Qp::Sides> sides(rows.size(), {0.0, 0.0});
+    for (std::vector<double> &row : rows) {
+        row.resize(columns + 3, 0.0);
+    }
+    for (const auto &[a, b, c] :
+         {std::array{-0.1, 1.0, -0.1}, std::array{-0.3, 0.1, 1.0}, std::array{0.0, 1.0, 1.0}}) {
+        std::vector<double> row(columns, 0.0);
+        row.insert(row.end(), {a, b, c});
+        rows.push_back(row);
+    }
+    sides.insert(sides.end(), {{0.0, 0.0}, {0.0, 0.0}, {4.0, kInf}});
+    std::vector<Qp::Sides> box(columns + 3, {-kInf, kInf});
+    box[columns] = {0.0, 1.0};
+    return Qp(rows, sides, box);
+}
+
+TEST(KernelDerivedSides, AnImplicitStep) {
+    const Qp q = with_implicit_step({}, 0);
+    const Derived d = solve_derived(q, q.input());
+    expect_proved_with(d.r.derived_sides.sides, q, d);
+    EXPECT_EQ(d.r.derived_sides.blocks_used, 1);
+    const KernelResult r = solve(q.input());
+    expect_undecided(r);
+    EXPECT_EQ(r.row_sides.moved, 1);
+}
+
+// x_i - 0.1 x_{i+1} - 0.1 x_0 = 0 in a ring of s variables, and x_1 >= 1.
+TEST(KernelDerivedSides, TheLargestBlock) {
+    for (const std::size_t s : {std::size_t{16}, std::size_t{17}}) {
+        std::vector<std::vector<double>> rows;
+        std::vector<Qp::Sides> sides(s, {0.0, 0.0});
+        for (std::size_t i = 1; i <= s; ++i) {
+            std::vector<double> row(s + 1, 0.0);
+            row[0] = -0.1;
+            row[i] = 1.0;
+            row[i % s + 1] = -0.1;
+            rows.push_back(row);
+        }
+        rows.emplace_back(s + 1, 0.0);
+        rows.back()[1] = 1.0;
+        sides.push_back({1.0, kInf});
+        std::vector<Qp::Sides> box(s + 1, {-kInf, kInf});
+        box[0] = {0.0, 1.0};
+        const Qp q(rows, sides, box);
+        const Derived d = solve_derived(q, q.input());
+        const DerivedSideCounters &c = d.r.derived_sides;
+        EXPECT_EQ(c.blocks_used, s == 16 ? 1 : 0);
+        EXPECT_EQ(c.blocks_skipped, s == 16 ? 0 : 1);
+        EXPECT_EQ(d.r.row_sides.moved, s == 16 ? 0 : 1);
+        if (s == 16) {
+            EXPECT_EQ(d.r.status, KernelStatus::kInfeasible);
+            EXPECT_EQ(c.certified, 1);
+        } else {
+            expect_undecided(d.r);
+            EXPECT_EQ(c.open_variable, 1);
+        }
+    }
+}
+
+// x_1 = 1e11 x_0 and x_0 >= 1 has solutions, and phase 1 does not find them.
+TEST(KernelDerivedSides, TheVariableToBound) {
+    const Qp q({{-1e11, 1.0}, {1.0, 0.0}}, {{0.0, 0.0}, {1.0, kInf}},
+               {{-kInf, kInf}, {-kInf, kInf}});
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_EQ(d.r.derived_sides.derived, 1);
+    EXPECT_EQ(d.r.derived_sides.certified, 0);
+    EXPECT_EQ(d.r.derived_sides.open_variable, 0);
+}
+
+// Steps with two free controls each, beside a contradiction that has nothing to do with them.
+TEST(KernelDerivedSides, FreeStepsBesideAContradiction) {
+    for (const std::size_t steps : {std::size_t{16}, std::size_t{32}}) {
+        const std::size_t n = 3 * steps + 1;
+        std::vector<std::vector<double>> rows(steps, std::vector<double>(n, 0.0));
+        for (std::size_t i = 0; i < steps; ++i) {
+            rows[i][3 * i] = -1.0;
+            rows[i][3 * i + 1] = 0.1;
+            rows[i][3 * i + 2] = 0.1;
+            rows[i][3 * i + 3] = 1.0;
+        }
+        const Qp q = with_implicit_step(rows, n);
+        const Derived d = solve_derived(q, q.input());
+        EXPECT_EQ(d.r.status, KernelStatus::kInfeasible);
+        EXPECT_EQ(d.r.row_sides.moved, 0);
+        EXPECT_EQ(d.r.derived_sides.search_stopped, 0);
+        EXPECT_EQ(d.r.derived_sides.search_entries, static_cast<Index>(6 * steps + 2));
+        EXPECT_EQ(d.r.derived_sides.blocks_used, 1);
+    }
+}
+
+// A documented limit: a band of 95 rows in which each search moves many pairs found before.
+TEST(KernelDerivedSides, TheSearchStopsAtItsLimit) {
+    constexpr std::size_t kRows = 95;
+    constexpr std::size_t kColumns = 96;
+    std::vector<std::vector<double>> rows(kRows, std::vector<double>(kColumns, 0.0));
+    for (std::size_t j = 0; j < kColumns; ++j) {
+        const std::size_t first = j < 57 ? j : 0;
+        const std::size_t last = j == kColumns - 1 ? kRows : first + 39;
+        for (std::size_t i = first; i < last; ++i) {
+            rows[i][j] = 1.0;
+        }
+    }
+    const Qp q = with_implicit_step(rows, kColumns);
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_EQ(d.r.row_sides.moved, 1);
+    EXPECT_EQ(d.r.derived_sides.search_stopped, 1);
+    EXPECT_EQ(d.r.derived_sides.search_entries, 60953);
+    EXPECT_EQ(d.r.derived_sides.open_variable, 97);
+    EXPECT_EQ(d.r.derived_sides.blocks_used, 0);
 }
 
 // The random problems without a trust region and with half of the sides of the variables removed.
@@ -389,6 +509,7 @@ TEST(KernelDerivedSides, RandomProblemsWithOpenSides) {
     hven::basis_test::Draw remove(20261230);
     int won = 0;
     int undecided = 0;
+    int derived = 0; // the variable to bound has both sides in the box of the second reading
     for (int c = 0; c < 6000; ++c) {
         auto p = hven::kernel_test::next_limit_problem(draw, c);
         p.trust_radius = kInf;
@@ -401,6 +522,11 @@ TEST(KernelDerivedSides, RandomProblemsWithOpenSides) {
         const KernelResult without = solve(in, true, p.start);
         const Derived with = solve_derived(q, in, p.start);
         undecided += without.status == KernelStatus::kNumericalError ? 1 : 0;
+        if (with.r.derived_sides.open_variable >= 0) {
+            const auto j = static_cast<std::size_t>(with.r.derived_sides.open_variable);
+            ASSERT_TRUE(q.lower[j] == -kInf || q.upper[j] == kInf) << c;
+            derived += with.lower[j] > -kInf && with.upper[j] < kInf ? 1 : 0;
+        }
         if (with.r.derived_sides.certified == 1) {
             ASSERT_TRUE(proves(q, with)) << c;
             ASSERT_NE(without.status, KernelStatus::kFeasible) << c;
@@ -413,6 +539,7 @@ TEST(KernelDerivedSides, RandomProblemsWithOpenSides) {
     }
     EXPECT_GT(won, 40);
     EXPECT_LT(won, undecided);
+    EXPECT_GT(derived, 5);
 }
 
 } // namespace

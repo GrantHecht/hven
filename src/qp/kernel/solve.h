@@ -279,6 +279,7 @@ class Solve {
     std::optional<Saved> saved_;
     bool sides_moved_ = false;                  // never cleared
     std::optional<cert::DerivedSides> derived_; // for certificates only
+    Index open_variable_ = -1;                  // DerivedSideCounters
     bool limit_absent_ = false;                 // of the last one: DerivedSideCounters
     std::optional<BeforeMove> before_move_;     // while the moved sides are in force
     cert::EndPoint end_point_;
