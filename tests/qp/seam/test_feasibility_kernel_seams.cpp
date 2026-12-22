@@ -18,6 +18,7 @@
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/feasibility_kernel_seam.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/kernel_test_support.h"
 
@@ -668,6 +669,25 @@ TEST_F(FeasibilityKernelSeams, AReleaseCountsFromTheMovedSide) {
     EXPECT_EQ(r.row_sides.moved, 1);
     EXPECT_EQ(r.counters.rows_released, 1);
     EXPECT_NEAR(r.tolerance_lower[3], 1e-9 / 32.0, 1e-15); // the stored row is the caller's halved
+}
+
+// x <= 0 and x >= 1.8 tolerances. The end point of phase 1 is a little off the moved side of the
+// second row. The reset before the end of the optimality phase brings x back to that side: at the
+// caller's side the first row would be violated, and phase 1 would have to go on.
+TEST_F(FeasibilityKernelSeams, AResetAfterTheMoveGoesToTheMovedSide) {
+    q = Qp({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.8e-6, kInf}}, {{-1.0, 1.0}});
+    q.cost = {1.0};
+    KernelInput in = q.input();
+    in.feasibility_tolerance = 1e-6;
+    shift_end_point({1e-8});
+    const KernelResult r = minimize(in, {});
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.row_sides.moved_feasible, 1);
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.optimality.reentries, 0);
+    EXPECT_NEAR(r.x[0], 0.8625e-6, 1e-15);
 }
 
 // The first two rows and x0 to x2 as above. The sides of the last row cross by 2^-21, it is met in

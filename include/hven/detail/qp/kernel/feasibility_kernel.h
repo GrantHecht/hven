@@ -262,7 +262,8 @@ struct KernelCounters {
 /// Not in KernelCounters, whose layout the comparisons of whole runs rely on.
 struct RowSideCounters {
     Index moved = 0;           ///< moves of the row sides: 0 or 1, i.e. the next three together
-    Index moved_feasible = 0;  ///< the solve then ended feasible
+    Index moved_feasible = 0;  ///< phase 1 then ended feasible, or the optimality phase went on
+                               ///< from its point, however that ended
     Index moved_certified = 0; ///< with a proof of infeasibility
     Index moved_undecided = 0; ///< without a verdict
     Index undone = 0;          ///< returns to a point saved before the move

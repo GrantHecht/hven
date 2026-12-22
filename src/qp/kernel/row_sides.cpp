@@ -106,11 +106,14 @@ void Solve::return_to_caller_sides() {
     }
 }
 
+// By what phase 1 came to after the move. Where the optimality phase went on from its point, that
+// phase has ended the solve, for reasons of its own. After a lost mode nothing is known.
 void Solve::count_move() {
     if (!sides_moved_) {
         return;
     }
-    const bool feasible = out_.status == KernelStatus::kFeasible;
+    const bool handed_over = two_.on && out_.reason != KernelReason::kFpEnvironmentUnsupported;
+    const bool feasible = out_.status == KernelStatus::kFeasible || handed_over;
     const bool certified = out_.status == KernelStatus::kInfeasible;
     RowSideCounters &c = out_.row_sides;
     ++(feasible ? c.moved_feasible : certified ? c.moved_certified : c.moved_undecided);

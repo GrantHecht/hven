@@ -6,11 +6,13 @@
 #include <cfenv>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/kernel_random_problems.h"
 #include "qp/support/kernel_test_support.h"
@@ -344,6 +346,65 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
     }
     EXPECT_GT(moved, 50);
     EXPECT_GT(won, 5);
+}
+
+// ---- the optimality phase after a move --------------------------------------------------------
+
+// x = 0 and x >= 1.8e-9 with the cost c x, from the point 1.8e-9 on the second row. The moved sides
+// leave [0.8625e-9, 0.9375e-9], and phase 1 comes down to its upper end. There the equality row is
+// at the upper one of its two sides, and has the price of an upper side.
+Outcome minimize_after_a_move(double cost, const std::function<void(const TraceEvent &)> &on = {}) {
+    Qp q({{1.0}, {1.0}}, {{0.0, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}});
+    q.cost = {cost};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {1.8e-9};
+    start.labels.state = {S::kBasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, Side::kLower);
+    Outcome out;
+    KernelOptions o;
+    o.trace = [&](const TraceEvent &e) {
+        out.trace.push_back(e);
+        if (on) {
+            on(e);
+        }
+    };
+    const int before = std::fegetround(); // `on` may change it
+    out.r = minimize(q.input(), start, o);
+    std::fesetround(before);
+    EXPECT_EQ(end_defect(q.input(), out.r), "");
+    EXPECT_TRUE(hven::kernel_test::accepts(q.input(), out.r.x, out.r.snapped, true));
+    return out;
+}
+
+TEST(KernelRowSides, TheOptimalityPhaseGoesOnAtTheMovedSides) {
+    for (const double cost : {-1.0, 1.0}) {
+        const Outcome s = minimize_after_a_move(cost);
+        EXPECT_EQ(s.r.status, KernelStatus::kNoVerdict);
+        EXPECT_EQ(s.r.reason, KernelReason::kTerminalUntested) << to_string(s.r.reason);
+        EXPECT_NEAR(s.r.x[0], cost < 0.0 ? 0.9375e-9 : 0.8625e-9, 1e-15);
+        EXPECT_EQ(s.r.optimality.starts, 1);
+        EXPECT_EQ(s.r.optimality.reentries, 0);
+        EXPECT_EQ(s.r.optimality.released_sides, cost < 0.0 ? 0 : 1);
+        expect_outcome(s.r.row_sides, 1, 0, 0);
+        // The labels are those of the caller's rows.
+        const std::size_t row = cost < 0.0 ? 0 : 1;
+        ASSERT_EQ(s.r.labels.state[1 + row], S::kNonbasic);
+        EXPECT_EQ(s.r.labels.side[1 + row], Side::kLower);
+        EXPECT_NEAR(s.r.shift[row], (cost < 0.0 ? 0.9375e-9 : -0.9375e-9) / 2.0, 1e-15);
+    }
+}
+
+TEST(KernelRowSides, ALostModeInTheOptimalityPhaseLeavesTheMoveUndecided) {
+    bool changed = false;
+    const Outcome s = minimize_after_a_move(1.0, [&](const TraceEvent &e) {
+        if (e.kind == T::kOptimalityPhase) {
+            changed = std::fesetround(FE_UPWARD) == 0;
+        }
+    });
+    ASSERT_TRUE(changed);
+    EXPECT_EQ(s.r.reason, KernelReason::kFpEnvironmentUnsupported);
+    expect_outcome(s.r.row_sides, 0, 0, 1);
 }
 
 // ---- a row whose own sides cross --------------------------------------------------------------
