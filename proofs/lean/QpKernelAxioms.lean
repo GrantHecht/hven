@@ -1190,3 +1190,15 @@ import QpKernelProofs
 #print axioms QpKernelProofs.RebasisStart.start_work_le
 #print axioms QpKernelProofs.RebasisStart.start_work_one
 #print axioms QpKernelProofs.RebasisStart.start_work_attained
+-- TermQpRepeat: the least-label rule switched on by a repeated departure
+#print axioms QpKernelProofs.QpLink.QpData.budget_trigger
+#print axioms QpKernelProofs.QpLink.QpData.budget_repeat_now
+#print axioms QpKernelProofs.QpLink.QpData.budget_repeat_rank
+#print axioms QpKernelProofs.QpLink.QpData.budget_repeat
+#print axioms QpKernelProofs.QpLink.QpData.budget_count
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_repeat_rank
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_repeat
+#print axioms QpKernelProofs.QpLink.QpData.no_infinite_run_repeat_sets
+#print axioms QpKernelProofs.QpLink.QpData.leastRank_last_iff
+#print axioms QpKernelProofs.QpLink.QpData.leastRank_empty_iff
+#print axioms QpKernelProofs.QpLink.QpData.wheel_short_memory
