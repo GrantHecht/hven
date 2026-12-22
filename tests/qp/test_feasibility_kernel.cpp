@@ -839,6 +839,37 @@ TEST(FeasibilityKernel, ProvesInfeasibility) {
     }
 }
 
+// The verifier reads an inequality row as a'x <= b with a weight that is not negative. So a row
+// whose lower side is needed has to be handed to it turned round: -a'x <= -lower with the weight
+// -y. Here x0 + x1 is at most 2 and the row asks for 3 or more; its upper side is no help.
+TEST(FeasibilityKernel, AProofCanNeedTheLowerSideOfARow) {
+    const Qp q({{1.0, 1.0}}, {{3.0, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}});
+    const Outcome s = solve(q.input());
+    ASSERT_EQ(s.r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(s.r.reason, KernelReason::kFarkasCertificate);
+    EXPECT_LT(s.r.multipliers[0], 0.0);
+    EXPECT_TRUE(q.proves_infeasible(s.r.multipliers));
+}
+
+// With h = 2^-31 and v = 2^-21: 1024 x0 + x1 <= 1.5 v and -1024 x0 + x1 >= 0, x1 >= 0.9 v, and x0
+// has bounds that cross by 2h. x0 = 0, x1 = 0.9 v is a solution. At x0 = h, where phase 1 starts,
+// both rows are violated and every x1 violates them by 0.5 v together: an optimum of phase 1 with
+// the multipliers 1 and -1, which the verifier refuses, and the pair is opened. If the second row
+// were handed over as -1024 x0 + x1 <= 0 with the weight 1, the sum 2 x1 <= 1.5 v would be a
+// contradiction to 2 x1 >= 1.8 v, by seven times the margin.
+TEST(FeasibilityKernel, ALowerSideIsNotReadAsAnUpperOne) {
+    constexpr double v = 0x1p-21;
+    const Qp q({{1024.0, 1.0}, {-1024.0, 1.0}}, {{-kInf, 1.5 * v}, {0.0, kInf}},
+               {{0x1p-30, 0.0}, {0.9 * v, 1.0}});
+    const Outcome s = solve(q.input());
+    ASSERT_EQ(s.r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(s.r.counters.bounds_opened, 1);
+    const auto asked = s.of(T::kVerifier);
+    ASSERT_FALSE(asked.empty());
+    EXPECT_EQ(asked[0].value, 0.0);
+    EXPECT_EQ(s.r.multipliers, (std::vector<double>{0.0, 0.0}));
+}
+
 TEST(FeasibilityKernel, CrossedBoundsEndBeforeAnythingRuns) {
     Qp q = three_terms();
     q.lower[1] = 3.0 + 1e-8;
