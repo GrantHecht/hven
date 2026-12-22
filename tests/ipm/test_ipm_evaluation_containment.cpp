@@ -964,6 +964,43 @@ TEST(IpmEvaluationContainment, AFeasibilityPhaseReturnsWithoutTheObjective) {
     }
 }
 
+// The experimental gradient scaling evaluates the start point before the solve. Where that fails --
+// a throw, or a NaN in any of its values, one Jacobian entry included -- every factor is 1, and
+// the result counts it and says so. IMPURE: the solve's own evaluation of the start succeeds, and
+// the solve goes on unscaled. Except after a NaN in the gradient, the row values or their Jacobian,
+// which the solve keeps for the last x: its start point is not finite then, and it ends there.
+TEST(IpmEvaluationContainment, AFailedGradientScalingIsCountedAndSaid) {
+    hven::IpmOptions o = quiet_options();
+    o.experimental.set("ipm.gradient_scaling", "true");
+    const SolveRun unscaled = solve(valley(), quiet_options());
+    ASSERT_EQ(unscaled.result.status, SolveStatus::kOptimal);
+    ASSERT_NE(solve(valley(), o).result.x, unscaled.result.x);
+    // The Jacobian's first call is the structure probe's.
+    for (const auto &[at, nth] : {std::pair{Callback::kF, 1}, std::pair{Callback::kGradient, 1},
+                                  std::pair{Callback::kRows, 1}, std::pair{Callback::kJacobian, 2}})
+        for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+            SCOPED_TRACE(testing::Message() << "callback " << static_cast<int>(at) << ", "
+                                            << (how == Failure::kNaN ? "NaN" : "throw"));
+            const ProblemPtr p = valley();
+            p->how = how;
+            p->fails = [at = at, nth = nth](Callback c, ConstVecRef, int call, int) {
+                return c == at && call == nth;
+            };
+            SolveRun r;
+            ASSERT_NO_THROW(r = solve(p, o));
+            ASSERT_EQ(p->failures, 1);
+            EXPECT_EQ(r.result.evaluation_errors.count, 1);
+            EXPECT_NE(r.result.evaluation_errors.last_message.find("scaling"), std::string::npos)
+                << r.result.evaluation_errors.last_message;
+            if (how == Failure::kNaN && at != Callback::kF) {
+                EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteStart);
+                continue;
+            }
+            EXPECT_EQ(r.result.status, SolveStatus::kOptimal) << r.result.message;
+            EXPECT_EQ(r.result.x, unscaled.result.x);
+        }
+}
+
 // Every single model call of a solve fails once (an IMPURE model wherever the point is asked for
 // again). Nothing escapes past the start point and the structure probe -- the first Jacobian and
 // Hessian calls, before the solve, of which only a throw is seen; no optimality phase ends

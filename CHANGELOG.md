@@ -105,6 +105,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   there is counted in `evaluation_errors`, the value is reported NaN, and the status says why the
   solve stopped. Any other exception still propagates. A `IpmPhase::kSolve` phase no longer asks for
   the objective to return from restoration.
+- **Fixed (experimental `ipm.gradient_scaling`): a scaling that cannot be evaluated at the start
+  point is counted in `evaluation_errors` and named in its message.** The solve goes on without the
+  scaling. A non-finite value there is treated like a thrown `EvaluationError`.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

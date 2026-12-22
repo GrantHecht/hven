@@ -7917,8 +7917,18 @@ void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd
     bool evaluated = true;
     try {
         this->assemble_dispatch(kRequestFirstOrderKkt, 1.0, XSL, val, RHS.head(pv), RHS, K);
-    } catch (const EvaluationError &) {
-        evaluated = false; // Ipopt: no factor from a failed evaluation
+        // A non-finite value is a failed evaluation (core/errors.h).
+        const Eigen::VectorXd grad = RHS.head(pv);
+        if (const char *quantity = this->nonfinite_quantity(val, grad, RHS); quantity != nullptr)
+            [[unlikely]]
+            throw EvaluationError(std::string("non-finite ") + quantity);
+    } catch (const EvaluationError &e) {
+        // Ipopt: no factor from a failed evaluation. The solve goes on without its scaling, and
+        // the turn-back is counted.
+        evaluated = false;
+        this->eval_error_log_.record(
+            std::string("the gradient scaling could not be evaluated; every factor is 1: ") +
+            e.what());
     }
     Eigen::VectorXd eq_norms = Eigen::VectorXd::Zero(ec);
     Eigen::VectorXd iq_norms = Eigen::VectorXd::Zero(ic);
