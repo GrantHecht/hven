@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/cert_exact_oracle.h"
@@ -199,6 +200,23 @@ TEST_F(OptimalityPhase, TheOrderOfThreeColumns) {
     EXPECT_EQ(r.iterations, 6);
 }
 
+// A common factor of the stored rows changes nothing in the order by weights. The factor comes from
+// a fixed variable whose entry is that much larger than the others; it is never released.
+TEST_F(OptimalityPhase, ACommonFactorOfTheRowsDoesNotChangeTheOrder) {
+    for (const double large : {0x1p6, 0x1p31}) {
+        SCOPED_TRACE(large);
+        Qp q{{{2.0, 2.0, -2.0, large}, {-2.0, -2.0, -1.0, large}},
+             {{-kInf, 6.0}, {-kInf, 6.0}},
+             {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}, {0.0, 0.0}}};
+        q.cost = {-2.0, -5.0, -4.0, 0.0};
+        const KernelResult r = solve(q.input());
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.x, (std::vector<double>{3.0, 10.0, 10.0, 0.0}));
+        EXPECT_EQ(released(), (std::vector<Index>{2, 1, 0}));
+        EXPECT_EQ(r.iterations, 5);
+    }
+}
+
 // A column without an entry has the weight 1: scores 2 and 1. A stored 0 is no entry.
 TEST_F(OptimalityPhase, AnEmptyColumnHasTheWeightOne) {
     Qp q{{{1.0, 0.0}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
@@ -360,6 +378,7 @@ TEST_F(OptimalityPhase, AShiftIsTakenBackBeforeTheEnd) {
     EXPECT_NEAR(steps()[0], 0.98e-10, 1e-24); // 1e-9 (0.99 - 0.5) / 5
     EXPECT_EQ(r.counters.resets_b, 1);
     EXPECT_EQ(r.counters.exit_tests_reevaluated, 1);
+    EXPECT_EQ(r.expand_length, kExpandLength); // the end of a sequence alone makes the next longer
     EXPECT_EQ(r.shift[0], 0.0);
     EXPECT_EQ(r.expand_step, 0);
 }
@@ -458,6 +477,29 @@ TEST_F(OptimalityPhase, NoEndOnUpdatedFactorsAfterAStep) {
     EXPECT_NE(r.reason, KernelReason::kCurvatureUndecided);
     EXPECT_GE(r.x[0], third);
     EXPECT_EQ(r.iterations, 6); // that of phase 1, x2, three steps, and the one that ends
+}
+
+// Started where the slope is only just larger than its error, so that the first steps are short:
+// the third is the last on updated factors, and three more follow on fresh ones.
+TEST_F(OptimalityPhase, ThreeMoreStepsOnFreshFactors) {
+    Qp q{{{-1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+         {{0.0, 0.0}, {-kInf, 1.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 0.0, -8.0};
+    const Hessian h({{1.0, -1.0, 0.0}, {-1.0, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    const double x = -0x1p53 / 12.0 * (1.0 - 0x1p-8);
+    start.x = {std::floor(x), std::floor(x), 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = solve(in, start);
+    EXPECT_EQ(r.reason, KernelReason::kCurvatureUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.steps, 7); // that of x2, three and three
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.directions_renewed, 1);
 }
 
 // ---- multipliers -------------------------------------------------------------------------------
@@ -644,6 +686,7 @@ TEST_F(OptimalityPhase, RandomProblems) {
             objective += static_cast<long double>(q.cost[j]) * r.x[j];
         }
         EXPECT_LE(dy_sign(exact), 0);
+        EXPECT_EQ(r.expand_length, kExpandLength + kExpandLengthIncrement * r.counters.resets_a);
         if (r.reason == KernelReason::kTerminalUntested) {
             ++terminal;
             const Bound best = weak_duality(q, a, r.labels.state);

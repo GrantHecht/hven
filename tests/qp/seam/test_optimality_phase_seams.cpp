@@ -383,6 +383,118 @@ TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kTemporary, S::kNonbasic}));
 }
 
+// Labels that each take their row's slack out of the basis, one iteration each.
+class OptimalityPhaseSequence : public OptimalityPhaseSeams {
+  protected:
+    static constexpr std::size_t kRows = 28;
+    OptimalityPhaseSequence() {
+        std::vector<std::vector<double>> rows(kRows, std::vector<double>(kRows, 0.0));
+        for (std::size_t i = 0; i < kRows; ++i) {
+            rows[i][i] = 1.0;
+        }
+        q = Qp(rows, std::vector<Qp::Sides>(kRows, {-kInf, 1.0}),
+               std::vector<Qp::Sides>(kRows, {-10.0, 10.0}));
+        q.cost.assign(kRows, -1.0);
+    }
+};
+
+// A repair that a due refactorization finds where a sequence ends: neither the iteration nor k
+// moves, then comes the reset, and then one iteration is counted.
+TEST_F(OptimalityPhaseSequence, ARepairWhereTheSequenceEnds) {
+    int updates = 0; // the first iteration is that of phase 1, so the fourth update ends k = 5
+    bool answered = false;
+    Factor::on_update = [&](Factor::Update &u) {
+        if (++updates == 4) {
+            u.outcome = UpdateOutcome::kUnstable;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (updates != 4 || answered || f.object != Factor::Object::kWorking) {
+            return std::nullopt;
+        }
+        answered = true;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    for (const double v : r.x) {
+        EXPECT_NEAR(v, 1.0, 1e-9);
+    }
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    std::vector<TraceEvent> there;
+    for (const TraceEvent &e : trace) {
+        if (e.kind == TraceKind::kRepair || (e.kind == TraceKind::kReset && there.size() == 1) ||
+            (e.kind == TraceKind::kIteration && e.iteration == 6)) {
+            there.push_back(e);
+        }
+    }
+    ASSERT_EQ(there.size(), 3U);
+    EXPECT_EQ(there[0].kind, TraceKind::kRepair);
+    EXPECT_EQ(there[0].iteration, 5);
+    EXPECT_EQ(there[0].step, 5);
+    EXPECT_EQ(there[1].kind, TraceKind::kReset);
+    EXPECT_EQ(there[1].iteration, 5);
+    EXPECT_EQ(there[1].step, 5);
+    EXPECT_EQ(there[2].kind, TraceKind::kIteration);
+    EXPECT_EQ(there[2].step, 1);
+}
+
+// Every reset loses the end point. Each makes the next sequence longer, so few fit into a limit.
+TEST_F(OptimalityPhaseSequence, ReentriesAreFew) {
+    bool after_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        after_reset = after_reset || e.kind == TraceKind::kReset;
+    };
+    Phase::refuses_end_point = [&] { return std::exchange(after_reset, false); };
+    options.max_iterations = 25;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+    EXPECT_EQ(r.counters.resets_a, 2);
+    EXPECT_EQ(r.counters.resets_b, 0);
+    EXPECT_EQ(r.optimality.reentries, 2);
+    EXPECT_EQ(r.expand_length, 25);
+}
+
+// A repair inside the move of a reset at an answer: the move is not made again, the answer is not
+// taken, and the use of the reset is spent.
+TEST_F(OptimalityPhaseSeams, ARepairInsideAResetAtTheAnswer) {
+    q = Qp{{{1.0, 1.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult undisturbed = solve();
+    ASSERT_EQ(undisturbed.counters.resets_b, 1);
+    bool resetting = false;
+    bool answered = false;
+    on_event = [&](const TraceEvent &e) { resetting = resetting || e.kind == TraceKind::kReset; };
+    Factor::on_solve = [&](Factor::Solve kind, std::span<double> out) {
+        if (resetting && !answered && kind == Factor::Solve::kForward) {
+            out[0] = kNan;
+        }
+    };
+    Factor::on_factorize = [&](const Factor::Request &f) -> std::optional<Factor::FactorAnswer> {
+        if (!resetting || answered || f.object != Factor::Object::kRank) {
+            return std::nullopt;
+        }
+        answered = true;
+        return Factor::FactorAnswer{Factor::Status::kSingular, {{0, 0}}};
+    };
+    const KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    const std::vector<TraceEvent> resets = events(trace, TraceKind::kReset);
+    ASSERT_FALSE(resets.empty());
+    EXPECT_EQ(
+        std::count_if(resets.begin(), resets.end(),
+                      [&](const TraceEvent &e) { return e.iteration == resets[0].iteration; }),
+        1);
+    EXPECT_GT(r.iterations, undisturbed.iterations);
+}
+
 TEST_F(OptimalityPhaseSeams, ACallerThatChangesTheRoundingEndsTheSolve) {
     on_event = [](const TraceEvent &e) {
         if (e.kind == TraceKind::kExchange) {
@@ -559,6 +671,44 @@ TEST_F(OptimalityPhaseEnds, WhatTheFactorizationCanAnswer) {
         }
         options.refactor_before_end = true;
     }
+}
+
+// No ladder entry solves accurately.
+TEST_F(OptimalityPhaseEnds, TheFactorizationCanExhaustItsLadder) {
+    q.cost = {-2.0, -0.25};
+    for (const bool on : {true, false}) {
+        SCOPED_TRACE(on);
+        options.refactor_before_end = on;
+        seen_updated = false;
+        Factor::on_update = [this](Factor::Update &) { seen_updated = true; };
+        Factor::on_solve = [this](Factor::Solve kind, std::span<double> out) {
+            if (seen_updated && kind == Factor::Solve::kForward) {
+                out[0] += 1e-3;
+            }
+        };
+        const KernelResult r = solve();
+        ASSERT_TRUE(seen_updated);
+        EXPECT_EQ(r.x, kHalfway);
+        EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.basis_reason, on ? BasisReason::kLuLadderExhausted : BasisReason::kNone);
+        EXPECT_EQ(r.optimality.exit_refactorized_status, on ? 1 : 0);
+    }
+}
+
+// The multiplier of the row is off by more than the reduced cost of x1, and both bounds say so,
+// with updated factors and with fresh ones.
+TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
+    q.cost = {-2.0, -0.5 + 0x1p-20}; // the exact reduced cost at (1/2, 0) is 2^-20
+    Phase::on_multipliers = [](std::span<double> pi, bool) {
+        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
+    };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.optimality.undecided_column_solves, 2);
+    EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 0);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.released, 1);
 }
 
 // An end without a step: the label goes back first, then the same iteration chooses again.
