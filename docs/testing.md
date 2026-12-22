@@ -1813,7 +1813,7 @@ not what a later repair would do.
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
 `OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
-`ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`).
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`).
 They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and

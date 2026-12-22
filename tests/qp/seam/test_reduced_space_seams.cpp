@@ -868,6 +868,56 @@ TEST_F(ReducedSpaceSeams, ANewtonDirectionIsFormedAnewOnFreshFactors) {
     EXPECT_EQ(r.reduced.newton_directions, 3);
 }
 
+// min x0^2 / 2 - 2^-20 x0 - x1 with x1 >= 0 and x2 = 2^-60 x1 <= 0, basic. The first Newton step
+// over x0 is refused, and there is nothing to be gained by it. x1 is released; the ratio test
+// passes over x2, whose rate is noise beside the 1 of x1, but it is a real side, and it stops the
+// step at 0. The solve for the column that is to replace x2 makes new factors. With them no column
+// has a sound pivot, x1 is put back, and the choice begins anew: the side belongs to the direction
+// of x1 alone.
+class SideOfALabelPutBack : public ReducedSpaceSeams {
+  protected:
+    KernelResult solve_with(double cost) {
+        int follows = 0;
+        int left = 2; // a solve and its refinement
+        Phase::refuses_descent = [&](bool) { return follows == 1 && cost != 0.0; };
+        Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
+            c.falls = c.falls && (follows != 1 || cost == 0.0);
+        };
+        Phase::on_direction = [&](std::span<double>, bool) { ++follows; };
+        Lu::on_solve = [&](Lu::Solve, std::span<double> out) {
+            if (follows == (cost != 0.0 ? 3 : 2) && left > 0) {
+                --left;
+                out[0] += 1e-3;
+            }
+        };
+        Qp p{{{0.0, -0x1p-60, 1.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-kInf, 0.0}}};
+        p.cost = {cost, -1.0, 0.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic};
+        start.labels.side.assign(4, NonbasicSide::kLower);
+        std::vector<Point> h(3, Point(3, 0.0));
+        h[0][0] = 1.0;
+        return solve(p, h);
+    }
+};
+
+TEST_F(SideOfALabelPutBack, DoesNotStopANewtonStep) {
+    const KernelResult r = solve_with(-0x1p-20);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason); // of x1, at the end
+    EXPECT_EQ(r.x, (Point{0x1p-20, 0.0, 0.0}));
+    EXPECT_EQ(r.reduced.newton_directions, 2);
+    EXPECT_EQ(r.optimality.releases_undone, 2);
+}
+
+// Without a cost of x0 there is no Newton step, and x1 is released again.
+TEST_F(SideOfALabelPutBack, IsReadAnewWithTheNextRelease) {
+    const KernelResult r = solve_with(0.0);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_EQ(r.optimality.far_sides, 2);
+}
+
 // min 10^6 x0^2 + 1000 x0 x1 + x1^2 / 2 - x0 - 2^-20 x1 with x0 <= 0, from 0. The row is met at its
 // side, and the expansion of its tolerance leaves x0 beyond it by 1e-10. Every step after that is
 // refused until the reset before the end puts x0 back. That changes the multiplier of x1 by 1e-7,
