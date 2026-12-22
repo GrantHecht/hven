@@ -795,6 +795,28 @@ TEST_F(OptimalityPhase, RandomProblems) {
     RecordProperty("sides_left", static_cast<int>(sides_left));
 }
 
+// The squares of the multipliers are no doubles; their bounds are, and the signs are certified. At
+// the limit one multiplier of the caller's row is not finite either: then none is returned.
+TEST_F(OptimalityPhase, MultipliersAtTheEndOfTheRange) {
+    Qp q{{{1e-10, 0.0, 0.0}}, {{1.0, kInf}}, {{0.0, 1e12}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1e300, -1e300, -1e300};
+    options.max_iterations = 4;
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.iterations, 2);
+    EXPECT_EQ(r.x, (std::vector<double>{1e10, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, (std::vector<double>{0.0}));
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0, 0.0}));
+
+    q = Qp{{{1.0, 0.0, 0.0}}, {{1e10, kInf}}, {{0.0, 1e12}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1e300, -1e300, -1e300};
+    r = solve(q.input());
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
+    EXPECT_EQ(r.x, (std::vector<double>{1e10, 1.0, 1.0}));
+    EXPECT_EQ(r.row_multipliers, (std::vector<double>{1e300}));
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, -1e300, -1e300}));
+}
+
 // Started from any labels and any point in the box, rows and columns in units of their own, some
 // with a small H. At a "terminal" point no other feasible one is better to first order: x minimizes
 // g'y over the polyhedron, g the gradient at x.
@@ -881,7 +903,8 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
             const Bound best = weak_duality(there, a, r.labels.state, 1e-6L);
             ASSERT_TRUE(best.exists);
             EXPECT_NEAR(static_cast<double>(value - best.value), 0.0, 1e-5);
-            // A reset tests the new point against tolerances that grow with x, not the caller's.
+            // A shift below kNontrivialShift is not taken back before an end. It belongs to the scaled
+            // row, so in the caller's it can be more than the tolerance.
             beyond += accepts(in, r.x) ? 0 : 1;
             EXPECT_LT(r.row_violation_abs, 1e-7);
         } else {

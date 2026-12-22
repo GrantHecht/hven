@@ -42,7 +42,7 @@ void multipliers(const SparseColumns &a, std::span<const double> gradient,
                  std::span<const double> pi, std::span<double> value);
 
 /// An upper bound of |B'pi - g_B|, the 2-norm over the basic labels, for the exact gradient g_B:
-///   nrm2_hi(r) +up nrm2_hi(E) +up nrm2_hi(e),
+///   norm_bound(r) +up norm_bound(E) +up norm_bound(e),
 ///   r_k = g_k - b_k'pi as in multipliers(),  E_k = Gamma(n_k + 1) (|g_k| + |b_k|'|pi|) + n_k eta,
 /// e_k being the error bound of the stored gradient; without gradient_error the gradient is exact.
 /// +inf if anything is not finite; 0 for an empty basis.
@@ -59,7 +59,9 @@ void basis_residual_bounds(const SparseColumns &a, std::span<const Index> basic,
                            std::span<const double> gradient, std::span<const double> gradient_error,
                            std::span<const double> pi, std::span<double> rho);
 
-/// An upper bound of |v|, the 2-norm; +inf if it overflows or v is not finite; 0 if v is empty.
+/// An upper bound of |v|, the 2-norm; +inf if it overflows or v is not finite; 0 if v is empty or
+/// 0. Every operation is rounded up, and the exponent of the largest entry is taken out before the
+/// squares and put back at the end: the squares of 1e200 are not finite, the norm is.
 [[nodiscard]] double norm_bound(std::span<const double> v);
 
 /// norm_j >= the 2-norm of column j, for each of the a.cols() columns: every operation is rounded

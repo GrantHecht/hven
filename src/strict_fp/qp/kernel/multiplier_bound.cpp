@@ -99,31 +99,59 @@ double multiplier_rounding(const SparseColumns &a, Index label, double g,
     return add_up(mul_up(gamma_up(entries + 1), size), eta_times(entries));
 }
 
+// v 2^k rounded up. The power is never a number of its own: it can be infinite.
+double ldexp_up(double v, int k) { return succ(std::ldexp(v, k)); }
+
+// An upper bound of the 2-norm of numbers that come one by one, given as magnitudes. Every
+// operation is rounded up, and the exponent of the largest one so far is kept beside the sum, so
+// that neither a square nor the sum leaves the range before the norm does.
+class RunningNorm {
+  public:
+    void add(double v) {
+        if (!(v >= 0.0) || !std::isfinite(v)) {
+            sum_ = kInf;
+            return;
+        }
+        if (v == 0.0) { // seen here: a sum that is rounded up does not stay 0
+            return;
+        }
+        const int e = std::ilogb(v);
+        if (sum_ == 0.0) {
+            exponent_ = e;
+        } else if (e > exponent_) {
+            sum_ = ldexp_up(sum_, 2 * (exponent_ - e));
+            exponent_ = e;
+        }
+        const double w = ldexp_up(v, -exponent_);
+        sum_ = add_up(sum_, mul_up(w, w));
+    }
+    [[nodiscard]] double value() const {
+        return sum_ == 0.0 ? 0.0 : ldexp_up(sqrt_up(sum_), exponent_);
+    }
+
+  private:
+    double sum_ = 0.0; // of the squares, times 2^(-2 exponent_)
+    int exponent_ = 0;
+};
+
 HVEN_CERT_NOINLINE double residual_body(const SparseColumns &a, std::span<const Index> basic,
                                         std::span<const double> gradient,
                                         std::span<const double> gradient_error,
                                         std::span<const double> pi) {
-    double r2 = 0.0; // sums of squares, rounded to nearest: nrm2_hi_from_sumsq bounds their error
-    double e2 = 0.0;
-    double g2 = 0.0;
+    RunningNorm residual;
+    RunningNorm rounding;
+    RunningNorm stored; // the errors of the gradient
     for (const Index label : basic) {
         const double g = gradient[at(label)];
-        const double r = multiplier(a, label, g, pi);
-        const double e = multiplier_rounding(a, label, g, pi);
-        r2 += r * r;
-        e2 += e * e;
+        residual.add(std::fabs(multiplier(a, label, g, pi)));
+        rounding.add(multiplier_rounding(a, label, g, pi));
         if (!gradient_error.empty()) {
-            const double ge = gradient_error[at(label)];
-            if (!is_bound(ge)) {
-                return kInf;
-            }
-            g2 += ge * ge;
+            stored.add(gradient_error[at(label)]);
         }
     }
-    const auto m = static_cast<Index>(basic.size());
-    double rho = add_up(nrm2_hi_from_sumsq(r2, m), nrm2_hi_from_sumsq(e2, m));
+    double rho = add_up(residual.value(), rounding.value());
     if (!gradient_error.empty()) {
-        rho = add_up(rho, nrm2_hi_from_sumsq(g2, m));
+        rho = add_up(rho, stored.value());
     }
     return defined_or_inf(rho);
 }
@@ -185,16 +213,13 @@ HVEN_CERT_NOINLINE double column_residual_body(const SparseColumns &a, std::span
             ++row.products;
         });
     }
-    double r2 = 0.0; // sums of squares, as in residual_body
-    double e2 = 0.0;
+    RunningNorm residual;
+    RunningNorm rounding;
     for (const RowSum &row : rows) {
-        const double e =
-            add_up(mul_up(gamma_up(row.products + 1), row.size), eta_times(row.products));
-        r2 += row.residual * row.residual;
-        e2 += e * e;
+        residual.add(std::fabs(row.residual));
+        rounding.add(add_up(mul_up(gamma_up(row.products + 1), row.size), eta_times(row.products)));
     }
-    const auto m = static_cast<Index>(rows.size());
-    return defined_or_inf(add_up(nrm2_hi_from_sumsq(r2, m), nrm2_hi_from_sumsq(e2, m)));
+    return defined_or_inf(add_up(residual.value(), rounding.value()));
 }
 
 HVEN_CERT_NOINLINE double rounding_body(const SparseColumns &a, Index label, double gradient,
@@ -217,11 +242,12 @@ HVEN_CERT_NOINLINE double solved_body(const MultiplierErrorPass &pass, double rh
 }
 
 HVEN_CERT_NOINLINE double norm_body(std::span<const double> v) {
-    return defined_or_inf(nrm2_hi(v.data(), static_cast<Index>(v.size()), 1));
+    RunningNorm norm;
+    for (const double t : v) {
+        norm.add(std::fabs(t));
+    }
+    return defined_or_inf(norm.value());
 }
-
-// v 2^k rounded up. The power is never a number of its own: it can be infinite.
-double ldexp_up(double v, int k) { return succ(std::ldexp(v, k)); }
 
 double column_norm(std::span<const double> entries) {
     double largest = 0.0;

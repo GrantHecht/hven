@@ -529,7 +529,35 @@ TEST(MultiplierBound, UndefinedIsInfiniteAndCertifiesNothing) {
     EXPECT_TRUE(wrong_signed_beyond(1.0 + 0x1p-52, 1.0));
 
     EXPECT_EQ(norm_bound(Row{1.0, kNaN}), kInf);
-    EXPECT_EQ(norm_bound(Row{0x1p600}), kInf); // the square overflows
+    EXPECT_EQ(norm_bound(Row{kInf}), kInf);
+    EXPECT_EQ(norm_bound(Row{kMax, kMax}), kInf); // the norm itself overflows
+}
+
+// So have the norms that are summed inside the loop over the basic columns and over the rows.
+TEST(MultiplierBound, TheResidualsHaveTheRangeOfTheirEntries) {
+    // B = I, one more column; the first basic label is that column.
+    const std::vector<Index> start{0, 2};
+    const std::vector<Index> row{0, 1};
+    for (const double unit : {0x1p1000, 0x1p-900}) {
+        const Row value{1.0, 0.0};
+        const SparseColumns a{2, start, row, value};
+        const std::vector<Index> basic{0, 2};
+        const Row none(2, 0.0);
+        const Row gradient{3 * unit, 0.0, 4 * unit};
+        const double residual = basis_residual_bound(a, basic, gradient, {}, none);
+        EXPECT_GE(residual, 5 * unit);
+        EXPECT_LE(residual, 5 * unit * (1.0 + 0x1p-48));
+        // The errors of the gradient alone.
+        const double error = basis_residual_bound(a, basic, Row(3, 0.0), gradient, none);
+        EXPECT_GE(error, 5 * unit);
+        EXPECT_LE(error, 5 * unit * (1.0 + 0x1p-48));
+        // a_l = unit (3, 4), and w = 0 solves nothing.
+        const Row large{3 * unit, 4 * unit};
+        const std::vector<Index> slacks{1, 2};
+        const double solve = column_solve_residual_bound({2, start, row, large}, slacks, 0, none);
+        EXPECT_GE(solve, 5 * unit);
+        EXPECT_LE(solve, 5 * unit * (1.0 + 0x1p-48));
+    }
 }
 
 TEST(MultiplierBound, AProblemWithoutRows) {
@@ -597,6 +625,59 @@ Row norms(const std::vector<Row> &columns) {
 double norm(const Row &column) { return norms({column})[0]; }
 
 bool covers(double bound, const Row &column) { return covers(bound, sum_squares_exact(column)); }
+
+// Neither a square nor the sum of the squares has to be a double, whatever the order.
+TEST(MultiplierBound, ANormHasTheRangeOfItsEntries) {
+    for (const int k : {1000, 0, -500, -1070}) {
+        const double unit = std::ldexp(1.0, k);
+        for (const Row &v : {Row{3 * unit, 4 * unit}, Row{-4 * unit, 3 * unit}}) {
+            const double found = norm_bound(v);
+            EXPECT_GE(found, 5 * unit);
+            EXPECT_LE(found, k == -1070 ? 5 * unit + 3 * kEta : 5 * unit * (1.0 + 0x1p-49));
+            EXPECT_TRUE(covers(found, v));
+        }
+    }
+    {
+        // Bit for bit, the smaller one first and last: what follows can hide a rounding to nearest.
+        const FpEnvGuard guard;
+        for (int a = 0; a < 16; ++a) {
+            for (int b = 0; b < 16; ++b) {
+                const double x = 1.05 + a / 17.0;
+                const double y = 1.03 + b / 17.0; // the larger entry is 2 y
+                const double w = succ(x);
+                const double z = succ(x / 2);
+                const double v = succ(y);
+                EXPECT_EQ(
+                    norm_bound(Row{x, 2 * y}),
+                    succ(2 * sqrt_up(add_up(succ(add_up(0.0, mul_up(w, w)) / 4), mul_up(v, v)))));
+                EXPECT_EQ(norm_bound(Row{2 * y, x}),
+                          succ(2 * sqrt_up(add_up(add_up(0.0, mul_up(v, v)), mul_up(z, z)))));
+            }
+        }
+    }
+    Row many(1001, 0x1p-27);
+    many[0] = 1.0;
+    EXPECT_TRUE(covers(norm_bound(many), many));
+    EXPECT_GT(norm_bound(Row{0x1p1000, kEta}), 0x1p1000);
+    EXPECT_GT(norm_bound(Row{kEta, 0x1p1000}), 0x1p1000);
+    EXPECT_EQ(norm_bound(Row{}), 0.0);
+    EXPECT_EQ(norm_bound(Row{0.0, -0.0}), 0.0);
+
+    Draw draw(8);
+    for (int trial = 0; trial < 2000; ++trial) {
+        SCOPED_TRACE(trial);
+        Row v;
+        for (Index i = 1 + draw.below(6); i > 0; --i) {
+            const double mantissa = static_cast<double>(draw.below(Index{1} << 52));
+            v.push_back(std::ldexp(1.0 + std::ldexp(mantissa, -52),
+                                   static_cast<int>(draw.below(801)) - 400) *
+                        (draw.below(2) == 0 ? 1.0 : -1.0));
+        }
+        const double found = norm_bound(v);
+        EXPECT_TRUE(covers(found, v));
+        EXPECT_FALSE(covers(found * (1.0 - 0x1p-48), v));
+    }
+}
 
 TEST(ColumnNormBound, ANormIsAnUpperBoundAtEverySize) {
     Draw draw(5);
