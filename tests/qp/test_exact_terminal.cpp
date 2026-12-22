@@ -22,6 +22,7 @@ using hven::detail::basis::LabelState;
 using hven::detail::basis::NonbasicSide;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
+using hven::kernel_test::strict_defect;
 using hven::kernel_test::terminal_defect;
 
 constexpr LabelState kB = LabelState::kBasic;
@@ -73,6 +74,44 @@ TEST_F(ExactTerminal, TheBoxHoldsExactly) {
     EXPECT_EQ(defect(), "outside its box: variable 1");
     a.x[1] = 0x1p-1000;
     EXPECT_EQ(defect(), "nonbasic and not on its side: variable 1");
+}
+
+// The corner (2, 0) with the multipliers 1 and 0: with the cost x1 / 2 more it is strict.
+TEST_F(ExactTerminal, ACornerIsStrictWithMultipliersThatAreNotZero) {
+    const auto strict = [&] { return strict_defect(q.input(), a.result()); };
+    EXPECT_EQ(strict(), "no multiplier of the right sign: label 1");
+    q.cost[1] = 1.5;
+    a.z[1] = 0.5;
+    EXPECT_EQ(strict(), "");
+    a.z[1] = -0.5;
+    EXPECT_EQ(strict(), "no multiplier of the right sign: label 1");
+    q.upper[1] = 0.0; // equal sides: the sign is free
+    EXPECT_EQ(strict(), "");
+    q.upper[1] = 10.0;
+    a.z[1] = 0.5;
+    a.y = {0.0};
+    EXPECT_EQ(strict(), "no multiplier of the right sign: label 2");
+    a.y = {1.0};
+    for (const LabelState s : {LabelState::kTemporary, LabelState::kSuperbasic}) {
+        a.state[1] = s;
+        EXPECT_EQ(strict(), "neither basic nor on a side: label 1");
+    }
+    a.state = {kN, kN, kN};
+    a.z = {1.0, 0.5};
+    EXPECT_EQ(strict(), "not one basic label for each row");
+}
+
+// Two rows on x0 and x1. The columns (1, 2) and (2^-40, 2^-39) are dependent; one place more in the
+// last entry and they are not.
+TEST(ExactTerminalBasis, ASingularBasisHoldsNoCorner) {
+    Qp q{
+        {{1.0, 0x1p-40}, {2.0, 0x1p-39}}, {{0.0, 0.0}, {0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    const Answer a{{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}, {kB, kB, kN, kN}, {kLo, kLo, kLo, kLo}, {}};
+    EXPECT_EQ(strict_defect(q.input(), a.result()), "a singular basis");
+    const Qp regular{{{1.0, 0x1p-40}, {2.0, std::nextafter(0x1p-39, 1.0)}},
+                     {{0.0, 0.0}, {0.0, 0.0}},
+                     {{-kInf, kInf}, {-kInf, kInf}}};
+    EXPECT_EQ(strict_defect(regular.input(), a.result()), "");
 }
 
 // The limit of the row is 1e-9 and 3 u / (1 - 3 u) times about 4, so 2^-30 = 9.3e-10 is within it

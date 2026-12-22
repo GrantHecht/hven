@@ -22,6 +22,7 @@ namespace {
 using namespace hven::detail::kernel;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
+using hven::kernel_test::strict_defect;
 using hven::kernel_test::terminal_defect;
 using S = LabelState;
 using Report = hven::detail::cert::SecondOrder;
@@ -64,6 +65,9 @@ KernelResult solve(const KernelInput &in, const KernelStart &start = {},
     KernelResult r = minimize(in, start, options);
     if (r.status == KernelStatus::kOptimal) {
         EXPECT_EQ(terminal_defect(in, r), "");
+        if (r.finished && r.finished->second_order == Report::kCertifiedStrict) {
+            EXPECT_EQ(strict_defect(in, r), "");
+        }
         EXPECT_EQ(r.reason, KernelReason::kNone);
     }
     return r;
@@ -191,6 +195,19 @@ TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
     EXPECT_EQ(r.labels.state[0], S::kTemporary);
 }
 
+// min x - x^2 / 2 on [0, 1] without a row: there is no basis that could be close to singular.
+TEST(FinishedPoint, WithoutARowACornerIsProved) {
+    Qp q{{}, {}, {{0.0, 1.0}}};
+    q.cost = {1.0};
+    const Hessian h(1, {{0, 0, -1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    expect_optimal(r, Report::kCertifiedStrict);
+    EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
+    EXPECT_EQ(r.finished->evidence.sigma_certified, kInf);
+}
+
 // 2^-34 x_j + w_j / 2 = 0 with every x_j basic: the basis is 2^-34 times the unit matrix, and what
 // can be proved of its smallest singular value falls with the number of rows.
 TEST(FinishedPoint, ABoundBelowTheLimitIsNoProof) {
@@ -271,6 +288,13 @@ TEST(FinishedPoint, ARepairDiscardsTheAnswer) {
     EXPECT_EQ(kept.optimality.repaired_columns, 0);
     EXPECT_EQ(kept.counters.exit_answer_discarded, 0);
     EXPECT_EQ(kept.labels.state, states);
+    // The repair puts a column aside. Where that is one too many, the solve ends with its reason.
+    in.convex_declared = false;
+    KernelOptions options;
+    options.superbasic_limit = 0;
+    const KernelResult ended = solve(in, warm(states), options);
+    EXPECT_EQ(ended.status, KernelStatus::kSizeLimit) << to_string(ended.reason);
+    EXPECT_FALSE(ended.finished.has_value());
 }
 
 // A layer that the caller keeps still has the number of superbasic labels of the solve before.
@@ -341,6 +365,26 @@ TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported) << to_string(r.reason);
     EXPECT_FALSE(r.finished.has_value());
+}
+
+// x is fixed at 1 + 1.15e-9, and the sides 1 + 0.9e-9 and 1 of the row cross within the tolerance:
+// 0.7e-9 from the value between them, for which phase 1 has looked, and 1.15e-9 from the farther
+// one. A feasible end speaks of the first number, a finished point of the caller's sides.
+TEST(FinishedPoint, WhichSidesOfACrossedPairAreRead) {
+    constexpr double at = 1.0 + 1.15e-9;
+    const Qp q{{{1.0}}, {{1.0 + 0.9e-9, 1.0}}, {{at, at}}};
+    for (const bool finish : {false, true}) {
+        SCOPED_TRACE(finish);
+        const KernelResult r =
+            finish ? minimize(q.input(), {}) : find_feasible_point(q.input(), {});
+        EXPECT_EQ(r.x, Point{at});
+        EXPECT_NEAR(r.row_violation_abs, 1.15e-9, 1e-15);
+        EXPECT_EQ(r.status, finish ? KernelStatus::kInexact : KernelStatus::kFeasible)
+            << to_string(r.reason);
+        EXPECT_EQ(r.reason, finish ? KernelReason::kRowFeasibility : KernelReason::kNone);
+        EXPECT_EQ(r.rows_beyond_tol, finish ? 1 : 0);
+        EXPECT_EQ(r.within_rounding_only, finish ? -1 : 0);
+    }
 }
 
 // ---- a subproblem with two local minimizers ----------------------------------------------------
@@ -439,6 +483,36 @@ TEST(FinishedPoint, TheWindowAndTheBoundsOfTheCaller) {
     q.lower = {0.5e-9};
     EXPECT_EQ(held(1.0, kInf), HeldBy::kLowerBound);
     EXPECT_EQ(held(-1.0, kInf), HeldBy::kUpperBound);
+}
+
+// 1024 x0 + x1 <= 1.5 v and -1024 x0 + x1 >= 0 with v = 2^-21 and x1 >= 0.9 v. The bounds of x0,
+// 2^-30 and 0, cross, and no value between them is feasible: the pair gets its whole range. The end
+// of it at which x0 stands is a bound of the caller and not the window.
+TEST(FinishedPoint, ABoundOfAPairThatWasOpenedIsTheCallers) {
+    constexpr double v = 0x1p-21;
+    Qp q{{{1024.0, 1.0}, {-1024.0, 1.0}},
+         {{-kInf, 1.5 * v}, {0.0, kInf}},
+         {{0x1p-30, 0.0}, {0.9 * v, 1.0}}};
+    q.cost = {1.0, 0.0};
+    const KernelResult r = minimize(q.input(), {});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.counters.bounds_opened, 1);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_EQ(r.held_by.at(0), HeldBy::kLowerBound);
+}
+
+// At the limit the signs are those of the last evaluation: both bounds of x2 are 1, and its
+// multiplier -1 says that the upper one holds it.
+TEST(FinishedPoint, AtTheLimitTheSignOfAnUntestedMultiplierNamesTheSide) {
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}, {1.0, 1.0}}};
+    q.cost = {-1.0, -1.0, -1.0};
+    KernelOptions options;
+    options.max_iterations = 2;
+    const KernelResult r = solve(q.input(), {}, options);
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    ASSERT_EQ(r.multiplier_state, MultiplierState::kUntested);
+    EXPECT_EQ(r.bound_multipliers.at(2), -1.0);
+    EXPECT_EQ(r.held_by.at(2), HeldBy::kUpperBound);
 }
 
 // ---- how the multipliers are to be read --------------------------------------------------------

@@ -70,7 +70,10 @@ inline std::optional<std::string> check_end(const known_answers::Problem & /*pro
     if (result.status != detail::kernel::KernelStatus::kOptimal) {
         return std::nullopt;
     }
-    return kernel_test::terminal_defect(input, result);
+    const std::string defect = kernel_test::terminal_defect(input, result);
+    const bool strict = result.finished && result.finished->second_order ==
+                                               detail::cert::SecondOrder::kCertifiedStrict;
+    return defect.empty() && strict ? kernel_test::strict_defect(input, result) : defect;
 }
 
 } // namespace hven::kernel_sets

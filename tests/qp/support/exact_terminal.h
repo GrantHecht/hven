@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
@@ -89,6 +91,51 @@ inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
     return true;
 }
 
+/// v modulo the prime 2^61 - 1, where 2^61 = 1.
+inline std::uint64_t residue(double v) {
+    constexpr std::uint64_t p = (std::uint64_t{1} << 61) - 1;
+    int e = 0;
+    const double f = std::frexp(std::abs(v), &e);
+    std::uint64_t r = static_cast<std::uint64_t>(std::ldexp(f, 53)) % p;
+    for (int k = ((e - 53) % 61 + 61) % 61; k > 0; --k) {
+        r = 2 * r % p;
+    }
+    return v < 0.0 && r != 0 ? p - r : r;
+}
+
+/// Whether the determinant is not 0 modulo that prime. Then the matrix is nonsingular. A regular
+/// matrix can fail it only if its determinant, an integer times a power of 2, is a multiple of the
+/// prime.
+inline bool nonsingular(const std::vector<std::vector<double>> &a) {
+    constexpr std::uint64_t p = (std::uint64_t{1} << 61) - 1;
+    const auto times = [](std::uint64_t u, std::uint64_t v) {
+        return static_cast<std::uint64_t>(static_cast<unsigned __int128>(u) * v % p);
+    };
+    const std::size_t m = a.size();
+    std::vector<std::vector<std::uint64_t>> r(m, std::vector<std::uint64_t>(m));
+    for (std::size_t i = 0; i < m; ++i) {
+        std::transform(a[i].begin(), a[i].end(), r[i].begin(), residue);
+    }
+    for (std::size_t k = 0; k < m; ++k) {
+        std::size_t pivot = k;
+        while (pivot < m && r[pivot][k] == 0) {
+            ++pivot;
+        }
+        if (pivot == m) {
+            return false;
+        }
+        std::swap(r[k], r[pivot]);
+        for (std::size_t i = k + 1; i < m;
+             ++i) { // row i times the pivot less row k times its entry
+            const std::uint64_t entry = r[i][k];
+            for (std::size_t j = k; j < m; ++j) {
+                r[i][j] = (times(r[i][j], r[k][k]) + p - times(entry, r[k][j])) % p;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace exact_terminal
 
 /// The first thing that is wrong with r as an optimal end, whatever its status says; empty if
@@ -106,7 +153,7 @@ inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
 /// - the sum of |y_i| times the distance of row i from its working side is at most
 ///   100 feasibility_tolerance max(1, |c'x + x'Hx / 2|).
 ///
-/// It says nothing about curvature.
+/// It says nothing about curvature: strict_defect() does.
 inline std::string terminal_defect(const detail::kernel::KernelInput &in,
                                    const detail::kernel::KernelResult &r) {
     using namespace cert_oracle;
@@ -237,6 +284,55 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         return "a working row too far from its side for its multiplier";
     }
     return {};
+}
+
+/// The first thing that contradicts the report "certified strict" of an end without a superbasic
+/// label; empty if nothing does. The labels hold a corner: one basic label for each row, no
+/// superbasic and no temporary one, and a basis that is nonsingular. Every working label with two
+/// different sides has a multiplier that is not 0 and of its right sign. Then x is a strict local
+/// minimizer for the multipliers returned, whatever H is.
+inline std::string strict_defect(const detail::kernel::KernelInput &in,
+                                 const detail::kernel::KernelResult &r) {
+    using namespace exact_terminal;
+    using detail::basis::LabelState;
+    using detail::basis::NonbasicSide;
+    const auto n = static_cast<std::size_t>(in.a.cols);
+    const auto m = static_cast<std::size_t>(in.a.rows);
+    const auto named = [](const char *what, std::size_t l) {
+        return std::string(what) + " " + std::to_string(l);
+    };
+    std::vector<std::vector<double>> basis; // its columns
+    for (std::size_t l = 0; l < n + m; ++l) {
+        const LabelState state = r.labels.state[l];
+        if (state == LabelState::kSuperbasic || state == LabelState::kTemporary) {
+            return named("neither basic nor on a side: label", l);
+        }
+        if (state == LabelState::kBasic) {
+            std::vector<double> column(m, 0.0);
+            if (l >= n) {
+                column[l - n] = -1.0;
+            } else {
+                for (Index t = in.a.col_start[l]; t < in.a.col_start[l + 1]; ++t) {
+                    const auto k = static_cast<std::size_t>(t);
+                    column[static_cast<std::size_t>(in.a.row_index[k])] = in.a.values[k];
+                }
+            }
+            basis.push_back(std::move(column));
+            continue;
+        }
+        const Held sides = l < n ? held_box(in, l, r.snapped)
+                                 : held_sides(in, in.row_lower[l - n], in.row_upper[l - n],
+                                              static_cast<Index>(l), r.snapped);
+        const double v = l < n ? r.bound_multipliers[l] : r.row_multipliers[l - n];
+        const bool at_lower = r.labels.side[l] == NonbasicSide::kLower;
+        if (sides.lower != sides.upper && !(at_lower ? v > 0.0 : v < 0.0)) {
+            return named("no multiplier of the right sign: label", l);
+        }
+    }
+    if (basis.size() != m) {
+        return "not one basic label for each row";
+    }
+    return nonsingular(basis) ? "" : "a singular basis";
 }
 
 } // namespace hven::kernel_test

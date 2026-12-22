@@ -19,6 +19,7 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/cert_exact_oracle.h"
+#include "qp/support/exact_terminal.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
@@ -929,6 +930,7 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     int others = 0;
     int beyond = 0;
     int optimal = 0;
+    int strict = 0;
     int second_order = 0;
     int row_feasibility = 0;
     for (int trial = 0; trial < 4000; ++trial) {
@@ -1011,6 +1013,17 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
                 EXPECT_EQ(r.status, KernelStatus::kInexact);
                 EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
             }
+            if (r.status == KernelStatus::kOptimal) {
+                EXPECT_EQ(hven::kernel_test::terminal_defect(in, r), "");
+                ASSERT_TRUE(r.finished.has_value());
+                if (r.finished->second_order == hven::detail::cert::SecondOrder::kCertifiedStrict) {
+                    ++strict;
+                    EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
+                } else {
+                    EXPECT_EQ(r.finished->second_order, hven::detail::cert::SecondOrder::kConvex);
+                    EXPECT_TRUE(convex);
+                }
+            }
             terminal_with_h += quadratic ? 1 : 0;
             Qp there = q;
             long double value = 0.0L;
@@ -1040,8 +1053,10 @@ TEST_F(OptimalityPhase, RandomWarmStarts) {
     EXPECT_GT(unbounded, 100);
     EXPECT_LT(others, 20);
     EXPECT_LT(beyond, 40);
-    std::printf("RandomWarmStarts: optimal %d, second_order_unverified %d, row_feasibility %d\n",
-                optimal, second_order, row_feasibility);
+    EXPECT_GT(strict, 0);
+    std::printf(
+        "RandomWarmStarts: strict %d, optimal %d, second_order_unverified %d, row_feasibility %d\n",
+        strict, optimal, second_order, row_feasibility);
     RecordProperty("terminal", terminal);
     RecordProperty("terminal_with_h", terminal_with_h);
     RecordProperty("unbounded", unbounded);

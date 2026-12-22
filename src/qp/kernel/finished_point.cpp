@@ -129,7 +129,7 @@ Solve::Work Solve::judge_finished_point() {
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
     case cert::CapsOutcome::kFailed:
-        if (f.caps.failed.first() == cert::Cap::kRows && !end_point_at(x_).passed) {
+        if (f.caps.failed.first() == cert::Cap::kRows && !end_point_of_step(x_).passed) {
             end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
             return Work::kEnd;
         }

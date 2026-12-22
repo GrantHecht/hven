@@ -5,6 +5,7 @@
 // against exact arithmetic. The solves for the corrections are dense ones of this file.
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -575,6 +576,20 @@ SideReading read_one(double d, double e, double e_2) {
     std::vector<RealSide> list(1);
     return read_sides(p.system(), Row{d, 0.0}, {Row{e, 0.0}, Row{0.0, 0.0}}, Row{e_2, 0.0}, list);
 }
+
+// The rate -1 + (1 + 2^-60): what is left of it stands in the second part alone.
+TEST(RayCertificate, TheSecondPartOfARateCounts) {
+    Problem p({{1.0}}, 1, {0});
+    p.bounds(0, -1.0, 1.0);
+    std::vector<RealSide> list(1);
+    const SideReading r = read_sides(p.system(), Row{-1.0, 0.0}, {Row{1.0, 0.0}, Row{0x1p-60, 0.0}},
+                                     Row{0.0, 0.0}, list);
+    ASSERT_TRUE(r.valid);
+    ASSERT_EQ(r.real, 1);
+    EXPECT_TRUE(list[0].upper);
+    EXPECT_FALSE(list[0].met); // the stored direction leads the other way
+}
+
 TEST(RayCertificate, TheLimitsOfTheDecisionAreExact) {
     struct Case {
         double t;
@@ -638,6 +653,39 @@ TEST(RayCertificate, ADirectionThatFitsHasNothingToCorrect) {
     EXPECT_EQ(rho[0], 1.0);
 }
 
+// Everything but the second parts, 2^-60, cancels: x with H = 1 is basic, the slack of x is
+// reduced.
+TEST(RayCertificate, TheSecondPartsOfTheCorrectionsCount) {
+    constexpr double kLow = 0x1p-60;
+    const Problem p({{1.0}}, 1, {0}, {1}, {{1.0}});
+    Row rho(1);
+    Row basic(1);
+    Row reduced(1);
+    const Row none{0.0, 0.0};
+    const Row zero{0.0};
+    // The entry of the slack.
+    EXPECT_EQ(ray_residuals(p.system(), Row{0.0, 1.0}, {Row{0.0, -1.0}, Row{0.0, kLow}}, zero,
+                            {zero, zero}, {rho, basic, reduced}),
+              RayResidual::kNonzero);
+    EXPECT_EQ(rho, Row{-kLow});
+    EXPECT_EQ(basic, zero);
+    EXPECT_EQ(reduced, zero);
+    // The entry of x: in the row and in H d.
+    EXPECT_EQ(ray_residuals(p.system(), Row{1.0, 0.0}, {Row{-1.0, 0.0}, Row{kLow, 0.0}}, zero,
+                            {zero, zero}, {rho, basic, reduced}),
+              RayResidual::kNonzero);
+    EXPECT_EQ(rho, Row{kLow});
+    EXPECT_EQ(basic, Row{kLow});
+    EXPECT_EQ(reduced, zero);
+    // The multiplier of the row: in the column of x and in that of the slack.
+    EXPECT_EQ(ray_residuals(p.system(), none, {none, none}, Row{1.0}, {Row{-1.0}, Row{kLow}},
+                            {rho, basic, reduced}),
+              RayResidual::kNonzero);
+    EXPECT_EQ(rho, zero);
+    EXPECT_EQ(basic, Row{-kLow});
+    EXPECT_EQ(reduced, Row{kLow});
+}
+
 // d = (1, -4) and a slack whose entry is not looked at.
 TEST(RayCertificate, WhatFollowsFromACorrection) {
     using V = CorrectionVerdict;
@@ -663,6 +711,9 @@ TEST(RayCertificate, WhatFollowsFromACorrection) {
     // The size is asked before the decrease and before the number.
     EXPECT_EQ(next(limit, limit, 2), V::kStop);
     EXPECT_EQ(next(0.0, limit, 3), V::kStop);
+    // 2^-70 |d| = 1.5 2^-1074 is no double: the correction 2^-1073 is above it.
+    EXPECT_EQ(judge_correction(Row{0x1.8p-1004}, Row{0x1p-1073}, 1.0, 2, 1).verdict, V::kMore);
+    EXPECT_EQ(judge_correction(Row{0x1.8p-1004}, Row{0x1p-1074}, 1.0, 2, 1).verdict, V::kStop);
     EXPECT_EQ(next(0.0, 0.0, 2), V::kStop);
     EXPECT_EQ(next(0x1p-20, limit, 8), V::kStop);
     EXPECT_EQ(next(0x1p-20, 0x1p-40, 7), V::kMore);
@@ -721,6 +772,14 @@ TEST(RayCertificate, ASumOfCorrectionsKeepsWhatOneDoubleLoses) {
     }
     Row one{1.0};
     Row two{1.0, 1.0};
+    // Also if the caller rounds up.
+    Row up{1.0};
+    Row up_low{0.0};
+    std::fesetround(FE_UPWARD);
+    add_correction(up, up_low, Row{0x1p-60});
+    std::fesetround(FE_TONEAREST);
+    EXPECT_EQ(up, one);
+    EXPECT_EQ(up_low, Row{0x1p-60});
     EXPECT_THROW(add_correction(one, two, one), std::invalid_argument);
     EXPECT_THROW(add_correction(one, one, two), std::invalid_argument);
 }
@@ -759,6 +818,11 @@ TEST(RayReport, AFallIsNamedOnlyWhereThereIsOne) {
     r = one_bound(0.5, 0.125, -1.0);
     expect_just_below(r.length, 0.5);
     expect_just_below(r.fall, 0.0625);
+    // Every operation goes one place down, u = 2^-53: the way, the time and the length give
+    // 1 - 3 u; the end of the length, the slope and their product one place more each.
+    r = one_bound(1.0, -1.0, 0.0);
+    EXPECT_EQ(r.length, 1.0 - 3.0 * 0x1p-53);
+    EXPECT_EQ(r.fall, 1.0 - 6.0 * 0x1p-53);
     // The bound itself has no tolerance.
     r = one_bound(0.0, -1.0, 0.0);
     EXPECT_FALSE(r.exact);
@@ -833,6 +897,17 @@ TEST(RayReport, ToleranceAndDistanceAreTheCallers) {
     }
 }
 
+// u = 2^-53. The quotient and the length go one place down each, on top of the way to the side
+// rounded down and the rate rounded up.
+TEST(RayReport, TheWayToARowIsRoundedDown) {
+    Problem p({{1.0, 0x1p-60}}, 2);
+    p.sides(0, -kInf, 1.0);
+    // The way is 1 + 1.5 u: down it is 1, to nearest 1 + 2 u.
+    EXPECT_EQ(report(p, {0.0, 0.0}, {1.0, 0.0}, -1.0, 0.0, 0x1.8p-53).length, 1.0 - 2.0 * 0x1p-53);
+    // The rate is 1 + 2^-60: up it is 1 + 2 u, and the quotient to nearest 1 - 2 u.
+    EXPECT_EQ(report(p, {0.0, 0.0}, {1.0, 1.0}, -1.0, 0.0, 0.0).length, 1.0 - 4.0 * 0x1p-53);
+}
+
 TEST(RayReport, TheLengthIsThatOfTheVariableThatMovesMost) {
     Problem p({{1.0, 0.0}}, 2);
     p.sides(0, -kInf, 1.0);
@@ -855,6 +930,39 @@ TEST(RayReport, AMissedRowOrACoupledHessian) {
     Problem linear({{0.0, 1.0}}, 2);
     linear.sides(0, 0.0, 0.0);
     EXPECT_TRUE(report(linear, {0.0, -1.0}, d, -1.0, 0.0, 1e-9).exact); // H d = 0
+}
+
+// H = u u' with u = (2^53, 1, -2^53, -1), so H d = 0 for d = (1, 1, 1, 1). The first row of it
+// added up in double, 2^106 + 2^53 - 2^106 - 2^53, gives -2^53.
+TEST(RayReport, TheProductWithTheHessianIsZeroOnlyExactly) {
+    const Row u{0x1p53, 1.0, -0x1p53, -1.0};
+    Rows h(4, Row(4));
+    for (std::size_t j = 0; j < 4; ++j) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            h[j][k] = u[j] * u[k];
+        }
+    }
+    double rounded = 0.0;
+    for (const double v : h[0]) {
+        rounded += v;
+    }
+    ASSERT_NE(rounded, 0.0);
+    Problem p({{0.0, 1.0, 0.0, 0.0}}, 4, {}, {}, h);
+    p.sides(0, 0.0, kInf);
+    const Row missed{0.0, -1.0, 0.0, 0.0};
+    const RayReport zero = report(p, missed, {1.0, 1.0, 1.0, 1.0}, -1.0, 0.0, 1e-9);
+    EXPECT_TRUE(zero.stands);
+    EXPECT_TRUE(zero.exact);
+    const Row other{1.0, 0.0, 0.0, 0.0};
+    EXPECT_FALSE(report(p, missed, other, -1.0, 0.0, 1e-9).stands);
+    // The same with a bound ahead: how far the ray is good does not matter.
+    p.bounds(0, -kInf, 5.0);
+    const RayReport ahead = report(p, missed, other, -1.0, 0.0, 1e-9);
+    expect_just_below(ahead.length, 5.0);
+    EXPECT_FALSE(ahead.stands);
+    const RayReport met = report(p, Row(4, 0.0), other, -1.0, 0.0, 1e-9);
+    EXPECT_TRUE(met.stands);
+    EXPECT_FALSE(met.exact);
 }
 
 // ---- refusals ---------------------------------------------------------------------------------
