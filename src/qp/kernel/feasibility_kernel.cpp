@@ -1370,7 +1370,8 @@ void Solve::run(const KernelStart &start, bool optimize) {
     write_result();
 }
 
-// Of the caller, crossed or not.
+// Of the caller, crossed or not. Relies on the stored sides being the caller's, a crossed pair
+// swapped.
 void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const {
     lower = p_.verifier_row_lower;
     upper = p_.verifier_row_upper;
@@ -1381,7 +1382,9 @@ void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &u
     }
 }
 
-// The rows at the returned x.
+// The rows at the returned x. An end of the optimality phase that rests on its tests is read with
+// the caller's sides, as they were read there. Every other end is read with those of the kernel,
+// and a pair that crosses has its middle on both sides then.
 void Solve::report_rows() {
     std::vector<double> lower;
     std::vector<double> upper;
@@ -1389,8 +1392,28 @@ void Solve::report_rows() {
     const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
-    out_.rows_beyond_tol =
-        cert::read_rows(rows(), out_.x, p_.feasibility_tolerance, failed_).failed;
+    double size = v.size;
+    cert::ScaledRows sides = rows();
+    if (out_.finished) {
+        callers_scaled_sides(lower, upper);
+        sides.lower = lower;
+        sides.upper = upper;
+    } else if (out_.status == KernelStatus::kFeasible) {
+        for (const SnappedPair &s : p_.snapped) {
+            if (is_slack(s.label)) {
+                const std::size_t i = at(s.label - n_);
+                lower[i] = s.opened ? p_.verifier_row_lower[i] : s.value;
+                upper[i] = s.opened ? p_.verifier_row_upper[i] : s.value;
+            }
+        }
+        size = cert::largest_violation(rows(), out_.x, lower, upper).size;
+    }
+    out_.rows_beyond_tol = cert::read_rows(sides, out_.x, p_.feasibility_tolerance, failed_).failed;
+    out_.endpoint_passed = end_point_at(out_.x).passed ? 1 : 0;
+    if (out_.status == KernelStatus::kFeasible || out_.status == KernelStatus::kOptimal ||
+        (out_.status == KernelStatus::kInexact && out_.reason != KernelReason::kRowFeasibility)) {
+        out_.within_rounding_only = size <= p_.feasibility_tolerance ? 0 : 1;
+    }
 }
 
 void Solve::write_result() {
@@ -1449,6 +1472,10 @@ void Solve::write_result() {
         out_.multipliers.assign(at(m_), 0.0);
     }
     report_multipliers();
+    if (out_.reason == KernelReason::kFarkasCertificate) {
+        out_.multiplier_state = MultiplierState::kProof;
+    }
+    report_holders();
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
     // Everything a verdict rests on lies between two tests of the mode; this is the last one, after
@@ -1458,6 +1485,9 @@ void Solve::write_result() {
         out_.multipliers.assign(at(m_), 0.0);
         out_.row_multipliers.assign(at(m_), 0.0);
         out_.bound_multipliers.assign(at(n_), 0.0);
+        out_.multiplier_state = MultiplierState::kZeroed;
+        out_.finished.reset();
+        report_holders();
     }
     if (guard_.holds()) {
         report_rows();
@@ -1506,6 +1536,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     out.multipliers.assign(at(m), 0.0);
     out.row_multipliers.assign(at(m), 0.0);
     out.bound_multipliers.assign(at(n), 0.0);
+    out.held_by.assign(at(n), HeldBy::kNothing);
     if (!guard.holds()) { // whatever the reading said about crossed bounds
         out.reason = KernelReason::kFpEnvironmentUnsupported;
         return out;
@@ -1581,6 +1612,16 @@ std::string_view to_string(KernelReason reason) {
         return "curvature_undecided";
     case KernelReason::kSideOutOfReach:
         return "side_out_of_reach";
+    case KernelReason::kRowFeasibility:
+        return "row_feasibility";
+    case KernelReason::kMultiplierSign:
+        return "multiplier_sign";
+    case KernelReason::kStationarity:
+        return "stationarity";
+    case KernelReason::kComplementarity:
+        return "complementarity";
+    case KernelReason::kSecondOrderUnverified:
+        return "second_order_unverified";
     case KernelReason::kMultiplierUndecided:
         return "multiplier_undecided";
     case KernelReason::kTerminalUntested:

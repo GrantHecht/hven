@@ -40,6 +40,11 @@ struct KernelInput {
     /// A lower side at or below its negative, or an upper side at or above it, does not exist; a
     /// lower side at or above it, or an upper side at or below its negative, is invalid.
     double infinite_bound = 1e20;
+    /// The caller's word that H is positive semidefinite. It is not checked, and a false word is
+    /// not detected: then kOptimal says no more than that the point satisfies the first-order
+    /// conditions within the tolerances. A result that rests on the word says so:
+    /// finished->second_order is kDeclared, or kConvex if the entries of H show it by themselves.
+    bool convex_declared = false;
 };
 
 /// A pair of bounds crossed by no more than the feasibility tolerance: both became the midpoint,
@@ -61,6 +66,7 @@ struct KernelProblem {
     double feasibility_tolerance = 0.0;
     double optimality_tolerance = 0.0;
     double trust_radius = 0.0;
+    bool convex_declared = false; ///< KernelInput::convex_declared
 
     std::vector<Index> col_start; ///< by columns, scaled
     std::vector<Index> row_index;
@@ -120,7 +126,10 @@ std::vector<Index> open_snapped(KernelProblem &problem);
 
 struct ProblemReading {
     /// The smallest label whose bounds cross by more than the feasibility tolerance, -1 if there is
-    /// none. Then the problem has no feasible point and `problem` is not complete.
+    /// none. `problem` is not complete then. The two sides of a row are judged like the bounds of a
+    /// variable, although a point can miss each of them by no more than the tolerance as long as
+    /// they cross by at most twice that: of a row this says that no point meets both sides, and not
+    /// that none does within the tolerance.
     Index crossed = -1;
     /// lower <= upper for every structural of the box; false is a defect.
     bool box_ordered = true;

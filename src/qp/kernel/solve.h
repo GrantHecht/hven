@@ -190,6 +190,7 @@ class Solve {
     void put_back();
     void callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     void report_rows();
+    void report_holders();
     // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
     bool clamped_point_is_feasible();
     void end_without_verdict();
@@ -300,7 +301,14 @@ class Solve {
     // (OptimalityCounters::far_undecided) if there is none.
     Work correct_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,
                            std::vector<double> &correction, int &why);
-    void report_unbounded();
+    // False: the answer rests on rows that x misses, and the word may not be said.
+    bool report_unbounded();
+    // Nothing is left to release (finished_point.cpp). kEnd: the solve has ended, with an answer or
+    // without one. kDone: the basis was repaired, and the iteration is over.
+    Work judge_finished_point();
+    Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
+    [[nodiscard]] std::vector<cert::Standing> standing() const;
+    void callers_scaled_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     // The column that is to enter for the basic label r.
     Work find_entering(Index r, EnteringChoice &choice);
     // The stop is added where x stands.

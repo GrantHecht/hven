@@ -99,7 +99,7 @@ class OptimalityPhaseSeams : public ::testing::Test {
 
 TEST_F(OptimalityPhaseSeams, WithoutAFault) {
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, kOptimum);
     EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
 }
@@ -167,7 +167,7 @@ TEST_F(OptimalityPhaseSeams, ASideCloseByIsAddedWithoutAStep) {
     one_mover(2);
     Phase::refuses_descent = [](bool) { return true; };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 0.0);
     EXPECT_EQ(steps(), std::vector<double>{0.0});
     EXPECT_EQ(r.counters.zero_steps, 1);
@@ -218,7 +218,7 @@ TEST_F(OptimalityPhaseSeams, AfterAResetALabelIsBookedAgain) {
         }
     };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(stopped, (std::vector<Index>{3, 1, 0, 2, 0}));
     ASSERT_FALSE(resets.empty());
     EXPECT_EQ(resets.front(), 4U);
@@ -240,7 +240,7 @@ TEST_F(OptimalityPhaseSeams, AfterAReentryALabelIsBookedAgain) {
     };
     Phase::refuses_end_point = [&] { return std::exchange(at_reset, false); };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{-1.0, -1.0, -3.0}));
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.optimality.starts, 2);
@@ -256,7 +256,7 @@ TEST_F(OptimalityPhaseSeams, OnlyAStepWithADescentEndsARunOfZeroSteps) {
     q.cost = {-2.0, -2.0};
     every_step_is_booked();
     KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{1.0, 1.0}));
     EXPECT_EQ(steps(), (std::vector<double>{0.0, 1.0, 0.0}));
     EXPECT_EQ(r.optimality.steps_booked, 1);
@@ -316,7 +316,7 @@ class OptimalityPhaseBooked : public OptimalityPhaseSeams {
 
 TEST_F(OptimalityPhaseBooked, TheStepIsMadeAndItsCostReported) {
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, after);
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
     EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
@@ -343,7 +343,7 @@ TEST_F(OptimalityPhaseBooked, ARiseWithoutABoundIsSaidToHaveNone) {
         c.hi = std::numeric_limits<double>::max();
     };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, after);
     EXPECT_EQ(r.optimality.steps_booked, 1);
     EXPECT_TRUE(r.optimality.ascent_unbounded);
@@ -378,7 +378,7 @@ TEST_F(OptimalityPhaseSeams, ADirectionThatPointsUphillIsTurned) {
         };
         const KernelResult r = solve();
         EXPECT_EQ(formed, 2);
-        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_EQ(r.x, kOptimum);
         EXPECT_EQ(steps(), (std::vector<double>{4.0, 6.0}));
     }
@@ -436,7 +436,8 @@ TEST_F(OptimalityPhaseSeams, AnEstimateIsOneOfAnotherNorm) {
     start.labels.side.assign(9, NonbasicSide::kLower);
     Phase::on_multipliers = [](std::span<double> pi, bool) { pi[0] = 0x1p-10; };
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{-1.0, 0.0, 0.0, 0.0, 1.0}));
     EXPECT_EQ(r.optimality.undecided_column_solves, 1);
     EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 1);
@@ -516,14 +517,14 @@ TEST_F(OptimalityPhaseSeams, ASideWithASmallPivot) {
     Phase::on_rates = [](std::span<double> rate) { rate[1] = 1e12; };
     // A column can replace the slack: the row is added.
     KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 3.0);
     EXPECT_EQ(r.labels.state[0], S::kBasic);
     EXPECT_EQ(r.optimality.capped_steps, 0);
     // The side is that of the label that moves.
     q.upper[0] = 2.0;
     r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 2.0);
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
     EXPECT_EQ(r.optimality.capped_steps, 0);
@@ -551,7 +552,7 @@ TEST_F(OptimalityPhaseSeams, NoiseTowardsABoundDoesNotStopTheStep) {
         SCOPED_TRACE(noise);
         Phase::on_rates = [noise](std::span<double> rate) { rate[1] = noise; };
         const KernelResult r = solve();
-        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_EQ(r.x, (std::vector<double>{3.0, 0.0}));
         EXPECT_EQ(steps(), std::vector<double>{3.0});
     }
@@ -800,7 +801,7 @@ TEST_F(OptimalityPhaseSeams, AnUpdateThatCostsTheFactorsCostsNoMore) {
         };
         const KernelResult r = solve();
         EXPECT_EQ(updates, 2);
-        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_EQ(r.x, kOptimum);
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
         EXPECT_EQ(r.optimality.repaired_columns, 0);
@@ -849,7 +850,7 @@ TEST_F(OptimalityPhaseSeams, ARepairInsideAnExchange) {
     };
     script();
     KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, kOptimum);
     EXPECT_EQ(r.optimality.repaired_columns, 1);
     EXPECT_EQ(r.counters.repair_in_phase1, 0);
@@ -902,7 +903,7 @@ TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
     int asked = 0;
     Phase::refuses_end_point = [&] { return ++asked == 2; }; // the first is that of the step
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.optimality.starts, 2);
@@ -998,7 +999,7 @@ TEST_F(OptimalityPhaseSequence, ARepairWhereTheSequenceEnds) {
     for (const double v : r.x) {
         EXPECT_NEAR(v, 1.0, 1e-9);
     }
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.optimality.repaired_columns, 1);
     std::vector<TraceEvent> there;
     for (const TraceEvent &e : trace) {
@@ -1066,7 +1067,11 @@ TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
     Phase1::hides_after_release = [](Index l) { return l == 2; };
     options.return_to_saved = true;
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
+    EXPECT_NEAR(r.row_multipliers[0] + r.bound_multipliers[0], 1.0, 1e-9);
+    EXPECT_NEAR(r.row_multipliers[1], 1.0, 1e-9);
+    EXPECT_EQ(r.bound_multipliers[1], 0.0);
     EXPECT_EQ(r.counters.rows_released, 1);
     EXPECT_EQ(r.optimality.starts, 1);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
@@ -1125,7 +1130,7 @@ TEST_F(OptimalityPhaseSeams, ARepairInsideAResetAtTheAnswer) {
     };
     const KernelResult r = solve();
     ASSERT_TRUE(answered);
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.optimality.repaired_columns, 1);
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     const std::vector<TraceEvent> resets = events(trace, TraceKind::kReset);
@@ -1184,7 +1189,7 @@ TEST_F(OptimalityPhaseSeams, NoiseInARateThatIsZeroStopsNothing) {
             };
         }
         const KernelResult r = solve();
-        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_NEAR(-3.0 * r.x[0] + 3.0 * r.x[1] + 2.0 * r.x[2] - 2.0 * r.x[3], 1.5, 1e-12);
     }
     EXPECT_GT(replaced, 0);
@@ -1225,14 +1230,17 @@ TEST_F(OptimalityPhaseEnds, NoAnswerOnUpdatedFactors) {
     spoil_updated_multipliers();
     KernelResult r = solve();
     ASSERT_TRUE(seen_updated);
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, kBest);
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 1);
     EXPECT_EQ(r.optimality.exit_refactorized_status, 0);
     options.refactor_before_end = false;
     r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+    EXPECT_EQ(r.row_multipliers, std::vector<double>{-4.0});
+    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.x, kHalfway);
     EXPECT_EQ(r.optimality.exit_refactorized, 0);
 }
@@ -1273,7 +1281,7 @@ TEST_F(OptimalityPhaseEnds, WhatTheFactorizationCanAnswer) {
     KernelResult r = solve();
     ASSERT_TRUE(seen_updated);
     EXPECT_EQ(r.x, kHalfway);
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 0);
     const Index iterations = r.iterations;
@@ -1284,7 +1292,7 @@ TEST_F(OptimalityPhaseEnds, WhatTheFactorizationCanAnswer) {
     EXPECT_EQ(r.optimality.repaired_columns, 1);
     EXPECT_GT(r.iterations, iterations);
     EXPECT_EQ(r.x, kHalfway);
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 
     options.superbasic_limit = 0; // the same, and one superbasic is too many
     answer(Status::kSingular, false);
@@ -1306,10 +1314,12 @@ TEST_F(OptimalityPhaseEnds, WhatTheFactorizationCanAnswer) {
             answer(status, true);
             r = solve();
             EXPECT_EQ(r.x, kHalfway);
-            EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kTerminalUntested);
+            EXPECT_EQ(r.status, on ? KernelStatus::kNumericalError : KernelStatus::kOptimal);
+            EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kNone);
             EXPECT_EQ(r.basis_reason, on ? reason : BasisReason::kNone);
             EXPECT_EQ(r.optimality.exit_refactorized_status, on ? 1 : 0);
-            EXPECT_EQ(r.row_multipliers, std::vector<double>{0.0});
+            EXPECT_EQ(r.row_multipliers, std::vector<double>{on ? 0.0 : -2.0});
+            EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, on ? 0.0 : 0.25}));
         }
         options.refactor_before_end = true;
     }
@@ -1331,7 +1341,8 @@ TEST_F(OptimalityPhaseEnds, TheFactorizationCanExhaustItsLadder) {
         const KernelResult r = solve();
         ASSERT_TRUE(seen_updated);
         EXPECT_EQ(r.x, kHalfway);
-        EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kTerminalUntested);
+        EXPECT_EQ(r.status, on ? KernelStatus::kNumericalError : KernelStatus::kOptimal);
+        EXPECT_EQ(r.reason, on ? KernelReason::kBasis : KernelReason::kNone);
         EXPECT_EQ(r.basis_reason, on ? BasisReason::kLuLadderExhausted : BasisReason::kNone);
         EXPECT_EQ(r.optimality.exit_refactorized_status, on ? 1 : 0);
     }

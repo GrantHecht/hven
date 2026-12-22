@@ -46,6 +46,8 @@ struct BasisSigma {
 /// estimate of the factorization, which is one of the inverse's 1-norm, divided by sqrt(rows); it
 /// can be above the true value. Not for a problem without rows, which has no basis.
 [[nodiscard]] BasisSigma basis_sigma(const basis::BasisFactor &factor);
+/// That estimate, also if there is a proven bound. 0 if there is none.
+[[nodiscard]] double estimated_sigma(const basis::BasisFactor &factor);
 
 /// The basis as a run needs it. Vectors are by label (n + m) or by row (m), never by basic
 /// position, so it does not matter to a run if a solve puts the basic labels in another order.

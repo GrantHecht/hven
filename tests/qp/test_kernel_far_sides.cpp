@@ -19,6 +19,7 @@ namespace {
 
 using namespace hven::detail::kernel;
 using hven::kernel_test::accepts;
+using hven::kernel_test::events;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using S = LabelState;
@@ -28,12 +29,17 @@ constexpr double kTolerance = 1e-9;
 const Qp::Sides kFree{-kInf, kInf};
 
 // From 0 with these labels, every side the lower one.
-KernelResult solve_from(const Qp &q, const std::vector<S> &labels) {
+KernelResult solve_from(const Qp &q, const std::vector<S> &labels,
+                        std::vector<TraceEvent> *trace = nullptr) {
     KernelStart start;
     start.kind = StartKind::kWarm;
     start.labels.state = labels;
     start.labels.side.assign(labels.size(), NonbasicSide::kLower);
-    KernelResult r = minimize(q.input(), start);
+    KernelOptions options;
+    if (trace != nullptr) {
+        options.trace = [trace](const TraceEvent &e) { trace->push_back(e); };
+    }
+    KernelResult r = minimize(q.input(), start, options);
     EXPECT_TRUE(accepts(q.input(), r.x));
     return r;
 }
@@ -108,7 +114,7 @@ TEST(KernelFarSides, TheMovingLabelMeetsItsOwnBound) {
     Qp q{{kLongRow}, {{-1.0, kInf}}, {{0.0, 1.0}, {0.0, 0.0}}};
     q.cost = {-1.0, 0.0};
     const KernelResult r = solve(q);
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{1.0, 0.0}));
     EXPECT_EQ(r.optimality.far_sides, 0); // the ratio test itself has met it
 }
@@ -116,19 +122,29 @@ TEST(KernelFarSides, TheMovingLabelMeetsItsOwnBound) {
 // The bound of the basic y, through w - factor y = 0. A column can replace y: the step goes to the
 // bound and the phase goes on.
 TEST(KernelFarSides, ABoundOfABasicVariableStopsTheStep) {
+    std::size_t fresh = 0;
     for (const double factor : {1.0, 3.0}) {
         SCOPED_TRACE(factor);
         Qp q{{{0x1p200, 0x1p-1000, 0.0}, {-factor, 0.0, 1.0}},
              {{-1.0, kInf}, {0.0, 0.0}},
              {{0.0, 1.0}, {0.0, 0.0}, kFree}};
         q.cost = {0.0, 0.0, -1.0};
-        const KernelResult r =
-            solve_from(q, {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kBasic, S::kNonbasic});
-        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+        std::vector<TraceEvent> trace;
+        const KernelResult r = solve_from(
+            q, {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kBasic, S::kNonbasic}, &trace);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_EQ(r.x, (Point{1.0, 0.0, factor}));
         EXPECT_EQ(r.optimality.far_sides, 1);
         EXPECT_EQ(r.optimality.far_small_pivots, 0);
+        // What asks for fresh factors is that nothing is left, before the point is tested.
+        const std::vector<TraceEvent> asked = events(trace, TraceKind::kFreshFactors);
+        EXPECT_EQ(asked.size(), static_cast<std::size_t>(r.optimality.exit_refactorized));
+        for (const TraceEvent &e : asked) {
+            EXPECT_EQ(e.value, static_cast<double>(KernelReason::kTerminalUntested));
+        }
+        fresh += asked.size();
     }
+    EXPECT_GE(fresh, 1U);
 }
 
 // The mirror image: the lower bound of y is met from above.
@@ -139,7 +155,7 @@ TEST(KernelFarSides, ALowerBoundOfABasicVariableStopsTheStep) {
     q.cost = {0.0, 0.0, 1.0};
     const KernelResult r =
         solve_from(q, {S::kBasic, S::kNonbasic, S::kSuperbasic, S::kBasic, S::kNonbasic});
-    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{-1.0, 0.0, -3.0}));
     EXPECT_EQ(r.optimality.far_sides, 1);
 }

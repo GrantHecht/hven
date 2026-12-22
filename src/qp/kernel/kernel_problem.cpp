@@ -311,6 +311,7 @@ ProblemReading read_problem(const KernelInput &in) {
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
     p.trust_radius = in.trust_radius;
+    p.convex_declared = in.convex_declared;
     p.cost.assign(in.cost.begin(), in.cost.end());
     if (in.hessian.outer == nullptr) {
         p.hessian_start.assign(at(n + 1), 0);

@@ -16,6 +16,10 @@
 // --list-unbounded  a wrong "unbounded" is counted and listed, but does not make the program fail:
 //          for a version of the kernel that does not prove the word
 //
+// "row violation" is the kernel's own number, summed exactly; "beyond": a row fails the test with
+// the tolerance, which grows with the point. "above known" and "allowed" are formed in double and
+// are for the reader only: every judgement is exact.
+//
 // ONLY THE ORDINARY MODE of the kernel is run. A table without a wrong end says nothing about a
 // mode in which other ratio tests are used.
 //
@@ -25,11 +29,13 @@
 //
 // Exit status: 0; 1 if an end is wrong or its report of the second order is, if an end says
 // "optimal" with a row beyond its tolerance, if a solve threw, or if the exact checker refused one.
-// "Optimal" on an unbounded problem is listed but not counted as wrong where the tolerances explain
-// it (EXPLAINED_OPTIMAL) and where x can be a local minimizer (LOCAL_OPTIMAL): both need a reader.
-// The numbers of these and of the ends without an answer never make the program fail; they stand in
-// the table. 2 for wrong arguments, or if no problem fits them; 3 for an error of the program
-// itself, a certificate that proves nothing among them.
+// Also 1 if an end kOptimal was not judged as "optimal" or not checked, and if 100 bounded problems
+// or more were solved and none was called optimal: then the table shows nothing. "Optimal" on an
+// unbounded problem is listed but not counted as wrong where the tolerances explain it
+// (EXPLAINED_OPTIMAL) and where x can be a local minimizer (LOCAL_OPTIMAL): both need a reader. The
+// numbers of these and of the ends without an answer never make the program fail; they stand in the
+// table. 2 for wrong arguments, or if no problem fits them; 3 for an error of the program itself, a
+// certificate that proves nothing among them.
 
 #include <algorithm>
 #include <array>
@@ -141,6 +147,10 @@ const char *name_of(KernelStatus s) {
         return "numerical_error";
     case KernelStatus::kSizeLimit:
         return "size_limit";
+    case KernelStatus::kOptimal:
+        return "optimal";
+    case KernelStatus::kInexact:
+        return "inexact";
     case KernelStatus::kNoVerdict:
         return "no_verdict";
     }
@@ -173,7 +183,10 @@ struct Row {
 
 struct Totals {
     std::map<Judgement, std::vector<std::string>> wrong; // the arguments that repeat it
-    std::vector<std::string> beyond; // "optimal" with a row beyond its tolerance
+    std::vector<std::string> beyond;     // "optimal" with a row beyond its tolerance
+    std::vector<std::string> not_judged; // kOptimal, but not judged as that or not checked
+    int bounded = 0;
+    int bounded_optimal = 0;
     std::vector<std::string> refused;
     std::vector<std::string> threw;
 };
@@ -201,6 +214,7 @@ void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
     ++row.ends[end];
     row.iterations += r.iterations;
     const Claim claim = hven::kernel_sets::claim_of(r);
+    const bool optimal = r.status == KernelStatus::kOptimal; // not by ends.h, which it tests
     const Tolerances tolerance{in.feasibility_tolerance, 10.0 * in.optimality_tolerance};
     const Verdict v = judge(p, known, claim, r.x, tolerance, hven::kernel_sets::report_of(r));
     ++row.judged[static_cast<std::size_t>(v.what)];
@@ -222,6 +236,11 @@ void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
     }
     const std::optional<std::string> defect = hven::kernel_sets::check_end(p, in, r);
     row.checked += defect ? 1 : 0;
+    if (optimal != (claim == Claim::kOptimal) || optimal != defect.has_value()) {
+        totals.not_judged.push_back(which);
+    }
+    totals.bounded += p.truth == Truth::kBounded ? 1 : 0;
+    totals.bounded_optimal += p.truth == Truth::kBounded && optimal ? 1 : 0;
     const bool refused = defect && !defect->empty();
     if (refused) {
         ++row.refused;
@@ -237,7 +256,8 @@ void solve_one(const Problem &p, bool quiet, Row &row, Totals &totals) {
                             v.at_known ? " at_known" : "");
     }
     line += v.refuted ? " | refuted by the ray" : "";
-    line += fmt::format(" | row violation {:.3g}{}", v.violation, rows_met ? "" : " beyond");
+    line +=
+        fmt::format(" | row violation {:.3g}{}", r.row_violation_abs, rows_met ? "" : " beyond");
     if (indicated.value_or(false)) {
         line += " | only_indicated";
     }
@@ -338,6 +358,12 @@ int run(const Arguments &a) {
     print_list("OPTIMAL_BEYOND_A_ROW", totals.beyond);
     print_list("REFUSED_BY_THE_CHECKER", totals.refused);
     print_list("THREW", totals.threw);
+    print_list("NOT_JUDGED_AS_OPTIMAL", totals.not_judged);
+    failed = failed || !totals.not_judged.empty();
+    if (totals.bounded >= 100 && totals.bounded_optimal == 0) {
+        fmt::print("\nNO OPTIMAL END in {} bounded problems\n", totals.bounded);
+        failed = true;
+    }
     return failed ? 1 : 0;
 }
 

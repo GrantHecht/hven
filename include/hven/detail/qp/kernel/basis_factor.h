@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include <hven/detail/qp/kernel/terminal_caps.h>
+
 /// @file
 /// @brief The basis factorization of the classical active-set QP kernel: a wrapper over the
 /// vendored sparse LU (lusol::Factorization) that owns the position <-> label maps of the basis,
@@ -250,7 +252,7 @@ struct BasisTolerances {
     double condition = 1e12; ///< max(Amax, Umax) / DUmin that asks for a rank-revealing answer
     /// A basis whose smallest singular value is proved to be smaller is repaired: half the
     /// singularity tolerance.
-    double refuted = 1.85e-11;
+    double refuted = cert::kCertifiedBasisSigma;
 };
 
 struct BasisOptions {

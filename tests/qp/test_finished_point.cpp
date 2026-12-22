@@ -1,0 +1,484 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// What a solve says about the point at which nothing is left to release: optimal or not and why,
+// the multipliers and their state, what holds each variable, and the rows. Every number that is
+// compared was worked out by hand from the data.
+
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/optimality_phase.h>
+
+#include "qp/support/exact_terminal.h"
+#include "qp/support/kernel_test_support.h"
+
+namespace {
+
+using namespace hven::detail::kernel;
+using hven::kernel_test::kInf;
+using hven::kernel_test::Qp;
+using hven::kernel_test::terminal_defect;
+using S = LabelState;
+using Report = hven::detail::cert::SecondOrder;
+using Evidence = hven::detail::cert::EvidenceClass;
+namespace hc = hven::detail::cert;
+using Point = std::vector<double>;
+
+struct Entry {
+    int row;
+    int column;
+    double value;
+};
+// H with both triangles, from its lower one.
+struct Hessian {
+    Hessian(int n, const std::vector<Entry> &lower) {
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < n; ++j) {
+                for (const Entry &e : lower) {
+                    if ((e.row == i && e.column == j) || (e.row == j && e.column == i)) {
+                        inner.push_back(j);
+                        values.push_back(e.value);
+                    }
+                }
+            }
+            outer.push_back(static_cast<hc::Index>(values.size()));
+        }
+    }
+    [[nodiscard]] hc::SymCsrView view() const {
+        return {static_cast<hc::Index>(outer.size()) - 1, outer.data(), inner.data(),
+                values.data()};
+    }
+    std::vector<hc::Index> outer{0};
+    std::vector<hc::Index> inner;
+    std::vector<double> values;
+};
+
+// An end that is called optimal is checked in exact arithmetic, whatever the test asks besides.
+KernelResult solve(const KernelInput &in, const KernelStart &start = {},
+                   const KernelOptions &options = {}) {
+    KernelResult r = minimize(in, start, options);
+    if (r.status == KernelStatus::kOptimal) {
+        EXPECT_EQ(terminal_defect(in, r), "");
+        EXPECT_EQ(r.reason, KernelReason::kNone);
+    }
+    return r;
+}
+
+KernelStart warm(const std::vector<S> &states, const Point &x = {}) {
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = x;
+    start.labels.state = states;
+    start.labels.side.assign(states.size(), NonbasicSide::kLower);
+    return start;
+}
+
+void expect_end(const KernelResult &r, KernelStatus status, KernelReason reason, Report report) {
+    EXPECT_EQ(r.status, status);
+    EXPECT_EQ(r.reason, reason) << to_string(r.reason);
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_EQ(r.finished->second_order, report);
+    EXPECT_EQ(r.multiplier_state, MultiplierState::kTested);
+}
+void expect_optimal(const KernelResult &r, Report report) {
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, report);
+}
+
+// ---- convex, declared, proved, indicated -------------------------------------------------------
+
+TEST(FinishedPoint, AMinimizerAtABoundOfAConvexProblem) {
+    Qp q{{}, {}, {{0.0, 0.1}}};
+    q.cost = {-1.0};
+    const Hessian h(1, {{0, 0, 3.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    const KernelResult r = solve(in);
+    expect_optimal(r, Report::kConvex);
+    EXPECT_EQ(r.x, Point{0.1});
+    EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kUpperBound});
+    ASSERT_EQ(r.bound_multipliers.size(), 1U);
+    EXPECT_DOUBLE_EQ(r.bound_multipliers[0], -0.7);
+    // 3 x^2 and 3 x^2 / 2 - x for the double next to 0.1.
+    EXPECT_EQ(r.finished->caps.curvature.lo, 0x1.eb851eb851eb9p-6);
+    EXPECT_EQ(r.finished->caps.curvature.hi, 0x1.eb851eb851ebap-6);
+    EXPECT_EQ(r.finished->caps.objective.lo, -0x1.5c28f5c28f5c3p-4);
+    EXPECT_EQ(r.finished->caps.objective.hi, -0x1.5c28f5c28f5c2p-4);
+    EXPECT_EQ(r.rows_beyond_tol, 0);
+    EXPECT_EQ(r.within_rounding_only, 0);
+    EXPECT_EQ(r.endpoint_passed, 1);
+    EXPECT_FALSE(r.finished->only_indicated());
+}
+
+// One variable in [0, 1], a row x <= 5 that is far away, and -x^2 / 2. At 0 the basis is the slack.
+class FinishedPointAtACorner : public ::testing::Test {
+  protected:
+    KernelResult solve_with(double cost, double upper = 1.0, bool declared = false) {
+        q.cost = {cost};
+        q.upper = {upper};
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        in.convex_declared = declared;
+        KernelResult r = solve(in);
+        EXPECT_EQ(r.x, Point{0.0});
+        EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kLowerBound});
+        return r;
+    }
+    Qp q{{{1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}}};
+    Hessian h{1, {{0, 0, -1.0}}};
+};
+
+// Without a multiplier of its right sign 0 is a maximum, or can be one: no proof, and not optimal.
+TEST_F(FinishedPointAtACorner, AWeaklyActiveSideIsNoProof) {
+    for (const double cost : {0.0, -0x1p-40}) {
+        SCOPED_TRACE(cost);
+        const KernelResult r = solve_with(cost);
+        expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                   Report::kIndicated);
+        EXPECT_TRUE(r.finished->only_indicated());
+        EXPECT_TRUE(r.finished->caps.failed.empty());
+        EXPECT_TRUE(r.finished->evidence.weakly_active);
+        EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
+        EXPECT_EQ(r.finished->caps.weak_sides, 1);
+        EXPECT_EQ(r.within_rounding_only, 0);
+    }
+}
+
+TEST_F(FinishedPointAtACorner, AStrictlyActiveSideIsOne) {
+    for (const double cost : {1.0, 0x1p-40}) {
+        SCOPED_TRACE(cost);
+        const KernelResult r = solve_with(cost);
+        expect_optimal(r, Report::kCertifiedStrict);
+        EXPECT_EQ(r.finished->evidence.basis, Evidence::kCertified);
+        EXPECT_GT(r.finished->evidence.sigma_certified, 0.0);
+        EXPECT_GT(r.finished->evidence.sigma_indicated, 0.0);
+        EXPECT_EQ(r.finished->caps.weak_sides, cost == 1.0 ? 0 : 1);
+        EXPECT_EQ(r.bound_multipliers, Point{cost});
+    }
+    expect_optimal(solve_with(0.0, 0.0), Report::kCertifiedStrict); // no way to go at all
+}
+
+// The word is not checked. Here it is false, and 0 is the maximum.
+TEST_F(FinishedPointAtACorner, TheWordOfTheCallerIsEnough) {
+    const KernelResult r = solve_with(0.0, 1.0, true);
+    expect_optimal(r, Report::kDeclared);
+    EXPECT_FALSE(r.finished->only_indicated());
+}
+
+// x0 has no reason to move and is not on a bound: nothing is known along it. With H = 0 that does
+// not matter.
+TEST(FinishedPoint, AVariableLeftBetweenItsBounds) {
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    KernelStart start;
+    start.x = {0.5, 0.0};
+    q.cost = {0.0, 1.0};
+    KernelInput in = q.input();
+    KernelResult r = solve(in, start);
+    expect_optimal(r, Report::kConvex);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_EQ(r.held_by, (std::vector<HeldBy>{HeldBy::kNothing, HeldBy::kLowerBound}));
+    const Hessian h(2, {{1, 1, -1.0}});
+    in.hessian = h.view();
+    r = solve(in, start);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_TRUE(r.finished->evidence.temporary_left);
+    EXPECT_FALSE(r.finished->only_indicated());
+    EXPECT_EQ(r.labels.state[0], S::kTemporary);
+}
+
+// 2^-34 x_j + w_j / 2 = 0 with every x_j basic: the basis is 2^-34 times the unit matrix, and what
+// can be proved of its smallest singular value falls with the number of rows.
+TEST(FinishedPoint, ABoundBelowTheLimitIsNoProof) {
+    for (const std::size_t m : {std::size_t{4}, std::size_t{16}}) {
+        SCOPED_TRACE(m);
+        std::vector<std::vector<double>> rows(m, std::vector<double>(2 * m, 0.0));
+        std::vector<Qp::Sides> box(2 * m, {-1.0, 1.0});
+        std::vector<S> states(3 * m, S::kNonbasic);
+        for (std::size_t i = 0; i < m; ++i) {
+            rows[i][i] = 0x1p-34;
+            rows[i][m + i] = 0.5;
+            box[m + i] = {0.0, 1.0};
+            states[i] = S::kBasic;
+        }
+        Qp q{rows, std::vector<Qp::Sides>(m, {0.0, 0.0}), box};
+        std::fill(q.cost.begin() + static_cast<std::ptrdiff_t>(m), q.cost.end(), 1.0);
+        const Hessian h(static_cast<int>(2 * m),
+                        {{static_cast<int>(m), static_cast<int>(m), -1.0}});
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        const KernelResult r = solve(in, warm(states));
+        ASSERT_TRUE(r.finished.has_value()) << to_string(r.reason);
+        EXPECT_EQ(r.optimality.repaired_columns, 0);
+        ASSERT_EQ(r.finished->evidence.basis, Evidence::kCertified);
+        EXPECT_EQ(r.finished->evidence.sigma_certified >= hc::kCertifiedBasisSigma, m == 4);
+        if (m == 4) {
+            expect_optimal(r, Report::kCertifiedStrict);
+        } else {
+            expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                       Report::kIndicated);
+        }
+    }
+}
+
+TEST(FinishedPoint, OneLimitForAProofAndForARepair) {
+    EXPECT_EQ(hven::detail::basis::BasisTolerances{}.refuted, hc::kCertifiedBasisSigma);
+}
+
+// The basis is the triangle of ones and minus ones: no factorization shows that its smallest
+// singular value is about 2^-40, but the reading does. A variable goes out for a slack, and what
+// was to be said of the point before belongs to labels that are gone.
+TEST(FinishedPoint, ARepairDiscardsTheAnswer) {
+    constexpr std::size_t m = 42;
+    std::vector<std::vector<double>> rows(m, std::vector<double>(m + 1, 0.0));
+    for (std::size_t i = 0; i < m; ++i) {
+        rows[i][i] = 1.0;
+        std::fill(rows[i].begin() + static_cast<std::ptrdiff_t>(i) + 1, rows[i].end() - 1, -1.0);
+    }
+    std::vector<Qp::Sides> box(m + 1, {-1.0, 1.0});
+    box.back() = {0.0, 1.0};
+    Qp q{rows, std::vector<Qp::Sides>(m, {0.0, 0.0}), box};
+    q.cost.back() = 1.0;
+    const Hessian h(static_cast<int>(m + 1), {{static_cast<int>(m), static_cast<int>(m), -1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    std::vector<S> states(2 * m + 1, S::kNonbasic);
+    std::fill_n(states.begin(), m, S::kBasic);
+    const KernelResult r = solve(in, warm(states));
+    EXPECT_GE(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_TRUE(r.finished->evidence.temporary_left);
+    EXPECT_EQ(r.x, Point(m + 1, 0.0));
+    in.convex_declared = true; // nothing is read then
+    const KernelResult kept = solve(in, warm(states));
+    expect_optimal(kept, Report::kDeclared);
+    EXPECT_EQ(kept.optimality.repaired_columns, 0);
+    EXPECT_EQ(kept.counters.exit_answer_discarded, 0);
+    EXPECT_EQ(kept.labels.state, states);
+}
+
+// ---- a subproblem with two local minimizers ----------------------------------------------------
+
+// min p0 / 4 + p1 - p0^2 / 2 with p0 + p1 = 0 and p0 in [-1, 1]: the ends are 1/4 at -1 and -5/4 at
+// 1. Which one is found depends on the start, and both are strict local minimizers. The objective
+// tells a caller who compares with p = 0 that the first is no improvement.
+class FinishedPointOfTwo : public ::testing::Test {
+  protected:
+    FinishedPointOfTwo() {
+        q.cost = {0.25, 1.0};
+        in = q.input();
+        in.hessian = h.view();
+        in.trust_radius = 4.0;
+    }
+    static void expect(const KernelResult &r, bool worse) {
+        expect_optimal(r, Report::kCertifiedStrict);
+        EXPECT_EQ(r.x, worse ? (Point{-1.0, 1.0}) : (Point{1.0, -1.0}));
+        ASSERT_TRUE(r.finished.has_value());
+        const hc::TerminalCaps &caps = r.finished->caps;
+        EXPECT_EQ(caps.objective.lo, worse ? 0.25 : -1.25);
+        EXPECT_EQ(caps.objective.hi, worse ? 0.25 : -1.25);
+        EXPECT_EQ(caps.curvature.lo, -1.0);
+        EXPECT_EQ(caps.curvature.hi, -1.0);
+        EXPECT_TRUE(caps.failed.empty());
+        EXPECT_NEAR(caps.scale, 1.0, 1e-15);
+        EXPECT_EQ(r.row_multipliers, Point{1.0});
+        EXPECT_EQ(r.bound_multipliers, (Point{worse ? 0.25 : -1.75, 0.0}));
+        EXPECT_EQ(r.held_by, (std::vector<HeldBy>{worse ? HeldBy::kLowerBound : HeldBy::kUpperBound,
+                                                  HeldBy::kNothing}));
+        EXPECT_EQ(r.endpoint_passed, 1);
+        EXPECT_EQ(r.rows_beyond_tol, 0);
+        EXPECT_EQ(r.row_violation_abs, 0.0);
+        EXPECT_EQ(r.within_rounding_only, 0);
+    }
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{-1.0, 1.0}, {-kInf, kInf}}};
+    Hessian h{2, {{0, 0, -1.0}}};
+    KernelInput in;
+};
+
+TEST_F(FinishedPointOfTwo, AWarmStartKeepsTheWorseOne) {
+    expect(solve(in, warm({S::kNonbasic, S::kBasic, S::kNonbasic})), true);
+}
+
+TEST_F(FinishedPointOfTwo, AStartAtZeroFindsTheBetterOne) { expect(solve(in), false); }
+
+TEST_F(FinishedPointOfTwo, ASeedOfWorkingSidesKeepsTheWorseOne) {
+    KernelStart start = warm({S::kNonbasic, S::kSuperbasic, S::kNonbasic}, {0.0, 0.0});
+    start.kind = StartKind::kSeeded;
+    expect(solve(in, start), true);
+}
+
+// ---- a test that does not hold -----------------------------------------------------------------
+
+// q(x) = -1e310 is no double, so the limit of the last test is missing. The tested pair is
+// returned.
+TEST(FinishedPoint, AnObjectiveBeyondTheRangeIsNotOptimal) {
+    Qp q{{}, {}, {{0.0, 1e10}}};
+    q.cost = {-1e300};
+    KernelStart start;
+    start.x = {1e10};
+    const KernelResult r = solve(q.input(), start);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kComplementarity, Report::kConvex);
+    EXPECT_EQ(r.bound_multipliers, Point{-1e300});
+    EXPECT_FALSE(r.finished->caps.objective.formed());
+    EXPECT_FALSE(r.finished->caps.failed.contains(hc::Cap::kStationarity));
+}
+
+// ---- what holds a variable ---------------------------------------------------------------------
+
+TEST(FinishedPoint, TheWindowAndTheBoundsOfTheCaller) {
+    Qp q{{}, {}, {{0.0, 10.0}}};
+    const auto held = [&](double cost, double radius) {
+        q.cost = {cost};
+        KernelInput in = q.input();
+        in.trust_radius = radius;
+        const KernelResult r = solve(in);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal);
+        return r.held_by.at(0);
+    };
+    EXPECT_EQ(held(-1.0, kInf), HeldBy::kUpperBound);
+    EXPECT_EQ(held(-1.0, 1.0), HeldBy::kWindowUpper);
+    EXPECT_EQ(held(-1.0, 10.0), HeldBy::kUpperBound); // both are there
+    EXPECT_EQ(held(1.0, 1.0), HeldBy::kLowerBound);
+    // The window has one value. The sign of the multiplier names the side.
+    EXPECT_EQ(held(-1.0, 0.0), HeldBy::kWindowUpper);
+    EXPECT_EQ(held(1.0, 0.0), HeldBy::kLowerBound);
+    EXPECT_EQ(held(0.0, 0.0), HeldBy::kLowerBound);
+    q.lower = {-10.0};
+    EXPECT_EQ(held(1.0, 1.0), HeldBy::kWindowLower);
+    EXPECT_EQ(held(1.0, 0.0), HeldBy::kWindowLower);
+    EXPECT_EQ(held(0.0, 0.0), HeldBy::kWindowLower); // no bound of the caller is here
+    q.upper = {0.0};
+    EXPECT_EQ(held(0.0, 0.0), HeldBy::kUpperBound);
+    // Crossed by a rounding: its value is neither of the two.
+    q.lower = {0.5e-9};
+    EXPECT_EQ(held(1.0, kInf), HeldBy::kLowerBound);
+    EXPECT_EQ(held(-1.0, kInf), HeldBy::kUpperBound);
+}
+
+// ---- how the multipliers are to be read --------------------------------------------------------
+
+TEST(FinishedPoint, TheStateOfTheMultipliers) {
+    Qp free{{}, {}, {{-kInf, kInf}}};
+    const Hessian h(1, {{0, 0, 1.0}});
+    KernelInput in = free.input();
+    in.hessian = h.view();
+    KernelResult r = solve(in);
+    expect_optimal(r, Report::kConvex); // tested, although all are 0
+    EXPECT_EQ(r.bound_multipliers, Point{0.0});
+
+    Qp two{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    two.cost = {-1.0, -1.0};
+    KernelOptions options;
+    options.max_iterations = 2;
+    r = solve(two.input(), {}, options);
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.multiplier_state, MultiplierState::kUntested);
+    EXPECT_FALSE(r.finished.has_value());
+    EXPECT_EQ(r.within_rounding_only, -1);
+    EXPECT_EQ(r.endpoint_passed, 1);
+
+    two.upper = {kInf, 1.0};
+    r = solve(two.input());
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    EXPECT_EQ(r.multiplier_state, MultiplierState::kZeroed);
+    EXPECT_EQ(r.bound_multipliers, (Point{0.0, 0.0}));
+
+    Qp far{{{1.0}}, {{2.0, kInf}}, {{0.0, 1.0}}};
+    far.cost = {1.0};
+    r = solve(far.input());
+    ASSERT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(r.multiplier_state, MultiplierState::kProof);
+    EXPECT_EQ(r.within_rounding_only, -1);
+
+    far.lower = {3.0};
+    r = solve(far.input());
+    EXPECT_EQ(r.reason, KernelReason::kCrossedBounds);
+    EXPECT_EQ(r.multiplier_state, MultiplierState::kZeroed);
+    EXPECT_EQ(r.held_by, std::vector<HeldBy>{HeldBy::kNothing});
+    EXPECT_EQ(r.endpoint_passed, -1);
+    EXPECT_EQ(r.rows_beyond_tol, -1);
+    EXPECT_EQ(r.within_rounding_only, -1);
+}
+
+// ---- rows met within the rounding only ---------------------------------------------------------
+
+// 3x = 2^25: the nearest double misses it by 2^-29, more than the tolerance 1e-9 and less than what
+// rounding explains.
+TEST(FinishedPoint, ARowMissedByTheRoundingOfItsNumbers) {
+    Qp q{{{3.0}}, {{0x1p25, 0x1p25}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    KernelResult r = solve(q.input());
+    expect_optimal(r, Report::kConvex);
+    EXPECT_EQ(r.row_violation_abs, 0x1p-29);
+    EXPECT_EQ(r.within_rounding_only, 1);
+    EXPECT_EQ(r.rows_beyond_tol, 0);
+    EXPECT_EQ(find_feasible_point(q.input(), {}).within_rounding_only, 1);
+    q.row_lower = q.row_upper = {3.0};
+    r = solve(q.input());
+    expect_optimal(r, Report::kConvex);
+    EXPECT_EQ(r.within_rounding_only, 0);
+}
+
+// The sides cross by 0.9e-9 around 1, and the point is between them: each is missed by half.
+TEST(FinishedPoint, ACrossedPairOfRowSidesIsReadWithBoth) {
+    Qp q{{{1.0}}, {{1.0 + 0.9e-9, 1.0}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    const KernelResult r = solve(q.input());
+    expect_optimal(r, Report::kConvex);
+    EXPECT_NEAR(r.row_violation_abs, 0.45e-9, 1e-15);
+    EXPECT_EQ(r.rows_beyond_tol, 0);
+    EXPECT_NEAR(r.finished->caps.rows.violation_absolute, 0.45e-9, 1e-15);
+}
+
+// At x = 1e-9 both sides, 2e-9 and 0, are missed by no more than the tolerance 1e-9. The two are
+// judged like the bounds of a variable all the same. The expectation changes when the sides of a
+// row are read as two.
+TEST(FinishedPoint, LimitationRowSidesThatCrossByTwiceTheToleranceAreInfeasible) {
+    Qp q{{{1.0}}, {{2e-9, 0.0}}, {{-kInf, kInf}}};
+    q.cost = {1.0};
+    for (const KernelResult &r : {solve(q.input()), find_feasible_point(q.input(), {})}) {
+        EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+        EXPECT_EQ(r.reason, KernelReason::kCrossedBounds) << to_string(r.reason);
+        EXPECT_EQ(r.label, 1);
+    }
+}
+
+// ---- "unbounded" at a point that misses a row --------------------------------------------------
+
+// x0 x1 - x0 with row 3 x1 = r, which holds x1. Along x0 the curvature is 0 and H d = (0, 1): the
+// slope x1 - 1 depends on x1. For r = 1 the row is missed by a rounding, for r = 3/4 it is not.
+TEST(FinishedPoint, ASlopeThatRestsOnAMissedRowIsNotCalledUnbounded) {
+    const Hessian mixed(2, {{1, 0, 1.0}});
+    const Hessian falling(2, {{0, 0, -1.0}, {1, 0, 1.0}});
+    const auto end = [&](double r, const Hessian *h) {
+        Qp q{{{0.0, 3.0}}, {{r, r}}, {{0.0, kInf}, {-kInf, kInf}}};
+        q.cost = {-1.0, 0.0};
+        KernelInput in = q.input();
+        if (h != nullptr) {
+            in.hessian = h->view();
+        }
+        KernelResult out = solve(in, warm({S::kSuperbasic, S::kBasic, S::kNonbasic}));
+        EXPECT_EQ(out.x[0], 0.0);
+        return out;
+    };
+    const KernelResult withheld = end(1.0, &mixed);
+    EXPECT_GT(withheld.row_violation_abs, 0.0);
+    EXPECT_EQ(withheld.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(withheld.reason, KernelReason::kDescentUncertified) << to_string(withheld.reason);
+    EXPECT_EQ(withheld.optimality.unbounded_withheld, 1);
+    EXPECT_EQ(withheld.optimality.ray_exact, -1);
+    EXPECT_EQ(withheld.optimality.releases_undone, 1);
+    // Without one of the three it stands.
+    for (const KernelResult &r : {end(0.75, &mixed), end(1.0, nullptr), end(1.0, &falling)}) {
+        EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+        EXPECT_EQ(r.optimality.unbounded_withheld, 0);
+        EXPECT_EQ(r.optimality.ray_exact, 1);
+    }
+}
+
+} // namespace

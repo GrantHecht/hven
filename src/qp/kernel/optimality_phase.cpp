@@ -277,10 +277,15 @@ Solve::Next Solve::optimality_iteration() {
             default:
                 break;
             }
+            if (!report_unbounded()) {
+                end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
+                undo_release();
+                return Next::kEnd;
+            }
             end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
-            report_unbounded();
-        } else {
-            end(KernelStatus::kNoVerdict, KernelReason::kTerminalUntested);
+        } else if (judge_finished_point() == Work::kDone) {
+            ++count_.exit_answer_discarded;
+            return Next::kNewIteration;
         }
         return Next::kEnd;
     }
@@ -359,6 +364,9 @@ Solve::Work Solve::before_end(KernelReason reason, EndOf what) {
 }
 
 void Solve::report_multipliers() {
+    if (out_.multiplier_state == MultiplierState::kTested) {
+        return;
+    }
     out_.row_multipliers.assign(at(m_), 0.0);
     out_.bound_multipliers.assign(at(n_), 0.0);
     if (!two_.on || out_.status != KernelStatus::kIterationLimit || two_.evaluated.empty()) {
@@ -371,7 +379,9 @@ void Solve::report_multipliers() {
     if (!all_finite(out_.row_multipliers) || !all_finite(out_.bound_multipliers)) {
         out_.row_multipliers.assign(at(m_), 0.0); // the limit is still what ended the solve
         out_.bound_multipliers.assign(at(n_), 0.0);
+        return;
     }
+    out_.multiplier_state = MultiplierState::kUntested;
 }
 
 // ---- the choice of a direction ---------------------------------------------------------------
@@ -771,7 +781,7 @@ Solve::Work Solve::read_far_sides() {
     return Work::kAgain;
 }
 
-void Solve::report_unbounded() {
+bool Solve::report_unbounded() {
     std::vector<double> lower;
     std::vector<double> upper;
     callers_row_sides(lower, upper);
@@ -779,9 +789,14 @@ void Solve::report_unbounded() {
         rows(), lower, upper, std::span<const double>(p_.lower).first(at(n_)),
         std::span<const double>(p_.upper).first(at(n_)), p_.hessian(), x_, two_.direction,
         two_.slope_hi, two_.curvature_hi, p_.feasibility_tolerance);
+    if (!r.stands) {
+        ++out_.optimality.unbounded_withheld;
+        return false;
+    }
     out_.optimality.ray_exact = r.exact ? 1 : 0;
     out_.optimality.ray_length = r.length;
     out_.optimality.ray_fall = r.fall;
+    return true;
 }
 
 Solve::Work Solve::zero_step(const Stop &stop) {

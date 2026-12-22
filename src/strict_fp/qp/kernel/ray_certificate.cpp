@@ -434,8 +434,9 @@ HVEN_CERT_NOINLINE RayReport report_body(const ScaledRows &rows, std::span<const
         }
     }
     RayReport out;
+    out.stands = kappa_hi < 0.0 || !misses || product_is_zero(h, d);
     if (t == kInf) { // set, not computed: 0 times infinity is not a number
-        out.exact = kappa_hi < 0.0 || !misses || product_is_zero(h, d);
+        out.exact = out.stands;
         out.length = largest > 0.0 ? kInf : 0.0;
         out.fall = kInf;
         return out;

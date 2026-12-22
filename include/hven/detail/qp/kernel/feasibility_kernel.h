@@ -5,12 +5,14 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/crash.h>
 #include <hven/detail/qp/kernel/expand.h>
+#include <hven/detail/qp/kernel/finished_point.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
 #include <hven/detail/qp/kernel/price_rule.h>
 
@@ -136,11 +138,26 @@ enum class KernelStatus : std::uint8_t {
     kIterationLimit,
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
+    /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
+    /// the objective is convex, or the caller has said so, or the objective is proved to curve
+    /// upwards in every direction that keeps the working sides: then x is a strict local minimizer
+    /// of a problem that differs from this one within the tolerances of the tests, but for a side
+    /// with a very small multiplier, which can lie further away. finished->second_order says which
+    /// of the three. It does not say that the objective is within a tolerance of the best value,
+    /// and with the last of the three a better point can exist. No limit on the sum of the row
+    /// violations is read. kOptimal alone never stands for descent: the objective at x can be above
+    /// that of the start, and finished->caps.objective encloses it.
+    kOptimal,
+    kInexact,   ///< nothing was left to release, but one of these conditions is not met: the reason
     kNoVerdict, ///< the optimality phase needs a rule that this version does not have
 };
 enum class KernelReason : std::uint8_t {
     kNone,
-    kCrossedBounds,          ///< the bounds of `label` cross by more than the tolerance
+    /// The bounds of `label` cross by more than the feasibility tolerance: lower - upper > ftol.
+    /// The two sides of a row are judged with the same limit as those of a variable, although a
+    /// point can miss each of them by no more than ftol as long as lower - upper <= 2 ftol. So for
+    /// a row this end does not say that no point meets both sides within the tolerance.
+    kCrossedBounds,
     kFarkasCertificate,      ///< `multipliers` proves infeasibility
     kIterationCap,           ///< the iteration limit
     kPhase1Budget,           ///< half of it, at least 1
@@ -162,9 +179,18 @@ enum class KernelReason : std::uint8_t {
                          ///< test passed over may be real, and the direction does not lead to it or
                          ///< that is not decided: OptimalityCounters::far_undecided. x is the last
                          ///< point. `basis_reason` is set if a solve of that test failed
+    // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
+    kRowFeasibility, ///< a row is missed by more than its tolerance
+    kMultiplierSign, ///< a multiplier has the wrong sign
+    kStationarity,
+    kComplementarity,
+    kSecondOrderUnverified, ///< all four hold, but of the second order nothing is known, or there
+                            ///< is only an estimate. The point can even be a maximum
     // Of kNoVerdict.
     kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
-    kTerminalUntested,           ///< nothing is left to release: x can be optimal
+    kTerminalUntested,           ///< nothing is left to release. No solve ends with it: it names
+                                 ///< the answer in KernelOptions::trace and
+                                 ///< OptimalityCounters::exit_refactorized_end
     kReducedHessianNotAvailable, ///< x is a minimizer along a line
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
@@ -286,6 +312,10 @@ struct OptimalityCounters {
     Index far_small_pivots = 0;
     double far_pivot_min = 0.0;
     double far_pivot_max = 0.0;
+    Index unbounded_withheld = 0; ///< 1: the end is kDescentUncertified in place of kUnbounded. x
+                                  ///< misses a row (row_violation_abs), the curvature along the
+                                  ///< direction is 0 and H d is not, so that the slope can come
+                                  ///< from that violation alone
     // Of kUnbounded, at x and along the direction found.
     int ray_exact = -1; ///< 1: if any point meets all bounds and rows, the objective has no lower
                         ///< limit. 0: not proved. -1: another end
@@ -299,6 +329,8 @@ struct OptimalityCounters {
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
+    /// Of kBasis. Otherwise a status of the basis that did not end the solve: kSideOutOfReach,
+    /// FinishedPoint::second_order.
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 
@@ -321,22 +353,46 @@ struct KernelResult {
     /// [upper, lower] of every snapped pair. No entry weights a side that does not exist.
     std::vector<double> multipliers;
     /// By row and by variable, in the caller's units, with c + H x - A'y = z: the multipliers of
-    /// the optimality phase, y_i > 0 at a lower side. Not 0 only for kIterationLimit in that phase:
-    /// then they are those of the last evaluation of all multipliers since it last began. Nothing
-    /// has tested them, a sign can be wrong, and they can belong to the point before the last step.
-    /// All are 0 if one of them is not finite, or if there was no evaluation.
+    /// the optimality phase, y_i > 0 at a lower side. `multiplier_state` says how they are to be
+    /// read. Not 0 only for kOptimal and kInexact, where they are the tested pair, y_i of a wrong
+    /// sign within the tolerance set to 0, and for kIterationLimit in that phase, where they are
+    /// those of the last evaluation of all multipliers since it last began. In the second case all
+    /// are 0 if one of them is not finite, or if there was no evaluation.
     std::vector<double> row_multipliers;
     std::vector<double> bound_multipliers;
+    MultiplierState multiplier_state = MultiplierState::kZeroed;
+    std::vector<HeldBy> held_by; ///< by variable
+
+    /// Of kOptimal and kInexact. Also of an error that was found when the point was tested: a
+    /// multiplier that is not finite, kBoxContractViolation (caps.defect), or
+    /// kFeasibilityUncertified. Then the returned multipliers are 0 and not those that were read.
+    /// Empty at every other end.
+    std::optional<FinishedPoint> finished;
 
     /// The rows at x. The largest violation of a side of the caller's rows, in their units, summed
     /// exactly and rounded up, with its row; 0 and -1 if none is violated. For a crossed pair these
-    /// are the caller's two sides, so it can be positive at every point.
+    /// are the caller's two sides, so it can be positive at every point. If rows_beyond_tol is -1
+    /// it was not read and says nothing.
     double row_violation_abs = 0.0;
     Index row_violation_row = -1;
-    /// Rows that fail cert::read_rows; a crossed pair counts with the value or, once opened, the
-    /// range it was given. 0 for kFeasible. -1: not read, because the solve did not begin or its
-    /// floating-point mode was lost.
+    /// Rows that fail cert::read_rows. Where `finished` is given, a crossed pair counts with the
+    /// caller's two sides; elsewhere with the value or, once opened, the range it was given. 0 for
+    /// kFeasible. -1: not read, because the solve did not begin or its floating-point mode was
+    /// lost. The test allows for the rounding of double precision at these numbers, and that grows
+    /// with x: 0 alone does not say that the rows are met. At an end without an answer x can be
+    /// very long, and then only row_violation_abs shows it.
     Index rows_beyond_tol = -1;
+    /// Of an end that rests on the test of the rows: kFeasible, kOptimal, and kInexact but for
+    /// kRowFeasibility. 0: every row is met within the feasibility tolerance, in exact arithmetic
+    /// (row_violation_abs is at most that; for kFeasible a crossed pair is read as for
+    /// rows_beyond_tol). 1: a row is missed by more than that, but by no more
+    /// than a bound on the rounding of double precision at these numbers. That is no evidence for
+    /// or against infeasibility: a point within the tolerance may exist or not. -1: the end makes
+    /// no such statement.
+    int within_rounding_only = -1;
+    /// Whether the returned x passes cert::read_end_point, asked anew at the end. -1: not read, as
+    /// for rows_beyond_tol. It can be 1 with rows_beyond_tol > 0.
+    int endpoint_passed = -1;
 
     /// The last test of cert::read_end_point: the row whose residual was the largest part of its
     /// tolerance, both in the caller's units. -1 if there was no test, or no row with a finite

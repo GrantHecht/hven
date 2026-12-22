@@ -160,9 +160,12 @@ struct SideReading {
 
 /// What is proved about the points x + t d, t >= 0, as real numbers.
 struct RayReport {
-    /// No finite side is approached and, besides, the curvature is negative, or every component of
-    /// H d is 0, or x misses no side of a row. Then: if any point meets all bounds and rows, the
-    /// objective has no lower limit.
+    /// The curvature is negative, or every component of H d is 0, or x misses no side of a row, all
+    /// exactly. Otherwise the slope can come from the rows that x misses: it can be another one, or
+    /// none, at the points that meet them.
+    bool stands = false;
+    /// The same, and no finite side is approached. Then: if any point meets all bounds and rows,
+    /// the objective has no lower limit.
     bool exact = false;
     /// Up to the t at which the variable that moves most has moved this far, the points are inside
     /// all bounds and miss no row by more than the larger of the tolerance and what x misses it by.
