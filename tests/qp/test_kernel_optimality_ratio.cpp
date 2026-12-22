@@ -137,4 +137,69 @@ TEST(KernelOptimalityRatio, AQuotientThatOverflowsIsNoLimit) {
     EXPECT_EQ(r.blocker, 1);
 }
 
+// ---- the step to one side, and whether it may have length 0 ----
+
+TEST(KernelOptimalityRatio, TheStepToOneSide) {
+    EXPECT_EQ(optimality_step_to(bound(0, -6.0, 2.0), 1.0), 3.0); // a bound knows no limit
+    EXPECT_EQ(optimality_step_to(bound(0, 0.0, 2.0), 1.0), 0.0);
+    EXPECT_EQ(optimality_step_to(row(4, -6.0, 2.0, 1.0, 0.5), 9.0), 3.0);
+    EXPECT_EQ(optimality_step_to(row(4, 0.0, 2.0, 1.0, 0.5), 9.0), 0.25);
+    EXPECT_EQ(optimality_step_to(row(4, 0.0, 2.0, 1.0, 0.5), 0.125), 0.125);
+    EXPECT_EQ(optimality_step_to(row(4, 1.0, 2.0, 1.0, 0.5), 0.0), 0.0);
+}
+
+TEST(KernelOptimalityRatio, AStepMayBeZeroOnABoundOrWithinTheExpansion) {
+    EXPECT_TRUE(step_may_be_zero(bound(0, 0.0, 2.0)));
+    EXPECT_FALSE(step_may_be_zero(bound(0, -0x1p-1074, 2.0))); // it is not on the bound
+    EXPECT_TRUE(step_may_be_zero(row(4, -0.5, 2.0, 1.0, 0.5)));
+    EXPECT_TRUE(step_may_be_zero(row(4, 0.75, 2.0, 1.0, 0.5)));
+    EXPECT_FALSE(step_may_be_zero(row(4, -0.75, 2.0, 1.0, 0.5)));
+}
+
+// ---- the entering column ----
+
+struct Entering {
+    Index label;
+    bool sound;
+    bool passed;
+    bool operator==(const Entering &) const = default;
+};
+Entering enter(const std::vector<EnteringColumn> &columns) {
+    const EnteringChoice c = entering_column(columns);
+    return {c.index < 0 ? -1 : columns[static_cast<std::size_t>(c.index)].label, c.sound, c.passed};
+}
+
+TEST(KernelEnteringColumn, AColumnOfTheFactorComesBeforeTheCarriedOne) {
+    EXPECT_EQ(enter({{3, 1e-6, false, true}, {1, -9.0, true, true}}), (Entering{3, true, false}));
+    EXPECT_EQ(enter({{1, 9.0, true, true}, {3, 1e-6, false, true}, {4, -2e-6, false, true}}),
+              (Entering{4, true, false}));
+    EXPECT_EQ(enter({{5, 2.0, false, true}, {4, -2.0, false, true}, {6, 2.0, false, true}}),
+              (Entering{4, true, false}));
+    // At the limit, and just below it.
+    EXPECT_EQ(enter({{3, -kPivotTolerance, false, true}, {1, 9.0, true, true}}),
+              (Entering{3, true, false}));
+    EXPECT_EQ(enter({{3, std::nextafter(kPivotTolerance, 0.0), false, true}, {1, 9.0, true, true}}),
+              (Entering{1, true, false}));
+}
+
+TEST(KernelEnteringColumn, WithoutASoundEntryTheLargestEnters) {
+    EXPECT_EQ(enter({{1, 1e-12, true, true}}), (Entering{1, false, false}));
+    EXPECT_EQ(enter({{1, 2e-12, true, true}, {3, 1e-12, false, true}}),
+              (Entering{1, false, false}));
+    EXPECT_EQ(enter({{1, 1e-12, true, true}, {3, -1e-12, false, true}}),
+              (Entering{3, false, false})); // a tie goes to the factor
+    EXPECT_EQ(enter({{1, 0.0, true, true}}), (Entering{1, false, false}));
+}
+
+TEST(KernelEnteringColumn, ABarredColumnDoesNotEnter) {
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {4, 1.0, false, true}}), (Entering{4, true, true}));
+    EXPECT_EQ(enter({{3, 0.5, false, false}, {4, 1.0, false, true}}), (Entering{4, true, false}));
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1.0, true, true}}), (Entering{1, true, false}));
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 1e-12, true, true}}), (Entering{1, false, false}));
+    EXPECT_EQ(enter({{3, 5.0, false, false}, {1, 0.0, true, true}}), (Entering{-1, false, false}));
+    EXPECT_EQ(enter({{1, 1.0, true, false}}), (Entering{-1, false, false}));
+    EXPECT_EQ(enter({{1, 0.0, true, false}}), (Entering{-1, false, false}));
+    EXPECT_EQ(enter({}), (Entering{-1, false, false}));
+}
+
 } // namespace

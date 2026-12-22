@@ -53,4 +53,30 @@ struct OptimalityRatio {
 [[nodiscard]] OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double norm,
                                                      double limit, Index binding);
 
+/// The step that ends at `side`, for a limit >= 0: exactly to a bound; to a row side at least its
+/// expansion / rate, at most the limit.
+[[nodiscard]] double optimality_step_to(const HardSide &side, double limit);
+/// Whether a step that ends at `side` may be replaced by one of length 0, if it cannot be
+/// certified: x is on the bound, or the row side is no further away than its expansion.
+[[nodiscard]] bool step_may_be_zero(const HardSide &side);
+
+/// A column that can take the place of a basic label that ended a step. `entry` is the product of
+/// the column with the solution of B'z = e at that label's position.
+struct EnteringColumn {
+    Index label;
+    double entry;
+    bool carried; ///< the one that moved; every other one is in the factor of the reduced Hessian
+    bool allowed; ///< BasisLayer::entry_allowed
+};
+struct EnteringChoice {
+    Index index = -1;    ///< -1: every column that could enter is barred
+    bool sound = false;  ///< its entry has at least the size kPivotTolerance
+    bool passed = false; ///< a barred column of the factor has a larger entry
+};
+/// Of the allowed columns, first the one of the factor with the largest entry if that is sound,
+/// then the carried one if its entry is, then whichever has the largest entry, ties to the factor
+/// and to the smallest label. If only barred columns have an entry other than 0, none enters; if no
+/// column has one, an allowed one does.
+[[nodiscard]] EnteringChoice entering_column(std::span<const EnteringColumn> columns);
+
 } // namespace hven::detail::kernel

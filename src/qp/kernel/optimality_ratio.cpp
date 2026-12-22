@@ -62,7 +62,6 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
     OptimalityRatio out;
     out.binding = binding;
     out.limit = limit;
-    double reach = 0.0;
     for (std::size_t c = 0; c < sides.size(); ++c) {
         const HardSide &s = sides[c];
         if (!(s.rate >= kPivotTolerance * norm)) {
@@ -80,14 +79,67 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
         if (best == nullptr || s.rate > best->rate ||
             (s.rate == best->rate && s.label < best->label)) {
             out.blocker = static_cast<Index>(c);
-            reach = step;
         }
     }
     if (out.blocker >= 0) {
-        const HardSide &r = sides[static_cast<std::size_t>(out.blocker)];
-        out.step =
-            r.row ? std::min(limit, std::max(reach, r.expansion / r.rate)) : std::max(reach, 0.0);
+        out.step = optimality_step_to(sides[static_cast<std::size_t>(out.blocker)], limit);
     }
+    return out;
+}
+
+double optimality_step_to(const HardSide &side, double limit) {
+    const double reach = -side.residual / side.rate;
+    return side.row ? std::min(limit, std::max(reach, side.expansion / side.rate))
+                    : std::max(reach, 0.0);
+}
+
+bool step_may_be_zero(const HardSide &side) {
+    return side.row ? -side.residual <= side.expansion : side.residual == 0.0;
+}
+
+EnteringChoice entering_column(std::span<const EnteringColumn> columns) {
+    // The largest entry, ties to the factor and then to the smallest label.
+    const auto best = [&](auto &&among) {
+        Index out = -1;
+        for (std::size_t c = 0; c < columns.size(); ++c) {
+            const EnteringColumn &q = columns[c];
+            if (!among(q)) {
+                continue;
+            }
+            if (out >= 0) {
+                const EnteringColumn &p = columns[static_cast<std::size_t>(out)];
+                const double size = std::abs(q.entry);
+                const double size_p = std::abs(p.entry);
+                if (size < size_p ||
+                    (size == size_p && (q.carried != p.carried ? q.carried : q.label > p.label))) {
+                    continue;
+                }
+            }
+            out = static_cast<Index>(c);
+        }
+        return out;
+    };
+    const auto size_of = [&](Index c) {
+        return c < 0 ? 0.0 : std::abs(columns[static_cast<std::size_t>(c)].entry);
+    };
+    EnteringChoice out;
+    const Index factored = best([](const auto &q) { return q.allowed && !q.carried; });
+    const Index barred = best([](const auto &q) { return !q.allowed && !q.carried; });
+    const Index carried = best([](const auto &q) { return q.allowed && q.carried; });
+    for (const Index c : {factored, carried}) {
+        if (size_of(c) >= kPivotTolerance) {
+            out.index = c;
+            out.sound = true;
+            out.passed = c == factored && size_of(barred) > size_of(c);
+            return out;
+        }
+    }
+    const Index any = best([](const auto &q) { return q.allowed; });
+    const Index any_barred = best([](const auto &q) { return !q.allowed; });
+    if (size_of(any) == 0.0 && size_of(any_barred) > 0.0) {
+        return out;
+    }
+    out.index = any;
     return out;
 }
 
