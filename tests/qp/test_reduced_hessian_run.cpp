@@ -1,0 +1,639 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// One run over the superbasic labels: its matrix, its error and its bound against the exact reduced
+// Hessian, on the real basis layer; and with solvers that fail, change the basis, put it in another
+// order or are wrong. A solve that has to factorize again or repairs of its own accord is in
+// seam/test_reduced_hessian_run_seams.cpp.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/reduced_factor.h>
+#include <hven/detail/qp/kernel/reduced_hessian_run.h>
+#include <hven/detail/qp/kernel/terminal_caps.h>
+
+#include "qp/support/reduced_run_test_support.h"
+
+namespace {
+
+using namespace hven::reduced_run_test;
+using hven::basis_test::Draw;
+using hven::basis_test::Scene;
+using hven::basis_test::sigma_min_at_least;
+using hven::detail::basis::BasisLayer;
+using hven::detail::basis::LabelState;
+using hven::detail::basis::LayerEvent;
+using hven::detail::cert::EvidenceClass;
+using S = LabelState;
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr EvidenceClass kProven = EvidenceClass::kCertified;
+constexpr EvidenceClass kEstimate = EvidenceClass::kIndicated;
+
+class ReducedHessianRun : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        if (!hven::detail::cert::FpEnvGuard::supported()) {
+            GTEST_SKIP() << "no guard for this environment";
+        }
+    }
+};
+
+// Answers from a list, in the order of the calls: x and y for each label.
+class Scripted final : public BasisSolver {
+  public:
+    std::vector<Index> basic;
+    BasisSigma given{kProven, 1.0};
+    std::vector<Values> x; // by basic label
+    std::vector<Values> y;
+    int calls = 0;
+    mutable int asked = 0; // for sigma or labels
+
+    std::span<const Index> labels() const override {
+        ++asked;
+        return basic;
+    }
+    BasisSigma sigma() const override {
+        ++asked;
+        return given;
+    }
+    Answer solve(std::span<const double> /*rhs*/, std::span<double> out) override {
+        const Values &from = x.at(static_cast<std::size_t>(calls++ / 2));
+        for (std::size_t k = 0; k < basic.size(); ++k) {
+            out[at(basic[k])] = from.at(k);
+        }
+        return Answer::kSolved;
+    }
+    Answer solve_transpose(std::span<const double> /*c*/, std::span<double> out) override {
+        const Values &from = y.at(static_cast<std::size_t>(calls++ / 2));
+        std::copy(from.begin(), from.end(), out.begin());
+        return Answer::kSolved;
+    }
+};
+
+// Another solver with something done after each call, counted from 0: the result can be changed, or
+// another answer given.
+class Hooked final : public BasisSolver {
+  public:
+    using After = std::function<std::optional<Answer>(int call, std::span<double> result)>;
+    Hooked(BasisSolver &inner, After after) : inner_(inner), after_(std::move(after)) {}
+    std::optional<BasisSigma> given;
+
+    std::span<const Index> labels() const override { return inner_.labels(); }
+    BasisSigma sigma() const override { return given ? *given : inner_.sigma(); }
+    Answer solve(std::span<const double> rhs, std::span<double> x) override {
+        const Answer a = inner_.solve(rhs, x);
+        return after_(calls_++, x).value_or(a);
+    }
+    Answer solve_transpose(std::span<const double> c, std::span<double> y) override {
+        const Answer a = inner_.solve_transpose(c, y);
+        return after_(calls_++, y).value_or(a);
+    }
+
+  private:
+    BasisSolver &inner_;
+    After after_;
+    int calls_ = 0;
+};
+
+// Three rows and five columns, the first three basic; then x1 leaves for the slack of row 1, so the
+// slack stands between structurals until the basis is factorized again. Superbasic: x1, x3, and the
+// slack of row 0.
+struct Fixture {
+    Scene t{Problem::from_rows(
+        {{2.0, 1.0, 0.0, 1.0, 0.0}, {1.0, 0.0, 3.0, 0.0, 1.0}, {0.0, 1.0, 1.0, 2.0, 1.0}})};
+    BasisLayer layer;
+    std::vector<Index> reduced{1, 3, 5};
+    Dense h = Dense(5, Values(5, 0.0));
+
+    Fixture() {
+        std::vector<S> seed(8, S::kNonbasic);
+        seed[0] = seed[1] = seed[2] = S::kBasic;
+        EXPECT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+        EXPECT_EQ(layer.exchange({1, 6}, t.point()).event, LayerEvent::kDone);
+        for (const Index l : reduced) {
+            EXPECT_TRUE(layer.to_superbasic(l));
+        }
+        for (std::size_t j = 0; j < 5; ++j) {
+            h[j][j] = 2.0;
+        }
+        h[0][1] = h[1][0] = 0.3;
+        h[2][3] = h[3][2] = -0.7;
+    }
+};
+
+// ---- against exact arithmetic ------------------------------------------------------------------
+
+// Small bases with slacks, updated factors among them, H positive definite, singular or indefinite;
+// and the same with solutions that are wrong by up to 2^-12 of their size.
+TEST_F(ReducedHessianRun, AgainstTheExactReducedHessian) {
+    Draw draw(20261222);
+    int proved = 0;
+    int proved_slack = 0;
+    int proved_updated = 0;
+    int refused_definite = 0;
+    int not_definite = 0;
+    int estimates = 0;
+    int wrong_solutions = 0;
+    for (int c = 0; c < 1500; ++c) {
+        SCOPED_TRACE(c);
+        const Index m = 1 + draw.below(3);
+        const Index n = m + 1 + draw.below(4);
+        Problem p = hven::basis_test::random_problem(draw, m, n, 60);
+        if (draw.below(2) == 0) {
+            for (double &v : p.value) {
+                v *= 0.1;
+            }
+        }
+        const Dense h = random_hessian(draw, at(n));
+        const Scene t(p);
+        std::vector<S> seed(at(n + m), S::kNonbasic);
+        for (Index k = 0; k < m; ++k) {
+            seed[at(draw.below(n + m))] = S::kBasic; // a short or singular basis is completed
+        }
+        BasisLayer layer;
+        ASSERT_NE(layer.start(p.view(), t.box(), seed, t.point()).event, LayerEvent::kStatus);
+        for (Index k = 0; k < 2; ++k) {
+            const Index entering = draw.below(n + m);
+            const Index leaving = layer.labels()[at(draw.below(m))];
+            if (layer.state(entering) != S::kBasic && layer.factor().usable() &&
+                std::abs(entry_of(p, layer.labels(), leaving, entering)) > 0.05) {
+                ASSERT_NE(layer.exchange({leaving, entering}, t.point()).event,
+                          LayerEvent::kStatus);
+            }
+        }
+        if (draw.below(2) == 0) {
+            ASSERT_NE(layer.certify(t.point()).event, LayerEvent::kStatus);
+        }
+        if (!layer.factor().usable()) {
+            continue;
+        }
+        std::vector<Index> reduced;
+        for (Index l = n + m - 1; l >= 0; --l) {
+            const bool chosen = draw.below(3) != 0;
+            if (layer.state(l) == S::kNonbasic && chosen && reduced.size() < 4) {
+                ASSERT_TRUE(layer.to_superbasic(l));
+                reduced.push_back(l);
+            }
+        }
+        const double off =
+            draw.below(3) == 0 ? std::ldexp(1.0, -12 - static_cast<int>(draw.below(30))) : 0.0;
+        const Index updates = layer.factor().updates();
+        const std::vector<Index> basic(layer.labels().begin(), layer.labels().end());
+        LayerSolver inner(layer, t.point());
+        Hooked solver(inner, [&](int /*call*/, std::span<double> out) {
+            for (double &v : out) {
+                v += off * v; // 0 stays 0: x is by label
+            }
+            return std::nullopt;
+        });
+        const ReducedRun run = run_on(p, h, reduced, solver);
+        ASSERT_EQ(inner.outcome().event, LayerEvent::kDone);
+        expect_consistent(run, reduced.size());
+        if (reduced.empty()) {
+            EXPECT_TRUE(run.positive_definite);
+            continue;
+        }
+        EXPECT_EQ(run.columns, static_cast<Index>(reduced.size()));
+        EXPECT_EQ(run.sigma.evidence,
+                  layer.factor().certified_bound().defined() ? kProven : kEstimate);
+        const bool true_sigma = sigma_min_at_least(p.basis(basic), m, run.sigma.value);
+        if (run.sigma.evidence == kProven) {
+            ASSERT_TRUE(true_sigma);
+        } else {
+            ++estimates;
+        }
+        const ExactReduced exact(p, h, basic, reduced);
+        const bool definite = exact.positive_definite();
+        not_definite += definite ? 0 : 1;
+        if (true_sigma) { // then everything is proven, whatever the solutions are
+            EXPECT_TRUE(exact.within(run)) << run.error;
+            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.lambda.value));
+            EXPECT_TRUE(!run.positive_definite || definite);
+        }
+        if (run.positive_definite) {
+            ++proved;
+            proved_slack += reduced.front() >= n ? 1 : 0;
+            proved_updated += updates > 0 ? 1 : 0;
+            wrong_solutions += off != 0.0 ? 1 : 0;
+        } else if (definite && off == 0.0) {
+            ++refused_definite;
+        }
+    }
+    EXPECT_GT(proved, 400);
+    EXPECT_GT(proved_slack, 150);
+    EXPECT_GT(proved_updated, 100);
+    EXPECT_GT(not_definite, 300);
+    EXPECT_GT(estimates, 200);
+    EXPECT_GT(wrong_solutions, 60);
+    EXPECT_LT(refused_definite, 20);
+}
+
+// The columns are wrong by a known amount, so that a bound which is not read shows.
+TEST_F(ReducedHessianRun, TheErrorCoversAWrongSolution) {
+    // B = 1, a = 1, H_BB = 0, H_BS = 1, H_SS = 4: M = 2. z_B wrong by 2^-10 changes it by as much.
+    const Problem p = Problem::from_rows({{1.0, 1.0}});
+    const Dense h{{0.0, 1.0}, {1.0, 4.0}};
+    Scripted solver;
+    solver.basic = {0};
+    solver.x = {{-1.0 + 0x1p-10}};
+    solver.y = {{1.0}};
+    const ReducedRun run = run_on(p, h, {1}, solver);
+    ASSERT_TRUE(run.positive_definite);
+    EXPECT_EQ(run.matrix, (Values{2.0 + 0x1p-10}));
+    EXPECT_GE(run.error, 0x1p-10);
+    EXPECT_LT(run.error, 1.5 * 0x1p-10); // sqrt(2)
+    EXPECT_GT(run.lambda.value, 0.9);
+    EXPECT_LE(run.lambda.value, 1.0); // half the estimate, less the error
+    EXPECT_GE(run.factorizations, 2);
+    EXPECT_EQ(solver.calls, 2);
+}
+
+// ---- sigma -------------------------------------------------------------------------------------
+
+// A basic and a superbasic column with the entry 2^-35 in the only row: sigma_min(B) = 2^-35. The
+// exact M is -a^2/2, a = 2^-20, and the solution, wrong by a, makes it +a^2/2. An estimate of sigma
+// that is 4 times too large calls that positive definite. The result says that it was an estimate,
+// and a report from it is no certificate although the basis is certified.
+TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesAnIndication) {
+    const double b = 0x1p-35;
+    const double a = 0x1p-20;
+    const Problem p = Problem::from_rows({{b, b}});
+    const Dense h{{-1.0, -1.0 + a}, {-1.0 + a, -1.0 + 2.0 * a - 0.5 * a * a}};
+    Scripted solver;
+    solver.basic = {0};
+    solver.x = {{-1.0 + a}};
+    solver.y = {{0.0}};
+    ASSERT_FALSE(ExactReduced(p, h, {0}, {1}).positive_definite());
+
+    const auto report = [&](const ReducedRun &run) {
+        hven::detail::cert::SecondOrderEvidence e;
+        e.basis = kProven;
+        e.sigma_certified = e.sigma_indicated = b;
+        e.reduced_positive_definite = run.positive_definite;
+        e.reduced_sigma_class = run.sigma.evidence;
+        e.reduced_sigma = run.sigma.value;
+        return second_order(e);
+    };
+    solver.given = {kEstimate, 4.0 * b};
+    const ReducedRun fooled = run_on(p, h, {1}, solver);
+    expect_consistent(fooled, 1);
+    EXPECT_TRUE(fooled.positive_definite);
+    EXPECT_EQ(fooled.sigma.evidence, kEstimate);
+    EXPECT_EQ(fooled.sigma.value, 4.0 * b);
+    EXPECT_EQ(report(fooled), hven::detail::cert::SecondOrder::kIndicated);
+
+    solver.calls = 0;
+    solver.given = {kProven, b};
+    const ReducedRun right = run_on(p, h, {1}, solver);
+    expect_consistent(right, 1);
+    EXPECT_FALSE(right.positive_definite);
+    EXPECT_EQ(right.reason, ReducedReason::kErrorTooLarge);
+    EXPECT_EQ(right.matrix, fooled.matrix);
+    EXPECT_EQ(report(right), hven::detail::cert::SecondOrder::kUnverified);
+}
+
+// Two nearly parallel columns: first the estimate, then the bound of a reading.
+TEST_F(ReducedHessianRun, SigmaIsThatOfTheFactorization) {
+    const Scene t(Problem::from_rows({{1.0, 1.0, 1.0}, {1.0, 1.0 + 0x1p-20, 0.0}}));
+    const Dense h{{4.0, 0.0, 0.0}, {0.0, 4.0, 0.0}, {0.0, 0.0, 4.0}};
+    BasisLayer layer;
+    ASSERT_EQ(
+        layer
+            .start(t.p.view(), t.box(),
+                   std::vector<S>{S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic},
+                   t.point())
+            .event,
+        LayerEvent::kDone);
+    const std::vector<double> b = t.p.basis(layer.labels());
+    const BasisSigma estimate = basis_sigma(layer.factor());
+    EXPECT_EQ(estimate.evidence, kEstimate);
+    EXPECT_LE(estimate.value, layer.factor().sigma_ind() / std::sqrt(2.0));
+    EXPECT_NEAR(estimate.value / layer.factor().sigma_ind(), 1.0 / std::sqrt(2.0), 1e-15);
+    LayerSolver first(layer, t.point());
+    const ReducedRun before = run_on(t.p, h, {2}, first);
+    EXPECT_EQ(before.sigma.evidence, kEstimate);
+    EXPECT_EQ(before.sigma.value, estimate.value);
+
+    ASSERT_EQ(layer.certify(t.point()).event, LayerEvent::kDone);
+    LayerSolver second(layer, t.point());
+    const ReducedRun after = run_on(t.p, h, {2}, second);
+    EXPECT_EQ(after.sigma.evidence, kProven);
+    EXPECT_EQ(after.sigma.value, layer.factor().certified_bound().sigma_lo);
+    EXPECT_TRUE(sigma_min_at_least(b, 2, after.sigma.value));
+    EXPECT_EQ(after.matrix, before.matrix);
+    ASSERT_TRUE(after.positive_definite);
+    const ExactReduced exact(t.p, h, {layer.labels()[0], layer.labels()[1]}, {2});
+    EXPECT_TRUE(exact.within(after));
+    EXPECT_TRUE(exact.at_least(after.lambda.value));
+}
+
+// The basis is factorized again in the middle of a run, and its order changes. A bound of sigma
+// that was read before still holds, and the matrix is still the right one.
+TEST_F(ReducedHessianRun, AFactorizationInTheMiddleOfARun) {
+    int reordered = 0;
+    for (int when = 0; when < 6; ++when) {
+        SCOPED_TRACE(when);
+        Fixture f;
+        ASSERT_EQ(f.layer.certify(f.t.point()).event, LayerEvent::kDone);
+        const std::vector<Index> before(f.layer.labels().begin(), f.layer.labels().end());
+        ASSERT_EQ(f.layer.factor().updates(), 1);
+        LayerSolver inner(f.layer, f.t.point());
+        Hooked solver(inner, [&](int call, std::span<double> /*out*/) {
+            if (call == when) {
+                EXPECT_EQ(f.layer.refactorize(f.t.point(), 2).event, LayerEvent::kDone);
+            }
+            return std::nullopt;
+        });
+        const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
+        const std::vector<Index> after(f.layer.labels().begin(), f.layer.labels().end());
+        reordered += before != after ? 1 : 0;
+        expect_consistent(run, 3);
+        ASSERT_TRUE(run.positive_definite) << to_string(run.reason);
+        EXPECT_EQ(run.sigma.evidence, kProven);
+        for (const std::vector<Index> &order : {before, after}) {
+            EXPECT_TRUE(sigma_min_at_least(f.t.p.basis(order), 3, run.sigma.value));
+        }
+        const ExactReduced exact(f.t.p, f.h, after, f.reduced);
+        EXPECT_TRUE(exact.within(run));
+        EXPECT_TRUE(exact.at_least(run.lambda.value));
+        EXPECT_LT(run.error, 1e-12);
+    }
+    EXPECT_EQ(reordered, 6);
+}
+
+// A real repair in the middle of a run: the bound of sigma belongs to a basis that is gone. The run
+// ends there, whether the solver says so or claims a solution.
+TEST_F(ReducedHessianRun, ARepairInTheMiddleOfARunLeavesNoBound) {
+    for (const bool honest : {true, false}) {
+        for (int when = 0; when < 6; ++when) {
+            SCOPED_TRACE(when);
+            SCOPED_TRACE(honest);
+            Fixture f;
+            ASSERT_EQ(f.layer.certify(f.t.point()).event, LayerEvent::kDone);
+            LayerSolver inner(f.layer, f.t.point());
+            Hooked solver(
+                inner,
+                [&](int call, std::span<double> /*out*/) -> std::optional<BasisSolver::Answer> {
+                    if (call != when) {
+                        return std::nullopt;
+                    }
+                    EXPECT_EQ(f.layer.repair_refuted(f.t.point()).event, LayerEvent::kRepaired);
+                    return honest ? BasisSolver::Answer::kBasisChanged
+                                  : BasisSolver::Answer::kSolved;
+                });
+            const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
+            expect_consistent(run, 3);
+            EXPECT_FALSE(run.positive_definite);
+            EXPECT_EQ(run.reason, ReducedReason::kBasisChanged);
+            EXPECT_EQ(run.label, f.reduced[at(when / 2)]);
+            EXPECT_EQ(run.columns, when / 2);
+        }
+    }
+}
+
+// ---- runs without a solve ----------------------------------------------------------------------
+
+TEST_F(ReducedHessianRun, WithoutASuperbasicLabel) {
+    const Problem p = Problem::from_rows({{1.0, 1.0}});
+    const Dense h{{-1.0, 0.0}, {0.0, -1.0}}; // no direction is left, so H does not matter
+    Scripted solver;
+    solver.basic = {0};
+    for (const BasisSigma s : {BasisSigma{kProven, 0.5}, BasisSigma{kEstimate, 0.0}}) {
+        solver.given = s;
+        const ReducedRun run = run_on(p, h, {}, solver);
+        expect_consistent(run, 0);
+        EXPECT_TRUE(run.positive_definite);
+        EXPECT_FALSE(run.lambda.defined);
+        EXPECT_EQ(run.sigma.evidence, s.evidence);
+        EXPECT_EQ(run.sigma.value, s.value);
+        EXPECT_EQ(run.runs, 0);
+        EXPECT_EQ(run.columns, 0);
+        EXPECT_EQ(run.factorizations, 0);
+    }
+    EXPECT_EQ(solver.calls, 0);
+}
+
+TEST_F(ReducedHessianRun, WithoutRowsTheSolverIsNotUsed) {
+    const Problem p = Problem::from_rows({});
+    Problem two = p;
+    two.n = 2;
+    two.start = {0, 0, 0};
+    Scripted solver;
+    solver.given = {kEstimate, 0.0};
+    const ReducedRun run = run_on(two, {{2.0, 1.0}, {1.0, 2.0}}, {1, 0}, solver);
+    expect_consistent(run, 2);
+    ASSERT_TRUE(run.positive_definite);
+    EXPECT_EQ(run.matrix, (Values{2.0, 1.0, 1.0, 2.0}));
+    EXPECT_EQ(run.sigma.evidence, kProven);
+    EXPECT_EQ(run.sigma.value, kInf);
+    EXPECT_GT(run.lambda.value, 0.4);
+    EXPECT_LE(run.lambda.value, 1.0);
+    EXPECT_EQ(run.runs, 1);
+    EXPECT_EQ(run.columns, 2);
+    EXPECT_TRUE(run_on(two, {{-1.0, 0.0}, {0.0, -1.0}}, {}, solver).positive_definite);
+
+    const ReducedRun saddle = run_on(two, {{1.0, 2.0}, {2.0, 1.0}}, {0, 1}, solver);
+    expect_consistent(saddle, 2);
+    EXPECT_FALSE(saddle.positive_definite);
+    EXPECT_EQ(saddle.reason, ReducedReason::kNotFactorized);
+    EXPECT_EQ(solver.calls + solver.asked, 0);
+}
+
+// ---- the reasons -------------------------------------------------------------------------------
+
+TEST_F(ReducedHessianRun, ASolveWithoutASolutionEndsTheRun) {
+    using Answer = BasisSolver::Answer;
+    for (const Answer answer : {Answer::kFailed, Answer::kBasisChanged}) {
+        for (int when = 0; when < 6; ++when) {
+            SCOPED_TRACE(when);
+            Fixture f;
+            LayerSolver inner(f.layer, f.t.point());
+            int calls = 0;
+            Hooked solver(inner, [&](int call, std::span<double> /*out*/) -> std::optional<Answer> {
+                ++calls;
+                return call == when ? std::optional(answer) : std::nullopt;
+            });
+            const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
+            expect_consistent(run, 3);
+            EXPECT_FALSE(run.positive_definite);
+            EXPECT_EQ(run.reason, answer == Answer::kFailed ? ReducedReason::kSolveFailed
+                                                            : ReducedReason::kBasisChanged);
+            EXPECT_EQ(run.label, f.reduced[at(when / 2)]);
+            EXPECT_EQ(run.runs, 1);
+            EXPECT_EQ(run.columns, when / 2);
+            EXPECT_EQ(calls, when + 1); // nothing is asked of the basis afterwards
+        }
+    }
+}
+
+// The solution is 1e310, and nothing is wrong with the basis: the layer ends with a status.
+TEST_F(ReducedHessianRun, TheLayersStatusIsAReasonAndNoException) {
+    const Scene t(Problem::from_rows({{1e-3, 1e307}}));
+    const Dense h(2, Values(2, 0.0));
+    BasisLayer layer;
+    ASSERT_EQ(layer
+                  .start(t.p.view(), t.box(),
+                         std::vector<S>{S::kBasic, S::kSuperbasic, S::kNonbasic}, t.point())
+                  .event,
+              LayerEvent::kDone);
+    LayerSolver solver(layer, t.point());
+    EXPECT_EQ(solver.outcome().event, LayerEvent::kDone);
+    const ReducedRun run = run_on(t.p, h, {1}, solver);
+    expect_consistent(run, 1);
+    EXPECT_EQ(run.reason, ReducedReason::kSolveFailed);
+    EXPECT_EQ(run.label, 1);
+    EXPECT_EQ(solver.outcome().event, LayerEvent::kStatus);
+    EXPECT_EQ(solver.outcome().reason, hven::detail::basis::BasisReason::kNonfiniteSolve);
+}
+
+TEST_F(ReducedHessianRun, ASigmaThatIsNotUsableCostsTheBoundAndNotTheMatrix) {
+    for (const double value : {0.0, -1.0, kNaN, kInf}) {
+        SCOPED_TRACE(value);
+        Fixture f;
+        LayerSolver inner(f.layer, f.t.point());
+        const ReducedRun right = run_on(f.t.p, f.h, f.reduced, inner);
+        ASSERT_TRUE(right.positive_definite);
+        Hooked solver(inner, [](int, std::span<double>) { return std::nullopt; });
+        solver.given = BasisSigma{kProven, value};
+        const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
+        expect_consistent(run, 3);
+        EXPECT_FALSE(run.positive_definite);
+        EXPECT_EQ(run.reason, ReducedReason::kSigma);
+        EXPECT_EQ(run.matrix, right.matrix);
+        EXPECT_EQ(run.columns, 3);
+        EXPECT_EQ(run.factorizations, 0);
+    }
+}
+
+TEST_F(ReducedHessianRun, NumbersThatOverflow) {
+    const Problem p = Problem::from_rows({{1.0, 1.0, 1.0}});
+    Scripted solver;
+    solver.basic = {0};
+    solver.y = {{0.0}, {0.0}};
+    solver.x = {{-1.0}, {-1.0}};
+    const double big = 0.9 * std::numeric_limits<double>::max();
+    // H z for x2: big + big. The first column is formed.
+    ReducedRun run =
+        run_on(p, {{-big, 0.0, big}, {0.0, 1.0, 0.0}, {big, 0.0, 1.0}}, {1, 2}, solver);
+    expect_consistent(run, 2);
+    EXPECT_EQ(run.reason, ReducedReason::kNotFinite);
+    EXPECT_EQ(run.label, 2);
+    EXPECT_EQ(run.columns, 1);
+    // An entry of M that overflows with a finite product: h_z = 0 there, y = big and a = 3.
+    solver.calls = 0;
+    solver.y = {{big}};
+    run = run_on(Problem::from_rows({{1.0, 3.0, 0.0}}), Dense(3, Values(3, 0.0)), {1}, solver);
+    expect_consistent(run, 1);
+    EXPECT_EQ(run.reason, ReducedReason::kNotFinite);
+    EXPECT_EQ(run.label, 1);
+    EXPECT_EQ(run.columns, 1);
+
+    // sigma is > 0 and finite, but a residual divided by it is not: x2 has no bound, M is there.
+    solver.calls = 0;
+    solver.y = {{0.0}, {0.0}};
+    solver.x = {{-1.0}, {-1.0 + 0x1p-10}};
+    solver.given = {kProven, 1e-320};
+    const Dense unit{{0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    run = run_on(p, unit, {1, 2}, solver);
+    expect_consistent(run, 2);
+    EXPECT_FALSE(run.positive_definite);
+    EXPECT_EQ(run.reason, ReducedReason::kColumnBound);
+    EXPECT_EQ(run.label, 2);
+    EXPECT_EQ(run.matrix, (Values{1.0, 0.0, 0.0, 1.0}));
+    EXPECT_EQ(run.factorizations, 0);
+}
+
+TEST_F(ReducedHessianRun, EveryReasonHasAName) {
+    using R = ReducedReason;
+    std::vector<std::string> names;
+    for (const R r : {R::kNone, R::kUnsupported, R::kSolveFailed, R::kBasisChanged, R::kNotFinite,
+                      R::kSigma, R::kColumnBound, R::kNotFactorized, R::kErrorTooLarge}) {
+        names.emplace_back(to_string(r));
+        EXPECT_NE(names.back(), "?");
+        EXPECT_EQ(std::count(names.begin(), names.end(), names.back()), 1);
+    }
+}
+
+// ---- what a caller relies on -------------------------------------------------------------------
+
+// The second run knows nothing of the first or of one in between.
+TEST_F(ReducedHessianRun, NothingIsKeptBetweenTwoRuns) {
+    Fixture f;
+    LayerSolver solver(f.layer, f.t.point());
+    const ReducedRun first = run_on(f.t.p, f.h, f.reduced, solver);
+    ASSERT_TRUE(first.positive_definite);
+    Dense negative = f.h;
+    negative[3][3] = -100.0;
+    EXPECT_FALSE(run_on(f.t.p, negative, {3}, solver).positive_definite);
+    const ReducedRun second = run_on(f.t.p, f.h, f.reduced, solver);
+    EXPECT_EQ(second.matrix, first.matrix);
+    EXPECT_EQ(second.error, first.error);
+    EXPECT_EQ(second.lambda.value, first.lambda.value);
+    EXPECT_EQ(second.columns, 3);
+    EXPECT_FALSE(solver.refactorized());
+}
+
+TEST_F(ReducedHessianRun, TheMatrixIsThatOfTheReducedFactor) {
+    Fixture f;
+    LayerSolver solver(f.layer, f.t.point());
+    const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
+    ASSERT_TRUE(run.positive_definite);
+    hven::detail::cert::ReducedFactor factor(3);
+    for (std::size_t j = 0; j < 3; ++j) {
+        const std::span<const double> column = std::span(run.matrix).subspan(3 * j, j + 1);
+        ASSERT_TRUE(factor.append(f.reduced[j], column));
+    }
+    const Values appended{factor.entry(0, 0), factor.entry(0, 1), factor.entry(1, 2),
+                          factor.entry(2, 2)};
+    ASSERT_TRUE(factor.make(run.matrix));
+    EXPECT_EQ(appended, (Values{factor.entry(0, 0), factor.entry(0, 1), factor.entry(1, 2),
+                                factor.entry(2, 2)}));
+}
+
+TEST_F(ReducedHessianRun, WrongInputIsRefused) {
+    Fixture f;
+    LayerSolver solver(f.layer, f.t.point());
+    const auto refused = [&](std::vector<Index> reduced) {
+        EXPECT_THROW((void)run_on(f.t.p, f.h, reduced, solver), std::invalid_argument);
+    };
+    refused({-1});
+    refused({8});
+    refused({3, 5, 3});
+    refused({3, 0}); // basic
+    refused({6});    // a basic slack
+    EXPECT_THROW((void)run_on(f.t.p, Dense(4, Values(4, 0.0)), {3}, solver), std::invalid_argument);
+    Problem bad = f.t.p;
+    bad.row[0] = 3;
+    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+    bad = f.t.p;
+    bad.start[1] = 9;
+    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+    bad = f.t.p;
+    bad.value.pop_back();
+    EXPECT_THROW((void)run_on(bad, f.h, {3}, solver), std::invalid_argument);
+
+    Scripted wrong;
+    for (const std::vector<Index> &basic :
+         {std::vector<Index>{0, 1}, {0, 1, 1}, {0, 1, 8}, {0, 1, -1}}) {
+        wrong.basic = basic;
+        EXPECT_THROW((void)run_on(f.t.p, f.h, {3}, wrong), std::invalid_argument);
+    }
+    EXPECT_EQ(wrong.calls, 0);
+}
+
+} // namespace

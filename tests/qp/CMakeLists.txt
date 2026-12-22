@@ -69,15 +69,17 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_kernel_price_rule.cpp
         test_known_answers.cpp
         test_optimality_phase.cpp
+        test_reduced_hessian_run.cpp
     )
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp
-        seam/test_optimality_phase_seams.cpp)
+        seam/test_optimality_phase_seams.cpp seam/test_reduced_hessian_run_seams.cpp)
 else()
     _hven_claim_test_sources(hven_qp_tests test_feasibility_kernel.cpp test_kernel_crash.cpp
         test_kernel_expand.cpp test_kernel_optimality_ratio.cpp test_kernel_problem.cpp
         test_kernel_price_rule.cpp test_kernel_far_sides.cpp test_known_answers.cpp
-        test_optimality_phase.cpp
-        seam/test_feasibility_kernel_seams.cpp seam/test_optimality_phase_seams.cpp)
+        test_optimality_phase.cpp test_reduced_hessian_run.cpp
+        seam/test_feasibility_kernel_seams.cpp seam/test_optimality_phase_seams.cpp
+        seam/test_reduced_hessian_run_seams.cpp)
 endif()
 # ... and none of its files compiles where NaN and infinity are assumed away.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
