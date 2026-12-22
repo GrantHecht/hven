@@ -118,6 +118,21 @@ BasisReason reason_of(Factored f) {
     return BasisReason::kNone;
 }
 
+// What is known about a basis MATRIX, whether or not its factors stand.
+struct MatrixFacts {
+    std::uint32_t accepted_entries = 0; // the ladder entries accepted on it
+    bool factored = false;              // a working factorization of it gave factors
+    LatchRecord latch;
+    bool work_jumin_valid = false; // of its last kOk working factorization
+    SmallestDiagonal work_jumin;
+    RankEvidence evidence = RankEvidence::kNone;
+    double sigma_ind = 0.0;
+    double kappa_ind = kInf;
+    bool norms_valid = false;
+    double b_inf = 0.0;
+    double b_one = 0.0;
+};
+
 } // namespace
 
 std::string_view to_string(BasisReason reason) {
@@ -155,7 +170,7 @@ std::string_view to_string(BasisReason reason) {
         fmt::format("to_string(BasisReason): unrecognized value ({})", static_cast<int>(reason)));
 }
 
-struct BasisFactor::Impl {
+struct BasisFactor::Impl : MatrixFacts {
     enum class Side : std::uint8_t { kForward, kTranspose };
     enum class Attempt : std::uint8_t { kPass, kFail, kNonfinite };
     enum class Scope : std::uint8_t { kOutside, kInside };
@@ -190,29 +205,27 @@ struct BasisFactor::Impl {
     std::vector<Index> pos; // label -> position, -1 if not basic
 
     bool usable = false;
-    std::uint32_t accepted_entries = 0; // the ladder entries accepted on this basis matrix
-    int entry = 0;                      // the ladder entry of the standing factorization
-    double theta_work = 0.0;            // the singularity tolerance it was made at
+    int entry = 0;           // the ladder entry of the standing factorization
+    double theta_work = 0.0; // the singularity tolerance it was made at
     Index update_count = 0;
     bool after_unstable = false;
     double l_max = 0.0;
     double kappa_u = 0.0;
     bool kappa_defined = false;
 
-    LatchRecord latch;
-    bool work_jumin_valid = false; // of the last kOk working factorization of this basis matrix
-    SmallestDiagonal work_jumin;
+    struct References {
+        bool set = false;
+        double x = 0.0;
+        double pi = 0.0;
+    } ref;
 
-    RankEvidence evidence = RankEvidence::kNone;
-    double sigma_ind = 0.0;
-    double kappa_ind = kInf;
-    bool references_set = false;
-    double x_ref = 0.0;
-    double pi_ref = 0.0;
-
-    bool norms_valid = false;
-    double b_inf = 0.0;
-    double b_one = 0.0;
+    struct Held { // what put_back() returns to
+        std::vector<Index> labels;
+        MatrixFacts facts;
+        int entry = 0;
+        References ref;
+        BasisEndings endings;
+    } held;
 
     BasisCounters count;
     std::vector<double> xw, piw, rw, dw, cw;
@@ -288,16 +301,8 @@ struct BasisFactor::Impl {
         return order;
     }
 
-    // Everything that is known about the basis MATRIX, not about its factors.
-    void basis_changed() {
-        latch = LatchRecord{};
-        accepted_entries = 0;
-        work_jumin_valid = false;
-        norms_valid = false;
-        evidence = RankEvidence::kNone;
-        sigma_ind = 0.0;
-        kappa_ind = kInf;
-    }
+    [[nodiscard]] MatrixFacts &facts() { return *this; }
+    void basis_changed() { facts() = MatrixFacts{}; }
 
     // ---- the two LU objects ----------------------------------------------------------------
 
@@ -411,6 +416,7 @@ struct BasisFactor::Impl {
         entry = e;
         theta_work = theta;
         update_count = 0;
+        factored = factored || result == Factored::kOk || result == Factored::kSingular;
         if (result == Factored::kOk) {
             work_jumin = jumin;
             work_jumin_valid = jumin.label >= 0;
@@ -433,6 +439,76 @@ struct BasisFactor::Impl {
                                 jumin.label, jumin.row, theta};
         }
         return result;
+    }
+
+    PivotSelection select_pivots(const MatrixView &w, const std::vector<Index> *columns) {
+        set_tolerances(rank, opt.tol.singularity);
+        ++count.rank_factorizations;
+        PivotSelection out;
+        const auto status = [&]() -> Factored {
+            try {
+#ifdef HVEN_TESTING
+                using Seam = testing::BasisFactorSeam;
+                if (Seam::on_select) {
+                    if (const auto answer = Seam::on_select()) {
+                        return *answer == Seam::Status::kNonFinite ? Factored::kNonfinite
+                                                                   : Factored::kOutOfStorage;
+                    }
+                }
+#endif
+                const lusol::CscView<Index> view{w.rows, w.cols, w.col_start, w.row_index,
+                                                 w.values};
+                switch (columns == nullptr
+                            ? rank.factorize(view)
+                            : rank.factorize(view, lusol::ColumnSelection<Index>{*columns, -1.0})) {
+                case lusol::FactorStatus::kOk:
+                    return Factored::kOk;
+                case lusol::FactorStatus::kSingular:
+                    return Factored::kSingular;
+                case lusol::FactorStatus::kNonFiniteFactors:
+                    return Factored::kNonfinite;
+                case lusol::FactorStatus::kOutOfStorage:
+                    return Factored::kOutOfStorage;
+                case lusol::FactorStatus::kNonFiniteInput:
+                case lusol::FactorStatus::kNoDiagonalPivot:
+                    break;
+                }
+                contract_violation();
+                return Factored::kContractViolation;
+            } catch (const std::logic_error &) {
+                contract_violation();
+                return Factored::kContractViolation;
+            } catch (const std::runtime_error &) {
+                return Factored::kInternalError;
+            }
+        }();
+        if (status == Factored::kNonfinite) {
+            ++count.br_nonfinite;
+            out.inconclusive = true;
+            return out;
+        }
+        if (reason_of(status) != BasisReason::kNone) {
+            out.reason = this->status(reason_of(status)).reason;
+            return out;
+        }
+        const auto p = rank.row_order();
+        const auto q = rank.column_order();
+        std::vector<char> bad(p.size(), 0);
+        for (const lusol::Singularity &s : rank.singularities()) {
+            if (s.position < static_cast<Index>(p.size())) {
+                bad[static_cast<std::size_t>(s.position)] = 1;
+            }
+        }
+        for (std::size_t k = 0; k < p.size(); ++k) {
+            if (k >= q.size()) {
+                out.rows_left.push_back(p[k]);
+            } else if (bad[k] != 0) {
+                out.deficient.push_back({p[k], q[k]});
+            } else {
+                out.pivoted.push_back({p[k], q[k]});
+            }
+        }
+        return out;
     }
 
     // ---- outcomes --------------------------------------------------------------------------
@@ -463,13 +539,22 @@ struct BasisFactor::Impl {
         case BasisReason::kRepairNoEvidence:
             ++count.repair_no_evidence;
             break;
-        // Raised by the layers above this one.
-        case BasisReason::kNone:
         case BasisReason::kLuNonfiniteSpike:
+            ++count.lu_nonfinite_spike;
+            break;
         case BasisReason::kRowResidual:
+            ++count.row_residual;
+            break;
         case BasisReason::kTerminalResidual:
+            ++count.terminal_residual;
+            break;
         case BasisReason::kRepairNsCap:
+            ++count.repair_ns_cap;
+            break;
         case BasisReason::kRepairBarred:
+            ++count.repair_barred;
+            break;
+        case BasisReason::kNone:
             break;
         }
         BasisOutcome out;
@@ -501,11 +586,8 @@ struct BasisFactor::Impl {
         if (d.label < 0) {
             return status(BasisReason::kRepairNoEvidence);
         }
-        if (cause == RepairCause::kLadderExhausted) {
-            ++count.repair_ladder_exhausted;
-        } else {
-            ++count.repair_nonfinite_removed;
-        }
+        count.repair_ladder_exhausted += cause == RepairCause::kLadderExhausted ? 1 : 0;
+        count.repair_nonfinite_removed += cause == RepairCause::kNonfiniteRecheck ? 1 : 0;
         return repair(cause, {{d.label, d.row}});
     }
 
@@ -607,6 +689,47 @@ struct BasisFactor::Impl {
             return out;
         }
         return status(BasisReason::kNonfiniteSolve);
+    }
+
+    BasisOutcome read_refuted() {
+        usable = false;
+        BasisOutcome out;
+        if (!latched_rank_reading(out)) {
+            out = remove_smallest_diagonal(RepairCause::kRefuted);
+        }
+        evidence = RankEvidence::kRefuted;
+        return out;
+    }
+
+    BasisOutcome accept_slack_basis(const Recomputation &data) {
+        if (std::any_of(lab.begin(), lab.end(), [&](Index l) { return l < a.cols; })) {
+            contract_violation();
+            return status(BasisReason::kLuContractViolation);
+        }
+        std::vector<Removal> flags;
+        const Factored f = factor_working(1, opt.tol.singularity, flags);
+        double norm_x = 0.0;
+        double norm_pi = 0.0;
+        if (f == Factored::kOk) {
+            const Attempt s = stability(data, norm_x, norm_pi);
+            if (s == Attempt::kPass) {
+                ref = {true, norm_x, norm_pi};
+                sigma_ind = 1.0;
+                kappa_ind = 1.0;
+                evidence = RankEvidence::kIndicated;
+                accepted_entries |= entry_bit(entry);
+                usable = true;
+                return {};
+            }
+            if (s == Attempt::kNonfinite) {
+                return status(BasisReason::kNonfiniteSolve);
+            }
+        }
+        if (reason_of(f) != BasisReason::kNone) {
+            return status(reason_of(f));
+        }
+        contract_violation(); // -I has no elimination: nothing can flag, overflow or be unstable
+        return status(BasisReason::kLuContractViolation);
     }
 
     // ---- the inverse-norm estimate ---------------------------------------------------------
@@ -735,13 +858,11 @@ struct BasisFactor::Impl {
     // The factorization passed the stability test: the growth and condition triggers, the
     // estimate, at most one rank-revealing factorization, and the reference norms.
     BasisOutcome accept(const Recomputation &data, double norm_x, double norm_pi) {
-        if (!references_set) {
-            x_ref = norm_inf(data.rhs);
-            pi_ref = norm_inf(cw);
-            references_set = true;
+        if (!ref.set) {
+            ref = {true, norm_inf(data.rhs), norm_inf(cw)};
         }
-        const bool grew = !(norm_x <= opt.tol.growth * std::max(1.0, x_ref)) ||
-                          !(norm_pi <= opt.tol.growth * std::max(1.0, pi_ref));
+        const bool grew = !(norm_x <= opt.tol.growth * std::max(1.0, ref.x)) ||
+                          !(norm_pi <= opt.tol.growth * std::max(1.0, ref.pi));
         const bool ill = kappa_defined && !(kappa_u <= opt.tol.condition);
         double gamma = 0.0;
         const bool estimated = inverse_norm(gamma);
@@ -753,8 +874,7 @@ struct BasisFactor::Impl {
         }
         sigma_ind = estimated ? 1.0 / gamma : 0.0;
         kappa_ind = estimated ? b_one * gamma : kInf;
-        x_ref = norm_x;
-        pi_ref = norm_pi;
+        ref = {true, norm_x, norm_pi};
         evidence = RankEvidence::kIndicated;
         accepted_entries |= entry_bit(entry);
         usable = true;
@@ -861,8 +981,8 @@ struct BasisFactor::Impl {
     }
 
     // `rhs` is by position on the transpose side, in the order before the call.
-    BasisOutcome checked_solve(const Recomputation &data, Side side, std::span<const double> rhs,
-                               std::span<double> out) {
+    BasisOutcome checked_solve(const RecomputationSource &source, Side side,
+                               std::span<const double> rhs, std::span<double> out) {
         if (!usable || !all_finite(rhs)) {
             contract_violation();
             return status(BasisReason::kLuContractViolation);
@@ -871,6 +991,15 @@ struct BasisFactor::Impl {
         if (first == Attempt::kPass) {
             return {};
         }
+        if (update_count == 0 && first == Attempt::kNonfinite) {
+            return nonfinite_decision();
+        }
+        Recomputation data;
+        if (!source(data)) {
+            usable = false;
+            return status(BasisReason::kNonfiniteSolve);
+        }
+        check_data(data);
         std::vector<double> moved(rhs.begin(), rhs.end());
         Attempt now = first;
         if (update_count > 0) {
@@ -898,13 +1027,17 @@ struct BasisFactor::Impl {
         return climb(data, Scope::kOutside, opt.tol.singularity, entry + 1, &pending);
     }
 
-    template <class F> BasisOutcome tracked(const Recomputation &data, F &&f) {
+    void check_data(const Recomputation &data) const {
         if (data.rhs.size() != lab.size() || data.cost.size() != pos.size()) {
             throw std::invalid_argument(fmt::format(
                 "BasisFactor: the recomputation has {} right-hand side and {} cost entries; {} "
                 "rows and {} labels are needed",
                 data.rhs.size(), data.cost.size(), lab.size(), pos.size()));
         }
+    }
+
+    template <class F> BasisOutcome tracked(const Recomputation &data, F &&f) {
+        check_data(data);
         return tracked(std::forward<F>(f));
     }
 
@@ -1111,7 +1244,7 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     s.pos.assign(static_cast<std::size_t>(a.rows + a.cols), -1);
     s.assign_labels(labels);
     s.basis_changed();
-    s.references_set = false;
+    s.ref = {};
     s.after_unstable = false;
     s.entry = 0;
 }
@@ -1124,6 +1257,26 @@ void BasisFactor::set_basis(std::span<const Index> labels) {
     s.assign_labels(labels);
     if (!same) {
         s.basis_changed();
+    }
+}
+
+void BasisFactor::try_basis(std::span<const Index> labels) {
+    Impl &s = *impl_;
+    s.held = {s.lab, s.facts(), s.entry, s.ref, s.count};
+    set_basis(labels);
+}
+
+void BasisFactor::put_back(bool uncounted) {
+    Impl &s = *impl_;
+    if (s.held.labels.empty()) {
+        throw std::logic_error("BasisFactor::put_back: no basis was held by try_basis");
+    }
+    s.assign_labels(s.held.labels);
+    s.facts() = s.held.facts;
+    s.entry = s.held.entry;
+    s.ref = s.held.ref;
+    if (uncounted) {
+        static_cast<BasisEndings &>(s.count) = s.held.endings;
     }
 }
 
@@ -1150,6 +1303,27 @@ BasisOutcome BasisFactor::factorize(const Recomputation &data, int entry) {
     });
 }
 
+BasisOutcome BasisFactor::accept_slack_basis(const Recomputation &data) {
+    Impl &s = *impl_;
+    return s.tracked(data, [&] { return s.accept_slack_basis(data); });
+}
+
+BasisOutcome BasisFactor::read_after_overflow() { return impl_->nonfinite_decision(); }
+BasisOutcome BasisFactor::read_refuted() { return impl_->read_refuted(); }
+
+PivotSelection BasisFactor::select_pivots(std::span<const Index> columns) {
+    const std::vector<Index> order(columns.begin(), columns.end());
+    return impl_->select_pivots(impl_->a, &order);
+}
+PivotSelection BasisFactor::select_pivots(const MatrixView &w) {
+    return impl_->select_pivots(w, nullptr);
+}
+
+BasisOutcome BasisFactor::end(BasisReason reason, bool keep_factors) {
+    impl_->usable = impl_->usable && keep_factors;
+    return impl_->status(reason);
+}
+
 BasisOutcome BasisFactor::reading(const Recomputation &data, double theta) {
     Impl &s = *impl_;
     return s.tracked(data, [&] { return s.reading(data, theta); });
@@ -1164,18 +1338,39 @@ void check_vectors(Index m, std::size_t in, std::size_t out) {
 }
 } // namespace
 
-BasisOutcome BasisFactor::solve(const Recomputation &data, std::span<const double> b,
+BasisOutcome BasisFactor::solve(const RecomputationSource &source, std::span<const double> b,
                                 std::span<double> x) {
     Impl &s = *impl_;
     check_vectors(s.m(), b.size(), x.size());
-    return s.tracked(data, [&] { return s.checked_solve(data, Impl::Side::kForward, b, x); });
+    return s.tracked([&] { return s.checked_solve(source, Impl::Side::kForward, b, x); });
+}
+
+BasisOutcome BasisFactor::solve_transpose(const RecomputationSource &source,
+                                          std::span<const double> c, std::span<double> y) {
+    Impl &s = *impl_;
+    check_vectors(s.m(), c.size(), y.size());
+    return s.tracked([&] { return s.checked_solve(source, Impl::Side::kTranspose, c, y); });
+}
+
+namespace {
+RecomputationSource given(const Recomputation &data) {
+    return [&data](Recomputation &out) {
+        out = data;
+        return true;
+    };
+}
+} // namespace
+
+BasisOutcome BasisFactor::solve(const Recomputation &data, std::span<const double> b,
+                                std::span<double> x) {
+    impl_->check_data(data);
+    return solve(given(data), b, x);
 }
 
 BasisOutcome BasisFactor::solve_transpose(const Recomputation &data, std::span<const double> c,
                                           std::span<double> y) {
-    Impl &s = *impl_;
-    check_vectors(s.m(), c.size(), y.size());
-    return s.tracked(data, [&] { return s.checked_solve(data, Impl::Side::kTranspose, c, y); });
+    impl_->check_data(data);
+    return solve_transpose(given(data), c, y);
 }
 
 UpdateReport BasisFactor::replace(Index leaving, Index entering) {
@@ -1193,6 +1388,7 @@ Index BasisFactor::position(Index label) const {
 }
 bool BasisFactor::usable() const { return impl_->usable; }
 Index BasisFactor::updates() const { return impl_->update_count; }
+bool BasisFactor::factored() const { return impl_->factored; }
 bool BasisFactor::refactorization_due() const {
     return !impl_->usable || impl_->work.refactorization_advice().due();
 }
@@ -1202,11 +1398,16 @@ double BasisFactor::sigma_ind() const { return impl_->sigma_ind; }
 double BasisFactor::condition_estimate() const { return impl_->kappa_ind; }
 bool BasisFactor::factor_condition(double &kappa) const {
     kappa = impl_->kappa_u;
+#ifdef HVEN_TESTING
+    if (impl_->kappa_defined && testing::BasisFactorSeam::on_condition) {
+        testing::BasisFactorSeam::on_condition(kappa);
+    }
+#endif
     return impl_->kappa_defined;
 }
 const LatchRecord &BasisFactor::latch() const { return impl_->latch; }
-double BasisFactor::reference_x() const { return impl_->x_ref; }
-double BasisFactor::reference_pi() const { return impl_->pi_ref; }
+double BasisFactor::reference_x() const { return impl_->ref.x; }
+double BasisFactor::reference_pi() const { return impl_->ref.pi; }
 const BasisCounters &BasisFactor::counters() const { return impl_->count; }
 
 FactorExport BasisFactor::export_factors() const {

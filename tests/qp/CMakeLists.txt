@@ -14,6 +14,7 @@
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
     test_basis_factor.cpp
+    test_basis_layer.cpp
     test_basis_lu_assumptions.cpp
     test_degeneracy_bands.cpp
     test_descent_certificate.cpp
@@ -114,6 +115,7 @@ hven_add_seam_executable(hven_qp_seam_tests
     WHOLE_LIBRARY
     SOURCES
         seam/test_basis_factor_seams.cpp
+        seam/test_basis_layer_seams.cpp
         seam/test_dense_solve_wound_seams.cpp
         seam/test_ipqp_seams.cpp
         seam/test_qp_anti_cycling_arm.cpp

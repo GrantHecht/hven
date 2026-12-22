@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -65,7 +66,8 @@ enum class BasisReason : std::uint8_t {
 /// The counter's name, e.g. "lu_ladder_exhausted"; "none" for kNone.
 [[nodiscard]] std::string_view to_string(BasisReason reason);
 
-struct BasisCounters {
+/// What ended a solve or cost a basis a column.
+struct BasisEndings {
     // One per BasisReason, in its order.
     Index lu_ladder_exhausted = 0;
     Index lu_nonfinite_factors = 0;
@@ -81,14 +83,17 @@ struct BasisCounters {
     Index repair_no_evidence = 0;
     Index repair_barred = 0;
 
+    Index repair_ladder_exhausted = 0; ///< exhaustions that turned into a column removal
+    Index repair_nonfinite_removed = 0;
+    Index repair_fallback_working_jumin = 0;
+};
+
+struct BasisCounters : BasisEndings {
     Index unstable_repeat = 0; ///< kUnstable on the first update after a kUnstable refactorization
     Index lu_nonfinite_update = 0; ///< updates that overflowed
     Index br_nonfinite = 0;        ///< rank-revealing factorizations that overflowed
     Index br_latch_reused = 0;     ///< triggers answered by the latch record
     Index ladder_steps = 0;
-    Index repair_ladder_exhausted = 0; ///< exhaustions that turned into a column removal
-    Index repair_nonfinite_removed = 0;
-    Index repair_fallback_working_jumin = 0;
 
     Index working_factorizations = 0;
     Index rank_factorizations = 0;
@@ -121,6 +126,7 @@ enum class RepairCause : std::uint8_t {
     kFlagged,          ///< a rank-revealing factorization or a reading flagged the columns
     kLadderExhausted,  ///< no entry was stable: the smallest-diagonal column goes
     kNonfiniteRecheck, ///< the recomputation overflowed: the smallest-diagonal column goes
+    kRefuted,          ///< a certified reading refuted the basis: the smallest-diagonal column goes
 };
 
 struct BasisOutcome {
@@ -142,6 +148,11 @@ struct Recomputation {
     std::span<const double> rhs;
     std::span<const double> cost;
 };
+
+/// Forms the recomputation's data when a factorization turns out to be needed. False: the data
+/// overflow, which ends the solve as the overflow of a solve a decision needs. The data must stay
+/// valid until the call that asked for them returns.
+using RecomputationSource = std::function<bool(Recomputation &)>;
 
 /// One rank-revealing answer, kept once per basis matrix. A trigger that fires while `set` reuses
 /// it, so one basis matrix never costs two rank-revealing factorizations.
@@ -238,6 +249,23 @@ struct RawFactors {
 /// Builds the triangular factors and checks them; every failure is a status, never an exception.
 [[nodiscard]] FactorExport build_export(const RawFactors &raw);
 
+/// What a rank-revealing factorization of a rectangular selection says. pivoted[k] is the
+/// {row, column} of the k-th pivot that was not flagged; `deficient` pairs each column that was
+/// flagged or not pivoted with the row at its place; `rows_left` are the remaining rows without a
+/// pivot. Columns are indices of the selection (or of the matrix, without one).
+struct PivotSelection {
+    BasisReason reason = BasisReason::kNone; ///< a status: nothing below is set
+    bool inconclusive = false;               ///< it overflowed: nothing below is set
+    struct Pivot {
+        Index row;
+        Index column;
+        bool operator==(const Pivot &) const = default;
+    };
+    std::vector<Pivot> pivoted;
+    std::vector<Pivot> deficient;
+    std::vector<Index> rows_left;
+};
+
 class BasisFactor {
   public:
     explicit BasisFactor(const BasisOptions &options = {});
@@ -253,6 +281,13 @@ class BasisFactor {
     /// A new label set on the same data; the latch is kept iff the set is unchanged. No factors
     /// afterwards.
     void set_basis(std::span<const Index> labels);
+    /// set_basis(labels) for a basis that may have to be given up: put_back() returns to the
+    /// present labels, to what is known about their matrix (rank reading, estimates, accepted
+    /// ladder entries), to the ladder entry and to the reference norms. No factors afterwards in
+    /// either case. With `uncounted`, the counters forget which statuses and column removals the
+    /// abandoned basis asked for, since none of them happened; the work done stays counted.
+    void try_basis(std::span<const Index> labels);
+    void put_back(bool uncounted = false);
 
     /// Factorizes the current basis at ladder entry `entry` (1..kLadderEntries) and evaluates it:
     /// status, stability test (a failure climbs the ladder), growth and condition triggers, the
@@ -282,12 +317,42 @@ class BasisFactor {
     /// ladder removes the smallest-diagonal column.
     BasisOutcome reading(const Recomputation &data, double theta);
 
+    /// The all-slack basis, which ends a repair that nothing else ended: status, stability test and
+    /// reference norms only; its smallest singular value is 1 exactly, so sigma_ind() is 1 and no
+    /// trigger is read. A contract violation if a structural is basic.
+    BasisOutcome accept_slack_basis(const Recomputation &data);
+
+    /// The reaction to a non-finite solve output the caller obtained on fresh factors: one
+    /// rank-revealing factorization unless this basis matrix has had one. Its flags ask for a
+    /// repair; otherwise the status nonfinite_solve.
+    BasisOutcome read_after_overflow();
+
+    /// The basis was proved near-singular by a certified reading: it must lose a column. The flags
+    /// of the rank-revealing factorization, or the smallest-diagonal column if it flags nothing.
+    /// Never accepts.
+    BasisOutcome read_refuted();
+
+    /// A rank-revealing factorization of the m x columns.size() matrix with these labels as
+    /// columns (columns.size() <= m, slacks first in row order), or of any matrix `w`. Neither the
+    /// basis nor its factors are touched.
+    PivotSelection select_pivots(std::span<const Index> columns);
+    PivotSelection select_pivots(const MatrixView &w);
+
+    /// Counts `reason` and returns the status; without `keep_factors` no solve or update may
+    /// follow until the next factorization.
+    BasisOutcome end(BasisReason reason, bool keep_factors);
+
     /// Solves B x = b (b by row, x by position) / B' y = c (c by position, y by row) for a
     /// decision, with the checks: finite output, residual test, one refinement, one
     /// refactorization of updated factors, one ladder pass. On kAccepted the solution is in x / y.
     /// `c` is in the order before the call.
     BasisOutcome solve(const Recomputation &data, std::span<const double> b, std::span<double> x);
     BasisOutcome solve_transpose(const Recomputation &data, std::span<const double> c,
+                                 std::span<double> y);
+    /// The same with data that are formed only if the solve has to refactorize.
+    BasisOutcome solve(const RecomputationSource &source, std::span<const double> b,
+                       std::span<double> x);
+    BasisOutcome solve_transpose(const RecomputationSource &source, std::span<const double> c,
                                  std::span<double> y);
 
     /// Replaces the basic column `leaving` by `entering`, which takes its position. Needs usable
@@ -302,6 +367,8 @@ class BasisFactor {
     /// The factors are those of the labelled basis and were accepted: solves and updates may run.
     [[nodiscard]] bool usable() const;
     [[nodiscard]] Index updates() const;
+    /// A working factorization of this basis matrix has produced factors, accepted or not.
+    [[nodiscard]] bool factored() const;
     /// Any refactorization trigger is due: update count, fill, an unstable update.
     [[nodiscard]] bool refactorization_due() const;
     /// The ladder entry of the last working factorization, accepted or not; updates keep it.

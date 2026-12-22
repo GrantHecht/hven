@@ -1761,6 +1761,10 @@ library arrives: no deviation, no `notices/` entry.
   counts as leaving no usable factors.
 * `on_solve(kind, output)` may alter the output of a forward, transposed or spike solve.
 * `on_update(result)` may alter the outcome, the diagonal or the norm of a column replacement.
+* `on_select()` may answer a rectangular pivot selection (a short starting basis, a re-basis) with an overflow
+  or an exhausted storage cap.
+* `on_condition(kappa)` may alter the condition reading `factor_condition()` returns. Finite input can
+  make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
 
 **Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
 place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the
@@ -1768,6 +1772,10 @@ rank-revealing factorization alone, a residual that fails on fresh factors, the 
 **What it is not faithful for:** after an injected update outcome the library's factors are those of the real
 update, so a test may read the labels, the flags and the counters, not solve with the factors. What the library
 itself does is asserted without the seam, in `BasisLuAssumptions.*`.
+
+The same hooks drive the basis layer above it (`BasisLayerSeams.*`): each reaction to an update outcome, the
+rounds of a repair, a re-basis that is given up, and a random run that checks the stated bounds on
+factorizations and removals.
 
 ## The linear injectors through the public handles (M8)
 
