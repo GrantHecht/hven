@@ -87,16 +87,28 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    is the nested l1 mode (`kL1Nested`). The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
    (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting
    `advanced.restoration_mode` selects them too.
-   - In both modes, when the restoration subproblem converges at a point within
-     `100 * common.feasibility_tol` of feasible (the nested mode measures the largest violation,
-     the proximal mode the sum), the phase resumes from it without the infeasibility-reduction
-     test against the entry point that its other exit requires (in the nested mode, also without
-     the per-iteration reduction ratchet).
-   - In the nested mode the exit test compares the largest violation of the original constraints
-     with the entry point's sum of violations, and the same largest violation is what the
-     acceptance strategy is given at the exit (the funnel's width is re-based on it under
-     `kFunnel`; the filter gains it as an entry under `kFilter`), while the line search of
-     `kFilter` and `kFunnel` measures sums.
+   - In the proximal mode, when the restoration subproblem converges at a point whose sum of
+     violations is within `100 * common.feasibility_tol`, the phase resumes from it without the
+     infeasibility-reduction test against the entry point that its other exit requires. The nested
+     mode has no such exit: it returns only from a point that passes its return test. A converged
+     point the test refuses ends the solve `infeasible`, or, if its largest violation is within that
+     bound, tightens the phase's tolerances (once) and, refused again, ends it `stalled` or
+     `infeasible`.
+   - The `acceptable` status needs `termination.acceptable_iterations` consecutive iterates inside
+     the acceptable tolerances, and the count includes iterates recorded during a restoration phase,
+     whose residuals are the restoration subproblem's. The first iterate after a return can
+     therefore complete the window. That iterate passes the acceptable tolerances for your problem,
+     but the ones before it may not have. We have seen this only with very loose acceptable
+     tolerances.
+   - Around a phase, some reported numbers can be the restoration subproblem's instead of your
+     problem's. The history and trace record of the iteration that enters a nested phase carries
+     the subproblem's residuals although it is not marked `recovering`. When a phase returns in the
+     last allowed iteration (status `iteration_limit`), the result's `convergence` fields, and `f`
+     after an optimize phase, come from an earlier iterate of the phase, so `f` is not the objective
+     at the returned `x`. And with a divergence tolerance lowered far below its default, a solve can
+     end `diverging` on the subproblem's residuals. *Today:* the iteration callback's event for the
+     entering iteration shows your problem's values, and in the second case the shared `feasibility`
+     and `stationarity` fields are NaN; evaluate your objective at `x` if you need its value there.
 4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog

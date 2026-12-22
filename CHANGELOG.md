@@ -29,6 +29,68 @@ reads the first level-2 heading as the release's version. At the release it beco
   a larger crossing is reported infeasible there), which the verifier refuses, the solver keeps
   its previous reading.
 
+#### Interior point
+
+- **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
+  point that is not stationary, right after it entered feasibility restoration.** A nested
+  restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary
+  variables that absorb the constraint violation, so its first point has almost no violation of the
+  phase's own constraints. If that point also passed the phase's own convergence test, the phase's
+  verdict was returned as the verdict of the whole solve, with `convergence.feasibility` near 0
+  while the shared `feasibility` and `stationarity` fields were NaN. Two wrong answers were
+  possible:
+  - an infeasible point. The complementarity the phase starts with is at least as large as the
+    violation, so this needs a complementarity tolerance above the violation and a feasibility
+    tolerance below it. For `optimal` these are `termination.complementarity_tol` (by default it
+    follows `common.optimality_tol`) and `common.feasibility_tol`; for `acceptable`,
+    `termination.acceptable_complementarity_tol` and the acceptable equality and inequality
+    tolerances (or the convergence tolerance, where that is the larger). The phase's stationarity
+    must pass its tolerance too. The smallest case found for `optimal` is: minimize `x^2/2` subject
+    to `x^2 + 1e-3 <= 0` from `x = 0` with `optimality_tol = 1` and `feasibility_tol = 1e-6`, which
+    ended `optimal` with a violation of 1e-3. The same program ended `acceptable` with
+    `optimality_tol = 1e-6`, once the acceptable stationarity and complementarity tolerances were 1,
+    the acceptable feasibility tolerances 1e-6 and `acceptable_iterations` 1. With the default
+    tolerances the violation is within what each status allows: 1e-6 for `optimal`, 1e-4 for
+    `acceptable`;
+  - a point within the feasibility tolerance at which the objective is not stationary, because the
+    phase's test does not contain the objective's gradient. This does not need unequal tolerances:
+    it was seen with the optimality and feasibility tolerances both 1. The default tolerances do not
+    exclude it; we have not observed it with them.
+
+  Now a convergence verdict taken while the phase is active does not end the solve as `optimal` or
+  `acceptable`. Such a solve goes on in the phase. It either returns to your problem and continues,
+  or ends there: `infeasible`, `stalled`, at a limit, `diverging`, `numerical_error`, or
+  `interrupted`. A callback or stop token that stops the solve at that point now ends it
+  `interrupted`, where the false verdict used to win. One related gap remains, in how the window of
+  consecutive acceptable iterates counts across a restoration phase: see
+  [known limitations](docs/known-limitations.md), "Interior-point restoration exits".
+
+  If you use loose tolerances with the interior-point solver, re-run the solves that ended `optimal`
+  or `acceptable` with NaN in `feasibility`, and those that ended `acceptable` with
+  `returned_best_iterate` true and `counters.restoration_entries` above 0 (under
+  `common.return_best` `kOnAnyNonOptimal` the false `acceptable` returned the best iterate, whose
+  `feasibility` is finite).
+- **Fixed: two reporting errors of `common.return_best` after a restoration phase.** When a phase
+  had returned to the original problem before the solve ended, the result's `convergence` fields
+  could describe another iterate than the best one that was returned (or read past the end of the
+  iteration history). They are now the best iterate's whenever the best iterate is returned. And a
+  solve whose last allowed iteration left restoration set `returned_best_iterate` although it
+  returned the point restoration had reached; the flag is now set only when the best iterate is
+  what is returned (`best_iterate` holds it in either case). In that last case `f` and the
+  `convergence` fields still come from an earlier iterate of the phase (known limitations, same
+  entry). Nothing else about the option changes; it is off by default.
+
+  The same two corrections reach some solves that never enter restoration: in a
+  `IpmPhase::kSolve` phase with the watchdog and a restoration mode on, a feasibility stall
+  detected inside an open watchdog window also drops an iterate from the history. After it the
+  `convergence` fields could describe the wrong iterate, and when it happened in the last allowed
+  iteration `returned_best_iterate` was claimed for a point that was not the best one.
+- **Fixed: the tiny-step rule no longer acts inside a proximal restoration phase**
+  (`kProximalSwitch`). Two numerically insignificant steps in a row ask the solver to reduce the
+  barrier parameter or, when it cannot, to stop. In a `IpmPhase::kSolve` phase with a line search
+  on, a restoration phase could start between the second such step and that request, which could
+  then stop the solve at the phase's first iterate.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP
