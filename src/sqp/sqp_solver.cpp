@@ -3195,6 +3195,8 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
             // alone and can be accepted. A NaN objective makes the context
             // non-finite, so every such trial takes the rejection path.
             ev.f = std::numeric_limits<double>::quiet_NaN();
+            // No derivative was read; the zeros of a values-only bundle are no data.
+            ev.grad.setConstant(std::numeric_limits<double>::quiet_NaN());
         }
         return ev;
     } catch (const EvaluationError &e) {

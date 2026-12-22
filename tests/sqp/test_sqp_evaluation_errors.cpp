@@ -1870,6 +1870,71 @@ TEST(SqpEvaluationErrors, AnExitThatClearsItsMultipliersClearsThemInTheCallersVa
     }
 }
 
+// Feasible, from a start point one rounding below its bound, where the Hessian is not finite: the
+// solve moves the point onto the bound and evaluates the model there anew.
+Def start_below_a_bound(double weight) {
+    Def d;
+    d.label = "start_below_a_bound";
+    d.x0 = vec2(-1e-16, 0.5);
+    d.xl = vec2(0.0, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 2.0);
+    d.gu = d.gl;
+    d.f = [weight](const VectorXd &x) { return weight * (3.0 * x(0) + 0.5 * x.squaredNorm()); };
+    d.grad = [weight](const VectorXd &x) { return VectorXd(weight * (x + vec2(3.0, 0.0))); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x.sum()); };
+    d.jac = [](const VectorXd &) { return MatrixXd(MatrixXd::Ones(1, 2)); };
+    d.hess = [weight](const VectorXd &x, double of, const VectorXd &) {
+        MatrixXd H = weight * of * MatrixXd::Identity(2, 2);
+        if (x(0) < 0.0) {
+            H(0, 0) = kInf;
+        }
+        return H;
+    };
+    return d;
+}
+
+// Where the model fails at the point moved onto the bound, no subproblem is solved with what the
+// failed evaluation left, and nothing of the point before is reported.
+TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
+    for (const bool scaled : {false, true}) {
+        const Def d = start_below_a_bound(scaled ? 1e3 : 1.0);
+        SqpOptions o;
+        o.project_start_point = false;
+        o.row_scaling = scaled;
+        const Outcome clean = run(make(d), o);
+        ASSERT_EQ(clean.r.status, SolveStatus::kOptimal) << clean.r.message;
+        ASSERT_EQ(clean.r.counters.diagnostics.nonfinite_box_projections, 1) << "premise";
+        const VectorXd moved = vec2(0.0, 0.5);
+        for (const Kind kind : {Kind::kF, Kind::kGrad, Kind::kG, Kind::kJac}) {
+            for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                SCOPED_TRACE(fmt::format("{} {} {}", scaled ? "rows" : "unscaled", name(kind),
+                                         mode == Mode::kThrow ? "throw" : "nan"));
+                auto nlp = make(d, mode);
+                nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+                    return k == kind && x == moved;
+                };
+                const Outcome t = run(nlp, o);
+                ASSERT_FALSE(t.threw_evaluation);
+                EXPECT_EQ(nlp->failed(), 1) << "not asked again";
+                EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+                EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteStart) << t.r.message;
+                EXPECT_EQ(t.r.counters.qp_minor_iters, 0);
+                EXPECT_EQ(t.r.counters.restoration_entries, 0);
+                EXPECT_EQ(t.r.x, moved);
+                EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
+                EXPECT_TRUE((t.r.z.array() == 0.0).all());
+                expect_unmeasured(t.r);
+                if (kind == Kind::kF || scaled) {
+                    EXPECT_TRUE(std::isnan(t.r.f)) << t.r.f;
+                }
+                EXPECT_EQ(t.r.evaluation_errors.count, 1);
+                expect_consistent(d, t.r);
+            }
+        }
+    }
+}
+
 // --- What evaluation_errors counts ---------------------------------------------------------------
 
 // Rejections are counted, not calls: a radius that does not cut the step leads back to the same
