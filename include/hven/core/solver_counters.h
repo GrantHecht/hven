@@ -1770,13 +1770,14 @@ struct SsnCounters {
     ///
     /// `SqpResult::kkt` is computed before the sweep, at the multipliers the
     /// solver reached, so on a solve with `ssn_sign_swept > 0` the reported
-    /// stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`
-    /// over the swept rows.
+    /// stationarity of `SqpResult::convergence` can differ from the one at the
+    /// returned multipliers by at most `ssn_sign_sweep_max` times the largest
+    /// column sum of |Ji| over the swept rows. `SolveResult::stationarity` is
+    /// measured at the returned multipliers, and a success status holds there.
     ///
-    /// Structurally zero under kWalk, where an active-set price is non-negative
-    /// by the walk's own drop rule, and hence across a restoration fold, whose
-    /// sub-solve is walk-only. The driver-scale values span the solve and its
-    /// restoration sub-solve.
+    /// Not zero by construction under any `qp_mode`: the walk keeps a row whose
+    /// price is negative by no more than its own tolerance. The driver-scale values
+    /// span the solve and its restoration sub-solve.
     /// @see docs/notes/2026-09-header-prose-archive.md §solver_counters.h
     ///
     /// Strictly negative inequality prices clamped to 0 at export, summed
@@ -1790,13 +1791,14 @@ struct SsnCounters {
     ///
     /// `SqpResult::kkt` is computed before the sweep, at the multipliers the
     /// solver reached, so on a solve with `ssn_sign_swept > 0` the reported
-    /// stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`
-    /// over the swept rows.
+    /// stationarity of `SqpResult::convergence` can differ from the one at the
+    /// returned multipliers by at most `ssn_sign_sweep_max` times the largest
+    /// column sum of |Ji| over the swept rows. `SolveResult::stationarity` is
+    /// measured at the returned multipliers, and a success status holds there.
     ///
-    /// Structurally zero under kWalk, where an active-set price is non-negative
-    /// by the walk's own drop rule, and hence across a restoration fold, whose
-    /// sub-solve is walk-only. The driver-scale values span the solve and its
-    /// restoration sub-solve.
+    /// Not zero by construction under any `qp_mode`: the walk keeps a row whose
+    /// price is negative by no more than its own tolerance. The driver-scale values
+    /// span the solve and its restoration sub-solve.
     /// @see docs/notes/2026-09-header-prose-archive.md §solver_counters.h
     ///
     /// The largest magnitude clamped by that sweep (0.0 when nothing was
@@ -2014,13 +2016,14 @@ struct SsnCounters {
       "\n"                                                                                         \
       "`SqpResult::kkt` is computed before the sweep, at the multipliers the\n"                    \
       "solver reached, so on a solve with `ssn_sign_swept > 0` the reported\n"                     \
-      "stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`\n"                   \
-      "over the swept rows.\n"                                                                     \
+      "stationarity of `SqpResult::convergence` can differ from the one at the\n"                  \
+      "returned multipliers by at most `ssn_sign_sweep_max` times the largest\n"                   \
+      "column sum of |Ji| over the swept rows. `SolveResult::stationarity` is\n"                   \
+      "measured at the returned multipliers, and a success status holds there.\n"                  \
       "\n"                                                                                         \
-      "Structurally zero under kWalk, where an active-set price is non-negative\n"                 \
-      "by the walk's own drop rule, and hence across a restoration fold, whose\n"                  \
-      "sub-solve is walk-only. The driver-scale values span the solve and its\n"                   \
-      "restoration sub-solve.\n"                                                                   \
+      "Not zero by construction under any `qp_mode`: the walk keeps a row whose\n"                 \
+      "price is negative by no more than its own tolerance. The driver-scale values\n"             \
+      "span the solve and its restoration sub-solve.\n"                                            \
       "@see docs/notes/2026-09-header-prose-archive.md §solver_counters.h\n"                       \
       "\n"                                                                                         \
       "Strictly negative inequality prices clamped to 0 at export, summed\n"                       \
@@ -2033,13 +2036,14 @@ struct SsnCounters {
       "\n"                                                                                         \
       "`SqpResult::kkt` is computed before the sweep, at the multipliers the\n"                    \
       "solver reached, so on a solve with `ssn_sign_swept > 0` the reported\n"                     \
-      "stationarity is optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`\n"                   \
-      "over the swept rows.\n"                                                                     \
+      "stationarity of `SqpResult::convergence` can differ from the one at the\n"                  \
+      "returned multipliers by at most `ssn_sign_sweep_max` times the largest\n"                   \
+      "column sum of |Ji| over the swept rows. `SolveResult::stationarity` is\n"                   \
+      "measured at the returned multipliers, and a success status holds there.\n"                  \
       "\n"                                                                                         \
-      "Structurally zero under kWalk, where an active-set price is non-negative\n"                 \
-      "by the walk's own drop rule, and hence across a restoration fold, whose\n"                  \
-      "sub-solve is walk-only. The driver-scale values span the solve and its\n"                   \
-      "restoration sub-solve.\n"                                                                   \
+      "Not zero by construction under any `qp_mode`: the walk keeps a row whose\n"                 \
+      "price is negative by no more than its own tolerance. The driver-scale values\n"             \
+      "span the solve and its restoration sub-solve.\n"                                            \
       "@see docs/notes/2026-09-header-prose-archive.md §solver_counters.h\n"                       \
       "\n"                                                                                         \
       "The largest magnitude clamped by that sweep (0.0 when nothing was\n"                        \

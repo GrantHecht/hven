@@ -124,8 +124,12 @@ enum class QpInexactDisposition {
 /// subproblem or restoration exit that would otherwise be kNumericalError or
 /// kStalled -- whose returned point passes SqpOptions::termination's acceptable
 /// tier (stop reason kNone; the exit it came from is named in the message), and
-/// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor and
-/// kRestorationStalled. Both report
+/// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor,
+/// kRestorationStalled and kCallerStationarityStalled. One further exit gives either
+/// of the two, with stop reason kNone: a converged point whose stationarity exceeds
+/// optimality_tol at the multipliers returned, after small negative inequality
+/// multipliers were set to zero (kAcceptable where the acceptable tier holds at them,
+/// else kStalled; the message says so). Both report
 /// kInterrupted -- what a per-iteration callback returning CallbackAction::kStop gets, at the point
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.

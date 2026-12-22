@@ -107,7 +107,7 @@ The ceiling on how much of an offered warm start a solve trusts is
 | --- | --- | --- |
 | `kIterationLimit` | The budget ran out; the iterate may still be improving | Raise `common.max_iterations`, or run the other engine |
 | `kStalled` | No acceptable step could be found | The other engine; for the SQP, a different `qp_mode` is an advanced experiment, not a first move |
-| `kInfeasible` | A locally infeasible stationary point of the violation | A different start point; a certified infeasible problem sets `result.infeasibility_certified` |
+| `kInfeasible` | A locally infeasible stationary point of the violation | A different start point; `result.infeasibility_certified` (SQP) says that the point passed the first-order test of a stationary point of the violation: a statement about that point, not a proof that the problem has no feasible point |
 | `kNumericalError` | A non-finite evaluation the solve could not step around | Check the model's evaluations; an `EvaluationError` thrown at a trial point is a rejected trial, any other exception propagates |
 | `kAcceptable` | The iterate met the looser acceptable tolerances | Read `result.convergence`; decide whether that is enough for the application |
 | `kWorkLimit`, `kTimeLimit` | You set `common.max_factorizations` or `common.time_limit_seconds` | Those are your own ceilings; the time limit is wall-clock and not reproducible |

@@ -14127,8 +14127,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // change a multiplier's SIGN, so which entries the sweep clamps is the same
     // either way; but `ssn_sign_sweep_max` records a MAGNITUDE, and the sweep's
     // disclosure bounds the reported stationarity gap by that magnitude times
-    // ||Ji||inf. Both halves of that product must be in one space for the bound
-    // to mean anything, and the space the stationarity is reported in is the
+    // the largest column sum of |Ji| over the cut rows. Both halves of that product must be in one
+    // space for the bound to mean anything, and the space the stationarity is reported in is the
     // caller's.
     // ===================================================================
     // NOT `multipliers_are_caller_scale`: at the restoration exit that adopts
@@ -14177,8 +14177,10 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // measurement it records: `kkt` was computed by the caller, at the
     // multipliers the solve actually reached. That is deliberate and it is
     // the whole of the cost -- a solve with `ssn_sign_swept > 0` reports a
-    // stationarity taken at prices its own `lambda_i` no longer holds,
-    // optimistic by at most `ssn_sign_sweep_max * ||Ji||inf`.
+    // stationarity taken at prices its own `lambda_i` no longer holds, off by
+    // at most `ssn_sign_sweep_max` times the largest column sum of |Ji| over the
+    // cut rows. THE STATUS IS HELD AGAINST THE RETURNED PRICES at the end of this
+    // function.
     // THE PRE-SWEEP CALLER-SCALE MULTIPLIERS, held for the re-measurement below
     // so that the four terminal columns mean the SAME thing whether the solve
     // was scaled or not. sqp_solver_types.h's sign-sweep qualification says they describe the
@@ -14192,7 +14194,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // caller's stash unchanged, because the space the solve ran in IS the
     // caller's.
     DeclaredDiagnosticsStash caller_scale_declared;
+    const Index cut_before = out.counters.diagnostics.ssn.ssn_sign_swept;
     sweep_negative_face_prices(detail::engine_rows(out).lambda_i, out.counters.diagnostics.ssn);
+    const bool prices_cut = out.counters.diagnostics.ssn.ssn_sign_swept > cut_before;
     out.f = sc.active ? f / sc.obj : f;
     // THE REPORT, and the two residuals it reconciles. `kkt` was measured in
     // the space the solve ran in, so on a scaled solve it is the SCALED
@@ -14400,13 +14404,21 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             out.complementarity = declared.complementarity_swept;
         }
     }
+    // A SUCCESS STATUS HOLDS AT THE MULTIPLIERS THAT ARE RETURNED. The cut moves grad L by
+    // Ji^T (cut - lambda_i): each price was inside the dual-sign tolerance, their sum over a shared
+    // column need not be. Stationarity is the only conjunct the cut can break: it lowers the
+    // complementarity |lambda_j| max(0, -cI_j) and leaves no wrong sign.
+    // The engine's multipliers with the same cut (the row and objective factors are positive).
+    const Vec cut_lambda_i = prices_cut ? Vec(lambda_i.cwiseMax(0.0)) : lambda_i;
+    const bool caller_units = sc.active || column_units_ != nullptr;
     // THE ACCEPTABLE LABEL (SqpOptions::termination). A failure exit whose RETURNED point
     // passes the acceptable tier is reported kAcceptable, stop reason kNone, the exit it came
     // from named in the detail -- the IPM's shape (resolve_ipm_phase_status: a stall at an
     // acceptable iterate is kAcceptable). A label only: read here, after every field above is
     // final, it moves no iterate; on a scaled solve its caller-unit half (below) takes one
     // evaluation, counted in evals_full. Stationarity and complementarity are the
-    // convergence test's own (engine) measure; the two feasibility halves are the declared,
+    // convergence test's own (engine) measure, and stationarity again at the returned
+    // multipliers where the cut moved one; the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
     // dropped as attach_best_iterate drops it for any kAcceptable.
@@ -14417,13 +14429,14 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // column factor), so a scaled solve's labelled point must also pass both tolerances in the
     // caller's units -- stationarity componentwise, by the guard the convergence test applies
     // at optimality_tol on a scaled solve, here at acceptable_stationarity_tol.
+    const SqpTerminationOptions tier = detail::effective_acceptable_tolerances(opts_);
     if (!is_restoration_sub_driver_ && !missing_at_return_.any() &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
-                                     detail::engine_rows(out).feasibility_i,
-                                     detail::effective_acceptable_tolerances(opts_)) &&
-        acceptable_in_caller_units(seam, out, x, lambda_e, lambda_i,
+                                     detail::engine_rows(out).feasibility_i, tier) &&
+        (!prices_cut || caller_units || out.stationarity <= tier.acceptable_stationarity_tol) &&
+        acceptable_in_caller_units(seam, out, x, lambda_e, cut_lambda_i,
                                    multipliers_are_caller_scale)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));
         if (!stop_detail_.empty()) {
@@ -14436,6 +14449,32 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         publish_stop(StopReason::kNone, std::move(origin));
         out.status = SolveStatus::kAcceptable;
         out.best_iterate.reset();
+    } else if (!is_restoration_sub_driver_ && out.status == SolveStatus::kOptimal && prices_cut &&
+               finish_state_ != nullptr) {
+        // AND kOptimal, which was decided at the prices before the cut: where the returned ones
+        // miss optimality_tol the point is kAcceptable if that tier holds at them, else kStalled.
+        // On an unscaled solve that is `stationarity`, already measured at the returned
+        // multipliers; on a scaled one the guard that decided kOptimal, read at the cut prices
+        // from the evaluation in hand (a converged solve's is at the returned point). Nothing is
+        // evaluated, and the point stays the converged one, whatever return_best says.
+        const SqpKkt at_cut = measure_kkt(seam, finish_state_->ev, x, lambda_e, cut_lambda_i);
+        const auto stationary_within = [&](double tol) {
+            return caller_units ? caller_optimal_verdict(*finish_state_, seam, at_cut, lambda_e,
+                                                         cut_lambda_i, tol)
+                                      .stationarity.accepted
+                                : out.stationarity <= tol;
+        };
+        if (!stationary_within(opts_.common.optimality_tol)) {
+            const bool acceptable =
+                detail::sqp_point_acceptable(at_cut, detail::engine_rows(out).feasibility_e,
+                                             detail::engine_rows(out).feasibility_i, tier) &&
+                stationary_within(tier.acceptable_stationarity_tol);
+            publish_stop(StopReason::kNone,
+                         "the stationarity exceeds optimality_tol at the returned inequality "
+                         "multipliers, whose negative entries were set to zero");
+            out.status = acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
+            attach_best_iterate(*finish_state_, out.status, out);
+        }
     }
     return out;
 }
@@ -14449,7 +14488,8 @@ void SqpSolverImpl::settle_verdict(SqpResult &out, bool verdict_measured, const 
         out.best_iterate = std::move(before_label_->best_iterate);
         before_label_.reset();
     } else if (!verdict_measured &&
-               (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kInfeasible)) {
+               (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kAcceptable ||
+                out.status == SolveStatus::kInfeasible)) {
         out.status = SolveStatus::kNumericalError;
         publish_stop(StopReason::kNonFiniteIterate, why);
         out.infeasibility_certified = false;

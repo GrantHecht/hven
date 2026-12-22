@@ -211,6 +211,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   point ends the solve as not finite.
 - **Changed: with column scaling, a solve that ends at a point where the model is not finite reports
   `f`** where the objective was evaluated there, as every other solve does. It was NaN.
+- **Fixed: `kOptimal` and `kAcceptable` hold at the multipliers that are returned.** The result's
+  negative inequality multipliers are set to zero after the convergence test. The test bounds what
+  each contributes to the stationarity; several rows that share a variable could together leave it
+  above `optimality_tol` at a solve labelled `optimal` (by a factor of 47.5 with 50 such rows), with
+  the default options. Such a solve now ends `kAcceptable` if the point is inside the acceptable
+  tier at the returned multipliers and `kStalled` otherwise, with stop reason `kNone` and a message
+  that says so. The point, the multipliers and the counters are unchanged; it is the converged
+  point also under `common.return_best = kOnAnyNonOptimal`. The label a failed solve gets at an
+  acceptable point is held to the returned multipliers as well.
+- **Documented: how far the negative multipliers set to zero can move the stationarity.** It is
+  their largest size times the largest column sum of |J| over the rows concerned; the bound stated
+  before was right for one row only. The two counters of that step are not always zero under the
+  default `qp_mode`. On a scaled solve `optimal` also accepts a stationarity component relative to
+  the size of its terms; the text of `common.optimality_tol` now says so.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

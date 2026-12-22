@@ -250,12 +250,14 @@ struct SqpTiming {
 /// One qualification, on the engine's own columns: when
 /// `counters.ssn.ssn_sign_swept > 0` the sign sweep clamped negative inequality
 /// prices AFTER this measurement, so these describe the PRE-SWEEP multipliers
-/// while `lambda` holds the swept ones; `stationarity` is then optimistic by at
-/// most `ssn_sign_sweep_max * ||Ji||inf`, and `complementarity` can only be
-/// over-stated. Not on a column-scaled solve (`scaling.columns_active`): there
-/// the four are re-measured on the caller's model at the returned, post-sweep
-/// multipliers. The shared base is measured at the SWEPT prices: its `stationarity`
-/// and `complementarity` describe exactly the `lambda` and `z` returned (since
+/// while `lambda` holds the swept ones: the `stationarity` here can differ from
+/// the one at the returned multipliers by at most `ssn_sign_sweep_max` times the
+/// largest column sum of |Ji| over the swept rows, and `complementarity` can only
+/// be over-stated. The status is held against the returned multipliers: a
+/// kOptimal or kAcceptable means its stationarity tolerance there too. Not on a column-scaled solve
+/// (`scaling.columns_active`): there the four are re-measured on the caller's model at the
+/// returned, post-sweep multipliers. The shared base is measured at the SWEPT prices: its
+/// `stationarity` and `complementarity` describe exactly the `lambda` and `z` returned (since
 /// 2026-12; before, a sweep left them NaN).
 struct SqpConvergence {
     /// Reduced/projected ||grad L||inf at the returned point.

@@ -210,7 +210,8 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                 "stalled: the scaled iteration converged in its own units but not in yours",
                 detail);
         }
-        return "stalled: the iteration stopped making progress";
+        // The detail: a converged point that misses optimality_tol at the multipliers returned.
+        return with_detail("stalled: the iteration stopped making progress", detail);
     case SolveStatus::kDiverging:
         return "diverging: the iterates grew without bound";
     case SolveStatus::kNumericalError:

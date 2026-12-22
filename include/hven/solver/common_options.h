@@ -42,7 +42,10 @@ enum class Verbosity {
 /// Substitution never happens on a kOptimal, kInterrupted or kInfeasible exit (a best point is
 /// not evidence about infeasibility, certified or not); an interrupt returns the point its stop
 /// rule names. Nor when only the final measurement of the returned point fails (SQP, a scaled
-/// solve; StopReason::kNonFiniteIterate): the last accepted iterate is returned.
+/// solve; StopReason::kNonFiniteIterate): the last accepted iterate is returned. Nor when a
+/// converged SQP point ends kStalled, or kAcceptable, only because its stationarity exceeds
+/// `CommonOptions::optimality_tol` at the returned multipliers (stop reason kNone): that point is
+/// returned, and a kStalled one has the best iterate in `SolveResult::best_iterate`.
 /// Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
 /// ordering on both engines: smaller
 /// feasibility measure first, with every point within `CommonOptions::feasibility_tol` tied, then
@@ -81,6 +84,9 @@ struct CommonOptions {
     /// (complementarity) measure. The SQP engine reads it against its
     /// stationarity measure and its NLP complementarity. Each engine compares it
     /// with its own measure, reported under its result's `convergence` fields.
+    /// On a scaled SQP solve a component of the stationarity in your units may
+    /// also pass relative to the size of the terms it sums, so an optimal
+    /// result's `stationarity` can be above this value there.
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 

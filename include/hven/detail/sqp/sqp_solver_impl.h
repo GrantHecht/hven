@@ -2489,9 +2489,9 @@ class SqpSolverImpl {
     /// @p lambda_i re-measured (one evaluation, counted in `evals_full`) must pass the caller-unit
     /// stationarity guard at the effective `acceptable_stationarity_tol` and the caller-unit
     /// complementarity at the effective `acceptable_complementarity_tol`
-    /// (effective_acceptable_tolerances). The prices are the engine multipliers handed to finish,
-    /// before the export's engine-to-caller map and sign sweep: the ones sqp_point_acceptable's
-    /// own measurement (finish's @p kkt) read, not the multipliers the result returns. False
+    /// (effective_acceptable_tolerances). The prices are the engine's: finish passes them with the
+    /// negative inequality prices set to 0, so the point is judged at the multipliers the result
+    /// returns. False
     /// (fails closed) when the prices are caller-scale prices of the restoration problem, on a
     /// non-finite or mis-sized point, and when the evaluation fails (an EvaluationError or a
     /// non-finite value, counted in `evaluation_errors` as at a failed trial evaluation).
