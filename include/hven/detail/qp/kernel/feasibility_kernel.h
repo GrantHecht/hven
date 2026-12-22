@@ -334,6 +334,13 @@ struct OptimalityCounters {
                              ///< nothing; it can even be higher
 };
 
+/// Of the optimality phase, about its superbasic labels. None of them is read by a rule.
+struct ReducedCounters {
+    // The run of the last test (finished_point.h).
+    Index judged_runs = 0;
+    Index judged_columns = 0;
+};
+
 struct KernelResult {
     KernelStatus status = KernelStatus::kNumericalError;
     KernelReason reason = KernelReason::kNone;
@@ -419,6 +426,7 @@ struct KernelResult {
     std::vector<Index> trust_region_pins;
     KernelCounters counters;
     OptimalityCounters optimality;
+    ReducedCounters reduced;
     basis::LayerCounters layer;
     basis::BasisCounters factor;
 };

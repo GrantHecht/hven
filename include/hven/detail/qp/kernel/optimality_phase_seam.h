@@ -29,6 +29,7 @@
 
 #include <functional>
 #include <span>
+#include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
@@ -50,6 +51,8 @@ struct OptimalityPhaseSeam {
         on_change{};
     static inline thread_local std::function<void(cert::TerminalCaps &)> on_caps{};
     static inline thread_local std::function<void(basis::LayerOutcome &)> on_reading{};
+    /// May alter the list of superbasic labels that the judgement reads from the states.
+    static inline thread_local std::function<void(std::vector<cert::Index> &)> on_free{};
 
     static void reset() {
         on_multipliers = nullptr;
@@ -61,6 +64,7 @@ struct OptimalityPhaseSeam {
         on_change = nullptr;
         on_caps = nullptr;
         on_reading = nullptr;
+        on_free = nullptr;
     }
 };
 

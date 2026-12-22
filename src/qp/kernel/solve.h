@@ -23,6 +23,7 @@
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
+#include <hven/detail/qp/kernel/reduced_hessian_run.h>
 
 #include "build_mode.h"
 #include "optimality_state.h"
@@ -308,6 +309,7 @@ class Solve {
     Work judge_finished_point();
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
     [[nodiscard]] std::vector<cert::Standing> standing() const;
+    [[nodiscard]] cert::SparseColumns columns() const;
     void callers_scaled_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     // The column that is to enter for the basic label r.
     Work find_entering(Index r, EnteringChoice &choice);

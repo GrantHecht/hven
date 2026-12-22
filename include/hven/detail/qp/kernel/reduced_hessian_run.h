@@ -212,12 +212,13 @@ struct ReducedColumn {
 /// Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice, which is
 /// not tested here; BasisFactor::reset() refuses such a matrix.
 ///
-/// `reduced` must hold EVERY superbasic label (BasisLayer::superbasics() is their number), those
-/// too that have no place in a factor. The result is about the directions that move the labels
-/// handed over and hold all others. With one missing it is still true of those, but it says NOTHING
-/// about the point, and a report made of it can be false; nothing here can notice it. The matrix is
-/// in the order of `reduced`. A label that is temporary does not belong there, and the result says
-/// nothing about directions that move one.
+/// `reduced` must hold EVERY superbasic label (with rows, BasisLayer::superbasics() is their
+/// number; without, the layer is not started and says nothing), those too that have no place in a
+/// factor. The result is about the directions that move the labels handed over and hold all others.
+/// With one missing it is still true of those, but it says NOTHING about the point, and a report
+/// made of it can be false; nothing here can notice it. The matrix is in the order of `reduced`. A
+/// label that is temporary does not belong there, and the result says nothing about directions that
+/// move one.
 ///
 /// Without a label: positive definite if sigma is usable, because no direction is left then, and
 /// the solver is asked for sigma alone; it is a proof if that is certified, like any other.

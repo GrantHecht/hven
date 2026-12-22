@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -166,41 +167,79 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
     e.declared = p_.convex_declared;
     e.weakly_active = f.caps.weakly_active;
     e.temporary_left = std::count(before.begin(), before.end(), cert::Standing::kTemporary) > 0;
-    if (!e.convex && !e.declared && !e.temporary_left && !e.weakly_active && m_ > 0) {
+    // What a call of the layer, or a series of solves, has left. kGoOn: the basis has the labels of
+    // the point; without a solution `unread` says why.
+    const auto look = [&](const LayerOutcome &o) {
+        const std::vector<cert::Standing> now = standing();
+        const bool same = std::equal(before.begin(), before.end(), now.begin(), now.end());
+        if (o.event == LayerEvent::kStatus && same && !ends_every_solve(o.reason)) {
+            unread = o.reason;
+            return Work::kGoOn;
+        }
+        if (!absorb(o)) {
+            return Work::kEnd;
+        }
+        return same && o.event != LayerEvent::kRepaired ? Work::kGoOn : Work::kDone;
+    };
+    // Every superbasic label, read from the states: also one that was released and has no place in
+    // the factor of the loop.
+    std::vector<Index> free;
+    for (Index l = 0; l < total(); ++l) {
+        if (before[at(l)] == cert::Standing::kSuperbasic) {
+            free.push_back(l);
+        }
+    }
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_free) {
+        testing::OptimalityPhaseSeam::on_free(free);
+    }
+#endif
+    const bool asked = !e.convex && !e.declared && !e.temporary_left;
+    if (asked && !e.weakly_active && m_ > 0) {
         LayerOutcome o = layer_.certify(point(), superbasic_limit());
 #ifdef HVEN_TESTING
         if (testing::OptimalityPhaseSeam::on_reading) {
             testing::OptimalityPhaseSeam::on_reading(o);
         }
 #endif
-        const std::vector<cert::Standing> now = standing();
-        const bool same = std::equal(before.begin(), before.end(), now.begin(), now.end());
-        if (o.event == LayerEvent::kStatus && same && !ends_every_solve(o.reason)) {
-            unread = o.reason;
-        } else if (!absorb(o)) {
-            return Work::kEnd;
-        } else if (!same || o.event == LayerEvent::kRepaired) {
-            return Work::kDone;
+        const Work work = look(o);
+        if (work != Work::kGoOn) {
+            return work;
         }
     }
-    if (m_ == 0) {
-        e.basis = e.reduced_sigma_class = cert::EvidenceClass::kCertified;
-        e.sigma_certified = e.sigma_indicated = e.reduced_sigma = kInf;
-    } else {
-        const BasisSigma sigma = basis_sigma(layer_.factor());
-        e.basis = e.reduced_sigma_class = sigma.evidence;
-        e.reduced_sigma = sigma.value;
-        e.sigma_certified = sigma.evidence == cert::EvidenceClass::kCertified ? sigma.value : 0.0;
+    BasisSigma sigma{cert::EvidenceClass::kCertified, kInf};
+    if (m_ > 0) {
+        sigma = basis_sigma(layer_.factor());
         e.sigma_indicated = estimated_sigma(layer_.factor());
+    } else {
+        e.sigma_indicated = kInf;
     }
-    // Without a superbasic label no direction keeps the working sides, and there is nothing to
-    // factorize. With one nothing is claimed: this version does not form the reduced Hessian, and
-    // ends before it gets here.
-    // The layer is not asked for their number: without rows it is not started, and one that the
-    // caller keeps would answer for the solve before.
-    e.reduced_positive_definite =
-        std::count(before.begin(), before.end(), cert::Standing::kSuperbasic) == 0 &&
-        unread == BasisReason::kNone;
+    e.basis = e.reduced_sigma_class = sigma.evidence;
+    e.reduced_sigma = sigma.value;
+    e.sigma_certified = sigma.evidence == cert::EvidenceClass::kCertified ? sigma.value : 0.0;
+    // Without a superbasic label no direction keeps the working sides. With one the reduced Hessian
+    // is formed here, for this point alone; nothing of the loop's matrix, factor or bound is read.
+    if (free.empty()) {
+        e.reduced_positive_definite = unread == BasisReason::kNone;
+    } else if (asked && unread == BasisReason::kNone) {
+        // Without rows the layer is not started, and one that the caller keeps would answer for
+        // the solve before.
+        if (m_ > 0 && layer_.superbasics() != static_cast<Index>(free.size())) {
+            raise(BasisReason::kLuContractViolation);
+            return Work::kEnd;
+        }
+        LayerSolver solver(layer_, point(), superbasic_limit());
+        const ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), free, solver);
+        out_.reduced.judged_runs += run.runs;
+        out_.reduced.judged_columns += run.columns;
+        const Work work = look(solver.outcome());
+        if (work != Work::kGoOn) {
+            return work;
+        }
+        e.reduced_positive_definite = run.positive_definite && unread == BasisReason::kNone;
+        e.reduced_sigma_class = run.sigma.evidence;
+        e.reduced_sigma = run.sigma.value;
+    }
     f.evidence = e;
     f.report = cert::second_order(e);
     return Work::kGoOn;

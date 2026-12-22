@@ -1099,4 +1099,6 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
                : Work::kEnd;
 }
 
+cert::SparseColumns Solve::columns() const { return columns_of(p_); }
+
 } // namespace hven::detail::kernel
