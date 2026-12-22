@@ -160,6 +160,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   discarded row multipliers; `z` is now zero there, in the warm start as well, and `stationarity`
   and `complementarity` read NaN. A column-scaled solve ending `kNonFiniteIterate` no longer puts
   a measured `z` back.
+- **Fixed: a restoration that ends at a point where the model returns a non-finite value counts
+  that evaluation in `evaluation_errors`**, as a thrown `EvaluationError` there already did.
+  Status, point and all other counters are unchanged.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
 

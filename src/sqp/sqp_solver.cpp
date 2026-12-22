@@ -3143,6 +3143,21 @@ const char *nonfinite_value_name(const NlpEval &ev) {
     return "multiplier-weighted constraint Jacobian";
 }
 
+// The model's own values, every one of them. NlpEval::all_finite differs both ways: it
+// leaves the Jacobians out and screens J^T lambda, which can overflow over finite entries.
+bool model_values_finite(const NlpEval &ev) {
+    return std::isfinite(ev.f) && ev.ce.allFinite() && ev.ci.allFinite() && ev.grad.allFinite() &&
+           jacobian_values_finite(ev);
+}
+
+// Counts a full evaluation one of whose values is not finite; `where` completes the message.
+void note_nonfinite_values(EvaluationErrors &log, const NlpEval &ev, const char *where) {
+    if (!model_values_finite(ev)) {
+        note_evaluation_error(log,
+                              fmt::format("non-finite {} {}", nonfinite_value_name(ev), where));
+    }
+}
+
 // A values-only trial evaluation (the line-search trial, the SOC point, the
 // failure step, the box projection).
 NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log) {
@@ -3167,11 +3182,15 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
 }
 
 // A full trial evaluation (a restoration start candidate, the restoration exit
-// point).
+// point). A thrown failure is counted; a non-finite value where `where` names the read.
 NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
-                   EvaluationErrors &log) {
+                   EvaluationErrors &log, const char *where = nullptr) {
     try {
-        return seam.eval_nlp(x, lambda_e, lambda_i);
+        NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        if (where != nullptr) {
+            note_nonfinite_values(log, ev, where);
+        }
+        return ev;
     } catch (const EvaluationError &e) {
         note_evaluation_error(log, e.what());
         return unevaluable_bundle(seam);
@@ -8613,7 +8632,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                detail::kExpSlotSqpBoxProjectedSteps);
         }
         r.ev = r.x.allFinite() ? trial_full(seam, r.x, r.lambda_e, detail::engine_rows(rs).lambda_i,
-                                            st.out.evaluation_errors)
+                                            st.out.evaluation_errors, "at the restored point")
                                : NlpEval{};
         if (r.x.allFinite()) {
             ++st.out.counters.evals_full;

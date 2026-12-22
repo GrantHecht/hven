@@ -931,4 +931,42 @@ TEST(SqpEvaluationErrors, ANonFiniteRestorationClearsTheBoundPricesWithTheRowOne
     }
 }
 
+// --- What evaluation_errors counts
+// ----------------------------------------------------------------
+
+// The point a restoration ends at is read once by the solve; a failure there is one count, thrown
+// or not finite, however many of its quantities are not.
+TEST(SqpEvaluationErrors, AFailureAtTheRestoredPointIsCountedOnce) {
+    const Def d = shifted_circle();
+    const auto solve = [&](Mode mode, std::vector<Kind> kinds, Index &failed) {
+        auto nlp = make(d, mode);
+        nlp->fault = [&, kinds](Kind k, const VectorXd &x, std::size_t) {
+            return x.norm() < 0.05 && x.norm() > 0.0 &&
+                   std::find(kinds.begin(), kinds.end(), k) != kinds.end();
+        };
+        const Outcome t = run(nlp, SqpOptions{});
+        EXPECT_FALSE(t.threw_evaluation);
+        failed = std::count_if(nlp->log.begin(), nlp->log.end(),
+                               [&](const Call &c) { return c.failed && c.kind == kinds.front(); });
+        EXPECT_GT(failed, 0);
+        EXPECT_EQ(t.r.stop_reason, StopReason::kRestorationNonFinite) << t.r.message;
+        return t.r;
+    };
+    Index failed = 0;
+    const SqpResult nan_f = solve(Mode::kNaN, {Kind::kF}, failed);
+    EXPECT_EQ(nan_f.evaluation_errors.count, failed);
+    EXPECT_EQ(nan_f.evaluation_errors.last_message,
+              "non-finite objective value at the restored point");
+    const SqpResult thrown = solve(Mode::kThrow, {Kind::kF}, failed);
+    EXPECT_EQ(thrown.evaluation_errors.count, failed);
+    EXPECT_EQ(thrown.evaluation_errors.last_message, kModelWords);
+    const SqpResult both = solve(Mode::kNaN, {Kind::kF, Kind::kGrad}, failed);
+    EXPECT_EQ(both.evaluation_errors.count, failed);
+    EXPECT_EQ(both.evaluation_errors.count, nan_f.evaluation_errors.count);
+    const SqpResult gradient = solve(Mode::kNaN, {Kind::kGrad}, failed);
+    EXPECT_EQ(gradient.evaluation_errors.count, failed);
+    EXPECT_EQ(gradient.evaluation_errors.last_message,
+              "non-finite objective gradient at the restored point");
+}
+
 } // namespace
