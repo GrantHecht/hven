@@ -92,3 +92,6 @@ import GlobalizationProofs.LsSlack
 import GlobalizationProofs.LsMixed
 import GlobalizationProofs.LsMixedMore
 import GlobalizationProofs.FullStep
+import GlobalizationProofs.LsBudget
+import GlobalizationProofs.LsRenewal
+import GlobalizationProofs.LsStored

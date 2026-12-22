@@ -1933,3 +1933,36 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.exitState_certified
 #print axioms GlobalizationProofs.SqpDriver.certified_can_be_worse
 #print axioms GlobalizationProofs.SqpDriver.certified_exit_differs
+-- LsBudget: a filter line search with a budget of slack accepts
+#print axioms GlobalizationProofs.LsBudget.entry_or_armijo_tendsto
+#print axioms GlobalizationProofs.LsBudget.budget_theta_tendsto
+#print axioms GlobalizationProofs.LsBudget.budget_no_cycle
+#print axioms GlobalizationProofs.LsBudget.slack_count
+#print axioms GlobalizationProofs.LsBudget.slack_rise
+#print axioms GlobalizationProofs.LsBudget.detour_without_entry
+#print axioms GlobalizationProofs.LsBudget.budget_run_exists
+-- LsRenewal: the budget with renewals
+#print axioms GlobalizationProofs.LsRenewal.renewals_le
+#print axioms GlobalizationProofs.LsRenewal.renewals_le_log
+#print axioms GlobalizationProofs.LsRenewal.units_le
+#print axioms GlobalizationProofs.LsRenewal.units_between
+#print axioms GlobalizationProofs.LsRenewal.le_windowMax
+#print axioms GlobalizationProofs.LsRenewal.windowMax_zero
+#print axioms GlobalizationProofs.LsRenewal.window_units_le
+#print axioms GlobalizationProofs.LsRenewal.plain_units_le
+#print axioms GlobalizationProofs.LsRenewal.candidate_bound
+#print axioms GlobalizationProofs.LsRenewal.window_bound_attained
+#print axioms GlobalizationProofs.LsRenewal.renewal_run_budget
+#print axioms GlobalizationProofs.LsRenewal.renewal_theta_tendsto
+#print axioms GlobalizationProofs.LsRenewal.renewal_no_cycle
+#print axioms GlobalizationProofs.LsRenewal.renewal_slack_count
+#print axioms GlobalizationProofs.LsRenewal.renewal_run_exists
+-- LsStored: the stored filter entry when its margin rounds away
+#print axioms GlobalizationProofs.LsStored.stored_lt
+#print axioms GlobalizationProofs.LsStored.stored_eq
+#print axioms GlobalizationProofs.LsStored.own_point_not_blocked
+#print axioms GlobalizationProofs.LsStored.passes_iff
+#print axioms GlobalizationProofs.LsStored.own_point_blocked
+#print axioms GlobalizationProofs.LsStored.new_refusals
+#print axioms GlobalizationProofs.LsStored.run_infinite_range
+#print axioms GlobalizationProofs.LsStored.stored_run_exists

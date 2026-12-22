@@ -75,6 +75,10 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `LsSlack.DebtStep`, `LsSlack.ChargedStep` | — | f-type steps with the debt, h-type steps and restorations. In `ChargedStep` the filter entry and (18b) read `φ − debt`, and (18b) has the slack; (18a) has none, unlike the code. Rules, not the code @ 22b0d355d |
 | hypotheses at the iterate `K` of `LsSlack.charged_tail` (`LsMixedMore`) | hven `Filter::clear`, `reset_barrier_history`, `prepare_restoration_start`, `notify_switch_to_optimality` (@ 95d966134) | a run that follows `ChargedStep` only from `K` on. The filter at `K` is up-closed and contains `F_0`; the point `K` may lie in it. The code's corner list with the separate ceiling `θ_max` is always such a set, also after a clear and after an addition outside an accept |
 | `FullStep.fullSwitching` (with `strategyS`) | KLV24 (10) at the full step; hven `SwitchingAcceptance::compute_switching_holds` for the funnel with `ipm.line_search_alpha_min` on (@ d6ed36021) | `δθ² ≤ −m/α`, the model value at `d` for a linear model. The code also asks for `m < 0`, which makes a difference only at `θ = 0`, `m = 0`. In `full_step_run` the switching test includes `α ≥ α_min`; the code does not ask this of the first trial |
+| `LsBudget.BudgetStep`, `RunStep` | WB06 §3.10 | one accepted, tested step of a filter line search in which at most `B` accepts may use the round-off slack, and only in (20); `RunStep` adds runs of steps without a test. A rule, not the code @ 22b0d355d, which gives the slack to every step, in (18) and (20) |
+| `LsRenewal.Renew`, `Event`, `RenewalStep` | — | the same with a count that is set back to zero. A renewal needs a value `v` with `tol ≤ v ≤ q r`, where `r` is the value of the last renewal; which rule decides is left open. A rule, not the code |
+| `LsRenewal.account` | — | one such rule: `v` is the largest error of the last `w + 1` counted points |
+| `LsStored.Grid`, `stored` | hven `Filter::augment` (@ 22b0d355d) | the stored value of `φ` for a filter entry, with the next smaller double where the margin rounds away. The code has the rounded value only |
 
 ## What is proved (theorem names, in plain words)
 
@@ -142,6 +146,31 @@ of 2026-12-21)
 - `full_step_needs_floor` (RULE-LEVEL): without that hypothesis `θ = 1` for ever is possible.
 - `soft_entries_repeat` (RULE-LEVEL): when a step without a filter test leads to the point where
   restoration is entered, entries at the same `θ` can repeat for ever.
+
+**A budget of slack accepts (`LsBudget`, `LsRenewal`)** (B: rules in the abstract. The rule is a
+CANDIDATE in a comparison by measurement; the solver does not contain it; see the entry of
+2026-12-22)
+- The slack is allowed in (20) only, for at most `B` steps per barrier problem, and every other step
+  that leaves the filter unchanged passes the exact (19) and (20). Then `θ → 0`, if the slopes are
+  bounded and `φ` is bounded below (`budget_theta_tendsto`), and the measures `(θ, φ)` do not become
+  periodic, if at `θ = 0` the direction is one of descent and the step is a tested one
+  (`budget_no_cycle`). Both allow runs of steps without a test that begin at a point entered in the
+  filter. Without that entry the statement on `θ` fails (`detour_without_entry`, RULE-LEVEL).
+- The budget may be renewed when an error measure has fallen by the factor `q`. If `R` bounds the
+  first reference and `q ^ N * R < tol`, there are at most `N` renewals and `B (N + 1)` slack
+  accepts (`renewals_le`, `units_le`), for any error measure and any rule that decides. The
+  statements on `θ` and on periods stay true (`renewal_theta_tendsto`, `renewal_no_cycle`).
+- What ends a loop that does not lower the error is the budget itself: at most `B` slack accepts
+  without a renewal (`units_between`). The bound for a whole phase is large: for `B = 50`,
+  `q = 9/10`, a window of 5 errors and first errors of at most `10 ^ 10` times the tolerance it is
+  10954, if every iteration counts and uses at most one unit (`candidate_bound`), and 11000 else
+  (`units_le`).
+
+**The stored filter entry (`LsStored`)** (B: a correction that is not in the code)
+- If the margin `γ_φ θ` rounds away, an entry does not block its own point
+  (`own_point_not_blocked`, RULE-LEVEL). With the next smaller double in its place it does
+  (`own_point_blocked`), and the only new refusals are trials with exactly the same `φ`
+  (`new_refusals`). It does not give back the margin that the proof of `θ → 0` needs.
 
 **Funnel (`Funnel`, `FunnelCounterexample`)**
 - `klv_lawful`, `max_lawful`: both width updates are lawful. The max form's width bound needs the
@@ -2549,4 +2578,74 @@ over-approximation:** the model does not tie the bit to a claim, so it keeps an 
 `optimal` and certified without one (the reader checked this in Lean, outside this library). The
 code has no such answer. **Not checked by the reader:** a build at this commit (made afterwards,
 with the audit), the line numbers at `907091f84`, and a run of hven. Reviewed means that the
+statements and the prose are faithful as scoped, nothing more.
+
+**2026-12-22 (append; reviewed, see the review record below) — a renewed budget of slack accepts
+(`LsBudget`, `LsRenewal`), and the stored filter entry (`LsStored`).** Kind (B): theorems about
+rules that are not in the code. Code read @ `22b0d355d`. **The budget rule is a candidate of a comparison by measurement. No
+rule for the solver is decided, and today's solver has no budget.**
+- **Purpose.** With the slack `10 ε |φ|` at every step an interior-point search can repeat steps
+  for ever (`LsSlack.filter_slack_cycles`). A debt excludes this only after more steps than any
+  practical limit. A budget counts the accepts that need the slack, and so ends the repetition
+  after `B` of them.
+- **`LsBudget`, one budget.** The slack is allowed in (20) only, for at most `B` f-type steps whose
+  promised decrease is at most `κ δ`. A filter that stays unchanged after an h-type step needs (19)
+  and the exact (20). `slack_count` and `slack_rise` bound the number of these steps and the rise
+  of `φ` through them. `budget_run_exists` is a run that meets all hypotheses.
+- **The limit on the promised decrease** (`-αs ≤ κ δ`) is used by no proof: the count alone ends
+  every repetition. Its purpose is speed. It refuses at once a step whose promised decrease is
+  large enough to be seen in `φ` and did not come; such a step should be shortened, not excused by
+  rounding, and it should not use up the budget. In the measurements so far its gain is seen only
+  on examples built to repeat.
+- **`LsRenewal`, the renewed budget.** The general statements are about a list of events, renewals
+  and slack accepts, in any order. They do not ask what the error is, whether it is a function of
+  the point, whether it falls between renewals, or which test the slack relaxes. They need three
+  things: every renewal value is at least `tol > 0`; it is at most `q` times the last one; the
+  first one is at most `R`. `renewals_le_log` gives the bound `1 + log (R / tol) / log (1 / q)`.
+- **The window.** `window_units_le` is the rule that renews on the largest of the last `w + 1`
+  errors: at most `N` renewals and `w + B N` slack accepts, if every iteration counts. `w = 0` is
+  the rule without a window (`plain_units_le`). A step that is taken back while its unit stays used
+  is outside these two; `units_le` covers it. `le_windowMax`: at most `w` low errors in a row do
+  not lower the reference below the level of the others. `window_bound_attained`: the bound is
+  attained for a constant error (degenerate).
+- **`LsStored`.** `run_infinite_range`: if every step either enters the point it leaves, with
+  `θ > 0`, by the corrected entry, or lowers `φ`, the run takes infinitely many values `(θ, φ)`. In
+  doubles there are only finitely many, so there such a run ends. Nothing is said about how soon.
+- **What a program must do, and what the code does today.** The table is about the filter search
+  with its default options.
+
+  | Hypothesis | Today's code |
+  |---|---|
+  | the slack only in (20), counted, at most `B` times | NOT met: no count; the slack is in (18a), (18b) and (20) of every step |
+  | after an h-type step the filter stays unchanged only if (19) and the exact (20) hold | NOT met: the verdict reads the relaxed (20) |
+  | the reference is never raised within a phase | nothing to compare. It has to live outside the state that a new barrier problem or a restoration resets, and has to be put aside during a restoration |
+  | a renewal value of at least `tol` | a program can test it: scaled by the tolerances, the error is at least 1 while the solve runs |
+  | a run of steps without a test begins at a point entered in the filter | met for soft steps and for a restoration that begin at a tested point. **NOT met for tiny steps**, and **not for the relaxed steps of the watchdog**, which is off by default. For tiny steps the hypothesis would be met if the point that a tiny step leaves were entered, like the first point of a soft stage; this is not recommended here, because the entry can refuse the ordinary step that follows |
+  | the filter is never cleared | met only after the last clear. The reset rule clears it at most 5 times per phase, and a new barrier problem starts a new filter |
+  | an accepted step is not taken back | NOT met: the code goes back if the next evaluation is not finite. The counts allow it, if the unit stays used. For the statements on `θ` and on periods such a step has to be left out of the run; that this is allowed is argued, not proved |
+  | one function `φ` | one barrier problem only. A barrier parameter that moves in every iteration is outside; the count of slack accepts is bounded there too |
+  | for the statements on periods: at a tested point with `θ = 0` the direction is one of descent, and no run of steps without a test begins there | an assumption; the code does not test it |
+  | bounded slopes, `φ` bounded below | assumptions about the problem and the run |
+  | the acceptance tests in exact reals, a linear model | assumptions of the model |
+
+- **NOT covered:** a slack in (18), paid from the budget or not: the counts hold for it, the
+  statements on `θ` and on periods are not proved; trials that are refused, so false refusals and
+  the end of a line search; optimality; the number of steps without the slack; the funnel, except
+  for the counts; a debt; the watchdog; the rounding of the tests; for `LsStored`: overflow,
+  entries with `θ = 0`, steps with a slack, and the claim that `θ_s < θ` after rounding, which is a
+  hypothesis (it can fail for subnormal `θ`).
+- Audit: 30 new entries at the end of `globalization-axioms.txt`; axioms `propext`,
+  `Classical.choice`, `Quot.sound` only.
+
+**2026-12-22 (review record — a renewed budget of slack accepts, and the stored filter entry).** The
+statements of `LsBudget` (7 theorems), `LsRenewal` (15 theorems) and `LsStored` (8 theorems) are
+REVIEWED 2026-12-22 (independent statement review, before they were committed; compiled against the
+library @ `872c9cfb1`), by one automated reader, which wrote none of them, against the code @
+`22b0d355d`. Verdict: signed off, 26 FAITHFUL and 4 FAITHFUL WITH NOTE; no statement changed. The
+notes concern four docstrings of `LsRenewal`, which were corrected as the reader proposed. The
+reader also corrected the texts above, among them the bound for a whole phase: 11000, and 10954
+only if every iteration counts and uses at most one unit. The automated author of the modules
+checked in Lean, outside this library, that the doubles of `TwoSum` (no limit on the exponent) with
+any rounding to nearest meet the hypotheses of `LsStored.Grid`. Not covered: the papers, which were
+not opened, the proof steps, and any C++ implementation of the rules. Reviewed means that the
 statements and the prose are faithful as scoped, nothing more.
