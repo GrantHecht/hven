@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <hven/detail/qp/kernel/derived_sides.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -101,6 +102,22 @@ class Solve {
     struct BeforeMove {
         std::vector<double> lower;
         std::vector<double> upper;
+    };
+    // The rows of a certificate as the verifier reads them, with their weights.
+    struct WeightedRows {
+        std::vector<int> outer{0};
+        std::vector<int> inner;
+        std::vector<double> values;
+        std::vector<double> side;
+        std::vector<double> weight;
+        [[nodiscard]] cert::CsrView view(Index cols) const;
+    };
+    // A certificate that was refused, with its weighted tolerances, where the second margin does
+    // not exist. It was read against the derived sides.
+    struct Refused {
+        WeightedRows equality;
+        WeightedRows inequality;
+        double least;
     };
     // Where a step ends.
     struct Stop {
@@ -257,6 +274,9 @@ class Solve {
     Answer commit_step(Index q, const Stop &stop, double alpha);
     Answer make_step(Index q, const Stop &stop, double alpha);
     bool certify_infeasible();
+    [[nodiscard]] cert::FarkasInput farkas_input(const WeightedRows &equality,
+                                                 const WeightedRows &inequality) const;
+    [[nodiscard]] bool limit_absent() const;
     void derive_sides();
     // Gives the snapped pairs their whole ranges, once in a solve.
     Opening open_pairs();
@@ -350,7 +370,7 @@ class Solve {
     bool sides_moved_ = false;                  // never cleared
     std::optional<cert::DerivedSides> derived_; // for certificates only
     Index open_variable_ = -1;                  // DerivedSideCounters
-    bool limit_absent_ = false;                 // of the last one: DerivedSideCounters
+    std::optional<Refused> refused_;            // the last one, for limit_absent()
     std::optional<BeforeMove> before_move_;     // while the moved sides are in force
     cert::EndPoint end_point_;
     cert::RowTest row_test_;

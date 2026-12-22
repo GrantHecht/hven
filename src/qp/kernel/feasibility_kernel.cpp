@@ -790,9 +790,46 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
 
 // ---- the verdict -----------------------------------------------------------------------------
 
+cert::CsrView Solve::WeightedRows::view(Index cols) const {
+    cert::CsrView v;
+    v.rows = static_cast<decltype(v.rows)>(weight.size());
+    v.cols = static_cast<decltype(v.cols)>(cols);
+    v.outer = outer.data();
+    v.inner = inner.data();
+    v.values = values.data();
+    return v;
+}
+
+// Without a box and a margin. Refers to the rows given.
+cert::FarkasInput Solve::farkas_input(const WeightedRows &equality,
+                                      const WeightedRows &inequality) const {
+    cert::FarkasInput in;
+    in.ae = equality.view(n_);
+    in.be = equality.side;
+    in.y_e = equality.weight;
+    in.ai = inequality.view(n_);
+    in.bi = inequality.side;
+    in.y_i = inequality.weight;
+    in.infinite_bound = p_.infinite_bound; // a window can end beyond it, and has no side there
+    return in;
+}
+
+// Whether the last certificate has a gap beyond the weighted tolerances and only lacked the second
+// margin. For the report of an end without a verdict, so one reading in a solve.
+bool Solve::limit_absent() const {
+    if (!refused_) {
+        return false;
+    }
+    cert::FarkasInput in = farkas_input(refused_->equality, refused_->inequality);
+    in.lower = derived_->lower;
+    in.upper = derived_->upper;
+    in.margin = refused_->least;
+    return cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+}
+
 // Reads -pi, on the unscaled rows, as a proof that the rows cannot hold inside the box.
 bool Solve::certify_infeasible() {
-    limit_absent_ = false; // whatever this one ends with
+    refused_.reset(); // whatever this one ends with
     std::vector<double> y(at(m_));
     for (Index i = 0; i < m_; ++i) {
         y[at(i)] = std::ldexp(-pi_[at(i)], p_.exponent[at(i)]);
@@ -804,24 +841,8 @@ bool Solve::certify_infeasible() {
     if (n_ > kLargest || m_ >= kLargest || static_cast<Index>(p_.values.size()) > kLargest) {
         return false; // the verifier's views hold ints
     }
-    struct Rows {
-        std::vector<int> outer{0};
-        std::vector<int> inner;
-        std::vector<double> values;
-        std::vector<double> side;
-        std::vector<double> weight;
-        [[nodiscard]] cert::CsrView view(Index cols) const {
-            cert::CsrView v;
-            v.rows = static_cast<decltype(v.rows)>(weight.size());
-            v.cols = static_cast<decltype(v.cols)>(cols);
-            v.outer = outer.data();
-            v.inner = inner.data();
-            v.values = values.data();
-            return v;
-        }
-    };
-    Rows equality;
-    Rows inequality;
+    WeightedRows equality;
+    WeightedRows inequality;
     std::vector<double> weighted_side(at(m_), 0.0);
     for (Index i = 0; i < m_; ++i) {
         const double lower = p_.verifier_row_lower[at(i)];
@@ -835,7 +856,7 @@ bool Solve::certify_infeasible() {
         if (y[at(i)] == 0.0) {
             continue;
         }
-        Rows &to = equal ? equality : inequality;
+        WeightedRows &to = equal ? equality : inequality;
         const std::size_t first = at(p_.row_start[at(i)]);
         const std::size_t count = at(p_.row_start[at(i) + 1]) - first;
         const std::size_t before = to.values.size();
@@ -851,16 +872,9 @@ bool Solve::certify_infeasible() {
         to.weight.push_back(negated ? -y[at(i)] : y[at(i)]);
         weighted_side[at(i)] = side;
     }
-    cert::FarkasInput in;
-    in.ae = equality.view(n_);
-    in.be = equality.side;
-    in.y_e = equality.weight;
-    in.ai = inequality.view(n_);
-    in.bi = inequality.side;
-    in.y_i = inequality.weight;
+    cert::FarkasInput in = farkas_input(equality, inequality);
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
-    in.infinite_bound = p_.infinite_bound; // a window can end beyond it, and has no side there
     // Infinite margins: then the verifier refuses.
     const auto margin_over_box = [&] {
         return cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,
@@ -901,9 +915,7 @@ bool Solve::certify_infeasible() {
                 }
             }
             if (!certified && margin.open && reading.refusal == cert::FarkasRefusal::kNone) {
-                in.margin = margin.least;
-                limit_absent_ =
-                    cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+                refused_ = Refused{std::move(equality), std::move(inequality), margin.least};
             }
         }
     }
@@ -1325,7 +1337,7 @@ void Solve::end_without_verdict() {
     } else {
         if (options_.derive_sides) {
             out_.derived_sides.refused_end = 1;
-            out_.derived_sides.limit_absent = limit_absent_ ? 1 : 0;
+            out_.derived_sides.limit_absent = limit_absent() ? 1 : 0;
             out_.derived_sides.open_variable = open_variable_;
         }
         end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
