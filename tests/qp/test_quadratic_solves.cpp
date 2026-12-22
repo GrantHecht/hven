@@ -390,6 +390,19 @@ TEST_F(QuadraticSolves, AStopWithoutACertificateAtAMinimizer) {
     expect_steps({});
 }
 
+// A LIMITATION, not what is wanted: the same with x2 in [0, 1] and something to gain there. x2
+// would have to be let go, and that needs the certificate. The best point (0, 0, 1) is not found.
+// What would lift it: where several labels can join, the choice of the first factor among them, the
+// largest pivot first. It takes x1 and leaves x0 out, and x2 can go. Then this test has to change.
+TEST_F(QuadraticSolves, ASmallCurvatureThatJoinsFirstEndsTheSolveTooEarly) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
+    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
+               {0.0, 0.0, 0.0}, {}, {0.0, 0.0, -1.0});
+    expect_steps({});
+}
+
 // 30 free variables with the curvature 1 and one with 2^-46, which passes the limit. The rounding
 // error of a factorization of that order is larger than 2^-46, so M has no certificate. The last
 // variable is in [0, 1] with the curvature and the cost given.
