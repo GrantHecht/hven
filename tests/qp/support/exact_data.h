@@ -3,10 +3,11 @@
 
 #pragma once
 
-// exact_data.h -- random and constructed test data that are the same in every build. The ordinary
-// flags leave the compiler free to fuse a product with a sum, and with HVEN_FP_MODE=SAFER_FAST also
-// to regroup, so that the same generator gives different problems in two builds. Here a number that
-// has to be rounded is formed exactly, in integers, and rounded once.
+// exact_data.h -- random and constructed test data that are the same in every build with
+// HVEN_FP_MODE=STRICT. The ordinary flags leave the compiler free to fuse a product with a sum, so
+// that the same generator gives different problems in two builds. Here a number that has to be
+// rounded is formed exactly, in integers, and rounded once. With SAFER_FAST the compiler may also
+// regroup what the generators add by themselves and ignore the sign of a zero: nothing is promised.
 //
 // In a generator: draw one number per statement (the order within an expression is the
 // compiler's), use whole numbers and powers of two where they do, and form everything else here.

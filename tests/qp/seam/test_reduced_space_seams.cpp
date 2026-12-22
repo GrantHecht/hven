@@ -231,6 +231,19 @@ TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
     }
 }
 
+// The same at a stop. The factor has gone with the repair, and the end is not counted as one that
+// followed a tested label.
+TEST_F(JudgedSolves, AStopThatEndsAtARepairHasNoFactorToSpeakOf) {
+    options.superbasic_limit = 1;
+    spoil(kReading, Fault::kDependent);
+    Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairNsCap);
+    EXPECT_EQ(r.reduced.start_taken, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 0);
+}
+
 // No label is taken out of the basis more than twice. With a repair at every judgement x0 is, and
 // then x1, and after that no column may take the place of the slack.
 TEST_F(JudgedSolves, ARepairAtEveryJudgementComesToAnEnd) {

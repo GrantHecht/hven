@@ -6,7 +6,8 @@
 // kernel_random_problems.h -- the random problems near the limits of the tests of an end point.
 // Shared by FeasibilityKernel.RandomProblemsNearTheLimit and the comparison program
 // tests/qp/kernel_dump/kernel_dump.cpp, so that both solve the same problems. The problems are the
-// same in every build: each rounded number is formed exactly and rounded once (exact_data.h).
+// same in every build with HVEN_FP_MODE=STRICT: each rounded number is formed exactly and rounded
+// once (exact_data.h).
 
 #include <cmath>
 #include <cstddef>

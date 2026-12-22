@@ -11,9 +11,10 @@
 // as the 16 hexadecimal digits of their bits, counters in the order of their declaration. Of the
 // trace, the number of events and a 64-bit FNV-1a hash of all their fields. The hash is no proof
 // of equality, but every other field is written in full. "input" is a hash of the bits of the
-// problem and the start. It is the same in every build (support/kernel_random_problems.h). The
-// results are only comparable between builds with the same compiler and flags on the same machine:
-// contraction and the order of operations are the compiler's choice in the kernel's ordinary files.
+// problem and the start. It is the same in every build with HVEN_FP_MODE=STRICT
+// (support/kernel_random_problems.h). The results are only comparable between builds with the same
+// compiler and flags on the same machine: contraction and the order of operations are the
+// compiler's choice in the kernel's ordinary files.
 
 #include <bit>
 #include <cstdint>

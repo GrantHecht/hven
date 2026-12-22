@@ -30,8 +30,8 @@
 // are for the reader only: every judgement is exact.
 //
 // "input" is a hash of the bits of a problem, and for a set of its problems in their order. The
-// problems are the same in every build; the ends need not be, because the kernel's ordinary files
-// leave contraction to the compiler.
+// problems are the same in every build with HVEN_FP_MODE=STRICT; the ends need not be, because the
+// kernel's ordinary files leave contraction to the compiler.
 //
 // ONLY THE ORDINARY MODE of the kernel is run. A table without a wrong end says nothing about a
 // mode in which other ratio tests are used.
