@@ -12,7 +12,8 @@
 /// @brief The exact decisions and one-sided bounds of the QP kernel's feasibility phases that
 /// depend on IEEE evaluation: crossed bounds, the box, the scaling of a row, the slope of the sum
 /// of infeasibilities, which coordinates a step clamped, the two tests of the point the phases end
-/// at with the limits they use, and the margin of an infeasibility certificate.
+/// at with the limits they use, how far that point may be moved, and the margin of an infeasibility
+/// certificate.
 ///
 /// Free functions over plain arrays; no solver state. They run in a strict-FP translation unit
 /// under FpEnvGuard, so a result does not depend on the caller's floating-point environment. The
@@ -130,6 +131,21 @@ struct RowTest {
 /// @throws std::invalid_argument if the sizes differ.
 [[nodiscard]] RowTest read_rows(const ScaledRows &rows, std::span<const double> x,
                                 double feasibility_tolerance, std::span<std::uint8_t> failed);
+/// What moving a point to x_new does to the rows, in the caller's units. The row is the one whose
+/// change is the largest multiple of its limit, -1 if none is beyond its limit.
+struct RowChange {
+    bool allowed = true;
+    std::int64_t row = -1;
+    double change = 0.0;
+    double limit = 0.0;
+};
+/// Whether x_new is x but for the drift that a working row may have: for every row with a finite
+/// side, sum_j |a_ij| |x_new_j - x_j|, rounded up, is at most 2^-8 end_point_tolerance at x_new,
+/// rounded down. For a row with two finite sides that is the smaller of its two tolerances.
+/// Anything that is not finite is not allowed.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] RowChange read_change(const ScaledRows &rows, std::span<const double> x,
+                                    std::span<const double> x_new, double feasibility_tolerance);
 /// Whether the largest quotient of violation and limit is smaller at `after`.
 [[nodiscard]] bool rows_improve(const RowTest &before, const RowTest &after);
 /// Lowers the tolerance of every finite side, given for the stored rows, to the limit read_rows has
