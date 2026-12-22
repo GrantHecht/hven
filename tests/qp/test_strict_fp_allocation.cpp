@@ -29,6 +29,7 @@
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
+#include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
 
 namespace {
@@ -244,6 +245,15 @@ TEST_F(StrictAllocation, TheMultiplierBound) {
         (void)wrong_signed_beyond(1.0, e);
     });
     EXPECT_GT(e, 0.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+TEST_F(StrictAllocation, ThePriceOrder) {
+    const std::array<WeightedAmount, 2> candidates{WeightedAmount{1.0, 1.0, 0},
+                                                   WeightedAmount{-3.0, 2.0, 1}};
+    std::int64_t first = -1;
+    const Count n = run([&] { first = first_in_price_order(candidates); });
+    EXPECT_EQ(first, 1);
     EXPECT_EQ(n.guarded, 0);
 }
 
