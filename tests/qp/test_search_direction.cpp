@@ -554,6 +554,45 @@ TEST_F(SearchDirection, NumbersThatAreNotFinite) {
     EXPECT_EQ(d, stopped);
 }
 
+// M = 2^-1020 I and the multipliers -8: u = 2^1023 at each label, and the row sums to no double.
+TEST_F(SearchDirection, ARightSideThatIsNotFiniteIsNotSolvedFor) {
+    Dense h(4, Values(4, 0.0));
+    for (std::size_t j = 0; j < 4; ++j) {
+        h[j][j] = 0x1p-1020;
+    }
+    Case c({{1.0, 1.0, 1.0, 1.0}}, h, {4}, {});
+    for (Index l = 0; l < 4; ++l) {
+        Values column(at(l) + 1, 0.0);
+        column.back() = 0x1p-1020;
+        ASSERT_TRUE(c.factor.append(l, column));
+    }
+    int calls = 0;
+    Hooked solver(*c.solver, [&](int, std::span<double>) -> std::optional<BasisSolver::Answer> {
+        ++calls;
+        return std::nullopt;
+    });
+    Values d(5, 7.0);
+    EXPECT_EQ(newton_direction(c.system(solver), Values(5, -8.0), d), R::kNotFinite);
+    EXPECT_EQ(calls, 0);
+    EXPECT_EQ(d, Values(5, 7.0));
+}
+
+// M = (1, -k; -k, k^2 + 1), so r = (k, 1) for x1, which is taken off once: (0, 0, 1) is left.
+TEST_F(SearchDirection, WhatIsLeftPastASideCanBeSmall) {
+    for (const double k : {0x1p20, 0x1p21}) {
+        Case c({{0.0, 0.0, 1.0}}, Dense(3, Values(3, 1.0)), {3}, {});
+        ASSERT_TRUE(c.factor.append(0, Values{1.0}));
+        ASSERT_TRUE(c.factor.append(1, Values{-k, k * k + 1.0}));
+        Values d{k, 1.0, 1.0, 1.0};
+        bool cancelled = k == 0x1p20;
+        ASSERT_EQ(direction_past_side(c.system(), 2, 1, {}, d, &cancelled), R::kNone);
+        EXPECT_EQ(d, (Values{0.0, 0.0, 1.0, 1.0}));
+        EXPECT_EQ(cancelled, k == 0x1p21);
+        d = {k, 1.0, 1.0, 1.0};
+        EXPECT_EQ(direction_past_side(c.system(), 2, 1, {}, d), R::kNone); // it need not be given
+    }
+}
+
 TEST_F(SearchDirection, WrongInputIsRefused) {
     BasicVariable c({1});
     const DirectionSystem s = c.system();
@@ -640,13 +679,14 @@ TEST_F(SearchDirection, ACorrectionThatFails) {
             return call == when ? std::optional(A::kBasisChanged) : std::nullopt;
         });
         expect(changing, R::kBasisChanged);
-        if (when != 1) { // the solve after that one refuses what comes of it
-            Hooked spoiling(*c.solver, [&](int call, std::span<double> x) -> std::optional<A> {
-                x[0] = call == when ? kInf : x[0];
-                return std::nullopt;
-            });
-            expect(spoiling, R::kNotFinite);
-        }
+        int calls = 0;
+        Hooked spoiling(*c.solver, [&](int call, std::span<double> x) -> std::optional<A> {
+            x[0] = call == when ? kInf : x[0];
+            calls = call + 1;
+            return std::nullopt;
+        });
+        expect(spoiling, R::kNotFinite);
+        EXPECT_EQ(calls, when + 1); // no solver is asked for what comes of it
     }
     Values one(1);
     Values two(2);
@@ -658,6 +698,28 @@ TEST_F(SearchDirection, ACorrectionThatFails) {
     refused([&] { return ray_correction(c.system(), two, omega, e, two); });
     c.factor.lose();
     expect(*c.solver, R::kNoFactor);
+}
+
+// omega counts at x0 and x1 alone. A sum with H e that overflows at x0 is not given to the solver.
+TEST_F(SearchDirection, ACorrectionReadsOmegaAtItsLabels) {
+    BasicVariable c({1});
+    int calls = 0;
+    Hooked solver(*c.solver, [&](int, std::span<double>) -> std::optional<BasisSolver::Answer> {
+        ++calls;
+        return std::nullopt;
+    });
+    Values e(4);
+    Values dy(1);
+    ASSERT_EQ(ray_correction(c.system(solver), Values{0.0}, Values{2.0, 0.0, kNaN, kInf}, e, dy),
+              R::kNone);
+    expect_near(e, {-0.25, 0.5, 0.0, 0.0});
+    EXPECT_EQ(calls, 4);
+    calls = 0;
+    // e = -2^1020 at x0, H e = -2^1022.
+    EXPECT_EQ(ray_correction(c.system(solver), Values{0x1p1021}, Values{-0x1.8p1023, 0.0, 0.0, 0.0},
+                             e, dy),
+              R::kNotFinite);
+    EXPECT_EQ(calls, 1);
 }
 
 // H e overflows at x2, which is neither basic nor in the factor: no solve reads that.

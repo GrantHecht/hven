@@ -23,7 +23,10 @@
 ///   Newton:     d = Z_R u,  M u = -(the multipliers of R);
 ///   released q: p = `entry` at q, B p_B = -entry a_q;  d = p + Z_R w,  M w = -Z_R'H p;
 ///   new side:   d' = d - (d_l / r_l) r,  r = Z_R M^-1 (Z_R)_l,  l the label that stops the step.
-/// The basic part always comes from one solve with the whole right side.
+/// The basic part comes from one solve with the whole right side, but for d', which is formed entry
+/// by entry: the rounding of (d_l / r_l) r stays in its basic part, so that its working rows can
+/// have rates where they should have none. They are small beside that term, but need not be small
+/// beside d'; direction_past_side() says when that is so.
 ///
 /// NOTHING IS PROVED HERE, and nothing that is proved rests on these: a direction can be wrong by
 /// any amount. The slope and the curvature that read_line() encloses are those of the direction as
@@ -38,12 +41,16 @@ enum class DirectionReason : std::uint8_t {
                    ///< and asks again; if no factor comes of it there is no such direction
     kSolveFailed,  ///< BasisSolver::Answer::kFailed
     kBasisChanged, ///< a solve has changed the basic labels: nothing here belongs to them any more
-    kNotFinite,    ///< an entry of the direction
+    kNotFinite,    ///< an entry of the direction, or of a right side: that is not given to the
+                   ///< solver
     kVanishes,     ///< new side: r_l is not beyond the noise of r (rate_beyond_noise)
 };
 [[nodiscard]] const char *to_string(DirectionReason reason);
 
-/// Of one moment: the solver's basis, and the factor for that basis and its own labels.
+/// Of one moment: the solver's basis, and the factor for that basis and its own labels. Before each
+/// call the caller has taken over what earlier solves have done to the basis (LayerSolver::
+/// outcome()): a repair before a call is not noticed here. With an empty factor there is no Newton
+/// direction and none past a new side, and the caller does not ask for them.
 struct DirectionSystem {
     cert::SparseColumns a;
     cert::SymCsrView h;
@@ -74,8 +81,11 @@ newton_direction(const DirectionSystem &s, std::span<const double> multiplier, s
 /// `row`, d, the factor and the basis of the solver must be of the same factorization of the same
 /// basic labels. If a repair came after any of them, this must not be called: the labels are
 /// others, d and `row` are void, and nothing here can notice it as long as l is still basic.
+/// `cancelled`, if it is given: whether the largest entry of (d_l / r_l) r is more than 2^20 times
+/// that of d'. For the caller's counters; d' is given all the same. Written with d.
 [[nodiscard]] DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
-                                                  std::span<const double> row, std::span<double> d);
+                                                  std::span<const double> row, std::span<double> d,
+                                                  bool *cancelled = nullptr);
 
 /// One correction of a direction d that is to be read to more digits than a solve gives
 /// (ray_certificate.h): from the residuals `rho` by row and `omega` by label of ray_residuals(),
