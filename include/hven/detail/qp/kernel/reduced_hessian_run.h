@@ -112,6 +112,21 @@ class LayerSolver final : public BasisSolver {
     std::vector<double> by_position_;
 };
 
+/// The basic labels a series of solves began with.
+struct BasicLabels {
+    std::vector<Index> labels;
+    std::vector<std::uint8_t> marks; ///< by label (n + m), not 0 for a basic one
+
+    /// Whether these are the labels, in whatever order.
+    [[nodiscard]] bool same(std::span<const Index> now) const;
+};
+/// Those of the solver now; none without a row, and the solver is not asked then. `reduced` are
+/// labels that must not be basic.
+/// @throws std::invalid_argument if there is not one for each row, one does not exist or is basic
+/// twice, or a label of `reduced` is basic. Those of `reduced` must exist, which is not tested.
+[[nodiscard]] BasicLabels basic_labels(const cert::SparseColumns &a, std::span<const Index> reduced,
+                                       const BasisSolver &solver);
+
 /// Why a run has not proved that M is positive definite.
 enum class ReducedReason : std::uint8_t {
     kNone,          ///< it has
@@ -159,6 +174,33 @@ struct ReducedRun {
     Index columns = 0;      ///< formed, each with two solves and one product with H
     int factorizations = 0; ///< Cholesky factorizations, at most 4
 };
+
+/// One column of M, in two halves. The run below forms its columns with these two calls, so a
+/// column that is formed for ReducedFactor or PartialCholesky alone has the same entries, if the
+/// solves give the same answers. Nothing is proved by either call: a bound needs
+/// reduced_column_bound() and the columns before this one.
+struct ReducedColumn {
+    std::vector<double> z;              ///< by label (n + m)
+    std::vector<double> h_z;            ///< H z as computed, by label; 0 for a slack
+    std::vector<double> h_z_error;      ///< by structural
+    std::vector<double> y;              ///< by row
+    cert::DirectionResiduals residuals; ///< `entry`: the entries of M
+};
+/// z for the last label of `basis.reduced`, H z and its error: one solve with B and one product.
+/// With them PartialCholesky has what it needs of a candidate: z'(H z) is the diagonal entry.
+/// `began` holds the labels of `basis.basic`. Returns kNone, kSolveFailed, kBasisChanged or
+/// kNotFinite. To be called under the same guard as the run, with views it would accept.
+/// @throws std::invalid_argument without a label, or if `basis.unit` is not empty.
+[[nodiscard]] ReducedReason start_reduced_column(const cert::ReducedBasis &basis,
+                                                 cert::SymCsrView h, const BasicLabels &began,
+                                                 BasisSolver &solver, ReducedColumn &column);
+/// After it, for the same basis and the same last label: y by one solve with B', and `residuals`.
+/// The entries are in the order of `basis.reduced`; the labels before the last one can be others
+/// than in the first call. Returns as above, kNotFinite for an entry of M.
+/// @throws as cert::direction_residuals.
+[[nodiscard]] ReducedReason finish_reduced_column(const cert::ReducedBasis &basis,
+                                                  const BasicLabels &began, BasisSolver &solver,
+                                                  ReducedColumn &column);
 
 /// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the stored
 /// Hessian (n rows, also if H = 0; both triangles). No column of `a` stores a row twice, which is
