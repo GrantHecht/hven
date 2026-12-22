@@ -147,23 +147,29 @@ class AssemblyEvalSeam {
     /// @brief The constraint half of eval_nlp alone: cE, cI, Je, Ji. The model's objective
     ///        and its gradient are not called; f and grad are NaN and `all_finite` is false.
     ///
-    /// With add_objective, a full evaluation in which a failure of the objective is told from a
-    /// failure of the constraints without evaluating anything twice at a point that failed.
+    /// With add_objective_value and add_objective_gradient, a full evaluation in which a failure
+    /// of the objective is told from a failure of the constraints, without evaluating anything
+    /// again that has failed.
     ///
     /// @param x the point, in declaration space.
     /// @return the bundle.
     NlpEval eval_constraints(const Vec &x);
 
-    /// @brief Fills f and grad of a bundle from eval_constraints and sets `all_finite` as
-    ///        eval_nlp does. An exception leaves @p ev as it was.
+    /// @brief Fills f of a bundle from eval_constraints. `all_finite` is left to the caller, as
+    ///        below; an exception leaves @p ev as it was.
+    /// @param ev the bundle to complete, taken at THIS x.
+    /// @param x  the point, in declaration space.
+    void add_objective_value(NlpEval &ev, const Vec &x);
+
+    /// @brief Fills grad of a bundle from eval_constraints.
     ///
-    /// The one request shape that names the value and the gradient names the constraint values
-    /// too: they are read again after f and discarded (a Problem's adapter keeps them, so the
-    /// user's callback is not called again).
+    /// The request shape that names the gradient without the objective value names the Jacobians
+    /// too: they are read again and discarded (a Problem's adapter keeps them, so the user's
+    /// callback is not called again).
     ///
     /// @param ev the bundle to complete, taken at THIS x.
     /// @param x  the point, in declaration space.
-    void add_objective(NlpEval &ev, const Vec &x);
+    void add_objective_gradient(NlpEval &ev, const Vec &x);
 
     /// @brief Upgrades a values-only bundle at @p x to a full one in place:
     ///        grad, Je, Ji, with the GRADIENT's finiteness folded into

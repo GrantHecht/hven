@@ -321,10 +321,16 @@ struct SolveResult {
     ///        zero (of the order of the final barrier parameter divided by the
     ///        distance to the bound). It is the value the engine computed and is
     ///        reported as such, never zeroed.
+    ///        SQP engine: NaN at an active bound in one rare case: the last iteration
+    ///        rounded the point onto its bounds, and the gradient of the objective could
+    ///        not be evaluated in the final measurement. The warm starts carry 0 there.
+    ///        Replace a NaN by 0 before passing z to WarmStart::seed.
     Vec z;
 
     /// @brief Objective value at @ref x, on the caller's scale. NaN when
-    ///        nothing was evaluated there.
+    ///        nothing was evaluated there, or when the model could not evaluate it
+    ///        there. The status is then still about what was measured: kInfeasible is a
+    ///        statement about the constraints.
     double f = std::numeric_limits<double>::quiet_NaN();
 
     // --- The shared diagnostics ---
@@ -411,7 +417,7 @@ struct SolveResult {
     /// engine leaves it empty only on a numerical-error exit taken before the
     /// first iterate; the SQP engine NEVER does -- every one of its exits, the
     /// non-finite start included, carries a finite point, the multipliers of this
-    /// result (zero where they were cleared) and a valid stamp.
+    /// result (zero where they were cleared or could not be measured) and a valid stamp.
     WarmStart warm_start;
 
   private:

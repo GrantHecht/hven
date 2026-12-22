@@ -23,10 +23,12 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -34,6 +36,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -41,6 +44,7 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/warm_start_access.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
 #include "sqp/support/equality_basis_off_golden.h"
@@ -821,13 +825,22 @@ TEST(SqpEqualityBasis, F6RestorationRunsOverTheRetainedRowsAndResumes) {
 // c0 = x0 - 1, c1 = x0 (1 + x1) - 1: at the start (0, 0.1) the two gradients are (1, 0) and
 // (1.1, 0), so the basis drops one row; away from x0 = 0 the dependence is gone. The problem is
 // feasible (the minimiser of (x0 - 1)^2 + x1^2 is (1, 0), where both rows vanish).
+//
+// With a scale and a curvature the second row is scale (x0 (1 + x1) + curvature x0^2 - 1): the
+// gradients are parallel at the start all the same.
 class StaleSplit final : public NlpModel {
   public:
+    explicit StaleSplit(double scale = 1.0, double curvature = 0.0)
+        : scale_(scale), curvature_(curvature) {}
+    // Runs before each evaluation of the objective; what it returns is added to the value.
+    std::function<double()> on_f;
+
     Index n() const override { return 2; }
     Index me() const override { return 2; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override {
-        return (x(0) - 1.0) * (x(0) - 1.0) + (x(1) - 0.1) * (x(1) - 0.1);
+        const double f = (x(0) - 1.0) * (x(0) - 1.0) + (x(1) - 0.1) * (x(1) - 0.1);
+        return on_f ? f + on_f() : f;
     }
     Vec eval_grad(const Vec &x) const override {
         Vec g(2);
@@ -836,16 +849,17 @@ class StaleSplit final : public NlpModel {
     }
     Vec eval_ce(const Vec &x) const override {
         Vec c(2);
-        c << x(0) - 1.0, x(0) * (1.0 + x(1)) - 1.0;
+        c << x(0) - 1.0, scale_ * (x(0) * (1.0 + x(1)) + curvature_ * x(0) * x(0) - 1.0);
         return c;
     }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
                       const Vec &) const override {
-        // Upper triangle, fixed pattern: 2 obj_scale I, plus lambda_1 on (0, 1).
+        // Upper triangle, fixed pattern: 2 obj_scale I, plus the second row's.
         SpMatRM S(2, 2);
+        const double l = scale_ * lambda_e(1);
         std::vector<Eigen::Triplet<double>> t = {
-            {0, 0, 2.0 * obj_scale}, {0, 1, lambda_e(1)}, {1, 1, 2.0 * obj_scale}};
+            {0, 0, 2.0 * obj_scale + 2.0 * curvature_ * l}, {0, 1, l}, {1, 1, 2.0 * obj_scale}};
         S.setFromTriplets(t.begin(), t.end());
         S.makeCompressed();
         return S;
@@ -853,7 +867,10 @@ class StaleSplit final : public NlpModel {
     SpMatRM eval_jac_e(const Vec &x) const override {
         SpMatRM S(2, 2);
         std::vector<Eigen::Triplet<double>> t = {
-            {0, 0, 1.0}, {0, 1, 0.0}, {1, 0, 1.0 + x(1)}, {1, 1, x(0)}};
+            {0, 0, 1.0},
+            {0, 1, 0.0},
+            {1, 0, scale_ * (1.0 + x(1) + 2.0 * curvature_ * x(0))},
+            {1, 1, scale_ * x(0)}};
         S.setFromTriplets(t.begin(), t.end());
         S.makeCompressed();
         return S;
@@ -868,6 +885,8 @@ class StaleSplit final : public NlpModel {
     }
 
   private:
+    double scale_;
+    double curvature_;
     Vec lo_ = Vec::Constant(2, -1e20);
     Vec up_ = Vec::Constant(2, 1e20);
 };
@@ -894,6 +913,59 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);
+}
+
+// A phase over the retained rows that leaves the violation over every row no lower than it was is
+// run once more over every row. That question is about the rows: an objective that cannot be
+// evaluated at the first phase's point does not stand in its way.
+TEST(SqpEqualityBasis, TheRunOverEveryRowTakesPlaceWithoutAnObjectiveAtTheFirstPoint) {
+    struct PhaseEnds : hven::TraceSink {
+        int open = 0;
+        int phases = 0;
+        bool armed = false;
+        void on_solve_begin(const hven::SolveBeginTraceEvent &) override { ++open; }
+        void on_solve_end(const hven::SolveEndTraceEvent &) override {
+            if (open-- == 2) {
+                armed = ++phases == 1;
+            }
+        }
+    };
+    const auto solve = [](StaleSplit &model, PhaseEnds &sink) {
+        SqpOptions o = opts_for(QpMode::kWalk);
+        o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
+            return std::make_unique<RestoreOnce>();
+        };
+        SqpSolver solver(o);
+        solver.attach_trace(&sink);
+        return solver.solve(hven::detail::problem_ref(model), model.start_point());
+    };
+    StaleSplit sound(0.5, 6.0);
+    PhaseEnds sound_sink;
+    const SqpResult clean = solve(sound, sound_sink);
+    ASSERT_GE(sound_sink.phases, 2) << "premise: the second run takes place";
+    for (const bool throws : {true, false}) {
+        SCOPED_TRACE(throws);
+        StaleSplit model(0.5, 6.0);
+        PhaseEnds sink;
+        int failed = 0;
+        model.on_f = [&]() -> double {
+            if (!std::exchange(sink.armed, false)) {
+                return 0.0;
+            }
+            ++failed;
+            if (throws) {
+                throw hven::EvaluationError("no objective here");
+            }
+            return std::numeric_limits<double>::quiet_NaN();
+        };
+        const SqpResult res = solve(model, sink);
+        ASSERT_EQ(failed, 1);
+        EXPECT_EQ(sink.phases, sound_sink.phases);
+        EXPECT_EQ(res.status, clean.status) << res.message;
+        EXPECT_EQ(res.x, clean.x);
+        EXPECT_EQ(res.counters.restoration_entries, clean.counters.restoration_entries);
+        EXPECT_EQ(res.evaluation_errors.count, 1);
+    }
 }
 
 // T5: with equality_basis = false, a dependent and consistent network QP (F1's

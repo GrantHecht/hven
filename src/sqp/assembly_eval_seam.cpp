@@ -792,33 +792,29 @@ NlpEval AssemblyEvalSeam::eval_constraints(const Vec &x) {
     return ev;
 }
 
-void AssemblyEvalSeam::add_objective(NlpEval &ev, const Vec &x) {
+void AssemblyEvalSeam::add_objective_value(NlpEval &ev, const Vec &x) {
     this->relay_if_stale();
-    this->require_bundle_matches_layout(ev, "add_objective");
+    this->require_bundle_matches_layout(ev, "add_objective_value");
 
     double f = kArenaSeed;
-    Vec ce = Vec::Constant(equality_rows_, kArenaSeed);
-    Vec ci = Vec::Constant(inequality_rows_, kArenaSeed);
-    gradient_arena_.setConstant(gradient_arena_.size(), kArenaSeed);
-    const std::vector<int> rows = identity_rows(std::max(equality_rows_, inequality_rows_));
-    const RhsLocationTable equality_table(rows.data(), static_cast<int>(equality_rows_));
-    const RhsLocationTable inequality_table(rows.data(), static_cast<int>(inequality_rows_));
+    const Vec no_multipliers;
     RhsScatterView rhs;
     rhs.objective = &f;
-    rhs.objective_gradient = this->gradient_view();
-    rhs.equality_residuals = {ce.data(), static_cast<int>(equality_rows_), &equality_table};
-    rhs.inequality_residuals = {ci.data(), static_cast<int>(inequality_rows_), &inequality_table};
-    const Vec no_multipliers;
     aggregate_->assemble(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
-                         kRequestObjectiveGradientAndConstraints, KktScatterView{}, rhs);
-
+                         kRequestObjectiveOnly, KktScatterView{}, rhs);
     ev.f = scaling_.active ? scaling_.obj * f : f;
+}
+
+void AssemblyEvalSeam::add_objective_gradient(NlpEval &ev, const Vec &x) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "add_objective_gradient");
+
+    // The Jacobians land in the segments, which every reader of them seeds first.
+    this->assemble_gradient_and_jacobians(x);
     ev.grad = gradient_arena_;
     if (scaling_.active) {
         ev.grad *= scaling_.obj;
     }
-    ev.all_finite =
-        std::isfinite(ev.f) && ev.grad.allFinite() && ev.ce.allFinite() && ev.ci.allFinite();
 }
 
 void AssemblyEvalSeam::refresh_derivatives(NlpEval &ev, const Vec &x) {

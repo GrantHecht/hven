@@ -372,7 +372,11 @@ TEST(AggregateEvalSeamIdentity, TheConstraintsThenTheObjectiveAreEvalNlp) {
             EXPECT_TRUE(std::isnan(ev.f));
             EXPECT_TRUE(ev.grad.array().isNaN().all());
             EXPECT_FALSE(ev.all_finite);
-            seam.add_objective(ev, x);
+            seam.add_objective_value(ev, x);
+            EXPECT_TRUE(ev.grad.array().isNaN().all());
+            seam.add_objective_gradient(ev, x);
+            EXPECT_FALSE(ev.all_finite);
+            ev.all_finite = true; // the caller's to set, once both are in
             expect_same_eval(ev, eval_nlp(*fixture.model_, x));
         }
     }

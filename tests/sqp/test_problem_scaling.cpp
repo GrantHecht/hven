@@ -1496,6 +1496,8 @@ class InfiniteCurvatureStartModel final : public NlpModel {
         return std::pow(std::abs(x(0)), 1.5) + (x(1) - 1.0) * (x(1) - 1.0);
     }
     Vec eval_grad(const Vec &x) const override {
+        last_grad_x = x;
+        grad_after_hess = true;
         Vec g(2);
         g << 1.5 * std::sqrt(std::abs(x(0))) * (x(0) < 0.0 ? -1.0 : 1.0), 2.0 * (x(1) - 1.0);
         return g;
@@ -1503,6 +1505,7 @@ class InfiniteCurvatureStartModel final : public NlpModel {
     Vec eval_ce(const Vec &) const override { return Vec(0); }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        grad_after_hess = false;
         SpMatRM h(2, 2);
         h.insert(0, 0) = s * 0.75 / std::sqrt(std::abs(x(0))); // +inf at x0 = 0
         h.insert(1, 1) = s * 2.0;
@@ -1514,6 +1517,8 @@ class InfiniteCurvatureStartModel final : public NlpModel {
     const Vec &lower() const override { return lo_; }
     const Vec &upper() const override { return up_; }
     Vec start_point() const override { return Vec::Zero(2); }
+    mutable Vec last_grad_x;
+    mutable bool grad_after_hess = false;
 
   private:
     Vec lo_ = Vec::Constant(2, -10.0);
@@ -1536,6 +1541,12 @@ TEST(CallerUnitOptimalTier, TheHessianFreeCertificateOnARowScaledSolveReadsYourU
     EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart);
     EXPECT_GT(sol.convergence.stationarity, o.common.optimality_tol);
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the start point";
+    // Only the Hessian failed, so the final measurement in the caller's units takes place.
+    EXPECT_TRUE(model.grad_after_hess);
+    EXPECT_EQ(model.last_grad_x, sol.x);
+    EXPECT_NEAR(sol.convergence.stationarity, 2.0, 1e-12);
+    EXPECT_EQ(sol.feasibility, 0.0);
+    EXPECT_EQ(sol.evaluation_errors.count, 0);
 }
 
 } // namespace hven

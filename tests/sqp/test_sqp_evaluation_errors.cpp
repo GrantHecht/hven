@@ -18,20 +18,25 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_problem_model.h>
+#include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 namespace {
 
@@ -103,6 +108,8 @@ class RecordingNlp : public hven::Nlp {
     Mode mode = Mode::kThrow;
     // True where the call with this kind, point and index fails.
     std::function<bool(Kind, const VectorXd &, std::size_t)> fault;
+    // Changes the entries of a gradient or a constraint Jacobian after they were formed.
+    std::function<void(Kind, const VectorXd &, hven::VecRef)> alter;
     mutable std::vector<Call> log;
 
     Index calls(Kind k) const {
@@ -139,6 +146,9 @@ class RecordingNlp : public hven::Nlp {
         if (bad) {
             out(0) = kNaN;
         }
+        if (alter) {
+            alter(Kind::kGrad, x, out);
+        }
     }
     void eval_g(hven::ConstVecRef x, hven::VecRef out) const override {
         const bool bad = fails(Kind::kG, x);
@@ -167,6 +177,9 @@ class RecordingNlp : public hven::Nlp {
         }
         if (bad) {
             out(0) = kNaN;
+        }
+        if (alter) {
+            alter(Kind::kJac, x, out);
         }
     }
     void hessian_structure(hven::IndexVecRef rows, hven::IndexVecRef cols) const override {
@@ -340,14 +353,20 @@ struct Outcome {
     SqpResult last;
     bool threw_evaluation = false;
     bool threw_foreign = false;
+    VectorXd warm_lambda; // of r.warm_start, in the problem's rows
 };
 
-Outcome run(const std::shared_ptr<RecordingNlp> &nlp, const SqpOptions &o) {
+Outcome run(const std::shared_ptr<RecordingNlp> &nlp, const SqpOptions &o,
+            hven::TraceSink *sink = nullptr) {
     Outcome out;
     Problem problem(nlp);
     SqpSolver solver(o);
+    solver.attach_trace(sink);
     try {
         out.r = solver.solve(problem, nlp->d.x0);
+        if (!out.r.warm_start.empty()) {
+            out.warm_lambda = out.r.warm_start.lambda(problem);
+        }
     } catch (const EvaluationError &) {
         out.threw_evaluation = true;
     } catch (const std::runtime_error &) {
@@ -362,6 +381,105 @@ std::shared_ptr<RecordingNlp> make(const Def &d, Mode mode = Mode::kThrow) {
     nlp->mode = mode;
     return nlp;
 }
+
+// The same problem (equality rows only) as a native model, which asks for the constraints each time
+// they are read: the adapter of an Nlp has them kept from the point's own evaluation.
+class NativeModel : public hven::detail::NlpModel {
+  public:
+    explicit NativeModel(std::shared_ptr<RecordingNlp> nlp) : nlp_(std::move(nlp)) {}
+    Index n() const override { return nlp_->d.x0.size(); }
+    Index me() const override { return nlp_->d.gl.size(); }
+    Index mi() const override { return 0; }
+    const VectorXd &lower() const override { return nlp_->d.xl; }
+    const VectorXd &upper() const override { return nlp_->d.xu; }
+    VectorXd start_point() const override { return nlp_->d.x0; }
+    double eval_f(const VectorXd &x) const override { return nlp_->eval_f(x); }
+    VectorXd eval_grad(const VectorXd &x) const override {
+        VectorXd out(n());
+        nlp_->eval_grad_f(x, out);
+        return out;
+    }
+    VectorXd eval_ce(const VectorXd &x) const override {
+        VectorXd out(me());
+        nlp_->eval_g(x, out);
+        return out - nlp_->d.gl;
+    }
+    VectorXd eval_ci(const VectorXd &) const override { return VectorXd(0); }
+    Sparse eval_jac_e(const VectorXd &x) const override {
+        VectorXd values(me() * n());
+        nlp_->eval_jacobian(x, values);
+        std::vector<Eigen::Triplet<double>> entries;
+        for (Index r = 0, k = 0; r < me(); ++r) {
+            for (Index c = 0; c < n(); ++c, ++k) {
+                entries.emplace_back(r, c, values(k));
+            }
+        }
+        return sparse(me(), entries);
+    }
+    Sparse eval_jac_i(const VectorXd &) const override { return Sparse(0, n()); }
+    Sparse eval_hess(const VectorXd &x, double of, const VectorXd &lambda_e,
+                     const VectorXd &) const override {
+        VectorXd values(n() * (n() + 1) / 2);
+        nlp_->eval_hessian(x, of, lambda_e, values);
+        std::vector<Eigen::Triplet<double>> entries; // the upper triangle
+        for (Index r = 0, k = 0; r < n(); ++r) {
+            for (Index c = 0; c <= r; ++c, ++k) {
+                entries.emplace_back(c, r, values(k));
+            }
+        }
+        return sparse(n(), entries);
+    }
+
+  private:
+    Sparse sparse(Index rows, const std::vector<Eigen::Triplet<double>> &entries) const {
+        Sparse out(rows, n());
+        out.setFromTriplets(entries.begin(), entries.end());
+        out.makeCompressed();
+        return out;
+    }
+    std::shared_ptr<RecordingNlp> nlp_;
+};
+
+SqpResult run_native(const std::shared_ptr<RecordingNlp> &nlp, const SqpOptions &o,
+                     hven::TraceSink *sink = nullptr) {
+    hven::detail::SqpSolverImpl solver(o);
+    solver.attach_trace(sink);
+    SqpResult r = solver.solve(NativeModel(nlp), nlp->d.x0);
+    r.stop_reason = solver.last_stop_reason(); // the public handle's to fill in
+    return r;
+}
+
+// Counts the restoration sub-solves that have ended, and keeps what the solve said about its
+// restorations. `on_phase_end` runs between a sub-solve and the solve's reading of its point.
+class PhaseSink : public hven::TraceSink {
+  public:
+    int phases = 0;
+    std::function<void(int)> on_phase_end;
+    struct Exit {
+        std::string how;
+        std::optional<double> violation;
+    };
+    std::vector<Exit> exits;
+    bool in_phase() const { return open_ == 2; }
+
+    void on_solve_begin(const hven::SolveBeginTraceEvent &) override { ++open_; }
+    void on_solve_end(const hven::SolveEndTraceEvent &) override {
+        if (open_-- == 2) {
+            ++phases;
+            if (on_phase_end) {
+                on_phase_end(phases);
+            }
+        }
+    }
+    void on_message(const hven::MessageTraceEvent &m) override {
+        if (m.kind == hven::MessageKind::kRestorationExited) {
+            exits.push_back({std::string(m.s.value_or("")), m.a});
+        }
+    }
+
+  private:
+    int open_ = 0;
+};
 
 bool near(const VectorXd &a, const VectorXd &b, double radius) {
     return (a - b).lpNorm<Eigen::Infinity>() <= radius;
@@ -426,10 +544,24 @@ void expect_consistent(const Def &d, const SqpResult &r) {
         EXPECT_GE(r.stationarity, norm - slack);
         EXPECT_LE(r.stationarity, norm + r.z.lpNorm<Eigen::Infinity>() + slack);
     }
-    // An honest verdict: neither claim the problem rules out.
-    if (d.feasible) {
-        EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
-    } else {
+    // AN HONEST VERDICT. An infeasible one is a local statement -- least violation near x -- so on
+    // a feasible problem it is false where x is feasible, and a certificate needs a violation past
+    // twice the tolerance.
+    const double tol = SqpOptions{}.common.feasibility_tol;
+    if (r.status == SolveStatus::kInfeasible) {
+        EXPECT_GT(row_and_box_violation(d, r.x), tol) << r.message;
+        EXPECT_FALSE(std::isnan(r.feasibility)) << r.message;
+    }
+    EXPECT_FALSE(r.infeasibility_certified && r.status != SolveStatus::kInfeasible);
+    if (r.infeasibility_certified) {
+        EXPECT_GT(row_and_box_violation(d, r.x), 2.0 * tol) << r.message;
+        EXPECT_NE(r.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
+    }
+    if (std::isnan(r.f) && r.stop_reason != StopReason::kNonFiniteStart &&
+        r.stop_reason != StopReason::kNonFiniteIterate) {
+        EXPECT_GT(r.evaluation_errors.count, 0) << "a value is missing and nothing says why";
+    }
+    if (!d.feasible) {
         EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
         EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
     }
@@ -437,6 +569,23 @@ void expect_consistent(const Def &d, const SqpResult &r) {
         EXPECT_FALSE(std::isnan(r.stationarity)) << r.message;
         EXPECT_FALSE(std::isnan(r.feasibility)) << r.message;
     }
+}
+
+void expect_unmeasured(const SqpResult &r) {
+    EXPECT_TRUE(std::isnan(r.stationarity));
+    EXPECT_TRUE(std::isnan(r.feasibility));
+    EXPECT_TRUE(std::isnan(r.complementarity));
+    EXPECT_TRUE(std::isnan(r.convergence.stationarity));
+    EXPECT_TRUE(std::isnan(r.convergence.feasibility));
+    EXPECT_TRUE(std::isnan(r.convergence.complementarity));
+    EXPECT_TRUE(std::isnan(r.convergence.kkt_residual));
+}
+
+// Without the objective's gradient there is no stationarity, wherever it is reported.
+void expect_no_stationarity(const SqpResult &r) {
+    EXPECT_TRUE(std::isnan(r.stationarity)) << r.stationarity;
+    EXPECT_TRUE(std::isnan(r.convergence.stationarity)) << r.convergence.stationarity;
+    EXPECT_TRUE(std::isnan(r.convergence.kkt_residual)) << r.convergence.kkt_residual;
 }
 
 // The work of two runs, phase included: one that is folded twice shows here.
@@ -503,6 +652,38 @@ TEST(SqpEvaluationErrors, AThrowingHessianAtThePhaseStartIsNamedInTheMessage) {
 
 // Under the quasi-Newton mode the phase reads the Hessian for its pattern only, so a Hessian that
 // throws there changes nothing.
+// A phase reads the Hessian at each of its iterates, and once more as it ends where it built no
+// subproblem of its own. Whichever of them throws, once, the solve returns.
+TEST(SqpEvaluationErrors, NoHessianReadInsideAPhaseLeavesTheSolve) {
+    const Def d = resuming_ellipse();
+    PhaseSink clean_sink;
+    auto clean_nlp = make(d);
+    std::vector<std::size_t> reads;
+    bool ends_with_one = false; // a phase whose last call of the model is a Hessian
+    clean_nlp->fault = [&](Kind k, const VectorXd &, std::size_t i) {
+        if (clean_sink.in_phase() && k == Kind::kHess) {
+            reads.push_back(i);
+        }
+        return false;
+    };
+    clean_sink.on_phase_end = [&](int) {
+        ends_with_one = ends_with_one || clean_nlp->log.back().kind == Kind::kHess;
+    };
+    const Outcome clean = run(clean_nlp, SqpOptions{}, &clean_sink);
+    ASSERT_EQ(clean.r.status, SolveStatus::kOptimal) << clean.r.message;
+    ASSERT_FALSE(reads.empty());
+    ASSERT_TRUE(ends_with_one) << "premise";
+    for (const std::size_t index : reads) {
+        SCOPED_TRACE(index);
+        auto nlp = make(d);
+        nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
+        const Outcome t = run(nlp, SqpOptions{});
+        EXPECT_FALSE(t.threw_evaluation);
+        ASSERT_EQ(nlp->failed(), 1);
+        expect_consistent(d, t.r);
+    }
+}
+
 TEST(SqpEvaluationErrors, AHessianReadOnlyForItsPatternCannotFailThePhase) {
     const Def d = circle_and_line();
     SqpOptions o;
@@ -601,7 +782,9 @@ TEST(SqpEvaluationErrors, AScaledSolveEndingWhereTheModelFailedDoesNotAskAgain) 
         EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
         EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteIterate) << t.r.message;
         EXPECT_TRUE((t.r.lambda.array() == 0.0).all()) << "the point never had an evaluation";
-        EXPECT_TRUE(std::isnan(t.r.stationarity));
+        expect_unmeasured(t.r);
+        EXPECT_TRUE(std::isnan(t.r.f));
+        EXPECT_EQ(t.r.g.size(), 0);
         expect_consistent(d, t.r);
         const Index at_x = std::count_if(nlp->log.begin(), nlp->log.end(), [&](const Call &c) {
             return c.kind == Kind::kGrad && c.x == t.r.x;
@@ -663,6 +846,35 @@ Def steep() {
     return d;
 }
 
+// Quartic in a = x0 with u = s x1, on the line a + u = 2: several iterations from the start point.
+Def several_iterations(double s, double weight) {
+    Def d;
+    d.label = "several_iterations";
+    d.x0 = vec2(-2.0, 0.5 / s);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 2.0);
+    d.gu = d.gl;
+    d.f = [s, weight](const VectorXd &x) {
+        const double t = x(0) - 3.0, u = s * x(1);
+        return weight * (t * t * t * t + t * t + u * u);
+    };
+    d.grad = [s, weight](const VectorXd &x) {
+        const double t = x(0) - 3.0, u = s * x(1);
+        return vec2(weight * (4.0 * t * t * t + 2.0 * t), weight * 2.0 * u * s);
+    };
+    d.g = [s](const VectorXd &x) { return VectorXd::Constant(1, x(0) + s * x(1)); };
+    d.jac = [s](const VectorXd &) { return MatrixXd(vec2(1.0, s).transpose()); };
+    d.hess = [s, weight](const VectorXd &x, double of, const VectorXd &) {
+        const double t = x(0) - 3.0;
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = weight * of * (12.0 * t * t + 2.0);
+        H(1, 1) = weight * of * 2.0 * s * s;
+        return H;
+    };
+    return d;
+}
+
 std::vector<FinalCase> final_cases() {
     std::vector<FinalCase> out(3);
     out[0] = {"rows", steep(), SqpOptions{}, 1};
@@ -677,17 +889,41 @@ std::vector<FinalCase> final_cases() {
     return out;
 }
 
-void expect_unmeasured(const SqpResult &r) {
-    EXPECT_TRUE(std::isnan(r.stationarity));
-    EXPECT_TRUE(std::isnan(r.feasibility));
-    EXPECT_TRUE(std::isnan(r.complementarity));
-    EXPECT_TRUE(std::isnan(r.convergence.kkt_residual));
+// The cases of final_cases() on a problem that takes several iterations: something is left to cut
+// short.
+std::vector<FinalCase> interrupted_cases() {
+    std::vector<FinalCase> out = final_cases();
+    out[0].def = several_iterations(1.0, 1e3);
+    out[1].def = several_iterations(1e-9, 1.0);
+    out[2].def = several_iterations(1e-9, 1e3);
+    return out;
 }
 
-// The answer of `r` is the sound one, in the caller's units.
+// Nothing in between: a value of `r` is the sound solve's or NaN. A value in the units the solve
+// ran in is neither.
+void expect_sound_or_unmeasured(const Def &d, const SqpResult &r, const SqpResult &sound) {
+    if (!std::isnan(r.f)) {
+        EXPECT_EQ(r.f, d.f(r.x));
+    }
+    const auto check = [](double got, double want, const char *what) {
+        if (!std::isnan(got)) {
+            // Relative: near a solution every one of them is close to 0 in any units.
+            EXPECT_NEAR(got, want, 1e-8 * std::abs(want) + 1e-13) << what;
+        }
+    };
+    check(r.stationarity, sound.stationarity, "stationarity");
+    check(r.feasibility, sound.feasibility, "feasibility");
+    check(r.complementarity, sound.complementarity, "complementarity");
+    check(r.convergence.stationarity, sound.convergence.stationarity, "convergence.stationarity");
+    check(r.convergence.feasibility, sound.convergence.feasibility, "convergence.feasibility");
+    check(r.convergence.complementarity, sound.convergence.complementarity,
+          "convergence.complementarity");
+    check(r.convergence.kkt_residual, sound.convergence.kkt_residual, "convergence.kkt_residual");
+}
+
+// The point and the prices of `r` are the sound ones, in the caller's units.
 void expect_same_answer(const SqpResult &r, const SqpResult &sound) {
     EXPECT_EQ(r.x, sound.x);
-    EXPECT_EQ(r.f, sound.f);
     EXPECT_EQ(r.lambda, sound.lambda);
     ASSERT_EQ(r.z.size(), sound.z.size());
     for (Index i = 0; i < r.z.size(); ++i) {
@@ -739,7 +975,15 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementKeepsTheAnswerAndIsNoSuccess) {
                                   std::string::npos)
                             << t.r.evaluation_errors.last_message;
                         expect_same_answer(t.r, clean.r);
-                        expect_unmeasured(t.r);
+                        expect_sound_or_unmeasured(c.def, t.r, clean.r);
+                        EXPECT_TRUE(std::isnan(t.r.f) || kind != Kind::kF);
+                        if (mode == Mode::kThrow) {
+                            expect_unmeasured(t.r); // one call: the throw hides the rest
+                        } else {
+                            if (kind == Kind::kGrad) {
+                                expect_no_stationarity(t.r);
+                            }
+                        }
                         EXPECT_FALSE(t.r.returned_best_iterate);
                         EXPECT_EQ(t.r.best_iterate.has_value(), best != hven::ReturnBest::kNever);
                         expect_consistent(c.def, t.r);
@@ -757,12 +1001,13 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementKeepsTheAnswerAndIsNoSuccess) {
 
 // A limit says why the iteration ended, and stays true; the message adds what is unmeasured.
 TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesALimitALimit) {
-    for (FinalCase &c : final_cases()) {
+    for (FinalCase &c : interrupted_cases()) {
         SCOPED_TRACE(c.label);
         c.options.common.max_iterations = 1;
         auto clean_nlp = make(c.def);
         const Outcome clean = run(clean_nlp, c.options);
         ASSERT_EQ(clean.r.status, SolveStatus::kIterationLimit) << clean.r.message;
+        ASSERT_TRUE(clean.r.scaling.active || clean.r.scaling.columns_active) << "premise";
         const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
         for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
             auto nlp = make(c.def, mode);
@@ -775,14 +1020,18 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesALimitALimit) {
             EXPECT_NE(t.r.message.find("final measurement"), std::string::npos) << t.r.message;
             EXPECT_EQ(t.r.evaluation_errors.count, 1);
             expect_same_answer(t.r, clean.r);
-            expect_unmeasured(t.r);
+            expect_sound_or_unmeasured(c.def, t.r, clean.r);
+            expect_no_stationarity(t.r);
+            if (mode == Mode::kThrow) {
+                expect_unmeasured(t.r);
+            }
         }
     }
 }
 
 // So does a stop the user asked for.
 TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesAStopAStop) {
-    for (const FinalCase &c : final_cases()) {
+    for (const FinalCase &c : interrupted_cases()) {
         SCOPED_TRACE(c.label);
         const auto stopped = [&](const std::shared_ptr<RecordingNlp> &nlp) {
             Problem problem(nlp);
@@ -806,13 +1055,41 @@ TEST(SqpEvaluationErrors, AFailedFinalMeasurementLeavesAStopAStop) {
         EXPECT_NE(r.message.find("final measurement"), std::string::npos) << r.message;
         EXPECT_EQ(r.evaluation_errors.count, 1);
         expect_same_answer(r, clean);
+        expect_sound_or_unmeasured(c.def, r, clean);
         expect_unmeasured(r);
     }
 }
 
+// The objective of a scaled solve is what the model returned. Multiplied by the scale of this one,
+// 100 / 300, and divided by it again, 7 is 6.999999999999999.
+TEST(SqpEvaluationErrors, TheObjectiveOfAScaledSolveIsTheModelsOwn) {
+    Def d;
+    d.label = "line";
+    d.x0 = VectorXd::Constant(1, 1.0);
+    d.xl = VectorXd::Zero(1);
+    d.xu = VectorXd::Constant(1, kInf);
+    d.gl = VectorXd(0);
+    d.gu = VectorXd(0);
+    d.f = [](const VectorXd &x) { return 7.0 + 300.0 * x(0); };
+    d.grad = [](const VectorXd &) { return VectorXd::Constant(1, 300.0); };
+    d.g = [](const VectorXd &) { return VectorXd(0); };
+    d.jac = [](const VectorXd &) { return MatrixXd(0, 1); };
+    d.hess = [](const VectorXd &, double, const VectorXd &) {
+        return MatrixXd(MatrixXd::Zero(1, 1));
+    };
+    SqpOptions o;
+    o.row_scaling = true;
+    const Outcome t = run(make(d), o);
+    ASSERT_EQ(t.r.status, SolveStatus::kOptimal) << t.r.message;
+    ASSERT_EQ(t.r.scaling.objective, 100.0 / 300.0) << "premise";
+    ASSERT_EQ(t.r.x(0), 0.0) << "premise";
+    EXPECT_EQ(t.r.f, 7.0);
+}
+
 // A failure exit inside the acceptable tolerances is labelled kAcceptable, which on a scaled solve
 // takes one read of the point more. Where that read fails there is no label and the exit keeps its
-// status; where the measurement after it fails, the label does not outlive it.
+// status; where the measurement after it fails, the label is taken back and the exit it was put on
+// is reported, with its best iterate.
 TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     std::vector<FinalCase> cases = final_cases();
     for (FinalCase &c : cases) {
@@ -851,8 +1128,9 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
                 expect_same_answer(t.r, clean.r);
                 EXPECT_EQ(t.r.message.find("final measurement") != std::string::npos, columns)
                     << t.r.message;
+                expect_sound_or_unmeasured(c.def, t.r, clean.r);
                 if (columns) {
-                    expect_unmeasured(t.r);
+                    EXPECT_TRUE(std::isnan(t.r.stationarity));
                     for (std::size_t i = label_read + 1; i < nlp->log.size(); ++i) {
                         EXPECT_NE(nlp->log[i].kind, Kind::kF)
                             << "the point that had just failed was evaluated again";
@@ -868,11 +1146,15 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
                 const Outcome u = run(last, o);
                 ASSERT_FALSE(u.threw_evaluation);
                 EXPECT_EQ(u.r.status, SolveStatus::kNumericalError) << u.r.message;
-                EXPECT_EQ(u.r.stop_reason, StopReason::kNonFiniteIterate) << u.r.message;
+                EXPECT_EQ(u.r.stop_reason, StopReason::kRestorationRefused) << u.r.message;
+                EXPECT_EQ(u.r.message.substr(0, u.r.message.find(';')),
+                          t.r.message.substr(0, t.r.message.find(';')))
+                    << "the exit's own words";
                 EXPECT_EQ(u.r.evaluation_errors.count, 1);
                 EXPECT_EQ(u.r.best_iterate.has_value(), best != hven::ReturnBest::kNever);
                 expect_same_answer(u.r, clean.r);
-                expect_unmeasured(u.r);
+                expect_sound_or_unmeasured(c.def, u.r, clean.r);
+                EXPECT_TRUE(std::isnan(u.r.stationarity));
             }
         }
     }
@@ -909,69 +1191,6 @@ std::vector<FinalCase> infeasible_final_cases() {
     return out;
 }
 
-// The same problem (equality rows only) as a native model, which asks for the constraints each time
-// they are read: the adapter of an Nlp has them kept from the point's own evaluation.
-class NativeModel : public hven::detail::NlpModel {
-  public:
-    explicit NativeModel(std::shared_ptr<RecordingNlp> nlp) : nlp_(std::move(nlp)) {}
-    Index n() const override { return nlp_->d.x0.size(); }
-    Index me() const override { return nlp_->d.gl.size(); }
-    Index mi() const override { return 0; }
-    const VectorXd &lower() const override { return nlp_->d.xl; }
-    const VectorXd &upper() const override { return nlp_->d.xu; }
-    VectorXd start_point() const override { return nlp_->d.x0; }
-    double eval_f(const VectorXd &x) const override { return nlp_->eval_f(x); }
-    VectorXd eval_grad(const VectorXd &x) const override {
-        VectorXd out(n());
-        nlp_->eval_grad_f(x, out);
-        return out;
-    }
-    VectorXd eval_ce(const VectorXd &x) const override {
-        VectorXd out(me());
-        nlp_->eval_g(x, out);
-        return out - nlp_->d.gl;
-    }
-    VectorXd eval_ci(const VectorXd &) const override { return VectorXd(0); }
-    Sparse eval_jac_e(const VectorXd &x) const override {
-        VectorXd values(me() * n());
-        nlp_->eval_jacobian(x, values);
-        std::vector<Eigen::Triplet<double>> entries;
-        for (Index r = 0, k = 0; r < me(); ++r) {
-            for (Index c = 0; c < n(); ++c, ++k) {
-                entries.emplace_back(r, c, values(k));
-            }
-        }
-        return sparse(me(), entries);
-    }
-    Sparse eval_jac_i(const VectorXd &) const override { return Sparse(0, n()); }
-    Sparse eval_hess(const VectorXd &x, double of, const VectorXd &lambda_e,
-                     const VectorXd &) const override {
-        VectorXd values(n() * (n() + 1) / 2);
-        nlp_->eval_hessian(x, of, lambda_e, values);
-        std::vector<Eigen::Triplet<double>> entries; // the upper triangle
-        for (Index r = 0, k = 0; r < n(); ++r) {
-            for (Index c = 0; c <= r; ++c, ++k) {
-                entries.emplace_back(c, r, values(k));
-            }
-        }
-        return sparse(n(), entries);
-    }
-
-  private:
-    Sparse sparse(Index rows, const std::vector<Eigen::Triplet<double>> &entries) const {
-        Sparse out(rows, n());
-        out.setFromTriplets(entries.begin(), entries.end());
-        out.makeCompressed();
-        return out;
-    }
-    std::shared_ptr<RecordingNlp> nlp_;
-};
-
-SqpResult run_native(const std::shared_ptr<RecordingNlp> &nlp, const SqpOptions &o) {
-    hven::detail::SqpSolverImpl solver(o);
-    return solver.solve(NativeModel(nlp), nlp->d.x0);
-}
-
 // The calls that the last `measurements` measurements of the point made.
 std::vector<std::size_t> final_calls(const RecordingNlp &nlp, Kind kind, std::size_t measurements) {
     const std::vector<std::size_t> at = nlp.indices(kind);
@@ -987,14 +1206,15 @@ TEST(SqpEvaluationErrors, AnInfeasibleVerdictDoesNotOutliveItsConstraints) {
         ASSERT_EQ(clean.status, SolveStatus::kInfeasible);
         ASSERT_TRUE(clean.infeasibility_certified);
         ASSERT_EQ(clean.scaling.columns_active, c.label != "rows") << "premise";
-        // A measurement reads the values and the Jacobian, then the objective, with which the
-        // values are read again and not used.
-        std::vector<std::size_t> reads = final_calls(*clean_nlp, Kind::kJac, c.measurements);
-        const std::vector<std::size_t> g = final_calls(*clean_nlp, Kind::kG, 2 * c.measurements);
-        for (std::size_t i = 0; i < g.size(); i += 2) {
-            reads.push_back(g[i]);
+        // A measurement reads the values and the Jacobian, then the objective, with whose gradient
+        // the Jacobian is read again and not used.
+        std::vector<std::size_t> reads = final_calls(*clean_nlp, Kind::kG, c.measurements);
+        const std::vector<std::size_t> jac =
+            final_calls(*clean_nlp, Kind::kJac, 2 * c.measurements);
+        for (std::size_t i = 0; i < jac.size(); i += 2) {
+            reads.push_back(jac[i]);
         }
-        const std::size_t first = std::min(reads.front(), g.front());
+        const std::size_t first = std::min(reads.front(), jac.front());
         for (std::size_t i = first; i < clean_nlp->log.size(); ++i) {
             ASSERT_TRUE(near(clean_nlp->log[i].x, clean.x, 0.0)) << "premise: call " << i;
         }
@@ -1011,7 +1231,13 @@ TEST(SqpEvaluationErrors, AnInfeasibleVerdictDoesNotOutliveItsConstraints) {
                 EXPECT_EQ(r.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
                 EXPECT_EQ(r.evaluation_errors.count, 1);
                 expect_same_answer(r, clean);
-                expect_unmeasured(r);
+                EXPECT_TRUE(std::isnan(r.f)) << "not asked for once the constraints failed";
+                expect_sound_or_unmeasured(c.def, r, clean);
+                EXPECT_TRUE(std::isnan(r.stationarity));
+                for (std::size_t i = index + 1; i < nlp->log.size(); ++i) {
+                    EXPECT_NE(nlp->log[i].kind, Kind::kF);
+                    EXPECT_NE(nlp->log[i].kind, Kind::kGrad);
+                }
             }
         }
     }
@@ -1045,15 +1271,20 @@ TEST(SqpEvaluationErrors, AnInfeasibleVerdictOutlivesItsObjective) {
                     EXPECT_EQ(t.r.evaluation_errors.count, 1);
                     EXPECT_EQ(t.r.x, clean.r.x);
                     EXPECT_EQ(t.r.lambda, clean.r.lambda);
-                    EXPECT_TRUE(std::isnan(t.r.f));
-                    EXPECT_TRUE(std::isnan(t.r.stationarity));
-                    EXPECT_NEAR(t.r.feasibility, clean.r.feasibility, 1e-12);
-                    EXPECT_NEAR(t.r.convergence.feasibility, clean.r.convergence.feasibility,
-                                1e-12);
-                    EXPECT_NEAR(t.r.complementarity, clean.r.complementarity, 1e-12);
+                    expect_same_answer(t.r, clean.r);
+                    expect_sound_or_unmeasured(c.def, t.r, clean.r);
+                    EXPECT_EQ(std::isnan(t.r.f), kind == Kind::kF);
+                    EXPECT_EQ(std::isnan(t.r.stationarity), kind == Kind::kGrad);
+                    EXPECT_EQ(std::isnan(t.r.convergence.stationarity), kind == Kind::kGrad);
+                    EXPECT_EQ(std::isnan(t.r.convergence.kkt_residual), kind == Kind::kGrad);
+                    EXPECT_FALSE(std::isnan(t.r.feasibility));
+                    EXPECT_FALSE(std::isnan(t.r.complementarity));
+                    EXPECT_FALSE(std::isnan(t.r.convergence.feasibility));
+                    EXPECT_FALSE(std::isnan(t.r.convergence.complementarity));
+                    EXPECT_EQ(t.r.counters.evals_full, clean.r.counters.evals_full);
+                    EXPECT_EQ(t.r.g, clean.r.g);
                     for (std::size_t i = index + 1; i < nlp->log.size(); ++i) {
-                        EXPECT_NE(nlp->log[i].kind, Kind::kF)
-                            << "the point that had just failed was evaluated again";
+                        EXPECT_NE(nlp->log[i].kind, kind) << "asked again for what had just failed";
                     }
                 }
             }
@@ -1135,43 +1366,87 @@ std::vector<Config> configs() {
     for (Config &c : out) {
         // The boxed problem's start stays outside its box, so its restoration clamps.
         c.options.project_start_point = false;
+        c.options.common.return_best = hven::ReturnBest::kOnLimit;
     }
     return out;
 }
 
-// The calls whose EvaluationError may propagate: those that read the pattern, at the origin
-// projected onto the bounds before the first objective call, and those at the caller's start point
-// up to the end of its first full evaluation and, with exact second derivatives, its Hessian.
-std::vector<bool> may_propagate(const RecordingNlp &clean, bool exact) {
+// The calls whose EvaluationError may propagate: those made at the caller's start point and at the
+// one the pattern is read at, the origin projected onto the bounds, before the solve has gone
+// anywhere else. The column scaling confirms its factors by one Jacobian next to the start point;
+// that read is contained, and the solve is still at its start after it.
+std::vector<bool> may_propagate(const RecordingNlp &clean) {
     const std::vector<Call> &log = clean.log;
-    const VectorXd &x0 = clean.d.x0;
-    const VectorXd probe =
-        VectorXd::Zero(x0.size()).cwiseMax(clean.d.xl).cwiseMin(clean.d.xu).eval();
+    const Def &d = clean.d;
+    const VectorXd pattern = VectorXd::Zero(d.x0.size()).cwiseMax(d.xl).cwiseMin(d.xu).eval();
+    const std::optional<VectorXd> beside = hven::detail::column_probe_point(d.x0, d.xl, d.xu);
     std::vector<bool> out(log.size(), false);
-    std::size_t first_f = 0;
-    while (first_f < log.size() && log[first_f].kind != Kind::kF) {
-        out[first_f] = log[first_f].x == probe || log[first_f].x == x0;
-        ++first_f;
-    }
-    if (exact) {
-        std::size_t hess = first_f;
-        while (hess < log.size() && !(log[hess].kind == Kind::kHess && log[hess].x == x0)) {
-            ++hess;
-        }
-        for (std::size_t i = first_f; i <= hess && i < log.size(); ++i) {
-            out[i] = log[i].x == x0;
-        }
-        return out;
-    }
-    std::vector<Kind> seen;
-    for (std::size_t i = first_f; i < log.size() && log[i].x == x0; ++i) {
-        if (std::find(seen.begin(), seen.end(), log[i].kind) != seen.end()) {
+    for (std::size_t i = 0; i < log.size(); ++i) {
+        const bool confirms = log[i].kind == Kind::kJac && beside && log[i].x == *beside;
+        if (!confirms && log[i].x != pattern && log[i].x != d.x0) {
             break;
         }
-        seen.push_back(log[i].kind);
-        out[i] = true;
+        out[i] = !confirms;
     }
     return out;
+}
+
+// What else a caller reads: in the problem's own units, finite, and one answer throughout.
+void expect_whole_answer(const Def &d, const Outcome &t) {
+    const SqpResult &r = t.r;
+    ASSERT_EQ(r.lambda.size(), d.gl.size());
+    ASSERT_EQ(r.z.size(), d.x0.size());
+    EXPECT_TRUE(r.lambda.allFinite());
+    const double v = row_and_box_violation(d, r.x);
+    if (!std::isnan(r.convergence.feasibility)) {
+        EXPECT_NEAR(r.convergence.feasibility, v, 1e-8 * std::max(1.0, v));
+    }
+    const VectorXd rows = d.jac(r.x).transpose() * r.lambda;
+    const VectorXd grad_lag = d.grad(r.x) + rows;
+    double full = 0.0;    // no bound takes a price
+    double reduced = 0.0; // every bound within reach takes what its sign allows
+    for (Index j = 0; j < r.x.size(); ++j) {
+        const double scale = std::max(1.0, std::abs(d.grad(r.x)(j)) + std::abs(rows(j)));
+        const double reach = 1e-6 * std::max(1.0, std::abs(r.x(j)));
+        const bool at_lower = r.x(j) - d.xl(j) <= reach;
+        const bool at_upper = d.xu(j) - r.x(j) <= reach;
+        const bool priced = (at_lower && grad_lag(j) > 0.0) || (at_upper && grad_lag(j) < 0.0);
+        full = std::max(full, std::abs(grad_lag(j)));
+        reduced = std::max(reduced, priced ? 0.0 : std::abs(grad_lag(j)));
+        if (!std::isnan(r.z(j)) && r.z(j) != 0.0) {
+            // grad L's own, or the price of the violation alone where the verdict is about that.
+            EXPECT_TRUE(at_lower || at_upper) << "a price off its bound: " << r.z(j);
+            EXPECT_LE(std::min(std::abs(r.z(j) - grad_lag(j)), std::abs(r.z(j) - rows(j))),
+                      1e-8 * scale)
+                << r.z(j) << " against " << grad_lag(j) << " and " << rows(j);
+        }
+    }
+    if (!std::isnan(r.convergence.stationarity)) {
+        EXPECT_GE(r.convergence.stationarity, reduced * (1.0 - 1e-8) - 1e-9);
+        EXPECT_LE(r.convergence.stationarity, full * (1.0 + 1e-8) + 1e-9);
+    }
+    // The warm starts are the answer, with 0 for a price that was not measured.
+    const VectorXd z = r.z.unaryExpr([](double p) { return std::isnan(p) ? 0.0 : p; });
+    if (!r.warm_start.empty()) {
+        EXPECT_EQ(r.warm_start.x(), r.x);
+        EXPECT_EQ(r.warm_start.z(), z);
+        EXPECT_EQ(t.warm_lambda, r.lambda);
+    }
+    const hven::detail::SqpWarmState &w = hven::detail::SqpWarmAccess::state(r.sqp_warm_start);
+    if (w.valid) {
+        EXPECT_EQ(w.x, r.x);
+        EXPECT_EQ(w.z, z);
+        EXPECT_TRUE(w.lambda_e.allFinite() && w.lambda_i.allFinite());
+    }
+    if (r.best_iterate) {
+        const hven::IterationSnapshot &b = *r.best_iterate;
+        ASSERT_EQ(b.x.size(), d.x0.size());
+        ASSERT_TRUE(b.x.allFinite());
+        const double f = d.f(b.x);
+        EXPECT_NEAR(b.f, f, 1e-10 * std::max(1.0, std::abs(f)));
+        const double at_best = row_and_box_violation(d, b.x);
+        EXPECT_NEAR(b.feasibility, at_best, 1e-8 * std::max(1.0, at_best));
+    }
 }
 
 TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseAnswer) {
@@ -1183,11 +1458,11 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
             const Outcome clean = run(clean_nlp, c.options);
             ASSERT_FALSE(clean.threw_evaluation);
             expect_consistent(d, clean.r);
+            expect_whole_answer(d, clean);
             if (d.label != "badly_scaled") {
                 EXPECT_GT(clean.r.counters.restoration_entries, 0) << "premise";
             }
-            const std::vector<bool> allowed =
-                may_propagate(*clean_nlp, c.options.hessian_mode == hven::SqpHessianMode::kExact);
+            const std::vector<bool> allowed = may_propagate(*clean_nlp);
             const std::size_t calls = clean_nlp->log.size();
             for (std::size_t index = 0; index < calls; ++index) {
                 const Kind kind = clean_nlp->log[index].kind;
@@ -1219,6 +1494,7 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
                     }
                     EXPECT_NE(t.r.status, SolveStatus::kInterrupted) << t.r.message;
                     expect_consistent(d, t.r);
+                    expect_whole_answer(d, t);
                     if (!d.feasible && d.label != "shifted_circle") {
                         EXPECT_GT(t.r.x.norm(), 1e-2) << "the origin is no point of this solve";
                     }
@@ -1235,6 +1511,11 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
                         EXPECT_EQ(t.r.evaluation_errors.count, thrown->evaluation_errors.count)
                             << t.r.evaluation_errors.last_message << " / "
                             << thrown->evaluation_errors.last_message;
+                        if (kind != Kind::kHess) {
+                            EXPECT_EQ(t.r.status, thrown->status)
+                                << t.r.message << " / " << thrown->message;
+                            EXPECT_EQ(t.r.x, thrown->x);
+                        }
                     }
                 }
             }
@@ -1242,73 +1523,354 @@ TEST(SqpEvaluationErrors, OneFailingCallAnywhereNeverEscapesAndNeverGivesAFalseA
     }
 }
 
-// --- The multipliers of a restoration that ended where the model is not finite
-// --------------------
+// --- The point a restoration hands back ----------------------------------------------------------
 
-// The exit returns the point restoration was asked for at, with its multipliers cleared: the bound
-// prices too, which belong to the row multipliers that were discarded.
-TEST(SqpEvaluationErrors, ANonFiniteRestorationClearsTheBoundPricesWithTheRowOnes) {
-    Def d = shifted_circle();
-    d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
-    for (const int scaling : {0, 1, 2}) {
-        SCOPED_TRACE(scaling);
-        SqpOptions o;
-        o.row_scaling = scaling == 1;
-        o.column_scaling =
-            scaling == 2 ? hven::SqpColumnScaling::kAlways : hven::SqpColumnScaling::kOff;
-        auto nlp = make(d, Mode::kNaN);
-        nlp->fault = [](Kind k, const VectorXd &x, std::size_t) {
-            return k == Kind::kF && near(x, vec2(1.0, 0.0), 0.05);
-        };
-        const Outcome t = run(nlp, o);
-        ASSERT_EQ(t.r.stop_reason, StopReason::kRestorationNonFinite) << t.r.message;
-        ASSERT_LE(t.r.x(0), 1.0 + 1e-9) << "premise: the bound is active";
-        ASSERT_EQ(t.r.z.size(), 2);
-        EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
-        EXPECT_TRUE((t.r.z.array() == 0.0).all()) << t.r.z.transpose();
-        EXPECT_TRUE(std::isnan(t.r.stationarity)) << "no prices, no stationarity";
-        EXPECT_TRUE(std::isnan(t.r.complementarity));
-        EXPECT_TRUE(std::isfinite(t.r.feasibility)) << "the point itself was measured";
+// The scalings a restored point is read under. The restoration itself runs unscaled.
+std::vector<FinalCase> restored_cases() {
+    std::vector<FinalCase> out = infeasible_final_cases();
+    FinalCase plain{"unscaled", badly_scaled_infeasible(1.0, 1.0), SqpOptions{}, 0};
+    plain.options.row_scaling = false;
+    plain.options.column_scaling = hven::SqpColumnScaling::kOff;
+    out.push_back(plain);
+    return out;
+}
+
+// The restoration has found the problem infeasible, which is a statement about the constraints. It
+// stays where the objective or its gradient does not exist, at the point it was made for.
+TEST(SqpEvaluationErrors,
+     AnInfeasibleVerdictStaysWhereOnlyTheObjectiveIsMissingAtTheRestoredPoint) {
+    for (const FinalCase &c : restored_cases()) {
+        for (const hven::ReturnBest best :
+             {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
+            SqpOptions o = c.options;
+            o.common.return_best = best;
+            PhaseSink clean_sink;
+            const Outcome clean = run(make(c.def), o, &clean_sink);
+            ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
+            ASSERT_TRUE(clean.r.infeasibility_certified) << clean.r.message;
+            for (const Kind kind : {Kind::kF, Kind::kGrad}) {
+                for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                    SCOPED_TRACE(fmt::format("{}, {} {}, return best {}", c.label, name(kind),
+                                             mode == Mode::kThrow ? "throw" : "nan",
+                                             best != hven::ReturnBest::kNever));
+                    auto nlp = make(c.def, mode);
+                    bool armed = false; // from the end of the phase to the end of the solve
+                    nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
+                        return armed && k == kind;
+                    };
+                    PhaseSink sink;
+                    sink.on_phase_end = [&](int phase) { armed = phase == clean_sink.phases; };
+                    const Outcome t = run(nlp, o, &sink);
+                    ASSERT_FALSE(t.threw_evaluation);
+                    ASSERT_EQ(nlp->failed(), 1) << "asked once for what does not exist";
+                    EXPECT_EQ(t.r.evaluation_errors.count, 1);
+                    if (mode == Mode::kThrow) {
+                        EXPECT_EQ(t.r.evaluation_errors.last_message, kModelWords);
+                    } else {
+                        EXPECT_EQ(t.r.evaluation_errors.last_message,
+                                  kind == Kind::kF
+                                      ? "non-finite objective value at the restored point"
+                                      : "non-finite objective gradient at the restored point");
+                    }
+                    EXPECT_NE(t.r.message.find("at the restored point"), std::string::npos)
+                        << t.r.message;
+                    EXPECT_EQ(t.r.status, SolveStatus::kInfeasible) << t.r.message;
+                    EXPECT_EQ(t.r.stop_reason, clean.r.stop_reason);
+                    EXPECT_TRUE(t.r.infeasibility_certified);
+                    EXPECT_EQ(t.r.infeasibility_second_order, clean.r.infeasibility_second_order);
+                    EXPECT_FALSE(t.r.returned_best_iterate);
+                    expect_same_answer(t.r, clean.r);
+                    expect_sound_or_unmeasured(c.def, t.r, clean.r);
+                    EXPECT_EQ(std::isnan(t.r.f), kind == Kind::kF);
+                    EXPECT_EQ(std::isnan(t.r.stationarity), kind == Kind::kGrad);
+                    EXPECT_EQ(std::isnan(t.r.convergence.stationarity), kind == Kind::kGrad);
+                    EXPECT_EQ(std::isnan(t.r.convergence.kkt_residual), kind == Kind::kGrad);
+                    EXPECT_FALSE(std::isnan(t.r.feasibility));
+                    EXPECT_FALSE(std::isnan(t.r.complementarity));
+                    EXPECT_FALSE(std::isnan(t.r.convergence.feasibility));
+                    EXPECT_EQ(t.r.g, clean.r.g);
+                    EXPECT_EQ(t.r.counters.evals_full, clean.r.counters.evals_full);
+                    // The entry is counted: it has a measured outcome.
+                    EXPECT_EQ(t.r.counters.restoration_entries, 1);
+                    EXPECT_EQ(std::isnan(t.r.counters.diagnostics.restoration_f_out),
+                              kind == Kind::kF);
+                    ASSERT_EQ(sink.exits.size(), 1u);
+                    EXPECT_EQ(sink.exits[0].how, "locally_infeasible");
+                    EXPECT_TRUE(sink.exits[0].violation.has_value());
+                }
+            }
+        }
     }
 }
 
-// --- What evaluation_errors counts
-// ----------------------------------------------------------------
-
-// The point a restoration ends at is read once by the solve; a failure there is one count, thrown
-// or not finite, however many of its quantities are not.
-TEST(SqpEvaluationErrors, AFailureAtTheRestoredPointIsCountedOnce) {
-    const Def d = shifted_circle();
-    const auto solve = [&](Mode mode, std::vector<Kind> kinds, Index &failed) {
-        auto nlp = make(d, mode);
-        nlp->fault = [&, kinds](Kind k, const VectorXd &x, std::size_t) {
-            return x.norm() < 0.05 && x.norm() > 0.0 &&
-                   std::find(kinds.begin(), kinds.end(), k) != kinds.end();
-        };
-        const Outcome t = run(nlp, SqpOptions{});
-        EXPECT_FALSE(t.threw_evaluation);
-        failed = std::count_if(nlp->log.begin(), nlp->log.end(),
-                               [&](const Call &c) { return c.failed && c.kind == kinds.front(); });
-        EXPECT_GT(failed, 0);
-        EXPECT_EQ(t.r.stop_reason, StopReason::kRestorationNonFinite) << t.r.message;
-        return t.r;
-    };
-    Index failed = 0;
-    const SqpResult nan_f = solve(Mode::kNaN, {Kind::kF}, failed);
-    EXPECT_EQ(nan_f.evaluation_errors.count, failed);
-    EXPECT_EQ(nan_f.evaluation_errors.last_message,
-              "non-finite objective value at the restored point");
-    const SqpResult thrown = solve(Mode::kThrow, {Kind::kF}, failed);
-    EXPECT_EQ(thrown.evaluation_errors.count, failed);
-    EXPECT_EQ(thrown.evaluation_errors.last_message, kModelWords);
-    const SqpResult both = solve(Mode::kNaN, {Kind::kF, Kind::kGrad}, failed);
-    EXPECT_EQ(both.evaluation_errors.count, failed);
-    EXPECT_EQ(both.evaluation_errors.count, nan_f.evaluation_errors.count);
-    const SqpResult gradient = solve(Mode::kNaN, {Kind::kGrad}, failed);
-    EXPECT_EQ(gradient.evaluation_errors.count, failed);
-    EXPECT_EQ(gradient.evaluation_errors.last_message,
-              "non-finite objective gradient at the restored point");
+// Going on from the restored point needs the objective. Without it the solve ends at the point
+// restoration was asked for at.
+TEST(SqpEvaluationErrors, ASolveDoesNotResumeWhereTheObjectiveIsMissing) {
+    const Def d = resuming_ellipse();
+    PhaseSink clean_sink;
+    const Outcome clean = run(make(d), SqpOptions{}, &clean_sink);
+    ASSERT_EQ(clean.r.status, SolveStatus::kOptimal) << clean.r.message;
+    ASSERT_EQ(clean_sink.exits.size(), 1u);
+    ASSERT_EQ(clean_sink.exits[0].how, "resumed") << "premise";
+    for (const Kind kind : {Kind::kF, Kind::kGrad}) {
+        for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+            SCOPED_TRACE(fmt::format("{} {}", name(kind), mode == Mode::kThrow ? "throw" : "nan"));
+            auto nlp = make(d, mode);
+            bool armed = false;
+            nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
+                return armed && k == kind && std::exchange(armed, false);
+            };
+            PhaseSink sink;
+            sink.on_phase_end = [&](int phase) { armed = phase == clean_sink.phases; };
+            const Outcome t = run(nlp, SqpOptions{}, &sink);
+            ASSERT_FALSE(t.threw_evaluation);
+            ASSERT_EQ(nlp->failed(), 1);
+            EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+            EXPECT_EQ(t.r.stop_reason, StopReason::kRestorationNonFinite) << t.r.message;
+            EXPECT_EQ(t.r.x, d.x0) << "the point restoration was asked for at";
+            EXPECT_EQ(t.r.f, d.f(d.x0));
+            EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
+            EXPECT_TRUE((t.r.z.array() == 0.0).all());
+            EXPECT_TRUE(std::isnan(t.r.stationarity));
+            EXPECT_EQ(t.r.evaluation_errors.count, 1);
+            EXPECT_EQ(t.r.counters.restoration_entries, 0);
+            ASSERT_EQ(sink.exits.size(), 1u);
+            EXPECT_EQ(sink.exits[0].how, "non_finite");
+            EXPECT_FALSE(sink.exits[0].violation.has_value());
+        }
+    }
 }
+
+// Where the constraints themselves cannot be measured nothing was found out. The exit returns the
+// point restoration was asked for at, with its multipliers cleared: the bound prices too, which
+// belong to the row multipliers that were discarded.
+TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsReportedAsSuch) {
+    for (const FinalCase &c : final_cases()) {
+        const double s = c.options.column_scaling == hven::SqpColumnScaling::kAlways ? 1e-9 : 1.0;
+        Def d = badly_scaled_infeasible(s, 1.0);
+        d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
+        for (const bool scaled : {false, true}) {
+            SqpOptions o;
+            o.row_scaling = scaled && c.options.row_scaling;
+            o.column_scaling = scaled ? c.options.column_scaling : hven::SqpColumnScaling::kOff;
+            PhaseSink clean_sink;
+            (void)run_native(make(d), o, &clean_sink);
+            ASSERT_GT(clean_sink.phases, 0) << "premise";
+            for (const Kind kind : {Kind::kG, Kind::kJac}) {
+                for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                    SCOPED_TRACE(fmt::format("{} {} {} {}", c.label, scaled, name(kind),
+                                             mode == Mode::kThrow ? "throw" : "nan"));
+                    auto nlp = make(d, mode);
+                    bool armed = false;
+                    nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
+                        return armed && k == kind && std::exchange(armed, false);
+                    };
+                    PhaseSink sink;
+                    sink.on_phase_end = [&](int phase) { armed = phase == clean_sink.phases; };
+                    const SqpResult r = run_native(nlp, o, &sink);
+                    ASSERT_EQ(nlp->failed(), 1) << "premise: a read after the sub-solve";
+                    EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+                    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);
+                    EXPECT_FALSE(r.infeasibility_certified);
+                    EXPECT_EQ(r.evaluation_errors.count, 1);
+                    ASSERT_EQ(r.x.size(), 2);
+                    EXPECT_NEAR(r.x(0), 1.0, 1e-9) << "premise: the bound is active";
+                    EXPECT_GT(std::abs(s * r.x(1)), 1e-3)
+                        << "the requesting point, not the restored";
+                    ASSERT_EQ(r.z.size(), 2);
+                    EXPECT_TRUE((r.z.array() == 0.0).all()) << r.z.transpose();
+                    EXPECT_EQ(r.f, d.f(r.x));
+                    if (!r.scaling.active) {
+                        EXPECT_TRUE(std::isnan(r.stationarity)) << "no prices, no stationarity";
+                        EXPECT_TRUE(std::isnan(r.complementarity));
+                    }
+                    ASSERT_EQ(r.scaling.active, o.row_scaling) << "premise";
+                    ASSERT_EQ(r.scaling.columns_active,
+                              o.column_scaling == hven::SqpColumnScaling::kAlways)
+                        << "premise";
+                    EXPECT_NEAR(r.feasibility, row_and_box_violation(d, r.x), 1e-12)
+                        << "the point itself was measured";
+                    EXPECT_EQ(r.counters.restoration_entries, 0);
+                    ASSERT_EQ(sink.exits.size(), 1u);
+                    EXPECT_EQ(sink.exits[0].how, "non_finite");
+                    EXPECT_FALSE(sink.exits[0].violation.has_value());
+                }
+            }
+        }
+    }
+}
+
+// Parts that are finite and whose sum is not: the Lagrangian gradient does not exist, though the
+// constraints, the objective and its gradient do. That is no missing objective.
+TEST(SqpEvaluationErrors, AnOverflowingLagrangianGradientIsNoMissingObjective) {
+    constexpr double kHuge = 1.2e308;
+    for (const bool both : {false, true}) {
+        SCOPED_TRACE(both);
+        auto nlp = make(shifted_circle());
+        bool armed = false;
+        nlp->alter = [&](Kind k, const VectorXd &, hven::VecRef values) {
+            if (armed && (k == Kind::kGrad || both)) {
+                values(0) = kHuge; // the phase's multiplier is 1
+            }
+        };
+        PhaseSink sink;
+        sink.on_phase_end = [&](int) { armed = true; };
+        const SqpResult r = run_native(nlp, SqpOptions{}, &sink);
+        EXPECT_EQ(r.evaluation_errors.count, 0) << "every value was finite";
+        if (both) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);
+            EXPECT_EQ(r.counters.restoration_entries, 0);
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << "the sum is finite";
+            EXPECT_EQ(r.counters.restoration_entries, 1);
+        }
+    }
+}
+
+// The same sum in the final measurement of a scaled solve.
+TEST(SqpEvaluationErrors, AnOverflowInTheFinalMeasurementWithdrawsAnInfeasibleVerdict) {
+    const FinalCase c = infeasible_final_cases()[0];
+    auto clean_nlp = make(c.def);
+    const SqpResult clean = run_native(clean_nlp, c.options);
+    ASSERT_EQ(clean.status, SolveStatus::kInfeasible);
+    ASSERT_GT(hven::detail::engine_rows(clean).lambda_e(0), 0.9) << "premise: the phase's selector";
+    const std::size_t from = final_calls(*clean_nlp, Kind::kG, 1).front();
+    auto nlp = make(c.def);
+    nlp->alter = [&](Kind, const VectorXd &, hven::VecRef values) {
+        if (nlp->log.size() > from) {
+            values(0) = 1.2e308;
+        }
+    };
+    const SqpResult r = run_native(nlp, c.options);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+    EXPECT_EQ(r.stop_reason, StopReason::kNonFiniteIterate);
+    EXPECT_FALSE(r.infeasibility_certified);
+}
+
+// What the warm starts carry of prices that were not measured, and which prices are given up when
+// the only ones in hand belong to another point.
+TEST(SqpEvaluationErrors, AWarmStartCarriesNoPriceThatWasNotMeasured) {
+    VectorXd z(5);
+    z << -0.1, kNaN, 3.0, kInf, -kInf;
+    VectorXd want(5);
+    want << -0.1, 0.0, 3.0, 0.0, 0.0;
+    EXPECT_EQ(hven::detail::warm_start_prices(z), want);
+
+    VectorXd held(4), x(4), lower(4), upper(4);
+    held << 1.0, 2.0, 3.0, 4.0;
+    x << 0.0, 0.5, 1.0, 0.5;
+    lower << 0.0, 0.0, 0.0, -kInf;
+    upper << 1.0, 1.0, 1.0, kInf;
+    hven::detail::drop_stale_prices(held, x, lower, upper, 1e-8);
+    EXPECT_TRUE(std::isnan(held(0)));
+    EXPECT_EQ(held(1), 0.0);
+    EXPECT_TRUE(std::isnan(held(2)));
+    EXPECT_EQ(held(3), 0.0);
+}
+
+// The gradient of the Lagrangian without the objective's is no stationarity: not at the multipliers
+// of the measurement, and not at the ones with a negative inequality price taken out.
+TEST(SqpEvaluationErrors, NoStationarityIsHeldWhereTheGradientIsMissing) {
+    hven::detail::NlpEval ev;
+    ev.ce = VectorXd(0);
+    ev.ci = VectorXd::Zero(1);
+    ev.Je = Sparse(0, 1);
+    ev.Ji = Sparse(1, 1);
+    ev.Ji.insert(0, 0) = 2.0;
+    ev.Ji.makeCompressed();
+    const VectorXd x = VectorXd::Zero(1), lo = VectorXd::Constant(1, -kInf), up = -lo;
+    const VectorXd lambda_i = VectorXd::Constant(1, -1e-10);
+    for (const bool missing : {false, true}) {
+        ev.grad = VectorXd::Constant(1, missing ? kNaN : 3.0);
+        hven::detail::NlpEval parts =
+            ev; // as the restored point is measured: 0 for what is missing
+        parts.grad = VectorXd::Constant(1, missing ? 0.0 : 3.0);
+        const hven::detail::SqpKkt kkt =
+            hven::detail::evaluate_kkt_over(1, 0, 1, lo, up, parts, x, VectorXd(0), lambda_i, 1e-8);
+        ASSERT_TRUE(kkt.finite);
+        const auto stash =
+            hven::detail::stash_declared_diagnostics(ev, kkt, x, lambda_i, lo, up, true, 1e-8);
+        ASSERT_TRUE(stash.measured && stash.swept_measured) << "premise";
+        EXPECT_EQ(std::isnan(stash.d.stationarity), missing);
+        EXPECT_EQ(std::isnan(stash.stationarity_swept), missing);
+        EXPECT_FALSE(std::isnan(stash.d.complementarity));
+        EXPECT_FALSE(std::isnan(stash.complementarity_swept));
+    }
+}
+
+// min weight (5 a - 3 u + (w - 3)^4) with a + u = 2 and u <= 1, u = s x1: u stays on its bound,
+// whose price is not zero for a zero row price, and w needs several iterations. A step to a point
+// whose Hessian is not finite is taken back, so either end is at the start point.
+Def priced_bound(double s, double weight) {
+    Def d;
+    d.label = "priced_bound";
+    d.x0 = VectorXd::Zero(3);
+    d.x0(0) = 1.0;
+    d.x0(1) = 1.0 / s;
+    d.xl = VectorXd::Constant(3, -kInf);
+    d.xu = VectorXd::Constant(3, kInf);
+    d.xu(1) = 1.0 / s;
+    d.gl = VectorXd::Constant(1, 2.0);
+    d.gu = d.gl;
+    d.f = [s, weight](const VectorXd &x) {
+        return weight * (5.0 * x(0) - 3.0 * s * x(1) + std::pow(x(2) - 3.0, 4));
+    };
+    d.grad = [s, weight](const VectorXd &x) {
+        VectorXd out(3);
+        out << 5.0, -3.0 * s, 4.0 * std::pow(x(2) - 3.0, 3);
+        return VectorXd(weight * out);
+    };
+    d.g = [s](const VectorXd &x) { return VectorXd::Constant(1, x(0) + s * x(1)); };
+    d.jac = [s](const VectorXd &) {
+        MatrixXd J = MatrixXd::Zero(1, 3);
+        J(0, 0) = 1.0;
+        J(0, 1) = s;
+        return J;
+    };
+    d.hess = [weight](const VectorXd &x, double of, const VectorXd &) {
+        MatrixXd H = MatrixXd::Zero(3, 3);
+        H(2, 2) = weight * of * 12.0 * (x(2) - 3.0) * (x(2) - 3.0);
+        return H;
+    };
+    return d;
+}
+
+// A point whose Hessian is not finite ends the solve with its multipliers cleared: all of them, in
+// the caller's variables and in both warm starts as well, though the point is measured once more
+// there and its bound is active.
+TEST(SqpEvaluationErrors, AnExitThatClearsItsMultipliersClearsThemInTheCallersVariablesToo) {
+    std::vector<FinalCase> cases = restored_cases();
+    for (const FinalCase &c : cases) {
+        const double s = c.options.column_scaling == hven::SqpColumnScaling::kAlways ? 1e-9 : 1.0;
+        const double weight = c.options.row_scaling ? 1e4 : 1.0;
+        for (const bool at_start : {true, false}) {
+            SCOPED_TRACE(fmt::format("{}, {}", c.label, at_start ? "start" : "iterate"));
+            const Def d = priced_bound(s, weight);
+            auto nlp = make(d, Mode::kNaN);
+            nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+                return k == Kind::kHess && (x == d.x0) == at_start;
+            };
+            const Outcome t = run(nlp, c.options);
+            ASSERT_FALSE(t.threw_evaluation);
+            ASSERT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+            ASSERT_EQ(t.r.stop_reason,
+                      at_start ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate);
+            ASSERT_EQ(t.r.scaling.columns_active, s != 1.0) << "premise";
+            ASSERT_EQ(t.r.scaling.active, c.options.row_scaling) << "premise";
+            ASSERT_NEAR(s * t.r.x(1), 1.0, 1e-9) << "premise: the bound is active";
+            EXPECT_TRUE((t.r.lambda.array() == 0.0).all());
+            EXPECT_TRUE((t.r.z.array() == 0.0).all()) << t.r.z.transpose();
+            EXPECT_TRUE((t.r.warm_start.z().array() == 0.0).all());
+            EXPECT_TRUE(
+                (hven::detail::SqpWarmAccess::state(t.r.sqp_warm_start).z.array() == 0.0).all());
+            EXPECT_NEAR(t.r.f, d.f(t.r.x), 1e-12 * std::abs(d.f(t.r.x)));
+            EXPECT_NEAR(t.r.feasibility, row_and_box_violation(d, t.r.x), 1e-12);
+        }
+    }
+}
+
+// --- What evaluation_errors counts ---------------------------------------------------------------
 
 // Rejections are counted, not calls: a radius that does not cut the step leads back to the same
 // point, whose one failed Jacobian is kept and rejects it again.

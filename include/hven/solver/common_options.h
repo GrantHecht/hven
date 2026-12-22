@@ -46,7 +46,10 @@ enum class Verbosity {
 /// Reading `SolveResult::returned_best_iterate` says whether it applied. "Best" is one
 /// ordering on both engines: smaller
 /// feasibility measure first, with every point within `CommonOptions::feasibility_tol` tied, then
-/// the smaller objective; a later point replaces the best only if strictly better.
+/// the smaller objective; a later point replaces the best only if strictly better. On the
+/// interior-point engine, a point that feasibility restoration has just handed back is not
+/// compared if a limit ends the solve before the next iteration from it is completed, even if its
+/// violation is smaller; whether it should be is a question for a measured comparison.
 enum class ReturnBest {
     /// Return the last iterate. The default.
     kNever,

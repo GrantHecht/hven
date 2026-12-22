@@ -263,14 +263,15 @@ enum class StopReason {
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured
     /// nothing. Both engines.
-    /// Also, on the SQP engine, a scaled solve that would have ended kOptimal,
-    /// kAcceptable or kInfeasible, when the final measurement of its point in the
-    /// caller's units fails. The iterate had been evaluated with success, so it is
-    /// returned with its multipliers; only the diagnostics that could not be
-    /// measured read NaN, and the message names the final measurement.
-    /// kInfeasible stays where only the objective or its gradient failed: the
-    /// verdict is about the constraints, and those were measured. `f` and
-    /// `stationarity` then read NaN.
+    /// Also, on the SQP engine, a scaled solve that would have ended kOptimal or
+    /// kInfeasible, when the final measurement of its point in the caller's units
+    /// fails in a quantity this status rests on. The iterate had been evaluated
+    /// with success, so it is returned with its multipliers; only the values that
+    /// could not be measured read NaN, and the message names the final
+    /// measurement. kInfeasible rests on the constraints and their Jacobian only:
+    /// it stays when just the objective or its gradient fails. A solve that would
+    /// have been labelled kAcceptable keeps the status and the reason it had
+    /// before the label.
     kNonFiniteIterate = 5,
     /// Every trial evaluation of an iteration failed (EvaluationError or a
     /// non-finite value), the iterate was not acceptable and feasibility
@@ -292,7 +293,8 @@ enum class StopReason {
     /// cap was spent. Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationRefused = 10,
     /// Restoration ended at a point where the model is not finite. Verdict
-    /// kNumericalError. SQP.
+    /// kNumericalError. SQP. (An infeasible verdict stays kInfeasible when only
+    /// the objective or its gradient is not finite there.)
     kRestorationNonFinite = 11,
     /// The restoration sub-solve converged without a claim: the point is
     /// neither feasible enough to resume from nor infeasible enough to certify.

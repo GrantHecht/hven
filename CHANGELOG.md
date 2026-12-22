@@ -151,20 +151,36 @@ reads the first level-2 heading as the release's version. At the release it beco
   `last_result()` held the start point instead of the answer; a model that returned a non-finite
   value there gave `kOptimal` with NaN residuals. Such a solve now returns the iterate it had
   reached with its multipliers (whatever `common.return_best` says), NaN for the diagnostics it
-  could not measure, and one count in `evaluation_errors`; `kOptimal`, `kAcceptable` and
-  `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`, and any other
-  status stays, with the failed measurement named in the message. `kInfeasible` stays too, with
-  `f` NaN, where the constraints were measured and only the objective or its gradient failed. A
-  point that has just failed is not evaluated again. Any other exception thrown there still
-  propagates, and `last_result()` holds what the solve had reached.
+  could not measure, and one count in `evaluation_errors`. The status changes only if it rests on
+  what failed: `kOptimal` becomes `kNumericalError` with stop reason `kNonFiniteIterate`;
+  `kInfeasible` does so where the constraints or their Jacobian failed, and stays where only the
+  objective or its gradient did, with `f` or `stationarity` NaN; a solve that would have been
+  labelled `kAcceptable` keeps the status, the stop reason and the best iterate it had before the
+  label; any other status stays. The message names the failed measurement. What has failed at a
+  point is not asked for again. Any other exception thrown there still propagates, and
+  `last_result()` holds what the solve had reached.
+- **Changed: on a scaled SQP solve `f` is the objective exactly as your model returned it** in the
+  final measurement. It was multiplied by the objective scale and divided by it again, which could
+  change the last digit when that scale is not 1.
+- **Changed: a restoration that finds the problem locally infeasible at a point where only the
+  objective or its gradient cannot be evaluated ends `kInfeasible`**, with `f` (or the
+  stationarity) NaN, as the interior-point engine does. It ended `kNumericalError` /
+  `kRestorationNonFinite` before, at the point restoration was entered from with zero multipliers.
+  The result is the restored point with its multipliers, also under
+  `common.return_best = kOnAnyNonOptimal`, which returned the best iterate for the old status.
+  Such an entry now counts in `restoration_entries`, writes the `restoration_*` record
+  (`restoration_f_out` is NaN where the objective is missing), and its trace message
+  `restoration_exited` reads `locally_infeasible` with the violation. `kRestorationNonFinite`
+  stays the end where the constraints or their Jacobian are not finite, and where the objective is
+  missing at a point the solve would have gone on from.
 - **Fixed: an exit that clears `lambda` clears `z` too.** A restoration that ended where the model
   is not finite (`kRestorationNonFinite`) returned the bound multipliers that belong to the
-  discarded row multipliers; `z` is now zero there, in the warm start as well, and `stationarity`
-  and `complementarity` read NaN. A column-scaled solve ending `kNonFiniteIterate` no longer puts
-  a measured `z` back.
+  discarded row multipliers; `z` is now zero there, in the warm starts as well. With column scaling
+  a solve that ended at a point that is not finite (`kNonFiniteStart`, `kNonFiniteIterate`)
+  returned `lambda` zero and, at an active bound, a `z` measured again for that `lambda`; it too is
+  now zero, in the result and in the warm starts.
 - **Fixed: a restoration that ends at a point where the model returns a non-finite value counts
   that evaluation in `evaluation_errors`**, as a thrown `EvaluationError` there already did.
-  Status, point and all other counters are unchanged.
 - **Fixed: `evaluation_errors` counts a failed trial evaluation the same whether the model threw
   or returned a non-finite value.** Not counted before: a non-finite value at a point offered as a
   restoration start, where a restoration phase was to restart, at the lower point the second-order

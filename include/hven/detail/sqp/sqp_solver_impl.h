@@ -226,6 +226,15 @@ stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt, const Vec &x, c
                            const Vec &lo, const Vec &up, bool duals_describe_the_measurement = true,
                            std::optional<double> bound_activity_tol = std::nullopt);
 
+/// @brief The bound prices a warm start carries: @p z with 0 for every entry that is not finite.
+///        A price that was not measured is NaN in the result, which is a report; a warm start is
+///        a suggestion, and 0 is no price there. Every place that fills one calls this.
+Vec warm_start_prices(const Vec &z);
+
+/// @brief Replaces bound prices that belong to another point than @p x: NaN at a bound active
+///        within @p bound_tol, 0 (by definition) at none.
+void drop_stale_prices(Vec &z, const Vec &x, const Vec &lower, const Vec &upper, double bound_tol);
+
 /// @brief The arithmetic of evaluate_kkt, over the five quantities it reads off
 ///        its first argument. Evaluates nothing: every model quantity arrives
 ///        in @p ev, and both public entries forward here.
@@ -2535,10 +2544,36 @@ class SqpSolverImpl {
     // An exit that cleared the row multipliers cleared z too, which the column layer then does
     // not measure again. Reset at solve_impl's entry.
     bool finish_cleared_prices_ = false;
-    // THE RETURNED POINT IS ONE THE MODEL COULD NOT BE EVALUATED AT, so a scaled solve does not
-    // measure it (again): set where the solve hands back the iterate that failed, and where the
-    // final measurement or the acceptable label's read failed. Reset at solve_impl's entry.
-    bool returned_point_failed_ = false;
+    // WHAT THE MODEL COULD NOT GIVE AT THE RETURNED POINT, which a scaled solve does not ask for
+    // (again): set where the solve hands back the iterate that failed, at a restored point without
+    // an objective, and where the final measurement or the acceptable label's read failed. Reset
+    // at solve_impl's entry.
+    struct MissingValues {
+        // The constraint values, their Jacobians, or the Lagrangian gradient's sum: nothing is
+        // asked for at such a point.
+        bool constraints = false;
+        bool f = false;
+        bool gradient = false;
+        bool any() const { return constraints || f || gradient; }
+        // Whether a final measurement still has something to read. An infeasible verdict rests on
+        // the constraints: without the objective, they are still measured.
+        bool measurable(SolveStatus verdict) const {
+            return !any() || (verdict == SolveStatus::kInfeasible && !constraints);
+        }
+    };
+    MissingValues missing_at_return_;
+    // The held bound price is of the point before the box-rounding projection moved x: set there,
+    // cleared when the iterate is measured again.
+    bool held_z_predates_x_ = false;
+    // THE EXIT BEFORE THE ACCEPTABLE LABEL, put back when the measurement after the label fails.
+    // Kept on a column-scaled solve only: no other has a measurement after it.
+    struct ExitBeforeLabel {
+        SolveStatus status = SolveStatus::kNumericalError;
+        StopReason reason = StopReason::kNone;
+        std::string detail;
+        std::optional<IterationSnapshot> best_iterate;
+    };
+    std::optional<ExitBeforeLabel> before_label_;
     // The best iterate a success status does not report, kept until the final measurement of a
     // scaled solve has succeeded.
     std::optional<IterationSnapshot> withheld_best_;
@@ -2734,15 +2769,13 @@ class SqpSolverImpl {
     // caller-unit measurement of a column-scaled answer. `out` has its x, multipliers and z in
     // the caller's units and variables already.
     void keep_interrupted_answer(SqpResult out) noexcept;
-    // THE FINAL MEASUREMENT FAILED: a scaled solve measures the point it returns once more in
-    // the caller's units, and the model could not be evaluated there. The diagnostics become NaN
-    // and kOptimal, kAcceptable and kInfeasible become kNumericalError, kNonFiniteIterate; the
-    // point and its multipliers stay, return-best never replaces them.
-    void fail_final_measurement(SqpResult &out, const std::string &why);
-    // THE SAME, for an infeasible verdict whose constraints were measured and whose objective was
-    // not: a verdict about the constraints does not depend on the failed quantity and stays. `f`
-    // and the diagnostics become NaN; measure_without_objective fills those that need no objective.
-    void fail_objective_measurement(SqpResult &out, const std::string &why);
+    // THE STATUS AFTER A FINAL MEASUREMENT IN WHICH SOMETHING FAILED (a scaled solve measures the
+    // point it returns once more in the caller's units). It changes only if the verdict rests on
+    // what failed: kOptimal then becomes kNumericalError, kNonFiniteIterate, and so does
+    // kInfeasible where the constraints were not measured; an acceptable label is taken back. A
+    // limit, a stop and a failure exit stay, and so does an infeasible verdict that misses only
+    // the objective. The point and its multipliers stay; return-best never replaces them.
+    void settle_verdict(SqpResult &out, bool verdict_measured, const std::string &why);
 
     // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
     // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration

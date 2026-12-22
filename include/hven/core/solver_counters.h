@@ -4107,7 +4107,8 @@ struct SqpDiagnosticCounters {
     /// ON THE RESUME ARM this is the `f` the solve carries forward -- the
     /// restored point becomes the iterate -- so the next history row's `f` is
     /// this value. On the other arm it is the `f` of the point the result
-    /// reports.
+    /// reports. NaN when the phase found the problem infeasible at a point where the
+    /// objective is not finite or could not be evaluated.
     ///
     /// Same overwrite rule, same units, same non-fold as `restoration_h_in`.
     double restoration_f_out = 0.0;
@@ -4160,7 +4161,8 @@ struct SqpDiagnosticCounters {
     ///
     /// OVERWRITTEN per entry, NOT folded, and written at exactly the two arms
     /// the four absolutes above are written at -- the same `record` call. The
-    /// three REFUSALS and the NON-FINITE exit write nothing here either, for
+    /// three REFUSALS and the NON-FINITE exit (as defined at
+    /// `restoration_entries`) write nothing here either, for
     /// their own reasons, so the record stays one record.
     ///
     /// AND ITS ABSENCE IS ITS OWN VALUE, unlike the four absolutes above. They
@@ -6777,10 +6779,12 @@ struct SqpCounters {
     /// arm and the not-feasible-enough arm, which are the two the four fields
     /// below are written at. The three REFUSALS never enter the phase at all (a
     /// nested restoration, the entry rule (`SqpOptions::max_restoration_entries`), and no budget
-    /// left to restore with), and the NON-FINITE exit -- where the restored point or its KKT
-    /// measurement is not finite -- ran the phase but measured nothing, so it moves neither this
-    /// count nor the four fields, on the driver's own rule at that exit: nothing was measured, so
-    /// nothing may be reported as evidence. The same rule covers an exception out of the phase:
+    /// left to restore with), and the NON-FINITE exit -- where the restored point, its
+    /// constraints or their Jacobian are not finite, or only the objective or its gradient is not
+    /// finite and the phase did not find the problem infeasible -- ran the phase but has no
+    /// usable point, so it moves neither this count nor the four fields. (An infeasible verdict
+    /// at a point where only the objective or its gradient is not finite IS measured and
+    /// counted.) The same rule covers an exception out of the phase:
     /// its `restoration_entered` is closed in the trace (`restoration_exited{s: interrupted}`,
     /// `a` absent) and the sub-solve's work is folded into the partial result's counters, but no
     /// excursion is recorded. So the non-finite exit and the exception exit are paired in the
@@ -7003,13 +7007,13 @@ struct SqpCounters {
       "below are written at. The three REFUSALS never enter the phase at all (a\n"                 \
       "nested restoration, the entry rule (`SqpOptions::max_restoration_entries`), and no "        \
       "budget\n"                                                                                   \
-      "left to restore with), and the NON-FINITE exit -- where the restored point or its KKT\n"    \
-      "measurement is not finite -- ran the phase but measured nothing, so it moves neither "      \
-      "this\n"                                                                                     \
-      "count nor the four fields, on the driver's own rule at that exit: nothing was measured, "   \
-      "so\n"                                                                                       \
-      "nothing may be reported as evidence. The same rule covers an exception out of the "         \
-      "phase:\n"                                                                                   \
+      "left to restore with), and the NON-FINITE exit -- where the restored point, its\n"          \
+      "constraints or their Jacobian are not finite, or only the objective or its gradient is "    \
+      "not\n"                                                                                      \
+      "finite and the phase did not find the problem infeasible -- ran the phase but has no\n"     \
+      "usable point, so it moves neither this count nor the four fields. (An infeasible verdict\n" \
+      "at a point where only the objective or its gradient is not finite IS measured and\n"        \
+      "counted.) The same rule covers an exception out of the phase:\n"                            \
       "its `restoration_entered` is closed in the trace (`restoration_exited{s: "                  \
       "interrupted}`,\n"                                                                           \
       "`a` absent) and the sub-solve's work is folded into the partial result's counters, but "    \
@@ -7760,7 +7764,8 @@ struct SqpCounters {
       "ON THE RESUME ARM this is the `f` the solve carries forward -- the\n"                       \
       "restored point becomes the iterate -- so the next history row's `f` is\n"                   \
       "this value. On the other arm it is the `f` of the point the result\n"                       \
-      "reports.\n"                                                                                 \
+      "reports. NaN when the phase found the problem infeasible at a point where the\n"            \
+      "objective is not finite or could not be evaluated.\n"                                       \
       "\n"                                                                                         \
       "Same overwrite rule, same units, same non-fold as `restoration_h_in`.")                     \
     X(restoration_sub_status, counter_never_absent,                                                \
@@ -7812,7 +7817,8 @@ struct SqpCounters {
       "\n"                                                                                         \
       "OVERWRITTEN per entry, NOT folded, and written at exactly the two arms\n"                   \
       "the four absolutes above are written at -- the same `record` call. The\n"                   \
-      "three REFUSALS and the NON-FINITE exit write nothing here either, for\n"                    \
+      "three REFUSALS and the NON-FINITE exit (as defined at\n"                                    \
+      "`restoration_entries`) write nothing here either, for\n"                                    \
       "their own reasons, so the record stays one record.\n"                                       \
       "\n"                                                                                         \
       "AND ITS ABSENCE IS ITS OWN VALUE, unlike the four absolutes above. They\n"                  \
