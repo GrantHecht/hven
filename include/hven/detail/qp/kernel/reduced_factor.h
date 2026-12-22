@@ -130,14 +130,20 @@ class ReducedFactor {
     /// @throws std::invalid_argument if the size differs, the label is here, or the factor is full.
     bool append(Index label, std::span<const double> column);
 
-    /// Whether a label would pass the pivot test of PartialCholesky beside the labels here:
-    /// `curvature` > 0 and > 100 u times the largest of the diagonal entries of M, those of the
-    /// labels here (as the factor has them) and `diagonal`, which is its own. `curvature` is its
-    /// pivot, i.e. what is left of `diagonal` along the direction conjugate to the labels here; it
-    /// can be a lower bound. Without a label here that leaves `curvature` > 100 u `diagonal`. False
-    /// if a number is not finite or there is no guard for this environment.
+    /// Whether a label may join the labels here without a move: only if a bound of the smallest
+    /// eigenvalue can be expected for the enlarged M. With tr the sum of its diagonal entries,
+    /// those of the labels here (as the factor has them) and `diagonal`, the label's own, and n
+    /// their number, both of these must be > max(100, n + 1) u tr:
+    /// - `curvature`, the label's pivot, i.e. what is left of `diagonal` along the direction
+    ///   conjugate to the labels here; it can be a lower bound;
+    /// - `lambda_lo`, a lower bound of the smallest eigenvalue of the present M; it is not read if
+    ///   there is no label here.
+    /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
+    /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
+    /// the test is met does not make the bound certain. False if a number that is read is not
+    /// finite or there is no guard for this environment.
     /// @throws std::invalid_argument if the factor does not stand.
-    [[nodiscard]] bool accepts(double curvature, double diagonal) const;
+    [[nodiscard]] bool accepts(double curvature, double lambda_lo, double diagonal) const;
 
     /// A label joins at the end without its column, and the factor is lost: for a caller that forms
     /// the whole matrix anew before it solves again. @throws std::invalid_argument if the label is
