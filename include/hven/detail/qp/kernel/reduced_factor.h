@@ -43,9 +43,10 @@ namespace hven::detail::cert {
 ///   while ((k = p.next()) >= 0) p.take(column k of M);
 ///
 /// Of the candidates left the one with the largest pivot is named, of equal ones the first: give
-/// them in increasing order of their labels. It stops when that pivot is not > 0 or not > 100 u
-/// times the largest pivot accepted so far (u = 2^-53), at `limit` candidates, and when none is
-/// left.
+/// them in increasing order of their labels. It stops when that pivot is not > 0 or not >
+/// max(100, n + 1) u tr, at `limit` candidates, and when none is left. u = 2^-53, tr is the sum of
+/// the diagonal entries of M over the candidates taken and this one, and n is their number: below
+/// that no bound of the smallest eigenvalue can be expected (ReducedFactor::accepts()).
 ///
 /// A candidate whose pivot is not finite is refused, and the others go on without it, however it
 /// came about: as a diagonal entry, as the entry that replaces it in take(), or by the elimination
@@ -82,11 +83,12 @@ class PartialCholesky {
   private:
     friend class ReducedFactor;
     void choose();
+    std::vector<double> diagonal_;    // as given, by candidate
     std::vector<double> pivot_;       // by candidate: what is left of its diagonal entry
     std::vector<double> row_;         // R by rows, each by candidate
     std::vector<std::uint8_t> state_; // by candidate: open, taken, refused
     std::vector<Index> taken_;
-    double largest_ = 0.0; // the largest pivot accepted
+    double trace_ = 0.0; // the diagonal entries of those taken
     Index limit_ = 0;
     Index next_ = -1;
     Stop stop_ = Stop::kNotYet;
@@ -140,7 +142,8 @@ class ReducedFactor {
     ///   there is no label here.
     /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
     /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
-    /// the test is met does not make the bound certain. False if a number that is read is not
+    /// the test is met does not make the bound certain. Not every label here has passed it: one
+    /// that joins where its step has ended is not asked. False if a number that is read is not
     /// finite or there is no guard for this environment.
     /// @throws std::invalid_argument if the factor does not stand.
     [[nodiscard]] bool accepts(double curvature, double lambda_lo, double diagonal) const;

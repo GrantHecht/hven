@@ -541,14 +541,36 @@ TEST_F(ReducedFactorTest, TheStartOnRandomMatrices) {
 }
 
 TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
-    const double limit = 100.0 * kU;
-    for (const double small : {limit, succ(limit)}) {
-        const Matrix m{{small, 0.0}, {0.0, 1.0}};
-        PartialCholesky p(m.diagonal(), 2);
-        EXPECT_EQ(run(p, m), small > limit ? 2 : 1);
-        EXPECT_EQ(p.stop(), small > limit ? Stop::kNoCandidate : Stop::kPivot);
+    // Beside `ones` labels with 1: 100 u times their number, and from 99 on one more than the
+    // number of all in place of the 100. What the small entry adds to the sum is far below u.
+    const auto takes = [](std::size_t ones, double small) {
+        Matrix m(ones + 1);
+        for (std::size_t j = 0; j <= ones; ++j) {
+            m(j, j) = j == 0 ? small : 1.0;
+        }
+        PartialCholesky p(m.diagonal(), static_cast<Index>(ones) + 1);
+        const bool all = run(p, m) == static_cast<int>(ones) + 1;
+        EXPECT_EQ(p.stop(), all ? Stop::kNoCandidate : Stop::kPivot);
+        return all;
+    };
+    EXPECT_FALSE(takes(1, 100.0 * kU));
+    EXPECT_TRUE(takes(1, 101.0 * kU));
+    EXPECT_FALSE(takes(2, 200.0 * kU));
+    EXPECT_TRUE(takes(2, 201.0 * kU));
+    EXPECT_FALSE(takes(30, 0x1p-46));
+    EXPECT_FALSE(takes(98, 9800.0 * kU));
+    EXPECT_TRUE(takes(98, 9801.0 * kU));
+    EXPECT_FALSE(takes(99, 9999.0 * kU));
+    EXPECT_TRUE(takes(99, 10000.0 * kU));
+    // The diagonal entry of the label itself counts, not what is left of it: 4 + p and 4 with the
+    // pivot p, so 800 u.
+    for (const double p : {640.0 * kU, 960.0 * kU}) {
+        const Matrix m{{4.0, 4.0}, {4.0, 4.0 + p}};
+        PartialCholesky two(m.diagonal(), 2);
+        (void)run(two, m);
+        EXPECT_EQ(taken(two), p > 800.0 * kU ? (Labels{1, 0}) : Labels{1});
     }
-    // The largest pivot ACCEPTED counts, not the one before: 1, then 2^-40, then 2^-47.
+    // All that were taken count, not the one before: 1, then 2^-40, then 2^-47.
     const Matrix steps{{1.0, 0.0, 0.0}, {0.0, 0x1p-40, 0.0}, {0.0, 0.0, 0x1p-47}};
     PartialCholesky p(steps.diagonal(), 3);
     EXPECT_EQ(run(p, steps), 2);
