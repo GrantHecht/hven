@@ -77,6 +77,9 @@ class Solve {
     enum class ResetKind { kSequenceEnd, kOptimum };
     enum class Opening { kNothing, kOpened, kEnd };
     enum class Correction { kKept, kGivenUp, kEnd };
+    // Mostly of the optimality phase. kDone: the iteration is over. kAgain: the factors were made
+    // anew, so the choice is too. kGoOn: the part asked for is done.
+    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
     enum class Move { kNothing, kMade, kEnd };
 
     struct Violation {
@@ -260,6 +263,10 @@ class Solve {
 
     // ---- the move of the row sides (row_sides.cpp) -------------------------------------------
 
+    // At an optimum that the move would answer. kGoOn: it stands. kAgain: it was read with updated
+    // factors, which are now made anew. kDone: that has repaired the basis, and the iteration is
+    // over. kEnd: it has failed and has ended the solve.
+    Work freshen_optimum();
     // Once in a solve. Phase 1 goes on, unless nothing has changed.
     Move move_row_sides();
     void undo_move();
@@ -268,10 +275,6 @@ class Solve {
     void count_move();
 
     // ---- the optimality phase (optimality_phase.cpp) ------------------------------------------
-
-    // kDone: the iteration is over. kAgain: the factors were made anew, so the choice is too.
-    // kGoOn: the part asked for is done.
-    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
 
     [[nodiscard]] LabelState state(Index l) const { // the layer needs a row
         return started_ ? layer_.state(l) : out_.labels.state[at(l)];

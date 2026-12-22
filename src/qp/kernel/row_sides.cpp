@@ -20,6 +20,23 @@
 
 namespace hven::detail::kernel {
 
+// The move takes every working row out of its place, for the rest of the solve, so it is not made
+// on multipliers of updated factors: they can hide a step. Neither x nor a label changes here
+// unless the factorization repairs the basis.
+Solve::Work Solve::freshen_optimum() {
+    if (!options_.move_row_sides || sides_moved_ || !options_.refactor_before_end ||
+        !factors_are_updated()) {
+        return Work::kGoOn;
+    }
+    ++out_.row_sides.refactorized;
+    trace(TraceKind::kFreshFactors, -1, static_cast<double>(KernelReason::kInfeasibleUncertified));
+    const LayerOutcome o = layer_.refactorize(point());
+    if (!absorb(o)) {
+        return Work::kEnd;
+    }
+    return o.event == LayerEvent::kRepaired ? Work::kDone : Work::kAgain;
+}
+
 // Everything that reads the caller's problem goes on reading the sides before the move: the
 // verifier, both tests of an end, the limit for the point put back into its bounds and the report.
 // The moved ones are the sides of phase 1, up to the end of the solve.

@@ -44,10 +44,12 @@
 /// bound.
 ///
 /// If it does not pass, and KernelOptions::move_row_sides is set, all row sides are moved outwards
-/// by 15/16 of the feasibility tolerance, once in a solve, and phase 1 goes on: it cannot find a
-/// point between two rows that only their tolerances reconcile, because a working row stands at its
-/// side. The certificate, both tests of an end and the result go on reading the caller's sides, so
-/// no verdict depends on the move. Bounds of variables do not move.
+/// by 15/16 of the feasibility tolerance, once in a solve, and phase 1 goes on. Before that,
+/// updated factors are made anew and phase 1 is asked once more whether it can go on without. At
+/// the sides as they are it cannot find a point between two rows that only their tolerances
+/// reconcile, because a working row stands at its side. The certificate, both tests of an end and
+/// the result go on reading the caller's sides, so no verdict depends on the move. Bounds of
+/// variables do not move.
 ///
 /// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
@@ -146,8 +148,8 @@ struct KernelOptions {
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
-    /// were updated, the basis is factorized anew first and the end is asked for once more. For
-    /// tests and measurements it can be off.
+    /// were updated, the basis is factorized anew first and the end is asked for once more. So does
+    /// phase 1 before a move of the row sides. For tests and measurements it can be off.
     bool refactor_before_end = true;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
@@ -267,6 +269,10 @@ struct RowSideCounters {
     Index moved_certified = 0; ///< with a proof of infeasibility
     Index moved_undecided = 0; ///< without a verdict
     Index undone = 0;          ///< returns to a point saved before the move
+    /// Factorizations made because phase 1 seemed to be at an optimum that the move would answer,
+    /// and the factors were updated ones. There can be some without a move.
+    Index refactorized = 0;
+    Index withdrawn = 0; ///< after which phase 1 found a step at the same point
 };
 
 struct ProofCounters {

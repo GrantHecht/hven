@@ -119,6 +119,8 @@ void set_rule(KernelOptions &options, const std::string &rule) {
         options.row_limit_margin = on;
     } else if (name == "derive_sides") {
         options.derive_sides = on;
+    } else if (name == "refactor_before_end") {
+        options.refactor_before_end = on;
     } else {
         throw std::invalid_argument("no rule " + name);
     }
@@ -178,7 +180,7 @@ std::string solve(const hven::kernel_test::LimitProblem &p, bool return_to_saved
     l.counters(r.layer);
     l.name("factor");
     l.counters(r.factor);
-    if (r.row_sides.moved != 0) {
+    if (r.row_sides.moved != 0 || r.row_sides.refactorized != 0) {
         l.name("row_sides");
         l.counters(r.row_sides);
     }

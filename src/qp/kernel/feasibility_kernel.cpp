@@ -505,6 +505,11 @@ Solve::Answer Solve::price() {
         if (dual.refactorized) {
             continue;
         }
+#ifdef HVEN_TESTING
+        if (testing::FeasibilityKernelSeam::on_multipliers) {
+            testing::FeasibilityKernelSeam::on_multipliers(pi_, factors_are_updated());
+        }
+#endif
 
         const bool barred = collect_candidates(candidates);
         Index solves = 0;
@@ -1338,8 +1343,12 @@ bool Solve::fit_labels() {
 Solve::Next Solve::iterate() {
     find_violations(); // at the new k
     trace(TraceKind::kIteration, -1, static_cast<double>(violated_.size()));
+    bool asked_again = false; // the factors were made anew, and nothing else has changed
     for (;;) { // a reset at a phase-1 optimum is followed by a fresh evaluation, with k = 0
-        switch (price()) {
+        const Answer answer = price();
+        out_.row_sides.withdrawn += asked_again && answer == Answer::kStepped ? 1 : 0;
+        asked_again = false;
+        switch (answer) {
         case Answer::kStepped:
         case Answer::kNewIteration:
             return Next::kNewIteration;
@@ -1362,6 +1371,15 @@ Solve::Next Solve::iterate() {
             return opening == Opening::kOpened ? Next::kNewIteration : Next::kEnd;
         }
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
+            const Work fresh = freshen_optimum();
+            if (fresh == Work::kAgain) {
+                asked_again = true;
+                continue;
+            }
+            if (fresh != Work::kGoOn) {
+                count_.exit_answer_discarded += fresh == Work::kDone ? 1 : 0;
+                return fresh == Work::kDone ? Next::kNewIteration : Next::kEnd;
+            }
             if (clamped_point_is_feasible()) {
                 end_feasible();
                 return Next::kEnd;

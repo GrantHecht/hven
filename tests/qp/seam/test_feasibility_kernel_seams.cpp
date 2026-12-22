@@ -59,6 +59,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
         o.return_to_saved = return_to_saved;
         o.move_row_sides = move_row_sides;
         o.row_limit_margin = row_limit_margin;
+        o.refactor_before_end = refactor_before_end;
         if (traced) {
             o.trace = [this](const TraceEvent &e) {
                 trace.push_back(e);
@@ -90,6 +91,7 @@ class FeasibilityKernelSeams : public ::testing::Test {
     Index limit = 0;
     bool return_to_saved = false;
     bool move_row_sides = false;
+    bool refactor_before_end = true;
     bool row_limit_margin = false; // it would end some of these solves before their event
     bool traced = true;
 };
@@ -738,6 +740,108 @@ TEST_F(FeasibilityKernelSeams, ALabelThatTheLayerRefusesEndsTheSolve) {
     in.feasibility_tolerance = 1e-6;
     expect_refused(0);
     EXPECT_EQ(events(trace, TraceKind::kVerifier).size(), 1U);
+}
+
+// ---- the last optimum before a move of the row sides ------------------------------------------
+
+// x0 goes to the second row and replaces its slack. The multipliers of the stored rows, which are
+// the caller's halved, are 1 and -1 then, and x1 can enter. With 2 less for the first one, on
+// updated factors, no label seems to be left.
+class OptimumBeforeAMove : public FeasibilityKernelSeams {
+  protected:
+    OptimumBeforeAMove() {
+        q = with_at_least(2.0);
+        move_row_sides = true;
+    }
+    static Qp with_at_least(double sum) {
+        return Qp({{1.0, 1.0}, {1.0, -1.0}}, {{sum, kInf}, {-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}});
+    }
+    void spoil_updated_multipliers() {
+        KernelSeam::on_multipliers = [this](std::span<double> pi, bool updated) {
+            pi[0] -= updated ? 2.0 : 0.0;
+            seen_updated = seen_updated || updated;
+        };
+    }
+    bool seen_updated = false;
+};
+
+TEST_F(OptimumBeforeAMove, IsOneOfFreshFactors) {
+    spoil_updated_multipliers();
+    const KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.x, (std::vector<double>{1.25, 0.75}));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 1);
+    EXPECT_EQ(r.row_sides.withdrawn, 1);
+    EXPECT_EQ(r.counters.clamped_points, 0); // nor is anything else asked before
+    // The choice is made again in the same iteration.
+    const auto asked = events(trace, TraceKind::kFreshFactors);
+    ASSERT_EQ(asked.size(), 1U);
+    EXPECT_EQ(asked[0].iteration, 2);
+    EXPECT_EQ(r.iterations, 3);
+
+    refactor_before_end = false;
+    const KernelResult without = solve();
+    EXPECT_EQ(without.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(without.row_sides.moved, 1);
+    EXPECT_EQ(without.row_sides.refactorized, 0);
+}
+
+// The sum of x0 and x1 is at most 4: a proof that needs the multipliers of fresh factors.
+TEST_F(OptimumBeforeAMove, CanBeAProof) {
+    q = with_at_least(5.0);
+    spoil_updated_multipliers();
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_TRUE(q.proves_infeasible(r.multipliers));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 2);
+    EXPECT_EQ(r.row_sides.withdrawn, 1);
+}
+
+TEST_F(OptimumBeforeAMove, WithoutTheMoveNothingIsFactorizedForIt) {
+    spoil_updated_multipliers();
+    move_row_sides = false;
+    const KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(r.row_sides.refactorized, 0);
+    EXPECT_TRUE(events(trace, TraceKind::kFreshFactors).empty());
+}
+
+// The answers of that factorization: a repair, after which a new iteration begins, and a failure,
+// which ends the solve at the point of before.
+TEST_F(OptimumBeforeAMove, WhatTheFactorizationCanAnswer) {
+    spoil_updated_multipliers();
+    bool answered = false;
+    Seam::on_factorize = [&](const Seam::Request &f) -> std::optional<Seam::FactorAnswer> {
+        if (!seen_updated || answered || f.object != Seam::Object::kWorking) {
+            return std::nullopt;
+        }
+        answered = true;
+        return Seam::FactorAnswer{Seam::Status::kSingular, {{0, 0}}};
+    };
+    KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_EQ(r.counters.repair_in_phase1, 1);
+    EXPECT_EQ(r.row_sides.moved, 0);
+
+    seen_updated = false;
+    Seam::on_factorize = [&](const Seam::Request &f) -> std::optional<Seam::FactorAnswer> {
+        if (!seen_updated || f.object != Seam::Object::kWorking) {
+            return std::nullopt;
+        }
+        return Seam::FactorAnswer{Seam::Status::kOutOfStorage, {}};
+    };
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuOutOfStorage);
+    EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0}));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 1);
 }
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
