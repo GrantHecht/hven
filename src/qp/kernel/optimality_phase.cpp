@@ -116,7 +116,9 @@ bool Solve::start_optimality() {
     two_.carried = -1;
     two_.released = -1;
     two_.evaluated.clear();
-    saved_.reset(); // the present point has passed both tests, the saved one had not
+    // The phase goes on from the present point. It has passed cert::read_end_point like the saved
+    // one, and cert::read_rows too unless the release has been used up.
+    saved_.reset();
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(n_), 0.0);
         two_.gradient_error.assign(at(total()), 0.0);
@@ -690,6 +692,9 @@ Solve::Work Solve::follow_direction() {
         } else {
             limit = ratio.limit;
         }
+    }
+    if (ratio.stopped) { // a quotient that is formed again can round to infinity
+        limit = std::min(limit, std::numeric_limits<double>::max());
     }
     const auto stop = [&] { return Stop{sides_[at(blocker)].label, sides_at_[at(blocker)]}; };
 

@@ -263,9 +263,10 @@ class BasisLayer {
     [[nodiscard]] Index superbasics() const;             ///< temporaries not counted
     /// certified_bound() there is what is proved about the current basis, and by what; whether the
     /// basis may be called certified is evidence(), which a singular update turns to kRefuted
-    /// though a bound found before it stays defined. A bound of the error of a computed multiplier
-    /// or step takes its sigma_lo, and does not exist without it; sigma_ind() is an estimate and
-    /// must not stand in for it.
+    /// though a bound found before it stays defined. A proof and a verdict take its sigma_lo, and
+    /// there is none without it. sigma_ind() is an estimate: it may stand in where only the choice
+    /// of a label, or that a multiplier's sign is left open, rests on the error bound of a computed
+    /// multiplier.
     [[nodiscard]] const BasisFactor &factor() const;
     [[nodiscard]] const LayerCounters &counters() const;
     /// The condition reading (BasisFactor::factor_condition) that the next start compares its own
