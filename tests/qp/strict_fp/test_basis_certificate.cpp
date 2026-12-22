@@ -4,11 +4,21 @@
 // The certified bounds of a sparse basis (read, followed over an exchange, carried to new data):
 // every bound is compared with exact arithmetic, for good approximate solutions and for bad ones.
 //
-// Some guards cannot be tested here, because a later test refuses the same input:
-//   - numerator > 0: a numerator <= 0 over a positive divisor gives sigma_lo <= 0;
-//   - a finite row z: a non-finite entry makes the bound of |z|^2 non-finite;
-//   - a finite matrix: every entry enters every row's error bound (infinity times a zero of z is
-//     NaN), so the first row is refused;
+// Some guards cannot be tested alone, because another one refuses the same input:
+//   - numerator > 0: a numerator <= 0 over a positive divisor gives sigma_lo <= 0, which is refused
+//     below;
+//   - a finite sigma_lo > 0: past the guard above the numerator is at least pred(2^-53) and at most
+//     1, and the divisor, the root of a positive finite number, is between 2^-537 and 2^513, so the
+//     quotient is positive and finite. From phi the quotient is 1 / sqrt_up(phi): the same for a
+//     finite phi > 0, and any other phi is refused on its own. Without BOTH guards a residual of 1
+//     or more would pass, because the square of a negative sigma_lo is positive;
+//   - a finite row z: a non-finite entry makes the bound of |z|^2 non-finite, which refuses the row
+//     before the sums have changed;
+//   - a finite matrix. In a reading every stored entry enters every row's error bound (infinity
+//     times a zero of z is NaN), so the first row is refused. In an exchange every stored entry
+//     enters the error of B x - a, which makes the lower bound of the pivot -infinity. In carrying,
+//     a non-finite entry of the old matrix is refused where it is scaled, and one of the new matrix
+//     differs from the finite scaled entry, so t is not finite and t < 1 is false;
 //   - the finiteness of the parts of an exchange's bound: their sum is then not finite;
 //   - t < 1 and 1 - t > 0 in carrying a bound: each refuses what the other would let through.
 
@@ -678,6 +688,26 @@ TEST(BasisCertificate, CarryingIsTheWrittenSequence) {
     EXPECT_EQ(lost.phi_hi, written({0x1p-6}));
 }
 
+TEST(BasisCertificate, ADifferenceIsRoundedUpBeforeItIsUsed) {
+    // [1] becomes [1/4 - 2^-55]. The difference 3/4 + 2^-55 lies between two doubles 2^-53 apart
+    // and rounds to 3/4, which is TOO SMALL, so the next double has to be used. With w = 2^-52:
+    //   difference              3/4 + w/2
+    //   its norm, rounded up    3/4 + 2w         (from 3/4 itself it would be 3/4 + 3w/2)
+    //   root of phi             1 + 2w           (phi = 1 divided twice by 1, rounded up: 1 + 2w)
+    //   t                       3/4 + 4w         (3/4 + 7w/2)
+    //   1 - t, rounded down     1/4 - 33w/8      (1/4 - 29w/8)
+    //   phi_hi                  16 (1 + 38w)     (16 (1 + 34w))
+    //   sigma_lo                1/4 - 41w/8      (1/4 - 37w/8)
+    // Worked out by hand, and again in exact rational arithmetic with the roundings written out.
+    // The number in parentheses is still a bound of 16 / (1 - 2^-53)^2, the exact value: the
+    // roundings of the norm are wide enough. The proof does not count on that.
+    const double w = 0x1p-52;
+    const InverseBound next = carry({true, 1.0, 1.0}, {{1.0}}, {{0.25 - 0x1p-55}}, {0}, {0});
+    ASSERT_TRUE(next.defined);
+    EXPECT_EQ(next.phi_hi, 16.0 * (1.0 + 38.0 * w));
+    EXPECT_EQ(next.sigma_lo, 0.25 - 5.125 * w);
+}
+
 TEST(BasisCertificate, CarryingIsRefusedWhereNothingCanBeShown) {
     const Rows one{{1.0, 0.0}, {0.0, 1.0}};
     const InverseBound bound{true, 0.5, 2.0};
@@ -685,6 +715,11 @@ TEST(BasisCertificate, CarryingIsRefusedWhereNothingCanBeShown) {
     ASSERT_TRUE(carry(bound, one, one, none, none).defined);
     EXPECT_FALSE(carry({}, one, one, none, none).defined);
     EXPECT_FALSE(carry({false, 0.5, 2.0}, one, one, none, none).defined);
+    // Numbers that are not marked as a bound prove nothing, whatever they are: with the mark the
+    // same call gives phi_hi = 2 / (1/2)^2 = 8.
+    const std::vector<int> halved{-1, 0};
+    ASSERT_TRUE(carry(bound, one, {{0.5, 0.0}, {0.0, 1.0}}, halved, none).defined);
+    EXPECT_FALSE(carry({false, 0.5, 2.0}, one, {{0.5, 0.0}, {0.0, 1.0}}, halved, none).defined);
     // The difference is as large as the bound allows, and the new matrix is singular.
     EXPECT_FALSE(carry(bound, one, {{1.0, 0.0}, {0.0, 0.0}}, none, none).defined);
     EXPECT_FALSE(carry({true, 1.0, 1.0}, one, {{1.0, 1.0}, {0.0, 1.0}}, none, none).defined);

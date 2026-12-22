@@ -20,8 +20,9 @@
 /// Every bound is a THEOREM about the stored doubles for ANY finite approximate vectors: how they
 /// were computed affects only how tight a bound is. Proofs, in proofs/lean/QpKernelProofs:
 ///   - the reading: po_l2a_guarded_concrete and band_sigma_up_sound (BandFp) for the two bounds of
-///     sigma_min, po_l2a_phi (PhiConvert) for phi_hi, which needs sigma_lo <= 1 / ||inverse||_F: a
-///     lower bound of sigma_min alone would need the factor k;
+///     sigma_min, po_l2a_phi_ordered (PhiConvert) for phi_hi, with the products of a column added
+///     in the order in which it stores its entries. The conversion needs
+///     sigma_lo <= 1 / ||inverse||_F: a lower bound of sigma_min alone would need the factor k;
 ///   - the basis from its nucleus: slack_red_neg and nucleusConv_sound (LuCert);
 ///     slack_red_needs_unit there shows that the slack entries have to be +1 or -1;
 ///   - one column replaced: stepFix_sound (FrobTrackFpFix), its residuals by rhoHi_ge
@@ -33,8 +34,9 @@
 
 namespace hven::detail::cert {
 
-/// A matrix compressed by columns, at most one entry for each row and column; the storage is the
-/// caller's.
+/// A matrix compressed by columns; the storage is the caller's. THE CALLER ENSURES that no column
+/// holds two entries for the same row: this is not checked here, and with a repeated entry a bound
+/// can be wrong. BasisFactor::reset refuses such a matrix.
 struct SparseColumns {
     Index rows = 0;
     std::span<const Index> start; ///< one more entry than there are columns
@@ -69,7 +71,8 @@ class InverseRows {
     [[nodiscard]] double sigma_up() const { return sigma_up_; }
 
     /// The bound after exactly one accepted row per column; undefined otherwise, and for an empty
-    /// B.
+    /// B. phi_hi is one divided twice by sigma_lo, each time rounded up (po_l2a_phi_ordered in
+    /// proofs/lean/QpKernelProofs/PhiConvert.lean).
     [[nodiscard]] InverseBound finish() const;
 
   private:
@@ -83,9 +86,9 @@ class InverseRows {
     std::vector<double> e_;
 };
 
-/// The bound for the basis from the nucleus's: `coupling` holds the entries of B21, `slacks` is the
-/// number of slack columns. An empty nucleus is written as nucleus_columns = 0 (its bound is then
-/// not read); the basis is -I.
+/// The bound for the basis from the nucleus's: `coupling` holds the entries of B21 (one value for
+/// each place, as in SparseColumns), `slacks` is the number of slack columns. An empty nucleus is
+/// written as nucleus_columns = 0 (its bound is then not read); the basis is -I.
 [[nodiscard]] InverseBound basis_bound(const InverseBound &nucleus, Index nucleus_columns,
                                        std::span<const double> coupling, Index slacks);
 

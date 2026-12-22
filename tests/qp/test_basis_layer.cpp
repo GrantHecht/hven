@@ -272,6 +272,81 @@ TEST(BasisLayer, ANewStartIsNeverChosenAnew) {
     EXPECT_EQ(first.condition_record(), own);
 }
 
+// The reading of a basis whose U is diagonal is the ratio of its largest to its smallest entry.
+TEST(BasisLayer, ARemovalWhileAStartIsCompletedWritesTheRecord) {
+    // x0 and x2 are parallel, so one of the three basics of the second start has to go. The larger
+    // x0 stays: 2 over the 2^-9 of x3 is 1024.
+    const double small = 0x1p-9;
+    Scene t(Problem::from_rows({{2.0, 0.0, small, 0.0},
+                                {0.0, 2.0, 0.0, small},
+                                {0.0, 0.0, 0.0, 0.0},
+                                {0.0, 0.0, 0.0, 0.0}}));
+    const States good{S::kBasic,    S::kBasic,    S::kNonbasic, S::kNonbasic,
+                      S::kNonbasic, S::kNonbasic, S::kBasic,    S::kBasic};
+    const States dependent{S::kBasic,    S::kSuperbasic, S::kBasic,    S::kBasic,
+                           S::kNonbasic, S::kNonbasic,   S::kNonbasic, S::kNonbasic};
+    for (const SeedOrigin origin : {SeedOrigin::kNew, SeedOrigin::kEarlierSolve}) {
+        SCOPED_TRACE(static_cast<int>(origin));
+        BasisLayer layer;
+        ASSERT_EQ(
+            layer.start(t.p.view(), t.box(), good, t.point(), kNoSuperbasicLimit, SeedOrigin::kNew)
+                .event,
+            LayerEvent::kDone);
+        ASSERT_EQ(layer.condition_record(), 1.0);
+        const LayerOutcome out =
+            layer.start(t.p.view(), t.box(), dependent, t.point(), kNoSuperbasicLimit, origin);
+        ASSERT_EQ(out.event, LayerEvent::kRepaired);
+        EXPECT_EQ(layer.repair_removals(2), 1);
+        EXPECT_EQ(layer.state(2), S::kSuperbasic);
+        EXPECT_EQ(layer.counters().repair_events, 1);
+        // Neither kept, as at a new start without a removal, nor compared, nor tightened.
+        EXPECT_EQ(layer.condition_record(), 1024.0);
+        EXPECT_FALSE(out.rebased);
+        EXPECT_EQ(layer.counters().rebases + layer.counters().rebases_rejected, 0);
+        EXPECT_EQ(layer.violation(), "");
+        check_solve(t, layer);
+    }
+}
+
+TEST(BasisLayer, AStartFilledWithSlacksAloneIsComparedLikeAnyOther) {
+    const double small = 0x1p-9;
+    Scene t(
+        Problem::from_rows({{2.0, 0.0, small, 0.0}, {0.0, 2.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 2.0}}));
+    const States good{S::kBasic,    S::kBasic,    S::kNonbasic, S::kBasic,
+                      S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    // x2 and x3 leave row 1 to its slack, and the reading is 2 over 2^-9.
+    const States shorter{S::kSuperbasic, S::kNonbasic, S::kBasic,   S::kBasic,
+                         S::kNonbasic,   S::kNonbasic, S::kNonbasic};
+    for (const SeedOrigin origin : {SeedOrigin::kNew, SeedOrigin::kEarlierSolve}) {
+        SCOPED_TRACE(static_cast<int>(origin));
+        const bool warm = origin == SeedOrigin::kEarlierSolve;
+        BasisLayer layer;
+        ASSERT_EQ(
+            layer.start(t.p.view(), t.box(), good, t.point(), kNoSuperbasicLimit, SeedOrigin::kNew)
+                .event,
+            LayerEvent::kDone);
+        ASSERT_EQ(layer.condition_record(), 1.0);
+        const LayerOutcome out =
+            layer.start(t.p.view(), t.box(), shorter, t.point(), kNoSuperbasicLimit, origin);
+        ASSERT_EQ(out.event, LayerEvent::kRepaired);
+        EXPECT_EQ(layer.counters().repair_events, 0);
+        EXPECT_EQ(layer.counters().seed_completed, 1);
+        // Warm: 1024 is above ten times the record, and x0 takes the place of x2.
+        EXPECT_EQ(out.rebased, warm);
+        EXPECT_EQ(layer.state(0), warm ? S::kBasic : S::kSuperbasic);
+        EXPECT_EQ(layer.state(2), warm ? S::kSuperbasic : S::kBasic);
+        EXPECT_EQ(layer.state(3), S::kBasic);
+        EXPECT_EQ(layer.state(t.p.slack(1)), S::kBasic);
+        // Of the new basis, or as it was.
+        EXPECT_EQ(layer.condition_record(), 1.0);
+        double kappa = 0.0;
+        ASSERT_TRUE(layer.factor().factor_condition(kappa));
+        EXPECT_EQ(kappa, warm ? 1.0 : 1024.0);
+        EXPECT_EQ(layer.violation(), "");
+        check_solve(t, layer);
+    }
+}
+
 TEST(BasisLayer, ARankShortfallOfTheRebasisIsCompletedWithASlack) {
     // [x0 x1] is accepted: its last diagonal 2^-34 passes at the scale of its entries. Beside the
     // larger x2 the same difference is below the tolerance.
