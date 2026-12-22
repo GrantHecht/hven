@@ -256,6 +256,80 @@ TEST(BasisLayer, ARankShortfallOfTheRebasisIsCompletedWithASlack) {
     check_solve(t, layer);
 }
 
+// The completing slack was nonbasic, so the re-basis above makes one superbasic more.
+TEST(BasisLayer, ARebasisWithMoreSuperbasicsThanAllowedIsGivenUp) {
+    Scene t(Problem::from_rows({{1.0, 1.0, 4.0}, {1.0, 1.0 + 0x1p-34, 4.0}}));
+    const States seed{S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic};
+    for (const Index limit : {Index{1}, Index{2}}) {
+        SCOPED_TRACE(limit);
+        BasisLayer layer;
+        start_with_a_repair(layer);
+        const BasisCounters before = layer.factor().counters();
+        const LayerOutcome out = layer.start(t.p.view(), t.box(), seed, t.point(), limit);
+        ASSERT_EQ(out.event, LayerEvent::kDone);
+        const bool allowed = limit == 2;
+        EXPECT_EQ(out.rebased, allowed);
+        EXPECT_EQ(layer.counters().rebases, allowed ? 1 : 0);
+        EXPECT_EQ(layer.counters().rebases_rejected, allowed ? 0 : 1);
+        EXPECT_EQ(layer.superbasics(), limit);
+        EXPECT_EQ(layer.factor().counters().repair_ns_cap, 0);
+        EXPECT_EQ(layer.violation(), "");
+        double kappa = 0.0;
+        ASSERT_TRUE(layer.factor().factor_condition(kappa));
+        EXPECT_EQ(layer.condition_record(), kappa);
+        if (!allowed) {
+            // Known before the new basis is factorized: the old factors never went away.
+            const BasisCounters &after = layer.factor().counters();
+            EXPECT_EQ(after.working_factorizations, before.working_factorizations + 1);
+            EXPECT_EQ(after.rank_factorizations, before.rank_factorizations + 1);
+            for (std::size_t l = 0; l < seed.size(); ++l) {
+                EXPECT_EQ(layer.state(static_cast<Index>(l)), seed[l]) << l;
+            }
+            EXPECT_FALSE(layer.start(t.p.view(), t.box(), seed, t.point(), limit).rebased);
+            EXPECT_EQ(layer.counters().rebases_rejected, 1); // not tried again at once
+        }
+        check_solve(t, layer);
+    }
+    // A re-basis that adds none is not refused for superbasics the caller already had.
+    Scene near(Problem::from_rows({{1.0, 1.0, 0.0}, {1.0, 1.0 + 0x1p-20, 1.0}}));
+    BasisLayer layer;
+    start_with_a_repair(layer);
+    EXPECT_TRUE(layer.start(near.p.view(), near.box(), seed, near.point(), 0).rebased);
+    EXPECT_EQ(layer.superbasics(), 1);
+}
+
+TEST(BasisLayer, ARepairBetweenStartsIsWhatTheNextStartComparesWith) {
+    Scene t(Problem::from_rows({{1.0, 1.0, 0.0}, {1.0, 1.0 + 0x1p-20, 1.0}}));
+    const States bad{S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic};
+    BasisLayer layer;
+    ASSERT_EQ(layer.start(t.p.view(), t.box(), bad, t.point()).event, LayerEvent::kDone);
+    ASSERT_GT(layer.condition_record().value(), 1e5);
+    // Alone, that record never asks for a re-basis of the same basis.
+    ASSERT_EQ(layer.repair_refuted(t.point()).event, LayerEvent::kRepaired);
+    double kappa = 0.0;
+    ASSERT_TRUE(layer.factor().factor_condition(kappa));
+    EXPECT_LT(kappa, 100.0);
+    EXPECT_EQ(layer.condition_record(), kappa); // as it is, not tightened
+    const LayerOutcome out = layer.start(t.p.view(), t.box(), bad, t.point());
+    ASSERT_EQ(out.event, LayerEvent::kDone);
+    EXPECT_TRUE(out.rebased);
+}
+
+TEST(BasisLayer, ARepairOverTheSuperbasicLimitEndsTheSolve) {
+    Scene t(Problem::from_rows({{2.0, 0.0}, {0.0, 3.0}}));
+    const States seed{S::kBasic, S::kBasic, S::kNonbasic, S::kNonbasic};
+    for (const Index limit : {Index{1}, Index{0}}) {
+        BasisLayer layer;
+        ASSERT_EQ(layer.start(t.p.view(), t.box(), seed, t.point()).event, LayerEvent::kDone);
+        const LayerOutcome out = layer.repair_refuted(t.point(), limit);
+        EXPECT_EQ(layer.counters().repair_readings, 1); // the first round is accepted
+        EXPECT_EQ(layer.superbasics(), 1);
+        EXPECT_EQ(out.event, limit == 1 ? LayerEvent::kRepaired : LayerEvent::kStatus);
+        EXPECT_EQ(out.reason, limit == 1 ? BasisReason::kNone : BasisReason::kRepairNsCap);
+        EXPECT_EQ(layer.factor().usable(), limit == 1);
+    }
+}
+
 TEST(BasisLayer, ARepairWithoutAPivotedStructuralLeavesNoConditionReading) {
     BasisLayer layer;
     start_with_a_repair(layer);

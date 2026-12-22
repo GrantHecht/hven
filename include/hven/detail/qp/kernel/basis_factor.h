@@ -4,8 +4,10 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -30,14 +32,17 @@
 /// Nothing here repairs a basis or knows the partition: an outcome kRepair names the columns to
 /// remove, and the caller acts on it. Nothing in the shipped engines calls this module yet.
 ///
-/// Everything here is an estimate or an indication. No bound is certified by it.
+/// Everything computed here is an estimate or an indication, with one exception: the bounds of the
+/// slack basis. The certified bound of any other basis comes from a certified reading, which this
+/// class supplies with its input (nucleus, reading_solve) and whose result it keeps with the basis
+/// (record_bound, certified_bound).
 
 namespace hven::detail::basis {
 
 using Index = std::int64_t;
 
 /// The constraint matrix A (m x n, compressed sparse columns). The storage is the caller's and
-/// must outlive its use here. Entries must be finite.
+/// must outlive its use here. Entries must be finite, with at most one for each row and column.
 struct MatrixView {
     Index rows = 0;
     Index cols = 0;
@@ -97,14 +102,48 @@ struct BasisCounters : BasisEndings {
 
     Index working_factorizations = 0;
     Index rank_factorizations = 0;
-    Index solves = 0; ///< solves with the working factors (estimator and checks included)
+    /// Solves with the working factors (estimator and checks included), reading_solve() excepted.
+    Index solves = 0;
     Index refinements = 0;
     Index demand_refactorizations = 0; ///< refactorizations a solve on updated factors asked for
+    Index reading_solves = 0;          ///< reading_solve()
+    Index certified_readings = 0;      ///< record_bound()
 };
 
 /// The rank evidence of the current basis matrix. kIndicated carries an estimate, never a bound;
-/// sigma_ind == 0 means "no usable estimate".
-enum class RankEvidence : std::uint8_t { kNone, kIndicated, kRefuted };
+/// sigma_ind == 0 means "no usable estimate". kCertified: certified_bound() is defined and no
+/// factorization has called the basis singular.
+enum class RankEvidence : std::uint8_t { kNone, kIndicated, kCertified, kRefuted };
+
+enum class BoundSource : std::uint8_t {
+    kNone,       ///< there is no bound
+    kSlackBasis, ///< every basic column is a slack: B = -I
+    kReading,    ///< a certified reading
+};
+/// What is proved about the current basis matrix B. It belongs to the matrix, not to the factors:
+/// it holds until the set of basic labels or the problem data change, whether or not factors stand.
+struct CertifiedBound {
+    BoundSource source = BoundSource::kNone; ///< where sigma_lo came from
+    Index reading = 0;     ///< kReading: the value of certified_readings that reading had
+    double sigma_lo = 0.0; ///< 0 < sigma_lo <= sigma_min(B); 0 without a bound
+    double phi_hi = std::numeric_limits<double>::infinity(); ///< >= ||B^-1||_F^2
+    [[nodiscard]] bool defined() const { return source != BoundSource::kNone; }
+};
+
+/// The input of a certified reading. Up to the order of rows and columns the basis is
+/// [[B11, 0], [B21, -I]]: the nucleus B11 holds the structural columns in the rows no basic slack
+/// covers, B21 the same columns in the other rows. Row j of B11^-1 is the solution of
+/// B' y = e_{positions[j]}, restricted to `rows`.
+struct Nucleus {
+    std::vector<Index> rows;      ///< nucleus row -> row of the basis, increasing
+    std::vector<Index> positions; ///< nucleus column -> position in the basis, increasing
+    // B11 compressed by columns, in the index type of the certificate kernels (fp_outward.h).
+    std::vector<std::ptrdiff_t> start;
+    std::vector<std::ptrdiff_t> row;
+    std::vector<double> value;
+    std::vector<double> coupling; ///< the entries of B21
+    Index slacks = 0;             ///< the order of -I
+};
 
 /// A column to remove and the row whose slack replaces it.
 struct Removal {
@@ -178,6 +217,11 @@ struct BasisOptions {
     BasisTolerances tol;
     Index max_updates = 50;                    ///< the published factorization frequency for QP
     std::int64_t max_storage = Index{1} << 26; ///< entries per LU object; 0 = none
+    /// The work limit of the certified readings (reading_affordable): their solves may be this
+    /// fraction of all others, plus an allowance. Provisional, until measured.
+    double reading_fraction = 0.25;
+    Index reading_allowance = 200;
+    bool certify_always = false; ///< no such limit
 };
 
 /// How an update of the working factors ended. The labels move to the new basis exactly when the
@@ -282,10 +326,11 @@ class BasisFactor {
     /// afterwards.
     void set_basis(std::span<const Index> labels);
     /// set_basis(labels) for a basis that may have to be given up: put_back() returns to the
-    /// present labels, to what is known about their matrix (rank reading, estimates, accepted
-    /// ladder entries), to the ladder entry and to the reference norms. No factors afterwards in
-    /// either case. With `uncounted`, the counters forget which statuses and column removals the
-    /// abandoned basis asked for, since none of them happened; the work done stays counted.
+    /// present labels, to what is known about their matrix (rank reading, estimates, certified
+    /// bound, accepted ladder entries), to the ladder entry and to the reference norms. No factors
+    /// afterwards in either case. With `uncounted`, the counters forget which statuses and column
+    /// removals the abandoned basis asked for, since none of them happened; the work done stays
+    /// counted.
     void try_basis(std::span<const Index> labels);
     void put_back(bool uncounted = false);
 
@@ -359,6 +404,22 @@ class BasisFactor {
     /// factors of full rank: a rank-deficient factorization is never updated (it is repaired and
     /// refactorized), so the LU library's update of deficient factors is never reached.
     UpdateReport replace(Index leaving, Index entering);
+
+    /// The current basis as a certified reading needs it. No factors are used.
+    [[nodiscard]] Nucleus nucleus() const;
+    /// Solves B' y = e_position for a certified reading (y by row): no check and no reaction, since
+    /// the reading proves its bound from whatever finite numbers it is given. False if the result
+    /// is not finite, which says nothing about the basis; the factors stand. A contract violation
+    /// without usable factors.
+    /// @throws std::invalid_argument on a position out of range or a wrong size.
+    [[nodiscard]] bool reading_solve(Index position, std::span<double> y);
+    /// Whether that many more reading solves stay within the work limit (BasisOptions).
+    [[nodiscard]] bool reading_affordable(Index solves) const;
+    /// Keeps what a certified reading proved about the current basis matrix. A bound that is
+    /// already known and better stays, each of the two by itself.
+    /// @throws std::invalid_argument unless both numbers are finite and positive.
+    void record_bound(double sigma_lo, double phi_hi);
+    [[nodiscard]] const CertifiedBound &certified_bound() const;
 
     [[nodiscard]] Index rows() const;
     /// Position -> label, and label -> position (-1 if not basic).

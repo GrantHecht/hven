@@ -579,6 +579,22 @@ TEST_F(BasisFactorSeams, ANonFiniteSolve) {
     EXPECT_EQ(f.counters().rank_factorizations, 0);
 }
 
+// A certified reading's solve that overflows ends the reading, not the factors.
+TEST_F(BasisFactorSeams, ANonFiniteReadingSolveSaysNothingAboutTheBasis) {
+    start();
+    accept();
+    f.record_bound(1e-3, 1e6);
+    std::vector<double> y(3);
+    corrupt(Seam::Solve::kTranspose, 0, 1, kNan);
+    EXPECT_FALSE(f.reading_solve(0, y));
+    EXPECT_TRUE(f.usable());
+    EXPECT_EQ(f.evidence(), RankEvidence::kCertified);
+    EXPECT_EQ(f.counters().nonfinite_solve, 0);
+    EXPECT_EQ(f.counters().rank_factorizations, 0);
+    EXPECT_TRUE(f.reading_solve(0, y));
+    EXPECT_EQ(f.counters().reading_solves, 2);
+}
+
 TEST_F(BasisFactorSeams, ATransposedRightHandSideFollowsAReorderingRefactorization) {
     // A slack enters behind a structural; the refactorization moves it to the front.
     start();

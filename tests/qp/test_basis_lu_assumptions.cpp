@@ -223,6 +223,59 @@ TEST(BasisLuAssumptions, SlacksGivenFirstAreNeverFlagged) {
     EXPECT_EQ(f.statistics().slacks, 2);
 }
 
+// Two nearly singular triangular matrices whose diagonals do not show it: no pivoting mode flags a
+// column, so "nothing flagged" is no statement about the smallest singular value.
+TEST(BasisLuAssumptions, NearSingularTrianglesAreFlaggedInNoPivotingMode) {
+    struct Triangle {
+        const char *name;
+        std::size_t order;
+        double c; // row i is s^i (0 .. 0 1 -c .. -c), s^2 + c^2 = 1, or s = 1 for c = 1
+        double s;
+    };
+    for (const Triangle &t : {Triangle{"ones", 50, 1.0, 1.0},
+                              Triangle{"Kahan", 120, 0.285, std::sqrt(1.0 - 0.285 * 0.285)}}) {
+        SCOPED_TRACE(t.name);
+        const std::size_t n = t.order;
+        std::vector<std::vector<double>> rows(n, std::vector<double>(n, 0.0));
+        double scale = 1.0;
+        for (std::size_t i = 0; i < n; ++i, scale *= t.s) {
+            rows[i][i] = scale;
+            for (std::size_t j = i + 1; j < n; ++j) {
+                rows[i][j] = -t.c * scale;
+            }
+        }
+        // A witness: B x is about e_{n-1} for a huge x, so sigma_min <= |B x| / |x|.
+        std::vector<double> x(n, 0.0);
+        double norm_r = 0.0;
+        double norm_x = 0.0;
+        for (std::size_t i = n; i-- > 0;) {
+            double sum = i + 1 == n ? 1.0 : 0.0;
+            for (std::size_t j = i + 1; j < n; ++j) {
+                sum -= rows[i][j] * x[j];
+            }
+            x[i] = sum / rows[i][i];
+            norm_x = std::fmax(norm_x, std::fabs(x[i]));
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            double sum = 0.0;
+            for (std::size_t j = i; j < n; ++j) {
+                sum += rows[i][j] * x[j];
+            }
+            norm_r += std::fabs(sum);
+        }
+        EXPECT_LT(norm_r / norm_x, 1e-13);
+
+        const Problem p = dense(rows);
+        for (const Pivoting piv : {Pivoting::kPartial, Pivoting::kRook, Pivoting::kComplete}) {
+            SCOPED_TRACE(static_cast<int>(piv));
+            lusol::Factorization f(working_options(piv));
+            EXPECT_EQ(factorize(f, p, all_structurals(p)), FactorStatus::kOk);
+            EXPECT_TRUE(f.singularities().empty());
+            EXPECT_GT(f.statistics().u_diagonal_min, 1e-3);
+        }
+    }
+}
+
 TEST(BasisLuAssumptions, TheAllSlackBasisFactorizes) {
     const Problem p = dense({{2.0}, {3.0}, {5.0}});
     lusol::Factorization f(working_options());

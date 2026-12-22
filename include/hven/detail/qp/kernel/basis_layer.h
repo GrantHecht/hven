@@ -160,7 +160,10 @@ class BasisLayer {
     /// replace. Labels, estimates and factors are then again those of the old basis, which costs
     /// one more factorization. The rule compares estimates, which can be far too large: it does
     /// not say that a basis is well conditioned, and re-bases at consecutive starts may each lower
-    /// the estimate by that fraction.
+    /// the estimate by that fraction. A choice that falls short of a full basis is completed with
+    /// slacks, each of which can leave one superbasic more; if that would exceed
+    /// `superbasic_limit`, the re-basis is given up before the new basis is factorized. The limit
+    /// is a status only after a repair.
     ///
     /// A status while a short basis is being completed leaves the slack basis.
     /// point.slack_target must hold the targets of all rows that can be nonbasic afterwards.
@@ -224,6 +227,7 @@ class BasisLayer {
     [[nodiscard]] LabelState state(Index label) const;
     [[nodiscard]] std::span<const Index> labels() const; ///< position -> basic label
     [[nodiscard]] Index superbasics() const;             ///< temporaries not counted
+    /// certified_bound() there is what is proved about the current basis, and by what.
     [[nodiscard]] const BasisFactor &factor() const;
     [[nodiscard]] const LayerCounters &counters() const;
     /// The condition reading (BasisFactor::factor_condition) that the next start compares its own

@@ -128,6 +128,7 @@ struct MatrixFacts {
     RankEvidence evidence = RankEvidence::kNone;
     double sigma_ind = 0.0;
     double kappa_ind = kInf;
+    CertifiedBound bound;
     bool norms_valid = false;
     double b_inf = 0.0;
     double b_one = 0.0;
@@ -302,7 +303,14 @@ struct BasisFactor::Impl : MatrixFacts {
     }
 
     [[nodiscard]] MatrixFacts &facts() { return *this; }
-    void basis_changed() { facts() = MatrixFacts{}; }
+    // The label set (already the new one) or the data have changed. The slack basis needs no
+    // reading: -I has sigma_min = 1 and an inverse of squared norm m.
+    void basis_changed() {
+        facts() = MatrixFacts{};
+        if (std::all_of(lab.begin(), lab.end(), [&](Index l) { return l >= a.cols; })) {
+            bound = {BoundSource::kSlackBasis, 0, 1.0, static_cast<double>(m())};
+        }
+    }
 
     // ---- the two LU objects ----------------------------------------------------------------
 
@@ -635,6 +643,10 @@ struct BasisFactor::Impl : MatrixFacts {
     // One solve with the working factors. False: a non-finite output.
     bool raw_solve(Side side, std::span<const double> rhs, std::span<double> out) {
         ++count.solves;
+        return library_solve(side, rhs, out);
+    }
+
+    bool library_solve(Side side, std::span<const double> rhs, std::span<double> out) {
         if (side == Side::kForward) {
             (void)work.solve(rhs, out);
         } else {
@@ -680,6 +692,55 @@ struct BasisFactor::Impl : MatrixFacts {
             return Attempt::kNonfinite;
         }
         return passes() ? Attempt::kPass : Attempt::kFail;
+    }
+
+    // ---- the input of a certified reading --------------------------------------------------
+
+    [[nodiscard]] Nucleus nucleus() const {
+        Nucleus out;
+        std::vector<Index> place(lab.size(), 0); // row -> nucleus row, -1 where a slack is basic
+        for (const Index l : lab) {
+            if (l >= a.cols) {
+                place[static_cast<std::size_t>(l - a.cols)] = -1;
+                ++out.slacks;
+            }
+        }
+        for (std::size_t i = 0; i < place.size(); ++i) {
+            if (place[i] == 0) {
+                place[i] = static_cast<Index>(out.rows.size());
+                out.rows.push_back(static_cast<Index>(i));
+            }
+        }
+        out.start.push_back(0);
+        for (std::size_t k = 0; k < lab.size(); ++k) {
+            if (lab[k] >= a.cols) {
+                continue;
+            }
+            out.positions.push_back(static_cast<Index>(k));
+            for_column(lab[k], [&](Index i, double v) {
+                const Index r = place[static_cast<std::size_t>(i)];
+                if (r < 0) {
+                    out.coupling.push_back(v);
+                } else {
+                    out.row.push_back(static_cast<std::ptrdiff_t>(r));
+                    out.value.push_back(v);
+                }
+            });
+            out.start.push_back(static_cast<std::ptrdiff_t>(out.row.size()));
+        }
+        return out;
+    }
+
+    bool reading_solve(Index position, std::span<double> y) {
+        if (!usable) {
+            contract_violation();
+            ++count.lu_contract_violation;
+            return false;
+        }
+        ++count.reading_solves;
+        cw.assign(lab.size(), 0.0);
+        cw[static_cast<std::size_t>(position)] = 1.0;
+        return library_solve(Side::kTranspose, cw, y);
     }
 
     // A decision's solve overflowed on fresh factors: refactorizing would repeat it bit for bit.
@@ -1196,10 +1257,10 @@ struct BasisFactor::Impl : MatrixFacts {
         }
         const double sigma_before = sigma_ind;
         const double kappa_before = kappa_ind;
-        basis_changed();
         lab[static_cast<std::size_t>(j)] = entering;
         pos[static_cast<std::size_t>(entering)] = j;
         pos[static_cast<std::size_t>(leaving)] = -1;
+        basis_changed();
         ++update_count;
         if (report.outcome == UpdateOutcome::kOk) {
             after_unstable = false;
@@ -1236,6 +1297,19 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
         if (a.row_index[t] < 0 || a.row_index[t] >= a.rows || !finite(a.values[t])) {
             throw std::invalid_argument(fmt::format(
                 "BasisFactor::reset: entry {} has a row out of range or a non-finite value", t));
+        }
+    }
+    // The library refuses a repeated entry too, but only once its column enters the basis, and a
+    // certified bound would count it as two.
+    std::vector<Index> column_of(static_cast<std::size_t>(a.rows), -1);
+    for (Index j = 0; j < a.cols; ++j) {
+        const auto c = static_cast<std::size_t>(j);
+        for (Index t = a.col_start[c]; t < a.col_start[c + 1]; ++t) {
+            const Index i = a.row_index[static_cast<std::size_t>(t)];
+            if (std::exchange(column_of[static_cast<std::size_t>(i)], j) == j) {
+                throw std::invalid_argument(fmt::format(
+                    "BasisFactor::reset: column {} has more than one entry in row {}", j, i));
+            }
         }
     }
     Impl &s = *impl_;
@@ -1377,6 +1451,38 @@ UpdateReport BasisFactor::replace(Index leaving, Index entering) {
     return impl_->replace(leaving, entering);
 }
 
+Nucleus BasisFactor::nucleus() const { return impl_->nucleus(); }
+bool BasisFactor::reading_solve(Index position, std::span<double> y) {
+    check_vectors(impl_->m(), impl_->lab.size(), y.size());
+    if (position < 0 || position >= impl_->m()) {
+        throw std::invalid_argument(
+            fmt::format("BasisFactor::reading_solve: position {} is out of range", position));
+    }
+    return impl_->reading_solve(position, y);
+}
+bool BasisFactor::reading_affordable(Index solves) const {
+    const Impl &s = *impl_;
+    return s.opt.certify_always ||
+           static_cast<double>(s.count.reading_solves + solves) <=
+               s.opt.reading_fraction * static_cast<double>(s.count.solves) +
+                   static_cast<double>(s.opt.reading_allowance);
+}
+void BasisFactor::record_bound(double sigma_lo, double phi_hi) {
+    if (!finite(sigma_lo) || !finite(phi_hi) || !(sigma_lo > 0.0) || !(phi_hi > 0.0)) {
+        throw std::invalid_argument(fmt::format(
+            "BasisFactor::record_bound: {} and {} do not bound an inverse", sigma_lo, phi_hi));
+    }
+    Impl &s = *impl_;
+    ++s.count.certified_readings;
+    if (sigma_lo > s.bound.sigma_lo) {
+        s.bound.source = BoundSource::kReading;
+        s.bound.reading = s.count.certified_readings;
+        s.bound.sigma_lo = sigma_lo;
+    }
+    s.bound.phi_hi = std::min(s.bound.phi_hi, phi_hi);
+}
+const CertifiedBound &BasisFactor::certified_bound() const { return impl_->bound; }
+
 Index BasisFactor::rows() const { return impl_->m(); }
 std::span<const Index> BasisFactor::labels() const { return impl_->lab; }
 Index BasisFactor::position(Index label) const {
@@ -1393,7 +1499,11 @@ bool BasisFactor::refactorization_due() const {
     return !impl_->usable || impl_->work.refactorization_advice().due();
 }
 int BasisFactor::ladder_entry() const { return impl_->entry; }
-RankEvidence BasisFactor::evidence() const { return impl_->evidence; }
+RankEvidence BasisFactor::evidence() const {
+    const Impl &s = *impl_;
+    return s.bound.defined() && s.evidence != RankEvidence::kRefuted ? RankEvidence::kCertified
+                                                                     : s.evidence;
+}
 double BasisFactor::sigma_ind() const { return impl_->sigma_ind; }
 double BasisFactor::condition_estimate() const { return impl_->kappa_ind; }
 bool BasisFactor::factor_condition(double &kappa) const {

@@ -185,6 +185,45 @@ TEST_F(BasisLayerSeams, AnExchangeThatFailsKeepsTheRankRecordOfTheOldBasis) {
     check_solve(t, layer);
 }
 
+// The same for what is proved: the slack basis's bound stays until the exchange is made.
+TEST_F(BasisLayerSeams, AnExchangeThatFailsKeepsTheCertifiedBoundOfTheOldBasis) {
+    const std::vector<S> slacks{S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic,
+                                S::kBasic,    S::kBasic,    S::kBasic};
+    ASSERT_EQ(layer.start(t.p.view(), t.box(), slacks, t.point()).event, LayerEvent::kDone);
+    const auto expect_slack_bound = [&] {
+        const CertifiedBound &bound = layer.factor().certified_bound();
+        EXPECT_EQ(bound.source, BoundSource::kSlackBasis);
+        EXPECT_EQ(bound.sigma_lo, 1.0);
+        EXPECT_EQ(bound.phi_hi, 3.0);
+        EXPECT_EQ(layer.factor().evidence(), RankEvidence::kCertified);
+    };
+    expect_slack_bound();
+    force(UpdateOutcome::kNoFactors);
+    answer(Seam::Object::kWorking, kLadderEntries, {Seam::Status::kNonFinite, {}});
+    ASSERT_EQ(layer.exchange({4, 0}, t.point()).event, LayerEvent::kStatus);
+    Seam::reset();
+    EXPECT_FALSE(layer.factor().usable());
+    expect_slack_bound();
+    ASSERT_EQ(layer.maintain(t.point()).event, LayerEvent::kDone);
+    expect_slack_bound();
+
+    ASSERT_EQ(layer.exchange({4, 0}, t.point()).event, LayerEvent::kDone);
+    EXPECT_FALSE(layer.factor().certified_bound().defined());
+    EXPECT_EQ(layer.factor().evidence(), RankEvidence::kIndicated);
+    // A repair down to the slack basis proves it again.
+    ASSERT_EQ(layer.repair_refuted(t.point()).event, LayerEvent::kRepaired);
+    expect_slack_bound();
+}
+
+TEST_F(BasisLayerSeams, ARankReadingWithoutStorageEndsTheSolve) {
+    answer(Seam::Object::kRank, 1, {Seam::Status::kOutOfStorage, {}});
+    const LayerOutcome out = layer.read_rank(t.point());
+    EXPECT_EQ(out.event, LayerEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kLuOutOfStorage);
+    EXPECT_FALSE(layer.factor().usable());
+    expect_old_basis();
+}
+
 // Every way an exchange ends the solve with the old basis: if the step moved the entering variable
 // off its bound, the exit labels say so, and nothing else changes.
 TEST_F(BasisLayerSeams, AStatusInsideAnExchangeKeepsTheMoveOfTheEnteringLabel) {
@@ -393,6 +432,7 @@ TEST_F(BasisLayerSeams, ARepairNoRoundEndsTakesAllSlacks) {
         EXPECT_EQ(all.state(big.p.slack(i)), S::kBasic);
     }
     EXPECT_EQ(all.factor().sigma_ind(), 1.0);
+    EXPECT_EQ(all.factor().certified_bound().source, BoundSource::kSlackBasis);
     EXPECT_EQ(all.violation(), "");
     check_solve(big, all);
 
@@ -940,19 +980,64 @@ TEST_F(BasisLayerRebasisSeams, ARejectionThatCannotReturnEndsWithTheOldLabels) {
         }
         EXPECT_EQ(layer.violation(), "");
     };
-    // The old basis's factorization, made again, runs out of storage.
+    BasisLayer control = fresh();
+    ASSERT_EQ(start(control).event, LayerEvent::kDone);
+    double old_reading = 0.0;
+    ASSERT_TRUE(control.factor().factor_condition(old_reading));
+    // The new basis is refused, then the old basis's factorization, made again, fails.
+    struct Case {
+        Seam::Status status;
+        BasisReason reason;
+    };
+    LayerOutcome out;
+    for (const Case &c : {Case{Seam::Status::kOutOfStorage, BasisReason::kLuOutOfStorage},
+                          Case{Seam::Status::kNonFinite, BasisReason::kLuNonfiniteFactors}}) {
+        SCOPED_TRACE(to_string(c.reason));
+        layer = fresh();
+        start_with_a_repair(layer);
+        script([&](const Seam::Request &, Index n) {
+            return n == 2   ? refuse(Seam::Status::kOutOfStorage)
+                   : n == 3 ? refuse(c.status)
+                            : std::nullopt;
+        });
+        out = start(layer);
+        Seam::reset();
+        EXPECT_EQ(working, 3);
+        EXPECT_EQ(out.event, LayerEvent::kStatus);
+        EXPECT_EQ(out.reason, c.reason);
+        EXPECT_FALSE(out.rebased);
+        // Only the status that ended the solve is counted.
+        const BasisCounters &counted = layer.factor().counters();
+        const bool storage = c.status == Seam::Status::kOutOfStorage;
+        EXPECT_EQ(counted.lu_out_of_storage, storage ? 1 : 0);
+        EXPECT_EQ(counted.lu_nonfinite_factors, storage ? 0 : 1);
+        EXPECT_EQ(layer.counters().rebases_rejected, 1);
+        EXPECT_EQ(layer.condition_record(), old_reading);
+        EXPECT_FALSE(layer.factor().usable());
+        old_labels();
+        ASSERT_EQ(layer.maintain(t.point()).event, LayerEvent::kDone);
+        check_solve(t, layer);
+    }
+
+    // It turns out singular: a property of the old basis, which is repaired.
+    layer = fresh();
     start_with_a_repair(layer);
+    const Index repairs = layer.counters().repair_events;
     script([](const Seam::Request &, Index n) {
-        return n >= 2 ? refuse(Seam::Status::kOutOfStorage) : std::nullopt;
+        return n == 2   ? refuse(Seam::Status::kOutOfStorage)
+               : n == 3 ? Answer(Seam::FactorAnswer{Seam::Status::kSingular, {{0, 0}}})
+                        : std::nullopt;
     });
-    LayerOutcome out = start(layer);
+    out = start(layer);
     Seam::reset();
-    EXPECT_EQ(out.event, LayerEvent::kStatus);
-    EXPECT_EQ(out.reason, BasisReason::kLuOutOfStorage);
-    EXPECT_EQ(layer.factor().counters().lu_out_of_storage, 1);
-    EXPECT_FALSE(layer.factor().usable());
-    old_labels();
-    ASSERT_EQ(layer.maintain(t.point()).event, LayerEvent::kDone);
+    EXPECT_EQ(out.event, LayerEvent::kRepaired) << to_string(out.reason);
+    EXPECT_EQ(out.repaired, (std::vector<Repaired>{{0, 0, S::kNonbasic}}));
+    EXPECT_EQ(layer.counters().rebases_rejected, 1);
+    EXPECT_EQ(layer.counters().repair_events, repairs + 1);
+    double kappa = 0.0;
+    ASSERT_TRUE(layer.factor().factor_condition(kappa));
+    EXPECT_EQ(layer.condition_record(), kappa);
+    EXPECT_NE(kappa, old_reading);
     check_solve(t, layer);
 
     // Memory runs out in the new basis's factorization.

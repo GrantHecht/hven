@@ -606,6 +606,16 @@ struct BasisLayer::Impl {
             record_condition(); // the current basis and its fresh factors stand
             return;
         }
+        // The columns the new basis leaves out become superbasic, so the number of superbasics
+        // rises by one for every slack that was nonbasic.
+        const Index rise = std::count_if(next.begin(), next.end(), [&](Index l) {
+            return state[at(l)] == LabelState::kNonbasic;
+        });
+        if (rise > 0 && n_superbasic + rise > limit) {
+            ++count.rebases_rejected;
+            record_condition();
+            return;
+        }
         try_rebasis(next, !s.deficient.empty(), p, limit, out);
     }
 
