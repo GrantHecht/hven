@@ -1375,3 +1375,23 @@ import QpKernelProofs
 #print axioms QpKernelProofs.PriceScale.price_column
 #print axioms QpKernelProofs.PriceScale.same_best
 #print axioms QpKernelProofs.PriceScale.violated_needed
+-- DerivedBox: sides derived from the rows, and the certificate over the derived box
+#print axioms QpKernelProofs.ExactAcc.le_of_shrunk
+#print axioms QpKernelProofs.ExactAcc.row_bound
+#print axioms QpKernelProofs.ExactAcc.row_bound_neg
+#print axioms QpKernelProofs.ExactAcc.block_bound
+#print axioms QpKernelProofs.ExactAcc.steps_keep
+#print axioms QpKernelProofs.ExactAcc.derived_excludes
+#print axioms QpKernelProofs.ExactAcc.derived_excludes_tol
+#print axioms QpKernelProofs.ExactAcc.derived_excludes_weighted
+-- DerivedSteps: from one row or one block to a derived side; the tolerance margin
+#print axioms QpKernelProofs.ExactAcc.term_le
+#print axioms QpKernelProofs.ExactAcc.quot_le
+#print axioms QpKernelProofs.ExactAcc.row_side
+#print axioms QpKernelProofs.ExactAcc.block_row
+#print axioms QpKernelProofs.ExactAcc.derived_excludes_of
+#print axioms QpKernelProofs.ExactAcc.derived_excludes_tol_of
+#print axioms QpKernelProofs.ExactAcc.derived_excludes_tol_weighted
+#print axioms QpKernelProofs.ExactAcc.wv_three
+#print axioms QpKernelProofs.ExactAcc.wv_neg_one
+#print axioms QpKernelProofs.ExactAcc.derived_example

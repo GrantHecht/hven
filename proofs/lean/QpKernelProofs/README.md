@@ -436,6 +436,32 @@ names the review commit of its group (the Lean docstrings carry no review status
   proof steps, that a program rounds its limits and its threshold in the safe direction, and any
   C++ procedure. It gives no permitted wording.
 
+- **Group 11, sides derived from the rows** (`DerivedBox`) — statement review, 2026-12-22, read
+  before it was committed, by one automated reader, which wrote none of the statements; their author
+  is automated too. 8 statements: 3 FAITHFUL, 5 FAITHFUL WITH NOTE. The notes concern docstrings,
+  which the reader wrote anew; the statements and proofs are unchanged. One finding is about the
+  use: `derived_excludes_tol` assumes the acceptance of every row, so it is not enough for an input
+  in which a row of weight 0 stands for a side that does not exist. Compared with a design text that
+  is not part of the repository. Not covered: the proof steps, that a program rounds its sides
+  outwards, which rows it reads, and any C++ procedure. The new docstrings were read on the same day
+  by the reader of `DerivedSteps`: they are true. If a row side was read that is not in the input of
+  the test, `derived_excludes_weighted` does not apply; `DerivedSteps` has the form that does. It
+  gives no permitted wording.
+
+- **Group 11, the steps to a derived side** (`DerivedSteps`) — statement review, 2026-12-22, read
+  before it was committed, by one automated reader, which wrote none of the statements. Statements
+  and proofs are by the reader of `DerivedBox`, also automated. 10 statements: 8 FAITHFUL, 2
+  FAITHFUL WITH NOTE; statements and proofs are unchanged. The notes:
+  `derived_excludes_tol_weighted`, like `derived_excludes_weighted`, needs every row side that was
+  read to be a row of the input. For an input with one side per inequality row use
+  `derived_excludes_of` and `derived_excludes_tol_of`. The docstring of `derived_example` did not
+  name the class of its counterexample. The module has an instance for `derived_excludes_weighted`
+  only; the reader compiled small instances of the other statements, a block of two rows among
+  them, which are not part of the library. Compared with a design text that is not part of the
+  repository, and with the input of the verifier at `22b0d355d`. Not covered: the proof steps, that
+  a program rounds its sides outwards, which rows it reads, and any C++ procedure. It gives no
+  permitted wording.
+
 - **Group 17, prices divided by column norms** (`PriceScale`) — statements and proofs by an
   automated reader of the design text, 2026-12-22; the author of that text, also automated, has
   recalculated and compiled them before they were committed. A third automated reader, which put
@@ -556,6 +582,8 @@ Linux implementations.
 | `ExactAcc.lean` | §11 T6(b), code `exact_sum` @ `8b9280332` | binary64 decoding and the integer `ExactAccumulator`: exact placement, no integer overflow, exact sign (groups 11a–11b) |
 | `FarkasExact.lean` | §5.4.3, §11 T6(b), code `walk_engine` @ `8b9280332` | `farkas_exact_exceeds` decides the exact certificate; composition with Theorem F(i) (group 11c) |
 | `MarginBox.lean` | two-phase kernel rules | a threshold with which that certificate excludes every point of the box that passes a row test whose limit depends on the point (group 11c) |
+| `DerivedBox.lean` | two-phase kernel rules | finite sides derived from the rows, for every point that passes the row test, and the certificate over the derived box (group 11c) |
+| `DerivedSteps.lean` | two-phase kernel rules | from one row or one block to such a side; the certificate for a threshold that covers the tolerance only (group 11c) |
 | `Obligations.lean` | r5 PO B1, T-R2 r5 §1.2 | PO-RANK-NEED counterexamples and the Frobenius-norm perturbation bound (group 12) |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
@@ -1576,6 +1604,8 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
 | `certifies_no_accepted`, `certifies_no_accepted_weighted`, `rowLim_hull`; instance `margin_example` (`MarginBox`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | a row test at `x` with the limit `t + g (Σ_j abs a_j * abs x_j + abs b) + u`: if the threshold is at least the weighted sum of these limits with bounds `X_j` in the place of `abs x_j`, a `true` of the exact test excludes every point of the box that passes the row test. `X_j` is needed only where a row of nonzero weight has an entry; without a finite bound there the statement does not apply. Limits, row sums and the weighted sum are exact numbers: that a program rounds them in the safe direction is not proved. It says nothing about the shipped `10·margin`. In the weighted form nothing is assumed of a row of weight 0 except that its numbers are finite |
+| `row_bound`, `row_bound_neg`, `block_bound`, `steps_keep`, `derived_excludes_weighted`; `derived_excludes`, `derived_excludes_tol` (`DerivedBox`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | sides derived from the rows hold for every point that passes the row test, although its limit grows with the variable that is bounded. If the derived box keeps every accepted point of the first box (a hypothesis), a `true` of the exact test over it excludes every point of the first box that is accepted by the rows of nonzero weight and by the rows that were read. `derived_excludes` and `derived_excludes_tol` assume the acceptance of every row of the input, those of weight 0 included. Exact numbers: that a program rounds the sides outwards is not proved |
+| `term_le`, `quot_le`, `row_side`, `block_row`, `derived_excludes_of`, `derived_excludes_tol_of`, `derived_excludes_tol_weighted`; instance `derived_example` (`DerivedSteps`) | none; a rule for a later kernel | proved; added and REVIEWED 2026-12-22 (see its record) | the steps from finite sides and a quotient to `row_bound`, and from a row with two sides to `block_bound`; the certificate for any acceptance that includes the weighted rows; the one for a threshold that covers the tolerance only, with nothing assumed of the other rows. The instance has a side derived from a row of weight 0, and a logical countermodel: the acceptance of the weighted rows alone is not enough |
 
 ### Group 12 (round-5 proof obligations, the selected picks) — proved (statement reviewed @ `9b02b23b6`)
 

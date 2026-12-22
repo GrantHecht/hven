@@ -23,6 +23,8 @@ import QpKernelProofs.TermNd
 import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
 import QpKernelProofs.MarginBox
+import QpKernelProofs.DerivedBox
+import QpKernelProofs.DerivedSteps
 import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
 import QpKernelProofs.PoScale
@@ -126,6 +128,10 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   composed with Theorem F(i) it certifies the QP's constraint system infeasible.
 * `QpKernelProofs.MarginBox` — which threshold makes that certificate exclude every point of the box
   that passes a row test whose limit grows with the point.
+* `QpKernelProofs.DerivedBox` — finite sides derived from the rows, for every point that passes the
+  row test, and what the certificate over the derived box then excludes.
+* `QpKernelProofs.DerivedSteps` — the steps from one row or one block to such a side, and the
+  certificate for a threshold that covers the tolerance only.
 * `QpKernelProofs.PoR5` — round-5 obligations REP-EXIST, PO-3 and PO-1(b) (APP's smaller
   eigenvalue: monotonicity, and the floating-point APP-FP bound).
 * `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
