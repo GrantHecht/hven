@@ -1258,3 +1258,34 @@ import QpKernelProofs
 #print axioms QpKernelProofs.MultiplierBound.sigma_needed
 #print axioms QpKernelProofs.MultiplierBound.up_le
 #print axioms QpKernelProofs.MultiplierBound.certified_example
+-- SlopeBound: the error of the computed slope of the sum of infeasibilities
+#print axioms QpKernelProofs.SlopeBound.rowReadings_sum
+#print axioms QpKernelProofs.SlopeBound.along_eq
+#print axioms QpKernelProofs.SlopeBound.rowHi_ge
+#print axioms QpKernelProofs.SlopeBound.vec_some
+#print axioms QpKernelProofs.SlopeBound.vec_none
+#print axioms QpKernelProofs.SlopeBound.solve_split
+#print axioms QpKernelProofs.SlopeBound.slope_split
+#print axioms QpKernelProofs.SlopeBound.slopeFl_err
+#print axioms QpKernelProofs.SlopeBound.slope_err
+#print axioms QpKernelProofs.SlopeBound.slope_neg
+#print axioms QpKernelProofs.SlopeBound.step_lowers
+#print axioms QpKernelProofs.SlopeBound.least_certified
+#print axioms QpKernelProofs.SlopeBound.gammaUp_two
+#print axioms QpKernelProofs.SlopeBound.eSlope_two
+#print axioms QpKernelProofs.SlopeBound.defect_needed
+#print axioms QpKernelProofs.SlopeBound.slope_example
+-- RestoReach: one distance for the radius certificate
+#print axioms QpKernelProofs.RestoRadius.linViol_ge_charge
+#print axioms QpKernelProofs.RestoRadius.slopeCharge_nonneg
+#print axioms QpKernelProofs.RestoRadius.roomCharge_nonneg
+#print axioms QpKernelProofs.RestoRadius.Reach.linViol_ge
+#print axioms QpKernelProofs.RestoRadius.Reach.linViol_ge_box
+#print axioms QpKernelProofs.RestoRadius.Reach.linViol_ge_dilated
+#print axioms QpKernelProofs.RestoRadius.Reach.far
+#print axioms QpKernelProofs.RestoRadius.Accepts.reach
+#print axioms QpKernelProofs.RestoRadius.RoundedTest.Sound.room_le
+#print axioms QpKernelProofs.RestoRadius.Reach.of_rounded
+#print axioms QpKernelProofs.RestoRadius.Reach.of_rounded_top
+#print axioms QpKernelProofs.RestoRadius.far_attained
+#print axioms QpKernelProofs.RestoRadius.reach_example

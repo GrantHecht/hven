@@ -47,11 +47,13 @@ import QpKernelProofs.LuCert
 import QpKernelProofs.RepairInput
 import QpKernelProofs.KernelTerminal
 import QpKernelProofs.MultiplierBound
+import QpKernelProofs.SlopeBound
 import QpKernelProofs.EntryLabels
 import QpKernelProofs.PricingRestart
 import QpKernelProofs.PricingLink
 import QpKernelProofs.RestoCertificate
 import QpKernelProofs.RestoRadius
+import QpKernelProofs.RestoReach
 import QpKernelProofs.RestoCurvature
 import QpKernelProofs.TermZero
 import QpKernelProofs.TermQp
@@ -161,6 +163,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   snapped variable, and infeasibility proved over a larger box.
 * `QpKernelProofs.MultiplierBound` — a computable bound for the error of a computed multiplier, and
   when its sign is the sign of the exact one.
+* `QpKernelProofs.SlopeBound` — a computable bound for the error of the computed slope of the sum of
+  infeasibilities along a stored direction.
 * `QpKernelProofs.EntryLabels` — inherited labels reconciled with a new box, completion
   of the basis, and a re-basis that keeps the basic slacks of equality rows.
 * `QpKernelProofs.PricingRestart` — one pricing pass that starts again when the basis is
@@ -173,6 +177,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   scaled rows and for convex rows, and the limits of the certificate.
 * `QpKernelProofs.RestoRadius` — a candidate rule that gives such a bound with row multipliers
   alone and chooses the radii itself: what its acceptance means, and examples of its limits.
+* `QpKernelProofs.RestoReach` — one distance within which a pass of that rule excludes a reduction of
+  the linearised violation, and its computed form.
 * `QpKernelProofs.RestoCurvature` — a lower bound on the l1 violation of nonlinear rows from the
   Hessian of the rows, for a possible later check; no procedure uses it yet.
 * `QpKernelProofs.TermZero` — the active-set machine with departures of zero length: when its runs
