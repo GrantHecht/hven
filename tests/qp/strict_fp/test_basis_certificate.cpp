@@ -37,6 +37,8 @@
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
 #endif
 
 namespace {
@@ -766,7 +768,7 @@ TEST(BasisCertificate, CarryingIsRefusedWhereNothingCanBeShown) {
                  std::invalid_argument);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 TEST(BasisCertificate, TheCallersRoundingAndFlushModesDoNotMatter) {
     // Entries that are tiny or huge, and quotients that round.
     const Sparse b({{0x1p-500, 0.0}, {0.0, 0x1.8p0}});

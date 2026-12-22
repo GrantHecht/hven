@@ -6,7 +6,7 @@
 // of the caller. The caller here flushes subnormals, which no guarded code does, so an allocation
 // under a guard finds flushing off. An executable of its own, because it replaces operator new.
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 
 #include <array>
 #include <cstddef>
@@ -19,7 +19,11 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#if defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
+#else
 #include <immintrin.h>
+#endif
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>

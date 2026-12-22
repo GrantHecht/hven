@@ -25,6 +25,8 @@
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
 #endif
 
 namespace {
@@ -1800,7 +1802,7 @@ TEST(FeasibilityKernel, ATraceThatThrowsEndsTheCall) {
     EXPECT_THROW((void)find_feasible_point(q.input(), {}, o), std::runtime_error);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 // The bits of MXCSR a caller can have set.
 constexpr unsigned kFlush = 0x8040U; // flush-to-zero and denormals-are-zero
 constexpr unsigned kFlags = 0x003fU;

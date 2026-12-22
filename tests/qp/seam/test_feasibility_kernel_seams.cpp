@@ -23,6 +23,8 @@
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
 #endif
 
 namespace {
@@ -650,7 +652,7 @@ TEST_F(FeasibilityKernelSeams, ALabelThatTheLayerRefusesEndsTheSolve) {
     EXPECT_EQ(events(trace, TraceKind::kVerifier).size(), 1U);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 // Code called in the solve's own mode switches flushing on, or unmasks an exception, in any one of
 // the basis solves. The solve ends at its next test of the mode, at an event of the trace or before
 // an iteration; that event is still delivered. The caller's mode comes back.

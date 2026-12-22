@@ -22,6 +22,8 @@
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
 #endif
 
 namespace {
@@ -322,7 +324,7 @@ TEST(KernelArithmetic, RefusesInconsistentSizes) {
     EXPECT_THROW((void)mark_clamped(one, 0.0, two, one, marks), std::invalid_argument);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 // Flush-to-zero in the caller does not reach the decisions.
 TEST(KernelArithmetic, SubnormalDifferencesCountUnderACallerThatFlushes) {
     if (!FpEnvGuard::supported()) {
@@ -919,7 +921,7 @@ TEST(KernelArithmetic, ASolveGuardRemembersALostMode) {
     EXPECT_FALSE(again);
 }
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
 // Flushing switched on or an exception unmasked under the guard: reported, set right at once, and
 // neither forgotten nor taken for the caller's when the caller's code runs next.
 TEST(KernelArithmetic, ASolveGuardSetsALostModeAnew) {
