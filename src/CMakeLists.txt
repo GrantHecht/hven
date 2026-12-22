@@ -87,6 +87,8 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
     qp/kernel/basis_factor.cpp   # detail/qp/kernel/basis_factor.h: ordinary flags (estimates only)
     qp/kernel/basis_layer.cpp    # detail/qp/kernel/basis_layer.h: ordinary flags (partition, repair)
+    qp/kernel/crash.cpp          # detail/qp/kernel/crash.h: ordinary flags (chooses labels)
+    qp/kernel/expand.cpp         # detail/qp/kernel/expand.h: ordinary flags (step lengths)
     qp/kernel/farkas_verifier.cpp # detail/qp/kernel/farkas_verifier.h: ordinary flags (bit-level only)
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
     qp/qp_problem.cpp            # detail/qp/qp_problem.h: QpProblem::validate_values
@@ -282,7 +284,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 77. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 79. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
@@ -310,10 +312,11 @@ endif()
 # added qp/kernel/farkas_verifier.cpp, OUT of the PCH on the unmeasured-default footing: one call
 # per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
-# OUT of the PCH on the same footing). Every source since the 29th has
+# OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp and
+# qp/kernel/expand.cpp, OUT of the PCH on the same footing). Every source since the 29th has
 # stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 77)
+set(_hven_expected_source_count 79)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

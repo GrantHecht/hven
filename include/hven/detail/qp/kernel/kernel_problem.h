@@ -1,0 +1,119 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+#include <cstdint>
+#include <limits>
+#include <span>
+#include <vector>
+
+#include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/descent_certificate.h>
+
+/// @file
+/// @brief The QP kernel's problem data: the caller's problem, its validation, and the scaled copy
+/// with the kernel's box that every rule of the kernel reads.
+///
+/// The problem is min c'x + 1/2 x'Hx subject to row_lower <= A x <= row_upper and
+/// lower <= x <= upper; a row with equal sides is an equality row. Labels are those of the basis
+/// layer: j for a structural, n + i for the slack of row i.
+
+namespace hven::detail::kernel {
+
+using basis::Index;
+
+/// The caller's problem. All storage is the caller's.
+struct KernelInput {
+    basis::MatrixView a;
+    std::span<const double> row_lower;
+    std::span<const double> row_upper;
+    std::span<const double> lower;
+    std::span<const double> upper;
+    std::span<const double> cost;
+    /// Both triangles, sorted; outer == nullptr means H = 0.
+    cert::SymCsrView hessian{0, nullptr, nullptr, nullptr};
+    /// x is kept within this distance of the point of its bounds nearest 0, in every coordinate.
+    double trust_radius = std::numeric_limits<double>::infinity();
+    double feasibility_tolerance = 1e-9;
+    double optimality_tolerance = 1e-9;
+    /// A lower side at or below its negative, or an upper side at or above it, does not exist.
+    double infinite_bound = 1e20;
+};
+
+/// A pair of bounds crossed by no more than the feasibility tolerance: both became `value`.
+struct SnappedPair {
+    Index label;
+    double value;
+    double above_upper; ///< value - upper, at the caller's bounds
+    double below_lower; ///< lower - value
+};
+
+/// The kernel's copy. Rows are multiplied by powers of two, exactly; columns and the box are not
+/// scaled. Zeros are not stored.
+struct KernelProblem {
+    Index rows = 0;
+    Index cols = 0;
+    double feasibility_tolerance = 0.0;
+    double optimality_tolerance = 0.0;
+
+    std::vector<Index> col_start; ///< by columns, scaled
+    std::vector<Index> row_index;
+    std::vector<double> values;
+    std::vector<Index> row_start; ///< the same by rows
+    std::vector<Index> col_index;
+    std::vector<double> row_values;
+
+    /// By label: the box inside the trust region, then the scaled row sides.
+    std::vector<double> lower;
+    std::vector<double> upper;
+    /// Structurals without the trust region.
+    std::vector<double> bound_lower;
+    std::vector<double> bound_upper;
+    /// Feasibility tolerance of each row side in the scaled rows; 0 for a side that does not exist.
+    std::vector<double> delta_lower;
+    std::vector<double> delta_upper;
+    std::vector<int> exponent; ///< row i was multiplied by 2^exponent[i]
+    std::vector<std::uint8_t> off_scale;
+
+    /// What an infeasibility certificate is read against: the box with [upper, lower] of a snapped
+    /// pair in place of its value, and the unscaled row sides, likewise.
+    std::vector<double> verifier_lower;
+    std::vector<double> verifier_upper;
+    std::vector<double> verifier_row_lower;
+    std::vector<double> verifier_row_upper;
+
+    std::vector<SnappedPair> snapped;
+    std::vector<Index> trust_region_pins; ///< structurals that only the trust region fixed
+    Index rows_off_scale = 0;
+    Index bounds = 0; ///< variables with a finite bound of the caller
+
+    [[nodiscard]] basis::MatrixView matrix() const {
+        return {rows, cols, col_start, row_index, values};
+    }
+    [[nodiscard]] basis::LabelBox box() const { return {lower, upper}; }
+    [[nodiscard]] bool fixed(Index label) const {
+        return lower[static_cast<std::size_t>(label)] == upper[static_cast<std::size_t>(label)];
+    }
+};
+
+struct ProblemReading {
+    /// The smallest label whose bounds cross by more than the feasibility tolerance, -1 if there is
+    /// none. Then the problem has no feasible point and `problem` is not complete.
+    Index crossed = -1;
+    /// lower <= upper for every structural of the box; false is a defect.
+    bool box_ordered = true;
+    /// Every finite side stayed finite, and nonzero if it was, in the scaling; false is a defect.
+    bool scaling_exact = true;
+    KernelProblem problem;
+};
+
+/// Validates and copies the problem.
+/// @throws std::invalid_argument naming the offending index: inconsistent sizes, a malformed or
+/// repeated matrix entry, a value of A, c or H that is not finite, a NaN bound, a lower side of
+/// +inf or an upper side of -inf, an equality row with a side that does not exist, an H that is
+/// not exactly symmetric with both triangles stored and sorted, a trust radius that is NaN or
+/// negative, or a tolerance or infinite_bound that is not positive (a tolerance: finite too).
+[[nodiscard]] ProblemReading read_problem(const KernelInput &in);
+
+} // namespace hven::detail::kernel
