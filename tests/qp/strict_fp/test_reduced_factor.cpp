@@ -347,6 +347,12 @@ TEST_F(ReducedFactorTest, APivotThatFailsLosesTheFactorAndKeepsTheLabel) {
     f.lose();
     EXPECT_FALSE(f.stands());
     EXPECT_EQ(labels(f), (Labels{0, 1}));
+    // Without a label nothing is missing.
+    EXPECT_FALSE(f.remove(1));
+    EXPECT_TRUE(f.remove(0));
+    EXPECT_TRUE(f.stands());
+    ASSERT_TRUE(f.append(5, Values{4.0}));
+    EXPECT_EQ(f.entry(0, 0), 2.0);
 }
 
 TEST_F(ReducedFactorTest, WrongCallsAreRefused) {
@@ -376,6 +382,9 @@ TEST_F(ReducedFactorTest, WrongCallsAreRefused) {
     EXPECT_THROW(f.start(p, Labels{0}), std::invalid_argument);
     ReducedFactor little(1);
     EXPECT_THROW(little.start(p, Labels{0, 1}), std::invalid_argument);
+    EXPECT_THROW(f.start(p, Labels{4, 4}), std::invalid_argument);
+    EXPECT_TRUE(f.stands()); // as it was
+    EXPECT_EQ(labels(f), (Labels{3, 5}));
 }
 
 // ---- the start --------------------------------------------------------------------------------

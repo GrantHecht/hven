@@ -291,6 +291,14 @@ void ReducedFactor::start(const PartialCholesky &p, std::span<const Index> label
         throw std::invalid_argument(
             fmt::format("reduced factor: {} labels, room for {}", n, capacity_));
     }
+    for (std::size_t j = 0; j < n; ++j) {
+        for (std::size_t i = 0; i < j; ++i) {
+            if (label[at(p.taken_[i])] == label[at(p.taken_[j])]) {
+                throw std::invalid_argument(
+                    fmt::format("reduced factor: label {} is given twice", label[at(p.taken_[j])]));
+            }
+        }
+    }
     r_.resize(packed(n));
     labels_.clear();
     for (std::size_t j = 0; j < n; ++j) {
@@ -342,6 +350,9 @@ bool ReducedFactor::remove(Index k) {
         stands_ = remove_body(r_, n, at(k), work_);
     }
     labels_.erase(labels_.begin() + static_cast<std::ptrdiff_t>(k));
+    if (labels_.empty()) {
+        clear();
+    }
     return stands_;
 }
 

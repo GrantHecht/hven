@@ -115,7 +115,8 @@ class ReducedFactor {
     /// No label.
     void clear();
     /// What `p` has taken; `label` gives the label of each candidate. The factor stands.
-    /// @throws std::invalid_argument if a candidate has no label, or more are taken than fit.
+    /// @throws std::invalid_argument if a candidate has no label, two that are taken have the same,
+    /// or more are taken than fit.
     void start(const PartialCholesky &p, std::span<const Index> label);
     /// The factor of the matrix whose entries i <= j are matrix[i + j n], n = size(), for the
     /// labels as they are and in their order: the layout and the matrix of
@@ -130,7 +131,8 @@ class ReducedFactor {
     bool append(Index label, std::span<const double> column);
 
     /// The label at `k` leaves, the basis stays: the row and the column k of M go. Returns
-    /// stands(). @throws std::invalid_argument if there is no position k.
+    /// stands(); without a label left it stands, also if it was lost before. @throws
+    /// std::invalid_argument if there is no position k.
     bool remove(Index k);
 
     /// The labels stay, the factor does not stand any more. To be called when M changes in another
