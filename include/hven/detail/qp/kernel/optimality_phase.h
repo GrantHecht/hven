@@ -36,7 +36,11 @@
 ///   - a second look, before "unbounded", at the sides that the ratio test has passed over
 ///     (kUnbounded is no proof),
 ///   - the correction of the drift of the working rows between resets,
-///   - a report of how much the resets have raised the objective.
+///   - a report of how much the resets have raised the objective,
+///   - the point that the release of the feasibility phases has saved: it is dropped when this
+///   phase
+///     begins, so an end here never returns to it (KernelOptions::return_to_saved),
+///   - this phase after such a return: the solve ends at the point that was put back.
 
 namespace hven::detail::kernel {
 
