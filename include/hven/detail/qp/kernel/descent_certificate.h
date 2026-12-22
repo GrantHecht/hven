@@ -141,6 +141,21 @@ struct LineModel {
                                          std::span<const double> h_d,
                                          std::span<const double> eps_h);
 
+/// The same enclosures from exact sums, for a line on which the rounded ones do not decide:
+///   gamma = sum_j c_j d_j + sum_jk x_j H_jk d_k,  kappa = sum_jk d_j H_jk d_k,
+/// each formed without rounding (hven::detail::ExactAccumulator), then rounded once to nearest for
+/// gamma_hat and kappa_hat. Each interval is the smallest one with double ends that holds the sum:
+/// a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0]. valid is
+/// false if a value is not finite, or an end of an interval.
+[[nodiscard]] LineModel exact_line_model(SymCsrView h, std::span<const double> c,
+                                         std::span<const double> x, std::span<const double> d);
+
+/// Whether the slope along the direction of a label is within the tolerance of the label's
+/// multiplier: 2^exponent |slope| <= tolerance *dn |entry|. `entry` is the direction's entry at the
+/// label, so the answer does not depend on the direction's length; `exponent` is that of the row
+/// for a slack, 0 for a structural. A left side that overflows, or a NaN, is not within.
+[[nodiscard]] bool slope_within(double slope, double tolerance, double entry, int exponent);
+
 /// The step kinds of the step rule (inertia-controlling active-set practice: Gill, Murray,
 /// Saunders and Wright, "Inertia-controlling methods for general quadratic programming", SIAM
 /// Review 33 (1991), with the curvature test replaced by the certified enclosures above).
