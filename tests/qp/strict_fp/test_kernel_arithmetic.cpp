@@ -1,0 +1,969 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The exact decisions and one-sided bounds of the QP kernel's feasibility phases, against exact
+// arithmetic.
+
+#include <algorithm>
+#include <cfenv>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/kernel_arithmetic.h>
+
+#include "qp/support/basis_test_support.h"
+#include "qp/support/cert_exact_oracle.h"
+#include "qp/support/kernel_test_support.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
+
+namespace {
+
+using namespace hven::detail::cert;
+using namespace cert_oracle;
+using hven::basis_test::Draw;
+using hven::kernel_test::ExactRow;
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kTiny = std::numeric_limits<double>::denorm_min();
+
+PairOrder exact_order(double l, double u, double tolerance) {
+    const Dyadic gap = dy_sub(decode(l), decode(u));
+    if (dy_sign(gap) <= 0) {
+        return PairOrder::kOrdered;
+    }
+    return dy_cmp(gap, decode(tolerance)) <= 0 ? PairOrder::kNear : PairOrder::kCrossed;
+}
+
+TEST(KernelArithmetic, PairDecisionIsExactAtTheTolerance) {
+    // Consecutive doubles at 1e7 are 1.86e-9 apart.
+    EXPECT_EQ(read_pair(std::nextafter(1e7, kInf), 1e7, 1e-9), PairOrder::kCrossed);
+    EXPECT_EQ(read_pair(std::nextafter(1e7, kInf), 1e7, 0x1p-29), PairOrder::kNear);
+    EXPECT_EQ(read_pair(1.0 + 0x1p-30, 1.0, 0x1p-30), PairOrder::kNear);
+    EXPECT_EQ(read_pair(1.0, 1.0, 1e-9), PairOrder::kOrdered);
+    EXPECT_EQ(read_pair(-kInf, kInf, 1e-9), PairOrder::kOrdered);
+    // The difference overflows.
+    EXPECT_EQ(read_pair(1e308, -1e308, 1e-9), PairOrder::kCrossed);
+    // The rounded difference is the tolerance, the exact one is above or below it.
+    EXPECT_EQ(read_pair(1.0, -0x1p-60, 1.0), PairOrder::kCrossed);
+    EXPECT_EQ(read_pair(1.0, 0x1p-60, 1.0), PairOrder::kNear);
+}
+
+// g = lower - upper is rounded to the tolerance, and g - lower overflows, so the error term of the
+// difference is no number. The exact difference is a little below the tolerance, but the pair is
+// not taken for near: only that lower is above upper is certain without the error term.
+TEST(KernelArithmetic, APairWhoseErrorTermOverflowsIsCrossed) {
+    constexpr double kUpper = -std::numeric_limits<double>::max();
+    constexpr double kLower = -0x1.8p+971;
+    constexpr double kTolerance = 0x1.ffffffffffffep+1023;
+    ASSERT_EQ(kLower - kUpper, kTolerance);
+    ASSERT_TRUE(std::isinf(kTolerance - kLower));
+    ASSERT_EQ(exact_order(kLower, kUpper, kTolerance), PairOrder::kNear);
+    EXPECT_EQ(read_pair(kLower, kUpper, kTolerance), PairOrder::kCrossed);
+}
+
+TEST(KernelArithmetic, PairDecisionAgreesWithExactArithmetic) {
+    Draw draw(20261221);
+    int near = 0;
+    int crossed = 0;
+    for (int c = 0; c < 20000; ++c) {
+        const double tolerance = 1e-9;
+        const Index scale = draw.below(40);
+        const Index sign = draw.below(2);
+        const Index base = draw.below(1 << 30);
+        const Index gap = draw.below(41);
+        const double u = (sign == 0 ? 1.0 : -1.0) *
+                         std::ldexp(static_cast<double>(base), static_cast<int>(-30 - scale));
+        // Around the tolerance, by units in the last place of the sum.
+        double l = u + tolerance;
+        for (Index s = 0; s < std::abs(gap - 20); ++s) {
+            l = std::nextafter(l, gap < 20 ? -kInf : kInf);
+        }
+        const PairOrder expected = exact_order(l, u, tolerance);
+        ASSERT_EQ(read_pair(l, u, tolerance), expected) << l << " " << u;
+        near += expected == PairOrder::kNear ? 1 : 0;
+        crossed += expected == PairOrder::kCrossed ? 1 : 0;
+    }
+    EXPECT_GT(near, 5000);
+    EXPECT_GT(crossed, 5000);
+}
+
+TEST(KernelArithmetic, SnapValueLiesInsideThePair) {
+    EXPECT_EQ(snap_value(3.0, 1.0), 2.0);
+    EXPECT_EQ(snap_value(1.7e308, 1.6e308), 0.5 * 1.7e308 + 0.5 * 1.6e308); // the sum overflows
+    // Halving a subnormal rounds; the value stays between the two.
+    const double v = snap_value(2.0 * kTiny, kTiny);
+    EXPECT_GE(v, kTiny);
+    EXPECT_LE(v, 2.0 * kTiny);
+}
+
+TEST(KernelArithmetic, WindowIsOrderedAndInside) {
+    const std::vector<double> values{-1e300, -5.0, -0.1, 0.0, 0.1, 5.0, 1e300};
+    const std::vector<double> radii{0.0, kTiny, 0.3, 1e20, kInf};
+    for (const double l : values) {
+        for (const double u : values) {
+            if (l > u) {
+                continue;
+            }
+            for (const double r : radii) {
+                const Window w = window_around_origin(l, u, r);
+                EXPECT_LE(w.lower, w.upper);
+                EXPECT_GE(w.lower, l);
+                EXPECT_LE(w.upper, u);
+            }
+        }
+    }
+    const Window w = window_around_origin(2.0, 9.0, 3.0);
+    EXPECT_EQ(w.lower, 2.0);
+    EXPECT_EQ(w.upper, 5.0);
+    const Window all = window_around_origin(-kInf, kInf, kInf);
+    EXPECT_EQ(all.lower, -kInf);
+    EXPECT_EQ(all.upper, kInf);
+}
+
+// The exact end is 1 + 1.5 2^-53; the double nearest to it is above it. An end that is a double
+// stays, and a radius of 0 leaves the point alone.
+TEST(KernelArithmetic, TheWindowIsRoundedInward) {
+    const auto expect = [](const Window &w, double lower, double upper) {
+        EXPECT_EQ(w.lower, lower);
+        EXPECT_EQ(w.upper, upper);
+    };
+    expect(window_around_origin(1.0, 3.0, 1.5 * 0x1p-53), 1.0, 1.0);
+    expect(window_around_origin(-3.0, -1.0, 1.5 * 0x1p-53), -1.0, -1.0);
+    expect(window_around_origin(1.0, 3.0, 0x1p-52), 1.0, 1.0 + 0x1p-52);
+    expect(window_around_origin(-3.0, -1.0, 0x1p-52), -1.0 - 0x1p-52, -1.0);
+    for (const double c : {0.0, 1.0, -0.1, 1e300, kTiny}) {
+        expect(window_around(c, -kInf, kInf, 0.0), c, c);
+        expect(window_around(c, c, c, 0.0), c, c);
+    }
+    expect(window_around_origin(2.0, 3.0, 0.0), 2.0, 2.0);
+    // An end that overflows is the largest double: the exact one is finite.
+    constexpr double kLargest = std::numeric_limits<double>::max();
+    expect(window_around_origin(1e308, kInf, 1.7e308), 1e308, kLargest);
+    expect(window_around_origin(-kInf, -1e308, 1.7e308), -kLargest, -1e308);
+    expect(window_around_origin(1e308, kInf, kInf), 1e308, kInf);
+}
+
+// Each end is inside the exact window, and the next double is not.
+TEST(KernelArithmetic, TheWindowIsTheLargestInsideTheExactOne) {
+    Draw draw(20261222);
+    int moved = 0;
+    for (int c = 0; c < 20000; ++c) {
+        const Index a = draw.below(1 << 30);
+        const Index b = draw.below(1 << 30);
+        const Index shift = draw.below(80);
+        const Index sign = draw.below(2);
+        const double centre = (sign == 0 ? 1.0 : -1.0) * (1.0 + static_cast<double>(a) / 3.0);
+        const double radius =
+            std::ldexp(static_cast<double>(b) / 3.0, static_cast<int>(20 - shift));
+        const Window w = window_around(centre, -kInf, kInf, radius);
+        const Dyadic low = dy_sub(decode(centre), decode(radius));
+        const Dyadic high = dy_add(decode(centre), decode(radius));
+        ASSERT_LE(w.lower, centre);
+        ASSERT_GE(w.upper, centre);
+        ASSERT_GE(dy_cmp(decode(w.lower), low), 0);
+        ASSERT_LE(dy_cmp(decode(w.upper), high), 0);
+        ASSERT_LT(dy_cmp(decode(std::nextafter(w.lower, -kInf)), low), 0);
+        ASSERT_GT(dy_cmp(decode(std::nextafter(w.upper, kInf)), high), 0);
+        moved += w.upper != centre + radius ? 1 : 0;
+        moved += w.lower != centre - radius ? 1 : 0;
+    }
+    EXPECT_GT(moved, 5000);
+}
+
+// Every entry and side multiplied exactly, and the norm at most 1 unless the row is flagged.
+void check_scale(const std::vector<double> &row, double lower, double upper, const RowPower &s) {
+    std::vector<double> all = row;
+    all.push_back(lower);
+    all.push_back(upper);
+    std::vector<double> scaled(all.size());
+    scale_by_power(all, s.exponent, scaled);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (!std::isfinite(all[i])) {
+            EXPECT_EQ(scaled[i], all[i]);
+            continue;
+        }
+        ASSERT_TRUE(std::isfinite(scaled[i]));
+        Dyadic exact = decode(all[i]);
+        exact.exp += s.exponent;
+        EXPECT_EQ(dy_cmp(decode(scaled[i]), exact), 0) << all[i];
+    }
+    if (!s.off_scale) {
+        scaled.resize(row.size());
+        const Dyadic squares = sum_squares_exact(scaled);
+        EXPECT_LE(dy_cmp(squares, decode(1.0)), 0);
+        EXPECT_GE(dy_cmp(squares, decode(0.24)), 0);
+    }
+}
+
+TEST(KernelArithmetic, RowScaleIsExact) {
+    const auto scale = [](const std::vector<double> &row, double lower, double upper) {
+        const RowPower s = row_scale(row, std::vector<double>{lower, upper});
+        check_scale(row, lower, upper, s);
+        return s;
+    };
+    EXPECT_EQ(scale({1.0}, -kInf, 1.0).exponent, -1);
+    EXPECT_EQ(scale({3.0, 4.0}, 0.0, kInf).exponent, -3);
+    EXPECT_FALSE(scale({3.0, 0.0, 4.0}, 0.0, kInf).off_scale);
+    EXPECT_TRUE(scale({1e-20}, -kInf, 1e300).off_scale);  // the side would overflow
+    EXPECT_TRUE(scale({1e300}, -kInf, 1e-300).off_scale); // the side would lose bits
+    EXPECT_TRUE(scale({1e300, kTiny}, 0.0, 1.0).off_scale);
+    EXPECT_FALSE(scale({1e300, 1e300}, 0.0, 1.0).off_scale); // the squares overflow
+    EXPECT_FALSE(scale({4.0 * kTiny}, 0.0, 0.0).off_scale);
+    const RowPower empty = row_scale(std::vector<double>{0.0}, std::vector<double>{1.0, 1e300});
+    EXPECT_EQ(empty.exponent, 0);
+    EXPECT_FALSE(empty.off_scale);
+}
+
+TEST(KernelArithmetic, RowScaleOfRandomRows) {
+    Draw draw(7);
+    for (int c = 0; c < 2000; ++c) {
+        std::vector<double> row;
+        const Index entries = 1 + draw.below(6);
+        for (Index i = 0; i < entries; ++i) {
+            const Index mantissa = draw.below(1 << 30);
+            const Index power = draw.below(60);
+            row.push_back(
+                std::ldexp(static_cast<double>(mantissa + 1), static_cast<int>(power - 45)));
+        }
+        const RowPower s = row_scale(row, std::vector<double>{-1.0, 3.0});
+        EXPECT_FALSE(s.off_scale);
+        check_scale(row, -1.0, 3.0, s);
+    }
+}
+
+// The rounded norm of this row is below 1 and its outward bound is not: one halving more.
+TEST(KernelArithmetic, RowScaleReadsTheOutwardNorm) {
+    const std::vector<double> row{1.0 - 0x1p-53};
+    const RowPower s = row_scale(row, std::vector<double>{0.0, 1.0});
+    EXPECT_EQ(s.exponent, -1);
+    EXPECT_FALSE(s.off_scale);
+}
+
+TEST(KernelArithmetic, MarksWhatAStepClamped) {
+    const std::vector<double> x{0.0, 1.0, 0.1};
+    const std::vector<double> d{-1e-11, 2.0, 0.3};
+    const std::vector<double> x_plus{0.0, 11.0, 0.1 + 5.0 * 0.3};
+    std::vector<std::uint8_t> clamped(3);
+    EXPECT_EQ(mark_clamped(x, 5.0, d, x_plus, clamped), 1);
+    EXPECT_EQ(clamped, (std::vector<std::uint8_t>{1, 0, 0}));
+}
+
+TEST(KernelArithmetic, MarginIsAnUpperBound) {
+    Draw draw(11);
+    for (int c = 0; c < 500; ++c) {
+        std::vector<double> weight;
+        std::vector<double> side;
+        Dyadic exact = dy_zero();
+        for (int i = 0; i < 9; ++i) {
+            const Index w = draw.below(1 << 30);
+            const Index b = draw.below(1 << 30);
+            weight.push_back(static_cast<double>(w - (1 << 29)) / 3.0);
+            side.push_back(static_cast<double>(b - (1 << 29)) * 0x1p-27);
+            const Dyadic size = decode(std::max(1.0, std::abs(side.back())));
+            exact = dy_add(exact, dy_mul(dy_abs(decode(weight.back())), size));
+        }
+        const double margin = weighted_margin(weight, side, 1e-9, 10.0);
+        exact = dy_mul(exact, dy_mul(decode(1e-9), decode(10.0)));
+        EXPECT_GE(dy_cmp(decode(margin), exact), 0);
+        EXPECT_LE(dy_cmp(decode(margin * (1.0 - 1e-13)), exact), 0);
+    }
+    // Eight products of 1.25 units of the smallest double: rounded to nearest they lose two units.
+    const std::vector<double> small(8, 5.0 * kTiny);
+    EXPECT_GE(weighted_margin(small, std::vector<double>(8, 1.0), 0.25, 1.0), 10.0 * kTiny);
+    // The tolerance alone, 1.25 units of the smallest double, is rounded up too.
+    const std::vector<double> weight{0x1p40};
+    EXPECT_GE(weighted_margin(weight, std::vector<double>{1.25}, kTiny, 1.0), 1.25 * 0x1p-1034);
+}
+
+// An upper bound, not the nearest double: above 0 also where the exact value is 0. A gap that is
+// not positive does not pass either of the two.
+TEST(KernelArithmetic, TheMarginOfNoWeightIsTheSmallestDouble) {
+    for (const std::size_t rows : {std::size_t{0}, std::size_t{2}}) {
+        const std::vector<double> none(rows, 0.0);
+        const std::vector<double> absent(rows, kInf); // the side of a weight of 0 is not read
+        const double margin = weighted_margin(none, absent, 1e-9, 10.0);
+        EXPECT_GE(margin, 0.0);
+        EXPECT_LE(margin, kTiny);
+    }
+}
+
+// Whatever overflows, the margin is infinite and not the largest double.
+TEST(KernelArithmetic, AMarginThatOverflowsIsInfinite) {
+    // x <= 1e300 (1 - 5e-9) against x >= 1e300 with the weight 1e17: the gap is 5e308, a double cut
+    // off at the largest one would be 1.8e308 and pass it, and the margin is 1e309.
+    EXPECT_EQ(weighted_margin(std::vector<double>{-1e17}, std::vector<double>{1e300}, 1e-9, 10.0),
+              kInf);
+    const std::vector<double> one{1.0};
+    const std::vector<double> large{-1e300};
+    EXPECT_EQ(weighted_margin(one, large, 1e10, 1.0), kInf); // the tolerance
+    EXPECT_EQ(weighted_margin(std::vector<double>{1e-10}, large, 1e10, 1.0), kInf);
+    EXPECT_EQ(weighted_margin(std::vector<double>{1e20}, large, 1.0, 1.0), kInf); // a term
+    EXPECT_EQ(weighted_margin(std::vector<double>{-1e8, 1e8}, std::vector<double>{1e300, 1e300},
+                              1.0, 1.0),
+              kInf);                                                              // the sum
+    EXPECT_EQ(weighted_margin(std::vector<double>{1e8}, large, 0.5, 10.0), kInf); // the factor
+    EXPECT_LT(weighted_margin(std::vector<double>{1e8}, large, 0.5, 1.0), kInf);
+}
+
+TEST(KernelArithmetic, RefusesInconsistentSizes) {
+    std::vector<double> two(2);
+    std::vector<std::uint8_t> marks(2);
+    const std::vector<double> one(1);
+    EXPECT_THROW(scale_by_power(one, 0, two), std::invalid_argument);
+    EXPECT_THROW((void)weighted_margin(one, two, 1.0, 1.0), std::invalid_argument);
+    EXPECT_THROW((void)mark_clamped(one, 0.0, two, one, marks), std::invalid_argument);
+}
+
+#if defined(__x86_64__) || defined(_M_X64)
+// Flush-to-zero in the caller does not reach the decisions.
+TEST(KernelArithmetic, SubnormalDifferencesCountUnderACallerThatFlushes) {
+    if (!FpEnvGuard::supported()) {
+        GTEST_SKIP() << "no guard for this environment";
+    }
+    const double l = 3.0 * kTiny;
+    const double wide = 2.0 * kTiny;
+    const unsigned before = _mm_getcsr();
+    _mm_setcsr(before | 0x8040U);
+    const PairOrder near = read_pair(l, kTiny, wide);
+    const PairOrder crossed = read_pair(l, kTiny, kTiny);
+    const unsigned during = _mm_getcsr();
+    _mm_setcsr(before);
+    EXPECT_EQ(near, PairOrder::kNear);
+    EXPECT_EQ(crossed, PairOrder::kCrossed);
+    EXPECT_EQ(during & 0x8040U, 0x8040U);
+}
+#endif
+
+// Rounded to nearest after every term, in the order given: 1 + 2^-53 is 1, and the order counts.
+TEST(KernelArithmetic, TheSlopeIsSummedInTheGivenOrder) {
+    const double u = 0x1p-53;
+    EXPECT_EQ(phase1_slope({}), 0.0);
+    EXPECT_EQ(phase1_slope(std::vector<double>{1.0, u, u, -1.0}), 0.0);
+    EXPECT_EQ(phase1_slope(std::vector<double>{u, u, 1.0, -1.0}), 2.0 * u);
+}
+
+TEST(KernelArithmetic, TheWindowStaysAroundTheGivenPoint) {
+    const Window w = window_around(3.0, 1.0, 9.0, 0.5);
+    EXPECT_EQ(w.lower, 2.5);
+    EXPECT_EQ(w.upper, 3.5);
+    const Window cut = window_around(1.25, 1.0, 9.0, 0.5);
+    EXPECT_EQ(cut.lower, 1.0);
+    EXPECT_EQ(cut.upper, 1.75);
+}
+
+// The rounded sum g of centre and radius is finite and above the exact one, but g - centre
+// overflows, so the error term of the sum is no number. The end must not be g.
+TEST(KernelArithmetic, AWindowWhoseErrorTermOverflowsIsInsideTheExactOne) {
+    constexpr double kCentre = -0x1.000000000001ep+1021;
+    constexpr double kRadius = std::numeric_limits<double>::max();
+    constexpr double kEnd = 0x1.bfffffffffff7p+1023;
+    const double sum = kCentre + kRadius;
+    const Dyadic exact = dy_add(decode(kCentre), decode(kRadius));
+    ASSERT_EQ(sum, std::nextafter(kEnd, kInf));
+    ASSERT_GT(dy_cmp(decode(sum), exact), 0);
+    ASSERT_LE(dy_cmp(decode(kEnd), exact), 0);
+    ASSERT_TRUE(std::isinf(sum - kCentre));
+    EXPECT_EQ(window_around(kCentre, -kInf, kInf, kRadius).upper, kEnd);
+    EXPECT_EQ(window_around(-kCentre, -kInf, kInf, kRadius).lower, -kEnd);
+}
+
+// ---- the end point ---------------------------------------------------------------------------
+
+// Rows given with scale 0, one variable per column.
+struct EndCase {
+    std::vector<std::int64_t> start{0};
+    std::vector<std::int64_t> column;
+    std::vector<double> value;
+    std::vector<double> row_lower;
+    std::vector<double> row_upper;
+    std::vector<int> exponent;
+    std::vector<double> lower;
+    std::vector<double> upper;
+
+    void row(double l, const std::vector<double> &entries, double u, int k = 0) {
+        for (std::size_t j = 0; j < entries.size(); ++j) {
+            if (entries[j] != 0.0) {
+                column.push_back(static_cast<Index>(j));
+                value.push_back(std::ldexp(entries[j], k));
+            }
+        }
+        start.push_back(static_cast<Index>(column.size()));
+        row_lower.push_back(std::ldexp(l, k));
+        row_upper.push_back(std::ldexp(u, k));
+        exponent.push_back(k);
+    }
+    EndPoint read(const std::vector<double> &x, double tolerance) {
+        lower.resize(x.size(), -kInf);
+        upper.resize(x.size(), kInf);
+        return read_end_point(rows(), x, lower, upper, tolerance);
+    }
+    ScaledRows rows() const { return {start, column, value, row_lower, row_upper, exponent}; }
+    std::vector<std::uint8_t> failed;
+    RowTest test(const std::vector<double> &x, double tolerance) {
+        failed.assign(exponent.size(), 7);
+        return read_rows(rows(), x, tolerance, failed);
+    }
+};
+
+TEST(KernelArithmetic, TheEndToleranceGrowsWithSideAndPoint) {
+    const auto near = [](double got, double exact) {
+        EXPECT_LE(got, exact);
+        EXPECT_GE(got, exact * (1.0 - 1e-14));
+    };
+    near(end_point_tolerance(1e-9, 0.25, 0.5, 1.0, 0), 1e-9);
+    near(end_point_tolerance(1e-9, -4.0, 0.5, 1.0, 0), 4e-9);
+    near(end_point_tolerance(1e-9, 4.0, 0.5, 1e5, 0), 5e-5);
+    near(end_point_tolerance(1e-9, 0.25, 0.5, 1.0, 3), 8e-9);
+    EXPECT_FALSE(end_point_tolerance(1e-9, 0.0, 0.0, kInf, 0) < 0.0);
+}
+
+// 2^1030 is not a double, 1e-9 2^1030 is: the tolerance of a row scaled by it.
+TEST(KernelArithmetic, AToleranceIsScaledByAPowerThatIsNoDouble) {
+    const double scaled = std::ldexp(1e-9, 1030);
+    ASSERT_LT(scaled, 1.2e301);
+    EXPECT_LE(end_point_tolerance(1e-9, 0.0, 0.5, 1.0, 1030), scaled);
+    EXPECT_GE(end_point_tolerance(1e-9, 0.0, 0.5, 1.0, 1030), scaled * (1.0 - 1e-14));
+
+    std::vector<double> out(2);
+    scale_by_power(std::vector<double>{1e-20, -0x1p-1074}, 1030, out);
+    EXPECT_EQ(out[0], std::ldexp(1e-20, 1030));
+    EXPECT_EQ(out[1], -0x1p-44);
+
+    // 2^-1030 (x0 + x1) <= 0 at x0 = 1.7e308 is violated by 0.15.
+    EndCase c;
+    c.row(-kInf, {0x1p-1030, 0x1p-1030}, 0.0, 1029);
+    const EndPoint e = c.read({1.7e308, 0.0}, 1e-9);
+    EXPECT_FALSE(e.passed);
+    EXPECT_NEAR(e.residual, std::ldexp(1.7e308, -1030), 1e-14);
+    EXPECT_NEAR(e.tolerance, 1e-9, 1e-22);
+}
+
+// 2^-1074 x <= 0 is violated by 2^-1074 x: acceptable for the usual tolerance, and still seen.
+TEST(KernelArithmetic, ARowOfTheSmallestDoubleIsReadExactly) {
+    EndCase c;
+    c.row(-kInf, {kTiny}, 0.0, 1023);
+    EXPECT_TRUE(c.read({1.0}, 1e-9).passed);
+    EXPECT_FALSE(c.read({4.0}, kTiny).passed);
+}
+
+// Every row and every bound is read, and the worst row is named in the caller's units.
+TEST(KernelArithmetic, TheEndPointIsReadAgainstEverySide) {
+    for (const int k : {0, -3}) {
+        EndCase c;
+        c.row(-kInf, {1.0, 0.0}, 1.0, k);
+        c.row(2.0, {0.0, 1.0}, 2.0, k);
+        c.row(-kInf, {1.0, 1.0}, kInf, k);
+        EndPoint e = c.read({1.0, 2.0}, 1e-3);
+        EXPECT_TRUE(e.passed);
+        e = c.read({1.0 + 0x1p-10, 2.0}, 1e-3);
+        EXPECT_TRUE(e.passed);
+        EXPECT_EQ(e.row, 0);
+        EXPECT_NEAR(e.residual, 0x1p-10, 1e-14);
+        for (const double off : {0x1p-6, -0x1p-6}) {
+            e = c.read({1.0 + 0x1p-10, 2.0 + off}, 1e-3);
+            EXPECT_FALSE(e.passed);
+            EXPECT_EQ(e.row, 1);
+            EXPECT_NEAR(e.residual, 0x1p-6, 1e-14);
+            EXPECT_NEAR(e.tolerance, 2e-3 + (off > 0.0 ? 1e-3 * off : 0.0), 1e-14);
+        }
+    }
+}
+
+TEST(KernelArithmetic, TheEndPointIsInsideTheBoxExactly) {
+    EndCase c;
+    c.lower = {0.0, -1.0};
+    c.upper = {1.0, kInf};
+    EXPECT_TRUE(c.read({1.0, -1.0}, 1e-3).passed);
+    EXPECT_EQ(c.read({1.0, -1.0}, 1e-3).row, -1);
+    const EndPoint e = c.read({1.0, std::nextafter(-1.0, -2.0)}, 1e-3);
+    EXPECT_FALSE(e.passed);
+    EXPECT_EQ(e.outside_box, 1);
+    EXPECT_EQ(c.read({-kTiny, 0.0}, 1e-3).outside_box, 0);
+}
+
+TEST(KernelArithmetic, AnEndPointThatIsNotFiniteFails) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EndCase c;
+    c.row(-1.0, {1e300, -1e300}, 1.0);
+    EXPECT_FALSE(c.read({nan, 0.0}, 1e-3).passed);
+    EXPECT_FALSE(c.read({kInf, 0.0}, 1e-3).passed);
+    const EndPoint e = c.read({1e300, 1e300}, 1e-3); // infinity minus infinity
+    EXPECT_FALSE(e.passed);
+    EXPECT_EQ(e.outside_box, -1);
+    EXPECT_EQ(e.row, 0);
+}
+
+// The rounding error counts against the point: the computed residual is 0, the exact one 2^-60.
+TEST(KernelArithmetic, TheEndPointAccountsForRounding) {
+    EndCase c;
+    c.row(-kInf, {1.0, 1.0}, 1.0);
+    const std::vector<double> x{1.0, 0x1p-60};
+    EXPECT_FALSE(c.read(x, 0x1p-61).passed);
+    EXPECT_GE(c.read(x, 0x1p-61).residual, 0x1p-60);
+}
+
+TEST(KernelArithmetic, RefusesInconsistentRows) {
+    EndCase c;
+    c.row(0.0, {1.0}, 1.0);
+    c.row_upper.pop_back();
+    EXPECT_THROW((void)c.read({0.0}, 1e-9), std::invalid_argument);
+}
+
+// ---- the caller's rows -----------------------------------------------------------------------
+
+// A point whose entries are 5.6e7 and 3.9e7: the relative test lets the third row pass with a
+// violation of 3185 tolerances. The rounding of x and of the row explains 435 of them. The numbers
+// are from exact fractions. The scale of the stored rows does not matter.
+TEST(KernelArithmetic, TheRowTestDoesNotGrowWithThePoint) {
+    const std::vector<double> x{167772160.0 / 3.0, -117440512.0 / 3.0, 0.0, 1.0};
+    double violation = 0.0;
+    double limit = 0.0;
+    for (const int k : {0, -4, 296, -304}) {
+        EndCase c;
+        c.row(0.0, {0.0, -3.0 * 0x1p-24, 0.0, -7.0}, 0.0, k);
+        c.row(0.0, {-0x1p-22, -7.0 * 0x1p-24, 0.0, -3.0}, 0.0, k);
+        c.row(0.0, {-7.0, -10.0, 1.0, 853.0 * 0x1p-28}, 0.0, k);
+        c.row(-kInf, {0.0, 0.0, 0.0, -1.0}, -1.0, k);
+        EXPECT_TRUE(c.read(x, 1e-9).passed);
+        const RowTest t = c.test(x, 1e-9);
+        EXPECT_FALSE(t.passed);
+        EXPECT_EQ(t.failed, 1);
+        EXPECT_EQ(t.row, 2);
+        EXPECT_EQ(c.failed, (std::vector<std::uint8_t>{0, 0, 1, 0}));
+        EXPECT_GT(t.violation, 3185e-9);
+        EXPECT_LT(t.violation, 3186e-9);
+        EXPECT_GT(t.limit, 435e-9);
+        EXPECT_LT(t.limit, 436e-9);
+        if (k == 0) {
+            violation = t.violation;
+            limit = t.limit;
+        }
+        EXPECT_EQ(t.violation, violation);
+        EXPECT_EQ(t.limit, limit);
+    }
+}
+
+// One unit in the last place of 2^40 is 2^-12. gamma_3 (2^40 + 2^40) is 3 of them, to which the
+// tolerance is added: 3 pass and 4 do not.
+TEST(KernelArithmetic, TheRowTestAllowsForTheRoundingOfTheRow) {
+    EndCase c;
+    c.row(0.0, {1.0, -1.0}, 0.0);
+    EXPECT_TRUE(c.test({0x1p40, 0x1p40 + 3.0 * 0x1p-12}, 1e-9).passed);
+    EXPECT_FALSE(c.test({0x1p40, 0x1p40 + 4.0 * 0x1p-12}, 1e-9).passed);
+    // x <= 1e9: gamma_2 2e9 = 4.44e-7, and a unit is 1.19e-7. The size of the side adds nothing.
+    EndCase one;
+    one.row(-kInf, {1.0}, 1e9);
+    const double unit = 0x1p-23;
+    EXPECT_TRUE(one.test({1e9 + 3.0 * unit}, 1e-9).passed);
+    EXPECT_FALSE(one.test({1e9 + 4.0 * unit}, 1e-9).passed);
+    EXPECT_FALSE(one.test({1e9 + 0.9}, 1e-9).passed);
+    // The units of the row are the caller's: 1e6 (x0 + 3e-11 x1) = 0 at (0, 1e5) is off by 3.
+    EndCase large;
+    large.row(0.0, {1e6, 3e-5}, 0.0, -20);
+    const RowTest t = large.test({0.0, 1e5}, 1e-9);
+    EXPECT_FALSE(t.passed);
+    EXPECT_NEAR(t.violation, 3.0, 1e-9);
+}
+
+TEST(KernelArithmetic, TheRowTestReadsEachSideWithItsOwnLimit) {
+    EndCase half;
+    half.row(-kInf, {1.0}, 5.0);
+    EXPECT_TRUE(half.test({0.0}, 1e-9).passed);
+    // The limit at the side 1e9 would be 4e-7; that at -1 is the tolerance.
+    EndCase both;
+    both.row(-1.0, {1.0}, 1e9);
+    RowTest t = both.test({-1.0 - 1e-7}, 1e-9);
+    EXPECT_FALSE(t.passed);
+    EXPECT_NEAR(t.violation, 1e-7, 1e-15);
+    EXPECT_NEAR(t.limit, 1e-9, 1e-14);
+    EXPECT_NEAR(t.worst, 100.0, 1e-3);
+    // Both rows are read, and the first failing side does not hide a worse one.
+    both.row(-kInf, {2.0}, -4.0);
+    t = both.test({-1.0 - 1e-7}, 1e-9);
+    EXPECT_EQ(t.failed, 2);
+    EXPECT_EQ(t.row, 1);
+    EXPECT_NEAR(t.violation, 2.0, 1e-6);
+}
+
+TEST(KernelArithmetic, ARowThatOverflowsFails) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EndCase c;
+    c.row(-1.0, {1e300, 1e300}, 1.0);
+    for (const std::vector<double> &x :
+         std::vector<std::vector<double>>{{1e300, 0.0}, {nan, 0.0}, {kInf, 0.0}}) {
+        const RowTest t = c.test(x, 1e-9);
+        EXPECT_FALSE(t.passed);
+        EXPECT_EQ(t.worst, kInf);
+        EXPECT_FALSE(rows_improve(t, t));
+    }
+    // Exactly 0, where the rounded sum is not a number: this row passes.
+    const RowTest t = c.test({1e300, -1e300}, 1e-9);
+    EXPECT_TRUE(t.passed);
+    EXPECT_LT(t.limit, kInf);
+    EXPECT_EQ(t.worst, 0.0);
+    EndCase none;
+    EXPECT_TRUE(none.test({}, 1e-9).passed);
+    EXPECT_EQ(none.test({}, 1e-9).row, -1);
+}
+
+// The violation is the exact one rounded up and the limit is below the exact one, by less than a
+// few units; the answer is that of the two. Points around the limit.
+TEST(KernelArithmetic, TheRowTestIsOnTheSafeSideOfExactArithmetic) {
+    Draw draw(20261222);
+    int passed = 0;
+    int refused = 0;
+    for (int c = 0; c < 5000; ++c) {
+        std::vector<double> row;
+        std::vector<double> x;
+        ExactRow exact;
+        double activity = 0.0;
+        double size = 0.0;
+        const Index entries = 1 + draw.below(6);
+        for (Index j = 0; j < entries; ++j) {
+            const Index a = draw.below(1 << 30);
+            const Index power = draw.below(40);
+            const Index v = draw.below(1 << 30);
+            row.push_back(std::ldexp((static_cast<double>(a - (1 << 29)) + 0.5) / 3.0,
+                                     static_cast<int>(power - 50)));
+            x.push_back(static_cast<double>(v - (1 << 29)) / 7.0);
+            exact.add(row.back(), x.back());
+            activity += row.back() * x.back();
+            size += std::abs(row.back() * x.back());
+        }
+        // The side is 0.9 to 1.1 of what the rounding allows away from the activity.
+        const Index part = draw.below(100);
+        const bool below = draw.below(2) == 0;
+        const double limit =
+            1e-9 + static_cast<double>(entries + 1) * 0x1p-53 * (size + std::abs(activity));
+        const double by = limit * (0.9 + 0.002 * static_cast<double>(part));
+        const double side = below ? activity + by : activity - by;
+        const Index power = draw.below(61);
+        EndCase e;
+        e.row(below ? side : -kInf, row, below ? kInf : side, static_cast<int>(power - 30));
+        const RowTest t = e.test(x, 1e-9);
+        const Dyadic v = exact.violation(side, below);
+        ASSERT_GE(dy_cmp(decode(t.violation), v), 0);
+        ASSERT_LT(dy_cmp(decode(std::nextafter(t.violation, -kInf)), v), 0);
+        ASSERT_LE(exact.against_limit(decode(t.limit), side, 1e-9), 0);
+        ASSERT_GT(exact.against_limit(decode(t.limit * (1.0 + 1e-14)), side, 1e-9), 0);
+        ASSERT_EQ(t.passed, t.violation <= t.limit);
+        if (t.passed) {
+            ASSERT_LE(exact.against_limit(v, side, 1e-9), 0);
+        }
+        ++(t.passed ? passed : refused);
+    }
+    EXPECT_GT(passed, 1000);
+    EXPECT_GT(refused, 1000);
+}
+
+// A violation of the limit itself passes, and 1e-300 more does not, though the double nearest to
+// the sum is the limit.
+TEST(KernelArithmetic, TheViolationIsRoundedUp) {
+    EndCase c;
+    c.row(-kInf, {1.0, 1.0}, 0.0);
+    double at_limit = 1e-9; // the fixed point of x = limit(x)
+    for (int i = 0; i < 20; ++i) {
+        at_limit = c.test({at_limit, 0.0}, 1e-9).limit;
+    }
+    ASSERT_EQ(c.test({at_limit, 0.0}, 1e-9).limit, at_limit);
+    EXPECT_TRUE(c.test({at_limit, 0.0}, 1e-9).passed);
+    const RowTest t = c.test({at_limit, 1e-300}, 1e-9);
+    ASSERT_EQ(t.limit, at_limit);
+    EXPECT_FALSE(t.passed);
+    EXPECT_GT(t.worst, 1.0);
+}
+
+TEST(KernelArithmetic, TheWorstRowDecidesWhetherAPointIsBetter) {
+    EndCase c;
+    c.row(-kInf, {1.0, 0.0}, 0.0);
+    c.row(-kInf, {0.0, 1.0}, 0.0);
+    const RowTest a = c.test({4e-9, 2e-9}, 1e-9);
+    const RowTest b = c.test({3e-9, 3e-9}, 1e-9); // the second row is worse
+    EXPECT_TRUE(rows_improve(a, b));
+    EXPECT_FALSE(rows_improve(b, a));
+    EXPECT_FALSE(rows_improve(a, a));
+}
+
+// Each finite side gets the limit the test has for it at this point, in the stored row; a tolerance
+// that is lower already stays, and an absent side has none.
+// The rows are multiplied by 2 and 2^-3. A move of x0 by 2^-40 changes the first row, at 1000 x0,
+// by 1000 2^-40 = 9.1e-10; the tolerance at the new point is 1e-9 max(1, |side|, |a|_1 |x|_max) and
+// the limit is 2^-8 of that.
+TEST(KernelArithmetic, AMovedPointMayChangeARowByItsDriftOnly) {
+    const auto read = [](double lower, double upper, double x, double x_new, int k = 1) {
+        EndCase e;
+        e.row(lower, {1000.0, 0.0}, upper, k);
+        e.row(-kInf, {1.0, 1.0}, kInf, -3); // no side: never tested
+        return read_change(e.rows(), std::vector<double>{x, 5.0}, std::vector<double>{x_new, 5.0},
+                           1e-9);
+    };
+    constexpr double kMove = 0x1p-40;
+    const RowChange none = read(0.0, 0.0, 1.0, 1.0);
+    EXPECT_TRUE(none.allowed);
+    EXPECT_EQ(none.row, -1);
+    // At |x|_max = 5: 5e-6 2^-8 = 2e-8.
+    EXPECT_TRUE(read(0.0, 0.0, kMove, 0.0).allowed);
+    const RowChange far = read(0.0, 0.0, 32.0 * kMove, 0.0);
+    EXPECT_FALSE(far.allowed);
+    EXPECT_EQ(far.row, 0);
+    EXPECT_NEAR(far.change, 32e3 * kMove, 1e-22);
+    EXPECT_NEAR(far.limit, 5e-6 * 0x1p-8, 1e-20);
+    // The size of the new point counts, not that of the old one.
+    EXPECT_TRUE(read(0.0, 0.0, 1e3, 1e3 + 64.0 * kMove).allowed);
+    EXPECT_FALSE(read(0.0, 0.0, 1e3, 0.0).allowed);
+    // A side of 1e6 allows 3.9e-6, a side of 1 no more than the point: a row with both has the
+    // smaller limit, whichever side it is.
+    const double some = 2e-9;
+    EXPECT_TRUE(read(1e6, 1e6, some, 0.0).allowed);
+    EXPECT_TRUE(read(-kInf, 1e6, some, 0.0).allowed);
+    EXPECT_TRUE(read(-1e6, kInf, some, 0.0).allowed);
+    const double more = 1e-10;
+    EXPECT_FALSE(read(-1.0, 1e6, more, 0.0).allowed);
+    EXPECT_FALSE(read(-1e6, 1.0, more, 0.0).allowed);
+    EXPECT_TRUE(read(-1e6, 1e6, more, 0.0).allowed);
+    // What overflows or is no number is not allowed.
+    EXPECT_FALSE(read(0.0, 0.0, 1e308, -1e308).allowed);
+    EXPECT_FALSE(read(0.0, 0.0, std::numeric_limits<double>::quiet_NaN(), 0.0).allowed);
+    EXPECT_THROW(
+        (void)read_change(EndCase{}.rows(), std::vector<double>{1.0}, std::vector<double>{}, 1e-9),
+        std::invalid_argument);
+}
+
+// The limit is 2^-28. The first move is a little below it, and 64 more bring the sum above it, each
+// so small that a sum rounded to nearest does not change.
+TEST(KernelArithmetic, SmallMovesAreNotLostInTheChangeOfARow) {
+    std::vector<double> x(65, 0x1p-82);
+    x[0] = 0x1p-28 * (1.0 - 0x1p-49);
+    ASSERT_EQ(x[0] + x[1], x[0]);
+    const std::vector<double> zero(65, 0.0);
+    EndCase e;
+    e.row(-kInf, std::vector<double>(65, 1.0), 0.0, 0);
+    EXPECT_FALSE(read_change(e.rows(), x, zero, 0x1p-20).allowed);
+    std::vector<double> first(65, 0.0);
+    first[0] = x[0];
+    EXPECT_TRUE(read_change(e.rows(), first, zero, 0x1p-20).allowed);
+}
+
+// Whenever the change is allowed, it is so in exact arithmetic; and it is not refused where it is
+// smaller by more than the rounding errors.
+TEST(KernelArithmetic, TheChangeOfARowIsOnTheSafeSideOfExactArithmetic) {
+    Draw draw(20261223);
+    int allowed = 0;
+    int refused = 0;
+    for (int c = 0; c < 20000; ++c) {
+        const Index power = draw.below(21);
+        const Index n = 1 + draw.below(3);
+        std::vector<double> row;
+        std::vector<double> x;
+        std::vector<double> x_new;
+        double norm = 0.0;
+        double largest = 0.0;
+        for (Index j = 0; j < n; ++j) {
+            const Index a = draw.below(1 << 30);
+            const Index at = draw.below(1 << 30);
+            row.push_back(static_cast<double>(a + 1) / 3.0 * 0x1p-28);
+            x_new.push_back(static_cast<double>(at) / 7.0 * 0x1p-20);
+            norm += row.back();
+            largest = std::max(largest, x_new.back());
+        }
+        const double ftol = 1e-9;
+        const double side = 3.0;
+        const double limit = 0x1p-8 * ftol * std::max(side, norm * largest);
+        // About the limit, by units in its last place, in the first coordinate.
+        const Index off = draw.below(41);
+        x = x_new;
+        x[0] += limit / row[0] * (1.0 + static_cast<double>(off - 20) * 0x1p-52);
+        EndCase e;
+        e.row(-kInf, row, side, static_cast<int>(power) - 10);
+        const bool got = read_change(e.rows(), x, x_new, ftol).allowed;
+        Dyadic change = dy_zero();
+        Dyadic size = dy_zero();
+        for (std::size_t j = 0; j < row.size(); ++j) {
+            const Dyadic move = dy_abs(dy_sub(decode(x_new[j]), decode(x[j])));
+            change = dy_add(change, dy_mul(decode(row[j]), move));
+            size = dy_add(size, dy_mul(decode(row[j]), decode(largest)));
+        }
+        const Dyadic whole = dy_cmp(size, decode(side)) > 0 ? size : decode(side);
+        const Dyadic exact = dy_mul(dy_mul(decode(ftol), whole), decode(0x1p-8));
+        if (got) {
+            ++allowed;
+            ASSERT_LE(dy_cmp(change, exact), 0) << c;
+        } else {
+            ++refused;
+            ASSERT_GT(dy_cmp(dy_mul(change, decode(1.0 + 0x1p-46)), exact), 0) << c;
+        }
+    }
+    EXPECT_GT(allowed, 1000);
+    EXPECT_GT(refused, 1000);
+}
+
+TEST(KernelArithmetic, TolerancesAreLoweredToTheLimits) {
+    for (const int k : {0, 3, -5}) {
+        EndCase c;
+        c.row(-1.0, {1.0}, 1e9, k);
+        c.row(-kInf, {1.0}, 1e9, k);
+        c.row(1e9, {1.0}, kInf, k);
+        const double unit = std::ldexp(1.0, k);
+        std::vector<double> lower{5e-9 * unit, 0.0, 1e-12 * unit};
+        std::vector<double> upper{unit, unit, 0.0};
+        lower_tolerances(c.rows(), std::vector<double>{2.0}, 1e-9, lower, upper);
+        EXPECT_NEAR(lower[0], 1e-9 * unit, 1e-14 * unit);
+        // gamma_2 (2 + 1e9)
+        EXPECT_NEAR(upper[0], (1e-9 + 0x1p-52 * 1e9) * unit, 1e-14 * unit);
+        EXPECT_EQ(upper[1], upper[0]);
+        EXPECT_EQ(lower[1], 0.0);
+        EXPECT_EQ(lower[2], 1e-12 * unit);
+        EXPECT_EQ(upper[2], 0.0);
+    }
+}
+
+TEST(KernelArithmetic, TheLargestViolationIsReadAtTheGivenSides) {
+    EndCase c;
+    c.row(0.0, {1.0, 1.0}, 0.0, -1);
+    c.row(-kInf, {4.0, 0.0}, 8.0, -3);
+    const std::vector<double> lower{0.0, -kInf};
+    const std::vector<double> upper{0.0, 1.0};
+    // The first row holds; the second is beyond 1 by 3, and within its stored side 8.
+    RowViolation v = largest_violation(c.rows(), std::vector<double>{1.0, -1.0}, lower, upper);
+    EXPECT_EQ(v.size, 3.0);
+    EXPECT_EQ(v.row, 1);
+    v = largest_violation(c.rows(), std::vector<double>{0.25, -0.5}, lower, upper);
+    EXPECT_EQ(v.size, 0.25);
+    EXPECT_EQ(v.row, 0);
+    v = largest_violation(c.rows(), std::vector<double>{0.0, 0.0}, lower, upper);
+    EXPECT_EQ(v.size, 0.0);
+    EXPECT_EQ(v.row, -1);
+    // A crossed pair is violated on one side at every point.
+    const std::vector<double> above{2.0, -kInf};
+    const std::vector<double> below{1.0, kInf};
+    v = largest_violation(c.rows(), std::vector<double>{1.0, 0.5}, above, below);
+    EXPECT_EQ(v.size, 0.5);
+    EXPECT_EQ(largest_violation(c.rows(), std::vector<double>{kInf, 0.0}, lower, upper).size, kInf);
+}
+
+// The sum 1 + 2^-60 rounds to 1; the distance to 1 is 2^-60 all the same. On the stored row.
+TEST(KernelArithmetic, DistancesAreSummedExactly) {
+    EndCase c;
+    c.row(-kInf, {1.0, 1.0}, 1.0, -2);
+    c.row(-kInf, {1.0, 0.0}, 3.0);
+    c.row(-kInf, {1.0, 0.0}, 3.0);
+    std::vector<double> out(3, 7.0);
+    const std::vector<double> target{0.25, 3.0, 3.0};
+    const std::vector<std::uint8_t> wanted{1, 0, 1};
+    exact_distances(c.rows(), std::vector<double>{1.0, 0x1p-60}, target, wanted, out);
+    EXPECT_EQ(out, (std::vector<double>{-0x1p-62, 0.0, 2.0}));
+    exact_distances(c.rows(), std::vector<double>{kInf, 0.0}, target, wanted, out);
+    EXPECT_FALSE(std::isfinite(out[2]));
+}
+
+TEST(KernelArithmetic, RefusesInconsistentRowTests) {
+    EndCase c;
+    c.row(0.0, {1.0}, 1.0);
+    const std::vector<double> x{0.0};
+    std::vector<double> one(1);
+    std::vector<double> two(2);
+    std::vector<std::uint8_t> marks(2);
+    EXPECT_THROW((void)read_rows(c.rows(), x, 1e-9, marks), std::invalid_argument);
+    EXPECT_THROW(lower_tolerances(c.rows(), x, 1e-9, one, two), std::invalid_argument);
+    EXPECT_THROW((void)largest_violation(c.rows(), x, two, one), std::invalid_argument);
+    EXPECT_THROW(exact_distances(c.rows(), x, one, marks, one), std::invalid_argument);
+}
+
+// ---- the mode of a solve ---------------------------------------------------------------------
+
+// The guard sets nothing but what the solve needs and puts everything back.
+TEST(KernelArithmetic, ASolveGuardSeesTheRoundingMode) {
+    if (!FpEnvGuard::supported()) {
+        GTEST_SKIP() << "no guard for this environment";
+    }
+    {
+        SolveFpGuard guard;
+        EXPECT_TRUE(guard.holds());
+        EXPECT_TRUE(guard.holds());
+    }
+    const int before = std::fegetround();
+    ASSERT_EQ(std::fesetround(FE_UPWARD), 0);
+    bool holds = true;
+    int during = 0;
+    {
+        SolveFpGuard guard;
+        holds = guard.holds();
+        during = std::fegetround();
+    }
+    std::fesetround(before);
+    EXPECT_FALSE(holds);
+    EXPECT_EQ(during, FE_UPWARD);
+}
+
+// A rounding mode that was wrong once is reported from then on, although it is right again.
+TEST(KernelArithmetic, ASolveGuardRemembersALostMode) {
+    if (!FpEnvGuard::supported()) {
+        GTEST_SKIP() << "no guard for this environment";
+    }
+    const int before = std::fegetround();
+    SolveFpGuard guard;
+    EXPECT_TRUE(guard.holds());
+    std::fesetround(FE_DOWNWARD);
+    const bool lost = guard.holds();
+    std::fesetround(before);
+    const bool again = guard.holds();
+    EXPECT_FALSE(lost);
+    EXPECT_FALSE(again);
+}
+
+#if defined(__x86_64__) || defined(_M_X64)
+// Flushing switched on or an exception unmasked under the guard: reported, set right at once, and
+// neither forgotten nor taken for the caller's when the caller's code runs next.
+TEST(KernelArithmetic, ASolveGuardSetsALostModeAnew) {
+    constexpr unsigned kFlush = 0x8040U;
+    constexpr unsigned kMasks = 0x1f80U;
+    const unsigned before = _mm_getcsr();
+    for (const bool flush : {true, false}) {
+        for (const bool asked_first : {true, false}) {
+            const auto spoil = [flush] {
+                const unsigned now = _mm_getcsr();
+                _mm_setcsr(flush ? now | 0x8000U : now & ~0x0200U);
+            };
+            bool lost = true;
+            unsigned anew = 0;
+            unsigned callers = 0;
+            unsigned resumed = 0;
+            bool later = true;
+            {
+                SolveFpGuard guard;
+                spoil();
+                if (asked_first) {
+                    lost = guard.holds();
+                    anew = _mm_getcsr();
+                }
+                {
+                    const SolveFpGuard::Suspended callers_mode(guard);
+                    callers = _mm_getcsr();
+                }
+                resumed = _mm_getcsr();
+                later = guard.holds();
+            }
+            const unsigned after = _mm_getcsr();
+            _mm_setcsr(before);
+            if (asked_first) {
+                EXPECT_FALSE(lost);
+                EXPECT_EQ(anew & (kFlush | kMasks), kMasks);
+            }
+            EXPECT_EQ(callers, before);
+            EXPECT_EQ(resumed & (kFlush | kMasks), kMasks);
+            EXPECT_FALSE(later);
+            EXPECT_EQ(after, before);
+        }
+    }
+}
+#endif
+
+} // namespace

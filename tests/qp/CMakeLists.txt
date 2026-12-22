@@ -34,8 +34,6 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
-    test_kernel_crash.cpp
-    test_kernel_expand.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
@@ -58,6 +56,29 @@ list(APPEND _hven_qp_sources
     test_walk_polish_stale_face.cpp
 )
 
+# The active-set kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
+set(_hven_qp_kernel_seam_sources)
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    list(APPEND _hven_qp_sources
+        test_feasibility_kernel.cpp
+        test_kernel_crash.cpp
+        test_kernel_expand.cpp
+        test_kernel_problem.cpp
+    )
+    set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp)
+else()
+    _hven_claim_test_sources(hven_qp_tests test_feasibility_kernel.cpp test_kernel_crash.cpp
+        test_kernel_expand.cpp test_kernel_problem.cpp seam/test_feasibility_kernel_seams.cpp)
+endif()
+# ... and none of its files compiles where NaN and infinity are assumed away.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
+    add_test(NAME KernelBuildMode.RefusesFiniteMathOnly
+        COMMAND ${CMAKE_CXX_COMPILER} -x c++ -ffinite-math-only -fsyntax-only
+                "${HVEN_REPO_ROOT}/src/qp/kernel/build_mode.h")
+    set_tests_properties(KernelBuildMode.RefusesFiniteMathOnly PROPERTIES
+        PASS_REGULAR_EXPRESSION "not available in a build with HVEN_FP_MODE=FAST")
+endif()
+
 hven_add_test_executable(hven_qp_tests
     SOURCES ${_hven_qp_sources}
     INCLUDE_BENCH
@@ -78,6 +99,7 @@ hven_add_test_executable(hven_qp_tests
 #     every build type and on every platform (their determinism hash pins assert it);
 #   - test_basis_certificate.cpp repeats a reading's written sequence of operations and compares the
 #     results bit for bit;
+#   - test_kernel_arithmetic.cpp builds cases at the edge of the exact decisions it checks;
 #   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
 #     like the library it calls. hven links that PRIVATE, so its headers reach this executable
 #     only through its own link.
@@ -107,12 +129,17 @@ _hven_claim_test_sources(hven_qp_tests ${_hven_qp_strict_sources})
 # directory is irrelevant.
 ################################################################################
 
+# Its own executable, because the test replaces the global operator new.
+hven_add_isolated_test_executable(hven_qp_alloc_tests
+    SOURCES test_strict_fp_allocation.cpp)
+
 hven_add_seam_executable(hven_qp_seam_tests
     WHOLE_LIBRARY
     SOURCES
         seam/test_basis_factor_seams.cpp
         seam/test_basis_layer_seams.cpp
         seam/test_dense_solve_wound_seams.cpp
+        ${_hven_qp_kernel_seam_sources}
         seam/test_ipqp_seams.cpp
         seam/test_qp_anti_cycling_arm.cpp
         seam/test_qp_ascent_footprint.cpp

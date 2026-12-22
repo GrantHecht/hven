@@ -15,6 +15,8 @@
 
 #include <hven/detail/qp/kernel/crash.h>
 
+#include "build_mode.h"
+
 namespace hven::detail::kernel {
 
 namespace {

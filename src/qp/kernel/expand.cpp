@@ -11,6 +11,8 @@
 
 #include <hven/detail/qp/kernel/expand.h>
 
+#include "build_mode.h"
+
 namespace hven::detail::kernel {
 
 namespace {

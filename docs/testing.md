@@ -19,7 +19,7 @@ strict floating-point (CLAUDE.md section 7; `cmake/hven_strict_fp.cmake`). Also 
 
 **Executables.** One `hven_<dir>_tests` per directory, at most one `hven_<dir>_seam_tests` (its
 sources are `tests/<dir>/seam/*.cpp`; the directories with one are linear, kkt, qp, solver, ipm and
-sqp), and `hven_linear_alloc_tests` (replaces global `operator new`, so it needs its own process).
+sqp), `hven_linear_alloc_tests` and `hven_qp_alloc_tests` (each replaces global `operator new`, so it needs its own process).
 `tests/CMakeLists.txt` defines the helpers; `<build>/hven_test_membership.txt` lists which
 executable each source landed in.
 
@@ -1776,7 +1776,34 @@ itself does is asserted without the seam, in `BasisLuAssumptions.*`.
 
 The same hooks drive the basis layer above it (`BasisLayerSeams.*`): each reaction to an update outcome, the
 rounds of a repair, a re-basis that is given up, and a random run that checks the stated bounds on
-factorizations and removals.
+factorizations and removals. `FeasibilityKernelSeams.*` drives the feasibility phases with the same hooks: a
+refactorization inside a pricing pass, a direction that is never finite, a repair before an iteration, a seeded
+start without a factorization, a multiplier that points at a side that does not exist, and a floating-point mode
+that foreign code changed inside the solve.
+
+## A fifteenth seam, on the QP kernel's feasibility phases (0.2.3)
+
+`hven/detail/qp/kernel/feasibility_kernel_seam.h` holds `FeasibilityKernelSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`FeasibilityKernelSeams.*`). They sit in
+`src/qp/kernel/feasibility_kernel.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `after_phase0(x)` may move the point before the first iteration; activities and shifts are then formed at the new
+  point.
+* `on_end_point(x)` may move the point before the end-point tests read it; activities and shifts are then formed
+  at the new point.
+* `refuses_superbasic(label)` answers in the basis layer's place that a label cannot become superbasic, which the
+  layer does for a broken precondition only.
+* `hides_after_release(label)` takes a label off the list of violated sides, once, right after a release.
+* `barred_at_return(label)` says at the return to a saved point that repairs have barred a label.
+
+**Why it is needed.** The final correction, the release of failing rows, the return and the test of the point put
+back into its bounds are the answer to rare points. A chosen point off its working rows (phase 0 puts the basic
+variables of any start onto them), a refusal by the layer and a column removed twice by repairs between
+a release and the return are not known to follow from any input. A failing row that phase 1 does not see after a
+release cannot follow from one: its violation is above the limit, half the limit makes it a violated row, and the
+rounding error of its activity is below the rest. **What it is not faithful for:** `barred_at_return` gives the
+answer, not the state: the layer's removal counts stay as they are, so a test may read which way the return went,
+not what a later repair would do.
 
 ## The linear injectors through the public handles (M8)
 
@@ -2885,6 +2912,7 @@ Two kinds of process stay separate, as they must:
 | `hven_ipm_seam_tests` | the IPM dense guard seam; whole library from `hven_testing_library` | `ipm/seam/test_ipm_dense_guard_seams.cpp` |
 | `hven_sqp_seam_tests` | the equality-basis and ladder seams; whole library from `hven_testing_library` | `sqp/seam/test_sqp_equality_basis_seams.cpp`, `sqp/seam/test_sqp_ladder_seams.cpp` |
 | `hven_linear_alloc_tests` | the dense arm's allocation-free hot path; replaces the global `operator new` and wraps malloc at link time (formerly `hven_dense_alloc_tests`) | `linear/test_dense_arm_allocation.cpp` |
+| `hven_qp_alloc_tests` | the QP kernel's strict functions obtain and release no memory while their floating-point guard stands; replaces the global `operator new` | `qp/test_strict_fp_allocation.cpp` |
 
 At most one seam executable per directory; each is defined by `hven_add_seam_executable`, which defines `HVEN_TESTING`
 target-wide, never links `hven::hven`, and registers itself so that `hven_check_seam_targets()` fails the configure if
