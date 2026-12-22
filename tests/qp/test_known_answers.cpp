@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -19,11 +20,13 @@
 
 #include "qp/kernel_sets/ends.h"
 #include "qp/support/known_answers.h"
+#include "qp/support/known_answers_radius.h"
 #include "qp/support/known_answers_recorded.h"
 
 namespace {
 
 using namespace hven::known_answers;
+using hven::detail::kernel::KernelInput;
 using hven::detail::kernel::KernelResult;
 
 // min -x_0 - x_1 on x_0 + x_1 <= 4, x in [0, 3]^2: the value -4, at every point of the row.
@@ -45,7 +48,9 @@ Judgement judged(const Problem &p, Claim claim, const Values &x) {
 // ---- the known answers -------------------------------------------------------------------------
 
 TEST(KnownAnswers, EveryCertificateProvesItsAnswer) {
-    for (const Family family : kFamilies) {
+    std::vector<Family> families(kFamilies.begin(), kFamilies.end());
+    families.push_back(Family::kMediumEntries);
+    for (const Family family : families) {
         for (const Truth truth : kTruths) {
             SCOPED_TRACE(name_of(family));
             SCOPED_TRACE(name_of(truth));
@@ -94,6 +99,9 @@ TEST(KnownAnswers, TheRecordedProblemsAreUnbounded) {
 TEST(KnownAnswers, TheFamiliesAreWhatTheySay) {
     int flat = 0;
     int far = 0;
+    int medium_far = 0;
+    int medium_entries = 0;
+    int medium_others = 0;
     int nearly_along = 0;
     int same_but_cost = 0;
     for (int k = 0; k < 300; ++k) {
@@ -123,6 +131,24 @@ TEST(KnownAnswers, TheFamiliesAreWhatTheySay) {
                 break;
             }
         }
+        // Above the noise of a direction and below the pivot tolerance, but for the few entries
+        // that make a row orthogonal to the ray: they are sums.
+        const Problem medium = make_problem(Family::kMediumEntries, Truth::kBounded, k);
+        for (const Values &row : medium.a) {
+            for (const double v : row) {
+                const double size = std::abs(v);
+                const bool between =
+                    size >= 0x1p-42 && size < hven::detail::kernel::kPivotTolerance;
+                medium_entries += between ? 1 : 0;
+                medium_others += size > 0.0 && size < 0x1p-30 && !between ? 1 : 0;
+            }
+        }
+        for (const double v : medium.point) {
+            if (std::abs(v) >= 0x1p36) {
+                ++medium_far;
+                break;
+            }
+        }
         // A row and a ray whose product is not 0 but as small as a rounding.
         const Problem open = make_problem(Family::kDependentRows, Truth::kUnbounded, k);
         const Problem twin = make_problem(Family::kDependentRows, Truth::kBounded, k);
@@ -146,6 +172,9 @@ TEST(KnownAnswers, TheFamiliesAreWhatTheySay) {
     }
     EXPECT_GE(flat, 150);
     EXPECT_EQ(far, 150);
+    EXPECT_EQ(medium_far, 150);
+    EXPECT_GT(medium_entries, 1000);
+    EXPECT_LT(medium_others, 30);
     EXPECT_GT(nearly_along, 20);
     EXPECT_GT(same_but_cost, 100);
 }
@@ -484,6 +513,88 @@ TEST(KnownAnswers, TheEndsOfTheKernelOnWholeNumbers) {
         EXPECT_EQ(judge(p, wrong, claim, r.x).what, Judgement::kKnownAnswerIsWrong);
     }
     EXPECT_GT(at_minimum, 80);
+}
+
+// ---- with a trust radius -----------------------------------------------------------------------
+
+WithinRadius cut(const Problem &p, double radius) {
+    const Stored stored(p);
+    KernelInput in = stored.input();
+    in.trust_radius = radius;
+    return within_radius(p, in);
+}
+Judgement judged(const WithinRadius &w, Claim claim, const Values &x, const Values &y = {},
+                 SecondOrderReport report = SecondOrderReport::kNone) {
+    return judge(w, claim, x, y, {}, report).what;
+}
+
+TEST(KnownAnswersRadius, TheAnswerStaysWhereThePointIsInside) {
+    const Problem p = by_hand(); // the point (3, 1)
+    const WithinRadius all = cut(p, 3.0);
+    EXPECT_TRUE(all.answered);
+    EXPECT_TRUE(all.point_inside);
+    EXPECT_EQ(judged(all, Claim::kOptimal, {3.0, 1.0}), Judgement::kRight);
+    EXPECT_EQ(judged(all, Claim::kOptimal, {3.0, 0.5}), Judgement::kAboveKnown);
+
+    const WithinRadius part = cut(p, std::nextafter(3.0, 0.0));
+    EXPECT_FALSE(part.answered);
+    EXPECT_FALSE(part.point_inside);
+    EXPECT_EQ(part.problem.box[0].upper, std::nextafter(3.0, 0.0));
+    EXPECT_EQ(part.problem.box[0].lower, 0.0);
+    EXPECT_THROW((void)cut(p, kInf), std::invalid_argument);
+    Problem crossed = p;
+    crossed.box[0] = {3.0, 2.0};
+    EXPECT_THROW((void)cut(crossed, 1.0), std::invalid_argument);
+}
+
+TEST(KnownAnswersRadius, WithoutAKnownAnswer) {
+    const WithinRadius w = cut(by_hand(), 1.0); // the box [0, 1]^2
+    ASSERT_FALSE(w.answered);
+    EXPECT_EQ(judged(w, Claim::kNone, {1.0, 1.0}), Judgement::kNoAnswer);
+    EXPECT_EQ(judged(w, Claim::kOptimal, {1.0, 1.0}), Judgement::kRight);
+    EXPECT_EQ(judged(w, Claim::kOptimal, {0.0, 0.0}), Judgement::kRight); // not checked here
+    EXPECT_EQ(judged(w, Claim::kOptimal, {2.0, 1.0}), Judgement::kOutsideBox);
+    EXPECT_EQ(judged(w, Claim::kUnbounded, {1.0, 1.0}), Judgement::kUnboundedWithout);
+    EXPECT_EQ(judged(w, Claim::kOptimal, {1.0, 1.0}, {}, SecondOrderReport::kUncertified),
+              Judgement::kReportIsWrong);
+
+    // x_0 + x_1 >= 4 on [0, 3]^2 has no point with a radius of 1: y = -1 gives -2 > -4.
+    Problem p = by_hand();
+    p.sides = {{4.0, kInf}};
+    p.cost = {1.0, 1.0};
+    p.y = {1.0};
+    const WithinRadius none = cut(p, 1.0);
+    ASSERT_FALSE(none.answered);
+    EXPECT_EQ(judged(none, Claim::kInfeasible, {1.0, 1.0}, {-1.0}), Judgement::kRight);
+    EXPECT_EQ(judged(none, Claim::kInfeasible, {1.0, 1.0}, {1.0}), Judgement::kInfeasibleWithout);
+    EXPECT_EQ(judged(none, Claim::kInfeasible, {1.0, 1.0}), Judgement::kInfeasibleWithout);
+    // With 2 it has the point (2, 2), and the same multipliers prove nothing.
+    EXPECT_EQ(judged(cut(p, 2.0), Claim::kInfeasible, {1.0, 1.0}, {-1.0}),
+              Judgement::kInfeasibleWithout);
+}
+
+// An unbounded problem has a minimizer if its point is inside, and no known one.
+TEST(KnownAnswersRadius, OnTheFamilies) {
+    int inside = 0;
+    for (int k = 0; k < 100; ++k) {
+        SCOPED_TRACE(k);
+        for (const Family family : {Family::kLinear, Family::kConvex, Family::kIndefinite,
+                                    Family::kSmallEntries, Family::kMediumEntries}) {
+            SCOPED_TRACE(name_of(family));
+            const Problem open = make_problem(family, Truth::kUnbounded, k);
+            const WithinRadius w = cut(open, 5.0);
+            EXPECT_FALSE(w.answered);
+            EXPECT_TRUE(w.point_inside); // no coordinate is above 5
+            EXPECT_EQ(judged(w, Claim::kUnbounded, open.point), Judgement::kUnboundedWithout);
+            EXPECT_EQ(judged(w, Claim::kInfeasible, open.point, {}), Judgement::kInfeasibleWithout);
+            EXPECT_EQ(judged(w, Claim::kOptimal, open.point), family == Family::kIndefinite
+                                                                  ? Judgement::kOptimalLocally
+                                                                  : Judgement::kRight);
+            EXPECT_TRUE(cut(make_problem(family, Truth::kInfeasible, k), 1.0).answered);
+            inside += cut(make_problem(family, Truth::kBounded, k), 5.0).answered ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(inside, 400); // the odd ones of two families have a point far away
 }
 
 } // namespace
