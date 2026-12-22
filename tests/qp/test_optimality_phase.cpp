@@ -284,6 +284,40 @@ TEST_F(OptimalityPhase, ADirectionThatNoSideStops) {
     EXPECT_EQ(r.labels.state[0], S::kSuperbasic);
 }
 
+// A LIMITATION, not a rule: the end is wrong. The ratio test passes over a side whose rate is at
+// most 2^-43 of the largest one. The stored row has half the entries of these: with 2^-42 its rate
+// is at the threshold, and the row, which holds y at 2^42, is not met.
+TEST_F(OptimalityPhase, LimitationARowWithASmallEntryIsPassedOver) {
+    for (const double entry : {0x1p-44, 0x1p-42}) {
+        SCOPED_TRACE(entry);
+        Qp q{{{1.0, entry}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {-kInf, kInf}}};
+        q.cost = {0.0, -1.0};
+        const KernelResult r = solve(q.input());
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+        EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    }
+    Qp q{{{1.0, 0x1p-30}}, {{-kInf, 1.0}}, {{0.0, 1.0}, {-kInf, kInf}}}; // far above it
+    q.cost = {0.0, -1.0};
+    EXPECT_EQ(solve(q.input()).x, (std::vector<double>{0.0, 0x1p30}));
+}
+
+// The same for a bound. The entry 2^-1000 keeps the row from being scaled by less than 2^-74. The
+// slack has then the rate 2^126 and the variable, whose bound 1 is the minimizer, the rate 1.
+TEST_F(OptimalityPhase, LimitationABoundBesideALargeEntryIsPassedOver) {
+    Qp q{{{0x1p200, 0x1p-1000}}, {{-1.0, kInf}}, {{0.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    KernelResult r = solve(q.input());
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+    EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
+    q = Qp{{{0x1p100, 0x1p-1000}}, {{-1.0, kInf}}, {{0.0, 1.0}, {0.0, 0.0}}};
+    q.cost = {-1.0, 0.0};
+    r = solve(q.input()); // here the rate of the slack is 2^26
+    EXPECT_EQ(r.reason, KernelReason::kTerminalUntested);
+    EXPECT_EQ(r.x, (std::vector<double>{1.0, 0.0}));
+}
+
 // The distance over the rate is no double. The side is there all the same, so this is not
 // "unbounded". The longest step there is cannot be certified, and nothing changes.
 TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
