@@ -1,0 +1,236 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+
+#include <hven/core/types.h>
+#include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/qp/qp_types.h>
+
+/// @file
+/// @brief The active-set QP kernel as an engine for a QpProblem: the problem in the kernel's form,
+/// the kernel's answer in the form of a QpSolution, and the reasons for which there is none.
+///
+/// THE PROBLEM. A row of Ae becomes a row with two equal sides, a row of Ai one with an upper side
+/// only; the box, g and H are handed over as they are. The variable is not shifted: for a step
+/// subproblem 0 is the present iterate, and the model has the value 0 there.
+///
+/// SIGNS. The kernel writes g + H x = A'y + z, QpProblem g + H x + Ae'lambda_e + Ai'lambda_i = z.
+/// So lambda = -y and z = z. A PROOF OF INFEASIBILITY HAS SIGNS OF ITS OWN: its y is taken as it
+/// is, with y >= 0 on the rows of Ai.
+///
+/// WHAT DECIDES. The status is the one that detail::terminal_certificate gives for the returned
+/// point and multipliers in the data of the QpProblem, as for an answer of the walk; a word of the
+/// kernel alone makes no answer optimal. "Infeasible" is given only with crossed bounds or with a
+/// y that cert::verify_farkas_exact has accepted once more, on the data of the QpProblem.
+///
+/// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
+
+namespace hven::detail {
+
+/// Why the kernel gave no answer that can be used. The caller then solves the problem with the
+/// walk.
+enum class KernelQpRefusal : std::uint8_t {
+    kNone, ///< there is an answer
+    kStopped,
+    // Before the kernel is asked.
+    kWindowElsewhere, ///< a finite radius about another point than the point of the box nearest 0
+    kCrossedBounds,   ///< two bounds cross by no more than the tolerance: the engines differ there
+    kInvalidInput,    ///< the kernel refused the data with std::invalid_argument
+    // Ends of the kernel.
+    kIterationLimit,
+    kSuperbasicLimit,
+    kReducedHessian,      ///< a minimizer along a line, in a version without the reduced Hessian
+    kMultiplierUndecided, ///< and the next: the sign or the rank could not be told from rounding
+    kRankUndecided,
+    kCurvatureUndecided,
+    kDescentUncertified,
+    kSideOutOfReach,
+    kFeasibilityUncertified,
+    kInfeasibleUnproved, ///< no feasible point found and no proof
+    kUnbounded,          ///< cannot be true with a finite radius
+    kBasis,              ///< the factorization of the basis
+    /// A broken contract of the kernel, or no floating-point environment. Also an end that this
+    /// file does not know, and a crossed pair of ROW sides, which a QpProblem cannot have.
+    kKernelDefect,
+    // Findings of this file.
+    kProofRejected,  ///< the kernel's proof of infeasibility does not hold on the caller's data
+    kReading,        ///< the reading fails in a way that no inexact answer may
+    kInexactRefused, ///< qp_inexact_verdict with KernelQpRequest::inexact refuses the answer
+    kNotFinite,
+    /// 0 meets every row exactly, and the model is above its value there: twice, the second time
+    /// from 0.
+    kWorseThanZero,
+    kRepeatInfeasible, ///< the first solve gave a point, and the one from 0 "infeasible"
+    kCount
+};
+[[nodiscard]] const char *to_string(KernelQpRefusal r) noexcept;
+
+/// asked = optimal + inexact + infeasible + the sum of `refused`.
+struct KernelQpCounters {
+    Index asked = 0;
+    Index optimal = 0;
+    Index inexact = 0;
+    Index infeasible = 0;
+    std::array<Index, static_cast<std::size_t>(KernelQpRefusal::kCount)> refused{};
+
+    Index cold = 0; ///< by the start of the first solve, where the kernel was asked
+    Index seeded = 0;
+    Index warm = 0;
+
+    // The test against x = 0 (ZeroStepReading). Where it fails for the first answer, the problem is
+    // solved again from 0: zero_failed = zero_repaired + zero_given_unproved + zero_failed_again +
+    // zero_repeat_no_point + zero_repeat_infeasible + zero_repeat_refused.
+    Index zero_read = 0;
+    Index zero_failed = 0;
+    Index zero_repaired = 0;          ///< the second answer passed it and was given
+    Index zero_given_unproved = 0;    ///< it failed too and was given: KernelQpAnswer::zero_holds
+    Index zero_failed_again = 0;      ///< kWorseThanZero
+    Index zero_repeat_no_point = 0;   ///< the second solve ended without a point
+    Index zero_repeat_infeasible = 0; ///< kRepeatInfeasible
+    Index zero_repeat_refused = 0;    ///< a second point that was refused for another reason
+    /// Of zero_failed: H convex by its entries or declared so, and the largest amount by which it
+    /// failed there. For such a problem the slack of the kernel's tests alone can explain it.
+    Index zero_failed_convex = 0;
+    double zero_excess_convex = 0.0;
+
+    // Where the kernel's status and the reading of its point differ.
+    Index optimal_read_inexact = 0;
+    Index inexact_read_optimal = 0;
+
+    [[nodiscard]] Index taken() const { return optimal + inexact + infeasible; }
+};
+
+/// Whether an answer is no worse than x = 0, where the model has the value 0. For the step of the
+/// main subproblem only: a correction or an elastic problem has no such reference. It is read if 0
+/// is in the box exactly and misses no row by more than a tolerance. Then, if holds(),
+///   q(x) <= value_hi <= allowance <= sum_i max(0, -lambda_e_i be_i)
+///                                  + sum_i max(0, lambda_i_i) max(0, -bi_i),
+/// so that q(x) <= 0 if 0 misses no row. An inequality row that 0 meets gives no allowance,
+/// whatever the sign of its multiplier is. Every operation is rounded to the safe side. Nothing is
+/// asked of H, of the status or of the multipliers. The promise is about this x and these
+/// multipliers: it does not go with a step that is changed afterwards, by a projection for
+/// instance.
+///
+/// It can fail for a right answer. For a convex problem it does so by no more than the tolerances
+/// of the tests explain, and 0 is then as good an answer within them. If 0 misses a row, it is no
+/// feasible point, and the allowance prices the closing of the row to first order only: where the
+/// model curves downwards along the step, even the only feasible point can fail.
+struct ZeroStepReading {
+    bool read = false;
+    /// The largest amount by which 0 misses a row, exactly. 0: it meets all of them.
+    double missed = 0.0;
+    double value_hi = std::numeric_limits<double>::infinity(); ///< the smallest double >= q(x)
+    double allowance = 0.0;
+    [[nodiscard]] bool holds() const { return value_hi <= allowance; }
+    [[nodiscard]] double excess() const { return value_hi - allowance; }
+};
+/// Reads x, lambda_e and lambda_i of an answer of any engine. value_hi is formed in any case; it is
+/// +inf if x is not finite.
+/// @throws std::invalid_argument if one of the three does not have the size of the problem.
+[[nodiscard]] ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
+                                                double tolerance);
+
+struct KernelQpRequest {
+    const QpProblem &qp;
+    /// The activity and x that a walk would start from, or null. x may be empty: 0.
+    const QpSolution *seed = nullptr;
+    double radius = std::numeric_limits<double>::infinity();
+    /// Read once per iteration of the kernel.
+    const std::atomic<bool> *stop = nullptr;
+    /// The bounds an inexact answer has to meet, or null: then every kInexact is given, and the
+    /// caller decides. Asked with the pure qp_inexact_verdict: no counter of the solver moves.
+    const QpInexactBounds *inexact = nullptr;
+    /// Whether the value 0 at x = 0 is a reference for the answer. Not for a problem with slacks
+    /// that have to be positive at 0.
+    bool compare_with_zero = true;
+    /// The tolerance within which the NLP takes an iterate for feasible. The answer is compared
+    /// with 0 if 0 misses no row by more than the larger of this and QpOptions::feasibility_tol.
+    /// With the smaller one nothing would be said at an iterate between the two.
+    double nlp_feasibility_tol = 0.0;
+};
+
+struct KernelQpAnswer {
+    KernelQpRefusal refusal = KernelQpRefusal::kNone;
+    [[nodiscard]] bool usable() const { return refusal == KernelQpRefusal::kNone; }
+
+    /// As the walk would return it: kOptimal, kInexact with its reason, or kInfeasible, and
+    /// `certificate` with the reading. Of its counters only minor_iters and factorizations (of the
+    /// basis) are set, for both solves if there were two. Default-constructed if there is no
+    /// answer, but for `certificate` with kReading and kInexactRefused.
+    QpSolution solution;
+    /// With kInfeasible and a proof, by row: Ae'proof_e + Ai'proof_i is larger than
+    /// be'proof_e + bi'proof_i in the whole box, the window included. proof_i >= 0. It says nothing
+    /// about a box without the window. Empty with crossed bounds.
+    Vec proof_e;
+    Vec proof_i;
+
+    /// Of the last point: that of `solution`, with its multipliers, if there is an answer. Not read
+    /// for kInfeasible. What an answer promises against 0 where it was read:
+    ///   - 0 meets every row (zero.missed == 0): the model at x is not above its value at 0. No
+    ///     other answer is given.
+    ///   - 0 misses a row, zero_holds: the model is above it by at most zero.allowance.
+    ///   - 0 misses a row, not zero_holds: THE TEST PROMISES NOTHING. The first answer failed it,
+    ///     and so did this one, by zero.excess(). It is given because of how it was found: the
+    ///     solve started at 0, met the rows from there and then took steps that lower the model.
+    ///     Neither how far the rows moved x nor what the resets of the tolerances added is bounded
+    ///     here. The caller decides.
+    ZeroStepReading zero;
+    bool zero_holds = true; ///< false only in the third case
+    /// With two solves: the amount by which the first point failed; it can be +inf.
+    double zero_first_excess = 0.0;
+
+    // What the kernel said in its last solve, also without an answer. For reports: no decision is
+    // to be made with it.
+    int solves = 0; ///< 0: it was not asked, and the rest says nothing. 2: the second is from 0
+    kernel::KernelStatus status = kernel::KernelStatus::kNumericalError;
+    kernel::KernelReason reason = kernel::KernelReason::kNone;
+    basis::BasisReason basis_reason = basis::BasisReason::kNone;
+    cert::SecondOrder report = cert::SecondOrder::kUnverified;
+    cert::EvidenceClass basis_evidence = cert::EvidenceClass::kIndicated;
+    kernel::StartKind start = kernel::StartKind::kCold;
+    Index basic_structurals = 0;
+    Index superbasics = 0;
+    Index iterations = 0;
+};
+
+/// Keeps a basis layer and the labels of its last answer for the next problem of the same shape.
+class KernelQpAdapter {
+  public:
+    /// The kernel gets feasibility_tol, optimality_tol, hessian_known_convex and max_iterations;
+    /// nothing else of the options has a meaning for it. The reading gets the options as they are.
+    /// @throws std::invalid_argument for a tolerance that is not finite and positive, or
+    /// max_iterations below 1.
+    explicit KernelQpAdapter(const QpOptions &options);
+    ~KernelQpAdapter();
+    KernelQpAdapter(KernelQpAdapter &&) noexcept;
+    KernelQpAdapter &operator=(KernelQpAdapter &&) noexcept;
+
+    /// Starts from the kept labels if the seed is the activity of the last answer, else from the
+    /// activity of the seed, else cold. As in the walk, a part of the seed of the wrong size is not
+    /// read.
+    /// @throws std::invalid_argument for a problem that QpProblem::validate or validate_values
+    /// refuses, a bound state that is none, a radius that is NaN or negative, or an
+    /// nlp_feasibility_tol that is not finite and >= 0. For nothing that the kernel finds.
+    [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
+
+    [[nodiscard]] const KernelQpCounters &counters() const noexcept;
+    /// Forgets the labels and the basis layer, not the counters. The adapter does so by itself
+    /// after an error of the kernel, an exception and a change of the problem's shape.
+    void forget() noexcept;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace hven::detail

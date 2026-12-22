@@ -51,6 +51,13 @@ list(APPEND _hven_sqp_sources
     test_warm_ingest_complementarity.cpp
 )
 
+# The active-set QP kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
+else()
+    _hven_claim_test_sources(hven_sqp_tests test_kernel_qp_adapter.cpp)
+endif()
+
 hven_add_test_executable(hven_sqp_tests
     SOURCES ${_hven_sqp_sources}
     DEFINITIONS

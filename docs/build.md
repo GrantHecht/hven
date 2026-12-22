@@ -843,5 +843,7 @@ that file.
 #     validate or construction;
 #   core/experimental_counters.cpp, the experimental counter store's lookups, run per read;
 #   qp/second_order_report.cpp, the QP second-order report's builders, one call per QP answer;
-#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry.
+#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry;
+#   sqp/kernel_qp_adapter.cpp, the active-set kernel as an engine for a QpProblem, not in a build
+#     with HVEN_FP_MODE=FAST.
 ```

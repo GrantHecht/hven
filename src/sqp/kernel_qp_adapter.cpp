@@ -1,0 +1,804 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The active-set QP kernel as an engine for a QpProblem; see kernel_qp_adapter.h.
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include <fmt/format.h>
+
+#include <hven/detail/model/absent_bound.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/kernel_arithmetic.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
+#include <hven/detail/qp/second_order_report.h>
+#include <hven/detail/qp/walk/exact_sum.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/working_set.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
+
+namespace hven::detail {
+
+namespace {
+
+using basis::LabelState;
+using basis::NonbasicSide;
+using kernel::KernelReason;
+using kernel::KernelResult;
+using kernel::KernelStart;
+using kernel::KernelStatus;
+using kernel::StartKind;
+using KIndex = basis::Index;
+using Refusal = KernelQpRefusal;
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+std::size_t at(Index i) { return static_cast<std::size_t>(i); }
+std::span<const double> view(const Vec &v) { return {v.data(), at(v.size())}; }
+Vec to_vec(std::span<const double> v) {
+    return Eigen::Map<const Vec>(v.data(), static_cast<Index>(v.size()));
+}
+
+struct Shape {
+    Index n = 0;
+    Index me = 0;
+    Index mi = 0;
+    bool operator==(const Shape &) const = default;
+};
+Shape shape_of(const QpProblem &qp) { return {qp.n(), qp.me(), qp.mi()}; }
+
+// The activity of a seed, without the point.
+struct Activity {
+    std::vector<BoundState> bound_state;
+    std::vector<bool> ineq_active;
+    bool operator==(const Activity &) const = default;
+};
+
+// The problem in the kernel's form. The rows of Ae come first, then those of Ai.
+struct KernelData {
+    explicit KernelData(const QpProblem &qp) : n(qp.n()), me(qp.me()), rows(qp.me() + qp.mi()) {
+        store_rows(qp);
+        store_hessian(qp.H);
+        row_lower.assign(at(rows), -kInf);
+        std::copy_n(qp.be.data(), me, row_lower.begin());
+        row_upper.assign(qp.be.data(), qp.be.data() + me);
+        row_upper.insert(row_upper.end(), qp.bi.data(), qp.bi.data() + qp.bi.size());
+        for (Index j = 0; j < n; ++j) {
+            lower.push_back(normalize_bound(qp.lower(j), qp.infinite_bound));
+            upper.push_back(normalize_bound(qp.upper(j), qp.infinite_bound));
+        }
+    }
+
+    kernel::KernelInput input(const QpProblem &qp, const QpOptions &options, double radius) const {
+        kernel::KernelInput in;
+        in.a = {rows, n, col_start, row_index, values};
+        in.row_lower = row_lower;
+        in.row_upper = row_upper;
+        in.lower = lower;
+        in.upper = upper;
+        in.cost = view(qp.g);
+        in.hessian = {n, h_outer.data(), h_inner.data(), h_values.data()};
+        in.trust_radius = radius;
+        in.feasibility_tolerance = options.feasibility_tol;
+        in.optimality_tolerance = options.optimality_tol;
+        // The absent bounds are infinite by now. The sides of the rows are finite, and
+        // QpProblem::infinite_bound does not speak of them.
+        in.infinite_bound = kInf;
+        in.convex_declared = options.hessian_known_convex;
+        return in;
+    }
+
+    double side(Index label, NonbasicSide s) const {
+        const bool low = s == NonbasicSide::kLower;
+        return label < n ? (low ? lower : upper)[at(label)]
+                         : (low ? row_lower : row_upper)[at(label - n)];
+    }
+
+    Index n;
+    Index me;
+    Index rows;
+    std::vector<KIndex> col_start; // by columns, the rows in order
+    std::vector<KIndex> row_index;
+    std::vector<double> values;
+    std::vector<double> row_lower;
+    std::vector<double> row_upper;
+    std::vector<double> lower;
+    std::vector<double> upper;
+    std::vector<KIndex> h_outer; // both triangles
+    std::vector<KIndex> h_inner;
+    std::vector<double> h_values;
+
+  private:
+    void store_rows(const QpProblem &qp) {
+        const auto each = [&qp](const auto &visit) {
+            for (Index i = 0; i < qp.me(); ++i) {
+                for (SpMatRM::InnerIterator it(qp.Ae, i); it; ++it) {
+                    visit(i, it.col(), it.value());
+                }
+            }
+            for (Index i = 0; i < qp.mi(); ++i) {
+                for (SpMatRM::InnerIterator it(qp.Ai, i); it; ++it) {
+                    visit(qp.me() + i, it.col(), it.value());
+                }
+            }
+        };
+        store(each, col_start, row_index, values);
+    }
+    void store_hessian(const SpMatRM &h) {
+        // The rows of the upper triangle in order: each line gets its entries in increasing order,
+        // those left of the diagonal from the earlier rows, then the others from its own.
+        const auto each = [&h](const auto &visit) {
+            for (Index i = 0; i < h.outerSize(); ++i) {
+                for (SpMatRM::InnerIterator it(h, i); it; ++it) {
+                    visit(it.col(), i, it.value());
+                    if (it.col() != i) {
+                        visit(i, it.col(), it.value());
+                    }
+                }
+            }
+        };
+        store(each, h_outer, h_inner, h_values);
+    }
+    // `each` calls visit(index, line, value) for every entry, in the same order each time.
+    template <class Each>
+    void store(const Each &each, std::vector<KIndex> &start, std::vector<KIndex> &index,
+               std::vector<double> &value) const {
+        start.assign(at(n) + 1, 0);
+        each([&](Index, Index line, double) { ++start[at(line) + 1]; });
+        for (std::size_t k = 0; k < at(n); ++k) {
+            start[k + 1] += start[k];
+        }
+        index.resize(static_cast<std::size_t>(start.back()));
+        value.resize(index.size());
+        std::vector<KIndex> next(start.begin(), start.end() - 1);
+        each([&](Index i, Index line, double v) {
+            const auto to = static_cast<std::size_t>(next[at(line)]++);
+            index[to] = static_cast<KIndex>(i);
+            value[to] = v;
+        });
+    }
+};
+
+bool is_point(KernelStatus s) { return s == KernelStatus::kOptimal || s == KernelStatus::kInexact; }
+
+// Why an end of the kernel is no answer; kNone for a point and a proof, which are looked at
+// further.
+Refusal refusal_of(const KernelResult &r) {
+    switch (r.status) {
+    case KernelStatus::kOptimal:
+    case KernelStatus::kInexact:
+        return Refusal::kNone;
+    case KernelStatus::kInfeasible:
+        // Crossed bounds are settled before the kernel is asked, and no row of a QpProblem has two
+        // sides that could cross.
+        return r.reason == KernelReason::kFarkasCertificate ? Refusal::kNone
+                                                            : Refusal::kKernelDefect;
+    case KernelStatus::kSizeLimit:
+        return Refusal::kSuperbasicLimit;
+    case KernelStatus::kFeasible:
+        return Refusal::kKernelDefect;
+    case KernelStatus::kIterationLimit:
+    case KernelStatus::kNumericalError:
+    case KernelStatus::kNoVerdict:
+        break;
+    }
+    switch (r.reason) {
+    case KernelReason::kStopRequested:
+        return Refusal::kStopped;
+    case KernelReason::kIterationCap:
+    case KernelReason::kPhase1Budget:
+        return Refusal::kIterationLimit;
+    case KernelReason::kReducedHessianNotAvailable:
+        return Refusal::kReducedHessian;
+    case KernelReason::kMultiplierUndecided:
+        return Refusal::kMultiplierUndecided;
+    case KernelReason::kRankUndecided:
+        return Refusal::kRankUndecided;
+    case KernelReason::kCurvatureUndecided:
+        return Refusal::kCurvatureUndecided;
+    case KernelReason::kDescentUncertified:
+        return Refusal::kDescentUncertified;
+    case KernelReason::kSideOutOfReach:
+        return Refusal::kSideOutOfReach;
+    case KernelReason::kFeasibilityUncertified:
+        return Refusal::kFeasibilityUncertified;
+    case KernelReason::kInfeasibleUncertified:
+        return Refusal::kInfeasibleUnproved;
+    case KernelReason::kUnbounded:
+        return Refusal::kUnbounded;
+    case KernelReason::kBasis:
+        return Refusal::kBasis;
+    default:
+        return Refusal::kKernelDefect;
+    }
+}
+
+// The smallest double that is not below the sum; +inf if there is none, or a term was not finite.
+// Nothing is rounded here but by the accumulator: with the flags of this file the compiler may drop
+// a floating-point test of what a rounding has left out.
+double round_up(ExactAccumulator &sum) {
+    const double v = sum.value();
+    if (!std::isfinite(v)) {
+        return kInf;
+    }
+    sum.add_product({v}, /*negate=*/true);
+    return sum.sign() == ExactSign::kPositive ? cert::succ(v) : v;
+}
+
+// The smallest double that is not below q(x).
+double model_above(const QpProblem &qp, const Vec &x) {
+    ExactAccumulator twice; // x'Hx + 2 g'x; refuses what is not finite
+    for (Index i = 0; i < qp.n(); ++i) {
+        for (SpMatRM::InnerIterator it(qp.H, i); it; ++it) {
+            twice.add_product({x(i), it.value(), x(it.col())});
+            if (it.col() != i) {
+                twice.add_product({x(i), it.value(), x(it.col())});
+            }
+        }
+        twice.add_product({2.0, qp.g(i), x(i)});
+    }
+    ExactAccumulator once;
+    once.add_product({0.5, round_up(twice)}); // half of a subnormal double can be none
+    return round_up(once);
+}
+
+} // namespace
+
+const char *to_string(KernelQpRefusal r) noexcept {
+    switch (r) {
+    case Refusal::kNone:
+        return "none";
+    case Refusal::kStopped:
+        return "stopped";
+    case Refusal::kWindowElsewhere:
+        return "window_elsewhere";
+    case Refusal::kCrossedBounds:
+        return "crossed_bounds";
+    case Refusal::kInvalidInput:
+        return "invalid_input";
+    case Refusal::kIterationLimit:
+        return "iteration_limit";
+    case Refusal::kSuperbasicLimit:
+        return "superbasic_limit";
+    case Refusal::kReducedHessian:
+        return "reduced_hessian";
+    case Refusal::kMultiplierUndecided:
+        return "multiplier_undecided";
+    case Refusal::kRankUndecided:
+        return "rank_undecided";
+    case Refusal::kCurvatureUndecided:
+        return "curvature_undecided";
+    case Refusal::kDescentUncertified:
+        return "descent_uncertified";
+    case Refusal::kSideOutOfReach:
+        return "side_out_of_reach";
+    case Refusal::kFeasibilityUncertified:
+        return "feasibility_uncertified";
+    case Refusal::kInfeasibleUnproved:
+        return "infeasible_unproved";
+    case Refusal::kUnbounded:
+        return "unbounded";
+    case Refusal::kBasis:
+        return "basis";
+    case Refusal::kKernelDefect:
+        return "kernel_defect";
+    case Refusal::kProofRejected:
+        return "proof_rejected";
+    case Refusal::kReading:
+        return "reading";
+    case Refusal::kInexactRefused:
+        return "inexact_refused";
+    case Refusal::kNotFinite:
+        return "not_finite";
+    case Refusal::kWorseThanZero:
+        return "worse_than_zero";
+    case Refusal::kRepeatInfeasible:
+        return "repeat_infeasible";
+    case Refusal::kCount:
+        break;
+    }
+    return "?";
+}
+
+ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer, double tolerance) {
+    if (answer.x.size() != qp.n() || answer.lambda_e.size() != qp.me() ||
+        answer.lambda_i.size() != qp.mi()) {
+        throw std::invalid_argument(fmt::format("read_against_zero: x, lambda_e and lambda_i have "
+                                                "the sizes {}, {} and {}, expected {}, "
+                                                "{} and {}",
+                                                answer.x.size(), answer.lambda_e.size(),
+                                                answer.lambda_i.size(), qp.n(), qp.me(), qp.mi()));
+    }
+    const cert::FpEnvGuard guard;
+    ZeroStepReading out;
+    out.value_hi = model_above(qp, answer.x);
+    out.read = true;
+    for (Index j = 0; j < qp.n(); ++j) {
+        out.read = out.read && qp.lower(j) <= 0.0 && 0.0 <= qp.upper(j);
+    }
+    // The activity of a row at 0 is 0, so its right-hand side is what 0 misses, exactly.
+    const auto row = [&](double b, bool missed, double lambda) {
+        if (!missed) {
+            return;
+        }
+        out.missed = std::max(out.missed, std::abs(b));
+        // Closing the row costs something iff -lambda b > 0. A NaN adds nothing.
+        if ((lambda > 0.0 && b < 0.0) || (lambda < 0.0 && b > 0.0)) {
+            // At least 0: a tiny product is rounded down to below that.
+            const double price = cert::mul_dn(std::abs(lambda), std::abs(b));
+            out.allowance = std::max(out.allowance, cert::add_dn(out.allowance, price));
+        }
+    };
+    for (Index i = 0; i < qp.me(); ++i) {
+        row(qp.be(i), true, answer.lambda_e(i));
+    }
+    for (Index i = 0; i < qp.mi(); ++i) {
+        row(qp.bi(i), qp.bi(i) < 0.0, answer.lambda_i(i));
+    }
+    out.read = out.read && out.missed <= tolerance;
+    return out;
+}
+
+struct KernelQpAdapter::Impl {
+    explicit Impl(const QpOptions &o) : options(o) {}
+
+    // What the next start can go on from.
+    struct Kept {
+        kernel::StartingLabels labels;
+        Activity activity;
+    };
+    // What the two solves of a call have in common.
+    struct Call {
+        const KernelQpRequest &request;
+        const KernelData &data;
+        kernel::KernelInput input;
+        Vec lower; // the box with the window, as the kernel forms it
+        Vec upper;
+        KernelQpAnswer &answer;
+        Index iterations = 0;
+        Index factorizations = 0;
+    };
+
+    QpOptions options;
+    KernelQpCounters count;
+    Shape shape;
+    std::optional<basis::BasisLayer> layer;
+    KIndex factorizations = 0; // of the layer, up to the last solve
+    std::optional<Kept> kept;
+
+    void forget() noexcept {
+        kept.reset();
+        layer.reset();
+        factorizations = 0;
+    }
+
+    Refusal solve(const KernelQpRequest &request, KernelQpAnswer &answer);
+    KernelStart first_start(const Call &c, std::optional<Kept> &&last) const;
+    Refusal run(Call &c, const KernelStart &start, KernelResult &r, QpSolution &s);
+    void compare(Call &c, const QpSolution &s) const;
+    Refusal repeat(Call &c, KernelResult &r, QpSolution &s);
+    Refusal prove(Call &c, const KernelResult &r, QpSolution &s) const;
+    Refusal read(Call &c, const KernelResult &r, QpSolution &s);
+};
+
+namespace {
+
+// The answer that an empty box has without a solve, as the walk gives it.
+QpSolution empty_box(const QpProblem &qp) {
+    QpSolution s;
+    s.status = QpStatus::kInfeasible;
+    s.x = Vec::Zero(qp.n()).cwiseMax(qp.lower).cwiseMin(qp.upper);
+    s.lambda_e = Vec::Zero(qp.me());
+    s.lambda_i = Vec::Zero(qp.mi());
+    s.z = Vec::Zero(qp.n());
+    s.bound_state.assign(at(qp.n()), BoundState::kFree);
+    s.ineq_active.assign(at(qp.mi()), false);
+    s.tr_active.assign(at(qp.n()), false);
+    return s;
+}
+
+// The end of a solve as a QpSolution: the point, the labels and the multipliers, which the kernel
+// writes with g + H x = A'y + z. The sides of the window are in bound_state like bounds.
+QpSolution solution_of(const KernelData &d, const Vec &lower, const Vec &upper,
+                       const KernelResult &r) {
+    QpSolution s;
+    const Index mi = d.rows - d.me;
+    s.x = to_vec(r.x);
+    s.z = to_vec(r.bound_multipliers);
+    const Vec y = to_vec(r.row_multipliers);
+    s.lambda_e = -y.head(d.me);
+    s.lambda_i = -y.tail(mi);
+    const auto held = [&r](Index l) { return r.labels.state[at(l)] == LabelState::kNonbasic; };
+    for (Index j = 0; j < d.n; ++j) {
+        s.bound_state.push_back(lower(j) == upper(j) ? BoundState::kFixed
+                                : !held(j)           ? BoundState::kFree
+                                : r.labels.side[at(j)] == NonbasicSide::kLower
+                                    ? BoundState::kAtLower
+                                    : BoundState::kAtUpper);
+    }
+    for (Index i = 0; i < mi; ++i) {
+        s.ineq_active.push_back(held(d.n + d.me + i));
+    }
+    s.tr_active.assign(at(d.n), false);
+    return s;
+}
+
+// A side of the window is not reported as a bound (QpSolution::tr_active). Where it coincides with
+// a bound of the caller, it is that bound.
+void release_window(const KernelData &d, const Vec &lower, const Vec &upper, QpSolution &s) {
+    for (Index j = 0; j < d.n; ++j) {
+        BoundState &state = s.bound_state[at(j)];
+        const bool low = lower(j) > d.lower[at(j)];
+        const bool high = upper(j) < d.upper[at(j)];
+        if ((state == BoundState::kAtLower && low) || (state == BoundState::kAtUpper && high) ||
+            (state == BoundState::kFixed && (low || high))) {
+            state = BoundState::kFree;
+            s.z(j) = 0.0;
+            s.tr_active[at(j)] = true;
+        }
+    }
+}
+
+// From x = 0, with the equality rows and those sides that held `r` and are 0 themselves.
+KernelStart start_from_zero(const KernelData &d, const KernelResult &r) {
+    KernelStart start;
+    start.kind = StartKind::kSeeded;
+    start.labels = r.labels;
+    for (Index l = 0; l < d.n + d.rows; ++l) {
+        LabelState &state = start.labels.state[at(l)];
+        if (l >= d.n && l < d.n + d.me) {
+            state = LabelState::kNonbasic;
+        } else if (state != LabelState::kNonbasic || d.side(l, start.labels.side[at(l)]) != 0.0) {
+            state = LabelState::kBasic; // not held
+        }
+    }
+    return start;
+}
+
+} // namespace
+
+KernelStart KernelQpAdapter::Impl::first_start(const Call &c, std::optional<Kept> &&last) const {
+    KernelStart start;
+    const QpSolution *seed = c.request.seed;
+    if (seed == nullptr) {
+        return start;
+    }
+    const KernelData &d = c.data;
+    if (seed->x.size() == d.n) {
+        start.x.assign(seed->x.data(), seed->x.data() + d.n);
+    }
+    const bool bounds = static_cast<Index>(seed->bound_state.size()) == d.n;
+    const bool rows = static_cast<Index>(seed->ineq_active.size()) == d.rows - d.me;
+    if (!bounds && !rows) {
+        return start;
+    }
+    if (bounds && rows && last.has_value() &&
+        last->activity == Activity{seed->bound_state, seed->ineq_active}) {
+        start.kind = StartKind::kWarm;
+        start.labels = std::move(last->labels);
+        return start;
+    }
+    start.kind = StartKind::kSeeded;
+    start.labels.state.assign(at(d.n + d.rows), LabelState::kBasic);
+    start.labels.side.assign(at(d.n + d.rows), NonbasicSide::kLower);
+    const auto hold = [&start](Index label, NonbasicSide side) {
+        start.labels.state[at(label)] = LabelState::kNonbasic;
+        start.labels.side[at(label)] = side;
+    };
+    for (Index j = 0; bounds && j < d.n; ++j) {
+        const BoundState state = seed->bound_state[at(j)];
+        if (state == BoundState::kAtLower || state == BoundState::kAtUpper) {
+            hold(j, state == BoundState::kAtLower ? NonbasicSide::kLower : NonbasicSide::kUpper);
+        }
+    }
+    for (Index i = 0; i < d.me; ++i) {
+        hold(d.n + i, NonbasicSide::kLower);
+    }
+    for (Index i = d.me; rows && i < d.rows; ++i) {
+        if (seed->ineq_active[at(i - d.me)]) {
+            hold(d.n + i, NonbasicSide::kUpper);
+        }
+    }
+    return start;
+}
+
+// One solve. kNone: `s` is a point with its multipliers, or an end with a proof.
+Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResult &r,
+                                   QpSolution &s) {
+    kernel::KernelOptions o;
+    o.max_iterations = static_cast<KIndex>(options.max_iterations.value_or(0));
+    o.stop = c.request.stop;
+    if (!layer.has_value()) {
+        layer.emplace(o.basis);
+        factorizations = 0;
+    }
+    KernelQpAnswer &a = c.answer;
+    ++a.solves;
+    try {
+        r = kernel::minimize(c.input, start, o, *layer);
+    } catch (const std::invalid_argument &) {
+        forget();
+        r = {};
+        return Refusal::kInvalidInput;
+    }
+    const KIndex made = r.factor.working_factorizations + r.factor.rank_factorizations;
+    c.iterations += static_cast<Index>(r.iterations);
+    c.factorizations += static_cast<Index>(made - factorizations);
+    factorizations = made;
+
+    a.status = r.status;
+    a.reason = r.reason;
+    a.basis_reason = r.basis_reason;
+    a.report = r.finished ? r.finished->report : cert::SecondOrder::kUnverified;
+    a.basis_evidence = r.finished ? r.finished->evidence.basis : cert::EvidenceClass::kIndicated;
+    a.superbasics = static_cast<Index>(r.superbasics);
+    a.iterations = c.iterations;
+    a.basic_structurals = 0;
+    for (std::size_t j = 0; j < std::min(at(c.data.n), r.labels.state.size()); ++j) {
+        a.basic_structurals += r.labels.state[j] == LabelState::kBasic ? 1 : 0;
+    }
+    if (r.status == KernelStatus::kNumericalError) {
+        forget();
+    }
+    if (const Refusal why = refusal_of(r); why != Refusal::kNone) {
+        return why;
+    }
+    s = solution_of(c.data, c.lower, c.upper, r);
+    return s.x.allFinite() && s.lambda_e.allFinite() && s.lambda_i.allFinite() && s.z.allFinite()
+               ? Refusal::kNone
+               : Refusal::kNotFinite;
+}
+
+void KernelQpAdapter::Impl::compare(Call &c, const QpSolution &s) const {
+    c.answer.zero = read_against_zero(
+        c.request.qp, s, std::max(options.feasibility_tol, c.request.nlp_feasibility_tol));
+    c.answer.zero.read = c.answer.zero.read && c.request.compare_with_zero;
+}
+
+// The first point failed against 0. Each way out has its counter.
+Refusal KernelQpAdapter::Impl::repeat(Call &c, KernelResult &r, QpSolution &s) {
+    ++count.zero_failed;
+    c.answer.zero_first_excess = c.answer.zero.excess();
+    if (c.answer.report == cert::SecondOrder::kConvex ||
+        c.answer.report == cert::SecondOrder::kDeclared) {
+        ++count.zero_failed_convex;
+        count.zero_excess_convex = std::max(count.zero_excess_convex, c.answer.zero.excess());
+    }
+    c.answer.zero = {};
+    const KernelStart start = start_from_zero(c.data, r);
+    Refusal why = run(c, start, r, s);
+    if (why == Refusal::kNone && r.status == KernelStatus::kInfeasible) {
+        ++count.zero_repeat_infeasible;
+        return Refusal::kRepeatInfeasible;
+    }
+    if (!is_point(r.status)) {
+        ++count.zero_repeat_no_point;
+        return why;
+    }
+    bool holds = false;
+    if (why == Refusal::kNone) {
+        compare(c, s);
+        holds = c.answer.zero.holds();
+        if (!holds && c.answer.zero.missed == 0.0) {
+            ++count.zero_failed_again;
+            return Refusal::kWorseThanZero;
+        }
+        why = read(c, r, s);
+    }
+    c.answer.zero_holds = why != Refusal::kNone || holds;
+    ++(why != Refusal::kNone ? count.zero_repeat_refused
+       : holds               ? count.zero_repaired
+                             : count.zero_given_unproved);
+    return why;
+}
+
+Refusal KernelQpAdapter::Impl::prove(Call &c, const KernelResult &r, QpSolution &s) const {
+    const QpProblem &qp = c.request.qp;
+    // The proof has signs of its own: y as it is, y >= 0 on the rows with an upper side only.
+    const Vec y = to_vec(r.multipliers);
+    Vec proof_e = y.head(qp.me());
+    Vec proof_i = y.tail(qp.mi());
+    cert::FarkasInput in;
+    in.ae = cert::csr_view(qp.Ae);
+    in.be = view(qp.be);
+    in.ai = cert::csr_view(qp.Ai);
+    in.bi = view(qp.bi);
+    in.lower = view(c.lower);
+    in.upper = view(c.upper);
+    in.y_e = view(proof_e);
+    in.y_i = view(proof_i);
+    // The verifier would read a negative entry of y_i as 0, and this vector is given out.
+    if (!(proof_i.array() >= 0.0).all() ||
+        cert::verify_farkas_exact(in).verdict != cert::FarkasVerdict::kCertified) {
+        return Refusal::kProofRejected;
+    }
+    s.status = QpStatus::kInfeasible;
+    s.lambda_e.setZero();
+    s.lambda_i.setZero();
+    s.z.setZero();
+    release_window(c.data, c.lower, c.upper, s);
+    c.answer.solution = std::move(s);
+    c.answer.proof_e = std::move(proof_e);
+    c.answer.proof_i = std::move(proof_i);
+    return Refusal::kNone;
+}
+
+Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &s) {
+    QpProblem cut = c.request.qp;
+    cut.lower = c.lower;
+    cut.upper = c.upper;
+    WorkingSet ws(c.data.n, c.request.qp.mi());
+    ws.bound_state() = s.bound_state;
+    for (Index i = 0; i < c.request.qp.mi(); ++i) {
+        if (s.ineq_active[at(i)]) {
+            ws.add_ineq(i);
+        }
+    }
+    const cert::SecondOrder report = c.answer.report;
+    const bool second_order = report == cert::SecondOrder::kConvex ||
+                              report == cert::SecondOrder::kDeclared ||
+                              report == cert::SecondOrder::kCertifiedStrict;
+    Vec z;
+    s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
+                                         -1, second_order, &z);
+    const auto refuse = [&](Refusal why) {
+        c.answer.solution.certificate = s.certificate;
+        return why;
+    };
+    if (!s.certificate.holds && !certificate_reason_is_inexact(s.certificate.reason)) {
+        return refuse(Refusal::kReading);
+    }
+    s.status = s.certificate.holds ? QpStatus::kOptimal : QpStatus::kInexact;
+    s.z = std::move(z);
+    (void)certified_bound_export(cut, s.x, s.z, s.bound_state);
+    for (Index j = 0; j < c.data.n; ++j) {
+        if (s.bound_state[at(j)] != ws.bound_state()[at(j)]) {
+            s.bound_exports.push_back(j);
+        }
+    }
+    release_window(c.data, c.lower, c.upper, s);
+    if (s.status == QpStatus::kInexact) {
+        s.inexact_reason = public_inexact_reason(s.certificate.reason);
+        if (const QpInexactBounds *b = c.request.inexact; b != nullptr) {
+            TerminalCertificate reading = s.certificate;
+            if (b->caller_units) { // as resolve_qp_inexact
+                reading.dual_sign = caller_dual_sign(b->units, s.lambda_i, s.z, s.bound_state);
+            }
+            if (qp_inexact_verdict(reading, *b) != QpInexactVerdict::kAccepted) {
+                return refuse(Refusal::kInexactRefused);
+            }
+        }
+    }
+    s.second_order =
+        make_second_order_report(qp_convexity_basis(c.request.qp), std::nullopt,
+                                 s.certificate.weakly_active, options.hessian_known_convex);
+    count.optimal_read_inexact +=
+        r.status == KernelStatus::kOptimal && s.status == QpStatus::kInexact ? 1 : 0;
+    count.inexact_read_optimal +=
+        r.status == KernelStatus::kInexact && s.status == QpStatus::kOptimal ? 1 : 0;
+    kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
+    c.answer.solution = std::move(s);
+    return Refusal::kNone;
+}
+
+Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAnswer &answer) {
+    const QpProblem &qp = request.qp;
+    if (shape != shape_of(qp)) {
+        forget();
+        shape = shape_of(qp);
+    }
+    std::optional<Kept> last = std::exchange(kept, std::nullopt); // set anew by an answer
+    // The walk's rule for an empty box, in its arithmetic.
+    if ((qp.lower.array() > qp.upper.array() + options.feasibility_tol).any()) {
+        answer.solution = empty_box(qp);
+        return Refusal::kNone;
+    }
+    if ((qp.lower.array() > qp.upper.array()).any()) {
+        return Refusal::kCrossedBounds;
+    }
+
+    const KernelData data(qp);
+    Call c{request,     data,        data.input(qp, options, request.radius),
+           Vec(data.n), Vec(data.n), answer};
+    const bool window = std::isfinite(request.radius);
+    const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
+    for (Index j = 0; j < data.n; ++j) {
+        const double lower = data.lower[at(j)];
+        const double upper = data.upper[at(j)];
+        if (centre != nullptr && centre->size() == data.n &&
+            !(std::clamp((*centre)(j), lower, upper) == std::clamp(0.0, lower, upper))) {
+            return Refusal::kWindowElsewhere;
+        }
+        const cert::Window w = window ? cert::window_around_origin(lower, upper, request.radius)
+                                      : cert::Window{lower, upper};
+        c.lower(j) = w.lower;
+        c.upper(j) = w.upper;
+    }
+
+    const KernelStart start = first_start(c, std::move(last));
+    answer.start = start.kind;
+    ++(start.kind == StartKind::kCold     ? count.cold
+       : start.kind == StartKind::kSeeded ? count.seeded
+                                          : count.warm);
+    KernelResult r;
+    QpSolution s;
+    Refusal why = run(c, start, r, s);
+    if (why == Refusal::kNone) {
+        if (r.status == KernelStatus::kInfeasible) {
+            why = prove(c, r, s);
+        } else {
+            compare(c, s);
+            count.zero_read += answer.zero.read ? 1 : 0;
+            why = !answer.zero.read || answer.zero.holds() ? read(c, r, s) : repeat(c, r, s);
+        }
+    }
+    if (why == Refusal::kNone) {
+        answer.solution.counters.minor_iters = c.iterations;
+        answer.solution.counters.factorizations = c.factorizations;
+    }
+    return why;
+}
+
+KernelQpAdapter::KernelQpAdapter(const QpOptions &options) {
+    const auto positive = [](double v) { return std::isfinite(v) && v > 0.0; };
+    if (!positive(options.feasibility_tol) || !positive(options.optimality_tol)) {
+        throw std::invalid_argument(
+            fmt::format("KernelQpAdapter: the tolerances must be finite and > 0, got {} and {}",
+                        options.feasibility_tol, options.optimality_tol));
+    }
+    if (options.max_iterations.has_value() && *options.max_iterations < 1) {
+        throw std::invalid_argument(fmt::format(
+            "KernelQpAdapter: max_iterations must be >= 1, got {}", *options.max_iterations));
+    }
+    impl_ = std::make_unique<Impl>(options);
+}
+KernelQpAdapter::~KernelQpAdapter() = default;
+KernelQpAdapter::KernelQpAdapter(KernelQpAdapter &&) noexcept = default;
+KernelQpAdapter &KernelQpAdapter::operator=(KernelQpAdapter &&) noexcept = default;
+
+KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
+    if (!(request.radius >= 0.0)) {
+        throw std::invalid_argument(
+            fmt::format("KernelQpAdapter::solve: the radius must be >= 0, got {}", request.radius));
+    }
+    if (!(request.nlp_feasibility_tol >= 0.0) || !std::isfinite(request.nlp_feasibility_tol)) {
+        throw std::invalid_argument(fmt::format(
+            "KernelQpAdapter::solve: nlp_feasibility_tol must be finite and >= 0, got {}",
+            request.nlp_feasibility_tol));
+    }
+    request.qp.validate();
+    request.qp.validate_values("KernelQpAdapter::solve");
+    if (request.seed != nullptr) {
+        validate_bound_states(request.seed->bound_state, "KernelQpAdapter::solve: the seed");
+    }
+
+    KernelQpAnswer answer;
+    try {
+        answer.refusal = impl_->solve(request, answer);
+    } catch (...) {
+        impl_->forget();
+        throw;
+    }
+    KernelQpCounters &count = impl_->count;
+    ++count.asked;
+    if (!answer.usable()) {
+        ++count.refused[static_cast<std::size_t>(answer.refusal)];
+    } else {
+        ++(answer.solution.status == QpStatus::kOptimal   ? count.optimal
+           : answer.solution.status == QpStatus::kInexact ? count.inexact
+                                                          : count.infeasible);
+    }
+    return answer;
+}
+
+const KernelQpCounters &KernelQpAdapter::counters() const noexcept { return impl_->count; }
+void KernelQpAdapter::forget() noexcept { impl_->forget(); }
+
+} // namespace hven::detail
