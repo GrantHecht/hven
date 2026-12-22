@@ -21,9 +21,11 @@
 #include <vector>
 
 #include <Eigen/Core>
+#include <Eigen/SparseCore>
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_problem_model.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/model/nlp.h>
@@ -35,6 +37,7 @@ namespace {
 
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
+using Sparse = Eigen::SparseMatrix<double, Eigen::RowMajor>;
 using hven::EvaluationError;
 using hven::Index;
 using hven::Problem;
@@ -873,48 +876,186 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     }
 }
 
-// Nor is a claim about the model made at a point that could not be measured.
-TEST(SqpEvaluationErrors, AFailedFinalMeasurementWithdrawsAnInfeasibleVerdict) {
-    constexpr double s = 1e-9; // a^2 + u^2 + 1 == 0 with a = x0, u = s x1
+// a^2 + u^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u).
+Def badly_scaled_infeasible(double s, double weight) {
     Def d = shifted_circle();
-    d.label = "badly_scaled_shifted_circle";
+    d.label = "badly_scaled_infeasible";
     d.x0 = vec2(1.0, 0.5 / s);
-    d.f = [](const VectorXd &x) { return x(0) + s * x(1); };
-    d.grad = [](const VectorXd &) { return vec2(1.0, s); };
-    d.g = [](const VectorXd &x) {
+    d.f = [s, weight](const VectorXd &x) { return weight * (x(0) + s * x(1)); };
+    d.grad = [s, weight](const VectorXd &) { return vec2(weight, weight * s); };
+    d.g = [s](const VectorXd &x) {
         return VectorXd::Constant(1, x(0) * x(0) + s * x(1) * (s * x(1)) + 1.0);
     };
-    d.jac = [](const VectorXd &x) {
+    d.jac = [s](const VectorXd &x) {
         return MatrixXd(vec2(2.0 * x(0), 2.0 * s * (s * x(1))).transpose());
     };
-    d.hess = [](const VectorXd &, double, const VectorXd &l) {
+    d.hess = [s](const VectorXd &, double, const VectorXd &l) {
         MatrixXd H = MatrixXd::Zero(2, 2);
         H(0, 0) = 2.0 * l(0);
         H(1, 1) = 2.0 * l(0) * s * s;
         return H;
     };
-    SqpOptions o;
-    o.column_scaling = hven::SqpColumnScaling::kAlways;
-    auto clean_nlp = make(d);
-    const Outcome clean = run(clean_nlp, o);
-    ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
-    ASSERT_TRUE(clean.r.infeasibility_certified) << clean.r.message;
-    ASSERT_TRUE(clean.r.scaling.columns_active) << "premise";
-    const std::size_t index = clean_nlp->indices(Kind::kGrad).back();
-    ASSERT_EQ(clean_nlp->log[index].x, clean.r.x) << "premise: a final measurement";
-    for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
-        SCOPED_TRACE(mode == Mode::kThrow ? "throw" : "nan");
-        auto nlp = make(d, mode);
-        nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
-        const Outcome t = run(nlp, o);
-        ASSERT_FALSE(t.threw_evaluation);
-        EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
-        EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteIterate) << t.r.message;
-        EXPECT_FALSE(t.r.infeasibility_certified);
-        EXPECT_EQ(t.r.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
-        EXPECT_EQ(t.r.evaluation_errors.count, 1);
-        expect_same_answer(t.r, clean.r);
-        expect_unmeasured(t.r);
+    return d;
+}
+
+// The cases of final_cases(), each ending with a certified infeasible verdict.
+std::vector<FinalCase> infeasible_final_cases() {
+    std::vector<FinalCase> out = final_cases();
+    out[0].def = badly_scaled_infeasible(1.0, 1e4);
+    out[1].def = badly_scaled_infeasible(1e-9, 1.0);
+    out[2].def = badly_scaled_infeasible(1e-9, 1e4);
+    return out;
+}
+
+// The same problem (equality rows only) as a native model, which asks for the constraints each time
+// they are read: the adapter of an Nlp has them kept from the point's own evaluation.
+class NativeModel : public hven::detail::NlpModel {
+  public:
+    explicit NativeModel(std::shared_ptr<RecordingNlp> nlp) : nlp_(std::move(nlp)) {}
+    Index n() const override { return nlp_->d.x0.size(); }
+    Index me() const override { return nlp_->d.gl.size(); }
+    Index mi() const override { return 0; }
+    const VectorXd &lower() const override { return nlp_->d.xl; }
+    const VectorXd &upper() const override { return nlp_->d.xu; }
+    VectorXd start_point() const override { return nlp_->d.x0; }
+    double eval_f(const VectorXd &x) const override { return nlp_->eval_f(x); }
+    VectorXd eval_grad(const VectorXd &x) const override {
+        VectorXd out(n());
+        nlp_->eval_grad_f(x, out);
+        return out;
+    }
+    VectorXd eval_ce(const VectorXd &x) const override {
+        VectorXd out(me());
+        nlp_->eval_g(x, out);
+        return out - nlp_->d.gl;
+    }
+    VectorXd eval_ci(const VectorXd &) const override { return VectorXd(0); }
+    Sparse eval_jac_e(const VectorXd &x) const override {
+        VectorXd values(me() * n());
+        nlp_->eval_jacobian(x, values);
+        std::vector<Eigen::Triplet<double>> entries;
+        for (Index r = 0, k = 0; r < me(); ++r) {
+            for (Index c = 0; c < n(); ++c, ++k) {
+                entries.emplace_back(r, c, values(k));
+            }
+        }
+        return sparse(me(), entries);
+    }
+    Sparse eval_jac_i(const VectorXd &) const override { return Sparse(0, n()); }
+    Sparse eval_hess(const VectorXd &x, double of, const VectorXd &lambda_e,
+                     const VectorXd &) const override {
+        VectorXd values(n() * (n() + 1) / 2);
+        nlp_->eval_hessian(x, of, lambda_e, values);
+        std::vector<Eigen::Triplet<double>> entries; // the upper triangle
+        for (Index r = 0, k = 0; r < n(); ++r) {
+            for (Index c = 0; c <= r; ++c, ++k) {
+                entries.emplace_back(c, r, values(k));
+            }
+        }
+        return sparse(n(), entries);
+    }
+
+  private:
+    Sparse sparse(Index rows, const std::vector<Eigen::Triplet<double>> &entries) const {
+        Sparse out(rows, n());
+        out.setFromTriplets(entries.begin(), entries.end());
+        out.makeCompressed();
+        return out;
+    }
+    std::shared_ptr<RecordingNlp> nlp_;
+};
+
+SqpResult run_native(const std::shared_ptr<RecordingNlp> &nlp, const SqpOptions &o) {
+    hven::detail::SqpSolverImpl solver(o);
+    return solver.solve(NativeModel(nlp), nlp->d.x0);
+}
+
+// The calls that the last `measurements` measurements of the point made.
+std::vector<std::size_t> final_calls(const RecordingNlp &nlp, Kind kind, std::size_t measurements) {
+    const std::vector<std::size_t> at = nlp.indices(kind);
+    return {at.end() - static_cast<std::ptrdiff_t>(measurements), at.end()};
+}
+
+// An infeasible verdict is about the constraints. It is withdrawn where they could not be measured.
+TEST(SqpEvaluationErrors, AnInfeasibleVerdictDoesNotOutliveItsConstraints) {
+    for (const FinalCase &c : infeasible_final_cases()) {
+        auto clean_nlp = make(c.def);
+        const SqpResult clean = run_native(clean_nlp, c.options);
+        SCOPED_TRACE(c.label);
+        ASSERT_EQ(clean.status, SolveStatus::kInfeasible);
+        ASSERT_TRUE(clean.infeasibility_certified);
+        ASSERT_EQ(clean.scaling.columns_active, c.label != "rows") << "premise";
+        // A measurement reads the values and the Jacobian, then the objective, with which the
+        // values are read again and not used.
+        std::vector<std::size_t> reads = final_calls(*clean_nlp, Kind::kJac, c.measurements);
+        const std::vector<std::size_t> g = final_calls(*clean_nlp, Kind::kG, 2 * c.measurements);
+        for (std::size_t i = 0; i < g.size(); i += 2) {
+            reads.push_back(g[i]);
+        }
+        const std::size_t first = std::min(reads.front(), g.front());
+        for (std::size_t i = first; i < clean_nlp->log.size(); ++i) {
+            ASSERT_TRUE(near(clean_nlp->log[i].x, clean.x, 0.0)) << "premise: call " << i;
+        }
+        for (const std::size_t index : reads) {
+            for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                SCOPED_TRACE(fmt::format("{} {} call {}", name(clean_nlp->log[index].kind),
+                                         mode == Mode::kThrow ? "throw" : "nan", index));
+                auto nlp = make(c.def, mode);
+                nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
+                const SqpResult r = run_native(nlp, c.options);
+                EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+                EXPECT_EQ(r.stop_reason, StopReason::kNonFiniteIterate);
+                EXPECT_FALSE(r.infeasibility_certified);
+                EXPECT_EQ(r.infeasibility_second_order, hven::SecondOrderCheckState::kNotRun);
+                EXPECT_EQ(r.evaluation_errors.count, 1);
+                expect_same_answer(r, clean);
+                expect_unmeasured(r);
+            }
+        }
+    }
+}
+
+// It stays where the objective alone failed, and what the constraints say is reported.
+TEST(SqpEvaluationErrors, AnInfeasibleVerdictOutlivesItsObjective) {
+    for (const FinalCase &c : infeasible_final_cases()) {
+        auto clean_nlp = make(c.def);
+        const Outcome clean = run(clean_nlp, c.options);
+        SCOPED_TRACE(c.label);
+        ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
+        ASSERT_TRUE(clean.r.infeasibility_certified) << clean.r.message;
+        ASSERT_TRUE(std::isfinite(clean.r.f));
+        for (const Kind kind : {Kind::kF, Kind::kGrad}) {
+            for (const std::size_t index : final_calls(*clean_nlp, kind, c.measurements)) {
+                ASSERT_TRUE(near(clean_nlp->log[index].x, clean.r.x, 1e-6)) << "premise";
+                for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+                    SCOPED_TRACE(fmt::format("{} {} call {}", name(kind),
+                                             mode == Mode::kThrow ? "throw" : "nan", index));
+                    auto nlp = make(c.def, mode);
+                    nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
+                    const Outcome t = run(nlp, c.options);
+                    ASSERT_FALSE(t.threw_evaluation);
+                    EXPECT_EQ(t.r.status, SolveStatus::kInfeasible) << t.r.message;
+                    EXPECT_EQ(t.r.stop_reason, clean.r.stop_reason);
+                    EXPECT_TRUE(t.r.infeasibility_certified);
+                    EXPECT_EQ(t.r.infeasibility_second_order, clean.r.infeasibility_second_order);
+                    EXPECT_NE(t.r.message.find("final measurement"), std::string::npos)
+                        << t.r.message;
+                    EXPECT_EQ(t.r.evaluation_errors.count, 1);
+                    EXPECT_EQ(t.r.x, clean.r.x);
+                    EXPECT_EQ(t.r.lambda, clean.r.lambda);
+                    EXPECT_TRUE(std::isnan(t.r.f));
+                    EXPECT_TRUE(std::isnan(t.r.stationarity));
+                    EXPECT_NEAR(t.r.feasibility, clean.r.feasibility, 1e-12);
+                    EXPECT_NEAR(t.r.convergence.feasibility, clean.r.convergence.feasibility,
+                                1e-12);
+                    EXPECT_NEAR(t.r.complementarity, clean.r.complementarity, 1e-12);
+                    for (std::size_t i = index + 1; i < nlp->log.size(); ++i) {
+                        EXPECT_NE(nlp->log[i].kind, Kind::kF)
+                            << "the point that had just failed was evaluated again";
+                    }
+                }
+            }
+        }
     }
 }
 

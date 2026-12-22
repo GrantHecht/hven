@@ -268,6 +268,9 @@ enum class StopReason {
     /// caller's units fails. The iterate had been evaluated with success, so it is
     /// returned with its multipliers; only the diagnostics that could not be
     /// measured read NaN, and the message names the final measurement.
+    /// kInfeasible stays where only the objective or its gradient failed: the
+    /// verdict is about the constraints, and those were measured. `f` and
+    /// `stationarity` then read NaN.
     kNonFiniteIterate = 5,
     /// Every trial evaluation of an iteration failed (EvaluationError or a
     /// non-finite value), the iterate was not acceptable and feasibility

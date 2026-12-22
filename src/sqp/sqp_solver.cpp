@@ -3213,14 +3213,31 @@ struct FinalMeasurement {
     NlpEval ev;
     SqpKkt kkt;
     std::string failure;
+    // The failure is the objective's (its value or its gradient) and the constraint values and
+    // Jacobians of `ev` are measured. Set for an infeasible verdict only.
+    bool only_objective_failed = false;
 };
-FinalMeasurement final_measurement(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e,
-                                   const Vec &lambda_i, double bound_tol, EvaluationErrors &log) {
+// A verdict that the constraints cannot be met does not depend on the objective, so for one the
+// constraints are read first, by themselves: an objective that throws then leaves them measured,
+// and nothing that has failed is asked for again.
+FinalMeasurement final_measurement(AssemblyEvalSeam &seam, SolveStatus verdict, const Vec &x,
+                                   const Vec &lambda_e, const Vec &lambda_i, double bound_tol,
+                                   EvaluationErrors &log) {
     FinalMeasurement m;
+    bool constraints_measured = false;
     try {
-        m.ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        if (verdict == SolveStatus::kInfeasible) {
+            m.ev = seam.eval_constraints(x);
+            constraints_measured =
+                m.ev.ce.allFinite() && m.ev.ci.allFinite() && jacobian_values_finite(m.ev);
+            seam.add_objective(m.ev, x);
+        } else {
+            m.ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        }
     } catch (const EvaluationError &e) {
-        m.ev = unevaluable_bundle(seam);
+        if (!constraints_measured) {
+            m.ev = unevaluable_bundle(seam);
+        }
         m.failure =
             std::string("EvaluationError in the final measurement of the returned point: ") +
             e.what();
@@ -3233,8 +3250,30 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, const Vec &x, const V
     }
     if (!m.failure.empty()) {
         note_evaluation_error(log, m.failure);
+        m.only_objective_failed =
+            constraints_measured && !(std::isfinite(m.ev.f) && m.ev.grad.allFinite());
     }
     return m;
+}
+
+// The diagnostics that need no objective, at the returned point and prices; stationarity does.
+void measure_without_objective(SqpResult &out, const AssemblyEvalSeam &seam, const Vec &ce,
+                               const Vec &ci, double bound_tol) {
+    auto &rows = detail::engine_rows(out);
+    if (ce.size() != seam.me() || ci.size() != seam.mi() || rows.lambda_i.size() != seam.mi() ||
+        out.x.size() != seam.n() || out.z.size() != seam.n()) {
+        return;
+    }
+    const detail::DeclaredDiagnostics d = detail::compute_declared_diagnostics_from_grad_lag(
+        out.x, rows.lambda_i, out.z, Vec::Zero(seam.n()), ce, ci, seam.lower(), seam.upper(), {},
+        bound_tol);
+    rows.feasibility_e = d.feasibility_e;
+    rows.feasibility_i = d.feasibility_i;
+    rows.ce = ce;
+    rows.ci = ci;
+    out.feasibility = detail::combine_feasibility(d.feasibility_e, d.feasibility_i);
+    out.convergence.feasibility = out.feasibility;
+    out.complementarity = d.complementarity;
 }
 
 // The derivatives of an accepted (or about-to-be-judged) point. A failure is
@@ -4592,6 +4631,12 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     // variables is not the caller's: every diagnostic is then unmeasured.
     if (returned_point_failed_) {
         clear_diagnostics(out);
+        if (out.status == SolveStatus::kInfeasible) {
+            // Only the objective failed (finish). The rows are the caller's; the box is read here.
+            measure_without_objective(out, seam, Vec(detail::engine_rows(out).ce),
+                                      Vec(detail::engine_rows(out).ci),
+                                      opts_.common.feasibility_tol);
+        }
     }
     const bool measurable = !returned_point_failed_ && out.x.size() == n && out.x.allFinite() &&
                             detail::engine_rows(out).lambda_e.size() == seam.me() &&
@@ -4601,8 +4646,8 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         // terminal residuals and the bound prices describe the problem the caller
         // posed rather than being mapped back through the factors.
         const FinalMeasurement measured = final_measurement(
-            seam, out.x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i,
-            opts_.common.feasibility_tol, out.evaluation_errors);
+            seam, out.status, out.x, detail::engine_rows(out).lambda_e,
+            detail::engine_rows(out).lambda_i, opts_.common.feasibility_tol, out.evaluation_errors);
         ++out.counters.evals_full;
         const NlpEval &ev = measured.ev;
         const SqpKkt &k = measured.kkt;
@@ -4635,6 +4680,9 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
             if (!std::isnan(out.complementarity)) {
                 out.complementarity = dd.complementarity;
             }
+        } else if (measured.only_objective_failed) {
+            fail_objective_measurement(out, measured.failure);
+            measure_without_objective(out, seam, ev.ce, ev.ci, opts_.common.feasibility_tol);
         } else {
             fail_final_measurement(out, measured.failure);
         }
@@ -13973,7 +14021,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // warm_start` reads this seam after solve_impl returns.
         seam.install_scaling(detail::ProblemScaling{});
         const FinalMeasurement measured =
-            final_measurement(seam, x, pre_sweep_lambda_e, pre_sweep_lambda_i,
+            final_measurement(seam, status, x, pre_sweep_lambda_e, pre_sweep_lambda_i,
                               opts_.common.feasibility_tol, out.evaluation_errors);
         ++out.counters.evals_full;
         const NlpEval &caller_ev = measured.ev;
@@ -14036,6 +14084,10 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             caller_scale_declared.duals_measured = true;
             caller_scale_declared.lambda_i_at = detail::engine_rows(out).lambda_i;
             caller_scale_declared.z_at = out.z;
+        } else if (measured.only_objective_failed) {
+            fail_objective_measurement(out, measured.failure);
+            measure_without_objective(out, seam, caller_ev.ce, caller_ev.ci,
+                                      opts_.common.feasibility_tol);
         } else {
             fail_final_measurement(out, measured.failure);
         }
@@ -14196,6 +14248,13 @@ void SqpSolverImpl::fail_final_measurement(SqpResult &out, const std::string &wh
     } else {
         unmeasured_reason_ = why;
     }
+}
+
+void SqpSolverImpl::fail_objective_measurement(SqpResult &out, const std::string &why) {
+    returned_point_failed_ = true;
+    clear_diagnostics(out);
+    out.f = std::numeric_limits<double>::quiet_NaN();
+    unmeasured_reason_ = why;
 }
 
 bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult &out, const Vec &x,

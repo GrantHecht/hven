@@ -2739,6 +2739,10 @@ class SqpSolverImpl {
     // and kOptimal, kAcceptable and kInfeasible become kNumericalError, kNonFiniteIterate; the
     // point and its multipliers stay, return-best never replaces them.
     void fail_final_measurement(SqpResult &out, const std::string &why);
+    // THE SAME, for an infeasible verdict whose constraints were measured and whose objective was
+    // not: a verdict about the constraints does not depend on the failed quantity and stays. `f`
+    // and the diagnostics become NaN; measure_without_objective fills those that need no objective.
+    void fail_objective_measurement(SqpResult &out, const std::string &why);
 
     // THE PER-VARIABLE BOUND-ACTIVITY TOLERANCE OF THE CONVERGENCE MEASUREMENT, or
     // empty for the scalar `feas_tol` every other driver uses. Set only by the restoration

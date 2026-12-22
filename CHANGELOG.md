@@ -149,13 +149,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   measures the point it returns once more, in your units. A model that threw `EvaluationError`
   there escaped `solve()`, and with column scaling (on by default for badly scaled problems)
   `last_result()` held the start point instead of the answer; a model that returned a non-finite
-  value there gave `kOptimal` with NaN residuals. Such a solve now returns the
-  iterate it had reached with its multipliers (whatever `common.return_best` says), NaN for the
-  diagnostics it could not measure, and one count in `evaluation_errors`; `kOptimal`,
-  `kAcceptable` and `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`,
-  and any other status stays, with the failed measurement named in the message. A point that has
-  just failed is not evaluated again. Any other
-  exception thrown there still propagates, and `last_result()` holds what the solve had reached.
+  value there gave `kOptimal` with NaN residuals. Such a solve now returns the iterate it had
+  reached with its multipliers (whatever `common.return_best` says), NaN for the diagnostics it
+  could not measure, and one count in `evaluation_errors`; `kOptimal`, `kAcceptable` and
+  `kInfeasible` become `kNumericalError` with stop reason `kNonFiniteIterate`, and any other
+  status stays, with the failed measurement named in the message. `kInfeasible` stays too, with
+  `f` NaN, where the constraints were measured and only the objective or its gradient failed. A
+  point that has just failed is not evaluated again. Any other exception thrown there still
+  propagates, and `last_result()` holds what the solve had reached.
 - **Fixed: an exit that clears `lambda` clears `z` too.** A restoration that ended where the model
   is not finite (`kRestorationNonFinite`) returned the bound multipliers that belong to the
   discarded row multipliers; `z` is now zero there, in the warm start as well, and `stationarity`

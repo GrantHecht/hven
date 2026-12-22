@@ -42,6 +42,7 @@
 // the seed is the negative zero the seam actually uses.
 
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -360,6 +361,22 @@ bool hessians_differ(const SpMatRM &left, const SpMatRM &right) {
 // ---------------------------------------------------------------------------
 // Battery 1: bit-identity against the free functions
 // ---------------------------------------------------------------------------
+
+TEST(AggregateEvalSeamIdentity, TheConstraintsThenTheObjectiveAreEvalNlp) {
+    for (const SeamFixture &fixture : fixtures()) {
+        NlpModelAssembly aggregate(fixture.model_);
+        AssemblyEvalSeam seam(aggregate);
+        for (const Vec &x : fixture.points_) {
+            SCOPED_TRACE(fixture.name_ + " at " + std::to_string(x[0]));
+            NlpEval ev = seam.eval_constraints(x);
+            EXPECT_TRUE(std::isnan(ev.f));
+            EXPECT_TRUE(ev.grad.array().isNaN().all());
+            EXPECT_FALSE(ev.all_finite);
+            seam.add_objective(ev, x);
+            expect_same_eval(ev, eval_nlp(*fixture.model_, x));
+        }
+    }
+}
 
 TEST(AggregateEvalSeamIdentity, EvalNlpReproducesTheFreeFunction) {
     for (const SeamFixture &fixture : fixtures()) {

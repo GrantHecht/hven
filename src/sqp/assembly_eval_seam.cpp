@@ -39,6 +39,13 @@ constexpr double kSubproblemInfiniteBound = std::numeric_limits<double>::infinit
 /// argument in full.
 inline constexpr double kArenaSeed = -0.0;
 
+/// The location table of a residual arena: every row lands in its own place.
+std::vector<int> identity_rows(Index count) {
+    std::vector<int> rows(static_cast<std::size_t>(count));
+    std::iota(rows.begin(), rows.end(), 0);
+    return rows;
+}
+
 /// One domain's claims, in the walk order the provider handed them out.
 struct DomainClaims {
     std::vector<int> rows_; ///< matrix-local row per claim, in walk order
@@ -752,6 +759,66 @@ NlpEval AssemblyEvalSeam::eval_nlp_values(const Vec &x) {
     ev.Je = SpMatRM(equality_rows_, primal_vars_);
     ev.Ji = SpMatRM(inequality_rows_, primal_vars_);
     return ev;
+}
+
+NlpEval AssemblyEvalSeam::eval_constraints(const Vec &x) {
+    this->relay_if_stale();
+
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    NlpEval ev;
+    ev.f = nan;
+    ev.grad = Vec::Constant(primal_vars_, nan);
+    ev.ce.setConstant(equality_rows_, kArenaSeed);
+    ev.ci.setConstant(inequality_rows_, kArenaSeed);
+    this->seed_kkt_segment(equality_jacobian_);
+    this->seed_kkt_segment(inequality_jacobian_);
+
+    const std::vector<int> rows = identity_rows(std::max(equality_rows_, inequality_rows_));
+    const RhsLocationTable equality_table(rows.data(), static_cast<int>(equality_rows_));
+    const RhsLocationTable inequality_table(rows.data(), static_cast<int>(inequality_rows_));
+    RhsScatterView rhs;
+    rhs.equality_residuals = {ev.ce.data(), static_cast<int>(equality_rows_), &equality_table};
+    rhs.inequality_residuals = {ev.ci.data(), static_cast<int>(inequality_rows_),
+                                &inequality_table};
+    const Vec no_multipliers;
+    aggregate_->assemble(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
+                         kRequestConstraintResidualsAndJacobian, this->kkt_view(), rhs);
+    this->publish_matrix(equality_jacobian_, equality_pattern_, ev.Je);
+    this->publish_matrix(inequality_jacobian_, inequality_pattern_, ev.Ji);
+
+    this->scale_values(ev);
+    this->scale_derivatives(ev, /*include_gradient=*/false);
+    ev.all_finite = false;
+    return ev;
+}
+
+void AssemblyEvalSeam::add_objective(NlpEval &ev, const Vec &x) {
+    this->relay_if_stale();
+    this->require_bundle_matches_layout(ev, "add_objective");
+
+    double f = kArenaSeed;
+    Vec ce = Vec::Constant(equality_rows_, kArenaSeed);
+    Vec ci = Vec::Constant(inequality_rows_, kArenaSeed);
+    gradient_arena_.setConstant(gradient_arena_.size(), kArenaSeed);
+    const std::vector<int> rows = identity_rows(std::max(equality_rows_, inequality_rows_));
+    const RhsLocationTable equality_table(rows.data(), static_cast<int>(equality_rows_));
+    const RhsLocationTable inequality_table(rows.data(), static_cast<int>(inequality_rows_));
+    RhsScatterView rhs;
+    rhs.objective = &f;
+    rhs.objective_gradient = this->gradient_view();
+    rhs.equality_residuals = {ce.data(), static_cast<int>(equality_rows_), &equality_table};
+    rhs.inequality_residuals = {ci.data(), static_cast<int>(inequality_rows_), &inequality_table};
+    const Vec no_multipliers;
+    aggregate_->assemble(CandidatePoint{x, no_multipliers, no_multipliers, 1.0},
+                         kRequestObjectiveGradientAndConstraints, KktScatterView{}, rhs);
+
+    ev.f = scaling_.active ? scaling_.obj * f : f;
+    ev.grad = gradient_arena_;
+    if (scaling_.active) {
+        ev.grad *= scaling_.obj;
+    }
+    ev.all_finite =
+        std::isfinite(ev.f) && ev.grad.allFinite() && ev.ce.allFinite() && ev.ci.allFinite();
 }
 
 void AssemblyEvalSeam::refresh_derivatives(NlpEval &ev, const Vec &x) {

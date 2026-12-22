@@ -144,6 +144,27 @@ class AssemblyEvalSeam {
     /// @return the bundle.
     NlpEval eval_nlp_values(const Vec &x);
 
+    /// @brief The constraint half of eval_nlp alone: cE, cI, Je, Ji. The model's objective
+    ///        and its gradient are not called; f and grad are NaN and `all_finite` is false.
+    ///
+    /// With add_objective, a full evaluation in which a failure of the objective is told from a
+    /// failure of the constraints without evaluating anything twice at a point that failed.
+    ///
+    /// @param x the point, in declaration space.
+    /// @return the bundle.
+    NlpEval eval_constraints(const Vec &x);
+
+    /// @brief Fills f and grad of a bundle from eval_constraints and sets `all_finite` as
+    ///        eval_nlp does. An exception leaves @p ev as it was.
+    ///
+    /// The one request shape that names the value and the gradient names the constraint values
+    /// too: they are read again after f and discarded (a Problem's adapter keeps them, so the
+    /// user's callback is not called again).
+    ///
+    /// @param ev the bundle to complete, taken at THIS x.
+    /// @param x  the point, in declaration space.
+    void add_objective(NlpEval &ev, const Vec &x);
+
     /// @brief Upgrades a values-only bundle at @p x to a full one in place:
     ///        grad, Je, Ji, with the GRADIENT's finiteness folded into
     ///        `all_finite`.
