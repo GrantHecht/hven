@@ -86,7 +86,8 @@ struct KernelOptions {
     basis::BasisOptions basis;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
-    /// behind.
+    /// behind. If the solve's own mode was lost before an event, that event is the last but for
+    /// those of the end.
     std::function<void(const TraceEvent &)> trace;
 };
 
@@ -165,8 +166,9 @@ struct KernelResult {
     basis::BasisReason basis_reason = basis::BasisReason::kNone;
     Index label = -1; ///< for kCrossedBounds
 
-    /// Inside the kernel's box, exactly. For kCrossedBounds, and for kFpEnvironmentUnsupported
-    /// found before the solve began: the caller's start, or 0.
+    /// Inside the kernel's box, exactly, and the labels fit it, also at an end inside a step (a row
+    /// that overflows at the new point, a mode that is lost). For kCrossedBounds, and for
+    /// kFpEnvironmentUnsupported found before the solve began: the caller's start, or 0.
     std::vector<double> x;
     StartingLabels labels;     ///< empty if the solve never began
     std::vector<double> shift; ///< by row: a working row's residual at its side, scaled; else 0
