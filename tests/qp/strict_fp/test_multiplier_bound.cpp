@@ -138,6 +138,7 @@ TEST(MultiplierBound, HoldsAgainstExactArithmetic) {
     };
     Index certified = 0;
     Index undecided = 0;
+    Index sharper = 0;
     for (int trial = 0; trial < 1500; ++trial) {
         SCOPED_TRACE(trial);
         const Index m = 1 + draw.below(5);
@@ -210,6 +211,11 @@ TEST(MultiplierBound, HoldsAgainstExactArithmetic) {
             residual.push_back(r);
         }
         ASSERT_TRUE(covers(rho, norm2(residual)));
+        Row rho_by_label(at(m));
+        basis_residual_bounds(a.view(), labels, stored, errors, pi, rho_by_label);
+        for (Index k = 0; k < m; ++k) {
+            EXPECT_GE(dy_cmp(decode(rho_by_label[at(k)]), dy_abs(residual[at(k)])), 0);
+        }
 
         // 1 / |B^-1|_F, rounded down.
         double sigma = 0.0;
@@ -245,9 +251,34 @@ TEST(MultiplierBound, HoldsAgainstExactArithmetic) {
                                                             gradient_error[at(label)]);
             }
             ASSERT_TRUE(multiplier_bound_defined(e));
+            // The bound with a solution of B w = a that is off as pi is.
+            Row w(at(m), 0.0);
+            for (Index k = 0; k < m; ++k) {
+                for (Index i = 0; i < m; ++i) {
+                    w[at(k)] += basis.inverse[at(k)][at(i)] * column[at(i)];
+                }
+                w[at(k)] *= 1.0 + off * noise();
+            }
+            const double r_w = column_solve_residual_bound(a.view(), labels, label, w);
+            std::vector<Dyadic> left;
+            for (Index i = 0; i < m; ++i) {
+                Dyadic r = decode(column[at(i)]);
+                for (Index k = 0; k < m; ++k) {
+                    r = dy_sub(r, dy_mul(decode(basis.b[at(i)][at(k)]), decode(w[at(k)])));
+                }
+                left.push_back(r);
+            }
+            ASSERT_TRUE(covers(r_w, norm2(left)));
+            const double solved = multiplier_error_bound_solved(
+                pass, weighted_size_bound(rho_by_label, w), r_w,
+                multiplier_rounding_bound(a.view(), label, stored[at(label)],
+                                          gradient_error[at(label)], pi));
+            ASSERT_TRUE(multiplier_bound_defined(solved));
+            sharper += solved < e ? 1 : 0;
             const Dyadic exact = exact_multiplier(basis, g_basic, gradient[at(label)], column);
             const double d = value[at(label)];
             EXPECT_LE(dy_cmp(dy_abs(dy_sub(decode(d), exact)), decode(e)), 0);
+            EXPECT_LE(dy_cmp(dy_abs(dy_sub(decode(d), exact)), decode(solved)), 0);
             for (const double sign : {1.0, -1.0}) {
                 if (wrong_signed_beyond(sign * d, e)) {
                     ++certified;
@@ -259,6 +290,94 @@ TEST(MultiplierBound, HoldsAgainstExactArithmetic) {
     }
     EXPECT_GE(certified, 2000);
     EXPECT_GE(undecided, 500);
+    EXPECT_GE(sharper, 1000);
+}
+
+// The basis is 3 beside a block of determinant 2^-31, and the label lies in the block, where pi is
+// 0. The bound with norms divides the residual of the first column by the sigma of the block.
+TEST(MultiplierBound, ASmallSigmaElsewhereDoesNotCountWithTheColumnSolve) {
+    Columns a;
+    a.add({3.0, 0.0, 0.0});
+    a.add({0.0, 0.5, 0.5});
+    a.add({0.0, 0.5, 0.5 + 0x1p-30});
+    a.add({0.0, 0.5, 0.5});
+    const std::vector<Index> basic{0, 1, 2};
+    const Row gradient{1.0, 0.0, 0.0, -0x1p-24, 0.0, 0.0, 0.0};
+    const Row pi{1.0 / 3.0, 0.0, 0.0};
+    const Row w{0.0, 1.0, 0.0};
+    Row value(7);
+    multipliers(a.view(), gradient, pi, value);
+    ASSERT_EQ(value[3], -0x1p-24);
+    const MultiplierErrorPass pass = multiplier_error_pass(
+        basis_residual_bound(a.view(), basic, gradient, {}, pi), norm_bound(pi), 0x1p-31, kSure, 2);
+    EXPECT_FALSE(wrong_signed_beyond(0x1p-24, multiplier_error_bound(pass, 2, 0.75, -0x1p-24, 0)));
+    Row rho(3);
+    basis_residual_bounds(a.view(), basic, gradient, {}, pi, rho);
+    const double solved = multiplier_error_bound_solved(
+        pass, weighted_size_bound(rho, w), column_solve_residual_bound(a.view(), basic, 3, w),
+        multiplier_rounding_bound(a.view(), 3, -0x1p-24, 0.0, pi));
+    EXPECT_LT(solved, 1e-20);
+    EXPECT_TRUE(wrong_signed_beyond(0x1p-24, solved));
+}
+
+// Each part of that bound: its value where nothing but the direction of rounding is open, and every
+// operation rounded up.
+TEST(MultiplierBound, ThePartsOfTheBoundWithTheColumnSolve) {
+    const MultiplierErrorPass pass = multiplier_error_pass(0.3, 1.0, 0.7, kSure, 3);
+    ASSERT_TRUE(pass.valid);
+    EXPECT_EQ(multiplier_error_bound_solved({}, 1.0, 1.0, 1.0), kInf);
+    for (const double bad : {-1.0, -kEta, kInf, kNaN}) {
+        EXPECT_EQ(multiplier_error_bound_solved(pass, bad, 1.0, 1.0), kInf);
+        EXPECT_EQ(multiplier_error_bound_solved(pass, 1.0, bad, 1.0), kInf);
+        EXPECT_EQ(multiplier_error_bound_solved(pass, 1.0, 1.0, bad), kInf);
+    }
+    EXPECT_EQ(multiplier_error_bound_solved(pass, kMax, kMax, 0.0), kInf);
+    EXPECT_EQ(weighted_size_bound(Row{1.0, kNaN}, Row{1.0, 0.0}), kInf);
+    EXPECT_EQ(weighted_size_bound(Row{kMax}, Row{2.0}), kInf);
+
+    Columns a;
+    a.add({0.1, 0.7});
+    a.add({-0.3, 1.1});
+    const std::vector<Index> basic{0, 3};
+    const Row gradient{0.1, 0.2, 0.0, 0.0};
+    const Row pi{0.3, 0.9};
+    const Row w{0.6, -0.4};
+    Row rho(2);
+    basis_residual_bounds(a.view(), basic, gradient, Row{0.01, 0.0, 0.0, 0.02}, pi, rho);
+    Row value(4);
+    multipliers(a.view(), gradient, pi, value);
+    const double found = weighted_size_bound(rho, w);
+    const double rounding = multiplier_rounding_bound(a.view(), 1, 0.2, 0.05, pi);
+    const double solved = multiplier_error_bound_solved(pass, 0.1, 0.2, 0.3);
+    {
+        const FpEnvGuard guard;
+        const auto e = [&](double g, double p, double v, double q, double z) {
+            return add_up(mul_up(gamma_up(3), add_up(std::fabs(g), add_up(mul_up(p, v), //
+                                                                          mul_up(q, z)))),
+                          2 * kEta);
+        };
+        EXPECT_EQ(rho[0], add_up(add_up(std::fabs(value[0]), e(0.1, 0.1, 0.3, 0.7, 0.9)), 0.01));
+        EXPECT_EQ(rho[1],
+                  add_up(add_up(value[3], add_up(mul_up(gamma_up(2), value[3]), kEta)), 0.02));
+        EXPECT_EQ(found, add_up(mul_up(rho[0], 0.6), mul_up(rho[1], 0.4)));
+        EXPECT_EQ(rounding, add_up(e(0.2, 0.3, 0.3, 1.1, 0.9), 0.05));
+        EXPECT_EQ(solved, add_up(add_up(0.1, mul_up(pass.rho_over_sigma, 0.2)), 0.3));
+    }
+    // A slack without a gradient is read off pi and not rounded.
+    EXPECT_EQ(multiplier_rounding_bound(a.view(), 2, 0.0, 0.0, pi), 0.0);
+    EXPECT_GT(multiplier_rounding_bound(a.view(), 2, 0.5, 0.0, pi), 0.0);
+    EXPECT_EQ(multiplier_rounding_bound(a.view(), 2, 0.0, 0.0, Row{kNaN, 0.0}), kInf);
+    EXPECT_EQ(multiplier_rounding_bound(a.view(), 1, 0.2, kNaN, pi), kInf);
+    EXPECT_EQ(column_solve_residual_bound(a.view(), basic, 1, Row{kInf, 0.0}), kInf);
+
+    using Bad = std::invalid_argument;
+    const Row one(1);
+    Row three(3);
+    EXPECT_THROW(basis_residual_bounds(a.view(), basic, gradient, {}, pi, three), Bad);
+    EXPECT_THROW((void)weighted_size_bound(rho, one), Bad);
+    EXPECT_THROW((void)column_solve_residual_bound(a.view(), basic, 4, w), Bad);
+    EXPECT_THROW((void)column_solve_residual_bound(a.view(), basic, 1, one), Bad);
+    EXPECT_THROW((void)multiplier_rounding_bound(a.view(), -1, 0.0, 0.0, pi), Bad);
 }
 
 // Each operation of the formula is rounded up. All terms of a case are of one size, so that a
@@ -580,6 +699,10 @@ TEST(MultiplierBound, DoesNotDependOnTheCallersMode) {
         out.insert(out.end(), {rho, norm, pass.c, pass.gamma,
                                multiplier_error_bound(pass, 2, 1.3, 0.1, 3 * kEta),
                                multiplier_error_bound(pass, 2, 0.0, 0.0, 3 * kEta),
+                               weighted_size_bound(Row{0x1.8p-1070, 1.0}, Row{0.7, 0x1.8p-1070}),
+                               column_solve_residual_bound(a.view(), basic, 1, pi),
+                               multiplier_rounding_bound(a.view(), 1, 0x1.8p-1070, 0.0, pi),
+                               multiplier_error_bound_solved(pass, 3 * kEta, 0.1, 3 * kEta),
                                wrong_signed_beyond(2 * kEta, kEta) ? 1.0 : 0.0});
         std::vector<std::uint64_t> bits;
         for (const double v : out) {

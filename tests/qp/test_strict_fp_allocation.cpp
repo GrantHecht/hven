@@ -234,6 +234,7 @@ TEST_F(StrictAllocation, TheMultiplierBound) {
     std::array<double, 4> price{};
     std::array<double, 2> norm{};
     double e = 0.0;
+    double solved = 0.0;
     const Count n = run([&] {
         const SparseColumns a{2, start, row, value};
         multipliers(a, gradient, pi, price);
@@ -243,7 +244,14 @@ TEST_F(StrictAllocation, TheMultiplierBound) {
         column_norm_bounds(a, norm);
         e = multiplier_error_bound(pass, 2, norm[0], 1.0, 0.0);
         (void)wrong_signed_beyond(1.0, e);
+        std::array<double, 2> by_label{};
+        basis_residual_bounds(a, basic, gradient, gradient, pi, by_label);
+        solved = multiplier_error_bound_solved(pass, weighted_size_bound(by_label, pi),
+                                               column_solve_residual_bound(a, basic, 1, pi),
+                                               multiplier_rounding_bound(a, 1, -1.0, 0.0, pi));
     });
+    EXPECT_GT(solved, 0.0);
+    EXPECT_GE(n.calls, 2); // the work was done
     EXPECT_GT(e, 0.0);
     EXPECT_EQ(n.guarded, 0);
 }

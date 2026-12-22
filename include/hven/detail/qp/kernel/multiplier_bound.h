@@ -52,6 +52,13 @@ void multipliers(const SparseColumns &a, std::span<const double> gradient,
                                           std::span<const double> gradient_error,
                                           std::span<const double> pi);
 
+/// The parts of that bound by basic label, not under a norm: rho_k >= |b_k'pi - g_k| for the exact
+/// gradient, |r_k| +up E_k +up e_k. NaN or +inf where a part is not finite.
+/// @throws as basis_residual_bound, and if rho does not have an entry for each basic label
+void basis_residual_bounds(const SparseColumns &a, std::span<const Index> basic,
+                           std::span<const double> gradient, std::span<const double> gradient_error,
+                           std::span<const double> pi, std::span<double> rho);
+
 /// An upper bound of |v|, the 2-norm; +inf if it overflows or v is not finite; 0 if v is empty.
 [[nodiscard]] double norm_bound(std::span<const double> v);
 
@@ -91,6 +98,34 @@ struct MultiplierErrorPass {
                                             double nu, double gradient, double gradient_error);
 /// The bound for a slack whose gradient is exactly 0: rho_hi /up sigma, since nothing is rounded.
 [[nodiscard]] double multiplier_error_bound_slack(const MultiplierErrorPass &pass);
+
+/// A second bound of the same error, from the solution w of B w = a_l, for a label whose sign the
+/// first one leaves open. With r_w = a_l - B w the error of g_l - a_l'pi is
+///   |a_l'B^-T rho| = |rho'w + rho'B^-1 r_w| <= sum rho_k |w_k| + |rho| |r_w| / sigma,
+/// so sigma stands only at a product of two residuals, and a small sigma that comes from columns
+/// which have nothing to do with l does not count. Neither bound is always the smaller one.
+///   e' = rho_w +up rho_over_sigma *up r_w +up rounding
+/// with rho_w = weighted_size_bound(rho, w), rho from basis_residual_bounds(); r_w from
+/// column_solve_residual_bound(); rounding from multiplier_rounding_bound(). +inf means undefined:
+/// the pass is not valid, one of the three is not in [0, DBL_MAX], or the result is not finite.
+[[nodiscard]] double multiplier_error_bound_solved(const MultiplierErrorPass &pass, double rho_w,
+                                                   double r_w, double rounding);
+/// An upper bound of sum rho_k |w_k|; +inf if it is not finite.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] double weighted_size_bound(std::span<const double> rho, std::span<const double> w);
+/// An upper bound of |a_l - B w|, the 2-norm: that of the residuals computed row by row, and that
+/// of their rounding bounds, formed as E_k above. +inf if anything is not finite.
+/// @throws std::invalid_argument if the sizes differ or a label does not exist.
+[[nodiscard]] double column_solve_residual_bound(const SparseColumns &a,
+                                                 std::span<const Index> basic, Index label,
+                                                 std::span<const double> w);
+/// An upper bound of the rounding of g_l - a_l'pi as multipliers() forms it, for the n_l stored
+/// entries of the column, plus the error of the stored gradient:
+///   Gamma(n_l + 1) (|g_l| + |a_l|'|pi|) + n_l eta + gradient_error;
+/// for a slack whose gradient is exactly 0 the last part alone. +inf if it is not finite.
+/// @throws std::invalid_argument if the sizes differ or the label does not exist.
+[[nodiscard]] double multiplier_rounding_bound(const SparseColumns &a, Index label, double gradient,
+                                               double gradient_error, std::span<const double> pi);
 
 /// Whether a bound is one. False is "undefined", which is not the same as "sign not certified".
 [[nodiscard]] bool multiplier_bound_defined(double e);

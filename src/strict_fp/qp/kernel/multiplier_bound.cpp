@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -79,31 +80,36 @@ HVEN_CERT_NOINLINE void multipliers_body(const SparseColumns &a, std::span<const
     }
 }
 
+// Gamma(n_l + 1) (|g| + |a_l|'|pi|) + n_l eta: the rounding of multiplier().
+double multiplier_rounding(const SparseColumns &a, Index label, double g,
+                           std::span<const double> pi) {
+    const Index n = a.cols();
+    double size = std::fabs(g); // >= |g| + |a_l|'|pi|
+    Index entries = 1;
+    if (label >= n) {
+        size = add_up(size, std::fabs(pi[at(label - n)]));
+    } else {
+        entries = a.start[at(label) + 1] - a.start[at(label)];
+        double sum = 0.0;
+        for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
+            sum = add_up(sum, mul_up(std::fabs(a.value[at(t)]), std::fabs(pi[at(a.row[at(t)])])));
+        }
+        size = add_up(size, sum);
+    }
+    return add_up(mul_up(gamma_up(entries + 1), size), eta_times(entries));
+}
+
 HVEN_CERT_NOINLINE double residual_body(const SparseColumns &a, std::span<const Index> basic,
                                         std::span<const double> gradient,
                                         std::span<const double> gradient_error,
                                         std::span<const double> pi) {
-    const Index n = a.cols();
     double r2 = 0.0; // sums of squares, rounded to nearest: nrm2_hi_from_sumsq bounds their error
     double e2 = 0.0;
     double g2 = 0.0;
     for (const Index label : basic) {
         const double g = gradient[at(label)];
         const double r = multiplier(a, label, g, pi);
-        double size = std::fabs(g); // >= |g| + |b_k|'|pi|
-        Index entries = 1;
-        if (label >= n) {
-            size = add_up(size, std::fabs(pi[at(label - n)]));
-        } else {
-            entries = a.start[at(label) + 1] - a.start[at(label)];
-            double sum = 0.0;
-            for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
-                sum =
-                    add_up(sum, mul_up(std::fabs(a.value[at(t)]), std::fabs(pi[at(a.row[at(t)])])));
-            }
-            size = add_up(size, sum);
-        }
-        const double e = add_up(mul_up(gamma_up(entries + 1), size), eta_times(entries));
+        const double e = multiplier_rounding(a, label, g, pi);
         r2 += r * r;
         e2 += e * e;
         if (!gradient_error.empty()) {
@@ -120,6 +126,94 @@ HVEN_CERT_NOINLINE double residual_body(const SparseColumns &a, std::span<const 
         rho = add_up(rho, nrm2_hi_from_sumsq(g2, m));
     }
     return defined_or_inf(rho);
+}
+
+HVEN_CERT_NOINLINE void residuals_body(const SparseColumns &a, std::span<const Index> basic,
+                                       std::span<const double> gradient,
+                                       std::span<const double> gradient_error,
+                                       std::span<const double> pi, std::span<double> rho) {
+    for (std::size_t k = 0; k < basic.size(); ++k) {
+        const Index label = basic[k];
+        const double g = gradient[at(label)];
+        const double r = std::fabs(multiplier(a, label, g, pi));
+        rho[k] = add_up(r, multiplier_rounding(a, label, g, pi));
+        if (!gradient_error.empty()) {
+            const double ge = gradient_error[at(label)];
+            rho[k] = is_bound(ge) ? add_up(rho[k], ge) : kInf;
+        }
+    }
+}
+
+HVEN_CERT_NOINLINE double weighted_body(std::span<const double> rho, std::span<const double> w) {
+    double sum = 0.0;
+    for (std::size_t k = 0; k < rho.size(); ++k) {
+        sum = add_up(sum, mul_up(rho[k], std::fabs(w[k])));
+    }
+    return defined_or_inf(sum);
+}
+
+// By row: the residual, the magnitudes it was formed from, and the number of products.
+struct RowSum {
+    double residual = 0.0;
+    double size = 0.0;
+    Index products = 0;
+};
+
+HVEN_CERT_NOINLINE double column_residual_body(const SparseColumns &a, std::span<const Index> basic,
+                                               Index label, std::span<const double> w,
+                                               std::span<RowSum> rows) {
+    const Index n = a.cols();
+    const auto entries = [&](Index l, auto &&f) {
+        if (l >= n) {
+            f(rows[at(l - n)], -1.0);
+            return;
+        }
+        for (Index t = a.start[at(l)]; t < a.start[at(l) + 1]; ++t) {
+            f(rows[at(a.row[at(t)])], a.value[at(t)]);
+        }
+    };
+    entries(label, [](RowSum &row, double v) {
+        row.residual = v;
+        row.size = std::fabs(v);
+    });
+    for (std::size_t k = 0; k < basic.size(); ++k) {
+        const double by = w[k];
+        entries(basic[k], [by](RowSum &row, double v) {
+            const double p = v * by;
+            row.residual = row.residual - p;
+            row.size = add_up(row.size, mul_up(std::fabs(v), std::fabs(by)));
+            ++row.products;
+        });
+    }
+    double r2 = 0.0; // sums of squares, as in residual_body
+    double e2 = 0.0;
+    for (const RowSum &row : rows) {
+        const double e =
+            add_up(mul_up(gamma_up(row.products + 1), row.size), eta_times(row.products));
+        r2 += row.residual * row.residual;
+        e2 += e * e;
+    }
+    const auto m = static_cast<Index>(rows.size());
+    return defined_or_inf(add_up(nrm2_hi_from_sumsq(r2, m), nrm2_hi_from_sumsq(e2, m)));
+}
+
+HVEN_CERT_NOINLINE double rounding_body(const SparseColumns &a, Index label, double gradient,
+                                        double gradient_error, std::span<const double> pi) {
+    if (!is_bound(gradient_error)) {
+        return kInf;
+    }
+    if (label >= a.cols() && gradient == 0.0) {
+        return std::isfinite(pi[at(label - a.cols())]) ? gradient_error : kInf;
+    }
+    return defined_or_inf(add_up(multiplier_rounding(a, label, gradient, pi), gradient_error));
+}
+
+HVEN_CERT_NOINLINE double solved_body(const MultiplierErrorPass &pass, double rho_w, double r_w,
+                                      double rounding) {
+    if (!is_bound(rho_w) || !is_bound(r_w) || !is_bound(rounding)) {
+        return kInf;
+    }
+    return defined_or_inf(add_up(add_up(rho_w, mul_up(pass.rho_over_sigma, r_w)), rounding));
 }
 
 HVEN_CERT_NOINLINE double norm_body(std::span<const double> v) {
@@ -186,6 +280,27 @@ HVEN_CERT_NOINLINE bool beyond_body(double amount, double e) {
     return std::isfinite(amount) && std::isfinite(e) && amount > e;
 }
 
+void check_label(const SparseColumns &a, Index label) {
+    if (label < 0 || label >= a.cols() + a.rows) {
+        throw std::invalid_argument(
+            fmt::format("multiplier bound: label {} of {}", label, a.cols() + a.rows));
+    }
+}
+
+void check_basis(const SparseColumns &a, std::span<const Index> basic,
+                 std::span<const double> gradient, std::span<const double> gradient_error,
+                 std::span<const double> pi) {
+    check_view(a, pi);
+    check_size(basic.size(), at(a.rows), "the basis");
+    check_size(gradient.size(), at(a.cols() + a.rows), "the gradient");
+    if (!gradient_error.empty()) {
+        check_size(gradient_error.size(), gradient.size(), "the error of the gradient");
+    }
+    for (const Index label : basic) {
+        check_label(a, label);
+    }
+}
+
 } // namespace
 
 void multipliers(const SparseColumns &a, std::span<const double> gradient,
@@ -200,18 +315,7 @@ void multipliers(const SparseColumns &a, std::span<const double> gradient,
 double basis_residual_bound(const SparseColumns &a, std::span<const Index> basic,
                             std::span<const double> gradient,
                             std::span<const double> gradient_error, std::span<const double> pi) {
-    check_view(a, pi);
-    check_size(basic.size(), at(a.rows), "the basis");
-    check_size(gradient.size(), at(a.cols() + a.rows), "the gradient");
-    if (!gradient_error.empty()) {
-        check_size(gradient_error.size(), gradient.size(), "the error of the gradient");
-    }
-    for (const Index label : basic) {
-        if (label < 0 || label >= a.cols() + a.rows) {
-            throw std::invalid_argument(
-                fmt::format("multiplier bound: label {} of {}", label, a.cols() + a.rows));
-        }
-    }
+    check_basis(a, basic, gradient, gradient_error, pi);
     if (basic.empty()) {
         return 0.0;
     }
@@ -220,6 +324,58 @@ double basis_residual_bound(const SparseColumns &a, std::span<const Index> basic
     }
     const FpEnvGuard guard;
     return residual_body(a, basic, gradient, gradient_error, pi);
+}
+
+void basis_residual_bounds(const SparseColumns &a, std::span<const Index> basic,
+                           std::span<const double> gradient, std::span<const double> gradient_error,
+                           std::span<const double> pi, std::span<double> rho) {
+    check_basis(a, basic, gradient, gradient_error, pi);
+    check_size(rho.size(), basic.size(), "the residual");
+    if (!FpEnvGuard::supported()) {
+        std::fill(rho.begin(), rho.end(), kInf);
+        return;
+    }
+    const FpEnvGuard guard;
+    residuals_body(a, basic, gradient, gradient_error, pi, rho);
+}
+
+double weighted_size_bound(std::span<const double> rho, std::span<const double> w) {
+    check_size(w.size(), rho.size(), "the solution");
+    if (!FpEnvGuard::supported()) {
+        return kInf;
+    }
+    const FpEnvGuard guard;
+    return weighted_body(rho, w);
+}
+
+double column_solve_residual_bound(const SparseColumns &a, std::span<const Index> basic,
+                                   Index label, std::span<const double> w) {
+    check_view(a, w); // as many entries as rows
+    check_size(basic.size(), at(a.rows), "the basis");
+    check_label(a, label);
+    for (const Index l : basic) {
+        check_label(a, l);
+    }
+    if (basic.empty()) {
+        return 0.0;
+    }
+    if (!FpEnvGuard::supported()) {
+        return kInf;
+    }
+    std::vector<RowSum> rows(at(a.rows)); // before the guard
+    const FpEnvGuard guard;
+    return column_residual_body(a, basic, label, w, rows);
+}
+
+double multiplier_rounding_bound(const SparseColumns &a, Index label, double gradient,
+                                 double gradient_error, std::span<const double> pi) {
+    check_view(a, pi);
+    check_label(a, label);
+    if (!FpEnvGuard::supported()) {
+        return kInf;
+    }
+    const FpEnvGuard guard;
+    return rounding_body(a, label, gradient, gradient_error, pi);
 }
 
 double norm_bound(std::span<const double> v) {
@@ -273,6 +429,15 @@ double multiplier_error_bound(const MultiplierErrorPass &pass, Index entries, do
 
 double multiplier_error_bound_slack(const MultiplierErrorPass &pass) {
     return pass.valid ? pass.rho_over_sigma : kInf;
+}
+
+double multiplier_error_bound_solved(const MultiplierErrorPass &pass, double rho_w, double r_w,
+                                     double rounding) {
+    if (!pass.valid) {
+        return kInf;
+    }
+    const FpEnvGuard guard;
+    return solved_body(pass, rho_w, r_w, rounding);
 }
 
 bool multiplier_bound_defined(double e) { return std::isfinite(e); }
