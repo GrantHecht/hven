@@ -1,0 +1,633 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The Cholesky factor of the reduced Hessian through its changes, against the matrix it stands for
+// (summed exactly) and against the factor made anew.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <numeric>
+#include <stdexcept>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/reduced_factor.h>
+#include <hven/detail/qp/walk/exact_sum.h>
+
+#include "qp/support/basis_test_support.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#elif defined(__aarch64__)
+#include "qp/support/fp_control_aarch64.h"
+#endif
+
+namespace {
+
+using namespace hven::detail::cert;
+using hven::basis_test::Draw;
+using hven::detail::ExactAccumulator;
+using Values = std::vector<double>;
+using Labels = std::vector<Index>;
+using Stop = PartialCholesky::Stop;
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kU = 0x1p-53;
+
+std::size_t at(Index i) { return static_cast<std::size_t>(i); }
+
+// Symmetric, by columns.
+struct Matrix {
+    std::size_t n = 0;
+    Values v;
+    explicit Matrix(std::size_t order) : n(order), v(order * order, 0.0) {}
+    Matrix(std::initializer_list<Values> rows) : Matrix(rows.size()) {
+        std::size_t i = 0;
+        for (const Values &row : rows) {
+            for (std::size_t j = 0; j < n; ++j) {
+                (*this)(i, j) = row[j];
+            }
+            ++i;
+        }
+    }
+    double &operator()(std::size_t i, std::size_t j) { return v[i + j * n]; }
+    double operator()(std::size_t i, std::size_t j) const { return v[i + j * n]; }
+    [[nodiscard]] Values column(std::size_t j, std::size_t count) const {
+        const auto from = v.begin() + static_cast<std::ptrdiff_t>(j * n);
+        return {from, from + static_cast<std::ptrdiff_t>(count)};
+    }
+    [[nodiscard]] Values diagonal() const {
+        Values d(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            d[j] = (*this)(j, j);
+        }
+        return d;
+    }
+    [[nodiscard]] Matrix of(const Labels &order) const {
+        Matrix out(order.size());
+        for (std::size_t j = 0; j < order.size(); ++j) {
+            for (std::size_t i = 0; i < order.size(); ++i) {
+                out(i, j) = (*this)(at(order[i]), at(order[j]));
+            }
+        }
+        return out;
+    }
+};
+
+// F'F for a matrix F of whole numbers with `rank` rows, exact; the labels scaled by powers of two.
+Matrix random_matrix(Draw &draw, std::size_t n, std::size_t rank) {
+    std::vector<Values> f(rank, Values(n));
+    for (Values &row : f) {
+        for (double &v : row) {
+            v = static_cast<double>(draw.below(19) - 9);
+        }
+    }
+    std::vector<int> power(n);
+    for (int &e : power) {
+        e = static_cast<int>(draw.below(13)) - 6;
+    }
+    Matrix m(n);
+    for (std::size_t j = 0; j < n; ++j) {
+        for (std::size_t i = 0; i < n; ++i) {
+            double s = i == j && rank >= n ? 1.0 : 0.0;
+            for (const Values &row : f) {
+                s += row[i] * row[j];
+            }
+            m(i, j) = std::ldexp(s, power[i] + power[j]);
+        }
+    }
+    return m;
+}
+
+Labels label_order(std::size_t n) {
+    Labels l(n);
+    std::iota(l.begin(), l.end(), Index{0});
+    return l;
+}
+Labels labels(const ReducedFactor &f) { return {f.labels().begin(), f.labels().end()}; }
+
+ReducedFactor made(const Matrix &m, const Labels &order) {
+    ReducedFactor f(static_cast<Index>(order.size()));
+    for (const Index label : order) {
+        f.lose();
+        (void)f.append(label, Values(at(f.size()) + 1));
+    }
+    (void)f.make(m.of(order).v);
+    return f;
+}
+
+void expect_same(const ReducedFactor &a, const ReducedFactor &b) {
+    ASSERT_EQ(labels(a), labels(b));
+    ASSERT_TRUE(a.stands() && b.stands());
+    for (Index j = 0; j < a.size(); ++j) {
+        for (Index i = 0; i <= j; ++i) {
+            ASSERT_EQ(a.entry(i, j), b.entry(i, j)) << i << ' ' << j;
+        }
+    }
+}
+
+// The largest |R'R - M|_ij over sqrt(M_ii M_jj), M in the order of the labels.
+double defect(const ReducedFactor &f, const Matrix &all) {
+    const Matrix m = all.of(labels(f));
+    double worst = 0.0;
+    ExactAccumulator sum;
+    for (std::size_t j = 0; j < m.n; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            sum.clear();
+            sum.add_product({m(i, j)}, true);
+            for (std::size_t t = 0; t <= i; ++t) {
+                sum.add_product({f.entry(static_cast<Index>(t), static_cast<Index>(i)),
+                                 f.entry(static_cast<Index>(t), static_cast<Index>(j))});
+            }
+            worst = std::max(worst, std::abs(sum.value()) / std::sqrt(m(i, i) * m(j, j)));
+        }
+    }
+    return worst;
+}
+
+// Gives every column that is asked for.
+int run(PartialCholesky &p, const Matrix &m) {
+    int asked = 0;
+    while (p.next() >= 0) {
+        (void)p.take(m.column(at(p.next()), m.n));
+        ++asked;
+    }
+    return asked;
+}
+Labels taken(const PartialCholesky &p) { return {p.taken().begin(), p.taken().end()}; }
+
+class ReducedFactorTest : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        if (!FpEnvGuard::supported()) {
+            GTEST_SKIP() << "no guard for this environment";
+        }
+    }
+};
+
+// ---- the factor -------------------------------------------------------------------------------
+
+TEST_F(ReducedFactorTest, AFactorOfWholeNumbersIsExact) {
+    // R = (2 1 -3; 0 4 5; 0 0 7)
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    ReducedFactor f = made(m, {0, 1, 2});
+    ASSERT_TRUE(f.stands());
+    const std::array<std::array<double, 3>, 3> r{
+        {{2.0, 1.0, -3.0}, {0.0, 4.0, 5.0}, {0.0, 0.0, 7.0}}};
+    for (Index j = 0; j < 3; ++j) {
+        for (Index i = 0; i <= j; ++i) {
+            EXPECT_EQ(f.entry(i, j), r[at(i)][at(j)]);
+        }
+    }
+    // M (1, 2, -1) = (14, 19, -55); every division on the way is exact.
+    Values b{14.0, 19.0, -55.0};
+    f.solve(b);
+    EXPECT_EQ(b, (Values{1.0, 2.0, -1.0}));
+}
+
+TEST_F(ReducedFactorTest, OnlyTheEntriesAboveTheDiagonalAreRead) {
+    Matrix m{{4.0, 2.0}, {2.0, 17.0}};
+    m(1, 0) = kNaN;
+    EXPECT_TRUE(made(m, {0, 1}).stands());
+}
+
+TEST_F(ReducedFactorTest, WithoutALabel) {
+    ReducedFactor f(0);
+    EXPECT_TRUE(f.stands() && f.full());
+    EXPECT_EQ(f.size(), 0);
+    EXPECT_EQ(f.position(0), -1);
+    Values none;
+    f.solve(none);
+    f.lose();
+    EXPECT_FALSE(f.stands());
+    EXPECT_TRUE(f.make({}));
+    f.lose();
+    f.clear();
+    EXPECT_TRUE(f.stands());
+}
+
+// Label by label it is the factor made at once, bit by bit.
+TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
+    Draw draw(1);
+    for (int c = 0; c < 200; ++c) {
+        SCOPED_TRACE(c);
+        const std::size_t n = at(1 + draw.below(12));
+        const Matrix m = random_matrix(draw, n, n);
+        ReducedFactor f(static_cast<Index>(n));
+        for (std::size_t j = 0; j < n; ++j) {
+            ASSERT_TRUE(f.append(static_cast<Index>(j), m.column(j, j + 1)));
+        }
+        EXPECT_TRUE(f.full());
+        expect_same(f, made(m, label_order(n)));
+        ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
+    }
+}
+
+// Labels leave and join; the factor stays that of the labels that are there.
+TEST_F(ReducedFactorTest, RemoveAndAppendInTurn) {
+    Draw draw(2);
+    int removed_inside = 0;
+    for (int c = 0; c < 200; ++c) {
+        SCOPED_TRACE(c);
+        const std::size_t n = at(2 + draw.below(12));
+        const Matrix m = random_matrix(draw, n, n);
+        ReducedFactor f = made(m, label_order(n));
+        Labels here = label_order(n);
+        for (int step = 0; step < 20; ++step) {
+            const Index label = draw.below(static_cast<Index>(n));
+            const auto found = std::find(here.begin(), here.end(), label);
+            if (found != here.end()) {
+                const auto k = static_cast<Index>(found - here.begin());
+                ASSERT_EQ(f.position(label), k);
+                removed_inside += k > 0 && k + 1 < f.size() ? 1 : 0;
+                ASSERT_TRUE(f.remove(k));
+                here.erase(found);
+            } else {
+                here.push_back(label);
+                ASSERT_TRUE(f.append(label, m.of(here).column(here.size() - 1, here.size())));
+            }
+            ASSERT_EQ(labels(f), here);
+            ASSERT_LE(defect(f, m), 40.0 * static_cast<double>(n) * kU);
+            for (Index j = 0; j < f.size(); ++j) {
+                ASSERT_GT(f.entry(j, j), 0.0);
+            }
+        }
+    }
+    EXPECT_GT(removed_inside, 500);
+}
+
+TEST_F(ReducedFactorTest, RemoveByHand) {
+    const Matrix m{{4.0, 2.0, -6.0}, {2.0, 17.0, 17.0}, {-6.0, 17.0, 83.0}};
+    ReducedFactor f = made(m, {0, 1, 2});
+    ASSERT_TRUE(f.remove(2)); // the last one: nothing is rotated
+    EXPECT_EQ(f.entry(0, 0), 2.0);
+    EXPECT_EQ(f.entry(0, 1), 1.0);
+    EXPECT_EQ(f.entry(1, 1), 4.0);
+    // R = (3 0; 4 . ): without the first label the second one has the length 5.
+    f = made(Matrix{{9.0, 9.0}, {9.0, 25.0}}, {0, 1}); // R = (3 3; 0 4)
+    ASSERT_TRUE(f.remove(0));
+    EXPECT_NEAR(f.entry(0, 0), 5.0, 1e-15);
+    EXPECT_EQ(labels(f), (Labels{1}));
+}
+
+// Entries whose squares are no doubles: nothing overflows and nothing is lost.
+TEST_F(ReducedFactorTest, RemoveWithLargeAndSmallEntries) {
+    for (const int e : {500, -500}) {
+        SCOPED_TRACE(e);
+        const double s = std::ldexp(1.0, 2 * e);
+        ReducedFactor f = made(Matrix{{9.0 * s, 9.0 * s}, {9.0 * s, 25.0 * s}}, {0, 1});
+        ASSERT_TRUE(f.stands());
+        ASSERT_TRUE(f.remove(0));
+        EXPECT_NEAR(std::ldexp(f.entry(0, 0), -e), 5.0, 1e-15);
+    }
+}
+
+TEST_F(ReducedFactorTest, SolveAgainstTheMatrix) {
+    Draw draw(3);
+    for (int c = 0; c < 200; ++c) {
+        SCOPED_TRACE(c);
+        const std::size_t n = at(1 + draw.below(10));
+        const Matrix m = random_matrix(draw, n, n);
+        const ReducedFactor f = made(m, label_order(n));
+        ASSERT_TRUE(f.stands());
+        Values b(n);
+        for (double &v : b) {
+            v = static_cast<double>(draw.below(9) - 4);
+        }
+        Values u = b;
+        f.solve(u);
+        // |M u - b| within the rounding of |M| |u| + |b|, M of any condition.
+        ExactAccumulator sum;
+        for (std::size_t i = 0; i < n; ++i) {
+            sum.clear();
+            sum.add_product({b[i]}, true);
+            double size = std::abs(b[i]);
+            for (std::size_t j = 0; j < n; ++j) {
+                sum.add_product({m(i, j), u[j]});
+                size += std::sqrt(m(i, i) * m(j, j)) * std::abs(u[j]);
+            }
+            ASSERT_LE(std::abs(sum.value()), 10.0 * static_cast<double>(n) * kU * size) << i;
+        }
+    }
+}
+
+// ---- a factor that is lost --------------------------------------------------------------------
+
+TEST_F(ReducedFactorTest, APivotThatFailsLosesTheFactorAndKeepsTheLabel) {
+    for (const double last : {1.0, 0.5, -1.0, kNaN, kInf, -kInf}) { // pivots 0, < 0 or not finite
+        SCOPED_TRACE(last);
+        ReducedFactor f(3);
+        ASSERT_TRUE(f.append(7, Values{1.0}));
+        EXPECT_FALSE(f.append(4, Values{1.0, last}));
+        EXPECT_FALSE(f.stands());
+        EXPECT_EQ(labels(f), (Labels{7, 4}));
+        Values b(2);
+        EXPECT_THROW(f.solve(b), std::invalid_argument);
+        EXPECT_THROW((void)f.entry(0, 0), std::invalid_argument);
+        // The labels go on.
+        EXPECT_FALSE(f.append(9, Values{0.0, 0.0, 1.0}));
+        EXPECT_FALSE(f.remove(0));
+        EXPECT_EQ(labels(f), (Labels{4, 9}));
+        EXPECT_FALSE(f.make(Values{1.0, 0.0, 1.0, last > 0.0 && last < kInf ? 1.0 : last}));
+        EXPECT_TRUE(f.make(Values{4.0, 0.0, 2.0, 5.0}));
+        EXPECT_EQ(f.entry(0, 0), 2.0);
+        EXPECT_EQ(f.entry(0, 1), 1.0);
+        EXPECT_EQ(f.entry(1, 1), 2.0);
+    }
+    ReducedFactor f(2);
+    ASSERT_TRUE(f.append(0, Values{1.0}));
+    EXPECT_FALSE(f.append(1, Values{kNaN, 1.0})); // beside the diagonal
+    EXPECT_FALSE(f.make(Values{1.0, 0.0, kInf, 1.0}));
+    EXPECT_TRUE(f.make(Values{1.0, 0.0, 0.0, 1.0}));
+    f.lose();
+    EXPECT_FALSE(f.stands());
+    EXPECT_EQ(labels(f), (Labels{0, 1}));
+    // Without a label nothing is missing.
+    EXPECT_FALSE(f.remove(1));
+    EXPECT_TRUE(f.remove(0));
+    EXPECT_TRUE(f.stands());
+    ASSERT_TRUE(f.append(5, Values{4.0}));
+    EXPECT_EQ(f.entry(0, 0), 2.0);
+}
+
+TEST_F(ReducedFactorTest, WrongCallsAreRefused) {
+    EXPECT_THROW(ReducedFactor(-1), std::invalid_argument);
+    ReducedFactor f(2);
+    ASSERT_TRUE(f.append(3, Values{4.0}));
+    EXPECT_THROW((void)f.append(3, Values{0.0, 1.0}), std::invalid_argument);
+    EXPECT_THROW((void)f.append(5, Values{1.0}), std::invalid_argument);
+    EXPECT_THROW((void)f.make(Values(4, 1.0)), std::invalid_argument);
+    EXPECT_THROW((void)f.remove(1), std::invalid_argument);
+    EXPECT_THROW((void)f.remove(-1), std::invalid_argument);
+    Values b(2);
+    EXPECT_THROW(f.solve(b), std::invalid_argument);
+    ASSERT_TRUE(f.append(5, Values{0.0, 1.0}));
+    EXPECT_THROW((void)f.append(6, Values{0.0, 0.0, 1.0}), std::invalid_argument); // full
+    EXPECT_THROW((void)f.entry(1, 0), std::invalid_argument);
+    EXPECT_THROW((void)f.entry(0, 2), std::invalid_argument);
+    EXPECT_TRUE(f.stands());
+    EXPECT_EQ(labels(f), (Labels{3, 5}));
+
+    EXPECT_THROW(PartialCholesky(b, -1), std::invalid_argument);
+    PartialCholesky p(Values{1.0, 2.0}, 2);
+    EXPECT_THROW((void)p.take(Values{1.0}), std::invalid_argument);
+    ASSERT_TRUE(p.take(Values{0.0, 2.0}));
+    ASSERT_TRUE(p.take(Values{1.0, 0.0}));
+    EXPECT_THROW((void)p.take(Values{1.0, 0.0}), std::invalid_argument);
+    EXPECT_THROW(f.start(p, Labels{0}), std::invalid_argument);
+    ReducedFactor little(1);
+    EXPECT_THROW(little.start(p, Labels{0, 1}), std::invalid_argument);
+    EXPECT_THROW(f.start(p, Labels{4, 4}), std::invalid_argument);
+    EXPECT_TRUE(f.stands()); // as it was
+    EXPECT_EQ(labels(f), (Labels{3, 5}));
+}
+
+// ---- the start --------------------------------------------------------------------------------
+
+TEST_F(ReducedFactorTest, TheStartTakesTheLargestPivotFirst) {
+    // The Schur complement after label 1 is (3, 2; 2, 5) for the labels 0 and 2.
+    const Matrix m{{4.0, 4.0, 3.0}, {4.0, 16.0, 4.0}, {3.0, 4.0, 6.0}};
+    PartialCholesky p(m.diagonal(), 3);
+    EXPECT_EQ(p.next(), 1);
+    EXPECT_EQ(p.next(), 1);
+    EXPECT_EQ(p.stop(), Stop::kNotYet);
+    EXPECT_EQ(run(p, m), 3);
+    EXPECT_EQ(taken(p), (Labels{1, 2, 0}));
+    EXPECT_EQ(p.stop(), Stop::kNoCandidate);
+    ReducedFactor f(5);
+    ASSERT_TRUE(f.append(99, Values{1.0}));
+    f.lose();
+    f.start(p, Labels{10, 11, 12});
+    EXPECT_EQ(labels(f), (Labels{11, 12, 10}));
+    EXPECT_EQ(f.entry(0, 0), 4.0);
+    EXPECT_EQ(f.entry(0, 1), 1.0);
+    EXPECT_EQ(f.entry(0, 2), 1.0);
+    EXPECT_EQ(f.entry(1, 1), std::sqrt(5.0));
+    EXPECT_FALSE(f.full());
+}
+
+TEST_F(ReducedFactorTest, TheStartOnRandomMatrices) {
+    Draw draw(4);
+    int singular = 0;
+    for (int c = 0; c < 300; ++c) {
+        SCOPED_TRACE(c);
+        const std::size_t n = at(1 + draw.below(12));
+        const std::size_t rank = at(1 + draw.below(static_cast<Index>(n)));
+        const Matrix m = random_matrix(draw, n, rank);
+        PartialCholesky p(m.diagonal(), static_cast<Index>(n));
+        const int asked = run(p, m);
+        const Labels order = taken(p);
+        // A column is asked for once, and only for what is taken, but for a last one or more
+        // whose pivot is a rounding error.
+        ASSERT_GE(asked, static_cast<int>(order.size()));
+        ReducedFactor f(static_cast<Index>(n));
+        f.start(p, label_order(n));
+        if (rank < n) {
+            ++singular;
+            ASSERT_LE(order.size(), rank);
+        } else {
+            ASSERT_EQ(order.size(), n);
+        }
+        if (order.empty()) {
+            continue; // every entry is 0
+        }
+        expect_same(f, made(m, order));
+        ASSERT_LE(defect(f, m), 4.0 * static_cast<double>(n) * kU);
+        // No label taken later has a larger pivot at the time.
+        for (Index j = 0; j < f.size(); ++j) {
+            double left = 0.0;
+            for (Index t = j; t >= 0; --t) {
+                left += f.entry(t, j) * f.entry(t, j);
+                ASSERT_LE(left, f.entry(t, t) * f.entry(t, t) * (1.0 + 1e-9)) << t << ' ' << j;
+            }
+        }
+    }
+    EXPECT_GT(singular, 100);
+}
+
+TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
+    const double limit = 100.0 * kU;
+    for (const double small : {limit, succ(limit)}) {
+        const Matrix m{{small, 0.0}, {0.0, 1.0}};
+        PartialCholesky p(m.diagonal(), 2);
+        EXPECT_EQ(run(p, m), small > limit ? 2 : 1);
+        EXPECT_EQ(p.stop(), small > limit ? Stop::kNoCandidate : Stop::kPivot);
+    }
+    // The largest pivot ACCEPTED counts, not the one before: 1, then 2^-40, then 2^-47.
+    const Matrix steps{{1.0, 0.0, 0.0}, {0.0, 0x1p-40, 0.0}, {0.0, 0.0, 0x1p-47}};
+    PartialCholesky p(steps.diagonal(), 3);
+    EXPECT_EQ(run(p, steps), 2);
+    EXPECT_EQ(p.stop(), Stop::kPivot);
+    // The first one needs to be > 0 only.
+    for (const double first : {0.0, -1.0, 1e-300}) {
+        PartialCholesky one(Values{first}, 1);
+        EXPECT_EQ(one.next(), first > 0.0 ? 0 : -1);
+        EXPECT_EQ(one.stop(), first > 0.0 ? Stop::kNotYet : Stop::kPivot);
+    }
+    PartialCholesky none(Values{}, 4);
+    EXPECT_EQ(none.next(), -1);
+    EXPECT_EQ(none.stop(), Stop::kNoCandidate);
+}
+
+TEST_F(ReducedFactorTest, TheLimitOfTheNumber) {
+    const Matrix m{{1.0, 0.0, 0.0}, {0.0, 3.0, 0.0}, {0.0, 0.0, 2.0}};
+    PartialCholesky p(m.diagonal(), 2);
+    EXPECT_EQ(run(p, m), 2);
+    EXPECT_EQ(taken(p), (Labels{1, 2}));
+    EXPECT_EQ(p.stop(), Stop::kLimit);
+    PartialCholesky none(m.diagonal(), 0);
+    EXPECT_EQ(none.next(), -1);
+    EXPECT_EQ(none.stop(), Stop::kLimit);
+    // None is left that would pass: the limit has cost nothing.
+    const Matrix rank_one{{1.0, 1.0}, {1.0, 1.0}};
+    PartialCholesky exact(rank_one.diagonal(), 1);
+    EXPECT_EQ(run(exact, rank_one), 1);
+    EXPECT_EQ(exact.stop(), Stop::kPivot);
+}
+
+TEST_F(ReducedFactorTest, OfEqualPivotsTheFirst) {
+    const Matrix m{{1.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 2.0}};
+    PartialCholesky p(m.diagonal(), 3);
+    (void)run(p, m);
+    EXPECT_EQ(taken(p), (Labels{1, 2, 0}));
+}
+
+TEST_F(ReducedFactorTest, ADiagonalEntryThatIsNotFinite) {
+    for (const double v : {kNaN, kInf, -kInf}) {
+        for (const std::size_t k : {std::size_t{0}, std::size_t{1}, std::size_t{2}}) {
+            SCOPED_TRACE(k);
+            Matrix m{{3.0, 0.0, 0.0}, {0.0, 3.0, 0.0}, {0.0, 0.0, 3.0}};
+            m(k, k) = v;
+            PartialCholesky p(m.diagonal(), 3);
+            EXPECT_EQ(run(p, m), 2);
+            Labels others{0, 1, 2};
+            others.erase(others.begin() + static_cast<std::ptrdiff_t>(k));
+            EXPECT_EQ(taken(p), others);
+            EXPECT_EQ(p.stop(), Stop::kNoCandidate);
+        }
+        PartialCholesky all(Values{v, v}, 2);
+        EXPECT_EQ(all.next(), -1);
+        EXPECT_EQ(all.stop(), Stop::kNoCandidate);
+    }
+}
+
+// The column's own entry counts, not the one that was given as diagonal.
+TEST_F(ReducedFactorTest, AnEntryThatReplacesTheDiagonal) {
+    for (const double v : {kNaN, kInf, -kInf, 0.0, -2.0}) {
+        SCOPED_TRACE(v);
+        PartialCholesky p(Values{2.0, 9.0, 1.0}, 3);
+        ASSERT_EQ(p.next(), 1);
+        EXPECT_FALSE(p.take(Values{1.0, v, 1.0}));
+        ASSERT_EQ(p.next(), 0); // the others as if it had not been there
+        EXPECT_TRUE(p.take(Values{2.0, 5.0, 0.0}));
+        ASSERT_EQ(p.next(), 2);
+        EXPECT_TRUE(p.take(Values{0.0, 5.0, 1.0}));
+        EXPECT_EQ(p.stop(), Stop::kNoCandidate);
+        ReducedFactor f(3);
+        f.start(p, Labels{0, 1, 2});
+        EXPECT_EQ(labels(f), (Labels{0, 2}));
+        EXPECT_EQ(f.entry(0, 0), std::sqrt(2.0));
+        EXPECT_EQ(f.entry(0, 1), 0.0);
+        EXPECT_EQ(f.entry(1, 1), 1.0);
+    }
+    PartialCholesky p(Values{8.0}, 1);
+    ASSERT_TRUE(p.take(Values{4.0}));
+    ReducedFactor f(1);
+    f.start(p, Labels{0});
+    EXPECT_EQ(f.entry(0, 0), 2.0);
+}
+
+// Label 1 is taken, and its column makes the pivot of label 0 not finite: the square of the entry
+// is no double.
+TEST_F(ReducedFactorTest, APivotThatBecomesNotFinite) {
+    for (const double v : {1e200, -1e200}) {
+        SCOPED_TRACE(v);
+        PartialCholesky p(Values{2.0, 9.0, 1.0, 1.0}, 4);
+        ASSERT_EQ(p.next(), 1);
+        EXPECT_TRUE(p.take(Values{v, 9.0, 0.0, 0.0}));
+        ASSERT_EQ(p.next(), 2);
+        EXPECT_TRUE(p.take(Values{0.0, 0.0, 1.0, 0.0}));
+        ASSERT_EQ(p.next(), 3);
+        EXPECT_TRUE(p.take(Values{0.0, 0.0, 0.0, 1.0}));
+        EXPECT_EQ(p.stop(), Stop::kNoCandidate);
+        ReducedFactor f(4);
+        f.start(p, Labels{0, 1, 2, 3});
+        EXPECT_EQ(labels(f), (Labels{1, 2, 3}));
+        for (Index j = 0; j < 3; ++j) {
+            for (Index i = 0; i <= j; ++i) {
+                EXPECT_EQ(f.entry(i, j), i < j ? 0.0 : j == 0 ? 3.0 : 1.0);
+            }
+        }
+    }
+}
+
+// Label 1 has entries that are not finite with one or with all of the others: it is refused, and
+// they go on as if it had not been there.
+TEST_F(ReducedFactorTest, AColumnThatIsNotFinite) {
+    for (const double v : {kNaN, kInf, -kInf}) {
+        for (const std::size_t bad : {std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
+            SCOPED_TRACE(bad);
+            PartialCholesky p(Values{5.0, 9.0, 4.0}, 3);
+            ASSERT_EQ(p.next(), 1);
+            Values column{bad == 3 ? v : 1.0, 9.0, bad == 3 ? v : 1.0};
+            if (bad < 3) {
+                column[bad] = v;
+            }
+            EXPECT_FALSE(p.take(column));
+            ASSERT_EQ(p.next(), 0);
+            // The refused one is not finite here either, which is no matter any more.
+            EXPECT_TRUE(p.take(Values{4.0, v, 2.0}));
+            ASSERT_EQ(p.next(), 2);
+            EXPECT_TRUE(p.take(Values{v, v, 5.0})); // nor is one that is taken
+            EXPECT_EQ(p.stop(), Stop::kNoCandidate);
+            ReducedFactor f(3);
+            f.start(p, Labels{0, 1, 2});
+            EXPECT_EQ(labels(f), (Labels{0, 2}));
+            EXPECT_EQ(f.entry(0, 0), 2.0);
+            EXPECT_EQ(f.entry(0, 1), 1.0);
+            EXPECT_EQ(f.entry(1, 1), 2.0);
+        }
+    }
+}
+
+// ---- the caller's floating-point mode ---------------------------------------------------------
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)
+TEST_F(ReducedFactorTest, TheModeOfTheCallerDoesNotMatter) {
+    Draw draw(5);
+    for (int c = 0; c < 50; ++c) {
+        SCOPED_TRACE(c);
+        const Matrix m = random_matrix(draw, 8, 8);
+        const auto work = [&](Values &u) {
+            PartialCholesky p(m.diagonal(), 8);
+            (void)run(p, m);
+            ReducedFactor f(8);
+            f.start(p, label_order(8));
+            (void)f.remove(2);
+            f.solve(u);
+            Labels order = labels(f);
+            order.push_back(p.taken()[2]);
+            (void)f.append(order.back(), m.of(order).column(7, 8));
+            return f;
+        };
+        Values before(7, 1.0);
+        const ReducedFactor f = work(before);
+        for (const unsigned mode : {0x8040U, 0x4000U, 0x2000U, 0x6000U}) {
+            const unsigned saved = _mm_getcsr();
+            _mm_setcsr(saved | mode);
+            Values u(7, 1.0);
+            const ReducedFactor g = work(u);
+            _mm_setcsr(saved);
+            expect_same(f, g);
+            ASSERT_EQ(u, before);
+        }
+    }
+}
+#endif
+
+} // namespace

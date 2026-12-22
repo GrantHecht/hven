@@ -32,7 +32,9 @@
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/rank_certificate.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
+#include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
+#include <hven/detail/qp/kernel/terminal_caps.h>
 
 namespace {
 constexpr unsigned kFlushToZero = 0x8000U;
@@ -258,6 +260,81 @@ TEST_F(StrictAllocation, TheMultiplierBound) {
     EXPECT_GT(solved, 0.0);
     EXPECT_GE(n.calls, 2); // the work was done
     EXPECT_GT(e, 0.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+// x0^2 / 2 + x1^2 / 2 - x0 + x1 with the row x0 = 1 given twice, with large multipliers that
+// cancel: the one column is summed exactly, the other one in double.
+TEST_F(StrictAllocation, TheTestsOfAnEnd) {
+    const std::array<std::int64_t, 3> row_start{0, 1, 2};
+    const std::array<std::int64_t, 2> column{0, 0};
+    const std::array<Index, 3> start{0, 2, 2};
+    const std::array<Index, 2> row{0, 1};
+    const std::array<double, 2> one{1.0, 1.0};
+    const std::array<int, 2> exponent{0, 0};
+    const std::array<Index, 3> outer{0, 1, 2};
+    const std::array<Index, 2> inner{0, 1};
+    const std::array<double, 2> low{0.0, 0.0};
+    const std::array<double, 2> high{2.0, 2.0};
+    const std::array<double, 2> x{1.0, 0.0};
+    const std::array<double, 2> cost{-1.0, 1.0};
+    const std::array<double, 2> price{0x1p50, -0x1p50};
+    const std::array<Standing, 4> standing{Standing::kBasic, Standing::kAtLower, Standing::kAtLower,
+                                           Standing::kAtLower};
+    TerminalPoint in;
+    in.hessian = {2, outer.data(), inner.data(), one.data()};
+    in.cost = cost;
+    in.rows = {row_start, column, one, one, one, exponent};
+    in.columns = {2, start, row, one};
+    in.side_lower = in.side_upper = one;
+    in.lower = low;
+    in.upper = high;
+    in.x = x;
+    in.standing = standing;
+    in.price = price;
+    in.feasibility_tolerance = 1e-9;
+    in.dual_tolerance = 1e-8;
+    std::array<double, 2> y{};
+    std::array<double, 2> z{};
+    TerminalCaps caps;
+    SecondOrder order = SecondOrder::kUnverified;
+    const Count n = run([&] {
+        caps = read_terminal_caps(in, y, z);
+        SecondOrderEvidence evidence;
+        evidence.convex = convex_by_entries(in.hessian);
+        order = second_order(evidence);
+    });
+    EXPECT_TRUE(caps.passed()); // the work was done
+    EXPECT_EQ(caps.exact_columns, 1);
+    EXPECT_EQ(order, SecondOrder::kConvex);
+    EXPECT_GE(n.calls, 8);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+// M = (4, 2; 2, 5).
+TEST_F(StrictAllocation, TheReducedFactor) {
+    const std::array<double, 2> diagonal{4.0, 5.0};
+    const std::array<double, 2> first{2.0, 5.0};
+    const std::array<double, 2> second{4.0, 2.0};
+    const std::array<Index, 2> label{7, 8};
+    const std::array<double, 1> only{4.0};
+    const std::array<double, 4> matrix{4.0, 2.0, 2.0, 5.0};
+    std::array<double, 2> b{6.0, 7.0};
+    bool stands = false;
+    const Count n = run([&] {
+        PartialCholesky p(diagonal, 2);
+        (void)p.take(first);
+        (void)p.take(second);
+        ReducedFactor f(2);
+        f.start(p, label);
+        stands = f.remove(0) && f.remove(0) && f.append(7, only) && f.append(8, first);
+        stands = stands && f.make(matrix);
+        f.solve(b);
+    });
+    EXPECT_TRUE(stands); // the work was done
+    EXPECT_NEAR(b[0], 1.0, 1e-14);
+    EXPECT_NEAR(b[1], 1.0, 1e-14);
+    EXPECT_GE(n.calls, 4);
     EXPECT_EQ(n.guarded, 0);
 }
 
