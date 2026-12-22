@@ -227,6 +227,49 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
     }
 }
 
+// 100 u lies between 2^-47 and 2^-46.
+TEST_F(ReducedFactorTest, ThePivotTestBesideTheLabelsHere) {
+    ReducedFactor f(3);
+    EXPECT_TRUE(f.accepts(0x1p-50, 0x1p-50)); // alone, any curvature above 0
+    EXPECT_FALSE(f.accepts(0x1p-50, 1.0));    // but not beside what was lost of it
+    EXPECT_FALSE(f.accepts(0.0, 0.0));
+    EXPECT_FALSE(f.accepts(-1.0, 1.0));
+    ASSERT_TRUE(f.append(0, Values{1.0}));
+    EXPECT_TRUE(f.accepts(0x1p-40, 0x1p-40));
+    EXPECT_TRUE(f.accepts(0x1p-46, 0x1p-46));
+    EXPECT_FALSE(f.accepts(0x1p-47, 0x1p-47));
+    EXPECT_FALSE(f.accepts(100.0 * 0x1p-53, 0.0)); // the limit itself
+    EXPECT_TRUE(f.accepts(0x1.9000000000001p-47, 0.0));
+    // Of the second column 3 and 4 the diagonal entry is 25: all of it counts, and the largest.
+    ASSERT_TRUE(f.append(1, Values{3.0, 25.0}));
+    ASSERT_TRUE(f.append(2, Values{0.0, 0.0, 4.0}));
+    EXPECT_TRUE(f.accepts(0x1p-41, 0.0));
+    EXPECT_FALSE(f.accepts(0x1p-42, 0.0));
+    for (const double bad : {kInf, kNaN}) {
+        EXPECT_FALSE(f.accepts(bad, 1.0));
+        EXPECT_FALSE(f.accepts(1.0, bad));
+        EXPECT_FALSE(f.accepts(1.0, -bad));
+    }
+    ReducedFactor large(1);
+    ASSERT_TRUE(large.append(0, Values{0x1.fffffffffffffp1023}));
+    EXPECT_FALSE(large.accepts(1.0, 1.0));
+    f.lose();
+    EXPECT_THROW((void)f.accepts(1.0, 1.0), std::invalid_argument);
+}
+
+// It is the test that PartialCholesky makes.
+TEST_F(ReducedFactorTest, ThePivotTestIsThatOfTheStart) {
+    for (const double pivot : {0x1p-40, 0x1p-46, 0x1p-47, 0x1p-50, 0.0, -1.0}) {
+        SCOPED_TRACE(pivot);
+        PartialCholesky p(Values{1.0, pivot}, 2);
+        ASSERT_EQ(p.next(), 0);
+        ASSERT_TRUE(p.take(Values{1.0, 0.0}));
+        ReducedFactor f(2);
+        ASSERT_TRUE(f.append(0, Values{1.0}));
+        EXPECT_EQ(f.accepts(pivot, pivot), p.next() == 1);
+    }
+}
+
 // A label without its column: the others stay in their order, and make() is the way back.
 TEST_F(ReducedFactorTest, ALabelThatJoinsWithoutItsColumn) {
     const Matrix m{{4.0, 2.0, 0.0}, {2.0, 17.0, 4.0}, {0.0, 4.0, 5.0}};
