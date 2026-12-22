@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -23,6 +24,7 @@
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
+#include <hven/detail/qp/kernel/feasibility_kernel_seam.h> // nothing without HVEN_TESTING
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 
@@ -49,6 +51,7 @@ constexpr double kInfeasibilityMargin = 10.0;
 constexpr double kWeakRate = 0x1p-20; // relative to the direction: phase1_weak_stop
 constexpr double kSlopeFactor = 10.0; // of the optimality tolerance: reduced costs and slopes
 constexpr Index kResetsAtOptimum = 2;
+constexpr int kFinalCorrections = 2; // attempts where an end point fails its tests
 constexpr Index kIterationFloor = 500;
 constexpr Index kIterationsPerLabel = 5;
 
@@ -74,7 +77,8 @@ class Solve {
           guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
-          nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed) {}
+          nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
+          layer_upper_(problem.upper) {}
 
     void run(const KernelStart &start);
 
@@ -82,11 +86,22 @@ class Solve {
     enum class Next { kGoOn, kNewIteration, kEnd };
     enum class Answer { kStepped, kNewIteration, kEnd, kFeasible, kBarred, kOptimum };
     enum class ResetKind { kSequenceEnd, kOptimum };
+    enum class Opening { kNothing, kOpened, kEnd };
+    enum class Correction { kKept, kGivenUp, kEnd };
 
     struct Violation {
         Index label;
         NonbasicSide side;
         double residual;
+    };
+    // The point a release was made at, with its labels and tolerances.
+    struct Saved {
+        std::vector<double> x;
+        std::vector<LabelState> state;
+        std::vector<NonbasicSide> side;
+        std::vector<double> shift;
+        std::vector<double> delta_lower;
+        std::vector<double> delta_upper;
     };
     // Where a step ends.
     struct Stop {
@@ -120,6 +135,23 @@ class Solve {
         return layer_.state(n_ + row) == LabelState::kNonbasic;
     }
     [[nodiscard]] basis::KernelPoint point() const { return {x_, target_, cost_}; }
+    [[nodiscard]] cert::ScaledRows rows() const {
+        return {p_.row_start,
+                p_.col_index,
+                p_.row_values,
+                std::span<const double>(p_.lower).subspan(at(n_)),
+                std::span<const double>(p_.upper).subspan(at(n_)),
+                p_.exponent};
+    }
+    [[nodiscard]] cert::EndPoint end_point_at(std::span<const double> x) const {
+        return cert::read_end_point(rows(), x, std::span<const double>(p_.lower).first(at(n_)),
+                                    std::span<const double>(p_.upper).first(at(n_)),
+                                    p_.feasibility_tolerance);
+    }
+    // The box as the layer reads it: a released slack is not fixed while it is superbasic, although
+    // its row has equal sides. (The layer asks no more of a box than which labels are fixed and
+    // which have a side.)
+    [[nodiscard]] basis::LabelBox layer_box() const { return {p_.lower, layer_upper_}; }
     [[nodiscard]] bool improves(Index l, double d, double threshold) const;
     [[nodiscard]] bool nontrivial_shift() const;
 
@@ -152,8 +184,18 @@ class Solve {
     }
     // The same for a reason found here: the layer counts it.
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
-    // The only way to kFeasible.
-    void end_feasible();
+    // Phase 1 has no violated side left. The only way to kFeasible.
+    Next hand_over();
+    void read_tests();
+    [[nodiscard]] bool tests_passed() const { return end_point_.passed && row_test_.passed; }
+    // False: the solve has ended.
+    bool correct_rows();
+    Correction correct_once();
+    bool release_rows();
+    void fix_released_slacks();
+    [[nodiscard]] bool return_due() const;
+    void put_back();
+    void report_rows();
     void end_without_verdict();
     bool fit_labels();
     void write_result();
@@ -164,6 +206,9 @@ class Solve {
     void read_shift(Index row);
     // With `entering` as a basic label in place of `leaving`, if they are given.
     void find_violations(Index entering = -1, Index leaving = -1);
+    // False: the solve has ended.
+    bool make_superbasic(Index l);
+    void refix_released();
     // Books what a call of the layer did to the labels. False: the solve has ended.
     bool absorb(const LayerOutcome &o);
     void set_step_box();
@@ -190,8 +235,8 @@ class Solve {
     Answer commit_step(Index q, const Stop &stop, double alpha);
     Answer make_step(Index q, const Stop &stop, double alpha);
     bool certify_infeasible();
-    // Gives the snapped pairs their whole ranges, once in a solve. False: nothing changed.
-    bool open_pairs();
+    // Gives the snapped pairs their whole ranges, once in a solve.
+    Opening open_pairs();
 
     KernelProblem &p_;
     const KernelOptions &options_;
@@ -206,6 +251,14 @@ class Solve {
     Index nonfinite_removed_; // the layer's count before this solve
     bool started_ = false;    // the layer holds this solve's labels
     bool opening_tried_ = false;
+
+    bool release_used_ = false;       // never cleared
+    std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
+    std::vector<double> layer_upper_; // by label; see layer_box()
+    std::optional<Saved> saved_;
+    cert::EndPoint end_point_;
+    cert::RowTest row_test_;
+    std::vector<std::uint8_t> failed_; // by row: it failed row_test_
 
     std::vector<double> x_;
     std::vector<NonbasicSide> side_;  // by label, read where nonbasic
@@ -229,6 +282,8 @@ class Solve {
 
     // Work space.
     std::vector<double> rhs_;
+    std::vector<double> row_side_;
+    std::vector<std::uint8_t> row_mark_;
     std::vector<double> pi_;
     std::vector<double> by_position_;
     std::vector<double> rate_; // by label
@@ -326,6 +381,33 @@ void Solve::find_violations(Index entering, Index leaving) {
     }
 }
 
+bool Solve::make_superbasic(Index l) {
+#ifdef HVEN_TESTING
+    using Seam = testing::FeasibilityKernelSeam;
+    if (Seam::refuses_superbasic && Seam::refuses_superbasic(l)) {
+        raise(BasisReason::kLuContractViolation);
+        return false;
+    }
+#endif
+    if (!layer_.to_superbasic(l)) {
+        raise(BasisReason::kLuContractViolation);
+        return false;
+    }
+    return true;
+}
+
+// A released slack that is not superbasic any more is an ordinary one: with equal sides it is
+// fixed.
+void Solve::refix_released() {
+    std::erase_if(released_, [this](Index l) {
+        const bool ordinary = layer_.state(l) != LabelState::kSuperbasic;
+        if (ordinary) {
+            layer_upper_[at(l)] = p_.upper[at(l)];
+        }
+        return ordinary;
+    });
+}
+
 bool Solve::absorb(const LayerOutcome &o) {
     for (const basis::Repaired &r : o.repaired) {
         trace(TraceKind::kRepair, r.label, static_cast<double>(r.row));
@@ -404,6 +486,9 @@ bool Solve::set_start(const KernelStart &start) {
     cost_.assign(at(total()), 0.0);
     beyond_.assign(at(total()), 0);
     rhs_.assign(at(m_), 0.0);
+    row_side_.assign(at(m_), 0.0);
+    row_mark_.assign(at(m_), 0);
+    failed_.assign(at(m_), 0);
     pi_.assign(at(m_), 0.0);
     by_position_.assign(at(m_), 0.0);
     rate_.assign(at(total()), 0.0);
@@ -436,7 +521,7 @@ bool Solve::set_start(const KernelStart &start) {
     // The labels of an earlier solve only are compared with the layer's condition record.
     const basis::SeedOrigin origin =
         start.kind == StartKind::kWarm ? basis::SeedOrigin::kEarlierSolve : basis::SeedOrigin::kNew;
-    return absorb(layer_.start(p_.matrix(), p_.box(), labels.state, point(),
+    return absorb(layer_.start(p_.matrix(), layer_box(), labels.state, point(),
                                basis::kNoSuperbasicLimit, origin));
 }
 
@@ -585,9 +670,15 @@ bool Solve::improves(Index l, double d, double threshold) const {
 }
 
 namespace {
-// Heap order: the largest reduced cost first, ties to the smallest label.
+// THE PRICING RULE, in this one place: whether label a is to enter before label b, given the sizes
+// of their reduced costs. The largest first, ties to the smallest label. It must be a strict total
+// order of the labels: that phase 1 ends when steps have length 0 rests on it.
+constexpr bool enters_before(double size_a, Index a, double size_b, Index b) {
+    return size_a > size_b || (size_a == size_b && a < b);
+}
+// The same as a heap order, the first to enter on top.
 constexpr auto kWorse = [](const auto &a, const auto &b) {
-    return a.size < b.size || (a.size == b.size && a.label > b.label);
+    return enters_before(b.size, b.label, a.size, a.label);
 };
 } // namespace
 
@@ -596,7 +687,9 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
     within_ = {0.0, -1, 0.0};
     bool barred = false;
     for (Index l = 0; l < total(); ++l) {
-        if (p_.fixed(l) || layer_.state(l) == LabelState::kBasic) {
+        // Only a release makes a fixed label superbasic. Then it has a price.
+        if (layer_.state(l) == LabelState::kBasic ||
+            (p_.fixed(l) && layer_.state(l) != LabelState::kSuperbasic)) {
             continue;
         }
         double d = cost_[at(l)];
@@ -611,7 +704,9 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
             barred = barred || improves(l, d, threshold_);
         } else if (improves(l, d, threshold_)) {
             candidates.push_back({std::abs(d), l, d > 0.0 ? -1.0 : 1.0});
-        } else if (improves(l, d, 0.0) && std::abs(d) > within_.size) {
+        } else if (improves(l, d, 0.0) &&
+                   (within_.label < 0 ||
+                    enters_before(std::abs(d), l, within_.size, within_.label))) {
             within_ = {std::abs(d), l, d > 0.0 ? -1.0 : 1.0};
         }
     }
@@ -1003,55 +1098,312 @@ bool Solve::certify_infeasible() {
     return certified;
 }
 
-bool Solve::open_pairs() {
+Solve::Opening Solve::open_pairs() {
     if (opening_tried_) {
-        return false;
+        return Opening::kNothing;
     }
     opening_tried_ = true; // the ranges do not change later: what cannot be opened now never can
+    const std::vector<double> delta_lower = p_.delta_lower;
+    const std::vector<double> delta_upper = p_.delta_upper;
     const std::vector<Index> opened = open_snapped(p_);
+    if (opened.empty()) {
+        return Opening::kNothing;
+    }
     for (const Index l : opened) {
+        layer_upper_[at(l)] = p_.upper[at(l)];
+        // The saved labels are opened too, with the tolerances of the new sides.
+        if (saved_ && saved_->state[at(l)] == LabelState::kNonbasic) {
+            saved_->state[at(l)] = LabelState::kSuperbasic;
+        }
+        if (is_slack(l)) {
+            const std::size_t i = at(l - n_);
+            if (saved_) {
+                saved_->delta_lower[i] = p_.delta_lower[i];
+                saved_->delta_upper[i] = p_.delta_upper[i];
+            }
+            if (release_used_) { // what a release has lowered stays lowered
+                p_.delta_lower[i] = std::min(p_.delta_lower[i], delta_lower[i]);
+                p_.delta_upper[i] = std::min(p_.delta_upper[i], delta_upper[i]);
+            }
+        }
         if (layer_.state(l) == LabelState::kNonbasic) {
-            if (!layer_.to_superbasic(l)) {
-                raise(BasisReason::kLuContractViolation);
-                return false;
+            if (!make_superbasic(l)) {
+                return Opening::kEnd;
             }
             if (is_slack(l)) {
                 shift_[at(l - n_)] = 0.0;
             }
         }
     }
-    if (opened.empty()) {
-        return false;
-    }
     delta_min_ = p_.smallest_tolerance();
     count_.bounds_opened = static_cast<Index>(opened.size());
     for (const Index l : opened) {
         trace(TraceKind::kOpened, l, static_cast<double>(layer_.state(l)));
     }
-    return true;
+    return Opening::kOpened;
 }
 
 // ---- the ends --------------------------------------------------------------------------------
 
+// Both tests of an end point at x: rows and bounds against tolerances that grow with x, and the
+// caller's rows against the absolute one.
+void Solve::read_tests() {
+    end_point_ = end_point_at(x_);
+    row_test_ = cert::read_rows(rows(), x_, p_.feasibility_tolerance, failed_);
+    out_.end_row = end_point_.row;
+    out_.end_residual = end_point_.residual;
+    out_.end_tolerance = end_point_.tolerance;
+    trace(TraceKind::kEndPoint, end_point_.row < 0 ? -1 : n_ + end_point_.row, end_point_.residual);
+    trace(TraceKind::kRowTest, row_test_.row < 0 ? -1 : n_ + row_test_.row, row_test_.violation);
+}
+
 // No basic or superbasic label is violated. That says nothing about the working rows, whose shifts
-// can be of any size after a clamp: all rows and bounds are tested against the sides themselves.
-void Solve::end_feasible() {
-    const auto n = at(n_);
-    const std::span<const double> lower(p_.lower);
-    const std::span<const double> upper(p_.upper);
-    const cert::ScaledRows rows{p_.row_start,     p_.col_index,     p_.row_values,
-                                lower.subspan(n), upper.subspan(n), p_.exponent};
-    const cert::EndPoint e =
-        cert::read_end_point(rows, x_, lower.first(n), upper.first(n), p_.feasibility_tolerance);
-    out_.end_row = e.row;
-    out_.end_residual = e.residual;
-    out_.end_tolerance = e.tolerance;
-    trace(TraceKind::kEndPoint, e.row < 0 ? -1 : n_ + e.row, e.residual);
-    if (e.passed) {
-        end(KernelStatus::kFeasible, KernelReason::kNone);
-    } else {
-        end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+// can be of any size after a clamp, and little about the others, whose tolerance grows with their
+// sides: all rows and bounds are tested against the sides themselves. If that fails, x is
+// corrected, and if that is not enough, phase 1 goes on once with tighter tolerances.
+Solve::Next Solve::hand_over() {
+    for (;;) {
+#ifdef HVEN_TESTING
+        if (testing::FeasibilityKernelSeam::on_end_point) {
+            testing::FeasibilityKernelSeam::on_end_point(x_);
+            refresh_activity();
+            for (Index i = 0; i < m_; ++i) {
+                if (started_ && working(i)) {
+                    read_shift(i);
+                }
+            }
+        }
+#endif
+        read_tests();
+        if (m_ > 0 && !correct_rows()) {
+            return Next::kEnd;
+        }
+        if (tests_passed()) {
+            fix_released_slacks();
+            end(KernelStatus::kFeasible, KernelReason::kNone);
+            return Next::kEnd;
+        }
+        if (m_ == 0 || release_used_) {
+            end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+            return Next::kEnd;
+        }
+        if (!release_rows()) {
+            return Next::kEnd;
+        }
+        if (!violated_.empty()) {
+            return Next::kNewIteration;
+        }
+        // Phase 1 has nothing to do at the new tolerances either: no iteration is spent on that.
     }
+}
+
+// Up to two attempts for each time the tests fail; one that is not kept would only be repeated.
+bool Solve::correct_rows() {
+    for (int attempt = 0; attempt < kFinalCorrections && !tests_passed(); ++attempt) {
+        ++count_.final_corrections;
+        const Index worst = row_test_.row < 0 ? -1 : n_ + row_test_.row;
+        const Correction done = correct_once();
+        if (done == Correction::kEnd) {
+            return false;
+        }
+        const bool kept = done == Correction::kKept;
+        const bool repaired = kept && tests_passed();
+        count_.final_corrections_repaired += repaired ? 1 : 0;
+        trace(TraceKind::kCorrection, worst, repaired ? 2.0 : kept ? 1.0 : 0.0);
+        if (!kept) {
+            break;
+        }
+    }
+    return true;
+}
+
+// Moves the basic variables so that the working rows are at their sides, not at their shifted ones:
+// B d = side - A x on the stored rows. The step is made in full and put back into the box, and it
+// is kept only if it brings the caller's rows closer to their limits and loses nothing else.
+Solve::Correction Solve::correct_once() {
+    for (Index i = 0; i < m_; ++i) {
+        row_mark_[at(i)] = working(i) ? 1 : 0;
+        row_side_[at(i)] = working(i) ? bound(n_ + i, side_[at(n_ + i)]) : 0.0;
+    }
+    cert::exact_distances(rows(), x_, row_side_, row_mark_, rhs_);
+    if (!std::all_of(rhs_.begin(), rhs_.end(), finite)) {
+        return Correction::kGivenUp;
+    }
+    // A solve that fails its check makes the layer refactorize, and may end in a repair. The labels
+    // are then others and x is what it was.
+    const LayerOutcome o = layer_.solve(point(), rhs_, by_position_);
+    if (!absorb(o)) {
+        return Correction::kEnd;
+    }
+    if (o.event == LayerEvent::kRepaired) {
+        return Correction::kGivenUp;
+    }
+    std::fill(d_.begin(), d_.end(), 0.0);
+    const std::span<const Index> labels = layer_.labels();
+    for (std::size_t c = 0; c < labels.size(); ++c) {
+        if (!is_slack(labels[c])) {
+            d_[at(labels[c])] = by_position_[c];
+        }
+    }
+    std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
+    std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
+    if (!form_step(1.0, {})) {
+        return Correction::kGivenUp;
+    }
+    const cert::RowTest rows_there =
+        cert::read_rows(rows(), x_new_, p_.feasibility_tolerance, row_mark_);
+    if (!cert::rows_improve(row_test_, rows_there) ||
+        (end_point_.passed && !end_point_at(x_new_).passed)) {
+        return Correction::kGivenUp;
+    }
+    take_step();
+    for (Index i = 0; i < m_; ++i) {
+        if (working(i)) {
+            read_shift(i);
+        }
+    }
+    read_tests();
+    return Correction::kKept;
+}
+
+// Tightens the tolerance of every row, not only of those that fail (another could fail next time),
+// and lets the working rows that fail leave their sides. Phase 1 begins again from here: x, the
+// basis and the other labels stay, and so do the length of the expanding sequence, the resets made
+// and the iterations.
+bool Solve::release_rows() {
+    release_used_ = true;
+    ++count_.rows_released;
+    if (end_point_.passed) {
+        Saved s{x_, {}, side_, shift_, p_.delta_lower, p_.delta_upper};
+        s.state.reserve(at(total()));
+        for (Index l = 0; l < total(); ++l) {
+            s.state.push_back(layer_.state(l));
+        }
+        saved_ = std::move(s);
+    }
+    cert::lower_tolerances(rows(), x_, p_.feasibility_tolerance, p_.delta_lower, p_.delta_upper);
+    delta_min_ = p_.smallest_tolerance();
+    Index freed = 0;
+    for (Index i = 0; i < m_; ++i) {
+        const Index l = n_ + i;
+        if (failed_[at(i)] == 0 || !working(i)) {
+            continue;
+        }
+        if (p_.fixed(l)) {
+            layer_upper_[at(l)] = kInf;
+            released_.push_back(l);
+        }
+        if (!make_superbasic(l)) {
+            return false;
+        }
+        shift_[at(i)] = 0.0;
+        ++freed;
+    }
+    k_ = 0;
+    find_violations();
+#ifdef HVEN_TESTING
+    if (testing::FeasibilityKernelSeam::hides_after_release) {
+        std::erase_if(violated_, [this](const Violation &v) {
+            const bool hidden = testing::FeasibilityKernelSeam::hides_after_release(v.label);
+            beyond_[at(v.label)] = hidden ? 0 : beyond_[at(v.label)];
+            return hidden;
+        });
+    }
+#endif
+    for (Index i = 0; i < m_; ++i) {
+        count_.released_rows_unseen += failed_[at(i)] != 0 && beyond_[at(n_ + i)] == 0 ? 1 : 0;
+    }
+    trace(TraceKind::kRelease, -1, static_cast<double>(freed));
+    return true;
+}
+
+// Labels that are handed on hold no fixed superbasic: the slack goes to its side with its residual
+// as the shift. Neither x nor the basis changes.
+void Solve::fix_released_slacks() {
+    if (!started_) {
+        return;
+    }
+    refix_released();
+    for (const Index l : released_) {
+        if (!p_.fixed(l) || !layer_.to_nonbasic(l)) {
+            continue; // opened since, so not fixed
+        }
+        side_[at(l)] = NonbasicSide::kLower;
+        read_shift(l - n_);
+        ++count_.released_slacks_fixed;
+    }
+    refix_released();
+}
+
+// Whether the solve ended, after a release, in a way that says no more than the saved point does.
+bool Solve::return_due() const {
+    if (!saved_) {
+        return false;
+    }
+    switch (out_.reason) {
+    case KernelReason::kPhase1Budget:
+    case KernelReason::kInfeasibleUncertified:
+        return true;
+    case KernelReason::kFeasibilityUncertified:
+        return !end_point_.passed; // otherwise the present point is as good
+    case KernelReason::kBasis:
+        return out_.basis_reason != BasisReason::kLuContractViolation &&
+               out_.basis_reason != BasisReason::kLuInternalError &&
+               out_.basis_reason != BasisReason::kLuOutOfStorage;
+    default:
+        return false;
+    }
+}
+
+// Back to the saved point with its labels, shifts and tolerances. Status and reason stay, and so do
+// all counts of the solve. An opening since then has been applied to what was saved.
+void Solve::put_back() {
+    ++count_.rows_unmet_kept;
+    const auto barred = [this](Index l) {
+#ifdef HVEN_TESTING
+        using Seam = testing::FeasibilityKernelSeam;
+        if (Seam::barred_at_return && Seam::barred_at_return(l)) {
+            return true;
+        }
+#endif
+        return !layer_.entry_allowed(l);
+    };
+    for (Index l = 0; l < total(); ++l) {
+        if (saved_->state[at(l)] == LabelState::kBasic && barred(l)) {
+            ++count_.rows_unmet_kept_barred;
+            trace(TraceKind::kReturn, l, 0.0);
+            return;
+        }
+    }
+    const cert::EndPoint there = end_point_at(saved_->x);
+    if (!there.passed) { // the sides can only have moved apart since
+        ++count_.rows_unmet_kept_refused;
+        trace(TraceKind::kReturn, -1, 0.0);
+        return;
+    }
+    x_ = std::move(saved_->x);
+    side_ = std::move(saved_->side);
+    shift_ = std::move(saved_->shift);
+    p_.delta_lower = std::move(saved_->delta_lower);
+    p_.delta_upper = std::move(saved_->delta_upper);
+    delta_min_ = p_.smallest_tolerance();
+    moved_entering_ = -1;
+    released_.clear();
+    layer_upper_ = p_.upper;
+    refresh_activity();
+    for (Index i = 0; i < m_; ++i) {
+        const double b = bound(n_ + i, side_[at(n_ + i)]);
+        target_[at(i)] = finite(b) ? b + shift_[at(i)] : 0.0;
+    }
+    std::fill(cost_.begin(), cost_.end(), 0.0);
+    ++count_.rows_unmet_kept_returned;
+    trace(TraceKind::kReturn, -1, 1.0);
+    const LayerOutcome o = layer_.start(p_.matrix(), layer_box(), saved_->state, point(),
+                                        basis::kNoSuperbasicLimit, basis::SeedOrigin::kNew);
+    if (!absorb(o)) {
+        return;
+    }
+    read_tests();
 }
 
 void Solve::end_without_verdict() {
@@ -1066,8 +1418,8 @@ void Solve::end_without_verdict() {
     }
 }
 
-// After a step whose rows overflowed. The point is the new one, and the labels must fit it: while the
-// exchange is not made they are the old ones, but an entering label has left its side.
+// After a step whose rows overflowed. The point is the new one, and the labels must fit it: while
+// the exchange is not made they are the old ones, but an entering label has left its side.
 bool Solve::fit_labels() {
     const Index q = std::exchange(moved_entering_, -1);
     return q < 0 || layer_.state(q) != LabelState::kNonbasic || layer_.to_superbasic(q);
@@ -1086,8 +1438,7 @@ Solve::Next Solve::iterate() {
         case Answer::kEnd:
             return Next::kEnd;
         case Answer::kFeasible:
-            end_feasible();
-            return Next::kEnd;
+            return hand_over();
         case Answer::kBarred:
             end(layer_.end_barred().reason);
             return Next::kEnd;
@@ -1098,8 +1449,9 @@ Solve::Next Solve::iterate() {
             end(KernelStatus::kInfeasible, KernelReason::kFarkasCertificate);
             return Next::kEnd;
         }
-        if (open_pairs()) {
-            return Next::kNewIteration;
+        const Opening opening = open_pairs();
+        if (opening != Opening::kNothing) {
+            return opening == Opening::kOpened ? Next::kNewIteration : Next::kEnd;
         }
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
             end_without_verdict();
@@ -1122,7 +1474,7 @@ void Solve::solve(const KernelStart &start, Index cap) {
     }
     if (m_ == 0) { // the box is all there is
         iterations_ = 1;
-        end_feasible();
+        (void)hand_over();
         return;
     }
     if (!phase0()) {
@@ -1130,6 +1482,7 @@ void Solve::solve(const KernelStart &start, Index cap) {
     }
     for (;;) {
         check_mode();
+        refix_released();
         find_violations(); // the costs of the present labels at the present point
         // Before anything is solved with the factors. A repair costs no iteration: a reset that is
         // due then runs on the repaired basis.
@@ -1167,14 +1520,39 @@ void Solve::run(const KernelStart &start) {
     const Index derived =
         std::max(kIterationFloor, kIterationsPerLabel * (n_ + inequalities + p_.bounds));
     out_.iteration_cap = options_.max_iterations > 0 ? options_.max_iterations : derived;
-    try {
-        solve(start, out_.iteration_cap);
-    } catch (const ModeLost &) {
-        end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
-    } catch (const NonfiniteRow &) {
-        raise(fit_labels() ? BasisReason::kNonfiniteSolve : BasisReason::kLuContractViolation);
+    const auto run_to_end = [this](auto &&part) {
+        try {
+            part();
+        } catch (const ModeLost &) {
+            end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
+        } catch (const NonfiniteRow &) {
+            raise(fit_labels() ? BasisReason::kNonfiniteSolve : BasisReason::kLuContractViolation);
+        }
+    };
+    run_to_end([&] { solve(start, out_.iteration_cap); });
+    if (options_.return_to_saved && return_due()) {
+        run_to_end([&] {
+            check_mode();
+            put_back();
+        });
     }
     write_result();
+}
+
+// The rows at the returned x, against the caller's own sides, crossed or not.
+void Solve::report_rows() {
+    std::vector<double> lower = p_.verifier_row_lower;
+    std::vector<double> upper = p_.verifier_row_upper;
+    for (const SnappedPair &s : p_.snapped) {
+        if (is_slack(s.label)) {
+            std::swap(lower[at(s.label - n_)], upper[at(s.label - n_)]);
+        }
+    }
+    const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
+    out_.row_violation_abs = v.size;
+    out_.row_violation_row = v.row;
+    out_.rows_beyond_tol =
+        cert::read_rows(rows(), out_.x, p_.feasibility_tolerance, failed_).failed;
 }
 
 void Solve::write_result() {
@@ -1227,6 +1605,8 @@ void Solve::write_result() {
     out_.x = std::move(x_);
     out_.labels.side = std::move(side_);
     out_.shift = std::move(shift_);
+    out_.tolerance_lower = p_.delta_lower;
+    out_.tolerance_upper = p_.delta_upper;
     if (out_.multipliers.empty()) {
         out_.multipliers.assign(at(m_), 0.0);
     }
@@ -1237,6 +1617,9 @@ void Solve::write_result() {
     if (!guard_.holds() && out_.status != KernelStatus::kNumericalError) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);
+    }
+    if (guard_.holds()) {
+        report_rows();
     }
 }
 
