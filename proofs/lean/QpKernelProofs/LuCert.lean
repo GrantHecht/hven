@@ -490,8 +490,8 @@ theorem Step.carried (F T : Matrix (Fin m) (Fin m) ℝ) (r c : Fin m → ℝ) (h
 /-- **The carried bound with the computed `ε`**: `Step.carried` with the computed norm of the
 differences between `T` and the scaled matrix `S = diag(r)·F·diag(c)` (`FPModel.diff_norm`), so no
 bound of a norm is left as a hypothesis. `L` lists every place where they differ, no place twice,
-and has at most `2²⁶` places. That the program has the entries of `S` and the product `ρs·γs` exactly is
-a hypothesis on the program: they stand here as exact numbers. -/
+and has at most `2²⁶` places. That the program has the entries of `S` and the product `ρs·γs`
+exactly is a hypothesis on the program: they stand here as exact numbers. -/
 theorem Step.carried_diff (F T : Matrix (Fin m) (Fin m) ℝ) (r c : Fin m → ℝ) (hr : ∀ i, 0 < r i)
     (hc : ∀ i, 0 < c i) {Φ ρs γs Φ' : ℝ} (hρs : 0 < ρs) (hγs : 0 < γs) (hρ : ∀ i, ρs ≤ r i)
     (hγ : ∀ i, γs ≤ c i) (L : List (Fin m × Fin m)) (hL : L.Nodup)
@@ -687,8 +687,8 @@ theorem refresh_carried_consistent : ∃ Φ,
 /-- A run of dimension two that carries the bound of `−I` to `[[−2, 1/2], [0, −2]]` by
 `Step.carried_diff`: row factors `2` and `4`, column factors `1` and `1/2`, so the scale factor is
 `2·(1/2) = 1`, and one difference, outside the diagonal, with its computed norm as `ε`. Here the
-least factor is not the only one. Not exercised: rounding (exact arithmetic with outward steps), several
-differences, and a scale factor other than `1`. -/
+least factor is not the only one. Not exercised: rounding (exact arithmetic with outward steps),
+several differences, and a scale factor other than `1`. -/
 theorem refresh_carried_two : ∃ Φ,
     Relation.ReflTransGen (Refresh.Step exactModel) ⟨(1 : Matrix (Fin 2) (Fin 2) ℝ), none⟩
       ⟨!![-2, 1 / 2; 0, -2], some Φ⟩ := by

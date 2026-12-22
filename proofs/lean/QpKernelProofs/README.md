@@ -102,7 +102,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); the statements of `PricingLink` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6935fbf48`); the statements of `TermZero`, `TermQp`, `TermQpReach`, `TermQpTest`, `TermQpLeast`, `TermQpModels` and `TermQpEpochs` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `f0700080c`); the statements of `TermQpRepeat` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6d639c426`); the statements of `TermQpPhaseOne` and `TermQpFront` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4c2bf643b`); the statements of `RebasisStart` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4f9695a47`); the statements of `MultiplierBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `659b10c28`); the statements of `SlopeBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `092a9bc3c`; `slope_split` and `least_certified`, which that reader wrote, by another automated reader on the same day); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`, its additions @ `e0907b7ab`; `RestoCurvature` @ `946cccb54`; `RestoReach` @ `092a9bc3c`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); the statements of `PricingLink` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6935fbf48`); the statements of `TermZero`, `TermQp`, `TermQpReach`, `TermQpTest`, `TermQpLeast`, `TermQpModels` and `TermQpEpochs` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `f0700080c`); the statements of `TermQpRepeat` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `6d639c426`); the statements of `TermQpPhaseOne` and `TermQpFront` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4c2bf643b`); the statements of `RebasisStart` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `4f9695a47`); the statements of `MultiplierBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `659b10c28`); the statements of `SlopeBound` (group 17) are REVIEWED 2026-12-21 (independent statement review @ `092a9bc3c`; `slope_split` and `least_certified`, which that reader wrote, by another automated reader on the same day); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`, its additions @ `e0907b7ab`; `RestoCurvature` @ `946cccb54`; `RestoReach` @ `092a9bc3c`); the statements of 2026-12-22 on the carried bound, the all-slack basis and the residual of a computed solution (groups 9, 14f and 17) are REVIEWED 2026-12-22 (independent statement review @ `c6865400d` and @ `3e761b6eb`, each part by the automated reader that did not write it); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -373,6 +373,29 @@ names the review commit of its group (the Lean docstrings carry no review status
   the example does not say which event it uses. `refresh_invariant` keeps its text and now also
   covers the two events. The statements were compared by reading with code that is not yet part of
   the repository. Not covered: the proof steps, that the C++ performs the operations of the model,
+  overflow, and any C++ procedure. It gives no permitted wording.
+
+- **Groups 9, 14f and 17, the carried bound, the all-slack basis and the residual of a computed
+  solution** (additions to `FpKernels`, `WeylFp`, `LuCert` and `MultiplierBound`) — two statement
+  reviews, 2026-12-22, by two automated readers. Each part was read by the one that did not write
+  it, and by no other reader. First part, read @ `c6865400d`: `weylAt`, `weylAt_sound`, the
+  changed event `Refresh.Step.warm`, `Step.warm_rounded`, `Step.carried`,
+  `Refresh.allSlack_order`, `all_slack_order`, `refresh_carried_consistent`, `dHat_err_eDot`,
+  `absSum_ge` and `residual_ge`. Verdict: "SIGNOFF: yes (all new statements and the changed event;
+  no blocking finding)". That reader had written two other events of `LuCert` (`freshRows`,
+  `nucleusRows`) and part of the wording of the rule. Its two additions to this README are
+  applied. It also found that the bound `ε` and the two norms of a residual need not stay
+  hypotheses, and wrote the statements of the second part. Second part, read by the author of the
+  first, put into the library in `3e761b6eb`: `sumSquares_bounds_any`, `nrm2Hi_any`,
+  `abs_sub_le_succ`, `nrm2HiV_any`, `diff_norm`, `Step.carried_diff`, `residual_prog` and
+  `refresh_carried_two`: 6 FAITHFUL, 2 FAITHFUL WITH NOTE (`diff_norm`, `Step.carried_diff`),
+  "SIGNOFF: yes"; no statement was changed, but that the arithmetic model became an implicit
+  argument of `Step.carried_diff`. The notes: the entries of the scaled matrix are exact numbers
+  there, so a program must refuse a scaled entry that was rounded; and a place stands for one
+  stored entry, so an entry stored in several parts is not covered. The docstrings of the second
+  part and the proof of `refresh_carried_two` are by its reader, and nothing else has read them.
+  The statements were compared by reading with an earlier copy of code that is not part of the
+  repository. Not covered: the proof steps, that the C++ performs the operations of the model,
   overflow, and any C++ procedure. It gives no permitted wording.
 
 - **Group 18** (`RestoCertificate`) — independent statement review, 2026-12-21, with one cross-read. The
@@ -694,7 +717,7 @@ code line it models.
 | `flSum_lower`, `flSum_upper`, `flSum_abs`, `θ_le_gam` | the `s += q` loops | proved | first addition into `0.0` is exact |
 | `eDot_ge` | `FO.cpp:129-131` (BK-DOT) | proved | — |
 | `nrm2Hi_ge`, `nrm2Lo_le`, `sumSquares_bounds`, `nrm2_sound` | `FO.cpp:133-180` (BK-NRM) | proved | `nrm2Lo_le` covers the clamped form only; that the two clamps in `nrm2_lo` are not needed for the inequality is argued, not proved (they prevent NaN) |
-| `sumSquares_bounds_any`, `nrm2Hi_any`, `abs_sub_le_succ` | the same loops, `succ` | proved | [ADDED 2026-12-22, UNREVIEWED] the bounds of the sum of squares, and the upper bound of `nrm2_hi`, for any list of at most `2²⁶` reals, so also for entries rounded outward; `sumSquares_bounds` keeps its statement and is now a corollary; `succ(\|fl(x − y)\|)` bounds `\|x − y\|` |
+| `sumSquares_bounds_any`, `nrm2Hi_any`, `abs_sub_le_succ` | the same loops, `succ` | proved | [ADDED 2026-12-22; REVIEWED 2026-12-22, independent statement review @ `3e761b6eb`] the bounds of the sum of squares, and the upper bound of `nrm2_hi`, for any list of at most `2²⁶` reals, so also for entries rounded outward; `sumSquares_bounds` keeps its statement and is now a corollary; `succ(\|fl(x − y)\|)` bounds `\|x − y\|` |
 | `sumAbsHi_ge` | `FO.cpp:182-188` (BK-ABS) | proved | — |
 | `eDot_needs_eta`, `nrm2Hi_needs_eta` | `FO.cpp:130, 140` | proved: the `N·η` terms are NECESSARY | given `fl(η/4) = 0` (true in binary64) |
 | `dotFl_err`, `dotFl_sub_one_err` | `RC.cpp:191-215` | proved | `K`-term dot `≤ Γ(K')·Σ|ab| + Kη`; diagonal of `Ĝ` costs `K + 1` |
@@ -906,7 +929,7 @@ binary64 run is exhibited or claimed; the `σ_lo > 0` guard stays required regar
 the unclamped `α_s` refutation (group 15d) HAS a genuine binary64 counterexample (any positive
 quotient `< η/2` rounds to `0` and `pred`s to `−η`) and remains stated as such.
 
-### Group 14f (PO-WEYL-FP) — proved (statement reviewed @ `79475b9bb`; `weylAt`, `weylAt_sound` and `diff_norm`, added 2026-12-22, UNREVIEWED)
+### Group 14f (PO-WEYL-FP) — proved (statement reviewed @ `79475b9bb`; `weylAt` and `weylAt_sound` REVIEWED 2026-12-22, independent statement review @ `c6865400d`; `diff_norm` @ `3e761b6eb`)
 
 The adopted transcription of WEYL-S (2026-12-14): `s := ρ_s ×dn γ_s` required finite `> 0`;
 `Φ̃_hi := (Φ_old /up s) /up s` (sequential, never `Φ_old /up s²`); `t := sqrt_up(Φ̃_hi) ×up ε`
@@ -1342,7 +1365,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
 | `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
-### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`; the `PhiConvert` row and the two events of the `LuCert` row @ `c909c3311`; the statements of 2026-12-22 in `LuCert` and `MultiplierBound`, listed in the note of that date, UNREVIEWED)
+### Group 17 (the two-phase kernel: phase 1, basis layer, drift, resets, entry) — REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`; the `TermRep` row @ `e0b4c3704`; the `EntryLabels` row @ `19aeef4b4`; the `PricingLink` row @ `6935fbf48`; the seven rows from `TermZero` to `TermQpModels` @ `f0700080c`; the `TermQpRepeat` row @ `6d639c426`; the `RebasisStart` row @ `4f9695a47`; the `TermQpPhaseOne` and `TermQpFront` rows @ `4c2bf643b`; the `MultiplierBound` row @ `659b10c28`; the `SlopeBound` row @ `092a9bc3c`; the `PhiConvert` row and the two events of the `LuCert` row @ `c909c3311`; the statements of 2026-12-22 in `LuCert` and `MultiplierBound`, the changed event `warm` included, listed in the two notes of that date, REVIEWED 2026-12-22 @ `c6865400d` and @ `3e761b6eb`)
 
 *(2026-12-21)* Statements that the rules of the two-phase active-set kernel rest on, proved before the kernel
 code exists. Independent automated readers compared each statement with the design; "reviewed" means that the statements
@@ -1377,19 +1400,19 @@ exact product and uses it, and its sharper bound was not covered. The event now 
 ρ_s·γ_s` with the bound `weylAt`, which refuses `s ≤ 0`. Every former event is still one
 (`Step.warm_rounded`), `Step.carried` is the case of the exact product, and `refresh_invariant`
 keeps its text and holds for more runs. No statement is retired or weakened. Added on the same
-day, UNREVIEWED until an independent automated reader has signed them off: `Step.warm_rounded`,
-`Step.carried`, `Refresh.allSlack_order`, `all_slack_order` and `refresh_carried_consistent` in
-`LuCert`; `dHat_err_eDot`, `absSum_ge` and `residual_ge` in `MultiplierBound`; `weylAt` and
-`weylAt_sound` in `WeylFp` (group 14f). The review of `LuCert` recorded above does not cover the
-changed event.
+day: `Step.warm_rounded`, `Step.carried`, `Refresh.allSlack_order`, `all_slack_order` and
+`refresh_carried_consistent` in `LuCert`; `dHat_err_eDot`, `absSum_ge` and `residual_ge` in
+`MultiplierBound`; `weylAt` and `weylAt_sound` in `WeylFp` (group 14f). The review of `LuCert` of
+2026-12-21 does not cover the changed event; that of 2026-12-22 does (see the record).
 
 *(2026-12-22)* A second set removes the hypotheses on computed norms:
-`FPModel.sumSquares_bounds_any`, `FPModel.nrm2Hi_any` and `FPModel.abs_sub_le_succ` in `FpKernels`;
-`FPModel.nrm2HiV_any` and `residual_prog` in `MultiplierBound`; `FPModel.diff_norm` in `WeylFp`;
-`Refresh.Step.carried_diff` and the example `refresh_carried_two` in `LuCert`. The proof of `sumSquares_bounds` never used that the
-numbers are stored doubles, so the upper bound of a computed norm also holds for entries that were
-stepped up. With it the `ε` of a carried bound and the residuals of an exchange are proved for the
-numbers a program computes, in the model. These statements are UNREVIEWED.
+`FPModel.sumSquares_bounds_any`, `FPModel.nrm2Hi_any` and `FPModel.abs_sub_le_succ` in
+`FpKernels`; `FPModel.nrm2HiV_any` and `residual_prog` in `MultiplierBound`; `FPModel.diff_norm`
+in `WeylFp`; `Refresh.Step.carried_diff` and the example `refresh_carried_two` in `LuCert`. The
+proof of `sumSquares_bounds` never used that the numbers are stored doubles, so the upper bound of
+a computed norm also holds for entries that were stepped up. With it the `ε` of a carried bound
+and the residuals of an exchange are proved for the numbers a program computes, in the model.
+Reviewed on the same day (see the record).
 
 Four kinds of result, not to be confused:
 - *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `PhiConvert`, `LuCert`,
