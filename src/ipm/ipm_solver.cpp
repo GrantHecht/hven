@@ -6061,7 +6061,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // evaluated under the current algmode/obj_scale (the barrier
                 // parameter of its error measure: soft_mu below). Only
                 // FeasibilitySwitchRecovery produces this Action, and only for a
-                // nested strategy that is inactive and entry-permitted.
+                // nested strategy that is inactive and, off the key
+                // `ipm.line_search_alpha_min`, entry-permitted (on the key the
+                // entry test comes after the soft step).
                 // Under the experimental `ipm.line_search_alpha_min` the pre-stage is W&B 2006
                 // §3.3.2 (Algorithm KKT Error Reduction, entered from A-9), a published
                 // exception to never committing a rejected trial: its start augments the filter
