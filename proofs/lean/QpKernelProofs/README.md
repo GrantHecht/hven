@@ -1369,16 +1369,17 @@ that is finite, else the variable becomes superbasic. So, under the two hypothes
 variable is nonbasic at a side that does not exist after the entry and through phase 1. In `Phase1Labels` and
 `LuCert` only docstrings changed.
 
-*(2026-12-22)* **Changed: the event `warm` of the refresh rule.** It took the scale factor
-`s = ρ_s ×dn γ_s`, rounded down (`weylBound`). A program whose scale factors are powers of two has the
-exact product and uses it, and its sharper bound was not covered. The event now takes any `s ≤ ρ_s·γ_s`
-with the bound `weylAt`, which refuses `s ≤ 0`. Every former event is still one (`Step.warm_rounded`),
-`Step.carried` is the case of the exact product, and `refresh_invariant` keeps its text and holds for
-more runs. No statement is retired or weakened. Added on the same day, UNREVIEWED until an independent
-automated reader has signed them off: `Step.warm_rounded`, `Step.carried`, `Refresh.allSlack_order`,
-`all_slack_order` and `refresh_carried_consistent` in `LuCert`; `dHat_err_eDot`, `absSum_ge` and
-`residual_ge` in `MultiplierBound`; `weylAt` and `weylAt_sound` in `WeylFp` (group 14f). The review
-of `LuCert` recorded above does not cover the changed event.
+*(2026-12-22)* **Changed: the event `warm` of the refresh rule.** It took the scale factor `s =
+ρ_s ×dn γ_s`, rounded down (`weylBound`). A program whose scale factors are powers of two has the
+exact product and uses it, and its sharper bound was not covered. The event now takes any `s ≤
+ρ_s·γ_s` with the bound `weylAt`, which refuses `s ≤ 0`. Every former event is still one
+(`Step.warm_rounded`), `Step.carried` is the case of the exact product, and `refresh_invariant`
+keeps its text and holds for more runs. No statement is retired or weakened. Added on the same
+day, UNREVIEWED until an independent automated reader has signed them off: `Step.warm_rounded`,
+`Step.carried`, `Refresh.allSlack_order`, `all_slack_order` and `refresh_carried_consistent` in
+`LuCert`; `dHat_err_eDot`, `absSum_ge` and `residual_ge` in `MultiplierBound`; `weylAt` and
+`weylAt_sound` in `WeylFp` (group 14f). The review of `LuCert` recorded above does not cover the
+changed event.
 
 Four kinds of result, not to be confused:
 - *real arithmetic or `FPModel`*: `PhaseOneArith`, `Phase1RT`, `SnapBox`, `PhiConvert`, `LuCert`,

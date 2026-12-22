@@ -41,8 +41,8 @@ variable (M : FPModel)
 
 /-- The executable WEYL-S bound with the scale factor `s` as an argument, in the operations of the
 module docstring from `Φ̃_hi` on: `Φt = (Φ_old /up s) /up s`, `t = sqrt_up(Φt) ×up ε`,
-`d = 1 −dn t`, and the result `(Φt /up d) /up d`. `none` is "no bound" (liveness only). How `s` was computed is not
-part of the definition; `weylAt_sound` asks for `s ≤ ρ_sγ_s`. -/
+`d = 1 −dn t`, and the result `(Φt /up d) /up d`. `none` is "no bound" (liveness only). How `s` was
+computed is not part of the definition; `weylAt_sound` asks for `s ≤ ρ_sγ_s`. -/
 noncomputable def weylAt (Φold s ε : ℝ) : Option ℝ :=
   let Φt := M.divUp (M.divUp Φold s) s
   let t := M.mulUp (M.sqrtUp Φt) ε
