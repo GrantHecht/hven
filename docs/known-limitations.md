@@ -111,13 +111,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      `common.optimality_tol`.
    - Around a phase, some reported numbers can be the restoration subproblem's instead of your
      problem's. The history and trace record of the iteration that enters a nested phase carries
-     the subproblem's residuals although it is not marked `recovering`. When a phase returns in the
-     last allowed iteration (status `iteration_limit`), the result's `convergence` fields, and `f`
-     after an optimize phase, come from an earlier iterate of the phase, so `f` is not the objective
-     at the returned `x`. And with a divergence tolerance lowered far below its default, a solve can
-     end `diverging` on the subproblem's residuals. *Today:* the iteration callback's event for the
-     entering iteration shows your problem's values, and in the second case the shared `feasibility`
-     and `stationarity` fields are NaN; evaluate your objective at `x` if you need its value there.
+     the subproblem's residuals although it is not marked `recovering`. And with a divergence
+     tolerance lowered far below its default, a solve can end `diverging` on the subproblem's
+     residuals. *Today:* the iteration callback's event for the entering iteration shows your
+     problem's values.
 4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
