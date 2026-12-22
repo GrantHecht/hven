@@ -12,6 +12,7 @@
 #include <hven/detail/qp/kernel/crash.h>
 #include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
+#include <hven/detail/qp/kernel/price_rule.h>
 
 /// @file
 /// @brief The feasibility phases of the classical active-set QP kernel: from a problem and a start
@@ -115,6 +116,8 @@ struct KernelOptions {
     /// The most superbasics a repair may leave in the optimality phase; one that leaves more ends
     /// the solve with kSizeLimit.
     Index superbasic_limit = 1000;
+    /// The order in which the optimality phase releases sides.
+    PriceRule price_rule = PriceRule::kColumnNorm;
     /// Called for each event, in the caller's floating-point mode. The events of one step come
     /// after the step is complete. The solve ends at once if the call leaves another rounding mode
     /// behind. If the solve's own mode was lost before an event, that event is the last but for
@@ -150,7 +153,6 @@ enum class KernelReason : std::uint8_t {
     // Of kNoVerdict.
     kMultiplierUndecided,        ///< a multiplier beyond the tolerance is within its error bound
     kTerminalUntested,           ///< nothing is left to release: x can be optimal
-    kReleaseNotAvailable,        ///< a working row or a variable on a bound is to be released
     kReducedHessianNotAvailable, ///< x is a minimizer along a line
 };
 /// The reason's name, e.g. "phase1_budget"; "basis" for kBasis.
@@ -228,11 +230,15 @@ struct KernelCounters {
 /// Of the optimality phase; repairs there are counted here, everything else that both phases do in
 /// KernelCounters.
 struct OptimalityCounters {
-    Index starts = 0;       ///< feasible ends it went on from
-    Index iterations = 0;   ///< of KernelResult::iterations
-    Index held = 0;         ///< superbasics it made temporary
-    Index released = 0;     ///< temporaries it let go
-    Index steps = 0;        ///< of positive length
+    Index starts = 0;             ///< feasible ends it went on from
+    Index iterations = 0;         ///< of KernelResult::iterations
+    Index held = 0;               ///< superbasics it made temporary
+    Index released = 0;           ///< labels it let go, the next two together
+    Index released_held = 0;      ///< temporaries
+    Index released_sides = 0;     ///< working rows and variables on a bound
+    Index releases_undone = 0;    ///< labels put back because the solve ended without a step
+    Index price_weight_reset = 0; ///< columns whose norm is no weight
+    Index steps = 0;              ///< of positive length
     Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
     Index exact_line_models = 0;        ///< directions read by exact sums
     Index barred_candidate_skipped = 0; ///< exchanges in which a barred column had a larger entry

@@ -23,6 +23,8 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h> // nothing without HVEN_TESTING
 #include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/price_order.h>
+#include <hven/detail/qp/kernel/price_rule.h>
 
 #include "build_mode.h"
 #include "solve.h"
@@ -111,6 +113,7 @@ Solve::Next Solve::optimality(Index cap) {
 bool Solve::start_optimality() {
     two_.on = true;
     two_.carried = -1;
+    two_.released = -1;
     saved_.reset(); // the present point has passed both tests, the saved one had not
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(n_), 0.0);
@@ -120,6 +123,9 @@ bool Solve::start_optimality() {
         two_.multiplier.assign(at(total()), 0.0);
         two_.column_norm.assign(at(n_), 0.0);
         cert::column_norm_bounds(columns_of(p_), two_.column_norm);
+        two_.weight.assign(at(total()), 1.0);
+        out_.optimality.price_weight_reset =
+            price_weights(options_.price_rule, two_.column_norm, two_.weight);
         for (Index j = 0; j < n_; ++j) {
             two_.longest_column =
                 std::max(two_.longest_column, p_.col_start[at(j) + 1] - p_.col_start[at(j)]);
@@ -182,6 +188,7 @@ bool Solve::hold_superbasics() {
 
 Solve::Next Solve::optimality_iteration() {
     trace(TraceKind::kIteration, -1, 0.0);
+    two_.released = -1; // a direction that is still carried has moved x
     for (;;) {
         const Work work = two_.carried >= 0 ? follow_direction() : release();
         switch (work) {
@@ -191,6 +198,7 @@ Solve::Next Solve::optimality_iteration() {
         case Work::kDone:
             return Next::kNewIteration;
         case Work::kEnd:
+            undo_release();
             return Next::kEnd;
         case Work::kTerminal:
         case Work::kUnbounded:
@@ -284,17 +292,13 @@ Solve::Work Solve::release() {
     }
     Index best = -1;
     bool undecided = false;
-    bool working_side = false;
+    two_.sides.clear();
     for (Index l = 0; l < total(); ++l) {
         const LabelState s = state(l);
         const double d = two_.multiplier[at(l)];
         const bool wrong_side = s == LabelState::kNonbasic && !p_.fixed(l) &&
                                 (side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0);
         if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d)) {
-            continue;
-        }
-        if (wrong_side) {
-            working_side = true;
             continue;
         }
         const double e =
@@ -305,10 +309,16 @@ Solve::Work Solve::release() {
                                                two_.gradient_error[at(l)]);
         if (!cert::wrong_signed_beyond(std::abs(d), e)) {
             undecided = true;
+        } else if (wrong_side) {
+            // Also a barred label: it may move, and only not enter the basis.
+            two_.sides.push_back({d, two_.weight[at(l)], l});
         } else if (best < 0 || size_in_callers_units(l, d) >
                                    size_in_callers_units(best, two_.multiplier[at(best)])) {
             best = l;
         }
+    }
+    if (best < 0 && !two_.sides.empty()) {
+        best = static_cast<Index>(two_.sides[at(cert::first_in_price_order(two_.sides))].key);
     }
     if (best >= 0) {
         const double d = two_.multiplier[at(best)];
@@ -318,19 +328,32 @@ Solve::Work Solve::release() {
         }
         trace(TraceKind::kEnter, best, d);
         two_.undecided_steps = 0;
+        two_.released = best;
+        two_.released_from = state(best);
+        two_.moved = false;
         if (!relabel(best, LabelState::kSuperbasic)) {
             return Work::kEnd;
         }
         two_.carried = best;
         ++out_.optimality.released;
+        ++(two_.released_from == LabelState::kNonbasic ? out_.optimality.released_sides
+                                                       : out_.optimality.released_held);
         return Work::kGoOn;
     }
-    if (!working_side && !undecided) {
+    if (!undecided) {
         return Work::kTerminal;
     }
-    end(KernelStatus::kNoVerdict,
-        working_side ? KernelReason::kReleaseNotAvailable : KernelReason::kMultiplierUndecided);
+    end(KernelStatus::kNoVerdict, KernelReason::kMultiplierUndecided);
     return Work::kEnd;
+}
+
+void Solve::undo_release() {
+    const Index q = std::exchange(two_.released, -1);
+    if (q < 0 || two_.moved || state(q) != LabelState::kSuperbasic) {
+        return; // it entered the basis or became nonbasic at another side
+    }
+    ++out_.optimality.releases_undone;
+    (void)relabel(q, two_.released_from); // side, shift and x are what they were
 }
 
 Solve::Work Solve::read_direction(Index q, double rate) {
@@ -515,6 +538,7 @@ Solve::Work Solve::follow_direction() {
                     end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
                     return Work::kEnd;
                 }
+                two_.moved = true;
                 take_step();
                 zero_run_ = 0;
                 ++out_.optimality.steps;

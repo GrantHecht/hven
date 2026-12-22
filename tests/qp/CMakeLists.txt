@@ -65,6 +65,7 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_kernel_expand.cpp
         test_kernel_optimality_ratio.cpp
         test_kernel_problem.cpp
+        test_kernel_price_rule.cpp
         test_optimality_phase.cpp
     )
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp
@@ -72,7 +73,7 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
 else()
     _hven_claim_test_sources(hven_qp_tests test_feasibility_kernel.cpp test_kernel_crash.cpp
         test_kernel_expand.cpp test_kernel_optimality_ratio.cpp test_kernel_problem.cpp
-        test_optimality_phase.cpp seam/test_feasibility_kernel_seams.cpp
+        test_kernel_price_rule.cpp test_optimality_phase.cpp seam/test_feasibility_kernel_seams.cpp
         seam/test_optimality_phase_seams.cpp)
 endif()
 # ... and none of its files compiles where NaN and infinity are assumed away.

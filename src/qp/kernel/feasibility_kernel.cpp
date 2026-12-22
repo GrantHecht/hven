@@ -179,6 +179,9 @@ bool Solve::absorb(const LayerOutcome &o) {
     if (o.event != LayerEvent::kDone) {
         two_.carried = -1; // its direction is one of the old basis
     }
+    if (repaired > 0) {
+        two_.released = -1; // the labels are those of the repair
+    }
     if (o.event == LayerEvent::kStatus) {
         end(o.reason);
         if (two_.on && o.reason == BasisReason::kRepairNsCap) {
@@ -1563,8 +1566,6 @@ std::string_view to_string(KernelReason reason) {
         return "multiplier_undecided";
     case KernelReason::kTerminalUntested:
         return "terminal_untested";
-    case KernelReason::kReleaseNotAvailable:
-        return "release_not_available";
     case KernelReason::kReducedHessianNotAvailable:
         return "reduced_hessian_not_available";
     }

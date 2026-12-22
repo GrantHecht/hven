@@ -15,9 +15,11 @@
 ///
 /// THIS VERSION IS INCOMPLETE, and it never says that a point is optimal. It ends with
 /// KernelStatus::kNoVerdict and the rule that is missing. It holds every superbasic label at its
-/// value (LabelState::kTemporary) and releases one at a time, the one with the largest multiplier
-/// in the caller's units, until a side stops it. Missing:
-///   - the release of a working row or of a variable on a bound (kReleaseNotAvailable),
+/// value (LabelState::kTemporary) and releases one label at a time, which then moves until a side
+/// stops it: first the held label with the largest multiplier in the caller's units, then, if none
+/// is left, the working row or the variable on a bound that price_rule.h puts first. A label is
+/// released only if its multiplier is beyond the optimality tolerance and beyond a bound of its own
+/// rounding error. Nothing prevents cycling but the iteration limit. Missing:
 ///   - the factor of the reduced Hessian, which a minimizer along a line needs
 ///     (kReducedHessianNotAvailable),
 ///   - the tests of a last point (kTerminalUntested),

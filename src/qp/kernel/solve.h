@@ -260,8 +260,10 @@ class Solve {
     bool hold_superbasics();
     Next optimality_iteration();
     Next optimality_reset(ResetKind kind);
-    // Releases the temporary label that is to move next, or says that there is none.
+    // Releases the label that is to move next, or says that there is none.
     Work release();
+    // The solve has ended: a label released without a step gets its old state back.
+    void undo_release();
     Work read_multipliers();
     // The direction in which q moves at `rate` and the basis with it; everything else stands.
     Work read_direction(Index q, double rate);

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cfenv>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -108,7 +109,8 @@ TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
+    EXPECT_EQ(r.optimality.releases_undone, 1);
     EXPECT_TRUE(steps().empty());
 
     Phase::reset();
@@ -117,9 +119,29 @@ TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
     EXPECT_EQ(r.end_row, 0);
     EXPECT_TRUE(steps().empty());
+}
+
+// A side that was left for nothing is on its bound again, a row with its shift.
+TEST_F(OptimalityPhaseSeams, ASideLeftForNothingIsTakenBack) {
+    start.kind = StartKind::kWarm;
+    start.x = {4.0, 0.0};
+    start.labels.state = {S::kBasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side = {NonbasicSide::kLower, NonbasicSide::kLower, NonbasicSide::kUpper};
+    q.lower[1] = 0.0;
+    q.cost = {1.0, 1.0};
+    const KernelResult free = solve();
+    EXPECT_EQ(events(trace, TraceKind::kEnter).front().label, 2);
+    EXPECT_EQ(free.x, (std::vector<double>{-10.0, 0.0}));
+    Phase::refuses_descent = [](bool) { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.x, start.x);
+    EXPECT_EQ(r.labels.state, start.labels.state);
+    EXPECT_EQ(r.labels.side, start.labels.side);
+    EXPECT_EQ(r.optimality.releases_undone, 1);
 }
 
 // A side within reach of its expansion is added at the present x where its step is refused.
@@ -372,6 +394,45 @@ TEST_F(OptimalityPhaseSeams, ACallerThatChangesTheRoundingEndsTheSolve) {
     EXPECT_EQ(r.reason, KernelReason::kFpEnvironmentUnsupported);
     EXPECT_EQ(r.x, (std::vector<double>{4.0, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kBasic}));
+}
+
+// At the last step x0 is basic and on its bound with the exact rate 0. A solver may compute
+// rounding noise there, and toward the bound that would be a step of length 0 with no pivot.
+TEST_F(OptimalityPhaseSeams, NoiseInARateThatIsZeroStopsNothing) {
+    q = Qp{{{0.0, -1.0, -2.0, 2.0},
+            {-3.0, -2.0, 0.0, -1.0},
+            {-3.0, 0.0, 0.0, -2.0},
+            {2.0, 1.0, 1.0, 0.0},
+            {1.0, -1.0, -1.0, 0.0},
+            {-1.0, -1.0, 0.0, 0.0},
+            {2.0, 1.0, 3.0, 2.0},
+            {1.0, -2.0, 2.0, -2.0}},
+           {{-kInf, -0.5},
+            {-kInf, -1.5},
+            {-kInf, -1.0},
+            {-kInf, 1.5},
+            {-kInf, -1.5},
+            {-kInf, -0.5},
+            {-kInf, 5.5},
+            {-kInf, 0.0}},
+           {{0.0, 2.0}, {0.0, 2.0}, {0.0, 2.0}, {0.0, 2.0}}};
+    q.cost = {-3.0, 3.0, 2.0, -2.0};
+    int replaced = 0;
+    for (const bool noise : {false, true}) {
+        SCOPED_TRACE(noise);
+        if (noise) {
+            Phase::on_rates = [&](std::span<double> rate) {
+                if (std::abs(rate[0]) < 0x1p-40) {
+                    rate[0] = -0x1p-54;
+                    ++replaced;
+                }
+            };
+        }
+        const KernelResult r = solve();
+        EXPECT_EQ(r.reason, KernelReason::kTerminalUntested) << to_string(r.reason);
+        EXPECT_NEAR(-3.0 * r.x[0] + 3.0 * r.x[1] + 2.0 * r.x[2] - 2.0 * r.x[3], 1.5, 1e-12);
+    }
+    EXPECT_GT(replaced, 0);
 }
 
 } // namespace
