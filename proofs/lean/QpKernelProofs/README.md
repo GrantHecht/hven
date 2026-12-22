@@ -83,7 +83,7 @@ exact: `FpModel.lean` and `CongFp.lean` name it in docstrings; no groups 9–14 
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); group 17 is REVIEWED 2026-12-21 (independent statement review @ `b499bb8f1`); the value-level theorems of group 15c are REVIEWED 2026-12-21 (independent statement review @ `68a7aa137`); the statements of `TermNd` and `TermRep` in value form (groups 10b and 17) are REVIEWED 2026-12-21 (independent statement review @ `e0b4c3704`); the statements of `EntryLabels` on infinite sides (group 17) are REVIEWED 2026-12-21 (independent statement review @ `19aeef4b4`); group 18 is REVIEWED 2026-12-21 (independent statement review @ `c10218270`; `RestoRadius` @ `25207d6e9`; `RestoCurvature` @ `946cccb54`); anything later is UNREVIEWED, and its heading says so (since 2026-12-18 the Lean docstrings carry no review status).
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -259,6 +259,21 @@ names the review commit of its group (the Lean docstrings carry no review status
   Oettli and Prager (not checked against the source), whether the rule chooses good radii, and any C++
   procedure. It gives no permitted wording.
 
+- **Group 18, the curvature bound** (`RestoCurvature`) — independent statement review, 2026-12-21, by two
+  readers, in three versions of the text, read before it was committed. First version (18 theorems): "SIGNOFF:
+  yes", 15 FAITHFUL, 3 FAITHFUL WITH NOTE. Second version (19 theorems): the first reader had written
+  `loss_le_free` and the last parts of `line_refused` and `cap_not_covered`, for the row multiplier `1`; the
+  second reader read these three: 1 FAITHFUL, 2 FAITHFUL WITH NOTE, signed off. The first reader signed off
+  the rest. Third version: these two last parts hold for every row multiplier, in a form that the second
+  reader wrote and the first reader read: FAITHFUL WITH NOTE, "SIGNOFF: yes". `RestoCurvature` at `946cccb54`
+  differs from the third version in the docstrings of these two theorems only, by the words of that note,
+  which no other reader has seen. The first reader found the draft of the README row right; the row was then
+  extended. Read by no reader: this record; the additions to the row (for which steps the bound and the costs
+  hold, "a bound for a possible later check, not part of the rule above", "`m = 0` only if `H` is", the
+  sentence on the examples, and in the last column `loss_le_curvCost`, the symmetry of `H` and "yet"); the
+  entry for the module in `QpKernelProofs.lean`. Not covered: the proof steps, rounding, the choice of `m`, of the radii and of the
+  remainder bound, and any C++ procedure; none uses this bound yet. It gives no permitted wording.
+
 ## Contract sheets
 
 *Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
@@ -326,6 +341,7 @@ Linux implementations.
 | `DriftModel.lean` | two-phase kernel rules | the drift protocol, the drift checks and the exit answer as one machine (group 17) |
 | `RestoCertificate.lean` | l1 feasibility restoration | what the multipliers of a restoration certify about the constraint violation: a lower bound on the linearised violation within a box and radii, its transfer to scaled rows, exclusion of feasible points for convex rows, and the limits of the certificate (group 18) |
 | `RestoRadius.lean` | l1 feasibility restoration | a candidate rule that bounds the linearised l1 violation from below with row multipliers alone: closed form with radii and distances to the bounds, a ladder of multipliers, what acceptance means, and examples of its limits (group 18) |
+| `RestoCurvature.lean` | l1 feasibility restoration | a lower bound on the l1 violation of nonlinear rows from the Hessian of the rows: costs per column, a diagonal-dominance choice, and examples (group 18) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 (independent review at `f67159034`, with a 19-row per-theorem classification; see Independent
@@ -1190,7 +1206,7 @@ Three kinds of result, not to be confused:
 accepted; the earlier form was false of the rule. `run_sound` states the all-slack certificate for a matrix of
 any size. Runs that end in a status are outside the structure.
 
-### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`)
+### Group 18 (a first-order certificate for the l1 constraint violation) — REVIEWED 2026-12-21 (independent statement review @ `c10218270`; the `RestoRadius` rows @ `25207d6e9`; the `RestoCurvature` row @ `946cccb54`)
 
 *(2026-12-21)* What the multipliers of an l1 feasibility restoration certify when it stops at a point `x` that
 violates the constraints. A certified point is "locally infeasible" in this sense: no step within the bounds and
@@ -1223,6 +1239,7 @@ can have a feasible point far away, also in the convex case (`parallel_rows_acce
 | `RestoRadius`: meaning of acceptance | `Accepts.column`, `slope_le_iff_exists_jac`, `Passes.backward_error` | in every column `abs t_j ≤ ε κ_j` or `abs t_j * room_j ≤ ε θ`; for some Jacobian within `ε B` no step in the box, whatever its length, brings the linearised violation below `(1 − ε) θ` | `B ≥ abs J` at `x`, `x` in the box; a statement about a nearby Jacobian, not about the given one |
 | `RestoRadius`: what motivates the rule | `scalar_radius_too_short`, `largest_entry_too_short`, `violated_rows_too_short`; `small_multiplier`, `square_row`, `satisfied_row_needed` | shorter radii accept a point with a feasible point far away, and the rule rejects it; a small multiplier, a radius from the entries at `x` alone, or `0` on a satisfied inequality row can make the test fail on rows that have no solution | small examples about the rule, not about a run of the solver |
 | `RestoRadius`: limits and instances | `cap_row_accepted`; `parallel_rows_accepted`, `other_point_accepted`; `slopeRows_accepted`; `outside_countermodel`; `rule_example` | the rule accepts a nonconvex row with a feasible point within the radius, and affine or convex rows with a feasible point far away; it does not limit the slope of the violation; the comparison with bound multipliers needs `x` in the box; one accepted instance with three kinds of columns | small examples about the rule, not about a run of the solver |
+| `RestoCurvature` | `viol_ge_of_cost`, `loss_le_curvCost`, `viol_ge_curvLower`, `curvCost_isGreatest`, `loss_le_free`, `neg_curvature_cost`, `posSemidef_of_sub_diagonal`, `posSemidef_sub_diagonal`, `quadratic_rows`; `square_accepted`, `line_refused`, `cap_not_covered` | a bound for a possible later check, not part of the rule above: with `H − diag m` positive semidefinite (`m = 0` only if `H` is), the violation after a step is at least `yᵀc` minus one cost per column, minus a remainder bound, for every step whose loss `−(t_j d_j + m_j d_j² / 2)` in each column is at most the cost of that column; the cost for `m_j ≥ 0` in closed form, for steps that end in the box and stay within the radii, and for `m_j > 0` also for steps of any length; for `m_j ≤ 0` from both ends of the interval that contains `d_j`; a Hessian that is not positive semidefinite admits no `m ≥ 0`. Of the three examples one is accepted; in the other two no valid multiplier and no admissible `m` give a positive bound over all steps up to a given length | valid row multipliers; `x` and the end of the step in the box, `D ≥ 0` (for `loss_le_curvCost` and `viol_ge_curvLower`); `H` symmetric for `posSemidef_sub_diagonal`; `H` is the Hessian of the rows alone; remainder zero for quadratic rows, a hypothesis otherwise; the choice of `m` and of the radii is not justified by a theorem. No solver procedure uses this bound yet |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed @ `9b02b23b6`)
 
