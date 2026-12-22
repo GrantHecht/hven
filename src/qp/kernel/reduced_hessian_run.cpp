@@ -1,0 +1,289 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// reduced_hessian_run.cpp -- detail/qp/kernel/reduced_hessian_run.h. Ordinary flags: what is formed
+// here are the right sides of solves, and a wrong solution shows in the residuals.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+#include <fmt/format.h>
+
+#include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/reduced_hessian_run.h>
+
+#include "build_mode.h"
+
+namespace hven::detail::kernel {
+
+namespace {
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+std::size_t at(Index i) { return static_cast<std::size_t>(i); }
+
+void check_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
+                 std::span<const Index> reduced) {
+    if (a.rows < 0 || a.start.empty() || a.start.front() != 0 ||
+        !std::is_sorted(a.start.begin(), a.start.end()) || at(a.start.back()) != a.row.size() ||
+        a.row.size() != a.value.size() ||
+        std::any_of(a.row.begin(), a.row.end(), [&](Index i) { return i < 0 || i >= a.rows; })) {
+        throw std::invalid_argument("reduced Hessian run: malformed matrix");
+    }
+    if (h.n != a.cols()) {
+        throw std::invalid_argument(fmt::format(
+            "reduced Hessian run: H has {} rows and the matrix {} columns", h.n, a.cols()));
+    }
+    std::vector<std::uint8_t> seen(at(a.cols() + a.rows), 0);
+    for (const Index l : reduced) {
+        if (l < 0 || l >= a.cols() + a.rows || seen[at(l)] != 0) {
+            throw std::invalid_argument(fmt::format(
+                "reduced Hessian run: superbasic label {} does not exist or is given twice", l));
+        }
+        seen[at(l)] = 1;
+    }
+}
+
+// The basic labels a run began with.
+struct Basis {
+    std::vector<Index> labels;
+    std::vector<std::uint8_t> marks; // by label
+
+    [[nodiscard]] bool same(std::span<const Index> now) const {
+        // No label is basic twice, so as many labels that were all basic before are the same ones.
+        return now.size() == labels.size() && std::all_of(now.begin(), now.end(), [&](Index l) {
+                   return l >= 0 && at(l) < marks.size() && marks[at(l)] != 0;
+               });
+    }
+};
+
+Basis basis_of(const cert::SparseColumns &a, std::span<const Index> reduced,
+               const BasisSolver &solver) {
+    Basis out;
+    out.marks.assign(at(a.cols() + a.rows), 0);
+    if (a.rows == 0) {
+        return out;
+    }
+    const std::span<const Index> labels = solver.labels();
+    out.labels.assign(labels.begin(), labels.end());
+    if (out.labels.size() != at(a.rows)) {
+        throw std::invalid_argument(fmt::format("reduced Hessian run: {} basic labels for {} rows",
+                                                out.labels.size(), a.rows));
+    }
+    for (const Index l : out.labels) {
+        if (l < 0 || at(l) >= out.marks.size() || out.marks[at(l)] != 0) {
+            throw std::invalid_argument(fmt::format(
+                "reduced Hessian run: basic label {} does not exist or is basic twice", l));
+        }
+        out.marks[at(l)] = 1;
+    }
+    for (const Index l : reduced) {
+        if (out.marks[at(l)] != 0) {
+            throw std::invalid_argument(
+                fmt::format("reduced Hessian run: superbasic label {} is basic", l));
+        }
+    }
+    return out;
+}
+
+bool usable(const BasisSigma &sigma) { return std::isfinite(sigma.value) && sigma.value > 0.0; }
+
+} // namespace
+
+// ---- the basis layer as a solver ---------------------------------------------------------------
+
+BasisSigma basis_sigma(const basis::BasisFactor &factor) {
+    if (factor.evidence() == basis::RankEvidence::kCertified) {
+        return {cert::EvidenceClass::kCertified, factor.certified_bound().sigma_lo};
+    }
+    const double root = cert::sqrt_up(static_cast<double>(factor.rows()));
+    return {cert::EvidenceClass::kIndicated,
+            cert::mul_dn(factor.sigma_ind(), cert::div_dn(1.0, root))};
+}
+
+LayerSolver::LayerSolver(basis::BasisLayer &layer, const basis::KernelPoint &point,
+                         Index superbasic_limit)
+    : layer_(layer), point_(point), limit_(superbasic_limit) {}
+
+std::span<const Index> LayerSolver::labels() const { return layer_.labels(); }
+
+BasisSigma LayerSolver::sigma() const { return basis_sigma(layer_.factor()); }
+
+BasisSolver::Answer LayerSolver::note(basis::LayerOutcome outcome) {
+    outcome_ = std::move(outcome);
+    refactorized_ = refactorized_ || outcome_.refactorized || !outcome_.from_position.empty();
+    switch (outcome_.event) {
+    case basis::LayerEvent::kDone:
+        return Answer::kSolved;
+    case basis::LayerEvent::kRepaired:
+        return Answer::kBasisChanged;
+    case basis::LayerEvent::kStatus:
+        break;
+    }
+    return Answer::kFailed;
+}
+
+BasisSolver::Answer LayerSolver::solve(std::span<const double> rhs, std::span<double> x) {
+    by_position_.resize(layer_.labels().size());
+    const Answer out = note(layer_.solve(point_, rhs, by_position_, limit_));
+    if (out == Answer::kSolved) {
+        const std::span<const Index> labels = layer_.labels(); // the call can change their order
+        for (std::size_t k = 0; k < labels.size(); ++k) {
+            x[at(labels[k])] = by_position_[k];
+        }
+    }
+    return out;
+}
+
+BasisSolver::Answer LayerSolver::solve_transpose(std::span<const double> c, std::span<double> y) {
+    by_position_.clear();
+    for (const Index l : layer_.labels()) { // the layer reads them in the order before the call
+        by_position_.push_back(c[at(l)]);
+    }
+    return note(layer_.solve_transpose(point_, by_position_, y, limit_));
+}
+
+// ---- the run -----------------------------------------------------------------------------------
+
+const char *to_string(ReducedReason reason) {
+    switch (reason) {
+    case ReducedReason::kNone:
+        return "none";
+    case ReducedReason::kUnsupported:
+        return "unsupported";
+    case ReducedReason::kSolveFailed:
+        return "solve_failed";
+    case ReducedReason::kBasisChanged:
+        return "basis_changed";
+    case ReducedReason::kNotFinite:
+        return "not_finite";
+    case ReducedReason::kSigma:
+        return "sigma";
+    case ReducedReason::kColumnBound:
+        return "column_bound";
+    case ReducedReason::kNotFactorized:
+        return "not_factorized";
+    case ReducedReason::kErrorTooLarge:
+        return "error_too_large";
+    }
+    return "?";
+}
+
+ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
+                               std::span<const Index> reduced, BasisSolver &solver) {
+    check_input(a, h, reduced);
+    const std::size_t n = at(a.cols());
+    const std::size_t m = at(a.rows);
+    const std::size_t count = reduced.size();
+    ReducedRun out;
+    out.sigma = m == 0 ? BasisSigma{cert::EvidenceClass::kCertified, kInf} : solver.sigma();
+    if (count == 0) {
+        out.positive_definite = true;
+        out.error = 0.0;
+        return out;
+    }
+    const auto ended = [&](ReducedReason reason, Index label = -1) {
+        out.reason = reason;
+        out.label = label;
+        return out;
+    };
+    if (!cert::FpEnvGuard::supported()) {
+        return ended(ReducedReason::kUnsupported);
+    }
+    out.runs = 1;
+
+    const Basis basis = basis_of(a, reduced, solver);
+    const std::span<const std::uint8_t> is_basic = std::span(basis.marks).first(n);
+    const auto up_to = [&](std::size_t columns) {
+        return cert::ReducedBasis{a, basis.labels, is_basic, reduced.first(columns), {}};
+    };
+    const double basic_hessian = cert::basic_hessian_bound(up_to(count), h);
+    cert::ReducedColumnSums sums;
+    sums.reset(a.rows);
+    cert::DirectionResiduals residuals;
+    std::vector<double> matrix(count * count);
+    std::vector<double> column_bound;
+    std::vector<double> rhs(m);
+    std::vector<double> z(n + m);
+    std::vector<double> y(m);
+    std::vector<double> h_z(n + m, 0.0); // by label: that of a slack is 0
+    std::vector<double> h_z_error(n);
+
+    for (std::size_t j = 0; j < count; ++j) {
+        const Index label = reduced[j];
+        const auto failure = [&](BasisSolver::Answer answer) {
+            if (answer == BasisSolver::Answer::kBasisChanged || !basis.same(solver.labels())) {
+                return ReducedReason::kBasisChanged;
+            }
+            return answer == BasisSolver::Answer::kSolved ? ReducedReason::kNone
+                                                          : ReducedReason::kSolveFailed;
+        };
+        std::fill(z.begin(), z.end(), 0.0);
+        if (m > 0) {
+            std::fill(rhs.begin(), rhs.end(), 0.0); // less the column of the label
+            if (at(label) >= n) {
+                rhs[at(label) - n] = 1.0;
+            } else {
+                for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
+                    rhs[at(a.row[at(t)])] = -a.value[at(t)];
+                }
+            }
+            if (const ReducedReason why = failure(solver.solve(rhs, z));
+                why != ReducedReason::kNone) {
+                return ended(why, label);
+            }
+        }
+        z[at(label)] = 1.0;
+        if (!cert::hessian_product_with_bound(h, std::span<const double>(z).first(n),
+                                              std::span(h_z).first(n), h_z_error)) {
+            return ended(ReducedReason::kNotFinite, label);
+        }
+        if (m > 0) {
+            if (const ReducedReason why = failure(solver.solve_transpose(h_z, y));
+                why != ReducedReason::kNone) {
+                return ended(why, label);
+            }
+        }
+        ++out.columns;
+        const cert::ReducedDirection d{z, std::span<const double>(h_z).first(n), h_z_error, y};
+        cert::direction_residuals(up_to(j + 1), d, residuals);
+        for (std::size_t i = 0; i <= j; ++i) {
+            const double v = residuals.entry[i];
+            if (!std::isfinite(v)) {
+                return ended(ReducedReason::kNotFinite, label);
+            }
+            matrix[i + j * count] = matrix[j + i * count] = v;
+        }
+        column_bound.push_back(cert::reduced_column_bound(up_to(j + 1), d, residuals,
+                                                          out.sigma.value, basic_hessian, sums));
+    }
+
+    out.matrix = std::move(matrix);
+    out.error = cert::reduced_error_bound(column_bound);
+    if (m > 0 && !usable(out.sigma)) {
+        return ended(ReducedReason::kSigma);
+    }
+    if (!std::isfinite(out.error)) {
+        const auto bad = std::find_if(column_bound.begin(), column_bound.end(),
+                                      [](double e) { return !std::isfinite(e); });
+        return ended(ReducedReason::kColumnBound,
+                     bad == column_bound.end() ? -1 : reduced[at(bad - column_bound.begin())]);
+    }
+    std::vector<double> work(count * (count + 1));
+    const cert::EigenvalueBound found =
+        cert::bound_smallest_eigenvalue(out.matrix, static_cast<Index>(count), out.error, work);
+    out.factorizations = found.factorizations;
+    if (!found.bound.defined) {
+        return ended(found.estimate > 0.0 ? ReducedReason::kErrorTooLarge
+                                          : ReducedReason::kNotFactorized);
+    }
+    out.lambda = found.bound;
+    out.positive_definite = true;
+    return out;
+}
+
+} // namespace hven::detail::kernel
