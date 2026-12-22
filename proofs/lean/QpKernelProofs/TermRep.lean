@@ -17,8 +17,9 @@ removals per label" is DERIVED (`step_inv_rep`), not assumed.
 Not modelled: how a repair chooses the columns, its (finite) inner factorizations, every exit with a
 status (such an event ends the run), nontrivial reset moves, phase-1 visits, release moves, and
 every effect of rounding. Excluded by hypothesis: a departure of zero length (a departure strictly
-decreases `q`); and an ADD that gives its row a shift outside a finite set fixed at the epoch's
-start. Only the stationary VALUES of an epoch must be finite in number: a working set may have a
+decreases `q`; `TermZero` adds those of zero length); and an ADD that gives its row a shift outside
+a finite set fixed at the epoch's start. Only the stationary VALUES of an epoch must be finite in
+number: a working set may have a
 line of stationary points (`Witness.line_run`). The theorems speak only of runs that satisfy the
 exact control rule.
 -/

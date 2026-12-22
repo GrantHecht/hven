@@ -52,6 +52,13 @@ import QpKernelProofs.PricingLink
 import QpKernelProofs.RestoCertificate
 import QpKernelProofs.RestoRadius
 import QpKernelProofs.RestoCurvature
+import QpKernelProofs.TermZero
+import QpKernelProofs.TermQp
+import QpKernelProofs.TermQpReach
+import QpKernelProofs.TermQpTest
+import QpKernelProofs.TermQpLeast
+import QpKernelProofs.TermQpModels
+import QpKernelProofs.TermQpEpochs
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -161,6 +168,20 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   alone and chooses the radii itself: what its acceptance means, and examples of its limits.
 * `QpKernelProofs.RestoCurvature` — a lower bound on the l1 violation of nonlinear rows from the
   Hessian of the rows, for a possible later check; no procedure uses it yet.
+* `QpKernelProofs.TermZero` — the active-set machine with departures of zero length: when its runs
+  are finite, also across basis repairs.
+* `QpKernelProofs.TermQp` — that machine on a quadratic program with sides fixed for the epoch and
+  an exact ratio test: Facts A and B, and no infinite run if all active rows are independent.
+* `QpKernelProofs.TermQpReach` — if the objective is bounded below a state of the method that is not
+  terminal has a step; a terminal state is first-order optimal for the sides of the epoch.
+* `QpKernelProofs.TermQpTest` — the tests from one solve with the basis are the predicates of the
+  machine.
+* `QpKernelProofs.TermQpLeast` — with fixed sides and an exact ratio test every run under a
+  least-label rule is finite, with no condition on the active rows.
+* `QpKernelProofs.TermQpModels` — countermodels, among them a run that cycles for ever with free
+  choices, and small instances.
+* `QpKernelProofs.TermQpEpochs` — the least-label result when the epoch changes finitely often in an
+  arbitrary way; that the changes are finitely many is a hypothesis.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

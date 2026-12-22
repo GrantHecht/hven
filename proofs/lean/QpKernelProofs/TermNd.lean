@@ -41,7 +41,9 @@ finite run leads to a terminal state with `P`, whose description is the negation
   temporaries are frozen. These may change only at a repair, which starts a new epoch; new
   temporaries appear only at the start of an epoch. `TermRep` treats runs across repairs.
 * **Assumed**: Facts A, B, C and T3. T3 excludes every run with a departure of zero length, also one
-  that ends; degenerate cycling is not covered. Fact C asks for finitely many stationary VALUES; the
+  that ends; degenerate cycling is not covered. `TermZero` adds departures of zero length, and
+  `TermQp` proves Facts A and B for a quadratic program, in exact arithmetic with fixed sides and an
+  exact ratio test. Fact C asks for finitely many stationary VALUES; the
   stationary points of one working set may form a line. For a quadratic `q` and finitely many rows
   there are finitely many such values if the shifts assigned during the epoch come from a finite set
   fixed at its start, for example all zero (`stationary_values_finite`); `qpTermModel` is a model in
@@ -551,11 +553,13 @@ not stationary, a MOVE to a minimizer or to a blocker exists; if rule C calls fo
 merged departure exists; and each of these, ADD, THAW-APPEND and APPEND can be made so that the new
 state has `P`.
 
-For a general quadratic program this is still an assumption. In state P, `move` says that the
-objective has a minimizer on the face or a blocker is met before; with the `P` above this holds if
-the objective is bounded below on the feasible set (by hand, not proved here). `thaw` and `del` say
-in addition that the departure has positive length (T3). All say that a blocker is independent of
-the working set (Fact B), as a count: a new label, and room for it. -/
+For a quadratic program with fixed sides `QpData.enabled_of_licq` in `TermQpReach` proves this for
+`P := QpData.Good`, which says all of the above, if the objective is bounded below on the feasible
+set, at every feasible point all rows at a side together with the frozen rows are independent, and
+every temporary is strictly between its sides. The directions are chosen in that proof; they are not
+those of the method. Without independent active rows it can fail (`fan_stuck`), because `thaw` and
+`del` say in addition that the departure has positive length (T3). All say that a blocker is
+independent of the working set (Fact B), as a count: a new label, and room for it. -/
 structure Enabled (P : MState ι V → Prop) : Prop where
   move : ∀ σ : MState ι V, M.Inv σ → P σ → σ.blk = none → ¬ M.done σ →
     ∃ x', M.q x' ≤ M.q σ.x ∧ ((M.done { σ with x := x' } ∧ P { σ with x := x' }) ∨
@@ -780,8 +784,10 @@ of `W ∪ T`. So `no_infinite_run` and the windows hold for this model with no a
 stationary points. The sense of a row (`≤` or `≥`) and feasibility are not modelled.
 
 Left open: the meaning of `done` in K (`doneK`) and the three candidate predicates are arbitrary
-parameters. Facts A, B and T3 are still conditions in `Step`. On paper only: that the test the
-method makes in state P means this `done`, for a right-hand side that belongs to `S`. If no
+parameters. Facts A, B and T3 are still conditions in `Step`. `TermQpTest` and `TermQp` prove that
+the test the method makes in state P means this `done`, for a right-hand side that belongs to `S`,
+in the states of the method, with `S` made of the sides and the frozen values, if the sides are
+fixed during the epoch and the ratio test is exact. If no
 right-hand side fits (`S` empty, say), no state in P is `done`; `S` must contain those that the
 epoch uses. -/
 noncomputable def qpTermModel {H : Matrix κ κ ℝ} (hH : H.IsSymm) (g : κ → ℝ) (a : ι → κ → ℝ)
