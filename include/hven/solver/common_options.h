@@ -53,7 +53,8 @@ enum class ReturnBest {
     /// exit.)
     kOnLimit,
     /// Substitute on every other non-optimal exit too (kStalled, kDiverging, kNumericalError,
-    /// kAcceptable), except as above.
+    /// kAcceptable), except as above. A kAcceptable exit's returned point meets the acceptable
+    /// tolerances: where the best iterate does not, the last iterate is returned instead.
     kOnAnyNonOptimal,
 };
 

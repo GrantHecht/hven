@@ -108,6 +108,9 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Fixed (experimental `ipm.gradient_scaling`): a scaling that cannot be evaluated at the start
   point is counted in `evaluation_errors` and named in its message.** The solve goes on without the
   scaling. A non-finite value there is treated like a thrown `EvaluationError`.
+- **Fixed (`common.return_best` `kOnAnyNonOptimal`): an `acceptable` result's returned point meets
+  the acceptable tolerances.** The best iterate is chosen by violation and objective alone, and
+  could miss them. Where it does, the last iterate is returned.
 
 ## 0.2.2 — exact bounds, termination and reporting
 

@@ -3679,10 +3679,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // Whether common.return_best substitutes the best iterate for an exit whose raw verdict
     // is @p raw: the shared rule over the RESOLVED status, so an exit that
     // reports kInfeasible, kInterrupted or a status outside the mode never does.
-    const auto rb_applies = [this](SolveStatus raw) {
-        return detail::return_best_applies(
-            opts_.common.return_best,
-            detail::resolve_ipm_phase_status(raw, this->last_stop_reason_));
+    // An exit that reports kAcceptable says the RETURNED point meets the acceptable tolerances, and
+    // the best iterate is ordered by violation and objective alone: it replaces the iterate the
+    // acceptable test read only when it meets them itself. One reading (iterate_acceptable, the
+    // exits' own predicate) decides: the label says that the returned point meets the tier, not
+    // how many consecutive iterates of the walk did (termination.acceptable_iterations).
+    bool best_acceptable = false;
+    const auto rb_applies = [this, &best_acceptable](SolveStatus raw) {
+        const SolveStatus status = detail::resolve_ipm_phase_status(raw, this->last_stop_reason_);
+        return detail::return_best_applies(opts_.common.return_best, status) &&
+               (status != SolveStatus::kAcceptable || best_acceptable);
     };
     // Whether one of the three return_best_ sites below actually substituted
     // the best pair for the last one. Read by the objective
@@ -4727,6 +4733,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 !(this->restoration_ && this->restoration_->is_active())) {
                 this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
                                          best_recorded);
+                if (BestIter == static_cast<int>(iters.size()) - 1)
+                    best_acceptable = this->iterate_acceptable(iters.back());
             }
 
             // SITE 1 OF 2 (`ipm.iter`): the CONVERGE-CHECK EARLY EXIT,
@@ -5023,6 +5031,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 !(this->restoration_ && this->restoration_->is_active())) {
                 this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
                                          best_recorded);
+                if (BestIter == static_cast<int>(iters.size()) - 1)
+                    best_acceptable = this->iterate_acceptable(iters.back());
             }
             // kStopReturnBest: the best iterate is the returned point, as at the
             // return_best exits below; an empty tracker leaves the shown point.
@@ -6387,6 +6397,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         if (this->best_tracking_armed() &&
             !(this->restoration_ && this->restoration_->is_active())) {
             this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter, best_recorded);
+            if (BestIter == static_cast<int>(iters.size()) - 1)
+                best_acceptable = this->iterate_acceptable(iters.back());
         }
 
         // SITE 2 OF 2 (`ipm.iter`): the ORDINARY END-OF-ITERATION site, after

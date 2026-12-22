@@ -2345,7 +2345,7 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
     // whose objective RISES is what makes the best iterate an early one, so the
     // substitution has something to substitute.
     bool ran = false;
-    for (const double acc : {1.0e-1, 1.0e-2, 1.0e-3}) {
+    for (const double acc : {1.0e-1, 1.0e-2, 1.0e-3, 1.0e1, 1.0e2}) {
         if (ran) {
             break;
         }
