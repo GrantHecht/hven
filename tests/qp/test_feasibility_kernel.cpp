@@ -50,12 +50,14 @@ struct Outcome {
 };
 
 Outcome solve(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
-              bool return_to_saved = false, bool move_row_sides = true) {
+              bool return_to_saved = false, bool move_row_sides = true,
+              bool crossed_rows_as_two = true) {
     Outcome out;
     KernelOptions o;
     o.max_iterations = limit;
     o.return_to_saved = return_to_saved;
     o.move_row_sides = move_row_sides;
+    o.crossed_rows_as_two = crossed_rows_as_two;
     o.trace = [&](const TraceEvent &e) { out.trace.push_back(e); };
     out.r = find_feasible_point(in, start, o);
     EXPECT_EQ(end_defect(in, out.r), ""); // after every solve of this file
@@ -65,8 +67,8 @@ Outcome solve(const KernelInput &in, const KernelStart &start = {}, Index limit 
 // For the tests of what comes before the move of the row sides: test_kernel_row_sides.cpp has the
 // rest.
 Outcome solve_without_move(const KernelInput &in, const KernelStart &start = {}, Index limit = 0,
-                           bool return_to_saved = false) {
-    return solve(in, start, limit, return_to_saved, false);
+                           bool return_to_saved = false, bool crossed_rows_as_two = true) {
+    return solve(in, start, limit, return_to_saved, false, crossed_rows_as_two);
 }
 
 // x0 + x1 + x2 = 10, with x0 basic at the start.
@@ -492,8 +494,11 @@ TEST(FeasibilityKernel, ASolveReturnsToThePointOfItsRelease) {
 }
 
 // The same with a crossed variable and a crossed row of its own. Both are opened at the optimum
-// that follows the release. The return applies that to the labels it puts back, and the opened row
-// gets the tolerance of its new sides, 1e-6 100, which the release had lowered to 1e-6.
+// that follows the release. The return applies that to the labels it puts back. Where the crossed
+// row counts as one value, the opened row then has the tolerance of its new sides, 1e-6 100, which
+// the release had lowered to 1e-6; without a return it keeps the lowered one. Where it is read as
+// two rows, the end of the range is 2^-21 beyond the caller's other side, which leaves this of the
+// tolerance, with a return and without one.
 TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
     const Qp q({{1.0, 3e-11, -5e-7, 0.0, 0.0},
                 {0.0, 1.0, 0.0, 0.0, 0.0},
@@ -503,8 +508,10 @@ TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
                {{0.0, 1.0}, {0.0, 1e6}, {0.0, 1.0}, {1.0 + 0x1p-21, 1.0}, {0.0, 200.0}});
     KernelInput in = q.input();
     in.feasibility_tolerance = 1e-6;
-    for (const bool back : {false, true}) {
-        const Outcome s = solve_without_move(in, {}, 0, back);
+    for (int setting = 0; setting < 4; ++setting) {
+        const bool as_two = setting >= 2;
+        const bool back = setting % 2 == 1;
+        const Outcome s = solve_without_move(in, {}, 0, back, as_two);
         EXPECT_EQ(s.r.reason, KernelReason::kInfeasibleUncertified);
         EXPECT_EQ(s.r.counters.rows_released, 1);
         EXPECT_EQ(s.r.counters.bounds_opened, 2);
@@ -517,11 +524,11 @@ TEST(FeasibilityKernel, AnOpeningAfterTheReleaseIsKeptByTheReturn) {
         EXPECT_EQ(s.r.labels.state[3], S::kSuperbasic);
         EXPECT_EQ(s.r.labels.state[8], S::kSuperbasic);
         EXPECT_EQ(s.r.shift[3], 0.0);
-        // The end of the range is 2^-21 beyond the caller's other side, which leaves this of the
-        // tolerance, with the release and without it. The row is halved.
-        const double expected = 0.5 * (1e-6 - 0x1p-21);
-        EXPECT_NEAR(s.r.tolerance_lower[3], expected, 1e-13);
-        EXPECT_NEAR(s.r.tolerance_upper[3], expected, 1e-13);
+        const double full = as_two ? 1e-6 - 0x1p-21 : back ? 1e-4 : 1e-6;
+        const double expected = 0.5 * full; // the row is halved
+        const double error = as_two || !back ? 1e-13 : 1e-8 * expected;
+        EXPECT_NEAR(s.r.tolerance_lower[3], expected, error) << setting;
+        EXPECT_NEAR(s.r.tolerance_upper[3], expected, error) << setting;
     }
 }
 
