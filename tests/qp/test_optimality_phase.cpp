@@ -156,8 +156,9 @@ TEST_F(OptimalityPhase, TheLargestMultiplierIsReadInTheCallersUnits) {
     EXPECT_EQ(released(), (std::vector<Index>{0, 1}));
 }
 
-// A multiplier of up to ten optimality tolerances times max(1, |c|, |Hx|) is 0.
+// With one scale a multiplier of up to ten optimality tolerances times max(1, |c|, |Hx|) is 0.
 TEST_F(OptimalityPhase, AMultiplierWithinTheToleranceIsNoReason) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Qp q{{}, {}, {{-1.0, 1.0}, {0.0, 0.0}}};
     q.cost = {0.9e-8, 0.0};
     EXPECT_EQ(solve(q.input()).x[0], 0.0);
@@ -259,9 +260,10 @@ TEST_F(OptimalityPhase, TheWeightsAreThoseOfTheStoredColumns) {
     EXPECT_EQ(released(), (std::vector<Index>{1, 0}));
 }
 
-// At 0 the multiplier -5e-7 of x1 would be beyond the tolerance 1e-8. x0 goes first, and at 100 the
-// tolerance is 1e-6.
+// With one scale: at 0 the multiplier -5e-7 of x1 would be beyond the tolerance 1e-8. x0 goes
+// first, and at 100 the tolerance is 1e-6.
 TEST_F(OptimalityPhase, TheToleranceOfASideIsThatOfThePresentPoint) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Qp q{{{1.0, 1.0}}, {{-kInf, 200.0}}, {{0.0, 100.0}, {0.0, 1.0}}};
     q.cost = {-1.0, -5e-7};
     const Hessian h({{-1.0, 0.0}, {0.0, 0.0}});
@@ -347,8 +349,8 @@ TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
         KernelInput in = bounds.input();
         in.infinite_bound = infinite_bound;
         const KernelResult r = solve(in, start);
-        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
         EXPECT_EQ(r.x, start.x);
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
     }
@@ -356,7 +358,7 @@ TEST_F(OptimalityPhase, ASideIsSeenAtAnyDistance) {
     Qp row{{{0x1p-962}}, {{-kInf, 1e19}}, {{-kInf, kInf}}};
     row.cost = {-1.0};
     const KernelResult r = solve(row.input());
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{0.0}));
     row.row_upper = {kInf}; // without it nothing stops x0
     EXPECT_EQ(solve(row.input()).reason, KernelReason::kUnbounded);

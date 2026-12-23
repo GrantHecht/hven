@@ -41,22 +41,13 @@ constexpr double kNoLimit = -1.0; // below every size
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
-HVEN_CERT_NOINLINE ColumnLimit limit_body(const SparseColumns &a, Index column, double gradient,
-                                          double rounding, std::span<const double> y,
-                                          double tolerance, bool own_terms) {
-    double size = std::fabs(gradient);
-    if (own_terms) {
-        for (Index t = a.start[at(column)]; t < a.start[at(column) + 1]; ++t) {
-            const double term = mul_dn(std::fabs(a.value[at(t)]), std::fabs(y[at(a.row[at(t)])]));
-            size = add_dn(size, std::max(0.0, term));
-        }
-    }
+HVEN_CERT_NOINLINE ColumnLimit limit_body(double gradient, double rounding, double tolerance) {
     // Before the maximum, which is 1 for a NaN; and an infinite F_j would let everything pass.
     // It is infinite also if g_j or a y_i of the column is not finite.
     if (!std::isfinite(rounding)) {
         return {kNaN, kInf, false};
     }
-    const double unit = mul_dn(tolerance, std::max(1.0, size));
+    const double unit = mul_dn(tolerance, std::max(1.0, std::fabs(gradient)));
     if (!std::isfinite(unit)) {
         return {kNaN, kInf, false};
     }
@@ -111,15 +102,14 @@ HVEN_CERT_NOINLINE ExactAllowance allowance_body(const SymCsrView &h, std::span<
 } // namespace
 
 ColumnLimit column_limit(const SparseColumns &a, Index column, double gradient,
-                         double gradient_error, std::span<const double> y, double tolerance,
-                         DualRule rule) {
+                         double gradient_error, std::span<const double> y, double tolerance) {
     if (column < 0 || column >= a.cols()) {
         throw std::invalid_argument(fmt::format("dual limits: column {} of {}", column, a.cols()));
     }
     // It checks the sizes, and is +inf without a guard for this environment.
     const double rounding = multiplier_rounding_bound(a, column, gradient, gradient_error, y);
     const FpEnvGuard guard;
-    return limit_body(a, column, gradient, rounding, y, tolerance, rule == DualRule::kOwnTerms);
+    return limit_body(gradient, rounding, tolerance);
 }
 
 double work_limit(const ColumnLimit &l) {

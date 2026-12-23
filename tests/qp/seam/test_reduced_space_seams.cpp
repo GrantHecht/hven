@@ -402,7 +402,7 @@ TEST_F(StoppedLoop, AtTheEndTheAnswerIsTheSame) {
 TEST_F(StoppedLoop, BeforeTheEndTheTestsRefuse) {
     Phase::stops = [](hc::Index, hc::Index) { return true; };
     const KernelResult r = solve(q, h(0.0));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
     EXPECT_EQ(r.reduced.stops_no_bound, 1);
     EXPECT_EQ(r.reduced.stops_after_test, 1); // x0 was taken, and no bound had been asked for
@@ -634,11 +634,11 @@ TEST_F(SlowNewton, StepsThatGainTooLittleEnd) {
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
-// Each step divides both components, 2 at the start, by 3. The tolerance is 2e-8: 17 steps.
+// Each step divides both components, 2 at the start, by 3. The tolerance is 1e-9: 20 steps.
 TEST_F(SlowNewton, StepsThatGainEnoughGoOn) {
     const KernelResult r = solve_slowly(1.0, 2.0, 2.0);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
-    EXPECT_EQ(followed, 17);
+    EXPECT_EQ(followed, 20);
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
@@ -719,7 +719,7 @@ TEST_F(SlowNewton, ADirectionThatIsFormedAgainIsNoStep) {
         const KernelResult r = solve(p, {{1.0, 0.0}, {0.0, 2.0}});
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
         EXPECT_EQ(r.reduced.newton_not_halved, 0);
-        EXPECT_EQ(steps, 17);
+        EXPECT_EQ(steps, 20);
     };
     run(-1);
     EXPECT_EQ(made, 0);
@@ -758,7 +758,7 @@ TEST_F(RefusedStep, OfNewtonTheTestsDecide) {
     expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
     EXPECT_EQ(r.x, Point{0.0});
     EXPECT_EQ(r.reduced.stops_no_descent, 1);
-    EXPECT_EQ(r.reduced.stationary_kept, 0);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
     EXPECT_EQ(r.reduced.stops_after_test, 0); // only told where a bound or a factor is missing
 }
 
@@ -775,20 +775,23 @@ TEST_F(RefusedStep, OfNewtonWithASlackThePointCanPass) {
     const KernelResult r = solve(p, {{0x1p-40}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
     EXPECT_EQ(r.x, Point{0.0});
-    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 0); // not the cause of an end that passes
 }
 
-// The slope is 2^-52, within the tolerance: that is kept, and the step is not tried again.
+// The slope is 2^-52, and the step is not tried again. The multiplier is beyond the limit of an
+// end.
 TEST_F(RefusedStep, OfNewtonWithNothingToGainIsKept) {
     const KernelResult r = solve_with(1.0, kFree);
     expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
     EXPECT_EQ(r.reduced.stationary_kept, 1);
     EXPECT_EQ(r.reduced.newton_directions, 1);
-    EXPECT_EQ(r.reduced.stops_no_descent, 0);
+    EXPECT_EQ(r.reduced.stops_no_descent, 1);
 }
 
-// The same slope along a released label is an end of its own, and the label is put back.
+// The same slope along a released label is an end of its own with one scale, and the label is put
+// back.
 TEST_F(RefusedStep, OfAReleasedLabelIsAnEnd) {
+    options.dual_rule = hc::DualRule::kOneScale;
     const KernelResult r = solve_with(0x1p-40, {0.0, 0x1p20});
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);

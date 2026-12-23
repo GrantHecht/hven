@@ -111,6 +111,7 @@ constexpr double kSmall = 0x1p-51;
 // moves x0. To release x3 a bound is needed. That of the matrix before says nothing of this one,
 // and the solve stops.
 TEST_F(LabelChange, ABoundIsNotKeptForTheMatrixAfterAnExchange) {
+    options.dual_rule = hc::DualRule::kOneScale;
     tolerance = 0x1p-10;
     Qp q{{{1.0, 1.0, -1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, 10.0}, {-1.0, 10.0}, {0.0, 1.0}}};
     q.cost = {0.0, -1.0, 0.0, 0.0};

@@ -437,7 +437,7 @@ TEST_F(QuadraticSolves, ASmallCurvatureBesideALabelThatMovedEndsTheSolveTooEarly
     Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
     q.cost = {0.0, -2.0, -1.0};
     const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex,
                {0.0, 2.0, 0.0}, {}, {0.0, 0.0, -1.0});
     expect_released({1});
     expect_steps({{-1, 2.0}});
@@ -451,7 +451,7 @@ TEST_F(QuadraticSolves, ASmallCurvatureBesideACoupledLabelEndsTheSolveTooEarly) 
     q.cost = {0.0, -3.0, -3.0};
     const Hessian h({{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kDeclared,
                {0.0, 1.5, 0.0}, {}, {0.0, 0.0, -1.5});
     expect_released({1});
     expect_steps({{-1, 1.5}});
@@ -471,7 +471,7 @@ class QuadraticSolvesWithALongStep : public QuadraticSolves {
 
 TEST_F(QuadraticSolvesWithALongStep, AStopWithoutACertificateElsewhere) {
     const KernelResult r = solve_with(1.0, -0x1p-21); // x2 would have to be let go
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex, end, {},
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex, end, {},
                {0.0, 0.0, -0x1p-21});
     expect_released({1});
     expect_steps({{-1, 0x1p40}});
@@ -525,7 +525,7 @@ TEST_F(QuadraticSolvesOfMany, TheLimitGrowsWithTheSum) {
 // factorization of that order takes 9999 u: 10100 u (1 - 1/64) = 9942 u is less.
 TEST_F(QuadraticSolvesOfMany, AboveTheLimitWithoutACertificate) {
     const KernelResult r = solve_with(99, 10100.0 * 0x1p-53);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex,
                last(101, 0.0), {}, last(101, -1.0));
     expect_steps({});
     EXPECT_EQ(r.labels.state[99], S::kSuperbasic);

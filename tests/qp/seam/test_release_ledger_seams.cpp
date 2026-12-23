@@ -75,13 +75,13 @@ class AskedNewtonStep : public ::testing::Test {
     }
     static void expect_the_step_after_all(const KernelResult &r) {
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+        EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
         EXPECT_EQ(r.x[1], 0.0);
         EXPECT_EQ(r.reduced.stops_no_factor, 0);
         EXPECT_EQ(r.reduced.stops_newton, 0);
         EXPECT_EQ(r.reduced.stationary_kept, 0);
     }
-    const Pair coupled_{1.0, 3.0, 10.0, {-9.0 * kEps, -15.0 * kEps}}; // test_release_ledger.cpp
+    const Pair coupled_{1.0, 3.0, 10.0, {-0.9 * kEps, -1.5 * kEps}}; // test_release_ledger.cpp
 };
 
 TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
@@ -94,13 +94,14 @@ TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
 
 TEST_F(AskedNewtonStep, WithoutABoundDoesNotEndTheSolve) {
     take_away(false);
+    Phase::late_size = 10.0; // in limits of its column, in which the step before is measured
     const KernelResult r = solve(coupled_);
     expect_the_step_after_all(r);
     EXPECT_EQ(r.optimality.releases_turned, 2);
 }
 
-// The multiplier of x0 is within the limit 1e-8, but its curvature is so small that the slope along
-// the Newton step, 8.1e-7 in units of the objective, is not. If the descent has no certificate, the
+// The multiplier of x0 is within the limit 1e-9, but its curvature is so small that the slope along
+// the Newton step, 8.1e-9 in units of the objective, is not. If the descent has no certificate, the
 // step is given up as one that gains nothing.
 TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
     bool refusing = true;
@@ -109,13 +110,13 @@ TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
         c.falls = c.falls && !refusing;
         refusing = false;
     };
-    const KernelResult r = solve({1e-10, 1.0, 0.0, {-9.0 * kEps, -1.0}});
+    const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * kEps, -1.0}});
     EXPECT_FALSE(refusing);
     EXPECT_EQ(r.reduced.stops_no_descent, 0);
     EXPECT_EQ(r.reduced.stationary_kept, 1);
     EXPECT_EQ(r.optimality.releases_turned, 2);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 90.0, 1e-10);
+    EXPECT_NEAR(r.x[0], 9.0, 1e-10);
 }
 
 // x0 and x1 as before, and y is basic and on its bound. No input gives y a rate in the asked step:
@@ -123,7 +124,8 @@ TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
 class AskedStepAtABound : public AskedNewtonStep {
   protected:
     // In the first direction y has the rate -size, that of x0 being 1.
-    static KernelResult solve_with_a_rate(double size, const Point &cost) {
+    static KernelResult solve_with_a_rate(double size, const Point &cost,
+                                          const KernelOptions &options = {}) {
         Qp q{{{0.0, 0.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}, {0.0, 5.0}}};
         q.cost = cost;
         KernelInput in = q.input();
@@ -143,12 +145,12 @@ class AskedStepAtABound : public AskedNewtonStep {
                 rate[2] = -size * std::abs(rate[0]);
             }
         };
-        return minimize(in, start, {});
+        return minimize(in, start, options);
     }
     static void expect_that_a_rate_does_not_end_the_solve(double size) {
-        const KernelResult r = solve_with_a_rate(size, {-9.0 * kEps, -15.0 * kEps, 0.0});
+        const KernelResult r = solve_with_a_rate(size, {-0.9 * kEps, -1.5 * kEps, 0.0});
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+        EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
         EXPECT_EQ(r.x[1], 0.0);
         EXPECT_EQ(r.reduced.stationary_kept, 1);
         EXPECT_EQ(r.optimality.releases_turned, 2);
@@ -161,9 +163,11 @@ TEST_F(AskedStepAtABound, ASideThatCannotBeAddedDoesNotEndTheSolve) {
     expect_that_a_rate_does_not_end_the_solve(1e-12);
 }
 
-// The step that x0 needs of itself is not a question.
+// The step that x0 needs of itself is not a question with one scale.
 TEST_F(AskedStepAtABound, ASideThatCannotBeAddedEndsAnOrdinaryStep) {
-    const KernelResult r = solve_with_a_rate(1e-12, {-1.0, 0.0, 0.0});
+    KernelOptions options;
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
+    const KernelResult r = solve_with_a_rate(1e-12, {-1.0, 0.0, 0.0}, options);
     EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
     EXPECT_EQ(r.reduced.newton_directions, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
@@ -187,15 +191,17 @@ TEST_F(AskedNewtonStep, ToAnEndPointThatFailsDoesNotEndTheSolve) {
     const KernelResult r = solve(coupled_);
     EXPECT_GE(calls, 2);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+    EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
     EXPECT_EQ(r.x[1], 0.0);
     EXPECT_EQ(r.reduced.stationary_kept, 1);
     EXPECT_EQ(r.optimality.releases_turned, 2);
 }
 
 TEST_F(AskedNewtonStep, AnEndPointThatFailsEndsAnOrdinaryStep) {
+    KernelOptions options;
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Phase::refuses_end_point = [] { return true; };
-    const KernelResult r = solve({1.0, 0.0, 1.0, {-1.0, 0.0}});
+    const KernelResult r = solve({1.0, 0.0, 1.0, {-1.0, 0.0}}, options);
     EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
     EXPECT_EQ(r.reduced.newton_directions, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
@@ -283,7 +289,7 @@ TEST_F(StepWithinNoise, IfItIsNotMadeTheLabelIsPassedOver) {
     EXPECT_GE(r.optimality.releases_refused, 2);
     EXPECT_EQ(r.reduced.stops_passed_over, 1);
     EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
 }
 
 class Ledger : public ::testing::Test {
@@ -334,7 +340,7 @@ TEST_F(Ledger, TheRowsGoBackToTheirSidesBeforeEveryLabelIsPassedOver) {
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
     EXPECT_EQ(r.reduced.stops_passed_over, 1);
     EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
 }
 
 // With every label refused all the time the second chance is taken once and changes nothing: the
@@ -344,7 +350,7 @@ TEST_F(Ledger, WhereEveryLabelIsRefusedThePointIsJudged) {
     const KernelResult r =
         kernel_test::CircleWithoutAWayOn(kernel_test::CircleWithoutAWayOn::kStarts[0]).solve();
     EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}));
     EXPECT_EQ(r.optimality.second_ledgers, 1);
     EXPECT_EQ(r.optimality.released, 0);

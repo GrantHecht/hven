@@ -81,15 +81,15 @@ void expect_optimal(const KernelResult &r, const Point &x, double error) {
     }
 }
 
-// The limit of a multiplier is 10 kEps. That of the free x0 is -9 kEps, so x0 makes no step, and
-// that of x1, -15 kEps, is beyond the limit. But where x0 is at its minimizer, 9 kEps, the
-// multiplier of x1 is -15 kEps + 3 * 9 kEps > 0. So the direction of x1 conjugate to x0 leads
+// The limit of a multiplier is kEps. That of the free x0 is -0.9 kEps, so x0 makes no step, and
+// that of x1, -1.5 kEps, is beyond the limit. But where x0 is at its minimizer, 0.9 kEps, the
+// multiplier of x1 is -1.5 kEps + 3 * 0.9 kEps > 0. So the direction of x1 conjugate to x0 leads
 // uphill off its bound. The turned one would end there, and x1 would be released again, for ever.
 TEST(TurnedRelease, IsTakenBackAndTheNewtonStepIsMade) {
     Qp q{{}, {}, {kFree, kUnit}};
-    q.cost = {-9.0 * kEps, -15.0 * kEps};
+    q.cost = {-0.9 * kEps, -1.5 * kEps};
     const KernelResult r = solve(q, CoupledPair(2).view());
-    expect_optimal(r, {9.0 * kEps, 0.0}, 1e-22);
+    expect_optimal(r, {0.9 * kEps, 0.0}, 1e-22);
     EXPECT_EQ(r.optimality.releases_turned, 1);
     EXPECT_EQ(r.optimality.turned_run_max, 1);
     EXPECT_EQ(r.optimality.releases_undone, 1);
@@ -98,43 +98,47 @@ TEST(TurnedRelease, IsTakenBackAndTheNewtonStepIsMade) {
 }
 
 // The coupling decides: with 1.1 in place of 3 the multiplier of x1 changes its sign only if both
-// are near the limit, here -10.5 kEps + 1.1 * 9.9 kEps.
+// are near the limit, here -1.05 kEps + 1.1 * 0.99 kEps.
 TEST(TurnedRelease, IsTakenBackWhereTheSignJustChanges) {
     Qp q{{}, {}, {kFree, kUnit}};
-    q.cost = {-9.9 * kEps, -10.5 * kEps};
+    q.cost = {-0.99 * kEps, -1.05 * kEps};
     CoupledPair h(2);
     h.values = {1.0, 1.1, 1.1, 2.21};
     const KernelResult r = solve(q, h.view());
-    expect_optimal(r, {9.9 * kEps, 0.0}, 1e-22);
+    expect_optimal(r, {0.99 * kEps, 0.0}, 1e-22);
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
-// The same pair, a million times larger beside a cost of 1e8, and x1 is free with a row in the
+// The same pair, larger beside a cost of 1e8 and with one scale, and x1 is free with a row in the
 // place of its bounds: a step to the row is never of length 0, because its tolerance expands. For
 // that x1 ends a little outside its side, and x0 follows.
 TEST(TurnedRelease, IsTakenBackAtARow) {
+    KernelOptions options;
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Qp q{{{0.0, 1.0, 0.0}}, {kUnit}, {kFree, kFree, {1.0, 1.0}}};
     q.cost = {-0.9, -1.5, 1e8};
-    const KernelResult r = solve(q, CoupledPair(3).view());
+    const KernelResult r = solve(q, CoupledPair(3).view(), options);
     expect_optimal(r, {0.9, 0.0, 1.0}, kEps);
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
 // And with another variable to release, of a smaller multiplier.
 TEST(TurnedRelease, IsTakenBackBesideAnotherLabel) {
+    KernelOptions options;
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Qp q{{}, {}, {kFree, kUnit, {1.0, 1.0}, kUnit}};
     q.cost = {-0.9, -1.5, 1e8, -1.2};
-    const KernelResult r = solve(q, CoupledPair(4).view());
+    const KernelResult r = solve(q, CoupledPair(4).view(), options);
     expect_optimal(r, {0.9, 0.0, 1.0, 1.0}, 1e-15);
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
-// Here x0 may go to 4 kEps only, and ends the Newton step there; x2 has made 4/9 of its own. The
-// multipliers left are -5 kEps of x0, -3 kEps of x1 and -25/9 kEps of x2, all within the limit. The
-// step was asked for once, so x2 makes no other one.
+// Here x0 may go to 0.4 kEps only, and ends the Newton step there; x2 has made 4/9 of its own. The
+// multipliers left are -5 of x0, -3 of x1 and -25/9 of x2 in tenths of kEps, all within the limit.
+// The step was asked for once, so x2 makes no other one.
 TEST(TurnedRelease, AsksForOneNewtonStepOnly) {
-    Qp q{{}, {}, {{-1.0, 4.0 * kEps}, kUnit, kFree}};
-    q.cost = {-9.0 * kEps, -15.0 * kEps, -5.0 * kEps};
+    Qp q{{}, {}, {{-1.0, 0.4 * kEps}, kUnit, kFree}};
+    q.cost = {-0.9 * kEps, -1.5 * kEps, -0.5 * kEps};
     KernelInput in = q.input();
     const std::vector<hc::Index> outer{0, 2, 4, 5};
     const std::vector<hc::Index> inner{0, 1, 0, 1, 2};
@@ -148,7 +152,7 @@ TEST(TurnedRelease, AsksForOneNewtonStepOnly) {
     start.labels.side.assign(3, NonbasicSide::kLower);
     in.convex_declared = true; // the sides of x0 and x1 are weakly active, which proves nothing
     const KernelResult r = minimize(in, start, {});
-    expect_optimal(r, {4.0 * kEps, 0.0, 20.0 / 9.0 * kEps}, 1e-22);
+    expect_optimal(r, {0.4 * kEps, 0.0, 2.0 / 9.0 * kEps}, 1e-22);
     EXPECT_EQ(r.optimality.releases_turned, 1);
     EXPECT_EQ(r.reduced.newton_directions, 1);
 }

@@ -60,6 +60,8 @@ TEST(DualTolerance, PhaseOneWorksToTenTimesTheTolerance) {
 
 // min c x on [-1, 1] from 1, where the multiplier is c and has the wrong sign.
 TEST(DualTolerance, WithOneScaleTheSecondPhaseWorksToTenTimesTheTolerance) {
+    KernelOptions options;
+    options.dual_rule = DualRule::kOneScale;
     for (const auto &[cost, released] : {std::pair{0x1p-27, false}, {0x1p-26, true}}) {
         SCOPED_TRACE(cost); // 7.5e-9 and 1.5e-8
         Qp q{{}, {}, {{-1.0, 1.0}}};
@@ -71,7 +73,7 @@ TEST(DualTolerance, WithOneScaleTheSecondPhaseWorksToTenTimesTheTolerance) {
         start.x = {1.0};
         start.labels.state = {LabelState::kNonbasic};
         start.labels.side = {NonbasicSide::kUpper};
-        const KernelResult r = minimize(in, start);
+        const KernelResult r = minimize(in, start, options);
         EXPECT_EQ(r.status, KernelStatus::kOptimal);
         EXPECT_EQ(r.x, Point{released ? -1.0 : 1.0});
         EXPECT_EQ(r.optimality.released, released ? 1 : 0);
@@ -86,12 +88,10 @@ TEST(DualRules, ALargeCostElsewhereHidesNoRelease) {
     q.cost = {1e12, -1e-3};
     const Hessian none(2, {});
     EXPECT_EQ(solve(q, none, {}, DualRule::kOneScale).x, (Point{0.0, 0.0}));
-    for (const DualRule rule : {DualRule::kOwnGradient, DualRule::kOwnTerms}) {
-        const KernelResult r = solve(q, none, {}, rule);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_EQ(r.x, (Point{0.0, 1.0}));
-        EXPECT_EQ(r.optimality.released, 1);
-    }
+    const KernelResult r = solve(q, none);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 1.0}));
+    EXPECT_EQ(r.optimality.released, 1);
 }
 
 // min c x on [-1, 1] from 1: the loop works to m = 1e-9, the tests take 10 m.

@@ -122,11 +122,11 @@ TEST_F(OptimalityPhaseSeams, ARefusedStepIsReadOnceMoreByExactSums) {
 TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
     no_descent_is_shown();
     KernelResult r = solve();
-    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
-    EXPECT_EQ(r.optimality.releases_undone, 1);
+    EXPECT_EQ(r.optimality.releases_undone, 4); // each label, and so after the second chance
     EXPECT_TRUE(steps().empty());
 
     Phase::reset();
@@ -153,11 +153,11 @@ TEST_F(OptimalityPhaseSeams, ASideLeftForNothingIsTakenBack) {
     EXPECT_EQ(free.x, (std::vector<double>{-10.0, 0.0}));
     no_descent_is_shown();
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign);
     EXPECT_EQ(r.x, start.x);
     EXPECT_EQ(r.labels.state, start.labels.state);
     EXPECT_EQ(r.labels.side, start.labels.side);
-    EXPECT_EQ(r.optimality.releases_undone, 1);
+    EXPECT_EQ(r.optimality.releases_undone, 2); // and once more after the second chance
 }
 
 // A side within reach of its expansion is added at the present x where its step is refused.
@@ -186,11 +186,11 @@ TEST_F(OptimalityPhaseSeams, ALabelIsBookedOnce) {
     q.cost = {-2.0, -3.0};
     every_step_is_booked();
     const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity);
     EXPECT_EQ(r.x, (std::vector<double>{1.0, 0.0}));
     EXPECT_EQ(r.optimality.steps, 1);
     EXPECT_EQ(r.optimality.steps_booked, 1);
-    EXPECT_EQ(r.optimality.releases_undone, 2);  // and once more with fresh factors
+    EXPECT_EQ(r.optimality.releases_undone, 3);  // with fresh factors, and after the second chance
     EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the booked step
     EXPECT_EQ(r.optimality.ledger_steps, 0);
     EXPECT_LE(r.optimality.step_ascent_hi, 0x1p-54 + 0x1p-106);
@@ -394,15 +394,16 @@ TEST_F(OptimalityPhaseSeams, ADirectionWithoutASlope) {
     };
     const KernelResult r = solve();
     EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign); // both labels are held again
-    EXPECT_EQ(r.reduced.stops_no_curvature, 1);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity); // both labels are held again
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
 }
 
-// The slope along the slack of a row is read per unit of the caller's row. The stored row has the
-// entry 1/2: the slope 2^-20 counts as 2^-21 if the caller's entry is 1, and as 2^-41 if it is
-// 2^20.
+// With one scale the slope along the slack of a row is read per unit of the caller's row. The
+// stored row has the entry 1/2: the slope 2^-20 counts as 2^-21 if the caller's entry is 1, and as
+// 2^-41 if it is 2^20.
 TEST_F(OptimalityPhaseSeams, ASlopeIsReadInTheUnitsOfTheRow) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     for (const bool large_row : {false, true}) {
         SCOPED_TRACE(large_row);
         q = Qp{{{large_row ? 0x1p20 : 1.0}}, {{-5.0, 0.0}}, {{-kInf, kInf}}};
@@ -427,6 +428,7 @@ TEST_F(OptimalityPhaseSeams, ASlopeIsReadInTheUnitsOfTheRow) {
 // without a factor for the norm of the estimate. The computed reduced cost, -3/2 e, is below
 // sqrt(4) e: a column solve certifies it, the norms do not.
 TEST_F(OptimalityPhaseSeams, AnEstimateIsOneOfAnotherNorm) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp{{{1.0, 0.0, 0.0, 0.0, 1.0},
             {0.0, 1.0, 0.0, 0.0, 0.0},
             {0.0, 0.0, 1.0, 0.0, 0.0},
@@ -451,6 +453,7 @@ TEST_F(OptimalityPhaseSeams, AnEstimateIsOneOfAnotherNorm) {
 // off by 2^-10. x4 comes first, its exact reduced cost is 0 and the solve certifies nothing; x3
 // has no entry in row 0 and is certified by the next solve.
 TEST_F(OptimalityPhaseSeams, AfterASolveThatCertifiesNothingTheNextIsMade) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp{
         {{1.0, 0.0, 0.0, 0.0, 1.0}, {0.0, 0.5, 0.5, 0.5, 0.5}, {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
@@ -475,6 +478,7 @@ TEST_F(OptimalityPhaseSeams, AfterASolveThatCertifiesNothingTheNextIsMade) {
 // The multipliers of a limit are those of the sides that hold a label. Here x0 is basic and x1 is
 // held away from its bounds: both have none, whatever their computed reduced costs are.
 TEST_F(OptimalityPhaseSeams, AVariableOffItsBoundsHasNoMultiplierAtTheLimit) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     Phase::on_multipliers = [](std::span<double> pi, bool) {
         pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-20;
     };
@@ -1143,6 +1147,7 @@ TEST_F(OptimalityPhaseSequence, TheLimitAfterAReentryReturnsNoMultipliers) {
 // all the same, and the optimality phase starts from it. From then on nothing returns to the point
 // of the release, however the solve ends.
 TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp({{1.0, 3e-11}, {0.0, 1.0}}, {{0.0, 0.0}, {1e5, kInf}}, {{0.0, 1.0}, {0.0, 1e6}});
     q.cost = {1.0, 1.0};
     Phase1::hides_after_release = [](Index l) { return l == 2; };
@@ -1308,6 +1313,7 @@ const std::vector<double> kBest{0.0, 2.0};
 const std::vector<double> kHalfway{0.5, 0.0};
 
 TEST_F(OptimalityPhaseEnds, NoAnswerOnUpdatedFactors) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     spoil_updated_multipliers();
     KernelResult r = solve();
     ASSERT_TRUE(seen_updated);
@@ -1432,6 +1438,7 @@ TEST_F(OptimalityPhaseEnds, TheFactorizationCanExhaustItsLadder) {
 // The multiplier of the row is off by more than the reduced cost of x1, and both bounds say so,
 // with updated factors and with fresh ones.
 TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q.cost = {-2.0, -0.5 + 0x1p-20}; // the exact reduced cost at (1/2, 0) is 2^-20
     Phase::on_multipliers = [](std::span<double> pi, bool) {
         pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
@@ -1450,6 +1457,7 @@ TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
 // The same beside a third variable, whose sign is certain and which the ledger refuses. The open
 // sign is what ends the solve, after the second ledger.
 TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp{{{1.0, 0.25, 0.0}}, {{-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}, {0.0, 1.0}}};
     q.cost = {-2.0, -0.5 + 0x1p-20, -1.0};
     Phase::on_multipliers = [](std::span<double> pi, bool) {
@@ -1472,6 +1480,7 @@ TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
 
 // An end without a step: the label goes back first, then the same iteration chooses again.
 TEST_F(OptimalityPhaseEnds, ATrialIsRepeatedInTheSameIteration) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     watch();
     bool fresh_too = false;
     bool updated = false;

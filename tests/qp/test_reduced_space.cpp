@@ -160,7 +160,7 @@ TEST_F(ReducedSpace, LimitationALabelJoinsAtItsMinimizerWithoutATest) {
     q.cost = {0.0, -2.0, -1.0};
     const KernelResult r =
         solve(q, Hessian({{0x1p-60, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex,
                {0.0, 2.0, 0.0});
     EXPECT_EQ(r.reduced.stops_no_bound, 1);
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
@@ -195,7 +195,7 @@ TEST_F(ReducedSpace, LimitationTheSameWithATermOfBoth) {
     declared = true;
     const KernelResult r =
         solve(q, Hessian({{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kDeclared,
                {0.0, 1.5, 0.0});
     EXPECT_NEAR(r.bound_multipliers[2], -1.5, 1e-13);
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
@@ -271,10 +271,12 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
 }
 
 // x0^2 / 2 + 2 x0 x1 + 5 x1^2 / 2 - 6 t x0 - 12 t x1 with t = 2^-20, the optimality tolerance, and
-// room for one label: x0, whose multiplier is within its tolerance. x1 is released and moves along
-// (-2, 1), where the slope is 0 and the curvature 1: 0 is the minimizer already. x1 has no place in
-// the factor, and the second time that is the end. It stays released although it has not moved.
+// room for one label: x0, whose multiplier is within the tolerance of one scale. x1 is released and
+// moves along (-2, 1), where the slope is 0 and the curvature 1: 0 is the minimizer already. x1 has
+// no place in the factor, and the second time that is the end. It stays released although it has
+// not moved.
 TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
+    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     constexpr double t = 0x1p-20;
     Qp q{{}, {}, {{-4.0, 4.0}, {0.0, 4.0}}};
     q.cost = {-6.0 * t, -12.0 * t};

@@ -1470,8 +1470,8 @@ TEST_F(TerminalCapsTest, NoFeasiblePointIsBetterByMoreThanTheBound) {
 // a column passes up to 10 m_j.
 constexpr double kTol = 0.1 * kTau;
 
-Reading by_column(End p, DualRule rule = DualRule::kOwnGradient) {
-    p.rule = rule;
+Reading by_column(End p) {
+    p.rule = DualRule::kOwnGradient;
     return read(p);
 }
 
@@ -1598,7 +1598,8 @@ TEST_F(TerminalCapsTest, ByColumnALargeCostElsewhereHidesNothing) {
 }
 
 // min K a + K b - s with a + s = 1, b - s = -1 and s in [0, 1] at 0, the multipliers K and K: again
-// s should be 1. Measured with its own terms, |g_s| + 2 K, the 1 that is missing passes.
+// s should be 1. Measured with |g_s| + 2 K, the sizes of its own terms, the 1 that is missing would
+// pass, as it does with one scale.
 TEST_F(TerminalCapsTest, ByColumnLargeMultipliersThatCancelHideNothing) {
     constexpr double k = 1e9;
     End p({k, k, -1.0});
@@ -1610,7 +1611,6 @@ TEST_F(TerminalCapsTest, ByColumnLargeMultipliersThatCancelHideNothing) {
     EXPECT_EQ(failed(r.caps), 3);
     EXPECT_EQ(r.caps.stationarity.label, 2);
     EXPECT_EQ(r.caps.stationarity.rho, 1.0);
-    EXPECT_EQ(failed(by_column(p, DualRule::kOwnTerms).caps), 0);
     EXPECT_EQ(failed(read(p).caps), 0);
 }
 
@@ -1993,7 +1993,7 @@ TEST_F(TerminalCapsTest, ByColumnADoubtMeansThatARowIsWeak) {
         const Values value{a};
         const auto rounding = [&](double y) {
             return column_limit({1, start, row, value}, 0, g[0], error[0], Values{y},
-                                p.dual_tolerance, DualRule::kOwnGradient)
+                                p.dual_tolerance)
                 .rounding;
         };
         double y = 0.0;

@@ -171,11 +171,12 @@ struct KernelOptions {
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
-    /// What the multipliers of the optimality phase are measured with. No public option leads here.
-    /// With one scale the phase works to 10 optimality_tolerance times the largest entry of c and
-    /// H x, or 1 if that is larger, and the tests of the end take the same. By column the phase
-    /// works to a tenth of what the tests take (dual_limits.h).
-    cert::DualRule dual_rule = cert::DualRule::kOneScale;
+    /// What the multipliers of the optimality phase are measured with, each with the gradient entry
+    /// of its own column (dual_limits.h): the phase works to a tenth of what the tests of the end
+    /// take. No public option leads here. The other rule, one scale, is there for comparisons: the
+    /// phase works to 10 optimality_tolerance times the largest entry of c and H x, or 1 if that is
+    /// larger, and the tests take the same.
+    cert::DualRule dual_rule = cert::DualRule::kOwnGradient;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off.
@@ -199,7 +200,7 @@ enum class KernelStatus : std::uint8_t {
     kIterationLimit,
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
-    /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
+    /// The tests of terminal_caps.h hold at the returned x with the returned multipliers, and
     /// one of three things is known of the objective; finished->report says which. It is
     /// convex, or the caller has said so and the word is not tested: then, if that is true, no
     /// point that meets the bounds and the rows is better by more than an amount that grows with
@@ -212,7 +213,8 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
-    /// Under kOwnGradient (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
+    /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of
+    /// BACKWARD ERROR.
     /// There are multipliers of the rows, each 0 or of the right sign for a side that x stands on
     /// up to the limit of the row test, for which the reduced gradient of each variable has the
     /// right sign for the bound it stands on, or is 0 where no bound holds it, up to 10

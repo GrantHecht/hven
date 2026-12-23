@@ -153,9 +153,8 @@ bool Solve::counts_against_the_end(Index l, double multiplier) const {
 
 void Solve::renew_limits(Index l) {
     const auto renew = [this](Index j) {
-        two_.limit[at(j)] =
-            cert::column_limit(columns(), j, cost_[at(j)], two_.gradient_error[at(j)], pi_,
-                               p_.optimality_tolerance, options_.dual_rule);
+        two_.limit[at(j)] = cert::column_limit(
+            columns(), j, cost_[at(j)], two_.gradient_error[at(j)], pi_, p_.optimality_tolerance);
     };
     if (!is_slack(l)) {
         renew(l);
