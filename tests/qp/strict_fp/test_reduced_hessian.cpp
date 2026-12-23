@@ -770,6 +770,168 @@ TEST(SmallestEigenvalue, TheRoundingIsThatOfOneTermMoreThanTheOrder) {
     }
 }
 
+// ---- the units ---------------------------------------------------------------------------------
+
+TEST(ReducedUnit, BringsTheEntryBetweenOneHalfAndTwo) {
+    const std::vector<std::pair<double, double>> by_hand{
+        {0.5, 1.0},           {1.0, 1.0},        {2.0 - 0x1p-52, 1.0}, {2.0, 0.5},
+        {8.0 - 0x1p-50, 0.5}, {8.0, 0.25},       {0.5 - 0x1p-54, 2.0}, {0.125, 2.0},
+        {0x1p-60, 0x1p30},    {0x1p-61, 0x1p30}, {kEta, 0x1p256},      {0x1p1000, 0x1p-256},
+        {0.0, 1.0},           {-1.0, 1.0},       {kNaN, 1.0},          {kInf, 1.0}};
+    for (const auto &[entry, unit] : by_hand) {
+        EXPECT_EQ(reduced_unit(entry), unit) << entry;
+    }
+    Draw draw(20261225);
+    for (int trial = 0; trial < 2000; ++trial) {
+        const double f = 0.5 + std::ldexp(static_cast<double>(draw.below(Index{1} << 52)), -53);
+        const auto e = static_cast<int>(draw.below(1025)) - 512;
+        const double entry = std::ldexp(f, e);
+        const double unit = reduced_unit(entry);
+        EXPECT_GE(entry * unit * unit, 0.5) << entry;
+        EXPECT_LT(entry * unit * unit, 2.0) << entry;
+        EXPECT_EQ(unit == 1.0, entry >= 0.5 && entry < 2.0);
+    }
+}
+
+// Two rows. The structural label 0 has the column (1, 2) and the entry h_z - a'y = 2^-51.
+struct UnitColumn {
+    std::vector<Index> start{0, 2, 3};
+    std::vector<Index> row{0, 1, 0};
+    Row value{1.0, 2.0, 1.0};
+    Row z{1.0, 0.3, -0.7, 0.0};
+    Row h_z{3.0 + 0x1p-51, 0.1};
+    Row h_z_error{0x1p-60, 0.0};
+    Row y{1.0, 1.0};
+    [[nodiscard]] ColumnUnit put(Index label) {
+        return put_in_units({2, start, row, value}, label, z, h_z, h_z_error, y);
+    }
+};
+
+TEST(ReducedUnit, TheWholeColumnIsMultiplied) {
+    UnitColumn c;
+    const ColumnUnit u = c.put(0);
+    EXPECT_FALSE(u.refused);
+    ASSERT_EQ(u.unit, 0x1p25);
+    EXPECT_EQ(c.z, (Row{0x1p25, 0.3 * 0x1p25, -0.7 * 0x1p25, 0.0}));
+    EXPECT_EQ(c.h_z, (Row{(3.0 + 0x1p-51) * 0x1p25, 0.1 * 0x1p25}));
+    EXPECT_EQ(c.y, (Row{0x1p25, 0x1p25}));
+    EXPECT_GT(c.h_z_error[0], 0x1p-35); // rounded up
+    EXPECT_LT(c.h_z_error[0], 0x1.0000001p-35);
+    EXPECT_EQ(c.h_z_error[1], 0.0);
+
+    // A slack has its entry of y, and no other.
+    UnitColumn slack;
+    slack.z = {0.3, 0.1, 0.0, 1.0};
+    slack.y = {5.0, 0x1p-60};
+    EXPECT_EQ(slack.put(3).unit, 0x1p30);
+    EXPECT_EQ(slack.z[3], 0x1p30);
+    EXPECT_EQ(slack.y, (Row{5.0 * 0x1p30, 0x1p-30}));
+}
+
+TEST(ReducedUnit, TheUnitOneTouchesNothing) {
+    for (const double top : {4.0, 3.0, 0.0, kNaN}) { // the entries 1, 0, -3 and none
+        UnitColumn c;
+        c.h_z = {top, 0x1p-1060};
+        const Row before = c.h_z_error;
+        const ColumnUnit u = c.put(0);
+        EXPECT_EQ(u.unit, 1.0);
+        EXPECT_FALSE(u.refused);
+        EXPECT_EQ(c.z[0], 1.0);
+        EXPECT_EQ(c.h_z[1], 0x1p-1060);
+        EXPECT_EQ(c.h_z_error, before);
+        EXPECT_EQ(c.y, (Row{1.0, 1.0}));
+    }
+}
+
+// The entry 2^60 asks for the unit 2^-30, and 2^-60 for 2^30.
+TEST(ReducedUnit, AColumnThatCannotBeMultipliedExactlyKeepsTheUnitOne) {
+    const auto put = [](double entry, const auto &change) {
+        UnitColumn c;
+        c.y = {0.0, 0.0};
+        c.h_z = {entry, 0.0};
+        change(c);
+        const UnitColumn before = c;
+        const ColumnUnit u = c.put(0);
+        if (u.refused) {
+            EXPECT_EQ(u.unit, 1.0);
+            EXPECT_EQ(c.z, before.z);
+            EXPECT_EQ(c.h_z, before.h_z);
+            EXPECT_EQ(c.h_z_error, before.h_z_error);
+            EXPECT_EQ(c.y, before.y);
+        } else {
+            EXPECT_EQ(u.unit, entry > 1.0 ? 0x1p-30 : 0x1p30);
+        }
+        return u.refused;
+    };
+    EXPECT_TRUE(put(0x1p60, [](UnitColumn &c) { c.z[1] = 0x1p-1000; }));
+    EXPECT_FALSE(put(0x1p60, [](UnitColumn &c) { c.z[1] = 0x1p-992; })); // the smallest that may
+    EXPECT_TRUE(put(0x1p60, [](UnitColumn &c) { c.z[1] = -0x1.8p-993; }));
+    EXPECT_TRUE(put(0x1p60, [](UnitColumn &c) { c.h_z[1] = 0x1p-1000; }));
+    EXPECT_FALSE(put(0x1p60, [](UnitColumn &c) { c.y[1] = 0x1p-1060; }));    // y may lose digits,
+    EXPECT_FALSE(put(0x1p60, [](UnitColumn &c) { c.h_z_error[1] = kEta; })); // and the bound
+    EXPECT_FALSE(put(0x1p60, [](UnitColumn &) {}));
+    EXPECT_TRUE(put(0x1p-60, [](UnitColumn &c) { c.z[1] = 0x1p1000; }));
+    EXPECT_TRUE(put(0x1p-60, [](UnitColumn &c) { c.h_z[1] = -0x1p1000; }));
+    EXPECT_FALSE(put(0x1p-60, [](UnitColumn &c) { c.z[2] = 0x1p-1052; })); // normal afterwards
+    EXPECT_TRUE(put(0x1p-60, [](UnitColumn &c) { c.z[2] = 0x1p-1053; }));
+
+    UnitColumn c;
+    c.y = {0.0, 0.0};
+    c.h_z = {0x1p60, 0.0};
+    c.h_z_error = {kEta, 0.0};
+    EXPECT_EQ(c.put(0).unit, 0x1p-30);
+    EXPECT_EQ(c.h_z_error, (Row{kEta, 0.0})); // not 0
+
+    // The label 1 does not meet the second row, but its y is multiplied all the same.
+    for (const double bad : {0x1p1000, kInf, kNaN}) {
+        UnitColumn other;
+        other.z = {0.3, 1.0, 0.0, 0.0};
+        other.h_z = {0.1, 0x1p-60};
+        other.y = {0.0, bad};
+        EXPECT_TRUE(other.put(1).refused) << bad;
+        EXPECT_EQ(other.z[1], 1.0);
+        other.y = {0.0, 0.0};
+        other.z[2] = bad == 0x1p1000 ? -bad : bad;
+        EXPECT_TRUE(other.put(1).refused) << bad;
+        EXPECT_EQ(other.h_z[1], 0x1p-60);
+    }
+}
+
+TEST(ReducedUnit, SizesAndTheLabelAreChecked) {
+    const auto put = [](Index label, const auto &change) {
+        UnitColumn c;
+        change(c);
+        return [c, label]() mutable { (void)c.put(label); };
+    };
+    const auto none = [](UnitColumn &) {};
+    EXPECT_THROW(put(-1, none)(), std::invalid_argument);
+    EXPECT_THROW(put(4, none)(), std::invalid_argument);
+    EXPECT_THROW(put(0, [](UnitColumn &c) { c.z.pop_back(); })(), std::invalid_argument);
+    EXPECT_THROW(put(0, [](UnitColumn &c) { c.h_z.pop_back(); })(), std::invalid_argument);
+    EXPECT_THROW(put(0, [](UnitColumn &c) { c.h_z_error.pop_back(); })(), std::invalid_argument);
+    EXPECT_THROW(put(0, [](UnitColumn &c) { c.y.pop_back(); })(), std::invalid_argument);
+}
+
+TEST(ReducedUnit, TheCallersFlushingDoesNotReachIt) {
+    UnitColumn expected;
+    expected.y = {0.0, 0.0};
+    expected.h_z = {4.0 * kEta, kEta};
+    expected.h_z_error = {kEta, 0.0};
+    UnitColumn got = expected;
+    ASSERT_EQ(expected.put(0).unit, 0x1p256);
+    const unsigned before = _mm_getcsr();
+    _mm_setcsr(before | 0x8040U);
+    const double alone = reduced_unit(4.0 * kEta);
+    const ColumnUnit u = got.put(0);
+    _mm_setcsr(before);
+    EXPECT_EQ(alone, 0x1p256);
+    EXPECT_EQ(u.unit, 0x1p256);
+    EXPECT_EQ(got.z, expected.z);
+    EXPECT_EQ(got.h_z, expected.h_z);
+    EXPECT_EQ(got.h_z_error, expected.h_z_error);
+    EXPECT_GT(got.h_z[1], 0.0);
+}
+
 // Subnormal numbers only.
 TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
     const Problem p(1, {{1.0}, {100.0 * kEta}}, {{40.0 * kEta, 0.0}, {0.0, 0.0}},

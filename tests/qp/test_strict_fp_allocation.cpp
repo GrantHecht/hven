@@ -424,6 +424,11 @@ TEST_F(StrictAllocation, TheReducedHessian) {
     const std::array<double, 4> matrix{2.0, 1.0, 1.0, 2.0};
     std::array<double, 6> work{};
     std::array<double, 1> column{};
+    std::array<double, 4> z_in_units{-4.0, 1.0, 0.0, 0.0};
+    std::array<double, 3> h_z_in_units{-4.0, 1.0, 0.0};
+    std::array<double, 3> error_in_units{0x1p-50, 0x1p-50, 0.0};
+    std::array<double, 1> y_in_units{-7.0};
+    ColumnUnit unit;
     EigenvalueBound eigenvalue;
     const Count n = run([&] {
         const ReducedBasis b{{1, start, row, value}, basic, marks, reduced, {}};
@@ -435,8 +440,11 @@ TEST_F(StrictAllocation, TheReducedHessian) {
         direction_residuals(b, d, r);
         column[0] = reduced_column_bound(b, d, r, 1.0, h_bb, sums);
         eigenvalue = bound_smallest_eigenvalue(matrix, 2, reduced_error_bound(column), work);
+        unit = put_in_units(b.a, 1, z_in_units, h_z_in_units, error_in_units, y_in_units);
+        (void)reduced_unit(8.0);
     });
     EXPECT_TRUE(eigenvalue.bound.defined); // the work was done
+    EXPECT_EQ(unit.unit, 0.25);
     EXPECT_GE(n.calls, 8);
     EXPECT_EQ(n.guarded, 0);
 }

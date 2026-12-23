@@ -63,6 +63,31 @@ struct ReducedDirection {
     std::span<const double> y;         ///< by row, B'y ~ (h_z)_B
 };
 
+/// The unit in which a label with the diagonal entry `diagonal` of M, formed with the unit 1, is
+/// read: the power of two whose square brings the entry into [1/2, 2), so 1 exactly if it is there.
+/// From the exponent alone. The exponent of the unit is held within 256, so that the unit, its
+/// reciprocal and the product of two are normal numbers. 1 if the entry is not finite or not > 0:
+/// no factorization completes then, with or without units.
+[[nodiscard]] double reduced_unit(double diagonal);
+
+struct ColumnUnit {
+    double unit = 1.0;
+    /// The rule gave another unit, and the column does not allow it. `unit` is 1 then.
+    bool refused = false;
+};
+/// Chooses the unit of the label `label` and multiplies its column by it: `z` by label, 1 at the
+/// label itself; `h_z` and `h_z_error`, H z and its error bound, by structural; `y` by row. The
+/// diagonal entry is formed as in direction_residuals(). With the unit 1 nothing is touched.
+///
+/// `z` and `h_z` have to be multiplied exactly, because the error bound speaks of the z that H was
+/// multiplied with: a unit is refused if an entry of either that is not 0 becomes smaller than the
+/// smallest normal number or is not finite, and if one of `y` is not finite. y need not be exact,
+/// its residuals are formed from what is stored. The error bound is rounded up and takes no part in
+/// the test.
+/// @throws std::invalid_argument if sizes do not fit or the label does not exist.
+ColumnUnit put_in_units(const SparseColumns &a, Index label, std::span<double> z,
+                        std::span<double> h_z, std::span<double> h_z_error, std::span<double> y);
+
 /// What one pass over the columns finds. All but `entry` are upper bounds of magnitudes, the
 /// rounding of the pass included; +inf or NaN where one is not finite.
 struct DirectionResiduals {

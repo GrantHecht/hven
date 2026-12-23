@@ -37,6 +37,7 @@ namespace hven::detail::cert {
 namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr int kMostUnitExponent = 256;
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -203,6 +204,44 @@ HVEN_CERT_NOINLINE void residuals_body(const ReducedBasis &b, const ReducedDirec
         out.entry_error[i] =
             add_up(mul_up(phi, add_up(d.h_z_error[at(label)], p.error)), underflow);
     }
+}
+
+HVEN_CERT_NOINLINE double unit_body(double diagonal) {
+    if (!(diagonal > 0.0) || !std::isfinite(diagonal)) {
+        return 1.0;
+    }
+    int exponent = 0;
+    (void)std::frexp(diagonal, &exponent);
+    const int half = exponent >= 0 ? exponent / 2 : -((1 - exponent) / 2); // rounded down
+    return std::scalbn(1.0, std::clamp(-half, -kMostUnitExponent, kMostUnitExponent));
+}
+
+HVEN_CERT_NOINLINE ColumnUnit in_units_body(const SparseColumns &a, Index label,
+                                            std::span<double> z, std::span<double> h_z,
+                                            std::span<double> h_z_error, std::span<double> y) {
+    const Index n = a.cols();
+    const double unit =
+        unit_body(label >= n ? y[at(label - n)] : price(a, label, h_z[at(label)], y).value);
+    if (unit == 1.0) {
+        return {};
+    }
+    const auto exact = [&](double v) { // false for a NaN
+        const double by = std::fabs(unit * v);
+        return v == 0.0 || (by >= std::numeric_limits<double>::min() && by < kInf);
+    };
+    if (!std::all_of(z.begin(), z.end(), exact) || !std::all_of(h_z.begin(), h_z.end(), exact) ||
+        !std::all_of(y.begin(), y.end(), [&](double v) { return std::isfinite(unit * v); })) {
+        return {1.0, true};
+    }
+    for (const std::span<double> v : {z, h_z, y}) {
+        for (double &t : v) {
+            t = unit * t;
+        }
+    }
+    for (double &e : h_z_error) {
+        e = e == 0.0 ? 0.0 : mul_up(unit, e);
+    }
+    return {unit, false};
 }
 
 double norm(std::span<const double> v) {
@@ -419,6 +458,29 @@ HVEN_CERT_NOINLINE EigenvalueBound eigenvalue_body(std::span<const double> matri
 }
 
 } // namespace
+
+double reduced_unit(double diagonal) {
+    if (!FpEnvGuard::supported()) {
+        return 1.0;
+    }
+    const FpEnvGuard guard;
+    return unit_body(diagonal);
+}
+
+ColumnUnit put_in_units(const SparseColumns &a, Index label, std::span<double> z,
+                        std::span<double> h_z, std::span<double> h_z_error, std::span<double> y) {
+    const Index n = a.cols();
+    check_labels({&label, 1}, n + a.rows);
+    check_size(z.size(), at(n + a.rows), "the direction");
+    check_size(h_z.size(), at(n), "the Hessian product");
+    check_size(h_z_error.size(), at(n), "the error of the Hessian product");
+    check_size(y.size(), at(a.rows), "the second solution");
+    if (!FpEnvGuard::supported()) {
+        return {};
+    }
+    const FpEnvGuard guard;
+    return in_units_body(a, label, z, h_z, h_z_error, y);
+}
 
 void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
                          DirectionResiduals &out) {
