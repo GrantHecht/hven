@@ -118,6 +118,25 @@ bool Solve::hold_superbasics() {
 
 // ---- the matrix ------------------------------------------------------------------------------
 
+namespace {
+
+// Takes over what a run has found for the labels of `factor`, in their order. The matrix belongs to
+// the labels and not to the factors of the basis, so it is of use also if a solve has made these
+// anew; a factor that stands stays. Without a bound an older one stays: it speaks of the same
+// matrix. Returns whether the run has brought one.
+bool install(ReducedInUnits &&found, cert::ReducedFactor &factor, cert::KeptBound &kept) {
+    if (!found.matrix.empty() && !factor.stands()) {
+        factor.make(stored_matrix(found));
+    }
+    if (!found.lambda.defined) {
+        return false;
+    }
+    kept = {found.lambda, std::move(found.unit)};
+    return true;
+}
+
+} // namespace
+
 Solve::Work Solve::form_reduced(bool bound) {
     if (two_.reduced.size() == 0 ||
         (two_.reduced.stands() && (two_.curvature.lambda.defined || !bound))) {
@@ -144,14 +163,7 @@ Solve::Work Solve::form_reduced(bool bound) {
     if (work == Work::kEnd || work == Work::kDone) {
         return work;
     }
-    // The matrix belongs to the labels and not to the factors of the basis, so it stands also if a
-    // solve has made these anew.
-    if (!run.in_units.matrix.empty() && !two_.reduced.stands()) {
-        two_.reduced.make(stored_matrix(run.in_units));
-    }
-    if (run.in_units.lambda
-            .defined) { // otherwise an older bound stays: it speaks of the same matrix
-        two_.curvature = {run.in_units.lambda, std::move(run.in_units.unit)};
+    if (install(std::move(run.in_units), two_.reduced, two_.curvature)) {
         two_.joined = Joined::kNone;
     }
     return work;
