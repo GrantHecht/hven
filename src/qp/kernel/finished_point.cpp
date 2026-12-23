@@ -92,7 +92,7 @@ Solve::Work Solve::judge_finished_point() {
     point.standing = before;
     point.price = pi_;
     point.feasibility_tolerance = p_.feasibility_tolerance;
-    point.dual_tolerance = threshold_;
+    point.dual_tolerance = dual_tolerance_;
     std::vector<double> y(at(m_));
     std::vector<double> z(n);
     FinishedPoint &f = out_.finished.emplace();

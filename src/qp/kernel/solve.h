@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <hven/detail/core/stop_poll.h>
+#include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
@@ -37,7 +38,7 @@ using basis::LayerEvent;
 using basis::LayerOutcome;
 
 inline constexpr double kInf = std::numeric_limits<double>::infinity();
-// Of the optimality tolerance: reduced costs and slopes.
+// Of the optimality tolerance: reduced costs and slopes of phase 1.
 inline constexpr double kSlopeFactor = 10.0;
 inline constexpr Index kResetsAtOptimum = 2; // rounds_of_an_iteration() counts with it
 
@@ -61,6 +62,7 @@ class Solve {
         : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
           guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
+          dual_tolerance_(kCertificateStationarityFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
           layer_upper_(problem.upper) {}
@@ -458,7 +460,8 @@ class Solve {
     cert::SolveFpGuard &guard_;
     Index n_;
     Index m_;
-    double threshold_;
+    double threshold_;      // of a reduced cost and of the slope of phase 1
+    double dual_tolerance_; // of a multiplier of the optimality phase at scale 1
     double delta_min_;
     Index nonfinite_removed_; // the layer's count before this solve
     bool started_ = false;    // the layer holds this solve's labels

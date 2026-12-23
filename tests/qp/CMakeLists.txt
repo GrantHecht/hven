@@ -60,6 +60,7 @@ list(APPEND _hven_qp_sources
 set(_hven_qp_kernel_seam_sources)
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
     list(APPEND _hven_qp_sources
+        test_dual_rule.cpp
         test_exact_terminal.cpp
         test_feasibility_kernel.cpp
         test_finished_point.cpp
@@ -87,8 +88,8 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
         seam/test_release_ledger_seams.cpp)
 else()
-    _hven_claim_test_sources(hven_qp_tests test_exact_terminal.cpp test_feasibility_kernel.cpp
-        test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
+    _hven_claim_test_sources(hven_qp_tests test_dual_rule.cpp test_exact_terminal.cpp
+        test_feasibility_kernel.cpp test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
         test_kernel_optimality_ratio.cpp test_kernel_problem.cpp test_kernel_price_rule.cpp
         test_kernel_far_sides.cpp test_kernel_proofs.cpp test_kernel_row_sides.cpp
         test_kernel_rules_compared.cpp

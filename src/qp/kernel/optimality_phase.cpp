@@ -182,7 +182,7 @@ bool Solve::read_gradient() {
     const std::size_t n = at(n_);
     if (!cert::gradient_with_bound(p_.hessian(), p_.cost, x_, std::span<double>(cost_).first(n),
                                    std::span<double>(two_.gradient_error).first(n)) ||
-        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, threshold_, two_.tolerance)) {
+        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, dual_tolerance_, two_.tolerance)) {
         raise(BasisReason::kNonfiniteSolve);
         return false;
     }
