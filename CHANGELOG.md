@@ -211,6 +211,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   point ends the solve as not finite.
 - **Changed: with column scaling, a solve that ends at a point where the model is not finite reports
   `f`** where the objective was evaluated there, as every other solve does. It was NaN.
+- **Fixed: the SQP engine reports `f` as NaN where the objective is infinite at the start point**,
+  under every scaling, as documented: an infinite value was not evaluated. Without column scaling
+  `f` was the infinity.
 - **Fixed: `kOptimal` and `kAcceptable` hold at the multipliers that are returned.** The result's
   negative inequality multipliers are set to zero after the convergence test. The test bounds what
   each contributes to the stationarity; several rows that share a variable could together leave it

@@ -10353,7 +10353,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // would report `active == false` on this exit alone. The
         // multipliers need no map: they are cleared above, and the map of
         // zero is zero. `out.z` likewise.
-        st.out.f = st.solve_scaling.active ? st.ev.f / st.solve_scaling.obj : st.ev.f;
+        // An infinite objective is as unevaluated as a NaN one.
+        st.out.f = missing_at_return_.f      ? std::numeric_limits<double>::quiet_NaN()
+                   : st.solve_scaling.active ? st.ev.f / st.solve_scaling.obj
+                                             : st.ev.f;
         record_scaling_report(st.out, st.solve_scaling, mj.kkt);
         // NaN, every one of them: this exit is reached exactly because
         // kkt.finite is false, and evaluate_kkt sets every residual to

@@ -2344,6 +2344,24 @@ TEST(SqpEvaluationErrors, AnInfiniteObjectiveAtTheStartOfAColumnScaledSolveIsRep
     }
 }
 
+// Whatever the scaling, and with none, an infinite objective at the start was not evaluated.
+TEST(SqpEvaluationErrors, AnInfiniteObjectiveAtTheStartIsReportedAsMissingUnderEveryScaling) {
+    for (const FinalCase &c : restored_cases()) {
+        for (const double value : {kInf, -kInf}) {
+            SCOPED_TRACE(fmt::format("{} {}", c.label, value));
+            Def d = c.def;
+            d.f = [value](const VectorXd &) { return value; };
+            const Outcome t = run(make(d), c.options);
+            EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+            EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteStart) << t.r.message;
+            EXPECT_NE(t.r.message.find("objective value"), std::string::npos) << t.r.message;
+            EXPECT_EQ(t.r.x, d.x0);
+            EXPECT_TRUE(std::isnan(t.r.f)) << t.r.f;
+            expect_unmeasured(t.r);
+        }
+    }
+}
+
 // min v^2 + w^2 / 2 with v^2 >= 1, from v = 0: there the violation has a maximum, which first
 // derivatives take for a minimum. Restoration stops at once, its second-order check finds the
 // violation lower to both sides, and the solve goes on from a point the check has found.
