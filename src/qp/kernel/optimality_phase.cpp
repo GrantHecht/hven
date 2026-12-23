@@ -1684,6 +1684,12 @@ Solve::Work Solve::follow_direction() {
         return stop_undecided(&ReducedCounters::stops_no_descent);
     }
     if (!slope_is_within(model.gamma_hat)) {
+        // By column a label just released goes back, however large its multiplier is: x has not
+        // moved, the others have their turn, and if it counts, the end is refused for it. At a
+        // label that has moved or has passed a side the solve ends.
+        if (!one_scale && two_.released == q && !two_.moved) {
+            return drop_step();
+        }
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);
     }

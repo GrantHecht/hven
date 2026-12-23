@@ -202,8 +202,8 @@ TEST_F(DualRuleSeams, TheNumberOfRowsHasNoPartInTheHalvingTest) {
               0);
 }
 
-// A released label whose descent has no certificate: up to 10 m it is one that has nothing to gain,
-// and beyond that the end is an error.
+// A released label whose descent has no certificate: up to 10 m it is one that has nothing to gain.
+// Beyond that it goes back, and the end is refused for it.
 TEST_F(DualRuleSeams, ASlopeWithinTheLargerLimitIsNoError) {
     for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
         SCOPED_TRACE(d);
@@ -212,8 +212,9 @@ TEST_F(DualRuleSeams, ASlopeWithinTheLargerLimitIsNoError) {
         q.cost = {-d};
         const KernelResult r =
             solve(q, Hessian(1, {{0, 0, 1.0}}), from({LabelState::kNonbasic}, {0.0}));
-        EXPECT_EQ(r.reason == KernelReason::kDescentUncertified, !within) << to_string(r.reason);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
         EXPECT_EQ(r.reduced.joined, within ? 1 : 0);
+        EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1);
     }
 }
 
@@ -232,8 +233,7 @@ TEST_F(DualRuleSeams, TheSlopeOfASlackIsMeasuredInTheColumnsOfItsRow) {
                 solve(q, Hessian(2, {{0, 0, 1.0}}),
                       from({LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic},
                            {0.0, 0.0}));
-            EXPECT_EQ(r.reason == KernelReason::kDescentUncertified, !within)
-                << to_string(r.reason);
+            EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1) << to_string(r.reason);
         }
     }
 }
@@ -602,10 +602,11 @@ TEST_F(DualRuleSeams, TheLimitsAreThoseOfTheMultipliersThatStay) {
 // ------------------------------------------
 
 // min -d u - v on [0, 1]^2 with u held at 1/2 and v at 0. The step of u has no certificate, and
-// there is no curvature: u is put back, v goes to 1, and u is asked once more there. Beyond 10 m
-// the solve ends at u. The label is not asked twice at one
-// place, also if the ledger would let it.
-TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBackWithinItsLimit) {
+// there is no curvature: u is put back, v goes to 1, and u is asked once more there. Beyond 10 m it
+// is the same, but the end is refused for u, after the second chance and the reset at the end of
+// the sequence have asked again. The label is not asked twice at one place, also if the ledger
+// would let it.
+TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBack) {
     for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
         SCOPED_TRACE(d);
         Phase::ledger = Phase::Ledger::kNoRefusal;
@@ -617,15 +618,36 @@ TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBackWithinItsLimit) {
         q.cost = {-d, -1.0};
         const KernelStart start = from({LabelState::kTemporary, LabelState::kNonbasic}, {0.5, 0.0});
         KernelResult r = solve(q, Hessian(2, {}), start);
-        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
-        EXPECT_EQ(r.x, (Point{0.5, within ? 1.0 : 0.0}));
-        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 0);
+        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
+        EXPECT_EQ(r.x, (Point{0.5, 1.0}));
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 3);
+        EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1);
         EXPECT_EQ(r.labels.state[0], LabelState::kTemporary);
         r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale); // releases beyond 10 m only
         EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
         EXPECT_EQ(r.optimality.releases_put_back, 0);
     }
+}
+
+// b = w - v stands on its lower side, and v, just released, stops there at once. w takes the place
+// of b and goes along from then on, and that descent has no certificate. The basis is another one
+// now, so v cannot simply go back, and the solve ends as at a label that has moved.
+TEST_F(DualRuleSeams, AtALabelPastASideAnUncertifiedSlopeEndsTheSolve) {
+    bool with_w = false;
+    Phase::on_direction = [&](std::span<double> p, bool) { with_w = p[1] != 0.0 && p[2] != 0.0; };
+    Phase::refuses_descent = [&](bool) { return with_w; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.valid = c.valid && !with_w; };
+    Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 10.0}, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    const KernelResult r = solve(q, Hessian(3, {{1, 1, 1.0}}),
+                                 from({LabelState::kBasic, LabelState::kSuperbasic,
+                                       LabelState::kNonbasic, LabelState::kNonbasic},
+                                      {0.0, 0.0, 0.0}));
+    EXPECT_TRUE(with_w);
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.optimality.releases_put_back, 0);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
 }
 
 // The same where the end point of the step does not pass.

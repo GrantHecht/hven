@@ -472,7 +472,8 @@ struct OptimalityCounters {
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
     Index refinements_failed = 0;     ///< the second solve overflowed, and the first ones stay
     // Under the rules by column: released labels put back or held, because their step could not be
-    // made and their multiplier is within the limit of an end.
+    // made. Their multiplier is within the limit of an end, or there was no certified descent and x
+    // had not moved.
     Index releases_put_back = 0;
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
@@ -561,8 +562,8 @@ struct ReducedCounters {
     // One more of the ends above.
     Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
     // And one more, under the rules by column.
-    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and one of them is
-                               ///< not together with what else is left in a column of it
+    Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond the limit of an
+                               ///< end, together with what else is left in a column of it
 };
 
 struct KernelResult {
