@@ -223,7 +223,7 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
         const ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), free, solver);
         out_.reduced.judged_runs += run.runs;
         out_.reduced.judged_columns += run.columns;
-        count_run(run);
+        count_units(run);
         const Work work = look(solver.outcome());
         if (work != Work::kGoOn) {
             return work;

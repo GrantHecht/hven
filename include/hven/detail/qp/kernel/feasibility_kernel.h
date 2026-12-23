@@ -558,10 +558,6 @@ struct ReducedCounters {
     Index unit_slacks = 0;       ///< of these, those of slacks
     Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
-    // The error of the reduced Hessian, or of one label's column, that was too large for a bound.
-    Index error_hopeless = 0;  ///< it would be with exact solutions too: nothing was tried
-    Index error_exact = 0;     ///< formed again from the exact residuals of the solutions
-    Index error_exact_won = 0; ///< of these, those where it was small enough then
     // A refusal is remembered while labels join and steps are made.
     Index thaw_from_memory = 0;  ///< labels held by one that is older than the present factor or
                                  ///< basis, once for each change of these

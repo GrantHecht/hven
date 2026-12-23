@@ -336,7 +336,7 @@ struct SecondOrderEvidence {
     bool declared = false;                  ///< the caller says that it is
     bool reduced_positive_definite = false; ///< H with the working sides held
     /// The sigma that the bound behind `reduced_positive_definite` was formed with (`sigma` of
-    /// reduced_column_error()), and whether it was proven at that time to be a lower bound of
+    /// reduced_column_bound()), and whether it was proven at that time to be a lower bound of
     /// sigma_min of this basis. With an estimate that bound is an indication and stays one: that
     /// the basis is certified afterwards proves nothing about it, the bound has to be formed anew.
     EvidenceClass reduced_sigma_class = EvidenceClass::kIndicated;

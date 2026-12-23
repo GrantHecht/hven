@@ -177,12 +177,11 @@ TEST_F(LabelTrial, TheColumnInQuestionIsFormedFirst) {
     EXPECT_EQ(in_the_trial, (Point{-3.0, -2.0}));
 }
 
-// Of each run the counts are added up, and of the exponents of the units the largest is kept.
-TEST_F(LabelTrial, TheCountsAreThoseOfAllRuns) {
+// Of the units of each run the counts are added up, and of the exponents the largest is kept.
+TEST_F(LabelTrial, TheUnitsAreCountedOverAllRuns) {
     const Qp q{{}, {}, {kFree, kFree}};
     answer = [](ReducedRun &run, hc::Index l) {
         run.units = l == 0 ? UnitCounters{3, 2, 1, 7} : UnitCounters{2, 1, 1, 3};
-        run.sharper = l == 0 ? SharperErrorCounters{1, 5, 4} : SharperErrorCounters{2, 3, 1};
     };
     const KernelResult r = solve(q, {{1.0, 0.0}, {0.0, 1.0}});
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
@@ -192,9 +191,6 @@ TEST_F(LabelTrial, TheCountsAreThoseOfAllRuns) {
     EXPECT_EQ(r.reduced.unit_slacks, 3);
     EXPECT_EQ(r.reduced.unit_refused, 2);
     EXPECT_EQ(r.reduced.unit_exponent_max, 7);
-    EXPECT_EQ(r.reduced.error_hopeless, 3);
-    EXPECT_EQ(r.reduced.error_exact, 8);
-    EXPECT_EQ(r.reduced.error_exact_won, 5);
 }
 
 // The labels join one by one, in their order. Their sizes are no reason to refuse one: 2^-60 before

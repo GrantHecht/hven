@@ -294,7 +294,7 @@ class WithoutUnits {
         const cert::ReducedDirection d{
             column.z, std::span<const double>(column.h_z).first(at(basis.a.cols())),
             column.h_z_error, column.y};
-        error_.push_back(cert::reduced_column_error(basis, d, column.residuals, sigma_,
+        bound_.push_back(cert::reduced_column_bound(basis, d, column.residuals, sigma_,
                                                     negative_curvature_, sums_));
         entries_.push_back(column.residuals.entry);
     }
@@ -310,7 +310,7 @@ class WithoutUnits {
         const bool without =
             finite_ && usable({cert::EvidenceClass::kIndicated, sigma_}) &&
             cert::bound_smallest_eigenvalue(matrix, static_cast<Index>(count),
-                                            cert::reduced_error_bound(error_), work)
+                                            cert::reduced_error_bound(bound_), work)
                 .bound.defined;
         testing::ReducedUnitSeam::lost += without && !in_units ? 1 : 0;
         testing::ReducedUnitSeam::won += in_units && !without ? 1 : 0;
@@ -320,64 +320,11 @@ class WithoutUnits {
     double sigma_;
     double negative_curvature_;
     cert::ReducedColumnSums sums_;
-    std::vector<cert::ColumnError> error_;
+    std::vector<double> bound_;
     std::vector<std::vector<double>> entries_;
     bool finite_ = true;
 };
 #endif
-
-// What a run keeps of its columns for the error of the matrix, all in units.
-struct SolvedColumns {
-    std::vector<cert::ColumnError> error;
-    std::vector<double> unit;
-    std::vector<double> basic; // of z, by position: m numbers for each column
-
-    void add(const cert::ReducedBasis &basis, const std::vector<double> &z, double of_column,
-             const cert::ColumnError &e) {
-        error.push_back(e);
-        unit.push_back(of_column);
-        for (const Index l : basis.basic) {
-            basic.push_back(z[at(l)]);
-        }
-    }
-};
-
-// The error of the matrix once more, with bounds of the errors of the z_j that rest on the exact
-// residuals of their solves. The labels of `basis` are those of `columns`. `enough` says whether an
-// error is small enough: if one with no error of the z_j at all is not, nothing is tried, and the
-// answer is +inf.
-template <class Enough>
-double error_with_exact_residuals(const cert::ReducedBasis &basis, const SolvedColumns &columns,
-                                  double sigma, double negative_curvature, Enough &&enough,
-                                  SharperErrorCounters &counters) {
-    std::vector<double> t(columns.error.size(), 0.0);
-    if (!enough(cert::reduced_error_bound(columns.error, t, negative_curvature))) {
-        ++counters.hopeless;
-        return kInf;
-    }
-    ++counters.exact;
-    const cert::SparseColumns &a = basis.a;
-    const std::size_t m = at(a.rows);
-    const cert::BasisRows rows = cert::basis_rows(basis);
-    std::vector<double> residual(m);
-    for (std::size_t j = 0; j < t.size(); ++j) {
-        std::vector<double> by_row(m, 0.0);
-        const std::size_t label = at(basis.reduced[j]);
-        if (label >= at(a.cols())) {
-            by_row[label - at(a.cols())] = -1.0;
-        } else {
-            for (Index p = a.start[label]; p < a.start[label + 1]; ++p) {
-                by_row[at(a.row[at(p)])] = a.value[at(p)];
-            }
-        }
-        t[j] = std::min(columns.error[j].t,
-                        cert::solution_error_bound(rows, std::span(columns.basic).subspan(j * m, m),
-                                                   by_row, columns.unit[j], sigma, residual));
-    }
-    const double error = cert::reduced_error_bound(columns.error, t, negative_curvature);
-    counters.exact_won += enough(error) ? 1 : 0;
-    return error;
-}
 
 ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
                BasisSolver &solver, bool last_first) {
@@ -454,23 +401,17 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         sums.reset(a.rows);
         const cert::ReducedDirection d{last.z, std::span<const double>(last.h_z).first(n),
                                        last.h_z_error, last.y};
-        SolvedColumns own;
-        own.add(alone, last.z, unit_of_last,
-                cert::reduced_column_error(alone, d, last.residuals, out.sigma.value,
-                                           negative_curvature, sums));
-        const auto below_the_entry = [&](double e) { return e < last.residuals.entry[0]; };
+        const std::vector<double> own{cert::reduced_column_bound(
+            alone, d, last.residuals, out.sigma.value, negative_curvature, sums)};
         // Without a usable sigma no column has a bound, and that says nothing of this one.
-        if (!sigma_fails && !below_the_entry(cert::reduced_error_bound(own.error)) &&
-            (m == 0 ||
-             !below_the_entry(error_with_exact_residuals(
-                 alone, own, out.sigma.value, negative_curvature, below_the_entry, out.sharper)))) {
+        if (!sigma_fails && !(cert::reduced_error_bound(own) < last.residuals.entry[0])) {
             out.own_column = true;
             return ended(ReducedReason::kErrorTooLarge, reduced.back());
         }
     }
     sums.reset(a.rows);
     std::vector<double> matrix(count * count);
-    SolvedColumns columns;
+    std::vector<double> column_bound;
     ReducedColumn column;
 #ifdef HVEN_TESTING
     WithoutUnits without(a.rows, m == 0 ? 1.0 : out.sigma.value, negative_curvature);
@@ -500,24 +441,22 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         }
         const cert::ReducedDirection d{column.z, std::span<const double>(column.h_z).first(n),
                                        column.h_z_error, column.y};
-        columns.add(basis, column.z, unit,
-                    cert::reduced_column_error(basis, d, column.residuals, out.sigma.value,
-                                               negative_curvature, sums));
+        column_bound.push_back(cert::reduced_column_bound(
+            basis, d, column.residuals, out.sigma.value, negative_curvature, sums));
     }
 
     ReducedInUnits &found = out.in_units;
     found.matrix = std::move(matrix);
     found.unit = std::move(units);
-    found.error = cert::reduced_error_bound(columns.error);
+    found.error = cert::reduced_error_bound(column_bound);
     if (sigma_fails) {
         return ended(ReducedReason::kSigma);
     }
     if (!is_finite(found.error)) {
-        const auto bad =
-            std::find_if(columns.error.begin(), columns.error.end(),
-                         [](const cert::ColumnError &e) { return !is_finite(e.bound); });
+        const auto bad = std::find_if(column_bound.begin(), column_bound.end(),
+                                      [](double e) { return !is_finite(e); });
         return ended(ReducedReason::kColumnBound,
-                     bad == columns.error.end() ? -1 : reduced[at(bad - columns.error.begin())]);
+                     bad == column_bound.end() ? -1 : reduced[at(bad - column_bound.begin())]);
     }
     std::vector<double> work(count * (count + 1));
     const cert::EigenvalueBound smallest =
@@ -528,19 +467,11 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         without.compare(smallest.bound.defined);
     }
 #endif
-    found.lambda = smallest.bound;
-    if (!found.lambda.defined && smallest.shift > 0.0 && m > 0) {
-        const auto left = [&](double e) { return cert::shift_less_error(smallest.shift, e); };
-        found.error =
-            std::min(found.error, error_with_exact_residuals(
-                                      up_to(count), columns, out.sigma.value, negative_curvature,
-                                      [&](double e) { return left(e).defined; }, out.sharper));
-        found.lambda = left(found.error);
-    }
-    if (!found.lambda.defined) {
+    if (!smallest.bound.defined) {
         return ended(smallest.estimate > 0.0 ? ReducedReason::kErrorTooLarge
                                              : ReducedReason::kNotFactorized);
     }
+    found.lambda = smallest.bound;
     out.positive_definite = true;
     return out;
 }

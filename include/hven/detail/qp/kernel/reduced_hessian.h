@@ -4,7 +4,6 @@
 #pragma once
 
 #include <cstdint>
-#include <limits>
 #include <span>
 #include <vector>
 
@@ -23,7 +22,7 @@
 ///
 /// Order of work for the column of label j, the last of `reduced`:
 ///   z from B z_B ~ -unit_j a_j;  h_z = H z with its error (hessian_product_with_bound);
-///   y from B'y ~ (h_z)_B;  direction_residuals();  reduced_column_error().
+///   y from B'y ~ (h_z)_B;  direction_residuals();  reduced_column_bound().
 /// Then reduced_error_bound() over all columns and bound_smallest_eigenvalue().
 ///
 /// The entries, the bound and the sums of a column depend on the columns up to it alone. While the
@@ -125,13 +124,6 @@ struct ReducedColumnSums {
     Sum w;
     void reset(Index rows);
 };
-/// The error of one column and what it is made of. +inf: undefined.
-struct ColumnError {
-    double bound = std::numeric_limits<double>::infinity(); ///< e_j
-    double first = std::numeric_limits<double>::infinity(); ///< its terms without a t
-    double w = 0.0;                                         ///< |w_j|
-    double t = 0.0; ///< t_j, a bound of the error of z_j at the basic labels
-};
 /// e_j for column j, after this column has joined the sums:
 ///   sum_k Y_k rho_k + sum_b Q_b w_b + |entry_error| + T |w| + W t + g T t,   t = |rho| / sigma.
 /// The first five terms bound the 2-norm of the errors of the entries i <= j but for one part of
@@ -141,39 +133,12 @@ struct ColumnError {
 /// sigma is not read. +inf: undefined, also if sigma is not finite or not > 0. The columns must
 /// come in order, each once, after reset().
 /// @throws as direction_residuals.
-[[nodiscard]] ColumnError reduced_column_error(const ReducedBasis &basis, const ReducedDirection &d,
-                                               const DirectionResiduals &r, double sigma,
-                                               double negative_curvature, ReducedColumnSums &sums);
+[[nodiscard]] double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d,
+                                          const DirectionResiduals &r, double sigma,
+                                          double negative_curvature, ReducedColumnSums &sums);
 /// sqrt(2) |e| for the matrix M_hat mirrored from the entries i <= j: M - M_hat + error I is
 /// positive semidefinite. So M is not further BELOW M_hat than this; it can be further above.
-[[nodiscard]] double reduced_error_bound(std::span<const ColumnError> columns);
-/// The same with other bounds t_j of the errors of the z_j: every e_j is formed anew, in the same
-/// order. With those of the columns themselves it is the same number, and it never grows with a
-/// smaller one. So with 0 for each it is the least that any bounds can give. Only with rows and a
-/// usable sigma.
-/// @throws std::invalid_argument unless there is one t for each column.
-[[nodiscard]] double reduced_error_bound(std::span<const ColumnError> columns,
-                                         std::span<const double> t, double negative_curvature);
-
-/// B by rows: entry p of row k, from start[k] to start[k + 1], is value[p] in the basic column
-/// position[p]. -1 for a slack.
-struct BasisRows {
-    std::vector<Index> start;
-    std::vector<Index> position;
-    std::vector<double> value;
-};
-/// @throws as direction_residuals, for the basis.
-[[nodiscard]] BasisRows basis_rows(const ReducedBasis &basis);
-/// A bound of the error of z at the basic labels that rests on the exact residual of its solve:
-/// |rho| / sigma, rounded up, rho = B z + unit a with each entry summed exactly and rounded once.
-/// The bound t_j of a column has the rounding of the sums in its rho, and that can be much larger
-/// than what is left. `z` is by position, `a` the column of the label by row. `residual` receives
-/// rho rounded to nearest, the right side of one more solve. +inf if anything is not finite or
-/// sigma is not usable.
-/// @throws std::invalid_argument if sizes do not fit.
-[[nodiscard]] double solution_error_bound(const BasisRows &rows, std::span<const double> z,
-                                          std::span<const double> a, double unit, double sigma,
-                                          std::span<double> residual);
+[[nodiscard]] double reduced_error_bound(std::span<const double> column_bounds);
 
 /// A lower bound of the smallest eigenvalue. Not defined is not the same as 0.
 struct CurvatureBound {
@@ -188,8 +153,6 @@ struct KeptBound {
 };
 struct EigenvalueBound {
     CurvatureBound bound;
-    /// Proved for the matrix as it is given, before the error is taken off; 0 if none was.
-    double shift = 0.0;
     double estimate = 0.0;  ///< of the smallest eigenvalue, no bound; 0 if there is none
     int factorizations = 0; ///< at most 4
 };
@@ -210,7 +173,5 @@ struct EigenvalueBound {
 /// @throws std::invalid_argument if n < 0, or unless matrix has n^2 and work n (n + 1) entries.
 [[nodiscard]] EigenvalueBound bound_smallest_eigenvalue(std::span<const double> matrix, Index n,
                                                         double error, std::span<double> work);
-/// `shift` less another error, rounded down: the bound that the same factorization gives with it.
-[[nodiscard]] CurvatureBound shift_less_error(double shift, double error);
 
 } // namespace hven::detail::cert

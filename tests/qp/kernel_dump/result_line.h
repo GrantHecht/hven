@@ -282,8 +282,8 @@ inline void write_optimality(Line &l, const KernelResult &r) {
     write(l, r.optimality);
     l.name("reduced");
     static_assert(offsetof(ReducedCounters, stops_passed_over) ==
-                  sizeof(ReducedCounters) - 16 * sizeof(Index));
-    l.counters(r.reduced, 16);
+                  sizeof(ReducedCounters) - 13 * sizeof(Index));
+    l.counters(r.reduced, 13);
 }
 
 inline std::string input_text(const KernelInput &in, const KernelStart &start) {
