@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/farkas_margin.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
 
 #include "qp/support/basis_test_support.h"
 #include "qp/support/cert_exact_oracle.h"
@@ -205,6 +206,73 @@ TEST(FarkasMargin, TheLimitAddsTheRowsUp) {
     // 2 ftol + 3 ftol and little more.
     EXPECT_NEAR(sum, 5e-9, 1e-13);
     EXPECT_GT(sum, 5e-9);
+}
+
+// Each row after the first adds 2^-54 to a sum of 1. Rounded to nearest none of them counts, and
+// what the first row was rounded up by is far less than all of them together.
+TEST(FarkasMargin, TheLimitLosesNoSmallRow) {
+    constexpr int kSmall = 100;
+    std::vector<double> weight{1.0};
+    Case c;
+    c.row({});
+    for (int i = 0; i < kSmall; ++i) {
+        c.row({});
+        weight.push_back(0x1p-54);
+    }
+    const std::vector<double> side(weight.size(), 0.0);
+    EXPECT_GE(c.read(weight, side, 1.0).limit, 1.0 + kSmall * 0x1p-54);
+}
+
+// At x = 0 with the side 0 nothing is left but what underflow can cost: (1 + 2^20) units of the
+// smallest double for one entry of 2^20.
+TEST(FarkasMargin, TheLimitHasTheTermOfUnderflow) {
+    Case c;
+    c.lower = {0.0};
+    c.upper = {0.0};
+    c.row({0x1p20});
+    const double limit = c.read({1.0}, {0.0}, 0.0).limit;
+    EXPECT_GE(limit, (1.0 + 0x1p20) * kTiny);
+    EXPECT_LE(limit, (100.0 + 0x1p20) * kTiny);
+}
+
+// The operations for one row, repeated in the written order. That the products are rounded up is
+// not needed for a bound, because the sums cover it: only this comparison holds it. The
+// tolerance is 0: beside a larger one the last place of the rounding term would be lost.
+TEST(FarkasMargin, TheLimitOfOneRowBitForBit) {
+    Draw draw(20261231);
+    const auto number = [&] { return 0.5 + static_cast<double>(draw.below(1 << 30)) / 0x1.8p29; };
+    for (int c = 0; c < 200; ++c) {
+        SCOPED_TRACE(c);
+        Case e;
+        e.lower = {-number(), 0.0};
+        e.upper = {0.0, number()};
+        const std::vector<double> a{number(), number()};
+        e.row(a);
+        const double y = number();
+        const double side = number();
+        const double reach =
+            add_up(add_up(side, mul_up(a[0], -e.lower[0])), mul_up(a[1], e.upper[1]));
+        const double norm1 = add_up(add_up(0.0, a[0]), a[1]);
+        const double k = 3.0 * kUnitRoundoff;
+        const double rounding = mul_up(div_up(k, 1.0 - k), reach);
+        const double underflow = mul_up(add_up(2.0, norm1), kEtaSubnormal);
+        const double one = mul_up(y, add_up(0.0, add_up(rounding, underflow)));
+        EXPECT_EQ(e.read({y}, {side}, 0.0).limit, add_up(0.0, one));
+    }
+}
+
+// A stored zero does not reach its column.
+TEST(FarkasMargin, AStoredZeroNeedsNoSide) {
+    Case c;
+    c.lower = {0.0, -kInf};
+    c.upper = {1.0, kInf};
+    c.start = {0, 2};
+    c.column = {0, 1};
+    c.value = {1.0, 0.0};
+    c.exponent = {0};
+    const FarkasMargin margin = c.read({1.0}, {1.0});
+    EXPECT_FALSE(margin.open);
+    EXPECT_NEAR(margin.limit, 1e-9, 1e-14);
 }
 
 TEST(FarkasMargin, AColumnWithoutASideLeavesNoLimit) {

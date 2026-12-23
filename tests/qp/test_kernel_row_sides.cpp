@@ -349,6 +349,8 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
         o.move_row_sides = false;
         const KernelResult without = find_feasible_point(in, p.start, o);
         o.move_row_sides = true;
+        std::vector<TraceEvent> trace;
+        o.trace = [&trace](const TraceEvent &e) { trace.push_back(e); };
         const KernelResult with = find_feasible_point(in, p.start, o);
         ASSERT_EQ(end_defect(in, with), "") << c;
         if (with.status == KernelStatus::kInfeasible) {
@@ -365,6 +367,12 @@ TEST(KernelRowSides, RandomProblemsNearTheLimit) {
         ++moved;
         ASSERT_EQ(without.reason, KernelReason::kInfeasibleUncertified) << c;
         won += with.status != KernelStatus::kNumericalError ? 1 : 0;
+        // Nothing is factorized anew for a move that has been made.
+        bool after_the_move = false;
+        for (const TraceEvent &e : trace) {
+            after_the_move = after_the_move || e.kind == T::kSidesMoved;
+            ASSERT_FALSE(after_the_move && e.kind == T::kFreshFactors) << c;
+        }
     }
     EXPECT_GT(moved, 50);
     EXPECT_GT(won, 5);

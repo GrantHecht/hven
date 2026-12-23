@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -189,7 +190,13 @@ Derived solve_derived(const Qp &q, const KernelInput &in, const KernelStart &sta
     out.tolerance = in.feasibility_tolerance;
     KernelOptions o;
     o.derive_sides = true;
+    std::vector<std::pair<TraceKind, Index>> told;
     o.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kDerivedLower || e.kind == TraceKind::kDerivedUpper) {
+            const std::pair<TraceKind, Index> side{e.kind, e.label};
+            EXPECT_EQ(std::count(told.begin(), told.end(), side), 0) << "derived a second time";
+            told.push_back(side);
+        }
         if (e.kind == TraceKind::kDerivedLower) {
             out.lower[static_cast<std::size_t>(e.label)] = e.value;
         } else if (e.kind == TraceKind::kDerivedUpper) {
@@ -424,6 +431,18 @@ TEST(KernelDerivedSides, NoSideFollows) {
     EXPECT_EQ(d.r.derived_sides.limit_absent, 1);
 }
 
+// The same with a gap below twice the tolerance. No side of a variable would turn it into a proof,
+// so the end does not blame a missing one.
+TEST(KernelDerivedSides, AGapWithinTheTolerancesLacksNoSide) {
+    const Qp q({{1.0, 1.0}, {1.0, 1.0}}, {{-kInf, 0.0}, {1.95e-9, kInf}},
+               {{-kInf, kInf}, {-kInf, kInf}});
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_GE(d.r.derived_sides.limit_missing, 1);
+    EXPECT_EQ(d.r.derived_sides.refused_end, 1);
+    EXPECT_EQ(d.r.derived_sides.limit_absent, 0);
+}
+
 // The first reading suffices, with the first margin: nothing is derived, although a side follows.
 TEST(KernelDerivedSides, ACertificateIsLeftAsItIs) {
     const Qp q({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.0, kInf}}, {{-1.0, kInf}});
@@ -529,6 +548,21 @@ TEST(KernelDerivedSides, TheVariableToBound) {
     EXPECT_EQ(d.r.derived_sides.derived, 1);
     EXPECT_EQ(d.r.derived_sides.certified, 0);
     EXPECT_EQ(d.r.derived_sides.open_variable, 0);
+}
+
+// 1e-11 x1 - x0 >= 1000 + 1.005e-9 with x0 >= -1000, and a row that says x1 <= 1. At x1 = 0 the row
+// is missed by a little more than the tolerance, and only x1 = 1 would help: too small a slope for
+// phase 1, and too much for a proof. The term of x0 is 1000 and that of x1 1e-11, but x0 has its
+// own side, and that of x1 is a derived one.
+TEST(KernelDerivedSides, AVariableWithItsOwnSideIsNotNamed) {
+    const Qp q({{-1.0, 1e-11}, {0.0, 1.0}}, {{1000.0 + 1.005e-9, kInf}, {-kInf, 1.0}},
+               {{-1000.0, kInf}, {-kInf, kInf}});
+    const Derived d = solve_derived(q, q.input());
+    expect_undecided(d.r);
+    EXPECT_GE(d.r.derived_sides.side_missing, 1);
+    EXPECT_EQ(d.r.derived_sides.certified, 0);
+    EXPECT_NEAR(d.upper[1], 1.0, 1e-8);
+    EXPECT_EQ(d.r.derived_sides.open_variable, 1);
 }
 
 // Steps with two free controls each, beside a contradiction that has nothing to do with them.

@@ -4,6 +4,7 @@
 // Sides derived from the rows, against exact arithmetic.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +16,9 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/block_bounds.h>
+#include <hven/detail/qp/kernel/column_blocks.h>
 #include <hven/detail/qp/kernel/derived_sides.h>
+#include <hven/detail/qp/kernel/fp_outward.h>
 
 #include "qp/support/basis_test_support.h"
 #include "qp/support/derived_sides_oracle.h"
@@ -438,6 +441,9 @@ TEST(DerivedSides, TheLargestTermOfADerivedSide) {
     EXPECT_EQ(label({-1.0, 0.0}), 0); // 9 in x_0; the side of x_3, 2, is not a derived one
     d.upper[1] = 9.0;
     EXPECT_EQ(label({-1.0, 0.0}), 0); // the first of two
+    q.upper[3] = 20.0;
+    d.upper[3] = 20.0;
+    EXPECT_EQ(label({-1.0, 0.0}), 0); // 20 in x_3 now, but not derived either
     // 3 * 0.1 - 0.3 is 2.8e-17 in exact arithmetic and 5.6e-17 in doubles: a side is needed.
     d.lower = {0.0, 0.0, -1e19, 0.0, 0.0};
     d.upper = {0.0, 0.0, 0.0, 2.0, 0.0};
@@ -476,6 +482,120 @@ TEST(BlockBounds, WhatIsNoNumberGivesNoBox) {
     EXPECT_FALSE(bound(eye, eye, least, {1.5, kInf}));
     EXPECT_FALSE(bound(eye, {2.0, 0.0, 0.0, 1.0}, least, most)); // a row sum of 1
     EXPECT_THROW((void)bound(eye, {1.0}, least, most), std::invalid_argument);
+}
+
+// With C = 1 above a diagonal of 1 the first unknown is 1 + 7 * 2^-53. Rounded to nearest, the sum
+// stays at 1 after each of the seven terms, and the error of I - C D is below 1.1 * 2^-52.
+TEST(BlockBounds, TheBoxHasTheErrorOfTheMiddle) {
+    constexpr std::size_t kSize = 8;
+    std::vector<double> matrix(kSize * kSize, 0.0);
+    std::vector<double> inverse(kSize * kSize, 0.0);
+    for (std::size_t i = 0; i < kSize; ++i) {
+        matrix[i * kSize + i] = 1.0;
+        inverse[i * kSize + i] = 1.0;
+        if (i > 0) {
+            matrix[i] = -0x1p-53;
+            inverse[i] = 0x1p-53;
+        }
+    }
+    const std::vector<double> side(kSize, 1.0);
+    const std::vector<double> gamma(kSize, 0.0);
+    std::vector<double> lower(kSize);
+    std::vector<double> upper(kSize);
+    ASSERT_TRUE(bound_block(matrix, inverse, side, side, gamma, lower, upper));
+    EXPECT_LE(lower[0], 1.0);
+    EXPECT_GE(upper[0], 1.0 + 0x1p-50); // the first double above 1 + 3.5 * 2^-52
+    EXPECT_LE(upper[0], 1.0 + 0x1p-48);
+}
+
+// x = 1 +- |x| / 4 holds between 4/5 and 4/3; a quarter of the middle alone would end at 5/4.
+TEST(BlockBounds, TheErrorCountsFromTheLargestPoint) {
+    std::vector<double> lower(1);
+    std::vector<double> upper(1);
+    const std::vector<double> one{1.0};
+    ASSERT_TRUE(bound_block(one, one, one, one, std::vector<double>{0.25}, lower, upper));
+    EXPECT_LE(lower[0], 0.8);
+    EXPECT_GE(upper[0], 4.0 / 3.0);
+    EXPECT_NEAR(upper[0], 4.0 / 3.0, 1e-14);
+}
+
+// The operations of the reading, repeated in the written order: x_1 has no upper side, and one term
+// lies before it and one after it. The outward roundings that are not needed for a bound, because
+// others cover them, are held only by this comparison.
+TEST(DerivedSides, OneRowBitForBit) {
+    using namespace hven::detail::cert;
+    Draw draw(20261231);
+    const auto number = [&](double least) {
+        return least + static_cast<double>(draw.below(1 << 30)) / 0x1.8p29;
+    };
+    for (int c = 0; c < 200; ++c) {
+        SCOPED_TRACE(c);
+        const std::array<double, 3> a{number(0.5), number(0.5), number(0.5)};
+        const std::array<double, 3> x{number(1.0), 0.0, number(1.0)}; // the lower sides
+        const double side = 8.0 + number(1.0);
+        StoredRows q = free_columns(3);
+        q.lower[0] = x[0];
+        q.lower[2] = x[2];
+        q.row(-kInf, {{0, a[0]}, {1, a[1]}, {2, a[2]}}, side);
+        const DerivedSides d = q.derive();
+
+        const double k = 4.0 * kUnitRoundoff;
+        const double gamma = div_up(k, 1.0 - k);
+        const double norm1 = add_up(add_up(add_up(0.0, a[0]), a[1]), a[2]);
+        const double underflow = mul_up(add_up(3.0, norm1), kEtaSubnormal);
+        const double most =
+            add_up(side, add_up(q.tolerance, add_up(mul_up(gamma, side), underflow)));
+        const auto term = [&](std::size_t j) {
+            return sub_dn(mul_dn(a[j], x[j]), mul_up(gamma, mul_up(a[j], x[j])));
+        };
+        const double others = add_dn(add_dn(0.0, term(0)), add_dn(0.0, term(2)));
+        const double rest = sub_up(most, others);
+        ASSERT_GT(rest, 0.0);
+        EXPECT_EQ(d.upper[1], div_up(rest, mul_dn(a[1], sub_dn(1.0, gamma))));
+    }
+}
+
+// Two columns in two rows are one block. A search that reaches its limit gives no pairs either.
+TEST(ColumnBlocks, AStoppedSearchGivesNoBlock) {
+    const std::vector<std::int64_t> start{0, 2, 4};
+    const std::vector<std::int64_t> column{0, 1, 0, 1};
+    const std::vector<double> value{1.0, 1.0, 1.0, -1.0};
+    const std::vector<std::uint8_t> all{1, 1};
+    const auto find = [&](std::int64_t limit) {
+        return hven::detail::cert::find_blocks(start, column, value, all, all, limit);
+    };
+    const auto whole = find(100);
+    EXPECT_FALSE(whole.stopped);
+    EXPECT_EQ(whole.column, (std::vector<std::size_t>{0, 1}));
+    // The first search reads one entry and finds a row, the second one stops.
+    const auto stopped = find(1);
+    EXPECT_TRUE(stopped.stopped);
+    EXPECT_GT(stopped.entries_read, 1);
+    EXPECT_TRUE(stopped.column.empty());
+    EXPECT_TRUE(stopped.row.empty());
+}
+
+// One of these errors makes the row sum exactly 1, where nothing bounds the points. x = 1 is always
+// one of them.
+TEST(BlockBounds, ARowSumNearOneGivesTheTruthOrNoBox) {
+    const std::vector<double> one{1.0};
+    int given = 0;
+    int refused = 0;
+    double gamma = 1.0;
+    for (int k = 0; k < 40; ++k) {
+        std::vector<double> lower(1);
+        std::vector<double> upper(1);
+        if (bound_block(one, one, one, one, std::vector<double>{gamma}, lower, upper)) {
+            ++given;
+            EXPECT_LE(lower[0], 1.0) << k;
+            EXPECT_GE(upper[0], 1.0) << k;
+        } else {
+            ++refused;
+        }
+        gamma = std::nextafter(gamma, 0.0);
+    }
+    EXPECT_GT(given, 0);
+    EXPECT_GT(refused, 0);
 }
 
 TEST(DerivedSides, CrossedRowsAndBoxes) {
