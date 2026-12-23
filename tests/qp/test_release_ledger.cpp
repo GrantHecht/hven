@@ -6,18 +6,24 @@
 // that ends it.
 
 #include <cstddef>
+#include <limits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/kernel/optimality_phase.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
 
+#include "qp/support/degenerate_circles.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
 
 using namespace hven::detail::kernel;
 using hven::kernel_test::accepts;
+using hven::kernel_test::CircleWithoutAWayOn;
+using hven::kernel_test::DegenerateCircle;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 namespace hc = hven::detail::cert;
@@ -157,6 +163,200 @@ TEST(TurnedRelease, AStepOfLengthZeroIsNone) {
     EXPECT_EQ(r.counters.zero_steps, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
     EXPECT_EQ(r.optimality.turned_run_max, 0);
+}
+
+// ---- the ledger alone --------------------------------------------------------------------------
+
+using Role = PlaceKey::Role;
+
+PlaceKey key(const std::vector<std::pair<Index, Role>> &pairs) {
+    PlaceKey k;
+    for (const auto &[label, role] : pairs) {
+        k.add(label, role);
+    }
+    return k;
+}
+
+// It is formed from the labels as they stand, so the way that led there does not matter; nor does
+// the order in which they are added.
+TEST(ReleaseLedger, TheKeyIsThatOfTheSet) {
+    const PlaceKey a = key({{0, Role::kAtLower}, {3, Role::kAtUpper}, {7, Role::kHeld}});
+    EXPECT_EQ(a, key({{7, Role::kHeld}, {0, Role::kAtLower}, {3, Role::kAtUpper}}));
+    EXPECT_NE(a, key({{0, Role::kAtLower}, {3, Role::kAtUpper}}));
+    EXPECT_NE(a, key({{0, Role::kAtLower}, {3, Role::kAtUpper}, {7, Role::kFree}}));
+    EXPECT_NE(a, key({{0, Role::kAtUpper}, {3, Role::kAtLower}, {7, Role::kHeld}}));
+    EXPECT_NE(a, key({{0, Role::kAtLower}, {3, Role::kAtUpper}, {8, Role::kHeld}}));
+    EXPECT_NE(key({}), key({{0, Role::kAtLower}}));
+}
+
+TEST(ReleaseLedger, RefusesTheSameLineUnlessTheValueIsLower) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    const PlaceKey there = key({{1, Role::kAtUpper}});
+    ReleaseLedger ledger;
+    ledger.begin_stretch();
+    EXPECT_FALSE(ledger.knows(here));
+    EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 3.0}, 1));
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 3.0}, 1));
+    EXPECT_TRUE(ledger.knows(here));
+    EXPECT_FALSE(ledger.knows(there));
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
+    EXPECT_FALSE(ledger.refuses(here, 0, {2.0, 3.0}, 2));
+    EXPECT_FALSE(ledger.refuses(there, 1, {2.0, 3.0}, 2));
+    // By the ends: only an enclosure that lies wholly below.
+    EXPECT_FALSE(ledger.refuses(here, 1, {0.0, 1.9}, 2));
+    EXPECT_TRUE(ledger.refuses(here, 1, {0.0, 2.0}, 2));
+    EXPECT_TRUE(ledger.refuses(here, 1, {0.0, 2.5}, 2));
+    EXPECT_TRUE(ledger.refuses(here, 1, {-kInf, kInf}, 2));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_TRUE(ledger.refuses(here, 1, {nan, nan}, 2));
+    // By the steps, in the same stretch alone.
+    ledger.count_step();
+    EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
+    ledger.begin_stretch();
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
+    ledger.count_step();
+    ledger.count_step();
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 3.0}, 2));
+    EXPECT_FALSE(ledger.refuses(here, 1, {0.0, 1.0}, 2));
+    EXPECT_EQ(ledger.counters().stretches, 2);
+    EXPECT_EQ(ledger.counters().steps, 3);
+}
+
+// Of an end that is not known nothing is ever below.
+TEST(ReleaseLedger, NothingIsLowerThanAnUnknownValue) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {-kInf, kInf}, 1));
+    EXPECT_TRUE(ledger.refuses(here, 1, {-1e300, -1e300}, 2));
+}
+
+// The choice can be repeated in one iteration, at a higher value. The first line stands.
+TEST(ReleaseLedger, ALineStandsWithinItsIteration) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    EXPECT_FALSE(ledger.refuses(here, 1, {5.0, 5.0}, 1));
+    EXPECT_TRUE(ledger.write(here, 1, {5.0, 5.0}, 1));
+    EXPECT_TRUE(ledger.refuses(here, 1, {3.0, 3.0}, 2));
+    EXPECT_FALSE(ledger.refuses(here, 1, {1.0, 1.0}, 2));
+    // In a later one it is written anew.
+    EXPECT_TRUE(ledger.write(here, 1, {1.0, 1.0}, 2));
+    EXPECT_TRUE(ledger.refuses(here, 1, {1.5, 1.5}, 3));
+    EXPECT_EQ(ledger.lines(), 1U);
+}
+
+TEST(ReleaseLedger, AFullOneRefusesNothing) {
+    ReleaseLedger ledger(3);
+    for (Index l = 0; l < 3; ++l) {
+        EXPECT_FALSE(ledger.full());
+        EXPECT_TRUE(ledger.write(key({{l, Role::kAtLower}}), l, {0.0, 0.0}, l));
+    }
+    EXPECT_TRUE(ledger.full());
+    EXPECT_TRUE(ledger.knows(key({{0, Role::kAtLower}})));
+    EXPECT_FALSE(ledger.refuses(key({{0, Role::kAtLower}}), 0, {0.0, 0.0}, 9));
+    EXPECT_FALSE(ledger.write(key({{5, Role::kAtLower}}), 5, {0.0, 0.0}, 9));
+    EXPECT_FALSE(ledger.knows(key({{5, Role::kAtLower}})));
+    EXPECT_FALSE(ledger.write(key({{0, Role::kAtLower}}), 0, {0.0, 0.0}, 9));
+    EXPECT_EQ(ledger.counters().lines_max, 3);
+}
+
+// Places share slots, and the table is doubled several times. A line of another place refuses
+// nothing, and no line is lost.
+TEST(ReleaseLedger, FindsEveryLineAmongThoseOfOtherPlaces) {
+    constexpr Index kPlaces = 700;
+    ReleaseLedger ledger;
+    const auto place = [](Index k) { return key({{k, Role::kAtLower}, {2 * k + 1, Role::kHeld}}); };
+    for (Index k = 0; k < kPlaces; ++k) {
+        EXPECT_FALSE(ledger.knows(place(k)));
+        for (Index l = 0; l < 3; ++l) {
+            EXPECT_TRUE(ledger.write(place(k), l, {0.0, 0.0}, 1));
+        }
+    }
+    for (Index k = 0; k < kPlaces; ++k) {
+        for (Index l = 0; l < 3; ++l) {
+            EXPECT_TRUE(ledger.refuses(place(k), l, {0.0, 0.0}, 2));
+        }
+        EXPECT_FALSE(ledger.refuses(place(k), 3, {0.0, 0.0}, 2));
+    }
+    EXPECT_EQ(ledger.lines(), static_cast<std::size_t>(3 * kPlaces));
+    EXPECT_GT(ledger.counters().other_places, 0);
+    EXPECT_GT(ledger.counters().comparisons, ledger.counters().other_places);
+}
+
+// ---- the key in a solve ------------------------------------------------------------------------
+
+// x0 goes to 1, x1 goes to 1, and then x0 comes back to 1/2: it is released at its lower and at its
+// upper side, in two places.
+TEST(ReleaseLedger, TheSideBelongsToThePlace) {
+    Qp q{{}, {}, {kUnit, kUnit}};
+    q.cost = {-3.0, -2.9};
+    const std::vector<hc::Index> outer{0, 2, 4};
+    const std::vector<hc::Index> inner{0, 1, 0, 1};
+    const Point values{1.0, 2.5, 2.5, 0.25};
+    const KernelResult r = solve(q, {2, outer.data(), inner.data(), values.data()});
+    expect_optimal(r, {0.5, 1.0}, 1e-15);
+    EXPECT_EQ(r.optimality.released, 3);
+    EXPECT_EQ(r.optimality.ledger_lines, 3);
+    EXPECT_EQ(r.optimality.ledger_comparisons, 0);
+    EXPECT_EQ(r.optimality.ledger_steps, 3);
+    EXPECT_EQ(r.optimality.ledger_stretches, 1);
+}
+
+// There is room for x0 and x1, so x2 and x3 are held. x2 moves and takes x0 and x1 to their upper
+// bounds; that makes room for it and for x3. x3 and x4 are then released with the same working
+// sides, x4 with no label held any more.
+TEST(ReleaseLedger, TheHeldLabelsBelongToThePlace) {
+    Qp q{{}, {}, {{-1.0, 0.8}, {-1.0, 0.8}, kFree, kFree, {0.0, 0.5}}};
+    q.cost = {0.0, 0.0, -12.0, -3.0, -1.0};
+    const std::vector<hc::Index> outer{0, 2, 4, 7, 8, 9};
+    const std::vector<hc::Index> inner{0, 2, 1, 2, 0, 1, 2, 3, 4};
+    const Point values{10.0, -8.0, 10.0, -4.0, -8.0, -4.0, 9.0, 1.0, 1.0};
+    KernelInput in = q.input();
+    in.hessian = {5, outer.data(), inner.data(), values.data()};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state.assign(5, LabelState::kSuperbasic);
+    start.labels.state[4] = LabelState::kNonbasic;
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    KernelOptions options;
+    options.superbasic_limit = 2;
+    std::vector<Index> released;
+    options.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kEnter) {
+            released.push_back(e.label);
+        }
+    };
+    const KernelResult r = minimize(in, start, options);
+    expect_optimal(r, {0.8, 0.8, 2.4, 3.0, 0.5}, 1e-14);
+    EXPECT_EQ(released, (std::vector<Index>{2, 3, 4}));
+    EXPECT_EQ(r.optimality.released_held, 2);
+    EXPECT_EQ(r.optimality.ledger_lines, 3);
+    EXPECT_EQ(r.optimality.ledger_comparisons, 0);
+}
+
+// ---- degenerate circles ------------------------------------------------------------------------
+
+TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
+    const DegenerateCircle c;
+    const KernelResult r = c.solve();
+    expect_optimal(r, {0.5, 0.0, 0.5, 0.0, 0.5, 0.0}, 1e-14);
+    EXPECT_GE(r.counters.zero_steps, 6);
+    EXPECT_GE(r.optimality.releases_refused, 1);
+    EXPECT_EQ(r.optimality.releases_turned, 0);
+    EXPECT_EQ(r.optimality.releases_unrecorded, 0);
+    EXPECT_EQ(r.optimality.ledger_lines, r.optimality.released);
+    EXPECT_EQ(r.reduced.stops_passed_over, 0);
+}
+
+// The point is judged, and it is no minimizer.
+TEST(DegenerateCircle, WhereEveryLabelIsPassedOverThePointIsJudged) {
+    for (const std::vector<Index> &basic : CircleWithoutAWayOn::kStarts) {
+        const KernelResult r = CircleWithoutAWayOn(basic).solve();
+        EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+        EXPECT_EQ(r.reduced.stops_passed_over, 1);
+        EXPECT_GE(r.optimality.releases_refused, 1);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}));
+    }
 }
 
 } // namespace

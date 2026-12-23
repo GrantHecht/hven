@@ -36,6 +36,7 @@
 #include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
 namespace {
@@ -242,10 +243,12 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
     LineModel exact{};
     StepChoice step{};
     ObjectiveChange change{};
+    ObjectiveRange range{};
     const Count n = run([&] {
         (void)scaled_tolerance(h, c, x, 1e-8, tolerance);
         (void)gradient_with_bound(h, c, x, g, eps_g);
         (void)hessian_product_with_bound(h, d, h_d, eps_h);
+        range = objective_bounds(c, g, eps_g, x);
         rounded = bound_line_model(h, g, eps_g, d, h_d, eps_h);
         exact = exact_line_model(h, c, x, d);
         step = choose_step(exact, 1.0);
@@ -257,7 +260,30 @@ TEST_F(StrictAllocation, TheLineModelsAndTheToleranceAtAPoint) {
     EXPECT_TRUE(rounded.valid);
     EXPECT_EQ(exact.kappa_hat, 2.0);
     EXPECT_EQ(change.hi, -0.25);
+    EXPECT_LT(range.lo, range.hi);
     EXPECT_EQ(n.guarded, 0);
+}
+
+// Not strict, and tested here because this program counts: a table that has its last size obtains
+// no more memory.
+TEST_F(StrictAllocation, TheLedgerOfReleases) {
+    using hven::detail::kernel::PlaceKey;
+    using hven::detail::kernel::ReleaseLedger;
+    constexpr std::int64_t kLines = 100;
+    ReleaseLedger ledger(kLines);
+    const auto lap = [&](std::int64_t iteration) {
+        for (std::int64_t l = 0; l < kLines + 1; ++l) {
+            PlaceKey place;
+            place.add(l, PlaceKey::Role::kAtLower);
+            ledger.begin_stretch();
+            (void)ledger.knows(place);
+            (void)ledger.refuses(place, l, {0.0, 0.0}, iteration);
+            (void)ledger.write(place, l, {0.0, 0.0}, iteration);
+        }
+    };
+    EXPECT_GE(run([&] { lap(1); }).calls, 1);
+    EXPECT_TRUE(ledger.full());
+    EXPECT_EQ(run([&] { lap(2); }).calls, 0);
 }
 
 TEST_F(StrictAllocation, TheMultiplierBound) {

@@ -133,6 +133,7 @@ bool Solve::start_optimality() {
     two_.released = -1;
     two_.start_reduced = true;
     two_.ask_newton = false;
+    two_.ledger.begin_stretch();
     two_.evaluated.clear();
     two_.booked.clear();
     // The phase goes on from the present point. It has passed cert::read_end_point like the saved
@@ -282,6 +283,7 @@ Solve::Next Solve::optimality_iteration() {
             undo_release();
             return Next::kEnd;
         case Work::kTerminal:
+        case Work::kAllRefused:
         case Work::kUnbounded:
             break;
         }
@@ -311,6 +313,16 @@ Solve::Next Solve::optimality_iteration() {
             }
             ++count_.exit_tests_reevaluated;
             continue;
+        }
+        if (work == Work::kAllRefused) { // the point is judged, and can still be an answer
+            switch (stop_undecided(&ReducedCounters::stops_passed_over)) {
+            case Work::kAgain:
+                continue;
+            case Work::kDone:
+                return Next::kNewIteration;
+            default:
+                return Next::kEnd;
+            }
         }
         if (work == Work::kUnbounded) {
             switch (read_far_sides()) {
@@ -529,6 +541,73 @@ Solve::Work Solve::choose() {
     return work;
 }
 
+// The key is formed anew for every choice. A label or a side changes in many places, in exchanges,
+// repairs and the first choice of the factor too, and one that was forgotten there would refuse
+// labels in places that are new, without a sign of it. This is one pass over the labels, after a
+// product with every column.
+bool Solve::read_place() {
+#ifdef HVEN_TESTING
+    using Seam = testing::OptimalityPhaseSeam;
+    if (Seam::ledger == Seam::Ledger::kOff) {
+        return false;
+    }
+#endif
+    two_.place = {};
+    for (Index l = 0; l < total(); ++l) {
+        const LabelState s = state(l);
+        if (s == LabelState::kTemporary) {
+            two_.place.add(l, PlaceKey::Role::kHeld);
+        } else if (s == LabelState::kNonbasic) { // the two sides of a fixed label are one
+            two_.place.add(l, side_[at(l)] == NonbasicSide::kLower || p_.fixed(l)
+                                  ? PlaceKey::Role::kAtLower
+                                  : PlaceKey::Role::kAtUpper);
+        }
+    }
+    const std::size_t n = at(n_);
+    two_.value = cert::objective_bounds(p_.cost, std::span<const double>(cost_).first(n),
+                                        std::span<const double>(two_.gradient_error).first(n), x_);
+#ifdef HVEN_TESTING
+    if (Seam::refuses) {
+        return true;
+    }
+#endif
+    return two_.ledger.knows(two_.place);
+}
+
+bool Solve::ledger_refuses(Index l) {
+    bool refused = two_.ledger.refuses(two_.place, l, two_.value, iterations_);
+#ifdef HVEN_TESTING
+    using Seam = testing::OptimalityPhaseSeam;
+    refused = refused || (Seam::refuses && Seam::refuses(l));
+#endif
+    out_.optimality.releases_refused += refused ? 1 : 0;
+#ifdef HVEN_TESTING
+    refused = refused && Seam::ledger != Seam::Ledger::kNoRefusal;
+#endif
+    return refused;
+}
+
+void Solve::write_release(Index l) {
+#ifdef HVEN_TESTING
+    using Seam = testing::OptimalityPhaseSeam;
+    if (Seam::ledger == Seam::Ledger::kOff) {
+        return;
+    }
+#endif
+    if (!two_.ledger.write(two_.place, l, two_.value, iterations_)) {
+        ++out_.optimality.releases_unrecorded;
+    }
+}
+
+void Solve::report_ledger() {
+    const LedgerCounters &c = two_.ledger.counters();
+    out_.optimality.ledger_lines = c.lines_max;
+    out_.optimality.ledger_stretches = c.stretches;
+    out_.optimality.ledger_steps = c.steps;
+    out_.optimality.ledger_comparisons = c.comparisons;
+    out_.optimality.ledger_other_places = c.other_places;
+}
+
 Solve::Work Solve::release() {
     cert::MultiplierErrorPass pass = cert::multiplier_error_pass_without_rows();
     if (m_ > 0) {
@@ -546,6 +625,8 @@ Solve::Work Solve::release() {
             two_.longest_column);
     }
     bool undecided = false;
+    bool refused = false;
+    const bool known = read_place();
     for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
         list->clear();
     }
@@ -555,6 +636,10 @@ Solve::Work Solve::release() {
         const bool wrong_side = s == LabelState::kNonbasic && !p_.fixed(l) &&
                                 (side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0);
         if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d)) {
+            continue;
+        }
+        if (known && ledger_refuses(l)) { // before the sign: that can cost a solve
+            refused = true;
             continue;
         }
         const double e =
@@ -614,6 +699,7 @@ Solve::Work Solve::release() {
         two_.released_from = state(best);
         two_.moved = false;
         two_.turned_run.released(best);
+        write_release(best);
         if (!relabel(best, LabelState::kSuperbasic)) {
             return Work::kEnd;
         }
@@ -624,7 +710,7 @@ Solve::Work Solve::release() {
         return Work::kGoOn;
     }
     if (!undecided) {
-        return Work::kTerminal;
+        return refused ? Work::kAllRefused : Work::kTerminal;
     }
     return stop_undecided(&ReducedCounters::stops_no_sign);
 }
@@ -1146,6 +1232,7 @@ Solve::Work Solve::follow_direction() {
                 take_step();
                 if (booked) {
                     two_.booked.push_back(stop().label);
+                    two_.ledger.begin_stretch(); // the objective can be higher now
                     ++out_.optimality.steps_booked;
                     const double sum = cert::add_up(out_.optimality.step_ascent_hi, change.hi);
                     if (is_finite(sum)) {
@@ -1155,6 +1242,11 @@ Solve::Work Solve::follow_direction() {
                     }
                 } else {
                     zero_run_ = 0; // a booked step has gained nothing
+                    // A step that the expanding tolerance of a row alone can have made lowers the
+                    // objective too. It is not counted, so that it cannot carry a circle on.
+                    if (!to_side || blocker < 0 || !step_may_be_zero(sides_[at(blocker)])) {
+                        two_.ledger.count_step();
+                    }
                 }
                 ++out_.optimality.steps;
                 out_.optimality.steps_exact_descent += falls_exactly ? 1 : 0;

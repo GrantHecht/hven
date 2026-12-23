@@ -190,7 +190,9 @@ TEST_F(OptimalityPhaseSeams, ALabelIsBookedOnce) {
     EXPECT_EQ(r.x, (std::vector<double>{1.0, 0.0}));
     EXPECT_EQ(r.optimality.steps, 1);
     EXPECT_EQ(r.optimality.steps_booked, 1);
-    EXPECT_EQ(r.optimality.releases_undone, 2); // and once more with fresh factors
+    EXPECT_EQ(r.optimality.releases_undone, 2);  // and once more with fresh factors
+    EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the booked step
+    EXPECT_EQ(r.optimality.ledger_steps, 0);
     EXPECT_LE(r.optimality.step_ascent_hi, 0x1p-54 + 0x1p-106);
     options.max_iterations = static_cast<int>(r.iterations) - 1;
     const KernelResult before = solve();
@@ -749,6 +751,7 @@ TEST_F(OptimalityPhaseCorrection, ARepairStartsANewIteration) {
     ASSERT_TRUE(spoiled);
     EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
     EXPECT_EQ(r.optimality.repaired_columns, 1);
+    EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the repair
     EXPECT_EQ(r.counters.exit_answer_discarded, 1);
     EXPECT_GT(r.optimality.iterations, 1);
     // One superbasic too many is a limit, not an open question.
@@ -946,7 +949,8 @@ TEST_F(OptimalityPhaseSeams, AResetThatLosesTheEndPointLeadsBackToPhase1) {
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.optimality.starts, 2);
-    EXPECT_EQ(r.optimality.held, 3); // x0 and x1, then x1 once more
+    EXPECT_EQ(r.optimality.ledger_stretches, 3); // two starts, and the reset has moved x
+    EXPECT_EQ(r.optimality.held, 3);             // x0 and x1, then x1 once more
     EXPECT_EQ(r.counters.resets_b, 1);
     EXPECT_EQ(r.iterations, 5);
     EXPECT_EQ(r.optimality.iterations, 3);
@@ -1084,6 +1088,8 @@ TEST_F(OptimalityPhaseSeams, WithoutRowsThereIsNoReentry) {
     KernelResult r = solve();
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.counters.resets_a, 1);
+    EXPECT_EQ(r.optimality.ledger_stretches, 1); // the reset moves nothing
+    EXPECT_EQ(r.optimality.ledger_steps, static_cast<Index>(kVariables));
     const std::vector<double> there = [&] {
         std::vector<double> x(kVariables, 0.0);
         for (const TraceEvent &e : trace) {
@@ -1439,6 +1445,28 @@ TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
     EXPECT_EQ(r.optimality.undecided_resolved_by_solve, 0);
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.released, 1);
+}
+
+// The same beside a third variable, whose sign is certain and which the ledger refuses. The open
+// sign is what ends the solve.
+TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
+    q = Qp{{{1.0, 0.25, 0.0}}, {{-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}, {0.0, 1.0}}};
+    q.cost = {-2.0, -0.5 + 0x1p-20, -1.0};
+    Phase::on_multipliers = [](std::span<double> pi, bool) {
+        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
+    };
+    Phase::refuses = [](Index l) { return l == 2; };
+    KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reduced.stops_no_sign, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 0);
+    EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0, 0.0}));
+    // A refused label costs no column solve, also if its own sign is the open one.
+    Phase::refuses = [](Index l) { return l != 0; };
+    r = solve();
+    EXPECT_EQ(r.reduced.stops_no_sign, 0);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+    EXPECT_EQ(r.optimality.undecided_column_solves, 0);
 }
 
 // An end without a step: the label goes back first, then the same iteration chooses again.

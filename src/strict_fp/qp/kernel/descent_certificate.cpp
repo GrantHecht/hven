@@ -285,6 +285,34 @@ HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double
     return true;
 }
 
+HVEN_CERT_NOINLINE ObjectiveRange objective_body(std::span<const double> c,
+                                                 std::span<const double> g_hat,
+                                                 std::span<const double> eps_g,
+                                                 std::span<const double> x) {
+    constexpr ObjectiveRange kUnknown{-std::numeric_limits<double>::infinity(),
+                                      std::numeric_limits<double>::infinity()};
+    if (!finite_span(c) || !finite_span(g_hat) || !finite_span(eps_g) || !finite_span(x)) {
+        return kUnknown;
+    }
+    double lo = 0.0;
+    double hi = 0.0;
+    for (std::size_t j = 0; j < x.size(); ++j) {
+        if (eps_g[j] < 0.0) {
+            return kUnknown;
+        }
+        if (x[j] == 0.0) {
+            continue;
+        }
+        const double low = add_dn(c[j], sub_dn(g_hat[j], eps_g[j]));
+        const double high = add_up(c[j], add_up(g_hat[j], eps_g[j]));
+        lo = add_dn(lo, mul_dn(x[j], x[j] > 0.0 ? low : high));
+        hi = add_up(hi, mul_up(x[j], x[j] > 0.0 ? high : low));
+    }
+    lo = mul_dn(0.5, lo);
+    hi = mul_up(0.5, hi);
+    return {std::isfinite(lo) ? lo : kUnknown.lo, std::isfinite(hi) ? hi : kUnknown.hi};
+}
+
 HVEN_CERT_NOINLINE bool scaled_tolerance_body(const SymCsrView &h, std::span<const double> c,
                                               std::span<const double> x, double tau,
                                               double &tolerance) {
@@ -623,6 +651,19 @@ bool gradient_with_bound(SymCsrView h, std::span<const double> g, std::span<cons
     }
     const FpEnvGuard guard;
     return gradient_body(h, g, x, g_hat, eps_g);
+}
+
+ObjectiveRange objective_bounds(std::span<const double> c, std::span<const double> g_hat,
+                                std::span<const double> eps_g, std::span<const double> x) {
+    const auto n = static_cast<Index>(x.size());
+    check_size(c.size(), n, "c");
+    check_size(g_hat.size(), n, "g_hat");
+    check_size(eps_g.size(), n, "eps_g");
+    if (!FpEnvGuard::supported()) {
+        return {-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+    }
+    const FpEnvGuard guard;
+    return objective_body(c, g_hat, eps_g, x);
 }
 
 bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::span<double> h_d,

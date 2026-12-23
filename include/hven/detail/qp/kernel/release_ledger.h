@@ -1,0 +1,124 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+// release_ledger.h -- why a phase of the QP kernel does not go round in a circle. Internal.
+//
+// Every release of a label writes a line: the place (the working sides, the held labels, whatever
+// else the phase says), the label, and the value that the phase lowers. The same line is not used
+// again unless the value is lower now. A circle of any length releases a label, because nothing
+// else takes a label off its side, and the first release of its second lap finds its line. So the
+// releases of a solve are bounded in number, whatever the order of the choices and whatever
+// happens between them.
+//
+// It is meant for true degenerate cycles, in which every step has the length 0. The circles seen in
+// recorded problems are of another kind, and taking a turned release back ends them alone
+// (optimality_phase.h).
+//
+// THE CLAIM needs one thing of the caller: that the value is lower whenever `lower` says so.
+//   - Within a stretch the value never rises, and every step that is counted lowers it.
+//   - Across stretches the ends of the enclosures are compared, so they have to enclose.
+// A tie, an overlap and an end that is not known (infinite) are not lower.
+//
+// The place is known by a key of 128 bits. Two places with the same key are taken for one: a label
+// may then be passed over that was never released here. It can cost an answer and gives no wrong
+// one, because the ledger says nothing about the point.
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include <hven/detail/qp/kernel/descent_certificate.h>
+
+namespace hven::detail::kernel {
+
+/// The key of a set of pairs (label, role), in whatever order they are added. Empty: 0.
+class PlaceKey {
+  public:
+    enum class Role : std::uint8_t { kAtLower, kAtUpper, kHeld, kFree, kCount };
+    /// With kCount the first argument is a number of the caller's and no label.
+    void add(std::int64_t label, Role role);
+    [[nodiscard]] bool operator==(const PlaceKey &) const = default;
+    /// The slot is taken from this half.
+    [[nodiscard]] std::uint64_t low() const { return low_; }
+
+  private:
+    std::uint64_t low_ = 0;
+    std::uint64_t high_ = 0;
+};
+
+/// About the table alone. No rule reads it.
+struct LedgerCounters {
+    std::int64_t lines_max = 0;    ///< the most lines at one time
+    std::int64_t comparisons = 0;  ///< of a whole key
+    std::int64_t other_places = 0; ///< of these, those with the key of another place
+    std::int64_t stretches = 0;    ///< begun
+    std::int64_t steps = 0;        ///< counted, in all of them
+};
+
+class ReleaseLedger {
+  public:
+    using Index = std::int64_t;
+
+    /// 64 bytes a line and a table at most half full: 134 MB, and half as much again while it is
+    /// doubled for the last time.
+    static constexpr std::size_t kMostLines = std::size_t{1} << 20;
+
+    explicit ReleaseLedger(std::size_t most_lines = kMostLines) : most_(most_lines) {}
+
+    /// The value can be higher from here on, or is not compared: a step that raised the objective,
+    /// a reset, a repair, the start of the phase.
+    void begin_stretch() {
+        ++counters_.stretches;
+        steps_ = 0;
+    }
+    /// A step whose descent is certified.
+    void count_step() {
+        ++steps_;
+        ++counters_.steps;
+    }
+
+    /// Whether any label was released here. If not, no label needs to be asked about.
+    [[nodiscard]] bool knows(const PlaceKey &place) { return find(place, -1) != nullptr; }
+    /// Whether the label was released here in an earlier iteration at a value that was not higher,
+    /// as far as is known. Never if the ledger is full.
+    [[nodiscard]] bool refuses(const PlaceKey &place, Index label,
+                               const cert::ObjectiveRange &value, Index iteration);
+    /// The label is released. A line that was written in the same iteration stands as it is. False:
+    /// the ledger is full and nothing was written; the measure ends here for this solve.
+    [[nodiscard]] bool write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
+                             Index iteration);
+
+    [[nodiscard]] bool full() const { return lines_ == most_; }
+    [[nodiscard]] std::size_t lines() const { return lines_; }
+    [[nodiscard]] const LedgerCounters &counters() const { return counters_; }
+
+  private:
+    struct Line {
+        PlaceKey place;
+        Index label = -1; // -1: an empty slot
+        double lo = 0.0;
+        double hi = 0.0;
+        Index stretch = 0;
+        Index steps = 0;
+        Index iteration = 0;
+    };
+    static_assert(sizeof(Line) == 64);
+
+    // The lines of one place follow each other, with others between them, up to the first empty
+    // slot. With label -1: the first of them.
+    [[nodiscard]] Line *find(const PlaceKey &place, Index label);
+    [[nodiscard]] std::size_t slot_of(const PlaceKey &place) const {
+        return static_cast<std::size_t>(place.low()) & (table_.size() - 1);
+    }
+    void grow();
+
+    std::vector<Line> table_; // empty, or a power of two
+    std::size_t lines_ = 0;
+    std::size_t most_;
+    Index steps_ = 0; // counted ones, in this stretch
+    LedgerCounters counters_;
+};
+
+} // namespace hven::detail::kernel

@@ -1911,6 +1911,111 @@ TEST(DescentCertExactChange, IsExactAndRoundedUpOnce) {
     EXPECT_GT(stays, 100);
 }
 
+TEST(DescentCertObjective, IsEnclosedClosely) {
+    double widest = 0.0;
+    for (int trial = 0; trial < 3000; ++trial) {
+        SCOPED_TRACE(trial);
+        Gen g(case_seed(92, trial));
+        const int shift = trial % 3 == 1 ? -355 : trial % 3 == 0 ? -300 : 0; // some underflow
+        const auto number = [&] {
+            return scale2(static_cast<double>(g.irange(-9, 9)) / 7.0, g.irange(0, 4) + shift);
+        };
+        const auto n = static_cast<std::size_t>(1 + trial % 4);
+        std::vector<std::vector<double>> full(n, std::vector<double>(n, 0.0));
+        for (std::size_t i = 0; i < n && trial % 5 != 0; ++i) {
+            for (std::size_t j = i; j < n; ++j) {
+                full[i][j] = full[j][i] = number();
+            }
+        }
+        Csr h = linear(static_cast<Index>(n));
+        std::vector<double> c;
+        std::vector<double> x;
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                if (full[i][j] != 0.0) {
+                    h.inner.push_back(static_cast<Index>(j));
+                    h.values.push_back(full[i][j]);
+                }
+            }
+            h.outer[i + 1] = static_cast<Index>(h.inner.size());
+            c.push_back(number());
+            x.push_back(number());
+        }
+        std::vector<double> gradient(n);
+        std::vector<double> error(n);
+        ASSERT_TRUE(hc::gradient_with_bound(h.view(), c, x, gradient, error));
+        const hc::ObjectiveRange r = hc::objective_bounds(c, gradient, error, x);
+        Dyadic twice = orc::dy_zero();
+        double size = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            twice = orc::dy_add(twice, orc::dy_mul(dy(2.0), orc::dy_mul(dy(c[i]), dy(x[i]))));
+            size += 2.0 * std::fabs(c[i] * x[i]);
+            for (std::size_t j = 0; j < n; ++j) {
+                twice = orc::dy_add(twice,
+                                    orc::dy_mul(dy(x[i]), orc::dy_mul(dy(full[i][j]), dy(x[j]))));
+                size += std::fabs(x[i] * full[i][j] * x[j]);
+            }
+        }
+        EXPECT_LE(orc::dy_cmp(orc::dy_mul(dy(2.0), dy(r.lo)), twice), 0);
+        EXPECT_GE(orc::dy_cmp(orc::dy_mul(dy(2.0), dy(r.hi)), twice), 0);
+        if (shift == 0 && size > 0.0) {
+            widest = std::max(widest, (r.hi - r.lo) / size);
+        }
+
+        const EnvState before = save_env();
+        impose_env(1, true);
+        const hc::ObjectiveRange again = hc::objective_bounds(c, gradient, error, x);
+        restore_env(before);
+        EXPECT_EQ(again.lo, r.lo);
+        EXPECT_EQ(again.hi, r.hi);
+    }
+    EXPECT_GT(widest, 0.0);
+    EXPECT_LT(widest, 64.0 * 0x1p-53);
+}
+
+// 2 q = x1 (c1 + g1) with g1 between 1 and 3: each end takes the error with the sign of x1.
+TEST(DescentCertObjective, TakesTheErrorOfTheGradientOnBothSides) {
+    for (const double x : {2.0, -2.0}) {
+        const hc::ObjectiveRange r =
+            hc::objective_bounds(std::vector{1.0, 5.0}, std::vector{2.0, 7.0},
+                                 std::vector{1.0, 9.0}, std::vector{x, 0.0});
+        EXPECT_NEAR(r.lo, x > 0.0 ? 2.0 : -4.0, 1e-14);
+        EXPECT_NEAR(r.hi, x > 0.0 ? 4.0 : -2.0, 1e-14);
+        EXPECT_LE(r.lo, x > 0.0 ? 2.0 : -4.0);
+        EXPECT_GE(r.hi, x > 0.0 ? 4.0 : -2.0);
+    }
+}
+
+TEST(DescentCertObjective, AnEndThatIsNotKnownIsInfinite) {
+    const auto range = [](double c, double g, double e, double x) {
+        return hc::objective_bounds(std::vector{c}, std::vector{g}, std::vector{e}, std::vector{x});
+    };
+    const auto nothing_known = [](const hc::ObjectiveRange &r) {
+        EXPECT_EQ(r.lo, -kInf);
+        EXPECT_EQ(r.hi, kInf);
+    };
+    for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        nothing_known(range(bad, 0.0, 0.0, 0.0));
+        nothing_known(range(0.0, bad, 0.0, 0.0));
+        nothing_known(range(0.0, 0.0, bad, 0.0));
+        nothing_known(range(0.0, 0.0, 0.0, bad));
+    }
+    nothing_known(range(1.0, 1.0, -1.0, 1.0));
+    // Past the range above: the lower end is still a number.
+    const hc::ObjectiveRange high = range(1e200, 1e200, 0.0, 1e200);
+    EXPECT_EQ(high.hi, kInf);
+    EXPECT_GT(high.lo, 1e307);
+    const hc::ObjectiveRange low = range(1e200, 1e200, 0.0, -1e200);
+    EXPECT_EQ(low.lo, -kInf);
+    EXPECT_LT(low.hi, -1e307);
+    // One term past the range each way: nothing is known of the sum.
+    nothing_known(hc::objective_bounds(std::vector{1e200, 1e200}, std::vector{1e200, 1e200},
+                                       std::vector{0.0, 0.0}, std::vector{1e200, -1e200}));
+    EXPECT_THROW((void)hc::objective_bounds(std::vector<double>(2), std::vector<double>(1),
+                                            std::vector<double>(1), std::vector<double>(1)),
+                 std::invalid_argument);
+}
+
 // The slope of a released label is its multiplier times the label's entry in d; the slack of a row
 // that was multiplied by 2^k is tested in the units of the caller's row.
 TEST(DescentCertSlope, IsTestedPerUnitOfTheLabel) {

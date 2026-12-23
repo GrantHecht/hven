@@ -410,6 +410,17 @@ struct OptimalityCounters {
     // of these. The label is put back, and that step is made.
     Index releases_turned = 0;
     Index turned_run_max = 0; ///< the most of them in a row on one label
+    // The ledger of releases (release_ledger.h).
+    Index releases_refused = 0;    ///< labels passed over, once for every choice: they were
+                                   ///< released in this place before, at no higher objective
+    Index releases_unrecorded = 0; ///< labels released with a full ledger. 0: the measure that
+                                   ///< bounds the releases held for the whole solve
+    Index ledger_lines = 0;        ///< the most at one time
+    Index ledger_stretches = 0;    ///< pieces of the solve in which the objective never rose
+    Index ledger_steps = 0;        ///< steps that lowered it and are not due to the expanding
+                                   ///< tolerance of a row alone
+    Index ledger_comparisons = 0;  ///< of whole keys
+    Index ledger_other_places = 0; ///< of these, with the key of another place
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none
@@ -478,6 +489,8 @@ struct ReducedCounters {
     // The run of the last test (finished_point.h).
     Index judged_runs = 0;
     Index judged_columns = 0;
+    // One more of the ends above.
+    Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
 };
 
 struct KernelResult {

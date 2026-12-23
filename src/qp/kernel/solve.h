@@ -77,7 +77,9 @@ class Solve {
     enum class Correction { kKept, kGivenUp, kEnd };
     // Mostly of the optimality phase. kDone: the iteration is over. kAgain: the factors were made
     // anew, so the choice is too. kGoOn: the part asked for is done.
-    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
+    // kAllRefused: as kTerminal, but there are labels to release, and the ledger refuses each of
+    // them.
+    enum class Work { kGoOn, kDone, kAgain, kTerminal, kAllRefused, kUnbounded, kEnd };
     enum class Move { kNothing, kMade, kEnd };
 
     struct Violation {
@@ -327,6 +329,12 @@ class Solve {
     // Releases the label that is to move next, or says that there is none. After
     // read_multipliers().
     Work release();
+    // Writes two_.place and two_.value. True: labels have been released in this place before.
+    bool read_place();
+    // Of that place and value; counted.
+    bool ledger_refuses(Index l);
+    void write_release(Index l);
+    void report_ledger();
     // The solve ends, or the choice is made again: a label released without a step gets its old
     // state back. Not at the end kUnbounded: the label whose direction that is stays superbasic.
     void undo_release();

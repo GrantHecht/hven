@@ -59,12 +59,14 @@ class Line {
         put(static_cast<Index>(p.opened));
     }
     // A struct whose members are all Index.
-    template <class C> void counters(const C &c) {
+    // Without the last `left_out` members.
+    template <class C> void counters(const C &c, std::size_t left_out = 0) {
         static_assert(std::is_trivially_copyable_v<C> &&
                       std::has_unique_object_representations_v<C>);
         static_assert(sizeof(C) % sizeof(Index) == 0);
         std::vector<Index> all(sizeof(C) / sizeof(Index));
         std::memcpy(all.data(), &c, sizeof(C));
+        all.resize(all.size() - left_out);
         put(all);
     }
     [[nodiscard]] const std::string &text() const { return text_; }
@@ -258,9 +260,10 @@ inline void write(Line &l, const FinishedPoint &f) {
 
 // What the optimality phase adds: the multipliers, the tests of the finished point, its counters.
 // A new member is noticed by its size. Left out, because an older kernel lacks them: row_sides,
-// proofs, derived_sides, and of the optimality phase releases_turned and turned_run_max.
+// proofs, derived_sides, of the optimality phase the counters from releases_turned to
+// ledger_other_places, and the last one of the reduced space.
 inline void write_optimality(Line &l, const KernelResult &r) {
-    static_assert(sizeof(OptimalityCounters) == 39 * sizeof(Index));
+    static_assert(sizeof(OptimalityCounters) == 46 * sizeof(Index));
     l.name("y");
     l.put(r.row_multipliers);
     l.name("z");
@@ -278,7 +281,9 @@ inline void write_optimality(Line &l, const KernelResult &r) {
     l.name("optimality");
     write(l, r.optimality);
     l.name("reduced");
-    l.counters(r.reduced);
+    static_assert(offsetof(ReducedCounters, stops_passed_over) ==
+                  sizeof(ReducedCounters) - sizeof(Index));
+    l.counters(r.reduced, 1);
 }
 
 inline std::string input_text(const KernelInput &in, const KernelStart &start) {

@@ -3,7 +3,8 @@
 
 // A label is put back because its direction leads uphill off its side, and the Newton step that it
 // has asked for cannot be made, or no such step is asked for. No input is known for which the first
-// happens. Scripted through OptimalityPhaseSeam.
+// happens. Then the ledger of releases without its rule, or with room for a few lines only.
+// Scripted through OptimalityPhaseSeam.
 
 #include <cmath>
 #include <cstddef>
@@ -15,11 +16,13 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
 
+#include "qp/support/degenerate_circles.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace {
 
 using namespace hven::detail::kernel;
+namespace kernel_test = hven::kernel_test;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
@@ -39,7 +42,11 @@ struct Pair {
 
 class AskedNewtonStep : public ::testing::Test {
   protected:
-    void SetUp() override { Phase::reset(); }
+    // The label may be released again where the step was not made, which the ledger refuses.
+    void SetUp() override {
+        Phase::reset();
+        Phase::ledger = Phase::Ledger::kNoRefusal;
+    }
     void TearDown() override { Phase::reset(); }
     static KernelResult solve(const Pair &p, const KernelOptions &options = {}) {
         const Qp q{{}, {}, {{-kInf, kInf}, p.x1}};
@@ -78,6 +85,7 @@ TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
     const KernelResult r = solve(coupled_);
     expect_the_step_after_all(r);
     EXPECT_EQ(r.optimality.releases_turned, 2);
+    EXPECT_EQ(r.optimality.turned_run_max, 2);
 }
 
 TEST_F(AskedNewtonStep, WithoutABoundDoesNotEndTheSolve) {
@@ -187,6 +195,112 @@ TEST_F(AskedNewtonStep, IsNotAskedForByAHeldLabel) {
     EXPECT_EQ(r.optimality.steps, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
     EXPECT_EQ(r.optimality.releases_undone, 0);
+}
+
+// x0 has the curvature 2^-60 and the multiplier -2^-60 at 0, so its minimizer is 1; there the
+// multiplier of x1 is -1/2 + 1.
+class StepWithinNoise : public ::testing::Test {
+  protected:
+    void SetUp() override { Phase::reset(); }
+    void TearDown() override { Phase::reset(); }
+    static KernelResult solve() {
+        Qp q{{}, {}, {{-kInf, kInf}, {0.0, 1.0}}};
+        q.cost = {-0x1p-60, -0.5};
+        KernelInput in = q.input();
+        const std::vector<hc::Index> outer{0, 2, 3};
+        const std::vector<hc::Index> inner{0, 1, 0};
+        const Point values{0x1p-60, 1.0, 1.0};
+        in.hessian = {2, outer.data(), inner.data(), values.data()};
+        in.optimality_tolerance = kEps;
+        in.feasibility_tolerance = kEps;
+        return minimize(in, {}, {});
+    }
+};
+
+// Without the certificate the objective is compared at the two points themselves, and it falls.
+TEST_F(StepWithinNoise, IsMadeWhereTheExactChangeShowsIt) {
+    int refused = 0;
+    Phase::refuses_descent = [&](bool) { return ++refused > 0; };
+    const KernelResult r = solve();
+    EXPECT_GE(refused, 1);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0}));
+    EXPECT_GE(r.optimality.steps_exact_descent, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 0);
+}
+
+// Without either x stays, and x1 would be released, turned and put back for ever.
+TEST_F(StepWithinNoise, IfItIsNotMadeTheLabelIsPassedOver) {
+    Phase::refuses_descent = [](bool) { return true; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.releases_turned, 1);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_GE(r.optimality.releases_refused, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+}
+
+class Ledger : public ::testing::Test {
+  protected:
+    void SetUp() override { Phase::reset(); }
+    void TearDown() override { Phase::reset(); }
+    static void expect_the_iteration_limit(const KernelResult &r) {
+        EXPECT_EQ(r.status, KernelStatus::kIterationLimit) << to_string(r.reason);
+        EXPECT_EQ(r.x, Point(6, 0.0));
+        EXPECT_GT(r.optimality.released, 400);
+    }
+};
+
+// Both make the same steps; one asks the ledger and writes it, but does not obey.
+TEST_F(Ledger, WithoutItsRuleTheCircleGoesOn) {
+    Phase::ledger = Phase::Ledger::kNoRefusal;
+    const KernelResult r = kernel_test::DegenerateCircle().solve();
+    expect_the_iteration_limit(r);
+    EXPECT_GT(r.optimality.releases_refused, 400);
+    EXPECT_EQ(r.optimality.ledger_lines, 6);
+    Phase::ledger = Phase::Ledger::kOff;
+    const KernelResult off = kernel_test::DegenerateCircle().solve();
+    expect_the_iteration_limit(off);
+    EXPECT_EQ(off.optimality.releases_refused, 0);
+    EXPECT_EQ(off.optimality.releases_unrecorded, 0);
+    EXPECT_EQ(off.optimality.ledger_lines, 0);
+    EXPECT_EQ(off.optimality.released, r.optimality.released);
+    EXPECT_EQ(off.labels.state, r.labels.state);
+}
+
+// x0 ends beside the side of the row, by its expanding tolerance, which is no step for the ledger.
+// Then x1 is refused. The working row goes back to its side first, as at every end.
+TEST_F(Ledger, TheRowsGoBackToTheirSidesBeforeEveryLabelIsPassedOver) {
+    Qp q{{{1.0, 1.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {0.0, 0.0}, {0.0, 1.0}}};
+    q.cost = {-1.0, 0.0, -0.5};
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kNonbasic,
+                          LabelState::kBasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    Phase::refuses = [](Index l) { return l == 2; };
+    const KernelResult r = minimize(q.input(), start, {});
+    EXPECT_EQ(r.optimality.steps, 1);
+    EXPECT_EQ(r.optimality.ledger_steps, 0);
+    EXPECT_EQ(r.optimality.ledger_stretches, 2); // from the start, and from the reset
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.shift[0], 0.0);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+}
+
+TEST_F(Ledger, AFullOneLeavesTheEndToTheIterationLimit) {
+    Phase::ledger_lines = 3;
+    const KernelResult r = kernel_test::DegenerateCircle().solve();
+    expect_the_iteration_limit(r);
+    EXPECT_EQ(r.optimality.ledger_lines, 3);
+    EXPECT_EQ(r.optimality.releases_unrecorded, r.optimality.released - 3);
+    EXPECT_EQ(r.optimality.releases_refused, 0);
+    EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
 
 } // namespace

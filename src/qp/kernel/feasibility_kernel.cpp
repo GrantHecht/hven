@@ -183,6 +183,7 @@ bool Solve::absorb(const LayerOutcome &o) {
         if (two_.on) {
             clear_reduced(); // and so is the matrix
             two_.start_reduced = true;
+            two_.ledger.begin_stretch(); // x can have moved
         }
     }
     if (repaired > 0) {
@@ -423,6 +424,9 @@ Solve::Next Solve::reset(ResetKind kind) {
                 return Next::kEnd;
             }
             take_step();
+            if (two_.on && x_ != x_new_) { // x_new_: the point before
+                two_.ledger.begin_stretch();
+            }
             read_shifts();
             trace(TraceKind::kResetMove, -1, theta);
         }
@@ -1636,6 +1640,7 @@ void Solve::write_result() {
         out_.multipliers.assign(at(m_), 0.0);
     }
     report_reduced();
+    report_ledger();
     report_multipliers();
     if (out_.reason == KernelReason::kFarkasCertificate) {
         out_.multiplier_state = MultiplierState::kProof;

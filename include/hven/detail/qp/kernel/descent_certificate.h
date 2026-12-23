@@ -170,6 +170,21 @@ struct ObjectiveChange {
                                            std::span<const double> x,
                                            std::span<const double> x_plus);
 
+/// lo <= q(x) <= hi for the caller's c and H, from a gradient that is known already: g_hat and
+/// eps_g as gradient_with_bound() gives them for the same c, H and x. By
+///   2 q(x) = sum_j x_j (c_j + (c + H x)_j)
+/// each term is enclosed by outward-rounded operations, and terms with x_j = 0 are left out. The
+/// ends are far apart where large terms cancel. An end that cannot be formed is infinite, as both
+/// are where a value is not finite or an error bound is negative: nothing is known then.
+struct ObjectiveRange {
+    double lo;
+    double hi;
+};
+[[nodiscard]] ObjectiveRange objective_bounds(std::span<const double> c,
+                                              std::span<const double> g_hat,
+                                              std::span<const double> eps_g,
+                                              std::span<const double> x);
+
 /// Whether the slope along the direction of a label is within the tolerance of the label's
 /// multiplier: 2^exponent |slope| <= tolerance *dn |entry|. `entry` is the direction's entry at the
 /// label, so the answer does not depend on the direction's length; `exponent` is that of the row

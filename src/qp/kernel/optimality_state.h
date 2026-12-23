@@ -11,11 +11,13 @@
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/optimality_phase_seam.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/price_order.h>
 #include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
 
 namespace hven::detail::kernel {
 
@@ -103,6 +105,15 @@ struct OptimalityState {
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
     TurnedRun turned_run;
+    // The releases of the whole solve; never cleared. `place` and `value` are those of the present
+    // choice: the working sides and the held labels, and the objective.
+#ifdef HVEN_TESTING
+    ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines};
+#else
+    ReleaseLedger ledger;
+#endif
+    PlaceKey place;
+    cert::ObjectiveRange value{};
     // The factors the direction was formed with, and whether that of the carried label is to be
     // formed anew. INVARIANT: `renew` only with carried >= 0. So the carried label is given up in
     // one way alone, by let_go().

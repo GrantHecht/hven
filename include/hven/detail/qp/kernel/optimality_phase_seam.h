@@ -19,7 +19,8 @@
 // ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
 // loop's run over the labels of the factor fail. loses and is_late take away what the Newton step
 // of these labels rests on. repeats makes a part of an iteration do nothing but ask for another
-// one. Everything that follows is the production code.
+// one. ledger, refuses and ledger_lines change the ledger of releases. Everything that follows is
+// the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -31,6 +32,7 @@
 
 #ifdef HVEN_TESTING
 
+#include <cstddef>
 #include <functional>
 #include <span>
 #include <vector>
@@ -38,11 +40,21 @@
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
 namespace hven::detail::testing {
 
 struct OptimalityPhaseSeam {
+    /// The ledger of releases: as it is; everything but that a refused label is passed over, so
+    /// that a solve with the rule and one without it do the same work beside it; or not at all.
+    enum class Ledger { kOn, kNoRefusal, kOff };
+    static inline thread_local Ledger ledger = Ledger::kOn;
+    /// Asked for each label that could be released: true refuses it as if it had a line.
+    static inline thread_local std::function<bool(cert::Index)> refuses{};
+    /// Its size in lines, read when a solve begins.
+    static inline thread_local std::size_t ledger_lines = kernel::ReleaseLedger::kMostLines;
+
     static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
     static inline thread_local std::function<void(std::span<double>, bool)> on_direction{};
     static inline thread_local std::function<void(std::span<double>)> on_rates{};
@@ -79,6 +91,9 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::function<bool()> repeats{};
 
     static void reset() {
+        ledger = Ledger::kOn;
+        refuses = nullptr;
+        ledger_lines = kernel::ReleaseLedger::kMostLines;
         on_multipliers = nullptr;
         on_direction = nullptr;
         on_rates = nullptr;

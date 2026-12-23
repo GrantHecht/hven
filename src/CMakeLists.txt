@@ -112,6 +112,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/reduced_hessian_run.cpp # detail/qp/kernel/reduced_hessian_run.h: its solves
     qp/kernel/reduced_space.cpp      # the labels that move together in phase 2 (solve.h)
     qp/kernel/reduced_start.cpp      # detail/qp/kernel/reduced_start.h: the first factor
+    qp/kernel/release_ledger.cpp     # detail/qp/kernel/release_ledger.h: no circles
     qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
 )
@@ -304,7 +305,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 90. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 91. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
@@ -338,10 +339,10 @@ endif()
 # HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
 # qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
-# qp/kernel/reduced_space.cpp, likewise). Every source since the 29th has stayed OUT of the PCH on
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise). Every source since the 29th has stayed OUT of the PCH on
 # the unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 90)
+set(_hven_expected_source_count 91)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count
