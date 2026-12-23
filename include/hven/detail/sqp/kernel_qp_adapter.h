@@ -44,8 +44,10 @@
 /// stationarity of such a variable gets worse by the size of the multiplier, which the relative
 /// test has found within the tolerance of the stationarity. The point and the rows stay as they
 /// are. A certificate of a strict minimizer is not used then: it was for the sides that held. A
-/// variable that is not exactly on its side is not let go. Nothing of this applies to an answer of
-/// the walk, or without `inexact`.
+/// variable that is not exactly on its side is not let go. If the second reading is refused too,
+/// its certificate is the one handed back: the stationarity there contains the multipliers that
+/// were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
+/// without `inexact`.
 ///
 /// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
