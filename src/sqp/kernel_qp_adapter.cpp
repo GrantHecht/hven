@@ -13,6 +13,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -220,7 +221,7 @@ Refusal refusal_of(const KernelResult &r) {
 // a floating-point test of what a rounding has left out.
 double round_up(ExactAccumulator &sum) {
     const double v = sum.value();
-    if (!std::isfinite(v)) {
+    if (!is_finite(v)) {
         return kInf;
     }
     sum.add_product({v}, /*negate=*/true);
@@ -612,7 +613,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
         return why;
     }
     s = solution_of(c.data, c.lower, c.upper, r);
-    return s.x.allFinite() && s.lambda_e.allFinite() && s.lambda_i.allFinite() && s.z.allFinite()
+    return all_finite(s.x) && all_finite(s.lambda_e) && all_finite(s.lambda_i) && all_finite(s.z)
                ? Refusal::kNone
                : Refusal::kNotFinite;
 }
@@ -727,6 +728,18 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     Vec z;
     s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
                                          -1, second_order, &z);
+#ifdef HVEN_TESTING
+    if (testing::KernelQpAdapterSeam::on_reading) {
+        testing::KernelQpAdapterSeam::on_reading(!freed.empty(), s.certificate);
+    }
+#endif
+    // The certificate divides by its scale and by the value, and an infinite divisor makes 0 of an
+    // error of any size. The scale is infinite only if an entry of H x is, and then x'H x is not
+    // finite either.
+    const double value = cut.g.dot(s.x) + 0.5 * s.certificate.curvature;
+    if (!is_finite(value)) {
+        return Refusal::kNotFinite;
+    }
     // kOptimal needs both: the strict tests of the kernel and this reading, which is rounded and in
     // some of its limits wider. It can lower what the kernel has said and never raise it.
     if (r.status == KernelStatus::kInexact) {
@@ -740,11 +753,16 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     if (!s.certificate.holds && !certificate_reason_is_inexact(s.certificate.reason)) {
         return refuse(Refusal::kReading);
     }
+    // To let a side go makes no condition better. If the reading says so all the same, it is not
+    // kOptimal by that.
+    if (s.certificate.holds && !freed.empty()) {
+        return refuse(Refusal::kInexactRefused);
+    }
     s.status = s.certificate.holds ? QpStatus::kOptimal : QpStatus::kInexact;
     if (s.status == QpStatus::kInexact) {
         // The caller judges it by the numbers of the reading, so it gets what was read: the bounds
         // as priced there, also of a variable on a bound at which the kernel does not hold it.
-        if (!z.allFinite()) {
+        if (!all_finite(z)) {
             return Refusal::kNotFinite;
         }
         c.priced = z;
@@ -835,7 +853,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     const KernelData data(qp);
     Call c{request,     data,        data.input(qp, options, request.radius),
            Vec(data.n), Vec(data.n), answer};
-    const bool window = std::isfinite(request.radius);
+    const bool window = is_finite(request.radius);
     const Vec *centre = window && request.seed != nullptr ? &request.seed->x : nullptr;
     for (Index j = 0; j < data.n; ++j) {
         const double lower = data.lower[at(j)];
@@ -876,7 +894,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
 }
 
 KernelQpAdapter::KernelQpAdapter(const QpOptions &options) {
-    const auto positive = [](double v) { return std::isfinite(v) && v > 0.0; };
+    const auto positive = [](double v) { return is_finite(v) && v > 0.0; };
     if (!positive(options.feasibility_tol) || !positive(options.optimality_tol)) {
         throw std::invalid_argument(
             fmt::format("KernelQpAdapter: the tolerances must be finite and > 0, got {} and {}",
@@ -897,7 +915,7 @@ KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
         throw std::invalid_argument(
             fmt::format("KernelQpAdapter::solve: the radius must be >= 0, got {}", request.radius));
     }
-    if (!(request.nlp_feasibility_tol >= 0.0) || !std::isfinite(request.nlp_feasibility_tol)) {
+    if (!(request.nlp_feasibility_tol >= 0.0) || !is_finite(request.nlp_feasibility_tol)) {
         throw std::invalid_argument(fmt::format(
             "KernelQpAdapter::solve: nlp_feasibility_tol must be finite and >= 0, got {}",
             request.nlp_feasibility_tol));

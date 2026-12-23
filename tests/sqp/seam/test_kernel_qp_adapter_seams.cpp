@@ -458,6 +458,66 @@ TEST_F(KernelQpAdapterSigns, AMultiplierThatOverflowsInTheReadingIsNoAnswer) {
     expect_sums();
 }
 
+// H x = 2^1100, and the scale of the certificate would be infinite: every error over it reads 0.
+TEST_F(KernelQpAdapterSigns, AScaleThatOverflowsIsNoReading) {
+    qp.H.coeffRef(2, 2) = 0x1p600;
+    qp.upper(2) = 0x1p501;
+    const auto end = Seam::on_result;
+    Seam::on_result = [end](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x[2] = 0x1p500;
+    };
+    EXPECT_EQ(adapter.solve({.qp = qp, .compare_with_zero = false}).refusal, Refusal::kNotFinite);
+    EXPECT_EQ(ask().refusal, Refusal::kNotFinite);
+    expect_sums();
+}
+
+// Here H x = 2^600 is finite and x'Hx is not.
+TEST_F(KernelQpAdapterSigns, AValueThatOverflowsIsNoReading) {
+    qp.g(2) = -0x1p600;
+    qp.upper(2) = 0x1p601;
+    const auto end = Seam::on_result;
+    Seam::on_result = [end](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x[2] = 0x1p600;
+    };
+    EXPECT_EQ(adapter.solve({.qp = qp, .compare_with_zero = false}).refusal, Refusal::kNotFinite);
+    expect_sums();
+}
+
+// The term g'x = 2^1030 alone is not finite.
+TEST_F(KernelQpAdapterSigns, ALinearTermThatOverflowsIsNoReading) {
+    qp.g(0) = 0x1p1000;
+    qp.lower(0) = 0x1p30;
+    const auto end = Seam::on_result;
+    Seam::on_result = [end](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x[0] = 0x1p30;
+    };
+    EXPECT_EQ(adapter.solve({.qp = qp, .compare_with_zero = false}).refusal, Refusal::kNotFinite);
+    expect_sums();
+}
+
+TEST_F(KernelQpAdapterSigns, NoAnswerBecomesOptimalByASideLetGo) {
+    const auto end = Seam::on_result;
+    Seam::on_result = [end](int solve, KernelResult &r) {
+        end(solve, r);
+        r.status = KernelStatus::kOptimal;
+    };
+    std::vector<bool> read;
+    Seam::on_reading = [&read](bool freed, TerminalCertificate &c) {
+        read.push_back(freed);
+        c.holds = freed;
+        c.reason = freed ? QpCertificateRefusal::kNone : QpCertificateRefusal::kComplementarity;
+    };
+    const KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(read, (std::vector<bool>{false, true}));
+    EXPECT_TRUE(a.sides_let_go.empty());
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+    expect_sums();
+}
+
 TEST_F(KernelQpAdapterSigns, AnUpperSideIsLetGoToo) {
     qp.g(1) = -kWrong;
     end_at(8.0, kernel::NonbasicSide::kUpper);
