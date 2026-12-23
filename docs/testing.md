@@ -1844,7 +1844,8 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
 * `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
   join by itself, and `on_trial(run, label)` may alter what is found for it then.
-* `own_column_outlives_an_exchange` lets one kind of refusal of a label live on where the basis changes.
+* `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
+  as every other refusal ends there.
 * `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
   known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
   it.

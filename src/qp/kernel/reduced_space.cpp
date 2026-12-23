@@ -386,14 +386,16 @@ bool Solve::refusal_stands(Index l) const {
         return false; // on other factors the errors are others
     }
     const bool own = r.cause == Refusal::Cause::kOwnColumn;
-    if (r.at.exchanges != here.exchanges) { // and so is the matrix in another basis
 #ifdef HVEN_TESTING
-        return own && testing::OptimalityPhaseSeam::own_column_outlives_an_exchange;
-#else
+    if (testing::OptimalityPhaseSeam::own_column_ends_with_the_basis &&
+        r.at.exchanges != here.exchanges) {
         return false;
-#endif
     }
-    return own || r.at.left == here.left;
+#endif
+    // In another basis the matrix is another one, and so is the column of the label. That its own
+    // error is still too large there is an expectation and no proof. If it is wrong, the question
+    // before the end finds it.
+    return own || (r.at.exchanges == here.exchanges && r.at.left == here.left);
 }
 
 bool Solve::ask_a_last_time() {

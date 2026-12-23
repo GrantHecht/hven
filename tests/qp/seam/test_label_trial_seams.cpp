@@ -509,9 +509,9 @@ TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
     }
 }
 
-// As AnExchangeEndsTheRefusal. In another basis the column is another one too, so its own error is
-// no lasting cause either. A seam lets it be one. Then x2 is asked again because the factors are
-// made anew before the end; without these it is asked as every label is.
+// As AnExchangeEndsTheRefusal, but for the error of the own column: that refusal stays. x2 is asked
+// again because the factors are made anew before the end; without these it is asked before the end
+// as every label is. With a seam this refusal ends with the basis too.
 TEST_F(Remembered, UntilTheBasisChanges) {
     Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 1.0}, kFree}};
     q.cost = {-4.0, 0.0, 0.0};
@@ -521,16 +521,16 @@ TEST_F(Remembered, UntilTheBasisChanges) {
     start.labels.side.assign(4, NonbasicSide::kLower);
     struct Case {
         bool own;
-        bool outlives;
+        bool ends;
         bool refactor;
         int from_memory;
         int last_asked;
     };
-    for (const Case &c : {Case{false, false, true, 0, 0}, Case{true, false, true, 0, 0},
-                          Case{false, true, true, 0, 0}, Case{true, true, true, 1, 0},
-                          Case{true, true, false, 1, 1}}) {
-        SCOPED_TRACE(testing::Message() << c.own << c.outlives << c.refactor);
-        Phase::own_column_outlives_an_exchange = c.outlives;
+    for (const Case &c : {Case{false, false, true, 0, 0}, Case{true, true, true, 0, 0},
+                          Case{false, true, true, 0, 0}, Case{true, false, true, 1, 0},
+                          Case{true, false, false, 1, 1}}) {
+        SCOPED_TRACE(testing::Message() << c.own << c.ends << c.refactor);
+        Phase::own_column_ends_with_the_basis = c.ends;
         options.refactor_before_end = c.refactor;
         refuse_first(2, 1, c.own);
         const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
