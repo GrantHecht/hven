@@ -257,14 +257,14 @@ TEST_F(DualRuleSeams, ANewtonStepWithinTheLargerLimitIsNoError) {
             solve(q, Hessian(1, {{0, 0, c.curvature}}), from({LabelState::kSuperbasic}, {0.5}));
         EXPECT_EQ(r.reduced.newton_directions, 1);
         EXPECT_EQ(r.reduced.stops_no_descent, c.within ? 0 : 1);
-        EXPECT_EQ(r.reduced.stationary_kept, c.within ? 1 : 0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
         EXPECT_EQ(r.status, c.within ? KernelStatus::kOptimal : KernelStatus::kInexact);
         EXPECT_EQ(r.reason, c.within ? KernelReason::kNone : KernelReason::kStationarity);
     }
 }
 
-// Two labels: the step is needed if one of them is beyond its limit, whichever it is.
-TEST_F(DualRuleSeams, ANewtonStepIsGivenUpOnlyIfNoLabelNeedsIt) {
+// Two labels: the tests of the end read each of them, whichever is beyond its limit.
+TEST_F(DualRuleSeams, AfterAStepGivenUpTheEndReadsEachLabel) {
     for (const auto &[first, second] : {std::pair{5e-9, 5e-9}, {5e-9, 5e-8}, {5e-8, 5e-9}}) {
         SCOPED_TRACE(first);
         SCOPED_TRACE(second);
@@ -275,9 +275,83 @@ TEST_F(DualRuleSeams, ANewtonStepIsGivenUpOnlyIfNoLabelNeedsIt) {
             solve(q, Hessian(2, {{0, 0, 1.0}, {1, 1, 1.0}}),
                   from({LabelState::kSuperbasic, LabelState::kSuperbasic}, {0.0, 0.0}));
         const bool within = std::max(first, second) < 1e-8;
-        EXPECT_EQ(r.reduced.stationary_kept, within ? 1 : 0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
         EXPECT_EQ(r.reduced.stops_no_descent, within ? 0 : 1);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
     }
+}
+
+// min (u - 1/2)^2 / 2 - d u - v on [0, 1]^2 from (1/2, 0). The Newton step of u has no certificate,
+// and u is beyond its limit. v can still go to 1. If the step of u has a certificate there, the end
+// is a minimizer, and if not, u is what the end is refused for.
+TEST_F(DualRuleSeams, ANewtonStepWithoutACertificateLeavesTheOthersTheirTurn) {
+    for (const bool later : {true, false}) {
+        SCOPED_TRACE(later);
+        bool of_u = false;
+        bool v_has_moved = false;
+        Phase::on_direction = [&](std::span<double> p, bool) {
+            of_u = p[0] != 0.0;
+            v_has_moved = v_has_moved || p[1] != 0.0;
+        };
+        const auto refused = [&] { return of_u && !(later && v_has_moved); };
+        Phase::refuses_descent = [&](bool) { return refused(); };
+        Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
+            c.falls = c.falls && !refused();
+        };
+        Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+        q.cost = {-0.5 - 0x1p-10, -1.0};
+        const KernelResult r =
+            solve(q, Hessian(2, {{0, 0, 1.0}}),
+                  from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.5, 0.0}));
+        EXPECT_EQ(r.x, (Point{later ? 0.5 + 0x1p-10 : 0.5, 1.0}));
+        EXPECT_EQ(r.reason, later ? KernelReason::kNone : KernelReason::kStationarity);
+        EXPECT_EQ(r.reduced.stops_no_descent, later ? 0 : 1);
+        EXPECT_EQ(r.reduced.stationary_kept, later ? 1 : 2);
+    }
+}
+
+// The same with a v whose release is refused: the second chance asks for the Newton step again.
+TEST_F(DualRuleSeams, TheSecondChanceAsksForTheNewtonStepAgain) {
+    refuse_descent();
+    Phase::refuses = [](hc::Index l) { return l == 1; };
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-0.5 - 0x1p-10, -1.0};
+    const KernelResult r =
+        solve(q, Hessian(2, {{0, 0, 1.0}}),
+              from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.5, 0.0}));
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.reduced.stationary_kept, 2);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+}
+
+// The step given up is the cause of an end only if the end needs it. The slack of the row
+// 2^-10 w + u has the multiplier 5e-8, which is too much for u alone, but u stands at 0 with a cost
+// of 1 and w misses by 2^-10 of it: the end passes. And with 5e-9 the end is refused for v only,
+// which stands at 0 without a multiplier, and from there the objective is -v^2 / 2.
+TEST_F(DualRuleSeams, AStepGivenUpThatTheEndDoesNotNeedIsNotItsCause) {
+    refuse_descent();
+    Qp rows{{{1.0, 0x1p-10}}, {{-10.0, 10.0}}, {{0.0, 1.0}, {-100.0, 100.0}}};
+    rows.cost = {1.0, -0x1p-10 * 5e-8};
+    KernelResult r = solve(
+        rows, Hessian(2, {{1, 1, 0x1p-20}}),
+        from({LabelState::kNonbasic, LabelState::kBasic, LabelState::kSuperbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 0);
+
+    Qp q{{}, {}, {{-1.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-5e-9, 0.0};
+    KernelInput in = q.input();
+    const Hessian h(2, {{0, 0, 1.0}, {1, 1, -1.0}});
+    in.hessian = h.view();
+    in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
+    KernelOptions options;
+    options.dual_rule = hc::DualRule::kOwnGradient;
+    r = minimize(in, from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.0, 0.0}), options);
+    EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 0);
 }
 
 // min -(1000 + d) q + p^2 / 2 - p q + q^2 with p in [-1, 1000] superbasic, from 0. q is released
@@ -417,7 +491,7 @@ TEST_F(DualRuleSeams, ASecondSolveThatFailsLeavesTheFirstMultipliers) {
     ASSERT_EQ(worse.optimality.refinements_kept, 0);
     Phase::on_refinement = nullptr;
 
-    BasisReason reason = BasisReason::kSolveResidual;
+    BasisReason reason = BasisReason::kNonfiniteSolve; // the one failure with usable factors
     Phase::on_second_solve = [&](LayerOutcome &o) {
         o.event = LayerEvent::kStatus;
         o.reason = reason;
@@ -823,8 +897,11 @@ TEST_F(DualRuleSeams, ANewtonStepWithoutAnEnteringColumnIsGivenUpWhereItStands) 
         const KernelResult r = solve(
             q, Hessian(2, {{0, 0, 0x1p-30}}),
             from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic}, {u, -u}));
-        EXPECT_EQ(r.reason, optimal ? KernelReason::kNone : KernelReason::kBasis);
-        EXPECT_EQ(r.reduced.stationary_kept, optimal ? 1 : 0);
+        EXPECT_EQ(r.reason, optimal     ? KernelReason::kNone
+                            : u == 0.25 ? KernelReason::kStationarity
+                                        : KernelReason::kBasis);
+        EXPECT_EQ(r.reduced.stationary_kept, u == 0.25 ? 1 : 0);
+        EXPECT_EQ(r.reduced.stops_no_descent, u == 0.25 && !optimal ? 1 : 0);
         EXPECT_EQ(r.x, (Point{0.25, -0.25}));
     }
 }
@@ -849,10 +926,9 @@ TEST_F(DualRuleSeams, ANewtonStepWithinTheLimitEndsNoSolve) {
                 solve(q, Hessian(2, {{0, 0, 1.0}}),
                       from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic},
                            {0.0, 0.0}));
-            EXPECT_EQ(r.reason, within  ? KernelReason::kNone
-                                : pivot ? KernelReason::kRankUndecided
-                                        : KernelReason::kFeasibilityUncertified);
-            EXPECT_EQ(r.reduced.stationary_kept, within ? 1 : 0);
+            EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
+            EXPECT_EQ(r.reduced.stationary_kept, 1);
+            EXPECT_EQ(r.reduced.stops_no_descent, within ? 0 : 1);
             EXPECT_EQ(r.x, (Point{0.0, 0.0}));
         }
     }

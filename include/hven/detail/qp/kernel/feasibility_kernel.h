@@ -166,7 +166,7 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but by column (dual_rule) not for a multiplier within the limit of an end. So
+    /// kSizeLimit, but by column (dual_rule) not for a label that does not count against an end. So
     /// it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
@@ -212,7 +212,7 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
-    /// Under the rules by column (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
+    /// Under kOwnGradient (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
     /// There are multipliers of the rows, each 0 or of the right sign for a side that x stands on
     /// up to the limit of the row test, for which the reduced gradient of each variable has the
     /// right sign for the bound it stands on, or is 0 where no bound holds it, up to 10
@@ -470,7 +470,7 @@ struct OptimalityCounters {
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
-    Index refinements_failed = 0;     ///< the second solve has failed, and the first ones stay
+    Index refinements_failed = 0;     ///< the second solve overflowed, and the first ones stay
     // Under the rules by column: released labels put back or held, because their step could not be
     // made and their multiplier is within the limit of an end.
     Index releases_put_back = 0;
@@ -548,7 +548,10 @@ struct ReducedCounters {
     Index stops_newton = 0;       ///< nor so after several full Newton steps on the same labels
     Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
-    Index stops_no_descent = 0;   ///< a Newton step has no certified descent
+    /// A Newton step has no certified descent. By column such a step, or one that cannot be made
+    /// for another reason, is given up, and this counts the ends that are kInexact while one of its
+    /// labels is beyond its limit, if nothing else stopped the loop.
+    Index stops_no_descent = 0;
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;      ///< in the first choice: its pivot was tested, no more
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
@@ -582,8 +585,8 @@ struct ReducedCounters {
                                ///< choice
     Index released_last = 0;   ///< released, but only when no other label was left
     // And one more end, under the same rules.
-    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and together with
-                               ///< the rows of its column one of them is not
+    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and one of them is
+                               ///< not together with what else is left in a column of it
 };
 
 struct KernelResult {

@@ -102,7 +102,8 @@ struct OptimalityState {
     bool ask_newton = false;
     bool asked = false;
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
-    // factors.
+    // factors. A release ends it, new labels of the factor, a reset, a step that is made, new
+    // factors of the basis and, by column, the second chance.
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
