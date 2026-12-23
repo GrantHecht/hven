@@ -446,6 +446,9 @@ struct OptimalityCounters {
     /// 1: under the rules by column the point has failed its tests at columns alone that would pass
     /// at 10 m_j + F_j, the limit up to which this phase gives a label up (ColumnTests).
     Index ends_beyond_exact_limit = 0;
+    Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
+                                      ///< column missed by more than its limit after the first
+    Index refinements_kept = 0;       ///< of these, the ones that came nearer
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none

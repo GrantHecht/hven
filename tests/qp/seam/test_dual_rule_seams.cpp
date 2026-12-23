@@ -241,4 +241,82 @@ TEST_F(DualRuleSeams, AnEndRefusedBetweenTheTwoLimitsIsCounted) {
     }
 }
 
+// min 1e6 x + z with x + z = 1 and z in [0, 1], x basic: y = 1e6. The first solve is said to be off
+// by 1e-2, ten times the limit of x. The second one repairs it, but what it gives is taken only if
+// it comes nearer.
+TEST_F(DualRuleSeams, AMultiplierThatMissesIsRefinedOnce) {
+    Qp q{{{1.0, 1.0}}, {{1.0, 1.0}}, {{-kInf, kInf}, {0.0, 1.0}}};
+    q.cost = {1e6, 1.1e6};
+    const Hessian none(2, {});
+    const KernelStart start =
+        from({LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic}, {1.0, 0.0});
+    KernelResult r = solve(q, none, start);
+    EXPECT_EQ(r.optimality.multiplier_refinements, 0);
+    EXPECT_EQ(r.row_multipliers, Point{1e6});
+    for (const double off : {0.0, 1e-4, 0.5}) { // of the second one
+        SCOPED_TRACE(off);
+        int solves = 0;
+        double unit = 0.0;
+        Phase::on_multipliers = [&](std::span<double> pi, bool) {
+            unit = pi[0] / 1e6; // the row is scaled
+            pi[0] += 1e-2 * unit;
+            ++solves;
+        };
+        Phase::on_refinement = [&](std::span<double> pi) { pi[0] += off * unit; };
+        r = solve(q, none, start);
+        EXPECT_EQ(r.optimality.multiplier_refinements, solves);
+        EXPECT_EQ(r.optimality.refinements_kept, off < 0.5 ? solves : 0);
+        EXPECT_NEAR(r.row_multipliers.at(0), 1e6 + (off < 0.5 ? off : 1e-2), 1e-8);
+        EXPECT_EQ(r.status, off < 0.5 ? KernelStatus::kOptimal : KernelStatus::kInexact);
+    }
+    // Within the limit of 1e-3 nothing is solved a second time.
+    Phase::on_multipliers = [&](std::span<double> pi, bool) { pi[0] += 0.9e-3 * (pi[0] / 1e6); };
+    EXPECT_EQ(solve(q, none, start).optimality.multiplier_refinements, 0);
+    Phase::on_multipliers = [&](std::span<double> pi, bool) { pi[0] += 1e-2 * (pi[0] / 1e6); };
+    EXPECT_EQ(solve(q, none, start, hc::DualRule::kOneScale).optimality.multiplier_refinements, 0);
+}
+
+// Rows b0 + v = 0, b1 + v = 0 and v + z = 0 with the costs K = 1e8 and -K of b0 and b1: in the
+// column of v, which is basic and costs nothing, K and -K cancel, and F_v = 6.7e-8. What it misses
+// is asked beyond m_v + F_v only.
+TEST_F(DualRuleSeams, AMissWithinTheRoundingIsNotRefined) {
+    Qp q{{{1.0, 0.0, 1.0, 0.0}, {0.0, 1.0, 1.0, 0.0}, {0.0, 0.0, 1.0, 1.0}},
+         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+         {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}, {0.0, 1.0}}};
+    q.cost = {1e8, -1e8, 0.0, 1.0};
+    const KernelStart start =
+        from({LabelState::kBasic, LabelState::kBasic, LabelState::kBasic, LabelState::kNonbasic,
+              LabelState::kNonbasic, LabelState::kNonbasic, LabelState::kNonbasic},
+             {0.0, 0.0, 0.0, 0.0});
+    for (const auto &[miss, refined] : {std::pair{4e-8, false}, {2e-7, true}}) {
+        SCOPED_TRACE(miss);
+        Phase::on_multipliers = [&](std::span<double> pi, bool) {
+            pi[2] += miss * (pi[0] / 1e8); // the three rows have one scale
+        };
+        const KernelResult r = solve(q, Hessian(4, {}), start);
+        EXPECT_EQ(r.optimality.multiplier_refinements > 0, refined);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    }
+}
+
+// min 1e6 (x + s) + s^2 / 2 with x + s = 1, s superbasic at 0. With the first multiplier, off by
+// 1e-2, s is worth a step. The second one is off by 1e15, whose rounding is 0.6 in the column of s.
+// It is not taken, and neither are its limits.
+TEST_F(DualRuleSeams, TheLimitsAreThoseOfTheMultipliersThatStay) {
+    Qp q{{{1.0, 1.0}}, {{1.0, 1.0}}, {{-kInf, kInf}, {-1.0, 1.0}}};
+    q.cost = {1e6, 1e6};
+    double unit = 0.0;
+    Phase::on_multipliers = [&](std::span<double> pi, bool) {
+        unit = pi[0] / 1e6;
+        pi[0] += 1e-2 * unit;
+    };
+    Phase::on_refinement = [&](std::span<double> pi) { pi[0] += 1e15 * unit; };
+    const KernelResult r = solve(
+        q, Hessian(2, {{1, 1, 1.0}}),
+        from({LabelState::kBasic, LabelState::kSuperbasic, LabelState::kNonbasic}, {1.0, 0.0}));
+    EXPECT_GT(r.optimality.multiplier_refinements, 0);
+    EXPECT_EQ(r.optimality.refinements_kept, 0);
+    EXPECT_GT(r.reduced.newton_directions, 0);
+}
+
 } // namespace

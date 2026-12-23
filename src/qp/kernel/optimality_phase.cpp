@@ -587,6 +587,10 @@ Solve::Work Solve::read_multipliers() {
     }
     if (options_.dual_rule != cert::DualRule::kOneScale) {
         read_limits();
+        const Work work = refine_multipliers();
+        if (work != Work::kGoOn) {
+            return work;
+        }
     }
     two_.evaluated = two_.multiplier;
     for (Index l = 0; l < total(); ++l) {
@@ -595,6 +599,62 @@ Solve::Work Solve::read_multipliers() {
             two_.evaluated[at(l)] = 0.0;
         }
     }
+    return Work::kGoOn;
+}
+
+double Solve::largest_basic_miss() const {
+    // The y of a basic slack is set to 0. No column with equal sides is basic.
+    double largest = 0.0;
+    for (const Index l : layer_.labels()) {
+        if (!is_slack(l)) {
+            const double limit = limit_of_column(l, Reach::kNewton);
+            const double miss = std::abs(two_.multiplier[at(l)]);
+            largest = std::max(largest, limit > 0.0 ? miss / limit : kInf);
+        }
+    }
+    return largest;
+}
+
+Solve::Work Solve::refine_multipliers() {
+    if (m_ == 0) {
+        return Work::kGoOn;
+    }
+    const double before = largest_basic_miss();
+    if (!(before > 1.0) || !is_finite(before)) {
+        return Work::kGoOn;
+    }
+    ++out_.optimality.multiplier_refinements;
+    const std::span<const Index> labels = layer_.labels();
+    for (std::size_t c = 0; c < labels.size(); ++c) {
+        by_position_[c] = two_.multiplier[at(labels[c])];
+    }
+    const std::vector<double> first = pi_;
+    const LayerOutcome o = layer_.solve_transpose(point(), by_position_, rhs_, superbasic_limit());
+    if (!absorb(o)) {
+        return Work::kEnd;
+    }
+    if (o.event == LayerEvent::kRepaired) {
+        return Work::kDone;
+    }
+    for (std::size_t i = 0; i < pi_.size(); ++i) {
+        pi_[i] += rhs_[i];
+    }
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_refinement) {
+        testing::OptimalityPhaseSeam::on_refinement(pi_);
+    }
+#endif
+    cert::multipliers(columns(), cost_, pi_, two_.multiplier);
+    if (all_finite(two_.multiplier)) {
+        read_limits();
+        if (largest_basic_miss() < before) {
+            ++out_.optimality.refinements_kept;
+            return Work::kGoOn;
+        }
+    }
+    pi_ = first;
+    cert::multipliers(columns(), cost_, pi_, two_.multiplier);
+    read_limits();
     return Work::kGoOn;
 }
 

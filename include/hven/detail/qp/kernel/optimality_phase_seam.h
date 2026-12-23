@@ -57,6 +57,8 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::size_t ledger_lines = kernel::ReleaseLedger::kMostLines;
 
     static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
+    /// May alter the multipliers of the second solve before they are compared with the first ones.
+    static inline thread_local std::function<void(std::span<double>)> on_refinement{};
     static inline thread_local std::function<void(std::span<double>, bool)> on_direction{};
     static inline thread_local std::function<void(std::span<double>)> on_rates{};
     static inline thread_local std::function<void(kernel::EnteringColumn &)> on_entering{};
@@ -98,6 +100,7 @@ struct OptimalityPhaseSeam {
         refuses = nullptr;
         ledger_lines = kernel::ReleaseLedger::kMostLines;
         on_multipliers = nullptr;
+        on_refinement = nullptr;
         on_direction = nullptr;
         on_rates = nullptr;
         on_entering = nullptr;

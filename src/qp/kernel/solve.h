@@ -334,6 +334,10 @@ class Solve {
     // Not for a slack whose row is needed in no column: the rows that lose their multiplier have
     // to be beyond the limit of a column together, and this one beyond its share of that.
     [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
+    // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
+    // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
+    Work refine_multipliers();
+    [[nodiscard]] double largest_basic_miss() const;
     // The limits of the columns and the rows that lose their multiplier, after pi_ was read.
     void read_limits();
     // Those of the columns that belong to a label, at the present gradient and the last pi_.
