@@ -74,12 +74,21 @@ hven_add_test_executable(hven_sqp_tests
 # banners in test_scale_smoke.cpp and test_hs_sweeps.cpp for each member's measured cost.
 
 # Continuation.ProbeBudgetBoundsAFailingProposal takes ~780 s in Debug, above the default ctest
-# timeout. gtest_discover_tests() tests do not exist at configure time (a generated script defines
-# them at ctest time), so set_tests_properties() here would fail to find the test: append a second
-# include file, after gtest_discover_tests()'s own, that raises that one test's TIMEOUT once it is
-# defined.
+# timeout, and 960 to 1300 s in Debug with the address and undefined-behaviour sanitizers.
+# gtest_discover_tests() tests do not exist at configure time (a generated script
+# defines them at ctest time), so set_tests_properties() here would fail to find the test: append a
+# second include file, after gtest_discover_tests()'s own, that raises that one test's TIMEOUT once
+# it is defined. ctest does not know the build's options when it reads that file, so the limit is
+# chosen here.
+if(HVEN_ENABLE_SANITIZERS OR HVEN_ENABLE_MSAN OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(HVEN_PROBE_BUDGET_TEST_TIMEOUT 3600)
+else()
+    set(HVEN_PROBE_BUDGET_TEST_TIMEOUT 1200)
+endif()
+configure_file(cmake/continuation_probe_budget_timeout.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/continuation_probe_budget_timeout.cmake" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/continuation_probe_budget_timeout.cmake")
+    "${CMAKE_CURRENT_BINARY_DIR}/continuation_probe_budget_timeout.cmake")
 
 ################################################################################
 # SQP seam tests (docs/testing.md, "Seam tests"): the equality-basis seam and the ladder seam
