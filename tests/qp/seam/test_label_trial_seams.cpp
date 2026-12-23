@@ -544,6 +544,63 @@ TEST_F(Remembered, UntilTheBasisChanges) {
     }
 }
 
+// ---- where the others have no bound ------------------------------------------------------------
+
+// min -2 x0 + x1^2 / 2 + x2^2 / 2 + (x3^2 / 2 - x3) with x0 <= 0 as a row. x1 is in the factor from
+// the start, and the trial of x2 is refused. x0 goes a little past the row and takes the place of
+// its slack in the basis. From then on a seam takes away every bound, or every factor, of the
+// matrix of x1, so x2 is asked again and cannot join.
+class WithoutTheBoundOfTheOthers : public LabelTrial {
+  protected:
+    KernelResult solve_with(double upper, bool factor_too) {
+        Phase::holds_back = [](hc::Index l) { return l == 2; };
+        answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+        const auto basis_is_another = [this] {
+            return events(trace, TraceKind::kExchange).size() > 0;
+        };
+        (factor_too ? Phase::without_matrix : Phase::without_bound) = basis_is_another;
+        Qp q{{{1.0, 0.0, 0.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, kFree, kFree, {0.0, upper}}};
+        q.cost = {-2.0, 0.0, 0.0, -1.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kNonbasic,
+                              S::kBasic};
+        start.labels.side.assign(5, NonbasicSide::kLower);
+        return solve(q, {{0.0, 0.0, 0.0, 0.0},
+                         {0.0, 1.0, 0.0, 0.0},
+                         {0.0, 0.0, 1.0, 0.0},
+                         {0.0, 0.0, 0.0, 1.0}});
+    }
+};
+
+// x3 is fixed and nothing is to be released. That x2 stays held is no reason to stop before the row
+// is back on its side.
+TEST_F(WithoutTheBoundOfTheOthers, TheEndIsTakenAsEveryOther) {
+    for (const bool factor_too : {false, true}) {
+        SCOPED_TRACE(factor_too);
+        const KernelResult r = solve_with(0.0, factor_too);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+                   {0.0, 0.0, 0.0, 0.0});
+        EXPECT_EQ(r.shift[0], 0.0);
+        EXPECT_EQ(r.counters.resets_b, 1);
+        EXPECT_GE(r.reduced.thaw_without_bound, 1);
+        EXPECT_EQ(r.reduced.stops_no_bound + r.reduced.stops_no_factor, 0);
+        EXPECT_EQ(r.labels.state[2], S::kTemporary);
+    }
+}
+
+// x3 is to be released, and for that the bound is needed. The run that has not brought one is not
+// made again: one at the start, one in the new basis and one with fresh factors before the end.
+TEST_F(WithoutTheBoundOfTheOthers, WhereALabelIsToBeReleasedTheSolveStops) {
+    const KernelResult r = solve_with(1.0, false);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.x[3], 0.0);
+    EXPECT_EQ(r.reduced.stops_no_bound, 1);
+    EXPECT_EQ(r.reduced.thaw_without_bound, 2);
+    EXPECT_EQ(r.reduced.runs, 3);
+    EXPECT_EQ(solve_with(1.0, true).reduced.stops_no_factor, 1);
+}
+
 // ---- a trial that is not finished --------------------------------------------------------------
 
 // min x0^2 + x1^2 + x2^2 / 2 with x0 + x1 = 0, x1 basic: along x0 the curvature is 4. A solution of

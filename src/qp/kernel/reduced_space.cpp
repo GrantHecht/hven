@@ -49,6 +49,7 @@ void Solve::clear_reduced() {
     two_.joined = Joined::kNone;
     two_.had_bound = false;
     two_.newton = false;
+    two_.no_bound_at.reset();
     std::fill(two_.refused.begin(), two_.refused.end(), Refusal{});
     reduced_has_changed();
 }
@@ -155,7 +156,8 @@ void Solve::count_units(const ReducedRun &run) {
 
 Solve::Work Solve::form_reduced(bool bound) {
     if (two_.reduced.size() == 0 ||
-        (two_.reduced.stands() && (two_.curvature.lambda.defined || !bound))) {
+        (two_.reduced.stands() &&
+         (two_.curvature.lambda.defined || !bound || two_.no_bound_at == join_place()))) {
         return Work::kGoOn;
     }
     const std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
@@ -184,6 +186,9 @@ Solve::Work Solve::form_reduced(bool bound) {
         two_.joined = Joined::kNone;
     } else if (!two_.curvature.lambda.defined) {
         out_.reduced.joined_bound_lost += two_.had_bound ? 1 : 0;
+        if (work == Work::kGoOn) { // the whole run was made with the present factors
+            two_.no_bound_at = join_place();
+        }
     }
     two_.had_bound = false;
     return work;
@@ -457,8 +462,10 @@ Solve::Work Solve::thaw() {
         if (work != Work::kGoOn) {
             return work;
         }
-        if (!two_.reduced.stands()) {
-            return stop_undecided(&ReducedCounters::stops_no_factor);
+        if (two_.reduced.size() > 0 && !(two_.reduced.stands() && two_.curvature.lambda.defined)) {
+            // None can join. Whether that ends the phase is asked where a label is to be released.
+            ++out_.reduced.thaw_without_bound;
+            return Work::kGoOn;
         }
         work = read_direction(l, 1.0);
         if (work != Work::kGoOn) {
@@ -481,9 +488,6 @@ Solve::Work Solve::thaw() {
         if (!valid || !(line.model.kappa_lo > 0.0)) {
             refuse_to_join(l, Refusal::Cause::kWithTheOthers);
             continue;
-        }
-        if (two_.reduced.size() > 0 && !two_.curvature.lambda.defined) {
-            return stop_undecided(&ReducedCounters::stops_no_bound);
         }
         if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal)) {
             ++out_.reduced.thaw_refused_pivot;

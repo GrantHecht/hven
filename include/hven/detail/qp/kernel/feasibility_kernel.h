@@ -559,12 +559,14 @@ struct ReducedCounters {
     Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
     // A refusal is remembered while labels join and steps are made.
-    Index thaw_from_memory = 0;  ///< labels held by one that is older than the present factor or
-                                 ///< basis, once for each change of these
-    Index thaw_last_asked = 0;   ///< such labels that were tried again before the end
-    Index thaw_last_joined = 0;  ///< labels that joined in such an iteration
-    Index joined_bound_lost = 0; ///< labels that joined at a minimizer, after which a matrix that
-                                 ///< had a bound, or had no label, had none
+    Index thaw_from_memory = 0;   ///< labels held by one that is older than the present factor or
+                                  ///< basis, once for each change of these
+    Index thaw_last_asked = 0;    ///< such labels that were tried again before the end
+    Index thaw_last_joined = 0;   ///< labels that joined in such an iteration
+    Index thaw_without_bound = 0; ///< choices in which no label could join because the reduced
+                                  ///< Hessian had no bound or no factor already
+    Index joined_bound_lost = 0;  ///< labels that joined at a minimizer, after which a matrix that
+                                  ///< had a bound, or had no label, had none
 };
 
 struct KernelResult {

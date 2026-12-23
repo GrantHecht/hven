@@ -7,6 +7,7 @@
 // within its iterations, beside the state it shares with the feasibility phases (solve.h).
 
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -97,6 +98,9 @@ struct OptimalityState {
     basis::Index labels_joined = 0;
     basis::Index labels_left = 0;
     basis::Index exchanges = 0;
+    // Where the last run over the labels of the factor had no bound: there another one has none
+    // either.
+    std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
     // Until the last label joined at its minimizer the matrix had a bound, or there was no label.
