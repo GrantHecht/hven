@@ -107,6 +107,15 @@ expect('let go, right sign at an upper side', falling,
        freed(falling, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_judged')
 expect('let go, wrong side of the window', window,
        freed(window, [-8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_plain')
+turned = problem([1.0], [], [[1.0]], [0.0], [], [], [0.0], [1.0])  # 1 + y is left over: right sign, by its rounding or more
+for y, wrong in ((-1.0 + 2.0**-53, []), (-1.0 + 2.0**-40, ['let_go'])):
+    r = freed(turned, [0.0], [0.0], [0.0])
+    r['lambda_e'] = [y]
+    expect(f'let go, right sign by {1.0 + y}', turned, r, wrong, 'kernel_judged')
+r = freed(turned, [1.0], [0.0], [0.0])
+r['lambda_e'] = [1.0 - 2.0**-53]
+expect('let go, right sign at an upper side by its rounding', problem([-1.0], [], [[1.0]], [1.0], [], [], [0.0], [1.0]), r, [],
+       'kernel_plain')
 expect('row, a value that is not finite', row, answer([10.0, float('nan')], [], [1.0], [-1.0, 0.0]),
        ['not_first_order'])
 equal = problem([1.0, 3.0], [], [[1.0, 1.0]], [2.0], [], [], [0.0] * 2, [10.0] * 2)
@@ -175,6 +184,35 @@ cut = problem([0.0, 1e-9], saddle, [], [], [], [], [0.0] * 2, [1.0] * 2)
 for sign, wrong in ((1.0, []), (-1.0, ['curvature'])):
     expect(f'curvature, bound, {sign}', cut, answer([0.0] * 2, [], [], [0.0, sign * 1e-9], read=1.0), wrong)
 expect('curvature, inequality with a multiplier', working, answer([0.0] * 2, [], [1.0], [0.0] * 2, read=1.0), [])
+
+# The second reading: an error beside one large entry that belongs to another column, row or variable.
+def expect_own(name, p, r, names):
+    global failed
+    y = list(r['lambda_e']) + list(r['lambda_i'])
+    got = p.own_terms(*map(kernel_judge.fractions, (r['x'], y, r['z'])), [v != 0 for v in r['tr_active']])
+    if got != set(names):
+        failed += 1
+        print(f'FAILED own terms, {name}: {got}, expected {set(names)}')
+
+
+big = 2.0**30
+apart = problem([1e-3, big], [[1.0, 0.0], [0.0, 0.0]], [], [], [], [], [-1.0, 0.0], [1.0, 1.0])
+expect_own('a free column', apart, answer([0.0, 0.0], [], [], [0.0, big]), ['stationarity'])
+expect('not seen by the largest entry', apart, answer([0.0, 0.0], [], [], [0.0, big], read=1.0, report=1.0), [])
+expect_own('a free column at its minimum', apart, answer([-1e-3, 0.0], [], [], [0.0, big]), [])
+expect_own('at the lower side', side, answer([0.0, 0.0], [], [], [0.0, 4.0]), [])  # 2^-30 is within 1e-8
+expect_own('wrong sign at a lower side', large, answer([0.0, 0.0], [], [], [0.0, 4.0]), ['sign'])
+expect_own('wrong sign at an upper side', problem([1e-3], [], [], [], [], [], [0.0], [8.0]),
+           answer([8.0], [], [], [0.0]), ['sign'])
+expect_own('a fixed variable', problem([-5.0], [], [], [], [], [], [2.0], [2.0]), answer([2.0], [], [], [-5.0]), [])
+steep = problem([-1.0, big], [], [], [], [[1.0, 0.0], [0.0, -1.0]], [1.0, 0.0], [-4.0, 0.0], [4.0, 1.0])
+expect_own('rows', steep, answer([1.0, 0.0], [], [1.0, 0.0], [0.0, big]), [])
+expect_own('sign of a row', steep, answer([1.0, 0.0], [], [1.0, -1e-3], [0.0, big]), ['sign'])
+expect_own('a row that is not met', steep, answer([1.0 + 1e-6, 0.0], [], [1.0, 0.0], [0.0, big]), ['rows'])
+expect_own('a slack row with a multiplier', steep, answer([1.0 - 1e-3, 0.0], [], [1.0, 0.0], [0.0, big]),
+           ['complementarity'])
+expect_own('a bound that is not met', steep, answer([1.0, -1e-6], [], [1.0, 0.0], [0.0, big]),
+           ['bounds', 'complementarity', 'rows'])
 
 # The eliminations against a definition: by a congruence with a matrix of determinant 1 the signs are known, and v is checked.
 random.seed(1)

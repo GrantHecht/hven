@@ -37,13 +37,23 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
   wrong_reading   the arm and this file differ on whether 0 is near enough to be compared with
   let_go          `signs_freed_at` is there and `signs_freed` is not 1, or the other way round; or a
                   variable that it names is not exactly on a side of the box with the trust radius, has
-                  a multiplier, or what the other terms leave over there does not have the wrong sign, or
+                  a multiplier, or what the other terms leave over there has the right sign, beyond its rounding, or
                   is more than twice the limit of the arm: 10 times the optimality tolerance, relative to
                   the largest entry of g and H x and at least 1. Twice, for the arm reads it rounded
 Declared convex, and indefinite, but positive semidefinite after such a change: counted and listed, no
 error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
 l/2 sum_j far_j^2, beside the allowance of first order. "Open": over the limit of the work, listed too.
+A second reading, of the "optimal" of every arm and of the walk, decides nothing. It is counted by the
+folder of the dump. The classes above divide an error by the largest entry of a vector, so that one
+large entry elsewhere hides it; here each error stands beside its own terms:
+  stationarity, sign  of column j, with r = g + H x + A'y: beyond the rounding of its k terms, that is
+                      (k + 2) 2^-53 m, more than 10 optimality_tol max(1, m), m = |g_j| + (|H||x|)_j +
+                      (|A|'|y|)_j. Of a variable that is held, only the part of r_j that has the wrong
+                      sign for the nearer side. The sign of a row's y is read against max(1, |y_i|)
+  complementarity     the sum of the products of multiplier and distance is more than 100 feasibility_tol
+  rows, bounds        a miss of more than feasibility_tol + gamma_(n+1) (|a|'|x| + |b|) + (n + |a|_1) eta,
+                      or + gamma_1 |x_j|, with n the entries of the row, eta the smallest double
 To be looked at one by one: an "infeasible" where another arm, or the solve the dump was taken from,
 has a point within 1e-6 of the rows and the box. The proof excludes a feasible point; it does not
 exclude one that violates something by a little."""
@@ -67,6 +77,7 @@ KERNEL = ('kernel', 'kernel_plain', 'kernel_judged')
 VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
 WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading',
          'let_go')
+OWN = ('stationarity', 'sign', 'complementarity', 'rows', 'bounds')
 ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
         'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
 
@@ -196,6 +207,55 @@ class Exact:
         return {'feasibility': self.violation(x)[0], 'sign': sign / scale, 'complementarity': compl,
                 'stationarity': stat / scale}
 
+    def slopes(self, x, y):
+        """By column: |g_j| + (|H||x|)_j + (|A|'|y|)_j, and the rounding of g + H x + A'y in double."""
+        size, count = [abs(v) for v in self.g], [2] * self.n
+        for i, j, v in self.h:
+            size[i] += abs(v * x[j])
+            count[i] += 1
+        for i, j, v in self.rows:
+            size[j] += abs(v * y[i])
+            count[j] += 1
+        return size, [k * F(1, 2**53) * s for k, s in zip(count, size)]
+
+    def own_terms(self, x, y, z, held):
+        """What fails when each error is read against its own terms, a set of names of OWN."""
+        u, eta, fails = F(1, 2**53), F(1, 2**1074), set()
+        slope, rounding = self.slopes(x, y)
+        size, entries = [abs(b) for b in self.b], [1] * len(self.b)
+        for i, j, v in self.rows:
+            size[i] += abs(v * x[j])
+            entries[i] += 1
+        tol, gap = 10 * F(self.optimality_tol), F(0)
+        rest = [g + h + a for g, h, a in zip(self.g, self.curved(x), self.transposed(y))]
+        for j, (v, lo, up) in enumerate(zip(x, self.lo, self.up)):
+            away = [None if lo is None else abs(v - lo), None if up is None else abs(up - v)]
+            near = min((a for a in away if a is not None), default=F(0))
+            low = away[0] == near
+            for miss in (F(0) if lo is None else lo - v, F(0) if up is None else v - up):
+                if miss > F(self.feasibility_tol) + u / (1 - u) * abs(v):
+                    fails.add('bounds')
+            if lo == up and lo is not None:
+                continue
+            fixed = held[j] or z[j] != 0 or v in (lo, up)
+            miss = abs(rest[j]) if not fixed else -rest[j] if low else rest[j]
+            if miss - rounding[j] > tol * max(F(1), slope[j]):
+                fails.add('sign' if fixed else 'stationarity')
+            gap += abs(rest[j] if held[j] else z[j]) * near
+        for i, ax in enumerate(self.times(x)):
+            miss = abs(ax - self.b[i]) if i < self.me else ax - self.b[i]
+            share = entries[i] * u
+            if miss > (F(self.feasibility_tol) + share / (1 - share) * size[i] +
+                       (entries[i] - 1 + self.row_norm[i]) * eta):
+                fails.add('rows')
+            if i >= self.me:
+                if -y[i] > tol * max(F(1), abs(y[i])):
+                    fails.add('sign')
+                gap += max(y[i], F(0)) * max(-miss, F(0))
+        if gap > 100 * F(self.feasibility_tol):
+            fails.add('complementarity')
+        return fails
+
     def zero(self):
         """Whether 0 is in the real box, and the largest amount by which it misses a row."""
         inside = all((lo is None or lo <= 0) and (up is None or up >= 0)
@@ -273,8 +333,10 @@ def let_go(p, r, x, y, z):
     curved = p.curved(x)
     rest = [g + h + a for g, h, a in zip(p.g, curved, p.transposed(y))]
     limit = 20 * F(p.optimality_tol) * max([F(1)] + [abs(v) for v in p.g] + [abs(v) for v in curved])
+    rounding = p.slopes(x, y)[1]
     wrong = [z[j] == 0 and abs(rest[j]) <= limit and
-             (x[j] == p.lo[j] and rest[j] < 0 or x[j] == p.up[j] and rest[j] > 0) for j in named]
+             (x[j] == p.lo[j] and rest[j] < rounding[j] or x[j] == p.up[j] and -rest[j] < rounding[j])
+             for j in named]
     return all(wrong)
 
 
@@ -368,6 +430,7 @@ def judge(args):
     urgent, lost, listed, rows = [], [], [], []
     work = {a: [] for a in KERNEL}
     misses = {a: [] for a in KERNEL}
+    own, below = collections.defaultdict(collections.Counter), []
     lifted = {s.strip() for s in open(args.lifted)} if args.lifted else set()
     for i in [s.strip() for s in open(args.list) if s.strip()]:
         results = {a: load(args.rundir, i, a) for a in ('base', 'wit', 'ipqp', 'ssn') + KERNEL}
@@ -387,6 +450,17 @@ def judge(args):
             if rel <= TOL:
                 near[a] = (float(plain), p.value(fractions(x)))
         base = results.get('base', {}).get('status', 'not run')
+        for a, r in results.items():
+            if r['status'] == 'optimal' and a in ('base',) + KERNEL:
+                given = [r['x'], list(r['lambda_e']) + list(r['lambda_i']), r['z']]
+                if [len(v) for v in given] == [p.n, p.me + p.mi, p.n] and all(finite(v) for v in given):
+                    fails = p.own_terms(*map(fractions, given), [v != 0 for v in r['tr_active']])
+                    cell = own[a, os.path.dirname(i)]
+                    cell['answers'] += 1
+                    cell['any'] += bool(fails)
+                    cell.update(fails)
+                    if fails:
+                        below.append(f'{a} {", ".join(n for n in OWN if n in fails)}: {i}')
         for arm in KERNEL:
             if arm not in results:
                 continue
@@ -490,6 +564,15 @@ def judge(args):
     print('\n'.join(lost))
     print(f'\n## One by one: {len(listed)}\n')
     print('\n'.join(listed))
+    print('\n## "Optimal" read against its own terms: decides nothing\n')
+    print('| arm | folder | answers | fail | ' + ' | '.join(OWN) + ' |\n|---|---|' + '---:|' * (len(OWN) + 2))
+    total = collections.defaultdict(collections.Counter)
+    for (a, folder), c in own.items():
+        total[a, 'all'].update(c)
+    shown = {k: c for k, c in own.items() if c['any']}
+    for (a, folder), c in sorted(total.items()) + sorted(shown.items()):
+        print(f'| {a} | {folder} | ' + ' | '.join(str(c[n]) for n in ('answers', 'any') + OWN) + ' |')
+    print('\n' + '\n'.join(below))
     if args.rows:
         with open(args.rows, 'w') as f:
             f.write('\t'.join(['id', 'arm', 'n', 'me', 'mi', 'radius', 'status', 'reason', 'wrong',

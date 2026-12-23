@@ -72,9 +72,9 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 (not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
 the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. `kernel_judged` is `kernel`
 with the default bounds of the SQP driver for an inexact answer: one that misses them is refused, and `k signs_freed`
-is 1 for an answer that meets them after sides were let go. `signs_freed_at K` after `tr_active` names those
-variables, one index (from 0) a line, and is there only then. Of the `k` lines
-of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
+is 1 for an answer that meets them after sides were let go; such an answer is `inexact`, never `optimal`.
+`signs_freed_at K` after `tr_active` names those variables, one index (from 0) a line, and is there only
+then. Of the `k` lines of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
 lists its own. What is new in it:
 
 - `status refused`, with the adapter's reason: there is no answer. `judge.py` counts it with
@@ -101,8 +101,9 @@ python3 better_point.py list.txt $HVB_DATA/qp-corpus runs/kernel better.tsv
 ```
 
 or `QPH_PER_ARM=1 run_pool.py replay ...` with the same arms, and then `judge.py` against the oracles
-and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty. `judge --lifted IDS` gives
-the main subproblems with the extra variables of a quasi-Newton Hessian a column of their own; the
+and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty. Its table
+"read against its own terms" counts the `optimal` of the walk and the kernel whose errors are hidden by a
+large entry elsewhere; it decides nothing. `judge --lifted IDS` gives the main subproblems with the extra variables of a quasi-Newton Hessian a column of their own; the
 manifests show them by a larger `n` than the same problem has in a run with exact Hessians.
 
 ## Reading the table
