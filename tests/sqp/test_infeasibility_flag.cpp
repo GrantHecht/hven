@@ -179,12 +179,14 @@ TEST(InfeasibilityFlag, ANonFiniteLastEvaluationOfAScaledSolveIsNoProof) {
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     ASSERT_TRUE(r.scaling.active);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
-    // The last evaluation is the one in the caller's units at the returned point.
+    // The last evaluation is the one in the caller's units at the returned point. Where it fails,
+    // nothing is known about the constraints there, and the verdict goes with the proof.
     Model poisoned = scaled_pair();
     poisoned.poisoned_call = clean.calls;
     const SqpResult p = solve(poisoned, opts);
     EXPECT_EQ(poisoned.calls, clean.calls);
-    EXPECT_EQ(p.status, SolveStatus::kInfeasible);
+    EXPECT_EQ(p.status, SolveStatus::kNumericalError) << p.message;
+    EXPECT_EQ(p.stop_reason, StopReason::kNonFiniteIterate);
     EXPECT_FALSE(p.infeasibility_certified);
 }
 
