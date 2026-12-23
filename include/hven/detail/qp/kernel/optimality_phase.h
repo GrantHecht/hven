@@ -56,8 +56,11 @@
 /// F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a held one that
 /// joins without a move, a sign that stays open, a slope without a certificate. A slack has none of
 /// its own. It counts as beyond where the rows that the tests would give the multiplier 0 are
-/// beyond the limit of a column together, and it is beyond its share of that. A label that is
-/// refused or open within 10 m_j + F_j is no reason against an end.
+/// beyond the limit of a column together, and it is beyond its share of that. Where the
+/// question is whether an end is possible, the multiplier of a column and the rows that would lose
+/// theirs are taken together against 10 m_j + F_j: two labels that are each within it can be beyond
+/// it in one column. A label within its limit whose step cannot be made is put back, or held if it
+/// has moved, and the others have their turn.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs

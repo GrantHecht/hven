@@ -56,6 +56,7 @@ void Solve::clear_reduced() {
 void Solve::reduced_has_changed() {
     two_.newton_steps = 0;
     two_.stationary = false;
+    two_.aside = false;
 }
 
 void Solve::join(Index l) {

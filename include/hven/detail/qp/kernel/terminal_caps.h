@@ -190,8 +190,8 @@ struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
     Index failed = 0;          ///< columns
-    /// Of these, the ones that would pass at 10 m_j + F_j: so far a loop may leave a label. Such a
-    /// column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
+    /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column. Such
+    /// a column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
     Index beyond_exact_limit = 0;
     /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
     Index by_solve_room = 0;
@@ -301,8 +301,9 @@ struct TerminalCaps {
 /// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
 /// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is
 /// read AFTER (a) and (b): a row that has lost its multiplier holds nothing. A bound counts as
-/// strictly active only if |z_j| > F_j: with an exact sum the sign of z_j is certain for this y,
-/// but y is that of a solve.
+/// strictly active only if |z_j| > F_j, a row only if |a_ij y_i| > F_j in some column with a test,
+/// and one without an entry in such a column is not asked, because it restricts no direction:
+/// with an exact sum the sign of z_j is certain for this y, but y is that of a solve.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
 /// changed by at most 10 m_j + F_j, the sides by at most the limit of test 1. That is a backward
 /// error; it says nothing about the distance to a minimizer of the given problem.

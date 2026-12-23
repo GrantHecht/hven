@@ -84,7 +84,7 @@ class Solve {
     // Mostly of the optimality phase. kDone: the iteration is over. kAgain: the factors were made
     // anew, so the choice is too. kGoOn: the part asked for is done.
     // kAllRefused: as kTerminal, but there are labels to release, and the ledger refuses each of
-    // them.
+    // them, or their step could not be made and an end cannot do without it.
     enum class Work { kGoOn, kDone, kAgain, kTerminal, kAllRefused, kUnbounded, kEnd };
     enum class Move { kNothing, kMade, kEnd };
 
@@ -338,9 +338,18 @@ class Solve {
     // Not for a slack whose row is needed in no column: the rows that lose their multiplier have
     // to be beyond the limit of a column together, and this one beyond its share of that.
     [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
+    // Whether a label with this multiplier, beyond kWork, speaks against an end if it is left as it
+    // is. By column its multiplier and the rows that lose theirs are taken together against kKept:
+    // two labels that are each within it can be beyond it in one column. Of the rows one counts
+    // that has more than its share of m_j, so that nothing falls between two of them.
+    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
+    // If the second solve fails, the first ones stay.
     Work refine_multipliers();
+    // The multiplier of a basic slack is 0, and a solve can leave its rounding there. The tests of
+    // the end set it to 0, and what it had then shows in the columns of its row. So here.
+    void drop_basic_slacks();
     [[nodiscard]] double largest_basic_miss() const;
     // The limits of the columns and the rows that lose their multiplier, after pi_ was read.
     void read_limits();
@@ -429,7 +438,18 @@ class Solve {
     // The Newton step that a label put back has asked for is not made. It was a question, and may
     // not end the solve: x and everything else is what it was before, and is kept as stationary.
     [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
+    // The step along the present direction has not been made, and an end does not need it: that
+    // question, or, under the rules by column, a label or a Newton step whose labels are each
+    // within their limit. cost_ belongs to the present x.
+    [[nodiscard]] bool step_may_be_dropped();
+    // The same of the carried label, by its slope along the direction.
+    [[nodiscard]] bool slope_is_within(double slope);
     Work give_up_step();
+    // Gives up the step, or puts the carried label back, or holds it if it has moved, and the
+    // others have their turn.
+    Work drop_step();
+    // Whether a label was put back so at this x, with this factor and basis.
+    [[nodiscard]] bool is_set_aside(Index l) const;
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
 

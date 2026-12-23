@@ -261,9 +261,9 @@ inline void write(Line &l, const FinishedPoint &f) {
 // What the optimality phase adds: the multipliers, the tests of the finished point, its counters.
 // A new member is noticed by its size. Left out, because an older kernel lacks them: row_sides,
 // proofs, derived_sides, of the optimality phase the counters from releases_turned to
-// refinements_kept, and those of the reduced space from stops_passed_over.
+// releases_put_back, and those of the reduced space from stops_passed_over.
 inline void write_optimality(Line &l, const KernelResult &r) {
-    static_assert(sizeof(OptimalityCounters) == 53 * sizeof(Index));
+    static_assert(sizeof(OptimalityCounters) == 55 * sizeof(Index));
     l.name("y");
     l.put(r.row_multipliers);
     l.name("z");
@@ -282,8 +282,8 @@ inline void write_optimality(Line &l, const KernelResult &r) {
     write(l, r.optimality);
     l.name("reduced");
     static_assert(offsetof(ReducedCounters, stops_passed_over) ==
-                  sizeof(ReducedCounters) - 16 * sizeof(Index));
-    l.counters(r.reduced, 16);
+                  sizeof(ReducedCounters) - 17 * sizeof(Index));
+    l.counters(r.reduced, 17);
 }
 
 inline std::string input_text(const KernelInput &in, const KernelStart &start) {

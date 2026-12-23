@@ -166,14 +166,15 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit. So it does if a repair leaves more superbasics than this.
+    /// kSizeLimit, but by column (dual_rule) not for a multiplier within the limit of an end. So
+    /// it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
     /// What the multipliers of the optimality phase are measured with. No public option leads here.
     /// With one scale the phase works to 10 optimality_tolerance times the largest entry of c and
-    /// H x and the tests of the end take the same. By column the phase works to a tenth of what the
-    /// tests take (dual_limits.h).
+    /// H x, or 1 if that is larger, and the tests of the end take the same. By column the phase
+    /// works to a tenth of what the tests take (dual_limits.h).
     cert::DualRule dual_rule = cert::DualRule::kOneScale;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
@@ -212,14 +213,18 @@ enum class KernelStatus : std::uint8_t {
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
     /// Under the rules by column (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
-    /// There are multipliers of the right signs, each on a side that x stands on up to the row's
-    /// tolerance, for which the reduced gradient of each variable has the right sign up to 10
+    /// There are multipliers of the rows, each 0 or of the right sign for a side that x stands on
+    /// up to the limit of the row test, for which the reduced gradient of each variable has the
+    /// right sign for the bound it stands on, or is 0 where no bound holds it, up to 10
     /// optimality_tolerance times the larger of 1 and its own entry of c + H x, plus an allowance
     /// for the rounding of its terms. So x satisfies the first-order conditions exactly, and for a
     /// convex problem is the exact minimizer, of a problem in which only the costs and the sides of
-    /// the rows are changed: the costs by at most that amount, the sides by at most the row
-    /// tolerance. H, A and the bounds are as given. This says nothing about the distance to a
-    /// minimizer of the given problem. finished->caps.by_column has the largest quotients.
+    /// the rows are changed: the costs by at most that amount, the sides by at most the feasibility
+    /// tolerance plus an allowance for rounding that grows with |a_i|'|x| and the side
+    /// (cert::read_rows). H and A are as given, and so are the bounds, those of a trust region
+    /// included; but two bounds of a variable that cross within the tolerance are one value, their
+    /// midpoint. This says nothing about the distance to a minimizer of the given problem.
+    /// finished->caps.by_column has the largest quotients.
     kOptimal,
     /// One of these conditions is not met: the reason. Either nothing was left to release, or the
     /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a
@@ -465,6 +470,10 @@ struct OptimalityCounters {
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
+    Index refinements_failed = 0;     ///< the second solve has failed, and the first ones stay
+    // Under the rules by column: released labels put back or held, because their step could not be
+    // made and their multiplier is within the limit of an end.
+    Index releases_put_back = 0;
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none
@@ -570,6 +579,9 @@ struct ReducedCounters {
     Index joins_held = 0;        ///< labels that brought no bound there and were held
     Index joined_bound_lost = 0; ///< that joined without one the second time, although the others
                                  ///< had one, or there were none
+    // And one more, under the rules by column.
+    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and together with
+                               ///< the rows of its column one of them is not
 };
 
 struct KernelResult {
