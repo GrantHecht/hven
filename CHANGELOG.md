@@ -234,11 +234,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   constraints linearized at the returned point have no solution within the variable bounds,
   whatever the length of the step, proved in exact arithmetic. Before, it meant that the
   restoration phase had converged at an infeasible point, with a slope of the violation below
-  `common.optimality_tol`; a feasible problem with a small slope could get it. The status is
-  unchanged: such solves still end `kInfeasible`, now often without the flag, above all when
-  variables have no bounds. `infeasibility_second_order` keeps its value there. The flag proves
-  the problem itself infeasible only for affine equality and convex inequality constraints, and
-  only if the values and derivatives of the caller's functions are exact.
+  `common.optimality_tol`; a feasible problem with a small slope could get it. **A solve that
+  returned true before can return false now**, also on a problem that is infeasible, above all when
+  variables have no bounds; code that reads false as "no local infeasibility found" must read the
+  status and the stop reason instead. With `sqp.restoration_proximity` above 0 a solve that returned
+  false can also return true. The status is unchanged: such solves still end `kInfeasible`, a wrong
+  one on a feasible problem included. `infeasibility_second_order` keeps its value there. The flag
+  proves the problem itself infeasible only for affine equality and convex inequality constraints,
+  and only if the values and derivatives of the caller's functions are exact.
 - **Added: a proved distance in the message of an uncertified `kInfeasible`.** Where it can be
   proved, the message says that every solution of the linearized constraints within the variable
   bounds moves at least one variable by more than a stated distance, in a direction in which it has
