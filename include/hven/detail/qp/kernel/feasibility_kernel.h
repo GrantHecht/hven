@@ -539,7 +539,7 @@ struct ReducedCounters {
     Index thaw_last_asked = 0;   ///< such labels that were tried again before the end
     Index thaw_last_joined = 0;  ///< labels that joined in such an iteration
     Index joined_bound_lost = 0; ///< labels that joined at a minimizer, after which a matrix that
-                                 ///< had a bound had none
+                                 ///< had a bound, or had no label, had none
 };
 
 struct KernelResult {

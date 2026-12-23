@@ -98,7 +98,7 @@ struct OptimalityState {
     basis::Index exchanges = 0;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // The matrix had a bound until the last label joined at its minimizer.
+    // Until the last label joined at its minimizer the matrix had a bound, or there was no label.
     bool had_bound = false;
     std::vector<std::uint8_t> no_room; // by label, never cleared
 

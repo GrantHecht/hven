@@ -47,6 +47,7 @@ void Solve::clear_reduced() {
     two_.reduced.clear();
     two_.curvature = {};
     two_.joined = Joined::kNone;
+    two_.had_bound = false;
     two_.newton = false;
     std::fill(two_.refused.begin(), two_.refused.end(), Refusal{});
     reduced_has_changed();
@@ -58,9 +59,9 @@ void Solve::reduced_has_changed() {
 }
 
 void Solve::join(Index l) {
+    two_.had_bound = two_.curvature.lambda.defined || two_.reduced.size() == 0;
     two_.reduced.join(l);
     ++two_.labels_joined;
-    two_.had_bound = two_.curvature.lambda.defined;
     two_.curvature = {};
     two_.joined = Joined::kMinimizer;
     reduced_has_changed();
@@ -393,8 +394,9 @@ bool Solve::refusal_stands(Index l) const {
     }
 #endif
     // In another basis the matrix is another one, and so is the column of the label. That its own
-    // error is still too large there is an expectation and no proof. If it is wrong, the question
-    // before the end finds it.
+    // error is still too large there is an expectation and no proof. The exchange has updated the
+    // factors: they are made anew before the end, which ends the refusal. With
+    // KernelOptions::refactor_before_end off the question before the end does.
     return own || (r.at.exchanges == here.exchanges && r.at.left == here.left);
 }
 

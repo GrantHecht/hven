@@ -358,8 +358,9 @@ bool ReducedFactor::accepts(double curvature, const KeptBound &kept, double diag
     }
     const double unit = reduced_unit(diagonal);
     const FpEnvGuard guard;
-    // Each term is below 2, unless its unit is at the end of the range. A sum that is not finite
-    // leaves a limit that nothing is above.
+    // Each term is below 2, unless its unit is at the end of the range, or those kept are of an
+    // older matrix: after an exchange whose new run had no bound. The limit is then another one,
+    // and no bound rests on it. A sum that is not finite leaves a limit that nothing is above.
     double trace = unit * diagonal * unit;
     for (std::size_t j = 0; j < labels_.size() && kept.lambda.defined; ++j) {
         const std::span<const double> column =

@@ -1036,6 +1036,39 @@ TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
     EXPECT_EQ(r.reduced.thaw_last_asked, 0);
 }
 
+// ---- a bound that a label takes away -----------------------------------------------------------
+
+// min x0^2 / 2 + x1^2 / 2 with x0 + x1 = 2 and x1 >= 0: x1 is released at 0 and joins at (1, 1) as
+// the first label of the factor. x2 has no curvature and is held; it asks for the bound of the
+// matrix, and a seam takes every one away. Without a label there was nothing that needed one, so x1
+// is counted. If the basis is repaired before the bound is asked for, a new factor is chosen, and
+// no label of that one has joined at a minimizer.
+TEST_F(ReducedSpaceSeams, ABoundIsLostByTheFirstLabelTooAndNotByAChosenOne) {
+    const Qp q{{{1.0, 1.0, 0.0}}, {{2.0, 2.0}}, {kFree, {0.0, 10.0}, kFree}};
+    const std::vector<Point> h{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 0.0}};
+    for (const bool repaired : {false, true}) {
+        SCOPED_TRACE(repaired);
+        reset();
+        Phase::without_bound = [] { return true; };
+        Phase::refuses_end_point = [&, done = false]() mutable {
+            if (repaired && !std::exchange(done, true)) {
+                Lu::on_solve = [k = 0](Lu::Solve, std::span<double> out) mutable {
+                    if (k++ == 0) {
+                        spoil_one(Fault::kDependent, 0, out);
+                    }
+                };
+            }
+            return false;
+        };
+        const KernelResult r = solve(q, h);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+        EXPECT_EQ(r.optimality.repaired_columns, repaired ? 1 : 0);
+        EXPECT_EQ(r.reduced.joined, 1);
+        EXPECT_GE(r.reduced.runs, 1);
+        EXPECT_EQ(r.reduced.joined_bound_lost, repaired ? 0 : 1);
+    }
+}
+
 // ---- cost ---------------------------------------------------------------------------------------
 
 // x0 alone in the factor, which has no bound and gets none, beside labels without a curvature: each
