@@ -433,6 +433,31 @@ TEST_F(KernelQpAdapterSigns, ASideWithinTheToleranceOfTheStationarityIsLetGo) {
     expect_sums();
 }
 
+// The reading forms the multipliers of the bounds anew. Here every number of the kernel is finite,
+// and 2^40 lambda = 2^1040 is not.
+TEST_F(KernelQpAdapterSigns, AMultiplierThatOverflowsInTheReadingIsNoAnswer) {
+    qp.Ai = SpMatRM(1, 3);
+    qp.Ai.insert(0, 0) = 0x1p40;
+    qp.bi = Vec::Zero(1);
+    double multiplier = -1.0;
+    const auto end = Seam::on_result;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        r.labels.state.push_back(kernel::LabelState::kNonbasic);
+        r.labels.side.push_back(kernel::NonbasicSide::kUpper);
+        r.row_multipliers = {multiplier};
+    };
+    KernelQpAnswer a = adapter.solve({.qp = qp, .compare_with_zero = false});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+    EXPECT_EQ(a.solution.z(0), 0x1p20 + 0x1p40);
+    multiplier = -0x1p1000;
+    a = adapter.solve({.qp = qp, .compare_with_zero = false});
+    EXPECT_EQ(a.refusal, Refusal::kNotFinite);
+    EXPECT_EQ(a.solution.z.size(), 0);
+    expect_sums();
+}
+
 TEST_F(KernelQpAdapterSigns, AnUpperSideIsLetGoToo) {
     qp.g(1) = -kWrong;
     end_at(8.0, kernel::NonbasicSide::kUpper);

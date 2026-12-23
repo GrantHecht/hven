@@ -744,6 +744,9 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     if (s.status == QpStatus::kInexact) {
         // The caller judges it by the numbers of the reading, so it gets what was read: the bounds
         // as priced there, also of a variable on a bound at which the kernel does not hold it.
+        if (!z.allFinite()) {
+            return Refusal::kNotFinite;
+        }
         c.priced = z;
         s.z = std::move(z);
         (void)certified_bound_export(cut, s.x, s.z, s.bound_state);
