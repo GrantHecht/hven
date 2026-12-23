@@ -114,37 +114,57 @@ TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
     EXPECT_NEAR(r.x[0], 90.0, 1e-10);
 }
 
-// y is basic and on its bound, and no column can replace it. The seam gives it a rate towards the
-// bound, too small for a pivot and larger than noise: the step has the length 0 and its side cannot
-// be added.
-TEST_F(AskedNewtonStep, BeforeASideThatCannotBeAddedDoesNotEndTheSolve) {
-    Qp q{{{0.0, 0.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}, {0.0, 5.0}}};
-    q.cost = {-9.0 * kEps, -15.0 * kEps, 0.0};
-    KernelInput in = q.input();
-    const std::vector<hc::Index> outer{0, 2, 4, 4};
-    const std::vector<hc::Index> inner{0, 1, 0, 1};
-    const Point values{1.0, 3.0, 3.0, 10.0};
-    in.hessian = {3, outer.data(), inner.data(), values.data()};
-    in.optimality_tolerance = kEps;
-    in.feasibility_tolerance = kEps;
-    KernelStart start;
-    start.kind = StartKind::kWarm;
-    start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kBasic,
-                          LabelState::kNonbasic};
-    start.labels.side.assign(4, NonbasicSide::kLower);
-    int calls = 0;
-    Phase::on_rates = [&](std::span<double> rate) {
-        if (++calls == 1) {
-            rate[2] = -1e-12 * std::abs(rate[0]);
-        }
+// x0 and x1 as before, and y is basic and on its bound. No input gives y a rate in the asked step:
+// the seam does.
+class AskedStepAtABound : public AskedNewtonStep {
+  protected:
+    static void expect_that_a_rate_does_not_end_the_solve(double size) {
+        Qp q{{{0.0, 0.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}, {0.0, 5.0}}};
+        q.cost = {-9.0 * kEps, -15.0 * kEps, 0.0};
+        KernelInput in = q.input();
+        const std::vector<hc::Index> outer{0, 2, 4, 4};
+        const std::vector<hc::Index> inner{0, 1, 0, 1};
+        const Point values{1.0, 3.0, 3.0, 10.0};
+        in.hessian = {3, outer.data(), inner.data(), values.data()};
+        in.optimality_tolerance = kEps;
+        in.feasibility_tolerance = kEps;
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kBasic,
+                              LabelState::kNonbasic};
+        start.labels.side.assign(4, NonbasicSide::kLower);
+        int calls = 0;
+        Phase::on_rates = [&](std::span<double> rate) {
+            if (++calls == 1) {
+                rate[2] = -size * std::abs(rate[0]);
+            }
+        };
+        const KernelResult r = minimize(in, start, {});
+        EXPECT_GE(calls, 2);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+        EXPECT_EQ(r.x[1], 0.0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
+        EXPECT_EQ(r.optimality.releases_turned, 2);
+    }
+};
+
+// Too small for a pivot and larger than noise, and no column can replace y: the step has the length
+// 0 and its side cannot be added.
+TEST_F(AskedStepAtABound, ASideThatCannotBeAddedDoesNotEndTheSolve) {
+    expect_that_a_rate_does_not_end_the_solve(1e-12);
+}
+
+// Large enough, but every column that could replace y is barred.
+TEST_F(AskedStepAtABound, ASideWithoutAColumnThatMayEnterDoesNotEndTheSolve) {
+    int asked = 0;
+    Phase::on_entering = [&](EnteringColumn &c) {
+        ++asked;
+        c.entry = 1.0;
+        c.allowed = false;
     };
-    const KernelResult r = minimize(in, start, {});
-    EXPECT_GE(calls, 2);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
-    EXPECT_EQ(r.x[1], 0.0);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_EQ(r.optimality.releases_turned, 2);
+    expect_that_a_rate_does_not_end_the_solve(1.0);
+    EXPECT_EQ(asked, 1);
 }
 
 TEST_F(AskedNewtonStep, ToAnEndPointThatFailsDoesNotEndTheSolve) {

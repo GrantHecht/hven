@@ -1387,6 +1387,9 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
         return work;
     }
     if (choice.index < 0) {
+        if (!moved && step_was_asked()) {
+            return give_up_step();
+        }
         const Work ask =
             before_end(KernelReason::kBasis, moved ? EndOf::kCommittedStep : EndOf::kTrial);
         if (ask == Work::kGoOn) {
