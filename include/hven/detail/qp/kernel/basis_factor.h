@@ -70,8 +70,8 @@ enum class BasisReason : std::uint8_t {
     kTerminalResidual,    ///< the same, at an exit test
     kLuOutOfStorage,      ///< the storage cap was reached
     kLuInternalError,     ///< the LU library reported an unexpected condition
-    kLuContractViolation, ///< the kernel misused the LU library or broke a rule of its own (a
-                          ///< defect)
+    kLuContractViolation, ///< a defect: the kernel misused the LU library or broke a rule of its
+                          ///< own, or a repair was to exchange a column or row that it cannot
     kRepairNsCap,         ///< a repair left more superbasics than the caller's limit
     kRepairNoEvidence,    ///< a repair had no column to remove
     kRepairBarred,        ///< progress needs a column barred from the basis

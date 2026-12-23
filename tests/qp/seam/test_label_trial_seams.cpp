@@ -492,6 +492,22 @@ TEST_F(Remembered, NotWhereAllAreRefused) {
     EXPECT_EQ(r.reduced.thaw_last_joined, 1);
 }
 
+// x1 is asked again first, and joins. With it x3 has a price that the ledger lets pass, and the
+// second chance is not taken.
+TEST_F(Remembered, BeforeTheSecondChance) {
+    Qp q{{}, {}, {kFree, kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, 0.0, -1.0};
+    Phase::refuses = [this](hc::Index l) { return l == 3 && tried.size() < 4; };
+    refuse_first(1, 1, false);
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 1.0}));
+    EXPECT_EQ(r.reduced.thaw_last_joined, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
 // x0 in [-1/4, 10] and x1 join, x2 is refused. x3 >= 0 with the cost -7/8 and the term x0 x3 / 2
 // moves along (-1/2, 0, 0, 1), with the curvature 3/4, until x0 is at -1/4 after 1/2, and goes on
 // alone for 1/2, where it is tried. The factor has x1 and x3 now. That can be reason enough for x2:

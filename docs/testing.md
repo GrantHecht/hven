@@ -1900,6 +1900,23 @@ chosen place shows what is said of the point there, not that the loop would have
   without the marks. For a label that is held because another side was added there is a test,
   `ALabelHeldAtAnotherSideIsNotSetAside`.
 
+**Rules without a test of their own.** Tests run this code, but none would fail without the rule:
+
+* The last question before an end is put only to held labels whose multiplier is within the limit up to which a label is
+  kept. No test shows what it would do to the others whose refusal still stands. Without that refusal a label asks for
+  its place in the factor again: if the factor is full, its second time at its minimizer ends the solve with
+  `kSuperbasicLimit`, where it is now held. It would also be released before its turn.
+* A held label with whose multiplier the end passes is left out before the ledger of releases is asked. No test shows
+  the other order. A ledger that refuses such a label takes no milestone from then on: it stays in force to the end,
+  costs its time again, and can refuse later releases.
+* A label at a side is released in its order whether or not a trial has refused it. No test shows what the rule for held
+  labels would do to it: it would be left as it is where the end passes with its multiplier. The point would still be
+  within its limits, but the objective could be larger. If the finished point drops the multiplier of a row that the
+  loop still counts, the point could also fail its test (`cert::passing_limit()`).
+* The step of a label that is released when no other is left may be dropped for the second chance only before the label
+  has moved. No test shows this for one that has moved to a side of a basic label where no column can enter the basis:
+  the end is `kBasis`, and without the condition the label would be held and the solve go on.
+
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
 (`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and

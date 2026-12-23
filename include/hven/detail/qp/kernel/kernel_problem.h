@@ -33,9 +33,10 @@ struct KernelInput {
     std::span<const double> cost;
     /// Both triangles, sorted; outer == nullptr means H = 0.
     cert::SymCsrView hessian{0, nullptr, nullptr, nullptr};
-    /// x is kept within this distance of the point of its bounds nearest 0, in every coordinate. An
+    /// x is kept within this distance of the point of its bounds nearest 0, in every coordinate;
+    /// for a pair of bounds that cross and is opened, of its midpoint as rounded (SnappedPair). An
     /// end of that range that is no double is the next one towards the centre
-    /// (cert::window_around_origin).
+    /// (cert::window_around_origin, cert::window_around).
     double trust_radius = std::numeric_limits<double>::infinity();
     double feasibility_tolerance = 1e-9;
     double optimality_tolerance = 1e-9;
