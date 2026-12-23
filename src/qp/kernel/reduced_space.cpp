@@ -510,7 +510,8 @@ Solve::Work Solve::thaw() {
             valid = read();
         }
         if (!valid || !(line.model.kappa_lo > 0.0)) {
-            refuse_to_join(l, Refusal::Cause::kWithTheOthers);
+            refuse_to_join(l,
+                           valid ? Refusal::Cause::kNoCurvature : Refusal::Cause::kWithTheOthers);
             continue;
         }
         if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal)) {
@@ -562,6 +563,13 @@ Solve::Work Solve::try_carried() {
         return work;
     }
     const bool passed = work == Work::kGoOn && found.passed;
+    if (!passed && options_.dual_rule != cert::DualRule::kOneScale && two_.released == q &&
+        !two_.moved) {
+        // Within its limit and nothing is gained by it: back to where it was. The refusal is for
+        // one that was held, which would be asked again in the next choice.
+        refuse_to_join(q, found.cause);
+        return drop_step();
+    }
     // The others have a bound, or there are none: a label is released only then, and the bound
     // stands while it is carried. Without one there would be nothing to hold it for.
     const bool takes_a_bound =

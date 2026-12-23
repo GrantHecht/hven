@@ -151,6 +151,11 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
         expect_just_below(kept_limit(l), dy_add(ten, f), 4);
         expect_just_below(end_limit(l), ten, 2);
         expect_just_below(end_limit(l, more), dy_add(ten, decode(more)), 4);
+        // The difference may cancel: its error is that of the two terms.
+        const Dyadic gap = dy_sub(dy_sub(ten, dy_mul(decode(3.0), f)), decode(passing_limit(l)));
+        const double size = 10.0 * l.unit + 3.0 * l.rounding;
+        EXPECT_GE(dy_sign(gap), 0);
+        EXPECT_LE(dy_cmp(gap, decode(0x1p-50 * size)), 0);
     }
 }
 
@@ -163,8 +168,8 @@ TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
             EXPECT_FALSE(l.formed);
             EXPECT_TRUE(std::isnan(l.unit));
             EXPECT_EQ(l.rounding, kInf);
-            for (const double limit :
-                 {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l), end_limit(l, 1.0)}) {
+            for (const double limit : {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l),
+                                       passing_limit(l), end_limit(l, 1.0)}) {
                 EXPECT_EQ(limit, -1.0); // not even 0 is within it
             }
         }
@@ -352,8 +357,9 @@ TEST_F(DualLimits, TheModeOfTheCallerDoesNotMatter) {
         const ColumnLimit l = column_limit(a.view(), 0, 1.7, 0x1.8p-1070, y, kTol, kTerms);
         const ExactAllowance e =
             exact_allowance(h.view(), Row{0x1p-1072}, Row{0.0}, Row{1.0}, a.view(), y, 0);
-        return Row{l.unit,       l.rounding,        newton_limit(l), kept_limit(l),
-                   end_limit(l), end_limit(l, 0.1), e.room,          e.one_unit};
+        return Row{l.unit,           l.rounding,   newton_limit(l),
+                   kept_limit(l),    end_limit(l), end_limit(l, 0.1),
+                   passing_limit(l), e.room,       e.one_unit};
     };
     const Row expected = run();
     const unsigned before = _mm_getcsr();

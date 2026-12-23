@@ -56,6 +56,10 @@ struct ColumnLimit {
 [[nodiscard]] double kept_limit(const ColumnLimit &l);
 /// 10 m_j: the limit of the finished point for a w_j in double.
 [[nodiscard]] double end_limit(const ColumnLimit &l);
+/// 10 m_j - 3 F_j, rounded down; it can be below 0. A sum of |d_j|, d_j in double, and of rows that
+/// is within it passes the finished point at the same x and y: F_j covers the rounding of d_j, that
+/// of the sum and that of w_j, once each.
+[[nodiscard]] double passing_limit(const ColumnLimit &l);
 /// 10 m_j + allowance: that for the exact w_j. -1 too if the allowance is not finite.
 [[nodiscard]] double end_limit(const ColumnLimit &l, double allowance);
 

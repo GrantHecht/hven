@@ -78,6 +78,13 @@ HVEN_CERT_NOINLINE double unit_body(const ColumnLimit &l, double factor) {
     return l.formed ? times_unit(l, factor) : kNoLimit;
 }
 
+HVEN_CERT_NOINLINE double passing_body(const ColumnLimit &l) {
+    if (!l.formed) {
+        return kNoLimit;
+    }
+    return sub_dn(times_unit(l, kCertificateStationarityFactor), mul_up(3.0, l.rounding));
+}
+
 HVEN_CERT_NOINLINE ExactAllowance allowance_body(const SymCsrView &h, std::span<const double> x,
                                                  std::span<const double> lower,
                                                  std::span<const double> upper,
@@ -137,6 +144,10 @@ double kept_limit(const ColumnLimit &l) {
 double end_limit(const ColumnLimit &l) {
     const FpEnvGuard guard;
     return unit_body(l, kCertificateStationarityFactor);
+}
+double passing_limit(const ColumnLimit &l) {
+    const FpEnvGuard guard;
+    return passing_body(l);
 }
 double end_limit(const ColumnLimit &l, double allowance) {
     const FpEnvGuard guard;

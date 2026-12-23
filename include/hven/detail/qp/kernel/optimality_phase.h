@@ -39,7 +39,9 @@
 ///     curvature can be expected with it;
 ///   - one label is released, first the held one with the largest multiplier in the caller's units,
 ///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
-///     first. It moves until a side stops it or, at the minimizer along its line, joins the factor.
+///     first. By column (below) a held label that may not join the factor is left as it is if the
+///     point can pass with it, and else is released only when there is no other. The label moves
+///     until a side stops it or, at the minimizer along its line, joins the factor.
 ///     If its direction leads uphill off its side, it is put back, and the next iteration makes the
 ///     Newton step, however small the multipliers of the labels of the factor are.
 /// The last two need a bound that shows the present reduced Hessian to be positive definite. Where

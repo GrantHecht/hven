@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -75,9 +76,17 @@ double Solve::size_in_callers_units(Index l, double multiplier) const {
 
 double Solve::limit_of_column(Index j, Reach reach) const {
     const cert::ColumnLimit &c = two_.limit[at(j)];
-    return reach == Reach::kWork     ? cert::work_limit(c)
-           : reach == Reach::kNewton ? cert::newton_limit(c)
-                                     : cert::kept_limit(c);
+    switch (reach) {
+    case Reach::kWork:
+        return cert::work_limit(c);
+    case Reach::kNewton:
+        return cert::newton_limit(c);
+    case Reach::kPassing:
+        return cert::passing_limit(c);
+    case Reach::kKept:
+        break;
+    }
+    return cert::kept_limit(c);
 }
 
 // The entries and the multiplier are those of the scaled row: the power of two cancels.
@@ -124,12 +133,12 @@ bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
     return false;
 }
 
-bool Solve::counts_against_the_end(Index l, double multiplier) const {
+bool Solve::counts_against_the_end(Index l, double multiplier, Reach reach) const {
     if (options_.dual_rule == cert::DualRule::kOneScale) {
-        return beyond_tolerance(l, multiplier, Reach::kKept);
+        return beyond_tolerance(l, multiplier, reach);
     }
-    const auto beyond = [this](Index j) {
-        return !(two_.left_over[at(j)] <= limit_of_column(j, Reach::kKept));
+    const auto beyond = [this, reach](Index j) {
+        return !(two_.left_over[at(j)] <= limit_of_column(j, reach));
     };
     if (!is_slack(l)) {
         return beyond(l);
@@ -147,6 +156,20 @@ bool Solve::counts_against_the_end(Index l, double multiplier) const {
         }
     }
     return false;
+}
+
+Solve::Turn Solve::turn_of(Index l, double multiplier) const {
+    if (options_.dual_rule == cert::DualRule::kOneScale || state(l) != LabelState::kTemporary ||
+        !refusal_stands(l) || two_.refused[at(l)].cause == Refusal::Cause::kNoCurvature) {
+        return Turn::kNow;
+    }
+    if (!counts_against_the_end(l, multiplier, Reach::kPassing)) {
+        return Turn::kNever;
+    }
+    if ((two_.no_room[at(l)] & kNoBoundOnce) != 0) {
+        return Turn::kLastHeldOnce;
+    }
+    return counts_against_the_end(l, multiplier) ? Turn::kNow : Turn::kLast;
 }
 
 void Solve::renew_limits(Index l) {
@@ -924,7 +947,8 @@ Solve::Work Solve::release() {
     bool aside = false;
     bool refused = false;
     const bool known = read_place();
-    for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
+    for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open, &two_.last,
+                       &two_.last_open, &two_.held_once, &two_.held_once_open}) {
         list->clear();
     }
     for (Index l = 0; l < total(); ++l) {
@@ -937,6 +961,11 @@ Solve::Work Solve::release() {
         }
         if (is_set_aside(l)) {
             aside = aside || counts_against_the_end(l, d);
+            continue;
+        }
+        const Turn turn = turn_of(l, d);
+        if (turn == Turn::kNever) {
+            ++out_.reduced.held_by_refusal;
             continue;
         }
         // Released again it would find no place in the factor, and that ends the solve. Beyond the
@@ -963,7 +992,11 @@ Solve::Work Solve::release() {
         }
         // Also a barred label: it may move, and only not enter the basis. A temporary counts with
         // the size of its multiplier in the caller's units. By the label alone both are one kind.
-        if (wrong_side || two_.smallest_label) {
+        if (turn == Turn::kLast || turn == Turn::kLastHeldOnce) {
+            auto &list = turn == Turn::kLast ? (certified ? two_.last : two_.last_open)
+                                             : (certified ? two_.held_once : two_.held_once_open);
+            list.push_back({size_in_callers_units(l, d), 1.0, l});
+        } else if (wrong_side || two_.smallest_label) {
             (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
         } else {
             (certified ? two_.held : two_.held_open)
@@ -974,20 +1007,36 @@ Solve::Work Solve::release() {
     // certified sign without one.
     Index best = -1;
     bool direction_stands = false;
-    for (auto [certified, open] :
-         {std::pair{&two_.held, &two_.held_open}, std::pair{&two_.sides, &two_.sides_open}}) {
-        if (!certified->empty()) {
-            best = static_cast<Index>((*certified)[at(first_to_release(*certified))].key);
-        } else {
-            const Work work = certify_by_solve(*open, pass, best);
-            if (work != Work::kGoOn) {
+    using List = std::vector<cert::WeightedAmount>;
+    const auto choose = [&](std::initializer_list<std::pair<List *, List *>> kinds) {
+        for (auto [certified, open] : kinds) {
+            if (!certified->empty()) {
+                best = static_cast<Index>((*certified)[at(first_to_release(*certified))].key);
+            } else if (const Work work = certify_by_solve(*open, pass, best); work != Work::kGoOn) {
                 return work;
+            } else {
+                direction_stands = best >= 0;
             }
-            direction_stands = best >= 0;
+            if (best >= 0) {
+                break;
+            }
         }
-        if (best >= 0) {
-            break;
+        return Work::kGoOn;
+    };
+    Work chosen = choose({{&two_.held, &two_.held_open}, {&two_.sides, &two_.sides_open}});
+    if (chosen == Work::kGoOn && best < 0) {
+        // The second chance comes first: with it others have their turn. Then those that have not
+        // been held at a minimizer: held there, they leave the factor its bound. The others join it
+        // without one.
+        if ((refused || aside) && !two_.second_chance_used) {
+            two_.only_aside = !refused;
+            return Work::kAllRefused;
         }
+        chosen = choose({{&two_.last, &two_.last_open}, {&two_.held_once, &two_.held_once_open}});
+        out_.reduced.released_last += best >= 0 ? 1 : 0;
+    }
+    if (chosen != Work::kGoOn) {
+        return chosen;
     }
     if (best >= 0) {
         const double d = two_.multiplier[at(best)];

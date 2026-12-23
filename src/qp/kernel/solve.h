@@ -328,7 +328,7 @@ class Solve {
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
     // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j or
     // 10 m_j + F_j. With one scale all three are the same number.
-    enum class Reach { kWork, kNewton, kKept };
+    enum class Reach { kWork, kNewton, kKept, kPassing };
     [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
     // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
     // of its row that are tested: the limit of each, shared among the rows that lose their
@@ -339,10 +339,19 @@ class Solve {
     // to be beyond the limit of a column together, and this one beyond its share of that.
     [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
     // Whether a label with this multiplier, beyond kWork, speaks against an end if it is left as it
-    // is. By column its multiplier and the rows that lose theirs are taken together against kKept:
-    // two labels that are each within it can be beyond it in one column. Of the rows one counts
-    // that has more than its share of m_j, so that nothing falls between two of them.
-    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier) const;
+    // is. By column its multiplier and the rows that lose theirs are taken together against
+    // `reach`: two labels that are each within it can be beyond it in one column. Of the rows one
+    // counts that has more than its share of m_j, so that nothing falls between two of them.
+    // kKept: beyond it an end is not possible. kPassing: within it the end takes the label for
+    // certain.
+    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier,
+                                              Reach reach = Reach::kKept) const;
+    // When a temporary beyond kWork may be released. By column one that is refused by the factor
+    // brings no bound while the refusal stands, and the release after it ends the solve. So it is
+    // left as it is if the end takes it, and else has its turn when no other label is left. One
+    // without curvature is no such label: its step ends at a side as a rule.
+    enum class Turn { kNow, kNever, kLast, kLastHeldOnce };
+    [[nodiscard]] Turn turn_of(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
     // If the second solve fails, the first ones stay.

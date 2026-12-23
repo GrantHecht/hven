@@ -38,7 +38,8 @@ struct JoinPlace {
 struct Refusal {
     enum class Cause : std::uint8_t {
         kNone,
-        kWithTheOthers, // its curvature, the test of its pivot, or the trial
+        kNoCurvature,   // none is certified along its direction beside the others
+        kWithTheOthers, // the test of its pivot, or the trial
         kOwnColumn      // the error of its own column, whatever other labels there are
     };
     Cause cause = Cause::kNone;
@@ -218,6 +219,12 @@ struct OptimalityState {
     std::vector<cert::WeightedAmount> held_open;
     std::vector<cert::WeightedAmount> sides;
     std::vector<cert::WeightedAmount> sides_open;
+    // Temporaries that may not join, for the time when no other label is left: those that have not
+    // been held at a minimizer, and those that have.
+    std::vector<cert::WeightedAmount> last;
+    std::vector<cert::WeightedAmount> last_open;
+    std::vector<cert::WeightedAmount> held_once;
+    std::vector<cert::WeightedAmount> held_once_open;
 };
 
 } // namespace hven::detail::kernel

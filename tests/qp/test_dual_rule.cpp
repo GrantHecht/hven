@@ -221,10 +221,11 @@ TEST(DualRules, AHeldLabelWithinTheLargerLimitIsAskedForAPlace) {
     }
 }
 
-// The same where the place is refused. The curvature that x0 leaves for x1 is 2^-47 of its own,
-// which no unit changes. Above m the label is then released all the same, up to its side.
+// The same where the place is refused. The factor has x1, and the curvature that this leaves for x0
+// is 2^-47 of its own, which no unit changes. x1 makes its step to -d, and x0 has the multiplier -d
+// then. Within 10 m the point passes with it and it stays; beyond, it is released, up to its side.
 TEST(DualRules, AHeldLabelWithinTheLargerLimitCanBeRefusedAPlace) {
-    for (const auto &[d, asked] : {std::pair{5e-9, 1}, {5e-8, 0}}) {
+    for (const auto &[d, stays] : {std::pair{5e-9, true}, {5e-8, false}}) {
         SCOPED_TRACE(d);
         Qp q{{}, {}, {{-2.0, 2.0}, {-1.0, 1.0}}};
         q.cost = {0.0, d};
@@ -232,10 +233,12 @@ TEST(DualRules, AHeldLabelWithinTheLargerLimitCanBeRefusedAPlace) {
             solve(q, Hessian(2, {{0, 0, 1.0}, {0, 1, 1.0}, {1, 1, 1.0 + 0x1p-47}}),
                   from({LabelState::kSuperbasic, LabelState::kSuperbasic}, {0.0, 0.0}));
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_EQ(r.x, (Point{1.0, -1.0}));
-        EXPECT_EQ(r.reduced.thaw_refused_pivot, asked);
+        EXPECT_EQ(r.x[0], stays ? 0.0 : 1.0);
+        EXPECT_NEAR(r.x[1], stays ? -d : -1.0, 1e-20);
+        EXPECT_EQ(r.reduced.thaw_refused_pivot, stays ? 1 : 0);
+        EXPECT_EQ(r.reduced.held_by_refusal > 0, stays);
         EXPECT_EQ(r.reduced.thawed, 0);
-        EXPECT_EQ(r.optimality.released_held, 1);
+        EXPECT_EQ(r.optimality.released_held, stays ? 0 : 1);
     }
 }
 

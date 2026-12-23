@@ -332,7 +332,8 @@ TEST_F(StrictAllocation, TheLimitsOfAColumn) {
         const SymCsrView h{1, start.data(), index.data(), one.data()};
         const ColumnLimit l = column_limit(a, 0, 1.0, 0.0, one, 1e-9, DualRule::kOwnTerms);
         const ExactAllowance e = exact_allowance(h, one, low, low, a, one, 0);
-        sum = work_limit(l) + newton_limit(l) + kept_limit(l) + end_limit(l) + end_limit(l, e.room);
+        sum = work_limit(l) + newton_limit(l) + kept_limit(l) + end_limit(l) +
+              end_limit(l, e.room) + passing_limit(l);
     });
     EXPECT_GT(sum, 0.0); // the work was done
     EXPECT_EQ(n.guarded, 0);

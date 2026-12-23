@@ -579,7 +579,10 @@ struct ReducedCounters {
     Index joins_held = 0;        ///< labels that brought no bound there and were held
     Index joined_bound_lost = 0; ///< that joined without one the second time, although the others
                                  ///< had one, or there were none
-    // And one more, under the rules by column.
+    // Under the rules by column: a temporary that may not join and is beyond m_j.
+    Index held_by_refusal = 0; ///< left as it is because the end takes it, once in each choice
+    Index released_last = 0;   ///< released, but only when no other label was left
+    // And one more end, under the same rules.
     Index stops_set_aside = 0; ///< labels were put back, each within its limit, and together with
                                ///< the rows of its column one of them is not
 };
