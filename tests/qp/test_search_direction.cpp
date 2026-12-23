@@ -559,6 +559,18 @@ TEST_F(SearchDirection, NumbersThatAreNotFinite) {
         EXPECT_EQ(direction_past_side(large.system(), 2, 1, {}, d, &cancelled), R::kNotFinite);
         EXPECT_EQ(cancelled, before);
     }
+    // t = 2^1017 is finite. The slack has r = 2^8, and 2^1025 is what it changes by, in whatever
+    // order the products are formed: only the test of the entries sees that.
+    Case steep({{1.0, 0x1p10, 1.0}}, {{1.0, 0.0, 1.0}, {0.0, 4.0, 2.0}, {1.0, 2.0, 9.0}}, {3},
+               {0, 1});
+    const Values far{0.0, 0x1p1015, 1.0, 1.0};
+    d = far;
+    for (const bool before : {false, true}) {
+        bool cancelled = before;
+        EXPECT_EQ(direction_past_side(steep.system(), 2, 1, {}, d, &cancelled), R::kNotFinite);
+        EXPECT_EQ(cancelled, before);
+        EXPECT_EQ(d, far);
+    }
 }
 
 // M = 2^-1020 I and the multipliers -8: u = 2^1023 at each label, and the row sums to no double.
