@@ -551,6 +551,7 @@ struct ReducedCounters {
     // The trial before a label joins without a move: the reduced Hessian with it.
     Index trials = 0;
     Index trial_columns = 0;      ///< together; neither is in run_columns
+    Index trials_failed = 0;      ///< not finished, because a solve failed on standing factors
     Index thaw_refused_bound = 0; ///< labels whose trial had no bound or no factor
     Index thaw_refused_own = 0;   ///< of these, those refused by the error of their own column
     // The units of the reduced Hessian, over the columns of every run, trial and judgement.

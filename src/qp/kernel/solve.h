@@ -54,6 +54,10 @@ struct ModeLost {};
 // stands.
 struct NonfiniteRow {};
 
+// A solve that did not pass its check, or numbers that are not finite. Every other reason of the
+// basis layer is a defect or a limit.
+[[nodiscard]] bool solve_failed(basis::BasisReason reason);
+
 class Solve {
   public:
     // The problem's box changes if snapped pairs are opened.
@@ -476,7 +480,8 @@ class Solve {
     // that could join and is held costs a proof at the end, and nothing else.
     bool ask_a_last_time();
     // Forms the matrix over the labels of the factor and l. As settle(); only with kGoOn something
-    // is said of l.
+    // is said of l. A solve that fails, on factors that still stand, is the end of the trial and
+    // not of the solve: found.failed, with kGoOn or kAgain.
     Work run_trial(Index l, JoinTrial &found);
     void join_with(JoinTrial &&found); // after a trial that has passed
     // The last test of such a label: it joins only if the trial has a bound and a factor. So no

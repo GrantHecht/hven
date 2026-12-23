@@ -205,6 +205,13 @@ Solve::Work Solve::run_trial(Index l, JoinTrial &found) {
     out_.reduced.trials += run.runs;
     out_.reduced.trial_columns += run.columns;
     count_units(run);
+    const LayerOutcome &o = solver.outcome();
+    if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
+        layer_.factor().usable()) {
+        ++out_.reduced.trials_failed;
+        found.failed = true;
+        return solver.refactorized() ? Work::kAgain : Work::kGoOn;
+    }
     const Work work = settle(solver);
     if (work != Work::kGoOn) {
         return work; // nothing is said of the label
@@ -230,6 +237,10 @@ void Solve::join_with(JoinTrial &&found) {
 Solve::Work Solve::try_to_join(Index l) {
     JoinTrial found;
     const Work work = run_trial(l, found);
+    if (found.failed) {
+        refuse_to_join(l, found.cause);
+        return work;
+    }
     if (work != Work::kGoOn) {
         return work;
     }
@@ -543,7 +554,7 @@ Solve::Work Solve::try_carried() {
     }
     JoinTrial found;
     Work work = run_trial(q, found);
-    if (work == Work::kAgain) {
+    if (work == Work::kAgain && !found.failed) {
         work = run_trial(q, found);
     }
     if (work == Work::kEnd || work == Work::kDone) {

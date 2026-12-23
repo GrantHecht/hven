@@ -49,6 +49,7 @@ struct Refusal {
 // What the run over the labels of the factor and one more has found.
 struct JoinTrial {
     bool passed = false; // a bound and a factor: they are those of the enlarged one
+    bool failed = false; // it was not finished, because a solve has failed
     Refusal::Cause cause = Refusal::Cause::kWithTheOthers; // if not
     cert::ReducedFactor factor{0};
     cert::KeptBound kept;

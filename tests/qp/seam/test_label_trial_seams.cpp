@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -748,6 +749,53 @@ TEST_F(LabelTrial, FreshFactorsAtAMinimizer) {
         EXPECT_EQ(r.reduced.joined, times < 2 ? 1 : 0);
         EXPECT_EQ(r.reduced.joins_held, times < 2 ? 0 : 1);
     }
+}
+
+// A solve of the trial that is not finite with any factorization ends the trial and not the solve.
+// x0 is not said to be wrong: it stays held, x2 joins, and before the end x0 is asked once more.
+TEST_F(LabelTrial, ASolveThatFailsEndsTheTrialOnly) {
+    const Qp q{{{1.0, 1.0, 0.0}}, {{0.0, 0.0}}, {kFree, kFree, kFree}};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    int asked = 0; // for the direction of x0, with which its trial begins too
+    Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+        asked += kind == Lu::Solve::kForward && out[0] == -1.0 ? 1 : 0;
+        if (asked >= 2 && tried.empty()) {
+            out[0] = std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    const KernelResult r = solve(q, {{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+    EXPECT_EQ(tried, (Labels{0, 2, 0}));
+    EXPECT_EQ(r.reduced.trials_failed, 1);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 1); // not by the next choice
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 0);
+    EXPECT_EQ(r.reduced.thawed, 2);
+}
+
+// At the minimizer along its line x0 is held, as if its trial had no bound.
+TEST_F(LabelTrial, ASolveThatFailsAtAMinimizer) {
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, kFree}};
+    q.cost = {-4.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    Lu::on_solve = [&](Lu::Solve, std::span<double> out) {
+        if (!events(trace, TraceKind::kStep).empty() && tried.empty()) {
+            out[0] = std::numeric_limits<double>::quiet_NaN();
+        }
+    };
+    const KernelResult r = solve(q, {{2.0, 0.0}, {0.0, 2.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{1.0, -1.0}));
+    EXPECT_EQ(r.reduced.trials_failed, 1);
+    EXPECT_EQ(r.reduced.trials, 1);
+    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.reduced.joined, 0);
 }
 
 } // namespace

@@ -41,8 +41,8 @@ namespace {
 // Steps in a row along one direction whose curvature has no certified sign.
 constexpr int kUndecidedSteps = 3;
 
-// A solve that did not pass its check, or numbers that are not finite. Every other reason of the
-// basis layer is a defect or a limit.
+} // namespace
+
 bool solve_failed(basis::BasisReason reason) {
     switch (reason) {
     case basis::BasisReason::kLuLadderExhausted:
@@ -55,8 +55,6 @@ bool solve_failed(basis::BasisReason reason) {
         return false;
     }
 }
-
-} // namespace
 
 // ---- readings --------------------------------------------------------------------------------
 
