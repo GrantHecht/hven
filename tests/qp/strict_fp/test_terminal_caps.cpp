@@ -79,6 +79,7 @@ struct End {
     double feasibility_tolerance = 1e-9;
     double dual_tolerance = kTau;
     DualRule rule = DualRule::kOneScale;
+    bool stores_zeros = false; // of the rows
 
     // Without a row, H = 0, every variable free and at 0.
     explicit End(Values cost) : c(std::move(cost)) {
@@ -129,7 +130,7 @@ Reading read(const End &p) {
     for (std::size_t i = 0; i < m; ++i) {
         const int e = p.exponent[i];
         for (std::size_t j = 0; j < n; ++j) {
-            if (p.a[i][j] != 0.0) {
+            if (p.a[i][j] != 0.0 || p.stores_zeros) {
                 col.push_back(static_cast<std::int64_t>(j));
                 row_value.push_back(std::ldexp(p.a[i][j], e));
             }
@@ -143,7 +144,7 @@ Reading read(const End &p) {
     }
     for (std::size_t j = 0; j < n; ++j) {
         for (std::size_t i = 0; i < m; ++i) {
-            if (p.a[i][j] != 0.0) {
+            if (p.a[i][j] != 0.0 || p.stores_zeros) {
                 row.push_back(static_cast<Index>(i));
                 value.push_back(std::ldexp(p.a[i][j], p.exponent[i]));
             }
@@ -1936,6 +1937,93 @@ TEST_F(TerminalCapsTest, ByColumnABoundWithinTheRoundingIsNotStrictlyActive) {
     }
 }
 
+// min f + x - x^2 / 2 at 0 with both free and basic, over the working rows x >= 0 and x + f = 0
+// with the multipliers y and 1. In the column of x the terms 1 and -1 cancel, and 1e-300 is less
+// than their rounding: the row does not hold x for certain, and along f = -x the point is no strict
+// minimizer without it. A column with equal sides, whose entry is large, says nothing of that.
+TEST_F(TerminalCapsTest, ByColumnARowWithinTheRoundingIsNotStrictlyActive) {
+    for (const auto &[y, weakly] : {std::pair{1e-300, true}, {1e-17, true}, {1e-10, false}}) {
+        for (const auto side : {S::kAtLower, S::kAtUpper}) {
+            SCOPED_TRACE(y);
+            End p({1.0, 1.0 + (side == S::kAtLower ? y : -y), 0.0});
+            p.h = {{0.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {0.0, 0.0, 0.0}};
+            p.column(2, 0.0, 0.0, 0.0, S::kAtLower);
+            if (side == S::kAtLower) {
+                p.row({0.0, 1.0, 1e300}, 0.0, kInf, side, y);
+            } else {
+                p.row({0.0, 1.0, 1e300}, -kInf, 0.0, side, -y);
+            }
+            p.row({1.0, 1.0, 0.0}, 0.0, 0.0, S::kAtLower, 1.0);
+            const Reading r = by_column(p);
+            EXPECT_EQ(failed(r.caps), 0);
+            EXPECT_EQ(r.caps.weakly_active, weakly);
+            EXPECT_FALSE(read(p).caps.weakly_active);
+        }
+    }
+}
+
+// A row whose columns all have equal sides restricts no direction: it is not asked, whatever its
+// multiplier is. Nor does an entry 0 make it one that is.
+TEST_F(TerminalCapsTest, ByColumnARowOfFixedColumnsAloneIsNotAsked) {
+    for (const double entry : {0.0, 1.0}) {
+        SCOPED_TRACE(entry);
+        End p({0.0, 0.0});
+        p.stores_zeros = true;
+        p.column(0, 0.0, 0.0, 0.0, S::kAtLower);
+        p.row({1.0, entry}, 0.0, kInf, S::kAtLower, 0.0);
+        EXPECT_EQ(by_column(p).caps.weakly_active, entry != 0.0);
+        EXPECT_TRUE(read(p).caps.weakly_active);
+    }
+}
+
+// |a| |y| is rounded down before it is compared. Here F_j is between the two doubles beside the
+// product, so that it is not known which of the two is larger.
+TEST_F(TerminalCapsTest, ByColumnADoubtMeansThatARowIsWeak) {
+    int found = 0;
+    for (int k = 1; k <= 200; ++k) {
+        const double a = 1.0 / 3.0 + 1e-3 * k;
+        End p({0.5});
+        p.row({a}, 0.0, kInf, S::kAtLower, 0.0);
+        const Hessian h(p.h);
+        Values g(1);
+        Values error(1);
+        ASSERT_TRUE(gradient_with_bound(h.view(), p.c, p.x, g, error));
+        const std::vector<Index> start{0, 1};
+        const std::vector<Index> row{0};
+        const Values value{a};
+        const auto rounding = [&](double y) {
+            return column_limit({1, start, row, value}, 0, g[0], error[0], Values{y},
+                                p.dual_tolerance, DualRule::kOwnGradient)
+                .rounding;
+        };
+        double y = 0.0;
+        for (int round = 0; round < 5; ++round) {
+            y = rounding(y) / a;
+        }
+        const double f = rounding(y);
+        if (mul_dn(a, y) <= f && f < mul_up(a, y)) {
+            p.y[0] = y;
+            EXPECT_TRUE(by_column(p).caps.weakly_active) << a;
+            p.y[0] = 1.0001 * y;
+            EXPECT_FALSE(by_column(p).caps.weakly_active) << a;
+            ++found;
+        }
+    }
+    EXPECT_GT(found, 20);
+}
+
+// Without a bound of the rounding nothing is known to be held.
+TEST_F(TerminalCapsTest, ByColumnWithoutARoundingBoundARowIsWeak) {
+    for (const double x : {0.0, 1e300}) {
+        SCOPED_TRACE(x);
+        End p({1.0, 0.0});
+        p.h = {{0.0, 1e300}, {1e300, 0.0}};
+        p.x[1] = x;
+        p.row({1.0, 0.0}, 0.0, kInf, S::kAtLower, 1.0);
+        EXPECT_EQ(by_column(p).caps.weakly_active, x != 0.0);
+    }
+}
+
 // No limit can be formed: every column fails, and no dropped row is the reason, although two had 3
 // each in column 0, which is off by 1.
 TEST_F(TerminalCapsTest, ByColumnWithoutAGradientNothingPasses) {
@@ -2009,7 +2097,18 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
             if (r.y[i] != 0.0) {
                 gap = dy_add(gap, dy_mul(dy_abs(exact(y)), distance));
             }
-            weakly = weakly || (working && !equal && r.y[i] == 0.0);
+            // A row holds something in the columns that have a test only. Between 0 and 1e-2 the
+            // reading alone knows whether that is beyond the rounding.
+            double held = -1.0;
+            for (std::size_t j = 0; j < n; ++j) {
+                if (p.lower[j] != p.upper[j] && p.a[i][j] != 0.0) {
+                    held = std::max(held, std::fabs(p.a[i][j] * r.y[i]));
+                }
+            }
+            if (working && !equal && held >= 0.0) {
+                weakly = weakly || held == 0.0;
+                open = open || (held > 0.0 && held < 1e-2);
+            }
             for (std::size_t j = 0; j < n; ++j) {
                 std::vector<Dyadic> &share = right ? by_distance : by_sign;
                 if (!right || far) {
