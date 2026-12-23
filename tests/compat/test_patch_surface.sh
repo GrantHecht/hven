@@ -16,6 +16,22 @@ base_repo() {
     mkdir -p include/hven/solver include/hven/experimental include/hven/detail/core src docs \
         tests/solver/fixtures/options_dump tests/solver/fixtures/experimental_dump tests/compat/manifest
     printf '#pragma once\n/// The stable struct.\nstruct S {\n    int a = 1; // a\n};\n' > include/hven/solver/s.h
+    cat > include/hven/solver/c.h << 'EOF'
+#pragma once
+#define T_COUNTERS(X)                                                                              \
+    X(n, never,                                                                                    \
+      "How many, \"n\" (of `S`).\n"                                                                \
+      "More.")                                                                                     \
+    X(m, never, "The m.")
+#define OFFSET_ONE(f, absent, doc) offsetof(C, f),
+constexpr int kOffsets[] = {T_COUNTERS(OFFSET_ONE)};
+#define T_KEYS(X) X(k, never, "qp.k")
+#define KEY_ONE(id, absent, key) key,
+constexpr const char *kKeys[] = {T_KEYS(KEY_ONE)};
+#define T_NAMED(X) X("qp.v", never, "The v.")
+#define NAMED_ONE(name, absent, doc) name,
+constexpr const char *kNames[] = {T_NAMED(NAMED_ONE)};
+EOF
     printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X)\n' > include/hven/experimental/option_list.h
     printf 'inline int d() { return 1; }\n' > include/hven/detail/core/d.h
     printf 'int f() { return 1; }\n' > src/f.cpp
@@ -155,6 +171,55 @@ case_ declared-default-changelog-wrong-old-value fail "$HDR2 && $DECLARE && $FIX
 # its sub-headings is inside it, one only under the next release's heading is not.
 case_ declared-default-under-a-sub-heading pass "$HDR2 && $DECLARE && $FIX2 && printf '# Changelog\\n\\n## 0.2.1\\n\\n### Interior point\\n- b\\n\\n### Other\\n- a is now 2 (was 1)\\n\\n## 0.2.0\\n- c\\n' > CHANGELOG.md"
 case_ declared-default-only-in-the-older-section fail "$HDR2 && $DECLARE && $FIX2 && printf '# Changelog\\n\\n## 0.2.1\\n\\n### Interior point\\n- b\\n\\n## 0.2.0\\n- a is now 2 (was 1)\\n' > CHANGELOG.md"
+
+# Declared description texts: a patch may correct the description of a stable table's entry, only if
+# declared, and only where the header shows that the changed literal is a description.
+C_H=include/hven/solver/c.h
+TEXT_DECL=tests/compat/declared_text_changes.txt
+swap_() { sed "$1" "$C_H" > c.tmp && cat c.tmp > "$C_H" && rm c.tmp; } # portable `sed -i`
+sha_() { printf '%s' "$1" | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'; }
+text_() { printf '%s | %s | %s | %s | %s\n' "$C_H" "$1" "$2" "$(sha_ "$3")" "$(sha_ "$4")" >> "$TEXT_DECL"; } # <table> <entry> <old> <new>
+N_OLD='How many, \"n\" (of `S`).\nMore.'
+N_NEW='How many, \"n\" (of `S`).\nLess.'
+N_EDIT="swap_ s/More/Less/"
+N_TEXT='text_ T_COUNTERS n "$N_OLD" "$N_NEW"'
+UNDECLARED="a description changes without a declaration that matches: $C_H | T_COUNTERS"
+BEYOND="the stable header $C_H changes beyond its comments"
+case_ declared-text-change pass "$N_EDIT && $N_TEXT"
+case_ declared-text-change-rewrapped pass "swap_ 's/\"More/\"Le\" \"ss/' && $N_TEXT"
+case_ two-declared-text-changes pass "$N_EDIT && swap_ 's/The m/An m/' && $N_TEXT && text_ T_COUNTERS m 'The m.' 'An m.'"
+case_ declared-text-and-declared-default pass "$HDR2 && $DECLARE && $FIX2 && $LOG2 && $N_EDIT && $N_TEXT"
+case_ undeclared-text-change fail "$N_EDIT"
+says_ undeclared-text-change "$UNDECLARED | n | $(sha_ "$N_OLD") | $(sha_ "$N_NEW")"
+case_ declared-text-and-an-undeclared-one fail "$N_EDIT && swap_ 's/The m/An m/' && $N_TEXT"
+says_ declared-text-and-an-undeclared-one "$UNDECLARED | m |"
+case_ declared-text-header-unchanged fail "$N_TEXT"
+says_ declared-text-header-unchanged "the declared text change in $C_H is not in the range: stale declaration"
+case_ declared-text-stale-beside-another fail "$N_EDIT && $N_TEXT && text_ T_COUNTERS m 'The m.' 'An m.'"
+says_ declared-text-stale-beside-another "does not match the header's new text: stale declaration"
+case_ declared-text-differs fail "swap_ s/More/Fewer/ && $N_TEXT"
+says_ declared-text-differs "does not match the header's new text: stale declaration"
+case_ declared-text-wrong-old-text fail "$N_EDIT && text_ T_COUNTERS n 'What it was not.' \"\$N_NEW\""
+says_ declared-text-wrong-old-text "does not match the header's old text: stale declaration"
+# A name or key literal fails even when it is declared: the third column is not a `doc`, or the
+# first one is a string.
+case_ declared-key-literal-change fail "swap_ s/qp.k/qp.j/ && text_ T_KEYS k qp.k qp.j"
+says_ declared-key-literal-change "the declared text change of k in T_KEYS ($C_H) is not the description of one entry"
+says_ declared-key-literal-change "$BEYOND"
+case_ declared-name-literal-change fail "swap_ s/qp.v/qp.w/ && text_ T_NAMED v qp.v qp.w"
+says_ declared-name-literal-change "the declared text change of v in T_NAMED ($C_H) is not the description of one entry"
+says_ declared-name-literal-change "$BEYOND"
+case_ declared-text-and-renamed-entry fail "$N_EDIT && swap_ 's/X(n,/X(q,/' && $N_TEXT"
+says_ declared-text-and-renamed-entry "is not the description of one entry of that table at the head"
+# Any other token beside a declared text still fails.
+case_ declared-text-and-other-token fail "$N_EDIT && swap_ 's/constexpr int/constexpr long/' && $N_TEXT"
+says_ declared-text-and-other-token "$BEYOND"
+case_ declared-text-and-other-column fail "$N_EDIT && swap_ 's/X(n, never/X(n, always/' && $N_TEXT"
+says_ declared-text-and-other-column "$BEYOND"
+case_ declared-text-and-added-entry fail "$N_EDIT && swap_ 's/X(m, never, \"The m.\")/& X(p, never, \"The p.\")/' && $N_TEXT"
+says_ declared-text-and-added-entry "$BEYOND"
+case2_ declared-text-malformed-hash "$N_EDIT && printf '$C_H | T_COUNTERS | n | 12 | 34\\n' > $TEXT_DECL"
+case2_ declared-text-twice "$N_EDIT && $N_TEXT && $N_TEXT"
 
 # The `consumer` subcommand: the base release's compat consumer may fail on EXACTLY the declared
 # default changes, each as it words it, with the matching failure count.

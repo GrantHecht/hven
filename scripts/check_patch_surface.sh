@@ -5,9 +5,9 @@
 # A range fails when it changes, between BASE and HEAD:
 #   - a header under include/hven/ outside experimental/ and detail/ (added, removed or edited):
 #     comment-only edits pass, because both versions are compared with comments stripped and
-#     whitespace normalized, so generated header docs may improve in a patch. The one other
-#     difference allowed is a declared default value (below). The stripper is
-#     scripts/strip_cxx_comments.py, a small C++ lexer with its own self-test
+#     whitespace normalized, so generated header docs may improve in a patch. The other
+#     differences allowed are a declared default value and a declared description text (below).
+#     The stripper is scripts/strip_cxx_comments.py, a small C++ lexer with its own self-test
 #     (PatchSurface.CommentLexer): clang's driver has no `-fpreprocessed`, and GCC's is not on
 #     every platform hven builds on;
 #   - anything under tests/solver/fixtures/options_dump/ (the stable options-dump fixtures), except
@@ -22,6 +22,10 @@
 # scripts/declared_defaults.py). The range must contain exactly those changes: an undeclared one
 # fails, a declaration the range does not contain (stale) fails, and the first CHANGELOG section
 # at HEAD must name every declared member. Types, names, order and everything else still fail.
+# Declared description texts: HEAD's tests/compat/declared_text_changes.txt lists, per table entry
+# of a stable header, the sha256 of its description before and after (format, and how a description
+# is told from a name, in scripts/declared_text.py). Again the range must contain exactly those
+# changes. The CHANGELOG need not name them: no value, name or behaviour changes with them.
 # Everything else passes: src/, detail/, the experimental surface, the generated references,
 # tests/solver/fixtures/experimental_dump/.
 #
@@ -35,8 +39,10 @@ usage() { echo "usage: check_patch_surface.sh BASE HEAD" >&2; exit 2; }
 REPO=${HVEN_PATCH_SURFACE_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 LEXER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/strip_cxx_comments.py"
 DECLS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/declared_defaults.py"
+TEXTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/declared_text.py"
 [ -f "$LEXER" ] || { echo "check_patch_surface: no $LEXER" >&2; exit 2; }
 [ -f "$DECLS" ] || { echo "check_patch_surface: no $DECLS" >&2; exit 2; }
+[ -f "$TEXTS" ] || { echo "check_patch_surface: no $TEXTS" >&2; exit 2; }
 command -v python3 > /dev/null || { echo "check_patch_surface: python3 is required" >&2; exit 2; }
 BASE=$(git -C "$REPO" rev-parse --verify -q "$1^{commit}") || { echo "check_patch_surface: no commit '$1'" >&2; exit 2; }
 HEAD=$(git -C "$REPO" rev-parse --verify -q "$2^{commit}") || { echo "check_patch_surface: no commit '$2'" >&2; exit 2; }
@@ -56,13 +62,19 @@ tokens() {
     return 0
 }
 
-# The declaration (empty when HEAD has none) and the header files the range changes.
+# The declarations (empty when HEAD has none) and the header files the range changes.
 DECL_PATH=tests/compat/declared_default_changes.txt
 : > "$WORK/decl"
 if git -C "$REPO" cat-file -e "$HEAD:$DECL_PATH" 2> /dev/null; then
     git -C "$REPO" show "$HEAD:$DECL_PATH" > "$WORK/decl" || exit 2
 fi
 python3 -I "$DECLS" headers "$WORK/decl" > "$WORK/decl_headers" || { echo "check_patch_surface: bad declaration file" >&2; exit 2; }
+TEXT_DECL_PATH=tests/compat/declared_text_changes.txt
+: > "$WORK/text_decl"
+if git -C "$REPO" cat-file -e "$HEAD:$TEXT_DECL_PATH" 2> /dev/null; then
+    git -C "$REPO" show "$HEAD:$TEXT_DECL_PATH" > "$WORK/text_decl" || exit 2
+fi
+python3 -I "$TEXTS" headers "$WORK/text_decl" > "$WORK/text_headers" || { echo "check_patch_surface: bad declaration file" >&2; exit 2; }
 : > "$WORK/changed_headers"
 git -C "$REPO" diff --no-renames --name-only "$BASE" "$HEAD" > "$WORK/files" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
 while IFS= read -r f; do
@@ -77,7 +89,12 @@ while IFS= read -r f; do
             rc=$?
             [ $rc -le 1 ] || { echo "check_patch_surface: declaration check failed to run" >&2; exit 2; }
             [ $rc -eq 0 ] || { offend "$f: $a"; continue; }
-            [ "$a" = "$b" ] || offend "the stable header $f changes beyond its comments and its declared defaults"
+            printf '%s\n' "$a" > "$WORK/a"
+            printf '%s\n' "$b" > "$WORK/b"
+            out=$(python3 -I "$TEXTS" compare "$WORK/text_decl" "$f" "$WORK/a" "$WORK/b")
+            rc=$?
+            [ $rc -le 1 ] || { echo "check_patch_surface: declaration check failed to run" >&2; exit 2; }
+            [ $rc -eq 0 ] || while IFS= read -r l; do offend "$l"; done <<< "$out"
         fi
         ;;
     tests/compat/manifest/*) offend "the released ABI manifest $f changes" ;;
@@ -86,6 +103,9 @@ done < "$WORK/files"
 while IFS= read -r h; do
     grep -qxF "$h" "$WORK/changed_headers" || offend "the declared default change in $h is not in the range: stale declaration"
 done < "$WORK/decl_headers"
+while IFS= read -r h; do
+    grep -qxF "$h" "$WORK/changed_headers" || offend "the declared text change in $h is not in the range: stale declaration"
+done < "$WORK/text_headers"
 git -C "$REPO" diff --no-renames -U0 "$BASE" "$HEAD" -- tests/solver/fixtures/options_dump > "$WORK/fixdiff" || exit 2
 if [ -s "$WORK/fixdiff" ] || [ -s "$WORK/decl_headers" ]; then
     out=$(python3 -I "$DECLS" fixtures "$WORK/decl" "$WORK/fixdiff")

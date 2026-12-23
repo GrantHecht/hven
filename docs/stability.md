@@ -23,12 +23,17 @@ hven is 0.x, a major release from 1.0.0.
   default value of a public option, if [CHANGELOG.md](../CHANGELOG.md) lists the change with the
   old and the new value; it never adds, removes, renames or reorders an option, type, signature,
   enumerator or member (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
-  `experimental/` and `detail/` must be unchanged except in its comments and its declared default
-  values, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
+  `experimental/` and `detail/` must be unchanged except in its comments, its declared default
+  values and its declared description texts, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
   A default change is declared in `tests/compat/declared_default_changes.txt` (header, member, old
   and new value, and the member's options-dump line); the script refuses a default change that is
   not declared, a declaration the range does not contain, and a declared member the CHANGELOG
   section does not name.
+  A patch may also correct the description text of an entry in a stable header's table (today the
+  counter tables of `core/solver_counters.h`), if `tests/compat/declared_text_changes.txt` declares
+  it (header, table, entry, sha256 of the old and the new text). The script accepts only a field it
+  can tell is a description: names, keys, types, order and layout may not change. The CHANGELOG
+  need not list such a correction.
   `scripts/check_patch_compat.sh` accepts the earlier release's consumer failing only on exactly
   the declared defaults (the library's new value against the old one compiled into the object);
   every other check of that consumer, the layout and the symbols must still pass. An object compiled against an earlier
