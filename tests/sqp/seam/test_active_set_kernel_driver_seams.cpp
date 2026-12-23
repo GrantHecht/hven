@@ -1,0 +1,888 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// What the SQP driver does when the active-set kernel (SqpSolverImpl::use_active_set_kernel) gives
+// no answer: the walk solves the subproblem as without the kernel, and its step is compared with
+// the zero step before a trial is formed from it. The refusals come in through KernelQpAdapterSeam
+// and the steps of the walk through SqpLadderSeam (docs/testing.md): no input is known that gives
+// either on demand. Compiled only into hven_sqp_seam_tests.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/core/stop.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/kernel_qp_adapter_seam.h>
+#include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/solver/solve_result.h>
+#include <hven/sqp/sqp_solver_types.h>
+
+#include "model/support/hs_problems.h"
+#include "qp/support/qp_as_nlp_model.h"
+
+namespace {
+
+using namespace hven;
+using hven::test_support::make_hs;
+using hven::test_support::QpAsNlpModel;
+using KernelSeam = hven::detail::testing::KernelQpAdapterSeam;
+using WalkSeam = hven::detail::testing::SqpLadderSeam;
+using hven::detail::kernel::KernelReason;
+using hven::detail::kernel::KernelResult;
+using hven::detail::kernel::KernelStatus;
+
+// The options, and beside them the switch, which is none of them.
+struct Options : SqpOptions {
+    bool kernel = false;
+};
+
+Options options(bool kernel = true) {
+    Options o;
+    o.kernel = kernel;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 10.0;
+    return o;
+}
+
+// The Hock-Schittkowski problems on which this route is developed. The others are kept apart.
+constexpr std::array kDevelopmentSet{3,  5,  6,  7,  10, 11, 12, 14, 15, 22, 25, 26,
+                                     27, 28, 30, 33, 35, 39, 40, 43, 45, 77, 79};
+
+struct Solved : SqpResult {
+    hven::detail::MainKernelCounts kernel;
+};
+
+SqpSolver solver(const Options &o) {
+    SqpSolver s(o);
+    hven::detail::SqpSolverAccess::impl(s).use_active_set_kernel(o.kernel);
+    return s;
+}
+
+template <class... Args> Solved solve_with(SqpSolver &s, Args &&...args) {
+    Solved r{s.solve(std::forward<Args>(args)...), {}};
+    r.kernel = hven::detail::SqpSolverAccess::impl(s).kernel_counts();
+    return r;
+}
+
+template <class... Args> Solved solve_new(const Options &o, Args &&...args) {
+    SqpSolver s = solver(o);
+    return solve_with(s, std::forward<Args>(args)...);
+}
+
+Solved solve(const NlpModel &m, const Options &o) {
+    return solve_new(o, hven::detail::problem_ref(m), m.start_point());
+}
+
+// min 3 x0 - x0^2 + 1/2 (x1 - c)^2 from (0, 0), 0 <= x0 <= 2, |x1| <= 5, with or without the row
+// x1 = b. x0 = 0 is a minimizer, and a step to x0 = 2 is 2 above it.
+QpAsNlpModel hill(double c, bool with_row = false, double b = 0.0) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = -2.0;
+    q.H.insert(1, 1) = 1.0;
+    q.g = Vec(2);
+    q.g << 3.0, -c;
+    const Index rows = with_row ? 1 : 0;
+    q.Ae = SpMatRM(rows, 2);
+    if (with_row) {
+        q.Ae.insert(0, 1) = 1.0;
+    }
+    q.be = Vec::Constant(rows, b);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec(2);
+    q.lower << 0.0, -5.0;
+    q.upper = Vec(2);
+    q.upper << 2.0, 5.0;
+    return QpAsNlpModel(std::move(q), Vec::Zero(2));
+}
+
+class ActiveSetKernelDriverSeams : public ::testing::Test {
+  protected:
+    void SetUp() override { reset(); }
+    void TearDown() override { reset(); }
+    static void reset() {
+        KernelSeam::reset();
+        WalkSeam::reset();
+    }
+    // The kernel gives no answer, whatever it found.
+    static void refuse_all(KernelReason why = KernelReason::kInfeasibleUncertified) {
+        KernelSeam::on_result = [why](int, KernelResult &r) {
+            r.status = KernelStatus::kNumericalError;
+            r.reason = why;
+        };
+    }
+    // The first step of the walk is this one instead of its own.
+    static void walk_goes_to(std::vector<double> step) {
+        WalkSeam::replace_optimal_walk_steps = 1;
+        WalkSeam::replacement_step = std::move(step);
+    }
+};
+
+// The walk's answers are those of a solve without the kernel: the kernel leaves nothing behind.
+// Only the rule for the walk's step can part the two solves; it does so on few of these problems.
+TEST_F(ActiveSetKernelDriverSeams, WithoutAnAnswerTheSolveIsTheWalks) {
+    refuse_all();
+    Index asked = 0;
+    int parted = 0;
+    for (const int n : kDevelopmentSet) {
+        SCOPED_TRACE(n);
+        const auto p = make_hs(n);
+        const Solved walk = solve(*p.model, options(false));
+        const Solved r = solve(*p.model, options());
+        asked += r.kernel.asked;
+        EXPECT_EQ(r.kernel.refused_unproved, r.kernel.asked);
+        EXPECT_EQ(r.status, walk.status);
+        EXPECT_EQ(r.stop_reason, walk.stop_reason);
+        if (r.kernel.walk_step_refused + r.kernel.walk_step_converged > 0) {
+            ++parted;
+            EXPECT_NEAR(r.f, walk.f, 1e-6 * (1.0 + std::abs(walk.f)));
+            continue;
+        }
+        EXPECT_EQ(r.x, walk.x);
+        EXPECT_EQ(r.lambda, walk.lambda);
+        EXPECT_EQ(r.z, walk.z);
+        EXPECT_EQ(r.counters.qp_minor_iters - r.kernel.iterations, walk.counters.qp_minor_iters);
+        EXPECT_EQ(r.counters.factorizations - r.kernel.factorizations,
+                  walk.counters.factorizations);
+        ASSERT_EQ(r.history.size(), walk.history.size());
+        for (std::size_t i = 0; i < r.history.size(); ++i) {
+            EXPECT_EQ(r.history[i].f, walk.history[i].f);
+            ASSERT_EQ(r.history[i].sqp.has_value(), walk.history[i].sqp.has_value());
+            if (r.history[i].sqp) {
+                EXPECT_EQ(r.history[i].sqp->trust_radius, walk.history[i].sqp->trust_radius);
+                EXPECT_EQ(r.history[i].sqp->regularization_dual,
+                          walk.history[i].sqp->regularization_dual);
+            }
+        }
+    }
+    EXPECT_GT(asked, 0);
+    EXPECT_LE(parted, 5);
+}
+
+// The walk's step is above the zero step, and x is not a solution: no trial is formed, and the
+// next radius is half the step's largest entry.
+TEST_F(ActiveSetKernelDriverSeams, AStepAboveTheZeroStepIsRejectedWithoutATrial) {
+    refuse_all();
+    walk_goes_to({2.0, 0.5});
+    const Solved r = solve(hill(1.0), options());
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_EQ(r.kernel.walk_step_refused, 1);
+    EXPECT_EQ(r.kernel.walk_step_marked + r.kernel.walk_step_converged, 0);
+    EXPECT_EQ(r.counters.rejected_steps, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.x(0), 0.0);
+    EXPECT_NEAR(r.x(1), 1.0, 1e-9);
+
+    // Without the rule the same step is a trial, which the funnel judges.
+    reset();
+    walk_goes_to({2.0, 0.5});
+    const Solved walk = solve(hill(1.0), options(false));
+    EXPECT_EQ(walk.counters.evals_full + walk.counters.diagnostics.evals_values,
+              r.counters.evals_full + r.counters.diagnostics.evals_values + 1);
+}
+
+// The radius after it, seen in the step of the next major, which the walk takes to the window.
+TEST_F(ActiveSetKernelDriverSeams, TheNextRadiusIsHalfTheStep) {
+    refuse_all();
+    walk_goes_to({1.5, 0.5});
+    const Solved r = solve(hill(4.0), options());
+    ASSERT_EQ(r.kernel.walk_step_refused, 1);
+    std::vector<double> radii;
+    for (const IterationRecord &row : r.history) {
+        if (row.step_norm) {
+            radii.push_back(*row.step_norm);
+        }
+    }
+    ASSERT_FALSE(radii.empty());
+    EXPECT_NE(std::find(radii.begin(), radii.end(), 0.75), radii.end());
+}
+
+// x is a solution with the multipliers of the walk's answer: the solve ends there, and the warm
+// start it gives has the activity of the zero step, not that of the step.
+TEST_F(ActiveSetKernelDriverSeams, AtASolutionTheStepIsReplacedByZero) {
+    refuse_all();
+    walk_goes_to({2.0, 0.0});
+    const Solved r = solve(hill(1.0, true), options());
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_EQ(r.kernel.walk_step_converged, 1);
+    EXPECT_EQ(r.kernel.walk_step_refused, 0);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.x, Vec(Vec::Zero(2)));
+    EXPECT_EQ(r.counters.rejected_steps, 0);
+    const auto &warm = hven::detail::SqpWarmAccess::state(r.sqp_warm_start);
+    ASSERT_EQ(warm.qp_working_set.bound_state().size(), 2u);
+    EXPECT_EQ(warm.qp_working_set.bound_state()[0], BoundState::kAtLower);
+    ASSERT_FALSE(r.history.empty());
+    ASSERT_TRUE(r.history.back().step_norm.has_value());
+    EXPECT_EQ(*r.history.back().step_norm, 0.0);
+}
+
+// In full-step mode the same step is marked and taken: the mode's path is not changed.
+TEST_F(ActiveSetKernelDriverSeams, FullStepModeTakesTheStep) {
+    const QpAsNlpModel m = hill(0.0, true);
+    const Solved cold = solve(m, options(false));
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal);
+    // The same solution with a multiplier that is not its own: a subproblem has to be solved.
+    hven::detail::SqpWarmState state = hven::detail::SqpWarmAccess::state(cold.sqp_warm_start);
+    ASSERT_EQ(state.lambda_e.size(), 1);
+    state.lambda_e(0) = 1.0;
+    refuse_all();
+    walk_goes_to({2.0, 0.0});
+    const Solved r = solve_new(options(), hven::detail::problem_ref(m), m.start_point(),
+                               hven::detail::SqpWarmAccess::wrap(std::move(state)));
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    ASSERT_NE(r.counters.start_level_used, StartLevel::kCold);
+    EXPECT_EQ(r.kernel.walk_step_marked, 1);
+    EXPECT_EQ(r.kernel.walk_step_converged + r.kernel.walk_step_refused, 0);
+}
+
+// The elastic ladder's step is not compared: the walk found the subproblem infeasible too.
+TEST_F(ActiveSetKernelDriverSeams, NotAnElasticStep) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.g = Vec::Zero(2);
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 0) = 1.0;
+    q.Ae.insert(0, 1) = 1.0;
+    q.be = Vec::Constant(1, 4.0);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -1.0);
+    q.upper = Vec::Constant(2, 1.0);
+    refuse_all();
+    const Solved r = solve(QpAsNlpModel(std::move(q), Vec::Zero(2)), options());
+    EXPECT_NE(r.status, SolveStatus::kOptimal);
+    EXPECT_GE(r.kernel.refused_unproved, 1);
+    EXPECT_EQ(r.kernel.walk_step_zero_misses_rows + r.kernel.walk_step_read, 0);
+}
+
+// x0 + x1 = 4 on |x_j| <= box, no objective.
+QpAsNlpModel sum_is_four(double box) {
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.g = Vec::Zero(2);
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 0) = 1.0;
+    q.Ae.insert(0, 1) = 1.0;
+    q.be = Vec::Constant(1, 4.0);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -box);
+    q.upper = Vec::Constant(2, box);
+    return QpAsNlpModel(std::move(q), Vec::Zero(2));
+}
+
+// 3 x <= 3 and 7 x >= 14 without bounds, no objective: infeasible, but no pair of doubles near
+// (1, 3/7) cancels the slopes, so that no proof is found for the problem. In a window there is one.
+QpAsNlpModel two_rows_apart() {
+    QpProblem q;
+    q.H = SpMatRM(1, 1);
+    q.g = Vec::Zero(1);
+    q.Ae = SpMatRM(0, 1);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(2, 1);
+    q.Ai.insert(0, 0) = 3.0;
+    q.Ai.insert(1, 0) = -7.0;
+    q.bi = Vec(2);
+    q.bi << 3.0, -14.0;
+    q.lower = Vec::Constant(1, -std::numeric_limits<double>::infinity());
+    q.upper = Vec::Constant(1, std::numeric_limits<double>::infinity());
+    return QpAsNlpModel(std::move(q), Vec::Zero(1));
+}
+
+// SolveResult::infeasibility_certified speaks of the rows at the returned point within the
+// caller's bounds, and is proved from them at the end of the solve. What the kernel said of a
+// subproblem is no part of it: not that it found no point and proved nothing, and not a proof,
+// which has the radius in it here.
+TEST_F(ActiveSetKernelDriverSeams, WhatTheKernelSaysOfASubproblemIsNotTheCertificate) {
+    const QpAsNlpModel m = two_rows_apart();
+    const Solved walk = solve(m, options(false));
+    ASSERT_EQ(walk.status, SolveStatus::kInfeasible) << walk.message;
+    ASSERT_FALSE(walk.infeasibility_certified) << "the premise: no proof is found";
+    for (const bool refused : {true, false}) {
+        SCOPED_TRACE(refused ? "without a proof" : "with a proof of the subproblem");
+        reset();
+        if (refused) {
+            refuse_all();
+        }
+        const Solved r = solve(m, options());
+        EXPECT_GE(r.kernel.asked, 1);
+        EXPECT_EQ(refused ? r.kernel.refused_unproved : r.kernel.infeasible_in_window,
+                  r.kernel.asked);
+        EXPECT_GE(r.counters.restoration_entries, 1);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_FALSE(r.infeasibility_certified) << r.message;
+        EXPECT_EQ(r.infeasibility_second_order, walk.infeasibility_second_order);
+        EXPECT_NE(r.message.find("uncertified"), std::string::npos) << r.message;
+    }
+}
+
+// The other way round: a problem that is proved infeasible is certified whatever the kernel said,
+// as without it, and the next one, which is feasible, is not. One solver, so that nothing is kept.
+TEST_F(ActiveSetKernelDriverSeams, TheCertificateIsNotTheKernels) {
+    const QpAsNlpModel never = sum_is_four(1.0);
+    const QpAsNlpModel wide = sum_is_four(10.0);
+    const Solved walk = solve(never, options(false));
+    ASSERT_EQ(walk.status, SolveStatus::kInfeasible);
+    ASSERT_TRUE(walk.infeasibility_certified) << walk.message;
+    for (const bool refused : {true, false}) {
+        SCOPED_TRACE(refused ? "without a proof" : "with a proof of the subproblem");
+        reset();
+        if (refused) {
+            refuse_all();
+        }
+        const auto unanswered = [refused](const Solved &r) {
+            return refused ? r.kernel.refused_unproved : r.kernel.infeasible;
+        };
+        Options o = options();
+        o.trust_region_initial = 0.5;
+        SqpSolver s = solver(o);
+        const Solved r = solve_with(s, hven::detail::problem_ref(never), never.start_point());
+        EXPECT_GE(unanswered(r), 1);
+        EXPECT_EQ(r.status, walk.status);
+        EXPECT_EQ(r.stop_reason, walk.stop_reason);
+        EXPECT_TRUE(r.infeasibility_certified) << r.message;
+        EXPECT_EQ(r.infeasibility_second_order, walk.infeasibility_second_order);
+        EXPECT_EQ(r.message, walk.message);
+
+        const Solved next = solve_with(s, hven::detail::problem_ref(wide), r.x, r.sqp_warm_start);
+        EXPECT_GE(unanswered(next), 1);
+        EXPECT_EQ(next.status, SolveStatus::kOptimal) << next.message;
+        EXPECT_FALSE(next.infeasibility_certified);
+    }
+}
+
+// 3 - 3 x <= 0 and twice 1.45 x + x^2/4 <= 0 on |x| <= 10 from 0.5: infeasible. The sum of the
+// violations is least at x = 0.1, and the largest one is smaller at 0.5 than there.
+class WorseWhereTheSumIsLeast final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 3; }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, 0.5); }
+    double eval_f(const Vec &x) const override { return 5e-4 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return 1e-3 * x; }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        const double q = 1.45 * x(0) + 0.25 * x(0) * x(0);
+        return Vec{{3.0 - 3.0 * x(0), q, q}};
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        const double dq = 1.45 + 0.5 * x(0);
+        return column({-3.0, dq, dq});
+    }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &li) const override {
+        return column({1e-3 * s + 0.5 * (li(1) + li(2))});
+    }
+
+  private:
+    static SpMatRM column(const std::vector<double> &v) {
+        SpMatRM a(static_cast<Index>(v.size()), 1);
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            a.insert(static_cast<Index>(i), 0) = v[i];
+        }
+        a.makeCompressed();
+        return a;
+    }
+    Vec lo_ = Vec::Constant(1, -10.0);
+    Vec up_ = Vec::Constant(1, 10.0);
+};
+
+// Which point is returned hangs on the first-order test at the restored point, and that too is not
+// the kernel's. It refuses here, because the restoration ends at a stationary point of the
+// violation plus its proximity term, and the point where it was entered is put back: the better
+// one, of which nothing is claimed.
+TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKernels) {
+    const WorseWhereTheSumIsLeast m;
+    Options o = options(false);
+    o.trust_region_initial = 1.0;
+    ASSERT_NEAR(solve(m, o).x(0), 0.1, 1e-5) << "the premise: the restored point is returned";
+    o.experimental.set("sqp.restoration_proximity", "0.01");
+    const Solved walk = solve(m, o);
+    ASSERT_EQ(walk.status, SolveStatus::kInfeasible) << walk.message;
+    ASSERT_GT(walk.x(0), 0.4) << "the premise: the entry point is back";
+    o.kernel = true;
+    for (const bool refused : {true, false}) {
+        SCOPED_TRACE(refused ? "without a proof" : "with a proof of the subproblem");
+        reset();
+        if (refused) {
+            refuse_all();
+        }
+        const Solved r = solve(m, o);
+        EXPECT_GE(refused ? r.kernel.refused_unproved : r.kernel.infeasible, 1);
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_GT(r.x(0), 0.4);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+        EXPECT_FALSE(r.infeasibility_certified) << r.message;
+    }
+}
+
+// min sum_i 1/4 x_i^4 - (1 + i/10) x_i on x_i + (1 + i/10) x_(i+1) <= 1, i = 0..4, |x| <= 5.
+class Chain final : public NlpModel {
+  public:
+    Index n() const override { return 6; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 5; }
+    double eval_f(const Vec &x) const override {
+        double f = 0.0;
+        for (Index i = 0; i < 6; ++i) {
+            f += 0.25 * x(i) * x(i) * x(i) * x(i) - weight(i) * x(i);
+        }
+        return f;
+    }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(6);
+        for (Index i = 0; i < 6; ++i) {
+            g(i) = x(i) * x(i) * x(i) - weight(i);
+        }
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        Vec c(5);
+        for (Index i = 0; i < 5; ++i) {
+            c(i) = x(i) + weight(i) * x(i + 1) - 1.0;
+        }
+        return c;
+    }
+    SpMatRM eval_hess(const Vec &x, double scale, const Vec &, const Vec &) const override {
+        SpMatRM h(6, 6);
+        for (Index i = 0; i < 6; ++i) {
+            h.insert(i, i) = 3.0 * scale * x(i) * x(i);
+        }
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 6); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM a(5, 6);
+        for (Index i = 0; i < 5; ++i) {
+            a.insert(i, i) = 1.0;
+            a.insert(i, i + 1) = weight(i);
+        }
+        a.makeCompressed();
+        return a;
+    }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Constant(6, 0.4); }
+
+  private:
+    static double weight(Index i) { return 1.0 + 0.1 * static_cast<double>(i); }
+    Vec lower_ = Vec::Constant(6, -5.0);
+    Vec upper_ = Vec::Constant(6, 5.0);
+};
+
+// The kernel has the walk's seed, the activity of the last answer: the rows are not found again.
+TEST_F(ActiveSetKernelDriverSeams, TheKernelStartsFromTheSeed) {
+    std::vector<long> iterations;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        iterations.push_back(static_cast<long>(r.iterations));
+    };
+    ASSERT_EQ(solve(Chain(), options()).status, SolveStatus::kOptimal);
+    ASSERT_GE(iterations.size(), 2u);
+    EXPECT_LT(2 * iterations[1], iterations[0] + 1);
+}
+
+// The step's origin, where the kernel answered and the step is not its own: the elastic ladder's
+// after an infeasible answer, and the correction's after a promoted one.
+TEST_F(ActiveSetKernelDriverSeams, AnElasticStepIsNotTheKernels) {
+    Options o = options();
+    o.trust_region_initial = 0.5;
+    const Solved r = solve(sum_is_four(10.0), o);
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    const auto infeasible = static_cast<std::size_t>(r.kernel.infeasible);
+    ASSERT_GE(infeasible, 1u);
+    ASSERT_GT(r.kernel.optimal, 0);
+    // The radius grows from step to step: first the infeasible subproblems, then the others.
+    std::vector<bool> expected(infeasible, false);
+    expected.insert(expected.end(), static_cast<std::size_t>(r.kernel.optimal), true);
+    expected.push_back(false); // the last row has no step
+    EXPECT_EQ(WalkSeam::kernel_steps, expected);
+}
+
+// min 2 (x0^2 + x1^2 - 1) - x0 on the unit circle, from the angle 0.1: near the solution the full
+// step raises the objective and the violation, and the corrected one is taken.
+class OnTheCircle final : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 2.0 * (x.squaredNorm() - 1.0) - x(0); }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g = 4.0 * x;
+        g(0) -= 1.0;
+        return g;
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x.squaredNorm() - 1.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double scale, const Vec &lambda, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = 4.0 * scale + 2.0 * lambda(0);
+        h.insert(1, 1) = 4.0 * scale + 2.0 * lambda(0);
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM a(1, 2);
+        a.insert(0, 0) = 2.0 * x(0);
+        a.insert(0, 1) = 2.0 * x(1);
+        a.makeCompressed();
+        return a;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override {
+        Vec x(2);
+        x << std::cos(0.1), std::sin(0.1);
+        return x;
+    }
+
+  private:
+    Vec lower_ = Vec::Constant(2, -10.0);
+    Vec upper_ = Vec::Constant(2, 10.0);
+};
+
+TEST_F(ActiveSetKernelDriverSeams, APromotedCorrectionIsNotTheKernels) {
+    const Solved r = solve(OnTheCircle(), options());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GE(r.counters.diagnostics.soc_applied, 1) << "no correction was taken";
+    ASSERT_EQ(r.kernel.optimal, r.kernel.asked);
+    // A record tells of the attempt that led to its point, the internal row of the one that left
+    // it.
+    std::vector<bool> expected;
+    for (std::size_t i = 1; i < r.history.size(); ++i) {
+        expected.push_back(!r.history[i].soc.value_or(false));
+    }
+    expected.push_back(false);
+    EXPECT_EQ(WalkSeam::kernel_steps, expected);
+}
+
+// Each major has one main subproblem and the kernel is called for that one only: not for the
+// ladder's subproblems and not for the correction's. A second solve of the same subproblem, from
+// 0, is no other call.
+TEST_F(ActiveSetKernelDriverSeams, NotForElasticAndCorrectionSubproblems) {
+    Index calls = 0;
+    KernelSeam::on_result = [&](int solve, KernelResult &) { calls += solve == 1 ? 1 : 0; };
+    Index elastic = 0;
+    Index corrections = 0;
+    for (const double radius : {1.0, 10.0}) {
+        for (const int n : kDevelopmentSet) {
+            SCOPED_TRACE(n);
+            const auto p = make_hs(n);
+            Options o = options();
+            o.trust_region_initial = radius;
+            calls = 0;
+            const Solved r = solve(*p.model, o);
+            const auto solved =
+                std::count_if(r.history.begin(), r.history.end(), [](const IterationRecord &row) {
+                    return row.sqp && row.sqp->qp_solved.value_or(false);
+                });
+            EXPECT_EQ(calls, solved);
+            elastic += r.counters.elastic_activations;
+            corrections += r.counters.soc_steps;
+        }
+    }
+    EXPECT_GT(elastic, 0);
+    EXPECT_GT(corrections, 0);
+}
+
+// Only the caller declares a Hessian convex, and that word reaches the kernel through the driver.
+// The entries of this one, [2 1; 1 2], do not show it.
+TEST_F(ActiveSetKernelDriverSeams, TheCallersWordOnConvexityReachesTheKernel) {
+    using hven::detail::cert::SecondOrder;
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 2.0;
+    q.H.insert(0, 1) = 1.0;
+    q.H.insert(1, 1) = 2.0;
+    q.g = Vec::Constant(2, -3.0);
+    q.Ae = SpMatRM(0, 2);
+    q.be = Vec(0);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Constant(2, -5.0);
+    q.upper = Vec::Constant(2, 5.0);
+    const QpAsNlpModel m(std::move(q), Vec::Zero(2));
+    for (const bool declared : {false, true}) {
+        SCOPED_TRACE(declared);
+        std::vector<SecondOrder> reports;
+        KernelSeam::on_result = [&](int, KernelResult &r) {
+            if (r.finished) {
+                reports.push_back(r.finished->report);
+            }
+        };
+        Options o = options();
+        o.qp.hessian_known_convex = declared;
+        ASSERT_EQ(solve(m, o).status, SolveStatus::kOptimal);
+        ASSERT_FALSE(reports.empty());
+        for (const SecondOrder report : reports) {
+            EXPECT_EQ(report == SecondOrder::kDeclared, declared);
+        }
+    }
+}
+
+// A restoration's own subproblems are the walk's.
+TEST_F(ActiveSetKernelDriverSeams, NotInTheRestoration) {
+    std::ptrdiff_t calls = 0;
+    KernelSeam::on_result = [&](int, KernelResult &) { ++calls; };
+    QpProblem q;
+    q.H = SpMatRM(2, 2);
+    q.H.insert(0, 0) = 1.0;
+    q.H.insert(1, 1) = 1.0;
+    q.g = Vec::Zero(2);
+    q.Ae = SpMatRM(1, 2);
+    q.Ae.insert(0, 0) = 1.0;
+    q.be = Vec::Constant(1, 5.0);
+    q.Ai = SpMatRM(0, 2);
+    q.bi = Vec(0);
+    q.lower = Vec::Zero(2);
+    q.upper = Vec::Ones(2);
+    const Solved r = solve(QpAsNlpModel(std::move(q), Vec::Constant(2, 0.5)), options());
+    ASSERT_GT(r.counters.restoration_iters, 0) << "no restoration";
+    // The history has the rows of the main solve only.
+    const auto solved = std::count_if(r.history.begin(), r.history.end(), [](const auto &row) {
+        return row.sqp && row.sqp->qp_solved.value_or(false);
+    });
+    EXPECT_GE(calls, 1);
+    EXPECT_EQ(calls, solved);
+}
+
+// The stop flag reaches the kernel: set between its two solves, it ends the second. The first is
+// made to end above 0, which is what the second is for.
+TEST_F(ActiveSetKernelDriverSeams, TheKernelReadsTheStopFlag) {
+    StopSource source;
+    std::vector<KernelReason> reasons;
+    KernelSeam::on_result = [&](int solve, KernelResult &r) {
+        reasons.push_back(r.reason);
+        if (solve == 1) {
+            source.request_stop();
+            r.x = {2.0, 0.0};
+        }
+    };
+    SolveBudget budget;
+    budget.stop = source.token();
+    const QpAsNlpModel m = hill(1.0);
+    const Solved r = solve_new(options(), hven::detail::problem_ref(m), m.start_point(), budget);
+    EXPECT_EQ(r.status, SolveStatus::kInterrupted);
+    ASSERT_EQ(reasons.size(), 2u);
+    EXPECT_EQ(reasons[1], KernelReason::kStopRequested);
+}
+
+// The adapter judges an inexact answer by the driver's bounds: one that the driver would refuse is
+// no answer, and the walk is asked.
+TEST_F(ActiveSetKernelDriverSeams, AnInexactAnswerIsJudgedByTheDriversBounds) {
+    KernelSeam::on_result = [](int, KernelResult &r) {
+        r.status = KernelStatus::kInexact;
+        // A gradient of 2.4e-7 is left: relative to the largest entry of g, 3, it is within the
+        // driver's bound of 1e-7 and above the QP's own.
+        r.x[1] -= 0x1p-22;
+    };
+    const Solved good = solve(hill(1.0), options());
+    EXPECT_EQ(good.status, SolveStatus::kOptimal);
+    EXPECT_GE(good.kernel.inexact, 1);
+    EXPECT_EQ(good.kernel.refused_inexact, 0);
+    EXPECT_EQ(good.counters.qp_failures_routed, 0);
+
+    KernelSeam::on_result = [](int, KernelResult &r) {
+        r.status = KernelStatus::kInexact;
+        r.x = {0.0, 0.5}; // half the way: better than 0, with a gradient of 1/2 left
+    };
+    const Solved bad = solve(hill(1.0), options());
+    EXPECT_EQ(bad.status, SolveStatus::kOptimal);
+    EXPECT_GE(bad.kernel.refused_inexact, 1);
+    EXPECT_EQ(bad.counters.qp_failures_routed, 0);
+    EXPECT_EQ(bad.iterations, good.iterations);
+}
+
+// A row missed by less than the tolerance of the NLP still leaves 0 a reference for the kernel's
+// answer: one that is above it is solved again, from 0.
+TEST_F(ActiveSetKernelDriverSeams, TheToleranceOfTheNlpReachesTheKernel) {
+    constexpr double kMiss = 0x1p-24; // above qp.feasibility_tol, below common.feasibility_tol
+    std::vector<int> solves;
+    KernelSeam::on_result = [&](int solve, KernelResult &r) {
+        solves.push_back(solve);
+        if (solves.size() == 1) {
+            r.x = {2.0, kMiss};
+        }
+    };
+    const Solved r = solve(hill(1.0, true, kMiss), options());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.x(0), 0.0);
+    ASSERT_GE(solves.size(), 2u);
+    EXPECT_EQ(solves[0], 1);
+    EXPECT_EQ(solves[1], 2);
+}
+
+// The first subproblem is the walk's and the others are the kernel's: the internal row tells whose
+// each step is, and the factorization that the walk has kept, of the first, is not handed on.
+TEST_F(ActiveSetKernelDriverSeams, AfterTheWalkTheKernel) {
+    int calls = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        if (++calls == 1) {
+            r.status = KernelStatus::kNumericalError;
+            r.reason = KernelReason::kInfeasibleUncertified;
+        }
+    };
+    Options o = options();
+    o.common.start_level = StartLevel::kHot;
+    SqpSolver s = solver(o);
+    const Chain m;
+    const Solved r = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    ASSERT_GE(calls, 2);
+    // A record tells of the attempt that led to its point, and the internal row of the one that
+    // left it: the first record has none, and the last row.
+    std::vector<bool> expected;
+    int solved = 0;
+    for (std::size_t i = 1; i < r.history.size(); ++i) {
+        const bool qp = r.history[i].sqp && r.history[i].sqp->qp_solved.value_or(false);
+        solved += qp ? 1 : 0;
+        expected.push_back(qp && solved > 1);
+    }
+    expected.push_back(false);
+    EXPECT_EQ(WalkSeam::kernel_steps, expected);
+    EXPECT_EQ(hven::detail::SqpWarmAccess::state(r.sqp_warm_start).hot, nullptr);
+}
+
+// A failed subproblem that is solved again on the other algebra belongs to the walk.
+TEST_F(ActiveSetKernelDriverSeams, NotOnAPendingRetryRung) {
+    int calls = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        ++calls;
+        r.status = KernelStatus::kNumericalError;
+        r.reason = KernelReason::kInfeasibleUncertified;
+    };
+    WalkSeam::fail_walk_qps = 1;
+    Options o = options();
+    o.advanced.qp_failure_step = false; // the failed step itself is not tried
+    const Solved r = solve(hill(1.0), o);
+    ASSERT_EQ(WalkSeam::forced, 1);
+    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(calls, r.kernel.asked);
+    EXPECT_EQ(calls, r.iterations - 1);
+}
+
+// Nor is the kernel asked on the rung after it, the same subproblem with more regularization.
+TEST_F(ActiveSetKernelDriverSeams, NotOnTheRungWithMoreRegularization) {
+    int calls = 0;
+    KernelSeam::on_result = [&](int solve, KernelResult &r) {
+        calls += solve == 1 ? 1 : 0;
+        r.status = KernelStatus::kNumericalError;
+        r.reason = KernelReason::kInfeasibleUncertified;
+    };
+    WalkSeam::fail_walk_qps = 3;
+    WalkSeam::as_e2_termination = true; // the failure for which that rung is meant
+    Options o = options();
+    o.advanced.qp_failure_step = false;
+    o.advanced.max_consecutive_qp_failures = 4;
+    const Solved r = solve(hill(1.0), o);
+    ASSERT_EQ(WalkSeam::forced, 3);
+    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
+    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_cold, 1); // an ordinary one: asked again
+    ASSERT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(calls, r.kernel.asked);
+    EXPECT_EQ(calls, r.iterations - 2);
+}
+
+// 0 misses a row: there is nothing to compare with, and the step is taken as without the kernel.
+TEST_F(ActiveSetKernelDriverSeams, NotWhereTheZeroStepMissesARow) {
+    refuse_all();
+    walk_goes_to({2.0, 1.0});
+    const Solved far = solve(hill(1.0, true, 1.0), options());
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_GE(far.kernel.walk_step_zero_misses_rows, 1);
+    EXPECT_EQ(far.kernel.walk_step_zero_misses_within_tol, 0);
+    EXPECT_EQ(far.kernel.walk_step_refused + far.kernel.walk_step_converged, 0);
+
+    reset();
+    refuse_all();
+    walk_goes_to({2.0, 0x1p-34});
+    const Solved near = solve(hill(1.0, true, 0x1p-34), options()); // 5.8e-11 < 1e-9
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_GE(near.kernel.walk_step_zero_misses_within_tol, 1);
+    EXPECT_EQ(near.kernel.walk_step_zero_misses_rows, 0);
+    EXPECT_EQ(near.kernel.walk_step_refused + near.kernel.walk_step_converged, 0);
+}
+
+// A step without motion is the driver's zero step already, although this one is above 0 by 5e-23.
+TEST_F(ActiveSetKernelDriverSeams, NotAStepWithoutMotion) {
+    refuse_all();
+    walk_goes_to({0x1p-37, 0.0});
+    const Solved r = solve(hill(1.0, true), options());
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_EQ(r.iterations, 1);
+    EXPECT_EQ(r.kernel.walk_step_read, 0);
+}
+
+// At the smallest radius the step is taken: the rule ends no solve.
+TEST_F(ActiveSetKernelDriverSeams, NotBelowTheSmallestRadius) {
+    refuse_all();
+    walk_goes_to({2.0, 0.5});
+    Options o = options();
+    o.trust_region_min = 1.5;
+    const Solved r = solve(hill(1.0), o);
+    ASSERT_EQ(WalkSeam::replaced_optimal_walk_steps, 1);
+    EXPECT_EQ(r.kernel.walk_step_marked, 1);
+    EXPECT_EQ(r.kernel.walk_step_refused, 0);
+
+    reset();
+    refuse_all();
+    walk_goes_to({2.0, 0.5});
+    o.trust_region_min = 1.0; // the next radius, and not above it: rejected
+    EXPECT_EQ(solve(hill(1.0), o).kernel.walk_step_refused, 1);
+}
+
+// A stop during the kernel's solve ends the solve as one during the walk's does.
+TEST_F(ActiveSetKernelDriverSeams, AStopDuringTheKernelEndsTheSolve) {
+    StopSource source;
+    int calls = 0;
+    KernelSeam::on_result = [&](int, KernelResult &r) {
+        ++calls;
+        source.request_stop();
+        r.status = KernelStatus::kNumericalError;
+        r.reason = KernelReason::kStopRequested;
+    };
+    SolveBudget budget;
+    budget.stop = source.token();
+    const QpAsNlpModel m = hill(1.0);
+    const Solved r = solve_new(options(), hven::detail::problem_ref(m), m.start_point(), budget);
+    EXPECT_EQ(calls, 1);
+    EXPECT_EQ(r.kernel.refused_stopped, 1);
+    EXPECT_EQ(r.status, SolveStatus::kInterrupted);
+    EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
+}
+
+// An input that the kernel does not take goes to the walk; any other exception leaves the solve.
+TEST_F(ActiveSetKernelDriverSeams, AnInputTheKernelRefusesGoesToTheWalk) {
+    KernelSeam::on_result = [](int, KernelResult &) { throw std::invalid_argument("test"); };
+    const Solved r = solve(hill(1.0), options());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal);
+    EXPECT_GE(r.kernel.refused_other, 1);
+    EXPECT_EQ(r.kernel.refused_other, r.kernel.asked);
+    KernelSeam::on_result = [](int, KernelResult &) { throw std::runtime_error("test"); };
+    EXPECT_THROW((void)solve(hill(1.0), options()), std::runtime_error);
+}
+
+} // namespace

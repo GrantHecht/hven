@@ -44,6 +44,7 @@
 #include <hven/detail/sqp/globalization/restoration.h>
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/nlp_eval.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
@@ -1197,6 +1198,38 @@ inline double row_accuracy_cap_of(double h) {
 // that names it includes `hven/warmstart/seeding.h`. This implementation
 // header includes that file for its own use.
 
+/// What the active-set kernel did with the main subproblems of one solve
+/// (SqpSolverImpl::use_active_set_kernel).
+/// asked = optimal + inexact + infeasible + the refused_*.
+struct MainKernelCounts {
+    Index asked = 0;
+    /// Subproblems that would have been asked but for qp.converged_refinement; not in `asked`.
+    Index not_asked_refinement = 0;
+    Index optimal = 0;
+    Index inexact = 0; ///< and accepted
+    Index infeasible = 0;
+    Index infeasible_in_window = 0; ///< of them, where the radius cuts the box
+    Index refused_stopped = 0;
+    Index refused_limit = 0;
+    Index refused_unproved = 0;    ///< infeasible without a proof
+    Index refused_uncertified = 0; ///< a descent, a rank or a curvature
+    Index refused_basis = 0;
+    Index refused_inexact = 0;
+    Index refused_worse_than_zero = 0; ///< twice above the value of the zero step
+    Index refused_other = 0;
+    Index zero_unproved = 0; ///< answers above the value of the zero step, which misses a row
+    Index iterations = 0;    ///< refused answers included, as in factorizations
+    Index factorizations = 0;
+    // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
+    Index walk_step_zero_outside_box = 0;
+    Index walk_step_zero_misses_within_tol = 0; ///< of qp.feasibility_tol
+    Index walk_step_zero_misses_rows = 0;
+    Index walk_step_read = 0;
+    Index walk_step_refused = 0;   ///< rejected without a trial
+    Index walk_step_marked = 0;    ///< above it and taken: the smallest radius or full-step mode
+    Index walk_step_converged = 0; ///< replaced by the zero step, which passes the exit test
+};
+
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
 /// Every member below -- and every free function declared above -- is defined
 /// in src/sqp/sqp_solver.cpp; read that file's banner before changing this
@@ -1288,6 +1321,19 @@ class SqpSolverImpl {
     ~SqpSolverImpl();
 
     // --- THE STOP REASON AND THE INTERRUPTED SOLVE ------------------
+
+    /// @brief INTERNAL, for tests and measurements; no option reaches it, and it is off in every
+    ///        driver until it is called. On: the main subproblem of an exact Hessian is given to
+    ///        the active-set QP kernel first and to the walk if the kernel gives no answer. Not
+    ///        with a qp_mode other than kWalk, with qp.converged_refinement, with a hot handle, on
+    ///        a pending retry rung, or in the restoration; the elastic and the correction
+    ///        subproblems stay the walk's. It outlives set_options(). What the kernel keeps of a
+    ///        subproblem for the next one it forgets at the start of every solve.
+    /// @throws std::invalid_argument if @p on in a build with HVEN_FP_MODE=FAST, which does not
+    ///         contain the kernel; std::logic_error if a solve is in flight.
+    void use_active_set_kernel(bool on);
+    /// @brief What the kernel did in the last solve; all 0 if it was not asked.
+    const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
 
     /// @brief Why the most recent solve ended, beside its status; see
     ///        StopReason. kException after a solve an exception escaped.
@@ -1985,6 +2031,21 @@ class SqpSolverImpl {
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 
+    /// @brief The main subproblem on the active-set kernel (use_active_set_kernel). True: `mj.qs`
+    ///        is its answer, resolved as an answer of the walk is, and the walk is not run. False:
+    ///        the kernel was not asked or gave no answer (`mj.kernel_refused`), and `st` and
+    ///        `mj.qs` are as they were but for the work done, which is counted. A refusal is no
+    ///        failed subproblem and never reaches the retries.
+    /// @param start The seed the walk would get, or null.
+    bool solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start);
+
+    /// @brief The walk's step in the place of a refused kernel answer, projected, against p = 0.
+    ///        A rejection costs radius and an iteration and never ends the solve by itself: where
+    ///        the next radius would be below trust_region_min, the step is taken as without the
+    ///        rule.
+    enum class WalkStep { kTake, kZeroStep, kReject };
+    WalkStep compare_walk_step(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam);
+
     /// @brief The subproblem at the current iterate under SqpHessianMode::kLbfgsDamped:
     ///        no eval_hess; H = sigma I on the structural block, the rest of B
     ///        entering through the lift. Engages the QN instance at the first call, with
@@ -2255,6 +2316,10 @@ class SqpSolverImpl {
     // shrunk (KLV Sec. 2.3.1), otherwise shrunk_radius(delta). A non-finite `delta` or
     // `step_inf` takes shrunk_radius(delta).
     double rejected_radius(double delta, double step_inf) const;
+    // min(delta, step_inf) shrunk, whatever the key says; shrunk_radius(delta) if step_inf is not
+    // finite. For a step that its own subproblem refuses: halving a radius that did not bind it
+    // would give it again.
+    double radius_below_step(double delta, double step_inf) const;
 
     // The radius floor, read on the radius a rejection would leave: true iff `delta` is finite
     // and rejected_radius(delta, step_inf) < trust_region_min. Off the key it is
@@ -2625,6 +2690,12 @@ class SqpSolverImpl {
     // why it is a second instance and why its QpOptions carry an explicit
     // `max_iter`. Null unless a capped subproblem has actually been retried.
     std::unique_ptr<QpEngine> cap_retry_engine_;
+    // The active-set kernel, built at its first use with the options of `engine_`, and dropped by
+    // set_options for the same reason as the engines above. Shared only in name: a unique_ptr would
+    // need the destructor, which a build with HVEN_FP_MODE=FAST does not contain.
+    std::shared_ptr<detail::KernelQpAdapter> kernel_engine_;
+    bool active_set_kernel_ = false; // use_active_set_kernel
+    MainKernelCounts kernel_counts_; // of the last solve, zeroed at the entry of the next
     // The absolute cap `cap_retry_engine_` was built with, so a request for a
     // different one rebuilds rather than silently running at the old cap.
     // Meaningless while the pointer is null.

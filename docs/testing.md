@@ -1814,7 +1814,7 @@ as they are, so a test may read which way the return went, not what a later repa
 tests give to `on_multipliers` are larger than any an accepted solve leaves: they show what the rule does, not how
 often it is needed.
 
-## A sixteenth seam, on the QP kernel's optimality phase (0.2.4)
+## A sixteenth seam, on the QP kernel's optimality phase (0.2.3)
 
 `hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
@@ -1926,10 +1926,18 @@ test of a pivot before a label joins, which then compares mixed numbers: the lab
 the new one its own. It is a forecast, and no bound rests on it, but the solve is not always that of a kernel without
 units. `compares` does not count a run that ends before the test of the eigenvalue.
 
-## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.4)
+### The origin of a step (0.2.3)
+
+`SqpLadderSeam::kernel_steps` has one entry for each row of the top-level driver's history: whether the step is
+the active-set kernel's (the internal switch `SqpSolverImpl::use_active_set_kernel`), and not the walk's, the elastic ladder's or that of a
+promoted second-order correction. The rows of both engines say `kWalk`, the configured mode, and no public record tells them apart;
+`ActiveSetKernelDriverSeams.*` reads it. A production build sets the flag on the internal row and has no reader.
+
+## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.3)
 
 `hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: two per-thread hooks, compiled only
-under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`). It sits in
+under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, and
+`ActiveSetKernelDriverSeams.*` for what the SQP driver does without an answer of the kernel). It sits in
 `src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before

@@ -792,6 +792,163 @@ TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
     EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
 }
 
+// ---- a step of another engine against 0 -------------------------------------------------------
+
+StepAgainstZero against(const Problem &p, Doubles x, Doubles e = {}, Doubles i = {}) {
+    QpSolution s;
+    s.x = Eigen::Map<const Vec>(x.data(), static_cast<Index>(x.size()));
+    s.lambda_e = Eigen::Map<const Vec>(e.data(), static_cast<Index>(e.size()));
+    s.lambda_i = Eigen::Map<const Vec>(i.data(), static_cast<Index>(i.size()));
+    return step_against_zero(p.qp, s);
+}
+bool above(const Problem &p, Doubles x, Doubles e = {}, Doubles i = {}) {
+    return against(p, std::move(x), std::move(e), std::move(i)) == StepAgainstZero::kAbove;
+}
+
+// q = 2^-21 and p'Hp > 0: the value is the error of the second gradient, 2^-20, and less.
+TEST(StepAgainstZeroRule, AConvexStepIsNever) {
+    Problem p({-0x1p-10, 0x1p-20}, {-1.0, -1.0}, {1.0, 1.0});
+    p.hessian({{1.0, 0.0}, {0.0, 0.0}});
+    EXPECT_FALSE(above(p, {0x1p-10, 1.0}));
+}
+
+// 3 x - x^2 on [0, 2]: at x = 2, a strict minimizer, the value is 2.
+TEST(StepAgainstZeroRule, TheWorseOfTwoEndsIs) {
+    Problem p({3.0}, {0.0}, {2.0});
+    p.hessian({{-2.0}});
+    EXPECT_TRUE(above(p, {2.0}));
+}
+
+// g x - x^2 at x = 1: q = g - 1, w = g - 2. With a row x = 0 of price l the errors are
+// max(0, g - 2 + l) + max(0, -l), here -l for l <= 0 and g <= 2.
+TEST(StepAgainstZeroRule, TheBoundaryIsExact) {
+    Problem p({1.5}, {0.0}, {2.0});
+    p.hessian({{-2.0}});
+    p.equalities({{1.0}}, {0.0});
+    EXPECT_FALSE(above(p, {1.0}, {-0.5}));
+    EXPECT_TRUE(above(p, {1.0}, {-0.5 + 0x1p-54}));
+    EXPECT_FALSE(above(p, {1.0}, {-0.5 - 0x1p-53}));
+    EXPECT_TRUE(above(p, {1.0}, {0.5})); // w = 0, and the row lowers the value: no error
+    p.qp.g(0) = 1.0;
+    EXPECT_FALSE(above(p, {1.0}, {0.5})); // q = 0, and what lowers it is not given back
+}
+
+// x + h x^2 / 2 with the row x = 0, missed by p = 2^-20 within the tolerance, and w = 0. The value
+// is positive, and the miss explains (1 + h p) p of it: more, all, or all but 2^-73.
+TEST(StepAgainstZeroRule, TheMissOfTheStepsOwnRow) {
+    Problem p({1.0}, {-1.0}, {1.0});
+    p.equalities({{1.0}}, {0.0});
+    p.hessian({{2.0}});
+    EXPECT_FALSE(above(p, {0x1p-20}, {-(1.0 + 0x1p-19)}));
+    p.hessian({{0.0}});
+    EXPECT_FALSE(above(p, {0x1p-20}, {-1.0}));
+    p.hessian({{-0x1p-32}});
+    EXPECT_TRUE(above(p, {0x1p-20}, {-(1.0 - 0x1p-52)}));
+}
+
+// x <= b with b > 0 in place of it. A row not reached costs its price times what is left, a row
+// that is passed costs nothing, and a price of the wrong sign is none.
+TEST(StepAgainstZeroRule, TheRowsWithOneSide) {
+    Problem p({1.5}, {0.0}, {2.0});
+    p.hessian({{-2.0}});
+    p.inequalities({{1.0}}, {3.0});
+    EXPECT_TRUE(above(p, {1.0}, {}, {0.0}));
+    EXPECT_TRUE(above(p, {1.0}, {}, {-8.0}));
+    EXPECT_FALSE(above(p, {1.0}, {}, {0.25})); // 2 * 0.25
+    EXPECT_TRUE(above(p, {1.0}, {}, {0.25 - 0x1p-54}));
+    p.qp.bi(0) = 0.5; // passed by 1/2
+    EXPECT_TRUE(above(p, {1.0}, {}, {0.25}));
+    EXPECT_FALSE(above(p, {1.0}, {}, {1.0})); // w = 1/2
+    p.inequalities({{-1.0}}, {3.0});
+    EXPECT_TRUE(above(p, {1.0}, {}, {-8.0})); // which would make w = 15/2
+}
+
+// g'x - 3 x0 x1 at (1, 1): w is wrong in one of the two if a triangle is left out.
+TEST(StepAgainstZeroRule, BothTrianglesOfH) {
+    Problem p({1.25, 2.5}, {0.0, 0.0}, {1.0, 1.0});
+    p.hessian({{0.0, -3.0}, {0.0, 0.0}});
+    EXPECT_TRUE(above(p, {1.0, 1.0})); // q = 3/4, w < 0
+    p.qp.g << 2.5, 1.25;
+    EXPECT_TRUE(above(p, {1.0, 1.0}));
+    p.qp.g << 2.5, 0.25; // q = -1/4
+    EXPECT_FALSE(above(p, {1.0, 1.0}));
+}
+
+// H is indefinite in x0 and x1, and the window has two strict minimizers, at opposite corners of
+// these two with x2 = 1/2 inside. The step to (1, -1, 1/2) is 1/8 above the zero step; the other
+// has the value -19/8.
+TEST(StepAgainstZeroRule, TheWorseOfTwoMinimizersInTheWindow) {
+    Problem p({0.75, -0.5, -0.5}, {-9.0, -11.0, -10.0}, {11.0, 9.0, 10.0});
+    p.hessian({{1.0, 2.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_TRUE(above(p, {1.0, -1.0, 0.5}));
+    EXPECT_FALSE(above(p, {-1.0, 1.0, 0.5}));
+
+    KernelQpAdapter adapter{QpOptions{}};
+    const KernelQpAnswer a = adapter.solve({.qp = p.qp, .radius = 1.0});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    const Vec &x = a.solution.x;
+    EXPECT_LE(x.lpNorm<Eigen::Infinity>(), 1.0);
+    EXPECT_LE(p.qp.g.dot(x) + 0.5 * x.dot(p.qp.H.selfadjointView<Eigen::Upper>() * x), 0.0);
+}
+
+// A step that has gone to the upper sides, over a row, and is held by the window: at 0 nothing of
+// that is left, and x1 to x3 are at sides that the step has left.
+TEST(StepAgainstZeroRule, TheZeroStepHasTheActivityOfZero) {
+    Problem p({3.0, 5.0, -4.0, 1.0}, {0.0, 0.0, -1.0, -1.0}, {2.0, 0.0, 0.0, 1.0});
+    p.equalities({{1.0, 0.0, 0.0, 0.0}}, {0.0});
+    p.inequalities({{0.0, 1.0, 0.0, 0.0}, {1.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}},
+                   {0.0, 2.0, 0.0});
+    QpSolution s;
+    s.x = Vec::Ones(4);
+    s.lambda_e = Vec::Constant(1, 0.5);
+    s.lambda_i = Vec(3);
+    s.lambda_i << 2.0, 0.25, 0.0;
+    s.z = Vec::Constant(4, -7.0);
+    s.bound_state = {BoundState::kAtUpper, BoundState::kFree, BoundState::kFree,
+                     BoundState::kAtLower};
+    s.ineq_active = {false, true, true};
+    s.tr_active = {false, false, false, true};
+    s.bound_exports = {0};
+    make_zero_step(p.qp, s);
+    EXPECT_EQ(list(s.x), Doubles(4, 0.0));
+    EXPECT_EQ(s.bound_state, (std::vector<BoundState>{BoundState::kAtLower, BoundState::kFixed,
+                                                      BoundState::kAtUpper, BoundState::kFree}));
+    EXPECT_EQ(list(s.z), (Doubles{3.75, 7.0, -4.0, 0.0}));
+    EXPECT_EQ(s.ineq_active, (std::vector<bool>{true, false, false}));
+    EXPECT_EQ(s.tr_active, std::vector<bool>(4, false));
+    EXPECT_TRUE(s.bound_exports.empty());
+    EXPECT_EQ(list(s.lambda_e), Doubles{0.5});
+    EXPECT_EQ(list(s.lambda_i), (Doubles{2.0, 0.25, 0.0}));
+}
+
+TEST(StepAgainstZeroRule, NotWhereZeroIsNoReference) {
+    Problem p({3.0}, {0.0}, {2.0});
+    p.hessian({{-2.0}});
+    p.inequalities({{0.0}}, {0.0});
+    EXPECT_TRUE(above(p, {2.0}, {}, {0.0}));
+    p.qp.bi(0) = -0x1p-1074;
+    EXPECT_EQ(against(p, {2.0}, {}, {0.0}), StepAgainstZero::kZeroMissesRow);
+    EXPECT_EQ(row_miss_at_zero(p.qp), 0x1p-1074);
+    p.qp.bi(0) = 0.0;
+    p.qp.lower(0) = 0x1p-1074;
+    EXPECT_EQ(against(p, {2.0}, {}, {0.0}), StepAgainstZero::kZeroOutsideBox);
+    p.qp.lower(0) = 0.0;
+    EXPECT_EQ(against(p, {std::numeric_limits<double>::quiet_NaN()}, {}, {0.0}),
+              StepAgainstZero::kNotAbove);
+    EXPECT_FALSE(above(p, {2.0}, {}, {std::numeric_limits<double>::quiet_NaN()}));
+    EXPECT_THROW(above(p, {2.0}), std::invalid_argument);
+    Problem e({3.0}, {0.0}, {2.0});
+    e.hessian({{-2.0}});
+    e.equalities({{0.0}}, {0.0});
+    EXPECT_TRUE(above(e, {2.0}, {0.0}));
+    e.qp.be(0) = 0x1p-1074;
+    EXPECT_EQ(against(e, {2.0}, {0.0}), StepAgainstZero::kZeroMissesRow);
+    e.equalities({{0.0}, {0.0}, {0.0}}, {-1.0, -3.0, 2.0});
+    EXPECT_EQ(row_miss_at_zero(e.qp), 3.0);
+    e.inequalities({{0.0}, {0.0}}, {5.0, -4.0});
+    EXPECT_EQ(row_miss_at_zero(e.qp), 4.0);
+}
+
 // ---- refusals --------------------------------------------------------------------------------
 
 TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {

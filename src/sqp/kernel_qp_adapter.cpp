@@ -336,6 +336,143 @@ ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
     return out;
 }
 
+// The activity of a row at 0 is 0. A NaN is a miss.
+double row_miss_at_zero(const QpProblem &qp) {
+    double miss = 0.0;
+    for (Index i = 0; i < qp.me(); ++i) {
+        const double v = std::abs(qp.be(i));
+        miss = v <= miss ? miss : v;
+    }
+    for (Index i = 0; i < qp.mi(); ++i) {
+        const double v = qp.bi(i) >= 0.0 ? 0.0 : -qp.bi(i);
+        miss = v <= miss ? miss : v;
+    }
+    return miss;
+}
+
+StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer) {
+    const Vec &p = answer.x;
+    if (p.size() != qp.n() || answer.lambda_e.size() != qp.me() ||
+        answer.lambda_i.size() != qp.mi()) {
+        throw std::invalid_argument(fmt::format("step_against_zero: x, lambda_e and lambda_i have "
+                                                "the sizes {}, {} and {}, expected {}, "
+                                                "{} and {}",
+                                                p.size(), answer.lambda_e.size(),
+                                                answer.lambda_i.size(), qp.n(), qp.me(), qp.mi()));
+    }
+    for (Index j = 0; j < qp.n(); ++j) {
+        if (!(qp.lower(j) <= 0.0 && 0.0 <= qp.upper(j))) {
+            return StepAgainstZero::kZeroOutsideBox;
+        }
+    }
+    if (row_miss_at_zero(qp) != 0.0) {
+        return StepAgainstZero::kZeroMissesRow;
+    }
+    const cert::FpEnvGuard guard;
+    ExactAccumulator twice; // 2 q(p) less twice the errors
+    ExactAccumulator one;   // a single term, for its sign
+    const auto subtract_twice = [&twice](std::initializer_list<double> f, bool negate = false) {
+        twice.add_product(f, !negate);
+        twice.add_product(f, !negate);
+    };
+    // Rows: be = 0, so the first term is -lambda Ae p.
+    for (Index i = 0; i < qp.me(); ++i) {
+        const double l = answer.lambda_e(i);
+        one.clear();
+        for (SpMatRM::InnerIterator it(qp.Ae, i); it; ++it) {
+            one.add_product({l, it.value(), p(it.col())}, true);
+        }
+        if (one.sign() == ExactSign::kRefused) {
+            return StepAgainstZero::kNotAbove;
+        }
+        if (one.sign() == ExactSign::kPositive) {
+            for (SpMatRM::InnerIterator it(qp.Ae, i); it; ++it) {
+                subtract_twice({l, it.value(), p(it.col())}, true);
+            }
+        }
+    }
+    Vec price = answer.lambda_i; // NaN stays NaN and is refused below
+    for (Index i = 0; i < qp.mi(); ++i) {
+        const double l = price(i) = price(i) < 0.0 ? 0.0 : price(i);
+        one.clear();
+        one.add_product({l, qp.bi(i)});
+        for (SpMatRM::InnerIterator it(qp.Ai, i); it; ++it) {
+            one.add_product({l, it.value(), p(it.col())}, true);
+        }
+        if (one.sign() == ExactSign::kRefused) {
+            return StepAgainstZero::kNotAbove;
+        }
+        if (one.sign() == ExactSign::kPositive) {
+            subtract_twice({l, qp.bi(i)});
+            for (SpMatRM::InnerIterator it(qp.Ai, i); it; ++it) {
+                subtract_twice({l, it.value(), p(it.col())}, true);
+            }
+        }
+    }
+    // Columns: w_j p_j, and the model itself. H holds one triangle.
+    const SpMatRM ht = qp.H.transpose();
+    const SpMatRM aet = qp.Ae.transpose();
+    const SpMatRM ait = qp.Ai.transpose();
+    for (Index j = 0; j < qp.n(); ++j) {
+        const auto terms = [&](auto &&add) {
+            add(1.0, qp.g(j));
+            for (SpMatRM::InnerIterator it(qp.H, j); it; ++it) {
+                add(it.value(), p(it.col()));
+            }
+            for (SpMatRM::InnerIterator it(ht, j); it; ++it) {
+                if (it.col() != j) {
+                    add(it.value(), p(it.col()));
+                }
+            }
+        };
+        const auto rows = [&](auto &&add) {
+            for (SpMatRM::InnerIterator it(aet, j); it; ++it) {
+                add(it.value(), answer.lambda_e(it.col()));
+            }
+            for (SpMatRM::InnerIterator it(ait, j); it; ++it) {
+                add(it.value(), price(it.col()));
+            }
+        };
+        const auto model = [&](double a, double b) { twice.add_product({a, b, p(j)}); };
+        const auto test = [&](double a, double b) { one.add_product({a, b, p(j)}); };
+        const auto error = [&](double a, double b) { subtract_twice({a, b, p(j)}); };
+        terms(model);
+        model(1.0, qp.g(j));
+        one.clear();
+        terms(test);
+        rows(test);
+        if (one.sign() == ExactSign::kPositive) {
+            terms(error);
+            rows(error);
+        }
+    }
+    return twice.sign() == ExactSign::kPositive ? StepAgainstZero::kAbove
+                                                : StepAgainstZero::kNotAbove;
+}
+
+void make_zero_step(const QpProblem &qp, QpSolution &answer) {
+    answer.x.setZero(qp.n());
+    answer.z = qp.g + qp.Ae.transpose() * answer.lambda_e + qp.Ai.transpose() * answer.lambda_i;
+    answer.bound_state.assign(at(qp.n()), BoundState::kFree);
+    answer.tr_active.assign(at(qp.n()), false);
+    answer.bound_exports.clear();
+    for (Index j = 0; j < qp.n(); ++j) {
+        const bool lower = qp.lower(j) == 0.0;
+        const bool upper = qp.upper(j) == 0.0;
+        if (lower || upper) {
+            answer.bound_state[at(j)] = lower && upper ? BoundState::kFixed
+                                        : lower        ? BoundState::kAtLower
+                                                       : BoundState::kAtUpper;
+        } else {
+            answer.z(j) = 0.0;
+        }
+    }
+    answer.ineq_active.assign(at(qp.mi()), false);
+    for (Index i = 0; i < qp.mi(); ++i) {
+        answer.ineq_active[at(i)] = qp.bi(i) == 0.0 && answer.lambda_i(i) > 0.0;
+    }
+}
+
 struct KernelQpAdapter::Impl {
     explicit Impl(const QpOptions &o) : options(o) {}
 

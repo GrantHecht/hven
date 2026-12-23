@@ -119,6 +119,8 @@ set(_hven_qp_kernel_sources
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
     target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
+    # For the callers of the kernel in other files: without it they neither call nor link it.
+    target_compile_definitions(hven PRIVATE HVEN_HAS_QP_KERNEL=1)
 endif()
 
 # --- strict_fp: the strict floating-point translation units ----------------------------------

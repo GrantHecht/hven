@@ -93,6 +93,9 @@ struct SqpLadderSeam {
     static inline int off_rows_inloop_rungs = 0;
     /// How many rungs `off_rows_rungs` / `off_rows_inloop_rungs` replaced (read by the test).
     static inline int off_rows_forced = 0;
+    /// THE STEP'S ORIGIN (0.2.3): SqpMajorRow::kernel_step of each row of the TOP-LEVEL driver's
+    /// history, in its order, since the last reset (read by the test).
+    static inline std::vector<bool> kernel_steps;
     /// ZERO-STEP AGREEMENT: > 0 adds +this to column 2 and -this to column 4 (column 0 alone on a
     /// QP of at most 5 columns) of every kOptimal walk step of the restoration sub-driver that
     /// the walk itself reads as NO MOTION (inf-norm within qp_no_motion_tol): a noise step, net
@@ -318,6 +321,7 @@ struct SqpLadderSeam {
         replaced_optimal_walk_steps = 0;
         replace_elastic_answers = 0;
         replaced_elastic_answers = 0;
+        kernel_steps.clear();
     }
 };
 

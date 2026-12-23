@@ -176,6 +176,31 @@ struct ZeroStepReading {
 [[nodiscard]] ZeroStepReading read_against_zero(const QpProblem &qp, const QpSolution &answer,
                                                 double tolerance);
 
+/// The step p = answer.x of any engine against the model's value 0 at x = 0.
+enum class StepAgainstZero : std::uint8_t {
+    kZeroOutsideBox, ///< 0 is no reference
+    kZeroMissesRow,  ///< nor here, however small the miss
+    kNotAbove,       ///< and for data that are not finite
+    kAbove,          ///< by more than the step's own errors at first order explain
+};
+/// The largest amount by which x = 0 misses a row, exactly.
+[[nodiscard]] double row_miss_at_zero(const QpProblem &qp);
+
+/// Let lambda be the multipliers of the answer, with 0 for a negative one of a row of Ai, and
+/// w = g + H p + A'lambda. Decided is the exact sign of
+///   q(p) - ( sum_j max(0, w_j p_j) + sum over Ae of max(0, -lambda (Ae p - be))
+///            + sum over Ai of lambda max(0, bi - Ai p) );
+/// nothing is rounded. kAbove implies p'Hp < 0 and q(p) > 0: no step of a problem that is convex
+/// along p is above.
+/// @throws std::invalid_argument if x or a multiplier does not have the size of the problem.
+[[nodiscard]] StepAgainstZero step_against_zero(const QpProblem &qp, const QpSolution &answer);
+
+/// Makes the step 0 of the answer and keeps its row multipliers. The activity becomes that of 0,
+/// which has to be in the box: a variable is at a side if that side is 0, a row of Ai is active if
+/// bi = 0 and its multiplier is positive, the window holds nothing. z is g + A'lambda at a side and
+/// 0 elsewhere. The sizes have to be those of the problem.
+void make_zero_step(const QpProblem &qp, QpSolution &answer);
+
 struct KernelQpRequest {
     const QpProblem &qp;
     /// The activity and x that a walk would start from, or null. x may be empty: 0.

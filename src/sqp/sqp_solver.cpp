@@ -51,6 +51,7 @@
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
+#include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/warmstart/crossover.h>
@@ -1541,6 +1542,74 @@ detail::BoxProjectedStep detail::project_step_onto_box(const Vec &x, const Vec &
 }
 
 namespace {
+
+#if defined(HVEN_HAS_QP_KERNEL)
+// One call of the active-set kernel: asked = optimal + inexact + infeasible + the refusals.
+Index &kernel_refusal(detail::MainKernelCounts &count, detail::KernelQpRefusal why) {
+    using Why = detail::KernelQpRefusal;
+    switch (why) {
+    case Why::kStopped:
+        return count.refused_stopped;
+    case Why::kIterationLimit:
+    case Why::kSuperbasicLimit:
+        return count.refused_limit;
+    case Why::kInfeasibleUnproved:
+    case Why::kProofRejected:
+        return count.refused_unproved;
+    case Why::kRankUndecided:
+    case Why::kDescentUncertified:
+    case Why::kSideOutOfReach:
+    case Why::kFeasibilityUncertified:
+        return count.refused_uncertified;
+    case Why::kBasis:
+        return count.refused_basis;
+    case Why::kReading:
+    case Why::kInexactRefused:
+        return count.refused_inexact;
+    case Why::kWorseThanZero:
+        return count.refused_worse_than_zero;
+    case Why::kWindowElsewhere:
+    case Why::kCrossedBounds:
+    case Why::kInvalidInput:
+    case Why::kUnbounded:
+    case Why::kKernelDefect:
+    case Why::kNotFinite:
+    case Why::kRepeatInfeasible:
+    case Why::kNone:
+    case Why::kCount:
+        break;
+    }
+    return count.refused_other;
+}
+
+void count_kernel_call(detail::MainKernelCounts &count, const detail::KernelQpAnswer &a) {
+    ++count.asked;
+    count.iterations += a.iterations;
+    count.factorizations += a.factorizations;
+    if (!a.usable()) {
+        ++kernel_refusal(count, a.refusal);
+        return;
+    }
+    switch (a.solution.status) {
+    case QpStatus::kOptimal:
+        ++count.optimal;
+        break;
+    case QpStatus::kInfeasible:
+        ++count.infeasible;
+        if (a.window_cuts) {
+            ++count.infeasible_in_window;
+        }
+        break;
+    default:
+        ++count.inexact;
+        break;
+    }
+    if (a.against_zero == detail::ZeroComparison::kUnproved) {
+        ++count.zero_unproved;
+    }
+}
+
+#endif // HVEN_HAS_QP_KERNEL
 
 // THE TRIAL'S BOX, COUNTED (sqp.box_projected_steps, sqp.box_projection_peak_change_eps).
 void count_box_projection(ExperimentalCounters &xc, const detail::BoxProjectedStep &b) {
@@ -3757,6 +3826,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     cap_retry_engine_.reset();
     cap_retry_engine_cap_ = 0;
     algebra_retry_engine_.reset();
+    kernel_engine_.reset();
     // NOEXCEPT BY CONSTRUCTION, which is why it is safe here AFTER the engine
     // swap rather than fused with it: SqpOptions is an
     // aggregate of scalars, enums, QpOptions and std::function/std::vector
@@ -3768,6 +3838,19 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     // hole here; when that day comes, move this assignment above the swap and
     // commit both together.
     opts_ = std::move(o);
+}
+
+void SqpSolverImpl::use_active_set_kernel(bool on) {
+    if (solve_in_flight_) {
+        throw std::logic_error("SqpSolverImpl::use_active_set_kernel: a solve is in flight");
+    }
+#if !defined(HVEN_HAS_QP_KERNEL)
+    if (on) {
+        throw std::invalid_argument("SqpSolverImpl::use_active_set_kernel: a build with "
+                                    "HVEN_FP_MODE=FAST does not contain the kernel");
+    }
+#endif
+    active_set_kernel_ = on;
 }
 
 // THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
@@ -6186,6 +6269,9 @@ struct SqpSolverImpl::MajorState {
     // run at `opts_.qp.dual_regularization`. Every walk subproblem under kIpqp keeps
     // `row.mu`'s adaptive value.
     bool ipqp_chain_owns_the_step = false;
+    // The kernel was asked for this subproblem and gave no answer: the walk's step is compared with
+    // p = 0 before it is a trial.
+    bool kernel_refused = false;
 
     // ---- the iterate this major starts from ------------------------------
     // Re-taken by the full-step watchdog when it restores an earlier point, so
@@ -6339,6 +6425,14 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // The experimental counters this solve's configuration owns (restoration's sub-driver solves
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
+    kernel_counts_ = {};
+#if defined(HVEN_HAS_QP_KERNEL)
+    // The kernel's labels and basis layer go from major to major and not from solve to solve: a
+    // second solve on this driver does what the first one did.
+    if (kernel_engine_ != nullptr) {
+        kernel_engine_->forget();
+    }
+#endif
 #ifdef HVEN_TESTING
     // The SQP-layer probe counter (docs/testing.md, "the registry probe"): one count per solve
     // body under its owner `test.probe`, so a test sees an SQP-only counter a solve writes, and
@@ -7637,6 +7731,18 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                          [](BoundState b) { return b != BoundState::kFree; }) ||
                              std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
                                          [](bool b) { return b; }));
+#if defined(HVEN_HAS_QP_KERNEL) // use_active_set_kernel() refuses elsewhere
+    // Not where the walk stands in for a tier, and not with a hot handle, a retry rung or the exact
+    // step on the active set: these are the walk's own. The last is counted.
+    if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !is_restoration_sub_driver_ &&
+        !offer_hot && qn == nullptr && st.pending_rung == RetryRung::kNone) {
+        if (experimental_.qp.converged_refinement) {
+            ++kernel_counts_.not_asked_refinement;
+        } else if (solve_with_kernel(st, mj, start)) {
+            return;
+        }
+    }
+#endif
     // R3: a retry that takes the algebra rung runs on the other algebra.
     QpEngine &eng = st.pending_rung == RetryRung::kAlgebra ? algebra_retry_engine() : *engine_;
     if (&eng != engine_.get()) {
@@ -7674,6 +7780,86 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
         emit_trace_qp_mode(mev);
     }
 }
+
+#if defined(HVEN_HAS_QP_KERNEL)
+bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
+    if (kernel_engine_ == nullptr) {
+        // opts_.qp and not engine_qp_options: only the caller declares a Hessian convex here.
+        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
+    }
+    const detail::QpInexactBounds bounds = inexact_bounds();
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
+    // calls and ends.
+    detail::KernelQpAnswer a = kernel_engine_->solve(
+        {.qp = st.qp,
+         .seed = start,
+         .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
+         .stop = qp_stop_,
+         .inexact = &bounds,
+         .nlp_feasibility_tol = opts_.common.feasibility_tol});
+    count_kernel_call(kernel_counts_, a);
+    if (!a.usable()) {
+        // The work was done, and the limits on it have to see it. kStopped: the walk reads the same
+        // flag before its first iteration, and the solve ends there as it does today.
+        st.out.counters.qp_minor_iters += a.iterations;
+        st.out.counters.factorizations += a.factorizations;
+        mj.kernel_refused = true;
+        return false;
+    }
+    mj.qs = std::move(a.solution);
+    mj.row.kernel_step = true;
+    mj.row.mu = 0.0; // the kernel regularizes nothing; st.last_dual_mu stays the walk's
+    // The state kept in the walk's engine is of an earlier subproblem.
+    engine_->invalidate_hot_state();
+    (void)admit_qp_answer(*engine_, st.qp, mj.qs);
+    // The adapter has asked the same rule; here it is counted and the answer marked as accepted.
+    detail::resolve_qp_inexact(mj.qs, bounds, detail::QpInexactSite::kMain, st.out.counters);
+    return true;
+}
+
+SqpSolverImpl::WalkStep SqpSolverImpl::compare_walk_step(SolveState &st, MajorState &mj,
+                                                         const AssemblyEvalSeam &seam) {
+    // A step without motion that the radius does not hold is the zero step of the rule below, with
+    // its multipliers.
+    if (!mj.row.region_limited &&
+        mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
+        return WalkStep::kTake;
+    }
+    detail::MainKernelCounts &count = kernel_counts_;
+    const detail::StepAgainstZero rule = detail::step_against_zero(st.qp, mj.qs);
+    if (rule == detail::StepAgainstZero::kZeroOutsideBox) {
+        ++count.walk_step_zero_outside_box;
+        return WalkStep::kTake;
+    }
+    if (rule == detail::StepAgainstZero::kZeroMissesRow) {
+        ++(detail::row_miss_at_zero(st.qp) <= opts_.qp.feasibility_tol
+               ? count.walk_step_zero_misses_within_tol
+               : count.walk_step_zero_misses_rows);
+        return WalkStep::kTake;
+    }
+    ++count.walk_step_read;
+    if (rule == detail::StepAgainstZero::kNotAbove) {
+        return WalkStep::kTake;
+    }
+    // Full-step mode takes every finite step, and its path is not changed here: it is asked first.
+    if (st.full_step_funnel != nullptr) {
+        ++count.walk_step_marked;
+        return WalkStep::kTake;
+    }
+    // Before a refused step costs radius: x itself can be the answer.
+    if (converges_with_answer(st, mj, seam, mj.qs)) {
+        ++count.walk_step_converged;
+        return WalkStep::kZeroStep;
+    }
+    // The rule can cost radius and never ends a solve: at the smallest radius the step is taken.
+    if (radius_below_step(st.delta, mj.row.step_norm) < opts_.trust_region_min) {
+        ++count.walk_step_marked;
+        return WalkStep::kTake;
+    }
+    ++count.walk_step_refused;
+    return WalkStep::kReject;
+}
+#endif // HVEN_HAS_QP_KERNEL
 
 // SqpOptions::caller_step_limit, folded into the subproblem's variable box (a step p, so the box
 // is centred on 0): |p_j| <= r * (1 + |x_j|) in caller units, i.e. divided by the column factor
@@ -10149,6 +10335,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // SqpKkt::residual() folds the unmapped ones. A no-op when unscaled,
     // where it is a move onto the vector and nothing else.
     auto push_history = [&](SqpMajorRow exported) {
+#ifdef HVEN_TESTING
+        if (!is_restoration_sub_driver_) {
+            detail::testing::SqpLadderSeam::kernel_steps.push_back(exported.kernel_step);
+        }
+#endif
         if (st.solve_scaling.active) {
             exported.f /= st.solve_scaling.obj;
             exported.stationarity /= st.solve_scaling.obj;
@@ -11931,6 +12122,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
         bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
         const QpStatus main_qp_status = mj.fallback_report ? mj.fallback_main_status : mj.qs.status;
+        mj.row.kernel_step = false; // from here on the step is the ladder's, if there is one
         const SqpElasticEntry entry =
             mj.fallback_report                      ? SqpElasticEntry::kIpqpFallback
             : mj.qs.status == QpStatus::kInfeasible ? SqpElasticEntry::kVerifiedInfeasible
@@ -12527,6 +12719,42 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
         }
     }
+#if defined(HVEN_HAS_QP_KERNEL)
+    // The kernel gave no answer, and the walk's step is above the model's value at p = 0, which
+    // meets every linearized row, by more than its own errors cost: no trial is formed from
+    // such a step. It is an ordinary rejection, with the radius below the step, and not a failed
+    // subproblem.
+    if (mj.kernel_refused && !elastic_applied) {
+        switch (compare_walk_step(st, mj, seam)) {
+        case WalkStep::kTake:
+            break;
+        case WalkStep::kZeroStep:
+            // The step is thrown away, and with it its activity: the seed and the exported warm
+            // start have that of 0.
+            detail::make_zero_step(st.qp, mj.qs);
+            mj.x_trial = st.x;
+            mj.row.step_norm = 0.0;
+            mj.row.region_limited = false;
+            mj.row.radius_binding = false;
+            mj.row.cap_binding = false;
+            break;
+        case WalkStep::kReject: {
+            mj.row.verdict = StepVerdict::kReject;
+            ++st.rejections_at_iterate;
+            ++st.counted_run_at_iterate;
+            ++st.out.counters.rejected_steps;
+            count_rejection(st.out.counters, detail::RejectCause::kUnclassified,
+                            st.counted_run_at_iterate);
+            push_history(mj.row);
+            st.delta = radius_below_step(st.delta, mj.row.step_norm);
+            st.seed = std::move(mj.qs);
+            st.seed.x.setZero(); // never re-center the radius
+            st.have_seed = true;
+            return MajorOutcome::kContinue;
+        }
+        }
+    }
+#endif
     mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
 
     mj.ctx.f_old = st.ev.f;
@@ -12817,6 +13045,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             if (soc_verdict == StepVerdict::kAcceptObjectiveStep ||
                 soc_verdict == StepVerdict::kAcceptFeasibilityStep) {
                 mj.soc_applied = true;
+                mj.row.kernel_step = false; // the correction's step, which is the walk's
                 verdict = soc_verdict;
                 mj.ctx = soc_ctx;
                 ++st.out.counters.diagnostics.soc_applied;
@@ -13651,11 +13880,15 @@ double SqpSolverImpl::rejected_radius(double delta, double step_inf) const {
     // KLV Sec. 2.3.1: a rejected trial decreases the radius "to a value smaller than
     // min(Delta, ||d||inf)". Halving Delta alone leaves a radius that did not bind the
     // rejected step in force, and the next subproblem returns that step again.
-    if (!experimental_.trust_region_shrink_to_step || !std::isfinite(delta) ||
-        !std::isfinite(step_inf)) {
+    if (!experimental_.trust_region_shrink_to_step || !std::isfinite(delta)) {
         return shrunk_radius(delta);
     }
-    return std::min(delta, step_inf) * kTrShrinkFactor;
+    return radius_below_step(delta, step_inf);
+}
+
+double SqpSolverImpl::radius_below_step(double delta, double step_inf) const {
+    return std::isfinite(step_inf) ? std::min(delta, step_inf) * kTrShrinkFactor
+                                   : shrunk_radius(delta);
 }
 
 bool SqpSolverImpl::rejection_hits_floor(double delta, double step_inf) const {

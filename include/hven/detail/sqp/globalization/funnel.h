@@ -158,7 +158,9 @@ enum class RejectCause {
     kFunnelCeiling,  ///< Eq. (8): h_new > tau
     kArmijo,         ///< f-type step failed Eq. (11)
     kFunnelDecrease, ///< h-type step failed Eq. (12)
-    kUnclassified    ///< a strategy that does not report a cause
+    /// a strategy that does not report a cause, or a step refused before its trial
+    /// (SqpSolverImpl::use_active_set_kernel)
+    kUnclassified
 };
 
 /// @brief Everything the acceptance test reads about one trial step.
