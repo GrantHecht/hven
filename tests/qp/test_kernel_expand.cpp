@@ -151,6 +151,17 @@ TEST(KernelExpand, TiesGoToTheSmallestLabel) {
     EXPECT_EQ(ratio_test(sides).blocker, 1);
 }
 
+// In the other order the label alone decides, among the sides that the limit admits.
+TEST(KernelExpand, TheSmallestLabelCanDecide) {
+    const std::vector<HardSide> sides{bound(7, -10.0, 10.0), bound(5, -1.0, 1.0),
+                                      bound(6, -3.0, 3.0), bound(2, -2.0, 1.0)};
+    EXPECT_EQ(ratio_test(sides).blocker, 0);
+    const RatioTest r = ratio_test(sides, SideOrder::kSmallestLabel);
+    EXPECT_EQ(r.limit, 1.0);
+    EXPECT_EQ(r.blocker, 1);
+    EXPECT_EQ(r.step, 1.0);
+}
+
 // A row already beyond its side: the step is the minimum step, not 0 and not negative.
 TEST(KernelExpand, ARowInsideItsToleranceTakesTheMinimumStep) {
     const std::vector<HardSide> sides{row(0, 0.25, 2.0, 0.5, 0.0625)};

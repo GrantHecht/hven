@@ -22,6 +22,7 @@ namespace {
 
 using namespace hven::detail::kernel;
 using hven::kernel_test::accepts;
+using hven::kernel_test::CircleOfPhaseOne;
 using hven::kernel_test::CircleWithoutAWayOn;
 using hven::kernel_test::DegenerateCircle;
 using hven::kernel_test::kInf;
@@ -301,6 +302,25 @@ TEST(ReleaseLedger, AReleaseThatItRefusesIsCounted) {
     EXPECT_TRUE(ledger.refuses(here, 1, {3.0, 3.0}, 5));
 }
 
+// Only the lines that have not been used since count.
+TEST(ReleaseLedger, ARefusalAfterAReturnIsCounted) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 2.0}, 2));
+    EXPECT_EQ(ledger.counters().refused_after_return, 0);
+    ledger.count_reset();
+    ledger.note_return(4);
+    EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 2.0}, 5));
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 5)); // the repeat
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 2.0}, 6));
+    EXPECT_EQ(ledger.counters().refused_after_return, 0);
+    ledger.count_reset();
+    ledger.note_return(7);
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 2.0}, 8));
+    EXPECT_EQ(ledger.counters().refused_after_return, 1);
+}
+
 // The same choice again in the iteration in which the line was written: it is no repeat.
 TEST(ReleaseLedger, ALineWrittenTwiceInAnIterationKeepsItsRepeat) {
     const PlaceKey here = key({{1, Role::kAtLower}});
@@ -491,6 +511,28 @@ TEST(DegenerateCircle, WhereEveryLabelIsPassedOverASecondLedgerIsBegun) {
         EXPECT_GE(r.optimality.ledger_lines, 6);
         EXPECT_EQ(r.reduced.stops_passed_over, 0);
     }
+}
+
+// ---- phase 1 -----------------------------------------------------------------------------------
+
+TEST(CircleOfPhaseOne, EndsAtTheFirstLabelOfTheSecondLap) {
+    const CircleOfPhaseOne p(-1.0);
+    const KernelResult r = p.solve();
+    EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
+    EXPECT_TRUE(accepts(p.q.input(), r.x));
+    EXPECT_GE(r.phase1_ledger.refused, 1);
+    EXPECT_GE(r.phase1_ledger.lines, 6);
+    EXPECT_EQ(r.phase1_ledger.repeated, 0);
+    EXPECT_EQ(r.phase1_ledger.unrecorded, 0);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
+// A label that is passed over proves nothing: the verdict rests on the certificate.
+TEST(CircleOfPhaseOne, WithoutAPointEndsWithTheProof) {
+    const KernelResult r = CircleOfPhaseOne(-4.0).solve();
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate) << to_string(r.reason);
+    EXPECT_GE(r.phase1_ledger.refused, 1);
 }
 
 } // namespace

@@ -89,11 +89,14 @@ enum class SideOrder : std::uint8_t { kLargestRate, kSmallestLabel };
 /// Pass 1 finds the longest step at which every side stays within its tolerance. Pass 2 takes,
 /// among the sides reached by then, the one with the largest rate, ties to the smallest label. The
 /// step goes exactly to a bound; to a row side it is at least the minimum step and at most the
-/// limit. A side whose distance over rate overflows takes part in neither pass.
-[[nodiscard]] RatioTest ratio_test(std::span<const HardSide> sides);
+/// limit. A side whose distance over rate overflows takes part in neither pass. In the other order
+/// pass 2 takes the smallest label of them.
+[[nodiscard]] RatioTest ratio_test(std::span<const HardSide> sides,
+                                   SideOrder order = SideOrder::kLargestRate);
 /// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side takes part whatever the
 /// comparison of the two quotients says, so there always is a blocker.
-[[nodiscard]] RatioTest second_pass(std::span<const HardSide> sides, double limit, Index binding);
+[[nodiscard]] RatioTest second_pass(std::span<const HardSide> sides, double limit, Index binding,
+                                    SideOrder order = SideOrder::kLargestRate);
 
 /// A violated side, reached after `step`; its contribution to the slope, -rate, ends there.
 struct Breakpoint {

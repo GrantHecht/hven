@@ -263,7 +263,7 @@ inline void write(Line &l, const FinishedPoint &f) {
 // proofs, derived_sides, of the optimality phase the counters from releases_turned to
 // ledger_other_places, and the last one of the reduced space.
 inline void write_optimality(Line &l, const KernelResult &r) {
-    static_assert(sizeof(OptimalityCounters) == 49 * sizeof(Index));
+    static_assert(sizeof(OptimalityCounters) == 50 * sizeof(Index));
     l.name("y");
     l.put(r.row_multipliers);
     l.name("z");

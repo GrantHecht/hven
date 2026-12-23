@@ -273,8 +273,11 @@ class Solve {
     Next iterate();
     Next reset(ResetKind kind);
     Answer price();
-    // The candidates of a pricing pass as a heap, the best one first. True: a barred label would
-    // have been one.
+    // As read_place(), ledger_refuses() and write_release(), for a label that moves in phase 1.
+    bool read_phase1_place();
+    bool phase1_refuses(Index l);
+    void write_phase1_release(Index l);
+    // The candidates of a pricing pass, by label. True: a barred label would have been one.
     bool collect_candidates(std::vector<Candidate> &candidates);
     // Takes the step along the direction in by_position_, or returns false: q is not eligible.
     bool try_step(Index q, double direction, Answer &answer);
@@ -335,7 +338,9 @@ class Solve {
     bool ledger_refuses(Index l);
     void write_release(Index l);
     // False: it has been taken.
-    bool take_second_chance();
+    bool take_second_chance(ReleaseLedger &ledger);
+    // Of a label at a side. The two sides of a fixed label are one.
+    [[nodiscard]] PlaceKey::Role side_role(Index l) const;
     // The position of the next label to be released in this list.
     [[nodiscard]] std::int64_t first_to_release(std::span<const cert::WeightedAmount> list) const;
     void report_ledger();
@@ -456,8 +461,24 @@ class Solve {
     bool started_ = false;    // the layer holds this solve's labels
     bool opening_tried_ = false;
 
-    bool release_used_ = false;       // never cleared
-    bool optimize_ = false;           // the optimality phase follows
+    bool release_used_ = false; // never cleared
+    bool optimize_ = false;     // the optimality phase follows
+    // The releases of phase 1, over all its visits. Place, value and iteration are those at which a
+    // label was chosen; the line is written with them when the step is made. The value is the sum
+    // of the violations at x. No descent of it is certified, so no step is counted and only the
+    // values are compared.
+    struct Phase1Releases {
+#ifdef HVEN_TESTING
+        ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines};
+#else
+        ReleaseLedger ledger;
+#endif
+        PlaceKey place;
+        cert::ObjectiveRange value{};
+        Index iteration = 0;
+        bool refused = false; // in the last pricing pass a label was passed over for its line
+    };
+    Phase1Releases one_;
     std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;

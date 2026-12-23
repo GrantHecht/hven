@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/kernel/feasibility_kernel_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
 
@@ -25,11 +26,13 @@ using namespace hven::detail::kernel;
 namespace kernel_test = hven::kernel_test;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
+using Feasibility = hven::detail::testing::FeasibilityKernelSeam;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
 namespace hc = hven::detail::cert;
 using Point = std::vector<double>;
 
 constexpr double kEps = 1e-9; // both tolerances of the caller
+constexpr Qp::Sides kUnitBox{0.0, 1.0};
 
 // a x0^2 / 2 + b x0 x1 + c x1^2 / 2 with these bounds of x1; x0 is free. From 0.
 struct Pair {
@@ -381,6 +384,239 @@ TEST_F(Ledger, AFullOneLeavesTheEndToTheIterationLimit) {
     EXPECT_EQ(r.optimality.releases_refused, 0);
     EXPECT_EQ(r.optimality.second_ledgers, 0);
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
+}
+
+// ---- phase 1 -----------------------------------------------------------------------------------
+
+class LedgerOfPhaseOne : public Ledger {
+  protected:
+    void SetUp() override {
+        Ledger::SetUp();
+        Feasibility::reset();
+    }
+    void TearDown() override {
+        Feasibility::reset();
+        Ledger::TearDown();
+    }
+    static KernelResult solve(double side = -1.0) {
+        return kernel_test::CircleOfPhaseOne(side).solve();
+    }
+    static void expect_the_limit_of_the_phase(const KernelResult &r) {
+        EXPECT_EQ(r.reason, KernelReason::kPhase1Budget) << to_string(r.reason);
+        EXPECT_EQ(r.x, Point(6, 0.0));
+        EXPECT_GT(r.counters.zero_steps, 200);
+    }
+};
+
+TEST_F(LedgerOfPhaseOne, WithoutItsRuleTheCircleGoesOn) {
+    Phase::ledger = Phase::Ledger::kNoRefusal;
+    const KernelResult r = solve();
+    expect_the_limit_of_the_phase(r);
+    EXPECT_GT(r.phase1_ledger.refused, 200);
+    EXPECT_EQ(r.phase1_ledger.lines, 6);
+    Phase::ledger = Phase::Ledger::kOff;
+    const KernelResult off = solve();
+    expect_the_limit_of_the_phase(off);
+    EXPECT_EQ(off.phase1_ledger.refused, 0);
+    EXPECT_EQ(off.phase1_ledger.unrecorded, 0);
+    EXPECT_EQ(off.phase1_ledger.lines, 0);
+    EXPECT_EQ(off.labels.state, r.labels.state);
+}
+
+// There are feasible points. With every label passed over the phase asks for a proof, takes the
+// second chance and ends without a verdict.
+TEST_F(LedgerOfPhaseOne, WhereEveryLabelIsRefusedThereIsNoVerdict) {
+    Feasibility::refuses = [](Index) { return true; };
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.phase1_ledger.lines, 0);
+    EXPECT_EQ(r.x, Point(6, 0.0));
+}
+
+TEST_F(LedgerOfPhaseOne, AFullOneLeavesTheEndToTheIterationLimit) {
+    Phase::ledger_lines = 3;
+    const KernelResult r = solve();
+    expect_the_limit_of_the_phase(r);
+    EXPECT_EQ(r.phase1_ledger.lines, 3);
+    EXPECT_GT(r.phase1_ledger.unrecorded, 200);
+    EXPECT_EQ(r.phase1_ledger.refused, 0);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
+// The same working sides are another place for other superbasic labels, and after each event that
+// changes the costs of the phase or the sides. Every label is refused, so that no step changes the
+// labels.
+class PlaceOfPhaseOne : public LedgerOfPhaseOne {
+  protected:
+    struct Seen {
+        std::vector<PlaceKey> places;
+        KernelResult r;
+    };
+    static Seen see(const Qp &q, const std::vector<LabelState> &state,
+                    const std::vector<NonbasicSide> &side = {}, bool move = false) {
+        Seen out;
+        Feasibility::refuses = [](Index) { return true; };
+        Feasibility::on_place = [&](const PlaceKey &k) { out.places.push_back(k); };
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.labels.state = state;
+        start.labels.side = side;
+        start.labels.side.resize(state.size(), NonbasicSide::kLower);
+        KernelOptions options;
+        options.move_row_sides = move;
+        out.r = find_feasible_point(q.input(), start, options);
+        EXPECT_FALSE(out.places.empty());
+        return out;
+    }
+    static constexpr auto kIn = LabelState::kBasic;
+    static constexpr auto kFreed = LabelState::kSuperbasic;
+    static constexpr auto kOff = LabelState::kNonbasic;
+};
+
+TEST_F(PlaceOfPhaseOne, HasTheSuperbasicLabels) {
+    const Qp q{{{1.0, 1.0}}, {{1.0, kInf}}, {{0.0, 4.0}, {0.0, 4.0}}};
+    const Seen a = see(q, {kFreed, kOff, kIn});
+    const Seen b = see(q, {kIn, kOff, kFreed});
+    EXPECT_NE(a.places[0], b.places[0]);
+    EXPECT_EQ(a.places[0], see(q, {kFreed, kOff, kIn}).places[0]);
+}
+
+// x0 = 1e6 - 1e-4 misses the row by less than a tolerance that grows with the side, but by more
+// than the point may at the end. The tolerances are lowered. At 1e6 - 1 the row is missed at once.
+TEST_F(PlaceOfPhaseOne, HasTheReleaseOfTheRows) {
+    const auto at = [](double x) {
+        const Qp q{{{1.0, 1.0}}, {{1e6, kInf}}, {{0.0, x}, {0.0, 2.0}}};
+        return see(q, {kOff, kOff, kIn}, {NonbasicSide::kUpper});
+    };
+    const Seen after = at(1e6 - 1e-4);
+    const Seen without = at(1e6 - 1.0);
+    ASSERT_EQ(after.r.counters.rows_released, 1);
+    ASSERT_EQ(without.r.counters.rows_released, 0);
+    EXPECT_NE(after.places[0], without.places[0]);
+}
+
+// x0 is basic, and its bounds cross by less than the tolerance. At the start no label can move.
+TEST_F(PlaceOfPhaseOne, HasTheOpening) {
+    const Qp q{{{1000.0, 0.0}, {1000.0, 1.0}},
+               {{-kInf, -0.6e-6}, {-kInf, 1.0}},
+               {{0.0, -0.9e-9}, {0.0, 4.0}}};
+    const Seen s = see(q, {kIn, kOff, kIn, kFreed});
+    ASSERT_EQ(s.r.counters.bounds_opened, 1);
+    ASSERT_EQ(s.r.counters.zero_steps, 0);
+    ASSERT_GE(s.places.size(), 2U);
+    EXPECT_NE(s.places[1], s.places[0]);
+}
+
+TEST_F(PlaceOfPhaseOne, HasTheMoveOfTheRowSides) {
+    const kernel_test::CircleOfPhaseOne p(-1.0);
+    const Seen s = see(p.q, p.start().labels.state, {}, true);
+    ASSERT_EQ(s.r.row_sides.moved, 1);
+    ASSERT_GE(s.places.size(), 3U);
+    EXPECT_EQ(s.places[1], s.places[0]);
+    EXPECT_NE(s.places.back(), s.places[0]);
+}
+
+// Each label is at 0 and lowers the violation, x2 the most. All are refused at first.
+class SecondChanceOfPhaseOne : public LedgerOfPhaseOne {
+  protected:
+    static std::vector<Index> entered(const Qp &q, bool refused, std::vector<Index> *left = {}) {
+        if (refused) {
+            Feasibility::refuses = [calls = 0](Index) mutable { return ++calls <= 3; };
+        } else {
+            Feasibility::refuses = nullptr;
+        }
+        std::vector<Index> out;
+        KernelOptions options;
+        options.trace = [&](const TraceEvent &e) {
+            if (e.kind == TraceKind::kEnter) {
+                out.push_back(e.label);
+            } else if (e.kind == TraceKind::kExchange && left != nullptr) {
+                left->push_back(e.label);
+            }
+        };
+        const std::size_t labels = q.lower.size() + q.row_lower.size();
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.labels.state.assign(labels, LabelState::kNonbasic);
+        start.labels.side.assign(labels, NonbasicSide::kLower);
+        for (std::size_t i = 0; i < q.row_lower.size(); ++i) {
+            // The variables from x3 on are fixed by a row each, the other rows have their slack.
+            const bool own = 3 + i < q.lower.size();
+            start.labels.state[own ? 3 + i : q.lower.size() + i] = LabelState::kBasic;
+        }
+        const KernelResult r = find_feasible_point(q.input(), start, options);
+        EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
+        EXPECT_EQ(r.optimality.second_ledgers, refused ? 1 : 0);
+        return out;
+    }
+};
+
+// The first step goes to a bound, and is a real one.
+TEST_F(SecondChanceOfPhaseOne, TakesTheSmallestLabelUntilTheNextRealStep) {
+    const Qp q{{{1.0, 2.0, 3.0}}, {{5.5, kInf}}, {kUnitBox, kUnitBox, kUnitBox}};
+    EXPECT_EQ(entered(q, false), (std::vector<Index>{2, 1, 0}));
+    EXPECT_EQ(entered(q, true), (std::vector<Index>{0, 2, 1}));
+}
+
+// The first step ends where the first row is met.
+TEST_F(SecondChanceOfPhaseOne, EndsAtABreakpointToo) {
+    const Qp q{{{1.0, 0.0, 0.0}, {0.0, 2.0, 3.0}},
+               {{0.5, kInf}, {4.5, kInf}},
+               {kUnitBox, kUnitBox, kUnitBox}};
+    EXPECT_EQ(entered(q, true), (std::vector<Index>{0, 2, 1}));
+}
+
+// The row x0 <= 0 is met with equality: x0 goes as far as the expanding tolerance lets it.
+TEST_F(SecondChanceOfPhaseOne, GoesOnAfterAStepOfTheExpandingToleranceAlone) {
+    const Qp q{{{1.0, 0.0, 0.0}, {1.0, 2.0, 3.0}},
+               {{-kInf, 0.0}, {4.5, kInf}},
+               {kUnitBox, kUnitBox, kUnitBox}};
+    EXPECT_EQ(entered(q, true), (std::vector<Index>{0, 1, 2}));
+}
+
+// x0 moves x3 half as fast as x4, and both are at their upper bounds.
+TEST_F(SecondChanceOfPhaseOne, TheSmallestLabelStopsTheStepToo) {
+    const Qp q{{{1.0, 0.0, 0.0, -2.0, 0.0}, {1.0, 0.0, 0.0, 0.0, -1.0}, {1.0, 2.0, 3.0, 0.0, 0.0}},
+               {{0.0, 0.0}, {0.0, 0.0}, {4.5, kInf}},
+               {kUnitBox, kUnitBox, kUnitBox, {-1.0, 0.0}, {-1.0, 0.0}}};
+    std::vector<Index> left;
+    EXPECT_EQ(entered(q, true, &left), (std::vector<Index>{0, 1, 2}));
+    ASSERT_FALSE(left.empty());
+    EXPECT_EQ(left[0], 3);
+}
+
+// Before the opening of a pair, which is not needed here.
+TEST_F(SecondChanceOfPhaseOne, ComesBeforeAnOpening) {
+    const Qp q{{{1.0, 1.0}}, {{1.5, kInf}}, {kUnitBox, {1.0, 1.0 - 1e-10}}};
+    Feasibility::refuses = [calls = 0](Index) mutable { return ++calls <= 1; };
+    const KernelResult r = find_feasible_point(q.input(), {}, {});
+    EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.counters.bounds_opened, 0);
+}
+
+// A proof does not depend on what was refused, and is asked for first.
+TEST_F(SecondChanceOfPhaseOne, ComesAfterTheProof) {
+    const Qp q{{{1.0, 1.0}}, {{3.0, kInf}}, {kUnitBox, kUnitBox}};
+    Feasibility::refuses = [](Index) { return true; };
+    const KernelResult r = find_feasible_point(q.input(), {}, {});
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
+// There is one in a solve. Phase 1 has taken it.
+TEST_F(SecondChanceOfPhaseOne, IsTheOnlyOneOfTheSolve) {
+    Qp q{{{1.0, 1.0}}, {{0.5, kInf}}, {kUnitBox, kUnitBox}};
+    q.cost = {-1.0, -1.0};
+    Feasibility::refuses = [calls = 0](Index) mutable { return ++calls <= 2; };
+    Phase::refuses = [](Index) { return true; };
+    const KernelResult r = minimize(q.input(), {}, {});
+    EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
 }
 
 } // namespace

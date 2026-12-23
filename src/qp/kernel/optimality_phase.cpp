@@ -309,7 +309,7 @@ Solve::Next Solve::optimality_iteration() {
             asked_again = false; // it stands
             break;
         }
-        if (work == Work::kAllRefused && take_second_chance()) {
+        if (work == Work::kAllRefused && take_second_chance(two_.ledger)) {
             continue;
         }
         // The answer is not taken while the working rows are off their sides.
@@ -377,6 +377,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         return Next::kEnd;
     }
     ++out_.optimality.reentries;
+    one_.ledger.note_return(iterations_);
     (void)two_.let_go();
     clear_reduced();
     for (Index l = 0; l < total(); ++l) {
@@ -565,10 +566,8 @@ bool Solve::read_place() {
         const LabelState s = state(l);
         if (s == LabelState::kTemporary) {
             two_.place.add(l, PlaceKey::Role::kHeld);
-        } else if (s == LabelState::kNonbasic) { // the two sides of a fixed label are one
-            two_.place.add(l, side_[at(l)] == NonbasicSide::kLower || p_.fixed(l)
-                                  ? PlaceKey::Role::kAtLower
-                                  : PlaceKey::Role::kAtUpper);
+        } else if (s == LabelState::kNonbasic) {
+            two_.place.add(l, side_role(l));
         }
     }
     const std::size_t n = at(n_);
@@ -612,13 +611,13 @@ void Solve::write_release(Index l) {
 #endif
 }
 
-bool Solve::take_second_chance() {
+bool Solve::take_second_chance(ReleaseLedger &ledger) {
     if (two_.second_chance_used) {
         return false;
     }
     two_.second_chance_used = true;
     two_.smallest_label = true;
-    two_.ledger.clear();
+    ledger.clear();
     ++out_.optimality.second_ledgers;
     return true;
 }
@@ -632,6 +631,13 @@ std::int64_t Solve::first_to_release(std::span<const cert::WeightedAmount> list)
 }
 
 void Solve::report_ledger() {
+    const LedgerCounters &one = one_.ledger.counters();
+    out_.phase1_ledger.repeated = one.repeats;
+    out_.phase1_ledger.unpaid = one.unpaid;
+    out_.optimality.releases_refused_after_return = one.refused_after_return;
+    out_.phase1_ledger.lines = one.lines_max;
+    out_.phase1_ledger.comparisons = one.comparisons;
+    out_.phase1_ledger.other_places = one.other_places;
     const LedgerCounters &c = two_.ledger.counters();
     out_.optimality.releases_repeated = c.repeats;
     out_.optimality.releases_unpaid = c.unpaid;

@@ -534,6 +534,49 @@ HVEN_CERT_NOINLINE RowViolation violation_body(const ScaledRows &rows, std::span
     return out;
 }
 
+HVEN_CERT_NOINLINE ObjectiveRange violation_range_body(const ScaledRows &rows,
+                                                       std::span<const double> x,
+                                                       std::span<const double> lower,
+                                                       std::span<const double> upper) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    double lo = 0.0;
+    double hi = 0.0;
+    // The value lies in [least, most]. An infinite end of it makes no difference NaN: the side is
+    // finite.
+    const auto add = [&](double l, double u, double least, double most) {
+        double low = 0.0;
+        double high = 0.0;
+        if (!std::isinf(l)) {
+            low = std::max(low, sub_dn(l, most));
+            high = std::max(high, sub_up(l, least));
+        }
+        if (!std::isinf(u)) {
+            low = std::max(low, sub_dn(least, u));
+            high = std::max(high, sub_up(most, u));
+        }
+        lo = add_dn(lo, low);
+        hi = add_up(hi, high);
+    };
+    for (std::size_t j = 0; j < x.size(); ++j) {
+        if (!std::isfinite(x[j])) {
+            return {-kInf, kInf};
+        }
+        add(lower[j], upper[j], x[j], x[j]);
+    }
+    for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
+        const std::span<const double> entries = entries_of(rows, i);
+        double least = 0.0;
+        double most = 0.0;
+        for (std::size_t t = 0; t < entries.size(); ++t) {
+            const double v = variable_of(rows, i, t, x);
+            least = add_dn(least, mul_dn(entries[t], v));
+            most = add_up(most, mul_up(entries[t], v));
+        }
+        add(rows.lower[i], rows.upper[i], least, most);
+    }
+    return {lo, hi};
+}
+
 HVEN_CERT_NOINLINE void distances_body(const ScaledRows &rows, std::span<const double> x,
                                        std::span<const double> target,
                                        std::span<const std::uint8_t> wanted,
@@ -692,6 +735,15 @@ RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x
     check_size(upper.size(), rows.exponent.size(), "the caller's upper sides");
     const FpEnvGuard guard;
     return violation_body(rows, x, lower, upper);
+}
+
+ObjectiveRange violation_bounds(const ScaledRows &rows, std::span<const double> x,
+                                std::span<const double> lower, std::span<const double> upper) {
+    check_rows(rows);
+    check_size(lower.size(), x.size(), "lower");
+    check_size(upper.size(), x.size(), "upper");
+    const FpEnvGuard guard;
+    return violation_range_body(rows, x, lower, upper);
 }
 
 void exact_distances(const ScaledRows &rows, std::span<const double> x,

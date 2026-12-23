@@ -145,7 +145,7 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
             return "a feasible end that reports a row beyond its limit";
         }
     }
-    if (r.optimality.releases_unpaid != 0) {
+    if (r.optimality.releases_unpaid != 0 || r.phase1_ledger.unpaid != 0) {
         return "a release that the ledger refuses";
     }
     if (c.rows_released < 0 || c.rows_released > 1 || c.rows_unmet_kept > c.rows_released) {

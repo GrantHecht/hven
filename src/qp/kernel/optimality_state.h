@@ -93,8 +93,8 @@ struct OptimalityState {
 #else
     ReleaseLedger ledger;
 #endif
-    // The second chance, one in a solve: an empty ledger, and until the next real step the smallest
-    // label is released and the smallest one stops a step.
+    // The second chance, one in a solve, of the phase that needs it first: an empty ledger, and
+    // until the next real step the smallest label is released and the smallest one stops a step.
     bool second_chance_used = false;
     bool smallest_label = false;
     PlaceKey place;

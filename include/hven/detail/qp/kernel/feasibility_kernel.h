@@ -65,9 +65,14 @@
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
 /// mode, exception flags included; a caller that rounds otherwise gets kFpEnvironmentUnsupported.
 ///
-/// Limits of this version. The phase can cycle; only the iteration limit ends a cycle. The drift of
-/// the working rows is left uncorrected between resets. Nothing in the shipped engines calls this
-/// module yet, and a build with HVEN_FP_MODE=FAST does not contain it.
+/// A release writes the working sides and its label into a ledger with the sum of the violations,
+/// and the same line is not used again unless that sum is lower, but for one time after a reset
+/// that moved x. So the phase does not go round in a circle of labels. If every label is passed
+/// over, the certificate is asked; without one the end is kInfeasibleUncertified.
+///
+/// Limits of this version. The drift of the working rows is left uncorrected between resets.
+/// Nothing in the shipped engines calls this module yet, and a build with HVEN_FP_MODE=FAST does
+/// not contain it.
 
 namespace hven::detail::kernel {
 
@@ -411,10 +416,15 @@ struct OptimalityCounters {
     Index releases_turned = 0;
     Index turned_run_max = 0; ///< the most of them in a row on one label
     // The ledger of releases (release_ledger.h).
-    Index releases_refused = 0;    ///< labels passed over, once for every choice: they were
-                                   ///< released in this place before, at no higher objective
-    Index releases_repeated = 0;   ///< labels released once more in the same place at no lower
-                                   ///< objective, because of a reset in between
+    Index releases_refused = 0;  ///< labels passed over, once for every choice: they were
+                                 ///< released in this place before, at no higher objective
+    Index releases_repeated = 0; ///< labels released once more in the same place at no lower
+                                 ///< objective, because of a reset in between
+    Index releases_refused_after_return = 0; ///< labels passed over in phase 1, once for every
+                                             ///< pass, for a line older than the last return to it.
+                                             ///< The optimality phase can have moved x far since,
+                                             ///< and a line has one repeat for all returns: an end
+                                             ///< without a verdict can come of it
     Index releases_unpaid = 0;     ///< released although the ledger refuses it: 0, or a defect
     Index second_ledgers = 0;      ///< 1: an empty one was begun, because the first refused every
                                    ///< label that could be released
@@ -451,6 +461,19 @@ struct OptimalityCounters {
                              ///< that is more, than at x. +inf: no side is approached
     double ray_fall = 0.0;   ///< above 0: the objective is lower by at least this there. 0 says
                              ///< nothing; it can even be higher
+};
+
+/// The ledger of releases that phase 1 keeps (release_ledger.h), over all its visits. None of them
+/// is read by a rule. The second chance is one for the solve: OptimalityCounters::second_ledgers.
+struct Phase1LedgerCounters {
+    Index refused = 0;    ///< labels passed over, once for every pricing pass
+    Index repeated = 0;   ///< labels that moved once more in the same place although the sum of
+                          ///< the violations was not lower, because of a reset in between
+    Index unpaid = 0;     ///< labels moved although the ledger refuses it: 0, or a defect
+    Index unrecorded = 0; ///< steps with a full ledger
+    Index lines = 0;      ///< the most at one time
+    Index comparisons = 0;
+    Index other_places = 0; ///< of these, those with the key of another place
 };
 
 /// Of the optimality phase, about the superbasic labels that move together (reduced_factor.h). None
@@ -594,6 +617,7 @@ struct KernelResult {
     RowSideCounters row_sides;
     ProofCounters proofs;
     DerivedSideCounters derived_sides;
+    Phase1LedgerCounters phase1_ledger;
     OptimalityCounters optimality;
     ReducedCounters reduced;
     basis::LayerCounters layer;

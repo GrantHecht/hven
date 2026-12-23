@@ -49,7 +49,7 @@ double tolerance_reached(const HardSide &s) { return (s.tolerance - s.residual) 
 double side_reached(const HardSide &s) { return -s.residual / s.rate; }
 } // namespace
 
-RatioTest ratio_test(std::span<const HardSide> sides) {
+RatioTest ratio_test(std::span<const HardSide> sides, SideOrder order) {
     Index binding = -1;
     double limit = 0.0;
     for (std::size_t c = 0; c < sides.size(); ++c) {
@@ -59,10 +59,12 @@ RatioTest ratio_test(std::span<const HardSide> sides) {
             binding = static_cast<Index>(c);
         }
     }
-    return binding < 0 ? RatioTest{} : second_pass(sides, limit, binding);
+    return binding < 0 ? RatioTest{} : second_pass(sides, limit, binding, order);
 }
 
-RatioTest second_pass(std::span<const HardSide> sides, double limit, Index binding) {
+RatioTest second_pass(std::span<const HardSide> sides, double limit, Index binding,
+                      SideOrder order) {
+    const bool by_rate = order == SideOrder::kLargestRate;
     RatioTest out;
     out.binding = binding;
     out.limit = limit;
@@ -75,10 +77,11 @@ RatioTest second_pass(std::span<const HardSide> sides, double limit, Index bindi
             !(is_finite(step) && is_finite(tolerance_reached(sides[c])) && step <= limit)) {
             continue;
         }
-        const bool better = out.blocker < 0 ||
-                            sides[c].rate > sides[static_cast<std::size_t>(out.blocker)].rate ||
-                            (sides[c].rate == sides[static_cast<std::size_t>(out.blocker)].rate &&
-                             sides[c].label < sides[static_cast<std::size_t>(out.blocker)].label);
+        const bool better =
+            out.blocker < 0 ||
+            (by_rate && sides[c].rate > sides[static_cast<std::size_t>(out.blocker)].rate) ||
+            ((!by_rate || sides[c].rate == sides[static_cast<std::size_t>(out.blocker)].rate) &&
+             sides[c].label < sides[static_cast<std::size_t>(out.blocker)].label);
         if (better) {
             out.blocker = static_cast<Index>(c);
             reach = step;

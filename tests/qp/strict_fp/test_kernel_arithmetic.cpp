@@ -976,6 +976,98 @@ TEST(KernelArithmetic, TheLargestViolationIsReadAtTheGivenSides) {
     EXPECT_EQ(largest_violation(c.rows(), std::vector<double>{kInf, 0.0}, lower, upper).size, kInf);
 }
 
+// Against the exact sum, in random problems with entries of very different size. Every violation
+// counts, however small.
+TEST(KernelArithmetic, EnclosesTheSumOfTheViolations) {
+    Draw draw(20261223);
+    double widest = 0.0;
+    int violated = 0;
+    for (int trial = 0; trial < 3000; ++trial) {
+        const Index range = trial % 2 == 0 ? 0 : 40;
+        const auto number = [&] {
+            const double size = std::ldexp(static_cast<double>(draw.below(Index{1} << 53)), -53);
+            return std::ldexp(draw.below(2) == 0 ? size : -size,
+                              static_cast<int>(draw.below(2 * range + 1) - range));
+        };
+        const auto side = [&](double missing) { return draw.below(4) == 0 ? missing : number(); };
+        const auto n = static_cast<std::size_t>(1 + draw.below(5));
+        std::vector<double> x(n);
+        std::vector<double> lower(n);
+        std::vector<double> upper(n);
+        Dyadic sum = dy_zero();
+        double size = 0.0;
+        const auto add = [&](const Dyadic &value, double l, double u) {
+            for (const bool below : {true, false}) {
+                const double b = below ? l : u;
+                if (std::isinf(b)) {
+                    continue;
+                }
+                const Dyadic v = below ? dy_sub(decode(b), value) : dy_sub(value, decode(b));
+                size += std::fabs(b);
+                if (dy_sign(v) > 0) {
+                    sum = dy_add(sum, v);
+                    ++violated;
+                }
+            }
+        };
+        for (std::size_t j = 0; j < n; ++j) {
+            x[j] = number();
+            lower[j] = side(-kInf);
+            upper[j] = side(kInf);
+            if (lower[j] > upper[j]) {
+                std::swap(lower[j], upper[j]);
+            }
+            size += std::fabs(x[j]);
+            add(decode(x[j]), lower[j], upper[j]);
+        }
+        EndCase c;
+        for (Index i = draw.below(4); i > 0; --i) {
+            std::vector<double> entries(n);
+            Dyadic activity = dy_zero();
+            for (std::size_t j = 0; j < n; ++j) {
+                entries[j] = draw.below(4) == 0 ? 0.0 : number();
+                activity = dy_add(activity, dy_mul(decode(entries[j]), decode(x[j])));
+                size += std::fabs(entries[j] * x[j]);
+            }
+            double l = side(-kInf);
+            double u = side(kInf);
+            if (l > u) {
+                std::swap(l, u);
+            }
+            c.row(l, entries, u);
+            add(activity, l, u);
+        }
+        const ObjectiveRange r = violation_bounds(c.rows(), x, lower, upper);
+        EXPECT_LE(dy_cmp(decode(r.lo), sum), 0) << trial;
+        EXPECT_GE(dy_cmp(decode(r.hi), sum), 0) << trial;
+        widest = std::max(widest, (r.hi - r.lo) / size);
+    }
+    EXPECT_GT(violated, 3000);
+    EXPECT_GT(widest, 0.0);
+    EXPECT_LT(widest, 64.0 * 0x1p-53);
+}
+
+TEST(KernelArithmetic, AViolationThatIsNotKnownHasInfiniteEnds) {
+    EndCase c;
+    c.row(-1.0, {1e300, -1e300}, 1.0);
+    const std::vector<double> none(2, -kInf);
+    const std::vector<double> all(2, kInf);
+    // Below and above by more than any double: nothing is known of the activity.
+    ObjectiveRange r = violation_bounds(c.rows(), std::vector<double>{1e10, 1e10}, none, all);
+    EXPECT_LE(r.lo, 0.0);
+    EXPECT_GT(r.lo, -1e-300);
+    EXPECT_EQ(r.hi, kInf);
+    // Above alone: at least the largest double less the side.
+    r = violation_bounds(c.rows(), std::vector<double>{1e10, 0.0}, none, all);
+    EXPECT_GT(r.lo, 1e308);
+    EXPECT_EQ(r.hi, kInf);
+    for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        r = violation_bounds(c.rows(), std::vector<double>{bad, 0.0}, none, all);
+        EXPECT_EQ(r.lo, -kInf);
+        EXPECT_EQ(r.hi, kInf);
+    }
+}
+
 // The sum 1 + 2^-60 rounds to 1; the distance to 1 is 2^-60 all the same. On the stored row.
 TEST(KernelArithmetic, DistancesAreSummedExactly) {
     EndCase c;
@@ -1001,6 +1093,8 @@ TEST(KernelArithmetic, RefusesInconsistentRowTests) {
     EXPECT_THROW((void)read_rows(c.rows(), x, 1e-9, marks), std::invalid_argument);
     EXPECT_THROW(lower_tolerances(c.rows(), x, 1e-9, one, two), std::invalid_argument);
     EXPECT_THROW((void)largest_violation(c.rows(), x, two, one), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), x, two, one), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), x, one, two), std::invalid_argument);
     EXPECT_THROW((void)move_row_sides(c.rows(), 1e-9, one, two), std::invalid_argument);
     EXPECT_THROW(lower_tolerances_at_move(c.rows(), x, 1e-9, two, one), std::invalid_argument);
     EXPECT_THROW(lower_moved_tolerances(c.rows(), one, two, x, 1e-9, true, one, one),

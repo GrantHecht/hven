@@ -61,6 +61,23 @@ struct DegenerateCircle : LabelledProblem {
     }
 };
 
+// The same circle in phase 1: the cost of DegenerateCircle is a row with an upper side, which the
+// start misses. In the second lap x1 enters and leads on: x1 = x3 = 1/2 reaches -21/8, the least
+// the row can have, so that at -4 no point meets it.
+struct CircleOfPhaseOne : LabelledProblem {
+    explicit CircleOfPhaseOne(double side)
+        : LabelledProblem(Qp{{{-3.0, 28.0, 2.0, -28.0, 1.0, 0.0},
+                              {-0.25, 2.0, 0.25, -3.0, 0.0, 1.0},
+                              {1.0, 1.0, 1.0, 1.0, 0.0, 0.0},
+                              {-2.0, 29.0, -3.25, 31.0, 0.0, 0.0}},
+                             {{0.0, 0.0}, {0.0, 0.0}, {-kInf, 1.0}, {-kInf, side}},
+                             std::vector<Qp::Sides>(6, {0.0, kInf})},
+                          {4, 5, 8, 9}) {}
+    [[nodiscard]] detail::kernel::KernelResult solve() const {
+        return detail::kernel::find_feasible_point(q.input(), start(), options);
+    }
+};
+
 // Beale's problem with the coefficient of one slack changed from 2 to 129/64, with which no
 // rounding breaks a tie. (x3, x1), (x4, x2), (x5, x3), (x6, x4), (x1, x5), (x2, x6): then every
 // label that could be released has been released in the same place. The minimizer is

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <span>
 
+#include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 
 /// @file
@@ -207,6 +208,14 @@ struct RowViolation {
 [[nodiscard]] RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x,
                                              std::span<const double> lower,
                                              std::span<const double> upper);
+
+/// Encloses the sum of all violations at x, of the sides of `rows`, as stored, and of the bounds
+/// lower <= x <= upper. No tolerance is taken off, so it is one fixed function of x as long as the
+/// sides stay. An end that is not known is infinite.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] ObjectiveRange violation_bounds(const ScaledRows &rows, std::span<const double> x,
+                                              std::span<const double> lower,
+                                              std::span<const double> upper);
 
 /// distance_i = target_i - a_i'x on the stored rows where wanted[i] is not 0, summed exactly and
 /// rounded once, to nearest; 0 elsewhere. Not finite if it overflows or x is not finite.

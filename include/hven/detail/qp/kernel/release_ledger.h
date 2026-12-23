@@ -27,6 +27,9 @@
 //   - Across stretches the ends of the enclosures are compared, so they have to enclose.
 // A tie, an overlap and an end that is not known (infinite) are not lower.
 //
+// The feasibility phase keeps a ledger of its own. Its value is the sum of the violations. It
+// counts no step, because none of its descents is certified, so that there the values alone decide.
+//
 // The place is known by a key of 128 bits. Two places with the same key are taken for one: a label
 // may then be passed over that was never released here. It can cost an answer and gives no wrong
 // one, because the ledger says nothing about the point.
@@ -58,14 +61,15 @@ class PlaceKey {
 
 /// About the table alone. No rule reads it.
 struct LedgerCounters {
-    std::int64_t lines_max = 0;    ///< the most lines at one time
-    std::int64_t comparisons = 0;  ///< of a whole key
-    std::int64_t other_places = 0; ///< of these, those with the key of another place
-    std::int64_t stretches = 0;    ///< begun
-    std::int64_t steps = 0;        ///< counted, in all of them
-    std::int64_t repeats = 0;      ///< releases that a line has let pass once more
-    std::int64_t unpaid = 0;       ///< releases written that the line refuses. The bound does not
-                                   ///< know them: 0, unless the caller has not asked
+    std::int64_t lines_max = 0;            ///< the most lines at one time
+    std::int64_t comparisons = 0;          ///< of a whole key
+    std::int64_t other_places = 0;         ///< of these, those with the key of another place
+    std::int64_t stretches = 0;            ///< begun
+    std::int64_t steps = 0;                ///< counted, in all of them
+    std::int64_t repeats = 0;              ///< releases that a line has let pass once more
+    std::int64_t refused_after_return = 0; ///< refusals by a line not used since note_return()
+    std::int64_t unpaid = 0; ///< releases written that the line refuses. The bound does not
+                             ///< know them: 0, unless the caller has not asked
 };
 
 class ReleaseLedger {
@@ -92,6 +96,8 @@ class ReleaseLedger {
     /// A reset of either phase that has moved x: at least one stored entry differs from what it was
     /// before. One that moves nothing gives no new numbers, and so no repeat.
     void count_reset() { resets_ += resets_ < kMostCounted ? 1 : 0; }
+    /// The phase of this ledger begins once more after `iteration`. For the report alone.
+    void note_return(Index iteration) { returned_ = iteration; }
 
     /// Whether any label was released here. If not, no label needs to be asked about.
     [[nodiscard]] bool knows(const PlaceKey &place) { return find(place, -1) != nullptr; }
@@ -145,6 +151,7 @@ class ReleaseLedger {
     std::size_t most_;
     std::uint32_t steps_ = 0;  // counted ones, in this stretch
     std::uint32_t resets_ = 0; // that have moved x
+    Index returned_ = -1;
     LedgerCounters counters_;
 };
 

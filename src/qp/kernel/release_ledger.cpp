@@ -63,7 +63,11 @@ bool ReleaseLedger::refuses(const PlaceKey &place, Index label, const cert::Obje
     if (line == nullptr || line->iteration == iteration) {
         return false;
     }
-    return !lower(value, *line) && line->resets >= resets_;
+    if (lower(value, *line) || line->resets < resets_) {
+        return false;
+    }
+    counters_.refused_after_return += line->iteration <= returned_ ? 1 : 0;
+    return true;
 }
 
 bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,

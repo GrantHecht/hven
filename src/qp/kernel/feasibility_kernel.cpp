@@ -425,6 +425,7 @@ Solve::Next Solve::reset(ResetKind kind) {
             }
             take_step();
             if (x_ != x_new_) { // x_new_: the point before; equal only if every entry is
+                one_.ledger.count_reset();
                 two_.ledger.count_reset();
                 if (two_.on) {
                     two_.ledger.begin_stretch();
@@ -492,8 +493,82 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
             within_ = {std::abs(d), l, d > 0.0 ? -1.0 : 1.0};
         }
     }
-    std::make_heap(candidates.begin(), candidates.end(), kWorse);
     return barred;
+}
+
+PlaceKey::Role Solve::side_role(Index l) const {
+    return side_[at(l)] == NonbasicSide::kLower || p_.fixed(l) ? PlaceKey::Role::kAtLower
+                                                               : PlaceKey::Role::kAtUpper;
+}
+
+// Formed anew each time, for the reason given at read_place(). The same working sides can stand
+// with other superbasic labels, after a repair or an opening. What changes the costs of the phase
+// or the sides that the value counts from belongs to the place too; each happens once at most.
+bool Solve::read_phase1_place() {
+#ifdef HVEN_TESTING
+    using Rule = testing::OptimalityPhaseSeam;
+    if (Rule::ledger == Rule::Ledger::kOff) {
+        return false;
+    }
+#endif
+    one_.place = {};
+    for (Index l = 0; l < total(); ++l) {
+        const LabelState s = layer_.state(l);
+        if (s != LabelState::kBasic) {
+            one_.place.add(l, s == LabelState::kNonbasic ? side_role(l) : PlaceKey::Role::kFree);
+        }
+    }
+    const std::array<bool, 3> events{release_used_, count_.bounds_opened > 0, sides_moved_};
+    for (std::size_t e = 0; e < events.size(); ++e) {
+        if (events[e]) {
+            one_.place.add(static_cast<std::int64_t>(e), PlaceKey::Role::kCount);
+        }
+    }
+    one_.iteration = iterations_;
+    const std::span<const double> lower = p_.lower;
+    const std::span<const double> upper = p_.upper;
+    one_.value = cert::violation_bounds(rows_with(lower.subspan(at(n_)), upper.subspan(at(n_))), x_,
+                                        lower.first(at(n_)), upper.first(at(n_)));
+#ifdef HVEN_TESTING
+    if (testing::FeasibilityKernelSeam::on_place) {
+        testing::FeasibilityKernelSeam::on_place(one_.place);
+    }
+    if (testing::FeasibilityKernelSeam::refuses) {
+        return true;
+    }
+#endif
+    return one_.ledger.knows(one_.place);
+}
+
+bool Solve::phase1_refuses(Index l) {
+    bool refused = one_.ledger.refuses(one_.place, l, one_.value, one_.iteration);
+#ifdef HVEN_TESTING
+    using Seam = testing::FeasibilityKernelSeam;
+    refused = refused || (Seam::refuses && Seam::refuses(l));
+#endif
+    out_.phase1_ledger.refused += refused ? 1 : 0;
+#ifdef HVEN_TESTING
+    using Rule = testing::OptimalityPhaseSeam;
+    refused = refused && Rule::ledger != Rule::Ledger::kNoRefusal;
+#endif
+    return refused;
+}
+
+void Solve::write_phase1_release(Index l) {
+#ifdef HVEN_TESTING
+    using Rule = testing::OptimalityPhaseSeam;
+    if (Rule::ledger == Rule::Ledger::kOff) {
+        return;
+    }
+#endif
+    if (!one_.ledger.write(one_.place, l, one_.value, one_.iteration)) {
+        ++out_.phase1_ledger.unrecorded;
+    }
+#ifdef HVEN_TESTING
+    if (Rule::ledger != Rule::Ledger::kNoRefusal && one_.ledger.counters().unpaid > 0) {
+        throw std::logic_error("QP kernel: a label moved in phase 1 that the ledger refuses");
+    }
+#endif
 }
 
 Solve::Answer Solve::price() {
@@ -501,6 +576,10 @@ Solve::Answer Solve::price() {
         return Answer::kFeasible;
     }
     std::vector<Candidate> candidates;
+    const bool been_here = read_phase1_place();
+    const auto worse = [this](const Candidate &a, const Candidate &b) {
+        return two_.smallest_label ? b.label < a.label : kWorse(a, b);
+    };
     // The pass begins again whenever a solve refactorizes: the multipliers and all directions of a
     // pass come from one set of factors.
     for (;; ++count_.phase1_pricing_restarts, trace(TraceKind::kPricingRestart, -1, 0.0)) {
@@ -525,12 +604,18 @@ Solve::Answer Solve::price() {
 #endif
 
         const bool barred = collect_candidates(candidates);
+        std::make_heap(candidates.begin(), candidates.end(), worse);
+        one_.refused = false;
         Index solves = 0;
         bool restart = false;
         while (!candidates.empty() && !restart) {
             const Candidate q = candidates.front();
-            std::pop_heap(candidates.begin(), candidates.end(), kWorse);
+            std::pop_heap(candidates.begin(), candidates.end(), worse);
             candidates.pop_back();
+            if (been_here && phase1_refuses(q.label)) {
+                one_.refused = true;
+                continue;
+            }
             trace(TraceKind::kEnter, q.label, -q.direction * q.size);
 
             std::fill(rhs_.begin(), rhs_.end(), 0.0);
@@ -564,7 +649,7 @@ Solve::Answer Solve::price() {
             return Answer::kBarred;
         }
         // Every candidate was passed over, or there was none.
-        passed_over_ = solves > 0;
+        passed_over_ = solves > 0 || one_.refused;
         count_.phase1_optimum_ineligible += passed_over_ ? 1 : 0;
         count_.phase1_optimum_subtol += !passed_over_ && within_.label >= 0 ? 1 : 0;
         return Answer::kOptimum;
@@ -659,7 +744,8 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     if (!(slope_ < -threshold_)) {
         return pass_over(count_.phase1_ineligible_slope);
     }
-    const RatioTest hard = ratio_test(sides_);
+    const RatioTest hard = ratio_test(sides_, two_.smallest_label ? SideOrder::kSmallestLabel
+                                                                  : SideOrder::kLargestRate);
     const BreakpointSearch sum = breakpoint_search(breakpoints_, slope_);
     Stop stop{};
     double alpha = 0.0;
@@ -697,6 +783,11 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     // The side that gave the limit limits this step only if a side ends it.
     const bool limited = side_stops && weak(sides_[at(hard.binding)].label);
     count_.phase1_weak_stop += weak(stop.label) || limited ? 1 : 0;
+    // Here and not where it is tried: several labels can be tried in one iteration.
+    write_phase1_release(q);
+    if (side_stops ? !step_may_be_zero(sides_[at(hard.blocker)]) : alpha > 0.0) {
+        two_.smallest_label = false; // a real step
+    }
     answer = commit_step(q, stop, alpha);
     return true;
 }
@@ -1400,6 +1491,10 @@ Solve::Next Solve::iterate() {
         if (certify_infeasible()) {
             end(KernelStatus::kInfeasible, KernelReason::kFarkasCertificate);
             return Next::kEnd;
+        }
+        // Before the opening: with a label passed over this need not be an optimum.
+        if (one_.refused && take_second_chance(one_.ledger)) {
+            continue;
         }
         const Opening opening = open_pairs();
         if (opening != Opening::kNothing) {

@@ -32,6 +32,7 @@
 #include <span>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/release_ledger.h>
 
 namespace hven::detail::testing {
 
@@ -43,6 +44,11 @@ struct FeasibilityKernelSeam {
     static inline thread_local std::function<bool(basis::Index)> barred_at_return{};
     static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
     static inline thread_local std::function<bool()> skips_opening{};
+    /// Asked for each label that is to move in phase 1: true refuses it as if it had a line in the
+    /// ledger. Its size and its use are those of optimality_phase_seam.h.
+    static inline thread_local std::function<bool(basis::Index)> refuses{};
+    /// Shown the key of the place each time phase 1 forms it.
+    static inline thread_local std::function<void(const kernel::PlaceKey &)> on_place{};
 
     static void reset() {
         after_phase0 = nullptr;
@@ -52,6 +58,8 @@ struct FeasibilityKernelSeam {
         barred_at_return = nullptr;
         on_multipliers = nullptr;
         skips_opening = nullptr;
+        refuses = nullptr;
+        on_place = nullptr;
     }
 };
 
