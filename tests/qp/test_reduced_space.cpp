@@ -166,6 +166,26 @@ TEST_F(ReducedSpace, LimitationALabelJoinsAtItsMinimizerWithoutATest) {
     EXPECT_EQ(r.reduced.stops_after_test, 0);
 }
 
+// A LIMITATION. min (3 x0 - x1)^2 / 2 - x0 - x1 with both >= 0 falls without limit along (1, 3).
+// The matrix is singular, and rounding leaves its factor a second pivot that is not 0. So x goes
+// far away, and the end claims nothing, but it does not say "unbounded" either. With a radius the
+// problem has a minimizer, and it is found.
+TEST_F(ReducedSpace, LimitationAConvexProblemWithoutAMinimizerIsNotCalledUnbounded) {
+    Qp q{{}, {}, {{0.0, kInf}, {0.0, kInf}}};
+    q.cost = {-1.0, -1.0};
+    const Hessian h({{9.0, -3.0}, {-3.0, 1.0}});
+    KernelResult r = solve(q, h);
+    EXPECT_NE(r.status, KernelStatus::kOptimal);
+    EXPECT_NE(r.status, KernelStatus::kInfeasible);
+    EXPECT_NE(r.reason, KernelReason::kUnbounded);
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.trust_radius = 1e4;
+    r = minimize(in, KernelStart{}, options);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x[1], 1e4);
+}
+
 // A LIMITATION. The same with a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, both in [0, 4],
 // declared convex: x1 goes to 3/2, where the multiplier of x2 is -3/2. The minimizer is (0, 1, 1).
 TEST_F(ReducedSpace, LimitationTheSameWithATermOfBoth) {
@@ -178,23 +198,6 @@ TEST_F(ReducedSpace, LimitationTheSameWithATermOfBoth) {
                {0.0, 1.5, 0.0});
     EXPECT_NEAR(r.bound_multipliers[2], -1.5, 1e-13);
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
-}
-
-// min x0^2 - x1 with -x0 - 2 x1 <= 5, x0 >= -5 and x1 >= -4, from (4, -4): without a minimizer.
-// Along (0, 2) with the slack of the row there is no curvature, but the rounded direction has an
-// entry at x0 of about 1e-16 and with it a curvature that is truly above 0. The label joins at a
-// minimizer near 1e30, and the factor holds the rounding. Each Newton step falls a little; without
-// a bound the fourth is not made. x1 is basic and its cost of -1 is left: the tests refuse the
-// point.
-TEST_F(ReducedSpace, LimitationAFactorOfRoundingNoiseEndsWithoutAnAnswer) {
-    Qp q{{{-1.0, -2.0}}, {{-kInf, 5.0}}, {{-5.0, kInf}, {-4.0, kInf}}};
-    q.cost = {0.0, -1.0};
-    const KernelResult r = solve(q, Hessian({{2.0, 0.0}, {0.0, 0.0}}), {4.0, -4.0});
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
-    EXPECT_LT(r.iterations, 15);
-    EXPECT_EQ(r.reduced.stops_newton, 1);
-    EXPECT_GT(r.x.at(1), 1e20);
 }
 
 // ---- a label of the factor that reaches its bound ----------------------------------------------
@@ -264,6 +267,32 @@ TEST_F(ReducedSpace, ASlackIsJudgedWithTheOthers) {
     EXPECT_EQ(r.reduced.judged_columns, 2);
     EXPECT_NEAR(r.row_multipliers.at(0), 0.0, 1e-13);
     EXPECT_EQ(hven::kernel_test::strict_defect(in, r), "");
+}
+
+// x0^2 / 2 + 2 x0 x1 + 5 x1^2 / 2 - 6 t x0 - 12 t x1 with t = 2^-20, the optimality tolerance, and
+// room for one label: x0, whose multiplier is within its tolerance. x1 is released and moves along
+// (-2, 1), where the slope is 0 and the curvature 1: 0 is the minimizer already. x1 has no place in
+// the factor, and the second time that is the end. It stays released although it has not moved.
+TEST_F(ReducedSpace, ALabelWithoutAPlaceStaysReleasedAtTheEnd) {
+    constexpr double t = 0x1p-20;
+    Qp q{{}, {}, {{-4.0, 4.0}, {0.0, 4.0}}};
+    q.cost = {-6.0 * t, -12.0 * t};
+    const Hessian h({{1.0, 2.0}, {2.0, 5.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.optimality_tolerance = t;
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    options.superbasic_limit = 1;
+    const KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_EQ(r.optimality.releases_undone, 0);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
 }
 
 // ---- what is not asked for ---------------------------------------------------------------------

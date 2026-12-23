@@ -1811,7 +1811,9 @@ not what a later repair would do.
 
 `hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
-`FinishedPointSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`).
+`OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
+`ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`).
 They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
@@ -1831,6 +1833,9 @@ They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, 
   had moved to where it stands.
 * `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
   away, as if the reduced Hessian were not positive definite.
+* `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
+  known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
+  it.
 
 Under `HVEN_TESTING` the solve also counts the rounds of the optimality phase, of which an iteration has at least
 one, and throws `std::logic_error` above `4 (iterations + n + m) + 100`: the iteration limit does not end a circle

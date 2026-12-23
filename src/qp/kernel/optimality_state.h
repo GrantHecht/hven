@@ -34,6 +34,12 @@ inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer alo
 // without end, so that another one needs the bound that shows the matrix to be positive definite.
 inline constexpr int kFullNewtonSteps = 3;
 
+// In exact arithmetic the multipliers of these labels are 0 after one full step. If after several
+// the largest is not even down to this part of what it was at the last one, only rounding is left,
+// however good the bound of the curvature: at an x of 1e31 every step has a certified descent and
+// changes nothing.
+inline constexpr double kNewtonGain = 0.5;
+
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve
 
@@ -46,7 +52,9 @@ struct OptimalityState {
     cert::CurvatureBound curvature;
     Joined joined = Joined::kNone;
     bool start_reduced = false; // the first factor is to be chosen
-    int newton_steps = 0;       // full ones since the labels of the factor changed
+    int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a
+                                // reset, x changed
+    double newton_size = 0.0;   // largest multiplier of these labels before the last of them
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
     // factors.
     bool stationary = false;

@@ -47,6 +47,7 @@
 
 #include "qp/support/basis_test_support.h"
 #include "qp/support/cert_exact_oracle.h"
+#include "qp/support/exact_data.h"
 #include "qp/support/kernel_test_support.h"
 
 namespace hven::known_answers {
@@ -185,7 +186,7 @@ inline Dyadic dot(const Values &a, const Values &b) {
 }
 inline Dyadic times(double f, const Dyadic &v) { return dy_mul(decode(f), v); }
 inline Dyadic larger(const Dyadic &a, const Dyadic &b) { return dy_cmp(a, b) >= 0 ? a : b; }
-inline bool finite(double v) { return v > -kInf && v < kInf; }
+inline bool is_finite(double v) { return v > -kInf && v < kInf; }
 
 inline std::vector<Dyadic> hessian_times(const Problem &p, const Values &x) {
     std::vector<Dyadic> out(p.n(), dy_zero());
@@ -240,10 +241,10 @@ inline Dyadic twice_objective(const Problem &p, const Values &x) {
 inline Dyadic row_violation(const Problem &p, std::size_t i, const Values &x) {
     const Dyadic activity = dot(p.a[i], x);
     Dyadic out = dy_zero();
-    if (finite(p.sides[i].lower)) {
+    if (is_finite(p.sides[i].lower)) {
         out = larger(out, dy_sub(decode(p.sides[i].lower), activity));
     }
-    if (finite(p.sides[i].upper)) {
+    if (is_finite(p.sides[i].upper)) {
         out = larger(out, dy_sub(activity, decode(p.sides[i].upper)));
     }
     return out;
@@ -253,7 +254,7 @@ inline bool in_box(const Problem &p, const Values &x) {
         return false;
     }
     for (std::size_t j = 0; j < x.size(); ++j) {
-        if (!(finite(x[j]) && p.box[j].lower <= x[j] && x[j] <= p.box[j].upper)) {
+        if (!(is_finite(x[j]) && p.box[j].lower <= x[j] && x[j] <= p.box[j].upper)) {
             return false;
         }
     }
@@ -277,7 +278,7 @@ inline bool add_side(Dyadic &sum, const Dyadic &weight, const Sides &s, bool at_
         return true;
     }
     const double side = at_lower ? s.lower : s.upper;
-    if (!finite(side)) {
+    if (!is_finite(side)) {
         return false;
     }
     sum = dy_add(sum, dy_mul(weight, decode(side)));
@@ -371,7 +372,7 @@ inline std::string unbounded(const Problem &p) {
         return "the ray is missing";
     }
     const auto leaves = [](int direction, const Sides &s) {
-        return (direction > 0 && finite(s.upper)) || (direction < 0 && finite(s.lower));
+        return (direction > 0 && is_finite(s.upper)) || (direction < 0 && is_finite(s.lower));
     };
     const std::vector<Dyadic> d = exact_ray(p);
     for (std::size_t j = 0; j < p.n(); ++j) {
@@ -632,8 +633,9 @@ inline bool shown_not_strict(const Problem &p, const Values &x) {
         }
         const Dyadic activity = dot(p.a[i], x);
         const auto near = [&](double side) {
-            return finite(side) && dy_cmp(dy_abs(dy_sub(activity, decode(side))),
-                                          times(0x1p-10, larger(size, dy_abs(decode(side))))) <= 0;
+            return is_finite(side) &&
+                   dy_cmp(dy_abs(dy_sub(activity, decode(side))),
+                          times(0x1p-10, larger(size, dy_abs(decode(side))))) <= 0;
         };
         if (near(p.sides[i].lower) || near(p.sides[i].upper)) {
             add(p.a[i]);
@@ -776,39 +778,7 @@ inline Verdict judge(const Problem &p, const Known &known, Claim claim, const Va
 
 namespace detail_make {
 
-// An exact sum, and the doubles next to it.
-class Sum {
-  public:
-    Sum &add(double a, double b = 1.0) {
-        sum_.add_product({a, b});
-        return *this;
-    }
-    Sum &add_dot(const Values &a, const Values &b) {
-        for (std::size_t k = 0; k < a.size(); ++k) {
-            sum_.add_product({a[k], b[k]});
-        }
-        return *this;
-    }
-    int sign() {
-        const detail::ExactSign s = sum_.sign();
-        return s == detail::ExactSign::kPositive ? 1 : s == detail::ExactSign::kNegative ? -1 : 0;
-    }
-    double nearest() { return sum_.value(); }
-    bool exact() { return rest() == 0; }
-    double up() { return rest() > 0 ? std::nextafter(nearest(), kInf) : nearest(); }
-    double down() { return rest() < 0 ? std::nextafter(nearest(), -kInf) : nearest(); }
-
-  private:
-    // The sign of what nearest() leaves out.
-    int rest() {
-        const double v = nearest();
-        sum_.add_product({v}, true);
-        const int s = sign();
-        sum_.add_product({v});
-        return s;
-    }
-    detail::ExactAccumulator sum_;
-};
+using exact_data::Sum;
 
 inline double whole(Draw &draw, Index low, Index high) {
     return static_cast<double>(low + draw.below(high - low + 1));
@@ -989,7 +959,7 @@ inline Polyhedron polyhedron(Draw &draw, const Entries &entry, bool dependent, b
         const double side = Sum().add(u, p.sides[i].upper).add(v, p.sides[k].upper).nearest();
         const double upper = std::max(side, met) + room;
         p.sides.push_back({-kInf, upper});
-        p.tight.push_back(upper - met <= 0x1p-40 ? 1 : 0);
+        p.tight.push_back(Sum().add(upper).add(-met).nearest() <= 0x1p-40 ? 1 : 0);
         p.a.push_back(std::move(row));
     }
     return p;
@@ -1037,7 +1007,7 @@ inline Dense square(const Dense &b, std::size_t n, int shift) {
 // A cost that is no double is rounded so that its reduced cost belongs to the lower bound; a column
 // without one gets it, 8 below the point.
 inline double rounded(Sum &s, Sides &box, double at, bool up) {
-    if (!s.exact() && !finite(box.lower)) {
+    if (!s.exact() && !is_finite(box.lower)) {
         box.lower = at - 8.0;
     }
     return up ? s.up() : s.down();
@@ -1092,7 +1062,7 @@ inline void add_growing_columns(Draw &draw, Problem &p) {
         p.falls.push_back(1);
         for (std::size_t k = 0; k < j; ++k) {
             const double v = whole(draw, -2, 2);
-            if (finite(p.box[k].lower) && finite(p.box[k].upper)) {
+            if (is_finite(p.box[k].lower) && is_finite(p.box[k].upper)) {
                 p.h[j][k] = p.h[k][j] = v;
             }
         }

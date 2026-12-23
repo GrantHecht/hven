@@ -552,6 +552,11 @@ TEST_F(SearchDirection, NumbersThatAreNotFinite) {
     d = stopped;
     EXPECT_EQ(direction_past_side(large.system(), 2, 1, {}, d), R::kNotFinite);
     EXPECT_EQ(d, stopped);
+    for (const bool before : {false, true}) { // without a direction nothing is said of it
+        bool cancelled = before;
+        EXPECT_EQ(direction_past_side(large.system(), 2, 1, {}, d, &cancelled), R::kNotFinite);
+        EXPECT_EQ(cancelled, before);
+    }
 }
 
 // M = 2^-1020 I and the multipliers -8: u = 2^1023 at each label, and the row sums to no double.
@@ -590,7 +595,22 @@ TEST_F(SearchDirection, WhatIsLeftPastASideCanBeSmall) {
         EXPECT_EQ(cancelled, k == 0x1p21);
         d = {k, 1.0, 1.0, 1.0};
         EXPECT_EQ(direction_past_side(c.system(), 2, 1, {}, d), R::kNone); // it need not be given
+        // The same with what is taken off below 0.
+        d = {-k, -1.0, 1.0, 1.0};
+        cancelled = k == 0x1p20;
+        ASSERT_EQ(direction_past_side(c.system(), 2, 1, {}, d, &cancelled), R::kNone);
+        EXPECT_EQ(d, (Values{0.0, 0.0, 1.0, 1.0}));
+        EXPECT_EQ(cancelled, k == 0x1p21);
     }
+    // The largest entry that is left counts, not the last one: 1 at x2 and 1/2 at the slack.
+    Case c({{0.0, 0.0, 0.5}}, Dense(3, Values(3, 1.0)), {3}, {});
+    ASSERT_TRUE(c.factor.append(0, Values{1.0}));
+    ASSERT_TRUE(c.factor.append(1, Values{-0x1p20, 0x1p40 + 1.0}));
+    Values d{0x1p20, 1.0, 1.0, 0.5};
+    bool cancelled = true;
+    ASSERT_EQ(direction_past_side(c.system(), 2, 1, {}, d, &cancelled), R::kNone);
+    EXPECT_EQ(d, (Values{0.0, 0.0, 1.0, 0.5}));
+    EXPECT_FALSE(cancelled);
 }
 
 TEST_F(SearchDirection, WrongInputIsRefused) {
@@ -783,6 +803,13 @@ TEST_F(SearchDirection, ALineOfWrongSizesIsRefused) {
     EXPECT_THROW(read_line(h.view(), one, two, two, line), std::invalid_argument);
     EXPECT_THROW(read_line(h.view(), two, one, two, line), std::invalid_argument);
     EXPECT_THROW(read_line(h.view(), two, two, one, line), std::invalid_argument);
+    // A product H d that is no double does not hide a wrong size.
+    const Hessian large({{0x1p1000, 0.0}, {0.0, 1.0}});
+    Values d{0x1p100, 0.0};
+    read_line(large.view(), two, two, d, line);
+    ASSERT_FALSE(line.model.valid);
+    EXPECT_THROW(read_line(large.view(), one, two, d, line), std::invalid_argument);
+    EXPECT_THROW(read_line(large.view(), two, one, d, line), std::invalid_argument);
 }
 
 TEST_F(SearchDirection, EveryReasonHasAName) {

@@ -38,7 +38,7 @@ using basis::LayerOutcome;
 inline constexpr double kInf = std::numeric_limits<double>::infinity();
 // Of the optimality tolerance: reduced costs and slopes.
 inline constexpr double kSlopeFactor = 10.0;
-inline constexpr Index kResetsAtOptimum = 2;
+inline constexpr Index kResetsAtOptimum = 2; // rounds_of_an_iteration() counts with it
 
 inline std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -361,6 +361,7 @@ class Solve {
     Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
+    [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do.
     Work move_reduced();
     // Makes two_.direction, that of q, conjugate to the labels of the factor.

@@ -29,6 +29,10 @@
 // the tolerance, which grows with the point. "above known" and "allowed" are formed in double and
 // are for the reader only: every judgement is exact.
 //
+// "input" is a hash of the bits of a problem, and for a set of its problems in their order. The
+// problems are the same in every build with HVEN_FP_MODE=STRICT; the ends need not be, because the
+// kernel's ordinary files leave contraction to the compiler.
+//
 // ONLY THE ORDINARY MODE of the kernel is run. A table without a wrong end says nothing about a
 // mode in which other ratio tests are used.
 //
@@ -64,6 +68,7 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/kernel_sets/ends.h"
+#include "qp/support/input_checksum.h"
 #include "qp/support/known_answers.h"
 #include "qp/support/known_answers_radius.h"
 #include "qp/support/known_answers_recorded.h"
@@ -101,7 +106,7 @@ std::optional<int> number(std::string_view text) {
 std::optional<double> positive(const char *text) {
     char *end = nullptr;
     const double out = std::strtod(text, &end);
-    if (end == text || *end != '\0' || !(out > 0.0 && finite(out))) {
+    if (end == text || *end != '\0' || !(out > 0.0 && is_finite(out))) {
         return std::nullopt;
     }
     return out;
@@ -194,6 +199,7 @@ std::string end_of(const KernelResult &r) {
 // Of the problems of one family with one answer.
 struct Row {
     int problems = 0;
+    hven::kernel_test::InputChecksum inputs;
     int threw = 0;
     std::array<int, kJudgements> judged{};
     int no_answer_at_known = 0; // ends without an answer whose point is as good as the known one
@@ -239,8 +245,11 @@ void solve_one(const Problem &p, const Arguments &a, Row &row, Totals &totals) {
     const bool answered = !cut || cut->answered;
     const bool solvable = cut ? cut->point_inside : p.truth == Truth::kBounded;
     ++row.problems;
-    const std::string head = fmt::format("{} {} {} n {} m {}", name_of(p.family), name_of(p.truth),
-                                         p.number, p.n(), p.m());
+    hven::kernel_test::InputChecksum input;
+    input.add(in, KernelStart{});
+    row.inputs.add(input.value());
+    const std::string head = fmt::format("{} {} {} n {} m {} input {:016x}", name_of(p.family),
+                                         name_of(p.truth), p.number, p.n(), p.m(), input.value());
     KernelResult r;
     try {
         r = minimize(in, KernelStart{});
@@ -364,6 +373,13 @@ void print_tables(const Table &table) {
     }
 }
 
+void print_inputs(const Table &table) {
+    fmt::print("\nINPUT of each set\n");
+    for (const auto &[name, row] : table) {
+        fmt::print("{:<24} {:016x}\n", name, row.inputs.value());
+    }
+}
+
 void print_radius(const Table &table, double radius) {
     fmt::print(
         "\nWITH THE TRUST RADIUS {}\n"
@@ -437,6 +453,7 @@ int run(const Arguments &a) {
         return 2;
     }
     print_tables(table);
+    print_inputs(table);
     if (a.radius) {
         print_radius(table, *a.radius);
     }

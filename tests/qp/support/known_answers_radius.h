@@ -42,7 +42,7 @@ struct WithinRadius {
 /// @throws std::invalid_argument if the radius is not finite or a pair of bounds crosses
 /// @throws std::logic_error if the certificate does not prove the answer with the cut box
 inline WithinRadius within_radius(const Problem &p, const detail::kernel::KernelInput &input) {
-    if (!finite(input.trust_radius)) {
+    if (!is_finite(input.trust_radius)) {
         throw std::invalid_argument("known answers: the trust radius is not finite");
     }
     WithinRadius out;

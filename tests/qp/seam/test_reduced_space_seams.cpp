@@ -6,6 +6,8 @@
 // OptimalityPhaseSeam and, for the solves, BasisFactorSeam: the layer reacts as it always does.
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -188,6 +190,27 @@ TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {
     }
 }
 
+// Room for one label, and a second one is held: only the first is in the list of the judgement.
+TEST_F(ReducedSpaceSeams, AHeldLabelIsNotInTheListOfTheJudgement) {
+    std::vector<std::vector<Index>> lists;
+    Phase::on_free = [&](std::vector<Index> &free) { lists.push_back(free); };
+    options.superbasic_limit = 1;
+    const KernelResult r = solve(Qp{{}, {}, {kFree, kFree}}, {{1.0, 0.0}, {0.0, 1.0}});
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary}));
+    EXPECT_EQ(lists, std::vector<std::vector<Index>>{{0}});
+}
+
+// The same where the loop had stopped before it was done: the stop is void with its answer.
+TEST_F(JudgedSolves, ARepairDiscardsAStop) {
+    spoil(kReading, Fault::kDependent);
+    Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
+    const KernelResult r = solve(q, h);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.stops_after_test, 0);
+}
+
 // A repair leaves two superbasic labels where one is allowed.
 TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
     options.superbasic_limit = 1;
@@ -206,6 +229,19 @@ TEST_F(JudgedSolves, ARepairCanLeaveTooManyLabels) {
         EXPECT_EQ(r.row_multipliers, Point{0.0});
         EXPECT_EQ(r.bound_multipliers, (Point{0.0, 0.0}));
     }
+}
+
+// The same at a stop. The factor has gone with the repair, and the end is not counted as one that
+// followed a tested label.
+TEST_F(JudgedSolves, AStopThatEndsAtARepairHasNoFactorToSpeakOf) {
+    options.superbasic_limit = 1;
+    spoil(kReading, Fault::kDependent);
+    Phase::stops = [done = false](Index, Index) mutable { return !std::exchange(done, true); };
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairNsCap);
+    EXPECT_EQ(r.reduced.start_taken, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 0);
 }
 
 // No label is taken out of the basis more than twice. With a repair at every judgement x0 is, and
@@ -554,6 +590,489 @@ TEST_F(ReducedSpaceSeams, ASideWithoutAFactorHoldsTheReleasedLabel) {
         EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kBasic, S::kSuperbasic,
                                                   S::kNonbasic, S::kNonbasic}));
     }
+}
+
+// ---- Newton steps that do not arrive ------------------------------------------------------------
+
+// min a x0^2 / 2 + b x1^2 / 2 - c (x0 + x1), both free, from 0. Every Newton direction is replaced
+// by the negative gradient, so that a full step does not reach the minimizer, as it does not at a
+// large x or with a factor that is only rounding, but by the same amount on every machine. The
+// start factor stands, and no bound of the curvature has been asked for yet.
+class SlowNewton : public ReducedSpaceSeams {
+  protected:
+    KernelResult solve_slowly(double a, double b, double c, bool slow = true) {
+        Phase::on_direction = [=, this](std::span<double> d, bool) {
+            ++followed;
+            d[0] *= slow ? a : 1.0;
+            d[1] *= slow ? b : 1.0;
+        };
+        options.max_iterations = 100;
+        Qp p{{}, {}, {kFree, kFree}};
+        p.cost = {-c, -c};
+        return solve(p, {{a, 0.0}, {0.0, b}});
+    }
+    int followed = 0;
+};
+
+// The largest component of the gradient is 4, 2.4, 1.44 and 0.864, which is more than half of 1.44:
+// after three steps the point is left to its tests. It is less than half of the first one.
+TEST_F(SlowNewton, StepsThatGainTooLittleEnd) {
+    KernelResult r = solve_slowly(1.0, 4.0, 4.0);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_NEAR(r.x[0], 3.136, 1e-13);
+    EXPECT_NEAR(r.x[1], 1.216, 1e-13);
+    EXPECT_EQ(followed, 3);
+    EXPECT_EQ(r.reduced.newton_directions, 3);
+    EXPECT_EQ(r.reduced.newton_not_halved, 1);
+    EXPECT_EQ(r.reduced.stationary_kept, 0);
+    EXPECT_EQ(r.reduced.stops_newton, 0);
+    followed = 0;
+    r = solve_slowly(1.0, 4.0, 4.0, false);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(r.x, (Point{4.0, 1.0}));
+    EXPECT_EQ(followed, 1);
+    EXPECT_EQ(r.reduced.newton_not_halved, 0);
+}
+
+// Each step divides both components, 2 at the start, by 3. The tolerance is 2e-8: 17 steps.
+TEST_F(SlowNewton, StepsThatGainEnoughGoOn) {
+    const KernelResult r = solve_slowly(1.0, 2.0, 2.0);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(followed, 17);
+    EXPECT_EQ(r.reduced.newton_not_halved, 0);
+}
+
+// The same, and there is no bound of the curvature when it is asked for: three steps.
+TEST_F(SlowNewton, WithoutABoundTheFourthIsNotMade) {
+    Phase::without_matrix = [] { return true; };
+    const KernelResult r = solve_slowly(1.0, 2.0, 2.0);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_NEAR(std::abs(r.x[0] - 2.0), 2.0 / 27.0, 1e-13);
+    EXPECT_EQ(followed, 3);
+    EXPECT_EQ(r.reduced.stops_newton, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 1);
+    EXPECT_EQ(r.reduced.newton_not_halved, 0);
+}
+
+// Beside them three variables that go from one bound to the other. Three Newton steps, and the
+// point is left to the others; after five iterations a sequence ends, x is read anew, and three
+// more steps may be made. The next sequence is longer.
+TEST_F(SlowNewton, AResetStartsTheCountAnew) {
+    Phase::on_direction = [](std::span<double> d, bool) { d[1] *= 4.0; };
+    Qp p{{}, {}, {kFree, kFree, {0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    p.cost = {-4.0, -4.0, -1.0, -1.0, -1.0};
+    std::vector<Point> h(5, Point(5, 0.0));
+    h[0][0] = 1.0;
+    h[1][1] = 4.0;
+    const KernelResult r = solve(p, h);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_EQ(r.counters.resets_a, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 6);
+    EXPECT_EQ(r.optimality.released, 3);
+}
+
+// Beside them x2 with the minimizer 1. It joins after three steps, and the labels are others now.
+TEST_F(SlowNewton, ALabelThatJoinsStartsTheCountAnew) {
+    Phase::on_direction = [](std::span<double> d, bool) { d[1] *= 4.0; };
+    Qp p{{}, {}, {kFree, kFree, {0.0, 4.0}}};
+    p.cost = {-4.0, -4.0, -1.0};
+    options.max_iterations = 6; // one of phase 1, and no further than the end of a sequence
+    const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 4.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 4);
+    EXPECT_EQ(r.reduced.newton_not_halved, 1); // the fourth iteration, in which x2 moved
+}
+
+// With a row that nothing reaches, and new factors in a solve for the fourth direction, one solve
+// after the other: the direction is formed again at the same x if its own solve made them, and its
+// multiplier is compared with the one before the third step.
+TEST_F(SlowNewton, ADirectionThatIsFormedAgainIsNoStep) {
+    options.max_iterations = 100;
+    Qp p{{{1.0, 0.0}}, {{-kInf, 100.0}}, {kFree, kFree}};
+    p.cost = {-2.0, -2.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    int steps = 0;
+    Phase::on_direction = [&](std::span<double> d, bool) {
+        ++steps;
+        d[1] *= 2.0;
+    };
+    int made = 0;
+    Lu::on_factorize = [&](const Lu::Request &) -> std::optional<Lu::FactorAnswer> {
+        made += steps == 3 ? 1 : 0;
+        return std::nullopt;
+    };
+    int solves = 0;
+    const auto run = [&](int spoiled) {
+        steps = solves = made = 0;
+        Lu::on_solve = [&, spoiled](Lu::Solve, std::span<double> out) {
+            if (steps == 3) {
+                const int k = solves++;
+                if (spoiled >= 0 && (k == spoiled || k == spoiled + 1)) { // and its refinement
+                    out[0] += 1e-3;
+                }
+            }
+        };
+        const KernelResult r = solve(p, {{1.0, 0.0}, {0.0, 2.0}});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+        EXPECT_EQ(r.reduced.newton_not_halved, 0);
+        EXPECT_EQ(steps, 17);
+    };
+    run(-1);
+    EXPECT_EQ(made, 0);
+    const int plain = solves;
+    ASSERT_GE(plain, 1);
+    for (int spoiled = 0; spoiled < plain; ++spoiled) {
+        SCOPED_TRACE(spoiled);
+        run(spoiled);
+        EXPECT_GE(made, 1);
+    }
+}
+
+// ---- a step without a certified descent ---------------------------------------------------------
+
+// min h x0^2 / 2 - 2^-26 x0 from 0. The multiplier is beyond its tolerance of 1e-8, and no step is
+// certified, neither by its bounds nor by the exact change.
+class RefusedStep : public ReducedSpaceSeams {
+  protected:
+    void SetUp() override {
+        ReducedSpaceSeams::SetUp();
+        Phase::refuses_descent = [](bool) { return true; };
+        Phase::on_change = [](hc::ObjectiveChange &c, Index) { c.falls = false; };
+        options.max_iterations = 100;
+    }
+    KernelResult solve_with(double curvature, Qp::Sides box) {
+        Qp p{{}, {}, {box}};
+        p.cost = {-0x1p-26};
+        return solve(p, {{curvature}});
+    }
+};
+
+// The slope is 2^-12: there is something to be gained. Nothing was released, so the point is left
+// to its tests, which refuse it.
+TEST_F(RefusedStep, OfNewtonTheTestsDecide) {
+    const KernelResult r = solve_with(0x1p-40, kFree);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_EQ(r.x, Point{0.0});
+    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+    EXPECT_EQ(r.reduced.stationary_kept, 0);
+    EXPECT_EQ(r.reduced.stops_after_test, 0); // only told where a bound or a factor is missing
+}
+
+// min 2^-41 x^2 - 2^-28 x with x / 16 >= -1, x basic at 0 and the slack of the row in the factor.
+// Its multiplier, 2^-24, is beyond the tolerance, and the slope is 2^-16. The tests set it to 0,
+// because the row is not at its side, and see only 2^-28 at x: the point passes.
+TEST_F(RefusedStep, OfNewtonWithASlackThePointCanPass) {
+    Qp p{{{0.0625}}, {{-1.0, kInf}}, {kFree}};
+    p.cost = {-0x1p-28};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0};
+    start.labels.state = {S::kBasic, S::kSuperbasic};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    const KernelResult r = solve(p, {{0x1p-40}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(r.x, Point{0.0});
+    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+}
+
+// The slope is 2^-52, within the tolerance: that is kept, and the step is not tried again.
+TEST_F(RefusedStep, OfNewtonWithNothingToGainIsKept) {
+    const KernelResult r = solve_with(1.0, kFree);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 0);
+}
+
+// The same slope along a released label is an end of its own, and the label is put back.
+TEST_F(RefusedStep, OfAReleasedLabelIsAnEnd) {
+    const KernelResult r = solve_with(0x1p-40, {0.0, 0x1p20});
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.labels.state, std::vector<S>{S::kNonbasic});
+    EXPECT_EQ(r.reduced.stops_no_descent, 0);
+}
+
+// min x0^2 / 2 + x1^2 / 2 - 4 x0 - x1 with x0 <= 0, from (-1, 0). A fifth of the first step takes
+// x0 to its row and into the basis. The factor over x1 belongs to the basis before, and no matrix
+// comes for the new one: without a factor there is no step, and the point is judged where it is.
+TEST_F(ReducedSpaceSeams, WithoutAFactorAfterAnExchangeNothingMoves) {
+    Phase::without_matrix = [] { return true; };
+    Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {kFree, kFree}};
+    p.cost = {-4.0, -1.0};
+    start.kind = StartKind::kWarm;
+    start.x = {-1.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(p, {{1.0, 0.0}, {0.0, 1.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_NEAR(r.x[1], 0.2, 1e-9);
+    EXPECT_EQ(r.reduced.stops_no_factor, 1);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+}
+
+// min x0^2 / 2 + x1^2 / 2 - 4 x0 - 2^-20 x1 with x0 <= 0, from (-1, 0). x0 meets the row after a
+// fifth of the way and enters the basis. The next Newton step, over x1 alone, is refused on the
+// updated factors, and there is nothing to be gained by it. The end asks for fresh ones, and with
+// them it is tried again.
+TEST_F(ReducedSpaceSeams, FreshFactorsGiveTheNewtonStepAnotherTry) {
+    bool fresh = false;
+    options.trace = [&](const TraceEvent &e) {
+        fresh = fresh || e.kind == TraceKind::kFreshFactors;
+    };
+    int steps = 0;
+    Phase::on_direction = [&](std::span<double>, bool) { ++steps; };
+    Phase::refuses_descent = [&](bool) { return steps > 1 && !fresh; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
+        c.falls = c.falls && (steps == 1 || fresh);
+    };
+    Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {kFree, kFree}};
+    p.cost = {-4.0, -0x1p-20};
+    start.kind = StartKind::kWarm;
+    start.x = {-1.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(p, {{1.0, 0.0}, {0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.counters.resets_b, 0);
+}
+
+// The same with the cost -1 of x1, so that there is something to be gained. The refused step asks
+// for fresh factors at once, and its direction is formed anew with them.
+TEST_F(ReducedSpaceSeams, ANewtonDirectionIsFormedAnewOnFreshFactors) {
+    bool fresh = false;
+    options.trace = [&](const TraceEvent &e) {
+        fresh = fresh || e.kind == TraceKind::kFreshFactors;
+    };
+    int steps = 0;
+    Phase::on_direction = [&](std::span<double>, bool) { ++steps; };
+    Phase::refuses_descent = [&](bool) { return steps > 1 && !fresh; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
+        c.falls = c.falls && (steps == 1 || fresh);
+    };
+    Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {kFree, kFree}};
+    p.cost = {-4.0, -1.0};
+    start.kind = StartKind::kWarm;
+    start.x = {-1.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    const KernelResult r = solve(p, {{1.0, 0.0}, {0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_TRUE(fresh);
+    EXPECT_EQ(r.reduced.newton_directions, 3);
+}
+
+// min x0^2 / 2 - 2^-20 x0 - x1 with x1 >= 0 and x2 = 2^-60 x1 <= 0, basic. The first Newton step
+// over x0 is refused, and there is nothing to be gained by it. x1 is released; the ratio test
+// passes over x2, whose rate is noise beside the 1 of x1, but it is a real side, and it stops the
+// step at 0. The solve for the column that is to replace x2 makes new factors. With them no column
+// has a sound pivot, x1 is put back, and the choice begins anew: the side belongs to the direction
+// of x1 alone.
+class SideOfALabelPutBack : public ReducedSpaceSeams {
+  protected:
+    KernelResult solve_with(double cost) {
+        int follows = 0;
+        int left = 2; // a solve and its refinement
+        Phase::refuses_descent = [&](bool) { return follows == 1 && cost != 0.0; };
+        Phase::on_change = [&](hc::ObjectiveChange &c, Index) {
+            c.falls = c.falls && (follows != 1 || cost == 0.0);
+        };
+        Phase::on_direction = [&](std::span<double>, bool) { ++follows; };
+        Lu::on_solve = [&](Lu::Solve, std::span<double> out) {
+            if (follows == (cost != 0.0 ? 3 : 2) && left > 0) {
+                --left;
+                out[0] += 1e-3;
+            }
+        };
+        Qp p{{{0.0, -0x1p-60, 1.0}}, {{0.0, 0.0}}, {kFree, {0.0, kInf}, {-kInf, 0.0}}};
+        p.cost = {cost, -1.0, 0.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic};
+        start.labels.side.assign(4, NonbasicSide::kLower);
+        std::vector<Point> h(3, Point(3, 0.0));
+        h[0][0] = 1.0;
+        return solve(p, h);
+    }
+};
+
+TEST_F(SideOfALabelPutBack, DoesNotStopANewtonStep) {
+    const KernelResult r = solve_with(-0x1p-20);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason); // of x1, at the end
+    EXPECT_EQ(r.x, (Point{0x1p-20, 0.0, 0.0}));
+    EXPECT_EQ(r.reduced.newton_directions, 2);
+    EXPECT_EQ(r.optimality.releases_undone, 2);
+}
+
+// Without a cost of x0 there is no Newton step, and x1 is released again.
+TEST_F(SideOfALabelPutBack, IsReadAnewWithTheNextRelease) {
+    const KernelResult r = solve_with(0.0);
+    EXPECT_EQ(r.reason, KernelReason::kRankUndecided) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 2);
+    EXPECT_EQ(r.optimality.far_sides, 2);
+}
+
+// min 10^6 x0^2 + 1000 x0 x1 + x1^2 / 2 - x0 - 2^-20 x1 with x0 <= 0, from 0. The row is met at its
+// side, and the expansion of its tolerance leaves x0 beyond it by 1e-10. Every step after that is
+// refused until the reset before the end puts x0 back. That changes the multiplier of x1 by 1e-7,
+// and what was kept of the refused step no longer holds.
+class ResetBesideAFactor : public ReducedSpaceSeams {
+  protected:
+    KernelResult solve_with(bool lost) {
+        options.trace = [this](const TraceEvent &e) {
+            put_back = put_back || e.kind == TraceKind::kReset;
+        };
+        Phase::on_direction = [this](std::span<double>, bool) { ++steps; };
+        Phase::refuses_descent = [this](bool) { return steps > 1 && !put_back; };
+        Phase::on_change = [this](hc::ObjectiveChange &c, Index) {
+            c.falls = c.falls && (steps == 1 || put_back);
+        };
+        Phase::refuses_end_point = [this, lost] {
+            return lost && put_back && !std::exchange(refused, true);
+        };
+        Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, kFree}};
+        p.cost = {-1.0, -0x1p-20};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+        return solve(p, {{2e6, 1e3}, {1e3, 1.0}});
+    }
+    int steps = 0;
+    bool put_back = false;
+    bool refused = false;
+};
+
+TEST_F(ResetBesideAFactor, GivesTheNewtonStepAnotherTry) {
+    const KernelResult r = solve_with(false);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
+    EXPECT_GE(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.optimality.reentries, 0);
+}
+
+// The point after the reset fails its test, and phase 1 goes on from it with a label in the factor.
+// The phase begins again with a factor of its own.
+TEST_F(ResetBesideAFactor, CanLeadBackToPhase1) {
+    const KernelResult r = solve_with(true);
+    ASSERT_TRUE(refused);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    EXPECT_EQ(r.x[0], 0.0);
+    EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.reduced.starts, 2);
+}
+
+// ---- cost ---------------------------------------------------------------------------------------
+
+// x0 alone in the factor, which has no bound and gets none, beside labels without a curvature: each
+// may ask for the bound, and it is asked for once. The number of runs does not grow with them.
+TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
+    Phase::without_matrix = [] { return true; };
+    const auto runs_beside = [&](std::size_t others) {
+        const Qp p{{}, {}, std::vector<Qp::Sides>(others + 1, kFree)};
+        std::vector<Point> h(others + 1, Point(others + 1, 0.0));
+        h[0][0] = 1.0;
+        const KernelResult r = solve(p, h);
+        EXPECT_EQ(r.reduced.start_taken, 1);
+        EXPECT_EQ(r.optimality.held, static_cast<Index>(others));
+        return r.reduced.runs;
+    };
+    const Index one = runs_beside(1);
+    EXPECT_GE(one, 1);
+    EXPECT_EQ(runs_beside(8), one);
+}
+
+// ---- a minimizer along a line -------------------------------------------------------------------
+
+// min x0^2 / 2 - x0 with x0 in [0, 4]: one step to 1, where x0 joins at once, and the end.
+TEST_F(ReducedSpaceSeams, ALabelJoinsInTheIterationOfItsMinimizer) {
+    Qp p{{}, {}, {{0.0, 4.0}}};
+    p.cost = {-1.0};
+    const KernelResult r = solve(p, {{1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(r.x, Point{1.0});
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.optimality.iterations, 2);
+}
+
+// ---- a circle within an iteration ---------------------------------------------------------------
+
+// Ten boxed variables and x0^2 / 2 - x0. Parts of an iteration that only ask for another one are
+// ended after 138 rounds: 21 entries of the ladder and two resets make 45 repeats, and three rounds
+// each and at the start. As many as that are allowed.
+class Circle : public ReducedSpaceSeams {
+  protected:
+    KernelResult solve_with(int repeats) {
+        rounds = 0;
+        Phase::repeats = [this, repeats] { return ++rounds <= repeats; };
+        Qp p{{}, {}, std::vector<Qp::Sides>(10, {0.0, 4.0})};
+        p.cost.assign(10, 1.0);
+        p.cost[0] = -1.0;
+        std::vector<Point> h(10, Point(10, 0.0));
+        h[0][0] = 1.0;
+        return solve(p, h);
+    }
+    int rounds = 0;
+};
+
+TEST_F(Circle, ComesToAnEndOfItsOwn) {
+    const KernelResult r = solve_with(1000000);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
+    EXPECT_EQ(rounds, 138);
+    EXPECT_FALSE(r.finished.has_value()); // nothing is said of the point
+}
+
+// The same after the choice of a label: it has not moved, and it is nonbasic again.
+TEST_F(Circle, AReleasedLabelIsPutBack) {
+    Phase::repeats = [this] { return ++rounds > 1; };
+    // Ten fixed variables: the count of the tests over the whole solve grows with the size.
+    std::vector<Qp::Sides> sides(11, {0.0, 0.0});
+    sides[0] = {0.0, 4.0};
+    Qp p{{}, {}, sides};
+    p.cost.assign(11, 0.0);
+    p.cost[0] = -1.0;
+    std::vector<Point> h(11, Point(11, 0.0));
+    h[0][0] = 1.0;
+    const KernelResult r = solve(p, h);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
+    EXPECT_EQ(rounds, 138);
+    EXPECT_EQ(r.optimality.released, 1);
+    EXPECT_EQ(r.labels.state[0], S::kNonbasic);
+    EXPECT_EQ(r.x[0], 0.0);
+}
+
+TEST_F(Circle, TheLimitIsForOneIteration) {
+    // The iteration needs two rounds: the choice and the step to 1. The next one begins anew.
+    const KernelResult r = solve_with(136);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_GT(rounds, 138);
+    EXPECT_EQ(r.x[0], 1.0);
+}
+
+TEST_F(Circle, AStopIsReadInIt) {
+    std::atomic<bool> stop{false};
+    options.stop = &stop;
+    Phase::repeats = [&] {
+        stop = ++rounds == 5;
+        return true;
+    };
+    Qp p{{}, {}, {{0.0, 4.0}}};
+    p.cost = {-1.0};
+    const KernelResult r = solve(p, {{1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kIterationLimit);
+    EXPECT_EQ(r.reason, KernelReason::kStopRequested);
+    EXPECT_EQ(rounds, 5);
 }
 
 } // namespace

@@ -24,7 +24,7 @@ namespace exact_terminal {
 
 using cert_oracle::Dyadic;
 
-inline bool finite(double v) { return v > -kInf && v < kInf; }
+inline bool is_finite(double v) { return v > -kInf && v < kInf; }
 
 /// The two sides of a label as the kernel holds them.
 struct Held {
@@ -57,14 +57,14 @@ inline Held held_box(const detail::kernel::KernelInput &in, std::size_t j,
     const double lower = in.lower[j];
     const double upper = in.upper[j];
     Held b = held_sides(in, lower, upper, static_cast<Index>(j), snapped);
-    if (!finite(in.trust_radius)) {
+    if (!is_finite(in.trust_radius)) {
         return b;
     }
     const double centre = lower > upper
                               ? std::min(std::max(0.5 * lower + 0.5 * upper, upper), lower)
                               : std::min(std::max(0.0, b.lower), b.upper);
     const auto outside = [&](double end) {
-        return !finite(end) ||
+        return !is_finite(end) ||
                dy_cmp(dy_abs(dy_sub(decode(end), decode(centre))), decode(in.trust_radius)) > 0;
     };
     double lo = centre - in.trust_radius;
@@ -83,7 +83,7 @@ inline bool rounds_to(double z, const Dyadic &w, const Dyadic &allowed) {
     }
     for (const double toward : {-kInf, kInf}) {
         const double other = std::nextafter(z, toward);
-        if (finite(other) && dy_cmp(error, dy_abs(dy_sub(decode(other), w))) > 0) {
+        if (is_finite(other) && dy_cmp(error, dy_abs(dy_sub(decode(other), w))) > 0) {
             return false;
         }
     }
@@ -212,7 +212,7 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         return "a size that does not fit the problem";
     }
     for (const std::vector<double> *v : {&r.x, &r.bound_multipliers, &r.row_multipliers}) {
-        if (!std::all_of(v->begin(), v->end(), finite)) {
+        if (!std::all_of(v->begin(), v->end(), is_finite)) {
             return "a value that is not finite";
         }
     }
@@ -255,7 +255,7 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
             held_sides(in, in.row_lower[i], in.row_upper[i], static_cast<Index>(n + i), r.snapped);
         const bool at_lower = r.labels.side[n + i] == NonbasicSide::kLower;
         const double side = at_lower ? sides.lower : sides.upper;
-        if (!finite(side)) {
+        if (!is_finite(side)) {
             return named("working at a side that does not exist: row", i);
         }
         if (sides.lower != sides.upper && (at_lower ? y[i] < 0.0 : y[i] > 0.0)) {

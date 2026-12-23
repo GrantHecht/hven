@@ -181,8 +181,11 @@ Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause, EndOf what) {
     const Work judged = judge_finished_point();
     if (judged == Work::kEnd) {
         ++(out_.reduced.*cause);
-        out_.reduced.stops_after_test += two_.joined == Joined::kTested ? 1 : 0;
-        out_.reduced.stops_after_minimizer += two_.joined == Joined::kMinimizer ? 1 : 0;
+        if (cause == &ReducedCounters::stops_no_bound ||
+            cause == &ReducedCounters::stops_no_factor || cause == &ReducedCounters::stops_newton) {
+            out_.reduced.stops_after_test += two_.joined == Joined::kTested ? 1 : 0;
+            out_.reduced.stops_after_minimizer += two_.joined == Joined::kMinimizer ? 1 : 0;
+        }
     } else {
         ++count_.exit_answer_discarded; // a repair: the solve goes on
     }
@@ -202,7 +205,15 @@ void Solve::keep_stationary() {
     two_.stationary = true;
     two_.stationary_updates = f.updates();
     two_.stationary_factorization = f.counters().working_factorizations;
-    ++out_.reduced.stationary_kept;
+}
+
+// In the caller's units.
+double Solve::largest_reduced_multiplier() const {
+    double largest = 0.0;
+    for (const Index l : two_.reduced.labels()) {
+        largest = std::max(largest, size_in_callers_units(l, two_.multiplier[at(l)]));
+    }
+    return largest;
 }
 
 Solve::Work Solve::move_reduced() {
@@ -222,6 +233,10 @@ Solve::Work Solve::move_reduced() {
     }
     if (many && !two_.curvature.defined) {
         return stop_undecided(&ReducedCounters::stops_newton);
+    }
+    if (many && !(largest_reduced_multiplier() <= kNewtonGain * two_.newton_size)) {
+        ++out_.reduced.newton_not_halved; // the other labels have their turn, then the tests
+        return Work::kGoOn;
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
     const DirectionReason why = newton_direction({columns(), p_.hessian(), two_.reduced, solver},
@@ -261,6 +276,7 @@ Solve::Work Solve::thaw() {
     }
     const std::size_t n = at(n_);
     DirectionLine line;
+    bool asked = false; // for the bound: within one call the matrix is the same
     for (Index l = 0; l < total(); ++l) {
         if (state(l) != LabelState::kTemporary || beyond_tolerance(l, two_.multiplier[at(l)]) ||
             two_.refused[at(l)] != 0) {
@@ -270,7 +286,8 @@ Solve::Work Solve::thaw() {
             pass_over(l);
             continue;
         }
-        Work work = form_reduced(true);
+        Work work = form_reduced(!asked);
+        asked = true;
         if (work != Work::kGoOn) {
             return work;
         }
