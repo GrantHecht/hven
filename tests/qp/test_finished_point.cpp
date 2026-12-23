@@ -448,14 +448,18 @@ TEST_F(FinishedPointOfTwo, ASeedOfWorkingSidesKeepsTheWorseOne) {
 
 // ---- a test that does not hold -----------------------------------------------------------------
 
-// q(x) = -1e310 is no double, so the limit of the last test is missing. The tested pair is
-// returned.
-TEST(FinishedPoint, AnObjectiveBeyondTheRangeIsNotOptimal) {
+// q(x) = -1e310 is no double, so with one scale the limit of the last test is missing. The tested
+// pair is returned. By column no test reads the objective.
+TEST(FinishedPoint, WithOneScaleAnObjectiveBeyondTheRangeIsNotOptimal) {
     Qp q{{}, {}, {{0.0, 1e10}}};
     q.cost = {-1e300};
     KernelStart start;
     start.x = {1e10};
-    const KernelResult r = solve(q.input(), start);
+    expect_end(solve(q.input(), start), KernelStatus::kOptimal, KernelReason::kNone,
+               Report::kConvex);
+    KernelOptions options;
+    options.dual_rule = hc::DualRule::kOneScale;
+    const KernelResult r = solve(q.input(), start, options);
     expect_end(r, KernelStatus::kInexact, KernelReason::kComplementarity, Report::kConvex);
     EXPECT_EQ(r.bound_multipliers, Point{-1e300});
     EXPECT_FALSE(r.finished->caps.objective.formed());

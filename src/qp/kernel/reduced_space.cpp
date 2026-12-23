@@ -364,7 +364,7 @@ Solve::Work Solve::move_reduced() {
         // The others are not asked first: the release of each needs the same bound.
         return stop_undecided(&ReducedCounters::stops_newton);
     }
-    // Under the rules by column an infinite quotient has no size that could be halved.
+    // By column an infinite quotient has no size that could be halved.
     const double size = many ? largest_reduced_multiplier() : 0.0;
     const bool counts = options_.dual_rule == cert::DualRule::kOneScale ||
                         (is_finite(size) && is_finite(two_.newton_size));

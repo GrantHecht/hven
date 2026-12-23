@@ -502,8 +502,8 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const Standing s = p.standing[j];
         const bool fixed = p.lower[j] == p.upper[j];
         const auto label = static_cast<Index>(j);
-        const ColumnLimit l = column_limit(a, label, gradient[j], gradient_error[j], y,
-                                           p.optimality_tolerance, p.dual_rule);
+        const ColumnLimit l =
+            column_limit(a, label, gradient[j], gradient_error[j], y, p.optimality_tolerance);
         const bool exact = !(l.rounding <= l.unit); // also without a limit
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {

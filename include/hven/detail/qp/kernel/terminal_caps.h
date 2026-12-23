@@ -16,8 +16,9 @@
 #include <hven/detail/qp/kernel/multiplier_bound.h>
 
 /// @file
-/// @brief The four tests that a finished point of the QP kernel and its multipliers have to pass
-/// before the point may be called optimal, and what is known of the second order there.
+/// @brief The tests that a finished point of the QP kernel and its multipliers have to pass before
+/// the point may be called optimal, and what is known of the second order there. The kernel tests
+/// the rows and then every column by itself; with one scale there are four tests.
 ///
 /// The problem: minimize q(x) = c'x + x'Hx / 2 with every row a_i'x between its sides and x in the
 /// kernel's box. The signs: H x + c = A'y + z, so a multiplier of a lower side is >= 0 and one of
@@ -41,7 +42,7 @@
 /// stored.
 ///
 /// NOT COVERED: a limit that the caller sets on the sum of the row violations. "Passed" means these
-/// four tests and nothing more; it is no status of a solve.
+/// tests and nothing more; it is no status of a solve.
 ///
 /// Left sides are rounded up and right sides down, so a test can refuse what is just within its
 /// limit and never accepts what is beyond it. Free functions of a strict-FP translation unit under
@@ -73,7 +74,7 @@ struct TerminalPoint {
     double dual_tolerance = 0.0; ///< of a multiplier at scale 1
     /// With another rule than kOneScale read_terminal_caps() reads the tests by column (see there).
     DualRule dual_rule = DualRule::kOneScale;
-    double optimality_tolerance = 0.0; ///< of the rules by column: the tolerance of dual_limits.h
+    double optimality_tolerance = 0.0; ///< of the tests by column: the tolerance of dual_limits.h
 };
 
 enum class CapsOutcome : std::uint8_t {
@@ -213,7 +214,7 @@ struct TerminalCaps {
     PointDefect defect = PointDefect::kNone;
     Index label = -1; ///< with kNotAnEnd and kNonfiniteMultiplier: the first such label
     /// Every test that does not hold, for whatever reason: one without a reading is among them. All
-    /// four are read, also after one has failed.
+    /// are read, also after one has failed.
     CapSet failed;
 
     RowReading rows;                  ///< 1
@@ -245,7 +246,7 @@ struct TerminalCaps {
     [[nodiscard]] bool passed() const { return outcome == CapsOutcome::kPassed; }
 };
 
-/// Forms the multipliers of the point and reads the four tests, all of them.
+/// Forms the multipliers of the point and reads the tests, all of them. With kOneScale:
 ///   (i)   y_i = 2^exponent_i price_i, in one operation; 0 where the slack is basic or superbasic.
 ///   (ii)  The wrong-signed part of each y_i: of a working row whose sides differ, the part against
 ///         the sign of its side; none of a working row whose sides are equal; all of |y_i| if the
@@ -278,9 +279,8 @@ struct TerminalCaps {
 /// there is one test of every column, with m_j, F_j and the limits of dual_limits.h for
 /// `optimality_tolerance`. First, in this order:
 ///   (a) y_i as in (i), but only the slack of a row whose sides differ is asked where it stands:
-///   its
-///       y_i is 0 where it is not working, and also if it has the wrong sign there, whatever its
-///       size. That of a row with equal sides is 0 only with a basic slack.
+///       its y_i is 0 where it is not working, and also if it has the wrong sign there, whatever
+///       its size. That of a row with equal sides is 0 only with a basic slack.
 ///   (b) y_i = 0 if rows_off_side() finds the row off the side that y_i weights.
 /// Then, with this y, for every column with lower < upper and rho_j as in test 3:
 ///   |rho_j in double| <= 10 m_j if F_j <= m_j, and otherwise the exact rho_j is at most

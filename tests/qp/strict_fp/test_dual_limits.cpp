@@ -33,8 +33,6 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kMax = std::numeric_limits<double>::max();
 constexpr double kEta = std::numeric_limits<double>::denorm_min();
 constexpr double kTol = 1e-9;
-constexpr DualRule kOwn = DualRule::kOwnGradient;
-constexpr DualRule kTerms = DualRule::kOwnTerms;
 
 struct Columns {
     Index m = 0;
@@ -110,13 +108,10 @@ TEST_F(DualLimits, TheUnitIsThatOfTheColumnsOwnGradient) {
         const Dyadic one = decode(1.0);
         const Dyadic size = dy_abs(decode(g));
         for (const Row &y : {Row{0.0, 0.0}, Row{5.0, -7.0}, Row{1e12, 1e12}}) {
-            const ColumnLimit l = column_limit(a.view(), 0, g, 0.0, y, kTol, kOwn);
+            const ColumnLimit l = column_limit(a.view(), 0, g, 0.0, y, kTol);
             ASSERT_TRUE(l.formed);
             expect_just_below(l.unit, dy_mul(decode(kTol), larger(one, size)), 2);
         }
-        const ColumnLimit l = column_limit(a.view(), 0, g, 0.0, Row{5.0, -7.0}, kTol, kTerms);
-        const Dyadic terms = dy_add(size, decode(31.0)); // 2 5 + 3 7
-        expect_just_below(l.unit, dy_mul(decode(kTol), larger(one, terms)), 6);
     }
 }
 
@@ -124,7 +119,7 @@ TEST_F(DualLimits, TheRoundingIsThatOfTheMultiplier) {
     const Columns a({{0.7, -0.3}, {1.1, 0.0}});
     const Row y{0.3, 1e7};
     for (const Index j : {0, 1}) {
-        const ColumnLimit l = column_limit(a.view(), j, 0.1, 1e-15, y, kTol, kOwn);
+        const ColumnLimit l = column_limit(a.view(), j, 0.1, 1e-15, y, kTol);
         EXPECT_EQ(l.rounding, multiplier_rounding_bound(a.view(), j, 0.1, 1e-15, y));
         EXPECT_GT(l.rounding, 1e-15);
     }
@@ -140,7 +135,7 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
     for (int c = 0; c < 400; ++c) {
         const Columns a({{number(), -number()}});
         const ColumnLimit l =
-            column_limit(a.view(), 0, number(), 0.0, Row{number(), number()}, kTol, kOwn);
+            column_limit(a.view(), 0, number(), 0.0, Row{number(), number()}, kTol);
         ASSERT_TRUE(l.formed);
         const Dyadic m = decode(l.unit);
         const Dyadic f = decode(l.rounding);
@@ -163,15 +158,13 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
 TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
     const Columns a({{2.0, -3.0}});
     const auto none = [&](double g, double e, const Row &y, double tolerance = kTol) {
-        for (const DualRule rule : {kOwn, kTerms}) {
-            const ColumnLimit l = column_limit(a.view(), 0, g, e, y, tolerance, rule);
-            EXPECT_FALSE(l.formed);
-            EXPECT_TRUE(std::isnan(l.unit));
-            EXPECT_EQ(l.rounding, kInf);
-            for (const double limit : {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l),
-                                       passing_limit(l), end_limit(l, 1.0)}) {
-                EXPECT_EQ(limit, -1.0); // not even 0 is within it
-            }
+        const ColumnLimit l = column_limit(a.view(), 0, g, e, y, tolerance);
+        EXPECT_FALSE(l.formed);
+        EXPECT_TRUE(std::isnan(l.unit));
+        EXPECT_EQ(l.rounding, kInf);
+        for (const double limit : {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l),
+                                   passing_limit(l), end_limit(l, 1.0)}) {
+            EXPECT_EQ(limit, -1.0); // not even 0 is within it
         }
     };
     none(kNaN, 0.0, {0.0, 0.0});
@@ -182,7 +175,7 @@ TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
     none(1.0, 0.0, {0.0, -kInf});
     none(1.0, 0.0, {kMax, 0.0}); // F_j overflows
     none(1.0, 0.0, {0.0, 0.0}, kNaN);
-    const ColumnLimit l = column_limit(a.view(), 0, 1.0, 0.0, Row{0.0, 0.0}, kTol, kOwn);
+    const ColumnLimit l = column_limit(a.view(), 0, 1.0, 0.0, Row{0.0, 0.0}, kTol);
     EXPECT_EQ(end_limit(l, kInf), -1.0);
     EXPECT_EQ(end_limit(l, kNaN), -1.0);
 }
@@ -197,7 +190,7 @@ TEST_F(DualLimits, WhatALimitFollows) {
         const Columns a({{2.0 * row * column, -3.0 * column}, {1.0, 1.0}});
         const Hessian h({{0.3 * factor * column, 0.0}, {0.0, 0.0}}); // x_0 as it is
         const Row y{5.0 * factor / row, -7.0 * factor};
-        const ColumnLimit l = column_limit(a.view(), 0, 40.0 * factor * column, 0.0, y, kTol, kOwn);
+        const ColumnLimit l = column_limit(a.view(), 0, 40.0 * factor * column, 0.0, y, kTol);
         const ExactAllowance e = exact_allowance(h.view(), x, low, up, a.view(), y, 0);
         return Row{l.unit, l.rounding, end_limit(l), e.room, e.one_unit};
     };
@@ -282,7 +275,7 @@ TEST_F(DualLimits, ALargeVariableAtItsBoundAllowsNothing) {
     Row gradient(2);
     Row error(2);
     ASSERT_TRUE(gradient_with_bound(h.view(), cost, x, gradient, error));
-    const ColumnLimit l = column_limit(a.view(), 0, gradient[0], error[0], {}, kTol, kOwn);
+    const ColumnLimit l = column_limit(a.view(), 0, gradient[0], error[0], {}, kTol);
     ASSERT_TRUE(l.formed);
     EXPECT_NEAR(l.rounding, 4.44, 0.01); // gamma_2 (|c_0| + |x_1|)
     for (const Row &box : {Row{1e16, 1e16}, Row{1e16, kInf}, Row{-kInf, 1e16}}) {
@@ -329,12 +322,11 @@ TEST_F(DualLimits, SizesAreChecked) {
     const Row two{0.0, 0.0};
     const Row one{0.0};
     for (const Index j : {-1, 2}) {
-        EXPECT_THROW((void)column_limit(a.view(), j, 1.0, 0.0, one, kTol, kOwn),
-                     std::invalid_argument);
+        EXPECT_THROW((void)column_limit(a.view(), j, 1.0, 0.0, one, kTol), std::invalid_argument);
         EXPECT_THROW((void)exact_allowance(h.view(), two, two, two, a.view(), one, j),
                      std::invalid_argument);
     }
-    EXPECT_THROW((void)column_limit(a.view(), 0, 1.0, 0.0, two, kTol, kOwn), std::invalid_argument);
+    EXPECT_THROW((void)column_limit(a.view(), 0, 1.0, 0.0, two, kTol), std::invalid_argument);
     const Hessian small({{1.0}});
     const Columns narrow({{1.0}});
     const std::vector<std::function<void()>> bad{
@@ -354,7 +346,7 @@ TEST_F(DualLimits, TheModeOfTheCallerDoesNotMatter) {
     const Columns a({{0.3}});
     const auto run = [&] {
         const Row y{0x1.8p-1070};
-        const ColumnLimit l = column_limit(a.view(), 0, 1.7, 0x1.8p-1070, y, kTol, kTerms);
+        const ColumnLimit l = column_limit(a.view(), 0, 1.7, 0x1.8p-1070, y, kTol);
         const ExactAllowance e =
             exact_allowance(h.view(), Row{0x1p-1072}, Row{0.0}, Row{1.0}, a.view(), y, 0);
         return Row{l.unit,           l.rounding,   newton_limit(l),

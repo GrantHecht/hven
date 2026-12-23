@@ -14,7 +14,7 @@
 /// @brief How far the reduced gradient of one column may be from what its place allows.
 ///
 /// With g = c + H x and the row multipliers y, the reduced gradient of column j is
-/// w_j = g_j - a_j'y. Under the rules by column it is measured with
+/// w_j = g_j - a_j'y. By column it is measured with
 ///   m_j = tolerance max(1, |g_j|),
 /// against the gradient entry of the column itself: no other column and no multiplier has a part in
 /// it. F_j bounds the rounding of w_j as cert::multipliers forms it. So a limit follows a factor of
@@ -28,9 +28,8 @@ namespace hven::detail::cert {
 
 /// What a multiplier is measured with.
 enum class DualRule : std::uint8_t {
-    kOneScale,    ///< one limit for all columns, from the largest entry of c and of H x
+    kOneScale,    ///< for comparisons: one limit, from the largest entry of c and of H x
     kOwnGradient, ///< m_j as above
-    kOwnTerms,    ///< for comparisons: m_j = tolerance max(1, |g_j| + |a_j|'|y|)
 };
 
 /// The two numbers of a column. If g_j, F_j or m_j is not finite, `formed` is false, `unit` a NaN
@@ -41,11 +40,11 @@ struct ColumnLimit {
     bool formed;
 };
 /// `gradient` is g_j as computed, `gradient_error` its error bound, and a, y may both be in the
-/// units of the caller's rows or both in those of the scaled ones. Not for kOneScale.
+/// units of the caller's rows or both in those of the scaled ones.
 /// @throws std::invalid_argument if the sizes differ or the column does not exist.
 [[nodiscard]] ColumnLimit column_limit(const SparseColumns &a, Index column, double gradient,
                                        double gradient_error, std::span<const double> y,
-                                       double tolerance, DualRule rule);
+                                       double tolerance);
 
 /// kDualWork m_j: a larger multiplier of the wrong sign is worth a step.
 [[nodiscard]] double work_limit(const ColumnLimit &l);

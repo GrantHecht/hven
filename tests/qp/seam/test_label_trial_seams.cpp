@@ -485,7 +485,7 @@ TEST_F(Remembered, NotWhereAllAreRefused) {
     const KernelResult r = solve(
         q,
         {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.reduced.stops_passed_over, 1);
     EXPECT_EQ(tried, (Labels{0, 1, 2, 1}));
     EXPECT_EQ(r.reduced.thaw_last_joined, 1);
@@ -682,7 +682,7 @@ TEST_F(WithoutTheBoundOfTheOthers, TheEndIsTakenAsEveryOther) {
 // made again: one at the start, one in the new basis and one with fresh factors before the end.
 TEST_F(WithoutTheBoundOfTheOthers, WhereALabelIsToBeReleasedTheSolveStops) {
     const KernelResult r = solve_with(1.0, false);
-    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
     EXPECT_EQ(r.x[3], 0.0);
     EXPECT_EQ(r.reduced.stops_no_bound, 1);
     EXPECT_EQ(r.reduced.thaw_without_bound, 2);

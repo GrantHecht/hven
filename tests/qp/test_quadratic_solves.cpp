@@ -546,7 +546,7 @@ TEST_F(QuadraticSolves, LimitationManySmallCurvaturesBesideTwoEqualColumns) {
     const KernelResult r = solve(q, Hessian(h));
     Point multipliers(18, 0.0);
     multipliers.back() = -1.0;
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kDeclared,
                Point(18, 0.0), {}, multipliers);
     expect_steps({});
     EXPECT_EQ(r.reduced.start_taken, 17);

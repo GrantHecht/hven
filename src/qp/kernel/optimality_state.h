@@ -189,9 +189,9 @@ struct OptimalityState {
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
     double largest_entry = 0.0;         // of H
-    // Under the rules by column, in place of `tolerance`. By structural, of the last evaluation of
-    // the multipliers: the limits, and of the rows that the tests of the end would give the
-    // multiplier 0, sum |a_ij y_i| and their number.
+    // By column, in place of `tolerance`. By structural, of the last evaluation of the multipliers:
+    // the limits, and of the rows that the tests of the end would give the multiplier 0, sum |a_ij
+    // y_i| and their number.
     std::vector<cert::ColumnLimit> limit;
     std::vector<double> dropped_sum;
     std::vector<basis::Index> dropped_count;

@@ -172,11 +172,12 @@ struct KernelOptions {
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
-    /// What the multipliers of the optimality phase are measured with. No public option leads here.
-    /// With one scale the phase works to 10 optimality_tolerance times the largest entry of c and
-    /// H x, or 1 if that is larger, and the tests of the end take the same. By column the phase
-    /// works to a tenth of what the tests take (dual_limits.h).
-    cert::DualRule dual_rule = cert::DualRule::kOneScale;
+    /// What the multipliers of the optimality phase are measured with, each with the gradient entry
+    /// of its own column (dual_limits.h): the phase works to a tenth of what the tests of the end
+    /// take. No public option leads here. The other rule, one scale, is there for comparisons: the
+    /// phase works to 10 optimality_tolerance times the largest entry of c and H x, or 1 if that is
+    /// larger, and the tests take the same.
+    cert::DualRule dual_rule = cert::DualRule::kOwnGradient;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off.
@@ -200,11 +201,12 @@ enum class KernelStatus : std::uint8_t {
     kIterationLimit,
     kNumericalError,
     kSizeLimit, ///< KernelOptions::superbasic_limit; x and the labels are a warm start
-    /// The four tests of terminal_caps.h hold at the returned x with the returned multipliers, and
-    /// one of three things is known of the objective; finished->report says which. It is
-    /// convex, or the caller has said so and the word is not tested: then, if that is true, no
-    /// point that meets the bounds and the rows is better by more than an amount that grows with
-    /// its distance from x and with the size of the cost, of H x and of the objective
+    /// The tests of terminal_caps.h hold at the returned x with the returned multipliers, and one
+    /// of three things is known of the objective; finished->report says which. It is convex, or the
+    /// caller has said so and the word is not tested: then, if that is true, no point that meets
+    /// the bounds and the rows is better by more than two amounts together: one that grows with its
+    /// distance from x, and the sum over the rows of |y_i| times the distance from the side that
+    /// holds them, finished->caps.complementarity.size, for which no limit is read
     /// (terminal_caps.h). x need not be the only minimizer. Or it is proved to curve upwards in
     /// every direction that keeps the working sides: then x is a strict local minimizer of a
     /// problem that differs from this one within the tolerances of the tests, but for a side with a
@@ -213,19 +215,20 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
-    /// Under kOwnGradient (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
-    /// There are multipliers of the rows, each 0 or of the right sign for a side that x stands on
-    /// up to the limit of the row test, for which the reduced gradient of each variable has the
-    /// right sign for the bound it stands on, or is 0 where no bound holds it, up to 10
-    /// optimality_tolerance times the larger of 1 and its own entry of c + H x, plus an allowance
-    /// for the rounding of its terms. So x satisfies the first-order conditions exactly, and for a
-    /// convex problem is the exact minimizer, of a problem in which only the costs and the sides of
-    /// the rows are changed: the costs by at most that amount, the sides by at most the feasibility
-    /// tolerance plus an allowance for rounding that grows with |a_i|'|x| and the side
-    /// (cert::read_rows). H and A are as given, and so are the bounds, those of a trust region
+    /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of
+    /// BACKWARD ERROR. There are multipliers of the rows, each 0 or of the right sign for a side
+    /// that x stands on up to the limit of the row test, for which the reduced gradient of each
+    /// variable has the right sign for the bound it stands on, or is 0 where no bound holds it, up
+    /// to 10 optimality_tolerance times the larger of 1 and its own entry of c + H x, plus an
+    /// allowance for the rounding of its terms. So x satisfies the first-order conditions exactly,
+    /// and for a convex problem is the exact minimizer, of a problem in which only the costs and
+    /// the sides of the rows are changed: the costs by at most that amount, the sides by at most
+    /// the feasibility tolerance plus an allowance for rounding that grows with |a_i|'|x| and the
+    /// side (cert::read_rows). H and A are as given, and so are the bounds, those of a trust region
     /// included; but two bounds of a variable that cross within the tolerance are one value, their
-    /// midpoint. This says nothing about the distance to a minimizer of the given problem.
-    /// finished->caps.by_column has the largest quotients.
+    /// midpoint, or, once opened, the range between them (SnappedPair). This says nothing about the
+    /// distance to a minimizer of the given problem. finished->caps.by_column has the largest
+    /// quotients.
     kOptimal,
     /// One of these conditions is not met: the reason. Either nothing was left to release, or the
     /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a
@@ -272,13 +275,13 @@ enum class KernelReason : std::uint8_t {
                          ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
     kRowFeasibility, ///< a row is missed by more than its tolerance
-    // Under the rules by column there is one test of each column, and the next three name what its
-    // failure is owed to: rows whose multiplier had the wrong sign, something else, or rows that x
-    // is too far from (terminal_caps.h).
+    // By column there is one test of each column, and the next three name what its failure is owed
+    // to: rows whose multiplier had the wrong sign, something else, or rows that x is too far from
+    // (terminal_caps.h).
     kMultiplierSign, ///< a multiplier has the wrong sign
     kStationarity,
     kComplementarity,
-    kSecondOrderUnverified, ///< all four hold, but of the second order nothing is known, or there
+    kSecondOrderUnverified, ///< the tests hold, but of the second order nothing is known, or there
                             ///< is only an estimate. The point can even be a maximum
     kTerminalUntested,      ///< nothing is left to release. No solve ends with it: it names
                             ///< the answer in KernelOptions::trace and
@@ -465,8 +468,8 @@ struct OptimalityCounters {
                                    ///< tolerance of a row alone
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
-    /// 1: under the rules by column the point has failed its tests at columns alone that would pass
-    /// at 10 m_j + F_j, the limit up to which this phase gives a label up (ColumnTests).
+    /// 1: by column the point has failed its tests at columns alone that would pass at 10 m_j +
+    /// F_j, the limit up to which this phase gives a label up (ColumnTests).
     Index ends_beyond_exact_limit = 0;
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
@@ -632,10 +635,12 @@ struct KernelResult {
     std::vector<double> multipliers;
     /// By row and by variable, in the caller's units, with c + H x - A'y = z: the multipliers of
     /// the optimality phase, y_i > 0 at a lower side. `multiplier_state` says how they are to be
-    /// read. Not 0 only for kOptimal and kInexact, where they are the tested pair, y_i of a wrong
-    /// sign within the tolerance set to 0, and for kIterationLimit in that phase, where they are
-    /// those of the last evaluation of all multipliers since it last began. In the second case all
-    /// are 0 if one of them is not finite, or if there was no evaluation.
+    /// read. Not 0 only for kOptimal and kInexact, where they are the tested pair, and for
+    /// kIterationLimit in that phase, where they are those of the last evaluation of all
+    /// multipliers since it last began. At that limit all are 0 if one of them is not finite, or if
+    /// there was no evaluation. In the tested pair every y_i of a wrong sign is set to 0, whatever
+    /// its size, and so is that of a row off the side it belongs to (rows_off_side()); with
+    /// kOneScale only one of a wrong sign within the tolerance is.
     std::vector<double> row_multipliers;
     std::vector<double> bound_multipliers;
     MultiplierState multiplier_state = MultiplierState::kZeroed;

@@ -61,21 +61,21 @@
 /// can be released, where the curvature along a direction has none and the slope is within the
 /// tolerance, and after the third step in a row along a direction without such a sign.
 ///
-/// "The tolerance" of a multiplier here is one number for all labels, or, with
-/// KernelOptions::dual_rule, that of dual_limits.h for its column: m_j to release a label, m_j +
-/// F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a held one that
-/// joins without a move, a sign that stays open, a slope without a certificate. A slack has none of
-/// its own. It counts as beyond where the rows that the tests would give the multiplier 0 are
-/// beyond the limit of a column together, and it is beyond its share of that. Where the
-/// question is whether an end is possible, the multiplier of a column and the rows that would lose
-/// theirs are taken together against 10 m_j + F_j: two labels that are each within it can be beyond
-/// it in one column. A label within its limit whose step cannot be made is put back, or held if it
-/// has moved or has passed a side, and the others have their turn. So they have after a Newton step
-/// that cannot be made, whatever the multipliers of its labels are: these stay as they are, and
-/// where no other label is left the tests of the end read them. A label just released whose descent
-/// is not certified goes back whatever its multiplier is, where the direction has a side or a
-/// minimizer; at a ray that is not proved the solve ends. With one scale that is so of a label that
-/// had been held at its minimizer.
+/// "The tolerance" of a multiplier here is that of dual_limits.h for its column: m_j to release a
+/// label, m_j + F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a
+/// held one that joins without a move, a sign that stays open, a slope without a certificate. A
+/// slack has none of its own. It counts as beyond where the rows that the tests would give the
+/// multiplier 0 are beyond the limit of a column together, and it is beyond its share of that.
+/// Where the question is whether an end is possible, the multiplier of a column and the rows that
+/// would lose theirs are taken together against 10 m_j + F_j: two labels that are each within it
+/// can be beyond it in one column. A label within its limit whose step cannot be made is put back,
+/// or held if it has moved or has passed a side, and the others have their turn. So they have after
+/// a Newton step that cannot be made, whatever the multipliers of its labels are: these stay as
+/// they are, and where no other label is left the tests of the end read them. A label just released
+/// whose descent is not certified goes back whatever its multiplier is, where the direction has a
+/// side or a minimizer; at a ray that is not proved the solve ends. With KernelOptions::dual_rule =
+/// kOneScale the tolerance is one number for all labels, and only a label that had been held at its
+/// minimizer goes back like that.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs

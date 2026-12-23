@@ -451,12 +451,12 @@ class Solve {
     // not end the solve: x and everything else is what it was before, and is kept as stationary.
     [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
     // The step along the present direction has not been made, and the solve can go on without it:
-    // that question, or, under the rules by column, a label within its limit, or any Newton step.
-    // Its labels stay as they are, the others have their turn, and where none is left the tests of
-    // the end read them all. cost_ belongs to the present x. Whether x has moved is not asked: a
-    // Newton step can be given up only where it has not, and the caller has to know that. Two
-    // places do not ask at all, and the solve still ends there in a Newton step: a side out of
-    // reach, and a ray whose report does not stand (ReducedCounters::ends_in_newton_step).
+    // that question, or, by column, a label within its limit, or any Newton step. Its labels stay
+    // as they are, the others have their turn, and where none is left the tests of the end read
+    // them all. cost_ belongs to the present x. Whether x has moved is not asked: a Newton step can
+    // be given up only where it has not, and the caller has to know that. Two places do not ask at
+    // all, and the solve still ends there in a Newton step: a side out of reach, and a ray whose
+    // report does not stand (ReducedCounters::ends_in_newton_step).
     [[nodiscard]] bool step_may_be_dropped();
     // The carried label had its turn last and has not moved, and the second chance is not taken. It
     // may not end the phase before that: it goes back.
@@ -500,7 +500,7 @@ class Solve {
     Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
-    // In the caller's units; under the rules by column divided by its limit, +inf without one.
+    // In the caller's units; by column divided by its limit, +inf without one.
     [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
     // step is made for every multiplier but 0, and where it cannot be formed there is nothing to

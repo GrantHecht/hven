@@ -174,9 +174,8 @@ Solve::Turn Solve::turn_of(Index l, double multiplier) const {
 
 void Solve::renew_limits(Index l) {
     const auto renew = [this](Index j) {
-        two_.limit[at(j)] =
-            cert::column_limit(columns(), j, cost_[at(j)], two_.gradient_error[at(j)], pi_,
-                               p_.optimality_tolerance, options_.dual_rule);
+        two_.limit[at(j)] = cert::column_limit(
+            columns(), j, cost_[at(j)], two_.gradient_error[at(j)], pi_, p_.optimality_tolerance);
     };
     if (!is_slack(l)) {
         renew(l);
@@ -803,8 +802,8 @@ Solve::Work Solve::certify_by_solve(std::vector<cert::WeightedAmount> &open,
         const auto l = static_cast<Index>(open[at(first)].key);
         open[at(first)] = open.back();
         open.pop_back();
-        // Under the rules by column, where F_j is above m_j, d could be summed exactly here, as the
-        // test of the end does it: only the error of the solve for pi_ would be left in e.
+        // By column, where F_j is above m_j, d could be summed exactly here, as the test of the end
+        // does it: only the error of the solve for pi_ would be left in e.
         const double d = two_.multiplier[at(l)];
         const double rate = d > 0.0 ? -1.0 : 1.0;
         const Work work = read_direction(l, rate);
@@ -963,9 +962,9 @@ Solve::Work Solve::release() {
             certified ? cert::EvidenceClass::kCertified : cert::EvidenceClass::kIndicated,
             two_.longest_column);
     }
-    // Under the rules by column a label can be worth a step although the end would pass with it. If
-    // such a one is refused or its sign stays open, that is no reason against an end, unless its
-    // column is beyond the limit together with the rows that lose their multiplier.
+    // By column a label can be worth a step although the end would pass with it. If such a one is
+    // refused or its sign stays open, that is no reason against an end, unless its column is beyond
+    // the limit together with the rows that lose their multiplier.
     bool undecided = false;
     bool aside = false;
     bool refused = false;
