@@ -516,13 +516,16 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
                                                   p.optimality_tolerance);
         const double limit = end_limit(l);
         // The bound of the rounding counts against the point. Exact also without a limit.
-        const bool exact = !(add_up(left_over(s, fixed, w[j], w[j]), l.rounding) <= limit);
+        // A z_j that is returned is wrong by no more than m_j, or it is the nearest double.
+        const bool returned = working(s) || fixed;
+        const bool exact = !(add_up(left_over(s, fixed, w[j], w[j]), l.rounding) <= limit) ||
+                           (returned && !(l.rounding <= l.unit));
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {
             e = exact_price(p, a, y, j, sum);
             ++out.exact_columns;
         }
-        z[j] = working(s) || fixed ? e.value : 0.0;
+        z[j] = returned ? e.value : 0.0;
         if (!std::isfinite(z[j]) && bad < 0) {
             bad = label;
         }

@@ -286,6 +286,9 @@ struct TerminalCaps {
 ///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, e_j the error
 ///   bound of the computed g_j, rounded down, so that it is no larger than for the exact g_j
 ///   (column_limit_at_end()).
+/// The columns that have a multiplier z_j are those of (iv). It is w_j in double where F_j is at
+/// most m_j, and otherwise the exact w_j rounded to nearest: z_j differs from the exact w_j of the
+/// returned y by at most m_j, or it is the double nearest to it.
 /// The worst column is the one with the largest rho_j / m_j, among those that fail if there are
 /// any. If it fails, it counts for one of the tests 2, 3 and 4, and `failed` has at most that one:
 ///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is

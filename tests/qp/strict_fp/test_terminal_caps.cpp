@@ -1573,6 +1573,45 @@ TEST_F(TerminalCapsTest, ByColumnTheRoundingCountsAgainstThePoint) {
     }
 }
 
+// A returned z_0 is the sum in double only while F_0 is at most m_0, 1e-9 here. The exact w_0 is
+// the cost less a trifle that no double beside it shows, and the sum in double is another number.
+TEST_F(TerminalCapsTest, ByColumnAReturnedMultiplierIsTheNearestDouble) {
+    for (const auto &[k, floor] : {std::pair{0x1p20, 0.93}, {0x1p21, 1.86}, {0x1p22, 3.73}}) {
+        for (const S where : {S::kAtLower, S::kAtUpper, S::kTemporary, S::kBasic}) {
+            for (const double trifle : {0x1p-90, -0x1p-90}) {
+                for (const bool fixed : {false, true}) {
+                    if (fixed && where == S::kTemporary) {
+                        continue; // no finished point
+                    }
+                    SCOPED_TRACE(k);
+                    SCOPED_TRACE(static_cast<int>(where));
+                    SCOPED_TRACE(trifle);
+                    SCOPED_TRACE(fixed);
+                    const double left = where == S::kAtUpper ? -3.3e-9 : 3.3e-9;
+                    End p({left});
+                    p.column(0, 0.0, fixed ? 0.0 : 1.0, where == S::kAtUpper && !fixed ? 1.0 : 0.0,
+                             where);
+                    for (const double y : {k, -k, trifle}) {
+                        p.row({1.0}, p.x[0], p.x[0], S::kAtLower, y);
+                    }
+                    const double in_double = (left - k) + k;
+                    ASSERT_NE(in_double, left);
+                    ASSERT_EQ(left - trifle, left);
+                    const Reading r = by_column(p);
+                    EXPECT_EQ(failed(r.caps), 0);
+                    const bool returned = where == S::kAtLower || where == S::kAtUpper || fixed;
+                    const bool exact = returned && floor > 1.0;
+                    EXPECT_EQ(r.z[0], !returned ? 0.0 : exact ? left : in_double);
+                    EXPECT_EQ(r.caps.exact_columns, exact ? 1 : 0);
+                    if (!fixed) { // which has no test
+                        EXPECT_NEAR(r.caps.stationarity.floor, floor * kTol, 0.01 * floor * kTol);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // The multipliers K and -K, K = 2^53: F_0 = 6 but for a last place. What is left is far beyond
 // 10 m_0, and no size of the rounding makes it less.
 TEST_F(TerminalCapsTest, ByColumnNothingIsAllowedBesideTheLimit) {
