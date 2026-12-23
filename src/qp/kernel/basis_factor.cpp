@@ -10,7 +10,6 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <limits>
 #include <new>
 #include <stdexcept>
@@ -20,6 +19,7 @@
 #include <fmt/format.h>
 #include <lusol/lusol.hpp>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_certificate.h>
 #include <hven/detail/qp/kernel/basis_factor.h>
 #ifdef HVEN_TESTING
@@ -36,16 +36,6 @@ namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kRankFactorTolerance = 2.5; // the published bound for rank-revealing use
 constexpr double kUpdateTolerance = 3.99;
-
-bool finite(const double &v) {
-    std::uint64_t bits = 0;
-    std::memcpy(&bits, &v, sizeof bits);
-    return ((bits >> 52U) & 0x7ffU) != 0x7ffU;
-}
-
-bool all_finite(std::span<const double> v) {
-    return std::all_of(v.begin(), v.end(), [](const double &x) { return finite(x); });
-}
 
 // Called on finite vectors only.
 double norm_inf(std::span<const double> v) {
@@ -940,7 +930,7 @@ struct BasisFactor::Impl : MatrixFacts {
             return false;
         }
         const double estimate = bound.phi_estimate;
-        return !finite(estimate) || !(estimate > 0.0) || bound.phi_hi - estimate > estimate;
+        return !is_finite(estimate) || !(estimate > 0.0) || bound.phi_hi - estimate > estimate;
     }
 
     static Data copy(const MatrixView &from) {
@@ -977,7 +967,7 @@ struct BasisFactor::Impl : MatrixFacts {
         std::vector<int> row_exponent(lab.size(), 0);
         for (std::size_t i = 0; i < lab.size(); ++i) {
             const double ratio = after[i] / before[i];
-            if (before[i] > 0.0 && ratio > 0.0 && finite(ratio)) {
+            if (before[i] > 0.0 && ratio > 0.0 && is_finite(ratio)) {
                 row_exponent[i] = std::ilogb(ratio * 1.4142135623730951); // the nearest one
             }
         }
@@ -1066,7 +1056,7 @@ struct BasisFactor::Impl : MatrixFacts {
         std::vector<double> xi(n);
         const auto sum_ok = [](std::span<const double> w, double &s) {
             s = norm_one(w);
-            return finite(s);
+            return is_finite(s);
         };
         if (!raw_solve(Side::kForward, x, v) || !sum_ok(v, gamma)) {
             return false;
@@ -1128,7 +1118,7 @@ struct BasisFactor::Impl : MatrixFacts {
         }
         const double alternative = 2.0 * (s / (3.0 * static_cast<double>(n)));
         gamma = std::max(gamma, alternative);
-        return finite(gamma);
+        return is_finite(gamma);
     }
 
     // ---- the evaluation of a fresh factorization -------------------------------------------
@@ -1460,7 +1450,7 @@ struct BasisFactor::Impl : MatrixFacts {
         }
 #endif
         if (report.outcome == UpdateOutcome::kOk &&
-            (!finite(report.diagonal) || !finite(report.norm))) {
+            (!is_finite(report.diagonal) || !is_finite(report.norm))) {
             assert(false && "the LU library reports an overflowing update as a status");
             report.outcome = UpdateOutcome::kNonfiniteDiagonal;
         }
@@ -1556,7 +1546,7 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
             fmt::format("BasisFactor::reset: inconsistent {} x {} matrix view", a.rows, a.cols));
     }
     for (std::size_t t = 0; t < static_cast<std::size_t>(a.col_start.back()); ++t) {
-        if (a.row_index[t] < 0 || a.row_index[t] >= a.rows || !finite(a.values[t])) {
+        if (a.row_index[t] < 0 || a.row_index[t] >= a.rows || !is_finite(a.values[t])) {
             throw std::invalid_argument(fmt::format(
                 "BasisFactor::reset: entry {} has a row out of range or a non-finite value", t));
         }

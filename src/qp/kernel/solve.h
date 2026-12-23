@@ -8,7 +8,6 @@
 // phases share the point, the labels, the shifts, the tolerances and the basis layer.
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -43,11 +42,6 @@ inline constexpr double kSlopeFactor = 10.0;
 inline constexpr Index kResetsAtOptimum = 2; // rounds_of_an_iteration() counts with it
 
 inline std::size_t at(Index i) { return static_cast<std::size_t>(i); }
-
-// Read from the bit pattern, so that no fast-math mode can fold a check away.
-inline bool finite(double v) {
-    return ((std::bit_cast<std::uint64_t>(v) >> 52U) & 0x7ffU) != 0x7ffU;
-}
 
 inline double inside(double v, double lower, double upper) {
     return std::min(std::max(v, lower), upper);

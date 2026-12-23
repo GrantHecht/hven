@@ -5,7 +5,6 @@
 // here are the right sides of solves, and a wrong solution shows in the residuals.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -13,6 +12,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/reduced_hessian_run.h>
 
@@ -26,7 +26,7 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
-bool usable(const BasisSigma &sigma) { return std::isfinite(sigma.value) && sigma.value > 0.0; }
+bool usable(const BasisSigma &sigma) { return is_finite(sigma.value) && sigma.value > 0.0; }
 
 ReducedReason reason_of(BasisSolver::Answer answer, const BasicLabels &began,
                         const BasisSolver &solver) {
@@ -243,10 +243,7 @@ ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, const Basic
                                    std::span<const double>(column.h_z).first(at(basis.a.cols())),
                                    column.h_z_error, column.y};
     cert::direction_residuals(basis, d, column.residuals);
-    return std::all_of(column.residuals.entry.begin(), column.residuals.entry.end(),
-                       [](double v) { return std::isfinite(v); })
-               ? ReducedReason::kNone
-               : ReducedReason::kNotFinite;
+    return all_finite(column.residuals.entry) ? ReducedReason::kNone : ReducedReason::kNotFinite;
 }
 
 ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
@@ -314,9 +311,9 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
     if (sigma_fails) {
         return ended(ReducedReason::kSigma);
     }
-    if (!std::isfinite(out.error)) {
+    if (!is_finite(out.error)) {
         const auto bad = std::find_if(column_bound.begin(), column_bound.end(),
-                                      [](double e) { return !std::isfinite(e); });
+                                      [](double e) { return !is_finite(e); });
         return ended(ReducedReason::kColumnBound,
                      bad == column_bound.end() ? -1 : reduced[at(bad - column_bound.begin())]);
     }

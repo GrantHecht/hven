@@ -4,12 +4,12 @@
 // price_rule.cpp -- detail/qp/kernel/price_rule.h.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/price_rule.h>
 
 #include "build_mode.h"
@@ -25,7 +25,7 @@ basis::Index price_weights(PriceRule rule, std::span<const double> norm, std::sp
     basis::Index reset = 0;
     if (rule == PriceRule::kColumnNorm) {
         for (std::size_t j = 0; j < norm.size(); ++j) {
-            if (std::isfinite(norm[j]) && norm[j] > 0.0) {
+            if (is_finite(norm[j]) && norm[j] > 0.0) {
                 weight[j] = norm[j];
             } else {
                 ++reset;

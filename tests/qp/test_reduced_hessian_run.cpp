@@ -669,6 +669,16 @@ TEST_F(ReducedHessianRun, WrongInputIsRefused) {
                                               {6}}) { // a basic slack
         EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, f.h, reduced, solver); }));
     }
+    // Asked of the check itself: without it a later one can refuse the first label that does not
+    // exist, for what happens to lie behind an array.
+    const Hessian whole(f.h);
+    const hven::detail::cert::SparseColumns stored{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
+    EXPECT_NO_THROW(check_reduced_input(stored, whole.view(), std::vector<Index>{0, 7}));
+    for (const std::vector<Index> &reduced :
+         {std::vector<Index>{8}, {-1}, {Limits::min()}, {Limits::max()}, {3, 5, 3}}) {
+        SCOPED_TRACE(reduced.back());
+        EXPECT_TRUE(refused([&] { check_reduced_input(stored, whole.view(), reduced); }));
+    }
     EXPECT_TRUE(refused([&] { (void)run_on(f.t.p, Dense(4, Values(4, 0.0)), {3}, solver); }));
     Problem bad = f.t.p;
     bad.row[0] = 3;

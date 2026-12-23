@@ -16,6 +16,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
 
@@ -32,7 +33,6 @@ std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 std::uint64_t magnitude_bits(double v) {
     return std::bit_cast<std::uint64_t>(v) & 0x7fffffffffffffffU;
 }
-bool finite(double v) { return magnitude_bits(v) < 0x7ff0000000000000U; }
 bool nan(double v) { return magnitude_bits(v) > 0x7ff0000000000000U; }
 bool same(double a, double b) {
     return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b) ||
@@ -75,7 +75,7 @@ void check_matrix(const basis::MatrixView &a) {
                 refuse("A has two entries in row {}, column {}", i, j);
             }
             last[at(i)] = j;
-            if (!finite(a.values[at(t)])) {
+            if (!is_finite(a.values[at(t)])) {
                 refuse("A is {} in row {}, column {}", a.values[at(t)], i, j);
             }
         }
@@ -109,7 +109,7 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
                 refuse("row {} of H is not sorted, or has two entries, at column {}", j,
                        h.inner[t]);
             }
-            if (!finite(h.values[t])) {
+            if (!is_finite(h.values[t])) {
                 refuse("H is {} in row {}, column {}", h.values[t], j, h.inner[t]);
             }
         }
@@ -128,7 +128,7 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
 
 void check_scalars(const KernelInput &in) {
     const auto positive = [](double v, const char *what, bool may_be_infinite) {
-        if (nan(v) || !(v > 0.0) || (!may_be_infinite && !finite(v))) {
+        if (nan(v) || !(v > 0.0) || (!may_be_infinite && !is_finite(v))) {
             refuse("{} is {}", what, v);
         }
     };
@@ -220,11 +220,11 @@ RowSides scale_sides(const Pair &b, double feasibility_tolerance, int exponent) 
     double scaled[4];
     cert::scale_by_power(given, exponent, scaled);
     RowSides out{{scaled[0], scaled[1]},
-                 {finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
-                  finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
+                 {is_finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
+                  is_finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
                  true};
     for (int side = 0; side < 2; ++side) {
-        out.exact = out.exact && finite(given[side]) == finite(scaled[side]) &&
+        out.exact = out.exact && is_finite(given[side]) == is_finite(scaled[side]) &&
                     (magnitude_bits(given[side]) == 0) == (magnitude_bits(scaled[side]) == 0);
     }
     return out;
@@ -237,7 +237,7 @@ double KernelProblem::smallest_tolerance() const {
     bool found = false;
     for (Index i = 0; i < rows; ++i) {
         for (const bool below : {true, false}) {
-            if (finite((below ? lower : upper)[at(cols + i)])) {
+            if (is_finite((below ? lower : upper)[at(cols + i)])) {
                 const double d = (below ? delta_lower : delta_upper)[at(i)];
                 out = found ? std::min(out, d) : d;
                 found = true;
@@ -291,7 +291,7 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     check_length(in.cost.size(), n, "the cost");
     check_scalars(in);
     for (Index j = 0; j < n; ++j) {
-        if (!finite(in.cost[at(j)])) {
+        if (!is_finite(in.cost[at(j)])) {
             refuse("the cost of variable {} is {}", j, in.cost[at(j)]);
         }
     }
@@ -304,7 +304,7 @@ ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     for (Index j = 0; j < n; ++j) {
         pairs.push_back(
             read_sides(in.lower[at(j)], in.upper[at(j)], in.infinite_bound, "variable", j));
-        p.bounds += finite(pairs.back().lower) || finite(pairs.back().upper) ? 1 : 0;
+        p.bounds += is_finite(pairs.back().lower) || is_finite(pairs.back().upper) ? 1 : 0;
     }
     for (Index i = 0; i < m; ++i) {
         pairs.push_back(

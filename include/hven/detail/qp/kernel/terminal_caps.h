@@ -7,6 +7,7 @@
 #include <limits>
 #include <span>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_certificate.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -172,7 +173,7 @@ struct WrongSigned {
 struct Enclosed {
     double lo = -std::numeric_limits<double>::infinity();
     double hi = std::numeric_limits<double>::infinity();
-    [[nodiscard]] bool formed() const { return lo > -std::numeric_limits<double>::infinity(); }
+    [[nodiscard]] bool formed() const { return is_finite(lo); }
 };
 
 struct TerminalCaps {

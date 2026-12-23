@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 
 #include "build_mode.h"
@@ -24,7 +25,7 @@ static_assert(kPivotTolerance > kNoise);
 void take_largest(std::span<const double> rates, DirectionNorm &norm) {
     for (const double rate : rates) {
         const double size = std::abs(rate);
-        norm.finite = norm.finite && std::isfinite(size);
+        norm.finite = norm.finite && is_finite(size);
         norm.value = size > norm.value ? size : norm.value;
     }
 }
@@ -51,7 +52,7 @@ OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
         }
         out.stopped = true;
         const double step = tolerance_reached(sides[c]);
-        if (std::isfinite(step) && (out.binding < 0 || step < out.limit)) {
+        if (is_finite(step) && (out.binding < 0 || step < out.limit)) {
             out.limit = step;
             out.binding = static_cast<Index>(c);
         }
@@ -74,7 +75,7 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
         // The binding side is reached by its index. With IEEE quotients the comparison would say so
         // too; the ordinary flags may round the two quotients differently.
         if (static_cast<Index>(c) != binding &&
-            !(std::isfinite(step) && std::isfinite(tolerance_reached(s)) && step <= limit)) {
+            !(is_finite(step) && is_finite(tolerance_reached(s)) && step <= limit)) {
             continue;
         }
         const HardSide *best =

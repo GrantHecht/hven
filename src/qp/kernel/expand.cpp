@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/expand.h>
 
 #include "build_mode.h"
@@ -35,7 +36,7 @@ double limit_correction(double fraction, double distance, double speed, double d
         return fraction;
     }
     const double reached = distance / speed;
-    return std::isfinite(reached) ? std::min(fraction, reached) : fraction;
+    return is_finite(reached) ? std::min(fraction, reached) : fraction;
 }
 
 double frozen_entry_threshold(double tolerance, double allowance, double drift, double delta) {
@@ -52,7 +53,7 @@ RatioTest ratio_test(std::span<const HardSide> sides) {
     double limit = 0.0;
     for (std::size_t c = 0; c < sides.size(); ++c) {
         const double step = tolerance_reached(sides[c]);
-        if (std::isfinite(step) && (binding < 0 || step < limit)) {
+        if (is_finite(step) && (binding < 0 || step < limit)) {
             limit = step;
             binding = static_cast<Index>(c);
         }
@@ -70,7 +71,7 @@ RatioTest second_pass(std::span<const HardSide> sides, double limit, Index bindi
         // The binding side qualifies by its index. With IEEE quotients the comparison would say so
         // too; the ordinary flags may round the two quotients differently.
         if (static_cast<Index>(c) != binding &&
-            !(std::isfinite(step) && std::isfinite(tolerance_reached(sides[c])) && step <= limit)) {
+            !(is_finite(step) && is_finite(tolerance_reached(sides[c])) && step <= limit)) {
             continue;
         }
         const bool better = out.blocker < 0 ||

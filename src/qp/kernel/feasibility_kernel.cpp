@@ -20,6 +20,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
@@ -73,7 +74,7 @@ void Solve::refresh_activity() {
             sum += p_.row_values[at(t)] * x_[at(p_.col_index[at(t)])];
         }
         activity_[at(i)] = sum;
-        all_finite = all_finite && finite(sum);
+        all_finite = all_finite && is_finite(sum);
     }
     // As NaN it would pass for a row that holds.
     if (!all_finite && !finishing_) {
@@ -86,7 +87,7 @@ void Solve::read_shift(Index row) {
     const double b = bound(n_ + row, side_[at(n_ + row)]);
     shift_[at(row)] = activity_[at(row)] - b;
     target_[at(row)] = b + shift_[at(row)];
-    if (!finite(shift_[at(row)]) && !finishing_) {
+    if (!is_finite(shift_[at(row)]) && !finishing_) {
         throw NonfiniteRow{};
     }
 }
@@ -120,11 +121,11 @@ void Solve::find_violations(Index entering, Index leaving) {
             continue;
         }
         for (const NonbasicSide side : {NonbasicSide::kLower, NonbasicSide::kUpper}) {
-            if (!finite(bound(l, side))) {
+            if (!is_finite(bound(l, side))) {
                 continue;
             }
             const double r = residual(l, side); // -infinity is inside
-            if (r == kInf) {
+            if (!is_finite(r) && r > 0.0) {
                 throw NonfiniteRow{};
             }
             const double tolerance =
@@ -220,7 +221,7 @@ bool Solve::set_start(const KernelStart &start) {
     const std::vector<double> given = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
     x_ = given;
     for (Index j = 0; j < n_; ++j) {
-        if (!finite(x_[at(j)])) {
+        if (!is_finite(x_[at(j)])) {
             x_[at(j)] = 0.0;
             ++count_.seed_nonfinite;
         }
@@ -234,12 +235,12 @@ bool Solve::set_start(const KernelStart &start) {
         for (Index j = 0; j < n_; ++j) {
             const double held = labels.side[at(j)] == NonbasicSide::kLower ? p_.bound_lower[at(j)]
                                                                            : p_.bound_upper[at(j)];
-            if (!finite(held) || held < p_.lower[at(j)] || held > p_.upper[at(j)]) {
+            if (!is_finite(held) || held < p_.lower[at(j)] || held > p_.upper[at(j)]) {
                 labels.state[at(j)] = LabelState::kSuperbasic;
             }
         }
         for (Index l = n_; l < total(); ++l) {
-            if (!finite(bound(l, labels.side[at(l)]))) {
+            if (!is_finite(bound(l, labels.side[at(l)]))) {
                 labels.state[at(l)] = LabelState::kBasic;
             }
         }
@@ -257,7 +258,7 @@ bool Solve::set_start(const KernelStart &start) {
     shift_.assign(at(m_), 0.0);
     for (Index i = 0; i < m_; ++i) {
         const double b = bound(n_ + i, side_[at(n_ + i)]);
-        target_[at(i)] = finite(b) ? b : 0.0; // not finite: the slack is not nonbasic
+        target_[at(i)] = is_finite(b) ? b : 0.0; // not finite: the slack is not nonbasic
     }
     activity_.assign(at(m_), 0.0);
     cost_.assign(at(total()), 0.0);
@@ -590,7 +591,7 @@ void Solve::collect_sides(Index q, double direction) {
         const double r = rate_[at(l)];
         const NonbasicSide s = r > 0.0 ? NonbasicSide::kUpper : NonbasicSide::kLower;
         const bool moving_away = beyond_[at(l)] == (r > 0.0 ? 1 : -1);
-        if (r == 0.0 || moving_away || !finite(bound(l, s))) {
+        if (r == 0.0 || moving_away || !is_finite(bound(l, s))) {
             return;
         }
         const bool row = is_slack(l);
@@ -627,7 +628,7 @@ void Solve::collect_sides(Index q, double direction) {
             continue;
         }
         const double step = v.residual / speed;
-        if (!finite(step)) {
+        if (!is_finite(step)) {
             ++ignored_.overflow;
             continue;
         }
@@ -644,7 +645,7 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
         trace(TraceKind::kIneligible, q, slope_);
         return false;
     };
-    if (!finite(slope_)) {
+    if (!is_finite(slope_)) {
         return pass_over(count_.phase1_ineligible_nonfinite);
     }
     if (!(slope_ < -threshold_)) {
@@ -739,7 +740,7 @@ Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
 // at the new point before the exchange: if one overflows, the solve ends at that point, and only
 // here is it known which labels fit it.
 Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
-    assert(finite(bound(stop.label, stop.side)));
+    assert(is_finite(bound(stop.label, stop.side)));
     Index clamped = cert::mark_clamped(x_, alpha, d_, x_new_, clamped_);
     if (!is_slack(stop.label) && clamped_[at(stop.label)] != 0) {
         clamped_[at(stop.label)] = 0; // it was snapped
@@ -837,7 +838,7 @@ bool Solve::certify_infeasible() {
     std::vector<double> y(at(m_));
     for (Index i = 0; i < m_; ++i) {
         y[at(i)] = std::ldexp(-pi_[at(i)], p_.exponent[at(i)]);
-        if (!finite(y[at(i)])) {
+        if (!is_finite(y[at(i)])) {
             return false;
         }
     }
@@ -854,7 +855,7 @@ bool Solve::certify_infeasible() {
         const bool equal = lower == upper;
         const bool negated = !equal && y[at(i)] < 0.0; // the lower side, as -a'x <= -lower
         const double side = negated ? lower : upper;
-        if (!finite(side)) {
+        if (!is_finite(side)) {
             y[at(i)] = 0.0; // the sides that exist may prove it without this one
         }
         if (y[at(i)] == 0.0) {
@@ -1103,7 +1104,7 @@ Solve::Correction Solve::correct_once() {
         row_side_[at(i)] = working(i) ? bound(n_ + i, side_[at(n_ + i)]) : 0.0;
     }
     cert::exact_distances(rows(), x_, row_side_, row_mark_, rhs_);
-    if (!std::all_of(rhs_.begin(), rhs_.end(), finite)) {
+    if (!all_finite(rhs_)) {
         return Correction::kGivenUp;
     }
     // NOT YET AS IT SHOULD BE. A correction is to be given up where its solve fails the check: one
@@ -1279,7 +1280,7 @@ void Solve::put_back() {
     refresh_activity();
     for (Index i = 0; i < m_; ++i) {
         const double b = bound(n_ + i, side_[at(n_ + i)]);
-        target_[at(i)] = finite(b) ? b + shift_[at(i)] : 0.0;
+        target_[at(i)] = is_finite(b) ? b + shift_[at(i)] : 0.0;
     }
     std::fill(cost_.begin(), cost_.end(), 0.0);
     ++count_.rows_unmet_kept_returned;
@@ -1717,7 +1718,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     out.counters.rows_scale_clamped = p.rows_off_scale;
     if (!reading.box_ordered || !reading.scaling_exact) { // defects
         for (Index j = 0; j < n; ++j) {
-            const double v = finite(out.x[at(j)]) ? out.x[at(j)] : 0.0;
+            const double v = is_finite(out.x[at(j)]) ? out.x[at(j)] : 0.0;
             out.x[at(j)] = inside(v, p.lower[at(j)], p.upper[at(j)]);
         }
         if (!reading.box_ordered) {
