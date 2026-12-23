@@ -2,13 +2,19 @@
 // (see LICENSE).
 
 // column_blocks.cpp -- detail/qp/kernel/column_blocks.h. No floating-point arithmetic; the file is
-// with its only caller.
+// with its only caller, and has the pragmas that every source of the strict library must have.
 
 #include <algorithm>
 #include <limits>
 #include <utility>
 
 #include <hven/detail/qp/kernel/column_blocks.h>
+
+#if defined(__clang__)
+#pragma float_control(precise, on)
+#pragma clang fp contract(off)
+#pragma clang fp reassociate(off)
+#endif
 
 namespace hven::detail::cert {
 
