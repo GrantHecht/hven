@@ -777,7 +777,7 @@ TEST(ReducedUnit, BringsTheEntryBetweenOneHalfAndTwo) {
         {0.5, 1.0},           {1.0, 1.0},        {2.0 - 0x1p-52, 1.0}, {2.0, 0.5},
         {8.0 - 0x1p-50, 0.5}, {8.0, 0.25},       {0.5 - 0x1p-54, 2.0}, {0.125, 2.0},
         {0x1p-60, 0x1p30},    {0x1p-61, 0x1p30}, {kEta, 0x1p256},      {0x1p1000, 0x1p-256},
-        {0.0, 1.0},           {-1.0, 1.0},       {kNaN, 1.0},          {kInf, 1.0}};
+        {0.0, 1.0},           {-4.0, 1.0},       {kNaN, 1.0},          {kInf, 1.0}};
     for (const auto &[entry, unit] : by_hand) {
         EXPECT_EQ(reduced_unit(entry), unit) << entry;
     }
