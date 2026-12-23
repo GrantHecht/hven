@@ -1315,6 +1315,8 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
                 expect_sound_or_unmeasured(c.def, t.r, clean.r);
                 if (columns) {
                     EXPECT_TRUE(std::isnan(t.r.stationarity));
+                    EXPECT_EQ(std::isnan(t.r.f), mode == Mode::kThrow)
+                        << "f is missing where the whole read threw";
                     for (std::size_t i = label_read + 1; i < nlp->log.size(); ++i) {
                         EXPECT_NE(nlp->log[i].kind, Kind::kF)
                             << "the point that had just failed was evaluated again";

@@ -374,7 +374,9 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
     out.convergence.stationarity = kkt.stationarity;
     out.convergence.feasibility = kkt.feasibility;
     out.convergence.complementarity = kkt.complementarity;
-    // residual() is a maximum, which can drop a NaN.
+    // residual() is std::max(stationarity, feasibility). With this order the usual implementation
+    // returns a NaN stationarity, with the other it would drop it, and the standard promises
+    // neither: the guard stays.
     out.convergence.kkt_residual =
         std::isnan(kkt.stationarity) ? std::numeric_limits<double>::quiet_NaN() : kkt.residual();
 }
@@ -3187,7 +3189,9 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
             // alone and can be accepted. A NaN objective makes the context
             // non-finite, so every such trial takes the rejection path.
             ev.f = std::numeric_limits<double>::quiet_NaN();
-            // No derivative was read; the zeros of a values-only bundle are no data.
+            // DEFENSIVE: no derivative was read, and the zeros of a values-only bundle are no data.
+            // Every reader today tests all_finite or the KKT measurement's flag first, or reads the
+            // gradient anew; this guards one that would take the zeros for a stationary point.
             ev.grad.setConstant(std::numeric_limits<double>::quiet_NaN());
         }
         return ev;
@@ -14212,9 +14216,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     if (sc.active && !missing_at_return_.measurable(status)) {
         // The solve ended because the model could not be evaluated here: not asked again, and
         // reported as a measurement that failed. What is held is in the engine's units.
-        if (missing_at_return_.f) {
-            out.f = std::numeric_limits<double>::quiet_NaN();
-        }
+        // DEFENSIVE: today such a point has no finite KKT measurement either, and the arms below
+        // would not evaluate it; this guards against asking again should one be finite.
+        // A missing objective is NaN in `f` already (trial_values, read_rows_then_objective).
         out.z = multipliers_are_caller_scale ? kkt.z : Vec(kkt.z / sc.obj);
         clear_diagnostics(out);
     } else if (sc.active && kkt.finite && x.allFinite()) {
@@ -14532,9 +14536,7 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
         // THIS WAS THE COLUMN LAYER'S MEASUREMENT of the point, then: it asks for nothing again.
         missing_at_return_ =
             MissingValues{!rows_finite(ev), !std::isfinite(ev.f), !ev.grad.allFinite()};
-        if (missing_at_return_.f) {
-            out.f = std::numeric_limits<double>::quiet_NaN();
-        }
+        // map_column_scaled_answer reads the mark and sets a missing `f` to NaN.
         unmeasured_reason_ = fmt::format("the final measurement of the returned point failed: {}",
                                          out.evaluation_errors.last_message);
     }
