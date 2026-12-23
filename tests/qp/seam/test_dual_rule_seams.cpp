@@ -237,7 +237,26 @@ TEST_F(DualRuleSeams, TheSlopeOfASlackIsMeasuredInTheColumnsOfItsRow) {
                       from({LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic},
                            {0.0, 0.0}));
             EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1) << to_string(r.reason);
+            EXPECT_EQ(r.optimality.releases_put_back == 0, within);
         }
+    }
+}
+
+// Two rows x >= 0 and x + v >= 0 at 0, both with a multiplier of the wrong sign in the column of x:
+// each has half of its limit 1e-8. The descent of the first has no certificate, and above 5e-9 it
+// goes back, although it is within the whole limit. The end is within it with both.
+TEST_F(DualRuleSeams, TheSlopeOfASlackSharesTheLimitOfItsColumn) {
+    for (const auto &[d, within] : {std::pair{4e-9, true}, {7e-9, false}}) {
+        SCOPED_TRACE(d);
+        refuse_descent();
+        Qp q{{{1.0, 0.0}, {1.0, 1.0}}, {{0.0, kInf}, {0.0, kInf}}, {{-kInf, 1.0}, {-kInf, 1.0}}};
+        q.cost = {-d - 0.8e-9, -0.8e-9};
+        const KernelResult r = solve(q, Hessian(2, {{0, 0, 1.0}}),
+                                     from({LabelState::kBasic, LabelState::kBasic,
+                                           LabelState::kNonbasic, LabelState::kNonbasic},
+                                          {0.0, 0.0}));
+        EXPECT_EQ(r.optimality.releases_put_back == 0, within);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     }
 }
 
