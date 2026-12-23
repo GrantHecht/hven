@@ -62,7 +62,10 @@
 /// bounded in number, through resets and repairs too. How often the sequence can be reset is
 /// bounded by the iteration limit alone. A label whose direction goes uphill off its side is put
 /// back before any step, and the labels of the factor take a Newton step first. If every label is
-/// passed over, the point is judged as it stands. The ledger has room for 2^20 lines. When it is
+/// passed over, once in a solve an empty ledger is begun and the smallest labels are taken, in and
+/// out, until the next real step. If they are all passed over after that too, the point is judged
+/// as it stands: a solve can still end so without an answer (ReducedCounters::stops_passed_over).
+/// The ledger has room for 2^20 lines. When it is
 /// full, nothing is passed over any more, and only the iteration limit ends a cycle: with the
 /// default limit that needs about 210000 variables, inequality rows and bounded variables in all.
 /// OptimalityCounters::releases_unrecorded tells.

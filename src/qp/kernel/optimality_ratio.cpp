@@ -44,7 +44,7 @@ DirectionNorm direction_norm(std::span<const double> structurals, std::span<cons
 bool rate_beyond_noise(double rate, double norm) { return rate > kNoise * norm; }
 
 OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
-                                 std::span<const std::uint8_t> counts) {
+                                 std::span<const std::uint8_t> counts, SideOrder order) {
     OptimalityRatio out;
     for (std::size_t c = 0; c < sides.size(); ++c) {
         if (!(c < counts.size() && counts[c] != 0) && !rate_beyond_noise(sides[c].rate, norm)) {
@@ -57,11 +57,12 @@ OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
             out.binding = static_cast<Index>(c);
         }
     }
-    return out.binding < 0 ? out : optimality_second_pass(sides, norm, out.limit, out.binding);
+    return out.binding < 0 ? out
+                           : optimality_second_pass(sides, norm, out.limit, out.binding, order);
 }
 
 OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double norm, double limit,
-                                       Index binding) {
+                                       Index binding, SideOrder order) {
     OptimalityRatio out;
     out.stopped = true;
     out.binding = binding;
@@ -80,8 +81,9 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
         }
         const HardSide *best =
             out.blocker < 0 ? nullptr : &sides[static_cast<std::size_t>(out.blocker)];
-        if (best == nullptr || s.rate > best->rate ||
-            (s.rate == best->rate && s.label < best->label)) {
+        const bool by_rate = order == SideOrder::kLargestRate;
+        if (best == nullptr || (by_rate && s.rate > best->rate) ||
+            ((!by_rate || s.rate == best->rate) && s.label < best->label)) {
             out.blocker = static_cast<Index>(c);
         }
     }

@@ -50,17 +50,19 @@ struct OptimalityRatio {
 /// Pass 1: the largest step at which every side that counts stays within its tolerance. A side
 /// counts with rate_beyond_noise, and also, however small its rate, where `counts` is not 0; that
 /// has one entry for each side or none at all.
-/// Pass 2: among the sides reached by then whose rate is at least kPivotTolerance `norm`, the one
-/// with the largest rate, ties to the smallest label. The step goes exactly to a bound; to a row
+/// Pass 2: among the sides reached by then whose rate is at least kPivotTolerance `norm`, the first
+/// in `order`. The step goes exactly to a bound; to a row
 /// side it is at least its expansion / rate and at most the limit. A side whose distance over rate
 /// overflows is only counted (OptimalityRatio::stopped). `norm` is the finite value of
 /// direction_norm.
 [[nodiscard]] OptimalityRatio optimality_ratio(std::span<const HardSide> sides, double norm,
-                                               std::span<const std::uint8_t> counts = {});
+                                               std::span<const std::uint8_t> counts = {},
+                                               SideOrder order = SideOrder::kLargestRate);
 /// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side is reached whatever the
 /// comparison of the two quotients says.
 [[nodiscard]] OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double norm,
-                                                     double limit, Index binding);
+                                                     double limit, Index binding,
+                                                     SideOrder order = SideOrder::kLargestRate);
 
 /// The step that ends at `side`, for a limit >= 0: exactly to a bound; to a row side at least its
 /// expansion / rate, at most the limit.

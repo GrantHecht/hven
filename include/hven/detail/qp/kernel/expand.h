@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -83,6 +84,8 @@ struct RatioTest {
     double limit = 0.0; ///< pass 1: no side passes its tolerance. Read only if binding >= 0
     double step = 0.0;  ///< read only if blocker >= 0
 };
+/// Which of the sides that a step may end at it ends at. Ties of the rate go to the smallest label.
+enum class SideOrder : std::uint8_t { kLargestRate, kSmallestLabel };
 /// Pass 1 finds the longest step at which every side stays within its tolerance. Pass 2 takes,
 /// among the sides reached by then, the one with the largest rate, ties to the smallest label. The
 /// step goes exactly to a bound; to a row side it is at least the minimum step and at most the

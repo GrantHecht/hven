@@ -99,6 +99,11 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
     return true;
 }
 
+void ReleaseLedger::clear() {
+    std::fill(table_.begin(), table_.end(), Line{});
+    lines_ = 0;
+}
+
 void ReleaseLedger::grow() {
     std::vector<Line> old(table_.empty() ? kFirstTable : 2 * table_.size());
     old.swap(table_);

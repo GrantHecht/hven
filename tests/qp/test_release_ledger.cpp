@@ -343,6 +343,18 @@ TEST(ReleaseLedger, AFullOneRefusesNothing) {
     EXPECT_EQ(ledger.counters().lines_max, 3);
 }
 
+TEST(ReleaseLedger, AnEmptiedOneRefusesNothing) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger(1);
+    EXPECT_TRUE(ledger.write(here, 1, {0.0, 0.0}, 1));
+    EXPECT_TRUE(ledger.full());
+    ledger.clear();
+    EXPECT_FALSE(ledger.full());
+    EXPECT_FALSE(ledger.knows(here));
+    EXPECT_TRUE(ledger.write(here, 1, {0.0, 0.0}, 2));
+    EXPECT_EQ(ledger.lines(), 1U);
+}
+
 // Places share slots, and the table is doubled several times. A line of another place refuses
 // nothing, and no line is lost.
 TEST(ReleaseLedger, FindsEveryLineAmongThoseOfOtherPlaces) {
@@ -468,16 +480,16 @@ TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
 
-// The point is judged, and it is no minimizer.
-TEST(DegenerateCircle, WhereEveryLabelIsPassedOverThePointIsJudged) {
+// Every label that could be released has been released in this place. With an empty ledger the
+// smallest labels lead on.
+TEST(DegenerateCircle, WhereEveryLabelIsPassedOverASecondLedgerIsBegun) {
     for (const std::vector<Index> &basic : CircleWithoutAWayOn::kStarts) {
         const KernelResult r = CircleWithoutAWayOn(basic).solve();
-        EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
-        EXPECT_EQ(r.reduced.stops_passed_over, 1);
+        expect_optimal(r, {0.04, 0.0, 1.0, 0.0, 0.03, 0.0, 0.0}, 1e-14);
+        EXPECT_EQ(r.optimality.second_ledgers, 1);
         EXPECT_GE(r.optimality.releases_refused, 1);
-        EXPECT_GE(r.counters.resets_a, 1); // it moves nothing, and gives no repeat
-        EXPECT_EQ(r.optimality.releases_repeated, 0);
-        EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}));
+        EXPECT_GE(r.optimality.ledger_lines, 6);
+        EXPECT_EQ(r.reduced.stops_passed_over, 0);
     }
 }
 

@@ -160,6 +160,18 @@ TEST(KernelOptimalityRatio, ASideCanCountWhateverItsRate) {
     EXPECT_FALSE(optimality_ratio(Sides{sides[0]}, 1.0, std::vector<std::uint8_t>{0}).stopped);
 }
 
+// Of the sides that the step may end at, in the other order: by the label alone. The limit of the
+// step and that of the pivot are the same, so a smaller label beyond either is not taken.
+TEST(KernelOptimalityRatio, TheSmallestLabelCanDecide) {
+    const Sides sides{bound(7, -10.0, 10.0), bound(5, -1.0, 1.0), bound(6, -3.0, 3.0),
+                      bound(2, -2.0, 1.0), bound(1, -1e-11, 1e-11)};
+    EXPECT_EQ(optimality_ratio(sides, 10.0).blocker, 0);
+    const OptimalityRatio r = optimality_ratio(sides, 10.0, {}, SideOrder::kSmallestLabel);
+    EXPECT_EQ(r.limit, 1.0);
+    EXPECT_EQ(r.blocker, 1);
+    EXPECT_EQ(r.step, 1.0);
+}
+
 // ---- the step to one side, and whether it may have length 0 ----
 
 TEST(KernelOptimalityRatio, TheStepToOneSide) {

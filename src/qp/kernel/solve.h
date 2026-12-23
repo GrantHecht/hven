@@ -334,6 +334,10 @@ class Solve {
     // Of that place and value; counted.
     bool ledger_refuses(Index l);
     void write_release(Index l);
+    // False: it has been taken.
+    bool take_second_chance();
+    // The position of the next label to be released in this list.
+    [[nodiscard]] std::int64_t first_to_release(std::span<const cert::WeightedAmount> list) const;
     void report_ledger();
     // The solve ends, or the choice is made again: a label released without a step gets its old
     // state back. Not at the end kUnbounded: the label whose direction that is stays superbasic.

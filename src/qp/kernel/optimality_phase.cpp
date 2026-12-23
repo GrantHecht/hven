@@ -215,17 +215,21 @@ namespace {
 // resets at an optimum. The iteration limit does not end a circle in here, so beyond this number
 // the solve ends. It does not depend on the size of the problem, because an exchange and a repair
 // end the iteration: in between the labels of the basis stay the same.
+//   S          times the choice is made again with an empty ledger: the second chance, one in a
+//              solve.
 //   F <= L     times the factors are made anew: updated ones once, at the first entry, and fresh
 //              ones only at a later entry than theirs.
 //   F + 1      times an end with fresh factors asks for a direction that was read on others: that
 //              which the iteration began with, and one for each time of F. Read anew it is not old.
 //   R          resets.
-// Each of these C = 2 L + 1 + R makes a round, and at most one more follows for the choice of a
+// Each of these C = 2 L + 1 + R + S makes a round, and at most one more follows for the choice of a
 // direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these the answer
 // "unbounded" is refuted by a real side at most once, because the ratio test has that side from
 // then on: C + 1 more.
 constexpr int rounds_of_an_iteration() {
-    constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum);
+    constexpr int kSecondChances = 1;
+    constexpr int kRepeats =
+        2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) + kSecondChances;
     return 3 * (kRepeats + 1);
 }
 
@@ -304,6 +308,9 @@ Solve::Next Solve::optimality_iteration() {
         default:
             asked_again = false; // it stands
             break;
+        }
+        if (work == Work::kAllRefused && take_second_chance()) {
+            continue;
         }
         // The answer is not taken while the working rows are off their sides.
         if (count_.resets_b < kResetsAtOptimum && m_ > 0 && nontrivial_shift()) {
@@ -500,7 +507,7 @@ Solve::Work Solve::certify_by_solve(std::vector<cert::WeightedAmount> &open,
     cert::basis_residual_bounds(columns(), layer_.labels(), cost_, two_.gradient_error, pi_,
                                 two_.residual);
     while (!open.empty()) {
-        const std::int64_t first = cert::first_in_price_order(open);
+        const std::int64_t first = first_to_release(open);
         const auto l = static_cast<Index>(open[at(first)].key);
         open[at(first)] = open.back();
         open.pop_back();
@@ -605,6 +612,25 @@ void Solve::write_release(Index l) {
 #endif
 }
 
+bool Solve::take_second_chance() {
+    if (two_.second_chance_used) {
+        return false;
+    }
+    two_.second_chance_used = true;
+    two_.smallest_label = true;
+    two_.ledger.clear();
+    ++out_.optimality.second_ledgers;
+    return true;
+}
+
+std::int64_t Solve::first_to_release(std::span<const cert::WeightedAmount> list) const {
+    if (!two_.smallest_label) {
+        return cert::first_in_price_order(list);
+    }
+    const auto by_label = [](const auto &a, const auto &b) { return a.key < b.key; };
+    return std::min_element(list.begin(), list.end(), by_label) - list.begin();
+}
+
 void Solve::report_ledger() {
     const LedgerCounters &c = two_.ledger.counters();
     out_.optimality.releases_repeated = c.repeats;
@@ -662,8 +688,8 @@ Solve::Work Solve::release() {
             continue;
         }
         // Also a barred label: it may move, and only not enter the basis. A temporary counts with
-        // the size of its multiplier in the caller's units.
-        if (wrong_side) {
+        // the size of its multiplier in the caller's units. By the label alone both are one kind.
+        if (wrong_side || two_.smallest_label) {
             (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
         } else {
             (certified ? two_.held : two_.held_open)
@@ -677,7 +703,7 @@ Solve::Work Solve::release() {
     for (auto [certified, open] :
          {std::pair{&two_.held, &two_.held_open}, std::pair{&two_.sides, &two_.sides_open}}) {
         if (!certified->empty()) {
-            best = static_cast<Index>((*certified)[at(cert::first_in_price_order(*certified))].key);
+            best = static_cast<Index>((*certified)[at(first_to_release(*certified))].key);
         } else {
             const Work work = certify_by_solve(*open, pass, best);
             if (work != Work::kGoOn) {
@@ -717,8 +743,12 @@ Solve::Work Solve::release() {
                                                        : out_.optimality.released_held);
         return Work::kGoOn;
     }
+    // Open signs are left beside refused labels: the second chance comes before that end too.
+    if (refused && (!undecided || !two_.second_chance_used)) {
+        return Work::kAllRefused;
+    }
     if (!undecided) {
-        return refused ? Work::kAllRefused : Work::kTerminal;
+        return Work::kTerminal;
     }
     return stop_undecided(&ReducedCounters::stops_no_sign);
 }
@@ -1108,7 +1138,9 @@ Solve::Work Solve::follow_direction() {
         return Work::kEnd;
     }
     collect_optimality_sides();
-    const OptimalityRatio ratio = optimality_ratio(sides_, norm.value, two_.side_counts);
+    const OptimalityRatio ratio =
+        optimality_ratio(sides_, norm.value, two_.side_counts,
+                         two_.smallest_label ? SideOrder::kSmallestLabel : SideOrder::kLargestRate);
     Index blocker = ratio.blocker;
     // Without a limit only if the ratio test met no side that counts. If every quotient overflows,
     // it has met one, and this is not "unbounded".
@@ -1254,6 +1286,7 @@ Solve::Work Solve::follow_direction() {
                     // objective too. It is not counted, so that it cannot carry a circle on.
                     if (!to_side || blocker < 0 || !step_may_be_zero(sides_[at(blocker)])) {
                         two_.ledger.count_step();
+                        two_.smallest_label = false;
                     }
                 }
                 ++out_.optimality.steps;

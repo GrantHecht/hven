@@ -416,6 +416,8 @@ struct OptimalityCounters {
     Index releases_repeated = 0;   ///< labels released once more in the same place at no lower
                                    ///< objective, because of a reset in between
     Index releases_unpaid = 0;     ///< released although the ledger refuses it: 0, or a defect
+    Index second_ledgers = 0;      ///< 1: an empty one was begun, because the first refused every
+                                   ///< label that could be released
     Index releases_unrecorded = 0; ///< labels released with a full ledger. 0: the measure that
                                    ///< bounds the releases held for the whole solve
     Index ledger_lines = 0;        ///< the most at one time

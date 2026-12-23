@@ -105,6 +105,9 @@ class ReleaseLedger {
     [[nodiscard]] bool write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
                              Index iteration);
 
+    /// Forgets every line. The claim holds for a solve that does so a bounded number of times.
+    void clear();
+
     [[nodiscard]] bool full() const { return lines_ == most_; }
     [[nodiscard]] std::size_t lines() const { return lines_; }
     [[nodiscard]] const LedgerCounters &counters() const { return counters_; }

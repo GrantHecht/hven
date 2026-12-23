@@ -1007,8 +1007,8 @@ TEST_F(ReducedSpaceSeams, ALabelJoinsInTheIterationOfItsMinimizer) {
 // ---- a circle within an iteration ---------------------------------------------------------------
 
 // Ten boxed variables and x0^2 / 2 - x0. Parts of an iteration that only ask for another one are
-// ended after 138 rounds: 21 entries of the ladder and two resets make 45 repeats, and three rounds
-// each and at the start. As many as that are allowed.
+// ended after 141 rounds: 21 entries of the ladder, two resets and a second ledger make 46 repeats,
+// and three rounds each and at the start. As many as that are allowed.
 class Circle : public ReducedSpaceSeams {
   protected:
     KernelResult solve_with(int repeats) {
@@ -1029,7 +1029,7 @@ TEST_F(Circle, ComesToAnEndOfItsOwn) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 138);
+    EXPECT_EQ(rounds, 141);
     EXPECT_FALSE(r.finished.has_value()); // nothing is said of the point
 }
 
@@ -1046,7 +1046,7 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
     h[0][0] = 1.0;
     const KernelResult r = solve(p, h);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 138);
+    EXPECT_EQ(rounds, 141);
     EXPECT_EQ(r.optimality.released, 1);
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
     EXPECT_EQ(r.x[0], 0.0);
@@ -1054,9 +1054,9 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
 
 TEST_F(Circle, TheLimitIsForOneIteration) {
     // The iteration needs two rounds: the choice and the step to 1. The next one begins anew.
-    const KernelResult r = solve_with(136);
+    const KernelResult r = solve_with(139);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
-    EXPECT_GT(rounds, 138);
+    EXPECT_GT(rounds, 141);
     EXPECT_EQ(r.x[0], 1.0);
 }
 

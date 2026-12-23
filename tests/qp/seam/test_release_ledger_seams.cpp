@@ -248,15 +248,17 @@ TEST_F(StepWithinNoise, IsMadeWhereTheExactChangeShowsIt) {
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
 
-// Without either x stays, and x1 would be released, turned and put back for ever.
+// Without either x stays, and x1 would be released, turned and put back for ever. With the second
+// ledger the same happens once more.
 TEST_F(StepWithinNoise, IfItIsNotMadeTheLabelIsPassedOver) {
     Phase::refuses_descent = [](bool) { return true; };
     Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
     const KernelResult r = solve();
     EXPECT_EQ(r.x, (Point{0.0, 0.0}));
-    EXPECT_EQ(r.optimality.releases_turned, 1);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_GE(r.optimality.releases_refused, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.optimality.releases_turned, 2);
+    EXPECT_EQ(r.reduced.stationary_kept, 2);
+    EXPECT_GE(r.optimality.releases_refused, 2);
     EXPECT_EQ(r.reduced.stops_passed_over, 1);
     EXPECT_EQ(r.status, KernelStatus::kInexact);
     EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
@@ -313,6 +315,63 @@ TEST_F(Ledger, TheRowsGoBackToTheirSidesBeforeEveryLabelIsPassedOver) {
     EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
 }
 
+// With every label refused all the time the second chance is taken once and changes nothing: the
+// point is judged, and it is no minimizer.
+TEST_F(Ledger, WhereEveryLabelIsRefusedThePointIsJudged) {
+    Phase::refuses = [](Index) { return true; };
+    const KernelResult r =
+        kernel_test::CircleWithoutAWayOn(kernel_test::CircleWithoutAWayOn::kStarts[0]).solve();
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}));
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+}
+
+// A linear problem without rows. x0 is at its bound; x1 and x2 are held, x2 with the largest
+// multiplier. Every label is refused at first, and the second chance is taken.
+class SecondChance : public Ledger {
+  protected:
+    static std::vector<Index> released() {
+        Qp q{{}, {}, {{0.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}}};
+        q.cost = {-1.0, -1.0, -3.0};
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.labels.state = {LabelState::kNonbasic, LabelState::kSuperbasic,
+                              LabelState::kSuperbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+        std::vector<Index> out;
+        KernelOptions options;
+        options.trace = [&](const TraceEvent &e) {
+            if (e.kind == TraceKind::kEnter) {
+                out.push_back(e.label);
+            }
+        };
+        const KernelResult r = minimize(q.input(), start, options);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x, Point(3, 1.0));
+        EXPECT_EQ(r.optimality.second_ledgers, Phase::refuses ? 1 : 0);
+        return out;
+    }
+    static void refuse_at_first() {
+        Phase::refuses = [calls = 0](Index) mutable { return ++calls <= 3; };
+    }
+};
+
+TEST_F(SecondChance, TakesTheSmallestLabelUntilTheNextRealStep) {
+    EXPECT_EQ(released(), (std::vector<Index>{2, 1, 0}));
+    refuse_at_first();
+    EXPECT_EQ(released(), (std::vector<Index>{0, 2, 1}));
+}
+
+TEST_F(SecondChance, GoesOnAfterABookedStep) {
+    refuse_at_first();
+    Phase::refuses_descent = [](bool) { return true; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c = {true, false, 0x1p-54}; };
+    EXPECT_EQ(released(), (std::vector<Index>{0, 1, 2}));
+}
+
 TEST_F(Ledger, AFullOneLeavesTheEndToTheIterationLimit) {
     Phase::ledger_lines = 3;
     const KernelResult r = kernel_test::DegenerateCircle().solve();
@@ -320,6 +379,7 @@ TEST_F(Ledger, AFullOneLeavesTheEndToTheIterationLimit) {
     EXPECT_EQ(r.optimality.ledger_lines, 3);
     EXPECT_EQ(r.optimality.releases_unrecorded, r.optimality.released - 3);
     EXPECT_EQ(r.optimality.releases_refused, 0);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
 

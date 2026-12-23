@@ -86,13 +86,17 @@ struct OptimalityState {
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
     TurnedRun turned_run;
-    // The releases of the whole solve; never cleared. `place` and `value` are those of the present
-    // choice: the working sides and the held labels, and the objective.
+    // The releases of the whole solve, but for the second chance. `place` and `value` are those of
+    // the present choice: the working sides and the held labels, and the objective.
 #ifdef HVEN_TESTING
     ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines};
 #else
     ReleaseLedger ledger;
 #endif
+    // The second chance, one in a solve: an empty ledger, and until the next real step the smallest
+    // label is released and the smallest one stops a step.
+    bool second_chance_used = false;
+    bool smallest_label = false;
     PlaceKey place;
     cert::ObjectiveRange value{};
     // The factors the direction was formed with, and whether that of the carried label is to be
