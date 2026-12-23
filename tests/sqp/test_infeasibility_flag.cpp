@@ -4,17 +4,23 @@
 // test_infeasibility_flag.cpp -- SolveResult::infeasibility_certified on whole SQP solves: true
 // only when the constraints linearized at the returned point are proved to have no solution
 // within the variable bounds. The check itself is tested in test_linearized_infeasibility.cpp.
+// And the statement behind kInfeasible with stop reason kNone (detail::infeasible_exit_fault): the
+// test of it on its own, and solves that must not end there.
 
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/nlp_eval.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/options.h>
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
@@ -424,6 +430,193 @@ TEST(InfeasibilityFlag, ARefutedPointIsNotCertifiedAlthoughItsLinearizationIsInf
         EXPECT_FALSE(r.infeasibility_certified);
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
     }
+}
+
+/// A point at which the statement of the infeasible exit holds, with every kind of row in it:
+/// violated, satisfied with a price inside its interval, and slack. x3 is on its lower bound.
+struct ExitPoint {
+    Vec x{{0.5, 0.5, 0.0}};
+    Vec lo = Vec::Zero(3), up = Vec::Ones(3);
+    Vec ce{{3.0, 0.0}}, ci{{2.0, -1.0, 0.0}};
+    Mat je{{1.0, 0.0, 1.0}, {0.0, 1.0, 0.0}},
+        ji{{-1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}, {0.0, -1.0, 0.0}};
+    Vec lambda_e{{1.0, 0.25}}, lambda_i{{1.0, 0.0, 0.25}};
+    Vec z{{0.0, 0.0, 1.0}};
+    std::optional<Vec> column_factors;
+
+    detail::InfeasibleExitFault fault() const {
+        detail::NlpEval rows;
+        rows.ce = ce;
+        rows.ci = ci;
+        rows.Je = je.sparseView();
+        rows.Ji = ji.sparseView();
+        return detail::infeasible_exit_fault(rows, x, lo, up, lambda_e, lambda_i, z, 1e-6, 1e-7,
+                                             column_factors ? &*column_factors : nullptr);
+    }
+};
+using Fault = detail::InfeasibleExitFault;
+
+TEST(InfeasibleExit, HoldsAtAStationaryPointOfTheTotalViolation) {
+    EXPECT_EQ(ExitPoint().fault(), Fault::kNone);
+}
+
+TEST(InfeasibleExit, NeedsARowBeyondTwiceTheTolerance) {
+    // Within 2e-6 a row counts as satisfied, and any price of its interval will do.
+    for (const double c : {1.9e-6, 2.1e-6}) {
+        ExitPoint p;
+        p.ce(0) = c;
+        p.ci(0) = 0.0;
+        EXPECT_EQ(p.fault(), c < 2e-6 ? Fault::kNoViolation : Fault::kNone);
+        ExitPoint q;
+        q.ce(0) = 0.0;
+        q.ci(0) = c;
+        EXPECT_EQ(q.fault(), c < 2e-6 ? Fault::kNoViolation : Fault::kNone);
+    }
+}
+
+TEST(InfeasibleExit, AnEqualityPriceIsTheSignOfItsResidual) {
+    for (const double c : {3.0, -3.0}) { // 0 is what a row gets that was left out
+        for (const double price : {0.0, 1.0, -1.0}) {
+            ExitPoint p;
+            p.ce(1) = c;
+            p.lambda_e(1) = price;
+            p.lambda_i(2) = 0.0;
+            p.je(1, 1) = 0.0; // the slope does not notice
+            EXPECT_EQ(p.fault(), price * c == 3.0 ? Fault::kNone : Fault::kRowMultipliers)
+                << c << " " << price;
+        }
+    }
+    ExitPoint p;
+    p.je(1, 1) = 0.0;
+    p.lambda_i(2) = 0.0;
+    for (const double side : {1.0, -1.0}) { // a satisfied row
+        p.lambda_e(1) = side * (1.0 + 5e-8);
+        EXPECT_EQ(p.fault(), Fault::kNone);
+        p.lambda_e(1) = side * (1.0 + 2e-7);
+        EXPECT_EQ(p.fault(), Fault::kRowMultipliers);
+    }
+    p.ce(1) = 3.0;
+    p.lambda_e(1) = 1.0 - 2e-7;
+    EXPECT_EQ(p.fault(), Fault::kRowMultipliers);
+}
+
+TEST(InfeasibleExit, AnInequalityPriceIsOneWhereViolatedAndZeroWhereSlack) {
+    const auto with = [](Index row, double c, double price) {
+        ExitPoint p;
+        p.lambda_e(1) = 0.0;
+        p.lambda_i(2) = 0.0;
+        p.ji.row(row).setZero(); // the slope does not notice
+        p.je(0, 0) = row == 0 ? 0.0 : 1.0;
+        p.ci(row) = c;
+        p.lambda_i(row) = price;
+        return p.fault();
+    };
+    EXPECT_EQ(with(0, 2.0, 1.0), Fault::kNone);
+    EXPECT_EQ(with(0, 2.0, 0.0), Fault::kRowMultipliers);
+    EXPECT_EQ(with(0, 2.0, 1.0 - 2e-7), Fault::kRowMultipliers);
+    EXPECT_EQ(with(2, 0.0, 1.0 + 5e-8), Fault::kNone);
+    EXPECT_EQ(with(2, 0.0, 1.0 + 2e-7), Fault::kRowMultipliers);
+    EXPECT_EQ(with(2, 0.0, -1e-12), Fault::kRowMultipliers);
+    // Slack: price times slack.
+    EXPECT_EQ(with(1, -1.0, 5e-8), Fault::kNone);
+    EXPECT_EQ(with(1, -1000.0, 5e-8), Fault::kRowMultipliers);
+}
+
+TEST(InfeasibleExit, TheSlopeIsZeroUpToTheBounds) {
+    ExitPoint p;
+    p.je(0, 0) = 1.0 + 2e-7;
+    EXPECT_EQ(p.fault(), Fault::kSlope);
+    p.je(0, 0) = 1.0 + 5e-8;
+    EXPECT_EQ(p.fault(), Fault::kNone);
+    // On its lower bound a variable stops a violation that falls downwards, not upwards.
+    ExitPoint up;
+    up.je(0, 2) = -1.0;
+    up.z(2) = -1.0;
+    EXPECT_EQ(up.fault(), Fault::kSlope);
+    up.x(2) = 1.0;
+    EXPECT_EQ(up.fault(), Fault::kNone);
+    // The bound prices are returned too, and are what is left of the slope.
+    ExitPoint price;
+    price.z(2) = 0.5;
+    EXPECT_EQ(price.fault(), Fault::kSlope);
+}
+
+TEST(InfeasibleExit, AScaledSolveIsJudgedByTheRuleOfTheConvergenceTest) {
+    // A component may also be small against its own terms, in the caller's units.
+    ExitPoint p;
+    p.je(0, 0) = 1e3 + 5e-5;
+    p.ji(0, 0) = -1e3;
+    EXPECT_EQ(p.fault(), Fault::kSlope);
+    p.column_factors = Vec::Ones(3);
+    EXPECT_EQ(p.fault(), Fault::kNone);
+    p.je(0, 0) = 1e3 + 5e-3;
+    EXPECT_EQ(p.fault(), Fault::kSlope);
+}
+
+TEST(InfeasibleExit, AValueThatIsNotFiniteOrMissingIsNoClaim) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<std::function<void(ExitPoint &)>> spoil = {
+        [&](ExitPoint &p) { p.x(1) = nan; },
+        [&](ExitPoint &p) { p.ce(1) = nan; },
+        [&](ExitPoint &p) { p.ci(1) = -kInf; },
+        [&](ExitPoint &p) { p.je(1, 1) = nan; },
+        [&](ExitPoint &p) { p.ji(0, 1) = kInf; },
+        [&](ExitPoint &p) { p.lambda_e(1) = nan; },
+        [&](ExitPoint &p) { p.lambda_i(1) = nan; },
+        [&](ExitPoint &p) { p.z(0) = nan; },
+        [](ExitPoint &p) { p.lambda_e = Vec::Ones(1); },
+        [](ExitPoint &p) { p.lambda_i = Vec::Ones(2); },
+        [](ExitPoint &p) { p.z = Vec::Zero(2); },
+        [](ExitPoint &p) { p.lo = Vec::Zero(2); },
+        [](ExitPoint &p) { p.up = Vec::Ones(2); },
+        [](ExitPoint &p) { p.je = Mat::Zero(1, 3); },
+        [](ExitPoint &p) { p.ji = Mat::Zero(3, 2); },
+    };
+    for (std::size_t k = 0; k < spoil.size(); ++k) {
+        ExitPoint p;
+        spoil[k](p);
+        EXPECT_EQ(p.fault(), Fault::kNotMeasured) << k;
+    }
+}
+
+/// x - 2 = 0, 2x - 4 = 0 and 2x - x^2 <= 0 for |x| <= 4, from -3: feasible at 2. The solve drops
+/// the second equality, which depends on the first. At 0 the sum of the other two violations has a
+/// minimum, and the sum of all three still falls towards 2.
+Model feasible_with_a_dependent_row() {
+    Model m(Vec::Constant(1, -3.0), 4.0);
+    m.weight = 0.0;
+    m.rows_e = 2;
+    m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{x(0) - 2.0, 2.0 * x(0) - 4.0}}; };
+    m.eq_jac = [](const Vec &) { return Mat{{1.0}, {2.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{2.0 * x(0) - x(0) * x(0)}}; };
+    m.iq_jac = [](const Vec &x) { return Mat{{2.0 - 2.0 * x(0)}}; };
+    m.curvature = [](const Vec &, const Vec &, const Vec &li) { return Mat{{-2.0 * li(0)}}; };
+    return m;
+}
+
+TEST(InfeasibleExit, IsRefusedAtAPointThatOnlyTheRetainedRowsMakeStationary) {
+    // Wherever the iteration limit cuts the solve, the point 0 is never called infeasible.
+    const Model m = feasible_with_a_dependent_row();
+    int refused = 0;
+    for (int cap = 1; cap <= 12; ++cap) {
+        SCOPED_TRACE(cap);
+        SqpOptions opts;
+        opts.common.max_iterations = cap;
+        const SqpResult r = solve(m, opts);
+        EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_FALSE(r.infeasibility_certified);
+        if (r.stop_reason != StopReason::kRestorationNoClaim) {
+            continue;
+        }
+        ++refused;
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
+        EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u) << "the premise";
+        EXPECT_NEAR(r.x(0), 0.0, 1e-6);
+        EXPECT_TRUE(says(r, "do not fit the violations of all constraints")) << r.message;
+    }
+    EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at that point";
 }
 
 } // namespace

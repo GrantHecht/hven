@@ -246,6 +246,12 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         case StopReason::kRestorationNonFinite:
             return "numerical error: feasibility restoration ended where the model is not finite";
         case StopReason::kRestorationNoClaim:
+            // The detail: what the test of the infeasible exit missed at the point.
+            if (!detail.empty()) {
+                return fmt::format("numerical error: feasibility restoration converged at a point "
+                                   "that still violates the constraints, and without a claim ({})",
+                                   detail);
+            }
             return "numerical error: feasibility restoration converged without a claim (the "
                    "point is neither feasible enough to resume nor infeasible enough to certify)";
         case StopReason::kRestorationFailed:

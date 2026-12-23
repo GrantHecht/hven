@@ -761,6 +761,50 @@ inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
     return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
 }
 
+/// @brief The slope rule of a verdict where the solve ran in the caller's units. The convergence
+///        test and the infeasible exit (infeasible_exit_fault) both call it; on a scaled solve both
+///        call caller_stationarity_guard. A NaN measure never passes.
+inline bool stationarity_within(const SqpKkt &kkt, double tol) noexcept {
+    return kkt.stationarity <= tol;
+}
+
+/// @brief Why a point may not be reported kInfeasible with StopReason::kNone.
+enum class InfeasibleExitFault {
+    kNone,           ///< The statement holds.
+    kNotMeasured,    ///< A size is wrong, or a row, a derivative, a price or x is not finite.
+    kNoViolation,    ///< No row is violated by more than twice the feasibility tolerance.
+    kRowMultipliers, ///< A row's multiplier does not fit its violation.
+    kSlope,          ///< The slope of the total violation, or the bound prices, miss the tolerance.
+};
+
+/// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum
+///        of the violations of EVERY row over the box, and the prices show it. It knows nothing of
+///        how the point was reached, or of the rows that a phase carried.
+///
+/// With f and t the two tolerances and every row in the caller's units:
+///  - some row is violated by more than 2 f;
+///  - an equality price is in [-1, 1] to t, and within t of the sign of its residual where that
+///    exceeds 2 f in size;
+///  - an inequality price is >= 0, at most 1 + t, within t of 1 where the row is violated by more
+///    than 2 f, and its product with the row's slack is at most t;
+///  - the slope Je' lambda_e + Ji' lambda_i passes the slope rule of the convergence test against
+///    the box, and so does its difference to @p z in every component.
+///
+/// WHY 2 f. A converged phase leaves each of its rows within f and prices a row's slack only where
+/// that carries more than f, so up to 2 f it says nothing about a price. A row within 2 f counts as
+/// satisfied and may have any price of its interval, 0 included.
+/// @param rows            Rows and Jacobians at @p x, rows in the caller's units, columns in the
+///                        solve's. The objective in it is not read.
+/// @param column_factors  Null where the solve ran in the caller's units; else its column factors,
+///                        ones where only rows were scaled.
+InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
+                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                          double feasibility_tol, double optimality_tol,
+                                          const Vec *column_factors);
+
+/// @brief The fault in words, for the result message; empty for kNone.
+const char *infeasible_exit_fault_words(InfeasibleExitFault fault);
+
 /// @brief The acceptable tier as the engine reads it: SqpOptions::termination with each
 ///        acceptable tolerance raised to its convergence counterpart when below it
 ///        (stationarity and complementarity: common.optimality_tol; equality and inequality:
