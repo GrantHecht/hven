@@ -96,6 +96,35 @@ class ReducedSpace : public ::testing::Test {
     std::vector<TraceEvent> trace;
 };
 
+// ---- the error of the matrix -------------------------------------------------------------------
+
+// x0 + x1 + x2 = 0 and x0 + (1 + d) x1 + x2 = 0 with x0 and x1 basic, d = 2^-30: x2 moves x0 alone.
+// Along that direction the curvature is -G + 2 G + 1 - G = 1, G = 2^40, and the minimizer of -x2 is
+// (-1, 0, 1). The bound of the matrix has G t^2, where t is an error of the solution divided by
+// sigma, about d / 2. With the rounding of the sums alone t is about 2^-20 and nothing is left; the
+// exact residual shows that the solution has no error.
+TEST_F(ReducedSpace, AnErrorIsFormedAgainFromTheExactResidual) {
+    const double g = 0x1p40;
+    Qp q{{{1.0, 1.0, 1.0}, {1.0, 1.0 + 0x1p-30, 1.0}},
+         {{0.0, 0.0}, {0.0, 0.0}},
+         {kFree, kFree, kFree}};
+    q.cost = {0.0, 0.0, -1.0};
+    const Hessian h({{-g, 0.0, -g}, {0.0, 0.0, 0.0}, {-g, 0.0, 1.0 - g}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kBasic, S::kBasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = minimize(in, start, options);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+               {-1.0, 0.0, 1.0});
+    EXPECT_EQ(r.reduced.error_hopeless, 0);
+    EXPECT_EQ(r.reduced.error_exact, 1);
+    EXPECT_EQ(r.reduced.error_exact_won, 1);
+}
+
 // ---- a label that is held ----------------------------------------------------------------------
 
 // H = 1 beside (1, 2; 2, 1), no cost, all free, and room for one label: x0. The curvature along x1

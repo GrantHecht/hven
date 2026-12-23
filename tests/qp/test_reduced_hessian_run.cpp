@@ -774,6 +774,175 @@ TEST_F(ReducedHessianRun, WhereTheOwnErrorIsTooLarge) {
     }
 }
 
+// ---- the error once more, from exact residuals --------------------------------------------------
+
+// x0 + x1 = 0 with x0 basic. Both solutions are exact, z_B = -1 and y = 0, and so M = 5, or 5/4 in
+// units. With a small sigma the rounding of the sums, a few u, is too large divided by it.
+struct OneRow {
+    Problem p = Problem::from_rows({{1.0, 1.0}});
+    Dense h{{-1.0, -1.0}, {-1.0, 4.0}};
+    Scripted solver;
+    explicit OneRow(double z = -1.0, double y = 0.0, double sigma = 0x1p-52) {
+        solver.basic = {0};
+        solver.given = {kProven, sigma};
+        solver.x = {{z}, {z}};
+        solver.y = {{y}, {y}};
+    }
+};
+
+TEST_F(ReducedHessianRun, AnExactResidualGivesTheBoundBack) {
+    OneRow f;
+    const ReducedRun run = run_on(f.p, f.h, {1}, f.solver);
+    expect_consistent(run, 1);
+    EXPECT_TRUE(run.positive_definite);
+    EXPECT_EQ(run.in_units.matrix, (Values{1.25}));
+    EXPECT_LT(run.in_units.error, 1e-14); // no residual is left
+    EXPECT_GT(run.in_units.lambda.value, 0.6);
+    EXPECT_LE(run.in_units.lambda.value, 0.625);
+    EXPECT_EQ(run.sharper.hopeless, 0);
+    EXPECT_EQ(run.sharper.exact, 1);
+    EXPECT_EQ(run.sharper.exact_won, 1);
+    EXPECT_EQ(f.solver.calls, 2); // no other solve
+    // Nothing of it with a larger sigma, and it costs no factorization more.
+    OneRow g(-1.0, 0.0, 1.0);
+    const ReducedRun plain = run_on(g.p, g.h, {1}, g.solver);
+    EXPECT_TRUE(plain.positive_definite);
+    EXPECT_EQ(plain.sharper.exact + plain.sharper.hopeless, 0);
+    EXPECT_EQ(plain.factorizations, run.factorizations);
+}
+
+// The label's own column is asked first: its error is 0 too, and it goes on. Then the matrix.
+TEST_F(ReducedHessianRun, AnExactResidualKeepsTheOwnColumn) {
+    OneRow f;
+    const ReducedRun run = try_on(f.p, f.h, {1}, f.solver);
+    EXPECT_FALSE(run.own_column);
+    EXPECT_TRUE(run.positive_definite);
+    EXPECT_EQ(run.sharper.exact, 2);
+    EXPECT_EQ(run.sharper.exact_won, 2);
+    EXPECT_EQ(run.columns, 1);
+    EXPECT_EQ(f.solver.calls, 2);
+}
+
+// z_B wrong by 2^-10 and sigma = 2^-12: whatever is summed, the solution can be wrong by 4.
+TEST_F(ReducedHessianRun, AnExactResidualThatIsLargeGivesNothing) {
+    for (const bool last_first : {false, true}) {
+        SCOPED_TRACE(last_first);
+        OneRow f(-1.0 + 0x1p-10, 0.0, 0x1p-12);
+        const ReducedRun run =
+            last_first ? try_on(f.p, f.h, {1}, f.solver) : run_on(f.p, f.h, {1}, f.solver);
+        EXPECT_EQ(run.reason, ReducedReason::kErrorTooLarge);
+        EXPECT_EQ(run.own_column, last_first);
+        EXPECT_FALSE(run.in_units.lambda.defined);
+        EXPECT_EQ(run.sharper.hopeless, 0);
+        EXPECT_EQ(run.sharper.exact, 1);
+        EXPECT_EQ(run.sharper.exact_won, 0);
+    }
+}
+
+// The second solution is wrong, and no bound of the first one can help.
+TEST_F(ReducedHessianRun, WithoutHopeNothingIsFormedAgain) {
+    for (const bool last_first : {false, true}) {
+        SCOPED_TRACE(last_first);
+        OneRow f(-1.0, -16.0, 1.0);
+        const ReducedRun run =
+            last_first ? try_on(f.p, f.h, {1}, f.solver) : run_on(f.p, f.h, {1}, f.solver);
+        EXPECT_EQ(run.reason, ReducedReason::kErrorTooLarge);
+        EXPECT_EQ(run.own_column, last_first);
+        EXPECT_EQ(run.sharper.hopeless, 1);
+        EXPECT_EQ(run.sharper.exact, 0);
+    }
+}
+
+// M = (1, 1; 1, 1 + 2^-52) in exact numbers. It has a factor and an estimate, but no shift passes:
+// then no error can be small enough, and nothing is tried.
+TEST_F(ReducedHessianRun, WithoutAShiftNothingIsFormedAgain) {
+    const Problem p = Problem::from_rows({{1.0, 0.0, 0.0}});
+    const Dense h{{0.0, 0.0, 0.0}, {0.0, 1.0, 1.0}, {0.0, 1.0, 1.0 + 0x1p-52}};
+    Scripted solver;
+    solver.basic = {0};
+    solver.given = {kProven, 0x1p-60};
+    solver.x = {{0x1p-20}, {0x1p-20}};
+    solver.y = {{0.0}, {0.0}};
+    const ReducedRun run = run_on(p, h, {1, 2}, solver);
+    EXPECT_EQ(run.reason, ReducedReason::kErrorTooLarge);
+    EXPECT_EQ(run.sharper.hopeless + run.sharper.exact, 0);
+}
+
+// The bases and Hessians of random problems, each with sigmas that are smaller than the true one by
+// 2^40 to 2^58: somewhere there the bound is lost, first with the rounding of the sums and then
+// with the exact residuals too. In some the solutions are wrong by more than their rounding, and
+// nothing comes back. What does come back is true.
+TEST_F(ReducedHessianRun, ExactResidualsAgainstTheExactReducedHessian) {
+    Draw draw(20261223);
+    int won = 0;
+    int won_slack = 0;
+    int not_won = 0;
+    for (int c = 0; c < 1000; ++c) {
+        SCOPED_TRACE(c);
+        const Index m = 1 + draw.below(3);
+        const Index n = m + 1 + draw.below(4);
+        Problem p = hven::basis_test::random_problem(draw, m, n, 60);
+        if (draw.below(2) == 0) {
+            for (double &v : p.value) {
+                v *= 0.1;
+            }
+        }
+        const Dense h = random_hessian(draw, at(n));
+        const Scene t(p);
+        std::vector<S> seed(at(n + m), S::kNonbasic);
+        for (Index k = 0; k < m; ++k) {
+            seed[at(draw.below(n + m))] = S::kBasic;
+        }
+        BasisLayer layer;
+        ASSERT_NE(layer.start(p.view(), t.box(), seed, t.point()).event, LayerEvent::kStatus);
+        ASSERT_NE(layer.certify(t.point()).event, LayerEvent::kStatus);
+        if (!layer.factor().usable() || !layer.factor().certified_bound().defined()) {
+            continue;
+        }
+        std::vector<Index> reduced;
+        for (Index l = n + m - 1; l >= 0; --l) {
+            if (layer.state(l) == S::kNonbasic && draw.below(3) != 0 && reduced.size() < 4) {
+                ASSERT_TRUE(layer.to_superbasic(l));
+                reduced.push_back(l);
+            }
+        }
+        const double off = draw.below(3) == 0 ? std::ldexp(1.0, -40) : 0.0;
+        LayerSolver inner(layer, t.point());
+        Hooked solver(inner, [&](int /*call*/, std::span<double> out) {
+            for (double &v : out) {
+                v += off * v;
+            }
+            return std::nullopt;
+        });
+        const std::vector<Index> basic(layer.labels().begin(), layer.labels().end());
+        if (reduced.empty()) {
+            continue;
+        }
+        const ExactReduced exact(p, h, basic, reduced);
+        for (int less = 40; less <= 58; ++less) {
+            solver.given =
+                BasisSigma{kProven, std::ldexp(layer.factor().certified_bound().sigma_lo, -less)};
+            const ReducedRun run =
+                less % 2 == 0 ? run_on(p, h, reduced, solver) : try_on(p, h, reduced, solver);
+            if (run.own_column) {
+                continue;
+            }
+            expect_consistent(run, reduced.size());
+            EXPECT_TRUE(exact.within(run)) << run.in_units.error;
+            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.in_units));
+            EXPECT_TRUE(!run.positive_definite || exact.positive_definite());
+            if (run.sharper.exact_won > 0 && run.positive_definite) {
+                ++won;
+                won_slack += reduced.front() >= n ? 1 : 0;
+            }
+            not_won += run.sharper.exact > run.sharper.exact_won ? 1 : 0;
+        }
+    }
+    EXPECT_GT(won, 20);
+    EXPECT_GT(won_slack, 10);
+    EXPECT_GT(not_won, 10);
+}
+
 // Why a refusal outlives a label that joins: with another label before the last one the matrix has
 // the old one as a part, bit for bit, and the error is not smaller.
 TEST_F(ReducedHessianRun, AnotherLabelTakesNothingAway) {

@@ -23,9 +23,13 @@
 /// each label the run makes two solves with the basis and one product with H, and it forms EVERY
 /// column anew. For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of
 /// A and one of H's results; then come up to 4 Cholesky factorizations of order k. The matrix and
-/// the work array of the test take 2 k^2 + k doubles. Nothing is kept between two runs, and nothing
-/// of an earlier one can be handed in: whoever calls this gets a statement about the basis, the
-/// labels and the H of this call alone.
+/// the work array of the test take 2 k^2 + k doubles, the solutions at the basic labels m k more.
+/// Nothing is kept between two runs, and nothing of an earlier one can be handed in: whoever calls
+/// this gets a statement about the basis, the labels and the H of this call alone.
+///
+/// Where a shift of the matrix is proved and only its error is too large, the error is formed once
+/// more from the exact residuals of the first solutions, if that can help: m k exact sums, no solve
+/// and no factorization.
 ///
 /// The solves can be as wrong as they like: a wrong solution costs the bound and never makes a
 /// false one, because the residuals are formed from the stored A and H. What a proof rests on
@@ -174,6 +178,14 @@ struct UnitCounters {
     Index exponent_max = 0; ///< the largest magnitude of the exponent of a unit
 };
 
+/// How often the error of the matrix, or that of the last column by itself in try_last_label(), was
+/// too large and was formed again from the exact residuals of the solutions. A run can count both.
+struct SharperErrorCounters {
+    Index hopeless = 0;  ///< not formed again: with exact solutions it would still be too large
+    Index exact = 0;     ///< formed again
+    Index exact_won = 0; ///< of these, those where it is small enough then
+};
+
 struct ReducedRun {
     /// H is positive definite on the directions that keep every label at its value that is neither
     /// basic nor in the list. False in every run that has not shown it, whatever `reason` is. A
@@ -198,6 +210,7 @@ struct ReducedRun {
     Index columns = 0;      ///< formed, each with two solves and one product with H
     int factorizations = 0; ///< Cholesky factorizations, at most 4
     UnitCounters units;     ///< of the columns that were formed
+    SharperErrorCounters sharper;
 };
 
 /// What the functions here and in reduced_start.h ask of the stored matrix, of H and of a list of
@@ -209,7 +222,7 @@ void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h
 /// One column of M, in three calls. The run below forms its columns with them, so a
 /// column that is formed for ReducedFactor or PartialCholesky alone has the same entries, if the
 /// solves give the same answers. Nothing is proved by any of them: a bound needs
-/// reduced_column_bound() and the columns before this one.
+/// reduced_column_error() and the columns before this one.
 struct ReducedColumn {
     std::vector<double> z;              ///< by label (n + m)
     std::vector<double> h_z;            ///< H z as computed, by label; 0 for a slack

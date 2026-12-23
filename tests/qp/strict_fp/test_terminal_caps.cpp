@@ -1586,7 +1586,7 @@ bool reduced_is_positive_definite(const SparseColumns &a, const Hessian &h,
     ReducedColumnSums sums;
     sums.reset(a.rows);
     Values matrix(k * k);
-    Values error;
+    std::vector<ColumnError> error;
     for (std::size_t j = 0; j < k; ++j) {
         Values h_z(n);
         Values h_z_error(n);
@@ -1598,7 +1598,7 @@ bool reduced_is_positive_definite(const SparseColumns &a, const Hessian &h,
         for (std::size_t i = 0; i <= j; ++i) {
             matrix[i + j * k] = matrix[j + i * k] = r.entry[i];
         }
-        error.push_back(reduced_column_bound(basis(j + 1), d, r, sigma, size, sums));
+        error.push_back(reduced_column_error(basis(j + 1), d, r, sigma, size, sums));
     }
     Values work(k * (k + 1));
     return bound_smallest_eigenvalue(matrix, static_cast<Index>(k), reduced_error_bound(error),

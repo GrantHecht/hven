@@ -422,7 +422,7 @@ class Solve {
     // Chooses the first factor if that is due and holds every other superbasic label but the
     // carried one. False: the solve has ended.
     bool hold_superbasics();
-    void count_units(const ReducedRun &run);
+    void count_run(const ReducedRun &run);
     // Forms the matrix if the factor has labels and is lost, or, with `bound`, if the matrix has no
     // bound. kGoOn does not say that there is one now. Otherwise as settle().
     Work form_reduced(bool bound);

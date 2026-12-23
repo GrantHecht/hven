@@ -9,11 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 
 #include <fmt/format.h>
 
 #include <hven/detail/qp/kernel/reduced_hessian.h>
+#include <hven/detail/qp/walk/exact_sum.h>
 
 #include "running_norm.h"
 
@@ -285,15 +287,24 @@ double grow(ReducedColumnSums::Sum &sum, double v) {
 
 bool usable_sigma(double sigma) { return std::isfinite(sigma) && sigma > 0.0; }
 
-HVEN_CERT_NOINLINE double column_body(const ReducedBasis &b, const ReducedDirection &d,
-                                      const DirectionResiduals &r, double sigma, double g,
-                                      ReducedColumnSums &sums) {
+// e_j from its terms: T and W are the norms of the t and w of the columns up to it.
+double with_solution_errors(double first, double all_t, double all_w, double w, double t,
+                            double g) {
+    double e = add_up(first, mul_up(all_t, w));
+    e = add_up(e, mul_up(all_w, t));
+    return defined_or_inf(add_up(e, mul_up(mul_up(g, all_t), t)));
+}
+
+HVEN_CERT_NOINLINE ColumnError column_body(const ReducedBasis &b, const ReducedDirection &d,
+                                           const DirectionResiduals &r, double sigma, double g,
+                                           ReducedColumnSums &sums) {
     const double s = norm(r.entry_error);
     if (b.basic.empty()) {
-        return defined_or_inf(s);
+        const double e = defined_or_inf(s);
+        return {e, e, 0.0, 0.0};
     }
     if (!usable_sigma(sigma)) {
-        return kInf;
+        return {};
     }
     double e = s;
     for (std::size_t k = 0; k < r.rho.size(); ++k) {
@@ -306,15 +317,50 @@ HVEN_CERT_NOINLINE double column_body(const ReducedBasis &b, const ReducedDirect
     const double w = norm(r.w);
     const double all_t = grow(sums.t, t);
     const double all_w = grow(sums.w, w);
-    e = add_up(e, mul_up(all_t, w));
-    e = add_up(e, mul_up(all_w, t));
-    e = add_up(e, mul_up(mul_up(g, all_t), t));
-    return defined_or_inf(e);
+    return {with_solution_errors(e, all_t, all_w, w, t, g), e, w, t};
 }
 
-HVEN_CERT_NOINLINE double error_body(std::span<const double> e) {
-    const double size = norm(e);
-    return size == 0.0 ? 0.0 : defined_or_inf(mul_up(sqrt_up(2.0), size)); // rounding up leaves 0
+double both_triangles(double size) { // rounding up would not leave 0
+    return size == 0.0 ? 0.0 : defined_or_inf(mul_up(sqrt_up(2.0), size));
+}
+
+HVEN_CERT_NOINLINE double error_body(std::span<const ColumnError> columns) {
+    RunningNorm size;
+    for (const ColumnError &e : columns) {
+        size.add(e.bound);
+    }
+    return both_triangles(size.value());
+}
+
+HVEN_CERT_NOINLINE double error_with_body(std::span<const ColumnError> columns,
+                                          std::span<const double> t, double g) {
+    RunningNorm size;
+    RunningNorm all_t;
+    RunningNorm all_w;
+    for (std::size_t j = 0; j < columns.size(); ++j) {
+        all_t.add(t[j]);
+        all_w.add(columns[j].w);
+        size.add(with_solution_errors(columns[j].first, all_t.value(), all_w.value(), columns[j].w,
+                                      t[j], g));
+    }
+    return both_triangles(size.value());
+}
+
+HVEN_CERT_NOINLINE double solution_error_body(const BasisRows &b, std::span<const double> z,
+                                              std::span<const double> a, double unit, double sigma,
+                                              std::span<double> residual) {
+    RunningNorm rho;
+    ExactAccumulator sum;
+    for (std::size_t k = 0; k < residual.size(); ++k) {
+        sum.clear();
+        sum.add_product({unit, a[k]});
+        for (Index p = b.start[k]; p < b.start[k + 1]; ++p) {
+            sum.add_product({b.value[at(p)], z[at(b.position[at(p)])]});
+        }
+        residual[k] = sum.value(); // to nearest; NaN if a factor is not finite
+        rho.add(residual[k] == 0.0 ? 0.0 : add_up(std::fabs(residual[k]), 0.0));
+    }
+    return usable_sigma(sigma) ? defined_or_inf(div_up(rho.value(), sigma)) : kInf;
 }
 
 // R'R = the matrix with entries i <= j, `diagonal(j)` in place of its diagonal. False: a pivot is
@@ -402,6 +448,15 @@ double estimate_smallest(std::span<const double> r, std::size_t n, std::span<dou
     return estimate;
 }
 
+CurvatureBound less_error(double shift, double error) {
+    const double value = sub_dn(shift, error);
+    const bool defined = std::isfinite(value) && value > 0.0;
+    return {defined, defined ? value : 0.0};
+}
+HVEN_CERT_NOINLINE CurvatureBound less_error_body(double shift, double error) {
+    return less_error(shift, error);
+}
+
 HVEN_CERT_NOINLINE EigenvalueBound eigenvalue_body(std::span<const double> matrix, std::size_t n,
                                                    double error, std::span<double> work) {
     EigenvalueBound out;
@@ -454,9 +509,8 @@ HVEN_CERT_NOINLINE EigenvalueBound eigenvalue_body(std::span<const double> matri
         }
         ++out.factorizations;
         if (factorize(matrix, n, r, diagonal)) {
-            const double value = sub_dn(shift, error);
-            out.bound.defined = std::isfinite(value) && value > 0.0;
-            out.bound.value = out.bound.defined ? value : 0.0;
+            out.shift = shift;
+            out.bound = less_error(shift, error);
             return out;
         }
     }
@@ -533,27 +587,82 @@ void ReducedColumnSums::reset(Index rows) {
     w = {};
 }
 
-double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d,
-                            const DirectionResiduals &r, double sigma, double negative_curvature,
-                            ReducedColumnSums &sums) {
+ColumnError reduced_column_error(const ReducedBasis &basis, const ReducedDirection &d,
+                                 const DirectionResiduals &r, double sigma,
+                                 double negative_curvature, ReducedColumnSums &sums) {
     check_basis(basis);
     check_direction(basis, d);
     check_residuals(basis, r);
     check_size(sums.y.size(), at(basis.a.rows), "the sums by row");
     check_size(sums.z.size(), at(basis.a.rows), "the sums by basic column");
     if (!FpEnvGuard::supported()) {
-        return kInf;
+        return {};
     }
     const FpEnvGuard guard;
     return column_body(basis, d, r, sigma, negative_curvature, sums);
 }
 
-double reduced_error_bound(std::span<const double> column_bounds) {
+double reduced_error_bound(std::span<const ColumnError> columns) {
     if (!FpEnvGuard::supported()) {
         return kInf;
     }
     const FpEnvGuard guard;
-    return error_body(column_bounds);
+    return error_body(columns);
+}
+
+double reduced_error_bound(std::span<const ColumnError> columns, std::span<const double> t,
+                           double negative_curvature) {
+    check_size(t.size(), columns.size(), "the bounds of the errors of the columns");
+    if (!FpEnvGuard::supported()) {
+        return kInf;
+    }
+    const FpEnvGuard guard;
+    return error_with_body(columns, t, negative_curvature);
+}
+
+BasisRows basis_rows(const ReducedBasis &basis) {
+    check_basis(basis);
+    const SparseColumns &a = basis.a;
+    const Index n = a.cols();
+    BasisRows out;
+    out.start.assign(at(a.rows) + 1, 0);
+    const auto each = [&](const auto &entry) { // of B, column by column
+        for (std::size_t k = 0; k < basis.basic.size(); ++k) {
+            const Index label = basis.basic[k];
+            if (label >= n) {
+                entry(at(label - n), k, -1.0);
+                continue;
+            }
+            for (Index t = a.start[at(label)]; t < a.start[at(label) + 1]; ++t) {
+                entry(at(a.row[at(t)]), k, a.value[at(t)]);
+            }
+        }
+    };
+    each([&](std::size_t row, std::size_t, double) { ++out.start[row + 1]; });
+    std::partial_sum(out.start.begin(), out.start.end(), out.start.begin());
+    out.position.resize(at(out.start.back()));
+    out.value.resize(at(out.start.back()));
+    std::vector<Index> next(out.start.begin(), out.start.end() - 1);
+    each([&](std::size_t row, std::size_t k, double v) {
+        const std::size_t p = at(next[row]++);
+        out.position[p] = static_cast<Index>(k);
+        out.value[p] = v;
+    });
+    return out;
+}
+
+double solution_error_bound(const BasisRows &rows, std::span<const double> z,
+                            std::span<const double> a, double unit, double sigma,
+                            std::span<double> residual) {
+    const std::size_t m = rows.start.empty() ? 0 : rows.start.size() - 1;
+    check_size(z.size(), m, "the solution");
+    check_size(a.size(), m, "the column by row");
+    check_size(residual.size(), m, "the exact residual");
+    if (!FpEnvGuard::supported()) {
+        return kInf;
+    }
+    const FpEnvGuard guard;
+    return solution_error_body(rows, z, a, unit, sigma, residual);
 }
 
 EigenvalueBound bound_smallest_eigenvalue(std::span<const double> matrix, Index n, double error,
@@ -568,6 +677,14 @@ EigenvalueBound bound_smallest_eigenvalue(std::span<const double> matrix, Index 
     }
     const FpEnvGuard guard;
     return eigenvalue_body(matrix, at(n), error, work);
+}
+
+CurvatureBound shift_less_error(double shift, double error) {
+    if (!FpEnvGuard::supported()) {
+        return {};
+    }
+    const FpEnvGuard guard;
+    return less_error_body(shift, error);
 }
 
 } // namespace hven::detail::cert

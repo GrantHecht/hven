@@ -189,8 +189,9 @@ Pass pass(const Problem &p, std::size_t count, const Row &z, const Row &y) {
 }
 
 struct Reduced {
-    std::vector<double> matrix; // column-major, both triangles
-    std::vector<double> column; // e_j
+    std::vector<double> matrix;     // column-major, both triangles
+    std::vector<double> column;     // e_j
+    std::vector<ColumnError> parts; // e_j and its parts
     double error = 0.0;
 };
 // h >= |H_BB|, the largest sum of magnitudes in a row of the basis' part of H. With it a bound of a
@@ -222,10 +223,11 @@ Reduced reduce(const Problem &p, const Rows &z_basic, const Rows &y,
         for (std::size_t i = 0; i <= j; ++i) {
             out.matrix[i + j * k] = out.matrix[j + i * k] = q.r.entry[i];
         }
-        out.column.push_back(reduced_column_bound(p.basis(j + 1), {z, q.h_z, q.h_z_error, y[j]},
-                                                  q.r, p.sigma, h, sums));
+        out.parts.push_back(reduced_column_error(p.basis(j + 1), {z, q.h_z, q.h_z_error, y[j]}, q.r,
+                                                 p.sigma, h, sums));
+        out.column.push_back(out.parts.back().bound);
     }
-    out.error = reduced_error_bound(out.column);
+    out.error = reduced_error_bound(out.parts);
     return out;
 }
 // The structural part of a vector by label.
@@ -454,8 +456,132 @@ TEST(ReducedColumnBound, UndefinedIsInfinite) {
     const Problem p = one_row(1.0, 0.0, 1.0, 4.0);
     EXPECT_EQ(reduce(p, {{-1.0}}, {{kNaN}}).column[0], kInf);
     EXPECT_EQ(reduce(p, {{-1.0}}, {{kInf}}).error, kInf);
-    EXPECT_EQ(reduced_error_bound(std::vector<double>{1.0, kNaN}), kInf);
-    EXPECT_EQ(reduced_error_bound(std::vector<double>{}), 0.0);
+    EXPECT_EQ(reduced_error_bound(std::vector<ColumnError>{{1.0, 1.0}, {kNaN, 1.0}}), kInf);
+    EXPECT_EQ(reduced_error_bound(std::vector<ColumnError>{}), 0.0);
+}
+
+// Three columns, every one with an error of its own in z and in y, so that no term is 0.
+TEST(ReducedColumnBound, FormedAnewFromItsParts) {
+    const Problem p = one_row(1.0, -1.0, 0.5, 4.0, 3);
+    const Reduced r = reduce(p, {{-1.0 + kA}, {-1.0 + 2.0 * kA}, {-1.0 - kA}},
+                             {{1.5 + kA}, {1.5}, {1.5 - 3.0 * kA}}, 1.0);
+    std::vector<double> t;
+    for (const ColumnError &e : r.parts) {
+        EXPECT_GT(e.t, 0.0);
+        EXPECT_GT(e.w, 0.0);
+        EXPECT_GT(e.first, 0.0);
+        EXPECT_GT(e.bound, e.first);
+        t.push_back(e.t);
+    }
+    EXPECT_EQ(reduced_error_bound(r.parts, t, 1.0), r.error);
+    const std::vector<double> none(3, 0.0);
+    const double least = reduced_error_bound(r.parts, none, 1.0);
+    const double by_hand =
+        std::sqrt(2.0) * std::hypot(r.parts[0].first, r.parts[1].first, r.parts[2].first);
+    EXPECT_NEAR(least, by_hand, 1e-12 * by_hand);
+    double before = r.error;
+    for (double &v : t) {
+        v = 0.0;
+        const double now = reduced_error_bound(r.parts, t, 1.0);
+        EXPECT_LT(now, before);
+        before = now;
+    }
+    EXPECT_EQ(before, least);
+}
+
+// The t of the first column is in the T of the second one:
+//   e_1 = g 3 3 = 4.5,   e_2 = T w + W t + g T t = 5 2 + 2 4 + 5 4 / 2 = 28.
+TEST(ReducedColumnBound, TheOtherBoundsAreInTheSumsToo) {
+    const std::vector<ColumnError> parts{{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 2.0, 0.0}};
+    const auto with = [&](const std::vector<double> &t) {
+        return reduced_error_bound(parts, t, 0.5);
+    };
+    EXPECT_NEAR(with({3.0, 4.0}), std::sqrt(2.0) * std::hypot(4.5, 28.0), 1e-12);
+    EXPECT_THROW((void)with({3.0}), std::invalid_argument);
+    EXPECT_EQ(with({3.0, kNaN}), kInf);
+    EXPECT_EQ(with({kInf, 4.0}), kInf);
+}
+
+// ---- the exact residual of a solution ----------------------------------------------------------
+
+// B has the slack of row 0, which is label 2, and the column (0, 2).
+TEST(SolutionErrorBound, TheRowsOfTheBasis) {
+    const Problem p(2, {{1.0, 5.0}, {0.0, 2.0}}, Rows(2, Row(2, 0.0)), {2, 1}, {0});
+    const BasisRows rows = basis_rows(p.basis(1));
+    EXPECT_EQ(rows.start, (std::vector<Index>{0, 1, 2}));
+    EXPECT_EQ(rows.position, (std::vector<Index>{0, 1}));
+    EXPECT_EQ(rows.value, (Row{-1.0, 2.0}));
+    Row residual(2);
+    const Row a{1.0, 5.0};
+    // -z0 + 1/2 and 2 z1 + 5/2
+    const double one = solution_error_bound(rows, Row{0.5 + kA, -1.25}, a, 0.5, 0.25, residual);
+    EXPECT_EQ(residual, (Row{-kA, 0.0}));
+    EXPECT_GE(one, 4.0 * kA);
+    EXPECT_LE(one, 4.0 * kA * (1.0 + 0x1p-48));
+    const Row z{0.5 + 3.0 * kA, -1.25 + 2.0 * kA};
+    const double both = solution_error_bound(rows, z, a, 0.5, 1.0, residual);
+    EXPECT_EQ(residual, (Row{-3.0 * kA, 4.0 * kA}));
+    EXPECT_GE(both, 5.0 * kA); // the length
+    EXPECT_LE(both, 5.0 * kA * (1.0 + 0x1p-48));
+}
+
+// 2^60 + 2^-30 - 2^60: in doubles nothing is left.
+TEST(SolutionErrorBound, TheSumIsExactAndRoundedUp) {
+    const Problem p(3, {{0x1p60, 1.0, 0.0}, {1.0, 0.0, 1.0}, {-0x1p60, 0.0, 0.0}, Row(3, 0.0)},
+                    Rows(4, Row(4, 0.0)), {0, 1, 2}, {3});
+    const BasisRows rows = basis_rows(p.basis(1));
+    Row residual(3);
+    double t = solution_error_bound(rows, Row{1.0, 0x1p-30, 1.0}, Row{0.0, -1.0, -0x1p-30}, 1.0,
+                                    1.0, residual);
+    EXPECT_EQ(residual, (Row{0x1p-30, 0.0, 0.0}));
+    EXPECT_GE(t, 0x1p-30);
+    EXPECT_LT(t, 0x1.0001p-30);
+    // 1 + 2^-60 is 1 to nearest, and the bound has to be above it.
+    t = solution_error_bound(rows, Row{0.0, 0x1p-60, 0.0}, Row{1.0, 0.0, 0.0}, 1.0, 1.0, residual);
+    EXPECT_EQ(residual[0], 1.0);
+    EXPECT_GT(t, 1.0);
+}
+
+TEST(SolutionErrorBound, UndefinedIsInfiniteAndSizesAreChecked) {
+    const Problem p = one_row(1.0, 0.0, 1.0, 4.0);
+    const BasisRows rows = basis_rows(p.basis(1));
+    Row residual(1);
+    const auto bound = [&](double z, double a, double sigma) {
+        return solution_error_bound(rows, Row{z}, Row{a}, 1.0, sigma, residual);
+    };
+    EXPECT_LE(bound(-1.0, 1.0, 1.0), kEta); // nothing is left
+    for (const double bad : {kNaN, kInf, -kInf}) {
+        EXPECT_EQ(bound(bad, 1.0, 1.0), kInf) << bad;
+        EXPECT_EQ(bound(-1.0, bad, 1.0), kInf) << bad;
+    }
+    for (const double sigma : {0.0, -1.0, kNaN, kInf}) {
+        EXPECT_EQ(bound(-1.0, 1.0, sigma), kInf) << sigma;
+    }
+    const auto sizes = [&](const Row &z, const Row &a, std::span<double> r) {
+        return solution_error_bound(rows, z, a, 1.0, 1.0, r);
+    };
+    EXPECT_THROW((void)sizes({}, {1.0}, residual), std::invalid_argument);
+    EXPECT_THROW((void)sizes({1.0}, {}, residual), std::invalid_argument);
+    EXPECT_THROW((void)sizes({1.0}, {1.0}, {}), std::invalid_argument);
+}
+
+TEST(SmallestEigenvalue, TheShiftIsKeptWhereTheErrorIsTooLarge) {
+    const std::vector<double> matrix{1.0};
+    std::vector<double> work(2);
+    const EigenvalueBound good = bound_smallest_eigenvalue(matrix, 1, 0.0, work);
+    ASSERT_TRUE(good.bound.defined);
+    EXPECT_GE(good.shift, good.bound.value);
+    const EigenvalueBound large = bound_smallest_eigenvalue(matrix, 1, 0.75, work);
+    EXPECT_FALSE(large.bound.defined);
+    EXPECT_EQ(large.shift, good.shift);
+    EXPECT_EQ(large.factorizations, good.factorizations);
+    const std::vector<double> negative{-1.0};
+    EXPECT_EQ(bound_smallest_eigenvalue(negative, 1, 0.0, work).shift, 0.0);
+    EXPECT_EQ(shift_less_error(good.shift, 0.0).value, good.bound.value);
+    EXPECT_LT(shift_less_error(0.5, 0x1p-80).value, 0.5); // rounded down
+    EXPECT_FALSE(shift_less_error(0.5, 0.5).defined);
+    EXPECT_FALSE(shift_less_error(0.5, kInf).defined);
+    EXPECT_FALSE(shift_less_error(0.5, kNaN).defined);
 }
 
 TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
@@ -481,7 +607,7 @@ TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
     e.y = {};
     EXPECT_THROW(direction_residuals(p.basis(1), e, r), std::invalid_argument);
     ReducedColumnSums sums; // not reset
-    EXPECT_THROW((void)reduced_column_bound(p.basis(1), d, q.r, 1.0, 0.0, sums),
+    EXPECT_THROW((void)reduced_column_error(p.basis(1), d, q.r, 1.0, 0.0, sums),
                  std::invalid_argument);
 }
 
@@ -507,7 +633,7 @@ TEST(ReducedColumnBound, MarksAndTheDirectionAreChecked) {
         EXPECT_THROW(direction_residuals(p.basis(2), d, r), std::invalid_argument);
         ReducedColumnSums sums;
         sums.reset(1);
-        EXPECT_THROW((void)reduced_column_bound(p.basis(2), d, good_residuals, 1.0, 0.0, sums),
+        EXPECT_THROW((void)reduced_column_error(p.basis(2), d, good_residuals, 1.0, 0.0, sums),
                      std::invalid_argument);
     };
     for (const double own : {1.0 + 0x1p-52, -1.0, 0.0, kNaN}) {
@@ -1047,15 +1173,21 @@ TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
         DirectionResiduals r;
         ReducedColumnSums sums;
         double g = 0.0;
-        double column = 0.0;
+        ColumnError column;
         double error = 0.0;
+        double anew = 0.0;
+        double t = 0.0;
+        Row residual{0.0};
     };
     const auto compute = [&](Result &out) {
         out.g = basic_negative_curvature(p.basis(1), p.hessian());
         direction_residuals(p.basis(1), d, out.r);
         out.sums.reset(1);
-        out.column = reduced_column_bound(p.basis(1), d, out.r, 1.0, out.g, out.sums);
+        out.column = reduced_column_error(p.basis(1), d, out.r, 1.0, out.g, out.sums);
         out.error = reduced_error_bound({&out.column, 1});
+        out.anew = reduced_error_bound({&out.column, 1}, {&out.column.t, 1}, out.g);
+        out.t = solution_error_bound(basis_rows(p.basis(1)), {z.data(), 1}, {&p.value[1], 1}, 1.0,
+                                     1.0, out.residual);
     };
     Result expected;
     compute(expected);
@@ -1064,14 +1196,18 @@ TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
     _mm_setcsr(before | 0x8040U);
     compute(got);
     _mm_setcsr(before);
-    EXPECT_GT(expected.column, 0.0);
+    EXPECT_GT(expected.column.bound, 0.0);
+    EXPECT_EQ(expected.residual, (Row{108.0 * kEta}));
     EXPECT_EQ(got.r.entry, expected.r.entry);
     EXPECT_EQ(got.r.entry_error, expected.r.entry_error);
     EXPECT_EQ(got.r.rho, expected.r.rho);
     EXPECT_EQ(got.r.w, expected.r.w);
     EXPECT_EQ(got.g, expected.g);
-    EXPECT_EQ(got.column, expected.column);
+    EXPECT_EQ(got.column.bound, expected.column.bound);
     EXPECT_EQ(got.error, expected.error);
+    EXPECT_EQ(got.anew, expected.anew);
+    EXPECT_EQ(got.t, expected.t);
+    EXPECT_EQ(got.residual, expected.residual);
 }
 
 TEST(SmallestEigenvalue, TheCallersFlushingDoesNotReachIt) {
