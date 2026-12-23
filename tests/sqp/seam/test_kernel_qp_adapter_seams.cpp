@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 
@@ -87,6 +88,56 @@ class KernelQpAdapterSeams : public ::testing::Test {
     TwoEnds p;
     KernelQpAdapter adapter{QpOptions{}};
 };
+
+// min x0 + x1 + x2 on x0 - e x2 = 1 and x1 - e x2 = 1 with e = 2^-53, 0 <= x <= 4. The multiplier
+// of x2 at its lower bound is 1 + 2 e: the kernel's sum is rounded to 1, that of the reading is
+// not. The kernel is said to have called this point inexact, and the reading holds. The answer
+// stays inexact, for the kernel's reason, and given are the multipliers that were read. The solver
+// takes the step, for the numbers of the reading are good.
+TEST_F(KernelQpAdapterSeams, AReadingThatHoldsDoesNotRaiseWhatTheKernelSays) {
+    QpProblem qp;
+    qp.g = Vec::Constant(3, 1.0);
+    qp.H = SpMatRM(3, 3);
+    qp.Ae = SpMatRM(2, 3);
+    qp.Ae.insert(0, 0) = 1.0;
+    qp.Ae.insert(0, 2) = -0x1p-53;
+    qp.Ae.insert(1, 1) = 1.0;
+    qp.Ae.insert(1, 2) = -0x1p-53;
+    qp.be = Vec::Constant(2, 1.0);
+    qp.Ai = SpMatRM(0, 3);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Zero(3);
+    qp.upper = Vec::Constant(3, 4.0);
+    KernelQpAnswer a = adapter.solve({.qp = qp});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.solution.z(2), 1.0);
+
+    Seam::on_result = [](int, KernelResult &r) {
+        ASSERT_EQ(r.status, KernelStatus::kOptimal);
+        r.status = KernelStatus::kInexact;
+        r.reason = KernelReason::kStationarity;
+        r.finished->caps.failed.add(cert::Cap::kStationarity);
+    };
+    const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+    for (const QpInexactBounds *judge : {static_cast<const QpInexactBounds *>(nullptr), &bounds}) {
+        a = adapter.solve({.qp = qp, .inexact = judge});
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_EQ(a.status, KernelStatus::kInexact);
+        EXPECT_EQ(a.solution.status, QpStatus::kInexact);
+        const TerminalCertificate &c = a.solution.certificate;
+        EXPECT_FALSE(c.holds);
+        EXPECT_EQ(c.reason, QpCertificateRefusal::kStationarity);
+        EXPECT_EQ(c.failed, 1U << static_cast<unsigned>(QpCertificateRefusal::kStationarity));
+        EXPECT_EQ(a.solution.inexact_reason,
+                  public_inexact_reason(QpCertificateRefusal::kStationarity));
+        EXPECT_EQ(a.solution.z(2), 1.0 + 0x1p-52);
+    }
+    EXPECT_EQ(adapter.counters().inexact_read_optimal, 2);
+    EXPECT_EQ(adapter.counters().inexact, 2);
+    EXPECT_EQ(adapter.counters().optimal, 1);
+    expect_sums();
+}
 
 TEST_F(KernelQpAdapterSeams, AStepTwiceWorseThanNoneIsRefused) {
     KernelResult first;

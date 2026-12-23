@@ -735,41 +735,6 @@ TEST(KernelQpAdapter, AnInexactAnswerIsGivenOrRefusedByTheRuleOfTheSolver) {
     expect_sums(adapter.counters());
 }
 
-// min 3 Y x0 - Y x1 on 3 x0 = 1, x1 = 1, with Y = 2^32. No double meets the row: at the nearest one
-// it is missed by 2^-54, and with its multiplier -Y that is a gap of 2^-22 or more, beyond the
-// kernel's limit of 1e-7. The reading has no equality rows in its gap, and all of it holds. The
-// answer stays what the kernel has called it.
-TEST(KernelQpAdapter, AReadingThatHoldsDoesNotRaiseWhatTheKernelSays) {
-    Problem p({0x3p32, -0x1p32}, {0.0, 1.0}, {1.0, 1.0});
-    p.equalities({{3.0, 0.0}}, {1.0});
-    KernelQpAdapter adapter{QpOptions{}};
-    KernelQpRequest request{.qp = p.qp};
-    KernelQpAnswer a = adapter.solve(request);
-    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-    EXPECT_NEAR(a.solution.x(0), 1.0 / 3.0, 1e-15);
-    EXPECT_EQ(a.status, kernel::KernelStatus::kInexact);
-    EXPECT_EQ(a.reason, kernel::KernelReason::kComplementarity);
-    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
-    const TerminalCertificate &c = a.solution.certificate;
-    EXPECT_FALSE(c.holds);
-    EXPECT_EQ(c.reason, QpCertificateRefusal::kComplementarity);
-    EXPECT_EQ(c.failed, 1U << static_cast<unsigned>(QpCertificateRefusal::kComplementarity));
-    EXPECT_EQ(c.complementarity, 0.0);
-    EXPECT_EQ(a.solution.inexact_reason,
-              public_inexact_reason(QpCertificateRefusal::kComplementarity));
-    EXPECT_EQ(adapter.counters().inexact_read_optimal, 1);
-    EXPECT_EQ(adapter.counters().inexact, 1);
-    EXPECT_EQ(adapter.counters().optimal, 0);
-
-    // The numbers of the reading decide whether the solver takes the step, and they are good.
-    const QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
-    request.inexact = &bounds;
-    a = adapter.solve(request);
-    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
-    expect_sums(adapter.counters());
-}
-
 // x0 - e x2 = 1 and x1 - e x2 = 1 with e = 2^-53 and all costs 1, so both rows have the price 1.
 // The multiplier of x2 at its lower bound is 1 + e + e. The kernel adds from the left, and each sum
 // is rounded to 1; the reading adds the rows first and has 1 + 2 e. Given is what the kernel
@@ -783,20 +748,6 @@ TEST(KernelQpAdapter, TheMultipliersAreThoseThatTheKernelTested) {
     EXPECT_EQ(list(a.solution.x), (Doubles{1.0, 1.0, 0.0}));
     EXPECT_EQ(list(a.solution.lambda_e), (Doubles{-1.0, -1.0}));
     EXPECT_EQ(list(a.solution.z), (Doubles{0.0, 0.0, 1.0}));
-}
-
-// The same three variables beside the two of AReadingThatHoldsDoesNotRaiseWhatTheKernelSays, which
-// make the answer inexact: given is what was read.
-TEST(KernelQpAdapter, TheMultipliersOfAnInexactAnswerAreThoseThatWereRead) {
-    Problem p({1.0, 1.0, 1.0, 0x3p32, -0x1p32}, {0.0, 0.0, 0.0, 0.0, 1.0},
-              {4.0, 4.0, 4.0, 1.0, 1.0});
-    p.equalities(
-        {{1.0, 0.0, -0x1p-53, 0.0, 0.0}, {0.0, 1.0, -0x1p-53, 0.0, 0.0}, {0.0, 0.0, 0.0, 3.0, 0.0}},
-        {1.0, 1.0, 1.0});
-    const KernelQpAnswer a = solve(p.qp);
-    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
-    EXPECT_EQ(a.solution.status, QpStatus::kInexact);
-    EXPECT_EQ(a.solution.z(2), 1.0 + 0x1p-52);
 }
 
 TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
