@@ -44,14 +44,25 @@
 /// stationarity of such a variable gets worse by the size of the multiplier, which the relative
 /// test has found within the tolerance of the stationarity. The point and the rows stay as they
 /// are. A certificate of a strict minimizer is not used then: it was for the sides that held. A
-/// variable that is not exactly on its side is not let go. If the second reading is refused too,
-/// its certificate is the one handed back: the stationarity there contains the multipliers that
-/// were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
+/// variable that is not exactly on its side is not let go. NOR ARE SIDES THAT MATTER BESIDE THE
+/// STEP: the tolerance of the stationarity is relative, so where the scale is large the multipliers
+/// can be large in absolute size (KernelQpAnswer::let_go). The sum of |multiplier| times the way to
+/// the other side of the box, window included, is what they could still gain, to first order. It
+/// has to be at most kLetGoShare of the decrease of the model. If it is not, if there is no
+/// decrease, or if a way has no end, the answer stays refused. If the second reading is refused
+/// too, its certificate is the one handed back: the stationarity there contains the multipliers
+/// that were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
 /// without `inexact`.
 ///
 /// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
 namespace hven::detail {
+
+/// The share of the model's decrease that sides which are let go may still be worth. A tenth, as
+/// kInexactAcceptanceFraction: an error of the answer has to be a decade below what it is measured
+/// against. Without such a limit an answer with hardly a step in it could pass, by a large scale
+/// alone, at a point that the nonlinear problem's absolute test does not accept.
+inline constexpr double kLetGoShare = 0.1;
 
 /// Why the kernel gave no answer that can be used. The caller then solves the problem with the
 /// walk.
@@ -128,6 +139,9 @@ struct KernelQpCounters {
     /// Not done, and the answer refused as it was: a variable to be let go was not exactly on its
     /// side.
     Index signs_off_side = 0;
+    /// Not done, and the answer refused as it was: the sides could still gain more than kLetGoShare
+    /// of the model's decrease.
+    Index signs_too_dear = 0;
 
     [[nodiscard]] Index taken() const { return optimal + inexact + infeasible; }
 };
@@ -196,6 +210,18 @@ enum class ZeroComparison : std::uint8_t {
     kUnproved,
 };
 
+/// What the sides to be let go are worth (A SIDE THAT IS LET GO).
+struct LetGoMeasure {
+    double multiplier = 0.0; ///< the largest of their multipliers, in absolute size
+    double relative = 0.0;   ///< the same over TerminalCertificate::data_scale
+    /// The sum of |multiplier| times the way to the other side, rounded up. +inf: a way has no end.
+    double gain = 0.0;
+    /// The decrease of the model, rounded down, from its value 0 at x = 0. Without
+    /// KernelQpRequest::compare_with_zero ZeroStepReading::allowance is added, the price of closing
+    /// the rows that 0 misses.
+    double decrease = 0.0;
+};
+
 struct KernelQpAnswer {
     KernelQpRefusal refusal = KernelQpRefusal::kNone;
     [[nodiscard]] bool usable() const { return refusal == KernelQpRefusal::kNone; }
@@ -229,6 +255,9 @@ struct KernelQpAnswer {
     /// order; x is exactly on the side. `solution` does not tell them from a variable that was free
     /// on its bound before. Empty without an answer.
     std::vector<Index> sides_let_go;
+    /// Of those sides, and also where they were not let go because they are worth too much. All 0
+    /// where no side came into question.
+    LetGoMeasure let_go;
 
     ZeroComparison against_zero = ZeroComparison::kNotRead;
     /// The numbers of the last point: that of `solution`, with its multipliers, if there is an

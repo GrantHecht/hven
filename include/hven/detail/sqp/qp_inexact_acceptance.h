@@ -34,9 +34,11 @@
 // loosens the qp.* tolerances weakens the QP's certificates and this bound with them, and the
 // NLP's claims stay guarded by the NLP test, its dual-sign conjunct included (deriving the QP
 // tolerances from the SQP's is queued as separate work: docs/notes/2026-12-qp-certificate-driver-
-// contract.md section 7). A defect a decade under the NLP's own resolution is
-// invisible to every NLP test,
-// and because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
+// contract.md section 7). The readings S and D are relative to the data scale
+// s = max(1, ||g||inf, ||Hx||inf), the NLP's test of the stationarity is absolute. So only where s
+// is near 1 is an accepted defect a decade under the NLP's own resolution and invisible to its
+// tests; where s is large it can be s times larger, and the NLP's test, which prices anew, sees it.
+// Because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
 // the rule is a subset of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
 // Curtis-Johnson-Robinson-Waechter 2014 (2.17)) at kappa = 0.1, the funnel supplying the model
 // reduction. It names no gray-row constant and no far-field forcing term.

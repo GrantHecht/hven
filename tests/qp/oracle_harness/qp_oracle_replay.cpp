@@ -22,7 +22,8 @@
 //                 1e-6. Not in a build with HVEN_FP_MODE=FAST.
 //   kernel_plain  the same without that comparison, as for every other subproblem
 //   kernel_judged as kernel, and an inexact answer has to meet the SQP driver's default bounds: one
-//                 that does not is refused, and a side can be let go for them (signs_freed)
+//                 that does not is refused, and a side can be let go for them (signs_freed). For
+//                 the elastic rungs, `_rung<number>` in the dump's name, x = 0 is no reference
 // A dump whose `result` line carries `src=external` (corpus B, written by mm_convert.py) runs on
 // default-constructed QpOptions instead of the dumped opts line.
 //
@@ -523,7 +524,14 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
     HVEN_QPH_KERNEL_PUT(inexact_read_optimal)
     HVEN_QPH_KERNEL_PUT(signs_freed)
     HVEN_QPH_KERNEL_PUT(signs_off_side)
+    HVEN_QPH_KERNEL_PUT(signs_too_dear)
 #undef HVEN_QPH_KERNEL_PUT
+    if (a.let_go.multiplier > 0.0) {
+        o.k.emplace_back("let_go_multiplier", a.let_go.multiplier);
+        o.k.emplace_back("let_go_relative", a.let_go.relative);
+        o.k.emplace_back("let_go_gain", a.let_go.gain);
+        o.k.emplace_back("let_go_decrease", a.let_go.decrease);
+    }
     o.k.emplace_back("zero_missed", a.zero.missed);
     o.k.emplace_back("zero_value_hi", a.zero.value_hi);
     o.k.emplace_back("zero_allowance", a.zero.allowance);
@@ -532,6 +540,17 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
     o.k.emplace_back("against_zero", static_cast<double>(static_cast<int>(a.against_zero)));
     o.k.emplace_back("zero_first_excess", a.zero_first_excess);
     return o;
+}
+#endif
+
+#ifdef HVEN_QPH_KERNEL
+// `rung_algebra` is the site of a main subproblem that is solved again.
+bool is_elastic_rung(const std::string &dump_path) {
+    const std::string name = std::filesystem::path(dump_path).filename().string();
+    const std::string tag = "_rung";
+    const std::size_t at = name.rfind(tag);
+    return at != std::string::npos && at + tag.size() < name.size() &&
+           name[at + tag.size()] >= '0' && name[at + tag.size()] <= '9';
 }
 #endif
 
@@ -597,7 +616,10 @@ int main(int argc, char **argv) {
                 o = run_ssn(d, opts);
 #ifdef HVEN_QPH_KERNEL
             } else if (arm == "kernel" || arm == "kernel_plain" || arm == "kernel_judged") {
-                o = run_kernel(d, opts, arm != "kernel_plain", arm == "kernel_judged");
+                const bool judged = arm == "kernel_judged";
+                o = run_kernel(d, opts,
+                               arm != "kernel_plain" && !(judged && is_elastic_rung(dump_path)),
+                               judged);
 #endif
             } else {
                 std::fprintf(stderr, "qp_oracle_replay: unknown arm %s\n", arm.c_str());

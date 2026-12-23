@@ -377,6 +377,7 @@ struct KernelQpAdapter::Impl {
     Refusal repeat(Call &c, KernelResult &r, QpSolution &s);
     Refusal prove(Call &c, const KernelResult &r, QpSolution &s) const;
     Refusal read(Call &c, const KernelResult &r, QpSolution &s);
+    static double decrease_of(const Call &c);
     Refusal read_once(Call &c, const KernelResult &r, QpSolution &s,
                       const std::vector<Index> &freed);
 };
@@ -484,8 +485,12 @@ TerminalCertificate judged_reading(const QpInexactBounds &b, const QpSolution &s
 // more. That needs `priced`, the multipliers as the reading formed them and not as the kernel gave
 // them: there the one of a held side is all that the other terms leave over. The rows stay out of
 // it: their multipliers go into the test of the nonlinear problem.
+//
+// That tolerance is relative, so with a large scale the multipliers can be large. `m` gets what the
+// sides could still gain, for may_let_go. An infinite way to the other side is an infinite gain.
 std::vector<Index> sides_to_free(const QpInexactBounds &b, const QpSolution &refused,
-                                 const QpSolution &given, const Vec &priced) {
+                                 const QpSolution &given, const Vec &priced, const Vec &lower,
+                                 const Vec &upper, LetGoMeasure &m) {
     std::vector<Index> out;
     const TerminalCertificate reading = judged_reading(b, refused);
     if (reading.fails(QpCertificateRefusal::kSign) || !(reading.sign <= b.sign) ||
@@ -499,7 +504,21 @@ std::vector<Index> sides_to_free(const QpInexactBounds &b, const QpSolution &ref
             out.push_back(j);
         }
     }
+    const cert::FpEnvGuard guard;
+    for (const Index j : out) {
+        const double wrong = std::abs(priced(j));
+        m.multiplier = std::max(m.multiplier, wrong);
+        m.gain = cert::add_up(m.gain, cert::mul_up(wrong, cert::sub_up(upper(j), lower(j))));
+    }
+    m.relative = m.multiplier / reading.data_scale;
     return out;
+}
+
+// Rounded against the answer. The gain is above 0, so without a decrease it is too large; and so it
+// is if it is not finite, for the other side of the comparison always is or is below 0.
+bool may_let_go(const LetGoMeasure &m) {
+    const cert::FpEnvGuard guard;
+    return m.gain <= cert::mul_dn(kLetGoShare, m.decrease);
 }
 
 // From x = 0, with the equality rows and those sides that held `r` and are 0 themselves.
@@ -793,6 +812,22 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     return Refusal::kNone;
 }
 
+// The decrease of the model that the step of a main subproblem promises: from the value 0 at x = 0
+// to that of the point last compared with 0, rounded down.
+//
+// Where the caller says that 0 is no reference, the value at x is no measure of the step: in an
+// elastic problem it contains the cost of the slacks and is above 0 for good steps too, because 0
+// misses the rows that the slacks are there for. The price of closing these rows is added then, to
+// first order and rounded down (ZeroStepReading::allowance). It is at most what the slacks that
+// close them at x = 0 would cost as long as no multiplier is larger than the weight of the slacks.
+// If one is, the sum can be more than the step has gained, and too few answers are refused here.
+// It is never more than without this test: it can only refuse.
+double KernelQpAdapter::Impl::decrease_of(const Call &c) {
+    const cert::FpEnvGuard guard;
+    const ZeroStepReading &zero = c.answer.zero;
+    return cert::sub_dn(c.request.compare_with_zero ? 0.0 : zero.allowance, zero.value_hi);
+}
+
 Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &s) {
     const QpInexactBounds *b = c.request.inexact;
     QpSolution given;
@@ -803,8 +838,15 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     if (why != Refusal::kInexactRefused) {
         return why;
     }
-    std::vector<Index> freed = sides_to_free(*b, s, given, c.priced);
+    LetGoMeasure measure;
+    std::vector<Index> freed = sides_to_free(*b, s, given, c.priced, c.lower, c.upper, measure);
     if (freed.empty()) {
+        return why;
+    }
+    measure.decrease = decrease_of(c);
+    c.answer.let_go = measure;
+    if (!may_let_go(measure)) {
+        ++count.signs_too_dear;
         return why;
     }
     // Off its side by whatever amount, the variable has an error of the complementarity that would

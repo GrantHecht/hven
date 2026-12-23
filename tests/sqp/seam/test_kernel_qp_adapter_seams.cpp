@@ -388,6 +388,60 @@ class KernelQpAdapterSigns : public KernelQpAdapterSeams {
         return adapter.solve(
             {.qp = qp, .radius = radius, .inexact = &bounds, .compare_with_zero = false});
     }
+    // x3 in [1, 1] with the cost `g3`, beside the three.
+    void hold_at_one(double g3) {
+        widen(g3, 1.0, 1.0);
+        const auto end = Seam::on_result;
+        Seam::on_result = [this, end](int solve, KernelResult &r) {
+            end(solve, r);
+            r.x.push_back(1.0);
+            r.labels.state.push_back(kernel::LabelState::kNonbasic);
+            r.labels.side.push_back(kernel::NonbasicSide::kLower);
+            r.bound_multipliers.push_back(qp.g(3));
+        };
+    }
+    // x3 >= 0 with the cost `weight` closes the row x2 + x3 = 2. g2 is such that x2 = 1 stays.
+    void elastic(double weight) {
+        widen(weight, 0.0, 16.0);
+        qp.g(2) = weight - 1.0;
+        qp.Ae = SpMatRM(1, 4);
+        qp.Ae.insert(0, 2) = 1.0;
+        qp.Ae.insert(0, 3) = 1.0;
+        qp.be = Vec::Constant(1, 2.0);
+        const auto end = Seam::on_result;
+        Seam::on_result = [weight, end](int solve, KernelResult &r) {
+            end(solve, r);
+            r.x.push_back(1.0);
+            r.labels.state.push_back(kernel::LabelState::kBasic);
+            r.labels.side.push_back(kernel::NonbasicSide::kLower);
+            r.bound_multipliers.push_back(0.0);
+            r.labels.state.push_back(kernel::LabelState::kNonbasic); // the row
+            r.labels.side.push_back(kernel::NonbasicSide::kLower);
+            r.row_multipliers = {weight};
+        };
+    }
+    void widen(double g3, double lower, double upper) {
+        const auto wide = [](const Vec &v, double last) {
+            Vec w(4);
+            w << v, last;
+            return w;
+        };
+        qp.H = SpMatRM(4, 4);
+        qp.H.insert(2, 2) = 1.0;
+        qp.g = wide(qp.g, g3);
+        qp.lower = wide(qp.lower, lower);
+        qp.upper = wide(qp.upper, upper);
+        qp.Ae = SpMatRM(0, 4);
+        qp.Ai = SpMatRM(0, 4);
+    }
+    void expect_usable_with_decrease(double decrease, bool compare_with_zero) {
+        const KernelQpAnswer a =
+            adapter.solve({.qp = qp, .inexact = &bounds, .compare_with_zero = compare_with_zero});
+        ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+        EXPECT_EQ(a.sides_let_go, std::vector<Index>{1});
+        EXPECT_LE(a.let_go.decrease, decrease);
+        EXPECT_GE(a.let_go.decrease, decrease * (1.0 - 0x1p-40));
+    }
     void expect_refused() {
         const KernelQpAnswer a = ask();
         EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
@@ -623,7 +677,12 @@ TEST_F(KernelQpAdapterSigns, ARowKeepsTheAbsoluteLimit) {
 TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
     qp.H.coeffRef(2, 2) = -1.0;
     qp.g(2) = 1.0;
-    const auto end = Seam::on_result;
+    qp.lower(0) = -0x1p-19; // the model goes down by 2 along x0, and up by 1/2 along x2
+    const auto end_at_zero = Seam::on_result;
+    const auto end = [&](int solve, KernelResult &r) {
+        end_at_zero(solve, r);
+        r.x[0] = qp.lower(0);
+    };
     cert::SecondOrder report = cert::SecondOrder::kUnverified;
     Seam::on_result = [&](int solve, KernelResult &r) {
         end(solve, r);
@@ -663,6 +722,138 @@ TEST_F(KernelQpAdapterSigns, AVariableOffItsSideIsNotLetGo) {
     end_at(8.0 - 0x1p-50, kernel::NonbasicSide::kUpper);
     expect_refused();
     EXPECT_EQ(adapter.counters().signs_off_side, 2);
+}
+
+// HOW MUCH A SIDE MAY BE WORTH. Here x1 could gain 2^-10 times its way of 8, and the model goes
+// down by 1/2.
+TEST_F(KernelQpAdapterSigns, WhatASideLetGoIsWorthIsReported) {
+    const KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.let_go.multiplier, 0x1p-10);
+    EXPECT_EQ(a.let_go.relative, 0x1p-30);
+    EXPECT_GE(a.let_go.gain, 0x1p-7);
+    EXPECT_LE(a.let_go.gain, 0x1p-7 * (1.0 + 0x1p-50));
+    EXPECT_LE(a.let_go.decrease, 0.5);
+    EXPECT_GE(a.let_go.decrease, 0.5 * (1.0 - 0x1p-50));
+    EXPECT_EQ(adapter.counters().signs_too_dear, 0);
+
+    qp.g(1) = -0x1p-21; // within the absolute limit: no side comes into question
+    EXPECT_EQ(ask().let_go.multiplier, 0.0);
+}
+
+// Near the end of a solve: hardly a step is left, and the scale is still 2^20. The multiplier is a
+// thousand times the absolute limit, and no test but this one stands in the way.
+TEST_F(KernelQpAdapterSigns, WithHardlyADecreaseLeftASideIsNotLetGo) {
+    const double step = 0x1p-20;
+    qp.g(2) = -step;
+    const auto end = Seam::on_result;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x[2] = step;
+    };
+    const KernelQpAnswer a = adapter.solve({.qp = qp, .inexact = &bounds}); // 0 is the reference
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_TRUE(a.sides_let_go.empty());
+    EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-10); // refused as it was read
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+    EXPECT_GT(a.let_go.decrease, 0.0);
+    EXPECT_LE(a.let_go.decrease, 0x1p-41);
+    expect_sums();
+}
+
+// The largest way that is a tenth of the decrease: 0.05 / 2^-10 = 51.2.
+TEST_F(KernelQpAdapterSigns, ASideMayBeWorthATenthOfTheDecrease) {
+    qp.upper(1) = 51.1875;
+    ASSERT_TRUE(ask().usable());
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+    qp.upper(1) = 51.21875;
+    const KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+    qp.upper(1) = 1e3; // the way ends at the radius, too
+    EXPECT_FALSE(ask().usable());
+    EXPECT_TRUE(ask(8.0).usable());
+    expect_sums();
+}
+
+// Two sides that are worth 3/4 of the tenth each.
+TEST_F(KernelQpAdapterSigns, TheSidesAreCountedTogether) {
+    qp.upper(1) = 38.0;
+    ASSERT_TRUE(ask().usable());
+    qp.g(0) = kWrong;
+    qp.g(2) = -0x1p20;
+    qp.H.coeffRef(2, 2) = 0x1p40;
+    qp.upper(0) = 38.0;
+    const auto end = Seam::on_result;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        r.x[2] = 0x1p-20; // the decrease is 1/2 as before
+    };
+    const KernelQpAnswer both = ask();
+    EXPECT_EQ(both.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(both.let_go.multiplier, 0x1p-10);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+    qp.upper(0) = 1.0;
+    const KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.sides_let_go, (std::vector<Index>{0, 1}));
+}
+
+TEST_F(KernelQpAdapterSigns, ASideWithoutAnotherSideIsNotLetGo) {
+    qp.upper(1) = kInf;
+    const KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(a.let_go.gain, kInf);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+    ASSERT_TRUE(ask(8.0).usable()); // the radius ends the way
+    expect_sums();
+}
+
+// Both sides are finite, and the product is not.
+TEST_F(KernelQpAdapterSigns, AGainThatOverflowsIsNoGain) {
+    qp.g(0) = 0x1p60;
+    qp.g(1) = -0x1p30;
+    qp.upper(1) = 0x1p1000;
+    const KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(a.let_go.multiplier, 0x1p30);
+    EXPECT_EQ(a.let_go.gain, kInf);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+}
+
+// The model is above its value at 0: x3 is held at 1 and costs 3.
+TEST_F(KernelQpAdapterSigns, WithoutADecreaseNoSideIsLetGo) {
+    hold_at_one(3.0);
+    const KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_LE(a.let_go.decrease, -2.5);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+    qp.g(3) = -3.0;
+    expect_usable_with_decrease(3.5, false);
+}
+
+// An elastic problem in small: the row x2 + x3 = 2 with the slack x3 >= 0, which costs 3. The
+// answer is x2 = 1 and x3 = 1, where the model is at 5.5, and at x2 = 0 the slack would cost 6. The
+// price of the row is 3, so 6 - 5.5 is the decrease. Compared with 0, which misses the row, there
+// is none.
+TEST_F(KernelQpAdapterSigns, AnElasticProblemIsMeasuredWithThePriceOfItsRows) {
+    elastic(3.0);
+    expect_usable_with_decrease(0.5, false);
+    KernelQpAnswer a = adapter.solve({.qp = qp, .inexact = &bounds});
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_LE(a.let_go.decrease, -5.5);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 1);
+
+    // This decrease can be too small as well: its tenth over 2^-10 is a way of 51.2.
+    qp.upper(1) = 51.1875;
+    ASSERT_TRUE(ask().usable());
+    qp.upper(1) = 51.21875;
+    a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_GT(a.let_go.decrease, 0.49);
+    EXPECT_EQ(adapter.counters().signs_too_dear, 2);
+    expect_sums();
 }
 
 // What the kernel gives as the multiplier does not decide: the reading forms it from the other

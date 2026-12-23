@@ -73,6 +73,10 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. `kernel_judged` is `kernel`
 with the default bounds of the SQP driver for an inexact answer: one that misses them is refused, and `k signs_freed`
 is 1 for an answer that meets them after sides were let go; such an answer is `inexact`, never `optimal`.
+For an elastic rung (`_rung<number>` in the dump's name) `kernel_judged` does not compare with x = 0, as the driver
+would not. `k signs_too_dear` is 1 where the sides stayed because they could still gain more than a tenth of the model's
+decrease; `k let_go_multiplier`, `let_go_relative`, `let_go_gain` and `let_go_decrease` (`detail::LetGoMeasure`) are
+there where sides came into question.
 `signs_freed_at K` after `tr_active` names those variables, one index (from 0) a line, and is there only
 then. Of the `k` lines of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
 lists its own. What is new in it:
