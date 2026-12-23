@@ -409,7 +409,9 @@ class Solve {
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
     [[nodiscard]] double largest_reduced_multiplier() const;
-    // kGoOn: two_.newton says whether there is a direction, or nothing to do.
+    // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
+    // step is made for every multiplier but 0, and where it cannot be formed there is nothing to
+    // do.
     Work move_reduced();
     // Makes two_.direction, that of q, conjugate to the labels of the factor.
     Work conjugate(Index q);

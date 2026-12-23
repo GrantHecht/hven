@@ -74,6 +74,11 @@ struct OptimalityState {
     int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a
                                 // reset, x changed
     double newton_size = 0.0;   // largest multiplier of these labels before the last of them
+    // A label just released was put back because its direction led uphill off its side. The next
+    // iteration makes the Newton step, however small the multipliers of these labels are; `asked`
+    // is set in that iteration.
+    bool ask_newton = false;
+    bool asked = false;
     // Of the Newton step: the answer "stationary" was given at this x, for these labels and
     // factors.
     bool stationary = false;

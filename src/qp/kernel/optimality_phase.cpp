@@ -132,6 +132,7 @@ bool Solve::start_optimality() {
     (void)two_.let_go();
     two_.released = -1;
     two_.start_reduced = true;
+    two_.ask_newton = false;
     two_.evaluated.clear();
     two_.booked.clear();
     // The phase goes on from the present point. It has passed cert::read_end_point like the saved
@@ -232,6 +233,7 @@ Solve::Next Solve::optimality_iteration() {
     trace(TraceKind::kIteration, -1, 0.0);
     two_.released = -1; // a direction that is still carried has moved x
     two_.newton = false;
+    two_.asked = std::exchange(two_.ask_newton, false);
     two_.far.clear();
     bool asked_again = false;
     for (int round = 1;; ++round) {
@@ -987,6 +989,12 @@ Solve::Work Solve::follow_direction() {
         OptimalityCounters &c = out_.optimality;
         ++c.releases_turned;
         c.turned_run_max = std::max(c.turned_run_max, two_.turned_run.turned(two_.carried));
+        // A label may be released only at the minimizer over the labels of the factor, and here
+        // that shows: at the minimizer its multiplier has the other sign. A label that was held has
+        // no side to go back to.
+        undo_release();
+        two_.ask_newton = true;
+        return Work::kDone;
     }
     // Only if no entry of H meets the direction twice: a rounded curvature has an error bound.
     out_.optimality.curvature_exact_zero += model.kappa_lo == 0.0 && model.kappa_hi == 0.0 ? 1 : 0;
@@ -1173,7 +1181,8 @@ Solve::Work Solve::follow_direction() {
     const Index q = two_.carried;
     const double entry = q >= 0 ? two_.direction[at(q)] : 1.0;
     const int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
-    if (!cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
+    const bool asked = q < 0 && two_.asked; // such a step may not end the solve
+    if (!asked && !cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
         // Nothing was released: the point is judged, and its multipliers and readings are of use to
         // the caller whatever the answer. It can pass: of a slack the tests read the products of
         // its multiplier with the entries of the row, and here the multiplier itself is read.

@@ -84,7 +84,8 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp
         seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
         seam/test_optimality_phase_seams.cpp
-        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp)
+        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
+        seam/test_release_ledger_seams.cpp)
 else()
     _hven_claim_test_sources(hven_qp_tests test_exact_terminal.cpp test_feasibility_kernel.cpp
         test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
@@ -98,7 +99,8 @@ else()
         seam/test_feasibility_kernel_seams.cpp seam/test_finished_point_seams.cpp
         seam/test_label_change_seams.cpp
         seam/test_optimality_phase_seams.cpp
-        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp)
+        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
+        seam/test_release_ledger_seams.cpp)
 endif()
 # ... and none of its files compiles where NaN and infinity are assumed away.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)

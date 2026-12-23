@@ -219,19 +219,35 @@ double Solve::largest_reduced_multiplier() const {
 Solve::Work Solve::move_reduced() {
     const std::span<const Index> labels = two_.reduced.labels();
     if (is_stationary() || std::none_of(labels.begin(), labels.end(), [&](Index l) {
-            return beyond_tolerance(l, two_.multiplier[at(l)]);
+            const double d = two_.multiplier[at(l)];
+            return two_.asked ? d != 0.0 : beyond_tolerance(l, d);
         })) {
         return Work::kGoOn;
     }
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::loses && testing::OptimalityPhaseSeam::loses(two_.asked)) {
+        two_.reduced.lose();
+        two_.curvature = {};
+    }
+    if (testing::OptimalityPhaseSeam::is_late && testing::OptimalityPhaseSeam::is_late()) {
+        two_.newton_steps = kFullNewtonSteps;
+        two_.newton_size = kInf;
+        two_.curvature = {};
+    }
+#endif
     const bool many = two_.newton_steps >= kFullNewtonSteps;
     const Work formed = form_reduced(many);
     if (formed != Work::kGoOn) {
         return formed;
     }
+    const bool unknown = many && !two_.curvature.defined;
+    if (two_.asked && (!two_.reduced.stands() || unknown)) {
+        return Work::kGoOn; // the choice goes on without the step
+    }
     if (!two_.reduced.stands()) {
         return stop_undecided(&ReducedCounters::stops_no_factor);
     }
-    if (many && !two_.curvature.defined) {
+    if (unknown) {
         return stop_undecided(&ReducedCounters::stops_newton);
     }
     if (many && !(largest_reduced_multiplier() <= kNewtonGain * two_.newton_size)) {

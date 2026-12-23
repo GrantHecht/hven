@@ -380,7 +380,7 @@ struct OptimalityCounters {
     Index released = 0;           ///< labels it let go, the next two together
     Index released_held = 0;      ///< temporaries
     Index released_sides = 0;     ///< working rows and variables on a bound
-    Index releases_undone = 0;    ///< labels put back because the solve ended without a step
+    Index releases_undone = 0;    ///< labels put back without a step
     Index price_weight_reset = 0; ///< columns whose norm is no weight
     Index steps = 0;              ///< of positive length
     Index capped_steps = 0; ///< of these, those a side ended whose pivot is too small to add it
@@ -407,7 +407,7 @@ struct OptimalityCounters {
     bool ascent_unbounded = false; ///< that bound is no double: nothing is claimed
     // Of released_sides, those whose direction, conjugate to the labels that move together, leads
     // uphill off the side: the multiplier of the label has the other sign after a full Newton step
-    // of these.
+    // of these. The label is put back, and that step is made.
     Index releases_turned = 0;
     Index turned_run_max = 0; ///< the most of them in a row on one label
     // Before "unbounded" the sides that the ratio test has passed over are read

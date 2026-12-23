@@ -40,6 +40,8 @@
 ///   - one label is released, first the held one with the largest multiplier in the caller's units,
 ///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
 ///     first. It moves until a side stops it or, at the minimizer along its line, joins the factor.
+///     If its direction leads uphill off its side, it is put back, and the next iteration makes the
+///     Newton step, however small the multipliers of the labels of the factor are.
 /// The last two need a bound that shows the present reduced Hessian to be positive definite. Where
 /// none is found, on fresh factors of the basis, the point is judged as it stands. What the result
 /// then says rests on the tests of the point, with a reduced Hessian that is formed for them alone,

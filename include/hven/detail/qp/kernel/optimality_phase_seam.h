@@ -17,8 +17,9 @@
 // stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
 // the tests, and on_reading the answer of the basis layer to the last reading of the basis. stops
 // ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
-// loop's run over the labels of the factor fail. repeats makes a part of an iteration do nothing
-// but ask for another one. Everything that follows is the production code.
+// loop's run over the labels of the factor fail. loses and is_late take away what the Newton step
+// of these labels rests on. repeats makes a part of an iteration do nothing but ask for another
+// one. Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -67,6 +68,12 @@ struct OptimalityPhaseSeam {
     /// Asked after each run over the labels of the factor: true takes away its matrix and its
     /// bound, as if the reduced Hessian were not positive definite.
     static inline thread_local std::function<bool()> without_matrix{};
+    /// Asked before the labels of the factor make a Newton step, with whether a label that was put
+    /// back has asked for it: true loses the factor and the bound of its curvature.
+    static inline thread_local std::function<bool(bool)> loses{};
+    /// Asked in the same place: true makes this step the first one that needs the bound, and loses
+    /// that.
+    static inline thread_local std::function<bool()> is_late{};
 
     /// Asked before each part of an iteration: true makes this one do nothing but ask for another.
     static inline thread_local std::function<bool()> repeats{};
@@ -86,6 +93,8 @@ struct OptimalityPhaseSeam {
         stops = nullptr;
         carries = nullptr;
         without_matrix = nullptr;
+        loses = nullptr;
+        is_late = nullptr;
         repeats = nullptr;
     }
 };
