@@ -48,9 +48,11 @@ enum class HeldBy : std::uint8_t {
 /// The reading of a point at which nothing was left to release, or at which the optimality phase
 /// could not decide how to go on.
 struct FinishedPoint {
-    /// The four tests: every reading with its limit, the set of those that fail, the scale s, the
-    /// objective and x'Hx enclosed at the returned x for the caller's c and H, and the
-    /// wrong-signed parts of the returned multipliers. `outcome` says whether they were read.
+    /// The tests: every reading, the set of those that fail, the objective and x'Hx enclosed at the
+    /// returned x for the caller's c and H, and the wrong-signed parts of the returned multipliers.
+    /// `outcome` says whether they were read. By column `by_column` says how near the point is to
+    /// the limits of its columns, those in the readings of the tests 2 to 4 are NaN, and no test
+    /// reads the scale s; with kOneScale each reading has its limit.
     cert::TerminalCaps caps;
     /// The strongest statement that `evidence` allows. It is formed also where a test fails; then
     /// it speaks about H and the working sides only. At an error it was not formed: kUnverified,

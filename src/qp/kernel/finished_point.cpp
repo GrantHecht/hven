@@ -67,8 +67,8 @@ std::vector<cert::Standing> Solve::standing() const {
     return out;
 }
 
-// The four tests come first, and then only what can still change what is said of the second order:
-// a reading of the basis can repair it, and a finished answer is not risked for nothing.
+// The tests come first, and then only what can still change what is said of the second order: a
+// reading of the basis can repair it, and a finished answer is not risked for nothing.
 Solve::Work Solve::judge_finished_point() {
 #ifdef HVEN_TESTING
     move_by(testing::OptimalityPhaseSeam::on_finished_point);

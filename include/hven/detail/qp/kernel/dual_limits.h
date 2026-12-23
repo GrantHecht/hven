@@ -14,7 +14,7 @@
 /// @brief How far the reduced gradient of one column may be from what its place allows.
 ///
 /// With g = c + H x and the row multipliers y, the reduced gradient of column j is
-/// w_j = g_j - a_j'y. Under the rules by column it is measured with
+/// w_j = g_j - a_j'y. By column it is measured with
 ///   m_j = tolerance max(1, |g_j|),
 /// against the gradient entry of the column itself: no other column and no multiplier has a part in
 /// it. F_j bounds the rounding of w_j as cert::multipliers forms it. So a limit follows a factor of

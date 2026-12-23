@@ -70,10 +70,9 @@ struct OptimalityState {
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
     std::vector<std::uint8_t> refused; // by label: may not join this factor without a move
-    // By label, under the rules by column: its step cannot be made here. Whether an end needs it is
-    // asked at the choice. The mark holds like `stationary` for one x, one set of labels of the
-    // factor and one factorization, but a release does not clear it: the other labels have their
-    // turn.
+    // By label, by column only: its step cannot be made here. Whether an end needs it is asked at
+    // the choice. The mark holds like `stationary` for one x, one set of labels of the factor and
+    // one factorization, but a release does not clear it: the other labels have their turn.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
     basis::Index aside_factorization = 0;
@@ -132,9 +131,9 @@ struct OptimalityState {
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
     double largest_entry = 0.0;         // of H
-    // Under the rules by column, in place of `tolerance`. By structural, of the last evaluation of
-    // the multipliers: the limits, and of the rows that the tests of the end would give the
-    // multiplier 0, sum |a_ij y_i| and their number.
+    // By column, in place of `tolerance`. By structural, of the last evaluation of the multipliers:
+    // the limits, and of the rows that the tests of the end would give the multiplier 0, sum |a_ij
+    // y_i| and their number.
     std::vector<cert::ColumnLimit> limit;
     std::vector<double> dropped_sum;
     std::vector<basis::Index> dropped_count;
