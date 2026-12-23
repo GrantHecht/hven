@@ -381,6 +381,10 @@ class Solve {
     Work find_entering(Index r, EnteringChoice &choice);
     // The stop is added where x stands.
     Work zero_step(const Stop &stop);
+    // The Newton step that a label put back has asked for is not made. It was a question, and may
+    // not end the solve: x and everything else is what it was before, and is kept as stationary.
+    [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
+    Work give_up_step();
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
 

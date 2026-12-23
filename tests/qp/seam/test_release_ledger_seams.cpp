@@ -5,6 +5,7 @@
 // has asked for cannot be made, or no such step is asked for. No input is known for which the first
 // happens. Scripted through OptimalityPhaseSeam.
 
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -103,6 +104,68 @@ TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
     EXPECT_EQ(r.optimality.releases_turned, 2);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_NEAR(r.x[0], 90.0, 1e-10);
+}
+
+// y is basic and on its bound, and no column can replace it. The seam gives it a rate towards the
+// bound, too small for a pivot and larger than noise: the step has the length 0 and its side cannot
+// be added.
+TEST_F(AskedNewtonStep, BeforeASideThatCannotBeAddedDoesNotEndTheSolve) {
+    Qp q{{{0.0, 0.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {0.0, 1.0}, {0.0, 5.0}}};
+    q.cost = {-9.0 * kEps, -15.0 * kEps, 0.0};
+    KernelInput in = q.input();
+    const std::vector<hc::Index> outer{0, 2, 4, 4};
+    const std::vector<hc::Index> inner{0, 1, 0, 1};
+    const Point values{1.0, 3.0, 3.0, 10.0};
+    in.hessian = {3, outer.data(), inner.data(), values.data()};
+    in.optimality_tolerance = kEps;
+    in.feasibility_tolerance = kEps;
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kBasic,
+                          LabelState::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    int calls = 0;
+    Phase::on_rates = [&](std::span<double> rate) {
+        if (++calls == 1) {
+            rate[2] = -1e-12 * std::abs(rate[0]);
+        }
+    };
+    const KernelResult r = minimize(in, start, {});
+    EXPECT_GE(calls, 2);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+    EXPECT_EQ(r.x[1], 0.0);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.optimality.releases_turned, 2);
+}
+
+TEST_F(AskedNewtonStep, ToAnEndPointThatFailsDoesNotEndTheSolve) {
+    int calls = 0;
+    Phase::refuses_end_point = [&] { return ++calls == 1; };
+    const KernelResult r = solve(coupled_);
+    EXPECT_GE(calls, 2);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 9.0 * kEps, 1e-22);
+    EXPECT_EQ(r.x[1], 0.0);
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.optimality.releases_turned, 2);
+}
+
+// The direction of x1 is handed on the wrong way round once. The multiplier of x0 is 0, so that
+// there is no step to ask for.
+TEST_F(AskedNewtonStep, IsNotMadeWhereEveryMultiplierIsZero) {
+    Phase::on_direction = [n = 0](std::span<double> d, bool) mutable {
+        if (++n == 1) {
+            for (double &v : d) {
+                v = -v;
+            }
+        }
+    };
+    const KernelResult r = solve({1.0, 0.0, 1.0, {0.0, -1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 1.0}));
+    EXPECT_EQ(r.optimality.releases_turned, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 0);
 }
 
 // A held label is on no side, so that the turned direction is as good as the other one and nothing

@@ -121,6 +121,30 @@ TEST(TurnedRelease, IsTakenBackBesideAnotherLabel) {
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
+// Here x0 may go to 4 kEps only, and ends the Newton step there; x2 has made 4/9 of its own. The
+// multipliers left are -5 kEps of x0, -3 kEps of x1 and -25/9 kEps of x2, all within the limit. The
+// step was asked for once, so x2 makes no other one.
+TEST(TurnedRelease, AsksForOneNewtonStepOnly) {
+    Qp q{{}, {}, {{-1.0, 4.0 * kEps}, kUnit, kFree}};
+    q.cost = {-9.0 * kEps, -15.0 * kEps, -5.0 * kEps};
+    KernelInput in = q.input();
+    const std::vector<hc::Index> outer{0, 2, 4, 5};
+    const std::vector<hc::Index> inner{0, 1, 0, 1, 2};
+    const Point values{1.0, 3.0, 3.0, 10.0, 1.0};
+    in.hessian = {3, outer.data(), inner.data(), values.data()};
+    in.optimality_tolerance = kEps;
+    in.feasibility_tolerance = kEps;
+    KernelStart start;
+    start.kind = StartKind::kWarm;
+    start.labels.state = {LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kSuperbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    in.convex_declared = true; // the sides of x0 and x1 are weakly active, which proves nothing
+    const KernelResult r = minimize(in, start, {});
+    expect_optimal(r, {4.0 * kEps, 0.0, 20.0 / 9.0 * kEps}, 1e-22);
+    EXPECT_EQ(r.optimality.releases_turned, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 1);
+}
+
 // min -x0 with x0 - x1 + x2 = 0 from 0, x2 basic: x2 is on its bound and stops x0 at once, which
 // takes its place in the basis. Then x1 lets both go to 1. A step of length 0, and no direction
 // turned.

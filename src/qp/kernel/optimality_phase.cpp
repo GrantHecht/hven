@@ -932,6 +932,12 @@ Solve::Work Solve::zero_step(const Stop &stop) {
     return add_side(stop, false);
 }
 
+Solve::Work Solve::give_up_step() {
+    keep_stationary();
+    ++out_.reduced.stationary_kept;
+    return Work::kDone;
+}
+
 Solve::Work Solve::follow_direction() {
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_direction) {
@@ -1042,6 +1048,9 @@ Solve::Work Solve::follow_direction() {
             blocker = ratio.binding;
             limit = optimality_step_to(binding, ratio.limit);
         } else if (ratio.limit == 0.0) {
+            if (step_was_asked()) {
+                return give_up_step();
+            }
             return take_end(KernelStatus::kNumericalError, KernelReason::kRankUndecided,
                             EndOf::kTrial);
         } else {
@@ -1119,6 +1128,9 @@ Solve::Work Solve::follow_direction() {
             if (certified || booked) {
                 const cert::EndPoint there = end_point_of_step(x_new_);
                 if (!there.passed) {
+                    if (step_was_asked()) { // so far only x_new_ is another point
+                        return give_up_step();
+                    }
                     const Work work =
                         take_end(KernelStatus::kNumericalError,
                                  KernelReason::kFeasibilityUncertified, EndOf::kTrial);
@@ -1181,8 +1193,8 @@ Solve::Work Solve::follow_direction() {
     const Index q = two_.carried;
     const double entry = q >= 0 ? two_.direction[at(q)] : 1.0;
     const int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
-    const bool asked = q < 0 && two_.asked; // such a step may not end the solve
-    if (!asked && !cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
+    if (!step_was_asked() &&
+        !cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
         // Nothing was released: the point is judged, and its multipliers and readings are of use to
         // the caller whatever the answer. It can pass: of a slack the tests read the products of
         // its multiplier with the entries of the row, and here the multiplier itself is read.
@@ -1193,9 +1205,7 @@ Solve::Work Solve::follow_direction() {
                         EndOf::kTrial);
     }
     if (q < 0) {
-        keep_stationary();
-        ++out_.reduced.stationary_kept;
-        return Work::kDone;
+        return give_up_step();
     }
     if (model.kappa_lo > 0.0) {
         return join_carried();
