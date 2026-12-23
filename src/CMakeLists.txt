@@ -115,6 +115,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/release_ledger.cpp     # detail/qp/kernel/release_ledger.h: no circles
     qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
+    sqp/kernel_qp_adapter.cpp        # detail/sqp/kernel_qp_adapter.h: the kernel for a QpProblem
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
     target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
@@ -306,7 +307,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 92. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 93. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
 # (linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
 # OUT of the PCH on the unmeasured-default footing: it runs at most once per solve, at an infeasible
@@ -342,10 +343,11 @@ endif()
 # HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
 # qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
-# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise). Every source since
-# the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
-# docs/build.md, "History: the source count".
-set(_hven_expected_source_count 92)
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise; its connection to
+# QpProblem added sqp/kernel_qp_adapter.cpp, likewise). Every source since the 29th has stayed OUT
+# of the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
+# "History: the source count".
+set(_hven_expected_source_count 93)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

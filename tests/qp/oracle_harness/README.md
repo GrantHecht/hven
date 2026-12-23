@@ -16,6 +16,8 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `kkt.py` | the independent KKT reading (primal, dual by bounded least squares, second order). |
 | `oracle.py` | per-QP truth from IPOPT (cyipopt), Clarabel, HiGHS; convexity; LP feasibility. |
 | `judge.py` | classifies every (QP, arm). |
+| `kernel_judge.py` | replays QPs under the arms of the active-set kernel, one process at a time, and checks its answers in rational arithmetic; needs no oracle and no package ("The kernel arms"). `kernel_judge_selftest.py` is its test. |
+| `better_point.py` | searches in rational arithmetic for a better point beside each answer of the active-set kernel, one row per QP; its head says what is tried and what "none" does not say. |
 | `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
 | `cert_eval.py`, `cert_curves.py` | offline terminal-certificate readings of every optimal claim in judged passes, and the candidate tests' trade-off curves (`docs/notes/2026-12-qp-terminal-certificate.md`). |
 | `run_pool.py` | the co-run pool (one process per physical core of the machine, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
@@ -63,6 +65,50 @@ Any D4QP file works (`docs/qp-dump-format.md`; the library writes them with
 to `qp-corpus/`) to a list, and optionally a manifest row (`id label problem depth major site kind seq status n me mi bytes sha256`)
 so the tables can group it. An external QP (no SQP options) carries `src=external` on its `result` line
 (`qpio.write_dump`) and is solved on default-constructed `QpOptions`.
+
+## The kernel arms
+
+`kernel`, `kernel_plain` and `kernel_judged` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
+(not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
+the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. `kernel_judged` is `kernel`
+with the default bounds of the SQP driver for an inexact answer: one that misses them is refused, and `k signs_freed`
+is 1 for an answer that meets them after sides were let go; such an answer is `inexact`, never `optimal`.
+For an elastic rung (`_rung<number>` in the dump's name) `kernel_judged` does not compare with x = 0, as the driver
+would not. `k signs_too_dear` is 1 where the sides stayed because they could still gain more than a tenth of the model's
+decrease; `k let_go_multiplier`, `let_go_relative`, `let_go_gain` and `let_go_decrease` (`detail::LetGoMeasure`) are
+there where sides came into question.
+`signs_freed_at K` after `tr_active` names those variables, one index (from 0) a line, and is there only
+then. Of the `k` lines of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
+lists its own. What is new in it:
+
+- `status refused`, with the adapter's reason: there is no answer. `judge.py` counts it with
+  `honest_failure`.
+- `s <name> <word>`: how the kernel ended.
+- `k driver_verdict` with an inexact answer: what the SQP driver would do with it at its default tolerances
+  (`detail::QpInexactVerdict`).
+- `proof_e` and `proof_i` after the vectors: the proof of an "infeasible", for the box with the trust
+  radius: `(Ae'proof_e + Ai'proof_i)'x > be'proof_e + bi'proof_i` for every x in it, `proof_i >= 0`.
+  Not there if the variable bounds cross.
+- `k report` with every "optimal", the ground on which H is taken to curve upwards: 0, its entries show it;
+  1, the caller declared it (`hkc=1` in the dump) and nobody checked it; 2, the kernel certified a strict
+  minimizer. `kernel_judge.py` checks each (`curvature.py`). A declared H that is indefinite by no more
+  than the rounding of its entries is counted on its own and listed, with a bound of its cost in value.
+- `k proof_without_radius` with every "infeasible": 1 if the same proof holds for the variable bounds
+  alone, or if they cross. 0 says only that this proof needs the radius.
+
+```
+cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
+python3 kernel_judge.py run <hven_qp_oracle_replay> list.txt $HVB_DATA/qp-corpus runs/kernel \
+    --arms base,kernel,kernel_plain,kernel_judged --cap 600
+python3 kernel_judge.py judge list.txt $HVB_DATA/qp-corpus runs/kernel --rows kernel.tsv > kernel.md
+python3 better_point.py list.txt $HVB_DATA/qp-corpus runs/kernel better.tsv
+```
+
+or `QPH_PER_ARM=1 run_pool.py replay ...` with the same arms, and then `judge.py` against the oracles
+and `kernel_judge.py judge` for the shares. The script's head says which classes must be empty. Its table
+"read against its own terms" counts the `optimal` of the walk and the kernel whose errors are hidden by a
+large entry elsewhere; it decides nothing. `judge --lifted IDS` gives the main subproblems with the extra variables of a quasi-Newton Hessian a column of their own; the
+manifests show them by a larger `n` than the same problem has in a run with exact Hessians.
 
 ## Reading the table
 

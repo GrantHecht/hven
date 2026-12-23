@@ -74,6 +74,7 @@ Dyadic norm2(const std::vector<Dyadic> &v) {
     return s;
 }
 // bound >= sqrt(square)
+// decode() ends the program with abort() if the bound is not finite.
 bool covers(double bound, const Dyadic &square) {
     return dy_cmp(dy_mul(decode(bound), decode(bound)), square) >= 0;
 }

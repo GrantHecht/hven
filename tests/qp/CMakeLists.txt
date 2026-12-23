@@ -239,6 +239,9 @@ add_executable(hven_qp_oracle_replay oracle_harness/qp_oracle_replay.cpp)
 target_link_libraries(hven_qp_oracle_replay PRIVATE hven::hven)
 target_compile_options(hven_qp_oracle_replay PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_qp_oracle_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    target_compile_definitions(hven_qp_oracle_replay PRIVATE HVEN_QPH_KERNEL=1)
+endif()
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_replay)
 
 # The harness's per-minor companion (qp_trace_replay.cpp): the same replay, one arm, built against
@@ -310,6 +313,11 @@ if(Python3_Interpreter_FOUND)
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio_selftest.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" $<TARGET_FILE:hven_qp_oracle_replay>
             ${_hven_qpio_route})
+    # The checks of the replay's kernel arms (oracle_harness/kernel_judge.py) on answers made by hand.
+    add_test(NAME QpOracleHarness.KernelJudge
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/kernel_judge_selftest.py")
 else()
-    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader is not registered")
+    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader and "
+                   "QpOracleHarness.KernelJudge are not registered")
 endif()

@@ -20,10 +20,11 @@
 //   NEVER when the sign conjunct failed at all -- whichever condition the reading names first
 //   (TerminalCertificate::fails) -- nor when the answer's own multipliers read past the SQP's
 //   optimality_tol in the NLP's absolute stationarity units (TerminalCertificate::dual_sign:
-//   |lambda_j^-| max(1, ||a_j||inf), bounds |z_i^-|; the reading the NLP termination's dual-sign
-//   conjunct takes, so an accepted answer never by itself fails it and no global data scale
-//   dilutes it) (Murray-Prieto: a stationary point with a wrong-signed member is not a usable
-//   direction until the sign is repaired);
+//   |lambda_j^-| max(1, ||a_j||inf), bounds |z_i^-|; over the rows it is the reading that the NLP
+//   termination's dual-sign conjunct takes, so an accepted answer never by itself fails it and no
+//   global data scale dilutes it; that conjunct reads no bound, for the NLP prices the bounds
+//   itself and has a wrong one in its stationarity) (Murray-Prieto: a stationary point with a
+//   wrong-signed member is not a usable direction until the sign is repaired);
 //   and, when the answer's second order is unverified (an H not known convex whose inertia read
 //   at the answer was not a clean agreement), only with nonnegative curvature along the answer,
 //   x'Hx >= 0 (for a step subproblem x is the step d).
@@ -33,9 +34,11 @@
 // loosens the qp.* tolerances weakens the QP's certificates and this bound with them, and the
 // NLP's claims stay guarded by the NLP test, its dual-sign conjunct included (deriving the QP
 // tolerances from the SQP's is queued as separate work: docs/notes/2026-12-qp-certificate-driver-
-// contract.md section 7). A defect a decade under the NLP's own resolution is
-// invisible to every NLP test,
-// and because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
+// contract.md section 7). The readings S and D are relative to the data scale
+// s = max(1, ||g||inf, ||Hx||inf), the NLP's test of the stationarity is absolute. So only where s
+// is near 1 is an accepted defect a decade under the NLP's own resolution and invisible to its
+// tests; where s is large it can be s times larger, and the NLP's test, which prices anew, sees it.
+// Because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
 // the rule is a subset of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
 // Curtis-Johnson-Robinson-Waechter 2014 (2.17)) at kappa = 0.1, the funnel supplying the model
 // reduction. It names no gray-row constant and no far-field forcing term.
@@ -98,7 +101,8 @@ struct QpInexactBounds {
     /// R2': the SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
     double dual_sign = 0.0;
     /// Set on a SCALED solve: the dual-sign reading is re-taken in the caller's units
-    /// (caller_dual_sign) before the verdict, so it is the quantity the NLP's own conjunct reads.
+    /// (caller_dual_sign) before the verdict, so over the rows it is the quantity the NLP's own
+    /// conjunct reads.
     bool caller_units = false;
     DualSignUnits units;
 };

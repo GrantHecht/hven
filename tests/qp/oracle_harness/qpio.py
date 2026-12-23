@@ -354,11 +354,11 @@ def objective(q, x):
     return float(q.g @ x + 0.5 * x @ (q.H @ x))
 
 
-STATUS = {'optimal', 'iteration_limit', 'infeasible', 'numerical_error', 'threw', 'other'}
+STATUS = {'optimal', 'iteration_limit', 'infeasible', 'numerical_error', 'threw', 'other', 'refused'}
 
 
 def load_result(path):
-    r = {'k': {}}
+    r = {'k': {}, 's': {}}
     with open(path) as f:
         lines = f.read().split('\n')
     i = 0
@@ -376,10 +376,12 @@ def load_result(path):
             r['wall'] = float(t[1])
         elif k == 'k':
             r['k'][t[1]] = float(t[2])
-        elif k in ('x', 'lambda_e', 'lambda_i', 'z', 'tr_active'):
+        elif k == 's':
+            r['s'][t[1]] = t[2]
+        elif k in ('x', 'lambda_e', 'lambda_i', 'z', 'tr_active', 'signs_freed_at', 'proof_e', 'proof_i'):
             cnt = int(t[1])
-            v = np.array([float(x) for x in lines[i:i + cnt]], dtype=float) if cnt else np.zeros(0)
-            r[k] = v
+            v = [float(x) for x in lines[i:i + cnt]]
+            r[k] = v if np is None else np.array(v, dtype=float)  # kernel_judge.py runs without numpy
             i += cnt
     return r
 

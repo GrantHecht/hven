@@ -55,6 +55,16 @@ list(APPEND _hven_sqp_sources
     test_warm_ingest_complementarity.cpp
 )
 
+# The active-set QP kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
+set(_hven_sqp_kernel_seam_sources)
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
+    set(_hven_sqp_kernel_seam_sources seam/test_kernel_qp_adapter_seams.cpp)
+else()
+    _hven_claim_test_sources(hven_sqp_tests test_kernel_qp_adapter.cpp
+        seam/test_kernel_qp_adapter_seams.cpp)
+endif()
+
 hven_add_test_executable(hven_sqp_tests
     SOURCES ${_hven_sqp_sources}
     DEFINITIONS
@@ -102,6 +112,7 @@ set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
 hven_add_seam_executable(hven_sqp_seam_tests
     WHOLE_LIBRARY
     SOURCES
+        ${_hven_sqp_kernel_seam_sources}
         seam/test_sqp_equality_basis_seams.cpp
         seam/test_sqp_ladder_seams.cpp
         seam/test_sqp_optimal_answer_seams.cpp
