@@ -582,7 +582,9 @@ Solve::Work Solve::join_together(Index l) {
 #endif
     JoinTrial found;
     const Work work = finish_trial(std::move(run), labels, solver, found);
-    if (!found.factor.stands()) { // so too if the trial was not finished
+    // A trial that was not finished has an empty factor, and that one stands. With factors made
+    // anew the choice begins again, as after its other solves: no refusal is left on them.
+    if (work != Work::kGoOn || found.failed || !found.factor.stands()) {
         return work;
     }
     const bool bound = found.passed;

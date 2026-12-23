@@ -1078,6 +1078,123 @@ TEST_F(HeldTogether, NotWithoutAFactor) {
     EXPECT_EQ(r.reduced.stops_no_factor, 0);
 }
 
+// The same two beside x2 = -x0 - x1, a free basic variable, so that the run over both has solves.
+// `spoil` alters what the forward solves of that run give, up to its end.
+class HeldTogetherWithARow : public HeldTogether {
+  protected:
+    void SetUp() override {
+        HeldTogether::SetUp();
+        q.cost = {-1.5, -1.5, 0.0};
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0};
+        start.labels.state = {S::kNonbasic, S::kNonbasic, S::kBasic, S::kNonbasic};
+        start.labels.side.assign(4, NonbasicSide::kLower);
+    }
+    KernelResult solve_with(const std::function<void(std::span<double>)> &spoil) {
+        spoiled = 0;
+        Lu::on_solve = [this, spoil](Lu::Solve kind, std::span<double> out) {
+            if (spoil && kind == Lu::Solve::kForward && tried.size() == 2 &&
+                events(trace, TraceKind::kStep).size() == 4) {
+                ++spoiled;
+                spoil(out);
+            }
+        };
+        return solve(q, h);
+    }
+    static void expect_minimizer(const KernelResult &r) {
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 1.0, 1e-7);
+        EXPECT_NEAR(r.x[1], 1.0, 1e-7);
+        EXPECT_NEAR(r.x[2], -2.0, 1e-7);
+    }
+    Qp q{{{1.0, 1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {0.0, 10.0}, kFree}};
+    std::vector<Point> h{{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, 0.0}};
+    int spoiled = 0;
+};
+
+TEST_F(HeldTogetherWithARow, TheyJoin) {
+    const KernelResult r = solve_with(nullptr);
+    expect_minimizer(r);
+    EXPECT_EQ(tried, (Labels{0, 1, 0}));
+    EXPECT_EQ(r.reduced.joined_together, 2);
+}
+
+TEST_F(HeldTogetherWithARow, FreshFactors) {
+    const KernelResult r = solve_with([this](std::span<double> out) {
+        if (spoiled <= 2) { // the solution and its refinement
+            out[0] += 1e-3;
+        }
+    });
+    EXPECT_GE(spoiled, 2);
+    expect_minimizer(r);
+}
+
+TEST_F(HeldTogetherWithARow, ASolveThatFails) {
+    const KernelResult r = solve_with(
+        [](std::span<double> out) { out[0] = std::numeric_limits<double>::quiet_NaN(); });
+    EXPECT_GE(spoiled, 1);
+    expect_minimizer(r);
+    EXPECT_EQ(r.reduced.trials_failed, 1);
+    EXPECT_EQ(r.reduced.joined_together, 0);
+}
+
+// The choice is made again with each, and the factorization ends that.
+TEST_F(HeldTogetherWithARow, FreshFactorsAgainAndAgain) {
+    const KernelResult r = solve_with([](std::span<double> out) { out[0] += 1e-3; });
+    EXPECT_GT(spoiled, 4);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+    EXPECT_EQ(r.basis_reason, hven::detail::basis::BasisReason::kSolveResidual);
+    EXPECT_EQ(r.reduced.joined_together, 0);
+}
+
+TEST_F(HeldTogetherWithARow, ARepair) {
+    const KernelResult r = solve_with([this](std::span<double> out) {
+        if (spoiled > 1) {
+            return;
+        }
+        out[0] = std::numeric_limits<double>::quiet_NaN();
+        Lu::on_factorize =
+            [done = false](const Lu::Request &f) mutable -> std::optional<Lu::FactorAnswer> {
+            if (f.object != Lu::Object::kRank || std::exchange(done, true)) {
+                return std::nullopt;
+            }
+            return Lu::FactorAnswer{Lu::Status::kSingular, {{2, 0}}}; // x2, the basic one
+        };
+    });
+    EXPECT_EQ(r.optimality.repaired_columns, 1);
+    expect_minimizer(r);
+}
+
+// With the coupling 2^-7 one step more leads to a point that passes every test. The solve has ended
+// all the same: the basis could not be factorized.
+TEST_F(HeldTogetherWithARow, AnEndIsTheEnd) {
+    for (const double coupling : {0.5, 0x1p-7}) {
+        SCOPED_TRACE(coupling);
+        h[0][1] = h[1][0] = coupling;
+        Lu::on_factorize = nullptr;
+        const KernelResult r = solve_with([this](std::span<double> out) {
+            if (spoiled > 1) {
+                return;
+            }
+            out[0] = std::numeric_limits<double>::quiet_NaN();
+            Lu::on_factorize =
+                [done = false](const Lu::Request &) mutable -> std::optional<Lu::FactorAnswer> {
+                if (std::exchange(done, true)) {
+                    return std::nullopt; // later ones succeed
+                }
+                return Lu::FactorAnswer{Lu::Status::kOutOfStorage, {}};
+            };
+        });
+        EXPECT_GE(spoiled, 1);
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
+        EXPECT_EQ(r.basis_reason, hven::detail::basis::BasisReason::kLuOutOfStorage);
+        EXPECT_FALSE(r.finished.has_value());
+        EXPECT_EQ(r.reduced.joined_together, 0);
+    }
+}
+
 // x2 has a term with each, and no work before both are at their minimizer. For its release a bound
 // is needed.
 TEST_F(HeldTogether, AReleaseAfterItNeedsABound) {
