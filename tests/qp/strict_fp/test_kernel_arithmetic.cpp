@@ -1065,6 +1065,52 @@ TEST(KernelArithmetic, EnclosesTheSumOfTheViolations) {
     EXPECT_LT(widest, 64.0 * 0x1p-53);
 }
 
+// The sum of many equal violations is far off: 0.1 is added 20001 times.
+TEST(KernelArithmetic, EnclosesASumOfManyViolations) {
+    const std::vector<double> x(20001, 0.1);
+    const std::vector<double> none(x.size(), -kInf);
+    const std::vector<double> zero(x.size(), 0.0);
+    const Dyadic sum = dy_mul(decode(0.1), decode(20001.0));
+    const ObjectiveRange r = EndCase{}.violations(x, none, zero);
+    EXPECT_LE(dy_cmp(decode(r.lo), sum), 0);
+    EXPECT_GE(dy_cmp(decode(r.hi), sum), 0);
+    EXPECT_LT(r.hi - r.lo, 1e-7);
+}
+
+// A row of many entries, whose activity is far off: again 0.1, added 20001 times. The side is one
+// that the rounded sum meets and the exact one does not.
+TEST(KernelArithmetic, TheErrorOfALongRowCounts) {
+    const std::size_t n = 20001;
+    const std::vector<double> x(n, 1.0);
+    const std::vector<double> none(n, -kInf);
+    const std::vector<double> all(n, kInf);
+    double rounded = 0.0;
+    for (std::size_t j = 0; j < n; ++j) {
+        rounded += 0.1;
+    }
+    const Dyadic exact = dy_mul(decode(0.1), decode(static_cast<double>(n)));
+    const Dyadic missed = dy_sub(decode(rounded), exact);
+    ASSERT_NE(dy_sign(missed), 0);
+    EndCase c;
+    c.row(rounded, std::vector<double>(n, 0.1), rounded);
+    const ObjectiveRange r = c.violations(x, none, all);
+    EXPECT_EQ(r.lo, 0.0);
+    EXPECT_GE(r.hi, std::fabs(rounded - static_cast<double>(n) * 0.1));
+    EXPECT_LT(r.hi, 1e-6);
+}
+
+// The products are lost, and with them the violation of the row.
+TEST(KernelArithmetic, AViolationThatUnderflowsCounts) {
+    EndCase c;
+    c.row(-kInf, {1e-200, 1e-200}, 0.0);
+    const std::vector<double> none(2, -kInf);
+    const std::vector<double> all(2, kInf);
+    const ObjectiveRange r = c.violations({1e-200, 1e-200}, none, all);
+    EXPECT_EQ(r.lo, 0.0);
+    EXPECT_GT(r.hi, 0.0);
+    EXPECT_LT(r.hi, 1e-300);
+}
+
 TEST(KernelArithmetic, AViolationThatIsNotKnownHasInfiniteEnds) {
     EndCase c;
     c.row(-1.0, {1e300, -1e300}, 1.0);

@@ -65,6 +65,10 @@ void Solve::emit(const TraceEvent &e) {
 
 // ---- state changes ---------------------------------------------------------------------------
 
+// Forms A x anew from the present x, each entry added up from the products of its row, rounded to
+// nearest, in any order. cert::violation_bounds counts on that: its bound has one rounding for each
+// entry of a row. Every change of x comes here. Activities that were carried along from step to
+// step would gather the errors of all steps, and that bound would not hold for them.
 void Solve::refresh_activity() {
     bool all_finite = true;
     for (Index i = 0; i < m_; ++i) {

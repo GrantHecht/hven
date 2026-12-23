@@ -499,7 +499,7 @@ class Solve {
     std::vector<NonbasicSide> side_;  // by label, read where nonbasic
     std::vector<double> shift_;       // by row, read where working: its activity minus its side
     std::vector<double> target_;      // side + shift
-    std::vector<double> activity_;    // A x, always that of x_
+    std::vector<double> activity_;    // A x, always that of x_: see refresh_activity()
     std::vector<double> cost_;        // of the sum of infeasibilities, by label
     std::vector<Violation> violated_; // by increasing label
     std::vector<signed char> beyond_; // by label: -1 below its lower side, +1 above its upper one
