@@ -51,10 +51,10 @@
 ///     If its direction leads uphill off its side, it is put back, and the next iteration makes the
 ///     Newton step, however small the multipliers of the labels of the factor are.
 /// To join without a move and to be released a label needs a bound that shows the present reduced
-/// Hessian to be positive definite. Where
-/// none is found, on fresh factors of the basis, the point is judged as it stands. What the result
-/// then says rests on the tests of the point, with a reduced Hessian that is formed for them alone,
-/// and on nothing that the loop has kept: such an end can be kOptimal. ReducedCounters tells.
+/// Hessian to be positive definite. Where none is found, on fresh factors of the basis, the point
+/// is judged as it stands. What the result then says rests on the tests of the point, with a
+/// reduced Hessian that is formed for them alone, and on nothing that the loop has kept: such an
+/// end can be kOptimal. ReducedCounters tells.
 ///
 /// So it is judged where a multiplier beyond the tolerance has no certified sign and no other label
 /// can be released, where the curvature along a direction has none and the slope is within the

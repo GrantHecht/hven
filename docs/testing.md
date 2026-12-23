@@ -1822,7 +1822,7 @@ under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeam
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
 `SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
 `LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
-`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `DualRuleSeams.*`).
+`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`).
 They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
@@ -1850,7 +1850,8 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
   `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
 * `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
-  join by itself, and `on_trial(run, label)` may alter what is found for it then.
+  join by itself, and `on_trial(run, label)` may alter what is found for it then. Where several labels join together
+  the run is over all of them, and `label` is the first.
 * `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
   as every other refusal ends there.
 * `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
@@ -1868,6 +1869,17 @@ repairs have barred just before it is to enter. **What it is not faithful for:**
 not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
 than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
 chosen place shows what is said of the point there, not that the loop would have to stop.
+
+**Paths without a test.** No input is known that takes these, and no hook above leads to them:
+
+* A held label is refused because its curvature has no certified sign, is released, and at the minimizer along its
+  line, where the curvature has one, gets the trial that it did not have before. Between the two the labels of the
+  factor would have to change so that the sign becomes certain, but each label that joins makes the curvature
+  smaller, and its error does not shrink with it. `on_direction` changes only the direction that is followed, not
+  the one that is read when a label asks to join.
+* With one scale, a label that is released when no other is left has a slope within the tolerance and no sign of its
+  curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
+  leads there.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
