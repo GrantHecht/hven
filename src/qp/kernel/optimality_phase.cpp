@@ -159,18 +159,17 @@ bool Solve::counts_against_the_end(Index l, double multiplier, Reach reach) cons
 }
 
 Solve::Turn Solve::turn_of(Index l, double multiplier) const {
-    if (state(l) != LabelState::kTemporary || !refusal_stands(l) ||
-        two_.refused[at(l)].cause == Refusal::Cause::kNoCurvature) {
+    if (state(l) != LabelState::kTemporary || !may_not_join(l)) {
         return Turn::kNow;
     }
-    const bool by_column = options_.dual_rule != cert::DualRule::kOneScale;
-    if (by_column && !counts_against_the_end(l, multiplier, Reach::kPassing)) {
+    // With one scale there is one limit, and a label that asks here is beyond it.
+    if (!counts_against_the_end(l, multiplier, Reach::kPassing)) {
         return Turn::kNever;
     }
     if ((two_.no_room[at(l)] & kHeld) != 0) {
         return Turn::kLastHeld;
     }
-    return by_column && !counts_against_the_end(l, multiplier) ? Turn::kLast : Turn::kNow;
+    return counts_against_the_end(l, multiplier) ? Turn::kNow : Turn::kLast;
 }
 
 void Solve::renew_limits(Index l) {
@@ -297,6 +296,7 @@ bool Solve::start_optimality() {
         two_.refused.assign(at(total()), {});
         two_.set_aside.assign(at(total()), 0);
         two_.no_room.assign(at(total()), 0);
+        two_.had_its_turn.assign(at(total()), -1);
         two_.gradient_error.assign(at(total()), 0.0);
         two_.product.assign(at(n_), 0.0);
         two_.product_error.assign(at(n_), 0.0);
@@ -909,6 +909,7 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     }
     two_.second_chance_used = true;
     two_.smallest_label = true;
+    ++two_.turn;
     two_.aside = false; // another side can stop them now, and the Newton step
     if (options_.dual_rule != cert::DualRule::kOneScale) {
         two_.stationary = false;
@@ -1051,6 +1052,19 @@ Solve::Work Solve::release() {
         // at a minimizer.
         chosen = choose({{&two_.last, &two_.last_open}, {&two_.held_again, &two_.held_again_open}});
     }
+    const bool again = none && best >= 0 && (two_.no_room[at(best)] & kHeld) != 0;
+    if (chosen == Work::kGoOn && again && two_.had_its_turn[at(best)] == two_.turn) {
+        if ((refused || aside) && !two_.second_chance_used) {
+            two_.only_aside = !refused; // joined together these could end the phase
+            return Work::kAllRefused;
+        }
+        if (two_.no_factor_in != two_.turn) {
+            if (const Work work = join_together(best); work != Work::kGoOn) {
+                return work;
+            }
+            two_.no_factor_in = two_.turn;
+        }
+    }
     if (chosen != Work::kGoOn) {
         return chosen;
     }
@@ -1072,6 +1086,10 @@ Solve::Work Solve::release() {
         two_.released_from = state(best);
         two_.moved = false;
         two_.released_last = none;
+        two_.turn += again ? 0 : 1;
+        if (again) {
+            two_.had_its_turn[at(best)] = two_.turn;
+        }
         out_.reduced.released_last += none ? 1 : 0;
         two_.turned_run.released(best);
         write_release(best);
@@ -1785,9 +1803,7 @@ Solve::Work Solve::follow_direction() {
     if (model.kappa_lo > 0.0) {
         return join_carried();
     }
-    return one_scale && !leaves_the_second_chance()
-               ? stop_undecided(&ReducedCounters::stops_no_curvature)
-               : drop_step();
+    return one_scale ? stop_undecided(&ReducedCounters::stops_no_curvature) : drop_step();
 }
 
 // ---- a new side ------------------------------------------------------------------------------
@@ -1837,6 +1853,7 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
 // The step has been committed. A side whose label does not get out of the basis stays as it is: the
 // label is basic on it, and the next iteration may meet it again.
 Solve::Work Solve::add_side(const Stop &stop, bool moved) {
+    ++two_.turn;
     const Index l = stop.label;
     if (l == two_.carried) {
         (void)two_.let_go();

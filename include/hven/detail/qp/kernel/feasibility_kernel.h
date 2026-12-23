@@ -471,8 +471,9 @@ struct OptimalityCounters {
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
     Index refinements_failed = 0;     ///< the second solve overflowed, and the first ones stay
-    // Under the rules by column: released labels put back or held, because their step could not be
-    // made and their multiplier is within the limit of an end.
+    // Released labels put back or held, because their step could not be made and the solve can go
+    // on without it: their multiplier is within the limit of an end, by column, or no other label
+    // was left and the second chance is still to come.
     Index releases_put_back = 0;
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
@@ -553,8 +554,8 @@ struct ReducedCounters {
     /// labels is beyond its limit, if nothing else stopped the loop.
     Index stops_no_descent = 0;
     // Of the first three together: how the last label came in.
-    Index stops_after_test = 0;      ///< in the first choice: its pivot was tested, no more
-    Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
+    Index stops_after_test = 0;     ///< in the first choice: its pivot was tested, no more
+    Index stops_after_together = 0; ///< with others that each bring no bound
     // The run of the last test (finished_point.h).
     Index judged_runs = 0;
     Index judged_columns = 0;
@@ -579,14 +580,16 @@ struct ReducedCounters {
     Index thaw_without_bound = 0; ///< choices in which no label could join because the reduced
                                   ///< Hessian had no bound or no factor already
     // At the minimizer along its line a label is tried too.
-    Index joins_held = 0; ///< labels that brought no bound there and were held
+    Index joins_held = 0;      ///< labels that brought no bound there and were held
+    Index joined_together = 0; ///< of these, labels that joined with each other, if need be
+                               ///< without a bound, after each had its step in vain
     // A temporary that may not join and is beyond the tolerance.
     Index held_by_refusal = 0; ///< by column: left as it is because the end takes it, once in each
                                ///< choice
     Index released_last = 0;   ///< released, but only when no other label was left
     // And one more end, under the same rules.
-    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and one of them is
-                               ///< not together with what else is left in a column of it
+    Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond its limit, by
+                               ///< itself or together with what else is left in a column of it
 };
 
 struct KernelResult {

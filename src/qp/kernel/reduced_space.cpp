@@ -195,6 +195,11 @@ Solve::Work Solve::run_trial(Index l, JoinTrial &found) {
         testing::OptimalityPhaseSeam::on_trial(run, l);
     }
 #endif
+    return finish_trial(std::move(run), labels, solver, found);
+}
+
+Solve::Work Solve::finish_trial(ReducedRun &&run, std::span<const Index> labels,
+                                LayerSolver &solver, JoinTrial &found) {
     out_.reduced.trials += run.runs;
     out_.reduced.trial_columns += run.columns;
     count_units(run);
@@ -285,7 +290,7 @@ Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause, EndOf what) {
         if (cause == &ReducedCounters::stops_no_bound ||
             cause == &ReducedCounters::stops_no_factor || cause == &ReducedCounters::stops_newton) {
             out_.reduced.stops_after_test += two_.joined == Joined::kTested ? 1 : 0;
-            out_.reduced.stops_after_minimizer += two_.joined == Joined::kMinimizer ? 1 : 0;
+            out_.reduced.stops_after_together += two_.joined == Joined::kTogether ? 1 : 0;
         }
     } else {
         ++count_.exit_answer_discarded; // a repair: the solve goes on
@@ -525,7 +530,9 @@ void Solve::pass_over(Index l) {
 }
 
 Solve::Work Solve::join_carried() {
-    if (!two_.reduced.full()) {
+    // Where no bound would follow, room is not what is missing: the label is held, also if there is
+    // none.
+    if (!two_.reduced.full() || may_not_join(two_.carried)) {
         return try_carried();
     }
     const Index q = two_.let_go();
@@ -540,6 +547,54 @@ Solve::Work Solve::join_carried() {
     return relabel(q, LabelState::kTemporary) ? Work::kDone : Work::kEnd;
 }
 
+bool Solve::may_not_join(Index l) const {
+    return refusal_stands(l) && two_.refused[at(l)].cause != Refusal::Cause::kNoCurvature;
+}
+
+Solve::Work Solve::join_together(Index l) {
+    std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
+    const std::size_t others = labels.size();
+    const std::size_t room = at(two_.reduced.capacity());
+    if (others >= room) {
+        return Work::kGoOn;
+    }
+    labels.push_back(l);
+    for (Index k = 0; k < total() && labels.size() < room; ++k) {
+        if (k != l && state(k) == LabelState::kTemporary && two_.had_its_turn[at(k)] == two_.turn) {
+            labels.push_back(k);
+        }
+    }
+#ifdef HVEN_TESTING
+    check_gradient();
+#endif
+    // The whole run: the trial of a last label ends early where that label alone forbids a bound.
+    LayerSolver solver(layer_, point(), superbasic_limit());
+    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver);
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_trial) {
+        testing::OptimalityPhaseSeam::on_trial(run, l);
+    }
+#endif
+    JoinTrial found;
+    const Work work = finish_trial(std::move(run), labels, solver, found);
+    if (!found.factor.stands()) { // so too if the trial was not finished
+        return work;
+    }
+    const bool bound = found.passed;
+    for (std::size_t k = others; k < labels.size(); ++k) {
+        if (!relabel(labels[k], LabelState::kSuperbasic)) {
+            return Work::kEnd;
+        }
+        ++out_.reduced.joined_together;
+    }
+    join_with(std::move(found));
+    if (!bound) {
+        two_.joined = Joined::kTogether;
+        two_.no_bound_at = join_place(); // the same run would be made again
+    }
+    return Work::kDone;
+}
+
 Solve::Work Solve::try_carried() {
     const Index q = two_.carried;
 #ifdef HVEN_TESTING
@@ -551,7 +606,7 @@ Solve::Work Solve::try_carried() {
     }
     // A refusal by the pivot or by a trial that still stands has the answer. Without curvature
     // there was no trial, and here the exact line has one.
-    if (!refusal_stands(q) || two_.refused[at(q)].cause == Refusal::Cause::kNoCurvature) {
+    if (!may_not_join(q)) {
         JoinTrial found;
         Work work = run_trial(q, found);
         if (work == Work::kAgain && !found.failed) {

@@ -1122,18 +1122,18 @@ TEST_F(WithoutUnits, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
 }
 
 // With a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, declared convex: x1 goes to 3/2 and x2 to
-// 3/4, and both are held, x1 goes back to 9/8, and so on. Each step halves what is left until the
-// minimizer (0, 1, 1).
-TEST_F(WithoutUnits, TwoOfThemAreHeldInTurns) {
+// 3/4, and both are held; x1 goes back to 9/8 and x2 forward. Then they join together, and one
+// Newton step leads to the minimizer (0, 1, 1).
+TEST_F(WithoutUnits, TwoOfThemJoinTogether) {
     Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
     p.cost = {0.0, -3.0, -3.0};
     declared = true;
     const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
-    EXPECT_NEAR(r.x[1], 1.0, 1e-7);
-    EXPECT_NEAR(r.x[2], 1.0, 1e-7);
-    EXPECT_GT(r.reduced.joins_held, 10);
-    EXPECT_LT(r.reduced.joins_held, 40);
+    EXPECT_NEAR(r.x[1], 1.0, 1e-15);
+    EXPECT_NEAR(r.x[2], 1.0, 1e-15);
+    EXPECT_EQ(r.reduced.joins_held, 4);
+    EXPECT_EQ(r.reduced.joined_together, 2);
     EXPECT_EQ(r.reduced.joined, 0);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
 }

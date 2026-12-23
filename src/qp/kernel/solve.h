@@ -457,6 +457,8 @@ class Solve {
     [[nodiscard]] bool step_may_be_dropped();
     // The carried label had its turn last and has not moved, and the second chance is not taken. It
     // may not end the phase before that: it goes back.
+    // Not asked of one that has moved or has passed a side at the length 0: such a one ends the
+    // phase as every other label does. No recorded QP is known where that costs the chance.
     [[nodiscard]] bool leaves_the_second_chance() const;
     // The same of the carried label, by its slope along the direction.
     [[nodiscard]] bool slope_is_within(double slope);
@@ -510,6 +512,8 @@ class Solve {
     void refuse_to_join(Index l, Refusal::Cause cause);
     // Whether the last refusal of l still holds. The one place that says how long one does.
     [[nodiscard]] bool refusal_stands(Index l) const;
+    // The same, and it was the answer of a pivot or of a trial. Without curvature there was none.
+    [[nodiscard]] bool may_not_join(Index l) const;
     // Before an answer that leaves temporaries is taken, once in an iteration and on the factors
     // that it was read on: drops each refusal that is of other labels of the factor or of another
     // basis than the present ones. True: there was one, and the choice is to be made again. A label
@@ -520,16 +524,27 @@ class Solve {
     // not of the solve: found.failed, with kGoOn or kAgain. A wrong solution that no factorization
     // mends leaves no usable factors, so that it ends the solve as elsewhere.
     Work run_trial(Index l, JoinTrial &found);
-    void join_with(JoinTrial &&found); // after a trial that has passed
+    // What run_trial() makes of the run over these labels, the last ones of them new.
+    Work finish_trial(ReducedRun &&run, std::span<const Index> labels, LayerSolver &solver,
+                      JoinTrial &found);
+    void join_with(JoinTrial &&found); // after a trial with a factor
     // The last test of such a label: it joins only if the trial has a bound and a factor. So no
     // label that joins here takes the bound away. kDone: it has joined. kGoOn: refused, and
     // everything is as it was. Otherwise as settle(), and nothing is said of it.
     Work try_to_join(Index l);
+    // Of the labels that were held, bring no bound and have no other beside them that could be
+    // released: two with a common term come nearer to their minimizer in alternating steps, by the
+    // same factor in each round. Those that had their turn, l first, join together if there is a
+    // factor over them, also without a bound. That is given up here alone, where no other release
+    // needs it. A held label that asks for no step stays. In the two longest rows of the recorded
+    // QPs there was no factor with those, and one without them.
+    // As try_to_join(); kGoOn: no factor, or no room.
+    Work join_together(Index l);
     void pass_over(Index l); // because the factor is full
-    // The carried label has reached the minimizer along its line. If there is room, it joins after
-    // the same trial, or is held if it brings no bound. So the factor has a bound, or no label,
-    // whenever a label is carried: one is released only then, and only the carried label takes the
-    // bound away, when it enters the basis.
+    // The carried label has reached the minimizer along its line. It joins after the same trial if
+    // there is room, or is held if it brings no bound. A label is released only where the factor
+    // has a bound or no label, and only the carried label takes the bound away, when it enters the
+    // basis. So the bound stands here too. The test build checks it here, and not at each step.
     Work join_carried();
     Work try_carried();
 #ifdef HVEN_TESTING
