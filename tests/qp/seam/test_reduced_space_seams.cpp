@@ -1036,20 +1036,17 @@ TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
     EXPECT_EQ(r.reduced.thaw_last_asked, 0);
 }
 
-// ---- a bound that a label takes away -----------------------------------------------------------
+// ---- the trial at the minimizer along a line ----------------------------------------------------
 
 // min x0^2 / 2 + x1^2 / 2 with x0 + x1 = 2 and x1 >= 0: x1 is released at 0 and joins at (1, 1) as
-// the first label of the factor. x2 has no curvature and is held; it asks for the bound of the
-// matrix, and a seam takes every one away. Without a label there was nothing that needed one, so x1
-// is counted. If the basis is repaired before the bound is asked for, a new factor is chosen, and
-// no label of that one has joined at a minimizer.
-TEST_F(ReducedSpaceSeams, ABoundIsLostByTheFirstLabelTooAndNotByAChosenOne) {
+// the first label of the factor, with the bound of its trial. If the basis is repaired in the
+// trial, nothing is said of x1: it neither joins nor is it held, and a new factor is chosen.
+TEST_F(ReducedSpaceSeams, ARepairInTheTrialAtAMinimizerSaysNothingOfTheLabel) {
     const Qp q{{{1.0, 1.0, 0.0}}, {{2.0, 2.0}}, {kFree, {0.0, 10.0}, kFree}};
     const std::vector<Point> h{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 0.0}};
     for (const bool repaired : {false, true}) {
         SCOPED_TRACE(repaired);
         reset();
-        Phase::without_bound = [] { return true; };
         Phase::refuses_end_point = [&, done = false]() mutable {
             if (repaired && !std::exchange(done, true)) {
                 Lu::on_solve = [k = 0](Lu::Solve, std::span<double> out) mutable {
@@ -1063,9 +1060,11 @@ TEST_F(ReducedSpaceSeams, ABoundIsLostByTheFirstLabelTooAndNotByAChosenOne) {
         const KernelResult r = solve(q, h);
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
         EXPECT_EQ(r.optimality.repaired_columns, repaired ? 1 : 0);
-        EXPECT_EQ(r.reduced.joined, 1);
-        EXPECT_GE(r.reduced.runs, 1);
-        EXPECT_EQ(r.reduced.joined_bound_lost, repaired ? 0 : 1);
+        EXPECT_EQ(r.reduced.trials, 1);
+        EXPECT_EQ(r.reduced.joined, repaired ? 0 : 1);
+        EXPECT_EQ(r.reduced.joins_held, 0);
+        EXPECT_EQ(r.reduced.joined_bound_lost, 0);
+        EXPECT_EQ(r.reduced.runs, repaired ? 1 : 0);
     }
 }
 
@@ -1091,9 +1090,9 @@ TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
 
 // ---- without units ------------------------------------------------------------------------------
 
-// Every unit is 1. A label with the curvature 2^-60 in the factor takes the bound from it as soon
-// as one with 1 joins at the minimizer along its line, where nothing is tested. A label that is
-// still at its side with a multiplier of the wrong sign cannot be released, and the solve stops.
+// Every unit is 1. Beside a label with the curvature 2^-60 in the factor one with 1 brings no
+// bound. At the minimizer along its line it is held the first time, so that others can still be
+// released. The second time it joins and takes the bound away, and the next release ends the solve.
 class WithoutUnits : public ReducedSpaceSeams {
   protected:
     void SetUp() override {
@@ -1107,39 +1106,46 @@ class WithoutUnits : public ReducedSpaceSeams {
 };
 
 // min 2^-61 x0^2 + x1^2 / 2 + x2^2 / 2 - 2 x1 - x2: the minimizer is (0, 2, 1).
-TEST_F(WithoutUnits, ALabelThatJoinsAtItsMinimizerTakesTheBoundAway) {
+TEST_F(WithoutUnits, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
     Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
     p.cost = {0.0, -2.0, -1.0};
     const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex);
-    EXPECT_EQ(r.x, (Point{0.0, 2.0, 0.0}));
-    EXPECT_EQ(r.reduced.stops_no_bound, 1);
-    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
-    EXPECT_EQ(r.reduced.stops_after_test, 0);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
+    EXPECT_EQ(r.x, (Point{0.0, 2.0, 1.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kTemporary, S::kTemporary}));
+    EXPECT_EQ(r.reduced.trials, 2);
+    EXPECT_EQ(r.reduced.joins_held, 2);
+    EXPECT_EQ(r.reduced.joined, 0);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 0);
     EXPECT_EQ(r.reduced.unit_columns, 0);
 }
 
-// With a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, declared convex: x1 goes to 3/2, where
-// the multiplier of x2 is -3/2. The minimizer is (0, 1, 1).
-TEST_F(WithoutUnits, TheSameWithATermOfBoth) {
+// With a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, declared convex: x1 goes to 3/2 and x2 to
+// 3/4, and both are held. x1 goes back to 9/8 and joins. The gradient of x2 is -3/8 there, and for
+// its release a bound is needed. The minimizer is (0, 1, 1).
+TEST_F(WithoutUnits, TheSecondTimeItTakesTheBoundAway) {
     Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
     p.cost = {0.0, -3.0, -3.0};
     declared = true;
     const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
     expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared);
-    EXPECT_NEAR(r.x[1], 1.5, 1e-13);
-    EXPECT_EQ(r.x[2], 0.0);
-    EXPECT_NEAR(r.bound_multipliers[2], -1.5, 1e-13);
+    EXPECT_EQ(r.x, (Point{0.0, 1.125, 0.75}));
+    EXPECT_EQ(r.reduced.joins_held, 2);
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
+    EXPECT_EQ(r.reduced.stops_no_bound, 1);
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 0);
 }
 
 // The report has to be about EVERY superbasic label. x0 has the curvature 1, and x1 has moved to
-// 2^-20 / 2^-60 and joined it. H is not convex, and x2 is at a strictly active side. For x0 without
-// x1 there would be a certificate.
+// 2^-20 / 2^-60 and joined it: a seam says that its trial has a bound. H is not convex, and x2 is
+// at a strictly active side. For x0 without x1 there would be a certificate.
 TEST_F(WithoutUnits, TheReportIsAboutEverySuperbasicLabel) {
     Qp p{{}, {}, {kFree, {0.0, kInf}, {0.0, 1.0}}};
     p.cost = {0.0, -0x1p-20, 1.0};
+    Phase::on_trial = [](ReducedRun &run, Index) { run.in_units.lambda = {true, 0x1p-61}; };
     const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, -1.0}});
     expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
                Report::kUnverified);

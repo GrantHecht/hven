@@ -407,14 +407,15 @@ TEST_F(Remembered, InEachIterationAnew) {
     EXPECT_EQ(r.reduced.thawed, 4);
 }
 
-// A label that joins at the minimizer along its line is another one too. x2 goes to 1.
+// A label that joins at the minimizer along its line is another one too. x2 goes to 1 and is tried
+// there.
 TEST_F(Remembered, WhileOneJoinsAtItsMinimizer) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 4.0}}};
     q.cost = {0.0, 0.0, -1.0};
     refuse_first(1, 1, false);
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
-    EXPECT_EQ(tried, (Labels{0, 1, 1}));
+    EXPECT_EQ(tried, (Labels{0, 1, 2, 1}));
     EXPECT_EQ(r.reduced.joined, 1);
     EXPECT_EQ(r.reduced.thaw_from_memory, 1);
     EXPECT_EQ(r.reduced.thaw_last_asked, 1);
@@ -422,7 +423,7 @@ TEST_F(Remembered, WhileOneJoinsAtItsMinimizer) {
 }
 
 // x1 is refused, and x2 goes to its side 1. With the term x1 x2 / 2 the multiplier of x1 is 1/2
-// there: x1 moves to -1/2 and joins. It has its place then, and is not asked again.
+// there: x1 moves to -1/2, is tried there and joins. It has its place then, and is not asked again.
 TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
     q.cost = {0.0, 0.0, -2.0};
@@ -430,7 +431,7 @@ TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.5}, {0.0, 0.5, 1.0}});
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
                {0.0, -0.5, 1.0});
-    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_EQ(tried, (Labels{0, 1, 1}));
     EXPECT_EQ(r.reduced.joined, 1);
     EXPECT_EQ(r.reduced.thaw_last_asked, 0);
 }
@@ -488,8 +489,9 @@ TEST_F(Remembered, NotWhereAllAreRefused) {
 
 // x0 in [-1/4, 10] and x1 join, x2 is refused. x3 >= 0 with the cost -7/8 and the term x0 x3 / 2
 // moves along (-1/2, 0, 0, 1), with the curvature 3/4, until x0 is at -1/4 after 1/2, and goes on
-// alone for 1/2. The factor has x1 and x3 now. That can be reason enough for x2: it is asked again,
-// and joins. An error of its own column has nothing to do with x0: it is asked before the end.
+// alone for 1/2, where it is tried. The factor has x1 and x3 now. That can be reason enough for x2:
+// it is asked again, and joins. An error of its own column has nothing to do with x0: it is asked
+// before the end.
 TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
     Qp q{{}, {}, {{-0.25, 10.0}, kFree, kFree, {0.0, 10.0}}};
     q.cost = {0.0, 0.0, 0.0, -0.875};
@@ -501,7 +503,7 @@ TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
         const KernelResult r = solve(q, h);
         expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
                    {-0.25, 0.0, 0.0, 1.0});
-        EXPECT_EQ(tried, (Labels{0, 1, 2, 2}));
+        EXPECT_EQ(tried, (Labels{0, 1, 2, 3, 2}));
         EXPECT_EQ(r.reduced.thawed, 3);
         EXPECT_EQ(r.reduced.thaw_from_memory, own ? 1 : 0);
         EXPECT_EQ(r.reduced.thaw_last_asked, own ? 1 : 0);
@@ -542,6 +544,83 @@ TEST_F(Remembered, UntilTheBasisChanges) {
         EXPECT_EQ(r.reduced.thaw_last_asked, c.last_asked);
         EXPECT_EQ(r.reduced.thaw_last_joined, c.last_asked);
     }
+}
+
+// ---- at the minimizer along a line -------------------------------------------------------------
+
+// The matrix of NoBoundWithTheThird, where x2 >= 0 begins at its bound with the cost -2^-11. Its
+// direction is (-2^19, 2^19, 1), of the curvature 2^-11: it goes to 1. There it brings no bound and
+// is held. So x3, without curvature and with a smaller price, can still go to its other bound.
+// Every number of the step is a double.
+TEST_F(LabelTrial, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, kInf}, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -0x1p-11, -0x1p-12};
+    options.price_rule = PriceRule::kLargestPrice;
+    const KernelResult r = solve(q, {{1.0, 1.0, 0.0, 0.0},
+                                     {1.0, 1.0 + 0x1p-38, -0x1p-19, 0.0},
+                                     {0.0, -0x1p-19, 1.0 + 0x1p-11, 0.0},
+                                     {0.0, 0.0, 0.0, 0.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {-0x1p19, 0x1p19, 1.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1, 2})); // and not again without a move
+    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.reduced.joined, 0);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.limit_held, 0);
+    EXPECT_EQ(r.labels.state[2], S::kTemporary);
+}
+
+// min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 2 x0 - 3/2 x1 on [0, 10]^2, and no trial of x0 has a bound.
+// x0 goes to 2 and is held, x1 goes to 1/2 and joins. With it x0 goes to 5/3, the minimizer, and
+// joins all the same: held each time, the two could come nearer to it without an end.
+TEST_F(LabelTrial, ItIsHeldOnce) {
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.5};
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 0) {
+            no_bound(run);
+        }
+    };
+    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
+    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
+    EXPECT_EQ(tried, (Labels{0, 1, 0}));
+    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.reduced.joined, 2);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 1);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
+}
+
+// The same where no trial has a bound. x1 is held too, and x0 goes to 7/4 and joins as the first
+// label: there was no matrix, so also that one takes a bound away. The run over x0 alone has one,
+// x1 is released, and joins as x0 did.
+TEST_F(LabelTrial, TheFirstLabelIsHeldTooAndCounted) {
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.5};
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index) { no_factor(run); };
+    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
+    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
+    EXPECT_EQ(tried, (Labels{0, 1, 0, 1}));
+    EXPECT_EQ(r.reduced.joins_held, 2);
+    EXPECT_EQ(r.reduced.joined, 2);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 2);
+}
+
+// Without room there is nothing to try.
+TEST_F(LabelTrial, AFullFactorMakesNoTrial) {
+    options.superbasic_limit = 1;
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.0};
+    const KernelResult r = solve(q, {{1.0, 0.0}, {0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {2.0, 1.0});
+    EXPECT_EQ(tried.size(), 1U);
+    EXPECT_EQ(r.reduced.limit_held, 1);
+    EXPECT_EQ(r.reduced.joins_held, 0);
 }
 
 // ---- where the others have no bound ------------------------------------------------------------
@@ -637,6 +716,38 @@ TEST_F(LabelTrial, FreshFactorsAreNoRefusal) {
     EXPECT_EQ(r.status, plain.status);
     EXPECT_EQ(r.x, plain.x);
     EXPECT_EQ(r.labels.state, plain.labels.state);
+}
+
+// The same at the minimizer along a line: x0 goes from 0 to 1, where the trial begins with the
+// solve that its direction began with. Factors made anew say nothing of x0, and the gradient that
+// they are read with is that of the new point. The second time it is as if there were no bound.
+TEST_F(LabelTrial, FreshFactorsAtAMinimizer) {
+    Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, kFree}};
+    q.cost = {-4.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kNonbasic};
+    start.labels.side.assign(3, NonbasicSide::kLower);
+    for (const int times : {0, 1, 2}) {
+        SCOPED_TRACE(times);
+        int wrong = 0;
+        Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+            // In each trial, all of them after the step, one solution and its refinement.
+            const int trials = static_cast<int>(tried.size());
+            if (kind == Lu::Solve::kForward && !events(trace, TraceKind::kStep).empty() &&
+                trials < times && wrong < 2 * (trials + 1)) {
+                ++wrong;
+                out[0] += 1e-3;
+            }
+        };
+        const KernelResult r = solve(q, {{2.0, 0.0}, {0.0, 2.0}});
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x, (Point{1.0, -1.0}));
+        EXPECT_EQ(wrong, 2 * times);
+        EXPECT_EQ(r.reduced.trials, times == 0 ? 1 : 2);
+        EXPECT_EQ(r.reduced.joined, times < 2 ? 1 : 0);
+        EXPECT_EQ(r.reduced.joins_held, times < 2 ? 0 : 1);
+    }
 }
 
 } // namespace

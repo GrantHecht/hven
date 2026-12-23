@@ -565,8 +565,10 @@ struct ReducedCounters {
     Index thaw_last_joined = 0;   ///< labels that joined in such an iteration
     Index thaw_without_bound = 0; ///< choices in which no label could join because the reduced
                                   ///< Hessian had no bound or no factor already
-    Index joined_bound_lost = 0;  ///< labels that joined at a minimizer, after which a matrix that
-                                  ///< had a bound, or had no label, had none
+    // At the minimizer along its line a label is tried too.
+    Index joins_held = 0;        ///< labels that brought no bound there and were held
+    Index joined_bound_lost = 0; ///< that joined without one the second time, although the others
+                                 ///< had one, or there were none
 };
 
 struct KernelResult {

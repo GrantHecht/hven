@@ -46,15 +46,27 @@ struct Refusal {
     JoinPlace counted; // the last place at which it was counted as an older one
 };
 
+// What the run over the labels of the factor and one more has found.
+struct JoinTrial {
+    bool passed = false; // a bound and a factor: they are those of the enlarged one
+    Refusal::Cause cause = Refusal::Cause::kWithTheOthers; // if not
+    cert::ReducedFactor factor{0};
+    cert::KeptBound kept;
+};
+
 // How the last label came into the factor whose matrix has had no bound since.
 enum class Joined : std::uint8_t {
     kNone,      // there is a bound, or no label
     kTested,    // in the first choice, through a test of its pivot
-    kMinimizer, // at the minimizer along its line, where no such test is made
+    kMinimizer, // at the minimizer along its line, although the trial has brought no bound
 };
 // Bits of OptimalityState::no_room.
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
+// There it brought no bound, and was held in place of taking away that of the others. Held each
+// time, two labels with a common term could come nearer in alternating steps without an end: the
+// second time it joins all the same.
+inline constexpr std::uint8_t kNoBoundOnce = 4;
 
 // In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
 // other two are room for rounding. A factor of rounding noise lets every step fall a little,
@@ -103,8 +115,6 @@ struct OptimalityState {
     std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // Until the last label joined at its minimizer the matrix had a bound, or there was no label.
-    bool had_bound = false;
     std::vector<std::uint8_t> no_room; // by label, never cleared
 
     // The superbasic label that has been released, or -1. `direction` is by label, 0 at every

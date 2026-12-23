@@ -475,14 +475,22 @@ class Solve {
     // basis than the present ones. True: there was one, and the choice is to be made again. A label
     // that could join and is held costs a proof at the end, and nothing else.
     bool ask_a_last_time();
-    // The last test of such a label: the matrix over the labels of the factor and this one is
-    // formed, and it joins only if that has a bound and a factor, which are then those of the
-    // enlarged one. So no label that joins here takes the bound away. kDone: it has joined. kGoOn:
-    // refused, and everything is as it was. Otherwise as settle(), and nothing is said of it.
+    // Forms the matrix over the labels of the factor and l. As settle(); only with kGoOn something
+    // is said of l.
+    Work run_trial(Index l, JoinTrial &found);
+    void join_with(JoinTrial &&found); // after a trial that has passed
+    // The last test of such a label: it joins only if the trial has a bound and a factor. So no
+    // label that joins here takes the bound away. kDone: it has joined. kGoOn: refused, and
+    // everything is as it was. Otherwise as settle(), and nothing is said of it.
     Work try_to_join(Index l);
     void pass_over(Index l); // because the factor is full
-    // The carried label has reached the minimizer along its line.
+    // The carried label has reached the minimizer along its line. If there is room, it joins after
+    // the same trial. One that brings no bound is held the first time.
     Work join_carried();
+    Work try_carried();
+#ifdef HVEN_TESTING
+    void check_gradient() const; // cost_ is that of the present x, to the bit
+#endif
     // The carried direction with the side of l added; `row` as direction_past_side() has it.
     // `stays`: there is one. Before the label or the basis changes.
     Work turn_carried(Index l, std::span<const double> row, bool &stays);

@@ -47,7 +47,6 @@ void Solve::clear_reduced() {
     two_.reduced.clear();
     two_.curvature = {};
     two_.joined = Joined::kNone;
-    two_.had_bound = false;
     two_.newton = false;
     two_.no_bound_at.reset();
     std::fill(two_.refused.begin(), two_.refused.end(), Refusal{});
@@ -60,7 +59,6 @@ void Solve::reduced_has_changed() {
 }
 
 void Solve::join(Index l) {
-    two_.had_bound = two_.curvature.lambda.defined || two_.reduced.size() == 0;
     two_.reduced.join(l);
     ++two_.labels_joined;
     two_.curvature = {};
@@ -184,17 +182,17 @@ Solve::Work Solve::form_reduced(bool bound) {
     }
     if (install(std::move(run.in_units), two_.reduced, two_.curvature)) {
         two_.joined = Joined::kNone;
-    } else if (!two_.curvature.lambda.defined) {
-        out_.reduced.joined_bound_lost += two_.had_bound ? 1 : 0;
-        if (work == Work::kGoOn) { // the whole run was made with the present factors
-            two_.no_bound_at = join_place();
-        }
+    } else if (!two_.curvature.lambda.defined && work == Work::kGoOn) {
+        two_.no_bound_at = join_place(); // the whole run was made with the present factors
     }
-    two_.had_bound = false;
     return work;
 }
 
-Solve::Work Solve::try_to_join(Index l) {
+Solve::Work Solve::run_trial(Index l, JoinTrial &found) {
+    found = {};
+#ifdef HVEN_TESTING
+    check_gradient();
+#endif
     std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
     labels.push_back(l);
     LayerSolver solver(layer_, point(), superbasic_limit());
@@ -211,26 +209,40 @@ Solve::Work Solve::try_to_join(Index l) {
     if (work != Work::kGoOn) {
         return work; // nothing is said of the label
     }
-    cert::ReducedFactor factor(two_.reduced.capacity());
+    found.factor = cert::ReducedFactor(two_.reduced.capacity());
     for (const Index k : labels) {
-        factor.join(k);
+        found.factor.join(k);
     }
-    cert::KeptBound kept;
-    if (!install(std::move(run.in_units), factor, kept) || !factor.stands()) {
+    found.passed = install(std::move(run.in_units), found.factor, found.kept);
+    found.passed = found.passed && found.factor.stands();
+    found.cause = run.own_column ? Refusal::Cause::kOwnColumn : Refusal::Cause::kWithTheOthers;
+    return work;
+}
+
+void Solve::join_with(JoinTrial &&found) {
+    two_.reduced = std::move(found.factor);
+    two_.curvature = std::move(found.kept);
+    two_.joined = Joined::kNone;
+    ++two_.labels_joined;
+    reduced_has_changed();
+}
+
+Solve::Work Solve::try_to_join(Index l) {
+    JoinTrial found;
+    const Work work = run_trial(l, found);
+    if (work != Work::kGoOn) {
+        return work;
+    }
+    if (!found.passed) {
         ++out_.reduced.thaw_refused_bound;
-        out_.reduced.thaw_refused_own += run.own_column ? 1 : 0;
-        refuse_to_join(l, run.own_column ? Refusal::Cause::kOwnColumn
-                                         : Refusal::Cause::kWithTheOthers);
+        out_.reduced.thaw_refused_own += found.cause == Refusal::Cause::kOwnColumn ? 1 : 0;
+        refuse_to_join(l, found.cause);
         return Work::kGoOn;
     }
     if (!relabel(l, LabelState::kSuperbasic)) {
         return Work::kEnd;
     }
-    two_.reduced = std::move(factor);
-    two_.curvature = std::move(kept);
-    two_.joined = Joined::kNone;
-    ++two_.labels_joined;
-    reduced_has_changed();
+    join_with(std::move(found));
     ++out_.reduced.thawed;
     out_.reduced.thaw_last_joined += two_.last_question ? 1 : 0;
     return Work::kDone;
@@ -508,13 +520,11 @@ void Solve::pass_over(Index l) {
 }
 
 Solve::Work Solve::join_carried() {
+    if (!two_.reduced.full()) {
+        return try_carried();
+    }
     const Index q = two_.let_go();
     two_.released = -1; // it stays where it is, also if it has not moved
-    if (!two_.reduced.full()) {
-        join(q);
-        ++out_.reduced.joined;
-        return Work::kDone;
-    }
     if ((two_.no_room[at(q)] & kRefusedOnce) != 0) {
         // The minimizer over both needs both columns. Alternating steps only come nearer.
         end(KernelStatus::kSizeLimit, KernelReason::kSuperbasicLimit);
@@ -523,6 +533,41 @@ Solve::Work Solve::join_carried() {
     pass_over(q);
     two_.no_room[at(q)] |= kRefusedOnce;
     return relabel(q, LabelState::kTemporary) ? Work::kDone : Work::kEnd;
+}
+
+Solve::Work Solve::try_carried() {
+    const Index q = two_.carried;
+    // x has moved, and factors that are made anew in the trial read the gradient.
+    if (!read_gradient()) {
+        return Work::kEnd;
+    }
+    JoinTrial found;
+    Work work = run_trial(q, found);
+    if (work == Work::kAgain) {
+        work = run_trial(q, found);
+    }
+    if (work == Work::kEnd || work == Work::kDone) {
+        return work;
+    }
+    const bool passed = work == Work::kGoOn && found.passed;
+    const bool takes_a_bound =
+        !passed && (two_.curvature.lambda.defined || two_.reduced.size() == 0);
+    if (takes_a_bound && (two_.no_room[at(q)] & kNoBoundOnce) == 0) {
+        refuse_to_join(q, found.cause);
+        two_.no_room[at(q)] |= kNoBoundOnce;
+        ++out_.reduced.joins_held;
+        return hold_carried() ? Work::kDone : Work::kEnd;
+    }
+    (void)two_.let_go();
+    two_.released = -1; // it stays where it is, also if it has not moved
+    ++out_.reduced.joined;
+    if (passed) {
+        join_with(std::move(found));
+    } else {
+        out_.reduced.joined_bound_lost += takes_a_bound ? 1 : 0;
+        join(q);
+    }
+    return Work::kDone;
 }
 
 // ---- a new side ------------------------------------------------------------------------------
@@ -556,8 +601,10 @@ bool Solve::hold_carried() {
 
 void Solve::report_reduced() {
     for (Index l = 0; two_.on && l < total(); ++l) {
-        out_.reduced.limit_held +=
-            state(l) == LabelState::kTemporary && two_.no_room[at(l)] != 0 ? 1 : 0;
+        out_.reduced.limit_held += state(l) == LabelState::kTemporary &&
+                                           (two_.no_room[at(l)] & (kPassedOver | kRefusedOnce)) != 0
+                                       ? 1
+                                       : 0;
     }
 }
 
