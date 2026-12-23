@@ -2564,21 +2564,26 @@ TEST(SqpEvaluationErrors, AnExitThatClearsItsMultipliersClearsThemInTheCallersVa
 }
 
 // Feasible, from a start point one rounding below its bound, where the Hessian is not finite: the
-// solve moves the point onto the bound and evaluates the model there anew.
-Def start_below_a_bound(double weight) {
+// solve moves the point onto the bound and evaluates the model there anew. `s` is the unit of the
+// second variable, a power of two: the column factors are then exact and x is met bit for bit.
+Def start_below_a_bound(double weight, double s = 1.0) {
     Def d;
     d.label = "start_below_a_bound";
-    d.x0 = vec2(-1e-16, 0.5);
+    d.x0 = vec2(-1e-16, 0.5 / s);
     d.xl = vec2(0.0, -kInf);
     d.xu = vec2(kInf, kInf);
     d.gl = VectorXd::Constant(1, 2.0);
     d.gu = d.gl;
-    d.f = [weight](const VectorXd &x) { return weight * (3.0 * x(0) + 0.5 * x.squaredNorm()); };
-    d.grad = [weight](const VectorXd &x) { return VectorXd(weight * (x + vec2(3.0, 0.0))); };
-    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x.sum()); };
-    d.jac = [](const VectorXd &) { return MatrixXd(MatrixXd::Ones(1, 2)); };
-    d.hess = [weight](const VectorXd &x, double of, const VectorXd &) {
-        MatrixXd H = weight * of * MatrixXd::Identity(2, 2);
+    d.f = [weight, s](const VectorXd &x) {
+        return weight * (3.0 * x(0) + 0.5 * vec2(x(0), s * x(1)).squaredNorm());
+    };
+    d.grad = [weight, s](const VectorXd &x) {
+        return VectorXd(weight * vec2(x(0) + 3.0, s * (s * x(1))));
+    };
+    d.g = [s](const VectorXd &x) { return VectorXd::Constant(1, x(0) + s * x(1)); };
+    d.jac = [s](const VectorXd &) { return MatrixXd(vec2(1.0, s).transpose()); };
+    d.hess = [weight, s](const VectorXd &x, double of, const VectorXd &) {
+        MatrixXd H = weight * of * MatrixXd(vec2(1.0, s * s).asDiagonal());
         if (x(0) < 0.0) {
             H(0, 0) = kInf;
         }
@@ -2590,19 +2595,29 @@ Def start_below_a_bound(double weight) {
 // Where the model fails at the point moved onto the bound, no subproblem is solved with what the
 // failed evaluation left, and nothing of the point before is reported.
 TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
-    for (const bool scaled : {false, true}) {
-        const Def d = start_below_a_bound(scaled ? 1e3 : 1.0);
+    struct Scaling {
+        const char *label;
+        bool rows, columns;
+    };
+    for (const Scaling &scaling : {Scaling{"unscaled", false, false}, Scaling{"rows", true, false},
+                                   Scaling{"columns", false, true}, Scaling{"both", true, true}}) {
+        SCOPED_TRACE(scaling.label);
+        const double unit = scaling.columns ? 0x1p-8 : 1.0;
+        const Def d = start_below_a_bound(scaling.rows ? 1e3 : 1.0, unit);
         SqpOptions o;
         o.project_start_point = false;
-        o.row_scaling = scaled;
+        o.row_scaling = scaling.rows;
+        o.column_scaling =
+            scaling.columns ? hven::SqpColumnScaling::kAlways : hven::SqpColumnScaling::kOff;
         const Outcome clean = run(make(d), o);
         ASSERT_EQ(clean.r.status, SolveStatus::kOptimal) << clean.r.message;
+        ASSERT_EQ(clean.r.scaling.columns_active, scaling.columns) << "premise";
         ASSERT_EQ(clean.r.counters.diagnostics.nonfinite_box_projections, 1) << "premise";
-        const VectorXd moved = vec2(0.0, 0.5);
+        const VectorXd moved = vec2(0.0, 0.5 / unit);
         for (const Kind kind : {Kind::kF, Kind::kGrad, Kind::kG, Kind::kJac}) {
             for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
-                SCOPED_TRACE(fmt::format("{} {} {}", scaled ? "rows" : "unscaled", name(kind),
-                                         mode == Mode::kThrow ? "throw" : "nan"));
+                SCOPED_TRACE(
+                    fmt::format("{} {}", name(kind), mode == Mode::kThrow ? "throw" : "nan"));
                 auto nlp = make(d, mode);
                 nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
                     return k == kind && x == moved;
@@ -2619,7 +2634,7 @@ TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
                 EXPECT_TRUE((t.r.z.array() == 0.0).all());
                 expect_unmeasured(t.r);
                 // The values are read before the derivatives, the constraints failing takes f with
-                // them.
+                // them. An objective that was read is reported whatever the scaling.
                 if (kind == Kind::kGrad || kind == Kind::kJac) {
                     EXPECT_DOUBLE_EQ(t.r.f, d.f(moved));
                 } else {
