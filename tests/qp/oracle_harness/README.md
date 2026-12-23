@@ -67,9 +67,11 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 
 ## The kernel arms
 
-`kernel` and `kernel_plain` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
+`kernel`, `kernel_plain` and `kernel_judged` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
 (not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
-the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. Of the `k` lines
+the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. `kernel_judged` is `kernel`
+with the default bounds of the SQP driver for an inexact answer: one that misses them is refused, and `k signs_freed`
+counts the answers that meet them after a side was let go. Of the `k` lines
 of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
 lists its own. What is new in it:
 

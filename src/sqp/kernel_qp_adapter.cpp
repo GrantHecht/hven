@@ -353,6 +353,7 @@ struct KernelQpAdapter::Impl {
         KernelQpAnswer &answer;
         Index iterations = 0;
         Index factorizations = 0;
+        Vec priced{}; // the bounds as the last reading of a kInexact priced them
     };
 
     QpOptions options;
@@ -375,6 +376,8 @@ struct KernelQpAdapter::Impl {
     Refusal repeat(Call &c, KernelResult &r, QpSolution &s);
     Refusal prove(Call &c, const KernelResult &r, QpSolution &s) const;
     Refusal read(Call &c, const KernelResult &r, QpSolution &s);
+    Refusal read_once(Call &c, const KernelResult &r, QpSolution &s,
+                      const std::vector<Index> &freed);
 };
 
 namespace {
@@ -462,6 +465,40 @@ void release_window(const KernelData &d, const Vec &lower, const Vec &upper, QpS
             s.tr_active[at(j)] = true;
         }
     }
+}
+
+// The reading that the caller's bounds judge: the certificate, with the signs in the caller's units
+// if there are any, as in resolve_qp_inexact.
+TerminalCertificate judged_reading(const QpInexactBounds &b, const QpSolution &s) {
+    TerminalCertificate reading = s.certificate;
+    if (b.caller_units) {
+        reading.dual_sign = caller_dual_sign(b.units, s.lambda_i, s.z, s.bound_state);
+    }
+    return reading;
+}
+
+// The sides of variables whose multiplier has the wrong sign, for an answer that is refused for the
+// absolute limit of the signs alone. The relative test of the signs holds there, so each of these
+// multipliers is within the tolerance of the stationarity: without them that residual grows by no
+// more. That needs `priced`, the multipliers as the reading formed them and not as the kernel gave
+// them: there the one of a held side is all that the other terms leave over. The rows stay out of
+// it: their multipliers go into the test of the nonlinear problem.
+std::vector<Index> sides_to_free(const QpInexactBounds &b, const QpSolution &refused,
+                                 const QpSolution &given, const Vec &priced) {
+    std::vector<Index> out;
+    const TerminalCertificate reading = judged_reading(b, refused);
+    if (reading.fails(QpCertificateRefusal::kSign) || !(reading.sign <= b.sign) ||
+        !(reading.dual_sign > b.dual_sign)) {
+        return out;
+    }
+    for (Index j = 0; j < priced.size(); ++j) {
+        const BoundState state = given.bound_state[at(j)];
+        if ((state == BoundState::kAtLower && priced(j) < 0.0) ||
+            (state == BoundState::kAtUpper && priced(j) > 0.0)) {
+            out.push_back(j);
+        }
+    }
+    return out;
 }
 
 // From x = 0, with the equality rows and those sides that held `r` and are 0 themselves.
@@ -657,28 +694,43 @@ Refusal KernelQpAdapter::Impl::prove(Call &c, const KernelResult &r, QpSolution 
     return Refusal::kNone;
 }
 
-Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &s) {
+// One reading, with the sides in `freed` not held. A side of the window among them is still handed
+// back as one, so that the caller sees that the step is at its limit.
+Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolution &s,
+                                         const std::vector<Index> &freed) {
     QpProblem cut = c.request.qp;
     cut.lower = c.lower;
     cut.upper = c.upper;
     WorkingSet ws(c.data.n, c.request.qp.mi());
     ws.bound_state() = s.bound_state;
+    for (const Index j : freed) {
+        BoundState &state = s.bound_state[at(j)];
+        const bool window = state == BoundState::kAtLower ? c.lower(j) > c.data.lower[at(j)]
+                                                          : c.upper(j) < c.data.upper[at(j)];
+        ws.bound_state()[at(j)] = BoundState::kFree;
+        if (!window) {
+            state = BoundState::kFree;
+        }
+    }
+    const std::vector<BoundState> held = s.bound_state;
     for (Index i = 0; i < c.request.qp.mi(); ++i) {
         if (s.ineq_active[at(i)]) {
             ws.add_ineq(i);
         }
     }
     const cert::SecondOrder report = c.answer.report;
+    // The first two speak of H alone. The third speaks of the sides that hold, and with one let go
+    // there are more directions than it has looked at.
     const bool second_order = report == cert::SecondOrder::kConvex ||
                               report == cert::SecondOrder::kDeclared ||
-                              report == cert::SecondOrder::kCertifiedStrict;
+                              (report == cert::SecondOrder::kCertifiedStrict && freed.empty());
     Vec z;
     s.certificate = terminal_certificate(cut, ws, s.x, s.lambda_e, s.lambda_i, s.z, options, kInf,
                                          -1, second_order, &z);
     // kOptimal needs both: the strict tests of the kernel and this reading, which is rounded and in
     // some of its limits wider. It can lower what the kernel has said and never raise it.
     if (r.status == KernelStatus::kInexact) {
-        count.inexact_read_optimal += s.certificate.holds ? 1 : 0;
+        count.inexact_read_optimal += freed.empty() && s.certificate.holds ? 1 : 0;
         lower_to(r, s.certificate);
     }
     const auto refuse = [&](Refusal why) {
@@ -692,10 +744,11 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     if (s.status == QpStatus::kInexact) {
         // The caller judges it by the numbers of the reading, so it gets what was read: the bounds
         // as priced there, also of a variable on a bound at which the kernel does not hold it.
+        c.priced = z;
         s.z = std::move(z);
         (void)certified_bound_export(cut, s.x, s.z, s.bound_state);
         for (Index j = 0; j < c.data.n; ++j) {
-            if (s.bound_state[at(j)] != ws.bound_state()[at(j)]) {
+            if (s.bound_state[at(j)] != held[at(j)]) {
                 s.bound_exports.push_back(j);
             }
         }
@@ -703,14 +756,10 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     release_window(c.data, c.lower, c.upper, s);
     if (s.status == QpStatus::kInexact) {
         s.inexact_reason = public_inexact_reason(s.certificate.reason);
-        if (const QpInexactBounds *b = c.request.inexact; b != nullptr) {
-            TerminalCertificate reading = s.certificate;
-            if (b->caller_units) { // as resolve_qp_inexact
-                reading.dual_sign = caller_dual_sign(b->units, s.lambda_i, s.z, s.bound_state);
-            }
-            if (qp_inexact_verdict(reading, *b) != QpInexactVerdict::kAccepted) {
-                return refuse(Refusal::kInexactRefused);
-            }
+        if (const QpInexactBounds *b = c.request.inexact;
+            b != nullptr &&
+            qp_inexact_verdict(judged_reading(*b, s), *b) != QpInexactVerdict::kAccepted) {
+            return refuse(Refusal::kInexactRefused);
         }
     }
     s.second_order =
@@ -721,6 +770,34 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     kept = Kept{r.labels, {s.bound_state, s.ineq_active}};
     c.answer.solution = std::move(s);
     return Refusal::kNone;
+}
+
+Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &s) {
+    const QpInexactBounds *b = c.request.inexact;
+    QpSolution given;
+    if (b != nullptr) {
+        given = s;
+    }
+    const Refusal why = read_once(c, r, s, {});
+    if (why != Refusal::kInexactRefused) {
+        return why;
+    }
+    const std::vector<Index> freed = sides_to_free(*b, s, given, c.priced);
+    if (freed.empty()) {
+        return why;
+    }
+    // Off its side by whatever amount, the variable has an error of the complementarity that would
+    // be gone with the multiplier. The kernel puts a held variable on its side exactly.
+    if (!std::all_of(freed.begin(), freed.end(), [&](Index j) {
+            const bool low = given.bound_state[at(j)] == BoundState::kAtLower;
+            return given.x(j) == (low ? c.lower : c.upper)(j);
+        })) {
+        ++count.signs_off_side;
+        return why;
+    }
+    const Refusal again = read_once(c, r, given, freed);
+    count.signs_freed += again == Refusal::kNone ? 1 : 0;
+    return again;
 }
 
 Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAnswer &answer) {

@@ -350,4 +350,254 @@ TEST_F(KernelQpAdapterSeams, AnInexactAnswerHasThePriceOfABoundThatTheKernelDoes
     EXPECT_TRUE(a.solution.bound_exports.empty());
 }
 
+// min 2^20 x0 + g1 x1 + 1/2 x2^2 - x2 on x0, x1 >= 0 and |x2| <= 4, ended at (0, 0, 1) with x0 and
+// x1 on their sides. Their multipliers are 2^20 and g1, and the scale of the stationarity is 2^20:
+// g1 = -2^-10 is wrong by 2^-30 < 1e-8 of it, and by more than 1e-6 on its own.
+class KernelQpAdapterSigns : public KernelQpAdapterSeams {
+  protected:
+    static constexpr double kWrong = -0x1p-10;
+    KernelQpAdapterSigns() {
+        qp.H = SpMatRM(3, 3);
+        qp.H.insert(2, 2) = 1.0;
+        qp.g = Vec(3);
+        qp.g << 0x1p20, kWrong, -1.0;
+        qp.Ae = SpMatRM(0, 3);
+        qp.be = Vec(0);
+        qp.Ai = SpMatRM(0, 3);
+        qp.bi = Vec(0);
+        qp.lower = Vec(3);
+        qp.lower << 0.0, 0.0, -4.0;
+        qp.upper = Vec(3);
+        qp.upper << kInf, 8.0, 4.0;
+    }
+    void SetUp() override {
+        KernelQpAdapterSeams::SetUp();
+        end_at(0.0, kernel::NonbasicSide::kLower);
+    }
+    void end_at(double x1, kernel::NonbasicSide side) {
+        Seam::on_result = [this, x1, side](int, KernelResult &r) {
+            r.status = KernelStatus::kInexact;
+            r.x = {0.0, x1, 1.0};
+            r.labels.state.assign(3, kernel::LabelState::kNonbasic);
+            r.labels.state[2] = kernel::LabelState::kSuperbasic;
+            r.labels.side = {kernel::NonbasicSide::kLower, side, kernel::NonbasicSide::kLower};
+            r.bound_multipliers = {qp.g(0), qp.g(1), 0.0};
+        };
+    }
+    KernelQpAnswer ask(double radius = kInf) {
+        return adapter.solve(
+            {.qp = qp, .radius = radius, .inexact = &bounds, .compare_with_zero = false});
+    }
+    void expect_refused() {
+        const KernelQpAnswer a = ask();
+        EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+        EXPECT_EQ(adapter.counters().signs_freed, 0);
+        expect_sums();
+    }
+    QpProblem qp;
+    QpInexactBounds bounds = qp_inexact_bounds(QpOptions{}, 1e-6, 1e-6);
+};
+
+TEST_F(KernelQpAdapterSigns, ASideWithinTheToleranceOfTheStationarityIsLetGo) {
+    KernelQpAnswer a = adapter.solve({.qp = qp, .compare_with_zero = false});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    // Nobody judges it here, so the answer is the kernel's. The common rule refuses it, as before.
+    EXPECT_EQ(a.solution.z(1), kWrong);
+    EXPECT_EQ(a.solution.bound_state[1], BoundState::kAtLower);
+    EXPECT_EQ(a.solution.certificate.sign, 0x1p-30);
+    EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-10);
+    EXPECT_EQ(qp_inexact_verdict(a.solution.certificate, bounds), QpInexactVerdict::kRefusedSign);
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+
+    a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    const QpSolution &s = a.solution;
+    EXPECT_EQ(s.status, QpStatus::kInexact);
+    EXPECT_EQ(s.x, (Vec(3) << 0.0, 0.0, 1.0).finished());
+    EXPECT_EQ(s.z, (Vec(3) << 0x1p20, 0.0, 0.0).finished());
+    EXPECT_EQ(s.bound_state[0], BoundState::kAtLower);
+    EXPECT_EQ(s.bound_state[1], BoundState::kFree);
+    EXPECT_FALSE(s.tr_active[1]);
+    EXPECT_TRUE(s.bound_exports.empty());
+    EXPECT_EQ(s.certificate.dual_sign, 0.0);
+    EXPECT_EQ(s.certificate.sign, 0.0);
+    // What was the multiplier is now in the stationarity, less the rounding of the reading.
+    EXPECT_GT(s.certificate.stationarity, 0x1p-31);
+    EXPECT_LE(s.certificate.stationarity, 0x1p-30);
+    EXPECT_EQ(qp_inexact_verdict(s.certificate, bounds), QpInexactVerdict::kAccepted);
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+    EXPECT_EQ(adapter.counters().inexact_read_optimal, 2); // once for each solve
+    expect_sums();
+}
+
+TEST_F(KernelQpAdapterSigns, AnUpperSideIsLetGoToo) {
+    qp.g(1) = -kWrong;
+    end_at(8.0, kernel::NonbasicSide::kUpper);
+    const KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.x(1), 8.0);
+    EXPECT_EQ(a.solution.z(1), 0.0);
+    EXPECT_EQ(a.solution.bound_state[1], BoundState::kFree);
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+}
+
+// The step is at the radius with or without a multiplier, and the caller has to see that.
+TEST_F(KernelQpAdapterSigns, ASideOfTheWindowStaysOne) {
+    qp.g(1) = -kWrong;
+    end_at(2.0, kernel::NonbasicSide::kUpper);
+    const KernelQpAnswer a = ask(2.0);
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.z(1), 0.0);
+    EXPECT_EQ(a.solution.bound_state[1], BoundState::kFree);
+    EXPECT_TRUE(a.solution.tr_active[1]);
+    EXPECT_TRUE(a.solution.bound_exports.empty());
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+
+    qp.g(1) = kWrong;
+    qp.lower(1) = -8.0;
+    end_at(-2.0, kernel::NonbasicSide::kLower);
+    const KernelQpAnswer b = ask(2.0);
+    ASSERT_TRUE(b.usable()) << to_string(b.refusal);
+    EXPECT_EQ(b.solution.z(1), 0.0);
+    EXPECT_TRUE(b.solution.tr_active[1]);
+    EXPECT_EQ(adapter.counters().signs_freed, 2);
+}
+
+// Nothing is tried there, which the count of the variables off their sides would show.
+TEST_F(KernelQpAdapterSigns, AMultiplierBeyondTheRelativeToleranceIsRefused) {
+    qp.g(1) = -0x1p-6; // 2^-26 > 1e-8 of the scale
+    end_at(0x1p-60, kernel::NonbasicSide::kLower);
+    expect_refused();
+    EXPECT_EQ(adapter.counters().signs_off_side, 0);
+
+    qp.g(1) = kWrong; // within it, but the kernel's own test of the signs has failed
+    const auto end = Seam::on_result;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        ASSERT_TRUE(r.finished.has_value());
+        r.finished->caps.failed.add(cert::Cap::kSign);
+    };
+    expect_refused();
+    EXPECT_EQ(adapter.counters().signs_off_side, 0);
+}
+
+TEST_F(KernelQpAdapterSigns, TheRelativeToleranceIsTheCallers) {
+    bounds.sign = 0x1p-31;
+    expect_refused();
+}
+
+// In the caller's units the multiplier is 2^-10 / 2^10 and within the limit: nothing is done.
+TEST_F(KernelQpAdapterSigns, TheAbsoluteLimitIsInTheCallersUnits) {
+    bounds.caller_units = true;
+    bounds.units.ji = &qp.Ai;
+    bounds.units.obj = 0x1p10;
+    KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.z(1), kWrong);
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+    bounds.units.obj = 1.0;
+    a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.z(1), 0.0);
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+}
+
+TEST_F(KernelQpAdapterSigns, AMultiplierWithinTheAbsoluteLimitStays) {
+    qp.g(1) = -0x1p-21; // 4.8e-7
+    const KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.z(1), -0x1p-21);
+    EXPECT_EQ(a.solution.bound_state[1], BoundState::kAtLower);
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+}
+
+// x1 is off its sides and the row -x1 <= -1 holds it, with the multiplier g1 < 0.
+TEST_F(KernelQpAdapterSigns, ARowKeepsTheAbsoluteLimit) {
+    qp.Ai = SpMatRM(1, 3);
+    qp.Ai.insert(0, 1) = -1.0;
+    qp.bi = Vec::Constant(1, -1.0);
+    Seam::on_result = [this](int, KernelResult &r) {
+        r.status = KernelStatus::kInexact;
+        r.x = {0.0, 1.0, 1.0};
+        r.labels.state = {kernel::LabelState::kNonbasic, kernel::LabelState::kBasic,
+                          kernel::LabelState::kSuperbasic, kernel::LabelState::kNonbasic};
+        r.labels.side.assign(4, kernel::NonbasicSide::kLower);
+        r.labels.side[3] = kernel::NonbasicSide::kUpper;
+        r.row_multipliers = {-qp.g(1)}; // g + H x = A'y + z with A = (0, -1, 0)
+        r.bound_multipliers = {qp.g(0), 0.0, 0.0};
+    };
+    expect_refused();
+}
+
+// x'Hx = -1, so an answer is given only if something else says that the point is a minimizer. A
+// certificate for the sides that hold does; with one of them let go it says nothing any more.
+TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
+    qp.H.coeffRef(2, 2) = -1.0;
+    qp.g(2) = 1.0;
+    const auto end = Seam::on_result;
+    cert::SecondOrder report = cert::SecondOrder::kUnverified;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        ASSERT_TRUE(r.finished.has_value());
+        r.finished->report = report;
+    };
+    for (const cert::SecondOrder said :
+         {cert::SecondOrder::kUnverified, cert::SecondOrder::kCertifiedStrict}) {
+        report = said;
+        const KernelQpAnswer a = ask();
+        EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+        EXPECT_EQ(a.solution.certificate.dual_sign, 0.0); // the sign was no longer in the way
+        EXPECT_FALSE(a.solution.certificate.inertia_trusted);
+        EXPECT_EQ(a.solution.certificate.curvature, -1.0);
+    }
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+    qp.g(1) = -0x1p-21; // within the absolute limit: the side stays, and the certificate counts
+    report = cert::SecondOrder::kUnverified;
+    KernelQpAnswer a = ask();
+    EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+    EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-21);
+    report = cert::SecondOrder::kCertifiedStrict;
+    a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_TRUE(a.solution.certificate.inertia_trusted);
+    EXPECT_EQ(adapter.counters().signs_freed, 0);
+    expect_sums();
+}
+
+// Every test would pass without the multiplier, but not because the point is any better.
+TEST_F(KernelQpAdapterSigns, AVariableOffItsSideIsNotLetGo) {
+    end_at(0x1p-60, kernel::NonbasicSide::kLower);
+    expect_refused();
+    EXPECT_EQ(adapter.counters().signs_off_side, 1);
+    qp.g(1) = -kWrong;
+    end_at(8.0 - 0x1p-50, kernel::NonbasicSide::kUpper);
+    expect_refused();
+    EXPECT_EQ(adapter.counters().signs_off_side, 2);
+}
+
+// What the kernel gives as the multiplier does not decide: the reading forms it from the other
+// terms.
+TEST_F(KernelQpAdapterSigns, TheMultiplierIsTheOneThatWasRead) {
+    const auto end = Seam::on_result;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        end(solve, r);
+        r.bound_multipliers[1] = 0.5;
+    };
+    KernelQpAnswer a = ask();
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.solution.z(1), 0.0);
+    EXPECT_LE(a.solution.certificate.stationarity, 0x1p-30);
+    EXPECT_EQ(adapter.counters().signs_freed, 1);
+}
+
+// The labels are kept, so the same activity goes on from them, and the side is held there.
+TEST_F(KernelQpAdapterSigns, TheNextSolveGoesOnFromTheLabels) {
+    const KernelQpAnswer first = ask();
+    ASSERT_TRUE(first.usable()) << to_string(first.refusal);
+    const KernelQpAnswer a = adapter.solve(
+        {.qp = qp, .seed = &first.solution, .inexact = &bounds, .compare_with_zero = false});
+    ASSERT_TRUE(a.usable()) << to_string(a.refusal);
+    EXPECT_EQ(a.start, kernel::StartKind::kWarm);
+}
+
 } // namespace

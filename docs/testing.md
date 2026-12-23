@@ -1852,7 +1852,7 @@ chosen place shows what is said of the point there, not that the loop would have
 ## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.4)
 
 `hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: one per-thread hook, compiled only
-under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`). It sits in
+under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`). It sits in
 `src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before

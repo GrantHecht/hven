@@ -34,6 +34,18 @@
 /// with crossed bounds or with a y that cert::verify_farkas_exact has accepted once more, on the
 /// data of the QpProblem.
 ///
+/// A SIDE THAT IS LET GO. With KernelQpRequest::inexact an inexact answer can be refused for its
+/// signs in two ways: relative to the scale of the stationarity, and by an absolute limit, which is
+/// there because the NLP's own test of the signs has it. That test reads the inequality rows alone;
+/// the NLP prices the bounds itself and has a wrong one in its stationarity. So where the relative
+/// test holds and the absolute limit alone refuses, the variables whose bound has a multiplier of
+/// the wrong sign are reported as free with the multiplier 0, and everything is read again. The
+/// stationarity of such a variable gets worse by the size of the multiplier, which the relative
+/// test has found within the tolerance of the stationarity. The point and the rows stay as they
+/// are. A certificate of a strict minimizer is not used then: it was for the sides that held. A
+/// variable that is not exactly on its side is not let go. Nothing of this applies to an answer of
+/// the walk, or without `inexact`.
+///
 /// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
 namespace hven::detail {
@@ -105,6 +117,14 @@ struct KernelQpCounters {
     // both.
     Index optimal_read_inexact = 0;
     Index inexact_read_optimal = 0; ///< every condition of the reading held, and nothing follows
+    /// Given as kInexact after sides of variables or of the window were let go: their multipliers
+    /// had the wrong sign within the tolerance of the stationarity, and nothing but the absolute
+    /// limit of the signs refused the answer. Such a side is kFree with the multiplier 0, one of
+    /// the window has tr_active, and every condition was read again.
+    Index signs_freed = 0;
+    /// Not done, and the answer refused as it was: a variable to be let go was not exactly on its
+    /// side.
+    Index signs_off_side = 0;
 
     [[nodiscard]] Index taken() const { return optimal + inexact + infeasible; }
 };

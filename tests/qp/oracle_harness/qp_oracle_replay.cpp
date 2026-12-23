@@ -21,6 +21,8 @@
 //                 the answer compared with x = 0 as for a main subproblem, the tolerance of the NLP
 //                 1e-6. Not in a build with HVEN_FP_MODE=FAST.
 //   kernel_plain  the same without that comparison, as for every other subproblem
+//   kernel_judged as kernel, and an inexact answer has to meet the SQP driver's default bounds: one
+//                 that does not is refused, and a side can be let go for them (signs_freed)
 // A dump whose `result` line carries `src=external` (corpus B, written by mm_convert.py) runs on
 // default-constructed QpOptions instead of the dumped opts line.
 //
@@ -444,14 +446,19 @@ ArmOut run_ssn(const QpDump &d, const hven::QpOptions &opts) {
 }
 
 #ifdef HVEN_QPH_KERNEL
-ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_with_zero) {
+ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_with_zero,
+                  bool judged) {
     namespace kernel = hven::detail::kernel;
     ArmOut o;
     hven::detail::KernelQpAdapter adapter{opts};
+    const hven::SqpOptions sqp;
+    const auto bounds = hven::detail::qp_inexact_bounds(opts, sqp.common.feasibility_tol,
+                                                        sqp.common.optimality_tol);
     const auto t0 = std::chrono::steady_clock::now();
     const hven::detail::KernelQpAnswer a = adapter.solve({.qp = d.qp,
                                                           .seed = d.has_seed ? &d.seed : nullptr,
                                                           .radius = effective_tr(d),
+                                                          .inexact = judged ? &bounds : nullptr,
                                                           .compare_with_zero = compare_with_zero,
                                                           .nlp_feasibility_tol = 1e-6});
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -472,9 +479,6 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         }
         if (a.solution.status == QpStatus::kInexact) {
             // What the SQP driver would do with it at its default tolerances (QpInexactVerdict).
-            const hven::SqpOptions sqp;
-            const auto bounds = hven::detail::qp_inexact_bounds(opts, sqp.common.feasibility_tol,
-                                                                sqp.common.optimality_tol);
             o.k.emplace_back("driver_verdict",
                              static_cast<double>(static_cast<int>(hven::detail::qp_inexact_verdict(
                                  a.solution.certificate, bounds))));
@@ -508,6 +512,8 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
     HVEN_QPH_KERNEL_PUT(zero_failed_convex)
     HVEN_QPH_KERNEL_PUT(optimal_read_inexact)
     HVEN_QPH_KERNEL_PUT(inexact_read_optimal)
+    HVEN_QPH_KERNEL_PUT(signs_freed)
+    HVEN_QPH_KERNEL_PUT(signs_off_side)
 #undef HVEN_QPH_KERNEL_PUT
     o.k.emplace_back("zero_missed", a.zero.missed);
     o.k.emplace_back("zero_value_hi", a.zero.value_hi);
@@ -581,8 +587,8 @@ int main(int argc, char **argv) {
             } else if (arm == "ssn") {
                 o = run_ssn(d, opts);
 #ifdef HVEN_QPH_KERNEL
-            } else if (arm == "kernel" || arm == "kernel_plain") {
-                o = run_kernel(d, opts, arm == "kernel");
+            } else if (arm == "kernel" || arm == "kernel_plain" || arm == "kernel_judged") {
+                o = run_kernel(d, opts, arm != "kernel_plain", arm == "kernel_judged");
 #endif
             } else {
                 std::fprintf(stderr, "qp_oracle_replay: unknown arm %s\n", arm.c_str());
