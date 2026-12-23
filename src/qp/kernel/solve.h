@@ -166,7 +166,7 @@ class Solve {
     [[nodiscard]] cert::ScaledRows caller_rows() const {
         return rows_with(p_.caller_lower, p_.caller_upper);
     }
-    // For the test behind every verdict.
+    // What phase 1 works to. No verdict rests on it.
     [[nodiscard]] cert::RowTest read_rows(std::span<const double> x,
                                           std::span<std::uint8_t> failed) const {
         return cert::read_rows(p_.crossed_rows_as_two ? caller_rows() : rows(), x,
@@ -238,6 +238,7 @@ class Solve {
     void put_back();
     void callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     void report_rows();
+    void judge_rows();
     void report_holders();
     // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
     bool clamped_point_is_feasible();

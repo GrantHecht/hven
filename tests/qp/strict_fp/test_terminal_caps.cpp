@@ -1756,7 +1756,7 @@ TEST_F(TerminalCapsTest, ByColumnALargeWrongSignWithTinyEntriesPasses) {
     EXPECT_EQ(failed(read(p).caps), 24); // and it weights the side at 1
 }
 
-// A row holds nothing where x is further from its side than the row test allows, whichever way.
+// A row holds nothing where x is further from its side than the tolerance, whichever way.
 TEST_F(TerminalCapsTest, ByColumnARowOffItsSideHoldsNothing) {
     struct Case {
         double x, y;
@@ -1787,6 +1787,73 @@ TEST_F(TerminalCapsTest, ByColumnARowOffItsSideHoldsNothing) {
             EXPECT_LE(r.caps.complementarity.size, succ(succ(gap)));
             EXPECT_TRUE(r.caps.complementarity.formed);
             EXPECT_TRUE(std::isnan(r.caps.complementarity.limit));
+        }
+    }
+}
+
+// min v - u with u - v <= 1, whose optimum is -1, at u = v: the row is met, 1 away from its side.
+// Rounding explains that from about 4.5e15 on; the multiplier does not stay anywhere.
+TEST_F(TerminalCapsTest, ByColumnARowFarFromItsSideHoldsNothing) {
+    for (const double x : {1.0, 2e15, 1e16, 1e17, 1e20}) {
+        SCOPED_TRACE(x);
+        End p({-1.0, 1.0});
+        p.x = {x, x};
+        p.row({1.0, -1.0}, -kInf, 1.0, S::kAtUpper, -1.0);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 4);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, 1);
+        EXPECT_EQ(r.caps.by_column.off_side_by_rounding, x > 5e15);
+        EXPECT_EQ(r.y, Values{0.0}); // of the first reading, as all that follows
+        EXPECT_EQ(r.z, (Values{0.0, 0.0}));
+        EXPECT_EQ(r.caps.by_column.failed, 2);
+        EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+        EXPECT_EQ(r.caps.complementarity.size, 0.0);
+    }
+}
+
+// The report about that distance is made only if nothing else is wrong: not with a column that
+// fails with the multiplier too, a second row that is off its side by more, or a row that is
+// missed.
+TEST_F(TerminalCapsTest, ByColumnTheDistanceIsReportedOnlyWhereItAloneFails) {
+    for (int other = 0; other <= 6; ++other) {
+        SCOPED_TRACE(other);
+        End p({-1.0, 1.0, other == 1 ? 0.5 : other == 2 ? -0.5 : 0.0});
+        p.x = {1e16, 1e16, 0.0};
+        p.row({1.0, -1.0, 0.0}, -kInf, 1.0, S::kAtUpper, -1.0, 2);
+        if (other == 2) { // 1 away too, and x is short
+            p.row({0.0, 0.0, 1.0}, -kInf, 1.0, S::kAtUpper, -0.5);
+        } else if (other == 3) { // missed by 2e-9
+            p.row({0.0, 0.0, 1.0}, 2e-9, kInf, S::kBasic, 0.0);
+        } else if (other == 4) { // a wrong sign, dropped before and small
+            p.row({0.0, 0.0, 1.0}, 0.0, kInf, S::kAtLower, -1e-9);
+        } else if (other == 5) { // the same, large and named
+            p.c[2] = -3.0;
+            p.row({0.0, 0.0, 1.0}, 0.0, kInf, S::kAtLower, -3.0);
+        } else if (other == 6) { // large and not named: the second reading has to leave it out too
+            p.c[2] = -0.1;
+            p.row({0.0, 0.0, 1.0}, 0.0, kInf, S::kAtLower, -0.1);
+        }
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), other == 3 ? 14 : other == 5 ? 2 : 4);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, other == 2 ? 2 : 1);
+        EXPECT_EQ(r.caps.by_column.off_side_by_rounding, other == 0 || other == 4);
+    }
+}
+
+// u - v = 0 and u - v = 1 have no common point. At 1e16 the row test that decides work passes both.
+TEST_F(TerminalCapsTest, NoRowIsMissedByMoreThanTheTolerance) {
+    for (const double x : {1.0, 1e8, 1e16, 1e20}) {
+        SCOPED_TRACE(x);
+        End p({0.0, 0.0});
+        p.x = {x, x};
+        p.row({1.0, -1.0}, 0.0, 0.0, S::kAtLower, 0.0).row({1.0, -1.0}, 1.0, 1.0, S::kAtLower, 0.0);
+        for (const TerminalCaps &caps : {read(p).caps, by_column(p).caps}) {
+            EXPECT_EQ(failed(caps), 1);
+            EXPECT_EQ(caps.rows.failed_rows, 1);
+            EXPECT_EQ(caps.rows.row, 1);
+            EXPECT_EQ(caps.rows.violation_absolute, 1.0);
+            EXPECT_EQ(caps.rows.limit_absolute, 1e-9);
+            EXPECT_NEAR(caps.rows.over_limit, 1e9, 1.0);
         }
     }
 }

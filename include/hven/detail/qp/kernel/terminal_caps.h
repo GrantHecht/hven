@@ -128,9 +128,8 @@ class CapSet {
 // Test 2 reads the multipliers as they are formed, |w_j| of a temporary column in double included:
 // how far that is from the exact value is bounded in test 3.
 
-/// Test 1, of the row with the largest quotient of violation and limit. That need not be the row
-/// with the largest violation (largest_violation() finds that one). Bounds need no reading: x is in
-/// the box exactly.
+/// Test 1, of the row with the largest violation of a side of `rows`. Bounds need no reading: x is
+/// in the box exactly.
 struct RowReading {
     bool holds = false;
     bool formed = false;
@@ -138,7 +137,7 @@ struct RowReading {
     std::int64_t row = -1; ///< -1 if no row has a finite side; then the numbers are 0
     /// In the caller's units, negative inside.
     double violation_absolute = std::numeric_limits<double>::infinity();
-    double limit_absolute = std::numeric_limits<double>::quiet_NaN(); ///< the caller's units too
+    double limit_absolute = std::numeric_limits<double>::quiet_NaN(); ///< feasibility_tolerance
     /// The same violation times 2^exponent of the row: in units of the kernel's row.
     double violation_of_scaled_row = std::numeric_limits<double>::infinity();
     double over_limit = std::numeric_limits<double>::infinity(); ///< at most 1 if it holds
@@ -190,7 +189,11 @@ struct Enclosed {
 struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
-    Index failed = 0;          ///< columns
+    /// Test 1 holds, test 4 is named, no row of (b) is further from its side than
+    /// feasibility_tolerance + N_i (rows_within_tolerance()), and with the multipliers of these
+    /// rows, of a second reading, every column passes. y, z and all else are of the first reading.
+    bool off_side_by_rounding = false;
+    Index failed = 0; ///< columns
     /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column.
     Index beyond_exact_limit = 0;
     /// How near the point is to its limits: the largest quotient of rho_j and m_j over all columns
@@ -254,7 +257,8 @@ struct TerminalCaps {
 ///         take any value. That of every other column is 0. (The kernel keeps no variable with
 ///         equal sides in the basis, fit_start_labels, so it never asks for the second case.)
 /// The tests:
-///   1. read_rows on `rows` passes.
+///   1. Every side of `rows` is met within feasibility_tolerance, summed exactly and rounded up
+///      (rows_within_tolerance()).
 ///   2. The largest wrong-signed part of a multiplier is at most t: of the y_i as in (ii); of the
 ///      z_j of nonbasic columns likewise, none if lower = upper; |w_j| of a temporary column.
 ///   3. For every column rho_j is at most e3, the part of the exact w_j that no multiplier of a
@@ -275,7 +279,8 @@ struct TerminalCaps {
 ///   (a) y_i as in (i), but only the slack of a row whose sides differ is asked where it stands:
 ///       its y_i is 0 where it is not working, and also if it has the wrong sign there, whatever
 ///       its size. That of a row with equal sides is 0 only with a basic slack.
-///   (b) y_i = 0 if rows_off_side() finds the row off the side that y_i weights.
+///   (b) y_i = 0 if the row is more than feasibility_tolerance from the side that y_i weights, in
+///       exact arithmetic (rows_off_side()).
 /// Then, with this y, for every column with lower < upper and rho_j as in test 3:
 ///   it passes if rho_j in double and F_j together are at most 10 m_j, and otherwise if the exact
 ///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, e_j the error
@@ -292,7 +297,7 @@ struct TerminalCaps {
 ///   - `stationarity` is that of the worst column, with `floor` = F_j and `relative` = rho_j / m_j;
 ///     `largest` is that of all rho_j;
 ///   - `complementarity.size` is the sum of |y_i| times the distance of row i over the rows that
-///     keep a multiplier. It has no limit: each row is within that of its side;
+///     keep a multiplier. It has no limit: each row is within feasibility_tolerance of its side;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
 /// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
 /// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is
@@ -301,8 +306,8 @@ struct TerminalCaps {
 /// and one without an entry in such a column is not asked, because it restricts no direction:
 /// with an exact sum the sign of z_j is certain for this y, but y is that of a solve.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
-/// changed by at most 10 m_j, the sides by at most the limit of test 1. That is a backward
-/// error; it says nothing about the distance to a minimizer of the given problem.
+/// changed by at most 10 m_j, the sides by at most feasibility_tolerance. That is a backward error;
+/// it says nothing about the distance to a minimizer of the given problem.
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every
 /// other outcome both are all 0, because a part of a multiplier vector says nothing. With

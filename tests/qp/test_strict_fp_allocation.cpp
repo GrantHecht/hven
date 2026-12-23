@@ -176,6 +176,7 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         (void)derive_sides(a, below, above, none, high, 1e20, 1e-9);
         end = read_end_point(a, low, low, high, 1e-9);
         rows = read_rows(a, low, 1e-9, failed);
+        (void)rows_within_tolerance(a, low, 1e-9);
         (void)read_change(a, low, high, 1e-9);
         (void)rows_improve(rows, rows);
         lower_tolerances(a, low, 1e-9, one, other);

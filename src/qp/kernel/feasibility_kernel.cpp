@@ -1666,8 +1666,9 @@ void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &u
 }
 
 // The rows at the returned x. An end of the optimality phase that rests on its tests is read with
-// the caller's sides, as they were read there. Every other end is read as phase 1 reads its own: a
-// pair that crosses has its middle on both sides then, unless it is read as two rows.
+// the caller's sides, as they were read there. For every other end rows_beyond_tol is read as phase
+// 1 reads its own: a pair that crosses has its middle on both sides then, unless it is read as two
+// rows.
 void Solve::report_rows() {
     std::vector<double> lower;
     std::vector<double> upper;
@@ -1676,24 +1677,35 @@ void Solve::report_rows() {
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
     const bool callers = out_.finished || p_.crossed_rows_as_two;
-    double size = v.size;
-    if (out_.status == KernelStatus::kFeasible && !callers) {
-        for (const SnappedPair &s : p_.snapped) {
-            if (is_slack(s.label)) {
-                const std::size_t i = at(s.label - n_);
-                lower[i] = s.opened ? p_.verifier_row_lower[i] : s.value;
-                upper[i] = s.opened ? p_.verifier_row_upper[i] : s.value;
-            }
-        }
-        size = cert::largest_violation(rows(), out_.x, lower, upper).size;
-    }
     out_.rows_beyond_tol =
         cert::read_rows(callers ? caller_rows() : rows(), out_.x, p_.feasibility_tolerance, failed_)
             .failed;
     out_.endpoint_passed = end_point_at(out_.x).passed ? 1 : 0;
-    if (out_.status == KernelStatus::kFeasible || out_.status == KernelStatus::kOptimal ||
-        (out_.status == KernelStatus::kInexact && out_.reason != KernelReason::kRowFeasibility)) {
-        out_.within_rounding_only = size <= p_.feasibility_tolerance ? 0 : 1;
+    judge_rows();
+}
+
+// The last look at the rows, always at the caller's sides, crossed or not: the x that is returned
+// can be another one than was tested, and phase 1 has read the rows with a limit that grows with x.
+// No word survives a side that is missed by more than the tolerance.
+void Solve::judge_rows() {
+    const cert::RowsMet met =
+        cert::rows_within_tolerance(caller_rows(), out_.x, p_.feasibility_tolerance);
+    if (!met.test.passed && out_.status == KernelStatus::kFeasible) {
+        end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+    } else if (!met.test.passed && out_.status == KernelStatus::kOptimal) {
+        end(KernelStatus::kInexact, KernelReason::kRowFeasibility);
+    }
+    const bool phase_1_alone = !optimize_ && out_.reason == KernelReason::kFeasibilityUncertified;
+    if (out_.status != KernelStatus::kFeasible && out_.status != KernelStatus::kOptimal &&
+        out_.status != KernelStatus::kInexact && !phase_1_alone) {
+        return;
+    }
+    if (met.test.passed) {
+        const bool off_side = out_.reason == KernelReason::kComplementarity &&
+                              out_.finished->caps.by_column.off_side_by_rounding;
+        out_.within_rounding_only = off_side ? 1 : 0;
+    } else {
+        out_.within_rounding_only = met.beyond_rounding == 0 ? 1 : -1;
     }
 }
 

@@ -578,7 +578,8 @@ TEST_F(OptimalityPhase, ASideThatCannotBeAddedEndsTheStepOnly) {
 
 // x1 = 1e8 + x0 and a way of 1e-8 to the bound of x0. The objective is -x1, whose neighbour is
 // 1.5e-8 away: the error bound of the stored step is larger than its gain, also with the exact sums
-// of the line. The objective at the two stored points is lower by 2^-26, exactly.
+// of the line. The objective at the two stored points is lower by 2^-26, exactly. The new point
+// misses the row by 4.9e-9, as near as x1 can come, and so it is not called optimal.
 TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
     Qp q{{{-1.0, 1.0}}, {{1e8, 1e8}}, {{-1.0, 1e-8}, {-kInf, kInf}}};
     q.cost = {0.0, -1.0};
@@ -588,7 +589,10 @@ TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
     start.labels.state = {S::kSuperbasic, S::kBasic, S::kNonbasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
     KernelResult r = solve(q.input(), start);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
+    EXPECT_EQ(r.within_rounding_only, 1);
+    EXPECT_NEAR(r.row_violation_abs, 4.9e-9, 1e-11);
     EXPECT_EQ(r.x, (std::vector<double>{1e-8, 1e8 + 0x1p-26}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic, S::kNonbasic}));
     EXPECT_EQ(r.labels.side[0], NonbasicSide::kUpper);
@@ -600,7 +604,7 @@ TEST_F(OptimalityPhase, AStepBelowTheResolutionOfXIsDecidedExactly) {
     EXPECT_EQ(r.optimality.releases_undone, 0);
     q.upper[0] = 1e-7; // seven units
     r = solve(q.input(), start);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
     EXPECT_EQ(r.x[0], 1e-7);
     EXPECT_EQ(r.optimality.exact_line_models, 0);
 }
@@ -621,7 +625,8 @@ TEST_F(OptimalityPhase, TheLastUnitBeforeABound) {
 }
 
 // The row is 2^-28 away from x0 = 1e8, a quarter of a unit: the new point is the old one. The row
-// is added by a step of length 0, and there is nothing to book.
+// is added by a step of length 0, and there is nothing to book. Its multiplier needs x at a side
+// that no double x0 is nearer to than 2^-28, so the end is not optimal.
 TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     Qp q{{{1.0, -1.0}}, {{-kInf, 0x1p-28}}, {{-kInf, kInf}, {1e8, 1e8}}};
     q.cost = {-1.0, 0.0};
@@ -631,7 +636,10 @@ TEST_F(OptimalityPhase, AStepThatMovesNothingAddsItsRow) {
     start.labels.state = {S::kSuperbasic, S::kNonbasic, S::kBasic};
     start.labels.side.assign(3, NonbasicSide::kLower);
     const KernelResult r = solve(q.input(), start);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kComplementarity) << to_string(r.reason);
+    EXPECT_EQ(r.within_rounding_only, 1);
+    EXPECT_EQ(r.row_violation_abs, 0.0);
     EXPECT_EQ(r.x, start.x);
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kBasic, S::kNonbasic, S::kNonbasic}));
     EXPECT_EQ(r.labels.side[2], NonbasicSide::kUpper);

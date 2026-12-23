@@ -370,8 +370,8 @@ TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
 
 // x is fixed at 1 + 1.15e-9, and the sides 1 + 0.9e-9 and 1 of the row cross within the tolerance:
 // 0.7e-9 from the value between them, for which phase 1 has looked, and 1.15e-9 from the farther
-// one. A feasible end speaks of the first number, a finished point of the caller's sides. Read as
-// two rows, the pair has no point within the tolerance, and both ends say so.
+// one. The answer counts from the caller's sides with either end. Read as two rows, the pair has no
+// point within the tolerance, and both ends say so.
 TEST(FinishedPoint, WhichSidesOfACrossedPairAreRead) {
     constexpr double at = 1.0 + 1.15e-9;
     const Qp q{{{1.0}}, {{1.0 + 0.9e-9, 1.0}}, {{at, at}}};
@@ -388,11 +388,12 @@ TEST(FinishedPoint, WhichSidesOfACrossedPairAreRead) {
         const KernelResult r = end(false);
         EXPECT_EQ(r.x, Point{at});
         EXPECT_NEAR(r.row_violation_abs, 1.15e-9, 1e-15);
-        EXPECT_EQ(r.status, finish ? KernelStatus::kInexact : KernelStatus::kFeasible)
+        EXPECT_EQ(r.status, finish ? KernelStatus::kInexact : KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason,
+                  finish ? KernelReason::kRowFeasibility : KernelReason::kFeasibilityUncertified)
             << to_string(r.reason);
-        EXPECT_EQ(r.reason, finish ? KernelReason::kRowFeasibility : KernelReason::kNone);
         EXPECT_EQ(r.rows_beyond_tol, finish ? 1 : 0);
-        EXPECT_EQ(r.within_rounding_only, finish ? -1 : 0);
+        EXPECT_EQ(r.within_rounding_only, -1);
     }
 }
 
@@ -573,23 +574,91 @@ TEST(FinishedPoint, TheStateOfTheMultipliers) {
     EXPECT_EQ(r.within_rounding_only, -1);
 }
 
-// ---- rows met within the rounding only ---------------------------------------------------------
+// ---- rows missed by no more than rounding explains ---------------------------------------------
 
 // 3x = 2^25: the nearest double misses it by 2^-29, more than the tolerance 1e-9 and less than what
-// rounding explains.
+// rounding explains. No double meets it within the tolerance, so there is no such answer.
 TEST(FinishedPoint, ARowMissedByTheRoundingOfItsNumbers) {
     Qp q{{{3.0}}, {{0x1p25, 0x1p25}}, {{-kInf, kInf}}};
     q.cost = {1.0};
     KernelResult r = solve(q.input());
-    expect_optimal(r, Report::kConvex);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kRowFeasibility, Report::kConvex);
     EXPECT_EQ(r.row_violation_abs, 0x1p-29);
     EXPECT_EQ(r.within_rounding_only, 1);
     EXPECT_EQ(r.rows_beyond_tol, 0);
-    EXPECT_EQ(find_feasible_point(q.input(), {}).within_rounding_only, 1);
+    r = find_feasible_point(q.input(), {});
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.within_rounding_only, 1);
+    EXPECT_EQ(r.rows_beyond_tol, 0);
+    EXPECT_FALSE(r.finished.has_value());
+    KernelInput in = q.input();
+    in.feasibility_tolerance = 0x1p-29; // no more than that is asked
+    expect_optimal(solve(in), Report::kConvex);
+    EXPECT_EQ(find_feasible_point(in, {}).status, KernelStatus::kFeasible);
     q.row_lower = q.row_upper = {3.0};
     r = solve(q.input());
     expect_optimal(r, Report::kConvex);
     EXPECT_EQ(r.within_rounding_only, 0);
+}
+
+// u - v = 0 and u - v = 1 have no common point. From 1e16 on u - 1 rounds to u, and the row that is
+// missed by 1 is within what double precision resolves there. That must not make a point of it.
+TEST(FinishedPoint, RowsThatContradictEachOtherHaveNoAnswer) {
+    Qp q{{{1.0, -1.0}, {1.0, -1.0}}, {{0.0, 0.0}, {1.0, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    int explained = 0;
+    for (const auto rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        for (const double cost : {0.0, 1.0}) {
+            for (const double x : {0.0, 1.0, 1e8, 2e15, 1e16, 1e17, 1e20}) {
+                for (const std::vector<S> &states :
+                     {std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kBasic},
+                      std::vector<S>{S::kSuperbasic, S::kBasic, S::kBasic, S::kNonbasic}}) {
+                    SCOPED_TRACE(x);
+                    SCOPED_TRACE(cost);
+                    q.cost = {cost, -cost};
+                    KernelOptions o;
+                    o.dual_rule = rule;
+                    const KernelStart start = warm(states, {x, x});
+                    for (const KernelResult &r :
+                         {solve(q.input(), start, o), find_feasible_point(q.input(), start, o)}) {
+                        EXPECT_NE(r.status, KernelStatus::kOptimal);
+                        EXPECT_NE(r.status, KernelStatus::kFeasible);
+                        EXPECT_NE(r.within_rounding_only, 0);
+                        if (r.within_rounding_only == 1) {
+                            ++explained;
+                            EXPECT_GE(r.row_violation_abs, 0.5);
+                        }
+                        if (x < 1e15) {
+                            EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate)
+                                << to_string(r.reason);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(explained, 0);
+}
+
+// min v - u with u - v <= 1: the optimum is -1. Far out v = u - 1 rounds to u, where the row is
+// met, 1 away from the side that its multiplier needs.
+TEST(FinishedPoint, ARowFarFromItsSideHoldsNothing) {
+    Qp q{{{1.0, -1.0}}, {{-kInf, 1.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, 1.0};
+    for (const double x : {2e15, 1e16, 1e17, 1e20}) {
+        SCOPED_TRACE(x);
+        KernelStart start = warm({S::kSuperbasic, S::kBasic, S::kNonbasic}, {x, x});
+        start.labels.side[2] = NonbasicSide::kUpper;
+        const KernelResult r = solve(q.input(), start);
+        const bool reached = x == 2e15;
+        EXPECT_EQ(r.x[0] - r.x[1], reached ? 1.0 : 0.0);
+        EXPECT_EQ(r.status, reached ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, reached ? KernelReason::kNone : KernelReason::kComplementarity)
+            << to_string(r.reason);
+        EXPECT_EQ(r.within_rounding_only, reached ? 0 : 1);
+        EXPECT_EQ(r.row_violation_abs, 0.0);
+        EXPECT_EQ(r.row_multipliers, Point{reached ? -1.0 : 0.0});
+    }
 }
 
 // The sides cross by 0.9e-9 around 1, and the point is between them: each is missed by half.

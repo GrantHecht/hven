@@ -39,7 +39,9 @@ enum class PairOrder : std::uint8_t {
 /// entries of the row, but at least 2 feasibility_tolerance. Finite. Where the first is the larger
 /// one, an activity in the middle passes read_rows at both sides, whatever x is. A crossing beyond
 /// the result has no point within the tolerance of both sides. It is not the most with which any
-/// point passes: the limits of read_rows grow with |x|, and this bound does not know x.
+/// point passes: the limits of read_rows grow with |x|, and this bound does not know x. All this is
+/// about work: beyond 2 feasibility_tolerance no point passes rows_within_tolerance() at both
+/// sides.
 [[nodiscard]] double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
                                            double feasibility_tolerance);
 
@@ -123,15 +125,16 @@ struct EndPoint {
 
 /// Of every row with y_i != 0: how far x is from the side that y_i weights, the lower one if
 /// y_i > 0, to either side of it. `distance` is the exact |a_i'x - side| in the caller's units,
-/// rounded up, and `off` is 1 if it is more than the limit that read_rows has for a violation of
-/// this side. A side that is not there is infinitely far. Both are 0 for the other rows.
+/// rounded up, and `off` is 1 if it is more than feasibility_tolerance. `beyond_rounding` is 1 if
+/// it is also more than feasibility_tolerance + N_i, N_i as for rows_within_tolerance(). A side
+/// that is not there is infinitely far. All three are 0 for the other rows.
 /// @throws std::invalid_argument if the sizes differ.
 void rows_off_side(const ScaledRows &rows, std::span<const double> x, double feasibility_tolerance,
                    std::span<const double> y, std::span<std::uint8_t> off,
-                   std::span<double> distance);
+                   std::span<std::uint8_t> beyond_rounding, std::span<double> distance);
 
-/// What read_rows found, in the caller's units. The row is the one with the largest quotient of
-/// violation and limit.
+/// What a test of the rows found, in the caller's units. The row is the one with the largest
+/// quotient of violation and limit.
 struct RowTest {
     bool passed = false;
     std::int64_t failed = 0; ///< rows with a side that fails
@@ -140,7 +143,9 @@ struct RowTest {
     double limit = 0.0;      ///< of that side
     double worst = 0.0;      ///< the quotient, 0 where no side is violated
 };
-/// The test a feasible point has to pass, on the caller's rows a_i = (stored row) 2^-exponent[i].
+/// The test that decides WORK, never a word: whether phase 1 has reached the caller's rows
+/// a_i = (stored row) 2^-exponent[i], is to correct x or goes on. Its limit grows with x, and rows
+/// that contradict each other can pass it; what a word needs is rows_within_tolerance().
 /// A finite side b is met if its violation, summed exactly and rounded up, is at most
 ///   feasibility_tolerance + gamma_{n+1} (|a_i|'|x| + |b|) + (n + |a_i|_1) eta,
 /// every operation of it rounded down, n being the number of stored entries, gamma_k = k u / (1 -
@@ -152,6 +157,21 @@ struct RowTest {
 /// @throws std::invalid_argument if the sizes differ.
 [[nodiscard]] RowTest read_rows(const ScaledRows &rows, std::span<const double> x,
                                 double feasibility_tolerance, std::span<std::uint8_t> failed);
+
+/// The test behind the words "feasible" and "optimal": as read_rows, but a finite side is met only
+/// if its violation, summed exactly and rounded up, is at most feasibility_tolerance. Nothing is
+/// added to that, so rows that pass are met within it in exact arithmetic.
+struct RowsMet {
+    RowTest test; ///< `limit` is feasibility_tolerance for every side
+    /// Rows with a side that is missed by more than feasibility_tolerance + N_i, where N_i =
+    /// 2^-53 sum_j |a_ij x_j|, rounded down. Within that some real point that differs from x by at
+    /// most 2^-53 |x_j| in each x_j meets this side, beyond it none does. Not said: that a double
+    /// point does, or that one point serves two rows.
+    std::int64_t beyond_rounding = 0;
+};
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] RowsMet rows_within_tolerance(const ScaledRows &rows, std::span<const double> x,
+                                            double feasibility_tolerance);
 /// What moving a point to x_new does to the rows, in the caller's units. The row is the one whose
 /// change is the largest multiple of its limit, -1 if none is beyond its limit.
 struct RowChange {

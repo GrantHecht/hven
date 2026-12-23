@@ -269,9 +269,10 @@ TEST_F(FeasibilityKernelSeams, OnlyTheLastCertificateIsReported) {
 // The model of these numbers is exact fractions. x0 is at 0; x1 and the slack of the second row are
 // basic; 5 x1 = 52895107. x1 is moved up by 2^-26 (rows of the caller times 1) or 2^-20 (the first
 // row times 2^-10): the violation is 76 tolerances where 36 are allowed, or 4.7 of 1.03, and the
-// relative test passes. The correction restores x1 bitwise. The stored rows are the caller's times
-// 2^-3, and 2^7 for the small one: with the caller's row in place of the stored one, or both in the
-// caller's units, the step would be wrong.
+// relative test passes. The correction restores x1 bitwise. That is as near as a double comes,
+// 2^-29 from the row of the caller times 1: phase 1 has done its work, and the point is no feasible
+// one. The stored rows are the caller's times 2^-3, and 2^7 for the small one: with the caller's
+// row in place of the stored one, or both in the caller's units, the step would be wrong.
 TEST_F(FeasibilityKernelSeams, ACorrectionReturnsAWorkingRowToItsSide) {
     KernelStart start;
     start.kind = StartKind::kWarm;
@@ -289,7 +290,9 @@ TEST_F(FeasibilityKernelSeams, ACorrectionReturnsAWorkingRowToItsSide) {
         start.x = {0.0, x1};
         shift_end_point({0.0, by});
         const KernelResult r = solve(start);
-        ASSERT_EQ(r.status, KernelStatus::kFeasible);
+        ASSERT_EQ(r.status, small ? KernelStatus::kFeasible : KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, small ? KernelReason::kNone : KernelReason::kFeasibilityUncertified);
+        EXPECT_EQ(r.within_rounding_only, small ? 0 : 1);
         EXPECT_EQ(r.x, (std::vector<double>{0.0, x1}));
         EXPECT_EQ(r.iterations, 1);
         EXPECT_EQ(r.counters.final_corrections, 1);
@@ -403,8 +406,9 @@ void place(std::vector<double> at) {
         std::copy(at.begin(), at.end(), x.begin());
     };
 }
-void expect_repaired(const KernelResult &r, const std::vector<double> &x) {
-    ASSERT_EQ(r.status, KernelStatus::kFeasible);
+void expect_repaired(const KernelResult &r, const std::vector<double> &x, bool met = true) {
+    ASSERT_EQ(r.status, met ? KernelStatus::kFeasible : KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, met ? KernelReason::kNone : KernelReason::kFeasibilityUncertified);
     EXPECT_EQ(r.x, x);
     EXPECT_EQ(r.counters.final_corrections, 1);
     EXPECT_EQ(r.counters.final_corrections_repaired, 1);
@@ -436,7 +440,7 @@ TEST_F(FeasibilityKernelSeams, ACorrectionIsNotCutAtABound) {
 
 // x0 <= 1024 works and is off by 2^-21. At its side the other row, which is of size 1e12, is
 // violated by 4.9e-4. That is a thousand times as much, but it is 0.7 of that row's limit, where
-// the first row was at 477 times its own.
+// the first row was at 477 times its own. These limits are for work; the point is no feasible one.
 TEST_F(FeasibilityKernelSeams, ACorrectionIsJudgedByTheLimitsOfTheRows) {
     const double off = 1024.0 + 0x1p-21;
     q = Qp({{1.0, 0.0}, {-1024.0, 1.0}}, {{-kInf, 1024.0}, {-kInf, 0x1p40 - 1024.0 * off}},
@@ -445,7 +449,8 @@ TEST_F(FeasibilityKernelSeams, ACorrectionIsJudgedByTheLimitsOfTheRows) {
     const KernelResult r =
         solve(warm({1024.0, 0x1p40}, {S::kBasic, S::kNonbasic, S::kNonbasic, S::kBasic},
                    {Side::kLower, Side::kLower, Side::kUpper, Side::kUpper}));
-    expect_repaired(r, {1024.0, 0x1p40});
+    expect_repaired(r, {1024.0, 0x1p40}, false);
+    EXPECT_EQ(r.within_rounding_only, -1); // 2^-53 2^40 is less
     EXPECT_EQ(r.row_violation_abs, 0x1p-11);
     EXPECT_EQ(r.row_violation_row, 1);
 }

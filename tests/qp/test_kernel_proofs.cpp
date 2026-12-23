@@ -86,10 +86,12 @@ TEST(KernelProofs, TheSizeOfASideIsNoTolerance) {
 }
 
 // The contradiction, 1.86e-9 per unit, is more than the tolerance and less than what the row test
-// allows for the rounding of the rows: a point passes.
+// for work allows for the rounding of the rows: a point passes that. No proof is made of the gap,
+// and the point is not called feasible.
 TEST(KernelProofs, WhatRoundingExplainsIsNoContradiction) {
     const KernelResult r = solve(gap_at(0x1p22, 0x1p-28, {0.0, 0x1p23}).input());
-    ASSERT_EQ(r.status, KernelStatus::kFeasible);
+    ASSERT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
     EXPECT_EQ(r.x, (std::vector<double>{0x1p22 + 0x1p-30}));
     EXPECT_EQ(r.counters.rows_released, 1);
     EXPECT_EQ(r.row_sides.moved, 1);
@@ -393,15 +395,16 @@ TEST(KernelDerivedSides, ASideForTheSecondMarginOnly) {
 // x0 - 3 x1 is 0 in the first row and at least 6e-7 / 0.7 in the second, but for the rounding of
 // the coefficients, and x0 is free. The derived sides bound it by 3 * 2^30. The gap is more than
 // ten weighted tolerances, so no point is within the tolerance. The limits of the row test are
-// larger there: a point passes, the solve starts at it, and without the derived sides it ends
-// feasible.
+// larger there: a point passes, the solve starts at it, and without the derived sides it ends there
+// without a verdict.
 TEST(KernelDerivedSides, AProofByTheDerivedSidesAndTheFirstMargin) {
     const Qp q({{0.1, -0.3}, {0.7, -2.1}}, {{0.0, 0.0}, {6e-7, kInf}},
                {{-kInf, kInf}, {0.0, 0x1p30}});
     KernelStart start;
     start.x = {3.0 * 0x1p30, 0x1p30};
     const KernelResult without = solve(q.input(), true, start);
-    ASSERT_EQ(without.status, KernelStatus::kFeasible);
+    ASSERT_EQ(without.reason, KernelReason::kFeasibilityUncertified) << to_string(without.reason);
+    EXPECT_EQ(without.rows_beyond_tol, 0);
     EXPECT_GT(without.row_violation_abs, 1e-9);
     const Derived d = solve_derived(q, q.input(), start);
     ASSERT_EQ(d.r.status, KernelStatus::kInfeasible);
