@@ -220,7 +220,9 @@ TEST(InfeasibilityFlag, ContradictoryLinearRowsWithBounds) {
 }
 
 TEST(InfeasibilityFlag, ContradictoryLinearRowsWithoutBoundsCanStayUnproved) {
-    // 3x <= 3 and 7x >= 14: infeasible, but no pair of doubles near (1, 3/7) cancels the slopes.
+    // 3x <= 3 and 7x >= 14: infeasible. Weights that cancel the slopes exactly exist near (1, 3/7),
+    // for example 0x1.ffffffffffffcp-1 and 0x1.b6db6db6db6d8p-2, but the returned ones do not, and
+    // neither do the two roundings of them that are tried: no proof is found.
     Model m(Vec::Zero(1));
     m.rows_i = 2;
     m.iq = [](const Vec &x) { return Vec{{3.0 * x(0) - 3.0, 14.0 - 7.0 * x(0)}}; };

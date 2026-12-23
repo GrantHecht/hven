@@ -284,8 +284,9 @@ QpAsNlpModel sum_is_four(double box) {
     return QpAsNlpModel(std::move(q), Vec::Zero(2));
 }
 
-// 3 x <= 3 and 7 x >= 14 without bounds, no objective: infeasible, but no pair of doubles near
-// (1, 3/7) cancels the slopes, so that no proof is found for the problem. In a window there is one.
+// 3 x <= 3 and 7 x >= 14 without bounds, no objective: infeasible. The weights that come back, 1
+// and a double next to 3/7, do not cancel the slopes, and neither do the two roundings of them that
+// are tried, so that no proof is found for the problem. In a window there is one.
 QpAsNlpModel two_rows_apart() {
     QpProblem q;
     q.H = SpMatRM(1, 1);

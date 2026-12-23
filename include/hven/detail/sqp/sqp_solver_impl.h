@@ -1326,9 +1326,21 @@ class SqpSolverImpl {
     ///        driver until it is called. On: the main subproblem of an exact Hessian is given to
     ///        the active-set QP kernel first and to the walk if the kernel gives no answer. Not
     ///        with a qp_mode other than kWalk, with qp.converged_refinement, with a hot handle, on
-    ///        a pending retry rung, or in the restoration; the elastic and the correction
-    ///        subproblems stay the walk's. It outlives set_options(). What the kernel keeps of a
-    ///        subproblem for the next one it forgets at the start of every solve.
+    ///        the retry rungs kAlgebra and kRegularization (after kShrink and kCold the kernel is
+    ///        asked again), or in the restoration; the elastic and the correction subproblems stay
+    ///        the walk's. It outlives set_options(). What the kernel keeps of a subproblem for the
+    ///        next one it forgets at the start of every solve.
+    ///
+    /// KNOWN LIMITS. A feasible problem whose violated rows all have very small slopes can end
+    /// kInfeasible, with the kernel as without it. infeasibility_certified means the same with
+    /// both: the constraints linearized at the returned point have no solution within the bounds.
+    /// It does not say that the problem itself has none. With affine equalities and convex
+    /// inequalities a feasible problem has feasible linearizations, so it ends uncertified
+    /// (rounding in the model's values: linearized_infeasibility.h, THE MARGIN). With other rows
+    /// the flag can be true on a feasible problem: xyz = 1 from (1, 0, 1) ends at the origin. The
+    /// trace has no qp.mode line for a subproblem that the kernel answered. The kernel's steps and
+    /// factorizations count towards the work limits, also where it gave no answer.
+    ///
     /// @throws std::invalid_argument if @p on in a build with HVEN_FP_MODE=FAST, which does not
     ///         contain the kernel; std::logic_error if a solve is in flight.
     void use_active_set_kernel(bool on);
