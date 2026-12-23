@@ -355,7 +355,16 @@ experimental options).*
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
 28. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
-    probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
+    probes the working members whose multiplier is (near) zero by releasing each alone. A release
+    that exposes negative curvature is kept and the walk goes on; that member is not probed again
+    in the same solve. This leaves two gaps.
+
+    A single weak member can be missed. After a kept release the walk may have to restart, and the
+    restart can put the released bound back at the same point. The bound is then not probed again,
+    and the walk can return `kOptimal` at the point where the probe had just found negative
+    curvature. Observed on macOS arm64 with Apple Accelerate; not checked on Linux or Windows.
+
+    Two weak members can hide a direction together. Releasing one member at a time cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
     zero, that releasing either bound alone exposes no negative curvature (in the second example
@@ -376,8 +385,9 @@ experimental options).*
       at the origin, labelled `indicated` (the declaration carried as a diagnostic, not credited).
     - *Windows:* not yet observed.
 
-    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
-    known to be a local minimizer of the QP.
+    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` (one is enough) and label
+    `indicated` is not known to be a local minimizer of the QP. The walk never labels an answer
+    `certified`.
 29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
@@ -428,3 +438,24 @@ experimental options).*
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).
+36. **Results can differ from run to run with more than one linear-algebra thread.** With several
+    threads the backend need not add up its sums in the same order in every run, so the last digits
+    of a result can differ. On an ill-conditioned or degenerate problem that can change the path of
+    the solve, the iteration counts and occasionally the final status.
+    - *macOS arm64, Apple Accelerate:* observed with the default QP engine (the active-set walk).
+      Repeated runs of one program on one QP did not all end with the same status; with one thread
+      they did.
+    - *Linux and Windows, Intel MKL:* the same is possible in principle; not measured for this entry.
+
+    *Today:* use one thread where runs must agree.
+    - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the
+      SQP engine it is 0, which leaves the choice to `MKL_NUM_THREADS`. The interior-point engine
+      also has `linear.conditional_reproducibility`, MKL's own mode for a factorization that does
+      not depend on the thread count; it needs `linear.dense_policy = kNever`
+      ([options-reference.md](options-reference.md)).
+    - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts.
+      Do not rely on `common.threads` there: the factorization stores it and does not apply it.
+
+    One thread removes this cause, not every difference: the last digits, and in rare cases a
+    counter, can still differ between two runs ([concurrency.md](concurrency.md),
+    [testing.md](testing.md)).
