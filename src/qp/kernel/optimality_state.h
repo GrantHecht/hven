@@ -42,25 +42,6 @@ inline constexpr int kFullNewtonSteps = 3;
 // changes nothing.
 inline constexpr double kNewtonGain = 0.5;
 
-// Counts the releases in a row of one label whose directions led uphill off its side.
-class TurnedRun {
-  public:
-    void released(basis::Index l) {
-        before_ = l == std::exchange(label_, -1) ? run_ : 0;
-        run_ = 0;
-    }
-    // The last released label is one of them. The length of the run with it.
-    basis::Index turned(basis::Index l) {
-        label_ = l;
-        return run_ = before_ + 1;
-    }
-
-  private:
-    basis::Index label_ = -1; // of the last release, if it was turned
-    basis::Index run_ = 0;
-    basis::Index before_ = 0; // the last release
-};
-
 struct OptimalityState {
     bool on = false; // the phase is running, or has ended the solve
 

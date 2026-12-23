@@ -165,6 +165,21 @@ TEST(TurnedRelease, AStepOfLengthZeroIsNone) {
     EXPECT_EQ(r.optimality.turned_run_max, 0);
 }
 
+TEST(TurnedRun, IsOfOneLabelAndWithoutAnotherReleaseInBetween) {
+    TurnedRun run;
+    run.released(3);
+    EXPECT_EQ(run.turned(3), 1);
+    run.released(3);
+    EXPECT_EQ(run.turned(3), 2);
+    run.released(4); // another label
+    EXPECT_EQ(run.turned(4), 1);
+    run.released(4); // it leaves its side
+    run.released(4);
+    EXPECT_EQ(run.turned(4), 1);
+    run.released(4);
+    EXPECT_EQ(run.turned(4), 2);
+}
+
 // ---- the ledger alone --------------------------------------------------------------------------
 
 using Role = PlaceKey::Role;

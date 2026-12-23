@@ -1986,6 +1986,18 @@ TEST(DescentCertObjective, TakesTheErrorOfTheGradientOnBothSides) {
     }
 }
 
+// 2 q = 1 +- 64 * 2^-55. Each small term is less than half the distance to the next double, so that
+// a sum rounded to nearest stays at 1.
+TEST(DescentCertObjective, RoundsEverySumOutwards) {
+    std::vector<double> x(65, 0x1p-55);
+    x[0] = 1.0;
+    const std::vector<double> zero(65, 0.0);
+    std::vector<double> c(65, -1.0);
+    c[0] = 1.0;
+    EXPECT_LE(hc::objective_bounds(c, zero, zero, x).lo, 0.5 - 0x1p-50);
+    EXPECT_GE(hc::objective_bounds(std::vector<double>(65, 1.0), zero, zero, x).hi, 0.5 + 0x1p-50);
+}
+
 TEST(DescentCertObjective, AnEndThatIsNotKnownIsInfinite) {
     const auto range = [](double c, double g, double e, double x) {
         return hc::objective_bounds(std::vector{c}, std::vector{g}, std::vector{e}, std::vector{x});

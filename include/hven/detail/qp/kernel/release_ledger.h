@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
@@ -140,6 +141,23 @@ class ReleaseLedger {
     std::uint32_t steps_ = 0;  // counted ones, in this stretch
     std::uint32_t resets_ = 0; // that have moved x
     LedgerCounters counters_;
+};
+
+/// Counts the releases in a row of one label whose directions led uphill off its side. For the
+/// report alone: nothing acts on it.
+class TurnedRun {
+  public:
+    void released(std::int64_t l) { before_ = l == std::exchange(label_, -1) ? run_ : 0; }
+    /// The last released label is one of them. The length of the run with it.
+    std::int64_t turned(std::int64_t l) {
+        label_ = l;
+        return run_ = before_ + 1;
+    }
+
+  private:
+    std::int64_t label_ = -1; // of the last release, if it was turned
+    std::int64_t run_ = 0;    // read only then
+    std::int64_t before_ = 0; // the last release
 };
 
 } // namespace hven::detail::kernel

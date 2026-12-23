@@ -310,7 +310,7 @@ HVEN_CERT_NOINLINE ObjectiveRange objective_body(std::span<const double> c,
     }
     lo = mul_dn(0.5, lo);
     hi = mul_up(0.5, hi);
-    return {std::isfinite(lo) ? lo : kUnknown.lo, std::isfinite(hi) ? hi : kUnknown.hi};
+    return {lo, hi}; // an end can only be infinite away from the other one
 }
 
 HVEN_CERT_NOINLINE bool scaled_tolerance_body(const SymCsrView &h, std::span<const double> c,
