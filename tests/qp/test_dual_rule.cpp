@@ -193,7 +193,7 @@ TEST(DualRules, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
 
 // q is superbasic, and its multiplier 4e-8 is above m_q and below m_q + F_q: no step can be told
 // from rounding. Without a step the exact residual stays beyond 10 m_q = 1e-8, and the end is not
-// optimal. Whether such an end can be corrected first is open.
+// optimal.
 TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
     for (const auto &[d, steps] : {std::pair{4e-8, 0}, {8e-8, 1}}) {
         SCOPED_TRACE(d);

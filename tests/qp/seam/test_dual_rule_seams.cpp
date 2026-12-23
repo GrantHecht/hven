@@ -604,7 +604,7 @@ TEST_F(DualRuleSeams, TheMultiplierOfABasicSlackIsZeroAfterTheSecondSolve) {
 // Rows b0 + v = 0, b1 + v = 0 and v + z = 0 with the costs K = 1e8 and -K of b0 and b1: in the
 // column of v, which is basic and costs nothing, K and -K cancel, and F_v = 6.7e-8. What it misses
 // is asked beyond m_v + F_v only. The end test reads the 4e-8 exactly, and that is beyond 10 m_v =
-// 1e-8: rounding is no reason for kOptimal. Whether such an end can be corrected first is open.
+// 1e-8: rounding is no reason for kOptimal.
 TEST_F(DualRuleSeams, AMissWithinTheRoundingIsNotRefined) {
     Qp q{{{1.0, 0.0, 1.0, 0.0}, {0.0, 1.0, 1.0, 0.0}, {0.0, 0.0, 1.0, 1.0}},
          {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},

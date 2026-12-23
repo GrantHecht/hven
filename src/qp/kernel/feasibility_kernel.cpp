@@ -1774,8 +1774,9 @@ void Solve::write_result() {
     report_holders();
     out_.layer = layer_.counters();
     out_.factor = layer_.factor().counters();
-    // Everything a verdict rests on lies between two tests of the mode; this is the last one, after
-    // the last event of the trace.
+    // Everything a verdict rests on lies between two tests of the mode. This is the one after the
+    // last event of the trace; the look at the rows below can still take a verdict back, under a
+    // guard of its own.
     if (!guard_.holds() && out_.status != KernelStatus::kNumericalError) {
         end(KernelStatus::kNumericalError, KernelReason::kFpEnvironmentUnsupported);
         out_.multipliers.assign(at(m_), 0.0);

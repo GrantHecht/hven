@@ -23,16 +23,22 @@
 /// to a point at which every row and every bound has been tested, or to a proof that no point
 /// inside the bounds satisfies every row within the feasibility tolerance, or to an honest failure.
 ///
-/// The two exclude each other: "feasible" needs every row within the tolerance too, in exact
-/// arithmetic. What phase 1 works to allows a bound on the rounding error of the row beside it,
-/// which grows with the numbers in the row. So phase 1 can end at a point although no point is
-/// within the tolerance alone. That end has no answer, and the start and the options decide whether
-/// it or the proof is found. A proof with ProofCounters::limit_margin = 1 excludes such a point
-/// too.
+/// A certificate and "feasible" exclude each other, because "feasible" too needs every row within
+/// the tolerance, in exact arithmetic. So do crossed bounds and "feasible", with one exception:
+/// without KernelOptions::crossed_rows_as_two a row whose sides cross by more than the tolerance
+/// ends as "infeasible", although a point can be within the tolerance of both sides if they cross
+/// by no more than twice that.
 ///
-/// The bounds of that proof are the ones given here. Where a caller has put the ends of a trust
-/// region among them and rounded an end towards the centre, a point beyond it, by less than the
-/// distance of two doubles, is not excluded by the proof.
+/// What phase 1 works to allows, beside the tolerance, a bound on the rounding error of the row,
+/// which grows with the numbers in it. So phase 1 can end at a point although no point is within
+/// the tolerance alone, and the start and the options decide whether it ends there or with the
+/// proof. Alone it gives no answer there; the optimality phase goes on from such a point, and what
+/// it returns is not optimal as long as a row is missed by more than the tolerance. A proof with
+/// ProofCounters::limit_margin = 1 excludes such a point too.
+///
+/// The bounds of that proof include the ends of the trust region as cert::window_around_origin()
+/// forms them: an end that is no double is the next one towards the centre. A point beyond it, by
+/// less than the distance of two doubles, is not excluded by the proof.
 ///
 /// Phase 0 moves the basic variables onto the working rows. Phase 1 minimizes the sum of
 /// infeasibilities with the primal simplex method extended by superbasic variables, one entering
@@ -201,8 +207,9 @@ struct KernelOptions {
 };
 
 enum class KernelStatus : std::uint8_t {
-    /// x is inside every bound, and every side of the caller's rows is met within
-    /// feasibility_tolerance, in exact arithmetic. Of the feasibility phases alone.
+    /// x is inside every bound, or between two bounds of a variable that cross by no more than
+    /// feasibility_tolerance, and every side of the caller's rows is met within that tolerance, in
+    /// exact arithmetic. Of the feasibility phases alone.
     kFeasible,
     kInfeasible,
     kIterationLimit,
@@ -233,10 +240,10 @@ enum class KernelStatus : std::uint8_t {
     /// rows are changed: the costs by at most that amount, the sides by at most
     /// feasibility_tolerance. Rounding is not on top of either: a bound of it counts against the
     /// point, so where the numbers are so long that double precision holds no such x or
-    /// multipliers, the end is kInexact. H, A and the bounds are as given, those of a trust region
-    /// as the caller has rounded them, and a side at or beyond infinite_bound does not exist. Two
-    /// bounds of a variable that cross within the tolerance are one value, their rounded midpoint,
-    /// or, once opened, the range between them (SnappedPair).
+    /// multipliers, the end is kInexact. H, A and the bounds are as given, and a side at or beyond
+    /// infinite_bound does not exist; the ends of the trust region are the exact ones or the next
+    /// double towards the centre; and two bounds of a variable that cross within the tolerance are
+    /// one value, their rounded midpoint, or, once opened, the range between them (SnappedPair).
     /// This says nothing about the distance to a minimizer of the given problem.
     /// finished->caps.by_column has the largest quotients.
     kOptimal,
@@ -248,10 +255,11 @@ enum class KernelStatus : std::uint8_t {
 };
 enum class KernelReason : std::uint8_t {
     kNone,
-    /// The bounds of `label` cross by more than the feasibility tolerance: lower - upper > ftol.
-    /// The two sides of a row are judged with the same limit as those of a variable, although a
-    /// point can miss each of them by no more than ftol as long as lower - upper <= 2 ftol. So for
-    /// a row this end does not say that no point meets both sides within the tolerance.
+    /// The bounds of the variable `label` cross by more than the feasibility tolerance ftol, or the
+    /// sides of the row do by more than is accepted. With KernelOptions::crossed_rows_as_two that
+    /// is at least 2 ftol (cert::crossed_row_tolerance), and no point meets both sides within ftol.
+    /// Without it the limit is that of a variable, although a point can miss each side by no more
+    /// than ftol as long as lower - upper <= 2 ftol; then this end does not say that none does.
     kCrossedBounds,
     kFarkasCertificate,      ///< `multipliers` proves infeasibility
     kIterationCap,           ///< the iteration limit
@@ -625,8 +633,8 @@ struct KernelResult {
     /// multipliers since it last began. At that limit all are 0 if one of them is not finite, or if
     /// there was no evaluation. In the tested pair every y_i of a wrong sign is set to 0, whatever
     /// its size, and so is that of a row that is more than feasibility_tolerance from the side it
-    /// belongs to (rows_off_side()); with kOneScale only one of a wrong sign within the tolerance
-    /// is.
+    /// belongs to (rows_off_side()), for a row whose sides cross the one the kernel works with;
+    /// with kOneScale only one of a wrong sign within the tolerance is.
     std::vector<double> row_multipliers;
     std::vector<double> bound_multipliers;
     MultiplierState multiplier_state = MultiplierState::kZeroed;
@@ -648,11 +656,14 @@ struct KernelResult {
     /// Rows that fail cert::read_rows. A row whose own sides cross is read at both of the caller's
     /// sides, also where `finished` is given; without KernelOptions::crossed_rows_as_two, and
     /// without `finished`, at the value or, once opened, the range it was given. 0 for kFeasible
-    /// and kOptimal, which need more: within_rounding_only = 0. It can be 0 for kInfeasible (see
-    /// the head of this file). -1: not read, because the solve did not begin or its floating-point
-    /// mode was lost. The test allows for the rounding of double precision at these numbers, and
-    /// that grows with x: 0 alone does not say that the rows are met. At an end without an answer x
-    /// can be very long, and then only row_violation_abs shows it.
+    /// and kOptimal, which need more: within_rounding_only = 0. One exception: where the numbers
+    /// of a row are small, the limit of that test is one unit in the last place below
+    /// feasibility_tolerance, and a kOptimal point that misses the row by just the tolerance counts
+    /// it here. It can be 0 for kInfeasible (see the head of this file). -1: not read, because the
+    /// solve did not begin or its floating-point mode was lost. The test allows for the rounding of
+    /// double precision at these numbers, and that grows with x: 0 alone does not say that the rows
+    /// are met. At an end without an answer x can be very long, and then only row_violation_abs
+    /// shows it.
     Index rows_beyond_tol = -1;
     /// The rows at the returned x, on the caller's sides. 0: every side is met within
     /// feasibility_tolerance, in exact arithmetic; always so for kFeasible and kOptimal. 1:
