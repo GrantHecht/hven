@@ -78,7 +78,7 @@ def expect(name, p, r, wrong, arm='kernel', dump=MAIN, by_column=True):
 row = problem([-2.0, -1.0], [], [], [], [[1.0, 1.0]], [4.0], [-10.0] * 2, [10.0] * 2)
 expect('row', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0], read=1.0), [])
 expect('row, sign of z', row, answer([10.0, -6.0], [], [1.0], [1.0, 0.0], read=1.0),
-       ['not_first_order', 'curvature'])  # the side does not hold x0 then
+       ['not_first_order', 'returned_z', 'curvature'])  # the side does not hold x0 then
 expect('row, sign of lambda', row, answer([10.0, -6.0], [], [-1.0], [-3.0, -2.0], read=1.0),
        ['not_first_order', 'curvature'])
 expect('row, not met', row, answer([10.0, -5.0], [], [1.0], [-1.0, 0.0], read=1.0),
@@ -212,13 +212,14 @@ expect('row, a value that is not finite', row, answer([10.0, float('nan')], [], 
        ['not_first_order'])
 equal = problem([1.0, 3.0], [], [[1.0, 1.0]], [2.0], [], [], [0.0] * 2, [10.0] * 2)
 expect('equality', equal, answer([2.0, 0.0], [-1.0], [], [0.0, 2.0]), [])
-expect('equality, sign', equal, answer([2.0, 0.0], [1.0], [], [0.0, 2.0]), ['not_first_order'])
+expect('equality, sign', equal, answer([2.0, 0.0], [1.0], [], [0.0, 2.0]),
+       ['not_first_order', 'returned_z'])
 
 # Both triangles of H, and a variable that the window holds: its z is 0.
 curved = problem([-20.0, -20.0], [[2.0, 1.0], [0.0, 4.0]], [], [], [], [], [0.0] * 2, [1.0, 9.0], 2.0)
 expect('curved', curved, answer([1.0, 2.0], [], [], [-16.0, 0.0], [0.0, 1.0], read=1.0), [])
 expect('curved, window not said', curved, answer([1.0, 2.0], [], [], [-16.0, 0.0], read=1.0),
-       ['not_first_order'])
+       ['not_first_order', 'returned_z'])
 
 # x0 + x1 = 5 on [0, 1]^2, and x0 + x1 <= -1; and x0 = 5 with the radius 2.
 above = problem([0.0] * 2, [], [[1.0, 1.0]], [5.0], [], [], [0.0] * 2, [1.0] * 2)
@@ -336,18 +337,23 @@ expect_own('a slack row with a multiplier', steep, answer([1.0 - 1e-3, 0.0], [],
 expect_own('a bound that is not met', steep, answer([1.0, -1e-6], [], [1.0, 0.0], [0.0, big]),
            ['bounds', 'complementarity', 'rows'])
 
-# The reading by column: exact, in the caller's units. `old`: whether the whole-vector scale reports it too.
+# The reading by column: exact, in the caller's units. `beside`: the names that decide nothing or are of the returned z.
+# `old`: whether the whole-vector scale reports it too.
 def expect_column(name, p, r, names, beside=(), old=False):
     global failed
     r['k']['zero_last_read'] = float(all(b >= 0 if i >= p.me else b == 0 for i, b in enumerate(p.b)))
-    got, also = p.by_column(*kernel_judge.read(p, r), [v != 0 for v in r['tr_active']])
-    if set(got) != set(names) or also != [kernel_judge.BESIDE[i] for i in beside]:
+    got, rounding, returned = p.by_column(*kernel_judge.read(p, r), [v != 0 for v in r['tr_active']])
+    also = [0] * rounding + [1 + kernel_judge.RETURNED.index(n) for n in returned]
+    if set(got) != set(names) or also != list(beside):
         failed += 1
         print(f'FAILED by column, {name}: {got}, {also}, expected {names}, {beside}')
     for by_column, wrong in ((True, old or names), (False, old)):
         if ('not_first_order' in kernel_judge.check(p, 'kernel', r, by_column)[0]) != bool(wrong):
             failed += 1
             print(f'FAILED by column, {name}: the class with {by_column}')
+        if ('returned_z' in kernel_judge.check(p, 'kernel', r, by_column)[0]) != (by_column and 1 in beside):
+            failed += 1
+            print(f'FAILED by column, {name}: the class of z with {by_column}')
     return got
 
 
@@ -466,19 +472,35 @@ for g, wrong in ((-5.0, []), (5.0, ['sign'])):
     r = answer([1.0999999999999999], [], [], [0.0], held=[1.0], report=0.0)
     r['k']['zero_last_read'] = 0.0
     got = p.by_column(*kernel_judge.read(p, r), [True])
-    if (sorted(got[0]), got[1]) != (wrong, []):
+    if (sorted(got[0]), *got[1:]) != (wrong, False, {}):
         failed += 1
         print(f'FAILED by column, a side of the radius, {g}: {got}')
 # At 2^50 the next double inside is 0.05 from the side of the radius 0.3.
 p = problem([-5.0], [], [], [], [], [], [t], [far], 0.3)
 r = answer([t + 0.25], [], [], [0.0], held=[1.0], report=0.0)
-if p.by_column(*kernel_judge.read(p, r), [True]) != ({}, []):
+if p.by_column(*kernel_judge.read(p, r), [True]) != ({}, False, {}):
     failed += 1
     print('FAILED by column, a side of the radius at 2^50')
 for e, beside in ((2e-8, [1]), (5e-9, [])):
     p = problem([1.0] * 2, [], [], [], [], [], [0.0] * 2, [1.0] * 2)
     expect_column(f'returned multipliers off by {e}', p, answer([0.0] * 2, [], [], [1.0 + e] * 2, report=0.0), [],
                   beside)
+# The multiplier of x0 at 0 is 2^50 + d, and the doubles there are 1/4 apart: within 1/8 none is nearer.
+long, spare = 2.0**50, []
+for d, z, beside in ((0.0, 0.0, []), (0.1, 0.0, [3]), (0.1, 0.25, [1]), (0.125, 0.0, [3]), (0.125, 0.25, [3]),
+                     (0.15, 0.0, [1]), (0.15, 0.25, [3])):
+    for name, up in (('a bound', 1.0), ('a fixed variable', 0.0)):
+        p = problem([d, -long], [], [[1.0, 1.0]], [0.5], [], [], [0.0, -9.0], [up, 9.0])
+        r = answer([0.0, 0.5], [long], [], [long + z, 0.0], report=0.0)
+        expect_column(f'the multiplier of {name}, 2^50 + {d}, returned with {z}', p, r, [], beside)
+    if z == 0.0 and d != 0.1:  # with x2 inside its bounds too, and for d = 0.15 a cost of 1e-3 that nothing takes up
+        text = dump_text([d, -long, 1e-3 * (d == 0.15)], [], [[1.0, 1.0, 0.0]], [0.5], [], [], [0.0, -9.0, -1.0],
+                         [1.0, 9.0, 1.0])
+        spare.append((text, answer([0.0, 0.5, 0.0], [long], [], [long, 0.0, 0.0], report=0.0)))
+wrong = answer([0.0] * 2, [], [], [2.0] * 2, read=1.0)
+wrong['status'], wrong['k']['driver_verdict'] = 'inexact', 0.0
+p = problem([1.0] * 2, [], [], [], [], [], [0.0] * 2, [1.0] * 2)
+expect('an inexact answer has no limit by column', p, wrong, [])
 # g and H x cancel: the unit is 1e-9, not 8e-9. And 1e-8 as the tolerance of the columns alone.
 p = problem([8.0], [[1.0]], [[1.0]], [-8.0], [], [], *free(1))
 expect_column('g and H x cancel', p, answer([-8.0], [2e-8], [], [0.0], report=0.0), ['stationarity'])
@@ -565,7 +587,7 @@ for rule, code in (('by-column', 1), ('whole-vector', 0)):
     for arm, name in (('base', 'the walk'), ('kernel', 'kernel')):
         expect_page(sections, f'{name}: "optimal" read by column, exactly',
                     [line('answers', 4), line('any', 4), line('stationarity', 3), line('sign', 0), line('rows', 1),
-                     line(kernel_judge.BESIDE[0], 0),
+                     line(kernel_judge.BESIDE, 0),
                      'The largest exact miss of a row: 2.000e-09 qp_p1_s1_00000_d0_m1_main.txt;'
                      ' 0.000e+00 qp_p1_s1_00003_d0_m1_main.txt; 0.000e+00 qp_p1_s1_00002_d0_m1_main.txt'])
         expect_page(sections, f'{name}: "optimal" read by the whole-vector scale',
@@ -577,6 +599,20 @@ for rule, code in (('by-column', 1), ('whole-vector', 0)):
                      'largest |a_ij y_i| 0, whole vector 4.7e-15: qp_p1_s1_00003_d0_m1_main.txt'])
         expect_page(sections, '"Optimal" that misses a row or a bound by more than feasibility_tol: 2',
                     [f'{arm} rows 2 feasibility_tol, row 0: qp_p1_s1_00000_d0_m1_main.txt'])
+# Returned multipliers: one right, one as near as a double comes, one off beside another failure, one off alone.
+alone = answer([0.0, 0.5, 0.0], [long], [], [long + 0.25, 0.0, 0.0], report=0.0)
+for rule, n in (('by-column', 1), ('whole-vector', 0)):
+    sections = page([(text, {'kernel': r}) for text, r in spare + [(spare[0][0], alone)]], rule)[1]
+    expect_page(sections, 'kernel: wrong, must be 0', [line('returned_z', 2 * n), line('not_first_order', n)])
+    expect_page(sections, 'kernel: "optimal" read by column, exactly',
+                [line('answers', 4), line('any', 1)] + [line(e, c) for e, c in zip(kernel_judge.RETURNED, (2, 1, 1))])
+    expect_page(sections, 'Returned bound multipliers of "optimal" more than 10 m_j from what is left over: 3',
+                ['kernel returned bound multiplier 1.5e+08 m_j, column 0, z 1125899906842624.0, left over '
+                 '1125899906842624.2, other failures too: qp_p1_s1_00002_d0_m1_main.txt',
+                 'kernel returned bound multiplier 2.5e+08 m_j, column 0, z 1125899906842624.2, left over '
+                 '1125899906842624.0: qp_p1_s1_00003_d0_m1_main.txt',
+                 'kernel returned bound multiplier, no double could do better 1.25e+08 m_j, column 0, '
+                 'z 1125899906842624.0, left over 1125899906842624.0: qp_p1_s1_00001_d0_m1_main.txt'])
 bent = [[1.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0] * 3]
 freed_at = []
 for b in (1.0, 1.51e15):

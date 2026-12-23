@@ -24,14 +24,16 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
                   or a word on whether the proof needs the trust radius that is not true of this y
   not_first_order "optimal" that fails the reading by column or the one by the whole-vector scale, below.
                   With --dual-rule whole-vector, for an engine that claims no more, only the second
+  returned_z      "optimal" with a returned bound multiplier that is not what the other terms leave over in
+                  its column: "returned bound multiplier", below. Not with --dual-rule whole-vector
   curvature       "optimal" and H is not what `k report` says. Report 0, convex by its entries, and 2,
                   positive definite on the null space of the sides that hold: any vector v there with
                   v'Hv <= 0 (0: < 0), for both claims are exact. The sides that hold are the equality rows,
                   the fixed variables and the sides that x is within the tolerance of, exactly, whose
                   multiplier is not 0 and has the right sign; that of a side of the trust radius is formed
-                  anew from the other terms. Report 1, declared
-                  convex by the caller: a v with v'Hv < 0 beyond the rounding of H, that is, such that no
-                  change of each entry by at most its own rounding makes H positive semidefinite
+                  anew from the other terms. Report 1, declared convex by the caller: a v with v'Hv < 0
+                  beyond the rounding of H, that is, such that no change of each entry by at most its own
+                  rounding makes H positive semidefinite
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
                   its value there (only an answer to be compared with 0)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
@@ -68,10 +70,19 @@ m_j = optimality_tol max(1, |g_j + (H x)_j|), and r = g + H x + A'y with the ret
   complementarity     a column fails when also the y of inequality rows are taken as 0 that are more than
                       feasibility_tol inside
   rows, bounds        a miss of more than feasibility_tol. A row that is missed keeps its y
-Two numbers beside it decide nothing. "Rows, all within the rounding of x": each row missed is missed by at most
-sum_j |a_ij| 2^-53 |x_j|, what rounding the entries of x to the nearest double can cost. "Bound multiplier": the
-returned z_j is more than 10 m_j from r_j, in a column that passes; only the whole-vector scale limits that. For a
-side of the radius none is returned.
+A fixed variable, with equal bounds, has no test of its column: it stands at both sides, so its multiplier may have
+either sign and takes whatever is left over. An "inexact" is not read by column: it claims none of these limits. Its
+reason names a test that did not hold, the caller is told so, and the driver takes or refuses it by the numbers of
+its certificate. The sides let go and the comparison with 0 are checked for it too.
+The caller uses z as well, so it is read too, in the columns that pass, fixed variables included:
+  returned bound multiplier
+                      the returned z_j is more than 10 m_j from r_j, and by more than half a unit in the last
+                      place of z_j. A second count has the answers in which nothing of the above fails
+If it is within that half unit, no returned number could do better: a double of about 1e12 has a spacing of 1e-4.
+That is counted apart and is no failure. For a side of the radius the arm returns no multiplier, but a mark; such a
+column is left out.
+One number beside it decides nothing. "Rows, all within the rounding of x": each row missed is missed by at most
+sum_j |a_ij| 2^-53 |x_j|, what rounding the entries of x to the nearest double can cost.
 By the whole-vector scale: the largest error of a kind is divided by the largest entry of g and H x (rows and
 bounds: of x, times the row), at least 1, and may be 1e-6. One large entry hides an error in every other
 column, and a large |x| that of a row and the distance from it. The 1e-6 is this file's own and no arm's rule.
@@ -110,9 +121,11 @@ MANY = 200      # basic structurals from which on a basis is as a rule not certi
 KERNEL = ('kernel', 'kernel_plain', 'kernel_judged')
 VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
 WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading',
-         'let_go')
+         'let_go', 'returned_z')
 COLUMN = ('stationarity', 'sign', 'complementarity', 'rows', 'bounds')
-BESIDE = ('rows, all within the rounding of x', 'bound multiplier')
+BESIDE = 'rows, all within the rounding of x'
+RETURNED = ('returned bound multiplier', 'returned bound multiplier, nothing else',
+            'returned bound multiplier, no double could do better')
 WHOLE = ('feasibility', 'sign', 'complementarity', 'stationarity')
 TAU = ('stationarity above tau s', 'stationarity above 2 tau s')
 FACTORS = ('up to 100', 'up to 1000', 'more')
@@ -253,12 +266,13 @@ class Exact:
 
     def by_column(self, x, y, z, held):
         """An answer in the caller's units, exactly and without an allowance: ({name of COLUMN: (error in its
-        unit, index)}, the largest of each name, and the names of BESIDE that apply). A column has one name."""
-        tol, near, fails, beside = F(self.optimality_tol), F(self.feasibility_tol), {}, []
+        unit, index)}, the largest of each name; whether the rows that are missed are so by no more than the
+        rounding of x; for each name of RETURNED but the second the same as in the first). A column has one name."""
+        tol, near, fails, returned = F(self.optimality_tol), F(self.feasibility_tol), {}, {}
 
-        def note(name, error, at, limit):
-            if error > limit and error > fails.get(name, (0,))[0]:
-                fails[name] = error, at
+        def note(name, error, at, limit, kept=fails):
+            if error > limit and error > kept.get(name, (0,))[0]:
+                kept[name] = error, at
             return error > limit
 
         within = [F(0)] * len(self.b)
@@ -266,27 +280,26 @@ class Exact:
             within[i] += abs(v * x[j]) * F(1, 2**53)
         inside = [b - v for b, v in zip(self.b, self.times(x))]
         missed = [i for i, v in enumerate(inside) if note('rows', (abs(v) if i < self.me else -v) / near, i, 1)]
-        if missed and all(abs(inside[i]) <= within[i] for i in missed):
-            beside.append(BESIDE[0])
+        beside = bool(missed) and all(abs(inside[i]) <= within[i] for i in missed)
         slope = [g + h for g, h in zip(self.g, self.curved(x))]
         signed = [v if i < self.me else max(v, F(0)) for i, v in enumerate(y)]
         counted = [v if i < self.me or inside[i] <= near else F(0) for i, v in enumerate(signed)]
         columns = [self.transposed(w) for w in (y, signed, counted)]
         for j, (v, lo, up) in enumerate(zip(x, self.lo, self.up)):
             note('bounds', max(F(0) if lo is None else lo - v, F(0) if up is None else v - up) / near, j, 1)
-            if lo is not None and lo == up:
-                continue
             unit = tol * max(F(1), abs(slope[j]))
+            fixed = lo is not None and lo == up
             lo, up = inwards(lo, up)
             low, high = lo is not None and v - lo <= near, up is not None and up - v <= near
             for name, w in zip(('sign' if low or high else 'stationarity', 'sign', 'complementarity'), columns):
                 rest = slope[j] + w[j]
-                if note(name, max(F(0) if low else rest, F(0) if high else -rest) / unit, j, 10):
+                if not fixed and note(name, max(F(0) if low else rest, F(0) if high else -rest) / unit, j, 10):
                     break
             else:
-                if not held[j] and abs(slope[j] + columns[0][j] - z[j]) > 10 * unit and BESIDE[1] not in beside:
-                    beside.append(BESIDE[1])
-        return fails, beside
+                error = abs(slope[j] + columns[0][j] - z[j])
+                if not held[j]:
+                    note(RETURNED[2 * (2 * error <= F(math.ulp(float(z[j]))))], error / unit, j, 10, returned)
+        return fails, beside, returned
 
     def terms(self, j, x, y):
         """What cancels in a column: |g_j|, |(H x)_j|, the largest |h_jk x_k| and the largest |a_ij y_i|."""
@@ -485,8 +498,11 @@ def check(p, arm, r, by_column=True):
     held = [v != 0 for v in r['tr_active']]
     errors = p.first_order(x, y, z, held)
     facts['error'] = max(errors, key=errors.get), float(max(errors.values()))
-    if status == 'optimal' and (max(errors.values()) > TOL or by_column and p.by_column(x, y, z, held)[0]):
+    fails, _, returned = p.by_column(x, y, z, held) if status == 'optimal' and by_column else ({}, False, {})
+    if status == 'optimal' and (max(errors.values()) > TOL or fails):
         wrong.append('not_first_order')
+    if RETURNED[0] in returned:
+        wrong.append('returned_z')
     facts['value'] = p.value(x)
     if status == 'optimal':
         facts['second order'], bad, facts['curvature'] = second_order(p, r, x, y, z)
@@ -560,7 +576,7 @@ def judge(args):
     misses = {a: [] for a in KERNEL}
     own, below = collections.defaultdict(collections.Counter), []
     columns, whole = ({a: Table() for a in ('base',) + KERNEL} for _ in range(2))
-    factors, beyond, off = collections.defaultdict(collections.Counter), [], []
+    factors, beyond, off, priced = collections.defaultdict(collections.Counter), [], [], []
     missing = collections.defaultdict(list)
     lifted = {s.strip() for s in open(args.lifted)} if args.lifted else set()
     for i in [s.strip() for s in open(args.list) if s.strip()]:
@@ -599,15 +615,21 @@ def judge(args):
             above = [n for k, n in enumerate(TAU, 1) if errors['stationarity'] > 10 * k * F(p.optimality_tol)]
             for n in ['answers'] + ['any'] * bool(fails) + fails + above:
                 whole[a].add(n, column)
-            fails, beside = p.by_column(x, y, z, held)
+            fails, beside, returned = p.by_column(x, y, z, held)
             missing[a].append((float(p.row_miss(x)), i))
-            for n in ['answers'] + ['any'] * bool(fails) + list(fails) + beside:
+            for n in ['answers'] + ['any'] * bool(fails) + list(fails) + [BESIDE] * beside + list(returned):
                 columns[a].add(n, column)
+            if RETURNED[0] in returned and not fails:
+                columns[a].add(RETURNED[1], column)
+            for n, (quotient, j) in returned.items():
+                rest = float(p.g[j] + p.curved(x)[j] + p.transposed(y)[j])
+                priced.append((a, n, -float(quotient), f'{a} {n} {float(quotient):.4g} m_j, column {j}, '
+                               f'z {float(z[j])!r}, left over {rest!r}{", other failures too" if fails else ""}: {i}'))
             for n in ('rows', 'bounds'):
                 if n in fails:
                     size, j = fails.pop(n)
                     off.append((a, n, -float(size), f'{a} {n} {float(size):.4g} feasibility_tol, {n[:-1]} {j}'
-                                f'{", " + BESIDE[0] if n == "rows" and BESIDE[0] in beside else ""}: {i}'))
+                                f'{", " + BESIDE if n == "rows" and beside else ""}: {i}'))
             cell = factors[a, folder]
             cell['answers'] += 1
             if fails:
@@ -730,7 +752,8 @@ def judge(args):
         if not columns[a].count:
             continue
         name = 'the walk' if a == 'base' else a
-        columns[a].show(f'## {name}: "optimal" read by column, exactly', ('answers', 'any') + COLUMN + BESIDE)
+        columns[a].show(f'## {name}: "optimal" read by column, exactly',
+                        ('answers', 'any') + COLUMN + (BESIDE,) + RETURNED)
         print('\nThe largest exact miss of a row: ' +
               '; '.join(f'{m:.3e} {i}' for m, i in sorted(missing[a], reverse=True)[:3]))
         whole[a].show(f'## {name}: "optimal" read by the whole-vector scale', ('answers', 'any') + WHOLE + TAU)
@@ -747,6 +770,8 @@ def judge(args):
     print('\n' + '\n'.join(e[3] for e in sorted(beyond)))
     print(f'\n## "Optimal" that misses a row or a bound by more than feasibility_tol: {len(off)}\n')
     print('\n'.join(e[3] for e in sorted(off)))
+    print(f'\n## Returned bound multipliers of "optimal" more than 10 m_j from what is left over: {len(priced)}\n')
+    print('\n'.join(e[3] for e in sorted(priced)))
     print('\n## "Optimal" read against its own terms: decides nothing\n')
     print('| arm | folder | answers | fail | ' + ' | '.join(OWN) + ' |\n|---|---|' + '---:|' * (len(OWN) + 2))
     total = collections.defaultdict(collections.Counter)
