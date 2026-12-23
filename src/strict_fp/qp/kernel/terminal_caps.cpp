@@ -370,11 +370,11 @@ HVEN_CERT_NOINLINE Index columns_body(const TerminalPoint &p, const SparseColumn
         }
         cap.holds = cap.holds && holds;
 
-        z[j] = working(s) ? e.value : 0.0;
+        z[j] = working(s) || fixed ? e.value : 0.0;
         if (!std::isfinite(z[j]) && bad < 0) {
             bad = label;
         }
-        const double part = wrong_part(s, fixed, z[j]); // 0 for a temporary: its z is 0
+        const double part = wrong_part(s, fixed, z[j]); // 0 for a temporary, whose z is 0
         see(out.wrong_signed.bounds, out.wrong_signed.column, part, label);
         see(out.sign.size, out.sign.label, s == Standing::kTemporary ? rho : part, label);
         see_weak(out, s, fixed, z[j]);

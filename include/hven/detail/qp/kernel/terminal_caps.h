@@ -221,8 +221,10 @@ struct TerminalCaps {
 ///         Nothing is set to 0 if t is not finite.
 ///   (iv)  With this y: w_j = c_j + (H x)_j - sum_i a_ij y_i in double, with a bound `floor` of its
 ///         rounding. Where `floor` is not at most t, the terms are summed exactly instead. The
-///         multiplier z_j of a nonbasic column is that value (the exact sum is rounded to nearest);
-///         that of every other column is 0.
+///         multiplier z_j of a nonbasic column is that value (the exact sum is rounded to nearest),
+///         and so is that of a basic column with lower = upper: x_j is at both, and one of them can
+///         take any value. That of every other column is 0. (The kernel keeps no variable with
+///         equal sides in the basis, fit_start_labels, so it never asks for the second case.)
 /// The tests:
 ///   1. read_rows on `rows` passes.
 ///   2. The largest wrong-signed part of a multiplier is at most t: of the y_i as in (ii); of the

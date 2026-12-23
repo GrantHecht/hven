@@ -431,7 +431,8 @@ TEST_F(TerminalCapsTest, TheResidualDependsOnWhereAColumnStands) {
         const Reading r = read(p);
         EXPECT_EQ(failed(r.caps), c.failed);
         EXPECT_EQ(r.caps.stationarity.rho, c.failed == 0 ? 0.0 : 1.0);
-        EXPECT_EQ(r.z[0], p.nonbasic(0) ? c.cost : 0.0);
+        // One that is basic with equal sides has its multiplier too, whatever test 3 says.
+        EXPECT_EQ(r.z[0], p.nonbasic(0) || c.low == c.high ? c.cost : 0.0);
         EXPECT_EQ(r.caps.sign.size, c.failed == 23 ? 1.0 : 0.0);
         EXPECT_EQ(r.caps.sign.label, c.failed == 23 ? 0 : -1);
         // A temporary's multiplier is not returned.
@@ -1375,7 +1376,7 @@ TEST_F(TerminalCapsTest, RandomEndsAgainstExactArithmetic) {
                 ASSERT_LE(dy_cmp(e.rho[j], exact(s.limit)), 0) << j;
             }
             // The multiplier is the exact value but for t, or for half a unit in its last place.
-            if (p.nonbasic(j)) {
+            if (p.nonbasic(j) || p.lower[j] == p.upper[j]) {
                 const Dyadic error = dy_abs(dy_sub(exact(r.z[j]), e.w[j]));
                 const double half = 0.5 * (succ(std::abs(r.z[j])) - std::abs(r.z[j]));
                 ASSERT_LE(dy_cmp(error, larger(t, exact(half))), 0) << j;
