@@ -1886,10 +1886,15 @@ chosen place shows what is said of the point there, not that the loop would have
   curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
   leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
   its minimizer, and does not go back as by column.
-* A label that is held because another side was added is not marked as one whose step cannot be made: it has not been
-  tried. No test tells the two apart. In the one that comes nearest, `ASideWithoutAFactorHoldsTheReleasedLabel`,
-  such a mark would be void before the next choice, because the step to the side has changed the labels of the factor.
-  An end is not in danger: the mark is void on new factors, which each end asks for.
+* At the minimizer along its line, where a label gets no bound or finds the factor full, it is held. It is marked as
+  one not to be tried again in the same place only if it had been held before and has not moved. No test shows what
+  a mark on the others would do. Such a label is wanted again there only if its multiplier is still beyond the limit
+  for work: by rounding, or, if it has not moved, because it is within the larger limit up to which a label is kept.
+  If the factor is full, its second release ends the solve with `kSuperbasicLimit`; marked, it would be passed over,
+  and the end could be `kInexact`. If the factor has room, the second release can make a step; marked, it could cost
+  the second chance or, if that is spent, the answer. A false answer is not in danger: the finished point is tested
+  without the marks. For a label that is held because another side was added there is a test,
+  `ALabelHeldAtAnotherSideIsNotSetAside`.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units

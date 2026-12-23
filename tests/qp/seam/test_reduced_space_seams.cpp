@@ -593,6 +593,51 @@ TEST_F(ReducedSpaceSeams, ASideWithoutAFactorHoldsTheReleasedLabel) {
     }
 }
 
+// min x0^2 + x0 x1 + x1^2 - 3 x1 x2 / 2 + x2^2 - 3 x0 - 3 x1 - x2 with x0 + x1 / 2 + x2 <= 7/4,
+// x1 <= 3/2 and 0 <= x <= 10, from (1, 1, 0) with x0 and x1 in the factor. As above x2 moves until
+// the row stops it and x0 enters the basis, which is factorized anew at once. But x1 grows with x2,
+// and after another 1/4 it is x1 that stops the step: it leaves the factor, no column enters the
+// basis, and its factors stay as they are. x2 is held, and has not been tried from there. So it is
+// released again, and that does not take the one second chance of the solve.
+TEST_F(ReducedSpaceSeams, ALabelHeldAtAnotherSideIsNotSetAside) {
+    options.price_rule = PriceRule::kLargestPrice;
+    options.basis.max_updates = 1;
+    Qp q{{{1.0, 0.5, 1.0}}, {{-kInf, 1.75}}, {{0.0, 10.0}, {0.0, 1.5}, {0.0, 10.0}}};
+    q.cost = {-3.0, -3.0, -1.0};
+    const std::vector<Point> h{{2.0, 1.0, 0.0}, {1.0, 2.0, -1.5}, {0.0, -1.5, 2.0}};
+    start.kind = StartKind::kWarm;
+    start.x = {1.0, 1.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kNonbasic, S::kBasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    for (const bool fails : {false, true}) {
+        SCOPED_TRACE(fails);
+        reset();
+        std::vector<hc::Index> released;
+        std::vector<double> steps;
+        options.trace = [&](const TraceEvent &e) {
+            if (e.kind == TraceKind::kEnter) {
+                released.push_back(e.label);
+            } else if (e.kind == TraceKind::kStep) {
+                steps.push_back(e.value);
+            }
+        };
+        // The run before x1 meets its bound is the only one after the first step.
+        Phase::without_matrix = [&] { return fails && steps.size() == 1; };
+        const KernelResult r = solve(q, h);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+        EXPECT_EQ(released, fails ? (std::vector<hc::Index>{2, 2}) : (std::vector<hc::Index>{2}));
+        const Point x{0.0625, 1.5, 0.9375};
+        EXPECT_EQ(r.counters.resets_a, 0); // one would clear a mark
+        ASSERT_EQ(r.x.size(), x.size());
+        for (std::size_t k = 0; k < x.size(); ++k) {
+            EXPECT_NEAR(r.x[k], x[k], 1e-13) << k;
+        }
+        EXPECT_EQ(r.reduced.carried_to_temporary, fails ? 1 : 0);
+        EXPECT_EQ(r.optimality.exit_refactorized, 0);
+        EXPECT_EQ(r.optimality.second_ledgers, 0);
+    }
+}
+
 // ---- Newton steps that do not arrive ------------------------------------------------------------
 
 // min a x0^2 / 2 + b x1^2 / 2 - c (x0 + x1), both free, from 0. Every Newton direction is replaced

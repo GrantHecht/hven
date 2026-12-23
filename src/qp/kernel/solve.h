@@ -327,8 +327,8 @@ class Solve {
     }
     [[nodiscard]] cert::EndPoint end_point_of_step(std::span<const double> x) const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
-    // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j or
-    // 10 m_j + F_j. With one scale all three are the same number.
+    // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j,
+    // 10 m_j + F_j or 10 m_j - 3 F_j. With one scale all four are the same number.
     enum class Reach { kWork, kNewton, kKept, kPassing };
     [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
     // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
@@ -343,8 +343,9 @@ class Solve {
     // is. By column its multiplier and the rows that lose theirs are taken together against
     // `reach`: two labels that are each within it can be beyond it in one column. Of the rows one
     // counts that has more than its share of m_j, so that nothing falls between two of them.
-    // kKept: beyond it an end is not possible. kPassing: within it the end takes the label for
-    // certain.
+    // kKept: beyond it an answer is not expected. The sizes are added here, and in the exact
+    // residual they can cancel. kPassing: within it the end is expected to take the label; what is
+    // shown of that stands at cert::passing_limit(). Both decide work only.
     [[nodiscard]] bool counts_against_the_end(Index l, double multiplier,
                                               Reach reach = Reach::kKept) const;
     // When a temporary beyond kWork may be released. One that is refused by the factor brings no

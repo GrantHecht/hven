@@ -203,8 +203,9 @@ void Solve::read_limits() {
         const bool wrong =
             !p_.fixed(l) && (s != LabelState::kNonbasic ||
                              (side_[at(l)] == NonbasicSide::kLower ? y < 0.0 : y > 0.0));
-        // In double, from the side the solve has, and without the rounding that the test of the end
-        // allows on top: this can ask for a release that is not needed.
+        // In double, and from the side the solve has, which can have been moved. The test of the
+        // end reads the distance exactly, from the caller's side. A row between the two is taken
+        // for dropped by one of them alone: that can cost a release or an answer, no more.
         const bool off =
             s == LabelState::kNonbasic &&
             !(std::abs(std::ldexp(shift_[at(i)], -p_.exponent[at(i)])) <= p_.feasibility_tolerance);
@@ -1140,9 +1141,9 @@ Solve::Work Solve::release() {
     // The point is tested with x, the gradient and pi_ as this choice has read them, if the answer
     // is kTerminal. stop_undecided() reads them again. KEEP IT SO: the reduced gradient of a column
     // in which no row loses its multiplier is then the number read here, to the last bit but for
-    // underflow, and one that is within m_j here passes there for certain, if F_j is at most 8 m_j.
-    // The test there adds nothing to 10 m_j: a label that is left between that and 10 m_j + F_j is
-    // refused (ColumnTests).
+    // underflow, and one that is within m_j here passes there, if F_j is at most 8 m_j and the
+    // tolerance at most 1/80: the test there measures with |g_j| less its error. It adds nothing to
+    // 10 m_j: a label that is left between that and 10 m_j + F_j is refused (ColumnTests).
     if (!undecided) {
         return Work::kTerminal;
     }

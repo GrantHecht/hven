@@ -92,7 +92,8 @@
 /// passed over, once in a solve an empty ledger is begun and the smallest labels are taken, in and
 /// out, until the next real step; out only with a rate that is not small against the largest one.
 /// If they are all passed over after that too, the point is judged as it stands: a solve can still
-/// end so without an answer (ReducedCounters::stops_passed_over).
+/// end so without an answer (ReducedCounters::stops_passed_over). So it can where a label that was
+/// put back without a step is not tried again in the same place (ReducedCounters::stops_set_aside).
 /// The ledger has room for 2^20 lines. When it is full, nothing is passed over any more, and only
 /// the iteration limit ends a cycle: with the default limit that needs about 210000 variables,
 /// inequality rows and bounded variables in all. OptimalityCounters::releases_unrecorded tells.
