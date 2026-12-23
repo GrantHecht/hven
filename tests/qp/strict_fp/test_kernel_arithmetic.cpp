@@ -462,6 +462,23 @@ TEST(KernelArithmetic, ARowOffTheSideOfItsMultiplier) {
     EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, more, far), std::invalid_argument);
 }
 
+// 0 x misses the lower side t by t, the tolerance itself. The rounding term is below the last place
+// of t, and the sum rounded down would be the double below t.
+TEST(KernelArithmetic, AMissOfTheToleranceItselfIsWithinTheLimitForWork) {
+    for (const double t : {0x1p-30, 1e-9, 1e-6, 0x1p-20}) {
+        for (const int power : {0, -7, 9}) {
+            SCOPED_TRACE(t);
+            EndCase e;
+            e.row(t, {0.0}, kInf, power);
+            const RowTest at = e.test({1.0}, t);
+            EXPECT_EQ(at.violation, t);
+            EXPECT_EQ(at.limit, t);
+            EXPECT_TRUE(at.passed);
+            EXPECT_FALSE(e.test({1.0}, std::nextafter(t, 0.0)).passed);
+        }
+    }
+}
+
 // The same limits for the violation of a side, whichever of the two it is.
 TEST(KernelArithmetic, NothingIsAddedToTheToleranceForAWord) {
     constexpr double big = 0x1p30;

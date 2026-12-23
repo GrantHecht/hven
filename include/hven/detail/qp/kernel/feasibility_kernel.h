@@ -700,14 +700,11 @@ struct KernelResult {
     /// Rows that fail cert::read_rows. A row whose own sides cross is read at both of the caller's
     /// sides, also where `finished` is given; without KernelOptions::crossed_rows_as_two, and
     /// without `finished`, at the value or, once opened, the range it was given. 0 for kFeasible
-    /// and kOptimal, which need more: within_rounding_only = 0. One exception: where the numbers
-    /// of a row are small, the limit of that test is one unit in the last place below
-    /// feasibility_tolerance, and a kOptimal point that misses the row by just the tolerance counts
-    /// it here. It can be 0 for kInfeasible (see the head of this file). -1: not read, because the
-    /// solve did not begin or its floating-point mode was lost. The test allows for the rounding of
-    /// double precision at these numbers, and that grows with x: 0 alone does not say that the rows
-    /// are met. At an end without an answer x can be very long, and then only row_violation_abs
-    /// shows it.
+    /// and kOptimal, which need more: within_rounding_only = 0. It can be 0 for kInfeasible (see
+    /// the head of this file). -1: not read, because the solve did not begin or its floating-point
+    /// mode was lost. The test allows for the rounding of double precision at these numbers, and
+    /// that grows with x: 0 alone does not say that the rows are met. At an end without an answer x
+    /// can be very long, and then only row_violation_abs shows it.
     Index rows_beyond_tol = -1;
     /// The rows at the returned x, on the caller's sides. 0: every side is met within
     /// feasibility_tolerance, in exact arithmetic; always so for kFeasible and kOptimal. 1:

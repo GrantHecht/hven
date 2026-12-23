@@ -148,12 +148,13 @@ struct RowTest {
 /// that contradict each other can pass it; what a word needs is rows_within_tolerance().
 /// A finite side b is met if its violation, summed exactly and rounded up, is at most
 ///   feasibility_tolerance + gamma_{n+1} (|a_i|'|x| + |b|) + (n + |a_i|_1) eta,
-/// every operation of it rounded down, n being the number of stored entries, gamma_k = k u / (1 -
-/// k u) and eta the smallest subnormal double. The tolerance is absolute; the other terms cover the
-/// rounding of x and of the row as a reader in double forms it, so that a row that he finds within
-/// the tolerance is within the limit, but for the last place of the limit itself. The sum here is
-/// exact: for that alone one unit of |a_i|'|x| would do. The limit is finite; a violation that is
-/// not finite fails. failed[i] is set to 1 for a row that fails, else to 0.
+/// every operation of it rounded down, but never less than feasibility_tolerance, n being the
+/// number of stored entries, gamma_k = k u / (1 - k u) and eta the smallest subnormal double. The
+/// tolerance is absolute; the other terms cover the rounding of x and of the row as a reader in
+/// double forms it, so that a row that he finds within the tolerance is within the limit, but for
+/// the last place of the limit itself. The sum here is exact: for that alone one unit of |a_i|'|x|
+/// would do. The limit is finite; a violation that is not finite fails. failed[i] is set to 1 for a
+/// row that fails, else to 0.
 /// @throws std::invalid_argument if the sizes differ.
 [[nodiscard]] RowTest read_rows(const ScaledRows &rows, std::span<const double> x,
                                 double feasibility_tolerance, std::span<std::uint8_t> failed);

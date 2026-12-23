@@ -299,8 +299,9 @@ double rounding_of(const RowSize &row, double side) {
     const double underflow = product_dn(sum_dn(row.terms, row.sum), kEtaSubnormal);
     return sum_dn(rounding, underflow);
 }
+// Without a rounding term the sum rounded down is below ftol, and a miss of ftol itself is allowed.
 double limit_of(const RowSize &row, double side, double ftol) {
-    return sum_dn(ftol, rounding_of(row, side));
+    return std::max(ftol, sum_dn(ftol, rounding_of(row, side)));
 }
 // How far a miss is explained by the rounding of x alone: ftol + N_i.
 double explained_by(const RowSize &row, double ftol) {

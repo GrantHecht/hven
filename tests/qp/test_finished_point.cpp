@@ -661,6 +661,24 @@ TEST(FinishedPoint, ARowFarFromItsSideHoldsNothing) {
     }
 }
 
+// 0 x is asked to be at least 0 and at most -2^-30: at every x the upper side is missed by the
+// tolerance itself. That is allowed, and every report says so.
+TEST(FinishedPoint, ARowMissedByTheToleranceItselfIsMet) {
+    Qp q{{{0.0}}, {{0.0, -0x1p-30}}, {{0.0, 1.0}}};
+    q.cost = {1.0};
+    KernelInput in = q.input();
+    in.feasibility_tolerance = 0x1p-30;
+    const KernelResult r = solve(in);
+    expect_optimal(r, Report::kConvex);
+    const KernelResult alone = find_feasible_point(in, {});
+    EXPECT_EQ(alone.status, KernelStatus::kFeasible) << to_string(alone.reason);
+    for (const KernelResult *one : {&r, &alone}) {
+        EXPECT_EQ(one->row_violation_abs, 0x1p-30);
+        EXPECT_EQ(one->rows_beyond_tol, 0);
+        EXPECT_EQ(one->within_rounding_only, 0);
+    }
+}
+
 // The sides cross by 0.9e-9 around 1, and the point is between them: each is missed by half.
 TEST(FinishedPoint, ACrossedPairOfRowSidesIsReadWithBoth) {
     Qp q{{{1.0}}, {{1.0 + 0.9e-9, 1.0}}, {{-kInf, kInf}}};
