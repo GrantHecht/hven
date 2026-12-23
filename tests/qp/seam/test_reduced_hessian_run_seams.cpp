@@ -458,7 +458,17 @@ TEST_F(RunInUnits, ManySmallColumnsBesideTwoEqualOnes) {
         m[1][1] = 1.0 + 0x1p-44;
         return m;
     };
+    Unit::compares = true;
     EXPECT_TRUE(of(matrix(10)).in_units.lambda.defined);
+    EXPECT_EQ(Unit::lost, 0);
+    EXPECT_EQ(Unit::won, 0);
+    EXPECT_FALSE(of(matrix(15)).in_units.lambda.defined);
+    EXPECT_EQ(Unit::lost, 1);
+    EXPECT_EQ(Unit::won, 0);
+    EXPECT_TRUE(of({{1.0, 0.0}, {0.0, 0x1p-60}}).in_units.lambda.defined);
+    EXPECT_EQ(Unit::lost, 1);
+    EXPECT_EQ(Unit::won, 1);
+    Unit::compares = false;
     EXPECT_TRUE(of(matrix(10), true).in_units.lambda.defined);
     EXPECT_FALSE(of(matrix(15)).in_units.lambda.defined);
     EXPECT_TRUE(of(matrix(15), true).in_units.lambda.defined);

@@ -8,20 +8,31 @@
 //
 // WHAT. every_unit_is_one leaves every column as it was solved for, so that the bound is formed in
 // the numbers of the problem. The test of a pivot before a label joins keeps its units: it is a
-// forecast, and no bound rests on it.
+// forecast, and no bound rests on it. compares forms the bound of every run a second time without
+// units, from the same solutions, and counts the runs in which only one of the two has a bound.
+// Nothing reads the second one.
 //
 // WHY. What the units change, and what they must not change, is seen only beside a run without
-// them.
+// them. That a bound is not lost by them is not proved, so it is counted.
 //
 // It compiles to nothing without HVEN_TESTING.
 
 #ifdef HVEN_TESTING
 
+#include <cstdint>
+
 namespace hven::detail::testing {
 
 struct ReducedUnitSeam {
     static inline thread_local bool every_unit_is_one = false;
-    static void reset() { every_unit_is_one = false; }
+    static inline thread_local bool compares = false;
+    static inline thread_local std::int64_t lost = 0; ///< a bound without units, none with them
+    static inline thread_local std::int64_t won = 0;  ///< the other way round
+    static void reset() {
+        every_unit_is_one = false;
+        compares = false;
+        lost = won = 0;
+    }
 };
 
 } // namespace hven::detail::testing

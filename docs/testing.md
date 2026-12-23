@@ -1863,9 +1863,10 @@ chosen place shows what is said of the point there, not that the loop would have
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
-(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and that
-is seen only beside a run without. **What it is not faithful for:** the test of a pivot before a label joins keeps its
-units. It is a forecast, and no bound rests on it.
+(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and
+that is seen only beside a run without. `compares` forms the bound of every run once more without units, from the
+same solutions, and counts the runs in which one of the two alone has a bound. **What it is not faithful for:** the
+test of a pivot before a label joins keeps its units. It is a forecast, and no bound rests on it.
 
 ## The linear injectors through the public handles (M8)
 

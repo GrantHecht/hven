@@ -274,6 +274,58 @@ cert::ColumnUnit in_units(const cert::SparseColumns &a, Index label, ReducedColu
                               column.h_z_error, column.y);
 }
 
+#ifdef HVEN_TESTING
+// The bound of the same run without units. The solutions are divided by theirs, which is exact but
+// for y and the error of H z where these become subnormal.
+class WithoutUnits {
+  public:
+    WithoutUnits(Index rows, double sigma, double basic_hessian)
+        : sigma_(sigma), basic_hessian_(basic_hessian) {
+        sums_.reset(rows);
+    }
+    void add(cert::ReducedBasis basis, ReducedColumn column, double unit) {
+        for (std::vector<double> *v : {&column.z, &column.h_z, &column.h_z_error, &column.y}) {
+            for (double &t : *v) {
+                t /= unit;
+            }
+        }
+        basis.unit = {};
+        finite_ = finish_reduced_column(basis, column) == ReducedReason::kNone && finite_;
+        const cert::ReducedDirection d{
+            column.z, std::span<const double>(column.h_z).first(at(basis.a.cols())),
+            column.h_z_error, column.y};
+        bound_.push_back(
+            cert::reduced_column_bound(basis, d, column.residuals, sigma_, basic_hessian_, sums_));
+        entries_.push_back(column.residuals.entry);
+    }
+    void compare(bool in_units) const {
+        const std::size_t count = entries_.size();
+        std::vector<double> matrix(count * count);
+        for (std::size_t j = 0; j < count; ++j) {
+            for (std::size_t i = 0; i <= j; ++i) {
+                matrix[i + j * count] = matrix[j + i * count] = entries_[j][i];
+            }
+        }
+        std::vector<double> work(count * (count + 1));
+        const bool without =
+            finite_ && usable({cert::EvidenceClass::kIndicated, sigma_}) &&
+            cert::bound_smallest_eigenvalue(matrix, static_cast<Index>(count),
+                                            cert::reduced_error_bound(bound_), work)
+                .bound.defined;
+        testing::ReducedUnitSeam::lost += without && !in_units ? 1 : 0;
+        testing::ReducedUnitSeam::won += in_units && !without ? 1 : 0;
+    }
+
+  private:
+    double sigma_;
+    double basic_hessian_;
+    cert::ReducedColumnSums sums_;
+    std::vector<double> bound_;
+    std::vector<std::vector<double>> entries_;
+    bool finite_ = true;
+};
+#endif
+
 ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
                BasisSolver &solver, bool last_first) {
     check_reduced_input(a, h, reduced);
@@ -361,6 +413,9 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     std::vector<double> matrix(count * count);
     std::vector<double> column_bound;
     ReducedColumn column;
+#ifdef HVEN_TESTING
+    WithoutUnits without(a.rows, m == 0 ? 1.0 : out.sigma.value, basic_hessian);
+#endif
     for (std::size_t j = 0; j < count; ++j) {
         cert::ReducedBasis basis = up_to(j + 1);
         if (last_first && j + 1 == count) {
@@ -376,6 +431,11 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
             why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
+#ifdef HVEN_TESTING
+        if (testing::ReducedUnitSeam::compares) {
+            without.add(up_to(j + 1), column, unit);
+        }
+#endif
         for (std::size_t i = 0; i <= j; ++i) {
             matrix[i + j * count] = matrix[j + i * count] = column.residuals.entry[i];
         }
@@ -402,6 +462,11 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     const cert::EigenvalueBound smallest =
         cert::bound_smallest_eigenvalue(found.matrix, static_cast<Index>(count), found.error, work);
     out.factorizations = smallest.factorizations;
+#ifdef HVEN_TESTING
+    if (testing::ReducedUnitSeam::compares) {
+        without.compare(smallest.bound.defined);
+    }
+#endif
     if (!smallest.bound.defined) {
         return ended(smallest.estimate > 0.0 ? ReducedReason::kErrorTooLarge
                                              : ReducedReason::kNotFactorized);
