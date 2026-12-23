@@ -196,6 +196,12 @@ struct ColumnTests {
     /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
     Index by_solve_room = 0;
     double largest_exact_allowance = 0.0; ///< F0_j, over the columns that were summed exactly
+    // How near the point is to its limits, over all columns with a test. Both are upper bounds.
+    double largest_quotient = 0.0; ///< of rho_j and m_j; +inf without an m_j
+    Index quotient_column = -1;    ///< -1 if every rho_j is 0
+    /// By how much the exact rho_j of a column that passes can be above 10 m_j at most: F_j where
+    /// it was read in double, min(F_j, F0_j) where it was summed exactly.
+    double largest_allowance = 0.0;
     /// Every column that failed is one of those. Nothing is said of the rows (test 1).
     [[nodiscard]] bool only_beyond_exact_limit() const {
         return failed > 0 && failed == beyond_exact_limit;

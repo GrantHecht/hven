@@ -1573,6 +1573,7 @@ TEST_F(TerminalCapsTest, ByColumnAVariableOnItsBoundIsNoReasonForRounding) {
         EXPECT_EQ(r.caps.by_column.only_beyond_exact_limit(), at_bound);
         EXPECT_EQ(r.caps.by_column.by_solve_room, at_bound ? 0 : 1);
         EXPECT_NEAR(r.caps.by_column.largest_exact_allowance, at_bound ? 0.0 : 3.33, 0.01);
+        EXPECT_NEAR(r.caps.by_column.largest_allowance, at_bound ? 0.0 : 3.33, 0.01); // not 4.4
     }
     // Another column with a residual beyond everything: then F0_j is not the only reason.
     p.column(1, 0.0, 1e16, 1e16, S::kAtUpper);
@@ -1649,6 +1650,31 @@ TEST_F(TerminalCapsTest, ByColumnWrongSignsAreDroppedFirst) {
         EXPECT_EQ(r.caps.wrong_signed.rows, 0.0);
         EXPECT_TRUE(r.caps.weakly_active);
     }
+}
+
+// How near the point is to its limits is reported also where it passes. Column 0 is summed exactly,
+// 1.9 of its 6 + 1e-8, and column 1 in double, 0.9 of 10 m or nothing.
+TEST_F(TerminalCapsTest, ByColumnHowNearTheLimits) {
+    for (const double rest : {0.9e-8, 0.0}) {
+        End p({1.9, rest});
+        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1p53);
+        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 0);
+        const ColumnTests &tests = r.caps.by_column;
+        EXPECT_NEAR(tests.largest_quotient, 1e9, 1e3); // 1.9 / (1e-9 |1.9|)
+        EXPECT_EQ(tests.quotient_column, 0);
+        EXPECT_NEAR(tests.largest_allowance, 6.0, 1e-6); // F_0, F0_0 being 8
+        EXPECT_NEAR(tests.largest_exact_allowance, 8.0, 1e-6);
+    }
+    End p({0.9e-8});
+    const ColumnTests tests = by_column(p).caps.by_column;
+    EXPECT_NEAR(tests.largest_quotient, 9.0, 1e-6);
+    EXPECT_GE(tests.largest_quotient * kTol, 0.9e-8);
+    EXPECT_GT(tests.largest_allowance, 0.0);
+    EXPECT_LT(tests.largest_allowance, 1e-22);
+    EXPECT_EQ(tests.largest_exact_allowance, 0.0);
+    EXPECT_EQ(by_column(End({0.0})).caps.by_column.quotient_column, -1);
 }
 
 // The size of a multiplier alone means nothing: here it has 1e-12 in the only column of its row.
@@ -1757,6 +1783,8 @@ TEST_F(TerminalCapsTest, ByColumnTheWorstColumnNamesTheReason) {
     EXPECT_EQ(failed(r.caps), 2);
     EXPECT_EQ(r.caps.stationarity.label, 1);
     EXPECT_NEAR(r.caps.stationarity.relative, 1000.0, 1e-6);
+    EXPECT_NEAR(r.caps.by_column.largest_quotient, 1000.0, 1e-6);
+    EXPECT_EQ(r.caps.by_column.quotient_column, 1);
     EXPECT_NEAR(r.caps.stationarity.largest, 11.0, 1e-6);
     EXPECT_EQ(r.caps.by_column.failed, 2);
     p.c[1] = p.y[1] = -0.9e-8; // this one passes, and the other one has no dropped row
@@ -1865,6 +1893,7 @@ TEST_F(TerminalCapsTest, ByColumnTheWorstColumnIsOneThatFails) {
     EXPECT_EQ(r.caps.stationarity.label, 1);
     EXPECT_NEAR(r.caps.stationarity.relative, 11.0, 1e-6);
     EXPECT_FALSE(r.caps.stationarity.exact);
+    EXPECT_EQ(r.caps.by_column.quotient_column, 0); // of all columns
 }
 
 // The side of a row is weak if its multiplier is small in every column, that of a column if z_j is.

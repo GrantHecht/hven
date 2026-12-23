@@ -527,9 +527,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const double rho = left_over(s, fixed, e.lo, e.hi);
         ExactAllowance allowance{0.0, 0.0};
         double limit = in_double;
+        double beside = l.rounding;
         if (exact) {
             allowance = exact_allowance(p.hessian, p.x, p.lower, p.upper, a, y, label);
-            limit = end_limit(l, std::min(l.rounding, allowance.room));
+            beside = std::min(l.rounding, allowance.room);
+            limit = end_limit(l, beside);
             tests.largest_exact_allowance = std::max(tests.largest_exact_allowance, allowance.room);
         }
         const bool holds = rho <= limit;
@@ -540,7 +542,9 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
             ++tests.by_solve_room;
         }
         see(cap.largest, unused, rho, label);
+        tests.largest_allowance = std::max(tests.largest_allowance, beside);
         const double quotient = quotient_up(rho, l.unit);
+        see(tests.largest_quotient, tests.quotient_column, quotient, label);
         if (cap.label < 0 || (cap.holds && !holds) || (cap.holds == holds && quotient > worst)) {
             worst = quotient;
             over = l.formed ? sub_dn(rho, limit) : kNaN;
