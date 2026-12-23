@@ -1346,11 +1346,16 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     }
 }
 
-// a^2 + u^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u).
+// a^2 + u^2 + 1 == 0 with a = x0 and u = s x1; the objective is weight * (a + u). For a small s the
+// slope in x1 is below the tolerance, so restoration can end far from u = 0, near 0.45. The row
+// linearized there is above 0 for all |u| <= 0.6 and 0 near u = -0.9: without the bounds the
+// verdict would not be a certified one.
 Def badly_scaled_infeasible(double s, double weight) {
     Def d = shifted_circle();
     d.label = "badly_scaled_infeasible";
     d.x0 = vec2(1.0, 0.5 / s);
+    d.xl = vec2(-10.0, -0.6 / s);
+    d.xu = vec2(10.0, 0.6 / s);
     d.f = [s, weight](const VectorXd &x) { return weight * (x(0) + s * x(1)); };
     d.grad = [s, weight](const VectorXd &) { return vec2(weight, weight * s); };
     d.g = [s](const VectorXd &x) {
@@ -1992,6 +1997,7 @@ TEST(SqpEvaluationErrors, ARestorationEndingWhereTheConstraintsAreNotFiniteIsRep
         const double s = c.options.column_scaling == hven::SqpColumnScaling::kAlways ? 1e-9 : 1.0;
         Def d = badly_scaled_infeasible(s, 1.0);
         d.xl = vec2(1.0, -kInf); // the violation is least at (1, 0), on the bound
+        d.xu = vec2(kInf, kInf);
         for (const bool scaled : {false, true}) {
             SqpOptions o;
             o.row_scaling = scaled && c.options.row_scaling;
