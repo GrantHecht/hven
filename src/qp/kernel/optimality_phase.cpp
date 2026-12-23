@@ -481,6 +481,7 @@ Solve::Next Solve::optimality_iteration() {
                     ++count_.exit_answer_discarded;
                     return drop_step() == Work::kDone ? Next::kNewIteration : Next::kEnd;
                 }
+                out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
                 end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
                 undo_release();
                 return Next::kEnd;
@@ -1290,6 +1291,7 @@ Solve::Work Solve::read_far_sides() {
             return drop_step();
         }
         out_.optimality.far_undecided = why;
+        out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
         end(KernelStatus::kNumericalError, KernelReason::kSideOutOfReach);
         return Work::kEnd;
     }
@@ -1351,7 +1353,8 @@ bool Solve::newton_step_is_missing() const {
     const std::span<const Index> labels = two_.reduced.labels();
     return options_.dual_rule != cert::DualRule::kOneScale && is_stationary() &&
            std::any_of(labels.begin(), labels.end(), [this](Index l) {
-               return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
+               const double d = two_.multiplier[at(l)];
+               return beyond_tolerance(l, d, Reach::kWork) && counts_against_the_end(l, d);
            });
 }
 

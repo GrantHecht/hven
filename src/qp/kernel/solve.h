@@ -438,11 +438,14 @@ class Solve {
     // The step along the present direction has not been made, and the solve can go on without it:
     // that question, or, under the rules by column, a label within its limit, or any Newton step.
     // Its labels stay as they are, the others have their turn, and where none is left the tests of
-    // the end read them all. cost_ belongs to the present x.
+    // the end read them all. cost_ belongs to the present x. Whether x has moved is not asked: a
+    // Newton step can be given up only where it has not, and the caller has to know that. Two
+    // places do not ask at all, and the solve still ends there in a Newton step: a side out of
+    // reach, and a ray whose report does not stand (ReducedCounters::ends_in_newton_step).
     [[nodiscard]] bool step_may_be_dropped();
     // The same of the carried label, by its slope along the direction.
     [[nodiscard]] bool slope_is_within(double slope);
-    // A Newton step was given up here, and the end needs it: a label of it is beyond its limit.
+    // A Newton step was given up here, and the end needs it: a label of it counts against the end.
     [[nodiscard]] bool newton_step_is_missing() const;
     Work give_up_step();
     // Gives up the step, or puts the carried label back, or holds it if it has moved or has passed

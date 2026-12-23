@@ -354,6 +354,52 @@ TEST_F(DualRuleSeams, AStepGivenUpThatTheEndDoesNotNeedIsNotItsCause) {
     EXPECT_EQ(r.reduced.stops_no_descent, 0);
 }
 
+// Two labels that are each within the limit, and not together. u misses by 9e-9 beside the slack of
+// the row u + 2^-10 w, whose multiplier is 9e-9 and is 0 at the end: then u misses by 18e-9.
+TEST_F(DualRuleSeams, TheLabelsOfAStepGivenUpCountTogether) {
+    refuse_descent();
+    Qp q{{{1.0, 0x1p-10}}, {{-10.0, 10.0}}, {{-1.0, 1.0}, {-100.0, 100.0}}};
+    q.cost = {18e-9, 0x1p-10 * 9e-9};
+    const KernelResult r = solve(
+        q, Hessian(2, {{0, 0, 1.0}, {1, 1, 0x1p-20}}),
+        from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kSuperbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign); // the slack is off both sides
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+}
+
+// A Newton step of u along which nothing stops y, or whose sides cannot be read, because the
+// direction is said to be another one. A label just released would go back. In a Newton step the
+// solve ends, and that is counted.
+TEST_F(DualRuleSeams, TwoPlacesEndTheSolveInANewtonStep) {
+    Phase::on_direction = [](std::span<double> p, bool) {
+        std::ranges::copy(Point{0.0, 1.0}, p.begin());
+    };
+    Phase::refuses_ray = [] { return true; };
+    Qp ray{{}, {}, {{-1.0, 1.0}, {0.0, kInf}}};
+    ray.cost = {-0.5, -1.0};
+    KernelResult r = solve(ray, Hessian(2, {{0, 0, 1.0}}),
+                           from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.optimality.unbounded_withheld, 1);
+    EXPECT_EQ(r.reduced.ends_in_newton_step, 1);
+
+    Phase::reset();
+    Phase::on_direction = [](std::span<double> p, bool) {
+        std::ranges::copy(Point{0.0, 0.25, 1.0}, p.begin());
+    };
+    Qp far{{{0.0, 2.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 1.0}, {-kInf, kInf}, {0.0, kInf}}};
+    far.cost = {-0.5, 0.0, -1.0};
+    r = solve(far, Hessian(3, {{0, 0, 1.0}}),
+              from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic,
+                    LabelState::kNonbasic},
+                   {0.0, 0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.reduced.ends_in_newton_step, 1);
+}
+
 // min -(1000 + d) q + p^2 / 2 - p q + q^2 with p in [-1, 1000] superbasic, from 0. q is released
 // with the multiplier -1000 and takes p along to 1000, where q = 1000 and its gradient is -d. The
 // descent from there has no certificate. The limit is 10 m of this gradient, 1e-8, and not 1e-5 of
@@ -724,6 +770,7 @@ TEST_F(DualRuleSeams, SidesOutOfReachDoNotEndALabelWithinItsLimit) {
         EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kSideOutOfReach);
         EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
         EXPECT_EQ(r.optimality.far_undecided, within ? 0 : 2);
+        EXPECT_EQ(r.reduced.ends_in_newton_step, 0);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     }
 }
@@ -753,6 +800,7 @@ TEST_F(DualRuleSeams, AProvedRayIsTheAnswerHoweverSmallTheSlopeIs) {
         EXPECT_EQ(r.reason, c.within ? KernelReason::kNone : KernelReason::kDescentUncertified);
         EXPECT_EQ(r.status == KernelStatus::kOptimal, c.within);
         EXPECT_EQ(r.optimality.unbounded_withheld, c.released ? 1 : 0);
+        EXPECT_EQ(r.reduced.ends_in_newton_step, 0);
         EXPECT_EQ(r.optimality.releases_put_back, c.released && c.within ? 1 : 0);
         EXPECT_EQ(r.x, Point{0.0});
     }

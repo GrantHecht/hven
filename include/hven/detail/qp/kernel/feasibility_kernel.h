@@ -551,7 +551,7 @@ struct ReducedCounters {
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
     /// A Newton step has no certified descent. By column such a step, or one that cannot be made
     /// for another reason, is given up, and this counts the ends that are kInexact while one of its
-    /// labels is beyond its limit, if nothing else stopped the loop.
+    /// labels counts against the end, if nothing else stopped the loop.
     Index stops_no_descent = 0;
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
@@ -564,6 +564,9 @@ struct ReducedCounters {
     // And one more, under the rules by column.
     Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond the limit of an
                                ///< end, together with what else is left in a column of it
+    // Solves that ended in a Newton step, at a side out of reach or at a ray whose report does not
+    // stand. They are no judged ends, and the reason names the place.
+    Index ends_in_newton_step = 0;
 };
 
 struct KernelResult {
