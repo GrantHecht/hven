@@ -2258,6 +2258,181 @@ TEST(SqpEvaluationErrors, AnOverflowInTheFinalMeasurementWithdrawsAnInfeasibleVe
     EXPECT_FALSE(r.infeasibility_certified);
 }
 
+// The same overflow at a point where the objective is missing as well: the constraints' part of the
+// sum is not finite by itself, so nothing at that point carries a verdict.
+TEST(SqpEvaluationErrors, AnOverflowIsNotTakenForTheMissingObjectiveBesideIt) {
+    for (const Mode mode : {Mode::kThrow, Mode::kNaN}) {
+        for (const bool overflow : {false, true}) {
+            SCOPED_TRACE(fmt::format("{}, {}", mode == Mode::kThrow ? "throw" : "nan",
+                                     overflow ? "overflow" : "finite"));
+            const Def d = shifted_circle();
+            auto nlp = make(d, mode);
+            bool armed = false;
+            nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
+                return armed && k == Kind::kF;
+            };
+            nlp->alter = [&](Kind, const VectorXd &, hven::VecRef values) {
+                if (armed && overflow) {
+                    values(0) = 1.2e308; // the gradient's and the Jacobian's; the multiplier is 1
+                }
+            };
+            PhaseSink sink;
+            sink.on_phase_end = [&](int) { armed = true; };
+            const SqpResult r = run_native(nlp, SqpOptions{}, &sink);
+            EXPECT_EQ(r.evaluation_errors.count, 1);
+            if (overflow) {
+                EXPECT_EQ(r.status, SolveStatus::kNumericalError);
+                EXPECT_EQ(r.stop_reason, StopReason::kRestorationNonFinite);
+                EXPECT_FALSE(r.infeasibility_certified);
+                EXPECT_TRUE(std::isnan(r.stationarity)) << r.stationarity;
+                EXPECT_DOUBLE_EQ(r.f, d.f(r.x)) << "the point restoration was asked for at";
+            } else {
+                EXPECT_EQ(r.status, SolveStatus::kInfeasible);
+                EXPECT_FALSE(std::isnan(r.stationarity));
+            }
+        }
+    }
+}
+
+// An objective that is infinite at the restored point is as missing as one that is NaN there: the
+// verdict stays and f reads NaN under every scaling, never the infinity.
+TEST(SqpEvaluationErrors, AnInfiniteObjectiveAtTheRestoredPointIsReportedAsMissing) {
+    for (const FinalCase &c : restored_cases()) {
+        for (const double value : {kInf, -kInf}) {
+            SCOPED_TRACE(fmt::format("{} {}", c.label, value));
+            PhaseSink clean_sink;
+            const Outcome clean = run(make(c.def), c.options, &clean_sink);
+            ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
+            bool armed = false; // from the end of the phase to the end of the solve
+            Def d = c.def;
+            d.f = [&armed, value, f = c.def.f](const VectorXd &x) { return armed ? value : f(x); };
+            auto nlp = make(d);
+            PhaseSink sink;
+            sink.on_phase_end = [&](int phase) { armed = phase == clean_sink.phases; };
+            const Outcome t = run(nlp, c.options, &sink);
+            EXPECT_EQ(t.r.status, SolveStatus::kInfeasible) << t.r.message;
+            EXPECT_EQ(t.r.stop_reason, clean.r.stop_reason);
+            EXPECT_EQ(t.r.evaluation_errors.count, 1);
+            EXPECT_EQ(t.r.evaluation_errors.last_message,
+                      "non-finite objective value at the restored point");
+            EXPECT_TRUE(std::isnan(t.r.f)) << t.r.f;
+            EXPECT_TRUE(std::isnan(t.r.counters.diagnostics.restoration_f_out))
+                << t.r.counters.diagnostics.restoration_f_out;
+            expect_same_answer(t.r, clean.r);
+        }
+    }
+}
+
+// And at a start point that column scaling hands back in the caller's variables.
+TEST(SqpEvaluationErrors, AnInfiniteObjectiveAtTheStartOfAColumnScaledSolveIsReportedAsMissing) {
+    for (const FinalCase &c : restored_cases()) {
+        if (c.options.column_scaling != hven::SqpColumnScaling::kAlways) {
+            continue;
+        }
+        for (const double value : {kInf, -kInf}) {
+            SCOPED_TRACE(fmt::format("{} {}", c.label, value));
+            Def d = c.def;
+            d.f = [value](const VectorXd &) { return value; };
+            const Outcome t = run(make(d), c.options);
+            EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
+            EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteStart) << t.r.message;
+            ASSERT_TRUE(t.r.scaling.columns_active) << "premise";
+            EXPECT_EQ(t.r.x, d.x0);
+            EXPECT_TRUE(std::isnan(t.r.f)) << t.r.f;
+            expect_unmeasured(t.r);
+        }
+    }
+}
+
+// min v^2 + w^2 / 2 with v^2 >= 1, from v = 0: there the violation has a maximum, which first
+// derivatives take for a minimum. Restoration stops at once, its second-order check finds the
+// violation lower to both sides, and the solve goes on from a point the check has found.
+Def leaves_a_maximum_of_the_violation() {
+    Def d;
+    d.label = "leaves_a_maximum_of_the_violation";
+    d.x0 = vec2(0.0, 1.0);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 1.0);
+    d.gu = VectorXd::Constant(1, kInf);
+    d.f = [](const VectorXd &x) { return x(0) * x(0) + 0.5 * x(1) * x(1); };
+    d.grad = [](const VectorXd &x) { return vec2(2.0 * x(0), x(1)); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, x(0) * x(0)); };
+    d.jac = [](const VectorXd &x) { return MatrixXd(vec2(2.0 * x(0), 0.0).transpose()); };
+    d.hess = [](const VectorXd &, double of, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * of + 2.0 * l(0);
+        H(1, 1) = of;
+        return H;
+    };
+    return d;
+}
+
+// The check looks for its point by longer and longer steps. One to where the constraints cannot be
+// evaluated ends that search and not the check: the lower points found before it stand. Taking it
+// for a check that could not be made would certify a feasible problem as infeasible.
+TEST(SqpEvaluationErrors, AFailureFarFromTheRestoredPointDoesNotEndItsSecondOrderCheck) {
+    const Def d = leaves_a_maximum_of_the_violation();
+    std::optional<SqpResult> as_nan;
+    for (const Mode mode : {Mode::kNaN, Mode::kThrow}) {
+        SCOPED_TRACE(mode == Mode::kThrow ? "throw" : "nan");
+        auto nlp = make(d, mode);
+        bool in_check = false; // between the first phase and the second
+        nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
+            return in_check && k == Kind::kG && std::abs(x(0)) > 0.75;
+        };
+        PhaseSink sink;
+        sink.on_phase_end = [&](int phase) { in_check = phase == 1; };
+        sink.on_begin = [&](int) { in_check = false; };
+        const Outcome t = run(nlp, SqpOptions{}, &sink);
+        ASSERT_FALSE(t.threw_evaluation);
+        ASSERT_EQ(nlp->failed(), 1) << "premise: one step of the search went too far";
+        EXPECT_EQ(t.r.status, SolveStatus::kOptimal) << t.r.message;
+        EXPECT_FALSE(t.r.infeasibility_certified);
+        EXPECT_EQ(t.r.counters.diagnostics.restoration_second_order_escapes, 1);
+        EXPECT_NEAR(std::abs(t.r.x(0)), 1.0, 1e-6);
+        expect_consistent(d, t.r);
+        if (as_nan) {
+            EXPECT_EQ(t.r.x, as_nan->x);
+            expect_same_work(t.r, *as_nan);
+        }
+        as_nan = t.r;
+    }
+}
+
+// Another exception out of that check leaves solve(), and last_result() has the work the check had
+// done by then.
+TEST(SqpEvaluationErrors, AForeignExceptionFromTheSecondOrderCheckKeepsTheWorkSpent) {
+    const Def d = leaves_a_maximum_of_the_violation();
+    auto nlp = make(d, Mode::kForeign);
+    bool in_check = false;
+    std::size_t from = 0;
+    Index probes = 0;
+    nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
+        return in_check && k == Kind::kG && ++probes == 3;
+    };
+    PhaseSink sink;
+    sink.on_phase_end = [&](int phase) {
+        in_check = phase == 1;
+        from = nlp->log.size();
+    };
+    sink.on_begin = [&](int) { in_check = false; };
+    const Outcome t = run(nlp, SqpOptions{}, &sink);
+    ASSERT_TRUE(t.threw_foreign);
+    ASSERT_EQ(nlp->failed(), 1);
+    const Index hessians =
+        std::count_if(nlp->log.begin() + static_cast<std::ptrdiff_t>(from), nlp->log.end(),
+                      [](const Call &c) { return c.kind == Kind::kHess; });
+    ASSERT_GT(hessians, 0) << "premise: thrown by the check, past its curvature";
+    const auto &c = t.last.counters;
+    EXPECT_EQ(t.last.status, SolveStatus::kInterrupted);
+    EXPECT_EQ(t.last.stop_reason, StopReason::kException);
+    EXPECT_EQ(c.diagnostics.evals_values, probes) << "the call that threw is one of them";
+    EXPECT_GT(c.diagnostics.restoration_second_order_factorizations, 0);
+    EXPECT_GE(c.factorizations, c.diagnostics.restoration_second_order_factorizations);
+    EXPECT_EQ(c.diagnostics.restoration_second_order_checks, 0) << "it had no outcome";
+}
+
 // What the warm starts carry of prices that were not measured.
 TEST(SqpEvaluationErrors, AWarmStartCarriesNoPriceThatWasNotMeasured) {
     VectorXd z(5);
