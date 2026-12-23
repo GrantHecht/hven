@@ -44,6 +44,20 @@ struct Pair {
     Qp::Sides x1{0.0, 1.0};
 };
 
+// Both rules, each with the limit of its multipliers. By column every Newton step may be given up;
+// with one scale only one that was asked for.
+struct Rule {
+    hc::DualRule rule;
+    double limit;
+    [[nodiscard]] KernelOptions options() const {
+        KernelOptions o;
+        o.dual_rule = rule;
+        return o;
+    }
+};
+constexpr Rule kRules[] = {{hc::DualRule::kOwnGradient, kEps},
+                           {hc::DualRule::kOneScale, 10.0 * kEps}};
+
 class AskedNewtonStep : public ::testing::Test {
   protected:
     // The label may be released again where the step was not made, which the ledger refuses.
@@ -81,7 +95,10 @@ class AskedNewtonStep : public ::testing::Test {
         EXPECT_EQ(r.reduced.stops_newton, 0);
         EXPECT_EQ(r.reduced.stationary_kept, 0);
     }
-    const Pair coupled_{1.0, 3.0, 10.0, {-0.9 * kEps, -1.5 * kEps}}; // test_release_ledger.cpp
+    static Pair coupled(double limit) { // test_release_ledger.cpp
+        return {1.0, 3.0, 10.0, {-0.9 * limit, -1.5 * limit}};
+    }
+    const Pair coupled_ = coupled(kEps);
 };
 
 TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
@@ -100,23 +117,26 @@ TEST_F(AskedNewtonStep, WithoutABoundDoesNotEndTheSolve) {
     EXPECT_EQ(r.optimality.releases_turned, 2);
 }
 
-// The multiplier of x0 is within the limit 1e-9, but its curvature is so small that the slope along
-// the Newton step, 8.1e-9 in units of the objective, is not. If the descent has no certificate, the
-// step is given up as one that gains nothing.
+// The multiplier of x0 is within its limit. If the descent has no certificate, the step is given up
+// as one that gains nothing. With one scale that is because it was asked for: the curvature is so
+// small that the slope along the Newton step, 8.1e-7 in units of the objective, is beyond 1e-8.
 TEST_F(AskedNewtonStep, WithoutDescentDoesNotEndTheSolve) {
-    bool refusing = true;
-    Phase::refuses_descent = [&](bool) { return refusing; };
-    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
-        c.falls = c.falls && !refusing;
-        refusing = false;
-    };
-    const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * kEps, -1.0}});
-    EXPECT_FALSE(refusing);
-    EXPECT_EQ(r.reduced.stops_no_descent, 0);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_EQ(r.optimality.releases_turned, 2);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 9.0, 1e-10);
+    for (const Rule &rule : kRules) {
+        SCOPED_TRACE(rule.limit);
+        bool refusing = true;
+        Phase::refuses_descent = [&](bool) { return refusing; };
+        Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
+            c.falls = c.falls && !refusing;
+            refusing = false;
+        };
+        const KernelResult r = solve({1e-10, 1.0, 0.0, {-0.9 * rule.limit, -1.0}}, rule.options());
+        EXPECT_FALSE(refusing);
+        EXPECT_EQ(r.reduced.stops_no_descent, 0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
+        EXPECT_EQ(r.optimality.releases_turned, 2);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 0.9 * rule.limit / 1e-10, 1e-10);
+    }
 }
 
 // x0 and x1 as before, and y is basic and on its bound. No input gives y a rate in the asked step:
@@ -148,12 +168,16 @@ class AskedStepAtABound : public AskedNewtonStep {
         return minimize(in, start, options);
     }
     static void expect_that_a_rate_does_not_end_the_solve(double size) {
-        const KernelResult r = solve_with_a_rate(size, {-0.9 * kEps, -1.5 * kEps, 0.0});
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
-        EXPECT_EQ(r.x[1], 0.0);
-        EXPECT_EQ(r.reduced.stationary_kept, 1);
-        EXPECT_EQ(r.optimality.releases_turned, 2);
+        for (const Rule &rule : kRules) {
+            SCOPED_TRACE(rule.limit);
+            const KernelResult r = solve_with_a_rate(
+                size, {-0.9 * rule.limit, -1.5 * rule.limit, 0.0}, rule.options());
+            EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+            EXPECT_NEAR(r.x[0], 0.9 * rule.limit, 1e-22);
+            EXPECT_EQ(r.x[1], 0.0);
+            EXPECT_EQ(r.reduced.stationary_kept, 1);
+            EXPECT_EQ(r.optimality.releases_turned, 2);
+        }
     }
 };
 
@@ -182,19 +206,22 @@ TEST_F(AskedStepAtABound, ASideWithoutAColumnThatMayEnterDoesNotEndTheSolve) {
         c.allowed = false;
     };
     expect_that_a_rate_does_not_end_the_solve(1.0);
-    EXPECT_EQ(asked, 1);
+    EXPECT_EQ(asked, 2); // once with each rule
 }
 
 TEST_F(AskedNewtonStep, ToAnEndPointThatFailsDoesNotEndTheSolve) {
-    int calls = 0;
-    Phase::refuses_end_point = [&] { return ++calls == 1; };
-    const KernelResult r = solve(coupled_);
-    EXPECT_GE(calls, 2);
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 0.9 * kEps, 1e-22);
-    EXPECT_EQ(r.x[1], 0.0);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_EQ(r.optimality.releases_turned, 2);
+    for (const Rule &rule : kRules) {
+        SCOPED_TRACE(rule.limit);
+        int calls = 0;
+        Phase::refuses_end_point = [&] { return ++calls == 1; };
+        const KernelResult r = solve(coupled(rule.limit), rule.options());
+        EXPECT_GE(calls, 2);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 0.9 * rule.limit, 1e-22);
+        EXPECT_EQ(r.x[1], 0.0);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
+        EXPECT_EQ(r.optimality.releases_turned, 2);
+    }
 }
 
 TEST_F(AskedNewtonStep, AnEndPointThatFailsEndsAnOrdinaryStep) {

@@ -29,6 +29,7 @@ namespace {
 using namespace hven::detail::kernel;
 using hven::detail::basis::BasisReason;
 using hven::detail::basis::UpdateOutcome;
+using hven::detail::cert::DualRule;
 using hven::detail::cert::ObjectiveChange;
 using hven::kernel_test::events;
 using hven::kernel_test::kInf;
@@ -478,16 +479,22 @@ TEST_F(OptimalityPhaseSeams, AfterASolveThatCertifiesNothingTheNextIsMade) {
 // The multipliers of a limit are those of the sides that hold a label. Here x0 is basic and x1 is
 // held away from its bounds: both have none, whatever their computed reduced costs are.
 TEST_F(OptimalityPhaseSeams, AVariableOffItsBoundsHasNoMultiplierAtTheLimit) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Phase::on_multipliers = [](std::span<double> pi, bool) {
-        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-20;
-    };
-    options.max_iterations = 3; // one of them in phase 1
-    const KernelResult r = solve();
-    EXPECT_EQ(r.reason, KernelReason::kIterationCap);
-    EXPECT_EQ(events(trace, TraceKind::kExchange).size(), 2U);
-    EXPECT_EQ(r.row_multipliers, std::vector<double>{-2.0 + 0x1p-21});
-    EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
+    // By column the error is within the limit: beyond it the multipliers are solved for again.
+    for (const auto &[rule, error] :
+         {std::pair{DualRule::kOwnGradient, 0x1p-32}, {DualRule::kOneScale, 0x1p-20}}) {
+        SCOPED_TRACE(error);
+        options.dual_rule = rule;
+        Phase::on_multipliers = [error](std::span<double> pi, bool) {
+            pi[0] += pi[0] == 0.0 ? 0.0 : error;
+        };
+        options.max_iterations = 3; // one of them in phase 1
+        const KernelResult r = solve();
+        EXPECT_EQ(r.reason, KernelReason::kIterationCap);
+        EXPECT_EQ(events(trace, TraceKind::kExchange).size(), 2U);
+        EXPECT_EQ(r.row_multipliers, std::vector<double>{-2.0 + error / 2.0});
+        EXPECT_EQ(r.bound_multipliers, (std::vector<double>{0.0, 0.0}));
+        EXPECT_EQ(r.optimality.multiplier_refinements, 0);
+    }
 }
 
 // x0 goes from 0 to the row at 4, and its gradient from -20 to -16. The exchange has to factorize
@@ -1147,21 +1154,26 @@ TEST_F(OptimalityPhaseSequence, TheLimitAfterAReentryReturnsNoMultipliers) {
 // all the same, and the optimality phase starts from it. From then on nothing returns to the point
 // of the release, however the solve ends.
 TEST_F(OptimalityPhaseSeams, AnEndPointIsEnoughOnceTheReleaseIsUsed) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp({{1.0, 3e-11}, {0.0, 1.0}}, {{0.0, 0.0}, {1e5, kInf}}, {{0.0, 1.0}, {0.0, 1e6}});
     q.cost = {1.0, 1.0};
     Phase1::hides_after_release = [](Index l) { return l == 2; };
     options.return_to_saved = true;
-    const KernelResult r = solve();
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
-    EXPECT_NEAR(r.row_multipliers[0] + r.bound_multipliers[0], 1.0, 1e-9);
-    EXPECT_NEAR(r.row_multipliers[1], 1.0, 1e-9);
-    EXPECT_EQ(r.bound_multipliers[1], 0.0);
-    EXPECT_EQ(r.counters.rows_released, 1);
-    EXPECT_EQ(r.optimality.starts, 1);
-    EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
-    EXPECT_EQ(r.rows_beyond_tol, 1);
+    for (const DualRule rule : {DualRule::kOneScale, DualRule::kOwnGradient}) {
+        const bool by_column = rule == DualRule::kOwnGradient;
+        SCOPED_TRACE(by_column);
+        options.dual_rule = rule;
+        const KernelResult r = solve();
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kRowFeasibility) << to_string(r.reason);
+        // By column a row off its side has no multiplier.
+        EXPECT_NEAR(r.row_multipliers[0] + r.bound_multipliers[0], by_column ? 0.0 : 1.0, 1e-9);
+        EXPECT_NEAR(r.row_multipliers[1], 1.0, 1e-9);
+        EXPECT_EQ(r.bound_multipliers[1], 0.0);
+        EXPECT_EQ(r.counters.rows_released, 1);
+        EXPECT_EQ(r.optimality.starts, 1);
+        EXPECT_EQ(r.x, (std::vector<double>{0.0, 1e5}));
+        EXPECT_EQ(r.rows_beyond_tol, 1);
+    }
 
     bool started = false;
     on_event = [&](const TraceEvent &e) {
@@ -1332,6 +1344,28 @@ TEST_F(OptimalityPhaseEnds, NoAnswerOnUpdatedFactors) {
     EXPECT_EQ(r.optimality.exit_refactorized, 0);
 }
 
+// By column a second solve corrects such multipliers. Here it has the same error, so the first ones
+// stay, and only the fresh factors show that x1 is left to release.
+TEST_F(OptimalityPhaseEnds, NoAnswerOnUpdatedFactorsAlsoAfterASecondSolve) {
+    spoil_updated_multipliers();
+    Phase::on_refinement = [](std::span<double> pi) { pi[0] -= 4.0; };
+    KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, kBest);
+    EXPECT_EQ(r.optimality.multiplier_refinements, 1);
+    EXPECT_EQ(r.optimality.refinements_kept, 0);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized_status, 0);
+    options.refactor_before_end = false;
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.x, kHalfway);
+    EXPECT_EQ(r.optimality.exit_refactorized, 0);
+    EXPECT_EQ(r.optimality.exit_refactorized_withdrawn, 0);
+}
+
 TEST_F(OptimalityPhaseEnds, FreshFactorsAreLeftAlone) {
     q = Qp{{{1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}}};
     q.cost = {-1.0};
@@ -1457,30 +1491,33 @@ TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
 // The same beside a third variable, whose sign is certain and which the ledger refuses. The open
 // sign is what ends the solve, after the second ledger.
 TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     q = Qp{{{1.0, 0.25, 0.0}}, {{-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}, {0.0, 1.0}}};
     q.cost = {-2.0, -0.5 + 0x1p-20, -1.0};
-    Phase::on_multipliers = [](std::span<double> pi, bool) {
-        pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
-    };
-    Phase::refuses = [](Index l) { return l == 2; };
-    KernelResult r = solve();
-    EXPECT_EQ(r.status, KernelStatus::kInexact);
-    EXPECT_EQ(r.reduced.stops_no_sign, 1);
-    EXPECT_EQ(r.reduced.stops_passed_over, 0);
-    EXPECT_EQ(r.optimality.second_ledgers, 1);
-    EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0, 0.0}));
-    // A refused label costs no column solve, also if its own sign is the open one.
-    Phase::refuses = [](Index l) { return l != 0; };
-    r = solve();
-    EXPECT_EQ(r.reduced.stops_no_sign, 0);
-    EXPECT_EQ(r.reduced.stops_passed_over, 1);
-    EXPECT_EQ(r.optimality.undecided_column_solves, 0);
+    for (const DualRule rule : {DualRule::kOwnGradient, DualRule::kOneScale}) {
+        SCOPED_TRACE(rule == DualRule::kOneScale);
+        options.dual_rule = rule;
+        Phase::on_multipliers = [](std::span<double> pi, bool) {
+            pi[0] += pi[0] == 0.0 ? 0.0 : 0x1p-10;
+        };
+        Phase::on_refinement = [](std::span<double> pi) { pi[0] += 1.0; }; // it is not kept
+        Phase::refuses = [](Index l) { return l == 2; };
+        KernelResult r = solve();
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reduced.stops_no_sign, 1);
+        EXPECT_EQ(r.reduced.stops_passed_over, 0);
+        EXPECT_EQ(r.optimality.second_ledgers, 1);
+        EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0, 0.0}));
+        // A refused label costs no column solve, also if its own sign is the open one.
+        Phase::refuses = [](Index l) { return l != 0; };
+        r = solve();
+        EXPECT_EQ(r.reduced.stops_no_sign, 0);
+        EXPECT_EQ(r.reduced.stops_passed_over, 1);
+        EXPECT_EQ(r.optimality.undecided_column_solves, 0);
+    }
 }
 
 // An end without a step: the label goes back first, then the same iteration chooses again.
 TEST_F(OptimalityPhaseEnds, ATrialIsRepeatedInTheSameIteration) {
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
     watch();
     bool fresh_too = false;
     bool updated = false;
@@ -1501,6 +1538,8 @@ TEST_F(OptimalityPhaseEnds, ATrialIsRepeatedInTheSameIteration) {
     EXPECT_EQ(chosen[2].iteration, iteration);
     EXPECT_EQ(r.optimality.releases_undone, 1);
 
+    // Refused with the fresh factors as well. That is an end of its own with one scale only.
+    options.dual_rule = DualRule::kOneScale;
     fresh_too = true;
     asked.clear();
     r = solve();

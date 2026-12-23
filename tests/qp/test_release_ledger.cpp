@@ -50,9 +50,11 @@ struct CoupledPair {
     Point values{1.0, 3.0, 3.0, 10.0};
 };
 
-// From 0. With `basic`: these labels are basic, every other one is at its lower side.
+// From 0. With `basic`: these labels are basic, `superbasic` are so, every other one is at its
+// lower side.
 KernelResult solve(const Qp &q, const hc::SymCsrView &h, const KernelOptions &options = {},
-                   const std::vector<Index> &basic = {}) {
+                   const std::vector<Index> &basic = {},
+                   const std::vector<Index> &superbasic = {}) {
     KernelInput in = q.input();
     in.hessian = h;
     in.optimality_tolerance = kEps;
@@ -65,6 +67,9 @@ KernelResult solve(const Qp &q, const hc::SymCsrView &h, const KernelOptions &op
         start.labels.side.assign(labels, NonbasicSide::kLower);
         for (const Index l : basic) {
             start.labels.state[static_cast<std::size_t>(l)] = LabelState::kBasic;
+        }
+        for (const Index l : superbasic) {
+            start.labels.state[static_cast<std::size_t>(l)] = LabelState::kSuperbasic;
         }
     }
     const KernelResult r = minimize(in, start, options);
@@ -109,27 +114,28 @@ TEST(TurnedRelease, IsTakenBackWhereTheSignJustChanges) {
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
-// The same pair, larger beside a cost of 1e8 and with one scale, and x1 is free with a row in the
-// place of its bounds: a step to the row is never of length 0, because its tolerance expands. For
-// that x1 ends a little outside its side, and x0 follows.
+// The pair larger: x0 and x1 have entries of 1e9 in the gradient, so that the limit of both is 1.
+// v = x0 and w = x1 are basic, and 1e9 (x0 - v) and 1e9 (x1 - w) change nothing.
+// x1 is free with a row in the place of its bounds: a step to the row is never of length 0, because
+// its tolerance expands. For that x1 ends a little outside its side, and x0 follows.
 TEST(TurnedRelease, IsTakenBackAtARow) {
-    KernelOptions options;
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Qp q{{{0.0, 1.0, 0.0}}, {kUnit}, {kFree, kFree, {1.0, 1.0}}};
-    q.cost = {-0.9, -1.5, 1e8};
-    const KernelResult r = solve(q, CoupledPair(3).view(), options);
-    expect_optimal(r, {0.9, 0.0, 1.0}, kEps);
+    Qp q{{{1.0, 0.0, -1.0, 0.0}, {0.0, 1.0, 0.0, -1.0}, {0.0, 1.0, 0.0, 0.0}},
+         {{0.0, 0.0}, {0.0, 0.0}, kUnit},
+         {kFree, kFree, kFree, kFree}};
+    q.cost = {1e9 - 0.875, 1e9 - 1.5, -1e9, -1e9};
+    const KernelResult r = solve(q, CoupledPair(4).view(), {}, {1, 2, 3}, {0});
+    expect_optimal(r, {0.875, 0.0, 0.875, 0.0}, 4.0 * kEps); // x0 moves by 3 for 1 of x1
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 
 // And with another variable to release, of a smaller multiplier.
 TEST(TurnedRelease, IsTakenBackBesideAnotherLabel) {
-    KernelOptions options;
-    options.dual_rule = hven::detail::cert::DualRule::kOneScale;
-    Qp q{{}, {}, {kFree, kUnit, {1.0, 1.0}, kUnit}};
-    q.cost = {-0.9, -1.5, 1e8, -1.2};
-    const KernelResult r = solve(q, CoupledPair(4).view(), options);
-    expect_optimal(r, {0.9, 0.0, 1.0, 1.0}, 1e-15);
+    Qp q{{{1.0, 0.0, -1.0, 0.0, 0.0}, {0.0, 1.0, 0.0, -1.0, 0.0}},
+         {{0.0, 0.0}, {0.0, 0.0}},
+         {kFree, kUnit, kFree, kFree, kUnit}};
+    q.cost = {1e9 - 0.875, 1e9 - 1.5, -1e9, -1e9, -0.5};
+    const KernelResult r = solve(q, CoupledPair(5).view(), {}, {2, 3}, {0});
+    expect_optimal(r, {0.875, 0.0, 0.875, 0.0, 1.0}, 1e-15);
     EXPECT_EQ(r.optimality.releases_turned, 1);
 }
 

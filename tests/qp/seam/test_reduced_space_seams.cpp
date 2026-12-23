@@ -751,15 +751,20 @@ class RefusedStep : public ReducedSpaceSeams {
     }
 };
 
-// The slope is 2^-12: there is something to be gained. Nothing was released, so the point is left
-// to its tests, which refuse it.
+// The slope is 2^-12: with one scale there is something to be gained. Nothing was released, so the
+// point is left to its tests, which refuse it. By column no slope is asked for: the step is given
+// up, and the multiplier decides.
 TEST_F(RefusedStep, OfNewtonTheTestsDecide) {
-    const KernelResult r = solve_with(0x1p-40, kFree);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
-    EXPECT_EQ(r.x, Point{0.0});
-    EXPECT_EQ(r.reduced.stops_no_descent, 1);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_EQ(r.reduced.stops_after_test, 0); // only told where a bound or a factor is missing
+    for (const bool one_scale : {false, true}) {
+        SCOPED_TRACE(one_scale);
+        options.dual_rule = one_scale ? hc::DualRule::kOneScale : hc::DualRule::kOwnGradient;
+        const KernelResult r = solve_with(0x1p-40, kFree);
+        expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+        EXPECT_EQ(r.x, Point{0.0});
+        EXPECT_EQ(r.reduced.stops_no_descent, 1);
+        EXPECT_EQ(r.reduced.stationary_kept, one_scale ? 0 : 1);
+        EXPECT_EQ(r.reduced.stops_after_test, 0); // only told where a bound or a factor is missing
+    }
 }
 
 // min 2^-41 x^2 - 2^-28 x with x / 16 >= -1, x basic at 0 and the slack of the row in the factor.
@@ -778,14 +783,18 @@ TEST_F(RefusedStep, OfNewtonWithASlackThePointCanPass) {
     EXPECT_EQ(r.reduced.stops_no_descent, 0); // not the cause of an end that passes
 }
 
-// The slope is 2^-52, and the step is not tried again. The multiplier is beyond the limit of an
-// end.
+// The slope is 2^-52, within the tolerance of one scale, and the step is not tried again. The
+// multiplier is beyond the limit of an end, which by column is told as a step without descent.
 TEST_F(RefusedStep, OfNewtonWithNothingToGainIsKept) {
-    const KernelResult r = solve_with(1.0, kFree);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
-    EXPECT_EQ(r.reduced.stationary_kept, 1);
-    EXPECT_EQ(r.reduced.newton_directions, 1);
-    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+    for (const bool one_scale : {false, true}) {
+        SCOPED_TRACE(one_scale);
+        options.dual_rule = one_scale ? hc::DualRule::kOneScale : hc::DualRule::kOwnGradient;
+        const KernelResult r = solve_with(1.0, kFree);
+        expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+        EXPECT_EQ(r.reduced.stationary_kept, 1);
+        EXPECT_EQ(r.reduced.newton_directions, 1);
+        EXPECT_EQ(r.reduced.stops_no_descent, one_scale ? 0 : 1);
+    }
 }
 
 // The same slope along a released label is an end of its own with one scale, and the label is put

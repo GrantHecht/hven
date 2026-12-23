@@ -107,29 +107,33 @@ constexpr double kSmall = 0x1p-51;
 // cost -1 and moves along (-2, 1, -1), with the slope -1 and the curvature 4 - 8 + 3 + 2^-51 < 0,
 // until x2 is at -1 after 1. x0 is barred, so x1 itself enters the basis, and the matrix over x0 is
 // (2^-51) now. The term -2^10 x1 x3 gives x3 >= 0 the multiplier -2^10 there. That of x0 is 2: with
-// an optimality tolerance of 2^-10 and |H x| = 2^10 it is within the tolerance of 10, and nothing
-// moves x0. To release x3 a bound is needed. That of the matrix before says nothing of this one,
-// and the solve stops.
+// an optimality tolerance of 2^-10 it is within the limit, and nothing moves x0. For that x0 has a
+// large entry in the gradient: x4 = x0 is basic, and 2^12 x0 - 2^12 x4 changes nothing. To release
+// x3 a bound is needed. That of the matrix before says nothing of this one, and the solve stops.
 TEST_F(LabelChange, ABoundIsNotKeptForTheMatrixAfterAnExchange) {
-    options.dual_rule = hc::DualRule::kOneScale;
     tolerance = 0x1p-10;
-    Qp q{{{1.0, 1.0, -1.0, 0.0}}, {{0.0, 0.0}}, {kFree, {0.0, 10.0}, {-1.0, 10.0}, {0.0, 1.0}}};
-    q.cost = {0.0, -1.0, 0.0, 0.0};
-    begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic, S::kNonbasic}, 4);
+    Qp q{{{1.0, 1.0, -1.0, 0.0, 0.0}, {1.0, 0.0, 0.0, 0.0, -1.0}},
+         {{0.0, 0.0}, {0.0, 0.0}},
+         {kFree, {0.0, 10.0}, {-1.0, 10.0}, {0.0, 1.0}, kFree}};
+    q.cost = {0x1p12, -1.0, 0.0, 0.0, -0x1p12};
+    begin({S::kSuperbasic, S::kNonbasic, S::kBasic, S::kNonbasic, S::kBasic, S::kNonbasic,
+           S::kNonbasic},
+          5);
     Phase::on_entering = [](EnteringColumn &c) { c.allowed = c.allowed && c.label != 0; };
-    const KernelResult r = solve(q, {{1.0, 2.0, 0.0, 0.0},
-                                     {2.0, 3.0 + kSmall, 0.0, -0x1p10},
-                                     {0.0, 0.0, 0.0, 0.0},
-                                     {0.0, -0x1p10, 0.0, 0.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kUnverified,
-               {-2.0, 1.0, -1.0, 0.0});
+    const KernelResult r = solve(q, {{1.0, 2.0, 0.0, 0.0, 0.0},
+                                     {2.0, 3.0 + kSmall, 0.0, -0x1p10, 0.0},
+                                     {0.0, 0.0, 0.0, 0.0, 0.0},
+                                     {0.0, -0x1p10, 0.0, 0.0, 0.0},
+                                     {0.0, 0.0, 0.0, 0.0, 0.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kUnverified,
+               {-2.0, 1.0, -1.0, 0.0, -2.0});
     expect_steps({{2, 1.0}});
     EXPECT_EQ(r.reduced.exchanges_carried, 1);
     EXPECT_EQ(r.optimality.released, 1); // and not x3
     EXPECT_EQ(r.reduced.stops_no_bound, 1);
     EXPECT_EQ(r.reduced.stops_no_factor, 0);
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kBasic, S::kNonbasic, S::kNonbasic,
-                                              S::kNonbasic}));
+                                              S::kBasic, S::kNonbasic, S::kNonbasic}));
 }
 
 // ---- a label that is held ----------------------------------------------------------------------
