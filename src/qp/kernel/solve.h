@@ -80,7 +80,7 @@ class Solve {
     // Mostly of the optimality phase. kDone: the iteration is over. kAgain: the factors were made
     // anew, so the choice is too. kGoOn: the part asked for is done.
     // kAllRefused: as kTerminal, but there are labels to release, and the ledger refuses each of
-    // them.
+    // them, or their step could not be made and an end cannot do without it.
     enum class Work { kGoOn, kDone, kAgain, kTerminal, kAllRefused, kUnbounded, kEnd };
     enum class Move { kNothing, kMade, kEnd };
 
@@ -434,10 +434,18 @@ class Solve {
     // The Newton step that a label put back has asked for is not made. It was a question, and may
     // not end the solve: x and everything else is what it was before, and is kept as stationary.
     [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
-    // The same of a Newton step under the rules by column that no label of the factor needs any
-    // more, each measured with its own limit.
-    [[nodiscard]] bool step_may_be_dropped() const;
+    // The step along the present direction has not been made, and an end does not need it: that
+    // question, or, under the rules by column, a label or a Newton step whose labels are each
+    // within their limit. cost_ belongs to the present x.
+    [[nodiscard]] bool step_may_be_dropped();
+    // The same of the carried label, by its slope along the direction.
+    [[nodiscard]] bool slope_is_within(double slope);
     Work give_up_step();
+    // Gives up the step, or puts the carried label back, or holds it if it has moved, and the
+    // others have their turn.
+    Work drop_step();
+    // Whether a label was put back so at this x, with this factor and basis.
+    [[nodiscard]] bool is_set_aside(Index l) const;
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
 

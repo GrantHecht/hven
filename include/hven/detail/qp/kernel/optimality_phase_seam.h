@@ -70,6 +70,9 @@ struct OptimalityPhaseSeam {
     /// argument is the label that stops the step, or -1.
     static inline thread_local std::function<void(cert::ObjectiveChange &, cert::Index)>
         on_change{};
+    /// Asked where the report on a ray without a side has been formed: true says that it does not
+    /// stand.
+    static inline thread_local std::function<bool()> refuses_ray{};
     /// May move the point at which nothing is left to release, before it is tested.
     static inline thread_local std::function<void(std::span<double>)> on_finished_point{};
     static inline thread_local std::function<void(cert::TerminalCaps &)> on_caps{};
@@ -110,6 +113,7 @@ struct OptimalityPhaseSeam {
         refuses_descent = nullptr;
         refuses_end_point = nullptr;
         on_change = nullptr;
+        refuses_ray = nullptr;
         on_finished_point = nullptr;
         on_caps = nullptr;
         on_reading = nullptr;

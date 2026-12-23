@@ -55,6 +55,7 @@ void Solve::reduced_has_changed() {
     std::fill(two_.refused.begin(), two_.refused.end(), std::uint8_t{0});
     two_.newton_steps = 0;
     two_.stationary = false;
+    two_.aside = false;
 }
 
 void Solve::join(Index l, Joined how) {

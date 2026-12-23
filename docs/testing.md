@@ -1834,6 +1834,7 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
 * `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
 * `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
   asked for where a step has no certificate. `label` is the one that stops the step, or -1.
+* `refuses_ray()` says that the report on a ray without a side does not stand.
 * `on_finished_point(x)` may move a finished point before its tests, `on_caps(tests)` may alter those tests, and
   `on_reading(outcome)` the answer of the basis layer to the last reading of the basis. `on_free(labels)` may alter
   the list of superbasic labels that the judgement of that point reads from the states.

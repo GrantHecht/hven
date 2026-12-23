@@ -273,6 +273,7 @@ bool Solve::start_optimality() {
         two_.direction.assign(at(total()), 0.0);
         two_.reduced = cert::ReducedFactor(std::min(options_.superbasic_limit, total()));
         two_.refused.assign(at(total()), 0);
+        two_.set_aside.assign(at(total()), 0);
         two_.no_room.assign(at(total()), 0);
         two_.gradient_error.assign(at(total()), 0.0);
         two_.product.assign(at(n_), 0.0);
@@ -452,7 +453,8 @@ Solve::Next Solve::optimality_iteration() {
             continue;
         }
         if (work == Work::kAllRefused) { // the point is judged, and can still be an answer
-            switch (stop_undecided(&ReducedCounters::stops_passed_over)) {
+            switch (stop_undecided(two_.only_aside ? &ReducedCounters::stops_set_aside
+                                                   : &ReducedCounters::stops_passed_over)) {
             case Work::kAgain:
                 continue;
             case Work::kDone:
@@ -475,6 +477,10 @@ Solve::Next Solve::optimality_iteration() {
                 break;
             }
             if (!report_unbounded()) {
+                if (two_.carried >= 0 && step_may_be_dropped()) {
+                    ++count_.exit_answer_discarded;
+                    return drop_step() == Work::kDone ? Next::kNewIteration : Next::kEnd;
+                }
                 end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
                 undo_release();
                 return Next::kEnd;
@@ -498,6 +504,7 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
     if (end_point_of_step(x_).passed) {
         two_.booked.clear();
         two_.stationary = false; // x can have moved, and the multipliers with it
+        two_.aside = false;
         two_.newton_steps = 0;
         return read_gradient() ? Next::kGoOn : Next::kEnd;
     }
@@ -836,6 +843,7 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     }
     two_.second_chance_used = true;
     two_.smallest_label = true;
+    two_.aside = false; // another side can stop them now
     ledger.clear();
     ++out_.optimality.second_ledgers;
     return true;
@@ -887,6 +895,7 @@ Solve::Work Solve::release() {
     // such a one is refused or its sign stays open, that is no reason against an end, unless its
     // column is beyond the limit together with the rows that lose their multiplier.
     bool undecided = false;
+    bool aside = false;
     bool refused = false;
     const bool known = read_place();
     for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open}) {
@@ -898,6 +907,17 @@ Solve::Work Solve::release() {
         const bool wrong_side = s == LabelState::kNonbasic && !p_.fixed(l) &&
                                 (side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0);
         if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d, Reach::kWork)) {
+            continue;
+        }
+        if (is_set_aside(l)) {
+            aside = aside || counts_against_the_end(l, d);
+            continue;
+        }
+        // Released again it would find no place in the factor, and that ends the solve. Beyond the
+        // limit it does: a larger factor helps then.
+        if (options_.dual_rule != cert::DualRule::kOneScale && two_.reduced.full() &&
+            (two_.no_room[at(l)] & kRefusedOnce) != 0 && !beyond_tolerance(l, d, Reach::kKept) &&
+            !counts_against_the_end(l, d)) {
             continue;
         }
         if (known && ledger_refuses(l)) { // before the sign: that can cost a solve
@@ -972,14 +992,18 @@ Solve::Work Solve::release() {
         return Work::kGoOn;
     }
     // Open signs are left beside refused labels: the second chance comes before that end too.
-    if (refused && (!undecided || !two_.second_chance_used)) {
+    // So it does with labels that were put back and count. The reset can move x, and then they have
+    // another try.
+    two_.only_aside = aside && !refused;
+    if ((refused || aside) && (!undecided || !two_.second_chance_used)) {
         return Work::kAllRefused;
     }
-    // The point is tested with x, the gradient and pi_ as this choice has read them, on every way
-    // to the test. KEEP IT SO: the reduced gradient of a column in which no row loses its
-    // multiplier is then the number read here, to the last bit but for underflow, and one that is
-    // within 10 m_j here passes there for certain, if F_j is at most m_j. A label that is left
-    // between 10 m_j + min(F_j, F0_j) and 10 m_j + F_j is refused there (ColumnTests).
+    // The point is tested with x, the gradient and pi_ as this choice has read them, if the answer
+    // is kTerminal. stop_undecided() reads them again. KEEP IT SO: the reduced gradient of a column
+    // in which no row loses its multiplier is then the number read here, to the last bit but for
+    // underflow, and one that is within 10 m_j here passes there for certain, if F_j is at most
+    // m_j. A label that is left between 10 m_j + min(F_j, F0_j) and 10 m_j + F_j is refused there
+    // (ColumnTests).
     if (!undecided) {
         return Work::kTerminal;
     }
@@ -1252,6 +1276,9 @@ Solve::Work Solve::read_far_sides() {
     }
     if (why != 0) {
         two_.far.clear();
+        if (two_.carried >= 0 && step_may_be_dropped()) {
+            return drop_step();
+        }
         out_.optimality.far_undecided = why;
         end(KernelStatus::kNumericalError, KernelReason::kSideOutOfReach);
         return Work::kEnd;
@@ -1267,11 +1294,15 @@ bool Solve::report_unbounded() {
     std::vector<double> lower;
     std::vector<double> upper;
     callers_row_sides(lower, upper);
-    const cert::RayReport r =
+    cert::RayReport r =
         cert::report_ray(rows(), lower, upper, std::span<const double>(p_.lower).first(at(n_)),
                          std::span<const double>(p_.upper).first(at(n_)), p_.hessian(), x_,
                          std::span<const double>(two_.direction).first(at(n_)), two_.slope_hi,
                          two_.curvature_hi, p_.feasibility_tolerance);
+#ifdef HVEN_TESTING
+    using Seam = testing::OptimalityPhaseSeam;
+    r.stands = r.stands && !(Seam::refuses_ray && Seam::refuses_ray());
+#endif
     if (!r.stands) {
         ++out_.optimality.unbounded_withheld;
         return false;
@@ -1289,22 +1320,69 @@ Solve::Work Solve::zero_step(const Stop &stop) {
     return add_side(stop, false);
 }
 
-bool Solve::step_may_be_dropped() const {
+bool Solve::step_may_be_dropped() {
     if (step_was_asked()) {
         return true;
     }
-    if (options_.dual_rule == cert::DualRule::kOneScale || two_.carried >= 0) {
+    if (options_.dual_rule == cert::DualRule::kOneScale) {
         return false;
     }
-    const std::span<const Index> labels = two_.reduced.labels();
-    return std::none_of(labels.begin(), labels.end(), [this](Index l) {
-        return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
-    });
+    if (two_.carried < 0) {
+        const std::span<const Index> labels = two_.reduced.labels();
+        return std::none_of(labels.begin(), labels.end(), [this](Index l) {
+            return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
+        });
+    }
+    double slope = 0.0;
+    for (std::size_t j = 0; j < at(n_); ++j) {
+        slope = std::fma(cost_[j], two_.direction[j], slope);
+    }
+    return slope_is_within(slope);
+}
+
+bool Solve::slope_is_within(double slope) {
+    const Index q = two_.carried;
+    if (options_.dual_rule == cert::DualRule::kOneScale) {
+        return cert::slope_within(slope, two_.tolerance, two_.direction[at(q)],
+                                  is_slack(q) ? p_.exponent[at(q - n_)] : 0);
+    }
+    renew_limits(q); // x can have moved since the multipliers were read
+    return cert::slope_within(slope, limit_of(q, Reach::kKept, Share::kAmongDropped),
+                              two_.direction[at(q)], 0); // of the stored units
 }
 
 Solve::Work Solve::give_up_step() {
     keep_stationary();
     ++out_.reduced.stationary_kept;
+    return Work::kDone;
+}
+
+bool Solve::is_set_aside(Index l) const {
+    const basis::BasisFactor &f = layer_.factor();
+    return two_.aside && two_.set_aside[at(l)] != 0 && two_.aside_updates == f.updates() &&
+           two_.aside_factorization == f.counters().working_factorizations;
+}
+
+Solve::Work Solve::drop_step() {
+    const Index q = two_.carried;
+    if (q < 0) {
+        return give_up_step();
+    }
+    ++out_.optimality.releases_put_back;
+    if (two_.released == q && !two_.moved) {
+        undo_release();
+    } else if (!hold_carried()) {
+        return Work::kEnd;
+    }
+    const basis::BasisFactor &f = layer_.factor();
+    if (!two_.aside || two_.aside_updates != f.updates() ||
+        two_.aside_factorization != f.counters().working_factorizations) {
+        std::fill(two_.set_aside.begin(), two_.set_aside.end(), std::uint8_t{0});
+        two_.aside = true;
+        two_.aside_updates = f.updates();
+        two_.aside_factorization = f.counters().working_factorizations;
+    }
+    two_.set_aside[at(q)] = 1;
     return Work::kDone;
 }
 
@@ -1420,8 +1498,8 @@ Solve::Work Solve::follow_direction() {
             blocker = ratio.binding;
             limit = optimality_step_to(binding, ratio.limit);
         } else if (ratio.limit == 0.0) {
-            if (step_was_asked()) {
-                return give_up_step();
+            if (step_may_be_dropped()) {
+                return drop_step();
             }
             return take_end(KernelStatus::kNumericalError, KernelReason::kRankUndecided,
                             EndOf::kTrial);
@@ -1500,8 +1578,8 @@ Solve::Work Solve::follow_direction() {
             if (certified || booked) {
                 const cert::EndPoint there = end_point_of_step(x_new_);
                 if (!there.passed) {
-                    if (step_was_asked()) { // so far only x_new_ is another point
-                        return give_up_step();
+                    if (step_may_be_dropped()) { // so far only x_new_ is another point
+                        return drop_step();
                     }
                     const Work work =
                         take_end(KernelStatus::kNumericalError,
@@ -1515,6 +1593,7 @@ Solve::Work Solve::follow_direction() {
                 }
                 two_.moved = true;
                 two_.stationary = false;
+                two_.aside = false;
                 take_step();
                 if (booked) {
                     two_.booked.push_back(stop().label);
@@ -1556,6 +1635,14 @@ Solve::Work Solve::follow_direction() {
                     return Work::kDone;
                 }
                 if (two_.undecided_steps == kUndecidedSteps) {
+                    if (options_.dual_rule != cert::DualRule::kOneScale && two_.carried >= 0) {
+                        if (!read_gradient()) {
+                            return Work::kEnd;
+                        }
+                        if (step_may_be_dropped()) {
+                            return drop_step();
+                        }
+                    }
                     return stop_undecided(&ReducedCounters::stops_no_curvature,
                                           EndOf::kCommittedStep);
                 }
@@ -1581,22 +1668,14 @@ Solve::Work Solve::follow_direction() {
         // its multiplier with the entries of the row, and here the multiplier itself is read.
         return stop_undecided(&ReducedCounters::stops_no_descent);
     }
-    // The slope is that of the carried label's multiplier times its rate.
-    double tolerance = two_.tolerance;
-    int exponent = is_slack(q) ? p_.exponent[at(q - n_)] : 0;
-    if (!one_scale) { // for the stored units
-        exponent = 0;
-        renew_limits(q); // x can have moved since the multipliers were read
-        tolerance = limit_of(q, Reach::kKept, Share::kAmongDropped);
-    }
-    if (!cert::slope_within(model.gamma_hat, tolerance, two_.direction[at(q)], exponent)) {
+    if (!slope_is_within(model.gamma_hat)) {
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);
     }
     if (model.kappa_lo > 0.0) {
         return join_carried();
     }
-    return stop_undecided(&ReducedCounters::stops_no_curvature);
+    return one_scale ? stop_undecided(&ReducedCounters::stops_no_curvature) : drop_step();
 }
 
 // ---- a new side ------------------------------------------------------------------------------
@@ -1681,8 +1760,8 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
         return work;
     }
     if (choice.index < 0) {
-        if (!moved && step_was_asked()) {
-            return give_up_step();
+        if ((two_.carried >= 0 || !moved) && step_may_be_dropped()) {
+            return drop_step();
         }
         const Work ask =
             before_end(KernelReason::kBasis, moved ? EndOf::kCommittedStep : EndOf::kTrial);

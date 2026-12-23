@@ -6,7 +6,9 @@
 // Scripted through OptimalityPhaseSeam.
 
 #include <algorithm>
+#include <cmath>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -520,6 +522,389 @@ TEST_F(DualRuleSeams, TheLimitsAreThoseOfTheMultipliersThatStay) {
     EXPECT_GT(r.optimality.multiplier_refinements, 0);
     EXPECT_EQ(r.optimality.refinements_kept, 0);
     EXPECT_GT(r.reduced.newton_directions, 0);
+}
+
+// ---- a label within its limit whose step cannot be made
+// ------------------------------------------
+
+// min -d u - v on [0, 1]^2 with u held at 1/2 and v at 0. The step of u has no certificate, and
+// there is no curvature: u is put back, v goes to 1, and u is asked once more there. Beyond 10 m
+// the solve ends at u. The label is not asked twice at one
+// place, also if the ledger would let it.
+TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBackWithinItsLimit) {
+    for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+        SCOPED_TRACE(d);
+        Phase::ledger = Phase::Ledger::kNoRefusal;
+        bool of_u = false;
+        Phase::on_direction = [&](std::span<double> p, bool) { of_u = p[0] != 0.0; };
+        Phase::refuses_descent = [&](bool) { return of_u; };
+        Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = false; };
+        Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+        q.cost = {-d, -1.0};
+        const KernelStart start = from({LabelState::kTemporary, LabelState::kNonbasic}, {0.5, 0.0});
+        KernelResult r = solve(q, Hessian(2, {}), start);
+        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.x, (Point{0.5, within ? 1.0 : 0.0}));
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 0);
+        EXPECT_EQ(r.labels.state[0], LabelState::kTemporary);
+        r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale); // releases beyond 10 m only
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.optimality.releases_put_back, 0);
+    }
+}
+
+// The same where the end point of the step does not pass.
+TEST_F(DualRuleSeams, AnEndPointThatFailsEndsOnlyALabelBeyondItsLimit) {
+    for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+        SCOPED_TRACE(d);
+        bool of_u = false;
+        Phase::on_direction = [&](std::span<double> p, bool) { of_u = p[0] != 0.0; };
+        Phase::refuses_end_point = [&] { return of_u; };
+        Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+        q.cost = {-d, -1.0};
+        const KernelResult r = solve(
+            q, Hessian(2, {}), from({LabelState::kTemporary, LabelState::kNonbasic}, {0.5, 0.0}));
+        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kFeasibilityUncertified);
+        EXPECT_EQ(r.x, (Point{0.5, within ? 1.0 : 0.0}));
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 0);
+    }
+}
+
+// min -d u - v with the row b = -u, b in [-1/4, 1]. No column may replace b. u goes to 1/4 and is
+// held there, v goes to 1, and u, released again, has no step at all and is put back.
+TEST_F(DualRuleSeams, ALabelWhoseSideCannotEnterIsHeldOrPutBack) {
+    for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+        SCOPED_TRACE(d);
+        Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
+        Qp q{{{1.0, 1.0, 0.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {-0.25, 1.0}, {0.0, 1.0}}};
+        q.cost = {-d, 0.0, -1.0};
+        const KernelResult r = solve(q, Hessian(3, {}),
+                                     from({LabelState::kTemporary, LabelState::kBasic,
+                                           LabelState::kNonbasic, LabelState::kNonbasic},
+                                          {0.0, 0.0, 0.0}));
+        EXPECT_EQ(r.status == KernelStatus::kOptimal, within) << to_string(r.reason);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kBasis);
+        EXPECT_EQ(r.x, (Point{0.25, -0.25, within ? 1.0 : 0.0}));
+        EXPECT_EQ(r.reduced.carried_to_temporary, within ? 1 : 0);
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 0);
+        EXPECT_EQ(r.optimality.releases_undone, within ? 1 : 0);
+    }
+}
+
+// b is basic on its bound, its rate just beyond the noise, and no pivot is large enough for it.
+TEST_F(DualRuleSeams, ALabelThatMeetsASideWithoutAPivotIsPutBackWithinItsLimit) {
+    for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+        SCOPED_TRACE(d);
+        Phase::on_rates = [](std::span<double> rate) { rate[1] = -0x1.0000001p-43; };
+        Qp q{{{0.0, 1.0}}, {{0.0, 0.0}}, {{-1.0, 3.0}, {0.0, 5.0}}};
+        q.cost = {-d, 0.0};
+        const KernelResult r = solve(
+            q, Hessian(2, {}),
+            from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic}, {0.0, 0.0}));
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kRankUndecided);
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    }
+}
+
+// 2 u - v = 0 and v falls without limit. With another entry of u nothing is decided about the sides
+// of the row. Without that fault the ray is proved, however small the multiplier is.
+TEST_F(DualRuleSeams, SidesOutOfReachDoNotEndALabelWithinItsLimit) {
+    for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+        SCOPED_TRACE(d);
+        Qp q{{{2.0, -1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
+        q.cost = {0.0, -d};
+        const KernelStart start =
+            from({LabelState::kBasic, LabelState::kSuperbasic, LabelState::kNonbasic}, {0.0, 0.0});
+        Phase::on_direction = nullptr;
+        KernelResult r = solve(q, Hessian(2, {}), start);
+        EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+        EXPECT_EQ(r.optimality.ray_exact, 1);
+        EXPECT_EQ(r.optimality.releases_put_back, 0);
+        Phase::on_direction = [&](std::span<double> p, bool) { p[0] = 0.25; };
+        r = solve(q, Hessian(2, {}), start);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kSideOutOfReach);
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
+        EXPECT_EQ(r.optimality.far_undecided, within ? 0 : 2);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    }
+}
+
+// min -d x with x >= 0. A ray that is proved is the answer, also within 10 m: the label is asked
+// only if the report does not stand. The tolerance of a column is rounded down, so that 1e-9 is
+// beyond it.
+TEST_F(DualRuleSeams, AProvedRayIsTheAnswerHoweverSmallTheSlopeIs) {
+    struct Case {
+        double d;
+        bool released, within;
+    };
+    for (const Case &c : {Case{0.9e-9, false, true}, Case{1e-9, true, true}, Case{5e-9, true, true},
+                          Case{5e-8, true, false}}) {
+        SCOPED_TRACE(c.d);
+        Qp q{{}, {}, {{0.0, kInf}}};
+        q.cost = {-c.d};
+        const KernelStart start = from({LabelState::kNonbasic}, {0.0});
+        Phase::refuses_ray = nullptr;
+        KernelResult r = solve(q, Hessian(1, {}), start);
+        EXPECT_EQ(r.reason, c.released ? KernelReason::kUnbounded : KernelReason::kNone);
+        EXPECT_EQ(r.status == KernelStatus::kOptimal, !c.released);
+        EXPECT_EQ(r.optimality.ray_exact, c.released ? 1 : -1);
+        EXPECT_EQ(r.optimality.releases_put_back, 0);
+        Phase::refuses_ray = [] { return true; };
+        r = solve(q, Hessian(1, {}), start);
+        EXPECT_EQ(r.reason, c.within ? KernelReason::kNone : KernelReason::kDescentUncertified);
+        EXPECT_EQ(r.status == KernelStatus::kOptimal, c.within);
+        EXPECT_EQ(r.optimality.unbounded_withheld, c.released ? 1 : 0);
+        EXPECT_EQ(r.optimality.releases_put_back, c.released && c.within ? 1 : 0);
+        EXPECT_EQ(r.x, Point{0.0});
+    }
+}
+
+// min -18e-9 u - 9e-9 v over u + v >= 0 at 0, as above: neither the step of u nor that of the slack
+// can be made, each is put back, and together they are beyond the limit of u. That calls for the
+// second chance, in which each is asked once more, and so it is after the reset at the end of the
+// sequence, which comes next.
+TEST_F(DualRuleSeams, LabelsPutBackCountTogether) {
+    Phase::ledger = Phase::Ledger::kNoRefusal;
+    Phase::refuses_descent = [](bool) { return true; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = false; };
+    Qp q{{{1.0, 1.0}}, {{0.0, kInf}}, {{0.0, 1.0}, {-kInf, 1.0}}};
+    const KernelStart start =
+        from({LabelState::kNonbasic, LabelState::kBasic, LabelState::kNonbasic}, {0.0, 0.0});
+    for (const bool together : {true, false}) {
+        SCOPED_TRACE(together);
+        q.cost = {together ? -18e-9 : -9e-9, together ? -9e-9 : -4e-9};
+        const KernelResult r = solve(q, Hessian(2, {}), start);
+        EXPECT_EQ(r.status, together ? KernelStatus::kInexact : KernelStatus::kOptimal);
+        EXPECT_EQ(r.reduced.stops_set_aside, together ? 1 : 0);
+        EXPECT_EQ(r.reduced.stops_no_sign, 0);
+        EXPECT_EQ(r.optimality.second_ledgers, together ? 1 : 0);
+        EXPECT_EQ(r.optimality.releases_put_back, together ? 6 : 2);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    }
+    // If the steps can be made then, it leads to the optimum.
+    q.cost = {-18e-9, -9e-9};
+    int put_back = 0;
+    Phase::on_direction = [&](std::span<double>, bool) { ++put_back; };
+    Phase::refuses_descent = [&](bool) { return put_back <= 2; };
+    KernelResult found = solve(q, Hessian(2, {}), start);
+    EXPECT_EQ(found.status, KernelStatus::kOptimal) << to_string(found.reason);
+    EXPECT_EQ(found.optimality.second_ledgers, 1);
+    EXPECT_EQ(found.x, (Point{1.0, 1.0}));
+    Phase::on_direction = nullptr;
+    Phase::refuses_descent = [](bool) { return true; };
+    // The ledger refuses the row, and u is put back: the same end.
+    Phase::ledger = Phase::Ledger::kOn;
+    Phase::refuses = [](hc::Index l) { return l == 2; };
+    const KernelResult r = solve(q, Hessian(2, {}), start);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1); // counted once, as refused
+    EXPECT_EQ(r.reduced.stops_set_aside, 0);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+}
+
+// Two held labels and no room in the factor. Each has been at the minimizer along its line once,
+// and the step of the second one has left the first one with half its multiplier. Released again
+// that ends the solve with the size limit, and so it is left alone within its limit.
+TEST_F(DualRuleSeams, ALabelWithoutRoomIsPassedOverWithinItsLimit) {
+    for (const auto &[d, within] : {std::pair{8e-9, true}, {8e-8, false}}) {
+        SCOPED_TRACE(d);
+        Qp q{{}, {}, {{-kInf, kInf}, {-kInf, kInf}}};
+        q.cost = {-1.0, -0.5 - d};
+        const Hessian h(2, {{0, 0, 1.0}, {1, 0, 0.5}, {1, 1, 1.0}});
+        KernelInput in = q.input();
+        in.hessian = h.view();
+        in.convex_declared = true;
+        in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
+        KernelOptions options;
+        options.superbasic_limit = 0;
+        const KernelStart start =
+            from({LabelState::kTemporary, LabelState::kTemporary}, {0.0, 0.0});
+        options.dual_rule = hc::DualRule::kOwnGradient;
+        const KernelResult r = minimize(in, start, options);
+        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kSizeLimit);
+        EXPECT_NEAR(r.x[1], d, 1e-15);
+    }
+}
+
+// The mark goes with the factors. w enters the basis for b, and on the updated factors u is put
+// back. "Nothing left to release" is asked on fresh ones, u is asked again, and there it can go.
+TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainOnFreshFactors) {
+    Phase::ledger = Phase::Ledger::kNoRefusal;
+    bool refused = false;
+    Phase::on_direction = [&](std::span<double> p, bool updated) {
+        refused = p[0] != 0.0 && updated;
+    };
+    Phase::refuses_descent = [&](bool) { return refused; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = false; };
+    Qp q{{{0.0, 1.0, 1.0}}, {{1.0, 1.0}}, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 10.0}}};
+    q.cost = {-5e-9, 0.0, -1.0};
+    const KernelResult r = solve(q, Hessian(3, {}),
+                                 from({LabelState::kNonbasic, LabelState::kBasic,
+                                       LabelState::kNonbasic, LabelState::kNonbasic},
+                                      {0.0, 1.0, 0.0}));
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0, 1.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
+// And with the labels of the factor: v joins it without a move, and u, put back before, is asked
+// again.
+TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainWithAnotherFactor) {
+    int of_u = 0;
+    bool refused = false;
+    Phase::on_direction = [&](std::span<double> p, bool) {
+        of_u += p[0] != 0.0 ? 1 : 0;
+        refused = p[1] != 0.0 || of_u == 1;
+    };
+    Phase::refuses_descent = [&](bool) { return refused; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.valid = false; };
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-6e-9, -5e-9};
+    const KernelResult r = solve(q, Hessian(2, {{1, 1, 1.0}}),
+                                 from({LabelState::kNonbasic, LabelState::kNonbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
+// The same u and v beside x <= 0 as a row, met by x from 0, which leaves it off its side by the
+// expansion of its tolerance. u is put back, and the ledger refuses the row u + v >= 0. The reset
+// at an optimum comes before the stop, and after it the steps can be made.
+TEST_F(DualRuleSeams, TheResetComesBeforeTheStopAtLabelsPutBack) {
+    bool put_back = false;
+    bool refused = false;
+    Phase::on_direction = [&](std::span<double> p, bool) { refused = p[0] == 0.0 && !put_back; };
+    Phase::refuses_descent = [&](bool) { return refused; };
+    Phase::refuses = [&](hc::Index l) { return l == 4 && !put_back; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.valid = c.valid && !refused; };
+    Qp q{{{1.0, 0.0, 0.0}, {0.0, 1.0, 1.0}},
+         {{-kInf, 0.0}, {0.0, kInf}},
+         {{-1.0, 1.0}, {0.0, 1.0}, {-kInf, 1.0}}};
+    q.cost = {-1.0, -18e-9, -9e-9};
+    const Hessian h(3, {});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.convex_declared = true;
+    in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
+    KernelOptions options;
+    options.dual_rule = hc::DualRule::kOwnGradient;
+    options.trace = [&](const TraceEvent &e) {
+        put_back = put_back || e.kind == TraceKind::kReset;
+    };
+    const KernelResult r =
+        minimize(in,
+                 from({LabelState::kSuperbasic, LabelState::kNonbasic, LabelState::kBasic,
+                       LabelState::kBasic, LabelState::kNonbasic},
+                      {0.0, 0.0, 0.0}),
+                 options);
+    EXPECT_EQ(r.counters.resets_b, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.reduced.stops_set_aside, 0);
+    EXPECT_EQ(r.x, (Point{0.0, 1.0, 1.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
+// b = -u with b >= -1/4 again, and u in the factor. Its Newton step meets the side of b, which no
+// column may replace. If it has not moved, it is given up within the limit; if it has, that ends
+// the solve, as with one scale.
+TEST_F(DualRuleSeams, ANewtonStepWithoutAnEnteringColumnIsGivenUpWhereItStands) {
+    for (const auto &[u, d, optimal] :
+         {std::tuple{0.25, 5e-9, true}, {0.25, 5e-8, false}, {0.0, 5e-9, false}}) {
+        SCOPED_TRACE(u);
+        SCOPED_TRACE(d);
+        Phase::on_entering = [](EnteringColumn &c) { c.allowed = false; };
+        Qp q{{{1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 1.0}, {-0.25, 1.0}}};
+        q.cost = {-d - 0x1p-30 * u, 0.0};
+        const KernelResult r = solve(
+            q, Hessian(2, {{0, 0, 0x1p-30}}),
+            from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic}, {u, -u}));
+        EXPECT_EQ(r.reason, optimal ? KernelReason::kNone : KernelReason::kBasis);
+        EXPECT_EQ(r.reduced.stationary_kept, optimal ? 1 : 0);
+        EXPECT_EQ(r.x, (Point{0.25, -0.25}));
+    }
+}
+
+// The same where the end point of the Newton step does not pass, and at a side without a pivot.
+TEST_F(DualRuleSeams, ANewtonStepWithinTheLimitEndsNoSolve) {
+    for (const bool pivot : {false, true}) {
+        for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
+            SCOPED_TRACE(pivot);
+            SCOPED_TRACE(d);
+            Phase::reset();
+            if (pivot) {
+                Phase::on_rates = [](std::span<double> rate) {
+                    rate[1] = -0x1.0000001p-43 * std::abs(rate[0]);
+                };
+            } else {
+                Phase::refuses_end_point = [] { return true; };
+            }
+            Qp q{{{0.0, 1.0}}, {{0.0, 0.0}}, {{-1.0, 3.0}, {0.0, 5.0}}};
+            q.cost = {-d, 0.0};
+            const KernelResult r =
+                solve(q, Hessian(2, {{0, 0, 1.0}}),
+                      from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic},
+                           {0.0, 0.0}));
+            EXPECT_EQ(r.reason, within  ? KernelReason::kNone
+                                : pivot ? KernelReason::kRankUndecided
+                                        : KernelReason::kFeasibilityUncertified);
+            EXPECT_EQ(r.reduced.stationary_kept, within ? 1 : 0);
+            EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+        }
+    }
+}
+
+// Without room in the factor again, and u stands in the row u + s >= 0 with the multiplier -9e-9,
+// whose release is refused. Together with it u is beyond its limit: it is released, and the answer
+// is that a larger factor could help.
+TEST_F(DualRuleSeams, ALabelWithoutRoomThatCountsWithARowEndsWithTheSizeLimit) {
+    Phase::refuses = [](hc::Index l) { return l == 3; };
+    Qp q{{{1.0, 0.0, 1.0}}, {{0.0, kInf}}, {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+    q.cost = {-1.0, -0.5 - 8e-9, -9e-9};
+    const Hessian h(3, {{0, 0, 1.0}, {1, 0, 0.5}, {1, 1, 1.0}});
+    KernelInput in = q.input();
+    in.hessian = h.view();
+    in.convex_declared = true;
+    in.optimality_tolerance = in.feasibility_tolerance = 1e-9;
+    KernelOptions options;
+    options.superbasic_limit = 0;
+    options.dual_rule = hc::DualRule::kOwnGradient;
+    const KernelResult r = minimize(in,
+                                    from({LabelState::kTemporary, LabelState::kTemporary,
+                                          LabelState::kBasic, LabelState::kNonbasic},
+                                         {0.0, 0.0, 0.0}),
+                                    options);
+    EXPECT_EQ(r.status, KernelStatus::kSizeLimit) << to_string(r.reason);
+}
+
+// The line of AfterTheThirdStepTheGradientIsReadAnew with H and the cost times s: the curvature is
+// 0, and its sign has no certificate. After three steps u has moved, and it is held within its
+// limit. That is asked with the gradient at the new point.
+// With s = 5 2^-28 it is within that at the new point only, where F_j is larger.
+TEST_F(DualRuleSeams, ALabelWithoutASignOfTheCurvatureIsHeldAfterThreeSteps) {
+    for (const auto &[s, within] : {std::pair{0x1p-28, true}, {0x5p-28, true}, {0x1p-24, false}}) {
+        SCOPED_TRACE(s);
+        Qp q{{{-1.0, 1.0, 0.0}, {-0x1p-30, 0.0, 1.0}},
+             {{0.0, 0.0}, {0.0, 0.0}},
+             {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+        q.cost = {-s, 0.0, 0.0};
+        const double far = -7.0 * 0x1p46;
+        const KernelResult r = solve(
+            q,
+            Hessian(3, {{0, 0, s}, {1, 0, -s}, {1, 1, s}, {2, 0, -0x1p-30 * s}, {2, 2, 2.0 * s}}),
+            from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kBasic,
+                  LabelState::kNonbasic, LabelState::kNonbasic},
+                 {far, far, 0x1p-30 * far}));
+        EXPECT_EQ(r.optimality.steps, 3);
+        EXPECT_EQ(r.reduced.stops_no_curvature, within ? 0 : 1);
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
+        EXPECT_EQ(r.labels.state[0], within ? LabelState::kTemporary : LabelState::kSuperbasic);
+        EXPECT_EQ(r.status == KernelStatus::kOptimal, within) << to_string(r.reason);
+    }
 }
 
 } // namespace

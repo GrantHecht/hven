@@ -69,6 +69,14 @@ struct OptimalityState {
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
     std::vector<std::uint8_t> refused; // by label: may not join this factor without a move
+    // By label, under the rules by column: its step cannot be made here and is not needed for an
+    // end. This holds like `stationary` for one x, one set of labels of the factor and one
+    // factorization, but a release does not clear it: the other labels have their turn.
+    std::vector<std::uint8_t> set_aside;
+    bool aside = false; // some are, and it holds
+    basis::Index aside_factorization = 0;
+    basis::Index aside_updates = 0;
+    bool only_aside = false; // of the last choice: they alone, and no refused label, forbid an end
     std::vector<std::uint8_t> no_room; // by label, never cleared
 
     // The superbasic label that has been released, or -1. `direction` is by label, 0 at every
