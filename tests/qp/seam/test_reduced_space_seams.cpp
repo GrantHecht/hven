@@ -696,6 +696,21 @@ TEST_F(SlowNewton, ALabelThatJoinsStartsTheCountAnew) {
     EXPECT_EQ(r.reduced.newton_not_halved, 1); // the fourth iteration, in which x2 moved
 }
 
+// The same with a label that joins where it stands: x2 is held at the start. After three steps that
+// gain too little it joins, and another one is made.
+TEST_F(SlowNewton, ALabelThatJoinsWithoutAMoveStartsTheCountAnew) {
+    Phase::holds_back = [](Index l) { return l == 2; };
+    Phase::on_direction = [](std::span<double> d, bool) { d[1] *= 4.0; };
+    Qp p{{}, {}, {kFree, kFree, kFree}};
+    p.cost = {-4.0, -4.0, 0.0};
+    options.max_iterations = 6; // as above
+    const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 4.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.reason, KernelReason::kIterationCap) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.thawed, 1);
+    EXPECT_EQ(r.reduced.newton_directions, 4);
+    EXPECT_EQ(r.reduced.newton_not_halved, 1);
+}
+
 // With a row that nothing reaches, and new factors in a solve for the fourth direction, one solve
 // after the other: the direction is formed again at the same x if its own solve made them, and its
 // multiplier is compared with the one before the third step.

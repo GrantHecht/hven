@@ -417,7 +417,8 @@ class Solve {
     void clear_reduced();
     // The matrix, or a label's place in it, is another one: what was found with it is void.
     void reduced_has_changed();
-    void join(Index l, Joined how);
+    // At the minimizer along its line, where nothing is tested.
+    void join(Index l);
     // Chooses the first factor if that is due and holds every other superbasic label but the
     // carried one. False: the solve has ended.
     bool hold_superbasics();
@@ -441,6 +442,11 @@ class Solve {
     Work conjugate(Index q);
     // Lets one temporary join whose multiplier is within the tolerance: kDone.
     Work thaw();
+    // The last test of such a label: the matrix over the labels of the factor and this one is
+    // formed, and it joins only if that has a bound and a factor, which are then those of the
+    // enlarged one. So no label that joins here takes the bound away. kDone: it has joined. kGoOn:
+    // refused, and everything is as it was. Otherwise as settle(), and nothing is said of it.
+    Work try_to_join(Index l);
     void pass_over(Index l); // because the factor is full
     // The carried label has reached the minimizer along its line.
     Work join_carried();

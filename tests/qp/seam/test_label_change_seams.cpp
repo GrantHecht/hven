@@ -131,6 +131,39 @@ TEST_F(LabelChange, ABoundIsNotKeptForTheMatrixAfterAnExchange) {
                                               S::kNonbasic}));
 }
 
+// The other way round: a bound stands until another one takes its place. x0, x1 and x2 are in the
+// factor, H has 16, 4 and 1 there, and x6 without curvature is held; that asks for the bound. x4 in
+// [0, 1] moves with x0 along (1, 1), with the slope -32 and the curvature 17 - 16, until x3 = x0 is
+// at 1/2. x0 takes its place in the basis: the factor is lost, and the bound over x1 and x2 stays
+// what it was. x4 goes on to 1. To release x5 the matrix is formed again, and that run brings the
+// factor and no bound. The one that is known is enough.
+TEST_F(LabelChange, ABoundOutlivesARunWithoutOne) {
+    Qp q{{{1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0}},
+         {{0.0, 0.0}},
+         {kFree, kFree, kFree, {-10.0, 0.5}, {0.0, 1.0}, {0.0, 0.5}, kFree}};
+    q.cost = {0.0, 0.0, 0.0, 0.0, -32.0, -1.0, 0.0};
+    begin({S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kBasic, S::kNonbasic, S::kNonbasic,
+           S::kSuperbasic, S::kNonbasic},
+          7);
+    int runs = 0;
+    Phase::without_bound = [&] { return ++runs > 1; };
+    std::vector<Point> h(7, Point(7, 0.0));
+    h[0][0] = 16.0;
+    h[1][1] = 4.0;
+    h[2][2] = 1.0;
+    h[4][4] = 17.0;
+    h[0][4] = h[4][0] = -16.0;
+    h[5][5] = 1.0;
+    const KernelResult r = solve(q, h);
+    expect_point(r, {0.5, 0.0, 0.0, 0.5, 1.0, 0.5, 0.0});
+    expect_steps({{3, 0.5}, {4, 0.5}, {5, 0.5}});
+    EXPECT_EQ(runs, 2);
+    EXPECT_EQ(r.reduced.runs_for_factor, 1);
+    EXPECT_EQ(r.reduced.exchanges_reduced, 1);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_TRUE(r.finished.has_value() && r.finished->caps.passed());
+}
+
 // ---- a label that is held ----------------------------------------------------------------------
 
 // x0 + x1 = 0 with x1 basic, and x2 with the curvature -1: only x0 is taken, and its matrix has no

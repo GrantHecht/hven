@@ -516,13 +516,17 @@ struct ReducedCounters {
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
     Index stops_no_descent = 0;   ///< a Newton step has no certified descent
     // Of the first three together: how the last label came in.
-    Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
+    Index stops_after_test = 0;      ///< in the first choice: its pivot was tested, no more
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested
     // The run of the last test (finished_point.h).
     Index judged_runs = 0;
     Index judged_columns = 0;
     // One more of the ends above.
     Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
+    // The trial before a label joins without a move: the reduced Hessian with it.
+    Index trials = 0;
+    Index trial_columns = 0;      ///< together; neither is in run_columns
+    Index thaw_refused_bound = 0; ///< labels whose trial had no bound or no factor
 };
 
 struct KernelResult {

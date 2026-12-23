@@ -57,10 +57,10 @@ void Solve::reduced_has_changed() {
     two_.stationary = false;
 }
 
-void Solve::join(Index l, Joined how) {
+void Solve::join(Index l) {
     two_.reduced.join(l);
     two_.curvature = {};
-    two_.joined = how;
+    two_.joined = Joined::kMinimizer;
     reduced_has_changed();
 }
 
@@ -77,6 +77,11 @@ bool Solve::hold_superbasics() {
                 offered.push_back(l);
             }
         }
+#ifdef HVEN_TESTING
+        if (testing::OptimalityPhaseSeam::holds_back) {
+            std::erase_if(offered, testing::OptimalityPhaseSeam::holds_back);
+        }
+#endif
         if (offered.empty()) {
             break;
         }
@@ -167,6 +172,43 @@ Solve::Work Solve::form_reduced(bool bound) {
         two_.joined = Joined::kNone;
     }
     return work;
+}
+
+Solve::Work Solve::try_to_join(Index l) {
+    std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
+    labels.push_back(l);
+    LayerSolver solver(layer_, point(), superbasic_limit());
+    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver);
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_trial) {
+        testing::OptimalityPhaseSeam::on_trial(run, l);
+    }
+#endif
+    out_.reduced.trials += run.runs;
+    out_.reduced.trial_columns += run.columns;
+    const Work work = settle(solver);
+    if (work != Work::kGoOn) {
+        return work; // nothing is said of the label
+    }
+    cert::ReducedFactor factor(two_.reduced.capacity());
+    for (const Index k : labels) {
+        factor.join(k);
+    }
+    cert::KeptBound kept;
+    if (!install(std::move(run.in_units), factor, kept) || !factor.stands()) {
+        ++out_.reduced.thaw_refused_bound;
+        two_.refused[at(l)] = 1;
+        return Work::kGoOn;
+    }
+    if (!relabel(l, LabelState::kSuperbasic)) {
+        return Work::kEnd;
+    }
+    two_.reduced = std::move(factor);
+    two_.curvature = std::move(kept);
+    two_.joined = Joined::kNone;
+    reduced_has_changed();
+    ++out_.reduced.thawed;
+    return Work::kDone;
 }
 
 Solve::Work Solve::need_bound() {
@@ -358,12 +400,10 @@ Solve::Work Solve::thaw() {
             two_.refused[at(l)] = 1;
             continue;
         }
-        if (!relabel(l, LabelState::kSuperbasic)) {
-            return Work::kEnd;
+        work = try_to_join(l);
+        if (work != Work::kGoOn) {
+            return work;
         }
-        join(l, Joined::kTested);
-        ++out_.reduced.thawed;
-        return Work::kDone;
     }
     return Work::kGoOn;
 }
@@ -377,7 +417,7 @@ Solve::Work Solve::join_carried() {
     const Index q = two_.let_go();
     two_.released = -1; // it stays where it is, also if it has not moved
     if (!two_.reduced.full()) {
-        join(q, Joined::kMinimizer);
+        join(q);
         ++out_.reduced.joined;
         return Work::kDone;
     }

@@ -24,7 +24,7 @@ namespace hven::detail::kernel {
 // How the last label came into the factor whose matrix has had no bound since.
 enum class Joined : std::uint8_t {
     kNone,      // there is a bound, or no label
-    kTested,    // through a test of its pivot: in the first choice, or without a move
+    kTested,    // in the first choice, through a test of its pivot
     kMinimizer, // at the minimizer along its line, where no such test is made
 };
 // Bits of OptimalityState::no_room.

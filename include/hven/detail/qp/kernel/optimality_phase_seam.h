@@ -17,10 +17,10 @@
 // stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
 // the tests, and on_reading the answer of the basis layer to the last reading of the basis. stops
 // ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
-// loop's run over the labels of the factor fail. loses and is_late take away what the Newton step
-// of these labels rests on. repeats makes a part of an iteration do nothing but ask for another
-// one. ledger, refuses and ledger_lines change the ledger of releases. Everything that follows is
-// the production code.
+// loop's run over the labels of the factor fail; on_trial alters the run before one joins. loses
+// and is_late take away what the Newton step of these labels rests on. repeats makes a part of an
+// iteration do nothing but ask for another one. ledger, refuses and ledger_lines change the ledger
+// of releases. Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -40,6 +40,7 @@
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
+#include <hven/detail/qp/kernel/reduced_hessian_run.h>
 #include <hven/detail/qp/kernel/release_ledger.h>
 #include <hven/detail/qp/kernel/terminal_caps.h>
 
@@ -82,6 +83,12 @@ struct OptimalityPhaseSeam {
     static inline thread_local std::function<bool()> without_matrix{};
     /// The same for the bound alone: the matrix stays.
     static inline thread_local std::function<bool()> without_bound{};
+    /// Asked for each label that the first choice could take: true holds it, so that it has to join
+    /// by itself.
+    static inline thread_local std::function<bool(cert::Index)> holds_back{};
+    /// May alter what the trial finds before the label joins the factor without a move;
+    /// without_matrix and without_bound are not asked there.
+    static inline thread_local std::function<void(kernel::ReducedRun &, cert::Index)> on_trial{};
     /// Asked before the labels of the factor make a Newton step, with whether a label that was put
     /// back has asked for it: true loses the factor and the bound of its curvature.
     static inline thread_local std::function<bool(bool)> loses{};
@@ -111,6 +118,8 @@ struct OptimalityPhaseSeam {
         carries = nullptr;
         without_matrix = nullptr;
         without_bound = nullptr;
+        holds_back = nullptr;
+        on_trial = nullptr;
         loses = nullptr;
         is_late = nullptr;
         repeats = nullptr;

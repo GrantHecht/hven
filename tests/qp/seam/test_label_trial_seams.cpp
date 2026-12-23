@@ -1,0 +1,270 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The trial before a superbasic label joins the reduced factor without a move: the reduced Hessian
+// with it must have a bound and a factor. The numbers are worked out by hand. OptimalityPhaseSeam
+// leaves the first choice of labels out, so that each has to join by itself, and gives the trials
+// the answers that no small problem leads to.
+
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
+#include <hven/detail/qp/kernel/optimality_phase_seam.h>
+
+#include "qp/support/kernel_test_support.h"
+
+namespace {
+
+using namespace hven::detail::kernel;
+using hven::kernel_test::events;
+using hven::kernel_test::kInf;
+using hven::kernel_test::Qp;
+using Phase = hven::detail::testing::OptimalityPhaseSeam;
+using Lu = hven::detail::testing::BasisFactorSeam;
+using Report = hven::detail::cert::SecondOrder;
+using S = LabelState;
+namespace hc = hven::detail::cert;
+using Point = std::vector<double>;
+using Labels = std::vector<hc::Index>;
+
+constexpr Qp::Sides kFree{-kInf, kInf};
+
+class LabelTrial : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        reset();
+        Phase::holds_back = [](hc::Index) { return true; };
+        Phase::on_trial = [this](ReducedRun &run, hc::Index l) {
+            tried.push_back(l);
+            columns.push_back(run.columns);
+            if (answer) {
+                answer(run, l);
+            }
+        };
+    }
+    void TearDown() override { reset(); }
+    static void reset() {
+        Phase::reset();
+        Lu::reset();
+    }
+    // H dense, by rows; its zeros are not given.
+    KernelResult solve(const Qp &q, const std::vector<Point> &h) {
+        std::vector<hc::Index> outer{0};
+        std::vector<hc::Index> inner;
+        Point values;
+        for (const Point &r : h) {
+            for (std::size_t k = 0; k < r.size(); ++k) {
+                if (r[k] != 0.0) {
+                    inner.push_back(static_cast<hc::Index>(k));
+                    values.push_back(r[k]);
+                }
+            }
+            outer.push_back(static_cast<hc::Index>(values.size()));
+        }
+        KernelInput in = q.input();
+        in.hessian = {static_cast<hc::Index>(h.size()), outer.data(), inner.data(), values.data()};
+        tried.clear();
+        columns.clear();
+        trace.clear();
+        options.trace = [this](const TraceEvent &e) { trace.push_back(e); };
+        return minimize(in, start, options);
+    }
+    static void expect_end(const KernelResult &r, KernelStatus status, KernelReason reason,
+                           Report report, const Point &x) {
+        EXPECT_EQ(r.status, status);
+        EXPECT_EQ(r.reason, reason) << to_string(r.reason);
+        ASSERT_TRUE(r.finished.has_value());
+        EXPECT_EQ(r.finished->report, report);
+        EXPECT_EQ(r.x, x);
+    }
+    // No refused trial may take the bound or the factor of the labels that have joined: then a run
+    // over these, or a stop, would follow.
+    static void expect_nothing_lost(const KernelResult &r) {
+        EXPECT_EQ(r.reduced.runs, 0);
+        EXPECT_EQ(r.reduced.stops_no_bound, 0);
+        EXPECT_EQ(r.reduced.stops_no_factor, 0);
+    }
+    static void no_bound(ReducedRun &run) { run.in_units.lambda = {}; }
+    static void no_factor(ReducedRun &run) { run.in_units.matrix.clear(); }
+
+    std::function<void(ReducedRun &, hc::Index)> answer;
+    Labels tried;   // the label of each trial
+    Labels columns; // and what it formed
+    KernelStart start;
+    KernelOptions options;
+    std::vector<TraceEvent> trace;
+};
+
+// H is positive definite over x0, x1 and x2, and each pivot is far above what the test of a pivot
+// asks for: 1, 2^-38 and 2^-11. The smallest eigenvalue over x0 and x1 is about 2^-39, over all
+// three it is below 2^-50, which is less than the shift that a bound needs. If x2 joined, x3 in [0,
+// 1] with the cost -1 could not be released.
+class NoBoundWithTheThird : public LabelTrial {
+  protected:
+    NoBoundWithTheThird() { q.cost = {0.0, 0.0, 0.0, -1.0}; }
+    Qp q{{}, {}, {kFree, kFree, kFree, {0.0, 1.0}}};
+    const std::vector<Point> h{{1.0, 1.0, 0.0, 0.0},
+                               {1.0, 1.0 + 0x1p-38, -0x1p-19, 0.0},
+                               {0.0, -0x1p-19, 1.0 + 0x1p-11, 0.0},
+                               {0.0, 0.0, 0.0, 1.0}};
+};
+
+TEST_F(NoBoundWithTheThird, TheOthersKeepTheirs) {
+    const KernelResult r = solve(q, h);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {0.0, 0.0, 0.0, 1.0});
+    EXPECT_TRUE(r.finished->caps.passed());
+    EXPECT_EQ(tried, (Labels{0, 1, 2}));
+    EXPECT_EQ(columns, (Labels{1, 2, 3}));
+    EXPECT_EQ(r.reduced.trials, 3);
+    EXPECT_EQ(r.reduced.trial_columns, 6);
+    // One in phase 1, one for each label that joins, the step of x3 in that of the refusal, the
+    // end.
+    EXPECT_EQ(r.iterations, 5);
+    EXPECT_EQ(r.reduced.thawed, 2);
+    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 1);
+    EXPECT_EQ(r.optimality.released, 1);
+    expect_nothing_lost(r);
+    EXPECT_EQ(r.labels.state,
+              (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kTemporary, S::kNonbasic}));
+}
+
+// H = (1, 2^-40, 1) on the diagonal: x1 joins x0, and the run of its trial is the only one that is
+// made for the two. x2 needs their bound, and no other run follows.
+TEST_F(LabelTrial, ATrialThatPassesIsTheRunOfTheEnlargedFactor) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 0x1p-40, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_EQ(r.reduced.thawed, 2);
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 0);
+    expect_nothing_lost(r);
+}
+
+// ---- a refused label ---------------------------------------------------------------------------
+
+// H = 1 for each variable; x3 as before.
+class RefusedByTheTrial : public LabelTrial {
+  protected:
+    RefusedByTheTrial() { q.cost = {0.0, 0.0, 0.0, -1.0}; }
+    Qp q{{}, {}, {kFree, kFree, kFree, {0.0, 1.0}}};
+    const std::vector<Point> one{
+        {1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}};
+};
+
+// The next one joins with the bound of its own trial. It is so with the first label, beside which
+// the factor is empty, and with a later one; without a bound and without a factor.
+TEST_F(RefusedByTheTrial, TheNextOneJoins) {
+    for (const hc::Index refused : {0, 1}) {
+        for (const bool bound : {false, true}) {
+            SCOPED_TRACE(refused);
+            SCOPED_TRACE(bound);
+            answer = [&](ReducedRun &run, hc::Index l) {
+                if (l == refused) {
+                    bound ? no_factor(run) : no_bound(run);
+                }
+            };
+            const KernelResult r = solve(q, one);
+            // H is convex by its entries, so a temporary that is left costs nothing.
+            expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+                       {0.0, 0.0, 0.0, 1.0});
+            EXPECT_EQ(r.reduced.thawed, 2);
+            EXPECT_EQ(r.reduced.thaw_refused_bound,
+                      std::count(tried.begin(), tried.end(), refused));
+            expect_nothing_lost(r);
+            for (hc::Index l = 0; l < 3; ++l) {
+                EXPECT_EQ(r.labels.state[static_cast<std::size_t>(l)],
+                          l == refused ? S::kTemporary : S::kSuperbasic);
+            }
+        }
+    }
+}
+
+// With no other label the factor stays empty, and nothing stops the solve.
+TEST_F(RefusedByTheTrial, AloneItLeavesTheFactorEmpty) {
+    answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+    const KernelResult r = solve(q, one);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+               {0.0, 0.0, 0.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1, 2}));
+    EXPECT_EQ(columns, (Labels{1, 1, 1}));
+    EXPECT_EQ(r.reduced.thawed, 0);
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 3);
+    expect_nothing_lost(r);
+}
+
+// min 2 x0^2 - x1^2 + 2 x2^2 - 4 x0 with x1 = x0 + x2 <= 1 and x0 >= 0. With x1 basic the curvature
+// along x2 is 4 - 2, and its trial is refused. x0 moves until x1 is at 1 after 1 and takes its
+// place in the basis. With x0 basic the matrix is another one: x2 is tried again and joins.
+TEST_F(LabelTrial, AnExchangeEndsTheRefusal) {
+    Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 1.0}, kFree}};
+    q.cost = {-4.0, 0.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    answer = [this](ReducedRun &run, hc::Index) {
+        if (tried.size() == 1) {
+            no_bound(run);
+        }
+    };
+    const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+               {1.0, 1.0, 0.0});
+    EXPECT_EQ(tried, (Labels{2, 2}));
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 1);
+    EXPECT_EQ(r.reduced.thawed, 1);
+    EXPECT_EQ(r.labels.state,
+              (std::vector<S>{S::kBasic, S::kNonbasic, S::kSuperbasic, S::kNonbasic}));
+}
+
+// ---- a trial that is not finished --------------------------------------------------------------
+
+// min x0^2 + x1^2 + x2^2 / 2 with x0 + x1 = 0, x1 basic: along x0 the curvature is 4. A solution of
+// the trial is wrong also after its refinement, and the layer makes the factors of the same basis
+// anew. That says nothing of x0: it is tried again, and joins. x2 begins as a temporary beside it.
+TEST_F(LabelTrial, FreshFactorsAreNoRefusal) {
+    const Qp q{{{1.0, 1.0, 0.0}}, {{0.0, 0.0}}, {kFree, kFree, kFree}};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    const std::vector<Point> h{{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 1.0}};
+    const KernelResult plain = solve(q, h);
+    EXPECT_EQ(tried, (Labels{0, 2}));
+    // The direction of x0 has x1 = -1, and the trial begins with the same solve.
+    int asked = 0; // for that direction
+    int wrong = 0;
+    Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+        if (kind != Lu::Solve::kForward) {
+            return;
+        }
+        asked += out[0] == -1.0 ? 1 : 0;
+        if (asked >= 2 && wrong < 2) { // the solution and its refinement
+            ++wrong;
+            out[0] += 1e-3;
+        }
+    };
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(wrong, 2);
+    EXPECT_EQ(tried, (Labels{0, 0, 2}));
+    EXPECT_EQ(r.reduced.trials, 3);
+    EXPECT_EQ(r.reduced.thaw_refused_bound, 0);
+    EXPECT_EQ(r.reduced.thawed, 2);
+    EXPECT_EQ(r.status, plain.status);
+    EXPECT_EQ(r.x, plain.x);
+    EXPECT_EQ(r.labels.state, plain.labels.state);
+}
+
+} // namespace
