@@ -31,6 +31,11 @@
 /// that nothing is said about points far away. The bound grows with the distance: that the
 /// objective is within a tolerance of the best value does not follow.
 ///
+/// With the tests BY COLUMN (read_terminal_caps) the same holds with other numbers: in place of
+/// e3 sum_j |v_j - x_j| there is sum_j (10 m_j + F_j) |v_j - x_j|, the limits of the columns, and
+/// in place of e4 the sum of |y_i| times the distance of row i from its side, which is reported and
+/// has no limit there. `limit` of both readings is a NaN then.
+///
 /// NOT TESTED, and nothing follows without it: that `rows` and `columns` hold the same matrix
 /// (tests 1 and 4 read the one, test 3 the other), and that H is symmetric with both triangles
 /// stored.
@@ -185,12 +190,13 @@ struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
     Index failed = 0;          ///< columns
-    /// Of these, the ones that would pass with F_j in place of the smaller F0_j.
+    /// Of these, the ones that would pass at 10 m_j + F_j: so far a loop may leave a label. Such a
+    /// column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
     Index beyond_exact_limit = 0;
     /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
     Index by_solve_room = 0;
     double largest_exact_allowance = 0.0; ///< F0_j, over the columns that were summed exactly
-    /// The smaller F0_j alone has refused the point.
+    /// Every column that failed is one of those. Nothing is said of the rows (test 1).
     [[nodiscard]] bool only_beyond_exact_limit() const {
         return failed > 0 && failed == beyond_exact_limit;
     }
