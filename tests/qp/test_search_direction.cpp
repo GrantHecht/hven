@@ -783,6 +783,13 @@ TEST_F(SearchDirection, ALineOfWrongSizesIsRefused) {
     EXPECT_THROW(read_line(h.view(), one, two, two, line), std::invalid_argument);
     EXPECT_THROW(read_line(h.view(), two, one, two, line), std::invalid_argument);
     EXPECT_THROW(read_line(h.view(), two, two, one, line), std::invalid_argument);
+    // A product H d that is no double does not hide a wrong size.
+    const Hessian large({{0x1p1000, 0.0}, {0.0, 1.0}});
+    Values d{0x1p100, 0.0};
+    read_line(large.view(), two, two, d, line);
+    ASSERT_FALSE(line.model.valid);
+    EXPECT_THROW(read_line(large.view(), one, two, d, line), std::invalid_argument);
+    EXPECT_THROW(read_line(large.view(), two, one, d, line), std::invalid_argument);
 }
 
 TEST_F(SearchDirection, EveryReasonHasAName) {

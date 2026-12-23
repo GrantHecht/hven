@@ -586,6 +586,68 @@ TEST_F(ReducedFactorTest, TheLimitOfThePivot) {
     EXPECT_EQ(none.stop(), Stop::kNoCandidate);
 }
 
+// What the choice alone refuses, before a column is asked for.
+TEST_F(ReducedFactorTest, TheLimitOfThePivotWhenALabelIsNamed) {
+    // Label 1 has 6 as diagonal and 4 in its column, so label 0 is left with the pivot p beside
+    // the diagonal entry 4 + p. The limit is that of 4 + 4 + p: 800 u and not 400 u.
+    for (const double p : {640.0 * kU, 960.0 * kU}) {
+        SCOPED_TRACE(p / kU);
+        PartialCholesky two(Values{4.0 + p, 6.0}, 2);
+        ASSERT_EQ(two.next(), 1);
+        ASSERT_TRUE(two.take(Values{4.0, 4.0}));
+        const bool passes = p > 800.0 * kU;
+        EXPECT_EQ(two.next(), passes ? 0 : -1);
+        EXPECT_EQ(two.stop(), passes ? Stop::kNotYet : Stop::kPivot);
+    }
+    // A pivot at the limit itself: the sum of the two entries is 1, so the limit is 100 u.
+    for (const double p : {100.0 * kU, std::nextafter(100.0 * kU, 1.0)}) {
+        PartialCholesky two(Values{1.0 - 100.0 * kU, p}, 2);
+        ASSERT_EQ(two.next(), 0);
+        ASSERT_TRUE(two.take(Values{1.0 - 100.0 * kU, 0.0}));
+        EXPECT_EQ(two.next(), p > 100.0 * kU ? 1 : -1);
+        EXPECT_EQ(two.stop(), p > 100.0 * kU ? Stop::kNotYet : Stop::kPivot);
+    }
+}
+
+// What the column alone refuses: the diagonal given is large enough, the entry of the column in
+// its place is not.
+TEST_F(ReducedFactorTest, TheLimitOfThePivotWhenTheColumnIsThere) {
+    for (const double p : {100.0 * kU, 101.0 * kU}) {
+        SCOPED_TRACE(p / kU);
+        PartialCholesky two(Values{1.0, 1.0}, 2);
+        ASSERT_TRUE(two.take(Values{1.0, 0.0}));
+        ASSERT_EQ(two.next(), 1);
+        EXPECT_EQ(two.take(Values{0.0, p}), p > 100.0 * kU);
+        EXPECT_EQ(taken(two), p > 100.0 * kU ? (Labels{0, 1}) : Labels{0});
+    }
+    // As the hundredth label it is one of a hundred: 101 u times the 99 before it, not 100 u.
+    for (const double p : {9950.0 * kU, 10050.0 * kU}) {
+        SCOPED_TRACE(p / kU);
+        const std::size_t ones = 99;
+        PartialCholesky many(Values(ones + 1, 1.0), static_cast<Index>(ones) + 1);
+        for (std::size_t j = 0; j < ones; ++j) {
+            ASSERT_EQ(many.next(), static_cast<Index>(j));
+            Values column(ones + 1, 0.0);
+            column[j] = 1.0;
+            ASSERT_TRUE(many.take(column));
+        }
+        ASSERT_EQ(many.next(), static_cast<Index>(ones));
+        Values column(ones + 1, 0.0);
+        column[ones] = p;
+        EXPECT_EQ(many.take(column), p > 9999.0 * kU);
+    }
+    // The entry of the column counts in the sum, not what is left of it: 4 and 4 + p with the
+    // pivot p, so 800 u and not 400 u.
+    for (const double p : {640.0 * kU, 960.0 * kU}) {
+        SCOPED_TRACE(p / kU);
+        PartialCholesky two(Values{5.0, 6.0}, 2);
+        ASSERT_EQ(two.next(), 1);
+        ASSERT_TRUE(two.take(Values{4.0, 4.0}));
+        ASSERT_EQ(two.next(), 0);
+        EXPECT_EQ(two.take(Values{4.0 + p, 4.0}), p > 800.0 * kU);
+    }
+}
+
 TEST_F(ReducedFactorTest, TheLimitOfTheNumber) {
     const Matrix m{{1.0, 0.0, 0.0}, {0.0, 3.0, 0.0}, {0.0, 0.0, 2.0}};
     PartialCholesky p(m.diagonal(), 2);
