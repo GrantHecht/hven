@@ -432,7 +432,7 @@ TEST_F(StrictAllocation, TheReducedHessian) {
     EigenvalueBound eigenvalue;
     const Count n = run([&] {
         const ReducedBasis b{{1, start, row, value}, basic, marks, reduced, {}};
-        const double h_bb = basic_hessian_bound(b, h);
+        const double h_bb = basic_negative_curvature(b, h);
         const ReducedDirection d{z, std::span(z).first(3), no_error, y};
         DirectionResiduals r;
         ReducedColumnSums sums;

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -192,12 +193,27 @@ struct Reduced {
     std::vector<double> column; // e_j
     double error = 0.0;
 };
-// From the values of each column at the basic positions and the second solutions.
-Reduced reduce(const Problem &p, const Rows &z_basic, const Rows &y) {
+// h >= |H_BB|, the largest sum of magnitudes in a row of the basis' part of H. With it a bound of a
+// column covers its error on both sides.
+double basic_row_sum(const Problem &p) {
+    double largest = 0.0;
+    for (const Index i : p.basic) {
+        double sum = 0.0;
+        for (const Index j : p.basic) {
+            sum = i < p.n && j < p.n ? add_up(sum, std::fabs(p.h[at(i)][at(j)])) : sum;
+        }
+        largest = std::max(largest, sum);
+    }
+    return largest;
+}
+// From the values of each column at the basic positions and the second solutions. `g` in the place
+// of the row sum: then the matrix is covered from below alone.
+Reduced reduce(const Problem &p, const Rows &z_basic, const Rows &y,
+               std::optional<double> g = std::nullopt) {
     const std::size_t k = p.reduced.size();
     Reduced out;
     out.matrix.assign(k * k, 0.0);
-    const double h = basic_hessian_bound(p.basis(k), p.hessian());
+    const double h = g.value_or(basic_row_sum(p));
     ReducedColumnSums sums;
     sums.reset(p.m);
     for (std::size_t j = 0; j < k; ++j) {
@@ -407,11 +423,6 @@ TEST(ReducedColumnBound, AScaledColumnIsReadInItsUnit) {
         exact_matrix(plain, {decoded({-1.0, 1.0, 0.0, 0.0}), decoded({-1.0, 0.0, 1.0, 0.0})});
     expect_covered(a, exact);
     expect_covered(b, exact);
-    for (const Problem *p : {&plain, static_cast<const Problem *>(&scaled)}) {
-        const double h = basic_hessian_bound(p->basis(2), p->hessian());
-        EXPECT_GE(h, 1.0);
-        EXPECT_NEAR(h, 1.0, 1e-14);
-    }
 }
 
 TEST(ReducedColumnBound, WithoutRowsThereIsNoSigma) {
@@ -474,16 +485,16 @@ TEST(ReducedColumnBound, SizesAndLabelsAreChecked) {
                  std::invalid_argument);
 }
 
-// With wrong marks the norm of H is too small, and with another direction the matrix is another
+// With wrong marks a part of H is not read, and with another direction the matrix is another
 // one.
 TEST(ReducedColumnBound, MarksAndTheDirectionAreChecked) {
     const Problem p = one_row(1.0, 0.0, 1.0, 4.0, 2); // labels: basic, two superbasics, the slack
     ReducedBasis b = p.basis(2);
-    ASSERT_NO_THROW((void)basic_hessian_bound(b, p.hessian()));
+    ASSERT_NO_THROW((void)basic_negative_curvature(b, p.hessian()));
     const std::vector<std::vector<std::uint8_t>> wrong{{0, 0, 0}, {1, 0, 1}, {0, 0, 1}};
     for (const std::vector<std::uint8_t> &marks : wrong) {
         b.is_basic = marks;
-        EXPECT_THROW((void)basic_hessian_bound(b, p.hessian()), std::invalid_argument);
+        EXPECT_THROW((void)basic_negative_curvature(b, p.hessian()), std::invalid_argument);
     }
     const Row y{1.0};
     const Row h_z(3, 0.0);
@@ -506,6 +517,97 @@ TEST(ReducedColumnBound, MarksAndTheDirectionAreChecked) {
         expect_refused({-1.0, other, 1.0, 0.0}); // the other superbasic
         expect_refused({-1.0, 0.0, 1.0, other}); // the slack
     }
+}
+
+// ---- from below alone --------------------------------------------------------------------------
+
+// H_BB over `diagonal` and the entries beside it, with a slack in the basis after them.
+double negative_curvature_of(const Rows &h_bb, const Row &unit = {}) {
+    const std::size_t k = h_bb.size();
+    Rows columns(k + 1, Row(k + 1, 0.0));
+    Rows h(k + 1, Row(k + 1, 7.0)); // the last one is not basic, and nothing of it is read
+    std::vector<Index> basic(k + 1);
+    for (std::size_t j = 0; j < k; ++j) {
+        columns[j][j] = 1.0;
+        basic[j] = static_cast<Index>(j);
+        std::copy(h_bb[j].begin(), h_bb[j].end(), h[j].begin());
+    }
+    columns[k][0] = 1.0;
+    basic[k] = static_cast<Index>(k + 1 + k); // the slack of the last row
+    Problem p(static_cast<Index>(k + 1), columns, h, basic,
+              std::vector<Index>(1, static_cast<Index>(k)));
+    p.unit = unit;
+    return basic_negative_curvature(p.basis(1), p.hessian());
+}
+
+TEST(NegativeCurvature, WhereTheDiagonalOutweighsItsRowThereIsNone) {
+    EXPECT_EQ(negative_curvature_of({}), 0.0); // a slack alone
+    EXPECT_EQ(negative_curvature_of({{2.0}}), 0.0);
+    EXPECT_EQ(negative_curvature_of({{4.0, -1.0, 2.0}, {-1.0, 3.0, 1.0}, {2.0, 1.0, 5.0}}), 0.0);
+    // As large as its row: (1, -1; -1, 1) and more of the same. The rounding may leave a little.
+    const double equal =
+        negative_curvature_of({{2.0, -1.0, -1.0}, {-1.0, 1.0, 0.0}, {-1.0, 0.0, 1.0}});
+    EXPECT_GE(equal, 0.0);
+    EXPECT_LE(equal, 4.0 * 3.0 * 0x1p-53 * 4.0);
+}
+
+TEST(NegativeCurvature, OtherwiseItIsWhatIsMissing) {
+    const auto expect_about = [](double got, double v) {
+        EXPECT_GE(got, v);
+        EXPECT_LE(got, v * (1.0 + 0x1p-48));
+    };
+    expect_about(negative_curvature_of({{0.0, 3.0}, {3.0, 0.0}}), 3.0);
+    expect_about(negative_curvature_of({{-2.0}}), 2.0);
+    expect_about(negative_curvature_of({{-2.0, 3.0}, {3.0, 9.0}}), 5.0);
+    expect_about(negative_curvature_of({{9.0, 3.0}, {3.0, -2.0}}), 5.0);
+    expect_about(negative_curvature_of({{1.0, 3.0}, {3.0, 2.0}}), 2.0);
+    // The sign beside the diagonal does not matter: the eigenvalues of both are 3 and -3.
+    expect_about(negative_curvature_of({{0.0, -3.0}, {-3.0, 0.0}}), 3.0);
+    expect_about(negative_curvature_of({{1.0, -3.0, 2.0}, {-3.0, 9.0, 0.0}, {2.0, 0.0, 9.0}}), 4.0);
+    // Of the basic labels alone, and without regard to the unit of another one.
+    expect_about(negative_curvature_of({{-2.0}}, {0.125}), 2.0);
+}
+
+// A slack is basic beside x0. Behind the last row of H stands one more that would be the slack's.
+TEST(NegativeCurvature, ASlackHasNone) {
+    const std::vector<Index> outer{0, 1, 3};
+    const std::vector<Index> inner{0, 0, 0};
+    const std::vector<double> values{1.0, 5.0, 5.0};
+    const std::vector<Index> start{0, 0};
+    const std::vector<Index> basic{0, 1};
+    const std::vector<std::uint8_t> marks{1};
+    const ReducedBasis b{{2, start, {}, {}}, basic, marks, {}, {}};
+    EXPECT_EQ(basic_negative_curvature(b, {1, outer.data(), inner.data(), values.data()}), 0.0);
+}
+
+TEST(NegativeCurvature, WhatIsNotFiniteHasNoBound) {
+    for (const double v : {kNaN, kInf, -kInf}) {
+        EXPECT_EQ(negative_curvature_of({{v}}), kInf) << v;
+        EXPECT_EQ(negative_curvature_of({{1.0, v}, {v, 1.0}}), kInf) << v;
+    }
+    const double large = 0x1.8p1023;
+    EXPECT_EQ(negative_curvature_of({{-large, large}, {large, 0.0}}), kInf);
+}
+
+// B = S = 1 and z = -1 + a in the place of -1: M_hat is wrong by a^2 h_BB, and nothing but the last
+// term says so. Downwards it is covered. Upwards it is not, and need not be.
+TEST(ReducedColumnBound, TheLastTermCoversWhatIsBelow) {
+    const std::vector<Exact> z{decoded({-1.0, 1.0, 0.0})};
+    const Problem below = one_row(1.0, -1.0, -1.0 + kA, 4.0);
+    const double g = basic_negative_curvature(below.basis(1), below.hessian());
+    EXPECT_GE(g, 1.0);
+    EXPECT_LT(g, 1.0 + 0x1p-48);
+    Reduced r = reduce(below, {{-1.0 + kA}}, {{0.0}}, g);
+    expect_covered(r, exact_matrix(below, z));
+    EXPECT_GE(r.column[0], kA * kA);
+    EXPECT_LT(r.column[0], 1.01 * kA * kA);
+
+    const Problem above = one_row(1.0, 1.0, 1.0 - kA, 4.0);
+    EXPECT_EQ(basic_negative_curvature(above.basis(1), above.hessian()), 0.0);
+    r = reduce(above, {{-1.0 + kA}}, {{0.0}}, 0.0);
+    const Dyadic wrong = dy_sub(exact_matrix(above, z)[0][0], decode(r.matrix[0]));
+    EXPECT_EQ(dy_sign(dy_sub(wrong, decode(kA * kA))), 0); // that much above
+    EXPECT_LT(r.error, 0x1p-8 * kA * kA);
 }
 
 // ---- random bases -----------------------------------------------------------------------------
@@ -944,15 +1046,15 @@ TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
     struct Result {
         DirectionResiduals r;
         ReducedColumnSums sums;
-        double h = 0.0;
+        double g = 0.0;
         double column = 0.0;
         double error = 0.0;
     };
     const auto compute = [&](Result &out) {
-        out.h = basic_hessian_bound(p.basis(1), p.hessian());
+        out.g = basic_negative_curvature(p.basis(1), p.hessian());
         direction_residuals(p.basis(1), d, out.r);
         out.sums.reset(1);
-        out.column = reduced_column_bound(p.basis(1), d, out.r, 1.0, out.h, out.sums);
+        out.column = reduced_column_bound(p.basis(1), d, out.r, 1.0, out.g, out.sums);
         out.error = reduced_error_bound({&out.column, 1});
     };
     Result expected;
@@ -967,7 +1069,7 @@ TEST(ReducedColumnBound, TheCallersFlushingDoesNotReachIt) {
     EXPECT_EQ(got.r.entry_error, expected.r.entry_error);
     EXPECT_EQ(got.r.rho, expected.r.rho);
     EXPECT_EQ(got.r.w, expected.r.w);
-    EXPECT_EQ(got.h, expected.h);
+    EXPECT_EQ(got.g, expected.g);
     EXPECT_EQ(got.column, expected.column);
     EXPECT_EQ(got.error, expected.error);
 }

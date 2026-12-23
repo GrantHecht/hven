@@ -279,8 +279,8 @@ cert::ColumnUnit in_units(const cert::SparseColumns &a, Index label, ReducedColu
 // for y and the error of H z where these become subnormal.
 class WithoutUnits {
   public:
-    WithoutUnits(Index rows, double sigma, double basic_hessian)
-        : sigma_(sigma), basic_hessian_(basic_hessian) {
+    WithoutUnits(Index rows, double sigma, double negative_curvature)
+        : sigma_(sigma), negative_curvature_(negative_curvature) {
         sums_.reset(rows);
     }
     void add(cert::ReducedBasis basis, ReducedColumn column, double unit) {
@@ -294,8 +294,8 @@ class WithoutUnits {
         const cert::ReducedDirection d{
             column.z, std::span<const double>(column.h_z).first(at(basis.a.cols())),
             column.h_z_error, column.y};
-        bound_.push_back(
-            cert::reduced_column_bound(basis, d, column.residuals, sigma_, basic_hessian_, sums_));
+        bound_.push_back(cert::reduced_column_bound(basis, d, column.residuals, sigma_,
+                                                    negative_curvature_, sums_));
         entries_.push_back(column.residuals.entry);
     }
     void compare(bool in_units) const {
@@ -318,7 +318,7 @@ class WithoutUnits {
 
   private:
     double sigma_;
-    double basic_hessian_;
+    double negative_curvature_;
     cert::ReducedColumnSums sums_;
     std::vector<double> bound_;
     std::vector<std::vector<double>> entries_;
@@ -358,7 +358,7 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     const auto up_to = [&](std::size_t columns) {
         return cert::ReducedBasis{a, began.labels, is_basic, reduced.first(columns), {}};
     };
-    const double basic_hessian = cert::basic_hessian_bound(up_to(count), h);
+    const double negative_curvature = cert::basic_negative_curvature(up_to(count), h);
     // Both solutions and the product for the last label of `basis`, and then its unit: from there
     // on everything of this column is in units.
     const auto solve_column = [&](const cert::ReducedBasis &basis, ReducedColumn &column,
@@ -402,7 +402,7 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         const cert::ReducedDirection d{last.z, std::span<const double>(last.h_z).first(n),
                                        last.h_z_error, last.y};
         const std::vector<double> own{cert::reduced_column_bound(
-            alone, d, last.residuals, out.sigma.value, basic_hessian, sums)};
+            alone, d, last.residuals, out.sigma.value, negative_curvature, sums)};
         // Without a usable sigma no column has a bound, and that says nothing of this one.
         if (!sigma_fails && !(cert::reduced_error_bound(own) < last.residuals.entry[0])) {
             out.own_column = true;
@@ -414,7 +414,7 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     std::vector<double> column_bound;
     ReducedColumn column;
 #ifdef HVEN_TESTING
-    WithoutUnits without(a.rows, m == 0 ? 1.0 : out.sigma.value, basic_hessian);
+    WithoutUnits without(a.rows, m == 0 ? 1.0 : out.sigma.value, negative_curvature);
 #endif
     for (std::size_t j = 0; j < count; ++j) {
         cert::ReducedBasis basis = up_to(j + 1);
@@ -441,8 +441,8 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         }
         const cert::ReducedDirection d{column.z, std::span<const double>(column.h_z).first(n),
                                        column.h_z_error, column.y};
-        column_bound.push_back(cert::reduced_column_bound(basis, d, column.residuals,
-                                                          out.sigma.value, basic_hessian, sums));
+        column_bound.push_back(cert::reduced_column_bound(
+            basis, d, column.residuals, out.sigma.value, negative_curvature, sums));
     }
 
     ReducedInUnits &found = out.in_units;

@@ -252,8 +252,10 @@ double norm(std::span<const double> v) {
     return sum.value();
 }
 
-HVEN_CERT_NOINLINE double hessian_body(const ReducedBasis &b, const SymCsrView &h) {
-    double largest = 0.0;
+// Gershgorin's discs: -H_BB has no eigenvalue above the largest sum. The diagonal is read exactly,
+// and every addition is rounded up.
+HVEN_CERT_NOINLINE double curvature_body(const ReducedBasis &b, const SymCsrView &h) {
+    double largest = 0.0; // the bound is one of a magnitude
     for (const Index label : b.basic) {
         if (label >= h.n) {
             continue;
@@ -261,7 +263,11 @@ HVEN_CERT_NOINLINE double hessian_body(const ReducedBasis &b, const SymCsrView &
         double sum = 0.0;
         for (Index p = h.outer[label]; p < h.outer[label + 1]; ++p) {
             if (b.is_basic[at(h.inner[p])] != 0) {
-                sum = add_up(sum, std::fabs(h.values[p]));
+                const double v = h.values[p];
+                if (!std::isfinite(v)) {
+                    return kInf; // on the diagonal it could pass for curvature
+                }
+                sum = add_up(sum, h.inner[p] == label ? -v : std::fabs(v));
             }
         }
         largest = std::fmax(largest, defined_or_inf(sum));
@@ -280,7 +286,7 @@ double grow(ReducedColumnSums::Sum &sum, double v) {
 bool usable_sigma(double sigma) { return std::isfinite(sigma) && sigma > 0.0; }
 
 HVEN_CERT_NOINLINE double column_body(const ReducedBasis &b, const ReducedDirection &d,
-                                      const DirectionResiduals &r, double sigma, double h,
+                                      const DirectionResiduals &r, double sigma, double g,
                                       ReducedColumnSums &sums) {
     const double s = norm(r.entry_error);
     if (b.basic.empty()) {
@@ -302,7 +308,7 @@ HVEN_CERT_NOINLINE double column_body(const ReducedBasis &b, const ReducedDirect
     const double all_w = grow(sums.w, w);
     e = add_up(e, mul_up(all_t, w));
     e = add_up(e, mul_up(all_w, t));
-    e = add_up(e, mul_up(mul_up(h, all_t), t));
+    e = add_up(e, mul_up(mul_up(g, all_t), t));
     return defined_or_inf(e);
 }
 
@@ -501,7 +507,7 @@ void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
     residuals_body(basis, d, out);
 }
 
-double basic_hessian_bound(const ReducedBasis &basis, SymCsrView h) {
+double basic_negative_curvature(const ReducedBasis &basis, SymCsrView h) {
     check_basis(basis);
     if (h.n != basis.a.cols() && h.n != 0) {
         throw std::invalid_argument(fmt::format(
@@ -517,7 +523,7 @@ double basic_hessian_bound(const ReducedBasis &basis, SymCsrView h) {
         return kInf;
     }
     const FpEnvGuard guard;
-    return hessian_body(basis, h);
+    return curvature_body(basis, h);
 }
 
 void ReducedColumnSums::reset(Index rows) {
@@ -528,7 +534,7 @@ void ReducedColumnSums::reset(Index rows) {
 }
 
 double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d,
-                            const DirectionResiduals &r, double sigma, double basic_hessian,
+                            const DirectionResiduals &r, double sigma, double negative_curvature,
                             ReducedColumnSums &sums) {
     check_basis(basis);
     check_direction(basis, d);
@@ -539,7 +545,7 @@ double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d
         return kInf;
     }
     const FpEnvGuard guard;
-    return column_body(basis, d, r, sigma, basic_hessian, sums);
+    return column_body(basis, d, r, sigma, negative_curvature, sums);
 }
 
 double reduced_error_bound(std::span<const double> column_bounds) {

@@ -155,8 +155,9 @@ struct ReducedInUnits {
     /// labels. It is there after every reason but kUnsupported, kSolveFailed, kBasisChanged and
     /// kNotFinite, and a factor of it can be used to solve even if nothing is proved.
     std::vector<double> matrix;
-    /// A bound of |Phi M Phi - matrix|, 2-norm, with the class of sigma; 0 without a label. Without
-    /// a matrix there is none.
+    /// How far Phi M Phi can be BELOW `matrix`: Phi M Phi - matrix + error I is positive
+    /// semidefinite, with the class of sigma. It can be further above. 0 without a label; without a
+    /// matrix there is none.
     double error = std::numeric_limits<double>::infinity();
     /// lambda_lo, 0 < lambda_lo <= the smallest eigenvalue of Phi M Phi: a bound in the class of
     /// `sigma`, so with an estimate it can be false. Defined if positive_definite is true, but for

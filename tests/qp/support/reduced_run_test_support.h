@@ -141,24 +141,23 @@ class ExactReduced {
     [[nodiscard]] bool positive_definite() const {
         return eigenvalues_from(m_, cert_oracle::dy_mul(square_, cert_oracle::decode(0x1p-900)));
     }
-    // Of the record, in its units: |Phi M Phi - matrix| <= error, in the 2-norm.
+    // Of the record, in its units: Phi M Phi - matrix + error I is positive semidefinite. How far
+    // Phi M Phi is above the matrix is not said.
     [[nodiscard]] bool within(const ReducedRun &run) const {
         if (!(run.in_units.error >= 0.0) || std::isinf(run.in_units.error)) {
             return run.in_units.error > 0.0;
         }
         const std::vector<Exact> exact = in_units(run.in_units.unit);
         std::vector<Exact> wrong = exact;
-        std::vector<Exact> negative = exact;
         for (std::size_t i = 0; i < m_.size(); ++i) {
             for (std::size_t j = 0; j < m_.size(); ++j) {
                 const Dyadic v = cert_oracle::decode(run.in_units.matrix.at(i + j * m_.size()));
                 wrong[i][j] = cert_oracle::dy_sub(exact[i][j], cert_oracle::dy_mul(square_, v));
-                negative[i][j] = cert_oracle::dy_neg(wrong[i][j]);
             }
         }
         const Dyadic lowest =
             cert_oracle::dy_mul(square_, cert_oracle::decode(-run.in_units.error));
-        return eigenvalues_from(wrong, lowest) && eigenvalues_from(negative, lowest);
+        return eigenvalues_from(wrong, lowest);
     }
 
   private:

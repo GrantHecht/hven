@@ -103,11 +103,13 @@ struct DirectionResiduals {
 void direction_residuals(const ReducedBasis &basis, const ReducedDirection &d,
                          DirectionResiduals &out);
 
-/// h >= |H_BB|: the largest row sum of magnitudes in the basis' part of H, rounded up; +inf if it
-/// is not finite.
+/// g >= 0 with H_BB + g I positive semidefinite: over the rows of the basis' part of H, the largest
+/// sum of the magnitudes beside the diagonal less the diagonal entry, rounded up, or 0. So it is 0
+/// where the diagonal outweighs its rows by more than the rounding. +inf if an entry or a
+/// sum is not finite.
 /// @throws std::invalid_argument if sizes do not fit, a label does not exist, the marks of the
 /// basic columns do not fit the basis, or the view of H does not fit.
-[[nodiscard]] double basic_hessian_bound(const ReducedBasis &basis, SymCsrView h);
+[[nodiscard]] double basic_negative_curvature(const ReducedBasis &basis, SymCsrView h);
 
 /// Norms over the columns so far: Y of y by row, Q of z by basic position, T of |rho| / sigma and W
 /// of |w|. Each keeps the exponent of its largest number beside the sum of the squares.
@@ -122,16 +124,20 @@ struct ReducedColumnSums {
     Sum w;
     void reset(Index rows);
 };
-/// e_j, an upper bound of the 2-norm of the errors of the entries i <= j of column j, after this
-/// column has joined the sums:
-///   sum_k Y_k rho_k + sum_b Q_b w_b + |entry_error| + T |w| + W t + h T t,   t = |rho| / sigma.
-/// Without rows it is |entry_error|, and sigma is not read. +inf: undefined, also if sigma is not
-/// finite or not > 0. The columns must come in order, each once, after reset().
+/// e_j for column j, after this column has joined the sums:
+///   sum_k Y_k rho_k + sum_b Q_b w_b + |entry_error| + T |w| + W t + g T t,   t = |rho| / sigma.
+/// The first five terms bound the 2-norm of the errors of the entries i <= j but for one part of
+/// them, D'H_BB D for the errors D of the columns of Z at the basic labels. Of that the last one
+/// is a bound from below alone: D'H_BB D >= -g |D u|^2 along every u. (With a bound of |H_BB| in
+/// the place of g, e_j bounds the 2-norm of all of them.) Without rows it is |entry_error|, and
+/// sigma is not read. +inf: undefined, also if sigma is not finite or not > 0. The columns must
+/// come in order, each once, after reset().
 /// @throws as direction_residuals.
 [[nodiscard]] double reduced_column_bound(const ReducedBasis &basis, const ReducedDirection &d,
                                           const DirectionResiduals &r, double sigma,
-                                          double basic_hessian, ReducedColumnSums &sums);
-/// sqrt(2) |e|, an upper bound of |M - M_hat| for the matrix mirrored from the entries i <= j.
+                                          double negative_curvature, ReducedColumnSums &sums);
+/// sqrt(2) |e| for the matrix M_hat mirrored from the entries i <= j: M - M_hat + error I is
+/// positive semidefinite. So M is not further BELOW M_hat than this; it can be further above.
 [[nodiscard]] double reduced_error_bound(std::span<const double> column_bounds);
 
 /// A lower bound of the smallest eigenvalue. Not defined is not the same as 0.
@@ -150,12 +156,13 @@ struct EigenvalueBound {
     double estimate = 0.0;  ///< of the smallest eigenvalue, no bound; 0 if there is none
     int factorizations = 0; ///< at most 4
 };
-/// For the symmetric matrix whose entries i <= j are matrix[i + j n], known up to `error` in the
-/// 2-norm. A Cholesky factorization of the matrix gives an estimate; for 1/2, 1/8 and 1/64 of it as
-/// shift, one of the shifted matrix, whose diagonal is lowered further by the bound of the rounding
-/// errors of a factorization (Rump, "Verification of positive definiteness", BIT 46 (2006), Theorem
-/// 2.3), proves the shift if it completes: every pivot finite and > 0. The bound is the first
-/// proven shift less the error. Not defined for n = 0.
+/// For a symmetric matrix that is nowhere more than `error` below the one whose entries i <= j are
+/// matrix[i + j n]: the difference plus error I is positive semidefinite. A Cholesky factorization
+/// of the matrix gives an estimate; for 1/2, 1/8 and 1/64 of it as shift, one of the shifted
+/// matrix, whose diagonal is lowered further by the bound of the rounding errors of a factorization
+/// (Rump, "Verification of positive definiteness", BIT 46 (2006), Theorem 2.3), proves the shift if
+/// it completes: every pivot finite and > 0. The bound is the first proven shift less the error.
+/// Not defined for n = 0.
 ///
 /// The estimate is that of three steps of inverse iteration with the factor R, after one solve with
 /// R'R whose right side has the entries 1 and -1, each chosen while R' is solved so that the

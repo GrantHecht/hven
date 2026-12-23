@@ -1582,7 +1582,7 @@ bool reduced_is_positive_definite(const SparseColumns &a, const Hessian &h,
     const auto basis = [&](std::size_t count) {
         return ReducedBasis{a, basic, marks, {reduced.data(), count}, {}};
     };
-    const double size = basic_hessian_bound(basis(k), h.view());
+    const double size = basic_negative_curvature(basis(k), h.view());
     ReducedColumnSums sums;
     sums.reset(a.rows);
     Values matrix(k * k);
