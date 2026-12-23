@@ -58,7 +58,8 @@
 /// the sides as they are it cannot find a point between two rows that only their tolerances
 /// reconcile, because a working row stands at its side. The certificate, both tests of an end and
 /// the result go on reading the caller's sides, so no verdict depends on the move. Bounds of
-/// variables do not move.
+/// variables do not move. If phase 1 ends with a violated side and no proof there too, its point
+/// put back into the bounds is tested however far the rows change by that.
 ///
 /// A solve needs subnormal numbers, rounding to nearest and masked floating-point exceptions. It
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
@@ -312,7 +313,8 @@ struct KernelCounters {
     /// i.e. the next four together: 0 or 1, and at most one more where the row sides were moved.
     Index clamped_points = 0;
     Index clamped_points_feasible = 0;
-    Index clamped_points_too_far = 0;   ///< a row would change by more than the drift allowed
+    Index clamped_points_too_far = 0;   ///< a row would change by more than the drift allowed;
+                                        ///< not asked after a move of the row sides
     Index clamped_points_end_point = 0; ///< within that, but cert::read_end_point did not pass it
     Index clamped_points_rows = 0;      ///< that passed it, but not cert::read_rows
     Index clamped_variables = 0;        ///< variables moved to a feasible clamped point; can be 0

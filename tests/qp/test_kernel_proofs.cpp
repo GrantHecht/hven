@@ -135,13 +135,16 @@ TEST(KernelProofs, ACrossedRowIsReadAtTheCallersSides) {
     expect_proved(q, solve(q.input()));
 }
 
-// A contradiction between two bounds and one row, by 1.2 tolerances and by 0.98.
+// A contradiction between two bounds and one row, by 1.2 tolerances and by 0.98. In the second case
+// the point on both bounds is within the tolerance.
 TEST(KernelProofs, BoundsAgainstOneRow) {
     const auto apart = [](double gap) {
         return Qp({{1.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 0.0}, {gap, 1.0}});
     };
     expect_proved(apart(1.2e-9), solve(apart(1.2e-9).input()));
-    expect_undecided(solve(apart(0.98e-9).input()));
+    const KernelResult within = solve(apart(0.98e-9).input());
+    EXPECT_EQ(within.status, KernelStatus::kFeasible);
+    EXPECT_EQ(within.x, (std::vector<double>{0.0, 0.98e-9}));
 }
 
 // With the second margin verdicts are only won: every end is the same up to the first certificate

@@ -179,12 +179,32 @@ TEST(KernelRowSides, AProofAndAFeasibleEndComeBeforeTheMove) {
 
 // The contradiction lies between two bounds, which have no tolerance and do not move.
 TEST(KernelRowSides, BoundsOfVariablesDoNotMove) {
-    const Qp q({{1.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 0.0}, {0.98e-9, 1.0}});
+    const Qp q({{1.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 0.0}, {1.02e-9, 1.0}});
     const Outcome s = solve(q);
     expect_undecided(s);
     EXPECT_EQ(s.r.row_sides.moved, 1);
     EXPECT_LE(s.r.x[0], 0.0);
-    EXPECT_GE(s.r.x[1], 0.98e-9);
+    EXPECT_GE(s.r.x[1], 1.02e-9);
+}
+
+// The same with 0.98 of the tolerance between the bounds, which is more than the sides move: phase
+// 1 ends undecided at the moved sides too. The one point that is left, both variables on their
+// bounds, misses the row by less than the tolerance. Before the move it is too far away to be
+// asked about, and after the move nothing else is left to do.
+TEST(KernelRowSides, BetweenTheMoveAndTheToleranceTheLastPointIsTestedAnyway) {
+    const Qp q({{1.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 0.0}, {0.98e-9, 1.0}});
+    const Outcome without = solve(q, {.move = false});
+    expect_undecided(without);
+    EXPECT_EQ(without.r.counters.clamped_points_too_far, 1);
+    const Outcome s = solve(q);
+    ASSERT_EQ(s.r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(s.r.x, (std::vector<double>{0.0, 0.98e-9}));
+    EXPECT_EQ(s.r.row_violation_abs, 0.98e-9);
+    EXPECT_EQ(s.r.row_sides.moved, 1);
+    EXPECT_EQ(s.r.row_sides.moved_feasible, 1);
+    EXPECT_EQ(s.r.counters.clamped_points, 2);
+    EXPECT_EQ(s.r.counters.clamped_points_too_far, 1);
+    EXPECT_EQ(s.r.counters.clamped_points_feasible, 1);
 }
 
 // -3 x0 - x1 = 3 + 9e-10 needs x0 = -1 - 3e-10, and x0 >= -1. The slack of an equality row has a

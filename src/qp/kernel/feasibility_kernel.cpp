@@ -1317,9 +1317,12 @@ bool Solve::clamped_point_is_feasible() {
     std::fill(d_.begin(), d_.end(), 0.0);
     std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
     std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
-    // The limit is on the rows, not on the variables: x may not be carried to a feasible point.
+    // The limit is on the rows, not on the variables: x may not be carried to a feasible point as
+    // long as phase 1 can still look for one at the moved sides. Afterwards it is all that is left.
+    // The answer rests on the tests and not on the limit.
     if (!form_step(1.0, snaps) ||
-        !cert::read_change(rows(), x_, x_new_, p_.feasibility_tolerance).allowed) {
+        (!sides_moved_ &&
+         !cert::read_change(rows(), x_, x_new_, p_.feasibility_tolerance).allowed)) {
         ++count_.clamped_points_too_far;
         return false;
     }
