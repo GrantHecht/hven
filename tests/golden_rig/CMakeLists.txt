@@ -101,7 +101,7 @@ target_compile_options(hven_golden_rig PRIVATE ${COMPILE_FLAGS})
 # HVEN_GTEST_DISCOVERY_MODE: POST_BUILD everywhere except Windows, where it is
 # PRE_TEST -- see the ../CMakeLists.txt comment above this variable's
 # definition for why.
-gtest_discover_tests(hven_golden_rig DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+gtest_discover_tests(hven_golden_rig DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 
 add_executable(hven_golden_rig_report ${HVEN_RIG_TRACE_SOURCES} report_main.cpp)
 target_link_libraries(hven_golden_rig_report PRIVATE
@@ -177,7 +177,7 @@ if(UNIX AND NOT APPLE)
     # Spelled with the variable anyway, not the literal, so this call site
     # does not silently stop matching the other three if that variable's own
     # condition ever changes.
-    gtest_discover_tests(hven_golden_rig_audit DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(hven_golden_rig_audit DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endif()
 
 # The static half's self-test. Runs the scanner over a committed sample that

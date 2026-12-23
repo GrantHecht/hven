@@ -638,6 +638,17 @@ else()
                    "building WITHOUT SNOPT (the SQP suite stays at its no-SNOPT size)")
 endif()
 
+# One Accelerate thread for every test: with more, counters can differ from run to run.
+# HVEN_GTEST_PROPERTIES goes to every gtest_discover_tests() call and is empty off Apple; the
+# function at the end of this file gives the add_test() tests the same setting.
+# ENVIRONMENT_MODIFICATION applies on top of a test's own ENVIRONMENT, which it keeps.
+set(HVEN_GTEST_PROPERTIES "")
+if(APPLE)
+    set(HVEN_TEST_THREAD_ENVIRONMENT "VECLIB_MAXIMUM_THREADS=set:1")
+    set(HVEN_GTEST_PROPERTIES
+        PROPERTIES ENVIRONMENT_MODIFICATION "${HVEN_TEST_THREAD_ENVIRONMENT}")
+endif()
+
 if(HVEN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
@@ -806,3 +817,28 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/hvenConfigVersion.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hven
 )
+
+################################################################################
+# One Accelerate thread for the add_test() tests (see HVEN_GTEST_PROPERTIES above). Last in the
+# file, so that every directory's tests exist.
+################################################################################
+if(APPLE)
+    function(_hven_pin_test_threads dir)
+        get_property(_tests DIRECTORY "${dir}" PROPERTY TESTS)
+        if(_tests)
+            set_property(TEST ${_tests} DIRECTORY "${dir}" APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION "${HVEN_TEST_THREAD_ENVIRONMENT}")
+        endif()
+        get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdir IN LISTS _subdirs)
+            _hven_pin_test_threads("${_subdir}")
+        endforeach()
+    endfunction()
+    # set_property(TEST ... DIRECTORY) needs CMake 3.28.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+        _hven_pin_test_threads("${CMAKE_CURRENT_SOURCE_DIR}")
+    else()
+        message(STATUS "hven tests: CMake older than 3.28; VECLIB_MAXIMUM_THREADS=1 is set for "
+                       "the Google Test tests only")
+    endif()
+endif()

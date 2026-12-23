@@ -382,9 +382,9 @@ function(hven_add_test_executable name)
     endif()
     if(A_TEST_FILTER)
         gtest_discover_tests(${name} TEST_FILTER "${A_TEST_FILTER}"
-            DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+            DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
     else()
-        gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+        gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
     endif()
 endfunction()
 
@@ -409,7 +409,7 @@ function(hven_add_isolated_test_executable name)
     if(A_LINK_OPTIONS)
         target_link_options(${name} PRIVATE ${A_LINK_OPTIONS})
     endif()
-    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endfunction()
 
 # The platform's backend session and adapter TUs a seam executable recompiles beside the
@@ -492,7 +492,7 @@ function(hven_add_seam_executable name)
         target_link_libraries(${name} PRIVATE AccelerateSparse::AccelerateSparse)
     endif()
     target_compile_options(${name} PRIVATE ${COMPILE_FLAGS})
-    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE})
+    gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endfunction()
 
 # Run once, after every tests/ subdirectory has been added.
