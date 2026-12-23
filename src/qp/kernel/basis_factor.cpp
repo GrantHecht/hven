@@ -283,12 +283,15 @@ struct BasisFactor::Impl : MatrixFacts {
         for (std::size_t k = 0; k < lab.size(); ++k) {
             if (side == Side::kForward) {
                 const double xk = x[k];
-                for_column(lab[k],
-                           [&](Index i, double v) { r[static_cast<std::size_t>(i)] -= v * xk; });
+                for_column(lab[k], [&](Index i, double v) {
+                    double &ri = r[static_cast<std::size_t>(i)];
+                    ri = std::fma(-v, xk, ri);
+                });
             } else {
                 double s = r[k];
-                for_column(lab[k],
-                           [&](Index i, double v) { s -= v * x[static_cast<std::size_t>(i)]; });
+                for_column(lab[k], [&](Index i, double v) {
+                    s = std::fma(-v, x[static_cast<std::size_t>(i)], s);
+                });
                 r[k] = s;
             }
         }
@@ -792,9 +795,9 @@ struct BasisFactor::Impl : MatrixFacts {
     [[nodiscard]] bool affordable(Index solves) const {
         const auto read = static_cast<double>(count.reading_solves - reading_solves_before);
         const auto others = static_cast<double>(count.solves - solves_before);
-        return opt.certify_always ||
-               read + static_cast<double>(solves) <=
-                   opt.reading_fraction * others + static_cast<double>(opt.reading_allowance);
+        return opt.certify_always || read + static_cast<double>(solves) <=
+                                         std::fma(opt.reading_fraction, others,
+                                                  static_cast<double>(opt.reading_allowance));
     }
 
     // ---- certified bounds ------------------------------------------------------------------

@@ -71,7 +71,7 @@ void Solve::refresh_activity() {
     for (Index i = 0; i < m_; ++i) {
         double sum = 0.0;
         for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
-            sum += p_.row_values[at(t)] * x_[at(p_.col_index[at(t)])];
+            sum = std::fma(p_.row_values[at(t)], x_[at(p_.col_index[at(t)])], sum);
         }
         activity_[at(i)] = sum;
         all_finite = all_finite && is_finite(sum);
@@ -338,7 +338,8 @@ bool Solve::phase0() {
                 }
                 d_[at(l)] += v;
                 for (Index t = p_.col_start[at(l)]; t < p_.col_start[at(l) + 1]; ++t) {
-                    rhs_[at(p_.row_index[at(t)])] -= p_.values[at(t)] * v;
+                    double &r = rhs_[at(p_.row_index[at(t)])];
+                    r = std::fma(-p_.values[at(t)], v, r);
                 }
             }
         }
@@ -471,7 +472,7 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
             d += pi_[at(l - n_)];
         } else {
             for (Index t = p_.col_start[at(l)]; t < p_.col_start[at(l) + 1]; ++t) {
-                d -= p_.values[at(t)] * pi_[at(p_.row_index[at(t)])];
+                d = std::fma(-p_.values[at(t)], pi_[at(p_.row_index[at(t)])], d);
             }
         }
         if (!layer_.entry_allowed(l)) {

@@ -56,7 +56,7 @@ class Solves {
         }
         double sum = 0.0;
         for (Index t = s_.a.start[at(l)]; t < s_.a.start[at(l) + 1]; ++t) {
-            sum += s_.a.value[at(t)] * y[at(s_.a.row[at(t)])];
+            sum = std::fma(s_.a.value[at(t)], y[at(s_.a.row[at(t)])], sum);
         }
         return sum;
     }
@@ -75,7 +75,8 @@ class Solves {
                 return;
             }
             for (Index t = s_.a.start[at(l)]; t < s_.a.start[at(l) + 1]; ++t) {
-                rhs[at(s_.a.row[at(t)])] -= v * s_.a.value[at(t)];
+                double &r = rhs[at(s_.a.row[at(t)])];
+                r = std::fma(-v, s_.a.value[at(t)], r);
             }
         };
         for (std::size_t k = 0; k < u.size(); ++k) {

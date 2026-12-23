@@ -689,7 +689,7 @@ void Solve::read_rates() {
     for (Index i = 0; i < m_; ++i) {
         double sum = 0.0;
         for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
-            sum += p_.row_values[at(t)] * d_[at(p_.col_index[at(t)])];
+            sum = std::fma(p_.row_values[at(t)], d_[at(p_.col_index[at(t)])], sum);
         }
         rate_[at(n_ + i)] = sum;
     }
@@ -1204,7 +1204,7 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
             entry = -rhs_[at(q - n_)];
         } else {
             for (Index t = p_.col_start[at(q)]; t < p_.col_start[at(q) + 1]; ++t) {
-                entry += p_.values[at(t)] * rhs_[at(p_.row_index[at(t)])];
+                entry = std::fma(p_.values[at(t)], rhs_[at(p_.row_index[at(t)])], entry);
             }
         }
         two_.columns.push_back({q, entry, q == two_.carried, layer_.entry_allowed(q)});

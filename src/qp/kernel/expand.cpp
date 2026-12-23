@@ -24,7 +24,8 @@ double expansion(double delta, Index length) { return 0.49 * delta / static_cast
 
 double expanded_tolerance(double delta, Index k, Index length) {
     // Nothing is added at k = 0: 0 times an overflowed tolerance is not a number.
-    return k == 0 ? 0.5 * delta : 0.5 * delta + static_cast<double>(k) * expansion(delta, length);
+    return k == 0 ? 0.5 * delta
+                  : std::fma(0.5, delta, static_cast<double>(k) * expansion(delta, length));
 }
 
 bool rate_counts(double rate, [[maybe_unused]] double direction_norm, bool entering) {
