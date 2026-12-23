@@ -139,6 +139,25 @@ TEST(InfeasibilityFlag, TheSameRowUnderARealBoundIsCertified) {
     EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
 }
 
+TEST(InfeasibilityFlag, AFlatFeasibleRowWithinWideBoundsIsNotCertified) {
+    // c x = 1 with |x| <= 1e10 holds at x = 1/c, between 2e6 and 1e9 here: inside the bounds.
+    for (const double c : {5e-7, 1e-7, 1e-9}) {
+        for (const bool scaled : {false, true}) {
+            Model m(Vec::Zero(1), 1e10);
+            m.weight = 1e-12;
+            m.rows_e = 1;
+            m.eq = [c](const Vec &x) { return Vec{{c * x(0) - 1.0}}; };
+            m.eq_jac = [c](const Vec &) { return Mat{{c}}; };
+            SqpOptions opts;
+            opts.row_scaling = scaled;
+            const SqpResult r = solve(m, opts);
+            // Known defect: the status is kInfeasible today, wrong as well, so it is not asserted.
+            EXPECT_FALSE(r.infeasibility_certified) << "c = " << c << ", row scaling " << scaled
+                                                    << ", x = " << r.x(0) << ": " << r.message;
+        }
+    }
+}
+
 TEST(InfeasibilityFlag, TheRowsAreTheCallersOnAScaledSolve) {
     for (const bool rows : {true, false}) {
         SCOPED_TRACE(rows ? "row scaling" : "column scaling");
