@@ -1067,6 +1067,31 @@ TEST_F(HeldTogether, NotBeforeTheLastOneHasHadItsTurn) {
     }
 }
 
+// The QP of MayNotJoin.HeldWithASignThatTheNormsHide, and x4 brings no bound either. After their
+// turns x3 has the multiplier 2^-26, and only a column solve shows its sign. Then they join.
+TEST_F(HeldTogether, WithASignThatTheNormsHide) {
+    const double third = 1.0 / 3.0;
+    Qp q{{{third, 0.0, 0.0, 0.0, 0.0},
+          {0.0, 0.5, 0.5, 0.5, 0.5},
+          {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
+         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+         {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1.0, 0.0, 0.0, -0x1p-21, -1.5 * 0x1p-22};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic,    S::kBasic,    S::kBasic,    S::kNonbasic,
+                          S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(8, NonbasicSide::kLower);
+    std::vector<Point> h(5, Point(5, 0.0));
+    h[3][3] = h[4][4] = 1.0;
+    h[3][4] = h[4][3] = 0.5;
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(released(), (Labels{3, 4, 3, 4}));
+    EXPECT_EQ(r.reduced.joined_together, 2);
+    EXPECT_EQ(r.reduced.stops_no_sign, 0);
+    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
 // x2 is held within the tolerance and asks for no step. No factor is found with it. The other two
 // have had their turn, and join without it.
 TEST_F(HeldTogether, NotOneThatHadNoTurn) {
@@ -1171,21 +1196,22 @@ TEST_F(HeldTogether, AsManyAsThereIsRoomFor) {
     EXPECT_EQ(r.reduced.stops_after_together, 0);
 }
 
-// The end point of the second step of x1 is refused. x1 goes back and is left aside, and so the
-// second chance comes before x0, which has had its turn, joins.
+// Three of them, and the end point of the second step of x2 is refused. x2 goes back and is left
+// aside. x0 has work again and has had its turn, but the second chance comes before any of them
+// join.
 TEST_F(HeldTogether, NotBeforeTheChanceOfOneLeftAside) {
-    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
-    q.cost = {-1.5, -1.5};
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -2.0, -2.0};
     bool refused = false;
     Phase::refuses_end_point = [&] {
-        return released().size() == 4 && !std::exchange(refused, true);
+        return released().size() == 6 && !std::exchange(refused, true);
     };
-    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    const KernelResult r = solve(q, {{1.0, 0.5, 0.5}, {0.5, 1.0, 0.5}, {0.5, 0.5, 1.0}});
     EXPECT_TRUE(refused);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.optimality.releases_put_back, 1);
     EXPECT_EQ(r.optimality.second_ledgers, 1);
-    EXPECT_EQ(r.reduced.joined_together, 2);
+    EXPECT_EQ(r.reduced.joined_together, 3);
 }
 
 // The release of x2 is refused until the second chance is taken. Joined together the two would end
