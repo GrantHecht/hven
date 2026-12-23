@@ -179,6 +179,10 @@ TEST(KernelOptimalityRatio, TheSmallestLabelIsNoWeakPivot) {
     EXPECT_EQ(optimality_ratio(sides, 4.0, {}, SideOrder::kSmallestLabel).blocker, 1);
     sides = {bound(3, 0.0, 1e-10), bound(4, 0.0, 1.0)};
     EXPECT_EQ(optimality_ratio(sides, 4.0, {}, SideOrder::kSmallestLabel).blocker, 1);
+    // The limit that holds for every pivot stands beside that one.
+    const double least = kPivotTolerance * 4.0;
+    sides = {bound(3, 0.0, 0.5 * least), bound(4, 0.0, 2.0 * least)};
+    EXPECT_EQ(optimality_ratio(sides, 4.0, {}, SideOrder::kSmallestLabel).blocker, 1);
     // A larger rate that the step does not reach does not count.
     sides = {bound(3, 0.0, 1.0), bound(2, -1.0, 0x1p21), bound(4, 0.0, 2.0)};
     EXPECT_EQ(optimality_ratio(sides, 0x1p21, {}, SideOrder::kSmallestLabel).blocker, 0);

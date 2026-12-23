@@ -1093,10 +1093,96 @@ TEST(KernelArithmetic, TheErrorOfALongRowCounts) {
     ASSERT_NE(dy_sign(missed), 0);
     EndCase c;
     c.row(rounded, std::vector<double>(n, 0.1), rounded);
+    c.row(-kInf, std::vector<double>(n, 1e-30), kInf); // a later row does not hide its error
     const ObjectiveRange r = c.violations(x, none, all);
     EXPECT_EQ(r.lo, 0.0);
     EXPECT_GE(r.hi, std::fabs(rounded - static_cast<double>(n) * 0.1));
     EXPECT_LT(r.hi, 1e-6);
+}
+
+// The weight of a column against exact arithmetic: Gamma of its row times each entry.
+TEST(KernelArithmetic, AWeightIsNoSmallerThanItsSum) {
+    Draw draw(20261224);
+    for (int trial = 0; trial < 500; ++trial) {
+        const auto n = static_cast<std::size_t>(1 + draw.below(4));
+        std::vector<Dyadic> exact(n, dy_zero());
+        std::vector<double> size(n, 0.0);
+        EndCase c;
+        for (Index i = 1 + draw.below(3); i > 0; --i) {
+            std::vector<double> entries(n);
+            Index count = 0;
+            for (double &a : entries) {
+                a = std::ldexp(static_cast<double>(1 + draw.below(Index{1} << 53)), -53);
+                a = draw.below(4) == 0 ? 0.0 : draw.below(2) == 0 ? a : -a;
+                count += static_cast<Index>(a != 0.0);
+            }
+            for (std::size_t j = 0; j < n; ++j) {
+                const double a = std::fabs(entries[j]);
+                exact[j] = dy_add(exact[j], dy_mul(decode(gamma_up(count)), decode(a)));
+                size[j] += gamma_up(count) * a;
+            }
+            c.row(-kInf, entries, kInf);
+        }
+        std::vector<double> weight(n, -1.0);
+        activity_error_weights(c.rows(), weight);
+        for (std::size_t j = 0; j < n; ++j) {
+            EXPECT_GE(dy_cmp(decode(weight[j]), exact[j]), 0) << trial;
+            EXPECT_LE(weight[j], size[j] * (1.0 + 0x1p-48)) << trial;
+        }
+    }
+}
+
+// Without a violation the upper end is the error: no smaller than the exact sum of the products.
+TEST(KernelArithmetic, TheErrorIsNoSmallerThanItsSum) {
+    const std::size_t n = 20001;
+    const std::vector<double> none(n, -kInf);
+    const std::vector<double> all(n, kInf);
+    EndCase c;
+    c.row(-kInf, std::vector<double>(n, 1.0), kInf);
+    std::vector<double> weight(n);
+    activity_error_weights(c.rows(), weight);
+    for (const double value : {0.1, 0.2, 0.3, 0.6, 0.7, 0.9, 1.1, 1.3}) {
+        const std::vector<double> x(n, value);
+        const Dyadic exact =
+            dy_mul(dy_mul(decode(weight[0]), decode(value)), decode(static_cast<double>(n)));
+        const ObjectiveRange r = c.violations(x, none, all);
+        EXPECT_EQ(r.lo, 0.0);
+        EXPECT_GE(dy_cmp(decode(r.hi), exact), 0) << value;
+        EXPECT_LE(r.hi, weight[0] * value * static_cast<double>(n) * (1.0 + 1e-10));
+    }
+}
+
+// The violations stand where one of the partial sums gets them all, in each of them once.
+TEST(KernelArithmetic, EnclosesASumOfViolationsInOnePlaceOfFour) {
+    const std::size_t n = 40000;
+    const Dyadic sum = dy_mul(decode(0.1), decode(static_cast<double>(n / 4)));
+    for (std::size_t place = 0; place < 4; ++place) {
+        SCOPED_TRACE(place);
+        std::vector<double> x(n, 0.0);
+        for (std::size_t j = place; j < n; j += 4) {
+            x[j] = 0.1;
+        }
+        const ObjectiveRange r =
+            EndCase{}.violations(x, std::vector<double>(n, -kInf), std::vector<double>(n, 0.0));
+        EXPECT_LE(dy_cmp(decode(r.lo), sum), 0);
+        EXPECT_GE(dy_cmp(decode(r.hi), sum), 0);
+    }
+}
+
+// Each product is a quarter of the smallest number and is lost: with many rows of one column the
+// violations add up to more than one such number for each column.
+TEST(KernelArithmetic, EveryLostProductCounts) {
+    const int rows = 100;
+    EndCase c;
+    for (int i = 0; i < rows; ++i) {
+        c.row(-kInf, {0x1p-540}, 0.0);
+    }
+    for (const int way : {0, 1}) {
+        const ObjectiveRange r = c.violations({0x1p-536}, {-kInf}, {kInf}, way);
+        EXPECT_EQ(r.lo, 0.0);
+        EXPECT_GE(r.hi, rows / 4 * 0x1p-1074);
+        EXPECT_LT(r.hi, 1e-300);
+    }
 }
 
 // The products are lost, and with them the violation of the row.
@@ -1116,12 +1202,13 @@ TEST(KernelArithmetic, AViolationThatIsNotKnownHasInfiniteEnds) {
     c.row(-1.0, {1e300, -1e300}, 1.0);
     const std::vector<double> none(2, -kInf);
     const std::vector<double> all(2, kInf);
-    const auto unknown = [&](const std::vector<double> &x) {
-        const ObjectiveRange r = c.violations(x, none, all);
+    const auto unknown = [&](const std::vector<double> &x, int way = 0) {
+        const ObjectiveRange r = c.violations(x, none, all, way);
         return r.lo == -kInf && r.hi == kInf;
     };
     EXPECT_FALSE(unknown({1e-20, 1e-20}));
-    EXPECT_TRUE(unknown({1e10, 1e10})); // the products overflow
+    EXPECT_TRUE(unknown({1e10, 1e10}));    // the products overflow
+    EXPECT_TRUE(unknown({1e10, 1e10}, 1)); // the activity is inf - inf, which violates no side
     EXPECT_TRUE(unknown({1e10, 0.0}));
     for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
         EXPECT_TRUE(unknown({bad, 0.0}));

@@ -605,6 +605,18 @@ TEST_F(PlaceOfPhaseOne, HasTheMoveOfTheRowSides) {
     EXPECT_NEAR(s.sums.back().hi, moved, 1e-16);
 }
 
+// The row is violated by 1, and its activity is the difference of two large numbers: what that may
+// be off by is far more than the rounding of the violation.
+TEST_F(PlaceOfPhaseOne, TheValueAllowsForTheErrorOfTheActivities) {
+    const Qp q{{{1.0, -1.0}}, {{1.0, kInf}}, {{0x1p20, 0x1p21}, {0x1p20, 0x1p21}}};
+    const Seen s = see(q, {kOff, kOff, kIn});
+    const hc::ObjectiveRange &sum = s.sums[0];
+    EXPECT_GT(sum.lo, 0.25);
+    EXPECT_LE(sum.lo, 1.0);
+    EXPECT_GT(sum.hi - sum.lo, 0x1p-33);
+    EXPECT_LT(sum.hi - sum.lo, 0x1p-27);
+}
+
 // Each label is at 0 and lowers the violation, x2 the most. All are refused at first.
 class SecondChanceOfPhaseOne : public LedgerOfPhaseOne {
   protected:
