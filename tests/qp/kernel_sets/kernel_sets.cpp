@@ -106,7 +106,7 @@ std::optional<int> number(std::string_view text) {
 std::optional<double> positive(const char *text) {
     char *end = nullptr;
     const double out = std::strtod(text, &end);
-    if (end == text || *end != '\0' || !(out > 0.0 && finite(out))) {
+    if (end == text || *end != '\0' || !(out > 0.0 && is_finite(out))) {
         return std::nullopt;
     }
     return out;
