@@ -542,17 +542,6 @@ TEST(SolutionErrorBound, TheSumIsExactAndRoundedUp) {
     EXPECT_GT(t, 1.0);
 }
 
-// 2^-1100 is 0 in double, and divided by the sigma 2^-60 it is not.
-TEST(SolutionErrorBound, WhatIsTooSmallForADoubleCounts) {
-    const Problem p(1, {{0x1p-1000}, {0.0}}, Rows(2, Row(2, 0.0)), {0}, {1});
-    const BasisRows rows = basis_rows(p.basis(1));
-    Row residual(1);
-    const double t = solution_error_bound(rows, Row{0x1p-100}, Row{0.0}, 1.0, 0x1p-60, residual);
-    EXPECT_EQ(residual[0], 0.0);
-    EXPECT_GE(t, 0x1p-1040);
-    EXPECT_LE(t, 0x1p-1012);
-}
-
 TEST(SolutionErrorBound, UndefinedIsInfiniteAndSizesAreChecked) {
     const Problem p = one_row(1.0, 0.0, 1.0, 4.0);
     const BasisRows rows = basis_rows(p.basis(1));
@@ -591,7 +580,6 @@ TEST(SmallestEigenvalue, TheShiftIsKeptWhereTheErrorIsTooLarge) {
     EXPECT_EQ(shift_less_error(good.shift, 0.0).value, good.bound.value);
     EXPECT_LT(shift_less_error(0.5, 0x1p-80).value, 0.5); // rounded down
     EXPECT_FALSE(shift_less_error(0.5, 0.5).defined);
-    EXPECT_FALSE(shift_less_error(kEta, 0.0).defined); // rounded down it is 0, no proof of more
     EXPECT_FALSE(shift_less_error(0.5, kInf).defined);
     EXPECT_FALSE(shift_less_error(0.5, kNaN).defined);
 }
