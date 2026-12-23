@@ -37,6 +37,16 @@ ReleaseLedger::Line *ReleaseLedger::find(const PlaceKey &place, Index label) {
     return nullptr;
 }
 
+// The ledger can refuse every label, and then none is written. So it is found here that it is on.
+void ReleaseLedger::look(const cert::ObjectiveRange &value) {
+    const bool on = full() || !passes_the_milestone(value);
+    if (on && !on_) {
+        ++counters_.switched_on;
+        counters_.on_at = counters_.on_at == 0 ? released_ + 1 : counters_.on_at;
+    }
+    on_ = on;
+}
+
 bool ReleaseLedger::refuses(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
                             Index iteration) {
     if (full()) {
@@ -49,12 +59,14 @@ bool ReleaseLedger::refuses(const PlaceKey &place, Index label, const cert::Obje
     if (lower(value, *line) || line->resets < resets_) {
         return false;
     }
+    refused_ = true;
     counters_.refused_after_return += line->iteration <= returned_ ? 1 : 0;
     return true;
 }
 
 bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
                           Index iteration) {
+    ++released_;
     if (full()) {
         return false;
     }
@@ -80,15 +92,28 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
             ++counters_.unpaid;
         }
         line->iteration = iteration;
+        take_milestone(label, value);
         return true;
     }
     *line = {place, label, value.lo, value.hi, stretch_, iteration, steps_, resets_};
+    take_milestone(label, value);
     return true;
+}
+
+void ReleaseLedger::take_milestone(Index label, const cert::ObjectiveRange &value) {
+    if (!passes_the_milestone(value)) {
+        return;
+    }
+    milestone_ = {{}, label, value.lo, value.hi, stretch_, 0, steps_, 0};
+    ++counters_.milestones;
+    free_ = free_releases_;
+    real_ = false;
 }
 
 void ReleaseLedger::clear() {
     std::fill(table_.begin(), table_.end(), Line{});
     lines_ = 0;
+    free_ = 0;
 }
 
 void ReleaseLedger::grow() {

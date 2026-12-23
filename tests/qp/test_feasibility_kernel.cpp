@@ -698,7 +698,8 @@ TEST(FeasibilityKernel, ALabelWithoutARealDescentIsPassedOver) {
     EXPECT_EQ(s.r.status, KernelStatus::kInfeasible);
     EXPECT_EQ(s.r.counters.phase1_ineligible_slope, 2);
     // A label that was only tried is not written into the ledger.
-    EXPECT_EQ(s.r.phase1_ledger.lines, static_cast<Index>(s.of(T::kStep).size()));
+    EXPECT_EQ(s.r.phase1_ledger.lines + s.r.phase1_ledger.unread,
+              static_cast<Index>(s.of(T::kStep).size()));
     EXPECT_EQ(s.r.counters.phase1_optimum_ineligible, 1);
     EXPECT_EQ(s.r.counters.phase1_optimum_subtol, 0);
 }

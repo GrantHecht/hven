@@ -471,6 +471,12 @@ class Solve {
     // Gives up the step, or puts the carried label back, or holds it if it has moved or has passed
     // a side, and the others have their turn.
     Work drop_step();
+    // The label has gone back to what it was without a step: with this x, factor and basis it would
+    // do so again. The others have their turn. Not for a label that is held because a side was
+    // added: it has not been tried.
+    void set_aside(Index l);
+    // The carried label was held before its release and has not moved since.
+    [[nodiscard]] bool goes_back_to_held() const;
     // Whether a label was put back so at this x, with this factor and basis.
     [[nodiscard]] bool is_set_aside(Index l) const;
     // The label of the stop becomes nonbasic at its side, at the present x.
@@ -584,7 +590,8 @@ class Solve {
     // values are compared.
     struct Phase1Releases {
 #ifdef HVEN_TESTING
-        ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines};
+        ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines,
+                             testing::OptimalityPhaseSeam::free_releases};
 #else
         ReleaseLedger ledger;
 #endif
@@ -592,6 +599,7 @@ class Solve {
         cert::ObjectiveRange value{};
         std::vector<double> weight; // of activity_error_weights; empty: not formed yet
         Index iteration = 0;
+        std::array<bool, 3> events{}; // that had changed the value when it was last asked for
         bool refused = false; // in the last pricing pass a label was passed over for its line
     };
     Phase1Releases one_;

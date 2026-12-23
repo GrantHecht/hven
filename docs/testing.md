@@ -1822,7 +1822,9 @@ under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeam
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
 `SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
 `LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
-`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`).
+`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
+`AskedNewtonStep.*`, `AskedStepAtABound.*`, `StepWithinNoise.*`, `Ledger.*`, `LedgerOfPhaseOne.*`, `LeastIndex.*`,
+`PlaceOfPhaseOne.*`, `SecondChance*.*`).
 They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
@@ -1854,6 +1856,9 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   the run is over all of them, and `label` is the first.
 * `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
   as every other refusal ends there.
+* `ledger` leaves the ledger of releases out, or its refusals alone, `ledger_lines` gives it room for a few lines, and
+  `free_releases` says how many releases after a milestone are not read, in both phases: with 0 each one is.
+  `refuses(label)` refuses the release of a label as a line would, where the release is read.
 * `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
   known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
   it.
@@ -1881,6 +1886,10 @@ chosen place shows what is said of the point there, not that the loop would have
   curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
   leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
   its minimizer, and does not go back as by column.
+* A label that is held because another side was added is not marked as one whose step cannot be made: it has not been
+  tried. No test tells the two apart. In the one that comes nearest, `ASideWithoutAFactorHoldsTheReleasedLabel`,
+  such a mark would be void before the next choice, because the step to the side has changed the labels of the factor.
+  An end is not in danger: the mark is void on new factors, which each end asks for.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units

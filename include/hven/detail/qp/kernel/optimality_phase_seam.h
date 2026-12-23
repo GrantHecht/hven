@@ -19,8 +19,9 @@
 // ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
 // loop's run over the labels of the factor fail; on_bound sees what is kept of it; on_trial alters
 // the run before one joins. loses and is_late take away what the Newton step of these labels rests
-// on. repeats makes a part of an iteration do nothing but ask for another one. ledger, refuses and
-// ledger_lines change the ledger of releases. Everything that follows is the production code.
+// on. repeats makes a part of an iteration do nothing but ask for another one. ledger, refuses,
+// ledger_lines and free_releases change the ledger of releases. Everything that follows is the
+// production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -53,10 +54,13 @@ struct OptimalityPhaseSeam {
     /// that a solve with the rule and one without it do the same work beside it; or not at all.
     enum class Ledger { kOn, kNoRefusal, kOff };
     static inline thread_local Ledger ledger = Ledger::kOn;
-    /// Asked for each label that could be released: true refuses it as if it had a line.
+    /// Asked for each label that could be released, where the release is read: true refuses it as
+    /// if it had a line.
     static inline thread_local std::function<bool(cert::Index)> refuses{};
     /// Its size in lines, read when a solve begins.
     static inline thread_local std::size_t ledger_lines = kernel::ReleaseLedger::kMostLines;
+    /// The releases after a milestone that are not read, of both phases, read when a solve begins.
+    static inline thread_local std::int64_t free_releases = kernel::ReleaseLedger::kFreeReleases;
 
     static inline thread_local std::function<void(std::span<double>, bool)> on_multipliers{};
     /// May alter the multipliers of the second solve before they are compared with the first ones.
@@ -121,6 +125,7 @@ struct OptimalityPhaseSeam {
         ledger = Ledger::kOn;
         refuses = nullptr;
         ledger_lines = kernel::ReleaseLedger::kMostLines;
+        free_releases = kernel::ReleaseLedger::kFreeReleases;
         on_multipliers = nullptr;
         on_refinement = nullptr;
         on_second_solve = nullptr;

@@ -119,11 +119,15 @@ struct OptimalityState {
     std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // By label: its step cannot be made here. Whether an end needs it is asked at the choice. The
-    // mark holds like `stationary` for one x, one set of labels of the factor and one
-    // factorization, but a release does not clear it: the other labels have their turn.
+    // By label: it has gone back without a step, or its step cannot be made here. Whether an end
+    // needs it is asked at the choice. The mark holds like `stationary` for one x, one set of
+    // labels of the factor and one factorization, but a release does not clear it: the other labels
+    // have their turn.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
+    // For the report: how often x has changed, by label the count at which it went back so last.
+    basis::Index moves_of_x = 0;
+    std::vector<basis::Index> went_back_at;
     basis::Index aside_factorization = 0;
     basis::Index aside_updates = 0;
     bool only_aside = false; // of the last choice: they alone, and no refused label, forbid an end
@@ -157,7 +161,8 @@ struct OptimalityState {
     // The releases of the whole solve, but for the second chance. `place` and `value` are those of
     // the present choice: the working sides and the held labels, and the objective.
 #ifdef HVEN_TESTING
-    ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines};
+    ReleaseLedger ledger{testing::OptimalityPhaseSeam::ledger_lines,
+                         testing::OptimalityPhaseSeam::free_releases};
 #else
     ReleaseLedger ledger;
 #endif

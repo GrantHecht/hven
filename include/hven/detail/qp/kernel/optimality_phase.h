@@ -45,7 +45,7 @@
 ///     bound of the curvature is found with it, and is held if not. Held so, it is released again,
 ///     by both rules, only when there is no other. If its direction leads uphill off its side, it
 ///     is put back, and the next iteration makes the Newton step, however small the multipliers of
-///     the labels of the factor are;
+///     the labels of the factor are. If that step is not made, the label is passed over at this x;
 ///   - labels that were held so and have a term with each other come nearer to the minimizer over
 ///     all of them only in alternating steps. When each one with work has had a turn, or is
 ///     refused or put back after the second chance (below), and nothing else has happened in
@@ -82,10 +82,11 @@
 /// one for the inverse of the basis. Where the basis layer has proved none, which is the rule, its
 /// estimate stands in, and the sign is likely, not proved.
 ///
-/// Cycling. A release writes the working sides, the held labels and its own label into a ledger,
-/// with the objective. The same line is not used again unless the objective is lower, but for one
-/// time after a reset that moved x; the label is passed over then. So the releases of a solve are
-/// bounded in number, through resets and repairs too. How often the sequence can be reset is
+/// Cycling. Where the objective has not fallen for some releases, a release writes the working
+/// sides, the held labels and its own label into a ledger, with the objective. The same line is not
+/// used again unless the objective is lower, but for one time after a reset that moved x; the label
+/// is passed over then. What a milestone is stands in release_ledger.h. So the releases of a solve
+/// are bounded in number, through resets and repairs too. How often the sequence can be reset is
 /// bounded by the iteration limit alone. A label whose direction goes uphill off its side is put
 /// back before any step, and the labels of the factor take a Newton step first. If every label is
 /// passed over, once in a solve an empty ledger is begun and the smallest labels are taken, in and

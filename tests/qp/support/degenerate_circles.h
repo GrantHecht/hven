@@ -78,6 +78,31 @@ struct CircleOfPhaseOne : LabelledProblem {
     }
 };
 
+// With the smallest label first and a tolerance on the prices this goes round, also in exact
+// arithmetic: (x3, x1), (x4, x2), (x5, x3), (x0, x4), (x1, x5), (x2, x0), and again. x0 leads on,
+// but at the second and the third basis its price is within the tolerance. The price of x6 is
+// always -2; it leads to a feasible point, but the smallest label never comes to it.
+struct CircleOfLeastIndex : LabelledProblem {
+    // The last row has the scale 1/64, and phase 1 works to ten times the tolerance: in the units
+    // of that row the limit of a price is 1. The smallest price that counts is 4/3, the largest
+    // that does not 3/4.
+    static constexpr double kOptimalityTolerance = 1.0 / 640.0;
+    CircleOfLeastIndex()
+        : LabelledProblem(Qp{{{0.0, -4.0, -4.0, 0.0, -8.0, -2.0, 0.0},
+                              {-0.75, 6.0, 2.0, 3.0, -24.0, -4.0, 0.0},
+                              {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0},
+                              {0.25, 0.0, -2.0, -4.0, 32.0, 3.0, -2.0}},
+                             {{0.0, 0.0}, {0.0, 0.0}, {-kInf, 1.0}, {-kInf, -0.25}},
+                             std::vector<Qp::Sides>(7, {0.0, kInf})},
+                          {1, 2, 9, 10}) {}
+    [[nodiscard]] detail::kernel::KernelResult
+    solve(double tolerance = kOptimalityTolerance) const {
+        detail::kernel::KernelInput in = q.input();
+        in.optimality_tolerance = tolerance;
+        return detail::kernel::find_feasible_point(in, start(), options);
+    }
+};
+
 // Beale's problem with the coefficient of one slack changed from 2 to 129/64, with which no
 // rounding breaks a tie. (x3, x1), (x4, x2), (x5, x3), (x6, x4), (x1, x5), (x2, x6): then every
 // label that could be released has been released in the same place. The minimizer is

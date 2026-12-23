@@ -35,7 +35,10 @@ using Point = std::vector<double>;
 
 class DualRuleSeams : public ::testing::Test {
   protected:
-    void SetUp() override { Phase::reset(); }
+    void SetUp() override {
+        Phase::reset();
+        Phase::free_releases = 0; // the seam that refuses a release is asked at each one
+    }
     void TearDown() override { Phase::reset(); }
     // No step has a certificate, whichever way it is read.
     static void refuse_descent() {

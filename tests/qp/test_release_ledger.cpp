@@ -408,92 +408,312 @@ TEST(ReleaseLedger, FindsEveryLineAmongThoseOfOtherPlaces) {
     EXPECT_GT(ledger.counters().comparisons, ledger.counters().other_places);
 }
 
-// ---- the key in a solve ------------------------------------------------------------------------
+// ---- milestones ---------------------------------------------------------------------------------
 
-// x0 goes to 1, x1 goes to 1, and then x0 comes back to 1/2: it is released at its lower and at its
-// upper side, in two places.
-TEST(ReleaseLedger, TheSideBelongsToThePlace) {
-    Qp q{{}, {}, {kUnit, kUnit}};
-    q.cost = {-3.0, -2.9};
-    const std::vector<hc::Index> outer{0, 2, 4};
-    const std::vector<hc::Index> inner{0, 1, 0, 1};
-    const Point values{1.0, 2.5, 2.5, 0.25};
-    const KernelResult r = solve(q, {2, outer.data(), inner.data(), values.data()});
-    expect_optimal(r, {0.5, 1.0}, 1e-15);
-    EXPECT_EQ(r.optimality.released, 3);
-    EXPECT_EQ(r.optimality.ledger_lines, 3);
-    EXPECT_EQ(r.optimality.ledger_comparisons, 0);
-    EXPECT_EQ(r.optimality.ledger_steps, 3);
-    EXPECT_EQ(r.optimality.ledger_stretches, 1);
-}
-
-// There is room for x0 and x1, so x2 and x3 are held. x2 moves and takes x0 and x1 to their upper
-// bounds; that makes room for it and for x3. x3 and x4 are then released with the same working
-// sides, x4 with no label held any more.
-TEST(ReleaseLedger, TheHeldLabelsBelongToThePlace) {
-    Qp q{{}, {}, {{-1.0, 0.8}, {-1.0, 0.8}, kFree, kFree, {0.0, 0.5}}};
-    q.cost = {0.0, 0.0, -12.0, -3.0, -1.0};
-    const std::vector<hc::Index> outer{0, 2, 4, 7, 8, 9};
-    const std::vector<hc::Index> inner{0, 2, 1, 2, 0, 1, 2, 3, 4};
-    const Point values{10.0, -8.0, 10.0, -4.0, -8.0, -4.0, 9.0, 1.0, 1.0};
-    KernelInput in = q.input();
-    in.hessian = {5, outer.data(), inner.data(), values.data()};
-    KernelStart start;
-    start.kind = StartKind::kWarm;
-    start.labels.state.assign(5, LabelState::kSuperbasic);
-    start.labels.state[4] = LabelState::kNonbasic;
-    start.labels.side.assign(5, NonbasicSide::kLower);
-    KernelOptions options;
-    options.superbasic_limit = 2;
-    std::vector<Index> released;
-    options.trace = [&](const TraceEvent &e) {
-        if (e.kind == TraceKind::kEnter) {
-            released.push_back(e.label);
+// One release and what a phase does for it: whether it is read, and whether the ledger refuses it.
+// A label that is refused is not released.
+struct Reader {
+    explicit Reader(std::int64_t free, std::size_t most = ReleaseLedger::kMostLines)
+        : ledger(most, free) {
+        ledger.begin_stretch();
+    }
+    // The index of the release is its iteration.
+    bool release(Index label, const hc::ObjectiveRange &value) {
+        ++iteration;
+        if (!ledger.reads()) {
+            ledger.pass();
+            return true;
         }
+        const PlaceKey place = key({{label, Role::kAtLower}});
+        ledger.look(value);
+        if (ledger.refuses(place, label, value, iteration)) {
+            return false;
+        }
+        (void)ledger.write(place, label, value, iteration);
+        return true;
+    }
+    void real_step() {
+        ledger.count_step();
+        ledger.note_real_step();
+    }
+    void reset() {
+        ledger.begin_stretch();
+        ledger.count_reset();
+    }
+    [[nodiscard]] const LedgerCounters &counters() const { return ledger.counters(); }
+    ReleaseLedger ledger;
+    Index iteration = 0;
+};
+
+// The first release is a milestone. After it N are not read, and the next one is the next milestone
+// if a real step was made and the value is lower, by its ends or by the step in the same stretch.
+TEST(Milestone, ComesWhereTheValueIsLowerAfterARealStep) {
+    const double inf = kInf;
+    struct Case {
+        const char *what;
+        hc::ObjectiveRange value;
+        bool real;
+        bool counted; // the step
+        bool stretch; // a new one after it
+        bool milestone;
     };
-    const KernelResult r = minimize(in, start, options);
-    expect_optimal(r, {0.8, 0.8, 2.4, 3.0, 0.5}, 1e-14);
-    EXPECT_EQ(released, (std::vector<Index>{2, 3, 4}));
-    EXPECT_EQ(r.optimality.released_held, 2);
-    EXPECT_EQ(r.optimality.ledger_lines, 3);
-    EXPECT_EQ(r.optimality.ledger_comparisons, 0);
+    for (const Case &c :
+         {Case{"lower by the ends", {0.0, 1.9}, true, false, false, true},
+          Case{"so after a new stretch", {0.0, 1.9}, true, true, true, true},
+          Case{"lower by the step", {2.0, 3.0}, true, true, false, true},
+          Case{"the same", {2.0, 3.0}, true, false, false, false},
+          Case{"the step before a new stretch", {2.0, 3.0}, true, true, true, false},
+          Case{"a tie", {0.0, 2.0}, true, false, false, false},
+          Case{"they overlap", {0.0, 2.5}, true, false, false, false},
+          Case{"not known", {-inf, inf}, true, false, false, false},
+          Case{"without a real step", {0.0, 1.9}, false, false, false, false},
+          Case{"nor by a counted one", {0.0, 1.9}, false, true, false, false}}) {
+        SCOPED_TRACE(c.what);
+        Reader r(3);
+        EXPECT_TRUE(r.ledger.reads());
+        EXPECT_TRUE(r.release(0, {2.0, 3.0}));
+        EXPECT_EQ(r.counters().milestones, 1);
+        for (Index k = 1; k <= 3; ++k) {
+            EXPECT_FALSE(r.ledger.reads());
+            EXPECT_TRUE(r.release(k, {2.0, 3.0}));
+        }
+        EXPECT_TRUE(r.ledger.reads());
+        if (c.real) {
+            r.ledger.note_real_step();
+        }
+        if (c.counted) {
+            r.ledger.count_step();
+        }
+        if (c.stretch) {
+            r.ledger.begin_stretch();
+        }
+        EXPECT_TRUE(r.release(4, c.value));
+        EXPECT_EQ(r.counters().milestones, c.milestone ? 2 : 1);
+        EXPECT_EQ(r.ledger.reads(), !c.milestone);
+        EXPECT_EQ(r.counters().switched_on, c.milestone ? 0 : 1);
+        EXPECT_EQ(r.counters().on_at, c.milestone ? 0 : 5);
+        EXPECT_EQ(r.counters().unread, 3);
+        EXPECT_EQ(r.counters().lines_max, 2);
+        // A real step counts for one milestone only.
+        if (c.milestone) {
+            for (Index k = 1; k <= 3; ++k) {
+                EXPECT_TRUE(r.release(k, {-9.0, -8.0}));
+            }
+            EXPECT_TRUE(r.release(5, {-9.0, -8.0}));
+            EXPECT_EQ(r.counters().milestones, 2);
+            EXPECT_EQ(r.counters().on_at, 9);
+        }
+    }
 }
 
-// ---- a reset in between ------------------------------------------------------------------------
+// The steps counted before it do not make a later value lower.
+TEST(Milestone, KnowsTheStepsBeforeIt) {
+    Reader r(0);
+    r.real_step();
+    r.real_step();
+    EXPECT_TRUE(r.release(0, {2.0, 3.0}));
+    r.ledger.note_real_step(); // not counted
+    EXPECT_TRUE(r.release(1, {2.0, 3.0}));
+    EXPECT_EQ(r.counters().milestones, 1);
+    r.real_step();
+    EXPECT_TRUE(r.release(2, {2.0, 3.0}));
+    EXPECT_EQ(r.counters().milestones, 2);
+}
 
-// Number 6030 of the random problems near the limits (support/kernel_random_problems.h) with the
-// cost of tool kernel_dump. The slack of row 2 is released and the step ends at row 0. The reset
-// before the end moves x, the end point fails, and phase 1 exchanges the two slacks back. Then the
-// same slack is to be released with the same working sides, at an objective that is not lower. Now
-// the reset passes, and x is optimal.
-TEST(ReleaseLedger, Problem6030IsReleasedOnceMoreAfterTheReset) {
-    Qp q{{{0.0, -0x1.0c6f7a0b5ed8dp-21, 0.0},
-          {0x1.421f5f40d8376p-22, -0x1.421f5f40d8376p-23, 0x1.3ca8cb153a753p-37},
-          {0x1.cccccccccccccp-1, 0.0, 0.0},
-          {0x1.3ca8cb153a753p-37, -0x1.3333333333333p-1, 0x1.a636641c4df19p-39}},
-         {{-0x1.421f5f40d8375p-23, -0x1.42a575785008dp-23},
-          {0x1.e38e1ecb65b3cp-23, 0x1.e38e1ecb65b3cp-23},
-          {0x1.92ce7f934e5f9p-1, kInf},
-          {-kInf, -0x1.713d49eb1bfc2p-3}},
-         {kUnit, kUnit, {0.0, 1024.0}}};
-    q.cost = {-2.0, -1.0, 2.0};
-    KernelStart start;
-    start.x = {0x1.bf901bf901bf9p-1, 0x1.33b3133b3133bp-2, 0x1.bc90dbc90dbc9p+9};
-    start.kind = StartKind::kSeeded;
-    constexpr auto kFreed = LabelState::kSuperbasic;
-    constexpr auto kOff = LabelState::kNonbasic;
-    constexpr auto kLow = NonbasicSide::kLower;
-    constexpr auto kUp = NonbasicSide::kUpper;
-    start.labels.state = {kFreed, kFreed, kOff, kFreed, kOff, kOff, kOff};
-    start.labels.side = {kUp, kLow, kLow, kUp, kUp, kUp, kUp};
-    const KernelResult r = minimize(q.input(), start, {});
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_EQ(r.optimality.releases_repeated, 1);
-    EXPECT_EQ(r.optimality.reentries, 1);
-    EXPECT_EQ(r.reduced.stops_passed_over, 0);
+// A release that uses up the repeat of its line can be a milestone too: the value is not lower than
+// in the line, but it is lower than at the last milestone.
+TEST(Milestone, CanBeAReleaseThatIsRepeated) {
+    Reader r(0);
+    EXPECT_TRUE(r.release(0, {5.0, 5.0}));
+    EXPECT_TRUE(r.release(1, {1.0, 1.0})); // no real step
+    EXPECT_EQ(r.counters().milestones, 1);
+    r.ledger.note_real_step();
+    r.reset();
+    EXPECT_TRUE(r.release(1, {1.0, 1.0}));
+    EXPECT_EQ(r.counters().repeats, 1);
+    EXPECT_EQ(r.counters().milestones, 2);
+}
+
+// Read until a milestone comes, and then not again: each release that is read stands in its line.
+TEST(Milestone, EndsAStretchInWhichEveryReleaseIsRead) {
+    Reader r(2);
+    for (Index k = 0; k < 6; ++k) {
+        EXPECT_TRUE(r.release(k, {2.0, 3.0}));
+    }
+    EXPECT_EQ(r.counters().on_at, 4);
+    EXPECT_EQ(r.counters().lines_max, 4);
+    r.real_step();
+    EXPECT_TRUE(r.release(6, {1.0, 1.5}));
+    EXPECT_FALSE(r.ledger.reads());
+    EXPECT_TRUE(r.release(7, {1.0, 1.5}));
+    EXPECT_TRUE(r.release(8, {1.0, 1.5}));
+    EXPECT_FALSE(r.release(6, {1.0, 1.5})); // read again, and it finds its line
+    EXPECT_EQ(r.counters().switched_on, 2);
+    EXPECT_EQ(r.counters().on_at, 4);
+}
+
+// A label goes round, and a reset lifts the value again after each real step that lowers it. By the
+// last fall alone nothing would ever be read. It is from the second reading on, for good.
+TEST(Milestone, ACircleGetsBelowOneOnlyOnce) {
+    Reader r(ReleaseLedger::kFreeReleases);
+    int refused = 0;
+    for (int lap = 1; lap <= 150; ++lap) {
+        r.ledger.begin_stretch();
+        refused += r.release(0, {1.0, 1.0}) ? 0 : 1;
+        r.real_step();
+    }
+    EXPECT_EQ(r.counters().on_at, 102);
+    EXPECT_EQ(r.counters().switched_on, 1);
+    EXPECT_EQ(r.counters().unread, 100);
+    EXPECT_EQ(r.counters().milestones, 1);
+    EXPECT_EQ(refused, 49);
+}
+
+// Six labels in a circle in which every step is one of the expanding tolerance alone: each lowers
+// the value by 1, and a reset lifts it to 0 again, after 5, 15, 25, ... steps. The releases 102,
+// 203 and so on are lower than each milestone before. They are none, because no step was a real
+// one.
+TEST(Milestone, IsNotReachedByStepsOfTheExpandingTolerance) {
+    for (const bool real : {false, true}) {
+        SCOPED_TRACE(real);
+        Reader r(ReleaseLedger::kFreeReleases);
+        int steps = 0;
+        int length = 5;
+        Index refused = 0;
+        for (Index k = 0; k < 160 && refused == 0; ++k) {
+            const double value = -static_cast<double>(steps);
+            refused = r.release(k % 6, {value, value}) ? 0 : k + 1;
+            if (++steps == length) {
+                r.reset();
+                steps = 0;
+                length += 10;
+            }
+            if (real && k + 1 == 101) {
+                r.ledger.note_real_step(); // just before release 102
+            }
+        }
+        if (real) {
+            EXPECT_EQ(r.counters().milestones, 2);
+            EXPECT_EQ(r.counters().on_at, 0);
+            EXPECT_EQ(refused, 0);
+        } else {
+            EXPECT_EQ(r.counters().milestones, 1);
+            EXPECT_EQ(r.counters().on_at, 102);
+            EXPECT_GT(refused, 102);
+            EXPECT_LT(refused, 140);
+        }
+    }
+}
+
+// Steps, stretches and resets are counted while nothing is read. A line from before is not taken
+// for a higher one, and has the repeat that a reset gives.
+TEST(Milestone, WhatHappensBetweenIsCountedAllTheSame) {
+    for (const bool moved : {false, true}) {
+        SCOPED_TRACE(moved);
+        Reader r(1);
+        EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+        EXPECT_FALSE(r.ledger.reads());
+        r.real_step();
+        r.ledger.begin_stretch();
+        if (moved) {
+            r.ledger.count_reset();
+        }
+        EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+        EXPECT_EQ(r.release(0, {1.0, 2.0}), moved);
+        EXPECT_EQ(r.counters().milestones, 1);
+        EXPECT_EQ(r.counters().repeats, moved ? 1 : 0);
+    }
+    Reader r(1);
+    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+    r.ledger.count_step();
+    EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+    EXPECT_TRUE(r.release(0, {1.0, 2.0})); // lower by the step
+}
+
+// After a refusal every release is read to the end, also where the ledger is emptied.
+TEST(Milestone, ThereIsNoneAfterARefusal) {
+    for (const bool emptied : {false, true}) {
+        SCOPED_TRACE(emptied);
+        Reader r(1);
+        EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+        EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+        EXPECT_FALSE(r.release(0, {1.0, 2.0}));
+        if (emptied) {
+            r.ledger.clear();
+        }
+        r.real_step();
+        EXPECT_TRUE(r.release(0, {-2.0, -1.0}));
+        EXPECT_TRUE(r.ledger.reads());
+        EXPECT_EQ(r.counters().milestones, 1);
+    }
+}
+
+// An emptied ledger is read at once, and its milestone still stands.
+TEST(Milestone, StandsWhereTheLedgerIsEmptied) {
+    Reader r(5);
+    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+    EXPECT_FALSE(r.ledger.reads());
+    r.ledger.clear();
+    EXPECT_TRUE(r.ledger.reads());
+    r.ledger.note_real_step();
+    EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+    EXPECT_EQ(r.counters().milestones, 1);
+    EXPECT_EQ(r.counters().on_at, 2);
+}
+
+// The phase lowers another function now: the next release is a milestone, whatever its value is.
+TEST(Milestone, IsDroppedWithItsFunction) {
+    Reader r(5);
+    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+    r.ledger.drop_milestone();
+    EXPECT_TRUE(r.ledger.reads());
+    EXPECT_TRUE(r.release(1, {7.0, 8.0}));
+    EXPECT_EQ(r.counters().milestones, 2);
+    EXPECT_EQ(r.counters().on_at, 0);
+    EXPECT_FALSE(r.ledger.reads());
+}
+
+// A full ledger is asked at each release, as before, and refuses nothing.
+TEST(Milestone, ThereIsNoneInAFullLedger) {
+    Reader r(1, 2);
+    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+    EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+    EXPECT_TRUE(r.release(2, {1.0, 2.0})); // the second line
+    ASSERT_TRUE(r.ledger.full());
+    r.real_step();
+    EXPECT_TRUE(r.release(3, {-2.0, -1.0}));
+    EXPECT_TRUE(r.ledger.reads());
+    EXPECT_EQ(r.counters().milestones, 1);
+}
+
+// So the ledger is on from there, also where the value is lower.
+TEST(Milestone, AFullLedgerIsOn) {
+    Reader r(1, 1);
+    EXPECT_TRUE(r.release(0, {1.0, 2.0}));
+    ASSERT_TRUE(r.ledger.full());
+    EXPECT_TRUE(r.release(1, {1.0, 2.0}));
+    r.real_step();
+    EXPECT_TRUE(r.release(2, {-2.0, -1.0}));
+    EXPECT_EQ(r.counters().milestones, 1);
+    EXPECT_EQ(r.counters().on_at, 3);
+}
+
+// A label that is written twice in an iteration gives no milestone the second time.
+TEST(Milestone, IsTakenOnceInAnIteration) {
+    ReleaseLedger ledger(ReleaseLedger::kMostLines, 0);
+    ledger.begin_stretch();
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    EXPECT_TRUE(ledger.write(here, 1, {1.0, 2.0}, 1));
+    ledger.note_real_step();
+    EXPECT_TRUE(ledger.write(here, 1, {-2.0, -1.0}, 1));
+    EXPECT_EQ(ledger.counters().milestones, 1);
 }
 
 // ---- degenerate circles ------------------------------------------------------------------------
+
+// No step of a circle has a length and no reset moves x, so its value has the same bits each time:
+// the first release is the only milestone, ReleaseLedger::kFreeReleases are not read, and from the
+// next one on each is. With every release read: seam/test_release_ledger_seams.cpp.
 
 TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
     const DegenerateCircle c;
@@ -506,22 +726,29 @@ TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
     // The first sequence of steps ends in the circle. That reset moves nothing and gives no repeat.
     EXPECT_GE(r.counters.resets_a, 1);
     EXPECT_EQ(r.optimality.releases_repeated, 0);
-    EXPECT_EQ(r.optimality.ledger_lines, r.optimality.released);
+    EXPECT_EQ(r.optimality.ledger_on_at, 102);
+    EXPECT_EQ(r.optimality.releases_unread, 100);
+    EXPECT_EQ(r.optimality.ledger_milestones, 1);
+    EXPECT_EQ(r.optimality.ledger_lines, r.optimality.released - 100);
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
 
-// Every label that could be released has been released in this place. With an empty ledger the
-// smallest labels lead on.
+// The ledger is read from another place of the circle on. From the first start every label that
+// could be released has been released there, and with an empty ledger the smallest labels lead on.
+// From the second one another label is left.
 TEST(DegenerateCircle, WhereEveryLabelIsPassedOverASecondLedgerIsBegun) {
     for (const std::vector<Index> &basic : CircleWithoutAWayOn::kStarts) {
+        const bool first = basic == CircleWithoutAWayOn::kStarts[0];
+        SCOPED_TRACE(first);
         const KernelResult r = CircleWithoutAWayOn(basic).solve();
         expect_optimal(r, {0.04, 0.0, 1.0, 0.0, 0.03, 0.0, 0.0}, 1e-14);
         // Its resets move nothing: they give no repeat, and only the second ledger leads on.
         EXPECT_GE(r.counters.resets_a, 1);
         EXPECT_EQ(r.optimality.releases_repeated, 0);
-        EXPECT_EQ(r.optimality.second_ledgers, 1);
+        EXPECT_EQ(r.optimality.second_ledgers, first ? 1 : 0);
         EXPECT_GE(r.optimality.releases_refused, 1);
-        EXPECT_GE(r.optimality.ledger_lines, 6);
+        EXPECT_EQ(r.optimality.ledger_on_at, 102);
+        EXPECT_EQ(r.optimality.releases_unread, 100);
         EXPECT_EQ(r.reduced.stops_passed_over, 0);
     }
 }
@@ -534,7 +761,8 @@ TEST(CircleOfPhaseOne, EndsAtTheFirstLabelOfTheSecondLap) {
     EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
     EXPECT_TRUE(accepts(p.q.input(), r.x));
     EXPECT_GE(r.phase1_ledger.refused, 1);
-    EXPECT_GE(r.phase1_ledger.lines, 6);
+    EXPECT_EQ(r.phase1_ledger.on_at, 102);
+    EXPECT_EQ(r.phase1_ledger.unread, 100);
     EXPECT_EQ(r.phase1_ledger.repeated, 0);
     EXPECT_EQ(r.phase1_ledger.unrecorded, 0);
     EXPECT_EQ(r.optimality.second_ledgers, 0);

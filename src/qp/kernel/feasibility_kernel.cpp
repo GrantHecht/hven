@@ -215,6 +215,7 @@ bool Solve::form_step(double alpha, std::span<const cert::Snap> snaps) {
 }
 
 void Solve::take_step() {
+    two_.moves_of_x += x_ != x_new_ ? 1 : 0;
     x_.swap(x_new_);
     refresh_activity();
 }
@@ -511,7 +512,8 @@ PlaceKey::Role Solve::side_role(Index l) const {
 
 // Formed anew each time, for the reason given at read_place(). The same working sides can stand
 // with other superbasic labels, after a repair or an opening. What changes the costs of the phase
-// or the sides that the value counts from belongs to the place too; each happens once at most.
+// or the sides that the value counts from belongs to the place too; each happens once at most. The
+// value is that of another function after it, which is not compared with the milestone.
 bool Solve::read_phase1_place() {
 #ifdef HVEN_TESTING
     using Rule = testing::OptimalityPhaseSeam;
@@ -519,6 +521,14 @@ bool Solve::read_phase1_place() {
         return false;
     }
 #endif
+    const std::array<bool, 3> events{release_used_, count_.bounds_opened > 0, sides_moved_};
+    if (one_.events != events) {
+        one_.events = events;
+        one_.ledger.drop_milestone();
+    }
+    if (!one_.ledger.reads()) {
+        return false;
+    }
     one_.place = {};
     const std::span<const LabelState> labels = states();
     for (Index l = 0; l < total(); ++l) {
@@ -527,7 +537,6 @@ bool Solve::read_phase1_place() {
             one_.place.add(l, s == LabelState::kNonbasic ? side_role(l) : PlaceKey::Role::kFree);
         }
     }
-    const std::array<bool, 3> events{release_used_, count_.bounds_opened > 0, sides_moved_};
     for (std::size_t e = 0; e < events.size(); ++e) {
         if (events[e]) {
             one_.place.add(static_cast<std::int64_t>(e), PlaceKey::Role::kCount);
@@ -543,6 +552,7 @@ bool Solve::read_phase1_place() {
     }
     one_.value = cert::violation_bounds(present, activity_, x_, lower.first(at(n_)),
                                         upper.first(at(n_)), one_.weight);
+    one_.ledger.look(one_.value);
 #ifdef HVEN_TESTING
     if (testing::FeasibilityKernelSeam::on_place) {
         testing::FeasibilityKernelSeam::on_place(one_.place, one_.value);
@@ -575,6 +585,10 @@ void Solve::write_phase1_release(Index l) {
         return;
     }
 #endif
+    if (!one_.ledger.reads()) {
+        one_.ledger.pass();
+        return;
+    }
     if (!one_.ledger.write(one_.place, l, one_.value, one_.iteration)) {
         ++out_.phase1_ledger.unrecorded;
     }
@@ -802,7 +816,8 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
     // Here and not where it is tried: several labels can be tried in one iteration.
     write_phase1_release(q);
     if (side_stops ? !step_may_be_zero(sides_[at(hard.blocker)]) : alpha > 0.0) {
-        two_.smallest_label = false; // a real step
+        one_.ledger.note_real_step();
+        two_.smallest_label = false;
     }
     answer = commit_step(q, stop, alpha);
     return true;

@@ -5,12 +5,20 @@
 
 // release_ledger.h -- why a phase of the QP kernel does not go round in a circle. Internal.
 //
-// Every release of a label writes a line: the place (the working sides, the held labels, whatever
-// else the phase says), the label, and the value that the phase lowers. The same line is not used
-// again unless the value is lower now. A circle of any length releases a label, because nothing
-// else takes a label off its side, and the first release of its second lap finds its line. So the
-// releases of a solve are bounded in number, whatever the order of the choices and whatever
-// happens between them.
+// A release of a label that is read writes a line: the place (the working sides, the held labels,
+// whatever else the phase says), the label, and the value that the phase lowers. The same line is
+// not used again unless the value is lower now. Not every release is read. Where a real step was
+// made and the value is lower than at the last milestone, this release is the next one, and
+// kFreeReleases after it are not read. Otherwise all are read until one is, and after a refusal all
+// of them to the end. A step that the expanding tolerance alone can have made is not a real one:
+// such steps lower the value a little, a reset lifts it again, and milestones of that kind could
+// follow each other for long. A circle never gets below a milestone twice, so from some release on
+// it is read; it releases a label in every lap, because nothing else takes a label off its side,
+// and then finds its line. So the releases of a solve are bounded in number, whatever the order of
+// the choices and whatever happens between them.
+//
+// To count from the last fall instead would not do: a reset can lift the value and a step lower it
+// again, and the count would begin anew in every lap.
 //
 // It is meant for true degenerate cycles, in which every step has the length 0. The circles seen in
 // recorded problems are of another kind, and taking a turned release back ends them alone
@@ -82,9 +90,14 @@ struct LedgerCounters {
     std::int64_t stretches = 0;            ///< begun
     std::int64_t steps = 0;                ///< counted, in all of them
     std::int64_t repeats = 0;              ///< releases that a line has let pass once more
-    std::int64_t refused_after_return = 0; ///< refusals by a line not used since note_return()
+    std::int64_t refused_after_return = 0; ///< refusals by a line not used since note_return(). A
+                                           ///< release that was not read leaves no trace on it
     std::int64_t unpaid = 0; ///< releases written that the line refuses. The bound does not
                              ///< know them: 0, unless the caller has not asked
+    std::int64_t milestones = 0;
+    std::int64_t switched_on = 0; ///< how often all releases were read from some one on
+    std::int64_t on_at = 0;       ///< the number of the first such release, from 1; 0: never
+    std::int64_t unread = 0;      ///< releases that were not read
 };
 
 class ReleaseLedger {
@@ -95,7 +108,17 @@ class ReleaseLedger {
     /// doubled for the last time. Each phase has a ledger of its own: 268 MB for both at worst.
     static constexpr std::size_t kMostLines = std::size_t{1} << 20;
 
-    explicit ReleaseLedger(std::size_t most_lines = kMostLines) : most_(most_lines) {}
+    /// After a milestone so many releases are not read. Not derived; the longest run of steps of
+    /// length 0 in 6652 recorded QPs is 86. The releases of a solve are bounded for every number:
+    /// it decides how late a circle is seen, and how often the place and the value are formed.
+    static constexpr std::int64_t kFreeReleases = 100;
+
+    explicit ReleaseLedger(std::size_t most_lines = kMostLines,
+                           std::int64_t free_releases = kFreeReleases)
+        : most_(most_lines), free_releases_(free_releases) {}
+
+    // Stretches, steps and resets are counted whether or not the next release is read: a line or a
+    // milestone from before must not seem lower after a reset.
 
     /// The value can be higher from here on, or is not compared: a step that raised the objective,
     /// a reset, a repair, the start of the phase.
@@ -112,13 +135,34 @@ class ReleaseLedger {
     /// A reset of either phase that has moved x: at least one stored entry differs from what it was
     /// before. One that moves nothing gives no new numbers, and so no repeat.
     void count_reset() { resets_ += resets_ < kMostCounted ? 1 : 0; }
+    /// A step that is not due to an expanding tolerance alone. It may stay uncounted.
+    void note_real_step() { real_ = true; }
     /// The phase of this ledger begins once more after `iteration`. For the report alone.
     void note_return(Index iteration) { returned_ = iteration; }
+
+    /// Whether the next release is read: look(), knows(), refuses(), write(). Otherwise pass().
+    [[nodiscard]] bool reads() const { return free_ == 0; }
+    /// The value at the next release, before any label is asked about.
+    void look(const cert::ObjectiveRange &value);
+    /// A label is released and not read.
+    void pass() {
+        --free_;
+        ++released_;
+        ++counters_.unread;
+    }
+    /// The phase lowers another function from here on. Its values are not compared with those
+    /// before; the lines need nothing, if the change belongs to the place.
+    void drop_milestone() {
+        milestone_ = {};
+        free_ = 0;
+    }
 
     /// Whether any label was released here. If not, no label needs to be asked about.
     [[nodiscard]] bool knows(const PlaceKey &place) { return find(place, -1) != nullptr; }
     /// Whether the label was released here in an earlier iteration at a value that was not higher,
     /// as far as is known, and the line has no repeat to give. Never if the ledger is full.
+    /// After a refusal there is no milestone any more: each circle that a real step leaves would
+    /// cost the free releases again.
     [[nodiscard]] bool refuses(const PlaceKey &place, Index label,
                                const cert::ObjectiveRange &value, Index iteration);
     /// The label is released. A line that was written or used in the same iteration stands as it
@@ -127,7 +171,8 @@ class ReleaseLedger {
     [[nodiscard]] bool write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
                              Index iteration);
 
-    /// Forgets every line. The claim holds for a solve that does so a bounded number of times.
+    /// Forgets every line, and the next release is read. The milestone stays. The claim holds for a
+    /// solve that does so a bounded number of times.
     void clear();
 
     [[nodiscard]] bool full() const { return lines_ == most_; }
@@ -160,6 +205,11 @@ class ReleaseLedger {
     [[nodiscard]] std::size_t slot_of(const PlaceKey &place) const {
         return static_cast<std::size_t>(place.low()) & (table_.size() - 1);
     }
+    // By the value and the steps the next release can be a milestone.
+    [[nodiscard]] bool passes_the_milestone(const cert::ObjectiveRange &value) const {
+        return !refused_ && (milestone_.label < 0 || (real_ && lower(value, milestone_)));
+    }
+    void take_milestone(Index label, const cert::ObjectiveRange &value);
     void grow();
 
     std::vector<Line> table_; // empty, or a power of two
@@ -169,6 +219,14 @@ class ReleaseLedger {
     std::uint32_t steps_ = 0;  // counted ones, in this stretch
     std::uint32_t resets_ = 0; // that have moved x
     Index returned_ = -1;
+
+    Line milestone_; // label -1: none. Without a place
+    std::int64_t free_releases_;
+    std::int64_t free_ = 0; // releases that are not read any more
+    Index released_ = 0;    // in all
+    bool real_ = false;     // a real step since the milestone
+    bool refused_ = false;  // never cleared
+    bool on_ = false;       // the last value that was looked at was that of no milestone
     LedgerCounters counters_;
 };
 

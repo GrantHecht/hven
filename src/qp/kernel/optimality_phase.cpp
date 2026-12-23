@@ -294,6 +294,7 @@ bool Solve::start_optimality() {
         two_.reduced = cert::ReducedFactor(std::min(options_.superbasic_limit, total()));
         two_.refused.assign(at(total()), {});
         two_.set_aside.assign(at(total()), 0);
+        two_.went_back_at.assign(at(total()), -1);
         two_.no_room.assign(at(total()), 0);
         two_.had_its_turn.assign(at(total()), -1);
         two_.gradient_error.assign(at(total()), 0.0);
@@ -853,6 +854,9 @@ bool Solve::read_place() {
         return false;
     }
 #endif
+    if (!two_.ledger.reads()) {
+        return false;
+    }
     two_.place = {};
     const std::span<const LabelState> labels = states();
     for (Index l = 0; l < total(); ++l) {
@@ -866,6 +870,7 @@ bool Solve::read_place() {
     const std::size_t n = at(n_);
     two_.value = cert::objective_bounds(p_.cost, std::span<const double>(cost_).first(n),
                                         std::span<const double>(two_.gradient_error).first(n), x_);
+    two_.ledger.look(two_.value);
 #ifdef HVEN_TESTING
     if (Seam::refuses) {
         return true;
@@ -894,6 +899,10 @@ void Solve::write_release(Index l) {
         return;
     }
 #endif
+    if (!two_.ledger.reads()) {
+        two_.ledger.pass();
+        return;
+    }
     if (!two_.ledger.write(two_.place, l, two_.value, iterations_)) {
         ++out_.optimality.releases_unrecorded;
     }
@@ -936,6 +945,10 @@ void Solve::report_ledger() {
     out_.phase1_ledger.lines = one.lines_max;
     out_.phase1_ledger.comparisons = one.comparisons;
     out_.phase1_ledger.other_places = one.other_places;
+    out_.phase1_ledger.milestones = one.milestones;
+    out_.phase1_ledger.switched_on = one.switched_on;
+    out_.phase1_ledger.on_at = one.on_at;
+    out_.phase1_ledger.unread = one.unread;
     const LedgerCounters &c = two_.ledger.counters();
     out_.optimality.releases_repeated = c.repeats;
     out_.optimality.releases_unpaid = c.unpaid;
@@ -944,6 +957,10 @@ void Solve::report_ledger() {
     out_.optimality.ledger_steps = c.steps;
     out_.optimality.ledger_comparisons = c.comparisons;
     out_.optimality.ledger_other_places = c.other_places;
+    out_.optimality.ledger_milestones = c.milestones;
+    out_.optimality.ledger_switched_on = c.switched_on;
+    out_.optimality.ledger_on_at = c.on_at;
+    out_.optimality.releases_unread = c.unread;
 }
 
 Solve::Work Solve::release() {
@@ -1108,6 +1125,7 @@ Solve::Work Solve::release() {
         }
         two_.carried = best;
         ++out_.optimality.released;
+        out_.optimality.releases_again += two_.went_back_at[at(best)] == two_.moves_of_x ? 1 : 0;
         ++(two_.released_from == LabelState::kNonbasic ? out_.optimality.released_sides
                                                        : out_.optimality.released_held);
         return Work::kGoOn;
@@ -1507,6 +1525,11 @@ Solve::Work Solve::drop_step() {
     } else if (!hold_carried()) {
         return Work::kEnd;
     }
+    set_aside(q);
+    return Work::kDone;
+}
+
+void Solve::set_aside(Index l) {
     const basis::BasisFactor &f = layer_.factor();
     if (!two_.aside || two_.aside_updates != f.updates() ||
         two_.aside_factorization != f.counters().working_factorizations) {
@@ -1515,8 +1538,8 @@ Solve::Work Solve::drop_step() {
         two_.aside_updates = f.updates();
         two_.aside_factorization = f.counters().working_factorizations;
     }
-    two_.set_aside[at(q)] = 1;
-    return Work::kDone;
+    two_.set_aside[at(l)] = 1;
+    two_.went_back_at[at(l)] = two_.moves_of_x;
 }
 
 Solve::Work Solve::follow_direction() {
@@ -1578,8 +1601,11 @@ Solve::Work Solve::follow_direction() {
         c.turned_run_max = std::max(c.turned_run_max, two_.turned_run.turned(two_.carried));
         // A label may be released only at the minimizer over the labels of the factor, and here
         // that shows: at the minimizer its multiplier has the other sign. A label that was held has
-        // no side to go back to.
+        // no side to go back to. If the Newton step is not made, the label would be turned again:
+        // the ledger does not see that where the release is not read.
+        const Index q = two_.carried;
         undo_release();
+        set_aside(q);
         two_.ask_newton = true;
         return Work::kDone;
     }
@@ -1744,6 +1770,7 @@ Solve::Work Solve::follow_direction() {
                     // objective too. It is not counted, so that it cannot carry a circle on.
                     if (!to_side || blocker < 0 || !step_may_be_zero(sides_[at(blocker)])) {
                         two_.ledger.count_step();
+                        two_.ledger.note_real_step();
                         two_.smallest_label = false;
                     }
                 }

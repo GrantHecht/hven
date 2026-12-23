@@ -1501,6 +1501,7 @@ TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
         };
         Phase::on_refinement = [](std::span<double> pi) { pi[0] += 1.0; }; // it is not kept
         Phase::refuses = [](Index l) { return l == 2; };
+        Phase::free_releases = 0; // the ledger is asked at each release
         KernelResult r = solve();
         EXPECT_EQ(r.status, KernelStatus::kInexact);
         EXPECT_EQ(r.reduced.stops_no_sign, 1);

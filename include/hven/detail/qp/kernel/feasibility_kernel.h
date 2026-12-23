@@ -66,14 +66,15 @@
 /// sets the first and the last for its own duration (cert::SolveFpGuard) and restores the caller's
 /// mode, exception flags included; a caller that rounds otherwise gets kFpEnvironmentUnsupported.
 ///
-/// A release writes the working sides and its label into a ledger with the sum of the violations,
-/// and the same line is not used again unless that sum is lower, but for one time after a reset
-/// that moved x. So the phase does not go round in a circle of labels as long as the ledger has
-/// room, 2^20 lines; when it is full, only the iteration limit ends a circle. If every label is
-/// passed over, the certificate is asked. Without one the phase goes on where something is left to
-/// try: once in a solve an empty ledger, then an opening, a reset, the point with its variables
-/// clamped, a move of the row sides. If nothing is left the end is kInfeasibleUncertified. A
-/// barred label ends the phase at once only if no label was refused or the empty ledger is used.
+/// Where the sum of the violations has not fallen for some releases (release_ledger.h), a release
+/// writes the working sides and its label into a ledger with that sum, and the same line is not
+/// used again unless that sum is lower, but for one time after a reset that moved x. So the phase
+/// does not go round in a circle of labels as long as the ledger has room, 2^20 lines; when it is
+/// full, only the iteration limit ends a circle. If every label is passed over, the certificate is
+/// asked. Without one the phase goes on where something is left to try: once in a solve an empty
+/// ledger, then an opening, a reset, the point with its variables clamped, a move of the row sides.
+/// If nothing is left the end is kInfeasibleUncertified. A barred label ends the phase at once only
+/// if no label was refused or the empty ledger is used.
 ///
 /// Limits of this version. The drift of the working rows is left uncorrected between resets.
 /// Nothing in the shipped engines calls this module yet, and a build with HVEN_FP_MODE=FAST does
@@ -447,6 +448,9 @@ struct OptimalityCounters {
     // of these. The label is put back, and that step is made.
     Index releases_turned = 0;
     Index turned_run_max = 0; ///< the most of them in a row on one label
+    // Of a label that went back without a step and is released again though x has not moved. It is
+    // passed over then as long as the factors are the same and there is no reset.
+    Index releases_again = 0;
     // The ledger of releases (release_ledger.h).
     Index releases_refused = 0;  ///< labels passed over, once for every choice: they were
                                  ///< released in this place before, at no higher objective
@@ -456,18 +460,25 @@ struct OptimalityCounters {
                                              ///< pass, for a line older than the last return to it.
                                              ///< The optimality phase can have moved x far since,
                                              ///< and a line has one repeat for all returns: an end
-                                             ///< without a verdict can come of it
+                                             ///< without a verdict can come of it. It can be too
+                                             ///< large: a release that was not read leaves no
+                                             ///< trace on the line
     Index releases_unpaid = 0;     ///< released although the ledger refuses it: 0, or a defect
     Index second_ledgers = 0;      ///< 1: an empty one was begun, because the first refused every
                                    ///< label that could be released
     Index releases_unrecorded = 0; ///< labels released with a full ledger. 0: the measure that
                                    ///< bounds the releases held for the whole solve
-    Index ledger_lines = 0;        ///< the most at one time
+    Index ledger_lines = 0;        ///< the most at one time, of the releases that were read
     Index ledger_stretches = 0;    ///< pieces of the solve in which the objective never rose
     Index ledger_steps = 0;        ///< steps that lowered it and are not due to the expanding
                                    ///< tolerance of a row alone
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
+    // The ledger is read from a release on that is no milestone (release_ledger.h).
+    Index ledger_milestones = 0;
+    Index ledger_switched_on = 0; ///< how often it was read again
+    Index ledger_on_at = 0;       ///< which release was the first one then, from 1; 0: never
+    Index releases_unread = 0;    ///< labels released while it was not read
     /// 1: by column the point has failed its tests at columns alone that would pass at 10 m_j +
     /// F_j, the limit up to which this phase gives a label up (ColumnTests).
     Index ends_beyond_exact_limit = 0;
@@ -515,9 +526,14 @@ struct Phase1LedgerCounters {
                           ///< the violations was not lower, because of a reset in between
     Index unpaid = 0;     ///< labels moved although the ledger refuses it: 0, or a defect
     Index unrecorded = 0; ///< steps with a full ledger
-    Index lines = 0;      ///< the most at one time
+    Index lines = 0;      ///< the most at one time, of the steps that were read
     Index comparisons = 0;
     Index other_places = 0; ///< of these, those with the key of another place
+    // As OptimalityCounters::ledger_milestones and the three after it.
+    Index milestones = 0;
+    Index switched_on = 0;
+    Index on_at = 0;
+    Index unread = 0;
 };
 
 /// Of the optimality phase, about the superbasic labels that move together (reduced_factor.h). None

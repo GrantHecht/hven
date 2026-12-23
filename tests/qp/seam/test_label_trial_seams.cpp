@@ -42,6 +42,7 @@ class LabelTrial : public ::testing::Test {
   protected:
     void SetUp() override {
         reset();
+        Phase::free_releases = 0; // the seam that refuses a release is asked at each one
         Phase::holds_back = [](hc::Index) { return true; };
         Phase::on_trial = [this](ReducedRun &run, hc::Index l) {
             tried.push_back(l);
@@ -1459,6 +1460,91 @@ TEST_F(MayNotJoin, TheOrderOfTheLast) {
     EXPECT_EQ(released(), (Labels{2, 3, 0, 2, 4}));
     EXPECT_EQ(r.reduced.released_last, 2);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
+}
+
+// ---- back without a step -----------------------------------------------------------------------
+
+// The multiplier of x0 is -9e-9, within the limit 1e-8, and x0 is in the factor. x1 is held at 0.
+// Its multiplier -15e-9 is beyond the limit, but x0 goes back by as much as x1 goes on, so that the
+// slope is -6e-9 only. Until x2 has moved no step of x1 has a certified descent: then x1 is taken
+// to be at its minimizer, without a step. After that, with x2 = 1, it goes to its side.
+class HeldAgainWithoutAStep : public MayNotJoin {
+  protected:
+    static constexpr double kSide = 0x1p-6;
+    KernelResult solve() {
+        Phase::free_releases = ReleaseLedger::kFreeReleases; // no line forbids x1
+        Phase::holds_back = [](hc::Index l) { return l != 0; };
+        const auto early = [this] {
+            const Labels out = released();
+            return std::find(out.begin(), out.end(), 2) == out.end();
+        };
+        Phase::refuses_descent = [=](bool) { return early(); };
+        Phase::on_change = [=](hc::ObjectiveChange &c, hc::Index) {
+            c.falls = c.falls && !early();
+        };
+        start.kind = StartKind::kWarm;
+        start.x = {0.0, 0.0, 0.0};
+        start.labels.state = {S::kSuperbasic, S::kTemporary, S::kNonbasic};
+        start.labels.side.assign(3, NonbasicSide::kLower);
+        Qp q{{}, {}, {kFree, {-1.0, kSide}, {0.0, 1.0}}};
+        q.cost = {-9e-9, -15e-9, -1.0};
+        return LabelTrial::solve(q, {{1.0, 1.0, 0.0}, {1.0, 10.0, -0.25}, {0.0, -0.25, 0.5}});
+    }
+    // x1 is passed over, x2 goes to its side, and then x1 to its own.
+    void expect_the_others_first(const KernelResult &r) {
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x[1], kSide);
+        EXPECT_EQ(r.x[2], 1.0);
+        EXPECT_EQ(released(), (Labels{1, 2, 1}));
+        EXPECT_EQ(r.optimality.releases_again, 0);
+        EXPECT_EQ(r.optimality.releases_refused, 0);
+        EXPECT_EQ(r.optimality.second_ledgers, 0);
+    }
+};
+
+TEST_F(HeldAgainWithoutAStep, WithoutABoundTheOthersHaveTheirTurn) {
+    options.dual_rule = hc::DualRule::kOneScale;
+    answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+    const KernelResult r = solve();
+    expect_the_others_first(r);
+    EXPECT_EQ(r.reduced.joins_held, 1);
+}
+
+// Without x2 there is no other label. x1 is passed over, whether or not its release was read, and
+// is asked once more after the second chance.
+TEST_F(HeldAgainWithoutAStep, AloneItIsPassedOver) {
+    options.dual_rule = hc::DualRule::kOneScale;
+    answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+    Phase::holds_back = [](hc::Index l) { return l != 0; };
+    Phase::refuses_descent = [](bool) { return true; };
+    Phase::on_change = [](hc::ObjectiveChange &c, hc::Index) { c.falls = false; };
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kTemporary};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    Qp q{{}, {}, {kFree, {-1.0, kSide}}};
+    q.cost = {-9e-9, -15e-9};
+    for (const std::int64_t free : {std::int64_t{0}, ReleaseLedger::kFreeReleases}) {
+        SCOPED_TRACE(free);
+        Phase::free_releases = free;
+        const KernelResult r = LabelTrial::solve(q, {{1.0, 1.0}, {1.0, 10.0}});
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+        EXPECT_EQ(released(), (Labels{1, 1}));
+        EXPECT_EQ(r.optimality.releases_again, 1);
+        EXPECT_EQ(r.optimality.second_ledgers, 1);
+        EXPECT_EQ(r.reduced.stops_set_aside, 1);
+    }
+}
+
+// Released there a second time x1 would end the solve for want of room.
+TEST_F(HeldAgainWithoutAStep, WithoutRoomTheOthersHaveTheirTurn) {
+    options.superbasic_limit = 1;
+    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        options.dual_rule = rule;
+        expect_the_others_first(solve());
+    }
 }
 
 // ---- a trial that is not finished --------------------------------------------------------------

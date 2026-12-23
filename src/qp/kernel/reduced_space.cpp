@@ -536,6 +536,7 @@ Solve::Work Solve::join_carried() {
     if (!two_.reduced.full() || may_not_join(two_.carried)) {
         return try_carried();
     }
+    const bool back = goes_back_to_held();
     const Index q = two_.let_go();
     two_.released = -1; // it stays where it is, also if it has not moved
     if ((two_.no_room[at(q)] & kRefusedOnce) != 0) {
@@ -545,6 +546,9 @@ Solve::Work Solve::join_carried() {
     }
     pass_over(q);
     two_.no_room[at(q)] |= kRefusedOnce;
+    if (back) {
+        set_aside(q); // released here again it would end the solve before the others had their turn
+    }
     return relabel(q, LabelState::kTemporary) ? Work::kDone : Work::kEnd;
 }
 
@@ -630,6 +634,9 @@ Solve::Work Solve::try_carried() {
     }
     two_.no_room[at(q)] |= kHeld;
     ++out_.reduced.joins_held;
+    if (goes_back_to_held()) {
+        set_aside(q);
+    }
     return hold_carried() ? Work::kDone : Work::kEnd;
 }
 
@@ -653,6 +660,11 @@ Solve::Work Solve::turn_carried(Index l, std::span<const double> row, bool &stay
     out_.reduced.directions_cancelled += stays && cancelled ? 1 : 0;
     two_.undecided_steps = 0;
     return Work::kGoOn; // fresh factors of the same basis change nothing here
+}
+
+bool Solve::goes_back_to_held() const {
+    return two_.carried >= 0 && two_.released == two_.carried && !two_.moved &&
+           two_.released_from == LabelState::kTemporary;
 }
 
 bool Solve::hold_carried() {
