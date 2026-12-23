@@ -346,11 +346,13 @@ class Solve {
     // certain.
     [[nodiscard]] bool counts_against_the_end(Index l, double multiplier,
                                               Reach reach = Reach::kKept) const;
-    // When a temporary beyond kWork may be released. By column one that is refused by the factor
-    // brings no bound while the refusal stands, and the release after it ends the solve. So it is
-    // left as it is if the end takes it, and else has its turn when no other label is left. One
-    // without curvature is no such label: its step ends at a side as a rule.
-    enum class Turn { kNow, kNever, kLast, kLastHeldOnce };
+    // When a temporary beyond kWork may be released. One that is refused by the factor brings no
+    // bound while the refusal stands: it is held at its minimizer, and the step of each other label
+    // moves that. So once held it has its turn when no other label is left. By column it is left as
+    // it is if the end takes it, and has its turn last too if it is within the limit of an end. One
+    // without curvature is no such label: its step ends at a side as a rule. A slack that has at
+    // most its share of m_j in a column is not counted there, as at every end.
+    enum class Turn { kNow, kNever, kLast, kLastHeld };
     [[nodiscard]] Turn turn_of(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
@@ -451,6 +453,9 @@ class Solve {
     // question, or, under the rules by column, a label or a Newton step whose labels are each
     // within their limit. cost_ belongs to the present x.
     [[nodiscard]] bool step_may_be_dropped();
+    // The carried label had its turn last and has not moved, and the second chance is not taken. It
+    // may not end the phase before that: it goes back.
+    [[nodiscard]] bool leaves_the_second_chance() const;
     // The same of the carried label, by its slope along the direction.
     [[nodiscard]] bool slope_is_within(double slope);
     Work give_up_step();
@@ -471,8 +476,6 @@ class Solve {
     void clear_reduced();
     // The matrix, or a label's place in it, is another one: what was found with it is void.
     void reduced_has_changed();
-    // At the minimizer along its line, where nothing is tested.
-    void join(Index l);
     // Chooses the first factor if that is due and holds every other superbasic label but the
     // carried one. False: the solve has ended.
     bool hold_superbasics();
@@ -520,11 +523,14 @@ class Solve {
     Work try_to_join(Index l);
     void pass_over(Index l); // because the factor is full
     // The carried label has reached the minimizer along its line. If there is room, it joins after
-    // the same trial. One that brings no bound is held the first time.
+    // the same trial, or is held if it brings no bound. So the factor has a bound, or no label,
+    // whenever a label is carried: one is released only then, and only the carried label takes the
+    // bound away, when it enters the basis.
     Work join_carried();
     Work try_carried();
 #ifdef HVEN_TESTING
     void check_gradient() const; // cost_ is that of the present x, to the bit
+    void check_bound() const;    // there is one, or the factor has no label
 #endif
     // The carried direction with the side of l added; `row` as direction_past_side() has it.
     // `stays`: there is one. Before the label or the basis changes.

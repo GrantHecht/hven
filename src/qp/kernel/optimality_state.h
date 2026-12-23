@@ -65,10 +65,10 @@ enum class Joined : std::uint8_t {
 // Bits of OptimalityState::no_room.
 inline constexpr std::uint8_t kPassedOver = 1;  // it found the factor full
 inline constexpr std::uint8_t kRefusedOnce = 2; // the same at the minimizer along its line
-// There it brought no bound, and was held in place of taking away that of the others. Held each
-// time, two labels with a common term could come nearer in alternating steps without an end: the
-// second time it joins all the same.
-inline constexpr std::uint8_t kNoBoundOnce = 4;
+// There it brought no bound, and was held in place of taking away that of the others. So it is each
+// time. Between two of its releases with the same held labels and sides the objective has fallen
+// for certain, or the ledger refuses the second one.
+inline constexpr std::uint8_t kHeld = 4;
 
 // In exact arithmetic one full Newton step ends at the minimizer over the labels of the factor; the
 // other two are room for rounding. A factor of rounding noise lets every step fall a little,
@@ -117,9 +117,9 @@ struct OptimalityState {
     std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // By label, under the rules by column: its step cannot be made here and is not needed for an
-    // end. This holds like `stationary` for one x, one set of labels of the factor and one
-    // factorization, but a release does not clear it: the other labels have their turn.
+    // By label: its step cannot be made here, and an end does not need it or the others are to have
+    // their turn first. This holds like `stationary` for one x, one set of labels of the factor and
+    // one factorization, but a release does not clear it.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
     basis::Index aside_factorization = 0;
@@ -142,6 +142,7 @@ struct OptimalityState {
     basis::Index released = -1;
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
+    bool released_last = false; // there was no other to release, but perhaps the second chance
     TurnedRun turned_run;
     // The releases of the whole solve, but for the second chance. `place` and `value` are those of
     // the present choice: the working sides and the held labels, and the objective.
@@ -223,8 +224,8 @@ struct OptimalityState {
     // been held at a minimizer, and those that have.
     std::vector<cert::WeightedAmount> last;
     std::vector<cert::WeightedAmount> last_open;
-    std::vector<cert::WeightedAmount> held_once;
-    std::vector<cert::WeightedAmount> held_once_open;
+    std::vector<cert::WeightedAmount> held_again;
+    std::vector<cert::WeightedAmount> held_again_open;
 };
 
 } // namespace hven::detail::kernel

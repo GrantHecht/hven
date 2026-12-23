@@ -174,7 +174,6 @@ TEST_F(ReducedSpace, ALabelJoinsAtItsMinimizerBesideASmallCurvature) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 2.0, 1.0});
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
     EXPECT_EQ(r.reduced.joined, 2);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 0);
 }
 
 // A LIMITATION. min (3 x0 - x1)^2 / 2 - x0 - x1 with both >= 0 falls without limit along (1, 3).

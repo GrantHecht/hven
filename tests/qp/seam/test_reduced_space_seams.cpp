@@ -652,7 +652,6 @@ TEST_F(SlowNewton, WithoutABoundTheFourthIsNotMade) {
     EXPECT_EQ(followed, 3);
     EXPECT_EQ(r.reduced.stops_newton, 1);
     EXPECT_EQ(r.reduced.stops_after_test, 1);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 0); // no label has joined at a minimizer
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
@@ -1063,7 +1062,6 @@ TEST_F(ReducedSpaceSeams, ARepairInTheTrialAtAMinimizerSaysNothingOfTheLabel) {
         EXPECT_EQ(r.reduced.trials, 1);
         EXPECT_EQ(r.reduced.joined, repaired ? 0 : 1);
         EXPECT_EQ(r.reduced.joins_held, 0);
-        EXPECT_EQ(r.reduced.joined_bound_lost, 0);
         EXPECT_EQ(r.reduced.runs, repaired ? 1 : 0);
     }
 }
@@ -1095,8 +1093,7 @@ TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
 // ---- without units ------------------------------------------------------------------------------
 
 // Every unit is 1. Beside a label with the curvature 2^-60 in the factor one with 1 brings no
-// bound. At the minimizer along its line it is held the first time, so that others can still be
-// released. The second time it joins and takes the bound away, and the next release ends the solve.
+// bound. At the minimizer along its line it is held, so that others can still be released.
 class WithoutUnits : public ReducedSpaceSeams {
   protected:
     void SetUp() override {
@@ -1121,26 +1118,24 @@ TEST_F(WithoutUnits, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
     EXPECT_EQ(r.reduced.joins_held, 2);
     EXPECT_EQ(r.reduced.joined, 0);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 0);
     EXPECT_EQ(r.reduced.unit_columns, 0);
 }
 
 // With a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, declared convex: x1 goes to 3/2 and x2 to
-// 3/4, and both are held. x1 goes back to 9/8 and joins. The gradient of x2 is -3/8 there, and for
-// its release a bound is needed. The minimizer is (0, 1, 1).
-TEST_F(WithoutUnits, TheSecondTimeItTakesTheBoundAway) {
+// 3/4, and both are held, x1 goes back to 9/8, and so on. Each step halves what is left until the
+// minimizer (0, 1, 1).
+TEST_F(WithoutUnits, TwoOfThemAreHeldInTurns) {
     Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
     p.cost = {0.0, -3.0, -3.0};
     declared = true;
     const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared);
-    EXPECT_EQ(r.x, (Point{0.0, 1.125, 0.75}));
-    EXPECT_EQ(r.reduced.joins_held, 2);
-    EXPECT_EQ(r.reduced.joined, 1);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
-    EXPECT_EQ(r.reduced.stops_no_bound, 1);
-    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
-    EXPECT_EQ(r.reduced.stops_after_test, 0);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
+    EXPECT_NEAR(r.x[1], 1.0, 1e-7);
+    EXPECT_NEAR(r.x[2], 1.0, 1e-7);
+    EXPECT_GT(r.reduced.joins_held, 10);
+    EXPECT_LT(r.reduced.joins_held, 40);
+    EXPECT_EQ(r.reduced.joined, 0);
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
 }
 
 // The report has to be about EVERY superbasic label. x0 has the curvature 1, and x1 has moved to

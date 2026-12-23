@@ -576,11 +576,10 @@ struct ReducedCounters {
     Index thaw_without_bound = 0; ///< choices in which no label could join because the reduced
                                   ///< Hessian had no bound or no factor already
     // At the minimizer along its line a label is tried too.
-    Index joins_held = 0;        ///< labels that brought no bound there and were held
-    Index joined_bound_lost = 0; ///< that joined without one the second time, although the others
-                                 ///< had one, or there were none
-    // Under the rules by column: a temporary that may not join and is beyond m_j.
-    Index held_by_refusal = 0; ///< left as it is because the end takes it, once in each choice
+    Index joins_held = 0; ///< labels that brought no bound there and were held
+    // A temporary that may not join and is beyond the tolerance.
+    Index held_by_refusal = 0; ///< by column: left as it is because the end takes it, once in each
+                               ///< choice
     Index released_last = 0;   ///< released, but only when no other label was left
     // And one more end, under the same rules.
     Index stops_set_aside = 0; ///< labels were put back, each within its limit, and together with

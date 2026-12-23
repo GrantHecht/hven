@@ -159,17 +159,18 @@ bool Solve::counts_against_the_end(Index l, double multiplier, Reach reach) cons
 }
 
 Solve::Turn Solve::turn_of(Index l, double multiplier) const {
-    if (options_.dual_rule == cert::DualRule::kOneScale || state(l) != LabelState::kTemporary ||
-        !refusal_stands(l) || two_.refused[at(l)].cause == Refusal::Cause::kNoCurvature) {
+    if (state(l) != LabelState::kTemporary || !refusal_stands(l) ||
+        two_.refused[at(l)].cause == Refusal::Cause::kNoCurvature) {
         return Turn::kNow;
     }
-    if (!counts_against_the_end(l, multiplier, Reach::kPassing)) {
+    const bool by_column = options_.dual_rule != cert::DualRule::kOneScale;
+    if (by_column && !counts_against_the_end(l, multiplier, Reach::kPassing)) {
         return Turn::kNever;
     }
-    if ((two_.no_room[at(l)] & kNoBoundOnce) != 0) {
-        return Turn::kLastHeldOnce;
+    if ((two_.no_room[at(l)] & kHeld) != 0) {
+        return Turn::kLastHeld;
     }
-    return counts_against_the_end(l, multiplier) ? Turn::kNow : Turn::kLast;
+    return by_column && !counts_against_the_end(l, multiplier) ? Turn::kLast : Turn::kNow;
 }
 
 void Solve::renew_limits(Index l) {
@@ -348,6 +349,15 @@ void Solve::check_gradient() const {
     if (!cert::gradient_with_bound(p_.hessian(), p_.cost, x_, now, error) ||
         !std::equal(now.begin(), now.end(), cost_.begin())) {
         throw std::logic_error("QP kernel: the gradient is not that of the present point");
+    }
+}
+
+void Solve::check_bound() const {
+    if (testing::OptimalityPhaseSeam::carries) { // it carries a label that was not released
+        return;
+    }
+    if (two_.reduced.size() > 0 && !two_.curvature.lambda.defined) {
+        throw std::logic_error("QP kernel: a label is carried beside a factor without a bound");
     }
 }
 #endif
@@ -948,7 +958,7 @@ Solve::Work Solve::release() {
     bool refused = false;
     const bool known = read_place();
     for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open, &two_.last,
-                       &two_.last_open, &two_.held_once, &two_.held_once_open}) {
+                       &two_.last_open, &two_.held_again, &two_.held_again_open}) {
         list->clear();
     }
     for (Index l = 0; l < total(); ++l) {
@@ -992,9 +1002,9 @@ Solve::Work Solve::release() {
         }
         // Also a barred label: it may move, and only not enter the basis. A temporary counts with
         // the size of its multiplier in the caller's units. By the label alone both are one kind.
-        if (turn == Turn::kLast || turn == Turn::kLastHeldOnce) {
+        if (turn == Turn::kLast || turn == Turn::kLastHeld) {
             auto &list = turn == Turn::kLast ? (certified ? two_.last : two_.last_open)
-                                             : (certified ? two_.held_once : two_.held_once_open);
+                                             : (certified ? two_.held_again : two_.held_again_open);
             list.push_back({size_in_callers_units(l, d), 1.0, l});
         } else if (wrong_side || two_.smallest_label) {
             (certified ? two_.sides : two_.sides_open).push_back({d, two_.weight[at(l)], l});
@@ -1024,16 +1034,12 @@ Solve::Work Solve::release() {
         return Work::kGoOn;
     };
     Work chosen = choose({{&two_.held, &two_.held_open}, {&two_.sides, &two_.sides_open}});
-    if (chosen == Work::kGoOn && best < 0) {
-        // The second chance comes first: with it others have their turn. Then those that have not
-        // been held at a minimizer: held there, they leave the factor its bound. The others join it
-        // without one.
-        if ((refused || aside) && !two_.second_chance_used) {
-            two_.only_aside = !refused;
-            return Work::kAllRefused;
-        }
-        chosen = choose({{&two_.last, &two_.last_open}, {&two_.held_once, &two_.held_once_open}});
-        out_.reduced.released_last += best >= 0 ? 1 : 0;
+    const bool none = chosen == Work::kGoOn && best < 0;
+    if (none) {
+        // Before the second chance, which there is only once: if one of these makes the objective
+        // fall, the ledger may take the others again by itself. First those that have not been held
+        // at a minimizer.
+        chosen = choose({{&two_.last, &two_.last_open}, {&two_.held_again, &two_.held_again_open}});
     }
     if (chosen != Work::kGoOn) {
         return chosen;
@@ -1055,6 +1061,8 @@ Solve::Work Solve::release() {
         two_.released = best;
         two_.released_from = state(best);
         two_.moved = false;
+        two_.released_last = none;
+        out_.reduced.released_last += none ? 1 : 0;
         two_.turned_run.released(best);
         write_release(best);
         if (!relabel(best, LabelState::kSuperbasic)) {
@@ -1395,8 +1403,13 @@ Solve::Work Solve::zero_step(const Stop &stop) {
     return add_side(stop, false);
 }
 
+bool Solve::leaves_the_second_chance() const {
+    return two_.carried >= 0 && two_.released == two_.carried && !two_.moved &&
+           two_.released_last && !two_.second_chance_used;
+}
+
 bool Solve::step_may_be_dropped() {
-    if (step_was_asked()) {
+    if (step_was_asked() || leaves_the_second_chance()) {
         return true;
     }
     if (options_.dual_rule == cert::DualRule::kOneScale) {
@@ -1744,13 +1757,22 @@ Solve::Work Solve::follow_direction() {
         return stop_undecided(&ReducedCounters::stops_no_descent);
     }
     if (!slope_is_within(model.gamma_hat)) {
+        // Of one that has been held at its minimizer the step is small, and what is left can be
+        // rounding. It goes back whether or not the second chance is taken, and if it counts the
+        // point is judged with it. For the other ends of a step the chance alone decides.
+        const bool held = two_.released == q && !two_.moved && (two_.no_room[at(q)] & kHeld) != 0;
+        if (held || leaves_the_second_chance()) {
+            return drop_step();
+        }
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);
     }
     if (model.kappa_lo > 0.0) {
         return join_carried();
     }
-    return one_scale ? stop_undecided(&ReducedCounters::stops_no_curvature) : drop_step();
+    return one_scale && !leaves_the_second_chance()
+               ? stop_undecided(&ReducedCounters::stops_no_curvature)
+               : drop_step();
 }
 
 // ---- a new side ------------------------------------------------------------------------------

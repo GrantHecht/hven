@@ -59,14 +59,6 @@ void Solve::reduced_has_changed() {
     two_.aside = false;
 }
 
-void Solve::join(Index l) {
-    two_.reduced.join(l);
-    ++two_.labels_joined;
-    two_.curvature = {};
-    two_.joined = Joined::kMinimizer;
-    reduced_has_changed();
-}
-
 bool Solve::hold_superbasics() {
     // At the start of the phase and after a repair the first factor is chosen, by the size of the
     // pivots. Without curvature there is nothing to choose.
@@ -550,46 +542,39 @@ Solve::Work Solve::join_carried() {
 
 Solve::Work Solve::try_carried() {
     const Index q = two_.carried;
+#ifdef HVEN_TESTING
+    check_bound();
+#endif
     // x has moved, and factors that are made anew in the trial read the gradient.
     if (!read_gradient()) {
         return Work::kEnd;
     }
-    JoinTrial found;
-    Work work = run_trial(q, found);
-    if (work == Work::kAgain && !found.failed) {
-        work = run_trial(q, found);
-    }
-    if (work == Work::kEnd || work == Work::kDone) {
-        return work;
-    }
-    const bool passed = work == Work::kGoOn && found.passed;
-    if (!passed && options_.dual_rule != cert::DualRule::kOneScale && two_.released == q &&
-        !two_.moved) {
-        // Within its limit and nothing is gained by it: back to where it was. The refusal is for
-        // one that was held, which would be asked again in the next choice.
+    // A refusal by the pivot or by a trial that still stands has the answer. Without curvature
+    // there was no trial, and here the exact line has one.
+    if (!refusal_stands(q) || two_.refused[at(q)].cause == Refusal::Cause::kNoCurvature) {
+        JoinTrial found;
+        Work work = run_trial(q, found);
+        if (work == Work::kAgain && !found.failed) {
+            work = run_trial(q, found);
+        }
+        if (work == Work::kEnd || work == Work::kDone) {
+            return work;
+        }
+        if (work == Work::kGoOn && found.passed) {
+            (void)two_.let_go();
+            two_.released = -1; // it stays where it is, also if it has not moved
+            ++out_.reduced.joined;
+            join_with(std::move(found));
+            return Work::kDone;
+        }
         refuse_to_join(q, found.cause);
-        return drop_step();
     }
-    // The others have a bound, or there are none: a label is released only then, and the bound
-    // stands while it is carried. Without one there would be nothing to hold it for.
-    const bool takes_a_bound =
-        !passed && (two_.curvature.lambda.defined || two_.reduced.size() == 0);
-    if (takes_a_bound && (two_.no_room[at(q)] & kNoBoundOnce) == 0) {
-        refuse_to_join(q, found.cause);
-        two_.no_room[at(q)] |= kNoBoundOnce;
-        ++out_.reduced.joins_held;
-        return hold_carried() ? Work::kDone : Work::kEnd;
+    if (options_.dual_rule != cert::DualRule::kOneScale && two_.released == q && !two_.moved) {
+        return drop_step(); // within its limit, and nothing is gained by it: back to where it was
     }
-    (void)two_.let_go();
-    two_.released = -1; // it stays where it is, also if it has not moved
-    ++out_.reduced.joined;
-    if (passed) {
-        join_with(std::move(found));
-    } else {
-        out_.reduced.joined_bound_lost += takes_a_bound ? 1 : 0;
-        join(q);
-    }
-    return Work::kDone;
+    two_.no_room[at(q)] |= kHeld;
+    ++out_.reduced.joins_held;
+    return hold_carried() ? Work::kDone : Work::kEnd;
 }
 
 // ---- a new side ------------------------------------------------------------------------------

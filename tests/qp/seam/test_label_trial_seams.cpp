@@ -425,10 +425,11 @@ TEST_F(Remembered, WhileOneJoinsAtItsMinimizer) {
     EXPECT_EQ(r.reduced.thaw_last_joined, 1);
 }
 
-// x1 is refused, and x2 goes to its side 1. With the term x1 x2 / 2 the multiplier of x1 is 1/2
-// there: x1 moves to -1/2, is tried there and joins. It has its place then, and is not asked again.
+// x1 is refused, and x2 goes to the side 1 of its row and enters the basis. With the term x1 x2 / 2
+// the multiplier of x1 is 1/2 there: x1 moves to -1/2, is tried in this basis and joins. It has its
+// place then, and is not asked again.
 TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
-    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+    Qp q{{{0.0, 0.0, 1.0}}, {{-kInf, 1.0}}, {kFree, kFree, {0.0, kInf}}};
     q.cost = {0.0, 0.0, -2.0};
     refuse_first(1, 1, false);
     const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.5}, {0.0, 0.5, 1.0}});
@@ -574,9 +575,11 @@ TEST_F(LabelTrial, ALabelThatBringsNoBoundIsHeldAtItsMinimizer) {
 }
 
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 2 x0 - 3/2 x1 on [0, 10]^2, and no trial of x0 has a bound.
-// x0 goes to 2 and is held, x1 goes to 1/2 and joins. With it x0 goes to 5/3, the minimizer, and
-// joins all the same: held each time, the two could come nearer to it without an end.
-TEST_F(LabelTrial, ItIsHeldOnce) {
+// x0 goes to 2 and is held, x1 goes to 1/2 and joins. With it x0 goes to 5/3, which is the
+// minimizer, and is held there as well: the factor has x1 alone, and its bound. The second time no
+// trial is made. The third one is that before the end.
+TEST_F(LabelTrial, ItIsHeldEachTime) {
+    convex = true;
     Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
     q.cost = {-2.0, -1.5};
     options.price_rule = PriceRule::kLargestPrice;
@@ -586,36 +589,36 @@ TEST_F(LabelTrial, ItIsHeldOnce) {
         }
     };
     for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        tried.clear();
         options.dual_rule = rule;
         const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
         EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
         EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
         EXPECT_EQ(tried, (Labels{0, 1, 0}));
-        EXPECT_EQ(r.reduced.joins_held, 1);
-        EXPECT_EQ(r.reduced.joined, 2);
-        EXPECT_EQ(r.reduced.joined_bound_lost, 1);
-        EXPECT_EQ(r.reduced.released_last, rule == hc::DualRule::kOneScale ? 0 : 1);
-        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic}));
+        EXPECT_EQ(r.reduced.joins_held, 2);
+        EXPECT_EQ(r.reduced.joined, 1);
+        EXPECT_EQ(r.reduced.released_last, 1);
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kSuperbasic}));
     }
 }
 
-// The same where no trial has a bound. x1 is held too, and x0 goes to 7/4 and joins as the first
-// label: there was no matrix, so also that one takes a bound away. The run over x0 alone has one,
-// x1 is released, and joins as x0 did.
-TEST_F(LabelTrial, TheFirstLabelIsHeldTooAndCounted) {
+// The same where no trial has a factor. The factor stays empty, and the two come nearer to the
+// minimizer in turns: each time what is left falls to a quarter, until it is within the tolerance.
+TEST_F(LabelTrial, TwoThatAreHeldComeNearerInTurns) {
+    convex = true;
     Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
     q.cost = {-2.0, -1.5};
     options.price_rule = PriceRule::kLargestPrice;
     answer = [](ReducedRun &run, hc::Index) { no_factor(run); };
     const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
-    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
-    EXPECT_EQ(tried, (Labels{0, 1, 0, 1}));
-    EXPECT_EQ(r.reduced.joins_held, 2);
-    EXPECT_EQ(r.reduced.joined, 2);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 2);
+    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-7);
+    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-7);
+    EXPECT_GT(r.reduced.joins_held, 10);
+    EXPECT_LT(r.reduced.joins_held, 40);
+    EXPECT_EQ(r.reduced.joined, 0);
+    EXPECT_EQ(r.reduced.stops_no_bound + r.reduced.stops_no_factor, 0);
 }
 
 // Without room there is nothing to try.
@@ -885,9 +888,10 @@ TEST_F(WithTheRowOfItsColumn, ItCountsTogetherWithTheRow) {
 }
 
 // Its step has no certified descent. It has not moved, brings no bound, and goes back to where it
-// was, a temporary. In that trial the factors are made anew, and still the next choice does not ask
-// it: it was refused with these. It counts against an end, so the second chance is taken, where the
-// same happens once more. The release of the row is refused, or v would go to its bound.
+// was, a temporary. On the way the factors are made anew, so it is tried once more, and still the
+// next choice does not ask it: it was refused with these. It counts against an end, so the second
+// chance is taken, where the same happens again. The release of the row is refused, or v would go
+// to its bound.
 TEST_F(WithTheRowOfItsColumn, PutBackItIsNotTriedAgain) {
     refuse_descent();
     Phase::refuses = [](hc::Index l) { return l == 2; };
@@ -902,7 +906,7 @@ TEST_F(WithTheRowOfItsColumn, PutBackItIsNotTriedAgain) {
     EXPECT_EQ(wrong, 2);
     EXPECT_EQ(r.x, (Point{0.5, 0.0}));
     EXPECT_EQ(released(), (Labels{0, 0}));
-    EXPECT_EQ(tried, (Labels{0, 0, 0, 0})); // to join, twice in the first step, in the second one
+    EXPECT_EQ(tried, (Labels{0, 0}));
     EXPECT_EQ(r.optimality.releases_put_back, 2);
     EXPECT_EQ(r.optimality.second_ledgers, 1);
     EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
@@ -925,12 +929,11 @@ TEST_F(MayNotJoin, FromABoundItGoesBackToTheBound) {
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic}));
 }
 
-// u^2 / 2 + u f - (2^23 + d) u with f fixed at 2^23: the gradient of u at 0 is -d, and its rounding
-// is bounded by 5.6e-9. x2 in [0, 1] has the cost -1. The trial of u has no bound.
-//   d = 7 2^-29 = 13e-9: beyond what the point passes with, within the larger limit 15.6e-9;
-//   d = 2^-27 = 7.5e-9: within 1e-8 as read, but with the rounding it could be beyond.
-// x2 goes first, then u. To its minimizer d the objective falls for certain only if d is more than
-// twice the rounding, as the first one is; else u goes less far. Where it ends it is held.
+// u^2 / 2 + u f - (f + d) u with f fixed: the gradient of u at 0 is -d, and the bound F of its
+// rounding grows with f. x2 in [0, 1] has the cost -1. The trial of u has no bound.
+//   f = 2^23, d = 7 2^-29 = 13e-9: beyond what the point passes with, within the larger limit;
+//   f = 6 2^20, d = 5 2^-29 = 9.3e-9: within 1e-8 as read, but beyond it with 3 F = 12.6e-9.
+// x2 goes first, then u to its minimizer d, where its gradient is 0 exactly and it is held.
 TEST_F(MayNotJoin, HasItsTurnAfterTheOthers) {
     convex = true;
     answer = [](ReducedRun &run, hc::Index l) {
@@ -938,15 +941,13 @@ TEST_F(MayNotJoin, HasItsTurnAfterTheOthers) {
             no_bound(run);
         }
     };
-    for (const double d : {7.0 * 0x1p-29, 0x1p-27}) {
+    for (const auto &[f, d] : {std::pair{0x1p23, 7.0 * 0x1p-29}, {6.0 * 0x1p20, 5.0 * 0x1p-29}}) {
         SCOPED_TRACE(d);
-        Qp q{{}, {}, {kFree, {0x1p23, 0x1p23}, {0.0, 1.0}}};
-        q.cost = {-0x1p23 - d, 0.0, -1.0};
+        Qp q{{}, {}, {kFree, {f, f}, {0.0, 1.0}}};
+        q.cost = {-f - d, 0.0, -1.0};
         const KernelResult r = solve(q, {{1.0, 1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}});
         EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-        EXPECT_GT(r.x[0], 0.0);
-        EXPECT_LE(r.x[0], d);
-        EXPECT_EQ(r.x[2], 1.0);
+        EXPECT_EQ(r.x, (Point{d, f, 1.0}));
         EXPECT_EQ(released(), (Labels{2, 0}));
         EXPECT_EQ(r.reduced.released_last, 1);
         EXPECT_EQ(r.reduced.held_by_refusal, 0);
@@ -954,11 +955,11 @@ TEST_F(MayNotJoin, HasItsTurnAfterTheOthers) {
     }
 }
 
-// ItIsHeldOnce with x2 in [0, 1], of the cost -2^-6 and no curvature, and x0 is refused for the
-// error of its own column. After x1 has joined, x0 has the multiplier 1/4 and would join without a
-// bound. A seam takes that of each run over the factor, so x2 could not be released any more: it
-// goes first.
-TEST_F(MayNotJoin, HeldOnceItComesAfterTheWork) {
+// ItIsHeldEachTime with x2 in [0, 1], of the cost -2^-6 and no curvature, and x0 is refused for the
+// error of its own column. After x1 has joined, x0 has the multiplier 1/4 again. All the same x2
+// goes first: the step of each other label moves the minimizer of x0.
+TEST_F(MayNotJoin, HeldItComesAfterTheWork) {
+    convex = true;
     options.price_rule = PriceRule::kLargestPrice;
     answer = [](ReducedRun &run, hc::Index l) {
         if (l == 0) {
@@ -966,24 +967,115 @@ TEST_F(MayNotJoin, HeldOnceItComesAfterTheWork) {
             run.own_column = true;
         }
     };
-    Phase::without_bound = [] { return true; };
     Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
     q.cost = {-2.0, -1.5, -0x1p-6};
-    const KernelResult r = solve(q, {{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        options.dual_rule = rule;
+        const KernelResult r = solve(q, {{1.0, 0.5, 0.0}, {0.5, 1.0, 0.0}, {0.0, 0.0, 0.0}});
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
+        EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
+        EXPECT_EQ(r.x[2], 1.0);
+        EXPECT_EQ(released(), (Labels{0, 1, 2, 0}));
+        EXPECT_EQ(r.reduced.released_last, 1);
+        EXPECT_EQ(r.reduced.joins_held, 2);
+        EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    }
+}
+
+// The QP of ItIsHeldEachTime. The second release of x0 comes when no other label is left, and its
+// end point is refused once. It may not end the solve while the second chance is not taken: it goes
+// back, counts against an end, and is released again after that.
+TEST_F(MayNotJoin, TheLastDoesNotEndBeforeTheSecondChance) {
+    convex = true;
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 0) {
+            no_bound(run);
+        }
+    };
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.5};
+    bool refused = false;
+    Phase::refuses_end_point = [&] {
+        return released().size() == 3 && !std::exchange(refused, true);
+    };
+    const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+    EXPECT_TRUE(refused);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
-    EXPECT_NEAR(r.x[0], 5.0 / 3.0, 1e-14);
-    EXPECT_NEAR(r.x[1], 2.0 / 3.0, 1e-14);
-    EXPECT_EQ(r.x[2], 1.0);
-    EXPECT_EQ(released(), (Labels{0, 1, 2, 0}));
+    EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+}
+
+// The same, and from its second release on no step of x0 has a certified descent. After the second
+// chance too it goes back, and the point is judged: x0 has the multiplier 1/4 there. A numerical
+// error would say nothing of the point.
+TEST_F(MayNotJoin, HeldWithoutACertifiedDescentThePointIsJudged) {
+    convex = true;
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 0) {
+            no_bound(run);
+        }
+    };
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.5};
+    Phase::refuses_descent = [&](bool) { return released().size() >= 3; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
+        c.falls = c.falls && released().size() < 3;
+    };
+    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        options.dual_rule = rule;
+        const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, rule == hc::DualRule::kOneScale ? KernelReason::kMultiplierSign
+                                                            : KernelReason::kStationarity)
+            << to_string(r.reason);
+        EXPECT_EQ(r.x, (Point{2.0, 0.5}));
+        EXPECT_EQ(released(), (Labels{0, 1, 0, 0}));
+        EXPECT_EQ(r.optimality.releases_put_back, 2);
+        EXPECT_EQ(r.optimality.second_ledgers, 1);
+    }
+}
+
+// The costs of ItIsHeldEachTime times 2^-22, for x3 and x4 beside a basis of which two columns are
+// nearly parallel. Its norms hide the sign of the multiplier 2^-24 that x3 has after it was held; a
+// column solve shows it.
+TEST_F(MayNotJoin, HeldWithASignThatTheNormsHide) {
+    convex = true;
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 3) {
+            no_bound(run);
+        }
+    };
+    const double third = 1.0 / 3.0;
+    Qp q{{{third, 0.0, 0.0, 0.0, 0.0},
+          {0.0, 0.5, 0.5, 0.5, 0.5},
+          {0.0, 0.5, 0.5 + 0x1p-30, 0.5, 0.5}},
+         {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
+         {{-1.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {1.0, 0.0, 0.0, -0x1p-21, -1.5 * 0x1p-22};
+    start.kind = StartKind::kWarm;
+    start.labels.state = {S::kBasic,    S::kBasic,    S::kBasic,    S::kNonbasic,
+                          S::kNonbasic, S::kNonbasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(8, NonbasicSide::kLower);
+    std::vector<Point> h(5, Point(5, 0.0));
+    h[3][3] = h[4][4] = 1.0;
+    h[3][4] = h[4][3] = 0.5;
+    const KernelResult r = solve(q, h);
+    EXPECT_EQ(released(), (Labels{3, 4, 3}));
     EXPECT_EQ(r.reduced.released_last, 1);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 1);
-    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.stops_no_sign, 0);
+    EXPECT_GE(r.optimality.undecided_resolved_by_solve, 1);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 }
 
 // Four kinds beside each other. u and f are those of HasItsTurnAfterTheOthers. x2 and x3 are x0 and
-// x1 of ItIsHeldOnce, so that x2 has been held once and has the multiplier 1/4. The release of x4
-// in [0, 1], with the cost -2^-6, is refused until the second chance is taken. That comes before u
-// and x2, and after it x4 goes first.
+// x1 of ItIsHeldEachTime, so that x2 has been held and has the multiplier 1/4. The release of x4
+// in [0, 1], with the cost -2^-6, is refused until the second chance is taken. That comes after
+// u and x2: their steps can lower the objective, and then the ledger may take x4 by itself.
 TEST_F(MayNotJoin, TheOrderOfTheLast) {
     convex = true;
     options.price_rule = PriceRule::kLargestPrice;
@@ -993,10 +1085,9 @@ TEST_F(MayNotJoin, TheOrderOfTheLast) {
             run.own_column = l == 2;
         }
     };
-    // Of x4: in the choice of x2, in that of x3, and in the two after which first u is asked a last
-    // time whether it can join, and then the second chance is taken.
+    // Of x4: in each choice before that.
     int asked = 0;
-    Phase::refuses = [&](hc::Index l) { return l == 4 && ++asked <= 4; };
+    Phase::refuses = [&](hc::Index l) { return l == 4 && ++asked <= 6; };
     const double d = 7.0 * 0x1p-29;
     Qp q{{}, {}, {kFree, {0x1p23, 0x1p23}, {0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}}};
     q.cost = {-0x1p23 - d, 0.0, -2.0, -1.5, -0x1p-6};
@@ -1010,7 +1101,7 @@ TEST_F(MayNotJoin, TheOrderOfTheLast) {
     EXPECT_NEAR(r.x[2], 5.0 / 3.0, 1e-14);
     EXPECT_EQ(r.x[4], 1.0);
     EXPECT_EQ(r.optimality.second_ledgers, 1);
-    EXPECT_EQ(released(), (Labels{2, 3, 4, 0, 2}));
+    EXPECT_EQ(released(), (Labels{2, 3, 0, 2, 4}));
     EXPECT_EQ(r.reduced.released_last, 2);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
 }
