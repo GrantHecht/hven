@@ -339,7 +339,7 @@ Solve::Next Solve::optimality_iteration() {
 }
 
 // The point after a reset stands, whether or not it passes the test. If it does not, phase 1 goes
-// on from it.
+// on from it. Without rows the solve ends.
 Solve::Next Solve::optimality_reset(ResetKind kind) {
     const Next next = reset(kind);
     if (next != Next::kGoOn) {
@@ -350,6 +350,10 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         two_.stationary = false; // x can have moved, and the multipliers with it
         two_.newton_steps = 0;
         return read_gradient() ? Next::kGoOn : Next::kEnd;
+    }
+    if (m_ == 0) { // phase 1 moves x only for the sake of the rows
+        end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+        return Next::kEnd;
     }
     ++out_.optimality.reentries;
     (void)two_.let_go();

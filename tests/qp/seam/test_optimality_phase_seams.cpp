@@ -1074,6 +1074,42 @@ TEST_F(OptimalityPhaseSequence, ReentriesAreFew) {
     EXPECT_EQ(r.expand_length, 25);
 }
 
+// Phase 1 has nothing to do without rows: a point that is refused after a reset ends the solve, as
+// it does where phase 1 hands over. Seven variables that go from one bound to the other, one in
+// each iteration; the first sequence ends after five.
+TEST_F(OptimalityPhaseSeams, WithoutRowsThereIsNoReentry) {
+    constexpr std::size_t kVariables = 7;
+    q = Qp{{}, {}, std::vector<Qp::Sides>(kVariables, {0.0, 1.0})};
+    q.cost.assign(kVariables, -1.0);
+    KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.counters.resets_a, 1);
+    const std::vector<double> there = [&] {
+        std::vector<double> x(kVariables, 0.0);
+        for (const TraceEvent &e : trace) {
+            if (e.kind == TraceKind::kReset) {
+                break;
+            }
+            if (e.kind == TraceKind::kStep) {
+                x.at(static_cast<std::size_t>(e.label)) = 1.0;
+            }
+        }
+        return x;
+    }();
+    bool after_reset = false;
+    on_event = [&](const TraceEvent &e) {
+        after_reset = after_reset || e.kind == TraceKind::kReset;
+    };
+    Phase::refuses_end_point = [&] { return std::exchange(after_reset, false); };
+    r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.counters.resets_a, 1);
+    EXPECT_EQ(r.optimality.reentries, 0);
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.x, there);
+}
+
 // Phase 1 goes on after the reset, and the limit ends it: the multipliers of the phase before are
 // not those of this point.
 TEST_F(OptimalityPhaseSequence, TheLimitAfterAReentryReturnsNoMultipliers) {
