@@ -286,6 +286,13 @@ struct SecondOrderEvidence {
 /// that with declared convexity nothing of the basis or of the reduced Hessian is needed, and the
 /// report does not depend on whether the basis happens to be certified. kCertifiedStrict concerns
 /// the points that keep the working sides; far from them a better point can exist.
+///
+/// kDeclared: the caller's word, not tested. It says something only at a point that has passed the
+/// four tests. If H is positive semidefinite, no feasible point is then better by more than the
+/// tests leave open, which grows with the distance. If only H + E is, for some E with
+/// |E_ij| <= u |H_ij|, add u/2 sum_ij |H_ij| far_i far_j to that, far_i being the longest way from
+/// x_i to a feasible point; that can be infinite. If the word is simply wrong, a much better point
+/// can exist.
 enum class SecondOrder : std::uint8_t {
     kConvex,
     kDeclared,
