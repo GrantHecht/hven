@@ -72,6 +72,7 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_known_answers.cpp
         test_kernel_proofs.cpp
         test_kernel_row_sides.cpp
+        test_kernel_rules_compared.cpp
         test_optimality_phase.cpp
         test_quadratic_solves.cpp
         test_reduced_hessian_run.cpp
@@ -88,6 +89,7 @@ else()
         test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
         test_kernel_optimality_ratio.cpp test_kernel_problem.cpp test_kernel_price_rule.cpp
         test_kernel_far_sides.cpp test_kernel_proofs.cpp test_kernel_row_sides.cpp
+        test_kernel_rules_compared.cpp
         test_known_answers.cpp
         test_optimality_phase.cpp test_quadratic_solves.cpp test_reduced_hessian_run.cpp
         test_reduced_space.cpp test_reduced_start.cpp test_search_direction.cpp
