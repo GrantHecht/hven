@@ -619,6 +619,44 @@ TEST(InfeasibleExit, IsRefusedAtAPointThatOnlyTheRetainedRowsMakeStationary) {
     EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at that point";
 }
 
+TEST(InfeasibleExit, ADependentRowThatWasDroppedIsPartOfTheVerdict) {
+    // From the point 0 the phase goes on over every row, and the solve ends at the solution.
+    const SqpResult r = solve(feasible_with_a_dependent_row());
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x(0), 2.0, 1e-6);
+    EXPECT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.counters.restoration_entries, 1) << "the second run belongs to the same entry";
+}
+
+TEST(InfeasibleExit, ADroppedRowBringsItsWeightToTheProof) {
+    // 3x = 3 and -3x = 1 contradict each other, and s x <= 0 has a small slope. Without the second
+    // row the sum of the violations is least at 1, where the other two rows prove nothing. With it
+    // the sum is least, 4, on a stretch from -1/3 on, and the weights -1, -1 are a proof.
+    for (const double s : {3e-5, 1e-3}) {
+        for (const double radius : {1.0, 10.0}) {
+            SCOPED_TRACE(::testing::Message() << s << " " << radius);
+            Model m(Vec::Constant(1, -0.75));
+            m.weight = 2.0;
+            m.rows_e = 2;
+            m.rows_i = 1;
+            m.eq = [](const Vec &x) { return Vec{{3.0 * x(0) - 3.0, -3.0 * x(0) - 1.0}}; };
+            m.eq_jac = [](const Vec &) { return Mat{{3.0}, {-3.0}}; };
+            m.iq = [s](const Vec &x) { return Vec{{s * x(0)}}; };
+            m.iq_jac = [s](const Vec &) { return Mat{{s}}; };
+            SqpOptions opts;
+            opts.trust_region_initial = radius;
+            const SqpResult r = solve(m, opts);
+            ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kNone);
+            EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u) << "the premise";
+            EXPECT_NEAR(r.lambda(0), -1.0, 1e-6);
+            EXPECT_NEAR(r.lambda(1), -1.0, 1e-6);
+            EXPECT_NEAR(m.eval_ce(r.x).lpNorm<1>(), 4.0, 1e-6);
+            EXPECT_TRUE(r.infeasibility_certified) << r.message;
+        }
+    }
+}
+
 } // namespace
 } // namespace hven
 

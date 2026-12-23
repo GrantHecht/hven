@@ -2097,6 +2097,9 @@ class SqpSolverImpl {
     struct RestorationCandidate {
         const Vec *x = nullptr;
         NlpEval *values_ev = nullptr;
+        /// The full measurement at `x` (engine units) from which the phase goes on over every row:
+        /// it starts there without comparing the violation with the entry's, and evaluates nothing.
+        const NlpEval *continue_from = nullptr;
     };
 
     /// @brief The restoration phase.
@@ -2118,7 +2121,7 @@ class SqpSolverImpl {
     /// @return What the phase decided.
     RestorationOutcome enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                          NlpModelAssembly &bridge, Index iter,
-                                         RestorationCandidate cand = {nullptr, nullptr},
+                                         RestorationCandidate cand = {nullptr, nullptr, nullptr},
                                          bool all_rows = false);
 
     /// @brief One major: the KKT measurement of the iterate it starts at,

@@ -8214,7 +8214,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // at an offered candidate iff h THERE is below h at the entry, both read
     // off the CALLER-scale bundles the wrapper is built from (header note).
     const Vec *x_start = &st.x;
-    if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
+    if (cand.continue_from != nullptr) {
+        x_start = cand.x;
+        resto_ev = *cand.continue_from;
+        seam.to_caller_scale(resto_ev);
+    } else if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
         const double h_entry = constraint_violation_l1(resto_ev);
         NlpEval ev_cand;
         bool take = false;
@@ -9075,75 +9079,111 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
+    // THE CLAIM IS ABOUT EVERY ROW. On a split solve the phase carried the retained rows only.
+    // Where it would claim, a dropped row violated beyond the claim's margin (in the caller's
+    // units) was never priced: there is no claim, and the phase goes on over every row from that
+    // point. So it does from a lower point that the second-order check found over every row.
+    const auto worst_dropped_row = [&](const NlpEval &ev) {
+        double worst = 0.0;
+        if (resto_rows) {
+            NlpEval rows = ev;
+            seam.to_caller_scale(rows);
+            for (const Index i : st.eqb.basis.dropped()) {
+                worst = std::max(worst, std::abs(rows.ce(i)));
+            }
+        }
+        return worst;
+    };
+    bool go_on_over_every_row = false;
+    std::optional<Vec> lower_x; // over every row, with its evaluation in engine units
+    NlpEval lower_ev;
     while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
            !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
                kCertificateViolationMargin * opts_.common.feasibility_tol &&
            passes_first_order_gate(reading)) {
         SqpCounters &c = st.out.counters;
-        detail::SecondOrderCheckInput check;
-        check.model = &resto_base;
-        check.x = reading.x;
-        check.lambda_e = detail::engine_rows(rs).lambda_e;
-        check.lambda_i = detail::engine_rows(rs).lambda_i;
-        check.feas_tol = opts_.common.feasibility_tol;
-        check.stationarity_tol = opts_.common.optimality_tol;
-        check.exact_hessian =
+        const double dropped = worst_dropped_row(reading.ev);
+        if (dropped > kCertificateViolationMargin * opts_.common.feasibility_tol) {
+            go_on_over_every_row = true;
+            break;
+        }
+        const bool exact_hessian =
             opts_.hessian_mode == SqpHessianMode::kExact && resto_base.has_hessian();
-        check.threads = opts_.common.threads;
-        if (opts_.common.max_factorizations) {
-            check.factorizations_left =
-                std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
-        }
-        // LIMITS (no entry exemption): a stop or a deadline already in
-        // force when the check starts, or an exhausted factorization budget, makes the check do no
-        // work at all: LIMITED, the first-order certificate standing as for any other LIMITED (the
-        // phase's converged verdict is untouched: converged beats stop). ONE RULE FOR EVERY STOP
-        // SOURCE: a token requested on the phase's converged terminal row and a
-        // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which the
-        // exits below clear as the phase's own) are the same stop in force. One arriving later is
-        // honoured before the check's next operation and is that limit's exit.
-        check.poll = [&st, this] {
-            if (st.interrupted || st.stop_token.stop_requested()) {
-                return detail::SecondOrderLimit::kStop;
+        const auto run_check = [&](bool every_row) {
+            detail::SecondOrderCheckInput check;
+            check.model = every_row ? &bridge.model() : &resto_base;
+            check.x = reading.x;
+            check.lambda_e = every_row ? reading.lambda_e : detail::engine_rows(rs).lambda_e;
+            check.lambda_i = detail::engine_rows(rs).lambda_i;
+            check.feas_tol = opts_.common.feasibility_tol;
+            check.stationarity_tol = opts_.common.optimality_tol;
+            check.exact_hessian = exact_hessian;
+            check.threads = opts_.common.threads;
+            if (opts_.common.max_factorizations) {
+                check.factorizations_left =
+                    std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
             }
-            if (opts_.common.time_limit_seconds &&
-                std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                              st.limit_clock_start)
-                        .count() >= *opts_.common.time_limit_seconds) {
-                return detail::SecondOrderLimit::kTime;
+            // LIMITS (no entry exemption): a stop or a deadline already in
+            // force when the check starts, or an exhausted factorization budget, makes the check do
+            // no work at all: LIMITED, the first-order certificate standing as for any other
+            // LIMITED (the phase's converged verdict is untouched: converged beats stop). ONE RULE
+            // FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal row and a
+            // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which
+            // the exits below clear as the phase's own) are the same stop in force. One arriving
+            // later is honoured before the check's next operation and is that limit's exit.
+            check.poll = [&st, this] {
+                if (st.interrupted || st.stop_token.stop_requested()) {
+                    return detail::SecondOrderLimit::kStop;
+                }
+                if (opts_.common.time_limit_seconds &&
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                  st.limit_clock_start)
+                            .count() >= *opts_.common.time_limit_seconds) {
+                    return detail::SecondOrderLimit::kTime;
+                }
+                return detail::SecondOrderLimit::kNone;
+            };
+            // The rows and Jacobians the reading already holds, on the checked rows and in
+            // the caller's row units the phase ran in: no evaluation is spent on them.
+            NlpEval at_x = reading.ev;
+            seam.to_caller_scale(at_x);
+            if (!every_row) {
+                at_x.ce = resto_rows->restrict(at_x.ce);
+                at_x.Je = resto_rows->restrict(at_x.Je);
             }
-            return detail::SecondOrderLimit::kNone;
+            check.at_x = &at_x;
+            const auto check_start = std::chrono::steady_clock::now();
+            detail::SecondOrderCheckResult so;
+            const auto fold_check_work = [&] {
+                st.out.timing.restoration_second_order_seconds +=
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
+                        .count();
+                c.factorizations += so.factorizations;
+                c.diagnostics.restoration_second_order_factorizations += so.factorizations;
+                c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
+                c.evals_full += so.full_evals;
+                c.diagnostics.evals_values += so.value_evals;
+                c.diagnostics.eval_hess_calls += so.hessian_evals;
+            };
+            {
+                // The work of a check an exception leaves is this solve's too; the check itself is
+                // not counted, for it had no outcome.
+                const OnUnwind fold_on_exception{fold_check_work, true};
+                detail::check_restoration_second_order(check, so);
+            }
+            fold_check_work();
+            return so;
         };
-        // The rows and Jacobians the reading already holds, on the phase's own rows and in
-        // the caller's row units the phase ran in: no evaluation is spent on them.
-        NlpEval at_x = reading.ev;
-        seam.to_caller_scale(at_x);
-        if (resto_rows) {
-            at_x.ce = resto_rows->restrict(at_x.ce);
-            at_x.Je = resto_rows->restrict(at_x.Je);
+        // THE OUTCOME SPEAKS OF EVERY ROW. A pass over the retained rows does where every dropped
+        // row holds to feasibility_tol: a satisfied row only narrows the critical cone and adds a
+        // term >= 0 along it. A refutation does not carry over, for a dropped row can rise along
+        // the direction. One check is counted, whatever it took.
+        const bool every_row = !resto_rows || dropped > opts_.common.feasibility_tol;
+        detail::SecondOrderCheckResult so = run_check(every_row);
+        if (!every_row && so.outcome == detail::SecondOrderOutcome::kRefuted) {
+            so = run_check(true);
         }
-        check.at_x = &at_x;
-        const auto check_start = std::chrono::steady_clock::now();
-        detail::SecondOrderCheckResult so;
-        const auto fold_check_work = [&] {
-            st.out.timing.restoration_second_order_seconds +=
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
-                    .count();
-            c.factorizations += so.factorizations;
-            c.diagnostics.restoration_second_order_factorizations += so.factorizations;
-            c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
-            c.evals_full += so.full_evals;
-            c.diagnostics.evals_values += so.value_evals;
-            c.diagnostics.eval_hess_calls += so.hessian_evals;
-        };
-        {
-            // The work of a check an exception leaves is this solve's too; the check itself is
-            // not counted, for it had no outcome.
-            const OnUnwind fold_on_exception{fold_check_work, true};
-            detail::check_restoration_second_order(check, so);
-        }
-        fold_check_work();
         ++c.diagnostics.restoration_second_order_checks;
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
@@ -9153,13 +9193,19 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         bool escape_evaluated = false;
         if (can_escape) {
             ++c.evals_full; // attempted
-            try {
-                ev_escape = eval_nlp(resto_base, so.x_escape);
-                note_nonfinite_values(st.out.evaluation_errors, ev_escape,
-                                      "at the lower-violation point of the second-order check");
+            const char *const where = "at the lower-violation point of the second-order check";
+            if (resto_rows) {
+                ev_escape = trial_full(seam, so.x_escape, st.lambda_e, st.lambda_i,
+                                       st.out.evaluation_errors, where);
                 escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
-            } catch (const EvaluationError &e) {
-                note_evaluation_error(st.out.evaluation_errors, e.what());
+            } else {
+                try {
+                    ev_escape = eval_nlp(resto_base, so.x_escape);
+                    note_nonfinite_values(st.out.evaluation_errors, ev_escape, where);
+                    escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
+                } catch (const EvaluationError &e) {
+                    note_evaluation_error(st.out.evaluation_errors, e.what());
+                }
             }
         }
         // THE MESSAGE'S DETAIL says exactly what was verified.
@@ -9178,7 +9224,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
         } else if (refuted && !escape_evaluated) {
             const char *claim =
-                check.exact_hessian
+                exact_hessian
                     ? "second-order evidence refuted the point -- the violation decreases locally "
                       "along a critical direction (exact second derivatives)"
                     : "a strictly lower-violation point exists within the local radius of the "
@@ -9251,6 +9297,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         ++escapes_this_entry;
+        if (resto_rows) {
+            go_on_over_every_row = true;
+            lower_x = so.x_escape;
+            lower_ev = std::move(ev_escape);
+            break;
+        }
         escape_restart.reset();
         escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
                                experimental_.restoration_proximity,
@@ -9357,16 +9409,24 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // no restoration, so the phase is run once more over EVERY row, from the same entry, with
     // what is left of the budget; the retry is the same entry (not counted twice). Not after a
     // stop or a limit, which end the phase on their own terms.
+    // ONCE, FROM ONE OF TWO POINTS: where the phase would have claimed (go_on_over_every_row), from
+    // the point it reached, which may be better than the entry; else from the entry.
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
         !gates_r.within(opts_.common.feasibility_tol) &&
-        !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol) &&
+        (go_on_over_every_row || !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol)) &&
         iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
         // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
         st.resto.escapes_carry = escapes_this_entry;
+        if (go_on_over_every_row) {
+            return enter_restoration(st, mj, seam, bridge, iter,
+                                     lower_x ? RestorationCandidate{&*lower_x, nullptr, &lower_ev}
+                                             : RestorationCandidate{&x_r, nullptr, &ev_r},
+                                     /*all_rows=*/true);
+        }
         // From the requesting iterate: a measured candidate's bundle was consumed above.
-        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{nullptr, nullptr},
+        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{},
                                  /*all_rows=*/true);
     }
 
