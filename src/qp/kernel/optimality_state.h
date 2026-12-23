@@ -128,6 +128,8 @@ struct OptimalityState {
     std::vector<cert::ColumnLimit> limit;
     std::vector<double> dropped_sum;
     std::vector<basis::Index> dropped_count;
+    // The same sum with |d_j|, unless that has the right sign for the side of a nonbasic column.
+    std::vector<double> left_over;
     std::vector<double> column_norm; // by structural, of the stored columns, rounded up
     basis::Index longest_column = 0;
     std::vector<double> weight; // by label (price_rule.h)

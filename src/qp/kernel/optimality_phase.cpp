@@ -126,6 +126,31 @@ bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
     return false;
 }
 
+bool Solve::counts_against_the_end(Index l, double multiplier) const {
+    if (options_.dual_rule == cert::DualRule::kOneScale) {
+        return beyond_tolerance(l, multiplier, Reach::kKept);
+    }
+    const auto beyond = [this](Index j) {
+        return !(two_.left_over[at(j)] <= limit_of_column(j, Reach::kKept));
+    };
+    if (!is_slack(l)) {
+        return beyond(l);
+    }
+    for (Index t = p_.row_start[at(l - n_)]; t < p_.row_start[at(l - n_) + 1]; ++t) {
+        const Index j = p_.col_index[at(t)];
+        const double entry = std::abs(p_.row_values[at(t)]);
+        if (entry == 0.0 || p_.fixed(j)) {
+            continue;
+        }
+        const double rows = static_cast<double>(std::max<Index>(1, two_.dropped_count[at(j)]));
+        if (beyond(j) &&
+            !(entry * std::abs(multiplier) <= limit_of_column(j, Reach::kWork) / rows)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Solve::renew_limits(Index l) {
     const auto renew = [this](Index j) {
         two_.limit[at(j)] =
@@ -173,6 +198,14 @@ void Solve::read_limits() {
                 ++two_.dropped_count[j];
             }
         }
+    }
+    // Of a basic, superbasic or temporary column the end reads the whole residual.
+    two_.left_over = two_.dropped_sum;
+    for (Index j = 0; j < n_; ++j) {
+        const double d = two_.multiplier[at(j)];
+        const bool right = state(j) == LabelState::kNonbasic &&
+                           (side_[at(j)] == NonbasicSide::kLower ? d >= 0.0 : d <= 0.0);
+        two_.left_over[at(j)] += right ? 0.0 : std::abs(d);
     }
 }
 
@@ -851,7 +884,8 @@ Solve::Work Solve::release() {
             two_.longest_column);
     }
     // Under the rules by column a label can be worth a step although the end would pass with it. If
-    // such a one is refused or its sign stays open, that is no reason against an end.
+    // such a one is refused or its sign stays open, that is no reason against an end, unless its
+    // column is beyond the limit together with the rows that lose their multiplier.
     bool undecided = false;
     bool refused = false;
     const bool known = read_place();
@@ -867,7 +901,7 @@ Solve::Work Solve::release() {
             continue;
         }
         if (known && ledger_refuses(l)) { // before the sign: that can cost a solve
-            refused = refused || beyond_tolerance(l, d, Reach::kKept);
+            refused = refused || counts_against_the_end(l, d);
             continue;
         }
         const double e =
@@ -877,7 +911,7 @@ Solve::Work Solve::release() {
                                                two_.column_norm[at(l)], cost_[at(l)],
                                                two_.gradient_error[at(l)]);
         const bool certified = cert::wrong_signed_beyond(std::abs(d), e);
-        undecided = undecided || (!certified && beyond_tolerance(l, d, Reach::kKept));
+        undecided = undecided || (!certified && counts_against_the_end(l, d));
         if (!certified && !cert::multiplier_bound_defined(e)) {
             continue;
         }

@@ -334,6 +334,11 @@ class Solve {
     // Not for a slack whose row is needed in no column: the rows that lose their multiplier have
     // to be beyond the limit of a column together, and this one beyond its share of that.
     [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
+    // Whether a label with this multiplier, beyond kWork, speaks against an end if it is left as it
+    // is. By column its multiplier and the rows that lose theirs are taken together against kKept:
+    // two labels that are each within it can be beyond it in one column. Of the rows one counts
+    // that has more than its share of m_j, so that nothing falls between two of them.
+    [[nodiscard]] bool counts_against_the_end(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
     // If the second solve fails, the first ones stay.

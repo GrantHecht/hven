@@ -58,6 +58,95 @@ TEST_F(DualRuleSeams, ARefusedLabelWithinTheLargerLimitIsNoReasonAgainstAnEnd) {
     }
 }
 
+// min c_u u + c_v v over the working row u + v >= 0 at 0, with v <= 1 basic and u in [0, 1]
+// nonbasic: y = c_v < 0 and d_u = c_u - c_v. All releases are refused. The end gives the row the
+// multiplier 0, and then u has d_u + y = c_u. Each of the two alone is within 10 m.
+struct Together {
+    double c_u, c_v;
+    bool end; // what is left in the column of u is within 10 m
+};
+constexpr Together kTogether[] = {
+    {-18e-9, -9e-9, false},
+    {-9e-9, -4e-9, true},
+    {0.0, -9e-9, true}, // d_u = 9e-9 has the right sign and does not count
+    {-9.5e-9, -0.6e-9, true},
+};
+TEST_F(DualRuleSeams, ALabelAndTheRowsOfItsColumnCountTogether) {
+    for (const Together &c : kTogether) {
+        SCOPED_TRACE(c.c_u);
+        Phase::refuses = [](hc::Index) { return true; };
+        // The third column, with equal sides, has 1e6 times the entry and no test.
+        Qp q{{{1.0, 1.0, 1e6}}, {{0.0, kInf}}, {{0.0, 1.0}, {-kInf, 1.0}, {0.0, 0.0}}};
+        q.cost = {c.c_u, c.c_v, 0.0};
+        const KernelResult r = solve(q, Hessian(3, {}),
+                                     from({LabelState::kNonbasic, LabelState::kBasic,
+                                           LabelState::kNonbasic, LabelState::kNonbasic},
+                                          {0.0, 0.0, 0.0}));
+        EXPECT_EQ(r.status, c.end ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.optimality.second_ledgers, c.end ? 0 : 1);
+        EXPECT_EQ(r.reduced.stops_passed_over, c.end ? 0 : 1);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+    }
+}
+
+// Open signs count in the same way. Both multipliers are -9e-9 and off by 12e-9, which the bound of
+// their error says too, and the second solve makes nothing better. No release is refused.
+TEST_F(DualRuleSeams, OpenSignsCountTogetherToo) {
+    Phase::on_multipliers = [](std::span<double> pi, bool) { pi[0] = -18e-9; }; // stored entry 1/2
+    Phase::on_refinement = [](std::span<double> pi) { pi[0] = 1.0; };
+    Qp q{{{1.0, 1.0}}, {{0.0, kInf}}, {{0.0, 1.0}, {-kInf, 1.0}}};
+    q.cost = {-18e-9, -21e-9};
+    const KernelResult r =
+        solve(q, Hessian(2, {}),
+              from({LabelState::kNonbasic, LabelState::kBasic, LabelState::kNonbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.reduced.stops_no_sign, 1);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+}
+
+// A row counts only in a column that it helps to fail. The basic v is off by 2e-8 either way,
+// because the solve for the multipliers is, and the row u + a v >= 0 with -2e-9 has nothing to do
+// with it if a is small. Its release is refused, and then no second chance is taken for it.
+TEST_F(DualRuleSeams, ARowIsNotToBlameForAColumnInWhichItHasNoShare) {
+    for (const double a : {1e-3, 1.0}) {
+        for (const double off : {2e-8, -2e-8}) {
+            SCOPED_TRACE(a);
+            SCOPED_TRACE(off);
+            Phase::refuses = [](hc::Index) { return true; };
+            Phase::on_multipliers = [&](std::span<double> pi, bool) {
+                pi[1] += 2.0 * off;
+            }; // stored entry 1/2
+            Phase::on_refinement = [](std::span<double> pi) { pi[1] = 100.0; };
+            Qp q{
+                {{1.0, a}, {0.0, 1.0}}, {{0.0, kInf}, {0.0, kInf}}, {{-kInf, kInf}, {-kInf, kInf}}};
+            q.cost = {-2e-9, 1.0};
+            const KernelResult r = solve(q, Hessian(2, {}),
+                                         from({LabelState::kBasic, LabelState::kBasic,
+                                               LabelState::kNonbasic, LabelState::kNonbasic},
+                                              {0.0, 0.0}));
+            EXPECT_GT(r.optimality.releases_refused, 0);
+            EXPECT_EQ(r.optimality.second_ledgers, a == 1.0 ? 1 : 0);
+            EXPECT_EQ(r.status, KernelStatus::kInexact);
+            EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+        }
+    }
+}
+
+// The first of them again, the releases refused only until the second chance: it is taken, and
+// leads to the optimum.
+TEST_F(DualRuleSeams, WhatCountsTogetherIsWorthTheSecondChance) {
+    int asked = 0;
+    Phase::refuses = [&](hc::Index) { return ++asked <= 2; };
+    Qp q{{{1.0, 1.0}}, {{0.0, kInf}}, {{0.0, 1.0}, {-kInf, 1.0}}};
+    q.cost = {-18e-9, -9e-9};
+    const KernelResult r =
+        solve(q, Hessian(2, {}),
+              from({LabelState::kNonbasic, LabelState::kBasic, LabelState::kNonbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.x, (Point{1.0, 1.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
 // Rows -1 <= u <= 1 and u + v >= 0 at 0, the slack of the first one superbasic with the multiplier
 // 2e-9 and the second one working with -0.9e-9. Both count in the column of u, 2.9e-9 > m. The
 // Newton step on the first slack has no certificate, once. Then the second row has to be released,
