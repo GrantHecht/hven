@@ -258,9 +258,9 @@ inline void write(Line &l, const FinishedPoint &f) {
 
 // What the optimality phase adds: the multipliers, the tests of the finished point, its counters.
 // A new member is noticed by its size. Left out, because an older kernel lacks them: row_sides,
-// proofs and derived_sides.
+// proofs, derived_sides, and of the optimality phase releases_turned and turned_run_max.
 inline void write_optimality(Line &l, const KernelResult &r) {
-    static_assert(sizeof(OptimalityCounters) == 37 * sizeof(Index));
+    static_assert(sizeof(OptimalityCounters) == 39 * sizeof(Index));
     l.name("y");
     l.put(r.row_multipliers);
     l.name("z");

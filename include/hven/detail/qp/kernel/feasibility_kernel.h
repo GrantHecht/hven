@@ -405,6 +405,11 @@ struct OptimalityCounters {
     Index steps_booked = 0;        ///< it does not, but the step without rounding lowers it
     double step_ascent_hi = 0.0;   ///< an upper bound of what the latter have cost together
     bool ascent_unbounded = false; ///< that bound is no double: nothing is claimed
+    // Of released_sides, those whose direction, conjugate to the labels that move together, leads
+    // uphill off the side: the multiplier of the label has the other sign after a full Newton step
+    // of these.
+    Index releases_turned = 0;
+    Index turned_run_max = 0; ///< the most of them in a row on one label
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none

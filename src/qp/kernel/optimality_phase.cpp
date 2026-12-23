@@ -611,6 +611,7 @@ Solve::Work Solve::release() {
         two_.released = best;
         two_.released_from = state(best);
         two_.moved = false;
+        two_.turned_run.released(best);
         if (!relabel(best, LabelState::kSuperbasic)) {
             return Work::kEnd;
         }
@@ -965,6 +966,7 @@ Solve::Work Solve::follow_direction() {
 
     // The model of the objective along the line, oriented downhill.
     cert::LineModel model{};
+    bool turned = false;
     for (int turn = 0; turn < 2; ++turn) {
         if (!cert::hessian_product_with_bound(h, d_, two_.product, two_.product_error)) {
             raise(BasisReason::kNonfiniteSolve);
@@ -978,6 +980,13 @@ Solve::Work Solve::follow_direction() {
             v = -v;
         }
         std::copy_n(two_.direction.begin(), n_, d_.begin());
+        turned = true;
+    }
+    if (turned && two_.carried >= 0 && two_.released == two_.carried && !two_.moved &&
+        two_.released_from == LabelState::kNonbasic) {
+        OptimalityCounters &c = out_.optimality;
+        ++c.releases_turned;
+        c.turned_run_max = std::max(c.turned_run_max, two_.turned_run.turned(two_.carried));
     }
     // Only if no entry of H meets the direction twice: a rounded curvature has an error bound.
     out_.optimality.curvature_exact_zero += model.kappa_lo == 0.0 && model.kappa_hi == 0.0 ? 1 : 0;

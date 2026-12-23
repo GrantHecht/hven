@@ -78,6 +78,7 @@ if(NOT HVEN_FP_MODE STREQUAL "FAST")
         test_reduced_hessian_run.cpp
         test_reduced_space.cpp
         test_reduced_start.cpp
+        test_release_ledger.cpp
         test_search_direction.cpp
     )
     set(_hven_qp_kernel_seam_sources seam/test_feasibility_kernel_seams.cpp
@@ -92,7 +93,8 @@ else()
         test_kernel_rules_compared.cpp
         test_known_answers.cpp
         test_optimality_phase.cpp test_quadratic_solves.cpp test_reduced_hessian_run.cpp
-        test_reduced_space.cpp test_reduced_start.cpp test_search_direction.cpp
+        test_reduced_space.cpp test_reduced_start.cpp test_release_ledger.cpp
+        test_search_direction.cpp
         seam/test_feasibility_kernel_seams.cpp seam/test_finished_point_seams.cpp
         seam/test_label_change_seams.cpp
         seam/test_optimality_phase_seams.cpp
