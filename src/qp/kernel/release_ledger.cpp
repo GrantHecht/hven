@@ -20,24 +20,7 @@ namespace {
 
 constexpr std::size_t kFirstTable = 64;
 
-// The finalizer of the generator SplitMix64 (Steele, Lea and Flood 2014, "Fast splittable
-// pseudorandom number generators"): a bijection in which every bit of the input reaches every bit
-// of the result.
-constexpr std::uint64_t mix(std::uint64_t v) {
-    v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9U;
-    v = (v ^ (v >> 27)) * 0x94d049bb133111ebU;
-    return v ^ (v >> 31);
-}
-
 } // namespace
-
-// A sum does not depend on the order. The two halves add up different functions of the pair.
-void PlaceKey::add(std::int64_t label, Role role) {
-    const std::uint64_t pair =
-        static_cast<std::uint64_t>(label) * 8U + static_cast<std::uint64_t>(role) + 1U;
-    low_ += mix(pair + 0x9e3779b97f4a7c15U);
-    high_ += mix(pair ^ 0xd1b54a32d192ed03U);
-}
 
 ReleaseLedger::Line *ReleaseLedger::find(const PlaceKey &place, Index label) {
     if (table_.empty()) {

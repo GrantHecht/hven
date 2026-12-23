@@ -534,47 +534,84 @@ HVEN_CERT_NOINLINE RowViolation violation_body(const ScaledRows &rows, std::span
     return out;
 }
 
-HVEN_CERT_NOINLINE ObjectiveRange violation_range_body(const ScaledRows &rows,
-                                                       std::span<const double> x,
-                                                       std::span<const double> lower,
-                                                       std::span<const double> upper) {
-    constexpr double kInf = std::numeric_limits<double>::infinity();
-    double lo = 0.0;
-    double hi = 0.0;
-    // The value lies in [least, most]. An infinite end of it makes no difference NaN: the side is
-    // finite.
-    const auto add = [&](double l, double u, double least, double most) {
-        double low = 0.0;
-        double high = 0.0;
-        if (!std::isinf(l)) {
-            low = std::max(low, sub_dn(l, most));
-            high = std::max(high, sub_up(l, least));
-        }
-        if (!std::isinf(u)) {
-            low = std::max(low, sub_dn(least, u));
-            high = std::max(high, sub_up(most, u));
-        }
-        lo = add_dn(lo, low);
-        hi = add_up(hi, high);
-    };
-    for (std::size_t j = 0; j < x.size(); ++j) {
-        if (!std::isfinite(x[j])) {
-            return {-kInf, kInf};
-        }
-        add(lower[j], upper[j], x[j], x[j]);
-    }
+HVEN_CERT_NOINLINE void activity_error_body(const ScaledRows &rows, std::span<double> weight) {
+    std::fill(weight.begin(), weight.end(), 0.0);
     for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
-        const std::span<const double> entries = entries_of(rows, i);
-        double least = 0.0;
-        double most = 0.0;
-        for (std::size_t t = 0; t < entries.size(); ++t) {
-            const double v = variable_of(rows, i, t, x);
-            least = add_dn(least, mul_dn(entries[t], v));
-            most = add_up(most, mul_up(entries[t], v));
+        const auto first = static_cast<std::size_t>(rows.start[i]);
+        const auto last = static_cast<std::size_t>(rows.start[i + 1]);
+        const double gamma = gamma_up(static_cast<Index>(last - first));
+        for (std::size_t t = first; t < last; ++t) {
+            double &w = weight[static_cast<std::size_t>(rows.column[t])];
+            w = add_up(w, mul_up(gamma, std::fabs(rows.value[t])));
         }
-        add(rows.lower[i], rows.upper[i], least, most);
     }
-    return {lo, hi};
+}
+
+// Adds up terms >= 0 in four sums, for speed. An addition of 0 is exact, so each term has passed as
+// many additions that round as there are positive ones, and two more at the end.
+struct SumOfFour {
+    double a = 0.0;
+    double b = 0.0;
+    double c = 0.0;
+    double d = 0.0;
+    Index positive = 0;
+
+    template <class Term> void add(std::size_t count, const Term &term) {
+        std::size_t i = 0;
+        for (; i + 4 <= count; i += 4) {
+            const double s = term(i);
+            const double t = term(i + 1);
+            const double u = term(i + 2);
+            const double v = term(i + 3);
+            a += s;
+            b += t;
+            c += u;
+            d += v;
+            positive += static_cast<Index>(s > 0.0) + static_cast<Index>(t > 0.0) +
+                        static_cast<Index>(u > 0.0) + static_cast<Index>(v > 0.0);
+        }
+        for (; i < count; ++i) {
+            const double s = term(i);
+            a += s;
+            positive += static_cast<Index>(s > 0.0);
+        }
+    }
+    [[nodiscard]] double value() const { return (a + b) + (c + d); }
+};
+
+HVEN_CERT_NOINLINE ObjectiveRange violation_range_body(
+    const ScaledRows &rows, std::span<const double> activity, std::span<const double> x,
+    std::span<const double> lower, std::span<const double> upper, std::span<const double> weight) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    // What the stored activities are off by in all. A violation changes by no more than its
+    // activity does. Each product rounds once more, by no more than eta if it is subnormal.
+    SumOfFour parts;
+    parts.add(x.size(), [&](std::size_t j) { return weight[j] * std::fabs(x[j]); });
+    const auto n = static_cast<Index>(x.size());
+    double error = add_up(parts.value(), eta_times(n));
+    error = mul_up(error, add_up(1.0, mul_up(2.0, gamma_up(n + 3))));
+    error = add_up(error, eta_times(2 * static_cast<Index>(rows.value.size())));
+    // Beyond this size an activity could have overflowed. False for a NaN: x is not finite then, or
+    // a row is too long for a bound.
+    if (!(error < 0x1p900)) {
+        return {-kInf, kInf};
+    }
+    SumOfFour violations;
+    const auto add = [&](std::span<const double> value, std::span<const double> low,
+                         std::span<const double> high) {
+        violations.add(value.size(), [&](std::size_t i) {
+            return std::max(0.0, std::max(low[i] - value[i], value[i] - high[i]));
+        });
+    };
+    add(activity, rows.lower, rows.upper);
+    add(x, lower, upper);
+    const double sum = violations.value();
+    const double gamma = gamma_up(violations.positive + 3); // its own rounding too
+    const double hi = add_up(div_up(sum, sub_dn(1.0, gamma)), error);
+    if (!(hi < kInf)) {
+        return {-kInf, kInf};
+    }
+    return {std::max(0.0, sub_dn(div_dn(sum, add_up(1.0, gamma)), error)), hi};
 }
 
 HVEN_CERT_NOINLINE void distances_body(const ScaledRows &rows, std::span<const double> x,
@@ -737,13 +774,22 @@ RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x
     return violation_body(rows, x, lower, upper);
 }
 
-ObjectiveRange violation_bounds(const ScaledRows &rows, std::span<const double> x,
-                                std::span<const double> lower, std::span<const double> upper) {
+void activity_error_weights(const ScaledRows &rows, std::span<double> weight) {
     check_rows(rows);
+    const FpEnvGuard guard;
+    activity_error_body(rows, weight);
+}
+
+ObjectiveRange violation_bounds(const ScaledRows &rows, std::span<const double> activity,
+                                std::span<const double> x, std::span<const double> lower,
+                                std::span<const double> upper, std::span<const double> weight) {
+    check_rows(rows);
+    check_size(activity.size(), rows.exponent.size(), "activity");
     check_size(lower.size(), x.size(), "lower");
     check_size(upper.size(), x.size(), "upper");
+    check_size(weight.size(), x.size(), "weight");
     const FpEnvGuard guard;
-    return violation_range_body(rows, x, lower, upper);
+    return violation_range_body(rows, activity, x, lower, upper, weight);
 }
 
 void exact_distances(const ScaledRows &rows, std::span<const double> x,

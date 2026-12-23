@@ -1006,6 +1006,7 @@ LabelState BasisLayer::state(Index label) const {
     }
     return impl_->state[at(label)];
 }
+std::span<const LabelState> BasisLayer::states() const { return impl_->state; }
 std::span<const Index> BasisLayer::labels() const { return impl_->factor.labels(); }
 Index BasisLayer::superbasics() const { return impl_->n_superbasic; }
 const BasisFactor &BasisLayer::factor() const { return impl_->factor; }

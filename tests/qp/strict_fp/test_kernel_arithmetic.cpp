@@ -356,6 +356,24 @@ struct EndCase {
         failed.assign(exponent.size(), 7);
         return read_rows(rows(), x, tolerance, failed);
     }
+    // The activities as a caller has them: fused or not, from either end of the row.
+    ObjectiveRange violations(const std::vector<double> &x, const std::vector<double> &l,
+                              const std::vector<double> &u, int way = 0) const {
+        std::vector<double> activity(exponent.size(), 0.0);
+        for (std::size_t i = 0; i < activity.size(); ++i) {
+            const auto first = static_cast<std::size_t>(start[i]);
+            const auto count = static_cast<std::size_t>(start[i + 1]) - first;
+            for (std::size_t k = 0; k < count; ++k) {
+                const std::size_t t = first + (way < 2 ? k : count - 1 - k);
+                const double v = x[static_cast<std::size_t>(column[t])];
+                activity[i] =
+                    way % 2 == 0 ? std::fma(value[t], v, activity[i]) : activity[i] + value[t] * v;
+            }
+        }
+        std::vector<double> weight(x.size());
+        activity_error_weights(rows(), weight);
+        return violation_bounds(rows(), activity, x, l, u, weight);
+    }
 };
 
 TEST(KernelArithmetic, TheEndToleranceGrowsWithSideAndPoint) {
@@ -1037,7 +1055,7 @@ TEST(KernelArithmetic, EnclosesTheSumOfTheViolations) {
             c.row(l, entries, u);
             add(activity, l, u);
         }
-        const ObjectiveRange r = violation_bounds(c.rows(), x, lower, upper);
+        const ObjectiveRange r = c.violations(x, lower, upper, trial / 2 % 4);
         EXPECT_LE(dy_cmp(decode(r.lo), sum), 0) << trial;
         EXPECT_GE(dy_cmp(decode(r.hi), sum), 0) << trial;
         widest = std::max(widest, (r.hi - r.lo) / size);
@@ -1052,20 +1070,23 @@ TEST(KernelArithmetic, AViolationThatIsNotKnownHasInfiniteEnds) {
     c.row(-1.0, {1e300, -1e300}, 1.0);
     const std::vector<double> none(2, -kInf);
     const std::vector<double> all(2, kInf);
-    // Below and above by more than any double: nothing is known of the activity.
-    ObjectiveRange r = violation_bounds(c.rows(), std::vector<double>{1e10, 1e10}, none, all);
-    EXPECT_LE(r.lo, 0.0);
-    EXPECT_GT(r.lo, -1e-300);
-    EXPECT_EQ(r.hi, kInf);
-    // Above alone: at least the largest double less the side.
-    r = violation_bounds(c.rows(), std::vector<double>{1e10, 0.0}, none, all);
-    EXPECT_GT(r.lo, 1e308);
-    EXPECT_EQ(r.hi, kInf);
+    const auto unknown = [&](const std::vector<double> &x) {
+        const ObjectiveRange r = c.violations(x, none, all);
+        return r.lo == -kInf && r.hi == kInf;
+    };
+    EXPECT_FALSE(unknown({1e-20, 1e-20}));
+    EXPECT_TRUE(unknown({1e10, 1e10})); // the products overflow
+    EXPECT_TRUE(unknown({1e10, 0.0}));
     for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
-        r = violation_bounds(c.rows(), std::vector<double>{bad, 0.0}, none, all);
-        EXPECT_EQ(r.lo, -kInf);
-        EXPECT_EQ(r.hi, kInf);
+        EXPECT_TRUE(unknown({bad, 0.0}));
     }
+    // Neither x nor an activity is large here, but the sum of the violations is.
+    EndCase sides;
+    sides.row(1.7e308, {1.0}, kInf);
+    const ObjectiveRange r =
+        sides.violations({0.0}, std::vector<double>{1.7e308}, std::vector<double>{kInf});
+    EXPECT_EQ(r.lo, -kInf);
+    EXPECT_EQ(r.hi, kInf);
 }
 
 TEST(KernelArithmetic, AViolationDoesNotDependOnTheCallersRounding) {
@@ -1078,14 +1099,20 @@ TEST(KernelArithmetic, AViolationDoesNotDependOnTheCallersRounding) {
     const std::vector<double> x{12.3, 0.3};
     const std::vector<double> lower{0.1, 0.7};
     const std::vector<double> upper{9.7, 1.3};
-    const ObjectiveRange expected = violation_bounds(c.rows(), x, lower, upper);
+    const std::vector<double> activity{1.44, 3.36};
+    std::vector<double> weight(2);
+    activity_error_weights(c.rows(), weight);
+    const ObjectiveRange expected = violation_bounds(c.rows(), activity, x, lower, upper, weight);
     EXPECT_GT(expected.lo, 9.0);
     const int before = std::fegetround();
     for (const int mode : {FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
         SCOPED_TRACE(mode);
         std::fesetround(mode);
-        const ObjectiveRange r = violation_bounds(c.rows(), x, lower, upper);
+        std::vector<double> again(2);
+        activity_error_weights(c.rows(), again);
+        const ObjectiveRange r = violation_bounds(c.rows(), activity, x, lower, upper, weight);
         std::fesetround(before);
+        EXPECT_EQ(again, weight);
         EXPECT_EQ(r.lo, expected.lo);
         EXPECT_EQ(r.hi, expected.hi);
     }
@@ -1116,8 +1143,10 @@ TEST(KernelArithmetic, RefusesInconsistentRowTests) {
     EXPECT_THROW((void)read_rows(c.rows(), x, 1e-9, marks), std::invalid_argument);
     EXPECT_THROW(lower_tolerances(c.rows(), x, 1e-9, one, two), std::invalid_argument);
     EXPECT_THROW((void)largest_violation(c.rows(), x, two, one), std::invalid_argument);
-    EXPECT_THROW((void)violation_bounds(c.rows(), x, two, one), std::invalid_argument);
-    EXPECT_THROW((void)violation_bounds(c.rows(), x, one, two), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), two, x, one, one, one), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), one, x, two, one, one), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), one, x, one, two, one), std::invalid_argument);
+    EXPECT_THROW((void)violation_bounds(c.rows(), one, x, one, one, two), std::invalid_argument);
     EXPECT_THROW((void)move_row_sides(c.rows(), 1e-9, one, two), std::invalid_argument);
     EXPECT_THROW(lower_tolerances_at_move(c.rows(), x, 1e-9, two, one), std::invalid_argument);
     EXPECT_THROW(lower_moved_tolerances(c.rows(), one, two, x, 1e-9, true, one, one),

@@ -209,13 +209,24 @@ struct RowViolation {
                                              std::span<const double> lower,
                                              std::span<const double> upper);
 
+/// weight_j >= the sum over the rows i of Gamma(k_i) |a_ij|, k_i entries in row i, for the bound of
+/// violation_bounds. It depends on the matrix alone. `weight` has one entry for each column.
+/// @throws std::invalid_argument if the sizes of the rows differ.
+void activity_error_weights(const ScaledRows &rows, std::span<double> weight);
+
 /// Encloses the sum of all violations at x, of the sides of `rows`, as stored, and of the bounds
 /// lower <= x <= upper. No tolerance is taken off, so it is one fixed function of x as long as the
-/// sides stay. An end that is not known is infinite.
+/// sides stay. Both ends are infinite if one is not known.
+///
+/// It costs one pass over the rows and one over x, not over the entries: activity_i is the caller's
+/// a_i'x, added up from the k_i products of the row in any order, rounded to nearest, with fused
+/// operations or without. Then it is off by at most Gamma(k_i) sum_j |a_ij x_j|, but for underflow,
+/// and with the columns outside the sum over all rows is sum_j weight_j |x_j|.
 /// @throws std::invalid_argument if the sizes differ.
-[[nodiscard]] ObjectiveRange violation_bounds(const ScaledRows &rows, std::span<const double> x,
-                                              std::span<const double> lower,
-                                              std::span<const double> upper);
+[[nodiscard]] ObjectiveRange
+violation_bounds(const ScaledRows &rows, std::span<const double> activity,
+                 std::span<const double> x, std::span<const double> lower,
+                 std::span<const double> upper, std::span<const double> weight);
 
 /// distance_i = target_i - a_i'x on the stored rows where wanted[i] is not 0, summed exactly and
 /// rounded once, to nearest; 0 elsewhere. Not finite if it overflows or x is not finite.

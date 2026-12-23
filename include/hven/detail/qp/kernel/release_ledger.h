@@ -49,12 +49,27 @@ class PlaceKey {
   public:
     enum class Role : std::uint8_t { kAtLower, kAtUpper, kHeld, kFree, kCount };
     /// With kCount the first argument is a number of the caller's and no label.
-    void add(std::int64_t label, Role role);
+    void add(std::int64_t label, Role role) {
+        // A sum does not depend on the order. The halves add up different functions of the pair.
+        const std::uint64_t pair =
+            static_cast<std::uint64_t>(label) * 8U + static_cast<std::uint64_t>(role) + 1U;
+        low_ += mix(pair + 0x9e3779b97f4a7c15U);
+        high_ += mix(pair ^ 0xd1b54a32d192ed03U);
+    }
     [[nodiscard]] bool operator==(const PlaceKey &) const = default;
     /// The slot is taken from this half.
     [[nodiscard]] std::uint64_t low() const { return low_; }
 
   private:
+    // The finalizer of the generator SplitMix64 (Steele, Lea and Flood 2014, "Fast splittable
+    // pseudorandom number generators"): a bijection in which every bit of the input reaches every
+    // bit of the result.
+    static constexpr std::uint64_t mix(std::uint64_t v) {
+        v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9U;
+        v = (v ^ (v >> 27)) * 0x94d049bb133111ebU;
+        return v ^ (v >> 31);
+    }
+
     std::uint64_t low_ = 0;
     std::uint64_t high_ = 0;
 };
@@ -77,7 +92,7 @@ class ReleaseLedger {
     using Index = std::int64_t;
 
     /// 64 bytes a line and a table at most half full: 134 MB, and half as much again while it is
-    /// doubled for the last time. Each phase has a ledger of its own.
+    /// doubled for the last time. Each phase has a ledger of its own: 268 MB for both at worst.
     static constexpr std::size_t kMostLines = std::size_t{1} << 20;
 
     explicit ReleaseLedger(std::size_t most_lines = kMostLines) : most_(most_lines) {}

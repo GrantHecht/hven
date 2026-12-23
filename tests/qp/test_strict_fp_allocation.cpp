@@ -183,7 +183,8 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         lower_moved_tolerances(a, below, above, low, 1e-9, true, one, other);
         (void)crossed_row_tolerance(2, 1.0, 0.5, 1e-9);
         (void)largest_violation(a, low, below, above);
-        (void)violation_bounds(a, low, low, high);
+        activity_error_weights(a, out);
+        (void)violation_bounds(a, one, low, low, high, out);
         exact_distances(a, low, above, wanted, one);
     });
     EXPECT_EQ(end.row, 0);

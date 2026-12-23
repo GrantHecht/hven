@@ -259,6 +259,8 @@ class BasisLayer {
     LayerOutcome end_solve(BasisReason reason);
 
     [[nodiscard]] LabelState state(Index label) const;
+    /// Of every label, as they stand now.
+    [[nodiscard]] std::span<const LabelState> states() const;
     [[nodiscard]] std::span<const Index> labels() const; ///< position -> basic label
     [[nodiscard]] Index superbasics() const;             ///< temporaries not counted
     /// certified_bound() there is what is proved about the current basis, and by what; whether the

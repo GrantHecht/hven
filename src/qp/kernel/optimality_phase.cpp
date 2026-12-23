@@ -562,8 +562,9 @@ bool Solve::read_place() {
     }
 #endif
     two_.place = {};
+    const std::span<const LabelState> labels = states();
     for (Index l = 0; l < total(); ++l) {
-        const LabelState s = state(l);
+        const LabelState s = labels[at(l)];
         if (s == LabelState::kTemporary) {
             two_.place.add(l, PlaceKey::Role::kHeld);
         } else if (s == LabelState::kNonbasic) {

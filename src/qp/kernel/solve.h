@@ -312,6 +312,9 @@ class Solve {
     [[nodiscard]] LabelState state(Index l) const { // the layer needs a row
         return started_ ? layer_.state(l) : out_.labels.state[at(l)];
     }
+    [[nodiscard]] std::span<const LabelState> states() const { // of every label, in the same way
+        return started_ ? layer_.states() : std::span<const LabelState>(out_.labels.state);
+    }
     [[nodiscard]] Index superbasic_limit() const {
         return two_.on ? options_.superbasic_limit : basis::kNoSuperbasicLimit;
     }
@@ -475,6 +478,7 @@ class Solve {
 #endif
         PlaceKey place;
         cert::ObjectiveRange value{};
+        std::vector<double> weight; // of activity_error_weights; empty: not formed yet
         Index iteration = 0;
         bool refused = false; // in the last pricing pass a label was passed over for its line
     };

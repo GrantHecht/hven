@@ -516,8 +516,9 @@ bool Solve::read_phase1_place() {
     }
 #endif
     one_.place = {};
+    const std::span<const LabelState> labels = states();
     for (Index l = 0; l < total(); ++l) {
-        const LabelState s = layer_.state(l);
+        const LabelState s = labels[at(l)];
         if (s != LabelState::kBasic) {
             one_.place.add(l, s == LabelState::kNonbasic ? side_role(l) : PlaceKey::Role::kFree);
         }
@@ -531,8 +532,13 @@ bool Solve::read_phase1_place() {
     one_.iteration = iterations_;
     const std::span<const double> lower = p_.lower;
     const std::span<const double> upper = p_.upper;
-    one_.value = cert::violation_bounds(rows_with(lower.subspan(at(n_)), upper.subspan(at(n_))), x_,
-                                        lower.first(at(n_)), upper.first(at(n_)));
+    const cert::ScaledRows present = rows_with(lower.subspan(at(n_)), upper.subspan(at(n_)));
+    if (one_.weight.empty()) {
+        one_.weight.resize(at(n_));
+        cert::activity_error_weights(present, one_.weight);
+    }
+    one_.value = cert::violation_bounds(present, activity_, x_, lower.first(at(n_)),
+                                        upper.first(at(n_)), one_.weight);
 #ifdef HVEN_TESTING
     if (testing::FeasibilityKernelSeam::on_place) {
         testing::FeasibilityKernelSeam::on_place(one_.place, one_.value);
