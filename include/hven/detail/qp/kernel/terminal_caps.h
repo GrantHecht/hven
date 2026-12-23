@@ -190,8 +190,8 @@ struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
     Index failed = 0;          ///< columns
-    /// Of these, the ones that would pass at 10 m_j + F_j: so far a loop may leave a label. Such a
-    /// column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
+    /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column. Such
+    /// a column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
     Index beyond_exact_limit = 0;
     /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
     Index by_solve_room = 0;
