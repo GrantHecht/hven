@@ -54,8 +54,12 @@ def infeasible(e, i, without_radius=None):
 failed = 0
 
 
-def expect(name, p, r, wrong, arm='kernel'):
+MAIN, RUNG = 'qp_p1_s1_00001_d0_m1_main.txt', 'qp_p1_s1_00001_d0_m1_rung0.txt'
+
+
+def expect(name, p, r, wrong, arm='kernel', dump=MAIN):
     global failed
+    p.name = dump
     got = kernel_judge.check(p, arm, r)[0]
     if got != wrong:
         failed += 1
@@ -78,8 +82,8 @@ expect('row, reading', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0]), ['wron
 # min -2^-30 x0 + 4 x1 - x2 on [0, 8]^3, at (0, 0, 8): x0 has a multiplier of the wrong sign, 2^-32 of the
 # scale, that could gain 2^-27 beside a decrease of 8. On the side of the radius 8 of [0, 9] with the other
 # sign it is the same.
-def freed(p, x, z, names, told=1.0, held=None):
-    r = answer(x, [], [], z, held=held, read=1.0, report=0.0)
+def freed(p, x, z, names, told=1.0, held=None, read=1.0):
+    r = answer(x, [], [], z, held=held, read=read, report=0.0)
     r['status'] = 'inexact'
     r['k']['signs_freed'] = told
     if names:
@@ -100,17 +104,24 @@ expect('let go, has a multiplier', side, freed(side, [0.0, 0.0, 8.0], [-small, 4
 expect('let go, right sign', side, freed(side, [0.0, 0.0, 8.0], [0.0, 0.0, -1.0], [1.0]), ['let_go'], 'kernel_judged')
 large = problem([-2.0**-22, 4.0, -1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)  # 6e-8 of the scale
 expect('let go, too large', large, freed(large, [0.0, 0.0, 8.0], rest, [0.0]), ['let_go'], 'kernel_judged')
-# What it could gain, 2^-27, against a decrease of 8 t: a tenth of it is allowed, the check asks for a fifth.
-for t, up, wrong in ((small * 8, 8.0, []), (small * 4, 8.0, ['let_go']), (small * 8, 16.0, ['let_go']),
-                     (small * 8, 2e20, ['let_go'])):
+near = 2.0**-40
+for part, wrong in ((1 - near, []), (1 + near, ['let_go'])):  # the limit is 1e-8 of the scale, 4
+    edge = problem([-4e-8 * part, 4.0, -1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
+    expect(f'let go, the limit of one side times {part}', edge, freed(edge, [0.0, 0.0, 8.0], rest, [0.0]), wrong,
+           'kernel_judged')
+# What it could gain, small times the way up, against a decrease of 8 t: a tenth of it is allowed.
+for t, up, wrong in ((small * 10, 8.0, []), (small * 10 * (1 + near), 8.0, []),
+                     (small * 10 * (1 - near), 8.0, ['let_go']), (small * 10, 16.0, ['let_go']),
+                     (small * 10, 2e20, ['let_go'])):
     dear = problem([-small, 4.0, -t], [], [], [], [], [], [0.0] * 3, [up, 8.0, 8.0])
     expect(f'let go, beside a decrease of {8 * t:.1e}, way {up:.0e}', dear,
            freed(dear, [0.0, 0.0, 8.0], [0.0, 4.0, -t], [0.0]), wrong, 'kernel_judged')
 still = problem([-small, 4.0, 1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
 expect('let go, no decrease', still, freed(still, [0.0] * 3, [0.0, 4.0, 1.0], [0.0]), ['let_go'], 'kernel_judged')
-both = problem([-small, -small, -small * 8], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
-expect('let go, two that are too much together', both,
-       freed(both, [0.0, 0.0, 8.0], [0.0, 0.0, -small * 8], [0.0, 1.0]), ['let_go'], 'kernel_judged')
+for t, wrong in ((small * 12, ['let_go']), (small * 20 * (1 - near), ['let_go']), (small * 20 * (1 + near), [])):
+    both = problem([-small, -small, -t], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
+    expect(f'let go, two beside a decrease of {8 * t:.1e}', both,
+           freed(both, [0.0, 0.0, 8.0], [0.0, 0.0, -t], [0.0, 1.0]), wrong, 'kernel_judged')
 # x2 = 8 is asked for by a row now and costs 8: no decrease from 0, but for the price of the row, 16.
 asked = problem([-small, 4.0, 1.0], [], [[0.0, 0.0, 1.0]], [8.0], [], [], [0.0] * 3, [8.0, 8.0, 9.0])
 r = freed(asked, [0.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0])
@@ -118,17 +129,55 @@ r['lambda_e'] = [-2.0]
 r['k']['zero_last_read'] = 0.0
 expect('let go, with the price of the rows', asked, r, [], 'kernel_plain')
 expect('let go, without the price of the rows', asked, r, ['let_go'], 'kernel_judged')
+expect('let go, with the price of the rows, rung', asked, r, [], 'kernel_judged', RUNG)
+# With the multiplier -(1 + t) of the row the decrease is 8 t with its price: the limit is t = 10 small.
+for part, wrong in ((1 + 2.0**-20, []), (1 - 2.0**-20, ['let_go'])):
+    r['lambda_e'] = [-(1.0 + small * 10 * part)]
+    expect(f'let go, rung, the limit times {part}', asked, r, wrong, 'kernel_judged', RUNG)
+# The side of the radius 0.1 about 1 is the next double inside: 1.1 is above 1 + 0.1.
+for sign, lo, up in ((1.0, 1.0, 9.0), (-1.0, -9.0, -1.0)):
+    inside = problem([sign * small, -1.0], [], [], [], [], [], [lo, 0.0], [up, 9.0], 0.1)
+    for at, wrong in ((1.0999999999999999, []), (1.1, ['let_go'])):
+        r = freed(inside, [sign * at, 0.1], [0.0] * 2, [0.0], held=[1.0] * 2, read=0.0)
+        expect(f'let go, side of the radius at {sign * at}', inside, r, wrong, 'kernel_judged')
+# The rounding e. 1 + y = -16 u is left over for x0, e = 3 u (1 + |y|), so the limit is a decrease of 100 u, about.
+# With x2, whose own is less than its e, nothing changes.
+u, eta = 2.0**-53, 2.0**-1074
+for part, wrong in ((1 + 2.0**-20, []), (1 - 2.0**-20, ['let_go'])):
+    t = 100 * u * part
+    narrow = problem([1.0, -t, 1.0], [], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0] * 2, [], [], [0.0] * 3, [1.0] * 3)
+    r = freed(narrow, [0.0, 1.0, 0.0], [0.0, -t, 0.0], [0.0, 2.0])
+    r['lambda_e'] = [-1.0 - 16 * u, -1.0 - 2 * u]
+    expect(f'let go, rounding, the limit times {part}', narrow, r, wrong, 'kernel_judged')
+tiny = problem([-4 * eta, -20 * eta], [], [], [], [], [], [0.0] * 2, [1.0] * 2)
+expect('let go, underflow', tiny, freed(tiny, [0.0, 1.0], [0.0, -20 * eta], [0.0]), [], 'kernel_judged')
+# Two rows that cancel: e is 2^-30 there, and it does not enlarge the scale, which is 1.
+for g, wrong in ((1.05e-8, []), (1.2e-8, ['let_go'])):
+    cancel = problem([-g, -1.0], [], [[1.0, 0.0]] * 2, [0.0] * 2, [], [], [0.0] * 2, [1.0] * 2)
+    r = freed(cancel, [0.0, 1.0], [0.0, -1.0], [0.0])
+    r['lambda_e'] = [2.0**20, -2.0**20]
+    expect(f'let go, {g} on a side with much rounding', cancel, r, wrong, 'kernel_judged')
+# The scale is an entry of H x, 8. Where that is a difference of large terms, with its rounding of 1.2e-6.
+for g, much, wrong in ((8e-8 * (1 - near), 0.0, []), (8e-8 * (1 + near), 0.0, ['let_go']),
+                       (8e-8 * (1 + 1e-7), 2.0**30, []), (8e-8 * (1 + 2e-7), 2.0**30, ['let_go'])):
+    bent = [[0.0] * 5, [0.0, 0.0, 0.0, much, 0.0], [0.0, 0.0, 0.0, -much, 0.0], [0.0, 0.0, 0.0, 0.0, 1.0], [0.0] * 5]
+    steep = problem([-g, -1.0, -1.0, 0.0, -1.0], bent, [], [], [], [], [0.0] * 5, [1.0, 1.0, 1.0, 8.0, 8.0])
+    expect(f'let go, {g} beside H x, {much:.0e}', steep,
+           freed(steep, [0.0, 1.0, 1.0, 0.0, 8.0], [0.0, -1.0, -1.0, 8.0, -1.0], [0.0]), wrong, 'kernel_judged')
+if os.sep in problem([0.0], [], [], [], [], [], [0.0], [1.0]).name:
+    failed += 1
+    print('FAILED the name of a dump has its folder')
 window = problem([small, 4.0, -1.0], [], [], [], [], [], [-9.0, 0.0, 0.0], [9.0] * 3, 8.0)
 at_side = [1.0, 0.0, 1.0]
 expect('let go, window', window, freed(window, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), [],
        'kernel_judged')
-expect('let go, no comparison', window, freed(window, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), [],
-       'kernel_plain')
+expect('let go, no comparison', window,
+       freed(window, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side, read=0.0), [], 'kernel_plain')
 falling = problem([-small, 4.0, -1.0], [], [], [], [], [], [-9.0, 0.0, 0.0], [9.0] * 3, 8.0)
 expect('let go, right sign at an upper side', falling,
        freed(falling, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), ['let_go'], 'kernel_judged')
 expect('let go, wrong side of the window', window,
-       freed(window, [-8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), ['let_go'], 'kernel_plain')
+       freed(window, [-8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side, read=0.0), ['let_go'], 'kernel_plain')
 # 1 + y is left over for x0: right sign, by its rounding or more. x1 gives the decrease.
 turned = problem([1.0, -1.0], [], [[1.0, 0.0]], [0.0], [], [], [0.0] * 2, [1.0] * 2)
 for y, wrong in ((-1.0 + 2.0**-53, []), (-1.0 + 2.0**-40, ['let_go'])):
@@ -139,7 +188,7 @@ flat = problem([1.0, 1.0], [], [[1.0, 0.0]], [0.0], [], [], [0.0] * 2, [1.0] * 2
 r = freed(flat, [0.0, 0.0], [0.0, 1.0], [0.0])
 r['lambda_e'] = [-1.0 + 2.0**-53]
 expect('let go, nothing to gain and no decrease', flat, r, ['let_go'], 'kernel_judged')
-r = freed(turned, [1.0, 1.0], [0.0, -1.0], [0.0])
+r = freed(turned, [1.0, 1.0], [0.0, -1.0], [0.0], read=0.0)
 r['lambda_e'] = [1.0 - 2.0**-53]
 expect('let go, right sign at an upper side by its rounding',
        problem([-1.0, -1.0], [], [[1.0, 0.0]], [1.0], [], [], [0.0] * 2, [1.0] * 2), r, [], 'kernel_plain')
@@ -182,7 +231,35 @@ for b, holds, wrong in ((0.0, 1.0, ['above_zero']), (0.0, 0.0, ['above_zero']),
                    [1.0, 1e20])
     r = answer([-1.0, 1.0 + b], [-1.0], [], [0.25, 0.0], read=1.0, holds=holds)
     expect(f'zero, {b}, {holds}', ends, r, wrong)
+    expect(f'zero, {b}, {holds}, read all the same', ends, r, ['wrong_reading'], arm='kernel_plain')
+    r['k']['zero_last_read'] = 0.0
     expect(f'zero, {b}, {holds}, not compared', ends, r, [], arm='kernel_plain')
+
+# Which answers are to be compared with 0, by the arm and the name of the dump.
+for dump, rung in ((MAIN, False), (RUNG, True), ('a_rung12.txt', True), ('a_rung_algebra.txt', False),
+                   ('a_rung0_rung_algebra.txt', False), ('a_rung_algebra_rung0.txt', True), ('a_rung', False),
+                   ('a_elastic0.txt', False)):
+    for arm, compared in (('kernel', True), ('kernel_plain', False), ('kernel_judged', not rung)):
+        if kernel_judge.compares_with_zero(arm, dump) != compared:
+            failed += 1
+            print(f'FAILED compared with 0, {arm}, {dump}')
+# An elastic rung, x0 + x1 - x2 = 2^-37 with slacks that cost 100: 0 is in the box and misses the row by 7e-12.
+low = 2.0**-37
+elastic = problem([-1.0, 100.0, 100.0], [], [[1.0, 1.0, -1.0]], [low], [], [], [0.0] * 3, [1.0] * 3)
+for status in ('inexact', 'optimal'):
+    r = dict(answer([low, 0.0, 0.0], [1.0], [], [0.0, 101.0, 99.0], holds=0.0), status=status)
+    expect(f'rung, {status}', elastic, r, [], 'kernel_judged', RUNG)
+    for dump, arm in ((MAIN, 'kernel_judged'), ('a_rung_algebra.txt', 'kernel_judged'), (RUNG, 'kernel')):
+        expect(f'rung, {status}, not read, {arm}, {dump}', elastic, r, ['wrong_reading'], arm, dump)
+    r['k']['zero_last_read'] = 1.0
+    expect(f'rung, {status}, read all the same', elastic, r, ['wrong_reading'], 'kernel_judged', RUNG)
+    expect(f'{status}, read', elastic, r, [], 'kernel_judged', MAIN)
+expect('rung, stationarity', elastic, answer([low, 0.0, 0.0], [0.5], [], [0.0, 100.5, 99.5]), ['not_first_order'],
+       'kernel_judged', RUNG)
+expect('rung, curvature', problem([0.0] * 2, [[1.0, 0.0], [0.0, -1.0]], [], [], [], [], [-1.0] * 2, [1.0] * 2),
+       answer([0.0] * 2, [], [], [0.0] * 2), ['curvature'], 'kernel_judged', RUNG)
+expect('rung, proof', above, infeasible([-1.0], []), [], 'kernel_judged', RUNG)
+expect('rung, proof, sign', above, infeasible([1.0], []), ['bad_proof'], 'kernel_judged', RUNG)
 
 # What "optimal" rests on, at 0 with g = 0. H is [1 1; 1 1 - e]: with v = (1, -1) v'Hv = -e, and its terms have the size 4.
 def flat(h, ae=(), ai=(), radius=1.0):

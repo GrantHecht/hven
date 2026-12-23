@@ -31,18 +31,24 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
                   convex by the caller: a v with v'Hv < 0 beyond the rounding of H, that is, such that no
                   change of each entry by at most its own rounding makes H positive semidefinite
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
-                  its value there (not kernel_plain)
+                  its value there (only an answer to be compared with 0)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
-                  the model is above what the closing of the rows can cost (not kernel_plain)
-  wrong_reading   the arm and this file differ on whether 0 is near enough to be compared with
+                  the model is above what the closing of the rows can cost (only such an answer)
+  wrong_reading   the arm and this file differ on whether the answer was read against 0: it is to be if
+                  0 is near enough and the answer is one to be compared with 0
   let_go          `signs_freed_at` is there and `signs_freed` is not 1, or the other way round; or a
                   variable that it names is not exactly on a side of the box with the trust radius, has
-                  a multiplier, or what the other terms leave over there has the right sign, beyond its rounding, or
-                  is more than twice the limit of the arm: 10 times the optimality tolerance, relative to
-                  the largest entry of g and H x and at least 1. Twice, for the arm reads it rounded.
-                  Or all of them together could still gain more than twice a tenth of the decrease of the
-                  model from 0 to x: the sum of what is left over there, less its rounding, times the way
-                  to the other side. For kernel_plain the price of closing the rows is part of the decrease
+                  a multiplier, or what the other terms leave over there, r_j, has the right sign, beyond its
+                  rounding e_j; or |r_j| - e_j is above the limit of the arm: 10 times the optimality
+                  tolerance, times the largest entry of g and H x, at least 1, with its rounding.
+                  Or all of them together could still gain more than a tenth of the decrease D of the
+                  model from 0 to x: sum (|r_j| - e_j) way_j > 0.1 D, with way_j the way to the other side.
+                  Where the answer is not to be compared with 0, the price of closing the rows is part of D.
+                  The arm rounds its sum up and D down, so it needs no more than e_j. What is not seen: a
+                  rule broken by less than 2 sum e_j way_j, or on one side alone by less than 2 e_j and the
+                  rounding of the limit
+To be compared with 0 are all answers of kernel, none of kernel_plain, and those of kernel_judged except
+for an elastic rung: compares_with_zero(). One table counts the answers judged with and without it.
 Declared convex, and indefinite, but positive semidefinite after such a change: counted and listed, no
 error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
@@ -89,6 +95,7 @@ class Exact:
     """The problem of a dump in fractions; None is an absent bound."""
 
     def __init__(self, path):
+        self.name = os.path.basename(path)
         q = qpio.parse_dump(path)
         self.n, self.me, self.mi = q.n, q.me, q.mi
 
@@ -211,7 +218,9 @@ class Exact:
                 'stationarity': stat / scale}
 
     def slopes(self, x, y):
-        """By column: |g_j| + (|H||x|)_j + (|A|'|y|)_j, and the rounding of g + H x + A'y in double."""
+        """By column: |g_j| + (|H||x|)_j + (|A|'|y|)_j, and the rounding of g + H x + A'y in double. With k
+        products no term is rounded more than k + 1 times, in any order of the sum, with or without a fused
+        product: (1 + u)^(k + 1) - 1 <= (k + 2) u for k < 9e7. Each product can also lose eta / 2."""
         size, count = [abs(v) for v in self.g], [2] * self.n
         for i, j, v in self.h:
             size[i] += abs(v * x[j])
@@ -219,7 +228,7 @@ class Exact:
         for i, j, v in self.rows:
             size[j] += abs(v * y[i])
             count[j] += 1
-        return size, [k * F(1, 2**53) * s for k, s in zip(count, size)]
+        return size, [k * (F(1, 2**53) * s + F(1, 2**1074)) for k, s in zip(count, size)]
 
     def own_terms(self, x, y, z, held):
         """What fails when each error is read against its own terms, a set of names of OWN."""
@@ -326,7 +335,21 @@ def second_order(p, r, x, y, z):
             f'{line}, shift {float(shift):.2e}, costs at most {cost:.2e}, value {float(p.value(x)):.3e}')
 
 
-def let_go(p, arm, r, x, y, z):
+def compares_with_zero(arm, name):
+    """Whether the arm compares its answer to this dump with x = 0, by the rule of qp_oracle_replay.cpp. An
+    elastic rung has a digit after the last `_rung` of its name; `_rung_algebra` is none."""
+    _, tag, rest = name.rpartition('_rung')
+    rung = tag != '' and rest[:1] in tuple('0123456789')
+    return arm == 'kernel' or arm == 'kernel_judged' and not rung
+
+
+def inwards(lo, up):
+    """The sides as the arm has them: one of the trust radius is the next double inside. A bound is one."""
+    a, b = float(lo), float(up)
+    return (F(a if a >= lo else math.nextafter(a, math.inf)), F(b if b <= up else math.nextafter(b, -math.inf)))
+
+
+def let_go(p, compared, r, x, y, z):
     """Whether the variables whose side was let go are as the arm's rule wants them."""
     named = [int(j) for j in r.get('signs_freed_at', [])]
     if (r['k'].get('signs_freed', 0) == 1.0) != bool(named):
@@ -335,19 +358,22 @@ def let_go(p, arm, r, x, y, z):
         return True
     curved = p.curved(x)
     rest = [g + h + a for g, h, a in zip(p.g, curved, p.transposed(y))]
-    limit = 20 * F(p.optimality_tol) * max([F(1)] + [abs(v) for v in p.g] + [abs(v) for v in curved])
-    rounding = p.slopes(x, y)[1]
-    wrong = [z[j] == 0 and abs(rest[j]) <= limit and
-             (x[j] == p.lo[j] and rest[j] < rounding[j] or x[j] == p.up[j] and -rest[j] < rounding[j])
-             for j in named]
-    if not all(wrong):
-        return False
-    # An infinite way is an infinite gain. The arm rounds against the answer, so twice is ample.
+    # An infinite way is an infinite gain.
     if any(p.lo[j] is None or p.up[j] is None for j in named):
         return False
-    gain = sum((max(F(0), abs(rest[j]) - rounding[j]) * (p.up[j] - p.lo[j]) for j in named), F(0))
-    decrease = (p.allowance(y) if arm == 'kernel_plain' else F(0)) - p.value(x)
-    return decrease > 0 and gain <= 2 * F(1, 10) * decrease
+    side = {j: inwards(p.lo[j], p.up[j]) for j in named}
+    rounding = p.slopes(x, y)[1]
+    # The arm tests |z_j| / scale <= 10 tol in double, with the scale from its own H x.
+    scale = max([F(1)] + [abs(v) for v in p.g] +
+                [abs(v) + e for v, e in zip(curved, p.slopes(x, [F(0)] * len(y))[1])])
+    limit = F(10 * p.optimality_tol) * (1 + F(1, 2**52)) * scale
+    if not all(z[j] == 0 and abs(rest[j]) - rounding[j] <= limit and
+               (x[j] == side[j][0] and rest[j] < rounding[j] or x[j] == side[j][1] and -rest[j] < rounding[j])
+               for j in named):
+        return False
+    gain = sum((max(F(0), abs(rest[j]) - rounding[j]) * (side[j][1] - side[j][0]) for j in named), F(0))
+    decrease = (F(0) if compared else p.allowance(y)) - p.value(x)
+    return decrease > 0 and gain <= F(0.1) * decrease
 
 
 def check(p, arm, r):
@@ -377,20 +403,20 @@ def check(p, arm, r):
         facts['second order'], bad, facts['curvature'] = second_order(p, r, x, y, z)
         if bad:
             wrong.append('curvature')
-    if not let_go(p, arm, r, x, y, z):
+    facts['compared'] = compares_with_zero(arm, p.name)
+    if not let_go(p, facts['compared'], r, x, y, z):
         wrong.append('let_go')
-    if arm != 'kernel_plain':
-        inside, missed = p.zero()
-        near = inside and missed <= F(max(p.feasibility_tol, NLP_TOL))
-        if near != (k.get('zero_last_read') == 1.0):
-            wrong.append('wrong_reading')
-        if near:
-            above = facts['value'] - p.allowance(y)
-            facts['above'] = float(above)
-            if above > 0 and missed == 0:
-                wrong.append('above_zero')
-            elif above > 0 and k.get('against_zero') == 1.0:
-                wrong.append('above_allowance')
+    inside, missed = p.zero()
+    near = facts['compared'] and inside and missed <= F(max(p.feasibility_tol, NLP_TOL))
+    if near != (k.get('zero_last_read') == 1.0):
+        wrong.append('wrong_reading')
+    if near:
+        above = facts['value'] - p.allowance(y)
+        facts['above'] = float(above)
+        if above > 0 and missed == 0:
+            wrong.append('above_zero')
+        elif above > 0 and k.get('against_zero') == 1.0:
+            wrong.append('above_allowance')
     return wrong, facts
 
 
@@ -434,7 +460,7 @@ def load(rundir, i, arm):
 
 
 def judge(args):
-    outcome, wrong, against = ({a: Table() for a in KERNEL} for _ in range(3))
+    outcome, wrong, against, compared = ({a: Table() for a in KERNEL} for _ in range(4))
     zero, sizes = Table(), Table()
     largest = collections.defaultdict(float)
     urgent, lost, listed, rows = [], [], [], []
@@ -494,6 +520,8 @@ def judge(args):
                 t.add('optimal, ' + facts['second order'], column)
                 if facts['curvature']:
                     listed.append(f'{arm} {facts["second order"]}: {facts["curvature"]}: {i}')
+            if 'compared' in facts:
+                compared[arm].add('with' if facts['compared'] else 'without', column)
             for w in bad:
                 wrong[arm].add(w, column)
                 listed.append(f'{arm} {w} {i} {facts.get("error", "")} {facts.get("above", "")}')
@@ -551,6 +579,7 @@ def judge(args):
         first = ['asked', 'given', 'given and accepted', 'not given']
         outcome[arm].show(f'## {arm}: asked, given, not given and why', first + sorted(set(c) - set(first)))
         wrong[arm].show(f'## {arm}: wrong, must be 0', WRONG)
+        compared[arm].show(f'## {arm}: answers judged with and without the comparison with 0', ('with', 'without'))
         against[arm].show(f'## {arm} against the other arms')
         print(f'\n## {arm}: work, {len(work[arm])} QPs where the walk gave a point too\n')
         print('| | kernel | walk | kernel less | the same | kernel more |\n|---|---:|---:|---:|---:|---:|')
