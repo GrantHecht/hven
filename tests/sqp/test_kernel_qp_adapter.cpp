@@ -817,6 +817,30 @@ TEST(KernelQpAdapter, OnlyTheEntriesOfHMakeTheReportConvex) {
     EXPECT_EQ(adapter.solve({.qp = q.qp}).report, cert::SecondOrder::kDeclared);
 }
 
+// Convexity is declared by the caller or not at all: without that word no answer rests on it,
+// neither one that the kernel certifies nor one that it cannot.
+TEST(KernelQpAdapter, WithoutTheCallersWordNoReportIsADeclaration) {
+    ASSERT_FALSE(QpOptions{}.hessian_known_convex);
+    Problem strict({1.0, 1.0}, {0.0, 0.0}, {1.0, 1.0});
+    strict.hessian({{2.0, 1.0}, {0.0, 2.0}});
+    KernelQpAnswer a = solve(strict.qp);
+    ASSERT_TRUE(a.usable());
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.report, cert::SecondOrder::kCertifiedStrict);
+
+    Problem flat({0.0, 0.0}, {-1.0, -1.0}, {1.0, 1.0}); // [1 1; 1 1], a line of minimizers
+    flat.hessian({{1.0, 1.0}, {0.0, 1.0}});
+    a = solve(flat.qp);
+    EXPECT_NE(a.report, cert::SecondOrder::kDeclared);
+    EXPECT_FALSE(a.usable() && a.solution.status == QpStatus::kOptimal);
+    QpOptions options;
+    options.hessian_known_convex = true;
+    KernelQpAdapter told{options};
+    a = told.solve({.qp = flat.qp});
+    EXPECT_EQ(a.report, cert::SecondOrder::kDeclared);
+    EXPECT_EQ(a.solution.status, QpStatus::kOptimal);
+}
+
 // ---- refusals --------------------------------------------------------------------------------
 
 TEST(KernelQpAdapter, AStopAndALimitGiveNoAnswer) {
