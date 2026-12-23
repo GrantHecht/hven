@@ -1881,6 +1881,10 @@ chosen place shows what is said of the point there, not that the loop would have
   curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
   leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
   its minimizer, and does not go back as by column.
+* A label that is released when no other is left stays the last one if new factors are made and the same label is
+  released again in the same iteration (`MayNotJoin.TheLastIsStillTheLastOnFreshFactors`). That this holds for no other
+  label, and not in a later iteration, has no test. Without either limit such a label would go back once more before the
+  second chance, where the solve now ends.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
