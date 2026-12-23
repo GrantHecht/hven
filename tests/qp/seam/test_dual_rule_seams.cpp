@@ -5,6 +5,7 @@
 // place: a release that is refused, a descent without a certificate, a Newton step after others.
 // Scripted through OptimalityPhaseSeam.
 
+#include <algorithm>
 #include <span>
 #include <utility>
 #include <vector>
@@ -235,20 +236,45 @@ TEST_F(DualRuleSeams, TheSlopeOfASlackIsMeasuredInTheColumnsOfItsRow) {
     }
 }
 
-// A Newton step without a certificate is measured with the limits of the labels that it moves. Its
-// slope is that of the whole step, d^2 with the curvature 1, here half of 10 m and five times that.
+// A Newton step without a certificate is given up if the multiplier of each label that it moves is
+// within the limit of that label. Its slope, d^2 / M for one with the curvature M, says nothing:
+// with M = 1 that of 7e-5 is below 10 m, and with M = 2^-30 that of 5e-9 is above.
 TEST_F(DualRuleSeams, ANewtonStepWithinTheLargerLimitIsNoError) {
-    for (const auto &[d, within] : {std::pair{7e-5, true}, {2.2e-4, false}}) {
-        SCOPED_TRACE(d);
+    struct Case {
+        double curvature, d;
+        bool within;
+    };
+    for (const Case &c : {Case{1.0, 5e-9, true}, Case{1.0, 7e-5, false}, Case{0x1p-30, 5e-9, true},
+                          Case{0x1p-30, 5e-8, false}}) {
+        SCOPED_TRACE(c.curvature);
+        SCOPED_TRACE(c.d);
         refuse_descent();
-        Qp q{{}, {}, {{0.0, 1.0}}};
-        q.cost = {-0.5 - d};
+        Qp q{{}, {}, {{-100.0, 100.0}}};
+        q.cost = {-0.5 * c.curvature - c.d};
         const KernelResult r =
-            solve(q, Hessian(1, {{0, 0, 1.0}}), from({LabelState::kSuperbasic}, {0.5}));
+            solve(q, Hessian(1, {{0, 0, c.curvature}}), from({LabelState::kSuperbasic}, {0.5}));
         EXPECT_EQ(r.reduced.newton_directions, 1);
-        EXPECT_EQ(r.reduced.stops_no_descent, within ? 0 : 1);
+        EXPECT_EQ(r.reduced.stops_no_descent, c.within ? 0 : 1);
+        EXPECT_EQ(r.reduced.stationary_kept, c.within ? 1 : 0);
+        EXPECT_EQ(r.status, c.within ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, c.within ? KernelReason::kNone : KernelReason::kStationarity);
+    }
+}
+
+// Two labels: the step is needed if one of them is beyond its limit, whichever it is.
+TEST_F(DualRuleSeams, ANewtonStepIsGivenUpOnlyIfNoLabelNeedsIt) {
+    for (const auto &[first, second] : {std::pair{5e-9, 5e-9}, {5e-9, 5e-8}, {5e-8, 5e-9}}) {
+        SCOPED_TRACE(first);
+        SCOPED_TRACE(second);
+        refuse_descent();
+        Qp q{{}, {}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+        q.cost = {-first, -second};
+        const KernelResult r =
+            solve(q, Hessian(2, {{0, 0, 1.0}, {1, 1, 1.0}}),
+                  from({LabelState::kSuperbasic, LabelState::kSuperbasic}, {0.0, 0.0}));
+        const bool within = std::max(first, second) < 1e-8;
         EXPECT_EQ(r.reduced.stationary_kept, within ? 1 : 0);
-        EXPECT_EQ(r.reason, KernelReason::kStationarity) << to_string(r.reason);
+        EXPECT_EQ(r.reduced.stops_no_descent, within ? 0 : 1);
     }
 }
 

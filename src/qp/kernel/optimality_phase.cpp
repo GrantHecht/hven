@@ -1289,6 +1289,19 @@ Solve::Work Solve::zero_step(const Stop &stop) {
     return add_side(stop, false);
 }
 
+bool Solve::step_may_be_dropped() const {
+    if (step_was_asked()) {
+        return true;
+    }
+    if (options_.dual_rule == cert::DualRule::kOneScale || two_.carried >= 0) {
+        return false;
+    }
+    const std::span<const Index> labels = two_.reduced.labels();
+    return std::none_of(labels.begin(), labels.end(), [this](Index l) {
+        return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
+    });
+}
+
 Solve::Work Solve::give_up_step() {
     keep_stationary();
     ++out_.reduced.stationary_kept;
@@ -1554,36 +1567,31 @@ Solve::Work Solve::follow_direction() {
         }
     }
 
-    // The slope is that of the carried label's multiplier times its rate. That of the Newton
-    // direction is twice what its step promises, in units of the objective.
     const Index q = two_.carried;
-    const double entry = q >= 0 ? two_.direction[at(q)] : 1.0;
-    double tolerance = two_.tolerance;
-    int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
-    if (options_.dual_rule != cert::DualRule::kOneScale) { // for the stored units
-        exponent = 0;
-        if (q >= 0) {
-            renew_limits(q); // x can have moved since the multipliers were read
-            tolerance = limit_of(q, Reach::kKept, Share::kAmongDropped);
-        } else {
-            tolerance = kInf;
-            for (const Index l : two_.reduced.labels()) {
-                tolerance = std::min(tolerance, limit_of(l, Reach::kKept, Share::kAmongDropped));
-            }
+    const bool one_scale = options_.dual_rule == cert::DualRule::kOneScale;
+    if (q < 0) {
+        // The slope of the Newton direction is twice what its step promises, in units of the
+        // objective. By column the limits are those of a gradient, and each label is asked.
+        if (step_may_be_dropped() ||
+            (one_scale && cert::slope_within(model.gamma_hat, two_.tolerance, 1.0, 0))) {
+            return give_up_step();
         }
-    }
-    if (!step_was_asked() && !cert::slope_within(model.gamma_hat, tolerance, entry, exponent)) {
         // Nothing was released: the point is judged, and its multipliers and readings are of use to
         // the caller whatever the answer. It can pass: of a slack the tests read the products of
         // its multiplier with the entries of the row, and here the multiplier itself is read.
-        if (q < 0) {
-            return stop_undecided(&ReducedCounters::stops_no_descent);
-        }
+        return stop_undecided(&ReducedCounters::stops_no_descent);
+    }
+    // The slope is that of the carried label's multiplier times its rate.
+    double tolerance = two_.tolerance;
+    int exponent = is_slack(q) ? p_.exponent[at(q - n_)] : 0;
+    if (!one_scale) { // for the stored units
+        exponent = 0;
+        renew_limits(q); // x can have moved since the multipliers were read
+        tolerance = limit_of(q, Reach::kKept, Share::kAmongDropped);
+    }
+    if (!cert::slope_within(model.gamma_hat, tolerance, two_.direction[at(q)], exponent)) {
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);
-    }
-    if (q < 0) {
-        return give_up_step();
     }
     if (model.kappa_lo > 0.0) {
         return join_carried();

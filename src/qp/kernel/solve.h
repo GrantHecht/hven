@@ -434,6 +434,9 @@ class Solve {
     // The Newton step that a label put back has asked for is not made. It was a question, and may
     // not end the solve: x and everything else is what it was before, and is kept as stationary.
     [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
+    // The same of a Newton step under the rules by column that no label of the factor needs any
+    // more, each measured with its own limit.
+    [[nodiscard]] bool step_may_be_dropped() const;
     Work give_up_step();
     // The label of the stop becomes nonbasic at its side, at the present x.
     Work add_side(const Stop &stop, bool moved);
