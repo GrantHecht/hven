@@ -378,7 +378,7 @@ def load_result(path):
             r['k'][t[1]] = float(t[2])
         elif k == 's':
             r['s'][t[1]] = t[2]
-        elif k in ('x', 'lambda_e', 'lambda_i', 'z', 'tr_active', 'proof_e', 'proof_i'):
+        elif k in ('x', 'lambda_e', 'lambda_i', 'z', 'tr_active', 'signs_freed_at', 'proof_e', 'proof_i'):
             cnt = int(t[1])
             v = [float(x) for x in lines[i:i + cnt]]
             r[k] = v if np is None else np.array(v, dtype=float)  # kernel_judge.py runs without numpy

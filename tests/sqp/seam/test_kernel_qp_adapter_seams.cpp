@@ -392,6 +392,7 @@ class KernelQpAdapterSigns : public KernelQpAdapterSeams {
         const KernelQpAnswer a = ask();
         EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
         EXPECT_EQ(adapter.counters().signs_freed, 0);
+        EXPECT_TRUE(a.sides_let_go.empty());
         expect_sums();
     }
     QpProblem qp;
@@ -408,6 +409,7 @@ TEST_F(KernelQpAdapterSigns, ASideWithinTheToleranceOfTheStationarityIsLetGo) {
     EXPECT_EQ(a.solution.certificate.dual_sign, 0x1p-10);
     EXPECT_EQ(qp_inexact_verdict(a.solution.certificate, bounds), QpInexactVerdict::kRefusedSign);
     EXPECT_EQ(adapter.counters().signs_freed, 0);
+    EXPECT_TRUE(a.sides_let_go.empty());
 
     a = ask();
     ASSERT_TRUE(a.usable()) << to_string(a.refusal);
@@ -426,6 +428,7 @@ TEST_F(KernelQpAdapterSigns, ASideWithinTheToleranceOfTheStationarityIsLetGo) {
     EXPECT_LE(s.certificate.stationarity, 0x1p-30);
     EXPECT_EQ(qp_inexact_verdict(s.certificate, bounds), QpInexactVerdict::kAccepted);
     EXPECT_EQ(adapter.counters().signs_freed, 1);
+    EXPECT_EQ(a.sides_let_go, std::vector<Index>{1});
     EXPECT_EQ(adapter.counters().inexact_read_optimal, 2); // once for each solve
     expect_sums();
 }
@@ -460,6 +463,7 @@ TEST_F(KernelQpAdapterSigns, ASideOfTheWindowStaysOne) {
     ASSERT_TRUE(b.usable()) << to_string(b.refusal);
     EXPECT_EQ(b.solution.z(1), 0.0);
     EXPECT_TRUE(b.solution.tr_active[1]);
+    EXPECT_EQ(b.sides_let_go, std::vector<Index>{1});
     EXPECT_EQ(adapter.counters().signs_freed, 2);
 }
 
@@ -546,6 +550,7 @@ TEST_F(KernelQpAdapterSigns, ACertificateDoesNotGoOnWithoutTheSide) {
         report = said;
         const KernelQpAnswer a = ask();
         EXPECT_EQ(a.refusal, Refusal::kInexactRefused);
+        EXPECT_TRUE(a.sides_let_go.empty());
         EXPECT_EQ(a.solution.certificate.dual_sign, 0.0); // the sign was no longer in the way
         EXPECT_FALSE(a.solution.certificate.inertia_trusted);
         EXPECT_EQ(a.solution.certificate.curvature, -1.0);

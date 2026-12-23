@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <vector>
 
 #include <hven/core/types.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
@@ -221,6 +222,11 @@ struct KernelQpAnswer {
     /// alone. False says only that this proof needs the window: the problem without it can be
     /// infeasible all the same.
     bool without_window = false;
+
+    /// The variables whose side was let go for this answer (A SIDE THAT IS LET GO), in ascending
+    /// order; x is exactly on the side. `solution` does not tell them from a variable that was free
+    /// on its bound before. Empty without an answer.
+    std::vector<Index> sides_let_go;
 
     ZeroComparison against_zero = ZeroComparison::kNotRead;
     /// The numbers of the last point: that of `solution`, with its multipliers, if there is an

@@ -36,8 +36,9 @@
 // A kernel arm without an answer has the status `refused` and the adapter's word as its reason. Its
 // lines `s <name> <word>` say how the kernel ended; `proof_e me` and `proof_i mi` follow the
 // vectors where there is a proof of infeasibility, for the box with the trust region folded in, and
-// `k proof_without_radius` says whether the same proof holds without it. kernel_judge.py reads
-// them. An arm that throws writes `status threw` and the message on a `what` line, no vectors.
+// `k proof_without_radius` says whether the same proof holds without it. `signs_freed_at K` and K
+// indices follow `tr_active` where a side was let go. kernel_judge.py reads them. An arm that
+// throws writes `status threw` and the message on a `what` line, no vectors.
 
 #include <algorithm>
 #include <chrono>
@@ -120,6 +121,7 @@ struct ArmOut {
     Vec x, le, li, z;
     std::vector<bool> tr_active;
     Vec proof_e, proof_i;
+    std::vector<Index> signs_freed_at;
     std::string what;
 };
 
@@ -160,6 +162,12 @@ void write_out(const std::string &path, const std::string &arm, const ArmOut &o)
         std::fprintf(f, "tr_active %ld\n", static_cast<long>(o.tr_active.size()));
         for (const bool b : o.tr_active) {
             std::fprintf(f, "%d\n", b ? 1 : 0);
+        }
+        if (!o.signs_freed_at.empty()) {
+            std::fprintf(f, "signs_freed_at %ld\n", static_cast<long>(o.signs_freed_at.size()));
+            for (const Index j : o.signs_freed_at) {
+                std::fprintf(f, "%ld\n", static_cast<long>(j));
+            }
         }
         if (o.proof_e.size() + o.proof_i.size() > 0) {
             put_vec(f, "proof_e", o.proof_e);
@@ -472,6 +480,7 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.li = a.solution.lambda_i;
         o.z = a.solution.z;
         o.tr_active = a.solution.tr_active;
+        o.signs_freed_at = a.sides_let_go;
         o.proof_e = a.proof_e;
         o.proof_i = a.proof_i;
         if (a.solution.status == QpStatus::kInfeasible) {

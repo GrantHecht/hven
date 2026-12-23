@@ -782,7 +782,7 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
     if (why != Refusal::kInexactRefused) {
         return why;
     }
-    const std::vector<Index> freed = sides_to_free(*b, s, given, c.priced);
+    std::vector<Index> freed = sides_to_free(*b, s, given, c.priced);
     if (freed.empty()) {
         return why;
     }
@@ -796,7 +796,10 @@ Refusal KernelQpAdapter::Impl::read(Call &c, const KernelResult &r, QpSolution &
         return why;
     }
     const Refusal again = read_once(c, r, given, freed);
-    count.signs_freed += again == Refusal::kNone ? 1 : 0;
+    if (again == Refusal::kNone) {
+        ++count.signs_freed;
+        c.answer.sides_let_go = std::move(freed);
+    }
     return again;
 }
 
