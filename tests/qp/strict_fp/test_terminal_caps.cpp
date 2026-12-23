@@ -11,6 +11,8 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -76,6 +78,7 @@ struct End {
     std::vector<int> exponent;
     double feasibility_tolerance = 1e-9;
     double dual_tolerance = kTau;
+    DualRule rule = DualRule::kOneScale;
 
     // Without a row, H = 0, every variable free and at 0.
     explicit End(Values cost) : c(std::move(cost)) {
@@ -161,6 +164,8 @@ Reading read(const End &p) {
     in.price = scaled[4];
     in.feasibility_tolerance = p.feasibility_tolerance;
     in.dual_tolerance = p.dual_tolerance;
+    in.dual_rule = p.rule;
+    in.optimality_tolerance = 0.1 * p.dual_tolerance;
     Reading out{{}, Values(m, kNaN), Values(n, kNaN)};
     out.caps = read_terminal_caps(in, out.y, out.z);
     return out;
@@ -431,7 +436,8 @@ TEST_F(TerminalCapsTest, TheResidualDependsOnWhereAColumnStands) {
         const Reading r = read(p);
         EXPECT_EQ(failed(r.caps), c.failed);
         EXPECT_EQ(r.caps.stationarity.rho, c.failed == 0 ? 0.0 : 1.0);
-        EXPECT_EQ(r.z[0], p.nonbasic(0) ? c.cost : 0.0);
+        // One that is basic with equal sides has its multiplier too, whatever test 3 says.
+        EXPECT_EQ(r.z[0], p.nonbasic(0) || c.low == c.high ? c.cost : 0.0);
         EXPECT_EQ(r.caps.sign.size, c.failed == 23 ? 1.0 : 0.0);
         EXPECT_EQ(r.caps.sign.label, c.failed == 23 ? 0 : -1);
         // A temporary's multiplier is not returned.
@@ -1375,7 +1381,7 @@ TEST_F(TerminalCapsTest, RandomEndsAgainstExactArithmetic) {
                 ASSERT_LE(dy_cmp(e.rho[j], exact(s.limit)), 0) << j;
             }
             // The multiplier is the exact value but for t, or for half a unit in its last place.
-            if (p.nonbasic(j)) {
+            if (p.nonbasic(j) || p.lower[j] == p.upper[j]) {
                 const Dyadic error = dy_abs(dy_sub(exact(r.z[j]), e.w[j]));
                 const double half = 0.5 * (succ(std::abs(r.z[j])) - std::abs(r.z[j]));
                 ASSERT_LE(dy_cmp(error, larger(t, exact(half))), 0) << j;
@@ -1455,6 +1461,629 @@ TEST_F(TerminalCapsTest, NoFeasiblePointIsBetterByMoreThanTheBound) {
     }
     EXPECT_GT(compared, 200);
     EXPECT_GT(better, 20);
+}
+
+// ---- the tests by column -----------------------------------------------------------------------
+
+// The tolerance of the rules by column is 1e-9 here, a tenth of kTau: m_j = 1e-9 max(1, |g_j|), and
+// a column passes up to 10 m_j.
+constexpr double kTol = 0.1 * kTau;
+
+Reading by_column(End p, DualRule rule = DualRule::kOwnGradient) {
+    p.rule = rule;
+    return read(p);
+}
+
+// Two free columns, the first with the gradient `size` and an equality row that takes all of it but
+// `rest`, the second with the gradient 1 and an equality row that takes all of it but `other`.
+End two_sizes(double size, double rest, double other) {
+    End p({size, 1.0});
+    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, size - rest);
+    p.row({0.0, 1.0}, 0.0, 0.0, S::kAtLower, 1.0 - other);
+    return p;
+}
+
+TEST_F(TerminalCapsTest, ByColumnTheLimitIsThatOfTheColumn) {
+    for (const auto &[rest, other, expected] : {std::tuple{0.0, 0.0, 0},
+                                                {0.009, 0.9e-8, 0},
+                                                {0.011, 0.0, 3},
+                                                {0.0, 1.1e-8, 3},
+                                                {-0.011, 0.0, 3},
+                                                {0.0, -1.1e-8, 3}}) {
+        SCOPED_TRACE(rest);
+        SCOPED_TRACE(other);
+        const End p = two_sizes(1e6, rest, other);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), expected);
+        const StationarityReading &s = r.caps.stationarity;
+        EXPECT_TRUE(s.formed);
+        EXPECT_FALSE(s.exact);
+        EXPECT_TRUE(std::isnan(s.limit));
+        EXPECT_NEAR(s.largest, std::max(std::abs(rest), std::abs(other)), 1e-9);
+        EXPECT_EQ(r.caps.by_column.failed, expected == 0 ? 0 : 1);
+        if (expected != 0) {
+            EXPECT_EQ(s.label, rest == 0.0 ? 1 : 0);
+            EXPECT_NEAR(s.relative, 11.0, 1e-6);
+            EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 0); // F_j is far smaller than 1.1 m_j
+        }
+        EXPECT_EQ(r.y, p.y);
+        // With one scale every one of them passes: 1e-8 times 1e6.
+        EXPECT_EQ(failed(read(p).caps), std::abs(rest) > 0.01 ? 3 : 0);
+    }
+}
+
+// The limit is 10 m_j and not more: `floor` is no part of it for a value in double. |g_j| < 1, so
+// the limit is 1e-8 with two roundings down. Two rows with 2^-27 and its opposite, which cancel
+// without a rounding, make `floor` a few units in the last place of it.
+TEST_F(TerminalCapsTest, ByColumnTheLimitInDoubleIsRoundedDown) {
+    const double limit = mul_dn(10.0, mul_dn(kTol, 1.0));
+    ASSERT_LT(limit, kTau);
+    for (const auto &[rho, holds] : {std::pair{limit, true}, {succ(limit), false}}) {
+        End p({rho});
+        p.row({1.0}, 0.0, 0.0, S::kAtLower, 0x1p-27);
+        p.row({1.0}, 0.0, 0.0, S::kAtLower, -0x1p-27);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), holds ? 0 : 3);
+        EXPECT_EQ(r.caps.stationarity.rho, rho);
+        EXPECT_FALSE(r.caps.stationarity.exact);
+        EXPECT_GT(r.caps.stationarity.floor, 2.0 * (succ(limit) - limit));
+        // It would pass with F_j added.
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, holds ? 0 : 1);
+        EXPECT_EQ(r.caps.by_column.only_beyond_exact_limit(), !holds);
+    }
+}
+
+// x + z = 0 given twice with the multipliers K and -K, K = 2^53: S = 2^54, so u S = 2, F_0 = 6 and
+// F0_0 = 8, all but for a last place. The gradient itself is what is left.
+TEST_F(TerminalCapsTest, ByColumnAnExactSumIsAllowedTheSmallerBound) {
+    for (const auto &[left, holds, room] : {std::tuple{1.9, true, false},
+                                            {2.1, true, true},
+                                            {5.9, true, true},
+                                            {6.1, false, false},
+                                            {7.5, false, false},
+                                            {8.1, false, false}}) {
+        SCOPED_TRACE(left);
+        End p({left});
+        p.row({1.0}, 0.0, 0.0, S::kAtLower, 0x1p53).row({1.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), holds ? 0 : 3);
+        EXPECT_TRUE(r.caps.stationarity.exact);
+        EXPECT_EQ(r.caps.stationarity.rho, left);
+        EXPECT_NEAR(r.caps.stationarity.floor, 6.0, 1e-6);
+        EXPECT_NEAR(r.caps.by_column.largest_exact_allowance, 8.0, 1e-6);
+        EXPECT_EQ(r.caps.by_column.by_solve_room, room ? 1 : 0);
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 0); // F_0 is the smaller one
+    }
+}
+
+// min -(1e16 + 2) x0 + x0 x1 with x0 in [0, 1] and x1 = 1e16 on its bound: 2 is missing, which is
+// no rounding although F_0 is 4.4. Where x1 is on no bound the rounding of its value allows 3.3.
+TEST_F(TerminalCapsTest, ByColumnAVariableOnItsBoundIsNoReasonForRounding) {
+    End p({-1e16 - 2.0, 0.0});
+    p.h = {{0.0, 1.0}, {1.0, 0.0}};
+    p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
+    for (const bool at_bound : {true, false}) {
+        SCOPED_TRACE(at_bound);
+        p.column(1, 0.0, at_bound ? 1e16 : kInf, 1e16, at_bound ? S::kAtUpper : S::kBasic);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), at_bound ? 3 : 0);
+        EXPECT_EQ(r.caps.stationarity.label, 0);
+        EXPECT_EQ(r.caps.stationarity.rho, 2.0);
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, at_bound ? 1 : 0);
+        EXPECT_EQ(r.caps.by_column.only_beyond_exact_limit(), at_bound);
+        EXPECT_EQ(r.caps.by_column.by_solve_room, at_bound ? 0 : 1);
+        EXPECT_NEAR(r.caps.by_column.largest_exact_allowance, at_bound ? 0.0 : 3.33, 0.01);
+        EXPECT_NEAR(r.caps.by_column.largest_allowance, at_bound ? 0.0 : 3.33, 0.01); // not 4.4
+    }
+    // Another column with a residual beyond everything: then F0_j is not the only reason.
+    p.column(1, 0.0, 1e16, 1e16, S::kAtUpper);
+    p.c[1] = 1.0;
+    const Reading r = by_column(p);
+    EXPECT_EQ(r.caps.by_column.failed, 2);
+    EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 1);
+    EXPECT_FALSE(r.caps.by_column.only_beyond_exact_limit());
+}
+
+// min K b - s / 1000 with both in [0, 1] and at 0: s should be 1. With one scale K hides it.
+TEST_F(TerminalCapsTest, ByColumnALargeCostElsewhereHidesNothing) {
+    End p({1e12, -1e-3});
+    p.column(0, 0.0, 1.0, 0.0, S::kAtLower).column(1, 0.0, 1.0, 0.0, S::kAtLower);
+    EXPECT_EQ(failed(read(p).caps), 0);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 1);
+    EXPECT_EQ(r.caps.stationarity.rho, 1e-3);
+    EXPECT_EQ(r.z, p.c);
+}
+
+// min K a + K b - s with a + s = 1, b - s = -1 and s in [0, 1] at 0, the multipliers K and K: again
+// s should be 1. Measured with its own terms, |g_s| + 2 K, the 1 that is missing passes.
+TEST_F(TerminalCapsTest, ByColumnLargeMultipliersThatCancelHideNothing) {
+    constexpr double k = 1e9;
+    End p({k, k, -1.0});
+    p.column(0, -5.0, 5.0, 1.0, S::kBasic).column(1, -5.0, 5.0, -1.0, S::kBasic);
+    p.column(2, 0.0, 1.0, 0.0, S::kAtLower);
+    p.row({1.0, 0.0, 1.0}, 1.0, 1.0, S::kAtLower, k)
+        .row({0.0, 1.0, -1.0}, -1.0, -1.0, S::kAtLower, k);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 2);
+    EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+    EXPECT_EQ(failed(by_column(p, DualRule::kOwnTerms).caps), 0);
+    EXPECT_EQ(failed(read(p).caps), 0);
+}
+
+// min K a + (K - 1) s with a + s = f and f = 1 fixed: the gradient of s is large itself, and 1 is
+// less than 10 m_s from K = 1e9 / 10 on. That is what the rule accepts.
+TEST_F(TerminalCapsTest, ByColumnALargeGradientOfItsOwnAllowsMore) {
+    for (const auto &[k, holds] : {std::pair{0.9e8, false}, {1.1e8, true}, {1e9 + 1.0, true}}) {
+        SCOPED_TRACE(k);
+        End p({k, k - 1.0, 0.0});
+        p.column(0, -5.0, 5.0, 1.0, S::kBasic).column(1, 0.0, 1.0, 0.0, S::kAtLower);
+        p.column(2, 1.0, 1.0, 1.0, S::kAtLower);
+        p.row({1.0, 1.0, -1.0}, 0.0, 0.0, S::kAtLower, k);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), holds ? 0 : 3);
+        EXPECT_EQ(r.caps.stationarity.label, 1);
+        EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+    }
+}
+
+// Three rows x >= 0 with multipliers of the wrong sign, which the cost takes up exactly. All are
+// set to 0 before the column is read, and what they took is then missing there.
+TEST_F(TerminalCapsTest, ByColumnWrongSignsAreDroppedFirst) {
+    for (const auto &[part, expected] : {std::pair{0.9, 0}, {3.0, 0}, {3.5, 2}, {9.0, 2}}) {
+        SCOPED_TRACE(part);
+        const double y = -part * kTol;
+        End p({3.0 * y});
+        for (int i = 0; i < 3; ++i) {
+            p.row({1.0}, 0.0, 1.0, S::kAtLower, y, i);
+        }
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), expected);
+        EXPECT_EQ(r.y, (Values{0.0, 0.0, 0.0}));
+        EXPECT_EQ(r.caps.by_column.rows_wrong_sign, 3);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, 0);
+        EXPECT_NEAR(r.caps.stationarity.rho, 3.0 * part * kTol, 1e-20);
+        EXPECT_EQ(r.caps.sign.size, -y);
+        EXPECT_EQ(r.caps.sign.label, 1);
+        EXPECT_EQ(r.caps.wrong_signed.rows, 0.0);
+        EXPECT_TRUE(r.caps.weakly_active);
+    }
+}
+
+// How near the point is to its limits is reported also where it passes. Column 0 is summed exactly,
+// 1.9 of its 6 + 1e-8, and column 1 in double, 0.9 of 10 m or nothing.
+TEST_F(TerminalCapsTest, ByColumnHowNearTheLimits) {
+    for (const double rest : {0.9e-8, 0.0}) {
+        End p({1.9, rest});
+        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1p53);
+        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 0);
+        const ColumnTests &tests = r.caps.by_column;
+        EXPECT_NEAR(tests.largest_quotient, 1e9, 1e3); // 1.9 / (1e-9 |1.9|)
+        EXPECT_EQ(tests.quotient_column, 0);
+        EXPECT_NEAR(tests.largest_allowance, 6.0, 1e-6); // F_0, F0_0 being 8
+        EXPECT_NEAR(tests.largest_exact_allowance, 8.0, 1e-6);
+    }
+    End p({0.9e-8});
+    const ColumnTests tests = by_column(p).caps.by_column;
+    EXPECT_NEAR(tests.largest_quotient, 9.0, 1e-6);
+    EXPECT_GE(tests.largest_quotient * kTol, 0.9e-8);
+    EXPECT_GT(tests.largest_allowance, 0.0);
+    EXPECT_LT(tests.largest_allowance, 1e-22);
+    EXPECT_EQ(tests.largest_exact_allowance, 0.0);
+    EXPECT_EQ(by_column(End({0.0})).caps.by_column.quotient_column, -1);
+}
+
+// The size of a multiplier alone means nothing: here it has 1e-12 in the only column of its row.
+TEST_F(TerminalCapsTest, ByColumnALargeWrongSignWithTinyEntriesPasses) {
+    End p({0.0});
+    p.row({0x1p-50}, 0.0, 1.0, S::kAtLower, -1e3);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 0);
+    EXPECT_EQ(r.y, Values{0.0});
+    EXPECT_EQ(r.caps.sign.size, 1e3);
+    EXPECT_EQ(failed(read(p).caps), 24); // and it weights the side at 1
+}
+
+// A row holds nothing where x is further from its side than the row test allows, whichever way.
+TEST_F(TerminalCapsTest, ByColumnARowOffItsSideHoldsNothing) {
+    struct Case {
+        double x, y;
+        int failed;
+        bool off;
+    };
+    for (const bool upper : {false, true}) {
+        for (const Case &c :
+             {Case{0.0, 1.0, 0, false}, Case{0.9e-9, 1.0, 0, false}, Case{-0.9e-9, 1.0, 0, false},
+              Case{2e-9, 1.0, 4, true}, Case{-2e-9, 1.0, 14, true}, Case{2e-9, 0.9e-8, 0, true},
+              Case{2e-9, 1.1e-8, 4, true}}) {
+            SCOPED_TRACE(upper);
+            SCOPED_TRACE(c.x);
+            SCOPED_TRACE(c.y);
+            const double sign = upper ? -1.0 : 1.0;
+            End p({sign * c.y});
+            p.x[0] = sign * c.x;
+            p.row({1.0}, upper ? -1.0 : 0.0, upper ? 0.0 : 1.0, upper ? S::kAtUpper : S::kAtLower,
+                  sign * c.y, 3);
+            const Reading r = by_column(p);
+            EXPECT_EQ(failed(r.caps), c.failed);
+            EXPECT_EQ(r.y, Values{c.off ? 0.0 : sign * c.y});
+            EXPECT_EQ(r.caps.by_column.rows_off_side, c.off ? 1 : 0);
+            EXPECT_EQ(r.caps.by_column.rows_wrong_sign, 0);
+            EXPECT_EQ(r.caps.weakly_active, c.off);
+            const double gap = c.off ? 0.0 : c.y * std::abs(c.x);
+            EXPECT_GE(r.caps.complementarity.size, gap);
+            EXPECT_LE(r.caps.complementarity.size, succ(succ(gap)));
+            EXPECT_TRUE(r.caps.complementarity.formed);
+            EXPECT_TRUE(std::isnan(r.caps.complementarity.limit));
+        }
+    }
+}
+
+// A multiplier of the wrong sign weights the other side of its row, which is not there or is far
+// away. It is dropped for its sign, not for that distance.
+TEST_F(TerminalCapsTest, ByColumnTheSignIsAskedBeforeTheDistance) {
+    for (const double high : {5.0, kInf}) {
+        End p({-1.0});
+        p.row({1.0}, 0.0, high, S::kAtLower, -1.0);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 2);
+        EXPECT_EQ(r.caps.by_column.rows_wrong_sign, 1);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, 0);
+    }
+}
+
+// Where a slack stands counts only if the sides of its row differ. With a basic one y_i is 0.
+TEST_F(TerminalCapsTest, ByColumnWhereTheSlackStands) {
+    for (const S where : {S::kTemporary, S::kSuperbasic, S::kBasic}) {
+        for (const bool equal : {true, false}) {
+            for (const double y : {1.0, -1.0}) {
+                SCOPED_TRACE(static_cast<int>(where));
+                SCOPED_TRACE(equal);
+                End p({y});
+                p.row({1.0}, 0.0, equal ? 0.0 : 1.0, where, y);
+                const bool kept = equal && where != S::kBasic;
+                const Reading r = by_column(p);
+                EXPECT_EQ(r.y, Values{kept ? y : 0.0});
+                EXPECT_EQ(failed(r.caps), kept ? 0 : where == S::kBasic ? 3 : 2);
+                EXPECT_EQ(r.caps.by_column.rows_wrong_sign, kept || where == S::kBasic ? 0 : 1);
+                EXPECT_FALSE(r.caps.weakly_active);
+                EXPECT_EQ(r.caps.weak_sides, 0);
+            }
+        }
+    }
+}
+
+TEST_F(TerminalCapsTest, ByColumnAFixedColumnHasNoTestAndItsMultiplier) {
+    for (const S where : {S::kAtLower, S::kAtUpper, S::kBasic}) {
+        End p({-3.0});
+        p.column(0, 2.0, 2.0, 2.0, where);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 0);
+        EXPECT_EQ(r.z, Values{-3.0});
+        EXPECT_EQ(r.caps.stationarity.label, -1);
+        EXPECT_EQ(r.caps.stationarity.largest, 0.0);
+    }
+    End p({kInf});
+    p.column(0, 2.0, 2.0, 2.0, S::kBasic); // but it has to be a number
+    EXPECT_EQ(by_column(p).caps.outcome, CapsOutcome::kNonfiniteMultiplier);
+}
+
+// The reason is read in the column with the largest quotient, not in the one with the largest rest:
+// column 0 is off by 11 of 10 allowed, column 1 by 1000 of its 10 units.
+TEST_F(TerminalCapsTest, ByColumnTheWorstColumnNamesTheReason) {
+    End p({1e9, 0.0});
+    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 1e9 - 11.0);
+    p.c[1] = -1e-6;
+    p.row({0.0, 1.0}, 0.0, 1.0, S::kAtLower, -1e-6);
+    Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 2);
+    EXPECT_EQ(r.caps.stationarity.label, 1);
+    EXPECT_NEAR(r.caps.stationarity.relative, 1000.0, 1e-6);
+    EXPECT_NEAR(r.caps.by_column.largest_quotient, 1000.0, 1e-6);
+    EXPECT_EQ(r.caps.by_column.quotient_column, 1);
+    EXPECT_NEAR(r.caps.stationarity.largest, 11.0, 1e-6);
+    EXPECT_EQ(r.caps.by_column.failed, 2);
+    p.c[1] = p.y[1] = -0.9e-8; // this one passes, and the other one has no dropped row
+    r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+}
+
+// Two rows of one column are dropped, one for its sign and one for its distance: the larger share
+// names the reason, if the two together explain by how much the column is beyond 1e-8.
+TEST_F(TerminalCapsTest, ByColumnTheLargerShareNamesTheReason) {
+    struct Case {
+        double by_sign, by_distance, rest;
+        int failed;
+    };
+    for (const Case &c : {Case{2.0, 1.0, 2.5, 2}, Case{1.0, 2.0, 2.5, 4}, Case{1.0, 1.0, 1.5, 2},
+                          Case{2.0, 1.0, 3.5, 3}, Case{1.0, 2.0, 3.5, 3}, Case{2.0, 0.0, 2.5, 3},
+                          // Off by 1, and not by the 2e-9 that a row had.
+                          Case{2e-9, 0.5e-9, 1.0, 3}, Case{0.5e-9, 2e-9, 1.0, 3},
+                          // Beyond the limit by 2e-9.
+                          Case{1.5e-9, 1e-9, 1.2e-8, 2}, Case{1e-9, 1.5e-9, 1.2e-8, 4},
+                          Case{1e-9, 0.5e-9, 1.2e-8, 3}, Case{0.0, 0.0, 1.0, 3}}) {
+        SCOPED_TRACE(c.by_sign);
+        SCOPED_TRACE(c.by_distance);
+        SCOPED_TRACE(c.rest);
+        End p({c.rest});
+        // The entry 2 of the first row: its share is that of 2 y.
+        p.row({2.0}, 0.0, 1.0, S::kAtLower, -0.5 * c.by_sign);
+        p.row({1.0}, -1e-6, 1.0, S::kAtLower, c.by_distance);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), c.failed);
+        EXPECT_EQ(r.y, (Values{0.0, 0.0}));
+    }
+}
+
+// Of the rows with a wrong sign the one is named that has the most in the column that fails: not
+// the one with the largest multiplier there, 3 with the entry 2^-10, nor the one of the other
+// column, 5.
+TEST_F(TerminalCapsTest, ByColumnTheRowIsNamedThatTheColumnMisses) {
+    End p({1.0, 0.0});
+    p.row({0x1p-10, 0.0}, 0.0, 1.0, S::kAtLower, -3.0);
+    p.row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -1.0);
+    p.row({0.5, 0.0}, 0.0, 1.0, S::kAtLower, -1.5);
+    p.row({0.0, 1.0}, 0.0, 1.0, S::kAtLower, -5.0);
+    Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 2);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.sign.label, 2 + 1);
+    EXPECT_EQ(r.caps.sign.size, 1.0);
+    // If the column is off for another reason, or none is, it is the largest of all.
+    for (const double cost : {100.0, 0.0}) {
+        p.c[0] = cost;
+        r = by_column(p);
+        EXPECT_EQ(failed(r.caps), cost == 0.0 ? 0 : 3);
+        EXPECT_EQ(r.caps.sign.label, 2 + 3);
+        EXPECT_EQ(r.caps.sign.size, 5.0);
+    }
+}
+
+// min 6e-9 x - x^2 / 2 with the row x >= 0, at x = 4e-9 with y = 2e-9: x is off the side of the
+// row, which holds nothing there, and the column passes without it. The objective curves downwards,
+// so nothing makes this a strict minimizer. `weakly_active` has to say so, and is read after the
+// distance.
+TEST_F(TerminalCapsTest, ByColumnARowOffItsSideIsNotStrictlyActive) {
+    for (const double x : {4e-9, 0.5e-9}) {
+        SCOPED_TRACE(x);
+        End p({6e-9});
+        p.h = {{-1.0}};
+        p.x[0] = x;
+        p.row({1.0}, 0.0, kInf, S::kAtLower, 6e-9 - x);
+        const TerminalCaps caps = by_column(p).caps;
+        EXPECT_EQ(failed(caps), 0);
+        EXPECT_EQ(caps.weakly_active, x > 1e-9);
+        SecondOrderEvidence e;
+        e.reduced_positive_definite = true;
+        e.reduced_sigma_class = e.basis = EvidenceClass::kCertified;
+        e.reduced_sigma = e.sigma_certified = e.sigma_indicated = 1.0;
+        e.weakly_active = caps.weakly_active;
+        EXPECT_EQ(second_order(e) == SecondOrder::kCertifiedStrict, x < 1e-9);
+    }
+}
+
+// The distance is that from the side the multiplier belongs to, not from the one of the first test.
+TEST_F(TerminalCapsTest, ByColumnTheDistanceIsThatFromTheSideOfTheMultiplier) {
+    for (const double side : {2e-9, 0.0}) {
+        End p({1.0});
+        p.x[0] = 2e-9;
+        p.row({1.0}, 0.0, 1.0, S::kAtLower, 1.0);
+        p.side_lower[0] = side;
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), side == 0.0 ? 4 : 0);
+        EXPECT_EQ(r.caps.by_column.rows_off_side, side == 0.0 ? 1 : 0);
+        EXPECT_EQ(r.y, Values{side == 0.0 ? 0.0 : 1.0});
+    }
+}
+
+// Column 0 is summed exactly and passes with 1.9 of its 6, a quotient of 1e9 beside 1.9e-9. The one
+// that fails is column 1, with 11, and it is the one that is named.
+TEST_F(TerminalCapsTest, ByColumnTheWorstColumnIsOneThatFails) {
+    End p({1.9, 1.1e-8});
+    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1p53);
+    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.by_column.failed, 1);
+    EXPECT_EQ(r.caps.stationarity.label, 1);
+    EXPECT_NEAR(r.caps.stationarity.relative, 11.0, 1e-6);
+    EXPECT_FALSE(r.caps.stationarity.exact);
+    EXPECT_EQ(r.caps.by_column.quotient_column, 0); // of all columns
+}
+
+// The side of a row is weak if its multiplier is small in every column, that of a column if z_j is.
+TEST_F(TerminalCapsTest, ByColumnWeakSides) {
+    for (const auto &[entry, weak] : {std::pair{0.0, 1}, {0.9e-5, 1}, {1.1e-5, 0}}) {
+        SCOPED_TRACE(entry);
+        // The multiplier 1e-3 is small beside the gradient 1e6 of x0; x1 has the gradient 0.
+        End p({1e6, 0.0});
+        p.row({1.0, entry}, 0.0, 1.0, S::kAtLower, 1e-3);
+        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 1e6 - 1e-3);
+        p.row({0.0, 1.0}, 0.0, 0.0, S::kAtLower, -1e-3 * entry);
+        const TerminalCaps caps = by_column(p).caps;
+        EXPECT_EQ(failed(caps), 0);
+        EXPECT_EQ(caps.weak_sides, weak);
+        EXPECT_FALSE(caps.weakly_active);
+    }
+    for (const auto &[z, weak] : {std::pair{0.9e-8, 1}, {1.1e-8, 0}}) {
+        End p({z});
+        p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
+        const TerminalCaps caps = by_column(p).caps;
+        EXPECT_EQ(caps.weak_sides, weak);
+        EXPECT_FALSE(caps.weakly_active);
+    }
+}
+
+// Rows with 2^53 and its opposite: F_0 = 6. A bound whose multiplier is smaller is not strictly
+// active, although the exact sum shows its sign.
+TEST_F(TerminalCapsTest, ByColumnABoundWithinTheRoundingIsNotStrictlyActive) {
+    for (const auto &[z, weakly] : {std::pair{5.9, true}, {6.1, false}, {-5.9, true}}) {
+        SCOPED_TRACE(z);
+        End p({z});
+        p.column(0, 0.0, 1.0, z > 0.0 ? 0.0 : 1.0, z > 0.0 ? S::kAtLower : S::kAtUpper);
+        p.row({1.0}, p.x[0], p.x[0], S::kAtLower, 0x1p53);
+        p.row({1.0}, p.x[0], p.x[0], S::kAtLower, -0x1p53);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 0);
+        EXPECT_EQ(r.z, Values{z});
+        EXPECT_EQ(r.caps.weakly_active, weakly);
+        EXPECT_FALSE(read(p).caps.weakly_active);
+    }
+}
+
+// No limit can be formed: every column fails, and no dropped row is the reason, although two had 3
+// each in column 0, which is off by 1.
+TEST_F(TerminalCapsTest, ByColumnWithoutAGradientNothingPasses) {
+    End p({-1.0, 1.0});
+    p.h = {{0.0, 0.0}, {0.0, 1e300}};
+    p.x[1] = 1e300;
+    p.row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -3.0).row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -3.0);
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+    EXPECT_EQ(r.caps.by_column.failed, 2);
+    EXPECT_EQ(r.caps.stationarity.largest, kInf);
+    EXPECT_EQ(r.caps.stationarity.relative, kInf);
+    // And a multiplier that is no number ends the reading, whatever its row.
+    End q({0.0});
+    q.row({1.0}, 0.0, 1.0, S::kTemporary, kNaN);
+    const Reading s = by_column(q);
+    EXPECT_EQ(s.caps.outcome, CapsOutcome::kNonfiniteMultiplier);
+    EXPECT_EQ(s.caps.label, 1);
+    EXPECT_EQ(s.y, Values{0.0});
+    EXPECT_EQ(s.caps.by_column.rows_wrong_sign, 0);
+    EXPECT_TRUE(s.caps.rows.holds);
+}
+
+// Row multipliers, distances and what passes, against exact arithmetic.
+TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
+    Draw draw(20261226);
+    std::array<int, 5> ends{};
+    int off = 0;
+    int wrong = 0;
+    int summed_exactly = 0;
+    int explained = 0;
+    int unexplained = 0;
+    int decided = 0;
+    for (int c = 0; c < 6000; ++c) {
+        SCOPED_TRACE(c);
+        const End p = random_end(draw, false);
+        const Reading r = by_column(p);
+        const TerminalCaps &caps = r.caps;
+        ASSERT_TRUE(caps.outcome == CapsOutcome::kPassed || caps.outcome == CapsOutcome::kFailed);
+        (void)failed(caps);
+        ++ends[static_cast<std::size_t>(caps.failed.first())];
+        off += caps.by_column.rows_off_side > 0 ? 1 : 0;
+        wrong += caps.by_column.rows_wrong_sign > 0 ? 1 : 0;
+        summed_exactly += caps.exact_columns > 0 ? 1 : 0;
+
+        const std::size_t n = p.c.size();
+        Dyadic gap = dy_zero();
+        bool weakly = false;
+        bool open = false;
+        std::vector<Dyadic> by_sign(n, dy_zero());
+        std::vector<Dyadic> by_distance(n, dy_zero());
+        Index signs = 0;
+        Index distances = 0;
+        for (std::size_t i = 0; i < p.a.size(); ++i) {
+            const S s = p.standing[n + i];
+            const bool equal = p.side_lower[i] == p.side_upper[i];
+            const bool working = s == S::kAtLower || s == S::kAtUpper;
+            const double y = s == S::kBasic ? 0.0 : p.y[i];
+            const bool right =
+                y == 0.0 || equal || (s == S::kAtLower && y > 0.0) || (s == S::kAtUpper && y < 0.0);
+            const double side = y > 0.0 ? p.side_lower[i] : p.side_upper[i];
+            const Dyadic distance =
+                right && y != 0.0 ? dy_abs(dy_sub(dot(p.a[i], p.x), exact(side))) : dy_zero();
+            // The points are far from this limit: 3e-9, 1e-7, or a rounding.
+            const bool far = dy_cmp(distance, exact(2e-9)) > 0;
+            ASSERT_EQ(r.y[i], right && !far ? y : 0.0) << i;
+            signs += right ? 0 : 1;
+            distances += far ? 1 : 0;
+            if (r.y[i] != 0.0) {
+                gap = dy_add(gap, dy_mul(dy_abs(exact(y)), distance));
+            }
+            weakly = weakly || (working && !equal && r.y[i] == 0.0);
+            for (std::size_t j = 0; j < n; ++j) {
+                std::vector<Dyadic> &share = right ? by_distance : by_sign;
+                if (!right || far) {
+                    share[j] = dy_add(share[j], dy_abs(dy_mul(exact(p.a[i][j]), exact(y))));
+                }
+            }
+        }
+        ASSERT_EQ(caps.by_column.rows_wrong_sign, signs);
+        ASSERT_EQ(caps.by_column.rows_off_side, distances);
+        ASSERT_TRUE(close_above(caps.complementarity.size, gap));
+
+        const ExactEnd e = exact_end(p, r.y);
+        Index fail = 0;
+        for (std::size_t j = 0; j < n; ++j) {
+            if (p.nonbasic(j) && p.lower[j] != p.upper[j]) {
+                // Or within the rounding, which only the reading itself knows closely.
+                const double z = p.standing[j] == S::kAtLower ? r.z[j] : -r.z[j];
+                weakly = weakly || !(z > 0.0);
+                open = open || (z > 0.0 && z < 1e-2 && !weakly);
+            }
+            if (p.lower[j] == p.upper[j]) {
+                continue;
+            }
+            // g_j, its unit, and a bound of all rounding: at most 12 terms.
+            const Dyadic g = dy_abs(dy_add(exact(p.c[j]), dot(p.h[j], p.x)));
+            const Dyadic unit = times(0.1 * p.dual_tolerance, larger(exact(1.0), g));
+            Dyadic size = dy_abs(exact(p.c[j]));
+            for (std::size_t k = 0; k < n; ++k) {
+                size = dy_add(size, dy_abs(dy_mul(exact(p.h[j][k]), exact(p.x[k]))));
+            }
+            for (std::size_t i = 0; i < p.a.size(); ++i) {
+                size = dy_add(size, dy_abs(dy_mul(exact(p.a[i][j]), exact(r.y[i]))));
+            }
+            const Dyadic rounding = times(12 * 0x1p-52, size);
+            const Dyadic limit = times(10.0, unit);
+            const bool above = dy_cmp(e.rho[j], dy_add(limit, rounding)) > 0;
+            const bool below = dy_cmp(dy_add(e.rho[j], rounding), limit) < 0;
+            if (caps.stationarity.holds && caps.sign.holds && caps.complementarity.holds) {
+                ASSERT_FALSE(above) << j;
+            }
+            fail += above ? 1 : 0;
+            if (at(caps.stationarity.label) == j && above) {
+                // The reason, but where the shares are about as large as what they have to explain.
+                const Dyadic &by = by_sign[j];
+                const Dyadic &off_side = by_distance[j];
+                const Dyadic over = dy_sub(e.rho[j], limit);
+                const Dyadic both = dy_add(by, off_side);
+                const Cap named = dy_cmp(by, off_side) >= 0 ? Cap::kSign : Cap::kComplementarity;
+                if (dy_cmp(both, dy_add(over, rounding)) > 0) {
+                    ASSERT_TRUE(caps.failed.contains(named)) << static_cast<int>(named);
+                    ++explained;
+                } else if (dy_cmp(dy_add(both, rounding), over) < 0) {
+                    ASSERT_TRUE(caps.failed.contains(Cap::kStationarity));
+                    ++unexplained;
+                }
+            }
+            if (at(caps.stationarity.label) == j && below) {
+                ASSERT_FALSE(caps.failed.contains(Cap::kStationarity));
+            }
+        }
+        ASSERT_GE(caps.by_column.failed, fail);
+        ASSERT_TRUE(caps.weakly_active || !weakly);
+        ASSERT_TRUE(open || weakly || !caps.weakly_active);
+        decided += open ? 0 : 1;
+    }
+    for (const int count : ends) {
+        EXPECT_GT(count, 50);
+    }
+    EXPECT_GT(explained, 200);
+    EXPECT_GT(unexplained, 50);
+    EXPECT_GT(decided, 5000);
+    EXPECT_GT(off, 200);
+    EXPECT_GT(wrong, 500);
+    EXPECT_GT(summed_exactly, 300);
 }
 
 // ---- weak sides and the second order ----------------------------------------------------------

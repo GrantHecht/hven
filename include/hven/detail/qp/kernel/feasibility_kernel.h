@@ -12,6 +12,7 @@
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/crash.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/finished_point.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
@@ -169,6 +170,11 @@ struct KernelOptions {
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
+    /// What the multipliers of the optimality phase are measured with. No public option leads here.
+    /// With one scale the phase works to 10 optimality_tolerance times the largest entry of c and
+    /// H x and the tests of the end take the same. By column the phase works to a tenth of what the
+    /// tests take (dual_limits.h).
+    cert::DualRule dual_rule = cert::DualRule::kOneScale;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off.
@@ -204,6 +210,16 @@ enum class KernelStatus : std::uint8_t {
     /// of the three says that the objective is within a tolerance of the best value. No limit on
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
+    ///
+    /// Under the rules by column (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
+    /// There are multipliers of the right signs, each on a side that x stands on up to the row's
+    /// tolerance, for which the reduced gradient of each variable has the right sign up to 10
+    /// optimality_tolerance times the larger of 1 and its own entry of c + H x, plus an allowance
+    /// for the rounding of its terms. So x satisfies the first-order conditions exactly, and for a
+    /// convex problem is the exact minimizer, of a problem in which only the costs and the sides of
+    /// the rows are changed: the costs by at most that amount, the sides by at most the row
+    /// tolerance. H, A and the bounds are as given. This says nothing about the distance to a
+    /// minimizer of the given problem. finished->caps.by_column has the largest quotients.
     kOptimal,
     /// One of these conditions is not met: the reason. Either nothing was left to release, or the
     /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a
@@ -250,6 +266,9 @@ enum class KernelReason : std::uint8_t {
                          ///< a second time, and KernelOptions::superbasic_limit of them have one
     // Of kInexact: the first test that does not hold; finished->caps.failed has all of them.
     kRowFeasibility, ///< a row is missed by more than its tolerance
+    // Under the rules by column there is one test of each column, and the next three name what its
+    // failure is owed to: rows whose multiplier had the wrong sign, something else, or rows that x
+    // is too far from (terminal_caps.h).
     kMultiplierSign, ///< a multiplier has the wrong sign
     kStationarity,
     kComplementarity,
@@ -440,6 +459,12 @@ struct OptimalityCounters {
                                    ///< tolerance of a row alone
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
+    /// 1: under the rules by column the point has failed its tests at columns alone that would pass
+    /// at 10 m_j + F_j, the limit up to which this phase gives a label up (ColumnTests).
+    Index ends_beyond_exact_limit = 0;
+    Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
+                                      ///< column missed by more than its limit after the first
+    Index refinements_kept = 0;       ///< of these, the ones that came nearer
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none

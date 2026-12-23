@@ -51,6 +51,14 @@
 /// can be released, where the curvature along a direction has none and the slope is within the
 /// tolerance, and after the third step in a row along a direction without such a sign.
 ///
+/// "The tolerance" of a multiplier here is one number for all labels, or, with
+/// KernelOptions::dual_rule, that of dual_limits.h for its column: m_j to release a label, m_j +
+/// F_j for the labels of the factor, and 10 m_j + F_j where a label is given up: a held one that
+/// joins without a move, a sign that stays open, a slope without a certificate. A slack has none of
+/// its own. It counts as beyond where the rows that the tests would give the multiplier 0 are
+/// beyond the limit of a column together, and it is beyond its share of that. A label that is
+/// refused or open within 10 m_j + F_j is no reason against an end.
+///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs
 /// one for the inverse of the basis. Where the basis layer has proved none, which is the rule, its

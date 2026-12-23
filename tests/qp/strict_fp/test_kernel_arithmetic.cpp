@@ -351,6 +351,13 @@ struct EndCase {
         return read_end_point(rows(), x, lower, upper, tolerance);
     }
     ScaledRows rows() const { return {start, column, value, row_lower, row_upper, exponent}; }
+    std::vector<std::uint8_t> off;
+    std::vector<double> distance;
+    void measure(const std::vector<double> &x, double tolerance, const std::vector<double> &y) {
+        off.assign(exponent.size(), 7);
+        distance.assign(exponent.size(), 7.0);
+        rows_off_side(rows(), x, tolerance, y, off, distance);
+    }
     std::vector<std::uint8_t> failed;
     RowTest test(const std::vector<double> &x, double tolerance) {
         failed.assign(exponent.size(), 7);
@@ -375,6 +382,79 @@ struct EndCase {
         return violation_bounds(rows(), activity, x, l, u, weight);
     }
 };
+
+// The limit of the distance is that of read_rows for the same side, here also inside the row.
+TEST(KernelArithmetic, ARowOffTheSideOfItsMultiplier) {
+    constexpr double big = 0x1p30;
+    int within = 0;
+    int beyond = 0;
+    for (const int power : {0, -7, 9}) {
+        for (int k = 0; k <= 60; ++k) {
+            SCOPED_TRACE(k);
+            const double x = big + 0x1p-22 * k; // up to 60 units in the last place
+            EndCase below;                      // its lower side is violated by the same distance
+            below.row(2.0 * big + (x - big), {1.0, 1.0}, kInf, power);
+            const bool passes = below.test({big, big}, 1e-9).passed;
+            EndCase inside;
+            inside.row(2.0 * big, {1.0, 1.0}, kInf, power);
+            inside.measure({big, x}, 1e-9, {3.0});
+            EXPECT_EQ(inside.distance[0], x - big);
+            // The two limits differ by the size of x and of the side, a rounding of a rounding.
+            if (inside.distance[0] <= 0.99 * below.test({big, big}, 1e-9).limit ||
+                inside.distance[0] >= 1.01 * below.test({big, big}, 1e-9).limit) {
+                EXPECT_EQ(inside.off[0], passes ? 0 : 1);
+                ++(passes ? within : beyond);
+            }
+            EndCase same; // the violated side itself, where nothing differs
+            same.row(-kInf, {1.0, 1.0}, 2.0 * big, power);
+            same.measure({big, x}, 1e-9, {-3.0});
+            EXPECT_EQ(same.distance[0], x - big);
+            EXPECT_EQ(same.off[0], same.test({big, x}, 1e-9).passed ? 0 : 1);
+        }
+    }
+    EXPECT_GT(within, 3);
+    EXPECT_GT(beyond, 3);
+
+    EndCase e;
+    e.row(1.0, {1.0}, 3.0);
+    e.measure({3.0}, 1e-9, {1.0});
+    EXPECT_EQ(e.distance, std::vector<double>{2.0}); // the lower side
+    EXPECT_EQ(e.off[0], 1);
+    e.measure({3.0}, 1e-9, {-1.0});
+    EXPECT_EQ(e.distance, std::vector<double>{0.0});
+    EXPECT_EQ(e.off[0], 0);
+    e.measure({7.0}, 1e-9, {0.0}); // no multiplier, no side
+    EXPECT_EQ(e.distance, std::vector<double>{0.0});
+    EXPECT_EQ(e.off[0], 0);
+    // Rounded up: 3 - (3 + 2^-60) is no double times a small entry.
+    EndCase fine;
+    fine.row(0.0, {1.0, 0x1p-60}, kInf);
+    fine.measure({1.0, 1.0}, 1e-9, {1.0});
+    EXPECT_EQ(fine.distance[0], std::nextafter(1.0, 2.0));
+    // A side that is not there, and an activity beyond the range.
+    EndCase none;
+    none.row(-kInf, {1.0}, 1.0);
+    none.measure({0.0}, 1e-9, {1.0});
+    EXPECT_EQ(none.off[0], 1);
+    EXPECT_EQ(none.distance[0], kInf);
+    EndCase huge;
+    huge.row(0.0, {1e200}, kInf);
+    huge.measure({1e200}, 1e-9, {1.0});
+    EXPECT_EQ(huge.off[0], 1);
+    EXPECT_EQ(huge.distance[0], kInf);
+
+    std::vector<std::uint8_t> marks(1);
+    std::vector<double> far(1);
+    const std::vector<double> x{0.0};
+    const std::vector<double> one{1.0};
+    const std::vector<double> two{1.0, 1.0};
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, two, marks, far), std::invalid_argument);
+    marks.resize(2);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, far), std::invalid_argument);
+    marks.resize(1);
+    far.resize(2);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, far), std::invalid_argument);
+}
 
 TEST(KernelArithmetic, TheEndToleranceGrowsWithSideAndPoint) {
     const auto near = [](double got, double exact) {

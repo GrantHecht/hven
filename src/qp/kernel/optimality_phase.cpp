@@ -75,9 +75,105 @@ double Solve::size_in_callers_units(Index l, double multiplier) const {
     return is_slack(l) ? std::ldexp(size, p_.exponent[at(l - n_)]) : size;
 }
 
-bool Solve::beyond_tolerance(Index l, double multiplier) const {
-    const double size = size_in_callers_units(l, multiplier);
-    return !is_finite(size) || size > two_.tolerance;
+double Solve::limit_of_column(Index j, Reach reach) const {
+    const cert::ColumnLimit &c = two_.limit[at(j)];
+    return reach == Reach::kWork     ? cert::work_limit(c)
+           : reach == Reach::kNewton ? cert::newton_limit(c)
+                                     : cert::kept_limit(c);
+}
+
+// The entries and the multiplier are those of the scaled row: the power of two cancels.
+double Solve::limit_of(Index l, Reach reach, Share share) const {
+    if (!is_slack(l)) {
+        return limit_of_column(l, reach);
+    }
+    double least = kInf;
+    for (Index t = p_.row_start[at(l - n_)]; t < p_.row_start[at(l - n_) + 1]; ++t) {
+        const Index j = p_.col_index[at(t)];
+        const double entry = std::abs(p_.row_values[at(t)]);
+        if (entry != 0.0 && !p_.fixed(j)) {
+            const Index rows =
+                share == Share::kWhole ? 1 : std::max<Index>(1, two_.dropped_count[at(j)]);
+            least =
+                std::min(least, limit_of_column(j, reach) / (static_cast<double>(rows) * entry));
+        }
+    }
+    return least;
+}
+
+bool Solve::beyond_tolerance(Index l, double multiplier, Reach reach) const {
+    if (options_.dual_rule == cert::DualRule::kOneScale) {
+        const double size = size_in_callers_units(l, multiplier);
+        return !is_finite(size) || size > two_.tolerance;
+    }
+    // A column without its numbers has a limit below 0 and is beyond it.
+    const double size = std::abs(multiplier);
+    if (!is_slack(l)) {
+        return !(size <= limit_of(l, reach, Share::kWhole));
+    }
+    for (Index t = p_.row_start[at(l - n_)]; t < p_.row_start[at(l - n_) + 1]; ++t) {
+        const Index j = p_.col_index[at(t)];
+        const double entry = std::abs(p_.row_values[at(t)]);
+        if (entry == 0.0 || p_.fixed(j)) {
+            continue;
+        }
+        const double limit = limit_of_column(j, reach);
+        const double rows = static_cast<double>(std::max<Index>(1, two_.dropped_count[at(j)]));
+        if (!(two_.dropped_sum[at(j)] <= limit) && !(entry * size <= limit / rows)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Solve::renew_limits(Index l) {
+    const auto renew = [this](Index j) {
+        two_.limit[at(j)] =
+            cert::column_limit(columns(), j, cost_[at(j)], two_.gradient_error[at(j)], pi_,
+                               p_.optimality_tolerance, options_.dual_rule);
+    };
+    if (!is_slack(l)) {
+        renew(l);
+        return;
+    }
+    for (Index t = p_.row_start[at(l - n_)]; t < p_.row_start[at(l - n_) + 1]; ++t) {
+        renew(p_.col_index[at(t)]);
+    }
+}
+
+void Solve::read_limits() {
+    two_.limit.resize(at(n_));
+    for (Index j = 0; j < n_; ++j) {
+        renew_limits(j);
+    }
+    two_.dropped_sum.assign(at(n_), 0.0);
+    two_.dropped_count.assign(at(n_), 0);
+    for (Index i = 0; i < m_; ++i) {
+        const Index l = n_ + i;
+        const LabelState s = state(l);
+        const double y = pi_[at(i)];
+        if (s == LabelState::kBasic || y == 0.0) {
+            continue;
+        }
+        const bool wrong =
+            !p_.fixed(l) && (s != LabelState::kNonbasic ||
+                             (side_[at(l)] == NonbasicSide::kLower ? y < 0.0 : y > 0.0));
+        // In double, from the side the solve has, and without the rounding that the test of the end
+        // allows on top: this can ask for a release that is not needed.
+        const bool off =
+            s == LabelState::kNonbasic &&
+            !(std::abs(std::ldexp(shift_[at(i)], -p_.exponent[at(i)])) <= p_.feasibility_tolerance);
+        if (!wrong && !off) {
+            continue;
+        }
+        for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
+            const std::size_t j = at(p_.col_index[at(t)]);
+            if (p_.row_values[at(t)] != 0.0) {
+                two_.dropped_sum[j] += std::abs(p_.row_values[at(t)] * y);
+                ++two_.dropped_count[j];
+            }
+        }
+    }
 }
 
 // ---- the loop --------------------------------------------------------------------------------
@@ -182,7 +278,7 @@ bool Solve::read_gradient() {
     const std::size_t n = at(n_);
     if (!cert::gradient_with_bound(p_.hessian(), p_.cost, x_, std::span<double>(cost_).first(n),
                                    std::span<double>(two_.gradient_error).first(n)) ||
-        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, threshold_, two_.tolerance)) {
+        !cert::scaled_tolerance(p_.hessian(), p_.cost, x_, dual_tolerance_, two_.tolerance)) {
         raise(BasisReason::kNonfiniteSolve);
         return false;
     }
@@ -505,6 +601,13 @@ Solve::Work Solve::read_multipliers() {
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
     }
+    if (options_.dual_rule != cert::DualRule::kOneScale) {
+        read_limits();
+        const Work work = refine_multipliers();
+        if (work != Work::kGoOn) {
+            return work;
+        }
+    }
     two_.evaluated = two_.multiplier;
     for (Index l = 0; l < total(); ++l) {
         const LabelState s = state(l);
@@ -512,6 +615,62 @@ Solve::Work Solve::read_multipliers() {
             two_.evaluated[at(l)] = 0.0;
         }
     }
+    return Work::kGoOn;
+}
+
+double Solve::largest_basic_miss() const {
+    // The y of a basic slack is set to 0. No column with equal sides is basic.
+    double largest = 0.0;
+    for (const Index l : layer_.labels()) {
+        if (!is_slack(l)) {
+            const double limit = limit_of_column(l, Reach::kNewton);
+            const double miss = std::abs(two_.multiplier[at(l)]);
+            largest = std::max(largest, limit > 0.0 ? miss / limit : kInf);
+        }
+    }
+    return largest;
+}
+
+Solve::Work Solve::refine_multipliers() {
+    if (m_ == 0) {
+        return Work::kGoOn;
+    }
+    const double before = largest_basic_miss();
+    if (!(before > 1.0) || !is_finite(before)) {
+        return Work::kGoOn;
+    }
+    ++out_.optimality.multiplier_refinements;
+    const std::span<const Index> labels = layer_.labels();
+    for (std::size_t c = 0; c < labels.size(); ++c) {
+        by_position_[c] = two_.multiplier[at(labels[c])];
+    }
+    const std::vector<double> first = pi_;
+    const LayerOutcome o = layer_.solve_transpose(point(), by_position_, rhs_, superbasic_limit());
+    if (!absorb(o)) {
+        return Work::kEnd;
+    }
+    if (o.event == LayerEvent::kRepaired) {
+        return Work::kDone;
+    }
+    for (std::size_t i = 0; i < pi_.size(); ++i) {
+        pi_[i] += rhs_[i];
+    }
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_refinement) {
+        testing::OptimalityPhaseSeam::on_refinement(pi_);
+    }
+#endif
+    cert::multipliers(columns(), cost_, pi_, two_.multiplier);
+    if (all_finite(two_.multiplier)) {
+        read_limits();
+        if (largest_basic_miss() < before) {
+            ++out_.optimality.refinements_kept;
+            return Work::kGoOn;
+        }
+    }
+    pi_ = first;
+    cert::multipliers(columns(), cost_, pi_, two_.multiplier);
+    read_limits();
     return Work::kGoOn;
 }
 
@@ -528,6 +687,8 @@ Solve::Work Solve::certify_by_solve(std::vector<cert::WeightedAmount> &open,
         const auto l = static_cast<Index>(open[at(first)].key);
         open[at(first)] = open.back();
         open.pop_back();
+        // Under the rules by column, where F_j is above m_j, d could be summed exactly here, as the
+        // test of the end does it: only the error of the solve for pi_ would be left in e.
         const double d = two_.multiplier[at(l)];
         const double rate = d > 0.0 ? -1.0 : 1.0;
         const Work work = read_direction(l, rate);
@@ -681,6 +842,8 @@ Solve::Work Solve::release() {
             certified ? cert::EvidenceClass::kCertified : cert::EvidenceClass::kIndicated,
             two_.longest_column);
     }
+    // Under the rules by column a label can be worth a step although the end would pass with it. If
+    // such a one is refused or its sign stays open, that is no reason against an end.
     bool undecided = false;
     bool refused = false;
     const bool known = read_place();
@@ -692,11 +855,11 @@ Solve::Work Solve::release() {
         const double d = two_.multiplier[at(l)];
         const bool wrong_side = s == LabelState::kNonbasic && !p_.fixed(l) &&
                                 (side_[at(l)] == NonbasicSide::kLower ? d < 0.0 : d > 0.0);
-        if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d)) {
+        if ((s != LabelState::kTemporary && !wrong_side) || !beyond_tolerance(l, d, Reach::kWork)) {
             continue;
         }
         if (known && ledger_refuses(l)) { // before the sign: that can cost a solve
-            refused = true;
+            refused = refused || beyond_tolerance(l, d, Reach::kKept);
             continue;
         }
         const double e =
@@ -706,7 +869,7 @@ Solve::Work Solve::release() {
                                                two_.column_norm[at(l)], cost_[at(l)],
                                                two_.gradient_error[at(l)]);
         const bool certified = cert::wrong_signed_beyond(std::abs(d), e);
-        undecided = undecided || !certified;
+        undecided = undecided || (!certified && beyond_tolerance(l, d, Reach::kKept));
         if (!certified && !cert::multiplier_bound_defined(e)) {
             continue;
         }
@@ -770,6 +933,11 @@ Solve::Work Solve::release() {
     if (refused && (!undecided || !two_.second_chance_used)) {
         return Work::kAllRefused;
     }
+    // The point is tested with x, the gradient and pi_ as this choice has read them, on every way
+    // to the test. KEEP IT SO: the reduced gradient of a column in which no row loses its
+    // multiplier is then the number read here, to the last bit but for underflow, and one that is
+    // within 10 m_j here passes there for certain, if F_j is at most m_j. A label that is left
+    // between 10 m_j + min(F_j, F0_j) and 10 m_j + F_j is refused there (ColumnTests).
     if (!undecided) {
         return Work::kTerminal;
     }
@@ -1348,9 +1516,21 @@ Solve::Work Solve::follow_direction() {
     // direction is twice what its step promises, in units of the objective.
     const Index q = two_.carried;
     const double entry = q >= 0 ? two_.direction[at(q)] : 1.0;
-    const int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
-    if (!step_was_asked() &&
-        !cert::slope_within(model.gamma_hat, two_.tolerance, entry, exponent)) {
+    double tolerance = two_.tolerance;
+    int exponent = q >= 0 && is_slack(q) ? p_.exponent[at(q - n_)] : 0;
+    if (options_.dual_rule != cert::DualRule::kOneScale) { // for the stored units
+        exponent = 0;
+        if (q >= 0) {
+            renew_limits(q); // x can have moved since the multipliers were read
+            tolerance = limit_of(q, Reach::kKept, Share::kAmongDropped);
+        } else {
+            tolerance = kInf;
+            for (const Index l : two_.reduced.labels()) {
+                tolerance = std::min(tolerance, limit_of(l, Reach::kKept, Share::kAmongDropped));
+            }
+        }
+    }
+    if (!step_was_asked() && !cert::slope_within(model.gamma_hat, tolerance, entry, exponent)) {
         // Nothing was released: the point is judged, and its multipliers and readings are of use to
         // the caller whatever the answer. It can pass: of a slack the tests read the products of
         // its multiplier with the entries of the row, and here the multiplier itself is read.

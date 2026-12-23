@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <hven/detail/core/stop_poll.h>
+#include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
@@ -37,7 +38,7 @@ using basis::LayerEvent;
 using basis::LayerOutcome;
 
 inline constexpr double kInf = std::numeric_limits<double>::infinity();
-// Of the optimality tolerance: reduced costs and slopes.
+// Of the optimality tolerance: reduced costs and slopes of phase 1.
 inline constexpr double kSlopeFactor = 10.0;
 inline constexpr Index kResetsAtOptimum = 2; // rounds_of_an_iteration() counts with it
 
@@ -61,6 +62,7 @@ class Solve {
         : p_(problem), options_(options), out_(result), count_(result.counters), layer_(layer),
           guard_(guard), n_(problem.cols), m_(problem.rows),
           threshold_(kSlopeFactor * problem.optimality_tolerance),
+          dual_tolerance_(kCertificateStationarityFactor * problem.optimality_tolerance),
           delta_min_(problem.smallest_tolerance()),
           nonfinite_removed_(layer.factor().counters().repair_nonfinite_removed),
           layer_upper_(problem.upper) {}
@@ -320,7 +322,26 @@ class Solve {
     }
     [[nodiscard]] cert::EndPoint end_point_of_step(std::span<const double> x) const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
-    [[nodiscard]] bool beyond_tolerance(Index l, double multiplier) const;
+    // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j or
+    // 10 m_j + F_j. With one scale all three are the same number.
+    enum class Reach { kWork, kNewton, kKept };
+    [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
+    // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
+    // of its row that are tested: the limit of each, shared among the rows that lose their
+    // multiplier there and divided by the entry. +inf without such a column.
+    enum class Share { kAmongDropped, kWhole };
+    [[nodiscard]] double limit_of(Index l, Reach reach, Share share) const;
+    // Not for a slack whose row is needed in no column: the rows that lose their multiplier have
+    // to be beyond the limit of a column together, and this one beyond its share of that.
+    [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
+    // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
+    // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
+    Work refine_multipliers();
+    [[nodiscard]] double largest_basic_miss() const;
+    // The limits of the columns and the rows that lose their multiplier, after pi_ was read.
+    void read_limits();
+    // Those of the columns that belong to a label, at the present gradient and the last pi_.
+    void renew_limits(Index l);
 
     // kEnd or kReentry.
     Next optimality(Index cap);
@@ -434,6 +455,7 @@ class Solve {
     Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
+    // In the caller's units; under the rules by column divided by its limit, +inf without one.
     [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
     // step is made for every multiplier but 0, and where it cannot be formed there is nothing to
@@ -475,7 +497,8 @@ class Solve {
     cert::SolveFpGuard &guard_;
     Index n_;
     Index m_;
-    double threshold_;
+    double threshold_;      // of a reduced cost and of the slope of phase 1
+    double dual_tolerance_; // of a multiplier of the optimality phase at scale 1
     double delta_min_;
     Index nonfinite_removed_; // the layer's count before this solve
     bool started_ = false;    // the layer holds this solve's labels
