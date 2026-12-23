@@ -14,11 +14,11 @@
 // the argument of the first says whether the exact sums were used. The end point after a reset is
 // asked for in the same way. on_change may alter the exact change of the objective between the two
 // stored points, which is asked for where a step has no certificate, and is told the label that
-// stops the step. on_caps may alter the tests of a finished point, and on_reading the answer of the
-// basis layer to the last reading of the basis. stops ends the loop at a chosen place as if the
-// curvature had no bound, and without_matrix lets the loop's run over the labels of the factor
-// fail. repeats makes a part of an iteration do nothing but ask for another one. Everything that
-// follows is the production code.
+// stops the step. on_finished_point may move a finished point before its tests, on_caps may alter
+// the tests, and on_reading the answer of the basis layer to the last reading of the basis. stops
+// ends the loop at a chosen place as if the curvature had no bound, and without_matrix lets the
+// loop's run over the labels of the factor fail. repeats makes a part of an iteration do nothing
+// but ask for another one. Everything that follows is the production code.
 //
 // WHY. How far updated factors put a multiplier or a direction off is a matter of rounding, and a
 // solve that is off by much is caught by its check. The rates that decide these cases are rounding
@@ -52,6 +52,8 @@ struct OptimalityPhaseSeam {
     /// argument is the label that stops the step, or -1.
     static inline thread_local std::function<void(cert::ObjectiveChange &, cert::Index)>
         on_change{};
+    /// May move the point at which nothing is left to release, before it is tested.
+    static inline thread_local std::function<void(std::span<double>)> on_finished_point{};
     static inline thread_local std::function<void(cert::TerminalCaps &)> on_caps{};
     static inline thread_local std::function<void(basis::LayerOutcome &)> on_reading{};
     /// May alter the list of superbasic labels that the judgement reads from the states.
@@ -77,6 +79,7 @@ struct OptimalityPhaseSeam {
         refuses_descent = nullptr;
         refuses_end_point = nullptr;
         on_change = nullptr;
+        on_finished_point = nullptr;
         on_caps = nullptr;
         on_reading = nullptr;
         on_free = nullptr;

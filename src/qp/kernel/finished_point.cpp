@@ -67,41 +67,25 @@ std::vector<cert::Standing> Solve::standing() const {
     return out;
 }
 
-// The caller's row sides, times the row's factor. Of the two for which they can differ from the
-// kernel's, a pair that crosses, the kernel has found that the products are exact. Relies on the
-// stored sides being the caller's, a crossed pair swapped.
-void Solve::callers_scaled_sides(std::vector<double> &lower, std::vector<double> &upper) const {
-    lower.assign(p_.lower.begin() + n_, p_.lower.end());
-    upper.assign(p_.upper.begin() + n_, p_.upper.end());
-    for (const SnappedPair &s : p_.snapped) {
-        if (is_slack(s.label)) {
-            const std::size_t i = at(s.label - n_);
-            lower[i] = std::ldexp(p_.verifier_row_upper[i], p_.exponent[i]);
-            upper[i] = std::ldexp(p_.verifier_row_lower[i], p_.exponent[i]);
-        }
-    }
-}
-
 // The four tests come first, and then only what can still change what is said of the second order:
 // a reading of the basis can repair it, and a finished answer is not risked for nothing.
 Solve::Work Solve::judge_finished_point() {
+#ifdef HVEN_TESTING
+    move_by(testing::OptimalityPhaseSeam::on_finished_point);
+#endif
     const std::size_t n = at(n_);
     const std::vector<cert::Standing> before = standing();
-    // This and the use of p_.lower and p_.upper below rely on the stored sides being the caller's,
-    // a crossed pair swapped.
-    std::vector<double> row_lower;
-    std::vector<double> row_upper;
-    callers_scaled_sides(row_lower, row_upper);
+    // Neither may be the sides that phase 1 has moved, which p_.lower and p_.upper then are: the
+    // rows are tested at the caller's, and the multipliers belong to those before the move.
+    const cert::ScaledRows sides = rows();
 
     cert::TerminalPoint point;
     point.hessian = p_.hessian();
     point.cost = p_.cost;
-    point.rows = rows();
-    point.rows.lower = row_lower;
-    point.rows.upper = row_upper;
+    point.rows = caller_rows();
     point.columns = {p_.rows, p_.col_start, p_.row_index, p_.values};
-    point.side_lower = std::span<const double>(p_.lower).subspan(n);
-    point.side_upper = std::span<const double>(p_.upper).subspan(n);
+    point.side_lower = sides.lower;
+    point.side_upper = sides.upper;
     point.lower = std::span<const double>(p_.lower).first(n);
     point.upper = std::span<const double>(p_.upper).first(n);
     point.x = x_;

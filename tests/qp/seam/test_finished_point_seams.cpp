@@ -6,6 +6,7 @@
 
 #include <cfenv>
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -83,6 +84,24 @@ TEST_F(FinishedPointSeams, TheFirstTestThatFailsIsTheReason) {
         EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict); // of H and the sides
         EXPECT_EQ(r.within_rounding_only, first == 0 ? -1 : 0);
     }
+}
+
+// x = 0 and x >= 1.8e-9 with the cost -x: the solve moves the sides and ends at 0.9375e-9, the
+// upper one of the first row. From there x is taken to 1.5375e-9, which is within the tolerance of
+// the moved side and not of the caller's.
+TEST_F(FinishedPointSeams, APointBeyondTheToleranceIsNotOptimalAfterAMove) {
+    Qp row{{{1.0}, {1.0}}, {{0.0, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}}};
+    row.cost = {-1.0};
+    EXPECT_EQ(minimize(row.input(), {}).status, KernelStatus::kOptimal);
+    Phase::on_finished_point = [](std::span<double> x) { x[0] += 0.6e-9; };
+    const KernelResult r = minimize(row.input(), {});
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_NEAR(r.x[0], 1.5375e-9, 1e-15);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.rows_beyond_tol, 1);
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_NEAR(r.finished->caps.rows.violation_absolute, 1.5375e-9, 1e-15);
 }
 
 TEST_F(FinishedPointSeams, AnAnswerThatIsNoReadingEndsInAnError) {

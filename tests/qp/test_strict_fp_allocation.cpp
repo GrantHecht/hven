@@ -25,7 +25,9 @@
 #include <immintrin.h>
 #endif
 
+#include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
@@ -143,6 +145,7 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
     const std::array<double, 2> two{1.0, 2.0};
     const std::array<double, 2> low{-1.0, -1.0};
     const std::array<double, 2> high{3.0, 3.0};
+    const std::array<double, 2> none{-std::numeric_limits<double>::infinity(), 0.0};
     const std::array<std::int64_t, 2> start{0, 2};
     const std::array<std::int64_t, 2> column{0, 1};
     const std::array<double, 1> below{-4.0};
@@ -166,18 +169,44 @@ TEST_F(StrictAllocation, TheArithmeticOfTheFeasibilityPhases) {
         (void)phase1_slope(two);
         (void)mark_clamped(low, 1.0, two, two, marks);
         (void)end_point_tolerance(1e-9, 1.0, 1.0, 1.0, 0);
-        (void)weighted_margin(two, two, 1e-9, 10.0);
         const ScaledRows a{start, column, two, below, above, exponent};
+        (void)farkas_margin(a, above, above, low, high, 1e20, 1e-9, 10.0);
+        (void)derive_sides(a, below, above, none, high, 1e20, 1e-9);
         end = read_end_point(a, low, low, high, 1e-9);
         rows = read_rows(a, low, 1e-9, failed);
         (void)read_change(a, low, high, 1e-9);
         (void)rows_improve(rows, rows);
         lower_tolerances(a, low, 1e-9, one, other);
+        (void)move_row_sides(a, 1e-9, one, other);
+        lower_tolerances_at_move(a, low, 1e-9, one, other);
+        lower_moved_tolerances(a, below, above, low, 1e-9, true, one, other);
+        (void)crossed_row_tolerance(2, 1.0, 0.5, 1e-9);
         (void)largest_violation(a, low, below, above);
         exact_distances(a, low, above, wanted, one);
     });
     EXPECT_EQ(end.row, 0);
     EXPECT_EQ(rows.row, 0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+// Two rows determine two variables without sides, so the sides come from the block of both.
+TEST_F(StrictAllocation, TheSidesDerivedFromABlock) {
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    const std::array<std::int64_t, 3> start{0, 3, 6};
+    const std::array<std::int64_t, 6> column{0, 1, 2, 0, 1, 2};
+    const std::array<double, 6> value{-0.1, 1.0, -0.1, -0.3, 0.1, 1.0};
+    const std::array<double, 2> side{0.0, 0.0};
+    const std::array<int, 2> exponent{0, 0};
+    const std::array<double, 3> lower{0.0, -kInfinity, -kInfinity};
+    const std::array<double, 3> upper{1.0, kInfinity, kInfinity};
+    DerivedSides out;
+    const Count n = run([&] {
+        out = derive_sides({start, column, value, side, side, exponent}, side, side, lower, upper,
+                           1e20, 1e-9);
+    });
+    EXPECT_EQ(out.blocks_used, 1);
+    EXPECT_EQ(out.sides, 4);
+    EXPECT_GT(n.calls, 0);
     EXPECT_EQ(n.guarded, 0);
 }
 
