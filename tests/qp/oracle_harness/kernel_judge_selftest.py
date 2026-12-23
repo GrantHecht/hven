@@ -4,11 +4,14 @@ passes, and the same with one thing wrong, which it names. Standard library only
 
 usage: kernel_judge_selftest.py"""
 import os
+import random
 import sys
 import tempfile
+from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import curvature
 import kernel_judge
 
 
@@ -36,9 +39,10 @@ def problem(g, h, ae, be, ai, bi, lower, upper, radius='inf'):
         os.unlink(f.name)
 
 
-def answer(x, le, li, z, held=None, read=0.0, holds=1.0):
+def answer(x, le, li, z, held=None, read=0.0, holds=1.0, report=2.0):
     return {'status': 'optimal', 'x': x, 'lambda_e': le, 'lambda_i': li, 'z': z,
-            'tr_active': held or [0.0] * len(x), 's': {}, 'k': {'zero_last_read': read, 'against_zero': holds}}
+            'tr_active': held or [0.0] * len(x), 's': {},
+            'k': {'zero_last_read': read, 'against_zero': holds, 'report': report}}
 
 
 def infeasible(e, i, without_radius=None):
@@ -107,6 +111,75 @@ for b, holds, wrong in ((0.0, 1.0, ['above_zero']), (0.0, 0.0, ['above_zero']),
     r = answer([-1.0, 1.0 + b], [-1.0], [], [0.25, 0.0], read=1.0, holds=holds)
     expect(f'zero, {b}, {holds}', ends, r, wrong)
     expect(f'zero, {b}, {holds}, not compared', ends, r, [], arm='kernel_plain')
+
+# What "optimal" rests on, at 0 with g = 0. H is [1 1; 1 1 - e]: with v = (1, -1) v'Hv = -e, and its terms have the size 4.
+def flat(h, ae=(), ai=(), radius=1.0):
+    return problem([0.0] * 2, h, list(ae), [0.0] * len(ae), list(ai), [0.0] * len(ai), [-1.0] * 2, [1.0] * 2, radius)
+
+
+for e, report, wrong in ((0.0, 1.0, []), (2.0**-53, 1.0, []), (2.0**-50, 1.0, ['curvature']), (1.0, 1.0, ['curvature']),
+                         (0.0, 2.0, ['curvature']), (2.0**-53, 2.0, ['curvature']), (-2.0**-50, 2.0, []),
+                         (0.0, 3.0, ['curvature']), (0.0, None, ['curvature']), (2.0**-53, 0.0, ['curvature'])):
+    expect(f'curvature {e} {report}', flat([[1.0, 1.0], [0.0, 1.0 - e]]),
+           answer([0.0] * 2, [], [], [0.0] * 2, read=1.0, report=report), wrong)
+saddle = [[1.0, 0.0], [0.0, -1.0]]
+for name, ae, ai, y, held, wrong in (
+        ('no side', [], [], [], [0.0, 0.0], ['curvature']), ('window', [], [], [], [0.0, 1.0], []),
+        ('window on the other', [], [], [], [1.0, 0.0], ['curvature']),
+        ('row', [[1.0, 2.0]], [], [0.0], [0.0, 0.0], []), ('steep row', [[2.0, 1.0]], [], [0.0], [0.0, 0.0], ['curvature']),
+        ('row along', [[0.0, 1.0]], [], [0.0], [0.0, 0.0], []),
+        ('inequality without a multiplier', [], [[0.0, 1.0]], [0.0], [0.0, 0.0], ['curvature'])):
+    expect(f'curvature, {name}', flat(saddle, ae, ai),
+           answer([0.0] * 2, y if ae else [], y if ai else [], [0.0] * 2, held, read=1.0), wrong)
+working = problem([0.0, -1.0], saddle, [], [], [[0.0, 1.0]], [0.0], [-1.0] * 2, [1.0] * 2, 1.0)
+expect('curvature, inequality with a multiplier', working, answer([0.0] * 2, [], [1.0], [0.0] * 2, read=1.0), [])
+
+# The eliminations against a definition: by a congruence with a matrix of determinant 1 the signs are known, and v is checked.
+random.seed(1)
+for case in range(400):
+    n, m = random.randint(1, 7), random.randint(0, 3)
+    d = [random.choice([1, 2, 5]) for _ in range(n)]
+    if case % 4:
+        d[-1] = random.choice([0, -1, Fraction(-1, 2**60), Fraction(1, 2**60)])
+    low = [[1 if i == j else random.randint(-2, 2) if j < i else 0 for j in range(n)] for i in range(n)]
+    h = {(i, j): sum(low[i][k] * d[k] * low[j][k] for k in range(n)) for i in range(n) for j in range(i, n)}
+    h = {k: v for k, v in h.items() if v}
+    # n + m variables, the last m given by the rows v_{n+i} = sum of some of the others; there H is whatever it likes.
+    rows = [{n + i: 1.0, **{j: float(random.randint(-2, 2)) for j in range(n)}} for i in range(m)]
+    rows = [{j: v for j, v in r.items() if v} for r in rows]
+    for good, v, right in ((*curvature.curves_upwards(h), min(d) >= 0), (*curvature.eliminate(h, False), min(d) >= 0),
+                           (*curvature.on_null_space(h, rows, range(n + m)), min(d) > 0)):
+        shown = good or v and any(v.values()) and curvature.quadratic(h, v) <= 0
+        if good != right or not shown or \
+                len(curvature.lines(h)) == n and curvature.surely_positive(h) and min(d) <= 0:
+            failed += 1
+            print(f'FAILED curvature, case {case}: {good}, expected {right}')
+    if min(d) > 0 and not curvature.surely_positive({(i, i): v for i, v in enumerate(d)}):
+        failed += 1
+        print('FAILED curvature, a diagonal')
+# [1 1; 1 1 - e] is the convex [1 1; 1 1] up to one rounding of its entries for e <= 4 u, about: from any v that curves
+# down the answer is the same. (0, 1, ...) also with a third variable that is worth nothing.
+for e, beyond in ((1, False), (3, False), (5, True), (2**20, True)):
+    e *= Fraction(1, 2**53)
+    h = {(0, 0): Fraction(1), (0, 1): Fraction(1), (1, 1): 1 - e, (2, 2): Fraction(1)}
+    for v in ({0: Fraction(1), 1: Fraction(-1)}, {0: 1 + e / 3, 1: Fraction(-1), 2: e / 2}):
+        got, w = curvature.beyond_rounding(h, v)
+        if got != beyond or curvature.quadratic(h, w) >= 0 or beyond and curvature.cancelled(h, w) <= curvature.U:
+            failed += 1
+            print(f'FAILED beyond the rounding, {float(e)}: {got}')
+# Too near to singular for the first bound of surely_positive: the residual proves it; one step further nothing may.
+n = 40
+near = {(i, j): 1.0 for i in range(n) for j in range(i, n)}
+for e, good in ((2.0**-42, True), (0.0, False), (-2.0**-42, False)):
+    h = {(i, j): v + (e if i == j else 0.0) for (i, j), v in near.items()}
+    if curvature.surely_positive(h) != good:
+        failed += 1
+        print(f'FAILED residual, {e}')
+for l in (Fraction(1, 2**60), Fraction(3)):
+    s = curvature.shift({(0, 0): -l, (1, 1): 4})
+    if not l <= s <= l * Fraction(102, 100):
+        failed += 1
+        print(f'FAILED shift, {float(s)}')
 
 # The unscaled miss: both sides of an equality row, one side of an inequality row.
 for name, p, x, miss in (('equality, below', equal, [1.0, 0.5], 0.5), ('equality, above', equal, [3.0, 0.0], 1.0),

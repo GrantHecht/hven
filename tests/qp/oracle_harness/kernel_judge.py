@@ -23,11 +23,21 @@ Classes that must be empty (arms kernel and kernel_plain):
                   or a word on whether the proof needs the trust radius that is not true of this y
   not_first_order "optimal" with a row, a bound, a sign, a complementarity or the stationarity of the
                   returned multipliers off by more than 1e-6 of its scale
+  curvature       "optimal" and H is not what `k report` says. Report 0, convex by its entries, and 2,
+                  positive definite on the null space of the working sides: any vector v there with
+                  v'Hv <= 0 (0: < 0), for both claims are exact. The working sides are the sides with a
+                  multiplier or tr_active, the equality rows and the fixed variables. Report 1, declared
+                  convex by the caller: a v with v'Hv < 0 beyond the rounding of H, that is, such that no
+                  change of each entry by at most its own rounding makes H positive semidefinite
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
                   its value there (arm kernel)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
                   the model is above what the closing of the rows can cost (arm kernel)
   wrong_reading   the arm and this file differ on whether 0 is near enough to be compared with
+Declared convex, and indefinite, but positive semidefinite after such a change: counted and listed, no
+error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
+x_j to the further side of the box with the trust radius, no point of the box is better by more than
+l/2 sum_j far_j^2, beside the allowance of first order. "Open": over the limit of the work, listed too.
 To be looked at one by one: an "infeasible" where another arm, or the solve the dump was taken from,
 has a point within 1e-6 of the rows and the box. The proof excludes a feasible point; it does not
 exclude one that violates something by a little."""
@@ -41,6 +51,7 @@ from fractions import Fraction as F
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import curvature
 import qpio
 
 TOL = F(1, 10**6)
@@ -48,7 +59,7 @@ NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
 MANY = 200      # basic structurals from which on a basis is as a rule not certified
 KERNEL = ('kernel', 'kernel_plain')
 VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
-WRONG = ('bad_proof', 'not_first_order', 'above_zero', 'above_allowance', 'wrong_reading')
+WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading')
 ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
         'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
 
@@ -69,6 +80,7 @@ class Exact:
 
         self.g = [F(v) for v in vec('g')]
         self.h = mat('H')
+        self.h_upper = {(i, j): float(v) for i, j, v in self.h}
         self.h += [(j, i, v) for i, j, v in self.h if i != j]
         self.rows = mat('Ae') + [(q.me + i, j, v) for i, j, v in mat('Ai')]
         self.b = [F(v) for v in vec('be') + vec('bi')]
@@ -196,6 +208,37 @@ def finite(v):
     return all(math.isfinite(e) for e in v)
 
 
+def second_order(p, r, x, y, z):
+    """What `optimal` rests on: (the name for the table, whether it is wrong, a line for the list)."""
+    report = r['k'].get('report')
+    name = {0.0: 'convex by its entries', 1.0: 'declared convex', 2.0: 'certified strict'}.get(report)
+    if name is None:
+        return 'no ground', True, ''
+    if report == 2.0:
+        fixed = [lo is not None and lo == up for lo, up in zip(p.lo, p.up)]
+        free = [j for j in range(p.n) if z[j] == 0 and not r['tr_active'][j] and not fixed[j]]
+        rows = [{} for _ in y]
+        for i, j, v in p.rows:
+            rows[i][j] = float(v)
+        good, v = curvature.on_null_space(p.h_upper, [a for i, a in enumerate(rows) if i < p.me or y[i]], free)
+    else:
+        good, v = curvature.curves_upwards(p.h_upper)
+    if good is not False:
+        return f'{name}: {"holds" if good else "open"}', False, '' if good else 'over the limit of the work'
+    beyond, v = curvature.beyond_rounding(p.h_upper, v) if report == 1.0 else (True, v)
+    line = f'v\'Hv = -{float(curvature.cancelled(p.h_upper, v)):.2e} of the size of its terms'
+    if beyond is None:
+        return f'{name}: indefinite, open whether beyond the rounding of H', False, line
+    if beyond:
+        return f'{name}: does not hold', True, line
+    shift = curvature.shift(p.h_upper)
+    named = {j for e in p.h_upper for j in e}
+    far = [None if p.lo[j] is None or p.up[j] is None else max(x[j] - p.lo[j], p.up[j] - x[j]) for j in named]
+    cost = math.inf if None in far else float(shift / 2 * sum(w * w for w in far))
+    return (f'{name}: only up to the rounding of H', False,
+            f'{line}, shift {float(shift):.2e}, costs at most {cost:.2e}, value {float(p.value(x)):.3e}')
+
+
 def check(p, arm, r):
     """The wrong classes of one result, and the numbers for the tables."""
     wrong, facts = [], {}
@@ -219,6 +262,10 @@ def check(p, arm, r):
     if status == 'optimal' and max(errors.values()) > TOL:
         wrong.append('not_first_order')
     facts['value'] = p.value(x)
+    if status == 'optimal':
+        facts['second order'], bad, facts['curvature'] = second_order(p, r, x, y, z)
+        if bad:
+            wrong.append('curvature')
     if arm == 'kernel':
         inside, missed = p.zero()
         near = inside and missed <= F(max(p.feasibility_tol, NLP_TOL))
@@ -317,6 +364,10 @@ def judge(args):
                 misses[arm].append((float(p.row_miss(fractions(r['x']))), status, i))
             t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
             bad, facts = check(p, arm, r)
+            if 'second order' in facts:
+                t.add('optimal, ' + facts['second order'], column)
+                if facts['curvature']:
+                    listed.append(f'{arm} {facts["second order"]}: {facts["curvature"]}: {i}')
             for w in bad:
                 wrong[arm].add(w, column)
                 listed.append(f'{arm} {w} {i} {facts.get("error", "")} {facts.get("above", "")}')

@@ -81,6 +81,10 @@ lists its own. What is new in it:
 - `proof_e` and `proof_i` after the vectors: the proof of an "infeasible", for the box with the trust
   radius: `(Ae'proof_e + Ai'proof_i)'x > be'proof_e + bi'proof_i` for every x in it, `proof_i >= 0`.
   Not there if the variable bounds cross.
+- `k report` with every "optimal", the ground on which H is taken to curve upwards: 0, its entries show it;
+  1, the caller declared it (`hkc=1` in the dump) and nobody checked it; 2, the kernel certified a strict
+  minimizer. `kernel_judge.py` checks each (`curvature.py`). A declared H that is indefinite by no more
+  than the rounding of its entries is counted on its own and listed, with a bound of its cost in value.
 - `k proof_without_radius` with every "infeasible": 1 if the same proof holds for the variable bounds
   alone, or if they cross. 0 says only that this proof needs the radius.
 
