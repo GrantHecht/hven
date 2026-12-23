@@ -358,7 +358,8 @@ HVEN_CERT_NOINLINE double solution_error_body(const BasisRows &b, std::span<cons
             sum.add_product({b.value[at(p)], z[at(b.position[at(p)])]});
         }
         residual[k] = sum.value(); // to nearest; NaN if a factor is not finite
-        rho.add(residual[k] == 0.0 ? 0.0 : add_up(std::fabs(residual[k]), 0.0));
+        // What is left can be too small for a double, and is not nothing then.
+        rho.add(sum.sign() == ExactSign::kZero ? 0.0 : add_up(std::fabs(residual[k]), 0.0));
     }
     return usable_sigma(sigma) ? defined_or_inf(div_up(rho.value(), sigma)) : kInf;
 }
