@@ -5,6 +5,7 @@
 // BasisFactorSeam.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -215,6 +216,39 @@ TEST_F(FeasibilityKernelSeams, ASeedWithoutAFactorizationStartsWithTheSlacks) {
     const KernelResult r = solve(start);
     EXPECT_EQ(r.counters.seed_crash_failed, 0);
     EXPECT_TRUE(events(trace, TraceKind::kStep).empty());
+}
+
+// The library names a row or a column of the seeded factorization that does not exist, or one
+// twice.
+TEST_F(FeasibilityKernelSeams, ASeedWithAWrongPositionEndsWithTheReasonOfTheBasis) {
+    KernelStart start;
+    start.kind = StartKind::kSeeded;
+    start.labels = {{S::kSuperbasic, S::kNonbasic, S::kNonbasic, S::kSuperbasic},
+                    {Side::kLower, Side::kUpper, Side::kLower, Side::kLower}};
+    const auto wrong = std::to_array<std::function<void(Seam::Positions &)>>({
+        [](Seam::Positions &at) { at.row.front() = 1 << 20; },
+        [](Seam::Positions &at) { at.column.front() = 1 << 20; },
+        [](Seam::Positions &at) { at.row.front() = -(1 << 20); },
+        [](Seam::Positions &at) { at.column.front() = -(1 << 20); },
+    });
+    for (const auto &make : wrong) {
+        bool first = true;
+        Seam::on_positions = [&](Seam::Positions &at) {
+            if (std::exchange(first, false)) {
+                make(at);
+            }
+        };
+#ifdef NDEBUG
+        const KernelResult r = solve(start);
+        EXPECT_FALSE(first);
+        EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+        EXPECT_EQ(r.reason, KernelReason::kBasis);
+        EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
+        EXPECT_EQ(r.counters.seed_crash_failed, 0);
+#else
+        EXPECT_DEATH((void)solve(start), "contract");
+#endif
+    }
 }
 
 // Once the start is made, the second multiplier gets an error that the test of a solve lets pass

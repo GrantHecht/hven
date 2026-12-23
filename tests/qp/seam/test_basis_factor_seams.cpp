@@ -802,6 +802,129 @@ TEST_F(BasisFactorSeams, AnOverflowingDiagonalReportedAsSuccessIsNotTrusted) {
 #endif
 }
 
+// ---- the positions that the library gives ------------------------------------------------------
+
+// Each kind of a position that cannot be used as an index. The orders have `n` entries at least.
+struct WrongPosition {
+    const char *name;
+    std::function<void(Seam::Positions &)> make;
+};
+const std::vector<WrongPosition> &wrong_positions() {
+    static const std::vector<WrongPosition> all{
+        {"a row below 0", [](Seam::Positions &at) { at.row.back() = -1; }},
+        {"a row past the last", [](Seam::Positions &at) { at.row.back() = std::ssize(at.row); }},
+        {"a row twice", [](Seam::Positions &at) { at.row.back() = at.row.front(); }},
+        {"a row too few", [](Seam::Positions &at) { at.row.pop_back(); }},
+        {"a row too many", [](Seam::Positions &at) { at.row.push_back(std::ssize(at.row)); }},
+        {"a column below 0", [](Seam::Positions &at) { at.column.back() = -1; }},
+        {"a column past the last",
+         [](Seam::Positions &at) { at.column.back() = std::ssize(at.column); }},
+        {"a column twice", [](Seam::Positions &at) { at.column.back() = at.column.front(); }},
+        {"a column too few", [](Seam::Positions &at) { at.column.pop_back(); }},
+        {"a column too many",
+         [](Seam::Positions &at) { at.column.push_back(std::ssize(at.column)); }},
+        {"a flagged position below 0", [](Seam::Positions &at) { at.flagged = {-1}; }},
+        {"a flagged position past the last",
+         [](Seam::Positions &at) {
+             at.flagged = {std::max(std::ssize(at.row), std::ssize(at.column))};
+         }},
+        {"a smallest diagonal past the last column",
+         [](Seam::Positions &at) { at.smallest = std::ssize(at.column); }},
+    };
+    return all;
+}
+
+TEST_F(BasisFactorSeams, AWrongPositionOfABasisIsRefused) {
+    // The second problem is singular: its first two columns are parallel.
+    const Problem flat = Problem::from_rows({{1.0, 2.0, 0.0}, {2.0, 4.0, 0.0}, {0.0, 0.0, 1.0}});
+    const Data at_flat(flat);
+    for (const bool singular : {false, true}) {
+        for (const Seam::Object object : {Seam::Object::kWorking, Seam::Object::kRank}) {
+            for (const WrongPosition &wrong : wrong_positions()) {
+                SCOPED_TRACE(wrong.name);
+                SCOPED_TRACE(singular ? "singular" : "regular");
+                SCOPED_TRACE(object == Seam::Object::kWorking ? "working" : "rank");
+                Seam::reset();
+                f = BasisFactor();
+                f.reset(singular ? flat.view() : p.view(), Labels{0, 1, 2});
+                int seen = 0;
+                Seam::on_positions = [&](Seam::Positions &at) {
+                    if (at.object == object) {
+                        ++seen;
+                        wrong.make(at);
+                    }
+                };
+                const Data &data = singular ? at_flat : d;
+                const auto run = [&] {
+                    return object == Seam::Object::kWorking ? f.factorize(data.view())
+                                                            : f.reading(data.view(), 1e-11);
+                };
+#ifdef NDEBUG
+                const BasisOutcome out = run();
+                EXPECT_EQ(seen, 1);
+                EXPECT_EQ(out.event, BasisEvent::kStatus);
+                EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+                EXPECT_EQ(f.counters().lu_contract_violation, 1);
+                EXPECT_FALSE(f.usable());
+                EXPECT_EQ(labels(), (Labels{0, 1, 2}));
+#else
+                EXPECT_DEATH((void)run(), "contract");
+#endif
+            }
+        }
+    }
+}
+
+TEST_F(BasisFactorSeams, AWrongPositionOfASelectionIsRefused) {
+    // Three rows and two or four columns, chosen and as a matrix of their own.
+    const Problem tall = Problem::from_rows({{4.0, 1.0}, {1.0, 0.0}, {0.0, 5.0}});
+    const Labels two{0, 2};
+    const Labels four{0, 1, 2, 3};
+    const auto selections = std::to_array<std::function<PivotSelection()>>({
+        [&] { return f.select_pivots(two); },
+        [&] { return f.select_pivots(four); },
+        [&] { return f.select_pivots(tall.view()); },
+        [&] { return f.select_pivots(p.view()); },
+    });
+    for (std::size_t k = 0; k < selections.size(); ++k) {
+        for (const WrongPosition &wrong : wrong_positions()) {
+            SCOPED_TRACE(wrong.name);
+            SCOPED_TRACE(k);
+            Seam::reset();
+            start();
+            Seam::on_positions = [&](Seam::Positions &at) { wrong.make(at); };
+#ifdef NDEBUG
+            const PivotSelection out = selections[k]();
+            EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+            EXPECT_FALSE(out.inconclusive);
+            EXPECT_TRUE(out.pivoted.empty() && out.deficient.empty() && out.rows_left.empty());
+            EXPECT_EQ(f.counters().lu_contract_violation, 1);
+#else
+            EXPECT_DEATH((void)selections[k](), "contract");
+#endif
+        }
+    }
+}
+
+// The hook alone changes nothing, and what it puts in place is what is read.
+TEST_F(BasisFactorSeams, PositionsInOrderAreTakenAsTheyAre) {
+    start();
+    const PivotSelection plain = f.select_pivots(Labels{0, 1});
+    ASSERT_EQ(plain.pivoted.size(), 2U);
+    ASSERT_EQ(plain.rows_left.size(), 1U);
+    Seam::on_positions = [](Seam::Positions &) {};
+    const PivotSelection same = f.select_pivots(Labels{0, 1});
+    EXPECT_EQ(same.pivoted, plain.pivoted);
+    EXPECT_EQ(same.rows_left, plain.rows_left);
+    // The last position has a row and no column: a flag there says nothing about a column.
+    Seam::on_positions = [](Seam::Positions &at) { at.flagged = {0, 2}; };
+    const PivotSelection flagged = f.select_pivots(Labels{0, 1});
+    EXPECT_EQ(flagged.reason, BasisReason::kNone);
+    EXPECT_EQ(flagged.deficient, (std::vector{plain.pivoted[0]}));
+    EXPECT_EQ(flagged.pivoted, (std::vector{plain.pivoted[1]}));
+    EXPECT_EQ(flagged.rows_left, plain.rows_left);
+}
+
 TEST_F(BasisFactorSeams, ASecondUnstableUpdateRightAfterRefactorizingIsCounted) {
     start();
     accept();

@@ -547,13 +547,22 @@ struct BasisLayer::Impl {
             free_rows = std::move(s.rows_left);
             deficient = std::move(s.deficient);
         }
+        std::vector<Removal> removal;
         for (const PivotSelection::Pivot &d : deficient) {
-            const Index label = basic[at(d.column)];
-            assert(!is_slack(label) && state[at(a.cols + d.row)] != LabelState::kBasic);
-            basic[at(d.column)] = a.cols + d.row;
-            insert_slack(label, d.row, out);
-            set_state(label, LabelState::kSuperbasic);
-            ++removals[at(label)];
+            removal.push_back({basic[at(d.column)], d.row});
+        }
+        if (!can_replace(removal) ||
+            std::any_of(free_rows.begin(), free_rows.end(),
+                        [&](Index row) { return state[at(a.cols + row)] == LabelState::kBasic; })) {
+            refuse(out);
+            return false;
+        }
+        for (std::size_t k = 0; k < removal.size(); ++k) {
+            const Removal &r = removal[k];
+            basic[at(deficient[k].column)] = a.cols + r.row;
+            insert_slack(r.label, r.row, out);
+            set_state(r.label, LabelState::kSuperbasic);
+            ++removals[at(r.label)];
         }
         std::sort(free_rows.begin(), free_rows.end());
         for (const Index row : free_rows) {
