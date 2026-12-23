@@ -81,9 +81,10 @@ expect('row, sign of z', row, answer([10.0, -6.0], [], [1.0], [1.0, 0.0], read=1
        ['not_first_order', 'curvature'])  # the side does not hold x0 then
 expect('row, sign of lambda', row, answer([10.0, -6.0], [], [-1.0], [-3.0, -2.0], read=1.0),
        ['not_first_order', 'curvature'])
-expect('row, not met', row, answer([10.0, -5.0], [], [1.0], [-1.0, 0.0], read=1.0), ['not_first_order'])
+expect('row, not met', row, answer([10.0, -5.0], [], [1.0], [-1.0, 0.0], read=1.0),
+       ['not_first_order', 'curvature'])  # the row does not hold x1 then
 expect('row, not working', row, answer([10.0, -7.0], [], [1.0], [-1.0, 0.0], read=1.0),
-       ['not_first_order'])
+       ['not_first_order', 'curvature'])
 expect('row, reading', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0]), ['wrong_reading'])
 
 
@@ -349,6 +350,26 @@ def expect_column(name, p, r, names, beside=(), old=False):
             print(f'FAILED by column, {name}: the class with {by_column}')
     return got
 
+
+# min -x0^2/2 + x0 - 8 x1 at x0 = 1 - d, where a side at 1, a row or a bound, holds x0 with a multiplier of 5e-9. No
+# column needs that. The side holds x0 only if x0 is within the tolerance of it; without it H curves downwards.
+for d, wrong in ((0.0, []), (0.9e-9, []), (1.1e-9, ['curvature']), (0.5, ['curvature'])):
+    at, small = 1.0 - d, 5e-9
+    for scale in (1.0, -1.0):
+        g, h, x = [scale * at, -8.0], [[-1.0, 0.0], [0.0, 0.0]], [scale * at, 1.0]
+        expect(f'a row held from {d}, {scale}', problem(g, h, [], [], [[scale, 0.0]], [1.0], [-9.0, 0.0], [9.0, 1.0]),
+               answer(x, [], [small], [0.0, -8.0], read=1.0), wrong)
+        lo, up = sorted((-9.0 * scale, scale))
+        expect(f'a bound held from {d}, {scale}', problem(g, h, [], [], [], [], [lo, 0.0], [up, 1.0]),
+               answer(x, [], [], [-scale * small, -8.0], read=1.0), wrong)
+        # An equality row holds from anywhere.
+        expect(f'an equality held from {d}, {scale}',
+               problem(g, h, [[scale, 0.0]], [1.0], [], [], [-9.0, 0.0], [9.0, 1.0]),
+               answer(x, [small], [], [0.0, -8.0]), ['not_first_order'] * (d > 1e-9))
+at = 1.0 - 0.9e-7
+p = problem([at, -8.0], [[-1.0, 0.0], [0.0, 0.0]], [], [], [], [], [-9.0, 0.0], [1.0, 1.0])
+p.feasibility_tol = 1e-7
+expect('a bound held within its own tolerance', p, answer([at, 1.0], [], [], [-5e-9, -8.0], read=1.0), [])
 
 far, after = 1e20, lambda v: math.nextafter(v, math.inf)
 free = lambda n: ([-far] * n, [far] * n)

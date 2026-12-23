@@ -27,8 +27,9 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
   curvature       "optimal" and H is not what `k report` says. Report 0, convex by its entries, and 2,
                   positive definite on the null space of the sides that hold: any vector v there with
                   v'Hv <= 0 (0: < 0), for both claims are exact. The sides that hold are the equality rows,
-                  the fixed variables and the sides whose multiplier is not 0 and has the right sign; that of
-                  a side of the trust radius is formed anew from the other terms. Report 1, declared
+                  the fixed variables and the sides that x is within the tolerance of, exactly, whose
+                  multiplier is not 0 and has the right sign; that of a side of the trust radius is formed
+                  anew from the other terms. Report 1, declared
                   convex by the caller: a v with v'Hv < 0 beyond the rounding of H, that is, such that no
                   change of each entry by at most its own rounding makes H positive semidefinite
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
@@ -366,9 +367,9 @@ def finite(v):
 
 def holding(p, r, x, y, z):
     """The rows and the free variables that are left if every side goes whose multiplier is 0 or has the
-    wrong sign. A side of the trust radius has no multiplier in the answer: it is what the other terms
-    leave over, exactly."""
-    rest = None
+    wrong sign, or that x is further from than the tolerance. A side of the trust radius has no multiplier in
+    the answer: it is what the other terms leave over, exactly."""
+    rest, near = None, F(p.feasibility_tol)
     if any(r['tr_active']):
         rest = [g + h + a for g, h, a in zip(p.g, p.curved(x), p.transposed(y))]
     free = []
@@ -377,12 +378,14 @@ def holding(p, r, x, y, z):
             continue
         dual = rest[j] if r['tr_active'][j] else z[j]
         at_lower = up is None or lo is not None and abs(x[j] - lo) <= abs(up - x[j])
-        if not (dual > 0 if at_lower else dual < 0):
+        side = lo if at_lower else up
+        if side is None or abs(x[j] - side) > near or not (dual > 0 if at_lower else dual < 0):
             free.append(j)
     rows = [{} for _ in y]
     for i, j, v in p.rows:
         rows[i][j] = float(v)
-    return [a for i, a in enumerate(rows) if i < p.me or y[i] > 0], free
+    slack = [abs(b - v) for b, v in zip(p.b, p.times(x))]
+    return [a for i, a in enumerate(rows) if i < p.me or y[i] > 0 and slack[i] <= near], free
 
 
 def second_order(p, r, x, y, z):
