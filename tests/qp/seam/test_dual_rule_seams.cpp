@@ -895,6 +895,30 @@ TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainOnFreshFactors) {
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 }
 
+// The same with u beyond its limit and the second chance taken before. In a later iteration the
+// ledger would refuse u, which has been released at this point, so it is asked again at once.
+TEST_F(DualRuleSeams, WithoutACertifiedDescentALabelIsAskedAtOnceOnFreshFactors) {
+    int asked = 0;
+    Phase::refuses = [&](hc::Index) { return ++asked <= 3; }; // u and w, and u after the chance
+    bool refused = false;
+    Phase::on_direction = [&](std::span<double> p, bool updated) {
+        refused = p[0] != 0.0 && updated;
+    };
+    Phase::refuses_descent = [&](bool) { return refused; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.valid = c.valid && !refused; };
+    Qp q{{{0.0, 1.0, 1.0}}, {{1.0, 1.0}}, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 10.0}}};
+    q.cost = {-5e-8, 0.0, -1.0};
+    const KernelResult r = solve(q, Hessian(3, {}),
+                                 from({LabelState::kNonbasic, LabelState::kBasic,
+                                       LabelState::kNonbasic, LabelState::kNonbasic},
+                                      {0.0, 1.0, 0.0}));
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 0);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0, 1.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
 // And with the labels of the factor: v joins it without a move, and u, put back before, is asked
 // again.
 TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainWithAnotherFactor) {
