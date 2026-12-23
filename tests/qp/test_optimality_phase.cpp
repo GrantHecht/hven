@@ -62,6 +62,7 @@ class OptimalityPhase : public ::testing::Test {
         KernelOptions o = options;
         o.trace = [this](const TraceEvent &e) { trace.push_back(e); };
         KernelResult r = minimize(in, start, o);
+        EXPECT_EQ(r.optimality.releases_unpaid, 0);
         EXPECT_TRUE(accepts(in, r.x)); // every end of this phase is at a feasible point
         EXPECT_EQ(std::count(r.multipliers.begin(), r.multipliers.end(), 0.0),
                   static_cast<std::ptrdiff_t>(r.multipliers.size()));

@@ -79,6 +79,7 @@ class QuadraticSolves : public ::testing::Test {
         KernelOptions o = options;
         o.trace = [this](const TraceEvent &e) { trace.push_back(e); };
         KernelResult r = minimize(in, start, o);
+        EXPECT_EQ(r.optimality.releases_unpaid, 0);
         EXPECT_TRUE(accepts(in, r.x));
         if (r.status == KernelStatus::kOptimal) {
             EXPECT_EQ(terminal_defect(in, r), "");

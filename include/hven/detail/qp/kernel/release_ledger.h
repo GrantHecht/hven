@@ -64,6 +64,8 @@ struct LedgerCounters {
     std::int64_t stretches = 0;    ///< begun
     std::int64_t steps = 0;        ///< counted, in all of them
     std::int64_t repeats = 0;      ///< releases that a line has let pass once more
+    std::int64_t unpaid = 0;       ///< releases written that the line refuses. The bound does not
+                                   ///< know them: 0, unless the caller has not asked
 };
 
 class ReleaseLedger {

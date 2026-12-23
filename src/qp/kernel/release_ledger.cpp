@@ -89,6 +89,8 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
         if (line->resets < resets_) {
             line->resets = kUsed;
             ++counters_.repeats;
+        } else {
+            ++counters_.unpaid;
         }
         line->iteration = iteration;
         return true;

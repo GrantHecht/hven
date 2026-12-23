@@ -63,6 +63,7 @@ struct Hessian {
 KernelResult solve(const KernelInput &in, const KernelStart &start = {},
                    const KernelOptions &options = {}) {
     KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.optimality.releases_unpaid, 0);
     if (r.status == KernelStatus::kOptimal) {
         EXPECT_EQ(terminal_defect(in, r), "");
         if (r.finished && r.finished->report == Report::kCertifiedStrict) {

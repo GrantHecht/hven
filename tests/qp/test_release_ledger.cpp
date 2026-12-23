@@ -68,6 +68,7 @@ KernelResult solve(const Qp &q, const hc::SymCsrView &h, const KernelOptions &op
     }
     const KernelResult r = minimize(in, start, options);
     EXPECT_TRUE(accepts(in, r.x));
+    EXPECT_EQ(r.optimality.releases_unpaid, 0);
     return r;
 }
 
@@ -282,6 +283,22 @@ TEST(ReleaseLedger, AResetGivesALineOneRepeat) {
     ledger.count_reset();
     EXPECT_TRUE(ledger.refuses(here, 1, {5.0, 5.0}, 5));
     EXPECT_EQ(ledger.lines(), 1U);
+}
+
+// A caller has to ask first. If it does not, the release stands, the line stays, and it is counted.
+TEST(ReleaseLedger, AReleaseThatItRefusesIsCounted) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    ledger.count_reset();
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 2));
+    EXPECT_TRUE(ledger.write(here, 1, {1.0, 1.0}, 3));
+    EXPECT_EQ(ledger.counters().unpaid, 0);
+    ASSERT_TRUE(ledger.refuses(here, 1, {4.0, 4.0}, 4));
+    EXPECT_TRUE(ledger.write(here, 1, {4.0, 4.0}, 4));
+    EXPECT_EQ(ledger.counters().unpaid, 1);
+    EXPECT_EQ(ledger.counters().repeats, 1);
+    EXPECT_TRUE(ledger.refuses(here, 1, {3.0, 3.0}, 5));
 }
 
 // The same choice again in the iteration in which the line was written: it is no repeat.

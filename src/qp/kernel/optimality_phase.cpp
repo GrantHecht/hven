@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -597,11 +598,17 @@ void Solve::write_release(Index l) {
     if (!two_.ledger.write(two_.place, l, two_.value, iterations_)) {
         ++out_.optimality.releases_unrecorded;
     }
+#ifdef HVEN_TESTING
+    if (Seam::ledger != Seam::Ledger::kNoRefusal && two_.ledger.counters().unpaid > 0) {
+        throw std::logic_error("QP kernel: a label was released that the ledger refuses");
+    }
+#endif
 }
 
 void Solve::report_ledger() {
     const LedgerCounters &c = two_.ledger.counters();
     out_.optimality.releases_repeated = c.repeats;
+    out_.optimality.releases_unpaid = c.unpaid;
     out_.optimality.ledger_lines = c.lines_max;
     out_.optimality.ledger_stretches = c.stretches;
     out_.optimality.ledger_steps = c.steps;
