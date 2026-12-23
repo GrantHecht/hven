@@ -21,6 +21,7 @@
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
+#include <hven/detail/qp/kernel/reduced_unit_seam.h>
 
 #include "qp/support/kernel_test_support.h"
 
@@ -34,6 +35,7 @@ using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
 using Lu = hven::detail::testing::BasisFactorSeam;
+using Unit = hven::detail::testing::ReducedUnitSeam;
 using Report = hven::detail::cert::SecondOrder;
 using S = LabelState;
 namespace hc = hven::detail::cert;
@@ -357,7 +359,7 @@ TEST_F(JudgedSolves, AListThatMissesALabelIsAnError) {
 
 // ---- a loop that stops before it is done -------------------------------------------------------
 
-// min -x2 + x0^2 / 2 + 2^-61 x1^2 + x2^2 / 2, x2 in [0, 1]: at the end x1 is held.
+// min -x2 + x0^2 / 2 + 2^-61 x1^2 + x2^2 / 2, x2 in [0, 1]. The multiplier of x2 is 0 at the end.
 class StoppedLoop : public ReducedSpaceSeams {
   protected:
     StoppedLoop() { q.cost = {0.0, 0.0, -1.0}; }
@@ -388,8 +390,7 @@ TEST_F(StoppedLoop, AtTheEndTheAnswerIsTheSame) {
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
     EXPECT_EQ(plain.reduced.stops_no_bound, 0);
     r = stopped_at_the_end(q, h(0x1p-31), plain);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
-               Report::kUnverified);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated);
     declared = true;
     r = stopped_at_the_end(q, h(0x1p-31), plain);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared);
@@ -1053,6 +1054,65 @@ TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
     const Index one = runs_beside(1);
     EXPECT_GE(one, 1);
     EXPECT_EQ(runs_beside(8), one);
+}
+
+// ---- without units ------------------------------------------------------------------------------
+
+// Every unit is 1. A label with the curvature 2^-60 in the factor takes the bound from it as soon
+// as one with 1 joins at the minimizer along its line, where nothing is tested. A label that is
+// still at its side with a multiplier of the wrong sign cannot be released, and the solve stops.
+class WithoutUnits : public ReducedSpaceSeams {
+  protected:
+    void SetUp() override {
+        ReducedSpaceSeams::SetUp();
+        Unit::every_unit_is_one = true;
+    }
+    void TearDown() override {
+        Unit::reset();
+        ReducedSpaceSeams::TearDown();
+    }
+};
+
+// min 2^-61 x0^2 + x1^2 / 2 + x2^2 / 2 - 2 x1 - x2: the minimizer is (0, 2, 1).
+TEST_F(WithoutUnits, ALabelThatJoinsAtItsMinimizerTakesTheBoundAway) {
+    Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
+    p.cost = {0.0, -2.0, -1.0};
+    const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex);
+    EXPECT_EQ(r.x, (Point{0.0, 2.0, 0.0}));
+    EXPECT_EQ(r.reduced.stops_no_bound, 1);
+    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 0);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
+    EXPECT_EQ(r.reduced.unit_columns, 0);
+}
+
+// With a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, declared convex: x1 goes to 3/2, where
+// the multiplier of x2 is -3/2. The minimizer is (0, 1, 1).
+TEST_F(WithoutUnits, TheSameWithATermOfBoth) {
+    Qp p{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
+    p.cost = {0.0, -3.0, -3.0};
+    declared = true;
+    const KernelResult r = solve(p, {{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared);
+    EXPECT_NEAR(r.x[1], 1.5, 1e-13);
+    EXPECT_EQ(r.x[2], 0.0);
+    EXPECT_NEAR(r.bound_multipliers[2], -1.5, 1e-13);
+    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
+}
+
+// The report has to be about EVERY superbasic label. x0 has the curvature 1, and x1 has moved to
+// 2^-20 / 2^-60 and joined it. H is not convex, and x2 is at a strictly active side. For x0 without
+// x1 there would be a certificate.
+TEST_F(WithoutUnits, TheReportIsAboutEverySuperbasicLabel) {
+    Qp p{{}, {}, {kFree, {0.0, kInf}, {0.0, 1.0}}};
+    p.cost = {0.0, -0x1p-20, 1.0};
+    const KernelResult r = solve(p, {{1.0, 0.0, 0.0}, {0.0, 0x1p-60, 0.0}, {0.0, 0.0, -1.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+               Report::kUnverified);
+    EXPECT_EQ(r.x, (Point{0.0, 0x1p40, 0.0}));
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
+    EXPECT_FALSE(r.finished->evidence.temporary_left);
 }
 
 // ---- a minimizer along a line -------------------------------------------------------------------

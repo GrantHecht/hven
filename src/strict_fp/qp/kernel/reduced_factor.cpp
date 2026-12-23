@@ -52,9 +52,11 @@ void check_size(std::size_t size, std::size_t expected, const char *what) {
 
 bool good_pivot(double v) { return std::isfinite(v) && v > 0.0; }
 
-// The trace of R'R plus `sum`.
-HVEN_CERT_NOINLINE double trace_with(std::span<const double> r, double sum) {
-    for (const double v : r) {
+// The diagonal entry of R'R that belongs to a column of R, in the unit of its label.
+double diagonal_in_units(std::span<const double> column, double unit) {
+    double sum = 0.0;
+    for (const double t : column) {
+        const double v = unit * t;
         sum += v * v;
     }
     return sum;
@@ -354,12 +356,19 @@ bool ReducedFactor::accepts(double curvature, const KeptBound &kept, double diag
     if (kept.lambda.defined && !labels_.empty()) {
         check_size(kept.unit.size(), labels_.size(), "the units");
     }
+    const double unit = reduced_unit(diagonal);
     const FpEnvGuard guard;
-    // A sum that is not finite leaves a limit that nothing is above.
-    const std::span<const double> r = std::span<const double>(r_).first(packed(labels_.size()));
-    const double limit = pivot_limit(labels_.size() + 1, trace_with(r, diagonal));
+    // Each term is below 2, unless its unit is at the end of the range. A sum that is not finite
+    // leaves a limit that nothing is above.
+    double trace = unit * diagonal * unit;
+    for (std::size_t j = 0; j < labels_.size() && kept.lambda.defined; ++j) {
+        const std::span<const double> column =
+            std::span<const double>(r_).subspan(packed(j), j + 1);
+        trace += diagonal_in_units(column, kept.unit[j]);
+    }
+    const double limit = pivot_limit(labels_.size() + 1, trace);
     const auto above = [&](double v) { return std::isfinite(v) && v > limit; };
-    return diagonal > 0.0 && above(curvature) &&
+    return diagonal > 0.0 && above(unit * curvature * unit) &&
            (labels_.empty() || (kept.lambda.defined && above(kept.lambda.value)));
 }
 

@@ -199,7 +199,7 @@ TEST_F(ReducedHessianRun, AgainstTheExactReducedHessian) {
         not_definite += definite ? 0 : 1;
         if (true_sigma) { // then everything is proven, whatever the solutions are
             EXPECT_TRUE(exact.within(run)) << run.in_units.error;
-            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.in_units.lambda.value));
+            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.in_units));
             EXPECT_TRUE(!run.positive_definite || definite);
         }
         if (run.positive_definite) {
@@ -223,6 +223,7 @@ TEST_F(ReducedHessianRun, AgainstTheExactReducedHessian) {
 // The columns are wrong by a known amount, so that a bound which is not read shows.
 TEST_F(ReducedHessianRun, TheErrorCoversAWrongSolution) {
     // B = 1, a = 1, H_BB = 0, H_BS = 1, H_SS = 4: M = 2. z_B wrong by 2^-10 changes it by as much.
+    // The unit is 1/2, so that all of it is a quarter.
     const Problem p = Problem::from_rows({{1.0, 1.0}});
     const Dense h{{0.0, 1.0}, {1.0, 4.0}};
     Scripted solver;
@@ -231,11 +232,13 @@ TEST_F(ReducedHessianRun, TheErrorCoversAWrongSolution) {
     solver.y = {{1.0}};
     const ReducedRun run = run_on(p, h, {1}, solver);
     ASSERT_TRUE(run.positive_definite);
-    EXPECT_EQ(run.in_units.matrix, (Values{2.0 + 0x1p-10}));
-    EXPECT_GE(run.in_units.error, 0x1p-10);
-    EXPECT_LT(run.in_units.error, 1.5 * 0x1p-10); // sqrt(2)
-    EXPECT_GT(run.in_units.lambda.value, 0.9);
-    EXPECT_LE(run.in_units.lambda.value, 1.0); // half the estimate, less the error
+    EXPECT_EQ(run.in_units.unit, (Values{0.5}));
+    EXPECT_EQ(run.in_units.matrix, (Values{0.5 + 0x1p-12}));
+    EXPECT_EQ(stored_matrix(run.in_units), (Values{2.0 + 0x1p-10}));
+    EXPECT_GE(run.in_units.error, 0x1p-12);
+    EXPECT_LT(run.in_units.error, 1.5 * 0x1p-12); // sqrt(2)
+    EXPECT_GT(run.in_units.lambda.value, 0.24);
+    EXPECT_LE(run.in_units.lambda.value, 0.25); // half the estimate, less the error
     EXPECT_GE(run.factorizations, 2);
     EXPECT_EQ(solver.calls, 2);
 }
@@ -316,7 +319,7 @@ TEST_F(ReducedHessianRun, SigmaIsThatOfTheFactorization) {
     ASSERT_TRUE(after.positive_definite);
     const ExactReduced exact(t.p, h, {layer.labels()[0], layer.labels()[1]}, {2});
     EXPECT_TRUE(exact.within(after));
-    EXPECT_TRUE(exact.at_least(after.in_units.lambda.value));
+    EXPECT_TRUE(exact.at_least(after.in_units));
 }
 
 // The basis is factorized again in the middle of a run, and its order changes. A bound of sigma
@@ -347,7 +350,7 @@ TEST_F(ReducedHessianRun, AFactorizationInTheMiddleOfARun) {
         }
         const ExactReduced exact(f.t.p, f.h, after, f.reduced);
         EXPECT_TRUE(exact.within(run));
-        EXPECT_TRUE(exact.at_least(run.in_units.lambda.value));
+        EXPECT_TRUE(exact.at_least(run.in_units));
         EXPECT_LT(run.in_units.error, 1e-12);
     }
     EXPECT_EQ(reordered, 6);
@@ -424,11 +427,13 @@ TEST_F(ReducedHessianRun, WithoutRowsTheSolverIsNotUsed) {
     const ReducedRun run = run_on(two, {{2.0, 1.0}, {1.0, 2.0}}, {1, 0}, solver);
     expect_consistent(run, 2);
     ASSERT_TRUE(run.positive_definite);
-    EXPECT_EQ(run.in_units.matrix, (Values{2.0, 1.0, 1.0, 2.0}));
+    EXPECT_EQ(run.in_units.unit, (Values{0.5, 0.5}));
+    EXPECT_EQ(run.in_units.matrix, (Values{0.5, 0.25, 0.25, 0.5}));
+    EXPECT_EQ(stored_matrix(run.in_units), (Values{2.0, 1.0, 1.0, 2.0}));
     EXPECT_EQ(run.sigma.evidence, kProven);
     EXPECT_EQ(run.sigma.value, kInf);
-    EXPECT_GT(run.in_units.lambda.value, 0.4);
-    EXPECT_LE(run.in_units.lambda.value, 1.0);
+    EXPECT_GT(run.in_units.lambda.value, 0.1);
+    EXPECT_LE(run.in_units.lambda.value, 0.25);
     EXPECT_EQ(run.runs, 1);
     EXPECT_EQ(run.columns, 2);
     EXPECT_TRUE(run_on(two, {{-1.0, 0.0}, {0.0, -1.0}}, {}, solver).positive_definite);

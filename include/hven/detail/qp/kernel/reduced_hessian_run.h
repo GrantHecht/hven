@@ -17,13 +17,15 @@
 /// @brief One run over the superbasic labels: forms the reduced Hessian M = Z'HZ of a basis with
 /// its error bound and tries to prove that it is positive definite.
 ///
-/// What M, Z and the bounds are stands in reduced_hessian.h; every unit is 1 here. For each label
-/// the run makes two solves with the basis and one product with H, and it forms EVERY column anew.
-/// For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of A and one of
-/// H's results; then come up to 4 Cholesky factorizations of order k. The matrix and the work
-/// array of the test take 2 k^2 + k doubles.
-/// Nothing is kept between two runs, and nothing of an earlier one can be handed in: whoever calls
-/// this gets a statement about the basis, the labels and the H of this call alone.
+/// What M, Z and the bounds are stands in reduced_hessian.h. Each label is read in the unit that
+/// its own column asks for (put_in_units()), and the bound is one of the matrix in these units:
+/// columns of very different size cost it nothing. The caller's factor takes stored_matrix(). For
+/// each label the run makes two solves with the basis and one product with H, and it forms EVERY
+/// column anew. For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of
+/// A and one of H's results; then come up to 4 Cholesky factorizations of order k. The matrix and
+/// the work array of the test take 2 k^2 + k doubles. Nothing is kept between two runs, and nothing
+/// of an earlier one can be handed in: whoever calls this gets a statement about the basis, the
+/// labels and the H of this call alone.
 ///
 /// The solves can be as wrong as they like: a wrong solution costs the bound and never makes a
 /// false one, because the residuals are formed from the stored A and H. What a proof rests on
@@ -164,6 +166,13 @@ struct ReducedInUnits {
 /// The matrix without its units, matrix_ij / (unit_i unit_j): M as ReducedFactor::make() takes it.
 [[nodiscard]] std::vector<double> stored_matrix(const ReducedInUnits &m);
 
+struct UnitCounters {
+    Index columns = 0;      ///< with a unit that is not 1
+    Index slacks = 0;       ///< of these, those of slacks
+    Index refused = 0;      ///< that kept the unit 1 because the right one leaves the range
+    Index exponent_max = 0; ///< the largest magnitude of the exponent of a unit
+};
+
 struct ReducedRun {
     /// H is positive definite on the directions that keep every label at its value that is neither
     /// basic nor in the list. False in every run that has not shown it, whatever `reason` is. A
@@ -181,12 +190,13 @@ struct ReducedRun {
     /// and H.
     bool own_column = false;
 
-    ReducedInUnits in_units; ///< of THIS VERSION every unit is 1
+    ReducedInUnits in_units;
 
     // Counters.
     Index runs = 0;         ///< 1, or 0 if nothing is formed: without a label, or kUnsupported
     Index columns = 0;      ///< formed, each with two solves and one product with H
     int factorizations = 0; ///< Cholesky factorizations, at most 4
+    UnitCounters units;     ///< of the columns that were formed
 };
 
 /// What the functions here and in reduced_start.h ask of the stored matrix, of H and of a list of

@@ -369,37 +369,48 @@ Hessian diagonal(const Point &d) {
     return Hessian(rows);
 }
 
-// x0 and x1 have nothing to gain at 0. x1 joins x0 in the factor if its curvature is above 100 u,
-// about 2^-46.4, times the sum of both. Below that it is held, and M can be certified: otherwise x2
-// could not be let go.
-TEST_F(QuadraticSolves, APivotOnEachSideOfTheLimit) {
+// x0 and x1 have nothing to gain at 0. However small the curvature of x1 is, it joins x0, because
+// the matrix is certified in units that make both columns alike. x2 can be let go beside them.
+TEST_F(QuadraticSolves, TheSizeOfACurvatureIsNoReasonToHoldALabel) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 2.0}}};
     q.cost = {0.0, 0.0, -1.0};
-    for (const auto &[small, state] :
-         {std::pair{0x1p-40, S::kSuperbasic}, std::pair{0x1p-46, S::kSuperbasic},
-          std::pair{0x1p-47, S::kTemporary}, std::pair{0x1p-60, S::kTemporary}}) {
+    for (const double small : {0x1p-40, 0x1p-46, 0x1p-47, 0x1p-60, 0x1p-300, 0x1p60}) {
         SCOPED_TRACE(small);
         const KernelResult r = solve(q, diagonal({1.0, small, 1.0}));
         expect_optimal(r, Report::kConvex, {0.0, 0.0, 1.0}, {}, {0.0, 0.0, 0.0});
         expect_released({2});
         expect_steps({{-1, 1.0}});
-        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, state, S::kSuperbasic}));
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kSuperbasic}));
     }
 }
 
-// Now the small curvature comes first. Label by label x0 joins, because nothing is there to compare
-// it with. The bound of the smallest eigenvalue is about 2^-60 then, below the limit beside x1, so
-// x1 is held, and x2 can go to its upper side. A first factor that takes the largest pivots first
-// leaves x0 out instead and gets to the same end.
-TEST_F(QuadraticSolves, ASmallCurvatureThatJoinsFirstKeepsTheOtherOut) {
+// Two columns that are nearly equal: H = (1, 1; 1, 1 + e). Beside one of them e is left of the
+// other. That has to be above 200 u, about 2^-45.4. Below it the label is held, and x2 can be let
+// go all the same.
+TEST_F(QuadraticSolves, APivotOnEachSideOfTheLimit) {
+    declared = true;
+    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -2.0};
+    for (const auto &[left, held] : {std::pair{0x1p-44, 0}, std::pair{0x1p-47, 1}}) {
+        SCOPED_TRACE(left);
+        const KernelResult r =
+            solve(q, Hessian({{1.0, 1.0, 0.0}, {1.0, 1.0 + left, 0.0}, {0.0, 0.0, 1.0}}));
+        expect_optimal(r, Report::kDeclared, {0.0, 0.0, 1.0}, {}, {0.0, 0.0, -1.0});
+        expect_released({2});
+        expect_steps({{2, 1.0}});
+        EXPECT_EQ(std::count(r.labels.state.begin(), r.labels.state.end(), S::kTemporary), held);
+    }
+}
+
+// Now the small curvature comes first, and it keeps nothing out.
+TEST_F(QuadraticSolves, ASmallCurvatureThatJoinsFirstKeepsNothingOut) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
     q.cost = {0.0, 0.0, -1.0};
     const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
     expect_optimal(r, Report::kConvex, {0.0, 0.0, 1.0}, {}, {0.0, 0.0, 0.0});
     expect_released({2});
     expect_steps({{2, 1.0}});
-    EXPECT_EQ(std::count(r.labels.state.begin(), r.labels.state.end(), S::kTemporary), 1);
-    EXPECT_EQ(r.labels.state[2], S::kNonbasic);
+    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
 }
 
 // There is room for x0 alone. Each of the other two has the curvature 1, but they are a saddle
@@ -417,10 +428,8 @@ TEST_F(QuadraticSolves, TwoLabelsOutsideTheFactorAreASaddle) {
 }
 
 // A label that has moved joins at the minimizer of its line, and no limit is asked for. Beside a
-// curvature of 1 one of 2^-60 has no certificate: the rounding error is larger. From then on
-// nothing can be let go. In the first case nothing has to be, H is convex by its entries, and the
-// point is a minimizer.
-TEST_F(QuadraticSolves, AStopWithoutACertificateAtAMinimizer) {
+// curvature of 1 one of 2^-60 costs the certificate nothing.
+TEST_F(QuadraticSolves, ALabelJoinsBesideASmallCurvature) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 2.0}}};
     q.cost = {0.0, 0.0, -1.0};
     const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
@@ -429,32 +438,28 @@ TEST_F(QuadraticSolves, AStopWithoutACertificateAtAMinimizer) {
     expect_steps({{-1, 1.0}});
 }
 
-// A LIMITATION, not what is wanted: x1, the larger multiplier, is let go and joins x0 at x1 = 2,
-// and x2 has to stay. The best point is (0, 2, 1). What would lift it: to choose the factor anew
-// among x0 and x1 there, the largest pivot first. That takes x1 and leaves x0 out, and x2 can go.
-// Then this test has to change.
-TEST_F(QuadraticSolves, ASmallCurvatureBesideALabelThatMovedEndsTheSolveTooEarly) {
+// x1, the larger multiplier, is let go and joins x0 at x1 = 2. x2 can follow, to 1.
+TEST_F(QuadraticSolves, BesideASmallCurvatureOneLabelMovesAfterTheOther) {
     Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
     q.cost = {0.0, -2.0, -1.0};
     const KernelResult r = solve(q, diagonal({0x1p-60, 1.0, 1.0}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
-               {0.0, 2.0, 0.0}, {}, {0.0, 0.0, -1.0});
-    expect_released({1});
-    expect_steps({{-1, 2.0}});
+    expect_optimal(r, Report::kConvex, {0.0, 2.0, 1.0}, {}, {0.0, 0.0, 0.0});
+    expect_released({1, 2});
+    expect_steps({{-1, 2.0}, {-1, 1.0}});
 }
 
-// The same limitation where the two other labels are coupled:
-// min 2^-61 x0^2 + x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2. The minimum -3 is at (0, 1, 1).
-TEST_F(QuadraticSolves, ASmallCurvatureBesideACoupledLabelEndsTheSolveTooEarly) {
+// The same where the two other labels are coupled:
+// min 2^-61 x0^2 + x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2. x1 goes to 3/2, and then both along
+// (0, -1/2, 1), where the slope is -3/2 and the curvature 3/2, to the minimum -3 at (0, 1, 1).
+TEST_F(QuadraticSolves, BesideASmallCurvatureTwoCoupledLabelsMove) {
     declared = true;
     Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
     q.cost = {0.0, -3.0, -3.0};
     const Hessian h({{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}});
     const KernelResult r = solve(q, h);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
-               {0.0, 1.5, 0.0}, {}, {0.0, 0.0, -1.5});
-    expect_released({1});
-    expect_steps({{-1, 1.5}});
+    expect_optimal(r, Report::kDeclared, {0.0, 1.0, 1.0}, {}, {0.0, 0.0, 0.0});
+    expect_released({1, 2});
+    expect_steps({{-1, 1.5}, {-1, 1.0}});
 }
 
 // The small curvature is that of the label that moves: x1 goes to 2^-20 / 2^-60 = 2^40 and joins
@@ -466,27 +471,21 @@ class QuadraticSolvesWithALongStep : public QuadraticSolves {
         q.cost = {0.0, -0x1p-20, cost};
         return solve(q, diagonal({1.0, 0x1p-60, curvature}));
     }
-    const Point end{0.0, 0x1p40, 0.0};
 };
 
-TEST_F(QuadraticSolvesWithALongStep, AStopWithoutACertificateElsewhere) {
-    const KernelResult r = solve_with(1.0, -0x1p-21); // x2 would have to be let go
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex, end, {},
-               {0.0, 0.0, -0x1p-21});
-    expect_released({1});
-    expect_steps({{-1, 0x1p40}});
+TEST_F(QuadraticSolvesWithALongStep, AnotherLabelMovesAfterIt) {
+    const KernelResult r = solve_with(1.0, -0x1p-21);
+    expect_optimal(r, Report::kConvex, {0.0, 0x1p40, 0x1p-21}, {}, {0.0, 0.0, 0.0});
+    expect_released({1, 2});
+    expect_steps({{-1, 0x1p40}, {-1, 0x1p-21}});
 }
 
-// The report has to be about EVERY superbasic label. H is not convex, and x2 is at a strictly
-// active side. For x0 without x1 there would be a certificate.
+// H is not convex, and x2 is at a strictly active side. The certificate is for both others.
 TEST_F(QuadraticSolvesWithALongStep, TheReportIsAboutEverySuperbasicLabel) {
     const KernelResult r = solve_with(-1.0, 1.0);
-    ASSERT_NO_FATAL_FAILURE(expect_end(r, KernelStatus::kInexact,
-                                       KernelReason::kSecondOrderUnverified, Report::kUnverified,
-                                       end, {}, {0.0, 0.0, 1.0}));
+    expect_optimal(r, Report::kCertifiedStrict, {0.0, 0x1p40, 0.0}, {}, {0.0, 0.0, 1.0});
     expect_steps({{-1, 0x1p40}});
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kSuperbasic, S::kSuperbasic, S::kNonbasic}));
-    EXPECT_FALSE(r.finished->evidence.temporary_left);
 }
 
 // `ones` free variables with the curvature 1, one with `small` after them, and one in [0, 1] with
@@ -510,25 +509,47 @@ class QuadraticSolvesOfMany : public QuadraticSolves {
     }
 };
 
-// 2^-46 is above 100 u but not above 100 u times the sum, 30. If it joined there would be no
-// certificate, because the rounding error is about 32 u times the sum, 2^-43.1.
-TEST_F(QuadraticSolvesOfMany, TheLimitGrowsWithTheSum) {
+// 2^-46 is above 100 u but not above 100 u times the sum, 30: the first choice, which reads the
+// matrix as it is stored, leaves it out. It joins afterwards.
+TEST_F(QuadraticSolvesOfMany, WhatTheFirstChoiceLeavesJoinsLater) {
     const KernelResult r = solve_with(30, 0x1p-46);
     expect_optimal(r, Report::kConvex, last(32, 1.0), {}, last(32, 0.0));
     expect_released({31});
     expect_steps({{31, 1.0}});
-    EXPECT_EQ(r.labels.state[30], S::kTemporary);
+    EXPECT_EQ(r.reduced.start_taken, 30);
+    EXPECT_EQ(r.reduced.thawed, 1);
+    EXPECT_EQ(r.labels.state[30], S::kSuperbasic);
 }
 
-// The limit does not make a certificate certain. It is 101 u times the sum here, 9999 u, so 10100 u
-// joins. But the bound is looked for at 1/64 of an estimate and above, and the rounding error of a
-// factorization of that order takes 9999 u: 10100 u (1 - 1/64) = 9942 u is less.
-TEST_F(QuadraticSolvesOfMany, AboveTheLimitWithoutACertificate) {
+TEST_F(QuadraticSolvesOfMany, OneSmallCurvatureBesideManyLabels) {
     const KernelResult r = solve_with(99, 10100.0 * 0x1p-53);
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
-               last(101, 0.0), {}, last(101, -1.0));
+    expect_optimal(r, Report::kConvex, last(101, 1.0), {}, last(101, 0.0));
+    EXPECT_EQ(r.reduced.start_taken, 100);
+}
+
+// A LIMITATION. What the first choice takes need not have a certificate. H = (1, 1; 1, 1 + 2^-44)
+// and 2^-30 for 15 labels more: the sum is 2 and a little, and all pass the limit of 200 u. In
+// units the sum is 17, and the rounding error of the factorization takes 18 * 17 u = 306 u. The
+// smallest eigenvalue is 2^-45 = 256 u. So the last variable cannot be let go.
+TEST_F(QuadraticSolves, LimitationManySmallCurvaturesBesideTwoEqualColumns) {
+    declared = true;
+    std::vector<Qp::Sides> box(17, kFree);
+    box.push_back({0.0, 1.0});
+    Qp q{{}, {}, box};
+    q.cost.back() = -1.0;
+    std::vector<Point> h(18, Point(18, 0.0));
+    for (std::size_t k = 0; k < 18; ++k) {
+        h[k][k] = k < 2 || k == 17 ? 1.0 : 0x1p-30;
+    }
+    h[0][1] = h[1][0] = 1.0;
+    h[1][1] = 1.0 + 0x1p-44;
+    const KernelResult r = solve(q, Hessian(h));
+    Point multipliers(18, 0.0);
+    multipliers.back() = -1.0;
+    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
+               Point(18, 0.0), {}, multipliers);
     expect_steps({});
-    EXPECT_EQ(r.labels.state[99], S::kSuperbasic);
+    EXPECT_EQ(r.reduced.start_taken, 17);
 }
 
 } // namespace

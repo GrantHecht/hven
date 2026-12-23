@@ -5,7 +5,9 @@
 // here are the right sides of solves, and a wrong solution shows in the residuals.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -15,6 +17,7 @@
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/reduced_hessian_run.h>
+#include <hven/detail/qp/kernel/reduced_unit_seam.h>
 
 #include "build_mode.h"
 
@@ -261,6 +264,16 @@ std::vector<double> stored_matrix(const ReducedInUnits &m) {
 
 namespace {
 
+cert::ColumnUnit in_units(const cert::SparseColumns &a, Index label, ReducedColumn &column) {
+#ifdef HVEN_TESTING
+    if (testing::ReducedUnitSeam::every_unit_is_one) {
+        return {};
+    }
+#endif
+    return cert::put_in_units(a, label, column.z, std::span(column.h_z).first(at(a.cols())),
+                              column.h_z_error, column.y);
+}
+
 ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
                BasisSolver &solver, bool last_first) {
     check_reduced_input(a, h, reduced);
@@ -294,22 +307,41 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         return cert::ReducedBasis{a, began.labels, is_basic, reduced.first(columns), {}};
     };
     const double basic_hessian = cert::basic_hessian_bound(up_to(count), h);
-    const auto solve_column = [&](const cert::ReducedBasis &basis, ReducedColumn &column) {
+    // Both solutions and the product for the last label of `basis`, and then its unit: from there
+    // on everything of this column is in units.
+    const auto solve_column = [&](const cert::ReducedBasis &basis, ReducedColumn &column,
+                                  double &unit) {
         if (const ReducedReason why = start_reduced_column(basis, h, began, solver, column);
             why != ReducedReason::kNone) {
             return why;
         }
         const ReducedReason why = solve_reduced_column(basis, began, solver, column);
-        out.columns += why == ReducedReason::kNone ? 1 : 0; // both solves were made
-        return why;
+        if (why != ReducedReason::kNone) {
+            return why;
+        }
+        ++out.columns;
+        const Index label = basis.reduced.back();
+        const cert::ColumnUnit chosen = in_units(a, label, column);
+        unit = chosen.unit;
+        out.units.columns += unit != 1.0 ? 1 : 0;
+        out.units.slacks += unit != 1.0 && at(label) >= n ? 1 : 0;
+        out.units.refused += chosen.refused ? 1 : 0;
+        out.units.exponent_max =
+            std::max<Index>(out.units.exponent_max, std::abs(std::ilogb(unit)));
+        return ReducedReason::kNone;
     };
+    std::vector<double> units; // of the columns so far
+    double unit = 1.0;
     cert::ReducedColumnSums sums;
     ReducedColumn last; // if it comes first
+    double unit_of_last = 1.0;
     if (last_first) {
-        const cert::ReducedBasis alone{a, began.labels, is_basic, reduced.last(1), {}};
-        if (const ReducedReason why = solve_column(alone, last); why != ReducedReason::kNone) {
+        cert::ReducedBasis alone{a, began.labels, is_basic, reduced.last(1), {}};
+        if (const ReducedReason why = solve_column(alone, last, unit_of_last);
+            why != ReducedReason::kNone) {
             return ended(why, reduced.back());
         }
+        alone.unit = std::span(&unit_of_last, 1);
         if (const ReducedReason why = finish_reduced_column(alone, last);
             why != ReducedReason::kNone) {
             return ended(why, reduced.back());
@@ -330,13 +362,16 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     std::vector<double> column_bound;
     ReducedColumn column;
     for (std::size_t j = 0; j < count; ++j) {
-        const cert::ReducedBasis basis = up_to(j + 1);
+        cert::ReducedBasis basis = up_to(j + 1);
         if (last_first && j + 1 == count) {
-            column = std::move(last); // its solves do not depend on the others
-        } else if (const ReducedReason why = solve_column(basis, column);
+            column = std::move(last); // its solves and its unit do not depend on the others
+            unit = unit_of_last;
+        } else if (const ReducedReason why = solve_column(basis, column, unit);
                    why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
+        units.push_back(unit);
+        basis.unit = units;
         if (const ReducedReason why = finish_reduced_column(basis, column);
             why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
@@ -352,7 +387,7 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
 
     ReducedInUnits &found = out.in_units;
     found.matrix = std::move(matrix);
-    found.unit.assign(count, 1.0);
+    found.unit = std::move(units);
     found.error = cert::reduced_error_bound(column_bound);
     if (sigma_fails) {
         return ended(ReducedReason::kSigma);

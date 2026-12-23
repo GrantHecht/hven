@@ -528,6 +528,11 @@ struct ReducedCounters {
     Index trial_columns = 0;      ///< together; neither is in run_columns
     Index thaw_refused_bound = 0; ///< labels whose trial had no bound or no factor
     Index thaw_refused_own = 0;   ///< of these, those refused by the error of their own column
+    // The units of the reduced Hessian, over the columns of every run, trial and judgement.
+    Index unit_columns = 0;      ///< columns whose unit is not 1
+    Index unit_slacks = 0;       ///< of these, those of slacks
+    Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
+    Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
     // A refusal is remembered while labels join and steps are made.
     Index thaw_from_memory = 0;  ///< labels held by one that is older than the present factor or
                                  ///< basis, once for each change of these

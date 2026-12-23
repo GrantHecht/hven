@@ -227,12 +227,13 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
     }
 }
 
-// A bound for the labels of the factor, every unit 1.
+// A bound for the labels of the factor, with every unit 1.
 KeptBound kept(double lambda_lo, const ReducedFactor &f) {
     return {{true, lambda_lo}, Values(at(f.size()), 1.0)};
 }
 
-// The limit is 100 u tr, between 2^-47 and 2^-46 for tr = 1.
+// The limit is 100 u tr. In units each diagonal entry is between 1/2 and 2, so that the size of a
+// column is no reason, only what is left of it: x with the entry 2^-60 joins as one with 1 does.
 TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
     ReducedFactor f(3);
     EXPECT_TRUE(f.accepts(0x1p-50, kept(kNaN, f), 0x1p-50)); // alone: nothing to compare it with
@@ -241,8 +242,18 @@ TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
     EXPECT_FALSE(f.accepts(-1.0, kept(kNaN, f), 1.0));
     EXPECT_FALSE(f.accepts(1.0, kept(kNaN, f), -1.0));
     ASSERT_TRUE(f.append(0, Values{1.0}));
-    EXPECT_TRUE(f.accepts(0x1p-46, kept(1.0, f), 0x1p-46));
-    EXPECT_FALSE(f.accepts(0x1p-47, kept(1.0, f), 0x1p-47));
+    for (const double d : {1.0, 0x1p-46, 0x1p-47, 0x1p-60, 0x1p-500, 0x1p60}) {
+        SCOPED_TRACE(d);
+        EXPECT_TRUE(f.accepts(d, kept(1.0, f), d));
+        // In units d is 1 or 1/2: the limit is 200 u or 150 u, and the pivots are 512 u or 256 u
+        // and 128 u or 64 u.
+        EXPECT_TRUE(f.accepts(d * 0x1p-44, kept(1.0, f), d));
+        EXPECT_FALSE(f.accepts(d * 0x1p-46, kept(1.0, f), d));
+    }
+    ReducedFactor of_large(2); // the same for the label that is here already
+    ASSERT_TRUE(of_large.append(0, Values{0x1p60}));
+    EXPECT_TRUE(of_large.accepts(0x1p-45, {{true, 1.0}, {0x1p-30}}, 1.0));
+    EXPECT_FALSE(of_large.accepts(0x1p-46, {{true, 1.0}, {0x1p-30}}, 1.0));
     // The bound of the labels here, with a large pivot: tr = 2, the limit is 200 u.
     EXPECT_TRUE(f.accepts(1.0, kept(0x1p-45, f), 1.0));
     EXPECT_FALSE(f.accepts(1.0, kept(0x1p-46, f), 1.0));
@@ -250,10 +261,16 @@ TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
     EXPECT_TRUE(f.accepts(1.0, kept(201.0 * 0x1p-53, f), 1.0));
     EXPECT_FALSE(f.accepts(200.0 * 0x1p-53, kept(1.0, f), 1.0));
     EXPECT_TRUE(f.accepts(201.0 * 0x1p-53, kept(1.0, f), 1.0));
-    // Diagonal entries 1, 9 + 16 and 5: the limit is 3100 u.
+    // Diagonal entries 1, 9 + 16 and 5 with the units 1, 1/4 and 1/2: tr = 61/16, the limit is
+    // 381.25 u, and a quarter of the pivot has to be above it. The bound is in units already.
     ASSERT_TRUE(f.append(1, Values{3.0, 25.0}));
-    EXPECT_FALSE(f.accepts(3100.0 * 0x1p-53, kept(1.0, f), 5.0));
-    EXPECT_TRUE(f.accepts(3101.0 * 0x1p-53, kept(1.0, f), 5.0));
+    const auto in_units = [](double lambda_lo) {
+        return KeptBound{{true, lambda_lo}, {1.0, 0.25}};
+    };
+    EXPECT_FALSE(f.accepts(1525.0 * 0x1p-53, in_units(1.0), 5.0));
+    EXPECT_TRUE(f.accepts(1526.0 * 0x1p-53, in_units(1.0), 5.0));
+    EXPECT_FALSE(f.accepts(5.0, in_units(381.25 * 0x1p-53), 5.0));
+    EXPECT_TRUE(f.accepts(5.0, in_units(382.0 * 0x1p-53), 5.0));
     for (const double bad : {kInf, kNaN, -kInf}) {
         EXPECT_FALSE(f.accepts(bad, kept(1.0, f), 1.0));
         EXPECT_FALSE(f.accepts(1.0, kept(bad, f), 1.0));
@@ -261,7 +278,9 @@ TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
     }
     ReducedFactor large(1);
     ASSERT_TRUE(large.append(0, Values{0x1.fffffffffffffp1023}));
-    EXPECT_FALSE(large.accepts(1.0, kept(1.0, large), 0x1.fffffffffffffp1023)); // the sum overflows
+    EXPECT_FALSE(large.accepts(1.0, kept(1.0, large), 0x1.fffffffffffffp1023));
+    // With units that do not belong to the labels the sum overflows, and nothing is above it.
+    EXPECT_FALSE(large.accepts(1.0, {{true, 0x1.fffffffffffffp1023}, {0x1p10}}, 1.0));
     f.lose();
     EXPECT_THROW((void)f.accepts(1.0, kept(1.0, f), 1.0), std::invalid_argument);
 }

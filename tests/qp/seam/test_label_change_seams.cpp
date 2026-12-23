@@ -8,6 +8,7 @@
 // OptimalityPhaseSeam.
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -162,6 +163,65 @@ TEST_F(LabelChange, ABoundOutlivesARunWithoutOne) {
     EXPECT_EQ(r.reduced.exchanges_reduced, 1);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
     EXPECT_TRUE(r.finished.has_value() && r.finished->caps.passed());
+}
+
+// The bound is one in the units of its labels, and these stay beside it when a label leaves. The
+// solve is the one before, with H = 16, 4 and 1 or 4, 16 and 1: x0 is the first or the second label
+// of the factor. It leaves by an exchange, or, without the row, because it is at its own side.
+TEST_F(LabelChange, TheUnitsOfTheOthersStayWithTheBound) {
+    struct Kept {
+        std::vector<Index> labels;
+        Point unit;
+        double lambda;
+    };
+    for (const bool exchange : {false, true}) {
+        for (const double own : {16.0, 4.0}) {
+            SCOPED_TRACE(exchange);
+            SCOPED_TRACE(own);
+            const Qp::Sides side = exchange ? kFree : Qp::Sides{-10.0, 0.5};
+            const Qp::Sides other = exchange ? Qp::Sides{-10.0, 0.5} : Qp::Sides{0.0, 0.0};
+            const std::vector<Point> rows{{1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0}};
+            Qp q{exchange ? rows : std::vector<Point>{},
+                 exchange ? std::vector<Qp::Sides>{{0.0, 0.0}} : std::vector<Qp::Sides>{},
+                 {side, kFree, kFree, other, {0.0, 1.0}, {0.0, 0.5}, kFree}};
+            q.cost = {0.0, 0.0, 0.0, 0.0, -32.0, -1.0, 0.0};
+            std::vector<S> states{
+                S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, exchange ? S::kBasic : S::kNonbasic,
+                S::kNonbasic,   S::kNonbasic,   S::kSuperbasic};
+            if (exchange) {
+                states.push_back(S::kNonbasic);
+            }
+            begin(states, 7);
+            std::vector<Point> h(7, Point(7, 0.0));
+            h[0][0] = own;
+            h[1][1] = 20.0 - own;
+            h[2][2] = 1.0;
+            h[4][4] = own + 1.0;
+            h[0][4] = h[4][0] = -own;
+            h[5][5] = 1.0;
+            Phase::reset();
+            int runs = 0;
+            Phase::without_bound = [&] { return ++runs > 1; };
+            std::vector<Kept> kept;
+            Phase::on_bound = [&](std::span<const Index> labels, const hc::KeptBound &b) {
+                if (b.lambda.defined &&
+                    (kept.empty() || kept.back().labels.size() != labels.size())) {
+                    kept.push_back({{labels.begin(), labels.end()}, b.unit, b.lambda.value});
+                }
+            };
+            const KernelResult r = solve(q, h);
+            expect_steps({{exchange ? 3 : 0, 0.5}, {4, 0.5}, {5, 0.5}});
+            EXPECT_EQ(r.reduced.stops_no_bound, 0);
+            EXPECT_EQ(r.reduced.exchanges_reduced, exchange ? 1 : 0);
+            ASSERT_GE(kept.size(), 2U);
+            using Labels = std::vector<Index>;
+            EXPECT_EQ(kept[0].labels, own > 4.0 ? (Labels{0, 1, 2}) : (Labels{1, 0, 2}));
+            EXPECT_EQ(kept[0].unit, (Point{0.25, 0.5, 1.0}));
+            EXPECT_EQ(kept[1].labels, (Labels{1, 2}));
+            EXPECT_EQ(kept[1].unit, (Point{own > 4.0 ? 0.5 : 0.25, 1.0}));
+            EXPECT_EQ(kept[1].lambda, kept[0].lambda);
+        }
+    }
 }
 
 // ---- a label that is held ----------------------------------------------------------------------

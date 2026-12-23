@@ -130,23 +130,29 @@ class ExactReduced {
             }
         }
     }
-    // M - bound I is positive semidefinite.
-    [[nodiscard]] bool at_least(double bound) const {
-        return eigenvalues_from(m_, cert_oracle::dy_mul(square_, cert_oracle::decode(bound)));
+    // The bound of a record holds: Phi M Phi - lambda I is positive semidefinite, with Phi the
+    // units of the record. They are not chosen again here: a bound speaks of those that it came
+    // with.
+    [[nodiscard]] bool at_least(const ReducedInUnits &r) const {
+        return eigenvalues_from(in_units(r.unit),
+                                cert_oracle::dy_mul(square_, cert_oracle::decode(r.lambda.value)));
     }
     // Every eigenvalue is above 2^-900: none is 0 for the numbers of these tests.
-    [[nodiscard]] bool positive_definite() const { return at_least(0x1p-900); }
+    [[nodiscard]] bool positive_definite() const {
+        return eigenvalues_from(m_, cert_oracle::dy_mul(square_, cert_oracle::decode(0x1p-900)));
+    }
     // Of the record, in its units: |Phi M Phi - matrix| <= error, in the 2-norm.
     [[nodiscard]] bool within(const ReducedRun &run) const {
         if (!(run.in_units.error >= 0.0) || std::isinf(run.in_units.error)) {
             return run.in_units.error > 0.0;
         }
-        std::vector<Exact> wrong = m_;
-        std::vector<Exact> negative = m_;
+        const std::vector<Exact> exact = in_units(run.in_units.unit);
+        std::vector<Exact> wrong = exact;
+        std::vector<Exact> negative = exact;
         for (std::size_t i = 0; i < m_.size(); ++i) {
             for (std::size_t j = 0; j < m_.size(); ++j) {
                 const Dyadic v = cert_oracle::decode(run.in_units.matrix.at(i + j * m_.size()));
-                wrong[i][j] = cert_oracle::dy_sub(m_[i][j], cert_oracle::dy_mul(square_, v));
+                wrong[i][j] = cert_oracle::dy_sub(exact[i][j], cert_oracle::dy_mul(square_, v));
                 negative[i][j] = cert_oracle::dy_neg(wrong[i][j]);
             }
         }
@@ -156,6 +162,17 @@ class ExactReduced {
     }
 
   private:
+    [[nodiscard]] std::vector<Exact> in_units(const Values &unit) const {
+        std::vector<Exact> out = m_;
+        for (std::size_t i = 0; i < m_.size(); ++i) {
+            for (std::size_t j = 0; j < m_.size(); ++j) {
+                out[i][j] = cert_oracle::dy_mul(
+                    out[i][j], cert_oracle::dy_mul(cert_oracle::decode(unit.at(i)),
+                                                   cert_oracle::decode(unit.at(j))));
+            }
+        }
+        return out;
+    }
     Dyadic square_;        // D^2
     std::vector<Exact> m_; // D^2 M
 };
@@ -230,7 +247,17 @@ inline void expect_consistent(const ReducedRun &run, std::size_t labels) {
     const bool none = run.reason == R::kUnsupported || run.reason == R::kSolveFailed ||
                       run.reason == R::kBasisChanged || run.reason == R::kNotFinite;
     EXPECT_EQ(run.in_units.matrix.size(), none ? 0 : labels * labels);
-    EXPECT_EQ(run.in_units.unit, Values(none ? 0 : labels, 1.0));
+    EXPECT_EQ(run.in_units.unit.size(), none ? 0 : labels);
+    for (std::size_t j = 0; j < run.in_units.unit.size(); ++j) {
+        const double unit = run.in_units.unit[j];
+        const double diagonal = run.in_units.matrix[j + j * labels];
+        int exponent = 0;
+        EXPECT_EQ(std::frexp(unit, &exponent), 0.5); // a power of two
+        if (diagonal > 0.0 && run.units.refused == 0 && run.units.exponent_max < 256) {
+            EXPECT_GE(diagonal, 0.5);
+            EXPECT_LT(diagonal, 2.0);
+        }
+    }
     if (none) {
         EXPECT_EQ(run.in_units.error, std::numeric_limits<double>::infinity());
     }

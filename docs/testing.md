@@ -1820,8 +1820,9 @@ often it is needed.
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
 `OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
-`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`).
-They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`, `LabelTrial.*`,
+`NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`).
+They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
   `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
@@ -1839,7 +1840,11 @@ They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, 
   reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
   had moved to where it stands.
 * `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
-  away, as if the reduced Hessian were not positive definite.
+  away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
+  `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
+* `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
+  join by itself, and `on_trial(run, label)` may alter what is found for it then.
+* `own_column_outlives_an_exchange` lets one kind of refusal of a label live on where the basis changes.
 * `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
   known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
   it.
@@ -1855,6 +1860,12 @@ repairs have barred just before it is to enter. **What it is not faithful for:**
 not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
 than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
 chosen place shows what is said of the point there, not that the loop would have to stop.
+
+`hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
+`src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
+(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and that
+is seen only beside a run without. **What it is not faithful for:** the test of a pivot before a label joins keeps its
+units. It is a forecast, and no bound rests on it.
 
 ## The linear injectors through the public handles (M8)
 

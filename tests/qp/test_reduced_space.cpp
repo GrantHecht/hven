@@ -124,9 +124,10 @@ TEST_F(ReducedSpace, AHeldLabelForbidsAProof) {
     EXPECT_EQ(r.reduced.limit_held, 0);
 }
 
-// min -x2 + x0^2 / 2 + small x1^2 / 2 + x2^2 / 2, x2 in [0, 1], from 0. With 2^-60 for x1 the
-// matrix over x0 and x1 can have no bound, and x2 could not be released. So x1 is held.
-TEST_F(ReducedSpace, ACurvatureTooSmallForABoundIsHeld) {
+// min -x2 + x0^2 / 2 + small x1^2 / 2 + x2^2 / 2, x2 in [0, 1], from 0. The first choice reads the
+// matrix as it is stored and leaves x1 out with 2^-60. In units that is a column like the other, so
+// x1 joins, and x2 can be released.
+TEST_F(ReducedSpace, ASmallCurvatureIsNotHeld) {
     Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
     q.cost = {0.0, 0.0, -1.0};
     const auto h = [](double small, double mixed) {
@@ -134,38 +135,46 @@ TEST_F(ReducedSpace, ACurvatureTooSmallForABoundIsHeld) {
     };
     KernelResult r = solve(q, h(0x1p-60, 0.0));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
-    EXPECT_EQ(r.labels.state[1], S::kTemporary);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 1);
+    EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
+    EXPECT_EQ(r.reduced.start_taken, 1);
+    EXPECT_EQ(r.reduced.thawed, 1);
+    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
     EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.unit_columns, 1); // of x1, in the trial: H is convex by its entries
+    EXPECT_EQ(r.reduced.unit_slacks, 0);
+    EXPECT_EQ(r.reduced.unit_exponent_max, 30);
+    EXPECT_EQ(r.reduced.unit_refused, 0);
     expect_steps({{2, 1.0}});
-    r = solve(q, h(0x1p-60, 0x1p-31)); // not convex by its entries
-    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+    // Not convex by its entries, and the multiplier of x2 is 0 at its bound.
+    r = solve(q, h(0x1p-60, 0x1p-31));
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kIndicated,
                {0.0, 0.0, 1.0});
     EXPECT_TRUE(r.finished->caps.passed());
+    EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
+    EXPECT_EQ(r.reduced.unit_columns, 2); // in the trial and in the judgement
     declared = true;
     r = solve(q, h(0x1p-60, 0x1p-31));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kDeclared, {0.0, 0.0, 1.0});
     declared = false;
     r = solve(q, h(0x1p-40, 0.0));
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
-    EXPECT_EQ(r.labels.state[1], S::kSuperbasic);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
+    EXPECT_EQ(r.reduced.start_taken, 2);
+    EXPECT_EQ(r.reduced.unit_columns, 1); // in the run for the bound
+    EXPECT_EQ(r.reduced.unit_exponent_max, 20);
 }
 
-// A LIMITATION. min 2^-61 x0^2 + x1^2 / 2 + x2^2 / 2 - 2 x1 - x2 with x1 in [0, 4] and x2 in [0,
-// 2]. x0 is alone in the first factor. x1 joins at the minimizer along its line, where no test asks
-// whether a bound can follow. None does, and x2 cannot be released: the minimizer is (0, 2, 1).
-TEST_F(ReducedSpace, LimitationALabelJoinsAtItsMinimizerWithoutATest) {
+// min 2^-61 x0^2 + x1^2 / 2 + x2^2 / 2 - 2 x1 - x2 with x1 in [0, 4] and x2 in [0, 2]. x0 is alone
+// in the first factor. x1 joins at the minimizer along its line, where no test asks whether a bound
+// can follow. In units one does.
+TEST_F(ReducedSpace, ALabelJoinsAtItsMinimizerBesideASmallCurvature) {
     Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 2.0}}};
     q.cost = {0.0, -2.0, -1.0};
     const KernelResult r =
         solve(q, Hessian({{0x1p-60, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
-               {0.0, 2.0, 0.0});
-    EXPECT_EQ(r.reduced.stops_no_bound, 1);
-    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
-    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
-    EXPECT_EQ(r.reduced.stops_after_test, 0);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 2.0, 1.0});
+    EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    EXPECT_EQ(r.reduced.joined, 2);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 0);
 }
 
 // A LIMITATION. min (3 x0 - x1)^2 / 2 - x0 - x1 with both >= 0 falls without limit along (1, 3).
@@ -186,20 +195,6 @@ TEST_F(ReducedSpace, LimitationAConvexProblemWithoutAMinimizerIsNotCalledUnbound
     r = minimize(in, KernelStart{}, options);
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
     EXPECT_EQ(r.x[1], 1e4);
-}
-
-// A LIMITATION. The same with a term x1 x2 in x1^2 + x1 x2 + x2^2 - 3 x1 - 3 x2, both in [0, 4],
-// declared convex: x1 goes to 3/2, where the multiplier of x2 is -3/2. The minimizer is (0, 1, 1).
-TEST_F(ReducedSpace, LimitationTheSameWithATermOfBoth) {
-    Qp q{{}, {}, {kFree, {0.0, 4.0}, {0.0, 4.0}}};
-    q.cost = {0.0, -3.0, -3.0};
-    declared = true;
-    const KernelResult r =
-        solve(q, Hessian({{0x1p-60, 0.0, 0.0}, {0.0, 2.0, 1.0}, {0.0, 1.0, 2.0}}));
-    expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kDeclared,
-               {0.0, 1.5, 0.0});
-    EXPECT_NEAR(r.bound_multipliers[2], -1.5, 1e-13);
-    EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
 }
 
 // ---- a label of the factor that reaches its bound ----------------------------------------------

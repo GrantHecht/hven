@@ -50,7 +50,7 @@ struct ReducedBasis {
     std::span<const Index> basic;           ///< labels by position, one for each row
     std::span<const std::uint8_t> is_basic; ///< by structural, not 0 for a basic one
     std::span<const Index> reduced;         ///< the superbasic labels, in the order of the factor
-    /// By reduced label, a power of two: the unit of its coordinate. 1 for a slack. Empty: all 1.
+    /// By reduced label, a power of two: the unit of its coordinate, a slack's too. Empty: all 1.
     std::span<const double> unit;
 };
 

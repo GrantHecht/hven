@@ -134,13 +134,16 @@ class ReducedFactor {
     bool append(Index label, std::span<const double> column);
 
     /// Whether a label may join the labels here without a move: only if a bound of the smallest
-    /// eigenvalue can be expected for the enlarged M. With tr the sum of its diagonal entries,
-    /// those of the labels here (as the factor has them) and `diagonal`, the label's own, and n
-    /// their number, both of these must be > max(100, n + 1) u tr:
+    /// eigenvalue can be expected for the enlarged M, which will be formed in units: for the labels
+    /// here in those of `kept`, for the new one in reduced_unit(diagonal). `curvature` and
+    /// `diagonal` are given without a unit and are multiplied here. With tr the sum of the diagonal
+    /// entries, those of the labels here (as the factor has them) and `diagonal`, the label's own,
+    /// and n their number, both of these must be > max(100, n + 1) u tr, all in units:
     /// - `curvature`, the label's pivot, i.e. what is left of `diagonal` along the direction
     ///   conjugate to the labels here; it can be a lower bound;
-    /// - `kept.lambda`, a lower bound of the smallest eigenvalue of the present M; `kept` is not
-    ///   read if there is no label here. False without a bound. THIS VERSION reads every unit as 1.
+    /// - `kept.lambda`, a lower bound of the smallest eigenvalue of the present M, which is in the
+    ///   units of `kept` already; `kept` is not read if there is no label here. False without a
+    ///   bound.
     /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
     /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
     /// the test is met does not make the bound certain. Not every label here has passed it: one

@@ -253,6 +253,9 @@ Solve::Next Solve::optimality_iteration() {
             throw std::logic_error("QP kernel: the labels of the factor and those of the bound of "
                                    "its curvature are not the same");
         }
+        if (testing::OptimalityPhaseSeam::on_bound) {
+            testing::OptimalityPhaseSeam::on_bound(two_.reduced.labels(), two_.curvature);
+        }
 #endif
         if (round > rounds_of_an_iteration()) {
             raise(BasisReason::kLuContractViolation); // a defect: the count above is wrong

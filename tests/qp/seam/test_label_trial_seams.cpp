@@ -177,6 +177,62 @@ TEST_F(LabelTrial, TheColumnInQuestionIsFormedFirst) {
     EXPECT_EQ(in_the_trial, (Point{-3.0, -2.0}));
 }
 
+// Of the units of each run the counts are added up, and of the exponents the largest is kept.
+TEST_F(LabelTrial, TheUnitsAreCountedOverAllRuns) {
+    const Qp q{{}, {}, {kFree, kFree}};
+    answer = [](ReducedRun &run, hc::Index l) {
+        run.units = l == 0 ? UnitCounters{3, 2, 1, 7} : UnitCounters{2, 1, 1, 3};
+    };
+    const KernelResult r = solve(q, {{1.0, 0.0}, {0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_EQ(r.reduced.runs, 0);
+    EXPECT_EQ(r.reduced.unit_columns, 5);
+    EXPECT_EQ(r.reduced.unit_slacks, 3);
+    EXPECT_EQ(r.reduced.unit_refused, 2);
+    EXPECT_EQ(r.reduced.unit_exponent_max, 7);
+}
+
+// The labels join one by one, in their order. Their sizes are no reason to refuse one: 2^-60 before
+// 1, or 2^60 beside 1 in either order.
+TEST_F(LabelTrial, NoSizeIsRefused) {
+    for (const auto &[first, second] :
+         {std::pair{0x1p-60, 1.0}, std::pair{0x1p60, 1.0}, std::pair{1.0, 0x1p60}}) {
+        SCOPED_TRACE(first);
+        Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+        q.cost = {0.0, 0.0, -1.0};
+        const KernelResult r = solve(q, {{first, 0.0, 0.0}, {0.0, second, 0.0}, {0.0, 0.0, 1.0}});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+                   {0.0, 0.0, 1.0});
+        EXPECT_EQ(tried, (Labels{0, 1}));
+        EXPECT_EQ(r.reduced.thawed, 2);
+        EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
+    }
+}
+
+// What is left of a column beside the others is one. Of x1 only 2^-47 is left beside x0, where 200
+// u is asked for: no trial is made. With 2^-45 x1 joins, and the smallest eigenvalue is about
+// 2^-46. That is below 300 u, and x2 is refused although nothing couples it: a third column would
+// leave no bound. x3 can be released both times. When x2 has joined, x1 is asked once more before
+// the end.
+TEST_F(LabelTrial, NearlyEqualColumnsAreRefused) {
+    for (const auto &[left, expected] :
+         {std::pair{0x1p-47, Labels{0, 2}}, std::pair{0x1p-45, Labels{0, 1}}}) {
+        SCOPED_TRACE(left);
+        Qp q{{}, {}, {kFree, kFree, kFree, {0.0, 1.0}}};
+        q.cost = {0.0, 0.0, 0.0, -2.0};
+        const KernelResult r = solve(q, {{1.0, 1.0, 0.0, 0.0},
+                                         {1.0, 1.0 + left, 0.0, 0.0},
+                                         {0.0, 0.0, 1.0, 0.0},
+                                         {0.0, 0.0, 0.0, 1.0}});
+        expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                   Report::kUnverified, {0.0, 0.0, 0.0, 1.0});
+        EXPECT_EQ(tried, expected);
+        EXPECT_EQ(r.reduced.thaw_refused_pivot, left < 0x1p-46 ? 2 : 1);
+        EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    }
+}
+
 // ---- a refused label ---------------------------------------------------------------------------
 
 // H = 1 for each variable; x3 as before.

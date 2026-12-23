@@ -144,6 +144,14 @@ bool install(ReducedInUnits &&found, cert::ReducedFactor &factor, cert::KeptBoun
 
 } // namespace
 
+void Solve::count_units(const ReducedRun &run) {
+    ReducedCounters &c = out_.reduced;
+    c.unit_columns += run.units.columns;
+    c.unit_slacks += run.units.slacks;
+    c.unit_refused += run.units.refused;
+    c.unit_exponent_max = std::max(c.unit_exponent_max, run.units.exponent_max);
+}
+
 Solve::Work Solve::form_reduced(bool bound) {
     if (two_.reduced.size() == 0 ||
         (two_.reduced.stands() && (two_.curvature.lambda.defined || !bound))) {
@@ -165,6 +173,7 @@ Solve::Work Solve::form_reduced(bool bound) {
     ReducedCounters &c = out_.reduced;
     c.runs += run.runs;
     c.run_columns += run.columns;
+    count_units(run);
     c.runs_for_factor += two_.curvature.lambda.defined ? run.runs : 0;
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
@@ -191,6 +200,7 @@ Solve::Work Solve::try_to_join(Index l) {
 #endif
     out_.reduced.trials += run.runs;
     out_.reduced.trial_columns += run.columns;
+    count_units(run);
     const Work work = settle(solver);
     if (work != Work::kGoOn) {
         return work; // nothing is said of the label

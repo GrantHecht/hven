@@ -19,7 +19,7 @@
 /// A direction is by label (n + m): the entry of a slack is the rate of its row. It has entries at
 /// the basic labels, at those of the factor and at the carried one, and 0 at every other. So an
 /// exchange that is made afterwards does not touch it. With R = the labels of the factor, Z_R their
-/// null-space columns, M = Z_R'H Z_R = the matrix that the factor stands for and every unit 1:
+/// null-space columns, M = Z_R'H Z_R = the matrix that the factor stands for, without units:
 ///   Newton:     d = Z_R u,  M u = -(the multipliers of R);
 ///   released q: p = `entry` at q, B p_B = -entry a_q;  d = p + Z_R w,  M w = -Z_R'H p;
 ///   new side:   d' = d - (d_l / r_l) r,  r = Z_R M^-1 (Z_R)_l,  l the label that stops the step.
