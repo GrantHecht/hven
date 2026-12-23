@@ -92,11 +92,18 @@ TEST_F(AskedNewtonStep, WithoutAFactorDoesNotEndTheSolve) {
     EXPECT_EQ(r.optimality.turned_run_max, 2);
 }
 
-TEST_F(AskedNewtonStep, WithoutABoundDoesNotEndTheSolve) {
+// The step is given up as without a factor. But the matrix was formed for its bound, and with the
+// same labels and factors it has none the next time either: no label is released any more.
+TEST_F(AskedNewtonStep, WithoutABoundNoOtherLabelIsReleased) {
     take_away(false);
     const KernelResult r = solve(coupled_);
-    expect_the_step_after_all(r);
-    EXPECT_EQ(r.optimality.releases_turned, 2);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+    EXPECT_EQ(r.optimality.releases_turned, 1);
+    EXPECT_EQ(r.reduced.runs, 2);
+    EXPECT_EQ(r.reduced.stops_no_bound, 1);
+    EXPECT_EQ(r.reduced.stops_newton, 0);
 }
 
 // The multiplier of x0 is within the limit 1e-8, but its curvature is so small that the slope along
