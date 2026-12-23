@@ -273,14 +273,16 @@ struct TerminalCaps {
 /// Then, with this y, for every column with lower < upper and rho_j as in test 3:
 ///   |rho_j in double| <= 10 m_j if F_j <= m_j, and otherwise the exact rho_j is at most
 ///   10 m_j + min(F_j, F0_j), F0_j being ExactAllowance::room.
-/// A column that fails counts for test 3. But if the rows of (a) or those of (b) had more than m_j
-/// in the worst such column, sum |a_ij y_i|, the larger of the two shares names test 2 for (a) and
-/// test 4 for (b). The worst one has the largest rho_j / m_j. So at most one of the tests 2, 3
-/// and 4 is in `failed`, and `holds` says no more than that. Of their readings
-///   - `sign.size` is the largest |y_i| dropped in (a), with its label;
-///   - `stationarity` is that of the worst column, one that fails before every one that passes,
-///   with
-///     `floor` = F_j and `relative` = rho_j / m_j; `largest` is that of all rho_j;
+/// The worst column is the one with the largest rho_j / m_j, among those that fail if there are
+/// any. If it fails, it counts for one of the tests 2, 3 and 4, and `failed` has at most that one:
+///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is
+///   beyond its limit: they do not explain it; also if it has no limit;
+///   otherwise for test 2 if those of (a) had no less than those of (b), and else for test 4.
+/// So `holds` says no more than which test is named. Of the readings
+///   - `sign` has the row of (a) with the most in the worst column, if test 2 is named: |y_i| and
+///     its label. Otherwise it has the largest |y_i| of (a) in any row;
+///   - `stationarity` is that of the worst column, with `floor` = F_j and `relative` = rho_j / m_j;
+///     `largest` is that of all rho_j;
 ///   - `complementarity.size` is the sum of |y_i| times the distance of row i over the rows that
 ///     keep a multiplier. It has no limit: each row is within that of its side;
 ///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.

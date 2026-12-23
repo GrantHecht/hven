@@ -1766,28 +1766,53 @@ TEST_F(TerminalCapsTest, ByColumnTheWorstColumnNamesTheReason) {
 }
 
 // Two rows of one column are dropped, one for its sign and one for its distance: the larger share
-// names the reason, and one that is no more than m_j does not.
+// names the reason, if the two together explain by how much the column is beyond 1e-8.
 TEST_F(TerminalCapsTest, ByColumnTheLargerShareNamesTheReason) {
     struct Case {
         double by_sign, by_distance, rest;
         int failed;
     };
-    for (const Case &c : {Case{2.0, 1.0, 0.0, 2}, Case{1.0, 2.0, 0.0, 4}, Case{1.0, 1.0, 0.0, 2},
-                          Case{0.5e-9, 0.5e-9, 1.0, 3}, Case{2e-9, 0.5e-9, 1.0, 2},
-                          Case{0.5e-9, 2e-9, 1.0, 4}, Case{0.0, 0.0, 1.0, 3}}) {
+    for (const Case &c : {Case{2.0, 1.0, 2.5, 2}, Case{1.0, 2.0, 2.5, 4}, Case{1.0, 1.0, 1.5, 2},
+                          Case{2.0, 1.0, 3.5, 3}, Case{1.0, 2.0, 3.5, 3}, Case{2.0, 0.0, 2.5, 3},
+                          // Off by 1, and not by the 2e-9 that a row had.
+                          Case{2e-9, 0.5e-9, 1.0, 3}, Case{0.5e-9, 2e-9, 1.0, 3},
+                          // Beyond the limit by 2e-9.
+                          Case{1.5e-9, 1e-9, 1.2e-8, 2}, Case{1e-9, 1.5e-9, 1.2e-8, 4},
+                          Case{1e-9, 0.5e-9, 1.2e-8, 3}, Case{0.0, 0.0, 1.0, 3}}) {
         SCOPED_TRACE(c.by_sign);
         SCOPED_TRACE(c.by_distance);
-        End p({0.0});
+        SCOPED_TRACE(c.rest);
+        End p({c.rest});
         // The entry 2 of the first row: its share is that of 2 y.
         p.row({2.0}, 0.0, 1.0, S::kAtLower, -0.5 * c.by_sign);
         p.row({1.0}, -1e-6, 1.0, S::kAtLower, c.by_distance);
-        p.c[0] = -c.by_sign + c.by_distance + (c.by_distance >= c.by_sign ? c.rest : -c.rest);
-        if (c.by_sign == c.by_distance) {
-            p.c[0] += c.rest == 0.0 ? 1.0 : 0.0;
-        }
         const Reading r = by_column(p);
         EXPECT_EQ(failed(r.caps), c.failed);
         EXPECT_EQ(r.y, (Values{0.0, 0.0}));
+    }
+}
+
+// Of the rows with a wrong sign the one is named that has the most in the column that fails: not
+// the one with the largest multiplier there, 3 with the entry 2^-10, nor the one of the other
+// column, 5.
+TEST_F(TerminalCapsTest, ByColumnTheRowIsNamedThatTheColumnMisses) {
+    End p({1.0, 0.0});
+    p.row({0x1p-10, 0.0}, 0.0, 1.0, S::kAtLower, -3.0);
+    p.row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -1.0);
+    p.row({0.5, 0.0}, 0.0, 1.0, S::kAtLower, -1.5);
+    p.row({0.0, 1.0}, 0.0, 1.0, S::kAtLower, -5.0);
+    Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 2);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.sign.label, 2 + 1);
+    EXPECT_EQ(r.caps.sign.size, 1.0);
+    // If the column is off for another reason, or none is, it is the largest of all.
+    for (const double cost : {100.0, 0.0}) {
+        p.c[0] = cost;
+        r = by_column(p);
+        EXPECT_EQ(failed(r.caps), cost == 0.0 ? 0 : 3);
+        EXPECT_EQ(r.caps.sign.label, 2 + 3);
+        EXPECT_EQ(r.caps.sign.size, 5.0);
     }
 }
 
@@ -1865,14 +1890,17 @@ TEST_F(TerminalCapsTest, ByColumnWeakSides) {
     }
 }
 
-// No limit can be formed: every column fails, and no dropped row is the reason.
+// No limit can be formed: every column fails, and no dropped row is the reason, although two had 3
+// each in column 0, which is off by 1.
 TEST_F(TerminalCapsTest, ByColumnWithoutAGradientNothingPasses) {
-    End p({1.0, -1.0});
-    p.h = {{1e300, 0.0}, {0.0, 0.0}};
-    p.x[0] = 1e300;
-    p.row({0.0, 1.0}, 0.0, 1.0, S::kAtLower, -1.0);
+    End p({-1.0, 1.0});
+    p.h = {{0.0, 0.0}, {0.0, 1e300}};
+    p.x[1] = 1e300;
+    p.row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -3.0).row({1.0, 0.0}, 0.0, 1.0, S::kAtLower, -3.0);
     const Reading r = by_column(p);
     EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.stationarity.rho, 1.0);
     EXPECT_EQ(r.caps.by_column.failed, 2);
     EXPECT_EQ(r.caps.stationarity.largest, kInf);
     EXPECT_EQ(r.caps.stationarity.relative, kInf);
@@ -1894,6 +1922,8 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     int off = 0;
     int wrong = 0;
     int summed_exactly = 0;
+    int explained = 0;
+    int unexplained = 0;
     for (int c = 0; c < 6000; ++c) {
         SCOPED_TRACE(c);
         const End p = random_end(draw, false);
@@ -1971,13 +2001,19 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
             }
             fail += above ? 1 : 0;
             if (at(caps.stationarity.label) == j && above) {
-                // The reason, but where a share is about as large as the other or as the unit.
-                const Dyadic &s = by_sign[j];
-                const Dyadic &d = by_distance[j];
-                const Cap why = dy_cmp(s, unit) > 0 && dy_cmp(s, d) >= 0 ? Cap::kSign
-                                : dy_cmp(d, unit) > 0                    ? Cap::kComplementarity
-                                                                         : Cap::kStationarity;
-                ASSERT_TRUE(caps.failed.contains(why)) << static_cast<int>(why);
+                // The reason, but where the shares are about as large as what they have to explain.
+                const Dyadic &by = by_sign[j];
+                const Dyadic &off_side = by_distance[j];
+                const Dyadic over = dy_sub(e.rho[j], limit);
+                const Dyadic both = dy_add(by, off_side);
+                const Cap named = dy_cmp(by, off_side) >= 0 ? Cap::kSign : Cap::kComplementarity;
+                if (dy_cmp(both, dy_add(over, rounding)) > 0) {
+                    ASSERT_TRUE(caps.failed.contains(named)) << static_cast<int>(named);
+                    ++explained;
+                } else if (dy_cmp(dy_add(both, rounding), over) < 0) {
+                    ASSERT_TRUE(caps.failed.contains(Cap::kStationarity));
+                    ++unexplained;
+                }
             }
             if (at(caps.stationarity.label) == j && below) {
                 ASSERT_FALSE(caps.failed.contains(Cap::kStationarity));
@@ -1989,6 +2025,8 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     for (const int count : ends) {
         EXPECT_GT(count, 50);
     }
+    EXPECT_GT(explained, 200);
+    EXPECT_GT(unexplained, 50);
     EXPECT_GT(off, 200);
     EXPECT_GT(wrong, 500);
     EXPECT_GT(summed_exactly, 300);
