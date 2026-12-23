@@ -202,8 +202,8 @@ TEST_F(DualRuleSeams, TheNumberOfRowsHasNoPartInTheHalvingTest) {
               0);
 }
 
-// A released label whose descent has no certificate: up to 10 m it is one that has nothing to gain,
-// and beyond that the end is an error.
+// A released label whose descent has no certificate: up to 10 m it is one that has nothing to gain.
+// Beyond that it goes back, and the end is refused for it.
 TEST_F(DualRuleSeams, ASlopeWithinTheLargerLimitIsNoError) {
     for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
         SCOPED_TRACE(d);
@@ -212,8 +212,9 @@ TEST_F(DualRuleSeams, ASlopeWithinTheLargerLimitIsNoError) {
         q.cost = {-d};
         const KernelResult r =
             solve(q, Hessian(1, {{0, 0, 1.0}}), from({LabelState::kNonbasic}, {0.0}));
-        EXPECT_EQ(r.reason == KernelReason::kDescentUncertified, !within) << to_string(r.reason);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
         EXPECT_EQ(r.reduced.joined, within ? 1 : 0);
+        EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1);
     }
 }
 
@@ -232,8 +233,7 @@ TEST_F(DualRuleSeams, TheSlopeOfASlackIsMeasuredInTheColumnsOfItsRow) {
                 solve(q, Hessian(2, {{0, 0, 1.0}}),
                       from({LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic},
                            {0.0, 0.0}));
-            EXPECT_EQ(r.reason == KernelReason::kDescentUncertified, !within)
-                << to_string(r.reason);
+            EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1) << to_string(r.reason);
         }
     }
 }
@@ -352,6 +352,52 @@ TEST_F(DualRuleSeams, AStepGivenUpThatTheEndDoesNotNeedIsNotItsCause) {
     EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified);
     EXPECT_EQ(r.reduced.stationary_kept, 1);
     EXPECT_EQ(r.reduced.stops_no_descent, 0);
+}
+
+// Two labels that are each within the limit, and not together. u misses by 9e-9 beside the slack of
+// the row u + 2^-10 w, whose multiplier is 9e-9 and is 0 at the end: then u misses by 18e-9.
+TEST_F(DualRuleSeams, TheLabelsOfAStepGivenUpCountTogether) {
+    refuse_descent();
+    Qp q{{{1.0, 0x1p-10}}, {{-10.0, 10.0}}, {{-1.0, 1.0}, {-100.0, 100.0}}};
+    q.cost = {18e-9, 0x1p-10 * 9e-9};
+    const KernelResult r = solve(
+        q, Hessian(2, {{0, 0, 1.0}, {1, 1, 0x1p-20}}),
+        from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kSuperbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign); // the slack is off both sides
+    EXPECT_EQ(r.reduced.stationary_kept, 1);
+    EXPECT_EQ(r.reduced.stops_no_descent, 1);
+}
+
+// A Newton step of u along which nothing stops y, or whose sides cannot be read, because the
+// direction is said to be another one. A label just released would go back. In a Newton step the
+// solve ends, and that is counted.
+TEST_F(DualRuleSeams, TwoPlacesEndTheSolveInANewtonStep) {
+    Phase::on_direction = [](std::span<double> p, bool) {
+        std::ranges::copy(Point{0.0, 1.0}, p.begin());
+    };
+    Phase::refuses_ray = [] { return true; };
+    Qp ray{{}, {}, {{-1.0, 1.0}, {0.0, kInf}}};
+    ray.cost = {-0.5, -1.0};
+    KernelResult r = solve(ray, Hessian(2, {{0, 0, 1.0}}),
+                           from({LabelState::kSuperbasic, LabelState::kNonbasic}, {0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.optimality.unbounded_withheld, 1);
+    EXPECT_EQ(r.reduced.ends_in_newton_step, 1);
+
+    Phase::reset();
+    Phase::on_direction = [](std::span<double> p, bool) {
+        std::ranges::copy(Point{0.0, 0.25, 1.0}, p.begin());
+    };
+    Qp far{{{0.0, 2.0, -1.0}}, {{0.0, 0.0}}, {{-1.0, 1.0}, {-kInf, kInf}, {0.0, kInf}}};
+    far.cost = {-0.5, 0.0, -1.0};
+    r = solve(far, Hessian(3, {{0, 0, 1.0}}),
+              from({LabelState::kSuperbasic, LabelState::kBasic, LabelState::kNonbasic,
+                    LabelState::kNonbasic},
+                   {0.0, 0.0, 0.0}));
+    EXPECT_EQ(r.reason, KernelReason::kSideOutOfReach) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.reduced.ends_in_newton_step, 1);
 }
 
 // min -(1000 + d) q + p^2 / 2 - p q + q^2 with p in [-1, 1000] superbasic, from 0. q is released
@@ -602,10 +648,11 @@ TEST_F(DualRuleSeams, TheLimitsAreThoseOfTheMultipliersThatStay) {
 // ------------------------------------------
 
 // min -d u - v on [0, 1]^2 with u held at 1/2 and v at 0. The step of u has no certificate, and
-// there is no curvature: u is put back, v goes to 1, and u is asked once more there. Beyond 10 m
-// the solve ends at u. The label is not asked twice at one
-// place, also if the ledger would let it.
-TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBackWithinItsLimit) {
+// there is no curvature: u is put back, v goes to 1, and u is asked once more there. Beyond 10 m it
+// is the same, but the end is refused for u, after the second chance and the reset at the end of
+// the sequence have asked again. The label is not asked twice at one place, also if the ledger
+// would let it.
+TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBack) {
     for (const auto &[d, within] : {std::pair{5e-9, true}, {5e-8, false}}) {
         SCOPED_TRACE(d);
         Phase::ledger = Phase::Ledger::kNoRefusal;
@@ -617,15 +664,36 @@ TEST_F(DualRuleSeams, ALabelThatCannotGoOnIsPutBackWithinItsLimit) {
         q.cost = {-d, -1.0};
         const KernelStart start = from({LabelState::kTemporary, LabelState::kNonbasic}, {0.5, 0.0});
         KernelResult r = solve(q, Hessian(2, {}), start);
-        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kNumericalError);
-        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
-        EXPECT_EQ(r.x, (Point{0.5, within ? 1.0 : 0.0}));
-        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 0);
+        EXPECT_EQ(r.status, within ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kStationarity);
+        EXPECT_EQ(r.x, (Point{0.5, 1.0}));
+        EXPECT_EQ(r.optimality.releases_put_back, within ? 2 : 3);
+        EXPECT_EQ(r.reduced.stops_set_aside, within ? 0 : 1);
         EXPECT_EQ(r.labels.state[0], LabelState::kTemporary);
         r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale); // releases beyond 10 m only
         EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kDescentUncertified);
         EXPECT_EQ(r.optimality.releases_put_back, 0);
     }
+}
+
+// b = w - v stands on its lower side, and v, just released, stops there at once. w takes the place
+// of b and goes along from then on, and that descent has no certificate. The basis is another one
+// now, so v cannot simply go back, and the solve ends as at a label that has moved.
+TEST_F(DualRuleSeams, AtALabelPastASideAnUncertifiedSlopeEndsTheSolve) {
+    bool with_w = false;
+    Phase::on_direction = [&](std::span<double> p, bool) { with_w = p[1] != 0.0 && p[2] != 0.0; };
+    Phase::refuses_descent = [&](bool) { return with_w; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.valid = c.valid && !with_w; };
+    Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 10.0}, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    const KernelResult r = solve(q, Hessian(3, {{1, 1, 1.0}}),
+                                 from({LabelState::kBasic, LabelState::kSuperbasic,
+                                       LabelState::kNonbasic, LabelState::kNonbasic},
+                                      {0.0, 0.0, 0.0}));
+    EXPECT_TRUE(with_w);
+    EXPECT_EQ(r.reason, KernelReason::kDescentUncertified);
+    EXPECT_EQ(r.optimality.releases_put_back, 0);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
 }
 
 // The same where the end point of the step does not pass.
@@ -702,6 +770,7 @@ TEST_F(DualRuleSeams, SidesOutOfReachDoNotEndALabelWithinItsLimit) {
         EXPECT_EQ(r.reason, within ? KernelReason::kNone : KernelReason::kSideOutOfReach);
         EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
         EXPECT_EQ(r.optimality.far_undecided, within ? 0 : 2);
+        EXPECT_EQ(r.reduced.ends_in_newton_step, 0);
         EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     }
 }
@@ -731,6 +800,7 @@ TEST_F(DualRuleSeams, AProvedRayIsTheAnswerHoweverSmallTheSlopeIs) {
         EXPECT_EQ(r.reason, c.within ? KernelReason::kNone : KernelReason::kDescentUncertified);
         EXPECT_EQ(r.status == KernelStatus::kOptimal, c.within);
         EXPECT_EQ(r.optimality.unbounded_withheld, c.released ? 1 : 0);
+        EXPECT_EQ(r.reduced.ends_in_newton_step, 0);
         EXPECT_EQ(r.optimality.releases_put_back, c.released && c.within ? 1 : 0);
         EXPECT_EQ(r.x, Point{0.0});
     }
@@ -821,6 +891,30 @@ TEST_F(DualRuleSeams, ALabelPutBackIsAskedAgainOnFreshFactors) {
                                       {0.0, 1.0, 0.0}));
     EXPECT_EQ(r.optimality.exit_refactorized, 1);
     EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0, 1.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
+// The same with u beyond its limit and the second chance taken before. In a later iteration the
+// ledger would refuse u, which has been released at this point, so it is asked again at once.
+TEST_F(DualRuleSeams, WithoutACertifiedDescentALabelIsAskedAtOnceOnFreshFactors) {
+    int asked = 0;
+    Phase::refuses = [&](hc::Index) { return ++asked <= 3; }; // u and w, and u after the chance
+    bool refused = false;
+    Phase::on_direction = [&](std::span<double> p, bool updated) {
+        refused = p[0] != 0.0 && updated;
+    };
+    Phase::refuses_descent = [&](bool) { return refused; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.valid = c.valid && !refused; };
+    Qp q{{{0.0, 1.0, 1.0}}, {{1.0, 1.0}}, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 10.0}}};
+    q.cost = {-5e-8, 0.0, -1.0};
+    const KernelResult r = solve(q, Hessian(3, {}),
+                                 from({LabelState::kNonbasic, LabelState::kBasic,
+                                       LabelState::kNonbasic, LabelState::kNonbasic},
+                                      {0.0, 1.0, 0.0}));
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 0);
     EXPECT_EQ(r.x, (Point{1.0, 0.0, 1.0}));
     EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
 }

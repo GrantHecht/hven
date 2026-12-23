@@ -119,9 +119,10 @@ struct OptimalityState {
     std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // By label: its step cannot be made here, and an end does not need it or the others are to have
-    // their turn first. This holds like `stationary` for one x, one set of labels of the factor and
-    // one factorization, but a release does not clear it.
+    // By label: its step cannot be made here. Whether an end needs it is
+    // asked at the choice. The mark holds like `stationary` for one x, one set of labels of the
+    // factor and one factorization, but a release does not clear it: the other labels have their
+    // turn.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
     basis::Index aside_factorization = 0;

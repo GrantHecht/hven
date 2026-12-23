@@ -540,6 +540,7 @@ Solve::Next Solve::optimality_iteration() {
                     ++count_.exit_answer_discarded;
                     return drop_step() == Work::kDone ? Next::kNewIteration : Next::kEnd;
                 }
+                out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
                 end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified);
                 undo_release();
                 return Next::kEnd;
@@ -1397,6 +1398,7 @@ Solve::Work Solve::read_far_sides() {
             return drop_step();
         }
         out_.optimality.far_undecided = why;
+        out_.reduced.ends_in_newton_step += two_.newton ? 1 : 0;
         end(KernelStatus::kNumericalError, KernelReason::kSideOutOfReach);
         return Work::kEnd;
     }
@@ -1463,7 +1465,8 @@ bool Solve::newton_step_is_missing() const {
     const std::span<const Index> labels = two_.reduced.labels();
     return options_.dual_rule != cert::DualRule::kOneScale && is_stationary() &&
            std::any_of(labels.begin(), labels.end(), [this](Index l) {
-               return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
+               const double d = two_.multiplier[at(l)];
+               return beyond_tolerance(l, d, Reach::kWork) && counts_against_the_end(l, d);
            });
 }
 
@@ -1796,12 +1799,16 @@ Solve::Work Solve::follow_direction() {
         return stop_undecided(&ReducedCounters::stops_no_descent);
     }
     if (!slope_is_within(model.gamma_hat)) {
-        // Of one that has been held at its minimizer the step is small, and what is left can be
-        // rounding. It goes back whether or not the second chance is taken, and if it counts the
-        // point is judged with it. For the other ends of a step the chance alone decides.
-        const bool held = two_.released == q && !two_.moved && (two_.no_room[at(q)] & kHeld) != 0;
-        if (held || leaves_the_second_chance()) {
-            return drop_step();
+        // A label just released goes back, however large its multiplier is: x has not moved, the
+        // others have their turn, and if it counts, the end is refused for it. On updated factors
+        // it is asked once more first, on new ones and here: in a later iteration the ledger can
+        // refuse it. With one scale that is so only of one that had been held at its minimizer,
+        // whose step is small so that what is left can be rounding, and of the last one before the
+        // second chance. At a label that has moved or has passed a side the solve ends.
+        if (two_.released == q && !two_.moved &&
+            (!one_scale || (two_.no_room[at(q)] & kHeld) != 0 || leaves_the_second_chance())) {
+            const Work ask = before_end(KernelReason::kDescentUncertified, EndOf::kTrial);
+            return ask == Work::kGoOn ? drop_step() : ask;
         }
         return take_end(KernelStatus::kNumericalError, KernelReason::kDescentUncertified,
                         EndOf::kTrial);

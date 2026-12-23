@@ -361,6 +361,7 @@ Solve::Work Solve::move_reduced() {
         return stop_undecided(&ReducedCounters::stops_no_factor);
     }
     if (unknown) {
+        // The others are not asked first: the release of each needs the same bound.
         return stop_undecided(&ReducedCounters::stops_newton);
     }
     // Under the rules by column an infinite quotient has no size that could be halved.
