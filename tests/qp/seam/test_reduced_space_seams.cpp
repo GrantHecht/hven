@@ -1074,6 +1074,7 @@ TEST_F(ReducedSpaceSeams, ARepairInTheTrialAtAMinimizerSaysNothingOfTheLabel) {
 // may ask for the bound, and it is asked for once. The number of runs does not grow with them.
 TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
     Phase::without_matrix = [] { return true; };
+    std::vector<Index> choices; // that passed on
     const auto runs_beside = [&](std::size_t others) {
         const Qp p{{}, {}, std::vector<Qp::Sides>(others + 1, kFree)};
         std::vector<Point> h(others + 1, Point(others + 1, 0.0));
@@ -1081,11 +1082,14 @@ TEST_F(ReducedSpaceSeams, HeldLabelsAskForTheBoundTogether) {
         const KernelResult r = solve(p, h);
         EXPECT_EQ(r.reduced.start_taken, 1);
         EXPECT_EQ(r.optimality.held, static_cast<Index>(others));
+        choices.push_back(r.reduced.thaw_without_bound);
         return r.reduced.runs;
     };
     const Index one = runs_beside(1);
     EXPECT_GE(one, 1);
     EXPECT_EQ(runs_beside(8), one);
+    EXPECT_GE(choices[0], 1);
+    EXPECT_EQ(choices[1], choices[0]);
 }
 
 // ---- without units ------------------------------------------------------------------------------

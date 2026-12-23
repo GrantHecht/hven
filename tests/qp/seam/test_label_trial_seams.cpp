@@ -681,6 +681,115 @@ TEST_F(WithoutTheBoundOfTheOthers, WhereALabelIsToBeReleasedTheSolveStops) {
     EXPECT_EQ(solve_with(1.0, true).reduced.stops_no_factor, 1);
 }
 
+// x1 and x2 are in the factor, the trial of x3 is refused, and x0 in x0 + x1 <= 1 goes from 0 to
+// the side of the row. x0 is barred from the basis, so x1 enters it: the directions that are left
+// are among the old ones, and the bound stands without the factor. x0 goes on along (1, -1) to 5/2
+// and is held. Every matrix after the exchange is taken away, and with it the factor that the
+// direction of x3 would need.
+TEST_F(LabelTrial, ABoundWithoutAFactorIsNoPlaceToJoin) {
+    Phase::holds_back = [](hc::Index l) { return l == 3; };
+    Phase::on_entering = [](EnteringColumn &c) { c.allowed = c.allowed && c.label != 0; };
+    Phase::without_matrix = [this] { return !events(trace, TraceKind::kExchange).empty(); };
+    answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+    Qp q{{{1.0, 1.0, 0.0, 0.0}}, {{-kInf, 1.0}}, {{0.0, 10.0}, kFree, kFree, kFree}};
+    q.cost = {-4.0, 0.0, 0.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_NEAR(r.x[0], 2.5, 1e-9);
+    EXPECT_NEAR(r.x[1], -1.5, 1e-9);
+    EXPECT_EQ(r.reduced.exchanges_reduced, 1);
+    EXPECT_GE(r.reduced.thaw_without_bound, 1);
+    EXPECT_EQ(r.reduced.stops_no_factor, 0);
+}
+
+// x0 is in the factor and x2 asks for the bound of its matrix. In that run the factors are made
+// anew, and a seam takes its bound away. Parts of it were formed with the old ones, so it says
+// nothing of a run with the new ones: that is made, and x2 joins.
+TEST_F(LabelTrial, ARunWithFactorsOfTwoKindsIsMadeAgain) {
+    Phase::holds_back = [](hc::Index l) { return l == 2; };
+    int runs = 0;
+    Phase::without_bound = [&] { return ++runs == 1; };
+    const Qp q{{{1.0, 1.0, 0.0}}, {{0.0, 0.0}}, {kFree, kFree, kFree}};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    int asked = 0; // for the direction of x0: twice in the first choice, then in the run
+    int wrong = 0;
+    Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+        asked += kind == Lu::Solve::kForward && out[0] == -1.0 ? 1 : 0;
+        if (kind == Lu::Solve::kForward && asked >= 3 && wrong < 2) {
+            ++wrong;
+            out[0] += 1e-3;
+        }
+    };
+    const KernelResult r = solve(q, {{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(wrong, 2);
+    EXPECT_EQ(runs, 2);
+    EXPECT_EQ(r.reduced.thaw_without_bound, 0);
+    EXPECT_EQ(r.reduced.thawed, 1);
+}
+
+// x2 is in the factor, x3 is refused, and x0 goes to the row x0 + x1 <= 0 and enters the basis.
+// There the run over x2 has no bound. The reset at the optimum loses the end point, phase 1 goes
+// on, and the factor is chosen anew. Its factors can be the same ones; the run is made all the
+// same, has a bound, and x3 joins.
+TEST_F(LabelTrial, AFactorChosenAnewIsAskedAnew) {
+    Phase::holds_back = [](hc::Index l) { return l == 3; };
+    int points = 0; // that were tested; the first is that of the step
+    Phase::refuses_end_point = [&] { return ++points == 2; };
+    Phase::without_bound = [&] {
+        return points < 2 && !events(trace, TraceKind::kExchange).empty();
+    };
+    answer = [&](ReducedRun &run, hc::Index) {
+        if (points < 2) {
+            no_bound(run);
+        }
+    };
+    Qp q{{{1.0, 1.0, 0.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, {-1.0, 1.0}, kFree, kFree}};
+    q.cost = {-1.0, -1.0, 0.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kSuperbasic, S::kSuperbasic,
+                          S::kBasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    const KernelResult r = solve(
+        q,
+        {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_GE(r.reduced.thaw_without_bound, 1);
+    EXPECT_EQ(r.reduced.thawed, 1);
+}
+
+// Only the hold at a minimizer is made once. x1 finds the factor full in the first choice, which is
+// no hold. It is released, and x0 leaves the factor at its bound 0. At its minimizer 1/2 x1 brings
+// no bound and is held.
+TEST_F(LabelTrial, ALabelThatFoundNoRoomBeforeIsHeldToo) {
+    Phase::holds_back = nullptr;
+    options.superbasic_limit = 1;
+    answer = [](ReducedRun &run, hc::Index) { no_bound(run); };
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-0.25, -1.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.125, 0.0};
+    start.labels.state = {S::kSuperbasic, S::kSuperbasic};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    const KernelResult r = solve(q, {{2.0, 1.0}, {1.0, 2.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {0.0, 0.5}); // a held label is left
+    EXPECT_EQ(r.reduced.start_no_room, 1);
+    EXPECT_EQ(r.reduced.joins_held, 1);
+    EXPECT_EQ(r.reduced.joined, 0);
+}
+
 // ---- a trial that is not finished --------------------------------------------------------------
 
 // min x0^2 + x1^2 + x2^2 / 2 with x0 + x1 = 0, x1 basic: along x0 the curvature is 4. A solution of

@@ -481,7 +481,8 @@ class Solve {
     bool ask_a_last_time();
     // Forms the matrix over the labels of the factor and l. As settle(); only with kGoOn something
     // is said of l. A solve that fails, on factors that still stand, is the end of the trial and
-    // not of the solve: found.failed, with kGoOn or kAgain.
+    // not of the solve: found.failed, with kGoOn or kAgain. A wrong solution that no factorization
+    // mends leaves no usable factors, so that it ends the solve as elsewhere.
     Work run_trial(Index l, JoinTrial &found);
     void join_with(JoinTrial &&found); // after a trial that has passed
     // The last test of such a label: it joins only if the trial has a bound and a factor. So no

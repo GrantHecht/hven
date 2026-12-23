@@ -561,6 +561,8 @@ Solve::Work Solve::try_carried() {
         return work;
     }
     const bool passed = work == Work::kGoOn && found.passed;
+    // The others have a bound, or there are none: a label is released only then, and the bound
+    // stands while it is carried. Without one there would be nothing to hold it for.
     const bool takes_a_bound =
         !passed && (two_.curvature.lambda.defined || two_.reduced.size() == 0);
     if (takes_a_bound && (two_.no_room[at(q)] & kNoBoundOnce) == 0) {
