@@ -1879,7 +1879,8 @@ chosen place shows what is said of the point there, not that the loop would have
   the one that is read when a label asks to join.
 * With one scale, a label that is released when no other is left has a slope within the tolerance and no sign of its
   curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
-  leads there.
+  leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
+  its minimizer, and does not go back as by column.
 
 `hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
 `src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units

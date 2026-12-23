@@ -983,6 +983,52 @@ TEST_F(MayNotJoin, HeldItComesAfterTheWork) {
     }
 }
 
+// The same without x2, and x1 ends at 0.55. x0 is held, x1 joins, and x0 is released again, as the
+// last one before the second chance. It moves until x1 is at its side. If its next step cannot be
+// made the solve ends there: a label that has moved does not go back.
+TEST_F(MayNotJoin, HeldAndMovedItDoesNotGoBack) {
+    convex = true;
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 0) {
+            no_bound(run);
+            run.own_column = true;
+        }
+    };
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 0.55}}};
+    q.cost = {-2.0, -1.5};
+    const auto late = [this] {
+        return std::count_if(trace.begin(), trace.end(),
+                             [](const TraceEvent &e) { return e.kind == TraceKind::kStep; }) >= 3;
+    };
+    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        for (const bool descent : {false, true}) {
+            SCOPED_TRACE(descent);
+            options.dual_rule = rule;
+            if (descent) {
+                Phase::refuses_end_point = nullptr;
+                Phase::refuses_descent = [&](bool) { return late(); };
+                Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) {
+                    c.falls = c.falls && !late();
+                };
+            } else {
+                Phase::refuses_end_point = late;
+            }
+            const KernelResult r = solve(q, {{1.0, 0.5}, {0.5, 1.0}});
+            EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+            EXPECT_EQ(r.reason, descent ? KernelReason::kDescentUncertified
+                                        : KernelReason::kFeasibilityUncertified)
+                << to_string(r.reason);
+            EXPECT_EQ(released(), (Labels{0, 1, 0}));
+            EXPECT_NEAR(r.x[0], 1.9, 1e-14);
+            EXPECT_EQ(r.x[1], 0.55);
+            EXPECT_EQ(r.optimality.second_ledgers, 0);
+        }
+        Phase::refuses_descent = nullptr;
+        Phase::on_change = nullptr;
+    }
+}
+
 // Two labels that each bring no bound, with a common term: x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 - 3/2 x0
 // - 3/2 x1 from 0. In turns they would come nearer to (1, 1) by a quarter in each round.
 class HeldTogether : public MayNotJoin {
