@@ -98,6 +98,7 @@ else()
         test_optimality_phase.cpp test_quadratic_solves.cpp test_reduced_hessian_run.cpp
         test_reduced_space.cpp test_reduced_start.cpp test_release_ledger.cpp
         test_search_direction.cpp
+        seam/test_dual_rule_seams.cpp
         seam/test_feasibility_kernel_seams.cpp seam/test_finished_point_seams.cpp
         seam/test_label_change_seams.cpp
         seam/test_optimality_phase_seams.cpp
