@@ -506,7 +506,7 @@ class Solve {
 
     Index iterations_ = 0;
 #ifdef HVEN_TESTING
-    Index rounds_ = 0; // of the optimality phase, an iteration has at least one
+    Index rounds_ = 0; // of either phase, an iteration has at least one
 #endif
     Index k_ = 0;
     Index length_ = kExpandLength;

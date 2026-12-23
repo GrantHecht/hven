@@ -1487,6 +1487,7 @@ Solve::Next Solve::iterate() {
     trace(TraceKind::kIteration, -1, static_cast<double>(violated_.size()));
     bool asked_again = false; // the factors were made anew, and nothing else has changed
     for (;;) { // a reset at a phase-1 optimum is followed by a fresh evaluation, with k = 0
+        count_round();
         const Answer answer = price();
         out_.row_sides.withdrawn += asked_again && answer == Answer::kStepped ? 1 : 0;
         asked_again = false;
@@ -1555,9 +1556,8 @@ Solve::Next Solve::iterate() {
 #ifdef HVEN_TESTING
 void Solve::count_round() {
     if (++rounds_ > 4 * (iterations_ + total()) + 100) {
-        throw std::logic_error(fmt::format("QP kernel: {} rounds of the optimality phase in {} "
-                                           "iterations",
-                                           rounds_, iterations_));
+        throw std::logic_error(
+            fmt::format("QP kernel: {} rounds in {} iterations", rounds_, iterations_));
     }
 }
 #endif
