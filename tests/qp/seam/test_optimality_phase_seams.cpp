@@ -1448,7 +1448,7 @@ TEST_F(OptimalityPhaseEnds, ASignThatNeitherBoundShows) {
 }
 
 // The same beside a third variable, whose sign is certain and which the ledger refuses. The open
-// sign is what ends the solve.
+// sign is what ends the solve, after the second ledger.
 TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
     q = Qp{{{1.0, 0.25, 0.0}}, {{-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}, {0.0, 1.0}}};
     q.cost = {-2.0, -0.5 + 0x1p-20, -1.0};
@@ -1460,6 +1460,7 @@ TEST_F(OptimalityPhaseEnds, ASignThatIsOpenCountsBeforeARefusal) {
     EXPECT_EQ(r.status, KernelStatus::kInexact);
     EXPECT_EQ(r.reduced.stops_no_sign, 1);
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
     EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0, 0.0}));
     // A refused label costs no column solve, also if its own sign is the open one.
     Phase::refuses = [](Index l) { return l != 0; };

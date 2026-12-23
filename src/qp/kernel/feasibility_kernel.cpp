@@ -531,7 +531,7 @@ bool Solve::read_phase1_place() {
                                         lower.first(at(n_)), upper.first(at(n_)));
 #ifdef HVEN_TESTING
     if (testing::FeasibilityKernelSeam::on_place) {
-        testing::FeasibilityKernelSeam::on_place(one_.place);
+        testing::FeasibilityKernelSeam::on_place(one_.place, one_.value);
     }
     if (testing::FeasibilityKernelSeam::refuses) {
         return true;

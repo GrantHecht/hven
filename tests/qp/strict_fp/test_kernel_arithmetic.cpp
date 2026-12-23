@@ -1068,6 +1068,29 @@ TEST(KernelArithmetic, AViolationThatIsNotKnownHasInfiniteEnds) {
     }
 }
 
+TEST(KernelArithmetic, AViolationDoesNotDependOnTheCallersRounding) {
+    if (!FpEnvGuard::supported()) {
+        GTEST_SKIP() << "no guard for this environment";
+    }
+    EndCase c;
+    c.row(5.0, {0.1, 0.7}, 6.0);
+    c.row(-1.0, {0.3, -1.1}, 0.1);
+    const std::vector<double> x{12.3, 0.3};
+    const std::vector<double> lower{0.1, 0.7};
+    const std::vector<double> upper{9.7, 1.3};
+    const ObjectiveRange expected = violation_bounds(c.rows(), x, lower, upper);
+    EXPECT_GT(expected.lo, 9.0);
+    const int before = std::fegetround();
+    for (const int mode : {FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
+        SCOPED_TRACE(mode);
+        std::fesetround(mode);
+        const ObjectiveRange r = violation_bounds(c.rows(), x, lower, upper);
+        std::fesetround(before);
+        EXPECT_EQ(r.lo, expected.lo);
+        EXPECT_EQ(r.hi, expected.hi);
+    }
+}
+
 // The sum 1 + 2^-60 rounds to 1; the distance to 1 is 2^-60 all the same. On the stored row.
 TEST(KernelArithmetic, DistancesAreSummedExactly) {
     EndCase c;

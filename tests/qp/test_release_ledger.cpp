@@ -506,6 +506,9 @@ TEST(DegenerateCircle, WhereEveryLabelIsPassedOverASecondLedgerIsBegun) {
     for (const std::vector<Index> &basic : CircleWithoutAWayOn::kStarts) {
         const KernelResult r = CircleWithoutAWayOn(basic).solve();
         expect_optimal(r, {0.04, 0.0, 1.0, 0.0, 0.03, 0.0, 0.0}, 1e-14);
+        // Its resets move nothing: they give no repeat, and only the second ledger leads on.
+        EXPECT_GE(r.counters.resets_a, 1);
+        EXPECT_EQ(r.optimality.releases_repeated, 0);
         EXPECT_EQ(r.optimality.second_ledgers, 1);
         EXPECT_GE(r.optimality.releases_refused, 1);
         EXPECT_GE(r.optimality.ledger_lines, 6);
