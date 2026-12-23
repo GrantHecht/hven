@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_layer.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/price_order.h>
@@ -121,7 +122,13 @@ struct OptimalityState {
     std::vector<double> gradient_error; // by label, of cost_; 0 for a slack
     double tolerance = 0.0;             // of a multiplier in the caller's units, at the present x
     double largest_entry = 0.0;         // of H
-    std::vector<double> column_norm;    // by structural, of the stored columns, rounded up
+    // Under the rules by column, in place of `tolerance`. By structural, of the last evaluation of
+    // the multipliers: the limits, and of the rows that the tests of the end would give the
+    // multiplier 0, sum |a_ij y_i| and their number.
+    std::vector<cert::ColumnLimit> limit;
+    std::vector<double> dropped_sum;
+    std::vector<basis::Index> dropped_count;
+    std::vector<double> column_norm; // by structural, of the stored columns, rounded up
     basis::Index longest_column = 0;
     std::vector<double> weight; // by label (price_rule.h)
 

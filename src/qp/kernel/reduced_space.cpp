@@ -207,11 +207,18 @@ void Solve::keep_stationary() {
     two_.stationary_factorization = f.counters().working_factorizations;
 }
 
-// In the caller's units.
+// The number of rows that share a limit can change between two readings, so that it has no part in
+// the comparison of the two.
 double Solve::largest_reduced_multiplier() const {
     double largest = 0.0;
     for (const Index l : two_.reduced.labels()) {
-        largest = std::max(largest, size_in_callers_units(l, two_.multiplier[at(l)]));
+        const double d = two_.multiplier[at(l)];
+        if (options_.dual_rule == cert::DualRule::kOneScale) {
+            largest = std::max(largest, size_in_callers_units(l, d));
+        } else {
+            const double limit = limit_of(l, Reach::kNewton, Share::kWhole);
+            largest = std::max(largest, limit > 0.0 ? std::abs(d) / limit : kInf);
+        }
     }
     return largest;
 }
@@ -220,7 +227,7 @@ Solve::Work Solve::move_reduced() {
     const std::span<const Index> labels = two_.reduced.labels();
     if (is_stationary() || std::none_of(labels.begin(), labels.end(), [&](Index l) {
             const double d = two_.multiplier[at(l)];
-            return two_.asked ? d != 0.0 : beyond_tolerance(l, d);
+            return two_.asked ? d != 0.0 : beyond_tolerance(l, d, Reach::kNewton);
         })) {
         return Work::kGoOn;
     }
@@ -231,7 +238,7 @@ Solve::Work Solve::move_reduced() {
     }
     if (testing::OptimalityPhaseSeam::is_late && testing::OptimalityPhaseSeam::is_late()) {
         two_.newton_steps = kFullNewtonSteps;
-        two_.newton_size = kInf;
+        two_.newton_size = testing::OptimalityPhaseSeam::late_size;
         two_.curvature = {};
     }
 #endif
@@ -250,7 +257,11 @@ Solve::Work Solve::move_reduced() {
     if (unknown) {
         return stop_undecided(&ReducedCounters::stops_newton);
     }
-    if (many && !(largest_reduced_multiplier() <= kNewtonGain * two_.newton_size)) {
+    // Under the rules by column an infinite quotient has no size that could be halved.
+    const double size = many ? largest_reduced_multiplier() : 0.0;
+    const bool counts = options_.dual_rule == cert::DualRule::kOneScale ||
+                        (is_finite(size) && is_finite(two_.newton_size));
+    if (many && !(counts && size <= kNewtonGain * two_.newton_size)) {
         ++out_.reduced.newton_not_halved; // the other labels have their turn, then the tests
         return Work::kGoOn;
     }
@@ -294,8 +305,8 @@ Solve::Work Solve::thaw() {
     DirectionLine line;
     bool asked = false; // for the bound: within one call the matrix is the same
     for (Index l = 0; l < total(); ++l) {
-        if (state(l) != LabelState::kTemporary || beyond_tolerance(l, two_.multiplier[at(l)]) ||
-            two_.refused[at(l)] != 0) {
+        if (state(l) != LabelState::kTemporary ||
+            beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept) || two_.refused[at(l)] != 0) {
             continue;
         }
         if (two_.reduced.full()) {

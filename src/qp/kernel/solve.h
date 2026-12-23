@@ -322,7 +322,22 @@ class Solve {
     }
     [[nodiscard]] cert::EndPoint end_point_of_step(std::span<const double> x) const;
     [[nodiscard]] double size_in_callers_units(Index l, double multiplier) const;
-    [[nodiscard]] bool beyond_tolerance(Index l, double multiplier) const;
+    // How far a multiplier may be off, by the place that asks (dual_limits.h): m_j, m_j + F_j or
+    // 10 m_j + F_j. With one scale all three are the same number.
+    enum class Reach { kWork, kNewton, kKept };
+    [[nodiscard]] double limit_of_column(Index j, Reach reach) const;
+    // Of a label, for its multiplier in stored units. A slack has the smallest one over the columns
+    // of its row that are tested: the limit of each, shared among the rows that lose their
+    // multiplier there and divided by the entry. +inf without such a column.
+    enum class Share { kAmongDropped, kWhole };
+    [[nodiscard]] double limit_of(Index l, Reach reach, Share share) const;
+    // Not for a slack whose row is needed in no column: the rows that lose their multiplier have
+    // to be beyond the limit of a column together, and this one beyond its share of that.
+    [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
+    // The limits of the columns and the rows that lose their multiplier, after pi_ was read.
+    void read_limits();
+    // Those of the columns that belong to a label, at the present gradient and the last pi_.
+    void renew_limits(Index l);
 
     // kEnd or kReentry.
     Next optimality(Index cap);
@@ -434,6 +449,7 @@ class Solve {
     Work stop_undecided(Index ReducedCounters::*cause, EndOf what = EndOf::kTrial);
     [[nodiscard]] bool is_stationary() const;
     void keep_stationary();
+    // In the caller's units; under the rules by column divided by its limit, +inf without one.
     [[nodiscard]] double largest_reduced_multiplier() const;
     // kGoOn: two_.newton says whether there is a direction, or nothing to do. With two_.asked the
     // step is made for every multiplier but 0, and where it cannot be formed there is nothing to

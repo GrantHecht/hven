@@ -34,6 +34,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -86,6 +87,8 @@ struct OptimalityPhaseSeam {
     /// Asked in the same place: true makes this step the first one that needs the bound, and loses
     /// that.
     static inline thread_local std::function<bool()> is_late{};
+    /// The largest multiplier that the step before this one is said to have had.
+    static inline thread_local double late_size = std::numeric_limits<double>::infinity();
 
     /// Asked before each part of an iteration: true makes this one do nothing but ask for another.
     static inline thread_local std::function<bool()> repeats{};
@@ -110,6 +113,7 @@ struct OptimalityPhaseSeam {
         without_matrix = nullptr;
         loses = nullptr;
         is_late = nullptr;
+        late_size = std::numeric_limits<double>::infinity();
         repeats = nullptr;
     }
 };
