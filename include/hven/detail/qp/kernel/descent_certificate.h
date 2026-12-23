@@ -119,9 +119,15 @@ struct Snap {
 ///   gamma_hi  = (gamma_hat +up E_dot(n, dot_hi(|g_hat|, |d|))) +up dot_hi(eps_g, |d|),
 ///   kappa_hi  = (kappa_hat +up E_dot(n, dot_hi(|d|, |h_d|))) +up dot_hi(|d|, eps_h),
 ///   kappa_lo  = (kappa_hat -dn E_dot(n, dot_hi(|d|, |h_d|))) -dn dot_hi(|d|, eps_h),
-/// so that, when valid and the inputs came from gradient_with_bound / hessian_product_with_bound,
+/// but kappa_hat = kappa_lo = kappa_hi = 0 if no stored entry H_jk has d_j, H_jk and d_k all
+/// different from 0: every term of kappa is then 0. The factors are compared with 0, never their
+/// products: three nonzero factors whose product underflows leave the enclosure above, which then
+/// holds kappa_lo <= 0 < kappa_hi, and choose_step() finds no step for a slope of ordinary size.
+/// h has to be the matrix that h_d and eps_h were formed with.
+/// So, when valid and the inputs came from gradient_with_bound / hessian_product_with_bound,
 /// gamma <= gamma_hi and kappa_lo <= kappa <= kappa_hi. valid is false on a non-finite input or
-/// result, a negative error bound, or n of 2^26 or more.
+/// result, a negative error bound, or n of 2^26 or more. (kappaHi_sound and kappaLo_sound are about
+/// the rounded enclosure; the exact 0 needs no rounding argument.)
 struct LineModel {
     double gamma_hat;
     double gamma_hi;
@@ -130,10 +136,69 @@ struct LineModel {
     double kappa_hi;
     bool valid;
 };
-[[nodiscard]] LineModel bound_line_model(std::span<const double> g_hat,
+[[nodiscard]] LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
                                          std::span<const double> eps_g, std::span<const double> d,
                                          std::span<const double> h_d,
                                          std::span<const double> eps_h);
+
+/// The same enclosures from exact sums, for a line on which the rounded ones do not decide:
+///   gamma = sum_j c_j d_j + sum_jk x_j H_jk d_k,  kappa = sum_jk d_j H_jk d_k,
+/// each formed without rounding (hven::detail::ExactAccumulator), then rounded once to nearest for
+/// gamma_hat and kappa_hat. Each interval is the smallest one with double ends that holds the sum:
+/// a sum that is a double has no width, and one of 2^-1200 is in [0, eta], never [0, 0]. valid is
+/// false if a value is not finite, or an end of an interval.
+[[nodiscard]] LineModel exact_line_model(SymCsrView h, std::span<const double> c,
+                                         std::span<const double> x, std::span<const double> d);
+
+/// The change q(x_plus) - q(x) between two STORED points, from the QP's own c and H and without
+/// rounding, however short the step is. With certify_descent() the rounding of x_plus can hide the
+/// gain of a step of a few units in the last place.
+///   2 (q(x_plus) - q(x)) = sum_j (2 c_j x_plus_j - 2 c_j x_j)
+///                          + sum_jk (x_plus_j H_jk x_plus_k - x_j H_jk x_k)
+/// is formed as one hven::detail::ExactAccumulator. `falls` iff the exact change is negative; `hi`
+/// is the smallest double that is not below it, so it can be 0 although the objective falls. valid
+/// is false, and nothing is said about the sign, if a value is not finite or if twice the change is
+/// beyond the largest double. A term that overflows and cancels does no harm. h as
+/// hessian_entry_bound() accepts it, both triangles stored; without an entry for a linear
+/// objective.
+struct ObjectiveChange {
+    bool valid;
+    bool falls;
+    double hi;
+};
+[[nodiscard]] ObjectiveChange exact_change(SymCsrView h, std::span<const double> c,
+                                           std::span<const double> x,
+                                           std::span<const double> x_plus);
+
+/// lo <= q(x) <= hi for the caller's c and H, from a gradient that is known already: g_hat and
+/// eps_g as gradient_with_bound() gives them for the same c, H and x. By
+///   2 q(x) = sum_j x_j (c_j + (c + H x)_j)
+/// each term is enclosed by outward-rounded operations, and terms with x_j = 0 are left out. The
+/// ends are far apart where large terms cancel. An end that cannot be formed is infinite, as both
+/// are where a value is not finite or an error bound is negative: nothing is known then.
+struct ObjectiveRange {
+    double lo;
+    double hi;
+};
+[[nodiscard]] ObjectiveRange objective_bounds(std::span<const double> c,
+                                              std::span<const double> g_hat,
+                                              std::span<const double> eps_g,
+                                              std::span<const double> x);
+
+/// Whether the slope along the direction of a label is within the tolerance of the label's
+/// multiplier: 2^exponent |slope| <= tolerance *dn |entry|. `entry` is the direction's entry at the
+/// label, so the answer does not depend on the direction's length; `exponent` is that of the row
+/// for a slack, 0 for a structural. A left side that overflows, or a NaN, is not within.
+[[nodiscard]] bool slope_within(double slope, double tolerance, double entry, int exponent);
+
+/// tolerance <= tau max(1, |c|, |H x|), the norms being largest magnitudes: the size a multiplier
+/// may have, in the caller's units, and still count as 0 at this x. Each |(H x)_j| is replaced by a
+/// lower bound (the plain loop's value less its error bound, as in hessian_product_with_bound) and
+/// the product is rounded down: a product with tau that overflows is the largest double, which is
+/// below it. Returns false on a non-finite value of H, c or x, if the sums of H x overflow, or if n
+/// or a row length is 2^26 or more.
+[[nodiscard]] bool scaled_tolerance(SymCsrView h, std::span<const double> c,
+                                    std::span<const double> x, double tau, double &tolerance);
 
 /// The step kinds of the step rule (inertia-controlling active-set practice: Gill, Murray,
 /// Saunders and Wright, "Inertia-controlling methods for general quadratic programming", SIAM
@@ -172,8 +237,8 @@ struct StepChoice {
 ///          +up sum_up_j (BIG_j *up delta_hi_j)
 ///          +up (((0.5 *up h_max) *up S) *up S),
 ///   BIG_j = (|g_hat_j| +up eps_g_j) +up (alpha *up (|h_d_j| +up eps_h_j)),  S = sum_up_j
-///   delta_hi_j, P = (alpha *up alpha) *up kappa_hi if kappa_hi >= 0, else (alpha *dn alpha) *up
-///   kappa_hi,
+///   delta_hi_j, P = (alpha *up alpha) *up kappa_hi if kappa_hi > 0, (alpha *dn alpha) *up
+///   kappa_hi if kappa_hi < 0, and 0 if kappa_hi = 0,
 /// (sum_up: s = 0; s = s +up v_j in index order). `certified` iff alpha > 0, every input and T_hi
 /// are finite, every error bound and h_max are non-negative, and T_hi < 0. t_hi is T_hi (an upper
 /// bound on q(x+) - q(x) whenever it is finite and the inputs are as stated in the file comment),

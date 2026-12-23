@@ -13,12 +13,13 @@ model, kkt, qp, warmstart, solver, trace, ipm, sqp; `bench/` pins the bench inst
 live in `tests/<dir>/support/` and are included from the tests root (`"qp/support/ssn_fixtures.h"`);
 `tests/support/` holds fixtures no component owns. Bench headers are included as `"bench/<h>.h"`
 (repository root, `INCLUDE_BENCH`). Fixture basenames are unique across all `support/`
-directories (the configure refuses a repeat). Also here: `golden_rig/` (below) and `install_smoke/`
+directories (the configure refuses a repeat). Sources in `tests/<dir>/strict_fp/` are compiled
+strict floating-point (CLAUDE.md section 7; `cmake/hven_strict_fp.cmake`). Also here: `golden_rig/` (below) and `install_smoke/`
 (a standalone consumer of an installed package, driven by `scripts/check_install_smoke.sh`).
 
 **Executables.** One `hven_<dir>_tests` per directory, at most one `hven_<dir>_seam_tests` (its
 sources are `tests/<dir>/seam/*.cpp`; the directories with one are linear, kkt, qp, solver, ipm and
-sqp), and `hven_linear_alloc_tests` (replaces global `operator new`, so it needs its own process).
+sqp), `hven_linear_alloc_tests` and `hven_qp_alloc_tests` (each replaces global `operator new`, so it needs its own process).
 `tests/CMakeLists.txt` defines the helpers; `<build>/hven_test_membership.txt` lists which
 executable each source landed in.
 
@@ -1749,6 +1750,182 @@ Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSea
 `hven_ipm_seam_tests`). Cost to production: none; the struct and both reads compile only under
 `HVEN_TESTING`.
 
+## A fourteenth seam, on the QP kernel's basis factorization (0.2.3)
+
+`hven/detail/qp/kernel/basis_factor_seam.h` holds `BasisFactorSeam`: per-thread hooks, compiled only under
+`HVEN_TESTING` and read only by `hven_qp_seam_tests` (`BasisFactorSeams.*`). They sit in
+`src/qp/kernel/basis_factor.cpp`, hven's own Apache-2.0 code around lusol-cpp, where an answer of the LU
+library arrives: no deviation, no `notices/` entry.
+
+* `on_factorize(request)` sees every factorization asked for (which LU object, ladder entry, pivoting,
+  tolerances) and may answer in the library's place. An injected answer leaves the library's object alone and
+  counts as leaving no usable factors.
+* `on_solve(kind, output)` may alter the output of a forward, transposed or spike solve.
+* `on_update(result)` may alter the outcome, the diagonal or the norm of a column replacement.
+* `on_select()` may answer a rectangular pivot selection (a short starting basis, a re-basis) with an overflow
+  or an exhausted storage cap.
+* `on_condition(kappa)` may alter the condition reading `factor_condition()` returns. Finite input can
+  make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
+* `refutes()` is asked before a certified reading is made and may answer that it refutes the basis. A reading
+  bounds its own error, so no altered solve makes it refute a sound basis.
+
+**Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
+place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the
+rank-revealing factorization alone, a residual that fails on fresh factors, the library's misuse statuses.
+**What it is not faithful for:** after an injected update outcome the library's factors are those of the real
+update, so a test may read the labels, the flags and the counters, not solve with the factors. What the library
+itself does is asserted without the seam, in `BasisLuAssumptions.*`.
+
+The same hooks drive the basis layer above it (`BasisLayerSeams.*`): each reaction to an update outcome, the
+rounds of a repair, a re-basis that is given up, and a random run that checks the stated bounds on
+factorizations and removals. `FeasibilityKernelSeams.*` drives the feasibility phases with the same hooks: a
+refactorization inside a pricing pass, a direction that is never finite, a repair before an iteration, a seeded
+start without a factorization, a multiplier that points at a side that does not exist, and a floating-point mode
+that foreign code changed inside the solve.
+
+## A fifteenth seam, on the QP kernel's feasibility phases (0.2.3)
+
+`hven/detail/qp/kernel/feasibility_kernel_seam.h` holds `FeasibilityKernelSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`FeasibilityKernelSeams.*`). They sit in
+`src/qp/kernel/feasibility_kernel.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `after_phase0(x)` may move the point before the first iteration; activities and shifts are then formed at the new
+  point.
+* `on_end_point(x)` may move the point before the end-point tests read it; activities and shifts are then formed
+  at the new point.
+* `refuses_superbasic(label)` answers in the basis layer's place that a label cannot become superbasic, which the
+  layer does for a broken precondition only.
+* `hides_after_release(label)` takes a label off the list of violated sides, once, right after a release.
+* `barred_at_return(label)` says at the return to a saved point that repairs have barred a label.
+* `on_multipliers(pi, updated)` may change the multipliers of phase 1 after the check of their solve. `updated` says
+  whether the factors were updated since they were made.
+* `skips_opening()` leaves out the opening of the snapped pairs, as a wrong order of the late steps of phase 1 would.
+
+**Why it is needed.** The final correction, the release of failing rows, the return and the test of the point put
+back into its bounds are the answer to rare points. A chosen point off its working rows (phase 0 puts the basic
+variables of any start onto them), a refusal by the layer and a column removed twice by repairs between
+a release and the return are not known to follow from any input. A failing row that phase 1 does not see after a
+release cannot follow from one: its violation is above the limit, half the limit makes it a violated row, and the
+rounding error of its activity is below the rest. An error of the multipliers that comes from updated factors is
+rounding noise, so what the factorization before a move of the row sides prevents cannot be shown from input.
+Nor can the check that the row sides are moved only after the opening was tried: the order of the calls sees to it.
+**What it is not faithful for:** `barred_at_return` gives the answer, not the state: the layer's removal counts stay
+as they are, so a test may read which way the return went, not what a later repair would do. The errors that the
+tests give to `on_multipliers` are larger than any an accepted solve leaves: they show what the rule does, not how
+often it is needed.
+
+## A sixteenth seam, on the QP kernel's optimality phase (0.2.4)
+
+`hven/detail/qp/kernel/optimality_phase_seam.h` holds `OptimalityPhaseSeam`: per-thread hooks, compiled only
+under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
+`OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
+`ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `WithoutUnits.*`,
+`LabelTrial.*`, `NoBoundWithTheThird.*`, `RefusedByTheTrial.*`, `Remembered.*`, `WithoutTheBoundOfTheOthers.*`,
+`MayNotJoin.*`, `WithTheRowOfItsColumn.*`, `HeldTogether.*`, `DualRuleSeams.*`, `HeldAgainWithoutAStep.*`,
+`AskedNewtonStep.*`, `AskedStepAtABound.*`, `StepWithinNoise.*`, `Ledger.*`, `LedgerOfPhaseOne.*`, `LeastIndex.*`,
+`PlaceOfPhaseOne.*`, `SecondChance*.*`).
+They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+
+* `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
+  `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
+  updated since they were made. `on_refinement(pi)` may change the multipliers of the second solve, which the
+  rule by column asks for, before they are compared with the first ones, and `on_second_solve(outcome)` the
+  outcome of that solve, so that it has failed. Of the failures of a solve only `kNonfiniteSolve` comes with
+  usable factors.
+* `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
+* `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
+  have barred it.
+* `refuses_descent(exact)` and `refuses_end_point()` answer "not certified" for a step that passed.
+* `on_change(change, label)` may alter the exact change of the objective between the two stored points, which is
+  asked for where a step has no certificate. `label` is the one that stops the step, or -1.
+* `refuses_ray()` says that the report on a ray without a side does not stand.
+* `on_finished_point(x)` may move a finished point before its tests, `on_caps(tests)` may alter those tests, and
+  `on_reading(outcome)` the answer of the basis layer to the last reading of the basis. `on_free(labels)` may alter
+  the list of superbasic labels that the judgement of that point reads from the states.
+* `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if the
+  reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
+  had moved to where it stands.
+* `is_late()` makes a Newton step the first one that needs the bound of the curvature, and `late_size` says how
+  large the largest multiplier was before the step in front of it.
+* `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
+  away, as if the reduced Hessian were not positive definite. `without_bound()` does the same with the bound alone.
+  `on_bound(labels, kept)` is told before each part of an iteration what is kept of the last bound.
+* `holds_back(label)` may keep a label out of the first choice of the labels that move together, so that it has to
+  join by itself, and `on_trial(run, label)` may alter what is found for it then. Where several labels join together
+  the run is over all of them, and `label` is the first.
+* `own_column_ends_with_the_basis` ends the refusal of a label for the error of its own column where the basis changes,
+  as every other refusal ends there.
+* `ledger` leaves the ledger of releases out, or its refusals alone, `ledger_lines` gives it room for a few lines, and
+  `free_releases` says how many releases after a milestone are not read, in both phases: with 0 each one is.
+  `refuses(label)` refuses the release of a label as a line would, where the release is read.
+* `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
+  known that goes in a circle there, and the limit that ends one (`rounds_of_an_iteration()`) must be shown to end
+  it.
+
+Under `HVEN_TESTING` the solve also counts the rounds of the optimality phase, of which an iteration has at least
+one, and throws `std::logic_error` above `4 (iterations + n + m) + 100`: the iteration limit does not end a circle
+that counts no iteration, and a test must not hang in one.
+
+**Why it is needed.** A solve that is off by much is caught by its own check, so how far updated factors put a
+multiplier off is rounding noise, and what the rule against ends on such factors prevents cannot be shown from
+input. The same holds for a rate that is noise on a bound, a step refused at a chosen place, and a column that
+repairs have barred just before it is to enter. **What it is not faithful for:** a barred column is an answer,
+not the layer's state, as for `barred_at_return` above; and an error in `pi` as large as the tests use is larger
+than any an accepted solve leaves, so those tests show what the rule does, not how often it is needed. A stop at a
+chosen place shows what is said of the point there, not that the loop would have to stop.
+
+**Paths without a test.** No input is known that takes these, and no hook above leads to them:
+
+* A held label is refused because its curvature has no certified sign, is released, and at the minimizer along its
+  line, where the curvature has one, gets the trial that it did not have before. Between the two the labels of the
+  factor would have to change so that the sign becomes certain, but each label that joins makes the curvature
+  smaller, and its error does not shrink with it. `on_direction` changes only the direction that is followed, not
+  the one that is read when a label asks to join.
+* With one scale, a label that is released when no other is left has a slope within the tolerance and no sign of its
+  curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
+  leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
+  its minimizer, and does not go back as by column.
+* A label that is released when no other is left stays the last one if new factors are made and the same label is
+  released again in the same iteration (`MayNotJoin.TheLastIsStillTheLastOnFreshFactors`). That this holds for no other
+  label, and not in a later iteration, has no test. Without either limit such a label would go back once more before the
+  second chance, where the solve now ends.
+* At the minimizer along its line, where a label gets no bound or finds the factor full, it is held. It is marked as
+  one not to be tried again in the same place only if it had been held before and has not moved. No test shows what
+  a mark on the others would do. Such a label is wanted again there only if its multiplier is still beyond the limit
+  for work: by rounding, or, if it has not moved, because it is within the larger limit up to which a label is kept.
+  If the factor is full, its second release ends the solve with `kSuperbasicLimit`; marked, it would be passed over,
+  and the end could be `kInexact`. If the factor has room, the second release can make a step; marked, it could cost
+  the second chance or, if that is spent, the answer. A false answer is not in danger: the finished point is tested
+  without the marks. For a label that is held because another side was added there is a test,
+  `ALabelHeldAtAnotherSideIsNotSetAside`.
+
+**Rules without a test of their own.** Tests run this code, but none would fail without the rule:
+
+* The last question before an end is put only to held labels whose multiplier is within the limit up to which a label is
+  kept. No test shows what it would do to the others whose refusal still stands. Without that refusal a label asks for
+  its place in the factor again: if the factor is full, its second time at its minimizer ends the solve with
+  `kSuperbasicLimit`, where it is now held. It would also be released before its turn.
+* A held label with whose multiplier the end passes is left out before the ledger of releases is asked. No test shows
+  the other order. A ledger that refuses such a label takes no milestone from then on: it stays in force to the end,
+  costs its time again, and can refuse later releases.
+* A label at a side is released in its order whether or not a trial has refused it. No test shows what the rule for held
+  labels would do to it: it would be left as it is where the end passes with its multiplier. The point would still be
+  within its limits, but the objective could be larger. If the finished point drops the multiplier of a row that the
+  loop still counts, the point could also fail its test (`cert::passing_limit()`).
+* The step of a label that is released when no other is left may be dropped for the second chance only before the label
+  has moved. No test shows this for one that has moved to a side of a basic label where no column can enter the basis:
+  the end is `kBasis`, and without the condition the label would be held and the solve go on.
+
+`hven/detail/qp/kernel/reduced_unit_seam.h` holds `ReducedUnitSeam`, one per-thread switch under the same terms, in
+`src/qp/kernel/reduced_hessian_run.cpp`: `every_unit_is_one` forms the bound of the reduced Hessian without units
+(`RunInUnits.*`, `WithoutUnits.*`). The factor and the directions have to be the same with and without them, and
+that is seen only beside a run without. `compares` forms the bound of every run once more without units, from the
+same solutions, and counts the runs in which one of the two alone has a bound. **What it is not faithful for:** the
+test of a pivot before a label joins, which then compares mixed numbers: the labels in the factor have the unit 1 and
+the new one its own. It is a forecast, and no bound rests on it, but the solve is not always that of a kernel without
+units. `compares` does not count a run that ends before the test of the eigenvalue.
+
 ## The linear injectors through the public handles (M8)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),
@@ -2856,6 +3033,7 @@ Two kinds of process stay separate, as they must:
 | `hven_ipm_seam_tests` | the IPM dense guard seam; whole library from `hven_testing_library` | `ipm/seam/test_ipm_dense_guard_seams.cpp` |
 | `hven_sqp_seam_tests` | the equality-basis and ladder seams; whole library from `hven_testing_library` | `sqp/seam/test_sqp_equality_basis_seams.cpp`, `sqp/seam/test_sqp_ladder_seams.cpp` |
 | `hven_linear_alloc_tests` | the dense arm's allocation-free hot path; replaces the global `operator new` and wraps malloc at link time (formerly `hven_dense_alloc_tests`) | `linear/test_dense_arm_allocation.cpp` |
+| `hven_qp_alloc_tests` | the QP kernel's strict functions obtain and release no memory while their floating-point guard stands; replaces the global `operator new` | `qp/test_strict_fp_allocation.cpp` |
 
 At most one seam executable per directory; each is defined by `hven_add_seam_executable`, which defines `HVEN_TESTING`
 target-wide, never links `hven::hven`, and registers itself so that `hven_check_seam_targets()` fails the configure if

@@ -12,6 +12,7 @@
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/walk/exact_sum.h>
 
 // Every bound below is a chain of single IEEE operations whose direction the formula fixes, and
 // the step x + alpha d is a product followed by a sum; a reassociation, contraction (fused
@@ -284,6 +285,66 @@ HVEN_CERT_NOINLINE bool product_body(const SymCsrView &h, std::span<const double
     return true;
 }
 
+HVEN_CERT_NOINLINE ObjectiveRange objective_body(std::span<const double> c,
+                                                 std::span<const double> g_hat,
+                                                 std::span<const double> eps_g,
+                                                 std::span<const double> x) {
+    constexpr ObjectiveRange kUnknown{-std::numeric_limits<double>::infinity(),
+                                      std::numeric_limits<double>::infinity()};
+    if (!finite_span(c) || !finite_span(g_hat) || !finite_span(eps_g) || !finite_span(x)) {
+        return kUnknown;
+    }
+    double lo = 0.0;
+    double hi = 0.0;
+    for (std::size_t j = 0; j < x.size(); ++j) {
+        if (eps_g[j] < 0.0) {
+            return kUnknown;
+        }
+        if (x[j] == 0.0) {
+            continue;
+        }
+        const double low = add_dn(c[j], sub_dn(g_hat[j], eps_g[j]));
+        const double high = add_up(c[j], add_up(g_hat[j], eps_g[j]));
+        lo = add_dn(lo, mul_dn(x[j], x[j] > 0.0 ? low : high));
+        hi = add_up(hi, mul_up(x[j], x[j] > 0.0 ? high : low));
+    }
+    lo = mul_dn(0.5, lo);
+    hi = mul_up(0.5, hi);
+    return {lo, hi}; // an end can only be infinite away from the other one
+}
+
+HVEN_CERT_NOINLINE bool scaled_tolerance_body(const SymCsrView &h, std::span<const double> c,
+                                              std::span<const double> x, double tau,
+                                              double &tolerance) {
+    if (h.n >= kMaxCertTerms || !finite_values(h) || !finite_span(c) || !finite_span(x)) {
+        return false;
+    }
+    double scale = 1.0;
+    for (const double v : c) {
+        scale = std::fmax(scale, std::fabs(v));
+    }
+    for (Index j = 0; j < h.n; ++j) {
+        const Index r = h.outer[j + 1] - h.outer[j];
+        if (r >= kMaxCertTerms) {
+            return false;
+        }
+        double s = 0.0;
+        double a = 0.0; // dot_hi(|H_j.|, |x|)
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const double prod = h.values[p] * x[h.inner[p]];
+            s = s + prod;
+            a = add_up(a, mul_up(std::fabs(h.values[p]), std::fabs(x[h.inner[p]])));
+        }
+        const double e = add_up(mul_up(gamma_up(r), a), eta_times(r));
+        if (!std::isfinite(s) || !std::isfinite(e)) {
+            return false;
+        }
+        scale = std::fmax(scale, sub_dn(std::fabs(s), e));
+    }
+    tolerance = mul_dn(tau, scale);
+    return std::isfinite(tolerance);
+}
+
 // ---- the line model ------------------------------------------------------------------------
 
 LineModel invalid_model() { return {kNaN, kNaN, kNaN, kNaN, kNaN, false}; }
@@ -307,9 +368,24 @@ double dot_hi(std::span<const double> a, std::span<const double> b) {
     return s;
 }
 
-HVEN_CERT_NOINLINE LineModel line_body(std::span<const double> g_hat, std::span<const double> eps_g,
-                                       std::span<const double> d, std::span<const double> h_d,
-                                       std::span<const double> eps_h) {
+/// Whether a term d_j H_jk d_k of the curvature has three nonzero factors.
+bool has_curvature_term(const SymCsrView &h, std::span<const double> d) {
+    for (Index j = 0; j < h.n; ++j) {
+        if (d[j] == 0.0) {
+            continue;
+        }
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            if (h.values[p] != 0.0 && d[h.inner[p]] != 0.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+HVEN_CERT_NOINLINE LineModel line_body(const SymCsrView &h, std::span<const double> g_hat,
+                                       std::span<const double> eps_g, std::span<const double> d,
+                                       std::span<const double> h_d, std::span<const double> eps_h) {
     const auto n = static_cast<Index>(d.size());
     if (n >= kMaxCertTerms || !finite_span(g_hat) || !finite_span(d) || !finite_span(h_d) ||
         !finite_nonneg_span(eps_g) || !finite_nonneg_span(eps_h)) {
@@ -327,6 +403,9 @@ HVEN_CERT_NOINLINE LineModel line_body(std::span<const double> g_hat, std::span<
     const double e_kappa = e_dot(n, p_kappa);
     m.kappa_hi = add_up(add_up(m.kappa_hat, e_kappa), d_h);
     m.kappa_lo = sub_dn(sub_dn(m.kappa_hat, e_kappa), d_h);
+    if (!has_curvature_term(h, d)) {
+        m.kappa_hat = m.kappa_lo = m.kappa_hi = 0.0;
+    }
 
     m.valid = std::isfinite(m.gamma_hat) && std::isfinite(p_gamma) && std::isfinite(d_g) &&
               std::isfinite(m.gamma_hi) && std::isfinite(m.kappa_hat) && std::isfinite(p_kappa) &&
@@ -341,6 +420,81 @@ HVEN_CERT_NOINLINE LineModel line_body(std::span<const double> g_hat, std::span<
 // ---- the step rule -------------------------------------------------------------------------
 
 constexpr StepChoice kNoStep{StepKind::kNoCertifiedStep, 0.0};
+
+/// The sum rounded to nearest, and the smallest interval with double ends that holds it.
+struct Enclosure {
+    double lo;
+    double value;
+    double hi;
+};
+Enclosure enclose(ExactAccumulator &sum) {
+    const double v = sum.value();
+    if (!std::isfinite(v)) {
+        return {kNaN, kNaN, kNaN};
+    }
+    sum.add_product({v}, true); // what the rounding left out
+    const ExactSign rest = sum.sign();
+    return {rest == ExactSign::kNegative ? pred(v) : v, v,
+            rest == ExactSign::kPositive ? succ(v) : v};
+}
+
+HVEN_CERT_NOINLINE LineModel exact_line_body(const SymCsrView &h, std::span<const double> c,
+                                             std::span<const double> x, std::span<const double> d) {
+    if (!finite_span(c) || !finite_span(x) || !finite_span(d)) {
+        return invalid_model();
+    }
+    ExactAccumulator gamma;
+    ExactAccumulator kappa;
+    for (Index j = 0; j < h.n; ++j) {
+        gamma.add_product({c[j], d[j]});
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const double v = h.values[p];
+            if (!std::isfinite(v)) {
+                return invalid_model();
+            }
+            gamma.add_product({x[j], v, d[h.inner[p]]});
+            kappa.add_product({d[j], v, d[h.inner[p]]});
+        }
+    }
+    const Enclosure g = enclose(gamma);
+    const Enclosure k = enclose(kappa);
+    if (!std::isfinite(g.hi) || !std::isfinite(k.lo) || !std::isfinite(k.hi)) {
+        return invalid_model();
+    }
+    return {g.value, g.hi, k.value, k.lo, k.hi, true};
+}
+
+HVEN_CERT_NOINLINE ObjectiveChange change_body(const SymCsrView &h, std::span<const double> c,
+                                               std::span<const double> x,
+                                               std::span<const double> x_plus) {
+    constexpr ObjectiveChange kNoAnswer{false, false, kNaN};
+    if (!finite_span(c) || !finite_span(x) || !finite_span(x_plus)) {
+        return kNoAnswer;
+    }
+    ExactAccumulator twice; // refuses an entry of H that is not finite, also beside a 0
+    for (Index j = 0; j < h.n; ++j) {
+        twice.add_product({2.0, c[j], x_plus[j]});
+        twice.add_product({2.0, c[j], x[j]}, true);
+        for (Index p = h.outer[j]; p < h.outer[j + 1]; ++p) {
+            const Index k = h.inner[p];
+            twice.add_product({x_plus[j], h.values[p], x_plus[k]});
+            twice.add_product({x[j], h.values[p], x[k]}, true);
+        }
+    }
+    const bool falls = twice.sign() == ExactSign::kNegative;
+    const Enclosure e = enclose(twice);
+    if (!std::isfinite(e.value) || !std::isfinite(e.hi)) {
+        return kNoAnswer;
+    }
+    // Half of a double is one, unless it is subnormal: then the next one up.
+    const double half = 0.5 * e.hi;
+    return {true, falls, 2.0 * half < e.hi ? succ(half) : half};
+}
+
+HVEN_CERT_NOINLINE bool slope_body(double slope, double tolerance, double entry, int exponent) {
+    const double size = std::ldexp(std::fabs(slope), exponent);
+    return std::isfinite(size) && size <= mul_dn(tolerance, std::fabs(entry));
+}
 
 HVEN_CERT_NOINLINE StepChoice step_body(const LineModel &m, double alpha_max) {
     if (!m.valid || std::isnan(alpha_max) || alpha_max < 0.0 || !std::isfinite(m.gamma_hi) ||
@@ -419,9 +573,14 @@ HVEN_CERT_NOINLINE DescentReading descent_body(double alpha, const LineModel &m,
         !finite_nonneg_span(eps_h) || !finite_nonneg_span(delta_hi)) {
         return refused;
     }
-    // P: the upper end of alpha^2 kappa_hi over alpha^2 in [alpha *dn alpha, alpha *up alpha].
-    const double p = m.kappa_hi >= 0.0 ? mul_up(mul_up(alpha, alpha), m.kappa_hi)
-                                       : mul_up(mul_dn(alpha, alpha), m.kappa_hi);
+    // P: the upper end of alpha^2 kappa_hi over alpha^2 in [alpha *dn alpha, alpha *up alpha]; 0
+    // for kappa_hi = 0, also where alpha *up alpha is not finite.
+    double p = 0.0;
+    if (m.kappa_hi > 0.0) {
+        p = mul_up(mul_up(alpha, alpha), m.kappa_hi);
+    } else if (m.kappa_hi < 0.0) {
+        p = mul_up(mul_dn(alpha, alpha), m.kappa_hi);
+    }
     const double line = add_up(mul_up(alpha, m.gamma_hi), mul_up(0.5, p));
     double first_order = 0.0; // sum_up_j BIG_j *up delta_hi_j
     double s = 0.0;           // sum_up_j delta_hi_j
@@ -494,6 +653,19 @@ bool gradient_with_bound(SymCsrView h, std::span<const double> g, std::span<cons
     return gradient_body(h, g, x, g_hat, eps_g);
 }
 
+ObjectiveRange objective_bounds(std::span<const double> c, std::span<const double> g_hat,
+                                std::span<const double> eps_g, std::span<const double> x) {
+    const auto n = static_cast<Index>(x.size());
+    check_size(c.size(), n, "c");
+    check_size(g_hat.size(), n, "g_hat");
+    check_size(eps_g.size(), n, "eps_g");
+    if (!FpEnvGuard::supported()) {
+        return {-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+    }
+    const FpEnvGuard guard;
+    return objective_body(c, g_hat, eps_g, x);
+}
+
 bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::span<double> h_d,
                                 std::span<double> eps_h) {
     check_csr(h);
@@ -507,19 +679,66 @@ bool hessian_product_with_bound(SymCsrView h, std::span<const double> d, std::sp
     return product_body(h, d, h_d, eps_h);
 }
 
-LineModel bound_line_model(std::span<const double> g_hat, std::span<const double> eps_g,
-                           std::span<const double> d, std::span<const double> h_d,
-                           std::span<const double> eps_h) {
-    const auto n = static_cast<Index>(d.size());
-    check_size(g_hat.size(), n, "g_hat");
-    check_size(eps_g.size(), n, "eps_g");
-    check_size(h_d.size(), n, "h_d");
-    check_size(eps_h.size(), n, "eps_h");
+LineModel bound_line_model(SymCsrView h, std::span<const double> g_hat,
+                           std::span<const double> eps_g, std::span<const double> d,
+                           std::span<const double> h_d, std::span<const double> eps_h) {
+    check_csr(h);
+    check_size(d.size(), h.n, "d");
+    check_size(g_hat.size(), h.n, "g_hat");
+    check_size(eps_g.size(), h.n, "eps_g");
+    check_size(h_d.size(), h.n, "h_d");
+    check_size(eps_h.size(), h.n, "eps_h");
     if (!FpEnvGuard::supported()) {
         return invalid_model();
     }
     const FpEnvGuard guard;
-    return line_body(g_hat, eps_g, d, h_d, eps_h);
+    return line_body(h, g_hat, eps_g, d, h_d, eps_h);
+}
+
+LineModel exact_line_model(SymCsrView h, std::span<const double> c, std::span<const double> x,
+                           std::span<const double> d) {
+    check_csr(h);
+    check_size(c.size(), h.n, "c");
+    check_size(x.size(), h.n, "x");
+    check_size(d.size(), h.n, "d");
+    if (!FpEnvGuard::supported()) {
+        return invalid_model();
+    }
+    const FpEnvGuard guard;
+    return exact_line_body(h, c, x, d);
+}
+
+ObjectiveChange exact_change(SymCsrView h, std::span<const double> c, std::span<const double> x,
+                             std::span<const double> x_plus) {
+    check_csr(h);
+    check_size(c.size(), h.n, "c");
+    check_size(x.size(), h.n, "x");
+    check_size(x_plus.size(), h.n, "x_plus");
+    if (!FpEnvGuard::supported()) {
+        return {false, false, kNaN};
+    }
+    const FpEnvGuard guard;
+    return change_body(h, c, x, x_plus);
+}
+
+bool slope_within(double slope, double tolerance, double entry, int exponent) {
+    if (!FpEnvGuard::supported()) {
+        return false;
+    }
+    const FpEnvGuard guard;
+    return slope_body(slope, tolerance, entry, exponent);
+}
+
+bool scaled_tolerance(SymCsrView h, std::span<const double> c, std::span<const double> x,
+                      double tau, double &tolerance) {
+    check_csr(h);
+    check_size(c.size(), h.n, "c");
+    check_size(x.size(), h.n, "x");
+    if (!FpEnvGuard::supported()) {
+        return false;
+    }
+    const FpEnvGuard guard;
+    return scaled_tolerance_body(h, c, x, tau, tolerance);
 }
 
 StepChoice choose_step(const LineModel &m, double alpha_max) {

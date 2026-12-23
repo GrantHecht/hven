@@ -11,8 +11,8 @@
 /// the run-time FP-environment guard, outward-rounded scalar
 /// operations, the constant Gamma(k), and the bulk-kernel error bounds BK-DOT / BK-ABS / BK-NRM.
 ///
-/// Every function here is defined in a strict-FP translation unit (src/qp/kernel/fp_outward.cpp,
-/// compiled -fno-fast-math -ffp-contract=off like exact_sum.cpp) and is correct only under
+/// Every function here is defined in a strict-FP translation unit (fp_outward.cpp under
+/// src/strict_fp/qp/kernel/, compiled like exact_sum.cpp) and is correct only under
 /// round-to-nearest-even with gradual underflow: call it inside an FpEnvGuard scope. The
 /// certificate modules' public entry points construct the guard themselves.
 ///
@@ -23,7 +23,9 @@
 
 namespace hven::detail::cert {
 
-using Index = std::ptrdiff_t;
+/// The same type as basis::Index on every platform. (std::ptrdiff_t is another type of the same
+/// width on macOS, and spans of the two do not convert.)
+using Index = std::int64_t;
 
 /// Unit roundoff of binary64, u = 2^-53.
 inline constexpr double kUnitRoundoff = 0x1p-53;
@@ -37,6 +39,11 @@ inline constexpr Index kMaxCertTerms = Index{1} << 26;
 /// denormals-are-zero (x86-64: MXCSR bits 15 and 6; AArch64: FPCR bit 24, plus the FEAT_AFP bits
 /// FIZ and AH), and restores the saved state on destruction. Where no implementation exists
 /// (supported() == false) the guard does nothing and every certificate reports invalid.
+///
+/// The destructor puts back the word it found, so a change of the mode that foreign code makes
+/// while a guard stands would be hidden from the solve. No foreign code runs under one; a replaced
+/// operator new or delete is foreign code too. A function that needs a work array therefore creates
+/// it before its guard, which also releases it after.
 class FpEnvGuard {
   public:
     FpEnvGuard() noexcept;
@@ -51,6 +58,58 @@ class FpEnvGuard {
 
   private:
     std::uint64_t saved_ = 0;
+};
+
+/// The floating-point mode of a whole solve, also outside the certificates: the tests of a bound
+/// have tolerance 0 there, and a violation can be subnormal. On the calling thread it switches off
+/// flush-to-zero and denormals-are-zero and masks every floating-point exception (the solve forms
+/// infinities on purpose and tests for them). The rounding mode is not changed, only tested. The
+/// destructor puts the caller's control word back as it was, exception flags included: what the
+/// solve raised is not reported. (x86-64: MXCSR; AArch64: FPCR and FPSR.)
+///
+/// It stands before the data is looked at: comparing a NaN raises an exception. The function that
+/// holds one does no floating-point arithmetic and calls the work out of line, or
+/// the compiler could move an operation across the change.
+class SolveFpGuard {
+  public:
+    SolveFpGuard() noexcept;
+    ~SolveFpGuard();
+    SolveFpGuard(const SolveFpGuard &) = delete;
+    SolveFpGuard &operator=(const SolveFpGuard &) = delete;
+    SolveFpGuard(SolveFpGuard &&) = delete;
+    SolveFpGuard &operator=(SolveFpGuard &&) = delete;
+
+    /// Whether the thread is, and was at every earlier call, in the mode the solve needs: no
+    /// flushing of subnormals, round to nearest, every exception masked. The first "no" is kept:
+    /// it stays the answer whatever the register says later. After a "no" flushing is off and the
+    /// exceptions are masked again, so that what is left to do neither traps nor loses a subnormal
+    /// number. Always false where there is no guard for the target.
+    [[nodiscard]] bool holds() noexcept;
+
+    /// The caller's mode for the time of a call of the caller's code. It asks holds() first,
+    /// because setting the mode anew afterwards would hide that it was lost before. What the code
+    /// leaves is the caller's mode from then on; then the solve's is set again, also if the code
+    /// throws.
+    class Suspended {
+      public:
+        explicit Suspended(SolveFpGuard &guard) noexcept;
+        ~Suspended();
+        Suspended(const Suspended &) = delete;
+        Suspended &operator=(const Suspended &) = delete;
+        Suspended(Suspended &&) = delete;
+        Suspended &operator=(Suspended &&) = delete;
+
+      private:
+        SolveFpGuard &guard_;
+    };
+
+  private:
+    static void set_mode() noexcept;
+    void enter() noexcept;
+    void leave() const noexcept;
+    std::uint64_t control_ = 0;
+    [[maybe_unused]] std::uint64_t status_ = 0; // AArch64: FPSR
+    bool lost_ = false;                         // holds() has said no
 };
 
 /// Next double above v on the bit pattern: succ(+inf) = +inf, succ(-0) = succ(+0) = eta,

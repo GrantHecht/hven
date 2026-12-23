@@ -85,6 +85,7 @@
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
+#include <hven/detail/qp/dual_factors.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/detail/qp/working_set.h>
@@ -95,8 +96,7 @@ namespace hven::detail {
 
 /// tau_P = kCertificateRowFactor * feasibility_tol (the classifier's structural margin factor).
 inline constexpr double kCertificateRowFactor = 10.0;
-/// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol.
-inline constexpr double kCertificateStationarityFactor = 10.0;
+// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol (detail/qp/dual_factors.h).
 /// tau_C = kCertificateComplementarityFactor * feasibility_tol (the polish's complementarity
 /// factor).
 inline constexpr double kCertificateComplementarityFactor = 100.0;

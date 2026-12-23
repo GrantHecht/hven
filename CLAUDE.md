@@ -307,28 +307,26 @@ no exceptions:
   above, not an exception to it. See
   `docs/notes/2026-08-15-m3-phase-c-plan.md` §0 and §6 U0.
 - **One exception to that regime: strict floating point** (owner ruling,
-  2026-12-19). The closed list is exactly: the QP kernel's certificate
-  translation units `src/qp/kernel/fp_outward.cpp`,
-  `src/qp/kernel/rank_certificate.cpp` and
-  `src/qp/kernel/descent_certificate.cpp`; their test files
-  `tests/qp/test_rank_certificate.cpp`,
-  `tests/qp/test_descent_certificate.cpp` and `tests/qp/test_lusol_smoke.cpp`
-  (which must reproduce the arithmetic bit for bit); the exact Farkas
-  recheck's summation `src/qp/walk/exact_sum.cpp` (the precedent, already
-  strict); and the vendored LU library target `lusol` (`dep/lusol-cpp`).
-  These compile with no fast-math-class flag and no contraction, because
-  their correctness arguments assume IEEE binary64
+  2026-12-19). Strict floating-point code lives in the strict directories,
+  `src/strict_fp/` and `tests/qp/strict_fp/`: every `.cpp` under them
+  compiles with no fast-math-class flag and no contraction, and nothing
+  outside them does, except the vendored LU library target `lusol`
+  (`dep/lusol-cpp`). Today's members: the QP kernel's certificate
+  translation units `fp_outward.cpp`, `rank_certificate.cpp` and
+  `descent_certificate.cpp` (`src/strict_fp/qp/kernel/`); the exact Farkas
+  recheck's summation `src/strict_fp/qp/walk/exact_sum.cpp`; and the test
+  files `test_rank_certificate.cpp`, `test_descent_certificate.cpp` and
+  `test_lusol_smoke.cpp` (`tests/qp/strict_fp/`, which must reproduce the
+  arithmetic bit for bit). Their correctness arguments assume IEEE binary64
   round-to-nearest evaluation, one operation at a time, without
-  contraction or reassociation. The list is **closed**: it lives in
-  `cmake/hven_strict_fp.cmake`, whose configure-time check fails if a
-  listed unit loses its strict options or carries a forbidden flag, or if
-  anything off the list is compiled strict. An addition needs the same
-  owner approval, with one standing approval (owner, 2026-12-19): a
-  further certificate module of the QP kernel, and the test file that
-  checks it, may be added to the list without a separate request. The
-  list stays closed and checked at configure time; such an addition is
-  still made explicitly in `cmake/hven_strict_fp.cmake` and in this list.
-  Anything outside that category still needs the owner's approval.
+  contraction or reassociation. `cmake/hven_strict_fp.cmake` builds these
+  targets, and its configure-time check fails if one loses its strict
+  options or strict code is compiled any other way. Adding a file to a
+  strict directory needs the same owner approval, with one standing
+  approval (owner, 2026-12-19): a further certificate module of the QP
+  kernel, and the test file that checks it, may be added without a separate
+  request; this list is updated with it. Anything outside that category
+  still needs the owner's approval.
 
 ## 8. Process rules for agents
 

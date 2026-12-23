@@ -7,14 +7,15 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level, except test_rank_certificate.cpp, test_descent_certificate.cpp and
-# test_lusol_smoke.cpp (strict-FP, below).
+# Flags: the project's level, except the sources in strict_fp/ (strict floating point, below).
 ################################################################################
 
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
+    test_basis_factor.cpp
+    test_basis_layer.cpp
+    test_basis_lu_assumptions.cpp
     test_degeneracy_bands.cpp
-    test_descent_certificate.cpp
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
@@ -33,7 +34,6 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
-    test_lusol_smoke.cpp
     test_qp_boundary_refusals.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
@@ -45,7 +45,6 @@ list(APPEND _hven_qp_sources
     test_qp_warm_start.cpp
     test_terminal_certificate_gate.cpp
     test_qp_ws_independence.cpp
-    test_rank_certificate.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
     test_stationarity_witness.cpp
@@ -56,6 +55,64 @@ list(APPEND _hven_qp_sources
     test_walk_kernel_fix.cpp
     test_walk_polish_stale_face.cpp
 )
+
+# The active-set kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
+set(_hven_qp_kernel_seam_sources)
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    list(APPEND _hven_qp_sources
+        test_dual_rule.cpp
+        test_exact_terminal.cpp
+        test_feasibility_kernel.cpp
+        test_finished_point.cpp
+        test_kernel_crash.cpp
+        test_kernel_expand.cpp
+        test_kernel_far_sides.cpp
+        test_kernel_optimality_ratio.cpp
+        test_kernel_problem.cpp
+        test_kernel_price_rule.cpp
+        test_known_answers.cpp
+        test_kernel_proofs.cpp
+        test_kernel_row_sides.cpp
+        test_kernel_rules_compared.cpp
+        test_optimality_phase.cpp
+        test_quadratic_solves.cpp
+        test_reduced_hessian_run.cpp
+        test_reduced_space.cpp
+        test_reduced_start.cpp
+        test_release_ledger.cpp
+        test_search_direction.cpp
+    )
+    set(_hven_qp_kernel_seam_sources seam/test_dual_rule_seams.cpp
+        seam/test_feasibility_kernel_seams.cpp
+        seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
+        seam/test_label_trial_seams.cpp seam/test_optimality_phase_seams.cpp
+        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
+        seam/test_release_ledger_seams.cpp)
+else()
+    _hven_claim_test_sources(hven_qp_tests test_dual_rule.cpp test_exact_terminal.cpp
+        test_feasibility_kernel.cpp test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
+        test_kernel_optimality_ratio.cpp test_kernel_problem.cpp test_kernel_price_rule.cpp
+        test_kernel_far_sides.cpp test_kernel_proofs.cpp test_kernel_row_sides.cpp
+        test_kernel_rules_compared.cpp
+        test_known_answers.cpp
+        test_optimality_phase.cpp test_quadratic_solves.cpp test_reduced_hessian_run.cpp
+        test_reduced_space.cpp test_reduced_start.cpp test_release_ledger.cpp
+        test_search_direction.cpp
+        seam/test_dual_rule_seams.cpp
+        seam/test_feasibility_kernel_seams.cpp seam/test_finished_point_seams.cpp
+        seam/test_label_change_seams.cpp seam/test_label_trial_seams.cpp
+        seam/test_optimality_phase_seams.cpp
+        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
+        seam/test_release_ledger_seams.cpp)
+endif()
+# ... and none of its files compiles where NaN and infinity are assumed away.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
+    add_test(NAME KernelBuildMode.RefusesFiniteMathOnly
+        COMMAND ${CMAKE_CXX_COMPILER} -x c++ -ffinite-math-only -fsyntax-only
+                "${HVEN_REPO_ROOT}/src/qp/kernel/build_mode.h")
+    set_tests_properties(KernelBuildMode.RefusesFiniteMathOnly PROPERTIES
+        PASS_REGULAR_EXPRESSION "not available in a build with HVEN_FP_MODE=FAST")
+endif()
 
 hven_add_test_executable(hven_qp_tests
     SOURCES ${_hven_qp_sources}
@@ -71,24 +128,24 @@ hven_add_test_executable(hven_qp_tests
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")
 
-# test_rank_certificate.cpp generates its cases with floating-point code (Householder, R^-1, least
-# squares) whose results must be bit-identical in every build type and on every platform -- its
-# RankCertDeterminism hash pins assert it -- so it is compiled strict-FP, like the module it tests
-# (cmake/hven_strict_fp.cmake, the closed list of CLAUDE.md section 7). Appended after the target's
-# flags, so it wins.
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_rank_certificate.cpp")
-# test_descent_certificate.cpp likewise: its case generators must give the same doubles in every
-# build and on every platform (its DescentCertDeterminism hash pins assert it).
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_descent_certificate.cpp")
-
-# test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly: hven links it
-# PRIVATE, so its headers reach this executable only through its own link. Compiled strict-FP
-# like the library it calls (the closed list of CLAUDE.md section 7).
+# The strict floating-point sources of this executable, strict_fp/*.cpp (CLAUDE.md section 7):
+#   - test_rank_certificate.cpp and test_descent_certificate.cpp generate their cases with
+#     floating-point code (Householder, R^-1, least squares) whose results must be bit-identical in
+#     every build type and on every platform (their determinism hash pins assert it);
+#   - test_basis_certificate.cpp repeats a reading's written sequence of operations and compares the
+#     results bit for bit;
+#   - test_kernel_arithmetic.cpp and test_farkas_margin.cpp build cases at the edge of the exact
+#     decisions and bounds they check;
+#   - test_lusol_smoke.cpp calls the vendored sparse LU (dep/lusol-cpp) directly and is compiled
+#     like the library it calls. hven links that PRIVATE, so its headers reach this executable
+#     only through its own link.
 target_link_libraries(hven_qp_tests PRIVATE lusol::lusol)
-hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/test_lusol_smoke.cpp")
+hven_add_strict_fp_library(hven_qp_strict_fp_tests
+    LIKE hven_qp_tests
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/strict_fp")
+target_sources(hven_qp_tests PRIVATE $<TARGET_OBJECTS:hven_qp_strict_fp_tests>)
+get_target_property(_hven_qp_strict_sources hven_qp_strict_fp_tests SOURCES)
+_hven_claim_test_sources(hven_qp_tests ${_hven_qp_strict_sources})
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
@@ -108,10 +165,17 @@ hven_strict_fp_sources(TARGET_DIRECTORY hven_qp_tests SOURCES
 # directory is irrelevant.
 ################################################################################
 
+# Its own executable, because the test replaces the global operator new.
+hven_add_isolated_test_executable(hven_qp_alloc_tests
+    SOURCES test_strict_fp_allocation.cpp)
+
 hven_add_seam_executable(hven_qp_seam_tests
     WHOLE_LIBRARY
     SOURCES
+        seam/test_basis_factor_seams.cpp
+        seam/test_basis_layer_seams.cpp
         seam/test_dense_solve_wound_seams.cpp
+        ${_hven_qp_kernel_seam_sources}
         seam/test_ipqp_seams.cpp
         seam/test_qp_anti_cycling_arm.cpp
         seam/test_qp_ascent_footprint.cpp
@@ -182,17 +246,47 @@ set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_re
 # tool: no gtest, no ctest registration. Run by hand, serialized on a quiet machine.
 _hven_testing_library()
 add_executable(hven_qp_trace_replay $<TARGET_OBJECTS:hven_testing_library>
+    $<TARGET_OBJECTS:hven_strict_fp_testing>
     oracle_harness/qp_trace_replay.cpp)
 target_compile_definitions(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
 target_include_directories(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
 target_link_libraries(hven_qp_trace_replay PRIVATE
-    Eigen3::Eigen fmt::fmt-header-only Threads::Threads ${LINK_LIBS})
+    Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
 if(APPLE)
     target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
 endif()
 target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
+
+################################################################################
+# QP kernel dump (kernel_dump/kernel_dump.cpp): a TEST-ONLY plain executable, like
+# hven_witness_replay above (no gtest, no ctest registration). It writes everything the active-set
+# kernel returns for 12000 random problems, so that the results of two builds can be compared byte
+# for byte. A build with HVEN_FP_MODE=FAST does not contain the kernel.
+################################################################################
+
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    add_executable(hven_qp_kernel_dump kernel_dump/kernel_dump.cpp)
+    target_link_libraries(hven_qp_kernel_dump PRIVATE hven::hven)
+    target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
+    target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
+endif()
+
+################################################################################
+# QP kernel sets (kernel_sets/kernel_sets.cpp): a TEST-ONLY plain executable like the one above. It
+# solves problems with a known answer (support/known_answers.h) and judges every end. The problems
+# and the judgement have a test in hven_qp_tests, test_known_answers.cpp.
+################################################################################
+
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    add_executable(hven_qp_kernel_sets kernel_sets/kernel_sets.cpp)
+    target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
+    target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
+    target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
+endif()
 
 ################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar

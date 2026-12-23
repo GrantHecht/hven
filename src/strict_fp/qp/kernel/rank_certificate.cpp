@@ -188,7 +188,8 @@ HVEN_CERT_NOINLINE bool column_norms_body(ColsView a, std::span<double> nu, doub
 
 SigmaCertificate undefined_sigma() { return {false, kNaN, kNaN, kNaN}; }
 
-HVEN_CERT_NOINLINE SigmaCertificate sigma_body(ColsView a, const ColumnNorms &na, ColsView x) {
+HVEN_CERT_NOINLINE SigmaCertificate sigma_body(ColsView a, const ColumnNorms &na, ColsView x,
+                                               std::span<double> b) {
     const Index n = a.rows;
     const Index m = a.cols;
     if (m == 0) {
@@ -197,8 +198,7 @@ HVEN_CERT_NOINLINE SigmaCertificate sigma_body(ColsView a, const ColumnNorms &na
     if (!dims_ok(n, m) || !norms_ok(na) || !finite_view(a) || !finite_view(x)) {
         return undefined_sigma();
     }
-    // B_hat = fl(A X_hat) (n x m), by plain dot products.
-    std::vector<double> b(static_cast<std::size_t>(n * m));
+    // b := B_hat = fl(A X_hat) (n x m), by plain dot products.
     for (Index l = 0; l < m; ++l) {
         for (Index i = 0; i < n; ++i) {
             double s = 0.0;
@@ -279,7 +279,7 @@ bool sigma_usable(double sigma_lo, Index m) {
 HVEN_CERT_NOINLINE RankReading rank_body(ColsView a, const ColumnNorms &na,
                                          std::span<const double> cand,
                                          std::span<const double> c_hat, double sigma_lo,
-                                         double tau_r) {
+                                         double tau_r, std::span<double> r) {
     const Index n = a.rows;
     const Index m = a.cols;
     if (!dims_ok(n, m) || !norms_ok(na) || !sigma_usable(sigma_lo, m) ||
@@ -287,8 +287,7 @@ HVEN_CERT_NOINLINE RankReading rank_body(ColsView a, const ColumnNorms &na,
         !finite_span(c_hat)) {
         return invalid_reading();
     }
-    // r_hat = fl(a - A c_hat), g_hat = fl(A^T r_hat), by plain loops.
-    std::vector<double> r(static_cast<std::size_t>(n));
+    // r := r_hat = fl(a - A c_hat), g_hat = fl(A^T r_hat), by plain loops.
     for (Index i = 0; i < n; ++i) {
         double s = cand[static_cast<std::size_t>(i)];
         for (Index k = 0; k < m; ++k) {
@@ -443,8 +442,12 @@ SigmaCertificate certify_sigma_min(ColsView a, const ColumnNorms &na, ColsView x
     if (!FpEnvGuard::supported()) {
         return undefined_sigma();
     }
+    // Before the guard, so that memory is neither obtained nor released while it stands: a
+    // replaced operator new is foreign code. Dimensions the body refuses get no work array.
+    std::vector<double> work(dims_ok(a.rows, a.cols) ? static_cast<std::size_t>(a.rows * a.cols)
+                                                     : std::size_t{0});
     const FpEnvGuard guard;
-    return sigma_body(a, na, x_hat);
+    return sigma_body(a, na, x_hat, work);
 }
 
 RankReading certify_rank(ColsView a, const ColumnNorms &na, std::span<const double> cand,
@@ -455,8 +458,9 @@ RankReading certify_rank(ColsView a, const ColumnNorms &na, std::span<const doub
     if (!FpEnvGuard::supported()) {
         return invalid_reading();
     }
+    std::vector<double> work(cand.size()); // before the guard, as in certify_sigma_min
     const FpEnvGuard guard;
-    return rank_body(a, na, cand, c_hat, sigma_lo, tau_r);
+    return rank_body(a, na, cand, c_hat, sigma_lo, tau_r, work);
 }
 
 SigmaCertificate grow_sigma(const SigmaCertificate &s, double d_lo, double c_hi) {

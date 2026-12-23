@@ -51,6 +51,17 @@ std::uint64_t read_fpcr() noexcept {
     return v;
 }
 void write_fpcr(std::uint64_t v) noexcept { __asm__ __volatile__("msr fpcr, %0" : : "r"(v)); }
+std::uint64_t read_fpsr() noexcept {
+    std::uint64_t v = 0;
+    __asm__ __volatile__("mrs %0, fpsr" : "=r"(v));
+    return v;
+}
+void write_fpsr(std::uint64_t v) noexcept { __asm__ __volatile__("msr fpsr, %0" : : "r"(v)); }
+// What the mode of a solve sets to 0 (flushing of either kind, the trap enables) and what it only
+// tests (the rounding mode and AH).
+constexpr std::uint64_t kFpcrTraps = (std::uint64_t{0x1F} << 8) | (std::uint64_t{1} << 15);
+constexpr std::uint64_t kFpcrFlush = (std::uint64_t{1} << 0) | (std::uint64_t{1} << 24);
+constexpr std::uint64_t kFpcrTested = (std::uint64_t{1} << 1) | (std::uint64_t{3} << 22);
 #endif
 
 } // namespace
@@ -84,6 +95,59 @@ bool FpEnvGuard::supported() noexcept {
 #else
     return false;
 #endif
+}
+
+// Flushing off, exceptions masked; the rounding mode stays.
+void SolveFpGuard::set_mode() noexcept {
+#if defined(HVEN_CERT_FPENV_X86_64)
+    _mm_setcsr((_mm_getcsr() & ~(kMxcsrDaz | kMxcsrFtz)) | kMxcsrMasks);
+#elif defined(HVEN_CERT_FPENV_AARCH64)
+    write_fpcr(read_fpcr() & ~(kFpcrFlush | kFpcrTraps));
+#endif
+}
+
+void SolveFpGuard::enter() noexcept {
+#if defined(HVEN_CERT_FPENV_X86_64)
+    control_ = _mm_getcsr();
+#elif defined(HVEN_CERT_FPENV_AARCH64)
+    status_ = read_fpsr();
+    control_ = read_fpcr();
+#endif
+    set_mode();
+}
+
+void SolveFpGuard::leave() const noexcept {
+#if defined(HVEN_CERT_FPENV_X86_64)
+    _mm_setcsr(static_cast<unsigned>(control_));
+#elif defined(HVEN_CERT_FPENV_AARCH64)
+    write_fpcr(control_);
+    write_fpsr(status_);
+#endif
+}
+
+SolveFpGuard::SolveFpGuard() noexcept { enter(); }
+SolveFpGuard::~SolveFpGuard() { leave(); }
+SolveFpGuard::Suspended::Suspended(SolveFpGuard &guard) noexcept : guard_(guard) {
+    (void)guard_.holds();
+    guard_.leave();
+}
+SolveFpGuard::Suspended::~Suspended() { guard_.enter(); }
+
+bool SolveFpGuard::holds() noexcept {
+#if defined(HVEN_CERT_FPENV_X86_64)
+    const unsigned cur = _mm_getcsr();
+    const bool now =
+        (cur & (kMxcsrDaz | kMxcsrFtz | kMxcsrRc)) == 0 && (cur & kMxcsrMasks) == kMxcsrMasks;
+#elif defined(HVEN_CERT_FPENV_AARCH64)
+    const bool now = (read_fpcr() & (kFpcrFlush | kFpcrTraps | kFpcrTested)) == 0;
+#else
+    const bool now = false;
+#endif
+    if (!now) {
+        lost_ = true;
+        set_mode();
+    }
+    return !lost_;
 }
 
 double succ(double v) noexcept {

@@ -8,7 +8,8 @@
 #   < trace. Within a block the sources are sorted. A TU lives in src/<component>/ named after
 #   the header it implements (a TU goes in the deepest src directory that
 #   contains every header it implements); where the name differs, the first line of the file
-#   says which header it implements.
+#   says which header it implements. The strict floating-point TUs live under
+#   src/strict_fp/<component>/ by the same rule.
 #
 # Each file's own banner carries its section-5 argument (why it is a TU, what its boundary
 # costs); the dated carve arguments that used to sit here are in docs/build.md, "History: the
@@ -84,33 +85,52 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_engine.cpp
     qp/ipqp/ipqp_kkt_layout.cpp
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
-    qp/kernel/descent_certificate.cpp # detail/qp/kernel/descent_certificate.h: strict-FP TU, see below
+    qp/kernel/basis_factor.cpp   # detail/qp/kernel/basis_factor.h: ordinary flags (estimates only)
+    qp/kernel/basis_layer.cpp    # detail/qp/kernel/basis_layer.h: ordinary flags (partition, repair)
     qp/kernel/farkas_verifier.cpp # detail/qp/kernel/farkas_verifier.h: ordinary flags (bit-level only)
-    qp/kernel/fp_outward.cpp     # detail/qp/kernel/fp_outward.h: strict-FP TU, see below
-    qp/kernel/rank_certificate.cpp # detail/qp/kernel/rank_certificate.h: strict-FP TU, see below
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
     qp/qp_problem.cpp            # detail/qp/qp_problem.h: QpProblem::validate_values
     qp/second_order_report.cpp   # detail/qp/second_order_report.h: the QP second-order report
     qp/ssn/ssn_engine.cpp
-    qp/walk/exact_sum.cpp        # detail/qp/walk/exact_sum.h: strict-FP TU, see below
     qp/walk/stationarity_witness.cpp
     qp/walk/terminal_certificate.cpp
     qp/walk/walk_engine.cpp
     qp/walk/ws_independence.cpp
 )
-# exact_sum.cpp's error-free transformations (TwoSum, the fma TwoProduct) are exact only under
-# strict IEEE arithmetic; the project default (SAFER_FAST) is -ffast-math, which reassociates them
-# into nonsense. The certified kernel's certificate TUs (outward-rounded bounds, each one IEEE
-# operation in the written order) need the same. These TUs are compiled strict, the closed
-# exception of CLAUDE.md section 7 (cmake/hven_strict_fp.cmake: the list, the options, and the
-# configure-time check that they stick). The options are appended after the target's flags, so
-# they win. (Each TU's own float_control pragmas cover the HVEN_TESTING object library, a
-# different directory scope this property does not reach.)
-hven_strict_fp_sources(TARGET_DIRECTORY hven SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/fp_outward.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/rank_certificate.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/descent_certificate.cpp")
+# The active-set kernel tests for NaN, infinity and overflow, which HVEN_FP_MODE=FAST lets the
+# compiler assume away: such a build does not contain it (qp/kernel/build_mode.h stops a file that is
+# compiled there all the same). Ordinary flags otherwise.
+set(_hven_qp_kernel_sources
+    qp/kernel/crash.cpp              # detail/qp/kernel/crash.h: the first basis
+    qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
+    qp/kernel/feasibility_kernel.cpp # detail/qp/kernel/feasibility_kernel.h: phases 0 and 1 (solve.h)
+    qp/kernel/finished_point.cpp     # detail/qp/kernel/finished_point.h: the last tests (solve.h)
+    qp/kernel/kernel_problem.cpp     # detail/qp/kernel/kernel_problem.h: the scaled problem
+    qp/kernel/optimality_phase.cpp   # detail/qp/kernel/optimality_phase.h: phase 2 (solve.h)
+    qp/kernel/optimality_ratio.cpp   # detail/qp/kernel/optimality_ratio.h: phase-2 step lengths
+    qp/kernel/price_rule.cpp         # detail/qp/kernel/price_rule.h: weights of the multipliers
+    qp/kernel/reduced_hessian_run.cpp # detail/qp/kernel/reduced_hessian_run.h: its solves
+    qp/kernel/reduced_space.cpp      # the labels that move together in phase 2 (solve.h)
+    qp/kernel/reduced_start.cpp      # detail/qp/kernel/reduced_start.h: the first factor
+    qp/kernel/release_ledger.cpp     # detail/qp/kernel/release_ledger.h: no circles
+    qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
+    qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
+)
+if(NOT HVEN_FP_MODE STREQUAL "FAST")
+    target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
+endif()
+
+# --- strict_fp: the strict floating-point translation units ----------------------------------
+# src/strict_fp/<component>/ holds the TUs whose correctness needs strict IEEE arithmetic: the
+# exact summation's error-free transformations (the project default is fast-math, which
+# reassociates them into nonsense) and the QP kernel's certificate TUs (outward-rounded bounds,
+# each one IEEE operation in the written order). Every .cpp there is compiled strict, as hven's
+# other sources are otherwise, and nothing outside is (CLAUDE.md section 7;
+# cmake/hven_strict_fp.cmake). The objects go into libhven.a.
+hven_add_strict_fp_library(hven_strict_fp
+    LIKE hven
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/strict_fp")
+target_sources(hven PRIVATE $<TARGET_OBJECTS:hven_strict_fp>)
 
 # --- warmstart: the warm-start currency and the hand-off bridges ----------------------------
 target_sources(hven PRIVATE
@@ -286,7 +306,9 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 80 (linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
+# Current count: 92. The strict floating-point TUs are sources of hven_strict_fp and never see
+# the PCH; the history below predates that and counts four of them as sources of this target.
+# (linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
 # OUT of the PCH on the unmeasured-default footing: it runs at most once per solve, at an infeasible
 # exit; qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
@@ -312,10 +334,23 @@ endif()
 # both are compiled strict-FP like exact_sum.cpp; its descent certificate added
 # qp/kernel/descent_certificate.cpp, OUT of the PCH for the same reason; the exact Farkas verifier
 # added qp/kernel/farkas_verifier.cpp, OUT of the PCH on the unmeasured-default footing: one call
-# per candidate certificate that passes the walk's rounded filter). Every source since the 29th has
-# stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
+# per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
+# factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
+# OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
+# qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, and
+# later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing, and out of a build with
+# HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
+# qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
+# qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise). Every source since
+# the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
 # docs/build.md, "History: the source count".
-set(_hven_expected_source_count 80)
+set(_hven_expected_source_count 92)
+if(HVEN_FP_MODE STREQUAL "FAST")
+    list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
+    math(EXPR _hven_expected_source_count
+         "${_hven_expected_source_count} - ${_hven_qp_kernel_source_count}")
+endif()
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
@@ -397,6 +432,10 @@ function(_hven_apply_pch_membership)
     set(_total 0)
     set(_not_optin "")
     foreach(_src IN LISTS _all_sources)
+        # An absorbed object library ($<TARGET_OBJECTS:...>) is not a source to compile.
+        if(_src MATCHES "^\\$<TARGET_OBJECTS:")
+            continue()
+        endif()
         math(EXPR _total "${_total} + 1")
         if(IS_ABSOLUTE "${_src}")
             set(_abs "${_src}")

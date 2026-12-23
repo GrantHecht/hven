@@ -187,10 +187,11 @@ endif()
 include(cmake/hven_compile_options.cmake)
 hven_compile_options()
 
-# The one exception to that uniform regime (CLAUDE.md section 7): a closed list of translation
-# units and the vendored LU library compiled strict floating-point. The helpers mark and register
-# them; the check runs at the end of this directory, after src/ and tests/ have registered theirs,
-# and fails the configure if one lost its strict options or the list grew.
+# The one exception to that uniform regime (CLAUDE.md section 7): the sources of the strict
+# directories and the vendored LU library are compiled strict floating-point. The helpers build
+# and register those targets; the check runs at the end of this directory, after src/ and tests/
+# have registered theirs, and fails the configure if one lost its strict options or strict code
+# is compiled any other way.
 include(cmake/hven_strict_fp.cmake)
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hven_check_strict_fp)
 
