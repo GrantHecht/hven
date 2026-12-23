@@ -24,6 +24,7 @@ namespace {
 
 using namespace hven::detail::kernel;
 namespace kernel_test = hven::kernel_test;
+using hven::detail::basis::BasisReason;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Feasibility = hven::detail::testing::FeasibilityKernelSeam;
@@ -711,6 +712,53 @@ TEST_F(SecondChanceOfPhaseOne, IsNotTakenForARefusalOfAnEarlierChoice) {
     EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
     EXPECT_EQ(r.phase1_ledger.refused, 1);
     EXPECT_EQ(r.counters.bounds_opened, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+}
+
+// x3 would lower the violation too, but may not enter the basis. That is not the cause as long as a
+// label is refused beside it.
+class SecondChanceBesideABarredLabel : public SecondChanceOfPhaseOne {
+  protected:
+    static KernelResult solve(double side) {
+        const Qp q{{{1.0, 2.0, 3.0, 4.0}}, {{side, kInf}}, std::vector<Qp::Sides>(4, kUnitBox)};
+        Feasibility::bars = [](Index l) { return l == 3; };
+        KernelStart start;
+        start.kind = StartKind::kWarm;
+        start.labels.state.assign(5, LabelState::kNonbasic);
+        start.labels.state[4] = LabelState::kBasic;
+        start.labels.side.assign(5, NonbasicSide::kLower);
+        return find_feasible_point(q.input(), start, {});
+    }
+};
+
+TEST_F(SecondChanceBesideABarredLabel, IsTaken) {
+    Feasibility::refuses = [calls = 0](Index) mutable { return ++calls <= 3; };
+    const KernelResult r = solve(5.5);
+    EXPECT_EQ(r.status, KernelStatus::kFeasible) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    EXPECT_EQ(r.x[3], 0.0);
+}
+
+// Afterwards the barred label ends the solve, and so it does where none is refused.
+TEST_F(SecondChanceBesideABarredLabel, IsTakenOnce) {
+    Feasibility::refuses = [](Index) { return true; };
+    KernelResult r = solve(5.5);
+    EXPECT_EQ(r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+    Feasibility::refuses = nullptr;
+    r = solve(6.5);
+    EXPECT_EQ(r.basis_reason, BasisReason::kRepairBarred);
+    EXPECT_EQ(r.optimality.second_ledgers, 0);
+    EXPECT_EQ(r.x, (Point{1.0, 1.0, 1.0, 0.0}));
+}
+
+// The proof is asked for on the way to the second chance, and it alone gives this word.
+TEST_F(SecondChanceBesideABarredLabel, AProofIsStillAProof) {
+    Feasibility::refuses = [](Index) { return true; };
+    const KernelResult r = solve(10.5);
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_EQ(r.reason, KernelReason::kFarkasCertificate) << to_string(r.reason);
     EXPECT_EQ(r.optimality.second_ledgers, 0);
 }
 

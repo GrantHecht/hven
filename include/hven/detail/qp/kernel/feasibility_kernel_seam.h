@@ -47,6 +47,8 @@ struct FeasibilityKernelSeam {
     /// Asked for each label that is to move in phase 1: true refuses it as if it had a line in the
     /// ledger. Its size and its use are those of optimality_phase_seam.h.
     static inline thread_local std::function<bool(basis::Index)> refuses{};
+    /// Asked for each label that phase 1 prices: true keeps it out as if repairs had barred it.
+    static inline thread_local std::function<bool(basis::Index)> bars{};
     /// Shown the key of the place and the sum of the violations each time phase 1 forms them.
     static inline thread_local std::function<void(const kernel::PlaceKey &,
                                                   const cert::ObjectiveRange &)>
@@ -62,6 +64,7 @@ struct FeasibilityKernelSeam {
         skips_opening = nullptr;
         refuses = nullptr;
         on_place = nullptr;
+        bars = nullptr;
     }
 };
 

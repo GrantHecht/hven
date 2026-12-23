@@ -483,7 +483,12 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
                 d = std::fma(-p_.values[at(t)], pi_[at(p_.row_index[at(t)])], d);
             }
         }
-        if (!layer_.entry_allowed(l)) {
+        bool allowed = layer_.entry_allowed(l);
+#ifdef HVEN_TESTING
+        using Seam = testing::FeasibilityKernelSeam;
+        allowed = allowed && !(Seam::bars && Seam::bars(l));
+#endif
+        if (!allowed) {
             barred = barred || improves(l, d, threshold_);
         } else if (improves(l, d, threshold_)) {
             candidates.push_back({std::abs(d), l, d > 0.0 ? -1.0 : 1.0});
@@ -645,7 +650,9 @@ Solve::Answer Solve::price() {
         if (restart) {
             continue;
         }
-        if (barred) {
+        // Beside a refused label the barred one need not be the cause: the second chance comes
+        // first.
+        if (barred && !(one_.refused && !two_.second_chance_used)) {
             return Answer::kBarred;
         }
         // Every candidate was passed over, or there was none.
