@@ -48,17 +48,19 @@ void Solve::clear_reduced() {
     two_.curvature = {};
     two_.joined = Joined::kNone;
     two_.newton = false;
+    std::fill(two_.refused.begin(), two_.refused.end(), Refusal{});
     reduced_has_changed();
 }
 
 void Solve::reduced_has_changed() {
-    std::fill(two_.refused.begin(), two_.refused.end(), std::uint8_t{0});
     two_.newton_steps = 0;
     two_.stationary = false;
 }
 
 void Solve::join(Index l) {
     two_.reduced.join(l);
+    ++two_.labels_joined;
+    two_.had_bound = two_.curvature.lambda.defined;
     two_.curvature = {};
     two_.joined = Joined::kMinimizer;
     reduced_has_changed();
@@ -170,7 +172,10 @@ Solve::Work Solve::form_reduced(bool bound) {
     }
     if (install(std::move(run.in_units), two_.reduced, two_.curvature)) {
         two_.joined = Joined::kNone;
+    } else if (!two_.curvature.lambda.defined) {
+        out_.reduced.joined_bound_lost += two_.had_bound ? 1 : 0;
     }
+    two_.had_bound = false;
     return work;
 }
 
@@ -178,7 +183,7 @@ Solve::Work Solve::try_to_join(Index l) {
     std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
     labels.push_back(l);
     LayerSolver solver(layer_, point(), superbasic_limit());
-    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver);
+    ReducedRun run = try_last_label(columns(), p_.hessian(), labels, solver);
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_trial) {
         testing::OptimalityPhaseSeam::on_trial(run, l);
@@ -197,7 +202,9 @@ Solve::Work Solve::try_to_join(Index l) {
     cert::KeptBound kept;
     if (!install(std::move(run.in_units), factor, kept) || !factor.stands()) {
         ++out_.reduced.thaw_refused_bound;
-        two_.refused[at(l)] = 1;
+        out_.reduced.thaw_refused_own += run.own_column ? 1 : 0;
+        refuse_to_join(l, run.own_column ? Refusal::Cause::kOwnColumn
+                                         : Refusal::Cause::kWithTheOthers);
         return Work::kGoOn;
     }
     if (!relabel(l, LabelState::kSuperbasic)) {
@@ -206,8 +213,10 @@ Solve::Work Solve::try_to_join(Index l) {
     two_.reduced = std::move(factor);
     two_.curvature = std::move(kept);
     two_.joined = Joined::kNone;
+    ++two_.labels_joined;
     reduced_has_changed();
     ++out_.reduced.thawed;
+    out_.reduced.thaw_last_joined += two_.last_question ? 1 : 0;
     return Work::kDone;
 }
 
@@ -346,6 +355,54 @@ Solve::Work Solve::conjugate(Index q) {
     return work; // also with kAgain the direction is conjugate now
 }
 
+bool Solve::may_ask_to_join(Index l) const {
+    return state(l) == LabelState::kTemporary && !beyond_tolerance(l, two_.multiplier[at(l)]);
+}
+
+JoinPlace Solve::join_place() const {
+    return {layer_.factor().counters().working_factorizations, two_.exchanges, two_.labels_left,
+            two_.labels_joined};
+}
+
+void Solve::refuse_to_join(Index l, Refusal::Cause cause) {
+    const JoinPlace here = join_place();
+    two_.refused[at(l)] = {cause, here, here};
+}
+
+bool Solve::refusal_stands(Index l) const {
+    const Refusal &r = two_.refused[at(l)];
+    const JoinPlace here = join_place();
+    if (r.cause == Refusal::Cause::kNone || r.at.factorization != here.factorization) {
+        return false; // on other factors the errors are others
+    }
+    const bool own = r.cause == Refusal::Cause::kOwnColumn;
+    if (r.at.exchanges != here.exchanges) { // and so is the matrix in another basis
+#ifdef HVEN_TESTING
+        return own && testing::OptimalityPhaseSeam::own_column_outlives_an_exchange;
+#else
+        return false;
+#endif
+    }
+    return own || r.at.left == here.left;
+}
+
+bool Solve::ask_a_last_time() {
+    if (two_.last_question) {
+        return false;
+    }
+    two_.last_question = true;
+    const JoinPlace here = join_place();
+    Index asked = 0;
+    for (Index l = 0; l < total(); ++l) {
+        if (may_ask_to_join(l) && refusal_stands(l) && two_.refused[at(l)].at != here) {
+            two_.refused[at(l)] = {};
+            ++asked;
+        }
+    }
+    out_.reduced.thaw_last_asked += asked;
+    return asked > 0;
+}
+
 Solve::Work Solve::thaw() {
     if (two_.largest_entry == 0.0) {
         return Work::kGoOn;
@@ -354,8 +411,15 @@ Solve::Work Solve::thaw() {
     DirectionLine line;
     bool asked = false; // for the bound: within one call the matrix is the same
     for (Index l = 0; l < total(); ++l) {
-        if (state(l) != LabelState::kTemporary || beyond_tolerance(l, two_.multiplier[at(l)]) ||
-            two_.refused[at(l)] != 0) {
+        if (!may_ask_to_join(l)) {
+            continue;
+        }
+        if (refusal_stands(l)) {
+            Refusal &old = two_.refused[at(l)];
+            if (const JoinPlace here = join_place(); old.counted != here) {
+                ++out_.reduced.thaw_from_memory;
+                old.counted = here;
+            }
             continue;
         }
         if (two_.reduced.full()) {
@@ -389,7 +453,7 @@ Solve::Work Solve::thaw() {
             valid = read();
         }
         if (!valid || !(line.model.kappa_lo > 0.0)) {
-            two_.refused[at(l)] = 1;
+            refuse_to_join(l, Refusal::Cause::kWithTheOthers);
             continue;
         }
         if (two_.reduced.size() > 0 && !two_.curvature.lambda.defined) {
@@ -397,7 +461,7 @@ Solve::Work Solve::thaw() {
         }
         if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal)) {
             ++out_.reduced.thaw_refused_pivot;
-            two_.refused[at(l)] = 1;
+            refuse_to_join(l, Refusal::Cause::kWithTheOthers);
             continue;
         }
         work = try_to_join(l);

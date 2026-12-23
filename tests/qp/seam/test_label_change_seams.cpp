@@ -186,19 +186,30 @@ TEST_F(LabelChange, WithoutCurvatureALabelIsPassedOverAlsoWithoutABound) {
 // refused. x2 >= 0 with the cost -7/8 and the terms x0 x2 / 2 and x1 x2 / 2 moves along (-1/2, 0,
 // 1), with the curvature 3/4, until x0 is at -1/4 after 1/2, and goes on alone for 1/2. Now the
 // multiplier of x1 is -1/2 + 1/2 = 0 again, and conjugate to x2 its curvature is 1 - 1/4: it joins.
-// The refusal was one beside x0.
+// The refusal was one beside x0. So it is with (1, 1; 1, 1 + 2^-47) and x1 x2 / 4, where the
+// curvature 2^-47 is certified and too small.
 TEST_F(LabelChange, ARefusalEndsWhenALabelLeavesTheFactor) {
     Qp q{{}, {}, {{-0.25, 10.0}, kFree, {0.0, 10.0}}};
     q.cost = {0.0, 0.0, -0.875};
-    const KernelResult r = solve(q, {{1.0, 2.0, 0.5}, {2.0, 1.0, 0.5}, {0.5, 0.5, 1.0}});
-    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
-               {-0.25, 0.0, 1.0});
-    expect_steps({{0, 0.5}, {-1, 0.5}});
-    EXPECT_EQ(r.optimality.held, 1); // at the start; once it has joined it has its place
-    EXPECT_EQ(r.reduced.thawed, 1);
-    EXPECT_EQ(r.reduced.thaw_refused_pivot, 0);
-    EXPECT_EQ(r.iterations, 5); // the first phase, two steps, the joining, the end
-    EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kSuperbasic, S::kSuperbasic}));
+    for (const bool certified : {false, true}) {
+        SCOPED_TRACE(certified);
+        Phase::holds_back = [](hc::Index l) { return l == 1; }; // the largest entry is its own
+        const double mixed = certified ? 1.0 : 2.0;
+        const double own = certified ? 1.0 + 0x1p-47 : 1.0;
+        const double other = 0.25 * mixed;
+        const KernelResult r =
+            solve(q, {{1.0, mixed, 0.5}, {mixed, own, other}, {0.5, other, 1.0}});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+                   {-0.25, 0.0, 1.0});
+        expect_steps({{0, 0.5}, {-1, 0.5}});
+        EXPECT_EQ(r.optimality.held, 1); // at the start; once it has joined it has its place
+        EXPECT_EQ(r.reduced.thawed, 1);
+        EXPECT_EQ(r.reduced.thaw_refused_pivot, certified ? 1 : 0);
+        EXPECT_EQ(r.reduced.thaw_from_memory, 0);
+        EXPECT_EQ(r.reduced.thaw_last_asked, 0);
+        EXPECT_EQ(r.iterations, 5); // the first phase, two steps, the joining, the end
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kSuperbasic, S::kSuperbasic}));
+    }
 }
 
 // min 2 x0^2 - x1^2 + x2^2 / 2 - 4 x0 with x1 = x0 + x2 <= 1 and x0 >= 0. With x1 basic the

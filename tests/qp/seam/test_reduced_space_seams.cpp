@@ -651,6 +651,7 @@ TEST_F(SlowNewton, WithoutABoundTheFourthIsNotMade) {
     EXPECT_EQ(followed, 3);
     EXPECT_EQ(r.reduced.stops_newton, 1);
     EXPECT_EQ(r.reduced.stops_after_test, 1);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 0); // no label has joined at a minimizer
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
@@ -951,7 +952,8 @@ TEST_F(SideOfALabelPutBack, IsReadAnewWithTheNextRelease) {
 // and what was kept of the refused step no longer holds.
 class ResetBesideAFactor : public ReducedSpaceSeams {
   protected:
-    KernelResult solve_with(bool lost) {
+    // `beside`: variables with the curvature 1, no cost and no place in the row, all superbasic.
+    KernelResult solve_with(bool lost, std::size_t beside = 0) {
         options.trace = [this](const TraceEvent &e) {
             put_back = put_back || e.kind == TraceKind::kReset;
         };
@@ -963,13 +965,26 @@ class ResetBesideAFactor : public ReducedSpaceSeams {
         Phase::refuses_end_point = [this, lost] {
             return lost && put_back && !std::exchange(refused, true);
         };
-        Qp p{{{1.0, 0.0}}, {{-kInf, 0.0}}, {{-1.0, 1.0}, kFree}};
-        p.cost = {-1.0, -0x1p-20};
+        const std::size_t n = 2 + beside;
+        Point row(n, 0.0);
+        row[0] = 1.0;
+        std::vector<Qp::Sides> box(n, kFree);
+        box[0] = {-1.0, 1.0};
+        Qp p{{row}, {{-kInf, 0.0}}, box};
+        p.cost[0] = -1.0;
+        p.cost[1] = -0x1p-20;
+        std::vector<Point> h(n, Point(n, 0.0));
+        for (std::size_t k = 1; k < n; ++k) {
+            h[k][k] = 1.0;
+        }
+        h[0][0] = 2e6;
+        h[0][1] = h[1][0] = 1e3;
         start.kind = StartKind::kWarm;
-        start.x = {0.0, 0.0};
-        start.labels.state = {S::kSuperbasic, S::kSuperbasic, S::kBasic};
-        start.labels.side.assign(3, NonbasicSide::kLower);
-        return solve(p, {{2e6, 1e3}, {1e3, 1.0}});
+        start.x.assign(n, 0.0);
+        start.labels.state.assign(n + 1, S::kSuperbasic);
+        start.labels.state[n] = S::kBasic;
+        start.labels.side.assign(n + 1, NonbasicSide::kLower);
+        return solve(p, h);
     }
     int steps = 0;
     bool put_back = false;
@@ -996,6 +1011,28 @@ TEST_F(ResetBesideAFactor, CanLeadBackToPhase1) {
     EXPECT_NEAR(r.x[1], 0x1p-20, 1e-20);
     EXPECT_EQ(r.optimality.reentries, 1);
     EXPECT_EQ(r.reduced.starts, 2);
+}
+
+// x2 stands beside them, is held at each start, and its first trial is refused for the error of its
+// own column. After the return to phase 1 that is forgotten: it is tried again, and joins.
+TEST_F(ResetBesideAFactor, BeginsWithoutARefusalAfterPhase1) {
+    options.refactor_before_end = false; // the factors of the basis stay the same
+    Phase::holds_back = [](Index l) { return l == 2; };
+    std::vector<int> refused_before;
+    Phase::on_trial = [&](ReducedRun &run, Index l) {
+        EXPECT_EQ(l, 2);
+        refused_before.push_back(refused ? 1 : 0);
+        if (refused_before.size() == 1) {
+            run.in_units.lambda = {};
+            run.own_column = true;
+        }
+    };
+    const KernelResult r = solve_with(true, 1);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    EXPECT_EQ(refused_before, (std::vector<int>{0, 1})); // before the return, and after it
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.reduced.thaw_from_memory, 0);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 0);
 }
 
 // ---- cost ---------------------------------------------------------------------------------------
@@ -1034,8 +1071,8 @@ TEST_F(ReducedSpaceSeams, ALabelJoinsInTheIterationOfItsMinimizer) {
 // ---- a circle within an iteration ---------------------------------------------------------------
 
 // Ten boxed variables and x0^2 / 2 - x0. Parts of an iteration that only ask for another one are
-// ended after 141 rounds: 21 entries of the ladder, two resets and a second ledger make 46 repeats,
-// and three rounds each and at the start. As many as that are allowed.
+// ended after 144 rounds: 21 entries of the ladder, two resets, a second ledger and a last question
+// make 47 repeats, and three rounds each and at the start. As many as that are allowed.
 class Circle : public ReducedSpaceSeams {
   protected:
     KernelResult solve_with(int repeats) {
@@ -1056,7 +1093,7 @@ TEST_F(Circle, ComesToAnEndOfItsOwn) {
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kBasis) << to_string(r.reason);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 141);
+    EXPECT_EQ(rounds, 144);
     EXPECT_FALSE(r.finished.has_value()); // nothing is said of the point
 }
 
@@ -1073,7 +1110,7 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
     h[0][0] = 1.0;
     const KernelResult r = solve(p, h);
     EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
-    EXPECT_EQ(rounds, 141);
+    EXPECT_EQ(rounds, 144);
     EXPECT_EQ(r.optimality.released, 1);
     EXPECT_EQ(r.labels.state[0], S::kNonbasic);
     EXPECT_EQ(r.x[0], 0.0);
@@ -1081,9 +1118,9 @@ TEST_F(Circle, AReleasedLabelIsPutBack) {
 
 TEST_F(Circle, TheLimitIsForOneIteration) {
     // The iteration needs two rounds: the choice and the step to 1. The next one begins anew.
-    const KernelResult r = solve_with(139);
+    const KernelResult r = solve_with(142);
     expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex);
-    EXPECT_GT(rounds, 141);
+    EXPECT_GT(rounds, 144);
     EXPECT_EQ(r.x[0], 1.0);
 }
 

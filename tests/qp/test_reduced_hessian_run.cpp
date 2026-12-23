@@ -669,6 +669,119 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
                  std::invalid_argument);
 }
 
+// ---- the question for the last label -----------------------------------------------------------
+
+inline void expect_same_run(const ReducedRun &r, const ReducedRun &as) {
+    EXPECT_EQ(r.reason, as.reason) << to_string(r.reason);
+    EXPECT_EQ(r.label, as.label);
+    EXPECT_EQ(r.positive_definite, as.positive_definite);
+    EXPECT_EQ(r.in_units.matrix, as.in_units.matrix);
+    EXPECT_EQ(r.in_units.unit, as.in_units.unit);
+    EXPECT_EQ(r.in_units.error, as.in_units.error);
+    EXPECT_EQ(r.in_units.lambda.defined, as.in_units.lambda.defined);
+    EXPECT_EQ(r.in_units.lambda.value, as.in_units.lambda.value);
+    EXPECT_EQ(r.runs, as.runs);
+    EXPECT_EQ(r.columns, as.columns);
+    EXPECT_EQ(r.factorizations, as.factorizations);
+}
+
+const auto kUntouched = [](int, std::span<double>) { return std::nullopt; };
+
+// Its column comes first, and nothing else is different, bit for bit: with a bound, without one
+// because of the error of another column or for want of sigma, and without a label.
+TEST_F(ReducedHessianRun, TheLastColumnFirstIsTheSameRun) {
+    Fixture f;
+    LayerSolver inner(f.layer, f.t.point());
+    const std::vector<std::vector<Index>> lists{{1, 3, 5}, {5, 3, 1}, {3, 5, 1}, {1, 5}, {3}, {}};
+    for (const std::vector<Index> &list : lists) {
+        SCOPED_TRACE(testing::PrintToString(list));
+        const ReducedRun run = run_on(f.t.p, f.h, list, inner);
+        EXPECT_TRUE(run.positive_definite);
+        const ReducedRun tried = try_on(f.t.p, f.h, list, inner);
+        expect_same_run(tried, run);
+        EXPECT_FALSE(tried.own_column);
+        for (const double value : {0.0, -1.0, kNaN, kInf}) {
+            SCOPED_TRACE(value);
+            Hooked without(inner, kUntouched);
+            without.given = BasisSigma{kProven, value};
+            const ReducedRun no_sigma = try_on(f.t.p, f.h, list, without);
+            expect_same_run(no_sigma, run_on(f.t.p, f.h, list, without));
+            EXPECT_EQ(no_sigma.reason, ReducedReason::kSigma);
+            EXPECT_FALSE(no_sigma.own_column); // it says nothing of this column
+        }
+    }
+    // Wrong is the first solve for x1, which is the third one if the last label comes first.
+    const auto wrong_at = [&](int call) {
+        return Hooked(inner, [call](int k, std::span<double> out) {
+            out[0] += k == call ? 1.0 : 0.0;
+            return std::nullopt;
+        });
+    };
+    Hooked in_order = wrong_at(0);
+    Hooked last_first = wrong_at(2);
+    in_order.given = last_first.given = BasisSigma{kProven, 0x1p-7};
+    const ReducedRun run = run_on(f.t.p, f.h, f.reduced, in_order);
+    EXPECT_EQ(run.reason, ReducedReason::kErrorTooLarge);
+    const ReducedRun tried = try_on(f.t.p, f.h, f.reduced, last_first);
+    expect_same_run(tried, run);
+    EXPECT_FALSE(tried.own_column);
+}
+
+// The column of the last label is off by 1 in a basis whose sigma is given as 2^-7: its error is
+// above its diagonal entry. One column, and no other label is asked for.
+TEST_F(ReducedHessianRun, AnErrorOfTheOwnColumnEndsTheQuestion) {
+    Fixture f;
+    LayerSolver inner(f.layer, f.t.point());
+    int calls = 0;
+    Hooked solver(inner, [&](int k, std::span<double> out) {
+        ++calls;
+        out[0] += k == 0 ? 1.0 : 0.0;
+        return std::nullopt;
+    });
+    solver.given = BasisSigma{kProven, 0x1p-7};
+    const ReducedRun run = try_on(f.t.p, f.h, f.reduced, solver);
+    EXPECT_TRUE(run.own_column);
+    EXPECT_FALSE(run.positive_definite);
+    EXPECT_FALSE(run.in_units.lambda.defined);
+    EXPECT_TRUE(run.in_units.matrix.empty());
+    EXPECT_EQ(run.reason, ReducedReason::kErrorTooLarge);
+    EXPECT_EQ(run.label, 5);
+    EXPECT_EQ(run.runs, 1);
+    EXPECT_EQ(run.columns, 1);
+    EXPECT_EQ(calls, 2);
+}
+
+// x0 + x1 = 0 with x0 basic and H = 1 for x1 alone. The second solution is -v where 0 is right: the
+// computed entry is 1 + v and its error v. The bound of the matrix has sqrt(2) beside it, so there
+// is hope for v = 2, where 2.83 is below 3, and none for v = 3, where 4.25 is above 4.
+TEST_F(ReducedHessianRun, WhereTheOwnErrorIsTooLarge) {
+    const Problem p = Problem::from_rows({{1.0, 1.0}});
+    for (const double v : {2.0, 3.0}) {
+        SCOPED_TRACE(v);
+        Scripted solver;
+        solver.basic = {0};
+        solver.x = {{-1.0}, {-1.0}};
+        solver.y = {{-v}, {-v}};
+        const ReducedRun run = try_on(p, {{0.0, 0.0}, {0.0, 1.0}}, {1}, solver);
+        EXPECT_EQ(run.own_column, v == 3.0);
+        EXPECT_EQ(run.columns, 1);
+        EXPECT_EQ(solver.calls, 2);
+    }
+}
+
+// Why a refusal outlives a label that joins: with another label before the last one the matrix has
+// the old one as a part, bit for bit, and the error is not smaller.
+TEST_F(ReducedHessianRun, AnotherLabelTakesNothingAway) {
+    Fixture f;
+    LayerSolver solver(f.layer, f.t.point());
+    const ReducedRun two = try_on(f.t.p, f.h, {1, 5}, solver);
+    const ReducedRun three = try_on(f.t.p, f.h, {1, 3, 5}, solver);
+    const Values &a = two.in_units.matrix;
+    const Values &b = three.in_units.matrix;
+    EXPECT_EQ(a, (Values{b.at(0), b.at(2), b.at(6), b.at(8)}));
+    EXPECT_LE(two.in_units.error, three.in_units.error);
+}
+
 TEST_F(ReducedHessianRun, WrongInputIsRefused) {
     Fixture f;
     LayerSolver solver(f.layer, f.t.point());

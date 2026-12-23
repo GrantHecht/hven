@@ -527,6 +527,14 @@ struct ReducedCounters {
     Index trials = 0;
     Index trial_columns = 0;      ///< together; neither is in run_columns
     Index thaw_refused_bound = 0; ///< labels whose trial had no bound or no factor
+    Index thaw_refused_own = 0;   ///< of these, those refused by the error of their own column
+    // A refusal is remembered while labels join and steps are made.
+    Index thaw_from_memory = 0;  ///< labels held by one that is older than the present factor or
+                                 ///< basis, once for each change of these
+    Index thaw_last_asked = 0;   ///< such labels that were tried again before the end
+    Index thaw_last_joined = 0;  ///< labels that joined in such an iteration
+    Index joined_bound_lost = 0; ///< labels that joined at a minimizer, after which a matrix that
+                                 ///< had a bound had none
 };
 
 struct KernelResult {

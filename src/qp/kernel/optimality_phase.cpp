@@ -143,7 +143,7 @@ bool Solve::start_optimality() {
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(total()), 0.0);
         two_.reduced = cert::ReducedFactor(std::min(options_.superbasic_limit, total()));
-        two_.refused.assign(at(total()), 0);
+        two_.refused.assign(at(total()), {});
         two_.no_room.assign(at(total()), 0);
         two_.gradient_error.assign(at(total()), 0.0);
         two_.product.assign(at(n_), 0.0);
@@ -217,19 +217,21 @@ namespace {
 // end the iteration: in between the labels of the basis stay the same.
 //   S          times the choice is made again with an empty ledger: the second chance, one in a
 //              solve.
+//   Q          times it is made again without the older refusals to let a label join: once.
 //   F <= L     times the factors are made anew: updated ones once, at the first entry, and fresh
 //              ones only at a later entry than theirs.
 //   F + 1      times an end with fresh factors asks for a direction that was read on others: that
 //              which the iteration began with, and one for each time of F. Read anew it is not old.
 //   R          resets.
-// Each of these C = 2 L + 1 + R + S makes a round, and at most one more follows for the choice of a
-// direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these the answer
-// "unbounded" is refuted by a real side at most once, because the ratio test has that side from
-// then on: C + 1 more.
+// Each of these C = 2 L + 1 + R + S + Q makes a round, and at most one more follows for the choice
+// of a direction, as at the start: 2 (C + 1) rounds and C + 1 directions. On each of these the
+// answer "unbounded" is refuted by a real side at most once, because the ratio test has that side
+// from then on: C + 1 more.
 constexpr int rounds_of_an_iteration() {
     constexpr int kSecondChances = 1;
-    constexpr int kRepeats =
-        2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) + kSecondChances;
+    constexpr int kLastQuestions = 1;
+    constexpr int kRepeats = 2 * basis::kLadderEntries + 1 + static_cast<int>(kResetsAtOptimum) +
+                             kSecondChances + kLastQuestions;
     return 3 * (kRepeats + 1);
 }
 
@@ -241,6 +243,7 @@ Solve::Next Solve::optimality_iteration() {
     two_.newton = false;
     two_.asked = std::exchange(two_.ask_newton, false);
     two_.far.clear();
+    two_.last_question = false;
     bool asked_again = false;
     for (int round = 1;; ++round) {
         count_round();
@@ -315,6 +318,9 @@ Solve::Next Solve::optimality_iteration() {
         default:
             asked_again = false; // it stands
             break;
+        }
+        if (work != Work::kUnbounded && ask_a_last_time()) {
+            continue;
         }
         if (work == Work::kAllRefused && take_second_chance(two_.ledger)) {
             continue;
@@ -1428,6 +1434,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
             }
         }
         cert::remove_label(two_.reduced, two_.curvature, k);
+        ++two_.labels_left;
         reduced_has_changed();
         side_[at(l)] = stop.side;
         if (is_slack(l)) {
@@ -1494,6 +1501,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
     if (two_.reduced.size() > 0) {
         two_.reduced.lose();
     }
+    ++two_.exchanges;
     reduced_has_changed();
     return stays || hold_carried() ? Work::kDone : Work::kEnd;
 }

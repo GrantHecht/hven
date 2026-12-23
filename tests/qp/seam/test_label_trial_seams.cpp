@@ -6,7 +6,6 @@
 // leaves the first choice of labels out, so that each has to join by itself, and gives the trials
 // the answers that no small problem leads to.
 
-#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -152,6 +151,32 @@ TEST_F(LabelTrial, ATrialThatPassesIsTheRunOfTheEnlargedFactor) {
     expect_nothing_lost(r);
 }
 
+// x0 + 2 x1 + 3 x2 = 0 with x0 basic: the columns of x1 and x2 are -2 and -3 there. Beside x1 that
+// of x2 is formed first, because its error alone can be the answer.
+TEST_F(LabelTrial, TheColumnInQuestionIsFormedFirst) {
+    const Qp q{{{1.0, 2.0, 3.0}}, {{0.0, 0.0}}, {kFree, kFree, kFree}};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kBasic, S::kSuperbasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    Point found;
+    Lu::on_solve = [&](Lu::Solve kind, std::span<double> out) {
+        if (kind == Lu::Solve::kForward) {
+            found.push_back(out[0]);
+        }
+    };
+    Point in_the_trial;
+    answer = [&](ReducedRun &, hc::Index l) {
+        if (l == 2) {
+            in_the_trial.assign(found.end() - 2, found.end());
+        }
+    };
+    const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(tried, (Labels{1, 2}));
+    EXPECT_EQ(in_the_trial, (Point{-3.0, -2.0}));
+}
+
 // ---- a refused label ---------------------------------------------------------------------------
 
 // H = 1 for each variable; x3 as before.
@@ -180,8 +205,9 @@ TEST_F(RefusedByTheTrial, TheNextOneJoins) {
             expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
                        {0.0, 0.0, 0.0, 1.0});
             EXPECT_EQ(r.reduced.thawed, 2);
-            EXPECT_EQ(r.reduced.thaw_refused_bound,
-                      std::count(tried.begin(), tried.end(), refused));
+            // Once, and before the end once more, because others have joined since.
+            EXPECT_EQ(tried, refused == 0 ? (Labels{0, 1, 2, 0}) : (Labels{0, 1, 2, 1}));
+            EXPECT_EQ(r.reduced.thaw_refused_bound, 2);
             expect_nothing_lost(r);
             for (hc::Index l = 0; l < 3; ++l) {
                 EXPECT_EQ(r.labels.state[static_cast<std::size_t>(l)],
@@ -227,6 +253,239 @@ TEST_F(LabelTrial, AnExchangeEndsTheRefusal) {
     EXPECT_EQ(r.reduced.thawed, 1);
     EXPECT_EQ(r.labels.state,
               (std::vector<S>{S::kBasic, S::kNonbasic, S::kSuperbasic, S::kNonbasic}));
+}
+
+// ---- how long a refusal holds ------------------------------------------------------------------
+
+class Remembered : public LabelTrial {
+  protected:
+    static void refuse(ReducedRun &run, bool own) {
+        no_bound(run);
+        run.own_column = own;
+    }
+    // Refuses the first `times` trials of l.
+    void refuse_first(hc::Index l, int times, bool own) {
+        answer = [=, asked = 0](ReducedRun &run, hc::Index k) mutable {
+            if (k == l && ++asked <= times) {
+                refuse(run, own);
+            }
+        };
+    }
+};
+
+// x0 joins and x1 is refused. x2 and x3 go from one bound to the other, and x1 is not asked again:
+// neither the factor nor the basis is another one, so also not before the end.
+TEST_F(Remembered, WhileOnlyXMoves) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -2.0, -2.0};
+    refuse_first(1, 9, false);
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+               {0.0, 0.0, 1.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_EQ(r.optimality.steps, 2);
+    EXPECT_EQ(r.reduced.thaw_from_memory, 0);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 0);
+    expect_nothing_lost(r);
+}
+
+// H = (1, 2; 2, 5) over x0 and x1, and 1 for x2. x1 is refused beside x0, and x2 joins. That is no
+// reason to ask x1 again, but before the end it is asked once more. If it joins, no label is held,
+// and the point is proved to be the minimizer as if there were no memory. If it does not, that is
+// the answer.
+TEST_F(Remembered, WhileOthersJoinAndNotAtTheEnd) {
+    const Qp q{{}, {}, {kFree, kFree, kFree}};
+    const std::vector<Point> h{{1.0, 2.0, 0.0}, {2.0, 5.0, 0.0}, {0.0, 0.0, 1.0}};
+    for (const bool own : {false, true}) {
+        for (const bool joins : {true, false}) {
+            SCOPED_TRACE(own);
+            SCOPED_TRACE(joins);
+            refuse_first(1, joins ? 1 : 9, own);
+            const KernelResult r = solve(q, h);
+            EXPECT_EQ(tried, (Labels{0, 1, 2, 1}));
+            EXPECT_EQ(columns, (Labels{1, 2, 2, 3}));
+            EXPECT_EQ(r.reduced.thaw_from_memory, 1);
+            EXPECT_EQ(r.reduced.thaw_last_asked, 1);
+            EXPECT_EQ(r.reduced.thaw_last_joined, joins ? 1 : 0);
+            EXPECT_EQ(r.reduced.thaw_refused_bound, joins ? 1 : 2);
+            EXPECT_EQ(r.reduced.thaw_refused_own, own ? (joins ? 1 : 2) : 0);
+            if (joins) {
+                expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+                           {0.0, 0.0, 0.0});
+            } else {
+                expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified,
+                           Report::kUnverified, {0.0, 0.0, 0.0});
+            }
+            // Phase 1, one for x0, for x2 and for x1 if it joins, the end.
+            EXPECT_EQ(r.iterations, joins ? 5 : 4);
+            expect_nothing_lost(r);
+        }
+    }
+}
+
+// Each iteration has its question. x1 is refused twice, x2 once, and x3 joins. x4 goes to its
+// bound. Asked before the end x1 is refused again, and x2 joins. That makes the refusal of x1 an
+// old one: in the next iteration it is asked once more, and joins.
+TEST_F(Remembered, InEachIterationAnew) {
+    Qp q{{}, {}, {kFree, kFree, kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, 0.0, 0.0, -2.0};
+    std::vector<Point> h(5, Point(5, 0.0));
+    for (std::size_t k = 0; k < 5; ++k) {
+        h[k][k] = 1.0;
+    }
+    answer = [one = 0, two = 0](ReducedRun &run, hc::Index l) mutable {
+        if ((l == 1 && ++one <= 2) || (l == 2 && ++two <= 1)) {
+            refuse(run, false);
+        }
+    };
+    const KernelResult r = solve(q, h);
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex,
+               {0.0, 0.0, 0.0, 0.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1, 2, 3, 1, 2, 1}));
+    // x1 and x2 when x3 has joined, also if they are passed over twice then, and x1 beside x2.
+    EXPECT_EQ(r.reduced.thaw_from_memory, 3);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 3);
+    EXPECT_EQ(r.reduced.thaw_last_joined, 2);
+    EXPECT_EQ(r.reduced.thawed, 4);
+}
+
+// A label that joins at the minimizer along its line is another one too. x2 goes to 1.
+TEST_F(Remembered, WhileOneJoinsAtItsMinimizer) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 4.0}}};
+    q.cost = {0.0, 0.0, -1.0};
+    refuse_first(1, 1, false);
+    const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1, 1}));
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.reduced.thaw_from_memory, 1);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 1);
+    EXPECT_EQ(r.reduced.thaw_last_joined, 1);
+}
+
+// x1 is refused, and x2 goes to its side 1. With the term x1 x2 / 2 the multiplier of x1 is 1/2
+// there: x1 moves to -1/2 and joins. It has its place then, and is not asked again.
+TEST_F(Remembered, NotOfALabelThatHasJoinedByItself) {
+    Qp q{{}, {}, {kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, -2.0};
+    refuse_first(1, 1, false);
+    const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.5}, {0.0, 0.5, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+               {0.0, -0.5, 1.0});
+    EXPECT_EQ(tried, (Labels{0, 1}));
+    EXPECT_EQ(r.reduced.joined, 1);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 0);
+}
+
+// Nor of one that there was no room for: no trial has refused it.
+TEST_F(Remembered, NotOfALabelWithoutAPlace) {
+    options.superbasic_limit = 1;
+    const Qp q{{}, {}, {kFree, kFree, kFree}};
+    const KernelResult r = solve(q, {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kConvex, {0.0, 0.0, 0.0});
+    EXPECT_EQ(tried, (Labels{0}));
+    EXPECT_EQ(r.reduced.thaw_last_asked, 0);
+}
+
+// Of a ray there is no end that a label could change.
+TEST_F(Remembered, NotWhereTheObjectiveHasNoLimit) {
+    Qp q{{}, {}, {kFree, kFree, kFree, {0.0, kInf}}};
+    q.cost = {0.0, 0.0, 0.0, -1.0};
+    refuse_first(1, 9, false);
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 0.0}});
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded) << to_string(r.reason);
+    EXPECT_EQ(tried, (Labels{0, 1, 2}));
+    EXPECT_EQ(r.reduced.thaw_from_memory, 1);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 0);
+}
+
+// The same for a label that no trial is made for: beside x0 its curvature is 1 - 4.
+TEST_F(Remembered, WithoutATrial) {
+    const Qp q{{}, {}, {kFree, kFree, kFree}};
+    const KernelResult r = solve(q, {{1.0, 2.0, 0.0}, {2.0, 1.0, 0.0}, {0.0, 0.0, 1.0}});
+    expect_end(r, KernelStatus::kInexact, KernelReason::kSecondOrderUnverified, Report::kUnverified,
+               {0.0, 0.0, 0.0});
+    EXPECT_EQ(tried, (Labels{0, 2}));
+    EXPECT_EQ(r.reduced.thaw_from_memory, 1);
+    EXPECT_EQ(r.reduced.thaw_last_asked, 1);
+    EXPECT_EQ(r.reduced.thaw_last_joined, 0);
+}
+
+// The end can also be that the ledger refuses every label with a price. x3 is such a one.
+TEST_F(Remembered, NotWhereAllAreRefused) {
+    Qp q{{}, {}, {kFree, kFree, kFree, {0.0, 1.0}}};
+    q.cost = {0.0, 0.0, 0.0, -1.0};
+    Phase::refuses = [](hc::Index l) { return l == 3; };
+    refuse_first(1, 1, false);
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.0, 0.0, 0.0}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.0, 0.0, 0.0, 1.0}});
+    EXPECT_EQ(r.reason, KernelReason::kMultiplierSign) << to_string(r.reason);
+    EXPECT_EQ(r.reduced.stops_passed_over, 1);
+    EXPECT_EQ(tried, (Labels{0, 1, 2, 1}));
+    EXPECT_EQ(r.reduced.thaw_last_joined, 1);
+}
+
+// x0 in [-1/4, 10] and x1 join, x2 is refused. x3 >= 0 with the cost -7/8 and the term x0 x3 / 2
+// moves along (-1/2, 0, 0, 1), with the curvature 3/4, until x0 is at -1/4 after 1/2, and goes on
+// alone for 1/2. The factor has x1 and x3 now. That can be reason enough for x2: it is asked again,
+// and joins. An error of its own column has nothing to do with x0: it is asked before the end.
+TEST_F(Remembered, UntilALabelLeavesUnlessItsOwnColumnIsTheCause) {
+    Qp q{{}, {}, {{-0.25, 10.0}, kFree, kFree, {0.0, 10.0}}};
+    q.cost = {0.0, 0.0, 0.0, -0.875};
+    const std::vector<Point> h{
+        {1.0, 0.0, 0.0, 0.5}, {0.0, 1.0, 0.0, 0.0}, {0.0, 0.0, 1.0, 0.0}, {0.5, 0.0, 0.0, 1.0}};
+    for (const bool own : {false, true}) {
+        SCOPED_TRACE(own);
+        refuse_first(2, 1, own);
+        const KernelResult r = solve(q, h);
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+                   {-0.25, 0.0, 0.0, 1.0});
+        EXPECT_EQ(tried, (Labels{0, 1, 2, 2}));
+        EXPECT_EQ(r.reduced.thawed, 3);
+        EXPECT_EQ(r.reduced.thaw_from_memory, own ? 1 : 0);
+        EXPECT_EQ(r.reduced.thaw_last_asked, own ? 1 : 0);
+        EXPECT_EQ(r.reduced.thaw_last_joined, own ? 1 : 0);
+    }
+}
+
+// As AnExchangeEndsTheRefusal. In another basis the column is another one too, so its own error is
+// no lasting cause either. A seam lets it be one. Then x2 is asked again because the factors are
+// made anew before the end; without these it is asked as every label is.
+TEST_F(Remembered, UntilTheBasisChanges) {
+    Qp q{{{1.0, -1.0, 1.0}}, {{0.0, 0.0}}, {{0.0, 10.0}, {-10.0, 1.0}, kFree}};
+    q.cost = {-4.0, 0.0, 0.0};
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kBasic, S::kSuperbasic, S::kNonbasic};
+    start.labels.side.assign(4, NonbasicSide::kLower);
+    struct Case {
+        bool own;
+        bool outlives;
+        bool refactor;
+        int from_memory;
+        int last_asked;
+    };
+    for (const Case &c : {Case{false, false, true, 0, 0}, Case{true, false, true, 0, 0},
+                          Case{false, true, true, 0, 0}, Case{true, true, true, 1, 0},
+                          Case{true, true, false, 1, 1}}) {
+        SCOPED_TRACE(testing::Message() << c.own << c.outlives << c.refactor);
+        Phase::own_column_outlives_an_exchange = c.outlives;
+        options.refactor_before_end = c.refactor;
+        refuse_first(2, 1, c.own);
+        const KernelResult r = solve(q, {{4.0, 0.0, 0.0}, {0.0, -2.0, 0.0}, {0.0, 0.0, 4.0}});
+        expect_end(r, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict,
+                   {1.0, 1.0, 0.0});
+        EXPECT_EQ(tried, (Labels{2, 2}));
+        EXPECT_EQ(r.reduced.thawed, 1);
+        EXPECT_EQ(r.reduced.thaw_from_memory, c.from_memory);
+        EXPECT_EQ(r.reduced.thaw_last_asked, c.last_asked);
+        EXPECT_EQ(r.reduced.thaw_last_joined, c.last_asked);
+    }
 }
 
 // ---- a trial that is not finished --------------------------------------------------------------

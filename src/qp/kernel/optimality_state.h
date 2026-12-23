@@ -21,6 +21,29 @@
 
 namespace hven::detail::kernel {
 
+// Where a label was refused: the factors of the basis, and the counts of OptimalityState.
+struct JoinPlace {
+    basis::Index factorization = 0;
+    basis::Index exchanges = 0;
+    basis::Index left = 0;
+    basis::Index joined = 0;
+    friend bool operator==(const JoinPlace &, const JoinPlace &) = default;
+};
+
+// Why a superbasic label may not join the factor without a move. Neither the matrix nor its errors
+// contain x, so a refusal outlives every step. A label that joins the others does not end it
+// either: the old matrix is a part of the new one, and no error bound gets smaller.
+struct Refusal {
+    enum class Cause : std::uint8_t {
+        kNone,
+        kWithTheOthers, // its curvature, the test of its pivot, or the trial
+        kOwnColumn      // the error of its own column, whatever other labels there are
+    };
+    Cause cause = Cause::kNone;
+    JoinPlace at;
+    JoinPlace counted; // the last place at which it was counted as an older one
+};
+
 // How the last label came into the factor whose matrix has had no bound since.
 enum class Joined : std::uint8_t {
     kNone,      // there is a bound, or no label
@@ -67,7 +90,16 @@ struct OptimalityState {
     bool stationary = false;
     basis::Index stationary_factorization = 0;
     basis::Index stationary_updates = 0;
-    std::vector<std::uint8_t> refused; // by label: may not join this factor without a move
+    // By label: may not join without a move, as long as Solve::refusal_stands().
+    std::vector<Refusal> refused;
+    // How often the labels of the factor and the basis have changed, for `refused`.
+    basis::Index labels_joined = 0;
+    basis::Index labels_left = 0;
+    basis::Index exchanges = 0;
+    // In this iteration the older refusals were dropped before its answer was taken.
+    bool last_question = false;
+    // The matrix had a bound until the last label joined at its minimizer.
+    bool had_bound = false;
     std::vector<std::uint8_t> no_room; // by label, never cleared
 
     // The superbasic label that has been released, or -1. `direction` is by label, 0 at every

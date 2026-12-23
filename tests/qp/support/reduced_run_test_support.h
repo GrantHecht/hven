@@ -187,6 +187,12 @@ inline ReducedRun run_on(const Problem &p, const Dense &h, const std::vector<Ind
     return run_reduced_hessian({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
 }
 
+inline ReducedRun try_on(const Problem &p, const Dense &h, const std::vector<Index> &reduced,
+                         BasisSolver &solver) {
+    const Hessian stored(h);
+    return try_last_label({p.m, p.start, p.row, p.value}, stored.view(), reduced, solver);
+}
+
 // Another solver with something done after each call, counted from 0: the result can be changed, or
 // another answer given.
 class Hooked final : public BasisSolver {

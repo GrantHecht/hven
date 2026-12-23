@@ -259,8 +259,10 @@ std::vector<double> stored_matrix(const ReducedInUnits &m) {
     return out;
 }
 
-ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
-                               std::span<const Index> reduced, BasisSolver &solver) {
+namespace {
+
+ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
+               BasisSolver &solver, bool last_first) {
     check_reduced_input(a, h, reduced);
     const std::size_t n = at(a.cols());
     const std::size_t m = at(a.rows);
@@ -292,22 +294,49 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
         return cert::ReducedBasis{a, began.labels, is_basic, reduced.first(columns), {}};
     };
     const double basic_hessian = cert::basic_hessian_bound(up_to(count), h);
+    const auto solve_column = [&](const cert::ReducedBasis &basis, ReducedColumn &column) {
+        if (const ReducedReason why = start_reduced_column(basis, h, began, solver, column);
+            why != ReducedReason::kNone) {
+            return why;
+        }
+        const ReducedReason why = solve_reduced_column(basis, began, solver, column);
+        out.columns += why == ReducedReason::kNone ? 1 : 0; // both solves were made
+        return why;
+    };
     cert::ReducedColumnSums sums;
+    ReducedColumn last; // if it comes first
+    if (last_first) {
+        const cert::ReducedBasis alone{a, began.labels, is_basic, reduced.last(1), {}};
+        if (const ReducedReason why = solve_column(alone, last); why != ReducedReason::kNone) {
+            return ended(why, reduced.back());
+        }
+        if (const ReducedReason why = finish_reduced_column(alone, last);
+            why != ReducedReason::kNone) {
+            return ended(why, reduced.back());
+        }
+        sums.reset(a.rows);
+        const cert::ReducedDirection d{last.z, std::span<const double>(last.h_z).first(n),
+                                       last.h_z_error, last.y};
+        const std::vector<double> own{cert::reduced_column_bound(
+            alone, d, last.residuals, out.sigma.value, basic_hessian, sums)};
+        // Without a usable sigma no column has a bound, and that says nothing of this one.
+        if (!sigma_fails && !(cert::reduced_error_bound(own) < last.residuals.entry[0])) {
+            out.own_column = true;
+            return ended(ReducedReason::kErrorTooLarge, reduced.back());
+        }
+    }
     sums.reset(a.rows);
     std::vector<double> matrix(count * count);
     std::vector<double> column_bound;
     ReducedColumn column;
     for (std::size_t j = 0; j < count; ++j) {
         const cert::ReducedBasis basis = up_to(j + 1);
-        if (const ReducedReason why = start_reduced_column(basis, h, began, solver, column);
-            why != ReducedReason::kNone) {
+        if (last_first && j + 1 == count) {
+            column = std::move(last); // its solves do not depend on the others
+        } else if (const ReducedReason why = solve_column(basis, column);
+                   why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
-        if (const ReducedReason why = solve_reduced_column(basis, began, solver, column);
-            why != ReducedReason::kNone) {
-            return ended(why, reduced[j]);
-        }
-        ++out.columns; // both solves were made
         if (const ReducedReason why = finish_reduced_column(basis, column);
             why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
@@ -345,6 +374,18 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
     found.lambda = smallest.bound;
     out.positive_definite = true;
     return out;
+}
+
+} // namespace
+
+ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
+                               std::span<const Index> reduced, BasisSolver &solver) {
+    return run(a, h, reduced, solver, false);
+}
+
+ReducedRun try_last_label(const cert::SparseColumns &a, cert::SymCsrView h,
+                          std::span<const Index> reduced, BasisSolver &solver) {
+    return run(a, h, reduced, solver, !reduced.empty());
 }
 
 } // namespace hven::detail::kernel

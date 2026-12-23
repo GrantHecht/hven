@@ -86,6 +86,8 @@ struct OptimalityPhaseSeam {
     /// Asked for each label that the first choice could take: true holds it, so that it has to join
     /// by itself.
     static inline thread_local std::function<bool(cert::Index)> holds_back{};
+    /// A label refused for the error of its own column is not asked again after an exchange.
+    static inline thread_local bool own_column_outlives_an_exchange = false;
     /// May alter what the trial finds before the label joins the factor without a move;
     /// without_matrix and without_bound are not asked there.
     static inline thread_local std::function<void(kernel::ReducedRun &, cert::Index)> on_trial{};
@@ -119,6 +121,7 @@ struct OptimalityPhaseSeam {
         without_matrix = nullptr;
         without_bound = nullptr;
         holds_back = nullptr;
+        own_column_outlives_an_exchange = false;
         on_trial = nullptr;
         loses = nullptr;
         is_late = nullptr;

@@ -163,6 +163,7 @@ TEST_F(ReducedSpace, LimitationALabelJoinsAtItsMinimizerWithoutATest) {
     expect_end(r, KernelStatus::kInexact, KernelReason::kMultiplierSign, Report::kConvex,
                {0.0, 2.0, 0.0});
     EXPECT_EQ(r.reduced.stops_no_bound, 1);
+    EXPECT_EQ(r.reduced.joined_bound_lost, 1); // x0 alone had one
     EXPECT_EQ(r.reduced.stops_after_minimizer, 1);
     EXPECT_EQ(r.reduced.stops_after_test, 0);
 }

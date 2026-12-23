@@ -140,7 +140,8 @@ enum class ReducedReason : std::uint8_t {
     kColumnBound,   ///< the bound of a column is not finite although sigma is usable, at `label`
     kNotFactorized, ///< a diagonal entry of M as computed is not > 0, or M has, without a shift, no
                     ///< Cholesky factor with pivots > 0, or a number of the test overflows
-    kErrorTooLarge, ///< it has one, but no shift less the error of M was proven to be > 0
+    kErrorTooLarge, ///< it has one, but no shift less the error of M was proven to be > 0; or
+                    ///< ReducedRun::own_column
 };
 [[nodiscard]] const char *to_string(ReducedReason reason);
 
@@ -174,6 +175,11 @@ struct ReducedRun {
 
     ReducedReason reason = ReducedReason::kNone;
     Index label = -1; ///< the label that `reason` speaks of, or -1
+
+    /// Of try_last_label(): the column of the last label has by itself an error that is not below
+    /// its diagonal entry. No list with this label has a bound then, for the same basis, sigma, A
+    /// and H.
+    bool own_column = false;
 
     ReducedInUnits in_units; ///< of THIS VERSION every unit is 1
 
@@ -242,5 +248,14 @@ struct ReducedColumn {
 /// does not exist, is basic or is given twice. Whatever the solver throws passes.
 [[nodiscard]] ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
                                              std::span<const Index> reduced, BasisSolver &solver);
+
+/// The same for the question whether the last label may join the others: its column is formed
+/// first. If the error of that alone already forbids a bound (own_column) the run ends there with
+/// kErrorTooLarge, one column and two solves. Otherwise its numbers are used again after those of
+/// the others, and if the solves give the same answers the result is that of the run above, bit for
+/// bit.
+/// @throws as run_reduced_hessian().
+[[nodiscard]] ReducedRun try_last_label(const cert::SparseColumns &a, cert::SymCsrView h,
+                                        std::span<const Index> reduced, BasisSolver &solver);
 
 } // namespace hven::detail::kernel

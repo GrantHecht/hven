@@ -442,6 +442,16 @@ class Solve {
     Work conjugate(Index q);
     // Lets one temporary join whose multiplier is within the tolerance: kDone.
     Work thaw();
+    [[nodiscard]] bool may_ask_to_join(Index l) const; // a temporary within the tolerance
+    [[nodiscard]] JoinPlace join_place() const;
+    void refuse_to_join(Index l, Refusal::Cause cause);
+    // Whether the last refusal of l still holds. The one place that says how long one does.
+    [[nodiscard]] bool refusal_stands(Index l) const;
+    // Before an answer that leaves temporaries is taken, once in an iteration and on the factors
+    // that it was read on: drops each refusal that is of other labels of the factor or of another
+    // basis than the present ones. True: there was one, and the choice is to be made again. A label
+    // that could join and is held costs a proof at the end, and nothing else.
+    bool ask_a_last_time();
     // The last test of such a label: the matrix over the labels of the factor and this one is
     // formed, and it joins only if that has a bound and a factor, which are then those of the
     // enlarged one. So no label that joins here takes the bound away. kDone: it has joined. kGoOn:
