@@ -196,6 +196,11 @@ struct KernelQpAnswer {
     /// that no point of the WINDOW meets the rows, and nothing about the problem without it. False
     /// also with crossed bounds, where the box is empty by itself.
     bool window_cuts = false;
+    /// With kInfeasible: whether it holds for the problem without the window too. True with crossed
+    /// bounds, and if the exact verifier accepts the same proof with the bounds of the problem
+    /// alone. False says only that this proof needs the window: the problem without it can be
+    /// infeasible all the same.
+    bool without_window = false;
 
     ZeroComparison against_zero = ZeroComparison::kNotRead;
     /// The numbers of the last point: that of `solution`, with its multipliers, if there is an

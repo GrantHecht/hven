@@ -41,8 +41,9 @@ def answer(x, le, li, z, held=None, read=0.0, holds=1.0):
             'tr_active': held or [0.0] * len(x), 's': {}, 'k': {'zero_last_read': read, 'against_zero': holds}}
 
 
-def infeasible(e, i):
-    return {'status': 'infeasible', 'proof_e': e, 'proof_i': i, 's': {}, 'k': {}}
+def infeasible(e, i, without_radius=None):
+    k = {} if without_radius is None else {'proof_without_radius': without_radius}
+    return {'status': 'infeasible', 'proof_e': e, 'proof_i': i, 's': {}, 'k': k}
 
 
 failed = 0
@@ -89,8 +90,14 @@ expect('proof of a row, sign', below, infeasible([], [-1.0]), ['bad_proof'])
 for radius, wrong in ((2.0, []), (5.0, ['bad_proof'])):
     window = problem([0.0], [], [[1.0]], [5.0], [], [], [-10.0], [10.0], radius)
     expect(f'proof in the window {radius}', window, infeasible([-1.0], []), wrong)
+    expect(f'needs the window {radius}', window, infeasible([-1.0], [], 0.0), wrong)
+    expect(f'needs no window {radius}', window, infeasible([-1.0], [], 1.0), ['bad_proof'])
+for said, wrong in ((1.0, []), (0.0, ['bad_proof'])):
+    expect(f'proof by the bounds {said}', above, infeasible([-1.0], [], said), wrong)
 crossed = problem([0.0], [], [], [], [], [], [1.0], [0.0])
 expect('crossed bounds', crossed, infeasible([], []), [])
+expect('crossed bounds, no window', crossed, infeasible([], [], 1.0), [])
+expect('crossed bounds, window', crossed, infeasible([], [], 0.0), ['bad_proof'])
 
 # x0/4 + x1 - x0^2/2 on x0 + x1 = b, -1 <= x0 <= 1: at (-1, 1 + b) the model is 1/4 + b.
 for b, holds, wrong in ((0.0, 1.0, ['above_zero']), (0.0, 0.0, ['above_zero']),

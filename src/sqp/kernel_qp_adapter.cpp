@@ -642,6 +642,10 @@ Refusal KernelQpAdapter::Impl::prove(Call &c, const KernelResult &r, QpSolution 
         cert::verify_farkas_exact(in).verdict != cert::FarkasVerdict::kCertified) {
         return Refusal::kProofRejected;
     }
+    in.lower = c.data.lower;
+    in.upper = c.data.upper;
+    c.answer.without_window =
+        cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
     s.status = QpStatus::kInfeasible;
     s.lambda_e.setZero();
     s.lambda_i.setZero();
@@ -732,6 +736,7 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
         switch (cert::read_pair(qp.lower(j), qp.upper(j), options.feasibility_tol)) {
         case cert::PairOrder::kCrossed:
             answer.solution = empty_box(qp);
+            answer.without_window = true;
             return Refusal::kNone;
         case cert::PairOrder::kNear:
             near = true;

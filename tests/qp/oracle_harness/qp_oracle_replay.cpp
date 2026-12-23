@@ -33,8 +33,9 @@
 //   value per line, %.17g).
 // A kernel arm without an answer has the status `refused` and the adapter's word as its reason. Its
 // lines `s <name> <word>` say how the kernel ended; `proof_e me` and `proof_i mi` follow the
-// vectors where there is a proof of infeasibility. kernel_judge.py reads them. An arm that throws
-// writes `status threw` and the message on a `what` line, no vectors.
+// vectors where there is a proof of infeasibility, for the box with the trust region folded in, and
+// `k proof_without_radius` says whether the same proof holds without it. kernel_judge.py reads
+// them. An arm that throws writes `status threw` and the message on a `what` line, no vectors.
 
 #include <algorithm>
 #include <chrono>
@@ -466,6 +467,9 @@ ArmOut run_kernel(const QpDump &d, const hven::QpOptions &opts, bool compare_wit
         o.tr_active = a.solution.tr_active;
         o.proof_e = a.proof_e;
         o.proof_i = a.proof_i;
+        if (a.solution.status == QpStatus::kInfeasible) {
+            o.k.emplace_back("proof_without_radius", a.without_window ? 1.0 : 0.0);
+        }
         if (a.solution.status == QpStatus::kInexact) {
             // What the SQP driver would do with it at its default tolerances (QpInexactVerdict).
             const hven::SqpOptions sqp;

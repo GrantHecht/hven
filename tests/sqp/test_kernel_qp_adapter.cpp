@@ -357,6 +357,7 @@ TEST(KernelQpAdapter, AProofOfInfeasibilityHasSignsOfItsOwn) {
         EXPECT_FALSE(a.zero.read);
         EXPECT_EQ(a.against_zero, ZeroComparison::kNotRead);
         EXPECT_EQ(a.window_cuts, c.radius == 2.0);
+        EXPECT_EQ(a.without_window, c.radius != 2.0);
     }
     EXPECT_EQ(solve(window.qp).solution.status, QpStatus::kOptimal);
     EXPECT_FALSE(solve(window.qp, 10.0).window_cuts);
@@ -368,6 +369,27 @@ TEST(KernelQpAdapter, AProofOfInfeasibilityHasSignsOfItsOwn) {
     EXPECT_TRUE(solve(above.qp, 1.0).window_cuts);
 }
 
+// x0 + x1 = b in a window of radius 1. That the window cuts the box does not decide.
+TEST(KernelQpAdapter, AProofSaysWhetherItNeedsTheWindow) {
+    const auto without = [](double b, const Doubles &lower, const Doubles &upper) {
+        Problem p({0.0, 0.0}, lower, upper);
+        p.equalities({{1.0, 1.0}}, {b});
+        const KernelQpAnswer a = solve(p.qp, 1.0);
+        EXPECT_EQ(a.solution.status, QpStatus::kInfeasible);
+        EXPECT_TRUE(a.window_cuts);
+        EXPECT_GT(proof_gap(p.qp, a, 1.0), 0.0);
+        EXPECT_EQ(a.without_window, proof_gap(p.qp, a, kInf) > 0.0);
+        return a.without_window;
+    };
+    EXPECT_TRUE(without(5.0, {0.0, 0.0}, {2.0, 2.0}));
+    EXPECT_FALSE(without(5.0, {0.0, 0.0}, {3.0, 2.0})); // the point (3, 2)
+    EXPECT_FALSE(without(5.0, {0.0, 0.0}, {2.0, kInf}));
+    EXPECT_TRUE(without(5.0, {-kInf, -kInf}, {2.0, 2.0}));
+    EXPECT_TRUE(without(-5.0, {-2.0, -2.0}, {0.0, 0.0}));
+    EXPECT_FALSE(without(-5.0, {-3.0, -2.0}, {0.0, 0.0}));
+    EXPECT_FALSE(solve(Problem({0.0}, {-1.0}, {1.0}).qp, 0.5).without_window); // an answer
+}
+
 TEST(KernelQpAdapter, CrossedBoundsAreSettledBeforeTheKernel) {
     Problem p({1.0, 1.0}, {1.0, 0.0}, {0.0, 1.0});
     KernelQpAdapter adapter{QpOptions{}};
@@ -376,6 +398,7 @@ TEST(KernelQpAdapter, CrossedBoundsAreSettledBeforeTheKernel) {
     EXPECT_EQ(a.solution.status, QpStatus::kInfeasible);
     EXPECT_EQ(a.solves, 0);
     EXPECT_EQ(a.proof_e.size() + a.proof_i.size(), 0);
+    EXPECT_TRUE(a.without_window);
     p.qp.upper(0) = 1.0 - 1e-10;
     a = adapter.solve({.qp = p.qp});
     EXPECT_EQ(a.refusal, Refusal::kCrossedBounds);

@@ -69,15 +69,20 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 
 `kernel` and `kernel_plain` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
 (not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
-the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. The result file
-has the lines of the other arms. What is new in it:
+the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. Of the `k` lines
+of the other arms the result file has only `minors` and `facts`; `run_kernel` in `qp_oracle_replay.cpp`
+lists its own. What is new in it:
 
 - `status refused`, with the adapter's reason: there is no answer. `judge.py` counts it with
   `honest_failure`.
 - `s <name> <word>`: how the kernel ended.
 - `k driver_verdict` with an inexact answer: what the SQP driver would do with it at its default tolerances
   (`detail::QpInexactVerdict`).
-- `proof_e` and `proof_i` after the vectors: the proof of an "infeasible".
+- `proof_e` and `proof_i` after the vectors: the proof of an "infeasible", for the box with the trust
+  radius: `(Ae'proof_e + Ai'proof_i)'x > be'proof_e + bi'proof_i` for every x in it, `proof_i >= 0`.
+  Not there if the variable bounds cross.
+- `k proof_without_radius` with every "infeasible": 1 if the same proof holds for the variable bounds
+  alone, or if they cross. 0 says only that this proof needs the radius.
 
 ```
 cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt

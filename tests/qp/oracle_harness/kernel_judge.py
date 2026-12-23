@@ -19,7 +19,8 @@ driver would use at its default tolerances: optimal, infeasible, and an inexact 
 that the arm has taken from the library.
 
 Classes that must be empty (arms kernel and kernel_plain):
-  bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly
+  bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly;
+                  or a word on whether the proof needs the trust radius that is not true of this y
   not_first_order "optimal" with a row, a bound, a sign, a complementarity or the stationarity of the
                   returned multipliers off by more than 1e-6 of its scale
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
@@ -137,12 +138,14 @@ class Exact:
         return max((abs(v - b) if i < self.me else max(v - b, F(0))
                     for i, (v, b) in enumerate(zip(self.times(x), self.b))), default=F(0))
 
-    def proves_infeasible(self, y):
-        """min over the box of (A'y)'x > b'y, with y >= 0 on the inequality rows."""
+    def proves_infeasible(self, y, radius=True):
+        """min over the box of (A'y)'x > b'y, with y >= 0 on the inequality rows. The box is cut by
+        the radius, or not."""
         if len(y) != self.me + self.mi or any(v < 0 for v in y[self.me:]):
             return False
         least = -sum((b * v for b, v in zip(self.b, y)), F(0))
-        for w, lo, up in zip(self.transposed(y), self.lo, self.up):
+        box = (self.lo, self.up) if radius else (self.lower, self.upper)
+        for w, lo, up in zip(self.transposed(y), *box):
             if w != 0:
                 side = lo if w > 0 else up
                 if side is None:
@@ -197,9 +200,13 @@ def check(p, arm, r):
     """The wrong classes of one result, and the numbers for the tables."""
     wrong, facts = [], {}
     status, k = r.get('status', 'other'), r['k']
-    if status == 'infeasible' and not p.crossed:
+    if status == 'infeasible':
         y = list(r.get('proof_e', [])) + list(r.get('proof_i', []))
-        if not (y and finite(y) and p.proves_infeasible(fractions(y))):
+        good = bool(y) and finite(y)
+        proved = p.crossed or good and p.proves_infeasible(fractions(y))
+        without = p.crossed or good and p.proves_infeasible(fractions(y), radius=False)
+        said = k.get('proof_without_radius')  # not in files of an earlier version
+        if not proved or said not in (None, float(without)):
             wrong.append('bad_proof')
     if status not in ('optimal', 'inexact'):
         return wrong, facts
@@ -315,6 +322,8 @@ def judge(args):
                 listed.append(f'{arm} {w} {i} {facts.get("error", "")} {facts.get("above", "")}')
             against[arm].add(f'walk {base}, kernel {status}', column)
             if status == 'infeasible':
+                t.add({1.0: 'infeasible: also without the radius', 0.0: 'infeasible: proof needs the radius'}
+                      .get(k.get('proof_without_radius'), 'infeasible: radius not told'), column)
                 urgent += [f'{arm}: {a} has a point that violates by {plain:.1e}: {i}'
                            for a, (plain, _) in near.items()]
             solved = [a for a in results if a not in KERNEL and results[a]['status'] == 'optimal']
