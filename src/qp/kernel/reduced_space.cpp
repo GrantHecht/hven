@@ -119,7 +119,8 @@ bool Solve::hold_superbasics() {
 // ---- the matrix ------------------------------------------------------------------------------
 
 Solve::Work Solve::form_reduced(bool bound) {
-    if (two_.reduced.size() == 0 || (two_.reduced.stands() && (two_.curvature.defined || !bound))) {
+    if (two_.reduced.size() == 0 ||
+        (two_.reduced.stands() && (two_.curvature.lambda.defined || !bound))) {
         return Work::kGoOn;
     }
     const std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
@@ -128,25 +129,29 @@ Solve::Work Solve::form_reduced(bool bound) {
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::without_matrix &&
         testing::OptimalityPhaseSeam::without_matrix()) {
-        run.matrix = {};
-        run.lambda = {};
+        run.in_units = {};
+    }
+    if (testing::OptimalityPhaseSeam::without_bound &&
+        testing::OptimalityPhaseSeam::without_bound()) {
+        run.in_units.lambda = {};
     }
 #endif
     ReducedCounters &c = out_.reduced;
     c.runs += run.runs;
     c.run_columns += run.columns;
-    c.runs_for_factor += two_.curvature.defined ? run.runs : 0;
+    c.runs_for_factor += two_.curvature.lambda.defined ? run.runs : 0;
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
         return work;
     }
     // The matrix belongs to the labels and not to the factors of the basis, so it stands also if a
     // solve has made these anew.
-    if (!run.matrix.empty() && !two_.reduced.stands()) {
-        two_.reduced.make(run.matrix);
+    if (!run.in_units.matrix.empty() && !two_.reduced.stands()) {
+        two_.reduced.make(stored_matrix(run.in_units));
     }
-    if (run.lambda.defined) { // otherwise an older bound stays: it speaks of the same matrix
-        two_.curvature = run.lambda;
+    if (run.in_units.lambda
+            .defined) { // otherwise an older bound stays: it speaks of the same matrix
+        two_.curvature = {run.in_units.lambda, std::move(run.in_units.unit)};
         two_.joined = Joined::kNone;
     }
     return work;
@@ -160,7 +165,8 @@ Solve::Work Solve::need_bound() {
     if (!two_.reduced.stands()) {
         return stop_undecided(&ReducedCounters::stops_no_factor);
     }
-    return two_.curvature.defined ? Work::kGoOn : stop_undecided(&ReducedCounters::stops_no_bound);
+    return two_.curvature.lambda.defined ? Work::kGoOn
+                                         : stop_undecided(&ReducedCounters::stops_no_bound);
 }
 
 Solve::Work Solve::stop_undecided(Index ReducedCounters::*cause, EndOf what) {
@@ -240,7 +246,7 @@ Solve::Work Solve::move_reduced() {
     if (formed != Work::kGoOn) {
         return formed;
     }
-    const bool unknown = many && !two_.curvature.defined;
+    const bool unknown = many && !two_.curvature.lambda.defined;
     if (two_.asked && (!two_.reduced.stands() || unknown)) {
         return Work::kGoOn; // the choice goes on without the step
     }
@@ -332,10 +338,10 @@ Solve::Work Solve::thaw() {
             two_.refused[at(l)] = 1;
             continue;
         }
-        if (two_.reduced.size() > 0 && !two_.curvature.defined) {
+        if (two_.reduced.size() > 0 && !two_.curvature.lambda.defined) {
             return stop_undecided(&ReducedCounters::stops_no_bound);
         }
-        if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature.value, diagonal)) {
+        if (!two_.reduced.accepts(line.model.kappa_lo, two_.curvature, diagonal)) {
             ++out_.reduced.thaw_refused_pivot;
             two_.refused[at(l)] = 1;
             continue;

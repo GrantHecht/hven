@@ -229,21 +229,34 @@ ReducedReason start_reduced_column(const cert::ReducedBasis &basis, cert::SymCsr
                : ReducedReason::kNotFinite;
 }
 
-ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, const BasicLabels &began,
-                                    BasisSolver &solver, ReducedColumn &column) {
+ReducedReason solve_reduced_column(const cert::ReducedBasis &basis, const BasicLabels &began,
+                                   BasisSolver &solver, ReducedColumn &column) {
     column.y.resize(at(basis.a.rows));
-    if (basis.a.rows > 0) {
-        const ReducedReason why =
-            reason_of(solver.solve_transpose(column.h_z, column.y), began, solver);
-        if (why != ReducedReason::kNone) {
-            return why;
-        }
-    }
+    return basis.a.rows > 0 ? reason_of(solver.solve_transpose(column.h_z, column.y), began, solver)
+                            : ReducedReason::kNone;
+}
+
+ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, ReducedColumn &column) {
     const cert::ReducedDirection d{column.z,
                                    std::span<const double>(column.h_z).first(at(basis.a.cols())),
                                    column.h_z_error, column.y};
     cert::direction_residuals(basis, d, column.residuals);
     return all_finite(column.residuals.entry) ? ReducedReason::kNone : ReducedReason::kNotFinite;
+}
+
+std::vector<double> stored_matrix(const ReducedInUnits &m) {
+    std::vector<double> out = m.matrix;
+    const std::size_t count = m.unit.size();
+    if (out.size() != count * count) {
+        throw std::invalid_argument(fmt::format(
+            "reduced Hessian run: {} units for a matrix of {} entries", count, out.size()));
+    }
+    for (std::size_t j = 0; j < count; ++j) {
+        for (std::size_t i = 0; i < count; ++i) {
+            out[i + j * count] /= m.unit[i] * m.unit[j];
+        }
+    }
+    return out;
 }
 
 ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
@@ -261,7 +274,7 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
     };
     const bool sigma_fails = m > 0 && !usable(out.sigma);
     if (count == 0) {
-        out.error = 0.0;
+        out.in_units.error = 0.0;
         if (sigma_fails) { // B can be singular, and then a direction is left
             return ended(ReducedReason::kSigma);
         }
@@ -290,11 +303,13 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
             why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
-        const ReducedReason why = finish_reduced_column(basis, began, solver, column);
-        if (why == ReducedReason::kNone || why == ReducedReason::kNotFinite) {
-            ++out.columns; // both solves were made
+        if (const ReducedReason why = solve_reduced_column(basis, began, solver, column);
+            why != ReducedReason::kNone) {
+            return ended(why, reduced[j]);
         }
-        if (why != ReducedReason::kNone) {
+        ++out.columns; // both solves were made
+        if (const ReducedReason why = finish_reduced_column(basis, column);
+            why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
         for (std::size_t i = 0; i <= j; ++i) {
@@ -306,26 +321,28 @@ ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
                                                           out.sigma.value, basic_hessian, sums));
     }
 
-    out.matrix = std::move(matrix);
-    out.error = cert::reduced_error_bound(column_bound);
+    ReducedInUnits &found = out.in_units;
+    found.matrix = std::move(matrix);
+    found.unit.assign(count, 1.0);
+    found.error = cert::reduced_error_bound(column_bound);
     if (sigma_fails) {
         return ended(ReducedReason::kSigma);
     }
-    if (!is_finite(out.error)) {
+    if (!is_finite(found.error)) {
         const auto bad = std::find_if(column_bound.begin(), column_bound.end(),
                                       [](double e) { return !is_finite(e); });
         return ended(ReducedReason::kColumnBound,
                      bad == column_bound.end() ? -1 : reduced[at(bad - column_bound.begin())]);
     }
     std::vector<double> work(count * (count + 1));
-    const cert::EigenvalueBound found =
-        cert::bound_smallest_eigenvalue(out.matrix, static_cast<Index>(count), out.error, work);
-    out.factorizations = found.factorizations;
-    if (!found.bound.defined) {
-        return ended(found.estimate > 0.0 ? ReducedReason::kErrorTooLarge
-                                          : ReducedReason::kNotFactorized);
+    const cert::EigenvalueBound smallest =
+        cert::bound_smallest_eigenvalue(found.matrix, static_cast<Index>(count), found.error, work);
+    out.factorizations = smallest.factorizations;
+    if (!smallest.bound.defined) {
+        return ended(smallest.estimate > 0.0 ? ReducedReason::kErrorTooLarge
+                                             : ReducedReason::kNotFactorized);
     }
-    out.lambda = found.bound;
+    found.lambda = smallest.bound;
     out.positive_definite = true;
     return out;
 }

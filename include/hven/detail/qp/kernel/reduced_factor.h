@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/reduced_hessian.h>
 
 /// @file
 /// @brief The Cholesky factor of the reduced Hessian M = Z'HZ over the superbasic labels that the
@@ -138,15 +139,16 @@ class ReducedFactor {
     /// their number, both of these must be > max(100, n + 1) u tr:
     /// - `curvature`, the label's pivot, i.e. what is left of `diagonal` along the direction
     ///   conjugate to the labels here; it can be a lower bound;
-    /// - `lambda_lo`, a lower bound of the smallest eigenvalue of the present M; it is not read if
-    ///   there is no label here.
+    /// - `kept.lambda`, a lower bound of the smallest eigenvalue of the present M; `kept` is not
+    ///   read if there is no label here. False without a bound. THIS VERSION reads every unit as 1.
     /// The smallest eigenvalue of the enlarged M is at most either of the true numbers, and
     /// bound_smallest_eigenvalue() can show nothing below its own shift, about (n + 1) u tr. That
     /// the test is met does not make the bound certain. Not every label here has passed it: one
     /// that joins where its step has ended is not asked. False if a number that is read is not
     /// finite or there is no guard for this environment.
-    /// @throws std::invalid_argument if the factor does not stand.
-    [[nodiscard]] bool accepts(double curvature, double lambda_lo, double diagonal) const;
+    /// @throws std::invalid_argument if the factor does not stand, or there is a bound without one
+    /// unit for each label here.
+    [[nodiscard]] bool accepts(double curvature, const KeptBound &kept, double diagonal) const;
 
     /// A label joins at the end without its column, and the factor is lost: for a caller that forms
     /// the whole matrix anew before it solves again. @throws std::invalid_argument if the label is
@@ -179,5 +181,11 @@ class ReducedFactor {
     Index capacity_ = 0;
     bool stands_ = true;
 };
+
+/// The label at `k` leaves the factor. A bound of the smallest eigenvalue stands, because fewer
+/// directions are left, and loses the unit of the label; without a bound nothing is taken from it.
+/// Returns as ReducedFactor::remove(). @throws std::invalid_argument, with nothing changed, if
+/// there is no position k or the bound has not one unit for each label.
+bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k);
 
 } // namespace hven::detail::cert

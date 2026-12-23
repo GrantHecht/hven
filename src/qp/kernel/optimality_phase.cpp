@@ -1420,7 +1420,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
                 return work;
             }
         }
-        two_.reduced.remove(k); // the bound of the curvature stands: there are fewer directions
+        cert::remove_label(two_.reduced, two_.curvature, k);
         reduced_has_changed();
         side_[at(l)] = stop.side;
         if (is_slack(l)) {
@@ -1477,7 +1477,7 @@ Solve::Work Solve::add_side(const Stop &stop, bool moved) {
     // has entered are among the old ones, so the bound of the curvature stands; the matrix with the
     // curvature along the carried direction is a new one.
     if (!consumed) {
-        two_.reduced.remove(two_.reduced.position(q));
+        cert::remove_label(two_.reduced, two_.curvature, two_.reduced.position(q));
         ++out_.reduced.exchanges_reduced;
     } else if (two_.reduced.size() > 0) {
         two_.curvature = {};

@@ -114,6 +114,12 @@ struct CurvatureBound {
     bool defined = false;
     double value = 0.0; ///< finite and > 0 if defined; to be read only then
 };
+/// A bound with the units it was formed in, by label, powers of two. Without a bound `unit` is
+/// empty. Of a number of another matrix, or in other units, it says nothing.
+struct KeptBound {
+    CurvatureBound lambda;
+    std::vector<double> unit;
+};
 struct EigenvalueBound {
     CurvatureBound bound;
     double estimate = 0.0;  ///< of the smallest eigenvalue, no bound; 0 if there is none

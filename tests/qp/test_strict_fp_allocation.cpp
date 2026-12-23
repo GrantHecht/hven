@@ -376,6 +376,8 @@ TEST_F(StrictAllocation, TheReducedFactor) {
     const std::array<Index, 2> label{7, 8};
     const std::array<double, 1> only{4.0};
     const std::array<double, 4> matrix{4.0, 2.0, 2.0, 5.0};
+    KeptBound kept{{true, 1.0}, {1.0, 1.0}};
+    KeptBound leaves{{true, 1.0}, {1.0, 1.0}};
     std::array<double, 2> b{6.0, 7.0};
     bool stands = false;
     const Count n = run([&] {
@@ -384,8 +386,9 @@ TEST_F(StrictAllocation, TheReducedFactor) {
         (void)p.take(second);
         ReducedFactor f(2);
         f.start(p, label);
-        stands = f.remove(0) && f.remove(0) && f.append(7, only) && f.append(8, first);
-        stands = stands && f.make(matrix) && f.accepts(1.0, 1.0, 1.0);
+        stands =
+            remove_label(f, leaves, 0) && f.remove(0) && f.append(7, only) && f.append(8, first);
+        stands = stands && f.make(matrix) && f.accepts(1.0, kept, 1.0);
         f.solve(b);
     });
     EXPECT_TRUE(stands); // the work was done

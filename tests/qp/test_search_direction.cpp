@@ -69,7 +69,7 @@ struct Case {
         }
         if (!reduced.empty()) {
             const ReducedRun run = run_reduced_hessian(a(), h.view(), reduced, *solver);
-            EXPECT_TRUE(factor.make(run.matrix));
+            EXPECT_TRUE(factor.make(stored_matrix(run.in_units)));
         }
     }
     [[nodiscard]] hven::detail::cert::SparseColumns a() const {

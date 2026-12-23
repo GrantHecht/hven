@@ -198,8 +198,8 @@ TEST_F(ReducedHessianRun, AgainstTheExactReducedHessian) {
         const bool definite = exact.positive_definite();
         not_definite += definite ? 0 : 1;
         if (true_sigma) { // then everything is proven, whatever the solutions are
-            EXPECT_TRUE(exact.within(run)) << run.error;
-            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.lambda.value));
+            EXPECT_TRUE(exact.within(run)) << run.in_units.error;
+            EXPECT_TRUE(!run.positive_definite || exact.at_least(run.in_units.lambda.value));
             EXPECT_TRUE(!run.positive_definite || definite);
         }
         if (run.positive_definite) {
@@ -231,11 +231,11 @@ TEST_F(ReducedHessianRun, TheErrorCoversAWrongSolution) {
     solver.y = {{1.0}};
     const ReducedRun run = run_on(p, h, {1}, solver);
     ASSERT_TRUE(run.positive_definite);
-    EXPECT_EQ(run.matrix, (Values{2.0 + 0x1p-10}));
-    EXPECT_GE(run.error, 0x1p-10);
-    EXPECT_LT(run.error, 1.5 * 0x1p-10); // sqrt(2)
-    EXPECT_GT(run.lambda.value, 0.9);
-    EXPECT_LE(run.lambda.value, 1.0); // half the estimate, less the error
+    EXPECT_EQ(run.in_units.matrix, (Values{2.0 + 0x1p-10}));
+    EXPECT_GE(run.in_units.error, 0x1p-10);
+    EXPECT_LT(run.in_units.error, 1.5 * 0x1p-10); // sqrt(2)
+    EXPECT_GT(run.in_units.lambda.value, 0.9);
+    EXPECT_LE(run.in_units.lambda.value, 1.0); // half the estimate, less the error
     EXPECT_GE(run.factorizations, 2);
     EXPECT_EQ(solver.calls, 2);
 }
@@ -280,7 +280,7 @@ TEST_F(ReducedHessianRun, AnEstimatedSigmaGivesAnIndication) {
     expect_consistent(right, 1);
     EXPECT_FALSE(right.positive_definite);
     EXPECT_EQ(right.reason, ReducedReason::kErrorTooLarge);
-    EXPECT_EQ(right.matrix, fooled.matrix);
+    EXPECT_EQ(right.in_units.matrix, fooled.in_units.matrix);
     EXPECT_EQ(report(right), hven::detail::cert::SecondOrder::kUnverified);
 }
 
@@ -312,11 +312,11 @@ TEST_F(ReducedHessianRun, SigmaIsThatOfTheFactorization) {
     EXPECT_EQ(after.sigma.evidence, kProven);
     EXPECT_EQ(after.sigma.value, layer.factor().certified_bound().sigma_lo);
     EXPECT_TRUE(sigma_min_at_least(b, 2, after.sigma.value));
-    EXPECT_EQ(after.matrix, before.matrix);
+    EXPECT_EQ(after.in_units.matrix, before.in_units.matrix);
     ASSERT_TRUE(after.positive_definite);
     const ExactReduced exact(t.p, h, {layer.labels()[0], layer.labels()[1]}, {2});
     EXPECT_TRUE(exact.within(after));
-    EXPECT_TRUE(exact.at_least(after.lambda.value));
+    EXPECT_TRUE(exact.at_least(after.in_units.lambda.value));
 }
 
 // The basis is factorized again in the middle of a run, and its order changes. A bound of sigma
@@ -347,8 +347,8 @@ TEST_F(ReducedHessianRun, AFactorizationInTheMiddleOfARun) {
         }
         const ExactReduced exact(f.t.p, f.h, after, f.reduced);
         EXPECT_TRUE(exact.within(run));
-        EXPECT_TRUE(exact.at_least(run.lambda.value));
-        EXPECT_LT(run.error, 1e-12);
+        EXPECT_TRUE(exact.at_least(run.in_units.lambda.value));
+        EXPECT_LT(run.in_units.error, 1e-12);
     }
     EXPECT_EQ(reordered, 6);
 }
@@ -403,8 +403,8 @@ TEST_F(ReducedHessianRun, WithoutASuperbasicLabel) {
         EXPECT_EQ(run.positive_definite, s.value == 0.5);
         EXPECT_EQ(run.reason, s.value == 0.5 ? ReducedReason::kNone : ReducedReason::kSigma);
         EXPECT_EQ(run.label, -1);
-        EXPECT_FALSE(run.lambda.defined);
-        EXPECT_EQ(run.error, 0.0);
+        EXPECT_FALSE(run.in_units.lambda.defined);
+        EXPECT_EQ(run.in_units.error, 0.0);
         EXPECT_EQ(run.sigma.evidence, s.evidence);
         EXPECT_TRUE(run.sigma.value == s.value || std::isnan(s.value));
         EXPECT_EQ(run.runs, 0);
@@ -424,11 +424,11 @@ TEST_F(ReducedHessianRun, WithoutRowsTheSolverIsNotUsed) {
     const ReducedRun run = run_on(two, {{2.0, 1.0}, {1.0, 2.0}}, {1, 0}, solver);
     expect_consistent(run, 2);
     ASSERT_TRUE(run.positive_definite);
-    EXPECT_EQ(run.matrix, (Values{2.0, 1.0, 1.0, 2.0}));
+    EXPECT_EQ(run.in_units.matrix, (Values{2.0, 1.0, 1.0, 2.0}));
     EXPECT_EQ(run.sigma.evidence, kProven);
     EXPECT_EQ(run.sigma.value, kInf);
-    EXPECT_GT(run.lambda.value, 0.4);
-    EXPECT_LE(run.lambda.value, 1.0);
+    EXPECT_GT(run.in_units.lambda.value, 0.4);
+    EXPECT_LE(run.in_units.lambda.value, 1.0);
     EXPECT_EQ(run.runs, 1);
     EXPECT_EQ(run.columns, 2);
     EXPECT_TRUE(run_on(two, {{-1.0, 0.0}, {0.0, -1.0}}, {}, solver).positive_definite);
@@ -500,7 +500,7 @@ TEST_F(ReducedHessianRun, ASigmaThatIsNotUsableCostsTheBoundAndNotTheMatrix) {
         expect_consistent(run, 3);
         EXPECT_FALSE(run.positive_definite);
         EXPECT_EQ(run.reason, ReducedReason::kSigma);
-        EXPECT_EQ(run.matrix, right.matrix);
+        EXPECT_EQ(run.in_units.matrix, right.in_units.matrix);
         EXPECT_EQ(run.columns, 3);
         EXPECT_EQ(run.factorizations, 0);
     }
@@ -540,7 +540,7 @@ TEST_F(ReducedHessianRun, NumbersThatOverflow) {
     EXPECT_FALSE(run.positive_definite);
     EXPECT_EQ(run.reason, ReducedReason::kColumnBound);
     EXPECT_EQ(run.label, 2);
-    EXPECT_EQ(run.matrix, (Values{1.0, 0.0, 0.0, 1.0}));
+    EXPECT_EQ(run.in_units.matrix, (Values{1.0, 0.0, 0.0, 1.0}));
     EXPECT_EQ(run.factorizations, 0);
 }
 
@@ -567,11 +567,22 @@ TEST_F(ReducedHessianRun, NothingIsKeptBetweenTwoRuns) {
     negative[3][3] = -100.0;
     EXPECT_FALSE(run_on(f.t.p, negative, {3}, solver).positive_definite);
     const ReducedRun second = run_on(f.t.p, f.h, f.reduced, solver);
-    EXPECT_EQ(second.matrix, first.matrix);
-    EXPECT_EQ(second.error, first.error);
-    EXPECT_EQ(second.lambda.value, first.lambda.value);
+    EXPECT_EQ(second.in_units.matrix, first.in_units.matrix);
+    EXPECT_EQ(second.in_units.error, first.in_units.error);
+    EXPECT_EQ(second.in_units.lambda.value, first.in_units.lambda.value);
     EXPECT_EQ(second.columns, 3);
     EXPECT_FALSE(solver.refactorized());
+}
+
+// Entry i, j is divided by both units, and nothing else is.
+TEST_F(ReducedHessianRun, TheStoredMatrixHasNoUnits) {
+    ReducedInUnits m;
+    EXPECT_TRUE(stored_matrix(m).empty());
+    m.unit = {2.0, 0.25, 1.0};
+    m.matrix = {12.0, 1.5, 6.0, 1.5, 0.75, 0.5, 6.0, 0.5, 5.0};
+    EXPECT_EQ(stored_matrix(m), (Values{3.0, 3.0, 3.0, 3.0, 12.0, 2.0, 3.0, 2.0, 5.0}));
+    m.unit.pop_back();
+    EXPECT_THROW((void)stored_matrix(m), std::invalid_argument);
 }
 
 TEST_F(ReducedHessianRun, TheMatrixIsThatOfTheReducedFactor) {
@@ -579,14 +590,15 @@ TEST_F(ReducedHessianRun, TheMatrixIsThatOfTheReducedFactor) {
     LayerSolver solver(f.layer, f.t.point());
     const ReducedRun run = run_on(f.t.p, f.h, f.reduced, solver);
     ASSERT_TRUE(run.positive_definite);
+    const Values matrix = stored_matrix(run.in_units);
     hven::detail::cert::ReducedFactor factor(3);
     for (std::size_t j = 0; j < 3; ++j) {
-        const std::span<const double> column = std::span(run.matrix).subspan(3 * j, j + 1);
+        const std::span<const double> column = std::span(matrix).subspan(3 * j, j + 1);
         ASSERT_TRUE(factor.append(f.reduced[j], column));
     }
     const Values appended{factor.entry(0, 0), factor.entry(0, 1), factor.entry(1, 2),
                           factor.entry(2, 2)};
-    ASSERT_TRUE(factor.make(run.matrix));
+    ASSERT_TRUE(factor.make(matrix));
     EXPECT_EQ(appended, (Values{factor.entry(0, 0), factor.entry(0, 1), factor.entry(1, 2),
                                 factor.entry(2, 2)}));
 }
@@ -611,6 +623,7 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
     const cert::SparseColumns a{f.t.p.m, f.t.p.start, f.t.p.row, f.t.p.value};
     LayerSolver solver(f.layer, f.t.point());
     const ReducedRun run = run_reduced_hessian(a, h.view(), f.reduced, solver);
+    const Values matrix = stored_matrix(run.in_units);
     const BasicLabels began = basic_labels(a, f.reduced, solver);
     const auto basis = [&](const std::vector<Index> &labels) {
         return cert::ReducedBasis{a, began.labels, std::span(began.marks).first(5), labels, {}};
@@ -629,11 +642,11 @@ TEST_F(ReducedHessianRun, AColumnAlone) {
         for (std::size_t j = 0; j < column.z.size(); ++j) {
             diagonal += column.z[j] * column.h_z[j];
         }
-        ASSERT_EQ(finish_reduced_column(basis(labels), began, solver, column),
-                  ReducedReason::kNone);
+        ASSERT_EQ(solve_reduced_column(basis(labels), began, solver, column), ReducedReason::kNone);
+        ASSERT_EQ(finish_reduced_column(basis(labels), column), ReducedReason::kNone);
         ASSERT_EQ(column.residuals.entry.size(), order.size());
         for (std::size_t i = 0; i < order.size(); ++i) {
-            const double expected = run.matrix[order[i] + 3 * order.back()];
+            const double expected = matrix[order[i] + 3 * order.back()];
             if (order[i] <= order.back()) {
                 EXPECT_EQ(column.residuals.entry[i], expected);
             } else { // the run has it from the column of the other label

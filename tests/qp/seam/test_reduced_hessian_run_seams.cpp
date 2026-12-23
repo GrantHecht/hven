@@ -104,8 +104,8 @@ TEST_F(ReducedHessianRunSeams, ASolveThatFactorizesAgain) {
         EXPECT_TRUE(sigma_min_at_least(t.p.basis(after), 3, run.sigma.value));
         const ExactReduced exact(t.p, h, after, reduced);
         EXPECT_TRUE(exact.within(run));
-        EXPECT_TRUE(exact.at_least(run.lambda.value));
-        EXPECT_LT(run.error, 1e-12);
+        EXPECT_TRUE(exact.at_least(run.in_units.lambda.value));
+        EXPECT_LT(run.in_units.error, 1e-12);
     }
 }
 

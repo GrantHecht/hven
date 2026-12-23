@@ -136,21 +136,22 @@ class ExactReduced {
     }
     // Every eigenvalue is above 2^-900: none is 0 for the numbers of these tests.
     [[nodiscard]] bool positive_definite() const { return at_least(0x1p-900); }
-    // |M - matrix| <= error, in the 2-norm.
+    // Of the record, in its units: |Phi M Phi - matrix| <= error, in the 2-norm.
     [[nodiscard]] bool within(const ReducedRun &run) const {
-        if (!(run.error >= 0.0) || std::isinf(run.error)) {
-            return run.error > 0.0;
+        if (!(run.in_units.error >= 0.0) || std::isinf(run.in_units.error)) {
+            return run.in_units.error > 0.0;
         }
         std::vector<Exact> wrong = m_;
         std::vector<Exact> negative = m_;
         for (std::size_t i = 0; i < m_.size(); ++i) {
             for (std::size_t j = 0; j < m_.size(); ++j) {
-                const Dyadic v = cert_oracle::decode(run.matrix.at(i + j * m_.size()));
+                const Dyadic v = cert_oracle::decode(run.in_units.matrix.at(i + j * m_.size()));
                 wrong[i][j] = cert_oracle::dy_sub(m_[i][j], cert_oracle::dy_mul(square_, v));
                 negative[i][j] = cert_oracle::dy_neg(wrong[i][j]);
             }
         }
-        const Dyadic lowest = cert_oracle::dy_mul(square_, cert_oracle::decode(-run.error));
+        const Dyadic lowest =
+            cert_oracle::dy_mul(square_, cert_oracle::decode(-run.in_units.error));
         return eigenvalues_from(wrong, lowest) && eigenvalues_from(negative, lowest);
     }
 
@@ -215,18 +216,22 @@ class Hooked final : public BasisSolver {
 inline void expect_consistent(const ReducedRun &run, std::size_t labels) {
     using R = ReducedReason;
     EXPECT_EQ(run.positive_definite, run.reason == R::kNone);
-    EXPECT_EQ(run.lambda.defined, run.positive_definite && labels > 0);
-    if (run.lambda.defined) {
-        EXPECT_GT(run.lambda.value, 0.0);
-        EXPECT_TRUE(std::isfinite(run.lambda.value));
+    EXPECT_EQ(run.in_units.lambda.defined, run.positive_definite && labels > 0);
+    if (run.in_units.lambda.defined) {
+        EXPECT_GT(run.in_units.lambda.value, 0.0);
+        EXPECT_TRUE(std::isfinite(run.in_units.lambda.value));
     }
     const bool none = run.reason == R::kUnsupported || run.reason == R::kSolveFailed ||
                       run.reason == R::kBasisChanged || run.reason == R::kNotFinite;
-    EXPECT_EQ(run.matrix.size(), none ? 0 : labels * labels);
+    EXPECT_EQ(run.in_units.matrix.size(), none ? 0 : labels * labels);
+    EXPECT_EQ(run.in_units.unit, Values(none ? 0 : labels, 1.0));
+    if (none) {
+        EXPECT_EQ(run.in_units.error, std::numeric_limits<double>::infinity());
+    }
     for (std::size_t i = 0; !none && i < labels; ++i) {
         for (std::size_t j = 0; j < labels; ++j) {
-            EXPECT_TRUE(std::isfinite(run.matrix[i + j * labels]));
-            EXPECT_EQ(run.matrix[i + j * labels], run.matrix[j + i * labels]);
+            EXPECT_TRUE(std::isfinite(run.in_units.matrix[i + j * labels]));
+            EXPECT_EQ(run.in_units.matrix[i + j * labels], run.in_units.matrix[j + i * labels]);
         }
     }
     EXPECT_EQ(run.runs, labels == 0 ? 0 : 1);

@@ -654,6 +654,18 @@ TEST_F(SlowNewton, WithoutABoundTheFourthIsNotMade) {
     EXPECT_EQ(r.reduced.newton_not_halved, 0);
 }
 
+// The same where the matrix is there and its bound alone is missing.
+TEST_F(SlowNewton, WithoutABoundAloneTheFourthIsNotMade) {
+    Phase::without_bound = [] { return true; };
+    const KernelResult r = solve_slowly(1.0, 2.0, 2.0);
+    expect_end(r, KernelStatus::kInexact, KernelReason::kStationarity, Report::kConvex);
+    EXPECT_NEAR(std::abs(r.x[0] - 2.0), 2.0 / 27.0, 1e-13);
+    EXPECT_EQ(followed, 3);
+    EXPECT_EQ(r.reduced.stops_newton, 1);
+    EXPECT_EQ(r.reduced.stops_after_test, 1);
+    EXPECT_EQ(r.reduced.newton_not_halved, 0);
+}
+
 // Beside them three variables that go from one bound to the other. Three Newton steps, and the
 // point is left to the others; after five iterations a sequence ends, x is read anew, and three
 // more steps may be made. The next sequence is longer.

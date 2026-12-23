@@ -80,6 +80,8 @@ struct OptimalityPhaseSeam {
     /// Asked after each run over the labels of the factor: true takes away its matrix and its
     /// bound, as if the reduced Hessian were not positive definite.
     static inline thread_local std::function<bool()> without_matrix{};
+    /// The same for the bound alone: the matrix stays.
+    static inline thread_local std::function<bool()> without_bound{};
     /// Asked before the labels of the factor make a Newton step, with whether a label that was put
     /// back has asked for it: true loses the factor and the bound of its curvature.
     static inline thread_local std::function<bool(bool)> loses{};
@@ -108,6 +110,7 @@ struct OptimalityPhaseSeam {
         stops = nullptr;
         carries = nullptr;
         without_matrix = nullptr;
+        without_bound = nullptr;
         loses = nullptr;
         is_late = nullptr;
         repeats = nullptr;

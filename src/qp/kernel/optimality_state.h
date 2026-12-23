@@ -47,11 +47,11 @@ struct OptimalityState {
 
     // Every superbasic label is in the factor or is the carried one; all others are held as
     // temporaries. `curvature` is a lower bound of the smallest eigenvalue of the matrix M that
-    // belongs to the present basis and the labels of the factor, not of the factor itself, which
-    // can be lost while the bound stands. Not defined: nothing is known, and then no label may be
-    // released and none may join.
+    // belongs to the present basis and the labels of the factor, with a unit for each of them, not
+    // of the factor itself, which can be lost while the bound stands. Not defined: nothing is
+    // known, and then no label may be released and none may join.
     cert::ReducedFactor reduced{0};
-    cert::CurvatureBound curvature;
+    cert::KeptBound curvature;
     Joined joined = Joined::kNone;
     bool start_reduced = false; // the first factor is to be chosen
     int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a

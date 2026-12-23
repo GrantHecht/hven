@@ -227,38 +227,98 @@ TEST_F(ReducedFactorTest, AppendGivesTheFactorOfMake) {
     }
 }
 
+// A bound for the labels of the factor, every unit 1.
+KeptBound kept(double lambda_lo, const ReducedFactor &f) {
+    return {{true, lambda_lo}, Values(at(f.size()), 1.0)};
+}
+
 // The limit is 100 u tr, between 2^-47 and 2^-46 for tr = 1.
 TEST_F(ReducedFactorTest, WhatMayJoinWithoutAMove) {
     ReducedFactor f(3);
-    EXPECT_TRUE(f.accepts(0x1p-50, kNaN, 0x1p-50)); // alone: nothing to compare it with
-    EXPECT_FALSE(f.accepts(0x1p-50, kNaN, 1.0));    // but not beside what was lost of it
-    EXPECT_FALSE(f.accepts(0.0, kNaN, 0.0));
-    EXPECT_FALSE(f.accepts(-1.0, kNaN, 1.0));
-    EXPECT_FALSE(f.accepts(1.0, kNaN, -1.0));
+    EXPECT_TRUE(f.accepts(0x1p-50, kept(kNaN, f), 0x1p-50)); // alone: nothing to compare it with
+    EXPECT_FALSE(f.accepts(0x1p-50, kept(kNaN, f), 1.0));    // but not beside what was lost of it
+    EXPECT_FALSE(f.accepts(0.0, kept(kNaN, f), 0.0));
+    EXPECT_FALSE(f.accepts(-1.0, kept(kNaN, f), 1.0));
+    EXPECT_FALSE(f.accepts(1.0, kept(kNaN, f), -1.0));
     ASSERT_TRUE(f.append(0, Values{1.0}));
-    EXPECT_TRUE(f.accepts(0x1p-46, 1.0, 0x1p-46));
-    EXPECT_FALSE(f.accepts(0x1p-47, 1.0, 0x1p-47));
+    EXPECT_TRUE(f.accepts(0x1p-46, kept(1.0, f), 0x1p-46));
+    EXPECT_FALSE(f.accepts(0x1p-47, kept(1.0, f), 0x1p-47));
     // The bound of the labels here, with a large pivot: tr = 2, the limit is 200 u.
-    EXPECT_TRUE(f.accepts(1.0, 0x1p-45, 1.0));
-    EXPECT_FALSE(f.accepts(1.0, 0x1p-46, 1.0));
-    EXPECT_FALSE(f.accepts(1.0, 200.0 * 0x1p-53, 1.0)); // the limit itself
-    EXPECT_TRUE(f.accepts(1.0, 201.0 * 0x1p-53, 1.0));
-    EXPECT_FALSE(f.accepts(200.0 * 0x1p-53, 1.0, 1.0));
-    EXPECT_TRUE(f.accepts(201.0 * 0x1p-53, 1.0, 1.0));
+    EXPECT_TRUE(f.accepts(1.0, kept(0x1p-45, f), 1.0));
+    EXPECT_FALSE(f.accepts(1.0, kept(0x1p-46, f), 1.0));
+    EXPECT_FALSE(f.accepts(1.0, kept(200.0 * 0x1p-53, f), 1.0)); // the limit itself
+    EXPECT_TRUE(f.accepts(1.0, kept(201.0 * 0x1p-53, f), 1.0));
+    EXPECT_FALSE(f.accepts(200.0 * 0x1p-53, kept(1.0, f), 1.0));
+    EXPECT_TRUE(f.accepts(201.0 * 0x1p-53, kept(1.0, f), 1.0));
     // Diagonal entries 1, 9 + 16 and 5: the limit is 3100 u.
     ASSERT_TRUE(f.append(1, Values{3.0, 25.0}));
-    EXPECT_FALSE(f.accepts(3100.0 * 0x1p-53, 1.0, 5.0));
-    EXPECT_TRUE(f.accepts(3101.0 * 0x1p-53, 1.0, 5.0));
+    EXPECT_FALSE(f.accepts(3100.0 * 0x1p-53, kept(1.0, f), 5.0));
+    EXPECT_TRUE(f.accepts(3101.0 * 0x1p-53, kept(1.0, f), 5.0));
     for (const double bad : {kInf, kNaN, -kInf}) {
-        EXPECT_FALSE(f.accepts(bad, 1.0, 1.0));
-        EXPECT_FALSE(f.accepts(1.0, bad, 1.0));
-        EXPECT_FALSE(f.accepts(1.0, 1.0, bad));
+        EXPECT_FALSE(f.accepts(bad, kept(1.0, f), 1.0));
+        EXPECT_FALSE(f.accepts(1.0, kept(bad, f), 1.0));
+        EXPECT_FALSE(f.accepts(1.0, kept(1.0, f), bad));
     }
     ReducedFactor large(1);
     ASSERT_TRUE(large.append(0, Values{0x1.fffffffffffffp1023}));
-    EXPECT_FALSE(large.accepts(1.0, 1.0, 0x1.fffffffffffffp1023)); // the sum overflows
+    EXPECT_FALSE(large.accepts(1.0, kept(1.0, large), 0x1.fffffffffffffp1023)); // the sum overflows
     f.lose();
-    EXPECT_THROW((void)f.accepts(1.0, 1.0, 1.0), std::invalid_argument);
+    EXPECT_THROW((void)f.accepts(1.0, kept(1.0, f), 1.0), std::invalid_argument);
+}
+
+TEST_F(ReducedFactorTest, NothingJoinsWithoutABoundWithItsUnits) {
+    ReducedFactor f(3);
+    EXPECT_TRUE(f.accepts(1.0, {}, 1.0));                   // alone: nothing to compare it with
+    EXPECT_TRUE(f.accepts(1.0, {{true, 1.0}, {1.0}}, 1.0)); // and nothing is read
+    ASSERT_TRUE(f.append(0, Values{1.0}));
+    ASSERT_TRUE(f.append(1, Values{0.0, 1.0}));
+    EXPECT_TRUE(f.accepts(1.0, {{true, 1.0}, {1.0, 1.0}}, 1.0));
+    EXPECT_FALSE(f.accepts(1.0, {}, 1.0));
+    EXPECT_FALSE(f.accepts(1.0, {{false, 1.0}, {1.0, 1.0}}, 1.0));
+    for (const Values &unit : {Values{}, Values{1.0}, Values(3, 1.0)}) {
+        EXPECT_THROW((void)f.accepts(1.0, {{true, 1.0}, unit}, 1.0), std::invalid_argument);
+    }
+}
+
+// The bound stands for the labels that are left, each with the unit it had.
+TEST_F(ReducedFactorTest, ALabelLeavesWithItsUnit) {
+    const auto made_of_three = [] {
+        ReducedFactor f(3);
+        f.join(5);
+        f.join(3);
+        f.join(9);
+        EXPECT_TRUE(f.make(Values{1.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 16.0}));
+        return f;
+    };
+    const std::vector<std::pair<std::vector<Index>, Values>> left{
+        {{3, 9}, {4.0, 8.0}}, {{5, 9}, {2.0, 8.0}}, {{5, 3}, {2.0, 4.0}}};
+    for (Index k = 0; k < 3; ++k) {
+        SCOPED_TRACE(k);
+        ReducedFactor f = made_of_three();
+        KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
+        EXPECT_TRUE(remove_label(f, bound, k));
+        EXPECT_EQ(std::vector<Index>(f.labels().begin(), f.labels().end()), left[at(k)].first);
+        EXPECT_EQ(bound.unit, left[at(k)].second);
+        EXPECT_TRUE(bound.lambda.defined);
+        EXPECT_EQ(bound.lambda.value, 0.5);
+
+        // Without a bound there is no unit to take out. A lost factor stays lost.
+        f = made_of_three();
+        f.lose();
+        KeptBound none;
+        EXPECT_FALSE(remove_label(f, none, k));
+        EXPECT_EQ(f.size(), 2);
+        EXPECT_TRUE(none.unit.empty());
+        EXPECT_FALSE(none.lambda.defined);
+    }
+    ReducedFactor f = made_of_three();
+    KeptBound bound{{true, 0.5}, {2.0, 4.0, 8.0}};
+    EXPECT_THROW(remove_label(f, bound, 3), std::invalid_argument);
+    EXPECT_THROW(remove_label(f, bound, -1), std::invalid_argument);
+    bound.unit.pop_back();
+    EXPECT_THROW(remove_label(f, bound, 0), std::invalid_argument);
+    EXPECT_EQ(f.size(), 3);
+    EXPECT_EQ(bound.unit.size(), 2U);
 }
 
 // Beside 99 labels or more their number counts.
@@ -273,9 +333,9 @@ TEST_F(ReducedFactorTest, WhatMayJoinManyLabels) {
         }
         const double limit = (here == 98 ? 100.0 : static_cast<double>(here) + 2.0) *
                              (static_cast<double>(here) + 1.0) * 0x1p-53;
-        EXPECT_FALSE(f.accepts(limit, 1.0, 1.0));
-        EXPECT_TRUE(f.accepts(std::nextafter(limit, 1.0), 1.0, 1.0));
-        EXPECT_FALSE(f.accepts(1.0, limit, 1.0));
+        EXPECT_FALSE(f.accepts(limit, kept(1.0, f), 1.0));
+        EXPECT_TRUE(f.accepts(std::nextafter(limit, 1.0), kept(1.0, f), 1.0));
+        EXPECT_FALSE(f.accepts(1.0, kept(limit, f), 1.0));
     }
 }
 

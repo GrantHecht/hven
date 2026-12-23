@@ -144,6 +144,25 @@ enum class ReducedReason : std::uint8_t {
 };
 [[nodiscard]] const char *to_string(ReducedReason reason);
 
+/// What a run finds of M, in the units of the labels: everything here speaks of Phi M Phi, with
+/// Phi the diagonal matrix of `unit`.
+struct ReducedInUnits {
+    std::vector<double> unit; ///< in the order of the labels, powers of two. Set with `matrix`
+    /// As computed, all of it: entry i + j k for k labels, both triangles, in the order of the
+    /// labels. It is there after every reason but kUnsupported, kSolveFailed, kBasisChanged and
+    /// kNotFinite, and a factor of it can be used to solve even if nothing is proved.
+    std::vector<double> matrix;
+    /// A bound of |Phi M Phi - matrix|, 2-norm, with the class of sigma; 0 without a label. Without
+    /// a matrix there is none.
+    double error = std::numeric_limits<double>::infinity();
+    /// lambda_lo, 0 < lambda_lo <= the smallest eigenvalue of Phi M Phi: a bound in the class of
+    /// `sigma`, so with an estimate it can be false. Defined if positive_definite is true, but for
+    /// a run without a label: M has no order then, and no number is needed.
+    cert::CurvatureBound lambda;
+};
+/// The matrix without its units, matrix_ij / (unit_i unit_j): M as ReducedFactor::make() takes it.
+[[nodiscard]] std::vector<double> stored_matrix(const ReducedInUnits &m);
+
 struct ReducedRun {
     /// H is positive definite on the directions that keep every label at its value that is neither
     /// basic nor in the list. False in every run that has not shown it, whatever `reason` is. A
@@ -153,21 +172,10 @@ struct ReducedRun {
     bool positive_definite = false;
     BasisSigma sigma; ///< the one that was used; without rows certified and +inf
 
-    /// lambda_lo, 0 < lambda_lo <= the smallest eigenvalue of M: a bound in the class of `sigma`,
-    /// so with an estimate it can be false. Defined if positive_definite is true, but for a run
-    /// without a label: M has no order then, and no number is needed.
-    cert::CurvatureBound lambda;
-
     ReducedReason reason = ReducedReason::kNone;
     Index label = -1; ///< the label that `reason` speaks of, or -1
 
-    /// M as computed, all of it: entry i + j k for k labels, both triangles, in the order of the
-    /// labels. For ReducedFactor::make(). Empty after kUnsupported, kSolveFailed, kBasisChanged and
-    /// kNotFinite; after every other reason it is there, and a factor of it can be used to solve
-    /// even if nothing is proved.
-    std::vector<double> matrix;
-    /// A bound of |M - matrix|, 2-norm, with the class of sigma; 0 without a label.
-    double error = std::numeric_limits<double>::infinity();
+    ReducedInUnits in_units; ///< of THIS VERSION every unit is 1
 
     // Counters.
     Index runs = 0;         ///< 1, or 0 if nothing is formed: without a label, or kUnsupported
@@ -181,9 +189,9 @@ struct ReducedRun {
 void check_reduced_input(const cert::SparseColumns &a, const cert::SymCsrView &h,
                          std::span<const Index> reduced);
 
-/// One column of M, in two halves. The run below forms its columns with these two calls, so a
+/// One column of M, in three calls. The run below forms its columns with them, so a
 /// column that is formed for ReducedFactor or PartialCholesky alone has the same entries, if the
-/// solves give the same answers. Nothing is proved by either call: a bound needs
+/// solves give the same answers. Nothing is proved by any of them: a bound needs
 /// reduced_column_bound() and the columns before this one.
 struct ReducedColumn {
     std::vector<double> z;              ///< by label (n + m)
@@ -200,12 +208,16 @@ struct ReducedColumn {
 [[nodiscard]] ReducedReason start_reduced_column(const cert::ReducedBasis &basis,
                                                  cert::SymCsrView h, const BasicLabels &began,
                                                  BasisSolver &solver, ReducedColumn &column);
-/// After it, for the same basis and the same last label: y by one solve with B', and `residuals`.
-/// The entries are in the order of `basis.reduced`; the labels before the last one can be others
-/// than in the first call. Returns as above, kNotFinite for an entry of M.
+/// After it, for the same basis: y by one solve with B'. Returns kNone, kSolveFailed or
+/// kBasisChanged.
+[[nodiscard]] ReducedReason solve_reduced_column(const cert::ReducedBasis &basis,
+                                                 const BasicLabels &began, BasisSolver &solver,
+                                                 ReducedColumn &column);
+/// After both, for the same last label: `residuals`. The entries are in the order of
+/// `basis.reduced`; the labels before the last one can be others than in the first call. Returns
+/// kNone, or kNotFinite for an entry of M.
 /// @throws as cert::direction_residuals.
 [[nodiscard]] ReducedReason finish_reduced_column(const cert::ReducedBasis &basis,
-                                                  const BasicLabels &began, BasisSolver &solver,
                                                   ReducedColumn &column);
 
 /// The run. `a` and `h` are the stored matrix that the solver's basis belongs to and the stored

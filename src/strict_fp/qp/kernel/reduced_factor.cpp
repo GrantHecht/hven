@@ -344,19 +344,23 @@ void ReducedFactor::add(Index label) {
     labels_.push_back(label);
 }
 
-bool ReducedFactor::accepts(double curvature, double lambda_lo, double diagonal) const {
+bool ReducedFactor::accepts(double curvature, const KeptBound &kept, double diagonal) const {
     if (!FpEnvGuard::supported()) {
         return false;
     }
     if (!stands_) {
         throw std::invalid_argument("reduced factor: a pivot test without a factor");
     }
+    if (kept.lambda.defined && !labels_.empty()) {
+        check_size(kept.unit.size(), labels_.size(), "the units");
+    }
     const FpEnvGuard guard;
     // A sum that is not finite leaves a limit that nothing is above.
     const std::span<const double> r = std::span<const double>(r_).first(packed(labels_.size()));
     const double limit = pivot_limit(labels_.size() + 1, trace_with(r, diagonal));
     const auto above = [&](double v) { return std::isfinite(v) && v > limit; };
-    return diagonal > 0.0 && above(curvature) && (labels_.empty() || above(lambda_lo));
+    return diagonal > 0.0 && above(curvature) &&
+           (labels_.empty() || (kept.lambda.defined && above(kept.lambda.value)));
 }
 
 void ReducedFactor::join(Index label) {
@@ -390,6 +394,17 @@ bool ReducedFactor::remove(Index k) {
         clear();
     }
     return stands_;
+}
+
+bool remove_label(ReducedFactor &factor, KeptBound &kept, Index k) {
+    if (kept.lambda.defined) {
+        check_size(kept.unit.size(), at(factor.size()), "the units");
+    }
+    const bool stands = factor.remove(k);
+    if (kept.lambda.defined) {
+        kept.unit.erase(kept.unit.begin() + static_cast<std::ptrdiff_t>(k));
+    }
+    return stands;
 }
 
 void ReducedFactor::lose() { stands_ = false; }

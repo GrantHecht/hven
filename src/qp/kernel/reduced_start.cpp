@@ -86,7 +86,10 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
             labels.assign(candidates.begin(), candidates.end());
             std::rotate(labels.begin() + static_cast<std::ptrdiff_t>(k),
                         labels.begin() + static_cast<std::ptrdiff_t>(k) + 1, labels.end());
-            const ReducedReason why = finish_reduced_column(basis(labels), began, solver, column);
+            ReducedReason why = solve_reduced_column(basis(labels), began, solver, column);
+            if (why == ReducedReason::kNone) {
+                why = finish_reduced_column(basis(labels), column);
+            }
             if (why != ReducedReason::kNone && why != ReducedReason::kNotFinite) {
                 out.reason = why;
                 out.label = candidates[k];

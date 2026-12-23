@@ -266,14 +266,15 @@ TEST_F(ReducedStartTest, RandomProblems) {
 
         const std::size_t k = candidates.size();
         const ReducedRun run = run_reduced_hessian(a, h.view(), candidates, solver);
+        const Values matrix = stored_matrix(run.in_units);
         Values diagonal(k);
         for (std::size_t j = 0; j < k; ++j) {
-            diagonal[j] = run.matrix[j * (k + 1)];
+            diagonal[j] = matrix[j * (k + 1)];
         }
         PartialCholesky choice(diagonal, room);
         while (choice.next() >= 0) {
             const std::size_t c = at(choice.next());
-            (void)choice.take(std::span<const double>(run.matrix).subspan(c * k, k));
+            (void)choice.take(std::span<const double>(matrix).subspan(c * k, k));
         }
         ReducedFactor whole(room);
         whole.start(choice, candidates);
