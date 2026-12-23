@@ -276,6 +276,94 @@ TEST_F(DualRuleSeams, AMultiplierThatMissesIsRefinedOnce) {
     EXPECT_EQ(solve(q, none, start, hc::DualRule::kOneScale).optimality.multiplier_refinements, 0);
 }
 
+// The same with a second solve that fails: the first multipliers stay, and with them the whole
+// solve is the one in which the second one had made nothing better. A failure of another kind ends
+// it.
+TEST_F(DualRuleSeams, ASecondSolveThatFailsLeavesTheFirstMultipliers) {
+    using hven::detail::basis::BasisReason;
+    using hven::detail::basis::LayerEvent;
+    using hven::detail::basis::LayerOutcome;
+    Qp q{{{1.0, 1.0, 0.0}}, {{1.0, 1.0}}, {{-kInf, kInf}, {0.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {1e6, 1.1e6, -1.0};
+    const Hessian h(3, {{2, 2, 4.0}}); // the third variable is one of the factor, at 1/4 in the end
+    const KernelStart start = from(
+        {LabelState::kBasic, LabelState::kNonbasic, LabelState::kSuperbasic, LabelState::kNonbasic},
+        {1.0, 0.0, 0.0});
+    double unit = 0.0;
+    Phase::on_multipliers = [&](std::span<double> pi, bool) {
+        unit = pi[0] / 1e6;
+        pi[0] += 1e-2 * unit;
+    };
+    Phase::on_refinement = [&](std::span<double> pi) { pi[0] += unit; };
+    const KernelResult worse = solve(q, h, start);
+    ASSERT_GT(worse.optimality.multiplier_refinements, 0);
+    ASSERT_EQ(worse.optimality.refinements_kept, 0);
+    Phase::on_refinement = nullptr;
+
+    BasisReason reason = BasisReason::kSolveResidual;
+    Phase::on_second_solve = [&](LayerOutcome &o) {
+        o.event = LayerEvent::kStatus;
+        o.reason = reason;
+    };
+    KernelResult r = solve(q, h, start);
+    EXPECT_EQ(r.optimality.refinements_failed, r.optimality.multiplier_refinements);
+    EXPECT_EQ(r.optimality.multiplier_refinements, worse.optimality.multiplier_refinements);
+    EXPECT_EQ(r.status, worse.status);
+    EXPECT_EQ(r.reason, worse.reason);
+    EXPECT_EQ(r.basis_reason, BasisReason::kNone);
+    EXPECT_EQ(r.iterations, worse.iterations);
+    EXPECT_EQ(r.x, worse.x);
+    EXPECT_EQ(r.x[2], 0.25);
+    EXPECT_EQ(r.row_multipliers, worse.row_multipliers);
+    EXPECT_EQ(r.reduced.runs, worse.reduced.runs);
+    EXPECT_EQ(r.reduced.starts, worse.reduced.starts); // the factor was not cleared
+
+    reason = BasisReason::kLuInternalError;
+    r = solve(q, h, start);
+    EXPECT_EQ(r.optimality.refinements_failed, 0);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuInternalError);
+    EXPECT_NE(r.status, KernelStatus::kInexact);
+}
+
+// min -1e-9 u + v^2 / 2 with the row u + v <= 5, whose slack is basic, and u in [0, 1] nonbasic at
+// 0: u is within the tolerance. The solve is said to have left 1e-6 at the row. The end sets it to
+// 0, and so does the loop: u is not released for it.
+TEST_F(DualRuleSeams, TheMultiplierOfABasicSlackIsZeroInTheLoopToo) {
+    Qp q{{{1.0, 1.0}}, {{-kInf, 5.0}}, {{0.0, 1.0}, {0.0, 1.0}}};
+    q.cost = {-0.5e-9, 1.0};
+    const KernelStart start =
+        from({LabelState::kNonbasic, LabelState::kNonbasic, LabelState::kBasic}, {0.0, 0.0});
+    for (const double left : {1e-6, -1e-6}) {
+        SCOPED_TRACE(left);
+        Phase::on_multipliers = [&](std::span<double> pi, bool) { pi[0] = left; };
+        KernelResult r = solve(q, Hessian(2, {}), start);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.optimality.released, 0);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+        EXPECT_EQ(r.bound_multipliers, (Point{-0.5e-9, 1.0}));
+        EXPECT_EQ(r.row_multipliers, Point{0.0});
+        r = solve(q, Hessian(2, {}), start, hc::DualRule::kOneScale);
+        EXPECT_EQ(r.optimality.released, left > 0.0 ? 1 : 0);
+    }
+}
+
+// The same of the second solve. The first one misses the basic b by 1e-2, which asks for it, and it
+// is said to have left 1e-6 at the row u <= 5, whose slack is basic.
+TEST_F(DualRuleSeams, TheMultiplierOfABasicSlackIsZeroAfterTheSecondSolve) {
+    Phase::on_multipliers = [](std::span<double> pi, bool) { pi[0] *= 1.0 + 1e-8; };
+    Phase::on_refinement = [](std::span<double> pi) { pi[1] = 1e-6; };
+    Qp q{{{1.0, 0.0}, {0.0, 1.0}}, {{1.0, 1.0}, {-kInf, 5.0}}, {{-kInf, kInf}, {0.0, 1.0}}};
+    q.cost = {1e6, -0.5e-9};
+    const KernelResult r = solve(
+        q, Hessian(2, {}),
+        from({LabelState::kBasic, LabelState::kNonbasic, LabelState::kNonbasic, LabelState::kBasic},
+             {1.0, 0.0}));
+    EXPECT_GT(r.optimality.refinements_kept, 0);
+    EXPECT_EQ(r.optimality.released, 0);
+    EXPECT_EQ(r.x, (Point{1.0, 0.0}));
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+}
+
 // Rows b0 + v = 0, b1 + v = 0 and v + z = 0 with the costs K = 1e8 and -K of b0 and b1: in the
 // column of v, which is basic and costs nothing, K and -K cancel, and F_v = 6.7e-8. What it misses
 // is asked beyond m_v + F_v only.

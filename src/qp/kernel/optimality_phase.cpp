@@ -579,6 +579,9 @@ Solve::Work Solve::read_multipliers() {
             testing::OptimalityPhaseSeam::on_multipliers(pi_, factors_are_updated());
         }
 #endif
+        if (options_.dual_rule != cert::DualRule::kOneScale) {
+            drop_basic_slacks();
+        }
     }
     cert::multipliers(columns(), cost_, pi_, two_.multiplier);
     if (!all_finite(two_.multiplier)) {
@@ -602,8 +605,16 @@ Solve::Work Solve::read_multipliers() {
     return Work::kGoOn;
 }
 
+void Solve::drop_basic_slacks() {
+    for (const Index l : layer_.labels()) {
+        if (is_slack(l)) {
+            pi_[at(l - n_)] = 0.0;
+        }
+    }
+}
+
 double Solve::largest_basic_miss() const {
-    // The y of a basic slack is set to 0. No column with equal sides is basic.
+    // The y of a basic slack is 0. No column with equal sides is basic.
     double largest = 0.0;
     for (const Index l : layer_.labels()) {
         if (!is_slack(l)) {
@@ -629,7 +640,19 @@ Solve::Work Solve::refine_multipliers() {
         by_position_[c] = two_.multiplier[at(labels[c])];
     }
     const std::vector<double> first = pi_;
-    const LayerOutcome o = layer_.solve_transpose(point(), by_position_, rhs_, superbasic_limit());
+    LayerOutcome o = layer_.solve_transpose(point(), by_position_, rhs_, superbasic_limit());
+#ifdef HVEN_TESTING
+    if (testing::OptimalityPhaseSeam::on_second_solve) {
+        testing::OptimalityPhaseSeam::on_second_solve(o);
+    }
+#endif
+    if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
+        layer_.factor().usable()) {
+        // Nothing has changed: pi_, its multipliers and their limits are the first ones. absorb()
+        // would end the solve and clear the factor of the labels that move together.
+        ++out_.optimality.refinements_failed;
+        return Work::kGoOn;
+    }
     if (!absorb(o)) {
         return Work::kEnd;
     }
@@ -644,6 +667,7 @@ Solve::Work Solve::refine_multipliers() {
         testing::OptimalityPhaseSeam::on_refinement(pi_);
     }
 #endif
+    drop_basic_slacks();
     cert::multipliers(columns(), cost_, pi_, two_.multiplier);
     if (all_finite(two_.multiplier)) {
         read_limits();

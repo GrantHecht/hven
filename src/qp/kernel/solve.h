@@ -336,7 +336,11 @@ class Solve {
     [[nodiscard]] bool beyond_tolerance(Index l, double multiplier, Reach reach) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
+    // If the second solve fails, the first ones stay.
     Work refine_multipliers();
+    // The multiplier of a basic slack is 0, and a solve can leave its rounding there. The tests of
+    // the end set it to 0, and what it had then shows in the columns of its row. So here.
+    void drop_basic_slacks();
     [[nodiscard]] double largest_basic_miss() const;
     // The limits of the columns and the rows that lose their multiplier, after pi_ was read.
     void read_limits();

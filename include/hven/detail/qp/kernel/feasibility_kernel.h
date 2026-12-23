@@ -465,6 +465,7 @@ struct OptimalityCounters {
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
+    Index refinements_failed = 0;     ///< the second solve has failed, and the first ones stay
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none
