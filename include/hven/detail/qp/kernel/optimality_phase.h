@@ -43,13 +43,14 @@
 ///     point can pass with it, and else is released only when there is no other. The label moves
 ///     until a side stops it or until the minimizer along its line. There it joins the factor if a
 ///     bound of the curvature is found with it, and is held if not. Held so, it is released again,
-///     by both rules, only when there is no other.
-///   - Labels that were held so and have a term with each other come nearer to the minimizer over
-///     all of them only in alternating steps. When each one with work has had a turn and nothing
-///     else has happened in between, they join the factor together, if there is one, also without a
-///     bound. The second chance (below) comes first if a label is refused or put back.
-///     If its direction leads uphill off its side, it is put back, and the next iteration makes the
-///     Newton step, however small the multipliers of the labels of the factor are.
+///     by both rules, only when there is no other. If its direction leads uphill off its side, it
+///     is put back, and the next iteration makes the Newton step, however small the multipliers of
+///     the labels of the factor are;
+///   - labels that were held so and have a term with each other come nearer to the minimizer over
+///     all of them only in alternating steps. When each one with work has had a turn, or is
+///     refused or put back after the second chance (below), and nothing else has happened in
+///     between, they join the factor together, if there is one, also without a bound. The second
+///     chance comes first if a label is refused or put back.
 /// To join without a move and to be released a label needs a bound that shows the present reduced
 /// Hessian to be positive definite. Where none is found, on fresh factors of the basis, the point
 /// is judged as it stands. What the result then says rests on the tests of the point, with a
@@ -73,7 +74,8 @@
 /// that cannot be made, whatever the multipliers of its labels are: these stay as they are, and
 /// where no other label is left the tests of the end read them. A label just released whose descent
 /// is not certified goes back whatever its multiplier is, where the direction has a side or a
-/// minimizer; at a ray that is not proved the solve ends.
+/// minimizer; at a ray that is not proved the solve ends. With one scale that is so of a label that
+/// had been held at its minimizer.
 ///
 /// THIS VERSION IS INCOMPLETE: the list below. A label is released only if its multiplier is
 /// beyond the optimality tolerance and beyond a bound of its own rounding error. That bound needs

@@ -1303,6 +1303,45 @@ TEST_F(MayNotJoin, TheLastDoesNotEndBeforeTheSecondChance) {
     EXPECT_EQ(r.optimality.second_ledgers, 1);
 }
 
+// The same beside x2 + x3 = 1, where x3 enters the basis first, so that the factors are updated. On
+// them the second release of x0 has no certified descent, and it is asked again on new ones. The
+// refusal to join has gone with the old ones, but x0 is the last label all the same: its end point
+// is refused there, and it goes back before the second chance.
+TEST_F(MayNotJoin, TheLastIsStillTheLastOnFreshFactors) {
+    convex = true;
+    options.price_rule = PriceRule::kLargestPrice;
+    answer = [](ReducedRun &run, hc::Index l) {
+        if (l == 0) {
+            no_bound(run);
+        }
+    };
+    start.kind = StartKind::kWarm;
+    start.x = {0.0, 0.0, 1.0, 0.0};
+    start.labels.state = {S::kNonbasic, S::kNonbasic, S::kBasic, S::kNonbasic, S::kNonbasic};
+    start.labels.side.assign(5, NonbasicSide::kLower);
+    Qp q{{{0.0, 0.0, 1.0, 1.0}}, {{1.0, 1.0}}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 1.0}, {0.0, 10.0}}};
+    q.cost = {-2.0, -1.5, 0.0, -10.0};
+    bool on_updated = false;
+    Phase::on_direction = [&](std::span<double>, bool updated) {
+        on_updated = updated && released().size() == 4;
+    };
+    Phase::refuses_descent = [&](bool) { return on_updated; };
+    Phase::on_change = [&](hc::ObjectiveChange &c, hc::Index) { c.falls = c.falls && !on_updated; };
+    bool refused = false;
+    Phase::refuses_end_point = [&] {
+        return released().size() == 5 && !std::exchange(refused, true);
+    };
+    const KernelResult r = solve(
+        q,
+        {{1.0, 0.5, 0.0, 0.0}, {0.5, 1.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0}});
+    EXPECT_TRUE(refused);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(released(), (Labels{3, 0, 1, 0, 0, 0}));
+    EXPECT_EQ(r.optimality.exit_refactorized, 1);
+    EXPECT_EQ(r.optimality.releases_put_back, 1);
+    EXPECT_EQ(r.optimality.second_ledgers, 1);
+}
+
 // The same, and each later end point is refused. After the second chance that is the end, as it is
 // for every label with one scale.
 TEST_F(MayNotJoin, TheLastEndsAfterTheSecondChance) {

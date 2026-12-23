@@ -417,6 +417,7 @@ Solve::Next Solve::optimality_iteration() {
     two_.asked = std::exchange(two_.ask_newton, false);
     two_.far.clear();
     two_.last_question = false;
+    two_.last_of_iteration = -1;
     bool asked_again = false;
     for (int round = 1;; ++round) {
         count_round();
@@ -1092,7 +1093,10 @@ Solve::Work Solve::release() {
         two_.released = best;
         two_.released_from = state(best);
         two_.moved = false;
-        two_.released_last = none;
+        // Released again in this iteration, on factors made anew, it is still the last one, though
+        // its refusal has gone with the old ones.
+        two_.released_last = none || two_.last_of_iteration == best;
+        two_.last_of_iteration = two_.released_last ? best : -1;
         two_.turn += again ? 0 : 1;
         if (again) {
             two_.had_its_turn[at(best)] = two_.turn;
@@ -1800,13 +1804,13 @@ Solve::Work Solve::follow_direction() {
     }
     if (!slope_is_within(model.gamma_hat)) {
         // A label just released goes back, however large its multiplier is: x has not moved, the
-        // others have their turn, and if it counts, the end is refused for it. On updated factors
-        // it is asked once more first, on new ones and here: in a later iteration the ledger can
-        // refuse it. With one scale that is so only of one that had been held at its minimizer,
-        // whose step is small so that what is left can be rounding, and of the last one before the
-        // second chance. At a label that has moved or has passed a side the solve ends.
-        if (two_.released == q && !two_.moved &&
-            (!one_scale || (two_.no_room[at(q)] & kHeld) != 0 || leaves_the_second_chance())) {
+        // others have their turn, and if it counts, the end is refused for it. (Only one that has
+        // not moved is still `released` here.) On updated factors the choice is made once more
+        // first, on new ones and in this iteration, and as a rule it falls on the same label: in a
+        // later one the ledger can refuse it. With one scale all that is so only of one that had
+        // been held at its minimizer, whose step is small so that what is left can be rounding.
+        // At a label that has moved or has passed a side the solve ends.
+        if (two_.released == q && (!one_scale || (two_.no_room[at(q)] & kHeld) != 0)) {
             const Work ask = before_end(KernelReason::kDescentUncertified, EndOf::kTrial);
             return ask == Work::kGoOn ? drop_step() : ask;
         }

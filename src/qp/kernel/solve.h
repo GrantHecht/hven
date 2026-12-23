@@ -539,10 +539,10 @@ class Solve {
     // released: two with a common term come nearer to their minimizer in alternating steps, by the
     // same factor in each round. Those that had their turn, l first, join together if there is a
     // factor over them, also without a bound. That is given up here alone, where each label with
-    // work has had its turn. After the step another one can have work again, and then the bound is
-    // missing. A held label that asks for no step stays. In the two longest rows of the recorded
-    // QPs there was no factor with those, and one without them.
-    // As try_to_join(); kGoOn: no factor, or no room.
+    // work has had its turn, or is refused or put back after the second chance. After the step
+    // another one can have work again, and then the bound is missing. A held label that asks for no
+    // step stays. In the two longest rows of the recorded QPs there was no factor with those, and
+    // one without them. As try_to_join(); kGoOn: no factor, or no room.
     Work join_together(Index l);
     void pass_over(Index l); // because the factor is full
     // The carried label has reached the minimizer along its line. It joins after the same trial if

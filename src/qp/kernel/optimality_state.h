@@ -119,10 +119,9 @@ struct OptimalityState {
     std::optional<JoinPlace> no_bound_at;
     // In this iteration the older refusals were dropped before its answer was taken.
     bool last_question = false;
-    // By label: its step cannot be made here. Whether an end needs it is
-    // asked at the choice. The mark holds like `stationary` for one x, one set of labels of the
-    // factor and one factorization, but a release does not clear it: the other labels have their
-    // turn.
+    // By label: its step cannot be made here. Whether an end needs it is asked at the choice. The
+    // mark holds like `stationary` for one x, one set of labels of the factor and one
+    // factorization, but a release does not clear it: the other labels have their turn.
     std::vector<std::uint8_t> set_aside;
     bool aside = false; // some are, and it holds
     basis::Index aside_factorization = 0;
@@ -153,6 +152,7 @@ struct OptimalityState {
     basis::LabelState released_from = basis::LabelState::kNonbasic;
     bool moved = false;
     bool released_last = false; // there was no other to release, but perhaps the second chance
+    basis::Index last_of_iteration = -1; // the label of which this was so in this iteration
     TurnedRun turned_run;
     // The releases of the whole solve, but for the second chance. `place` and `value` are those of
     // the present choice: the working sides and the held labels, and the objective.
