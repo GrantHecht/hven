@@ -244,6 +244,13 @@ Solve::Next Solve::optimality_iteration() {
     bool asked_again = false;
     for (int round = 1;; ++round) {
         count_round();
+#ifdef HVEN_TESTING
+        if (two_.curvature.lambda.defined &&
+            two_.curvature.unit.size() != at(two_.reduced.size())) {
+            throw std::logic_error("QP kernel: the labels of the factor and those of the bound of "
+                                   "its curvature are not the same");
+        }
+#endif
         if (round > rounds_of_an_iteration()) {
             raise(BasisReason::kLuContractViolation); // a defect: the count above is wrong
             undo_release();
