@@ -75,8 +75,9 @@ expect('row, not working', row, answer([10.0, -7.0], [], [1.0], [-1.0, 0.0], rea
 expect('row, reading', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0]), ['wrong_reading'])
 
 
-# min -2^-30 x0 + 4 x1 on [0, 8]^2, at 0: x0 has a multiplier of the wrong sign, 2^-32 of the scale. On the
-# side of the radius 8 of [0, 9] with the other sign it is the same.
+# min -2^-30 x0 + 4 x1 - x2 on [0, 8]^3, at (0, 0, 8): x0 has a multiplier of the wrong sign, 2^-32 of the
+# scale, that could gain 2^-27 beside a decrease of 8. On the side of the radius 8 of [0, 9] with the other
+# sign it is the same.
 def freed(p, x, z, names, told=1.0, held=None):
     r = answer(x, [], [], z, held=held, read=1.0, report=0.0)
     r['status'] = 'inexact'
@@ -87,35 +88,61 @@ def freed(p, x, z, names, told=1.0, held=None):
 
 
 small = 2.0**-30
-side = problem([-small, 4.0], [], [], [], [], [], [0.0] * 2, [8.0] * 2)
-expect('let go', side, freed(side, [0.0, 0.0], [0.0, 4.0], [0.0]), [], 'kernel_judged')
-expect('let go, not named', side, freed(side, [0.0, 0.0], [0.0, 4.0], []), ['let_go'], 'kernel_judged')
-expect('let go, not counted', side, freed(side, [0.0, 0.0], [0.0, 4.0], [0.0], 0.0), ['let_go'], 'kernel_judged')
-expect('none let go', side, freed(side, [0.0, 0.0], [-small, 4.0], [], 0.0), [], 'kernel_judged')
-expect('let go, off its side', side, freed(side, [2.0**-40, 0.0], [0.0, 4.0], [0.0]), ['let_go'], 'kernel_judged')
-expect('let go, has a multiplier', side, freed(side, [0.0, 0.0], [-small, 4.0], [0.0]), ['let_go'], 'kernel_judged')
-expect('let go, right sign', side, freed(side, [0.0, 0.0], [0.0, 0.0], [1.0]), ['let_go'], 'kernel_judged')
-large = problem([-2.0**-22, 4.0], [], [], [], [], [], [0.0] * 2, [8.0] * 2)  # 6e-8 of the scale
-expect('let go, too large', large, freed(large, [0.0, 0.0], [0.0, 4.0], [0.0]), ['let_go'], 'kernel_judged')
-window = problem([small, 4.0], [], [], [], [], [], [-9.0, 0.0], [9.0] * 2, 8.0)
-expect('let go, window', window, freed(window, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['above_zero'],
-       'kernel_judged')  # the step that this is not: x0 = 8 costs 2^-27
-expect('let go, no comparison', window, freed(window, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), [],
+rest = [0.0, 4.0, -1.0]
+side = problem([-small, 4.0, -1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
+expect('let go', side, freed(side, [0.0, 0.0, 8.0], rest, [0.0]), [], 'kernel_judged')
+expect('let go, not named', side, freed(side, [0.0, 0.0, 8.0], rest, []), ['let_go'], 'kernel_judged')
+expect('let go, not counted', side, freed(side, [0.0, 0.0, 8.0], rest, [0.0], 0.0), ['let_go'], 'kernel_judged')
+expect('none let go', side, freed(side, [0.0, 0.0, 8.0], [-small, 4.0, -1.0], [], 0.0), [], 'kernel_judged')
+expect('let go, off its side', side, freed(side, [2.0**-40, 0.0, 8.0], rest, [0.0]), ['let_go'], 'kernel_judged')
+expect('let go, has a multiplier', side, freed(side, [0.0, 0.0, 8.0], [-small, 4.0, -1.0], [0.0]), ['let_go'],
+       'kernel_judged')
+expect('let go, right sign', side, freed(side, [0.0, 0.0, 8.0], [0.0, 0.0, -1.0], [1.0]), ['let_go'], 'kernel_judged')
+large = problem([-2.0**-22, 4.0, -1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)  # 6e-8 of the scale
+expect('let go, too large', large, freed(large, [0.0, 0.0, 8.0], rest, [0.0]), ['let_go'], 'kernel_judged')
+# What it could gain, 2^-27, against a decrease of 8 t: a tenth of it is allowed, the check asks for a fifth.
+for t, up, wrong in ((small * 8, 8.0, []), (small * 4, 8.0, ['let_go']), (small * 8, 16.0, ['let_go']),
+                     (small * 8, 2e20, ['let_go'])):
+    dear = problem([-small, 4.0, -t], [], [], [], [], [], [0.0] * 3, [up, 8.0, 8.0])
+    expect(f'let go, beside a decrease of {8 * t:.1e}, way {up:.0e}', dear,
+           freed(dear, [0.0, 0.0, 8.0], [0.0, 4.0, -t], [0.0]), wrong, 'kernel_judged')
+still = problem([-small, 4.0, 1.0], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
+expect('let go, no decrease', still, freed(still, [0.0] * 3, [0.0, 4.0, 1.0], [0.0]), ['let_go'], 'kernel_judged')
+both = problem([-small, -small, -small * 8], [], [], [], [], [], [0.0] * 3, [8.0] * 3)
+expect('let go, two that are too much together', both,
+       freed(both, [0.0, 0.0, 8.0], [0.0, 0.0, -small * 8], [0.0, 1.0]), ['let_go'], 'kernel_judged')
+# x2 = 8 is asked for by a row now and costs 8: no decrease from 0, but for the price of the row, 16.
+asked = problem([-small, 4.0, 1.0], [], [[0.0, 0.0, 1.0]], [8.0], [], [], [0.0] * 3, [8.0, 8.0, 9.0])
+r = freed(asked, [0.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0])
+r['lambda_e'] = [-2.0]
+r['k']['zero_last_read'] = 0.0
+expect('let go, with the price of the rows', asked, r, [], 'kernel_plain')
+expect('let go, without the price of the rows', asked, r, ['let_go'], 'kernel_judged')
+window = problem([small, 4.0, -1.0], [], [], [], [], [], [-9.0, 0.0, 0.0], [9.0] * 3, 8.0)
+at_side = [1.0, 0.0, 1.0]
+expect('let go, window', window, freed(window, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), [],
+       'kernel_judged')
+expect('let go, no comparison', window, freed(window, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), [],
        'kernel_plain')
-falling = problem([-small, 4.0], [], [], [], [], [], [-9.0, 0.0], [9.0] * 2, 8.0)
+falling = problem([-small, 4.0, -1.0], [], [], [], [], [], [-9.0, 0.0, 0.0], [9.0] * 3, 8.0)
 expect('let go, right sign at an upper side', falling,
-       freed(falling, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_judged')
+       freed(falling, [8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), ['let_go'], 'kernel_judged')
 expect('let go, wrong side of the window', window,
-       freed(window, [-8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_plain')
-turned = problem([1.0], [], [[1.0]], [0.0], [], [], [0.0], [1.0])  # 1 + y is left over: right sign, by its rounding or more
+       freed(window, [-8.0, 0.0, 8.0], [0.0, 4.0, 0.0], [0.0], held=at_side), ['let_go'], 'kernel_plain')
+# 1 + y is left over for x0: right sign, by its rounding or more. x1 gives the decrease.
+turned = problem([1.0, -1.0], [], [[1.0, 0.0]], [0.0], [], [], [0.0] * 2, [1.0] * 2)
 for y, wrong in ((-1.0 + 2.0**-53, []), (-1.0 + 2.0**-40, ['let_go'])):
-    r = freed(turned, [0.0], [0.0], [0.0])
+    r = freed(turned, [0.0, 1.0], [0.0, -1.0], [0.0])
     r['lambda_e'] = [y]
     expect(f'let go, right sign by {1.0 + y}', turned, r, wrong, 'kernel_judged')
-r = freed(turned, [1.0], [0.0], [0.0])
+flat = problem([1.0, 1.0], [], [[1.0, 0.0]], [0.0], [], [], [0.0] * 2, [1.0] * 2)
+r = freed(flat, [0.0, 0.0], [0.0, 1.0], [0.0])
+r['lambda_e'] = [-1.0 + 2.0**-53]
+expect('let go, nothing to gain and no decrease', flat, r, ['let_go'], 'kernel_judged')
+r = freed(turned, [1.0, 1.0], [0.0, -1.0], [0.0])
 r['lambda_e'] = [1.0 - 2.0**-53]
-expect('let go, right sign at an upper side by its rounding', problem([-1.0], [], [[1.0]], [1.0], [], [], [0.0], [1.0]), r, [],
-       'kernel_plain')
+expect('let go, right sign at an upper side by its rounding',
+       problem([-1.0, -1.0], [], [[1.0, 0.0]], [1.0], [], [], [0.0] * 2, [1.0] * 2), r, [], 'kernel_plain')
 expect('row, a value that is not finite', row, answer([10.0, float('nan')], [], [1.0], [-1.0, 0.0]),
        ['not_first_order'])
 equal = problem([1.0, 3.0], [], [[1.0, 1.0]], [2.0], [], [], [0.0] * 2, [10.0] * 2)

@@ -39,7 +39,10 @@ Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
                   variable that it names is not exactly on a side of the box with the trust radius, has
                   a multiplier, or what the other terms leave over there has the right sign, beyond its rounding, or
                   is more than twice the limit of the arm: 10 times the optimality tolerance, relative to
-                  the largest entry of g and H x and at least 1. Twice, for the arm reads it rounded
+                  the largest entry of g and H x and at least 1. Twice, for the arm reads it rounded.
+                  Or all of them together could still gain more than twice a tenth of the decrease of the
+                  model from 0 to x: the sum of what is left over there, less its rounding, times the way
+                  to the other side. For kernel_plain the price of closing the rows is part of the decrease
 Declared convex, and indefinite, but positive semidefinite after such a change: counted and listed, no
 error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
@@ -323,7 +326,7 @@ def second_order(p, r, x, y, z):
             f'{line}, shift {float(shift):.2e}, costs at most {cost:.2e}, value {float(p.value(x)):.3e}')
 
 
-def let_go(p, r, x, y, z):
+def let_go(p, arm, r, x, y, z):
     """Whether the variables whose side was let go are as the arm's rule wants them."""
     named = [int(j) for j in r.get('signs_freed_at', [])]
     if (r['k'].get('signs_freed', 0) == 1.0) != bool(named):
@@ -337,7 +340,14 @@ def let_go(p, r, x, y, z):
     wrong = [z[j] == 0 and abs(rest[j]) <= limit and
              (x[j] == p.lo[j] and rest[j] < rounding[j] or x[j] == p.up[j] and -rest[j] < rounding[j])
              for j in named]
-    return all(wrong)
+    if not all(wrong):
+        return False
+    # An infinite way is an infinite gain. The arm rounds against the answer, so twice is ample.
+    if any(p.lo[j] is None or p.up[j] is None for j in named):
+        return False
+    gain = sum((max(F(0), abs(rest[j]) - rounding[j]) * (p.up[j] - p.lo[j]) for j in named), F(0))
+    decrease = (p.allowance(y) if arm == 'kernel_plain' else F(0)) - p.value(x)
+    return decrease > 0 and gain <= 2 * F(1, 10) * decrease
 
 
 def check(p, arm, r):
@@ -367,7 +377,7 @@ def check(p, arm, r):
         facts['second order'], bad, facts['curvature'] = second_order(p, r, x, y, z)
         if bad:
             wrong.append('curvature')
-    if not let_go(p, r, x, y, z):
+    if not let_go(p, arm, r, x, y, z):
         wrong.append('let_go')
     if arm != 'kernel_plain':
         inside, missed = p.zero()
