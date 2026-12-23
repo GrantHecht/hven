@@ -535,8 +535,9 @@ class Solve {
     // Of the labels that were held, bring no bound and have no other beside them that could be
     // released: two with a common term come nearer to their minimizer in alternating steps, by the
     // same factor in each round. Those that had their turn, l first, join together if there is a
-    // factor over them, also without a bound. That is given up here alone, where no other release
-    // needs it. A held label that asks for no step stays. In the two longest rows of the recorded
+    // factor over them, also without a bound. That is given up here alone, where each label with
+    // work has had its turn. After the step another one can have work again, and then the bound is
+    // missing. A held label that asks for no step stays. In the two longest rows of the recorded
     // QPs there was no factor with those, and one without them.
     // As try_to_join(); kGoOn: no factor, or no room.
     Work join_together(Index l);

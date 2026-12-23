@@ -166,8 +166,9 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but by column (dual_rule) not for a label that does not count against an end. So
-    /// it does if a repair leaves more superbasics than this.
+    /// kSizeLimit, but not for a label with which the reduced Hessian has shown no bound of its
+    /// curvature, because room is not what it lacks, and by column (dual_rule) not for one that
+    /// does not count against an end. So it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
@@ -587,7 +588,7 @@ struct ReducedCounters {
     Index held_by_refusal = 0; ///< by column: left as it is because the end takes it, once in each
                                ///< choice
     Index released_last = 0;   ///< released, but only when no other label was left
-    // And one more end, under the same rules.
+    // And one more end.
     Index stops_set_aside = 0; ///< labels were put back, and one of them is beyond its limit, by
                                ///< itself or together with what else is left in a column of it
 };

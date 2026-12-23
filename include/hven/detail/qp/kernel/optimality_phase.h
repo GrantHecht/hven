@@ -41,10 +41,17 @@
 ///     then, if none is left, the working row or the variable on a bound that price_rule.h puts
 ///     first. By column (below) a held label that may not join the factor is left as it is if the
 ///     point can pass with it, and else is released only when there is no other. The label moves
-///     until a side stops it or, at the minimizer along its line, joins the factor.
+///     until a side stops it or until the minimizer along its line. There it joins the factor if a
+///     bound of the curvature is found with it, and is held if not. Held so, it is released again,
+///     by both rules, only when there is no other.
+///   - Labels that were held so and have a term with each other come nearer to the minimizer over
+///     all of them only in alternating steps. When each one with work has had a turn and nothing
+///     else has happened in between, they join the factor together, if there is one, also without a
+///     bound. The second chance (below) comes first if a label is refused or put back.
 ///     If its direction leads uphill off its side, it is put back, and the next iteration makes the
 ///     Newton step, however small the multipliers of the labels of the factor are.
-/// The last two need a bound that shows the present reduced Hessian to be positive definite. Where
+/// To join without a move and to be released a label needs a bound that shows the present reduced
+/// Hessian to be positive definite. Where
 /// none is found, on fresh factors of the basis, the point is judged as it stands. What the result
 /// then says rests on the tests of the point, with a reduced Hessian that is formed for them alone,
 /// and on nothing that the loop has kept: such an end can be kOptimal. ReducedCounters tells.

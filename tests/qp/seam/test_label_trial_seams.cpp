@@ -1047,6 +1047,26 @@ TEST_F(HeldTogether, AReleaseAfterItNeedsABound) {
     EXPECT_EQ(r.reduced.stops_after_together, 1);
 }
 
+// Three of them. After the second step of x0 and of x1 the multiplier of x0 is the largest again,
+// but x2 has not had its turn. It has it first: if the others joined before, x2 would be left with
+// work and ask for the bound that they cost.
+TEST_F(HeldTogether, NotBeforeTheLastOneHasHadItsTurn) {
+    Qp q{{}, {}, {{0.0, 10.0}, {0.0, 10.0}, {0.0, 10.0}}};
+    q.cost = {-1.5, -1.5, -1.5};
+    for (const hc::DualRule rule : {hc::DualRule::kOneScale, hc::DualRule::kOwnGradient}) {
+        options.dual_rule = rule;
+        const KernelResult r = solve(q, {{1.0, 0.5, 0.0625}, {0.5, 1.0, 0.0}, {0.0625, 0.0, 1.0}});
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        // (x0, x1, x2) = (3/2 - x1 / 2 - x2 / 16, 3/2 - x0 / 2, 3/2 - x0 / 16)
+        EXPECT_NEAR(r.x[0], 168.0 / 191.0, 1e-14);
+        EXPECT_NEAR(r.x[1], 1.5 - 84.0 / 191.0, 1e-14);
+        EXPECT_NEAR(r.x[2], 1.5 - 10.5 / 191.0, 1e-14);
+        EXPECT_EQ(released(), (Labels{0, 2, 1, 0, 1, 2}));
+        EXPECT_EQ(r.reduced.joined_together, 3);
+        EXPECT_EQ(r.reduced.stops_no_bound, 0);
+    }
+}
+
 // x2 is held within the tolerance and asks for no step. No factor is found with it. The other two
 // have had their turn, and join without it.
 TEST_F(HeldTogether, NotOneThatHadNoTurn) {

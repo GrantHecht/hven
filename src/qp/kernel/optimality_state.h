@@ -235,6 +235,8 @@ struct OptimalityState {
     std::vector<cert::WeightedAmount> last_open;
     std::vector<cert::WeightedAmount> held_again;
     std::vector<cert::WeightedAmount> held_again_open;
+    std::vector<cert::WeightedAmount> had_turn; // of these, those that had their turn
+    std::vector<cert::WeightedAmount> had_turn_open;
 };
 
 } // namespace hven::detail::kernel

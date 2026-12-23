@@ -968,8 +968,9 @@ Solve::Work Solve::release() {
     bool aside = false;
     bool refused = false;
     const bool known = read_place();
-    for (auto *list : {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open, &two_.last,
-                       &two_.last_open, &two_.held_again, &two_.held_again_open}) {
+    for (auto *list :
+         {&two_.held, &two_.held_open, &two_.sides, &two_.sides_open, &two_.last, &two_.last_open,
+          &two_.held_again, &two_.held_again_open, &two_.had_turn, &two_.had_turn_open}) {
         list->clear();
     }
     for (Index l = 0; l < total(); ++l) {
@@ -1014,7 +1015,9 @@ Solve::Work Solve::release() {
         // Also a barred label: it may move, and only not enter the basis. A temporary counts with
         // the size of its multiplier in the caller's units. By the label alone both are one kind.
         if (turn == Turn::kLast || turn == Turn::kLastHeld) {
+            const bool had = turn == Turn::kLastHeld && two_.had_its_turn[at(l)] == two_.turn;
             auto &list = turn == Turn::kLast ? (certified ? two_.last : two_.last_open)
+                         : had               ? (certified ? two_.had_turn : two_.had_turn_open)
                                              : (certified ? two_.held_again : two_.held_again_open);
             list.push_back({size_in_callers_units(l, d), 1.0, l});
         } else if (wrong_side || two_.smallest_label) {
@@ -1049,8 +1052,11 @@ Solve::Work Solve::release() {
     if (none) {
         // Before the second chance, which there is only once: if one of these makes the objective
         // fall, the ledger may take the others again by itself. First those that have not been held
-        // at a minimizer.
-        chosen = choose({{&two_.last, &two_.last_open}, {&two_.held_again, &two_.held_again_open}});
+        // at a minimizer, then those that have not had their turn: only when each has had it do
+        // they join together, because one that is left out would need the bound that they cost.
+        chosen = choose({{&two_.last, &two_.last_open},
+                         {&two_.held_again, &two_.held_again_open},
+                         {&two_.had_turn, &two_.had_turn_open}});
     }
     const bool again = none && best >= 0 && (two_.no_room[at(best)] & kHeld) != 0;
     if (chosen == Work::kGoOn && again && two_.had_its_turn[at(best)] == two_.turn) {
@@ -1803,7 +1809,11 @@ Solve::Work Solve::follow_direction() {
     if (model.kappa_lo > 0.0) {
         return join_carried();
     }
-    return one_scale ? stop_undecided(&ReducedCounters::stops_no_curvature) : drop_step();
+    // With one scale a label is released beyond the tolerance, and its slope is within it only by
+    // rounding. All the same the last one does not end the phase before the second chance.
+    return one_scale && !leaves_the_second_chance()
+               ? stop_undecided(&ReducedCounters::stops_no_curvature)
+               : drop_step();
 }
 
 // ---- a new side ------------------------------------------------------------------------------
