@@ -212,13 +212,30 @@ struct BasisLayer::Impl {
         return read(data(p));
     }
 
+    // Whether the columns and rows that a repair names can be exchanged: each column is structural
+    // and basic, each row's slack is not, and none is named twice.
+    [[nodiscard]] bool can_replace(const std::vector<Removal> &removal) const {
+        std::vector<char> named(at(labels_total()), 0);
+        for (const Removal &r : removal) {
+            if (r.label < 0 || r.label >= a.cols || r.row < 0 || r.row >= a.rows) {
+                return false;
+            }
+            const Index slack = a.cols + r.row;
+            if (state[at(r.label)] != LabelState::kBasic ||
+                state[at(slack)] == LabelState::kBasic || named[at(r.label)] != 0 ||
+                named[at(slack)] != 0) {
+                return false;
+            }
+            named[at(r.label)] = named[at(slack)] = 1;
+        }
+        return true;
+    }
+
     // Replaces each removed label by the slack of its row. The labels go first: they are the only
     // part that can throw, and then nothing has changed.
     void replace(const std::vector<Removal> &removal, LayerOutcome &out) {
         std::vector<Index> next(factor.labels().begin(), factor.labels().end());
         for (const Removal &r : removal) {
-            assert(!is_slack(r.label) && state[at(r.label)] == LabelState::kBasic);
-            assert(state[at(a.cols + r.row)] != LabelState::kBasic);
             next[at(factor.position(r.label))] = a.cols + r.row;
         }
         out.repaired.reserve(out.repaired.size() + removal.size());
@@ -260,6 +277,11 @@ struct BasisLayer::Impl {
         bool exhausted = false;
         for (const double theta : repair_tolerance) {
             exhausted = exhausted || r.cause == RepairCause::kLadderExhausted;
+            if (!can_replace(r.removal)) { // the basis stays as it is
+                contract_violation();
+                r = factor.end(BasisReason::kLuContractViolation, false);
+                break;
+            }
             replace(r.removal, out);
             ++count.repair_readings;
             r = with_rhs(p, [&](const Recomputation &d) { return factor.reading(d, theta); });

@@ -595,6 +595,69 @@ TEST_F(BasisLayerSeams, AnOverflowingRecomputationInARepairRemovesTheSmallestDia
     check_solve(t, layer);
 }
 
+// The columns and rows that a factorization names are checked before one of them is exchanged.
+// Basic are x1, x2 and the slack 4 of row 0.
+TEST_F(BasisLayerSeams, ANameThatDoesNotFitTheBasisIsRefused) {
+    struct Case {
+        const char *name;
+        std::vector<Removal> flags;
+    };
+    const std::vector<Case> cases{
+        {"no column", {{-1, 1}}},
+        {"a column beyond the last label", {{7, 1}}},
+        {"a slack", {{4, 1}}},
+        {"a nonbasic column", {{0, 1}}},
+        {"no row", {{1, -1}}},
+        {"a row beyond the last", {{1, 3}}},
+        {"a row with a basic slack", {{1, 0}}},
+        {"a column twice", {{1, 1}, {1, 2}}},
+        {"a row twice", {{1, 1}, {2, 1}}},
+        {"wrong after a right one", {{1, 1}, {0, 2}}},
+    };
+    for (const Case &c : cases) {
+        SCOPED_TRACE(c.name);
+        begin();
+        ASSERT_EQ(layer.exchange({0, 4}, t.point()).event, LayerEvent::kDone);
+        const Labels before = labels_of(layer);
+        answer(Seam::Object::kRank, 1, {Seam::Status::kSingular, c.flags});
+#ifdef NDEBUG
+        const LayerOutcome out = layer.repair_refuted(t.point());
+        EXPECT_EQ(out.event, LayerEvent::kStatus);
+        EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+        EXPECT_TRUE(out.repaired.empty());
+        EXPECT_EQ(layer.factor().counters().lu_contract_violation, 1);
+        EXPECT_FALSE(layer.factor().usable());
+        EXPECT_EQ(labels_of(layer), before);
+        EXPECT_EQ(layer.superbasics(), 0);
+        EXPECT_EQ(layer.violation(), "");
+#else
+        EXPECT_DEATH((void)layer.repair_refuted(t.point()), "partition");
+#endif
+    }
+}
+
+#ifdef NDEBUG // a Debug build stops there
+TEST_F(BasisLayerSeams, AWrongNameInALaterRoundKeepsTheEarlierRepairs) {
+    int round = 0;
+    Seam::on_factorize = [&](const Seam::Request &q) -> std::optional<Seam::FactorAnswer> {
+        if (q.object != Seam::Object::kRank) {
+            return std::nullopt;
+        }
+        ++round;
+        return Seam::FactorAnswer{Seam::Status::kSingular, {{0, round - 1}}}; // x0 each time
+    };
+    const LayerOutcome out = layer.repair_refuted(t.point());
+    EXPECT_EQ(round, 2);
+    EXPECT_EQ(out.event, LayerEvent::kStatus);
+    EXPECT_EQ(out.reason, BasisReason::kLuContractViolation);
+    ASSERT_EQ(out.repaired.size(), 1u);
+    EXPECT_EQ(layer.state(0), S::kSuperbasic);
+    EXPECT_EQ(layer.state(4), S::kBasic);
+    EXPECT_EQ(layer.repair_removals(0), 1);
+    EXPECT_EQ(layer.violation(), "");
+}
+#endif
+
 TEST_F(BasisLayerSeams, ARepairThatFollowsAnExhaustedLadderIsCounted) {
     // No entry is stable on the first basis, every one is after a column has gone.
     Index working = 0;
