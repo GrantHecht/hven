@@ -57,14 +57,15 @@
 /// estimate stands in, and the sign is likely, not proved.
 ///
 /// Cycling. A release writes the working sides, the held labels and its own label into a ledger,
-/// with the objective. The same line is not used again unless the objective is lower; the label is
-/// passed over then. So the releases of a solve are bounded in number, through resets and repairs
-/// too. How often the sequence can be reset is bounded by the iteration limit alone. A label whose
-/// direction goes uphill off its side is put back before any step, and the labels of the factor
-/// take a Newton step first. If every label is passed over, the point is judged as it stands. The
-/// ledger has room for 2^20 lines. When it is full, nothing is passed over any more, and only the
-/// iteration limit ends a cycle: with the default limit that needs about 210000 variables,
-/// inequality rows and bounded variables in all. OptimalityCounters::releases_unrecorded tells.
+/// with the objective. The same line is not used again unless the objective is lower, but for one
+/// time after a reset that moved x; the label is passed over then. So the releases of a solve are
+/// bounded in number, through resets and repairs too. How often the sequence can be reset is
+/// bounded by the iteration limit alone. A label whose direction goes uphill off its side is put
+/// back before any step, and the labels of the factor take a Newton step first. If every label is
+/// passed over, the point is judged as it stands. The ledger has room for 2^20 lines. When it is
+/// full, nothing is passed over any more, and only the iteration limit ends a cycle: with the
+/// default limit that needs about 210000 variables, inequality rows and bounded variables in all.
+/// OptimalityCounters::releases_unrecorded tells.
 ///
 /// The ratio test passes over a side whose rate is within the rounding noise of the direction, but
 /// for those of the label that moves. Before "unbounded" these sides are read once with exact sums

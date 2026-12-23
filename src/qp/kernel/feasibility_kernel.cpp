@@ -424,8 +424,11 @@ Solve::Next Solve::reset(ResetKind kind) {
                 return Next::kEnd;
             }
             take_step();
-            if (two_.on && x_ != x_new_) { // x_new_: the point before
-                two_.ledger.begin_stretch();
+            if (x_ != x_new_) { // x_new_: the point before; equal only if every entry is
+                two_.ledger.count_reset();
+                if (two_.on) {
+                    two_.ledger.begin_stretch();
+                }
             }
             read_shifts();
             trace(TraceKind::kResetMove, -1, theta);

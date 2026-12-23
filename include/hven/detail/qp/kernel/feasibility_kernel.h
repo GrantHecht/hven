@@ -413,6 +413,8 @@ struct OptimalityCounters {
     // The ledger of releases (release_ledger.h).
     Index releases_refused = 0;    ///< labels passed over, once for every choice: they were
                                    ///< released in this place before, at no higher objective
+    Index releases_repeated = 0;   ///< labels released once more in the same place at no lower
+                                   ///< objective, because of a reset in between
     Index releases_unrecorded = 0; ///< labels released with a full ledger. 0: the measure that
                                    ///< bounds the releases held for the whole solve
     Index ledger_lines = 0;        ///< the most at one time

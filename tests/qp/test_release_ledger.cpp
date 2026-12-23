@@ -245,6 +245,57 @@ TEST(ReleaseLedger, ALineStandsWithinItsIteration) {
     EXPECT_EQ(ledger.lines(), 1U);
 }
 
+// After a reset the line lets the release pass once, at whatever value, and no more after that.
+TEST(ReleaseLedger, AResetGivesALineOneRepeat) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    ledger.count_reset(); // before the line: it says nothing about it
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    EXPECT_TRUE(ledger.refuses(here, 1, {2.0, 2.0}, 2));
+    ledger.count_reset();
+    EXPECT_FALSE(ledger.refuses(here, 1, {5.0, 5.0}, 3));
+    EXPECT_FALSE(ledger.refuses(here, 1, {5.0, 5.0}, 3)); // to ask does not use it up
+    EXPECT_EQ(ledger.counters().repeats, 0);
+    EXPECT_TRUE(ledger.write(here, 1, {5.0, 5.0}, 3));
+    EXPECT_EQ(ledger.counters().repeats, 1);
+    EXPECT_FALSE(ledger.refuses(here, 1, {5.0, 5.0}, 3)); // chosen again in the same iteration
+    EXPECT_TRUE(ledger.write(here, 1, {5.0, 5.0}, 3));
+    EXPECT_EQ(ledger.counters().repeats, 1);
+    // The recorded value is the old one.
+    EXPECT_TRUE(ledger.refuses(here, 1, {3.0, 3.0}, 4));
+    EXPECT_FALSE(ledger.refuses(here, 1, {1.0, 1.0}, 4));
+    ledger.count_reset();
+    EXPECT_TRUE(ledger.refuses(here, 1, {5.0, 5.0}, 5));
+    EXPECT_EQ(ledger.lines(), 1U);
+}
+
+// The same choice again in the iteration in which the line was written: it is no repeat.
+TEST(ReleaseLedger, ALineWrittenTwiceInAnIterationKeepsItsRepeat) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    ledger.count_reset();
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    EXPECT_EQ(ledger.counters().repeats, 0);
+    EXPECT_FALSE(ledger.refuses(here, 1, {2.0, 2.0}, 2));
+}
+
+TEST(ReleaseLedger, ALowerValueGivesTheLineANewRepeat) {
+    const PlaceKey here = key({{1, Role::kAtLower}});
+    ReleaseLedger ledger;
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 1));
+    ledger.count_reset();
+    EXPECT_TRUE(ledger.write(here, 1, {2.0, 2.0}, 2));
+    EXPECT_FALSE(ledger.refuses(here, 1, {1.0, 1.0}, 3));
+    EXPECT_TRUE(ledger.write(here, 1, {1.0, 1.0}, 3));
+    EXPECT_TRUE(ledger.refuses(here, 1, {1.5, 1.5}, 4)); // the new line is younger than the reset
+    ledger.count_reset();
+    EXPECT_FALSE(ledger.refuses(here, 1, {1.5, 1.5}, 5));
+    EXPECT_TRUE(ledger.write(here, 1, {1.5, 1.5}, 5));
+    EXPECT_TRUE(ledger.refuses(here, 1, {1.5, 1.5}, 6));
+    EXPECT_EQ(ledger.counters().repeats, 2);
+}
+
 TEST(ReleaseLedger, AFullOneRefusesNothing) {
     ReleaseLedger ledger(3);
     for (Index l = 0; l < 3; ++l) {
@@ -334,6 +385,40 @@ TEST(ReleaseLedger, TheHeldLabelsBelongToThePlace) {
     EXPECT_EQ(r.optimality.ledger_comparisons, 0);
 }
 
+// ---- a reset in between ------------------------------------------------------------------------
+
+// Number 6030 of the random problems near the limits (support/kernel_random_problems.h) with the
+// cost of tool kernel_dump. The slack of row 2 is released and the step ends at row 0. The reset
+// before the end moves x, the end point fails, and phase 1 exchanges the two slacks back. Then the
+// same slack is to be released with the same working sides, at an objective that is not lower. Now
+// the reset passes, and x is optimal.
+TEST(ReleaseLedger, Problem6030IsReleasedOnceMoreAfterTheReset) {
+    Qp q{{{0.0, -0x1.0c6f7a0b5ed8dp-21, 0.0},
+          {0x1.421f5f40d8376p-22, -0x1.421f5f40d8376p-23, 0x1.3ca8cb153a753p-37},
+          {0x1.cccccccccccccp-1, 0.0, 0.0},
+          {0x1.3ca8cb153a753p-37, -0x1.3333333333333p-1, 0x1.a636641c4df19p-39}},
+         {{-0x1.421f5f40d8375p-23, -0x1.42a575785008dp-23},
+          {0x1.e38e1ecb65b3cp-23, 0x1.e38e1ecb65b3cp-23},
+          {0x1.92ce7f934e5f9p-1, kInf},
+          {-kInf, -0x1.713d49eb1bfc2p-3}},
+         {kUnit, kUnit, {0.0, 1024.0}}};
+    q.cost = {-2.0, -1.0, 2.0};
+    KernelStart start;
+    start.x = {0x1.bf901bf901bf9p-1, 0x1.33b3133b3133bp-2, 0x1.bc90dbc90dbc9p+9};
+    start.kind = StartKind::kSeeded;
+    constexpr auto kFreed = LabelState::kSuperbasic;
+    constexpr auto kOff = LabelState::kNonbasic;
+    constexpr auto kLow = NonbasicSide::kLower;
+    constexpr auto kUp = NonbasicSide::kUpper;
+    start.labels.state = {kFreed, kFreed, kOff, kFreed, kOff, kOff, kOff};
+    start.labels.side = {kUp, kLow, kLow, kUp, kUp, kUp, kUp};
+    const KernelResult r = minimize(q.input(), start, {});
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.optimality.releases_repeated, 1);
+    EXPECT_EQ(r.optimality.reentries, 1);
+    EXPECT_EQ(r.reduced.stops_passed_over, 0);
+}
+
 // ---- degenerate circles ------------------------------------------------------------------------
 
 TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
@@ -344,6 +429,9 @@ TEST(DegenerateCircle, EndsAtTheFirstLabelOfTheSecondLap) {
     EXPECT_GE(r.optimality.releases_refused, 1);
     EXPECT_EQ(r.optimality.releases_turned, 0);
     EXPECT_EQ(r.optimality.releases_unrecorded, 0);
+    // The first sequence of steps ends in the circle. That reset moves nothing and gives no repeat.
+    EXPECT_GE(r.counters.resets_a, 1);
+    EXPECT_EQ(r.optimality.releases_repeated, 0);
     EXPECT_EQ(r.optimality.ledger_lines, r.optimality.released);
     EXPECT_EQ(r.reduced.stops_passed_over, 0);
 }
@@ -355,6 +443,8 @@ TEST(DegenerateCircle, WhereEveryLabelIsPassedOverThePointIsJudged) {
         EXPECT_EQ(r.status, KernelStatus::kInexact) << to_string(r.reason);
         EXPECT_EQ(r.reduced.stops_passed_over, 1);
         EXPECT_GE(r.optimality.releases_refused, 1);
+        EXPECT_GE(r.counters.resets_a, 1); // it moves nothing, and gives no repeat
+        EXPECT_EQ(r.optimality.releases_repeated, 0);
         EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}));
     }
 }

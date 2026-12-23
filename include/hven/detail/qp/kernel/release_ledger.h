@@ -16,6 +16,12 @@
 // recorded problems are of another kind, and taking a turned release back ends them alone
 // (optimality_phase.h).
 //
+// One time in its life a line lets the same release pass although the value is not lower: if a
+// reset has moved x since it was written. The numbers are new then, and the same step can end
+// otherwise. The recorded value stays as it is then: with a higher one in its place the line
+// could be used up, renewed and used up again without an end. A line that is written anew at a
+// lower value has a new repeat. So the bound of the releases doubles.
+//
 // THE CLAIM needs one thing of the caller: that the value is lower whenever `lower` says so.
 //   - Within a stretch the value never rises, and every step that is counted lowers it.
 //   - Across stretches the ends of the enclosures are compared, so they have to enclose.
@@ -27,6 +33,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include <hven/detail/qp/kernel/descent_certificate.h>
@@ -55,6 +62,7 @@ struct LedgerCounters {
     std::int64_t other_places = 0; ///< of these, those with the key of another place
     std::int64_t stretches = 0;    ///< begun
     std::int64_t steps = 0;        ///< counted, in all of them
+    std::int64_t repeats = 0;      ///< releases that a line has let pass once more
 };
 
 class ReleaseLedger {
@@ -75,18 +83,22 @@ class ReleaseLedger {
     }
     /// A step whose descent is certified.
     void count_step() {
-        ++steps_;
+        steps_ += steps_ < kMostCounted ? 1 : 0;
         ++counters_.steps;
     }
+    /// A reset of either phase that has moved x: at least one stored entry differs from what it was
+    /// before. One that moves nothing gives no new numbers, and so no repeat.
+    void count_reset() { resets_ += resets_ < kMostCounted ? 1 : 0; }
 
     /// Whether any label was released here. If not, no label needs to be asked about.
     [[nodiscard]] bool knows(const PlaceKey &place) { return find(place, -1) != nullptr; }
     /// Whether the label was released here in an earlier iteration at a value that was not higher,
-    /// as far as is known. Never if the ledger is full.
+    /// as far as is known, and the line has no repeat to give. Never if the ledger is full.
     [[nodiscard]] bool refuses(const PlaceKey &place, Index label,
                                const cert::ObjectiveRange &value, Index iteration);
-    /// The label is released. A line that was written in the same iteration stands as it is. False:
-    /// the ledger is full and nothing was written; the measure ends here for this solve.
+    /// The label is released. A line that was written or used in the same iteration stands as it
+    /// is; one whose value is not higher than the present one keeps it, and its repeat is used up.
+    /// False: the ledger is full and nothing was written; the measure ends here for this solve.
     [[nodiscard]] bool write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
                              Index iteration);
 
@@ -95,20 +107,28 @@ class ReleaseLedger {
     [[nodiscard]] const LedgerCounters &counters() const { return counters_; }
 
   private:
+    // Both counts stop at their largest value. Then nothing is larger any more, and the line
+    // refuses.
+    static constexpr std::uint32_t kUsed = std::numeric_limits<std::uint32_t>::max();
+    static constexpr std::uint32_t kMostCounted = kUsed - 1;
     struct Line {
         PlaceKey place;
         Index label = -1; // -1: an empty slot
         double lo = 0.0;
         double hi = 0.0;
         Index stretch = 0;
-        Index steps = 0;
         Index iteration = 0;
+        std::uint32_t steps = 0;
+        std::uint32_t resets = 0; // before it was written; kUsed: its repeat is used up
     };
     static_assert(sizeof(Line) == 64);
 
     // The lines of one place follow each other, with others between them, up to the first empty
     // slot. With label -1: the first of them.
     [[nodiscard]] Line *find(const PlaceKey &place, Index label);
+    [[nodiscard]] bool lower(const cert::ObjectiveRange &value, const Line &line) const {
+        return (line.stretch == counters_.stretches && line.steps < steps_) || value.hi < line.lo;
+    }
     [[nodiscard]] std::size_t slot_of(const PlaceKey &place) const {
         return static_cast<std::size_t>(place.low()) & (table_.size() - 1);
     }
@@ -117,7 +137,8 @@ class ReleaseLedger {
     std::vector<Line> table_; // empty, or a power of two
     std::size_t lines_ = 0;
     std::size_t most_;
-    Index steps_ = 0; // counted ones, in this stretch
+    std::uint32_t steps_ = 0;  // counted ones, in this stretch
+    std::uint32_t resets_ = 0; // that have moved x
     LedgerCounters counters_;
 };
 

@@ -601,6 +601,7 @@ void Solve::write_release(Index l) {
 
 void Solve::report_ledger() {
     const LedgerCounters &c = two_.ledger.counters();
+    out_.optimality.releases_repeated = c.repeats;
     out_.optimality.ledger_lines = c.lines_max;
     out_.optimality.ledger_stretches = c.stretches;
     out_.optimality.ledger_steps = c.steps;

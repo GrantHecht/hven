@@ -63,9 +63,7 @@ bool ReleaseLedger::refuses(const PlaceKey &place, Index label, const cert::Obje
     if (line == nullptr || line->iteration == iteration) {
         return false;
     }
-    const bool lower =
-        (line->stretch == counters_.stretches && line->steps < steps_) || value.hi < line->lo;
-    return !lower;
+    return !lower(value, *line) && line->resets >= resets_;
 }
 
 bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::ObjectiveRange &value,
@@ -87,8 +85,15 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
         counters_.lines_max = std::max(counters_.lines_max, static_cast<Index>(lines_));
     } else if (line->iteration == iteration) {
         return true;
+    } else if (!lower(value, *line)) {
+        if (line->resets < resets_) {
+            line->resets = kUsed;
+            ++counters_.repeats;
+        }
+        line->iteration = iteration;
+        return true;
     }
-    *line = {place, label, value.lo, value.hi, counters_.stretches, steps_, iteration};
+    *line = {place, label, value.lo, value.hi, counters_.stretches, iteration, steps_, resets_};
     return true;
 }
 
