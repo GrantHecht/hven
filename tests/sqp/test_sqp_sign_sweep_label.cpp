@@ -269,13 +269,15 @@ TEST(SqpSignSweepLabel, TheConvergedPointIsReturnedWhateverReturnBestSays) {
 
 // The label a failed solve gets at an acceptable point is held to the same multipliers. The first
 // step ends at the origin with the negative prices, where a tight tolerance refuses their sign; the
-// second subproblem, in which more variables reach their bounds, meets the iteration cap, and as
-// the radius cannot shrink that ends the solve.
+// subproblem there, in which more variables reach their bounds, meets the iteration cap. Where the
+// cap leaves the walk depends on rounding, and with it the exit: a long step ends the solve at the
+// trust-region floor, a short one after further attempts at the same subproblem.
 TEST(SqpSignSweepLabel, AnAcceptableLabelHoldsAtTheReturnedPrices) {
-    constexpr int kRows = 50;
-    const auto model = std::make_shared<SharedColumn>(kRows, 0.95, 6);
+    constexpr double kTight = 5e-6;
+    constexpr double kLoose = 1e-4;
+    const auto model = std::make_shared<SharedColumn>(50, 0.95, 6);
     for (const Scaling &s : {kUnscaled, kColumns}) {
-        for (const double tier : {5e-6, 1e-4}) {
+        for (const double tier : {kTight, kLoose}) {
             SCOPED_TRACE(std::string(s.label) + ", tier " + std::to_string(tier));
             SqpOptions o = quiet();
             set_scaling(o, s);
@@ -285,19 +287,30 @@ TEST(SqpSignSweepLabel, AnAcceptableLabelHoldsAtTheReturnedPrices) {
             o.trust_region_min = o.trust_region_initial;
             o.termination.acceptable_stationarity_tol = tier;
             const SqpResult r = solve(model, o, 1e-3);
-            ASSERT_NEAR(r.x.lpNorm<Eigen::Infinity>(), 0.0, 1e-15) << "premise: the origin";
-            ASSERT_EQ(r.counters.major_iters, 2) << "premise";
-            ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, kRows) << "premise";
-            if (s.columns == hven::SqpColumnScaling::kOff) { // else measured after the cut
-                ASSERT_LE(r.convergence.stationarity, 2e-7) << "premise: acceptable before the cut";
-            }
+            expect_scaled(r, s);
+            // PREMISE: the solve failed, for a reason that can be labelled (a label names it), at a
+            // point inside both tiers before the cut and between them after it.
+            const auto ended_by = [&r](StopReason reason) {
+                return r.stop_reason == reason ||
+                       r.message.find(std::string("exit ") + hven::to_string(reason)) !=
+                           std::string::npos;
+            };
+            ASSERT_TRUE(ended_by(StopReason::kTrustRegionFloor) ||
+                        ended_by(StopReason::kSubproblemIterationLimit))
+                << r.message;
+            ASSERT_GT(r.counters.diagnostics.ssn.ssn_sign_swept, 0) << "premise: prices were cut";
+            ASSERT_FALSE(r.history.empty());
+            ASSERT_LE(r.history.back().stationarity, kTight) << "premise: before the cut";
+            ASSERT_LE(r.history.back().stationarity_caller, kTight) << "premise: before the cut";
             const double returned = model->stationarity(r.x, r.lambda);
-            ASSERT_NEAR(returned, 47.5e-6, 1e-9) << "premise";
-            if (returned <= tier) {
+            ASSERT_GT(returned, 2.0 * kTight) << "premise: after the cut";
+            ASSERT_LT(returned, 0.5 * kLoose) << "premise: after the cut";
+            if (tier == kLoose) {
                 EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+                EXPECT_EQ(r.stop_reason, StopReason::kNone);
             } else {
                 EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
-                EXPECT_EQ(r.stop_reason, StopReason::kTrustRegionFloor) << r.message;
+                EXPECT_NE(r.stop_reason, StopReason::kNone) << r.message;
             }
         }
     }
