@@ -511,7 +511,8 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
             bad = label;
         }
         see(out.wrong_signed.bounds, out.wrong_signed.column, wrong_part(s, fixed, z[j]), label);
-        see_active(out, s, fixed, z[j]);
+        // z_j is that of the y of a solve. One within F_j could be 0 for another y.
+        see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
         const double in_double = end_limit(l);
         out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= in_double ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {

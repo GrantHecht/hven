@@ -1919,6 +1919,23 @@ TEST_F(TerminalCapsTest, ByColumnWeakSides) {
     }
 }
 
+// Rows with 2^53 and its opposite: F_0 = 6. A bound whose multiplier is smaller is not strictly
+// active, although the exact sum shows its sign.
+TEST_F(TerminalCapsTest, ByColumnABoundWithinTheRoundingIsNotStrictlyActive) {
+    for (const auto &[z, weakly] : {std::pair{5.9, true}, {6.1, false}, {-5.9, true}}) {
+        SCOPED_TRACE(z);
+        End p({z});
+        p.column(0, 0.0, 1.0, z > 0.0 ? 0.0 : 1.0, z > 0.0 ? S::kAtLower : S::kAtUpper);
+        p.row({1.0}, p.x[0], p.x[0], S::kAtLower, 0x1p53);
+        p.row({1.0}, p.x[0], p.x[0], S::kAtLower, -0x1p53);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), 0);
+        EXPECT_EQ(r.z, Values{z});
+        EXPECT_EQ(r.caps.weakly_active, weakly);
+        EXPECT_FALSE(read(p).caps.weakly_active);
+    }
+}
+
 // No limit can be formed: every column fails, and no dropped row is the reason, although two had 3
 // each in column 0, which is off by 1.
 TEST_F(TerminalCapsTest, ByColumnWithoutAGradientNothingPasses) {
@@ -1953,6 +1970,7 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
     int summed_exactly = 0;
     int explained = 0;
     int unexplained = 0;
+    int decided = 0;
     for (int c = 0; c < 6000; ++c) {
         SCOPED_TRACE(c);
         const End p = random_end(draw, false);
@@ -1968,6 +1986,7 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
         const std::size_t n = p.c.size();
         Dyadic gap = dy_zero();
         bool weakly = false;
+        bool open = false;
         std::vector<Dyadic> by_sign(n, dy_zero());
         std::vector<Dyadic> by_distance(n, dy_zero());
         Index signs = 0;
@@ -2006,7 +2025,10 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
         Index fail = 0;
         for (std::size_t j = 0; j < n; ++j) {
             if (p.nonbasic(j) && p.lower[j] != p.upper[j]) {
-                weakly = weakly || !(p.standing[j] == S::kAtLower ? r.z[j] > 0.0 : r.z[j] < 0.0);
+                // Or within the rounding, which only the reading itself knows closely.
+                const double z = p.standing[j] == S::kAtLower ? r.z[j] : -r.z[j];
+                weakly = weakly || !(z > 0.0);
+                open = open || (z > 0.0 && z < 1e-2 && !weakly);
             }
             if (p.lower[j] == p.upper[j]) {
                 continue;
@@ -2049,13 +2071,16 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
             }
         }
         ASSERT_GE(caps.by_column.failed, fail);
-        ASSERT_EQ(caps.weakly_active, weakly);
+        ASSERT_TRUE(caps.weakly_active || !weakly);
+        ASSERT_TRUE(open || weakly || !caps.weakly_active);
+        decided += open ? 0 : 1;
     }
     for (const int count : ends) {
         EXPECT_GT(count, 50);
     }
     EXPECT_GT(explained, 200);
     EXPECT_GT(unexplained, 50);
+    EXPECT_GT(decided, 5000);
     EXPECT_GT(off, 200);
     EXPECT_GT(wrong, 500);
     EXPECT_GT(summed_exactly, 300);

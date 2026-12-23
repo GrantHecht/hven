@@ -1820,12 +1820,13 @@ often it is needed.
 under `HVEN_TESTING` and read only by `hven_qp_seam_tests` (`OptimalityPhaseSeams.*`, `OptimalityPhaseEnds.*`,
 `OptimalityPhaseBooked.*`, `OptimalityPhaseCorrection.*`, `OptimalityPhaseSequence.*`, `FinishedPointSeams.*`,
 `ReducedSpaceSeams.*`, `JudgedSolves.*`, `StoppedLoop.*`, `RenewedDirection.*`, `SlowNewton.*`, `RefusedStep.*`,
-`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`).
-They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
+`SideOfALabelPutBack.*`, `ResetBesideAFactor.*`, `Circle.*`, `LabelChange.*`, `DualRuleSeams.*`).
+They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp` of `src/qp/kernel`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
 
 * `on_multipliers(pi, updated)` may change the solution for the multipliers after the check of the solve, and
   `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
-  updated since they were made.
+  updated since they were made. `on_refinement(pi)` may change the multipliers of the second solve, which the
+  rules by column ask for, before they are compared with the first ones.
 * `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
 * `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
   have barred it.
@@ -1838,6 +1839,8 @@ They sit in `optimality_phase.cpp` and `finished_point.cpp` of `src/qp/kernel`, 
 * `stops(iteration, carried)` is asked before each part of an iteration and may end the loop there, as if the
   reduced Hessian had no bound. `carries()` may name a held label that is from now on the released one, as if it
   had moved to where it stands.
+* `is_late()` makes a Newton step the first one that needs the bound of the curvature, and `late_size` says how
+  large the largest multiplier was before the step in front of it.
 * `without_matrix()` is asked after each run of the loop over the labels that move together, and may take its matrix
   away, as if the reduced Hessian were not positive definite.
 * `repeats()` is asked before each part of an iteration and may make it do nothing but ask for another. No input is
