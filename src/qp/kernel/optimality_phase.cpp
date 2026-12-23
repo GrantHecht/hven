@@ -694,8 +694,9 @@ Solve::Work Solve::refine_multipliers() {
 #endif
     if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
         layer_.factor().usable()) {
-        // Nothing has changed: pi_, its multipliers and their limits are the first ones. absorb()
-        // would end the solve and clear the factor of the labels that move together.
+        // An overflow: the other failures leave no usable factors. pi_, its multipliers and their
+        // limits are still the first ones. absorb() would end the solve and clear the factor of the
+        // labels that move together.
         ++out_.optimality.refinements_failed;
         return Work::kGoOn;
     }

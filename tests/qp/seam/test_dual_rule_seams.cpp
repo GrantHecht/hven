@@ -491,7 +491,7 @@ TEST_F(DualRuleSeams, ASecondSolveThatFailsLeavesTheFirstMultipliers) {
     ASSERT_EQ(worse.optimality.refinements_kept, 0);
     Phase::on_refinement = nullptr;
 
-    BasisReason reason = BasisReason::kSolveResidual;
+    BasisReason reason = BasisReason::kNonfiniteSolve; // the one failure with usable factors
     Phase::on_second_solve = [&](LayerOutcome &o) {
         o.event = LayerEvent::kStatus;
         o.reason = reason;

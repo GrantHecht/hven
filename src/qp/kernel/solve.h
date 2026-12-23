@@ -341,7 +341,8 @@ class Solve {
     [[nodiscard]] bool counts_against_the_end(Index l, double multiplier) const;
     // Once: pi_ plus the solution for what the basic columns miss, if one misses by more than its
     // limit. Of the two the one stays whose largest miss, by its limit, is smaller.
-    // If the second solve fails, the first ones stay.
+    // If the second solve overflows, the first ones stay. After its other failures the factors are
+    // not usable, and the solve ends as after the first one.
     Work refine_multipliers();
     // The multiplier of a basic slack is 0, and a solve can leave its rounding there. The tests of
     // the end set it to 0, and what it had then shows in the columns of its row. So here.
@@ -444,8 +445,8 @@ class Solve {
     // A Newton step was given up here, and the end needs it: a label of it is beyond its limit.
     [[nodiscard]] bool newton_step_is_missing() const;
     Work give_up_step();
-    // Gives up the step, or puts the carried label back, or holds it if it has moved, and the
-    // others have their turn.
+    // Gives up the step, or puts the carried label back, or holds it if it has moved or has passed
+    // a side, and the others have their turn.
     Work drop_step();
     // Whether a label was put back so at this x, with this factor and basis.
     [[nodiscard]] bool is_set_aside(Index l) const;

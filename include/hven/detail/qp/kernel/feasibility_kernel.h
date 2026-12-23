@@ -166,7 +166,7 @@ struct KernelOptions {
     /// The most superbasics that move together in the optimality phase, each with a column of the
     /// reduced Hessian: 2 k^2 doubles for k of them. One that finds no place is held at its value
     /// and the solve goes on; the second time the same one needs a place, the solve ends with
-    /// kSizeLimit, but by column (dual_rule) not for a multiplier within the limit of an end. So
+    /// kSizeLimit, but by column (dual_rule) not for a label that does not count against an end. So
     /// it does if a repair leaves more superbasics than this.
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
@@ -212,7 +212,7 @@ enum class KernelStatus : std::uint8_t {
     /// the sum of the row violations is read. kOptimal alone never stands for descent: the
     /// objective at x can be above that of the start, and finished->caps.objective encloses it.
     ///
-    /// Under the rules by column (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
+    /// Under kOwnGradient (KernelOptions::dual_rule) the statement is one of BACKWARD ERROR.
     /// There are multipliers of the rows, each 0 or of the right sign for a side that x stands on
     /// up to the limit of the row test, for which the reduced gradient of each variable has the
     /// right sign for the bound it stands on, or is 0 where no bound holds it, up to 10
@@ -470,7 +470,7 @@ struct OptimalityCounters {
     Index multiplier_refinements = 0; ///< a second solve for the multipliers, because a basic
                                       ///< column missed by more than its limit after the first
     Index refinements_kept = 0;       ///< of these, the ones that came nearer
-    Index refinements_failed = 0;     ///< the second solve has failed, and the first ones stay
+    Index refinements_failed = 0;     ///< the second solve overflowed, and the first ones stay
     // Under the rules by column: released labels put back or held, because their step could not be
     // made and their multiplier is within the limit of an end.
     Index releases_put_back = 0;
@@ -561,8 +561,8 @@ struct ReducedCounters {
     // One more of the ends above.
     Index stops_passed_over = 0; ///< the ledger refuses every label that could be released
     // And one more, under the rules by column.
-    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and together with
-                               ///< the rows of its column one of them is not
+    Index stops_set_aside = 0; ///< labels were put back, each within its limit, and one of them is
+                               ///< not together with what else is left in a column of it
 };
 
 struct KernelResult {

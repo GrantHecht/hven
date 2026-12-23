@@ -1827,7 +1827,8 @@ They sit in `optimality_phase.cpp`, `reduced_space.cpp` and `finished_point.cpp`
   `on_direction(d, updated)` the direction that is about to be followed. `updated` says whether the factors were
   updated since they were made. `on_refinement(pi)` may change the multipliers of the second solve, which the
   rules by column ask for, before they are compared with the first ones, and `on_second_solve(outcome)` the
-  outcome of that solve, so that it has failed.
+  outcome of that solve, so that it has failed. Of the failures of a solve only `kNonfiniteSolve` comes with
+  usable factors.
 * `on_rates(rates)` may change the rates of a direction, by label, before the ratio test reads them.
 * `on_entering(column)` may change the entry of the column that is to replace a basic label, and say that repairs
   have barred it.
