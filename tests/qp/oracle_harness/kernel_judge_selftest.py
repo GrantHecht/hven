@@ -11,6 +11,7 @@ from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import better_point
 import curvature
 import kernel_judge
 
@@ -64,13 +65,48 @@ def expect(name, p, r, wrong, arm='kernel'):
 # min -2 x0 - x1, x0 + x1 <= 4 on [-10, 10]^2, and min x0 + 3 x1, x0 + x1 = 2 on [0, 10]^2.
 row = problem([-2.0, -1.0], [], [], [], [[1.0, 1.0]], [4.0], [-10.0] * 2, [10.0] * 2)
 expect('row', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0], read=1.0), [])
-expect('row, sign of z', row, answer([10.0, -6.0], [], [1.0], [1.0, 0.0], read=1.0), ['not_first_order'])
+expect('row, sign of z', row, answer([10.0, -6.0], [], [1.0], [1.0, 0.0], read=1.0),
+       ['not_first_order', 'curvature'])  # the side does not hold x0 then
 expect('row, sign of lambda', row, answer([10.0, -6.0], [], [-1.0], [-3.0, -2.0], read=1.0),
-       ['not_first_order'])
+       ['not_first_order', 'curvature'])
 expect('row, not met', row, answer([10.0, -5.0], [], [1.0], [-1.0, 0.0], read=1.0), ['not_first_order'])
 expect('row, not working', row, answer([10.0, -7.0], [], [1.0], [-1.0, 0.0], read=1.0),
        ['not_first_order'])
 expect('row, reading', row, answer([10.0, -6.0], [], [1.0], [-1.0, 0.0]), ['wrong_reading'])
+
+
+# min -2^-30 x0 + 4 x1 on [0, 8]^2, at 0: x0 has a multiplier of the wrong sign, 2^-32 of the scale. On the
+# side of the radius 8 of [0, 9] with the other sign it is the same.
+def freed(p, x, z, names, told=1.0, held=None):
+    r = answer(x, [], [], z, held=held, read=1.0, report=0.0)
+    r['status'] = 'inexact'
+    r['k']['signs_freed'] = told
+    if names:
+        r['signs_freed_at'] = names
+    return r
+
+
+small = 2.0**-30
+side = problem([-small, 4.0], [], [], [], [], [], [0.0] * 2, [8.0] * 2)
+expect('let go', side, freed(side, [0.0, 0.0], [0.0, 4.0], [0.0]), [], 'kernel_judged')
+expect('let go, not named', side, freed(side, [0.0, 0.0], [0.0, 4.0], []), ['let_go'], 'kernel_judged')
+expect('let go, not counted', side, freed(side, [0.0, 0.0], [0.0, 4.0], [0.0], 0.0), ['let_go'], 'kernel_judged')
+expect('none let go', side, freed(side, [0.0, 0.0], [-small, 4.0], [], 0.0), [], 'kernel_judged')
+expect('let go, off its side', side, freed(side, [2.0**-40, 0.0], [0.0, 4.0], [0.0]), ['let_go'], 'kernel_judged')
+expect('let go, has a multiplier', side, freed(side, [0.0, 0.0], [-small, 4.0], [0.0]), ['let_go'], 'kernel_judged')
+expect('let go, right sign', side, freed(side, [0.0, 0.0], [0.0, 0.0], [1.0]), ['let_go'], 'kernel_judged')
+large = problem([-2.0**-22, 4.0], [], [], [], [], [], [0.0] * 2, [8.0] * 2)  # 6e-8 of the scale
+expect('let go, too large', large, freed(large, [0.0, 0.0], [0.0, 4.0], [0.0]), ['let_go'], 'kernel_judged')
+window = problem([small, 4.0], [], [], [], [], [], [-9.0, 0.0], [9.0] * 2, 8.0)
+expect('let go, window', window, freed(window, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['above_zero'],
+       'kernel_judged')  # the step that this is not: x0 = 8 costs 2^-27
+expect('let go, no comparison', window, freed(window, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), [],
+       'kernel_plain')
+falling = problem([-small, 4.0], [], [], [], [], [], [-9.0, 0.0], [9.0] * 2, 8.0)
+expect('let go, right sign at an upper side', falling,
+       freed(falling, [8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_judged')
+expect('let go, wrong side of the window', window,
+       freed(window, [-8.0, 0.0], [0.0, 4.0], [0.0], held=[1.0, 0.0]), ['let_go'], 'kernel_plain')
 expect('row, a value that is not finite', row, answer([10.0, float('nan')], [], [1.0], [-1.0, 0.0]),
        ['not_first_order'])
 equal = problem([1.0, 3.0], [], [[1.0, 1.0]], [2.0], [], [], [0.0] * 2, [10.0] * 2)
@@ -124,7 +160,7 @@ for e, report, wrong in ((0.0, 1.0, []), (2.0**-53, 1.0, []), (2.0**-50, 1.0, ['
            answer([0.0] * 2, [], [], [0.0] * 2, read=1.0, report=report), wrong)
 saddle = [[1.0, 0.0], [0.0, -1.0]]
 for name, ae, ai, y, held, wrong in (
-        ('no side', [], [], [], [0.0, 0.0], ['curvature']), ('window', [], [], [], [0.0, 1.0], []),
+        ('no side', [], [], [], [0.0, 0.0], ['curvature']), ('window without a multiplier', [], [], [], [0.0, 1.0], ['curvature']),
         ('window on the other', [], [], [], [1.0, 0.0], ['curvature']),
         ('row', [[1.0, 2.0]], [], [0.0], [0.0, 0.0], []), ('steep row', [[2.0, 1.0]], [], [0.0], [0.0, 0.0], ['curvature']),
         ('row along', [[0.0, 1.0]], [], [0.0], [0.0, 0.0], []),
@@ -132,6 +168,12 @@ for name, ae, ai, y, held, wrong in (
     expect(f'curvature, {name}', flat(saddle, ae, ai),
            answer([0.0] * 2, y if ae else [], y if ai else [], [0.0] * 2, held, read=1.0), wrong)
 working = problem([0.0, -1.0], saddle, [], [], [[0.0, 1.0]], [0.0], [-1.0] * 2, [1.0] * 2, 1.0)
+expect('curvature, inequality with a multiplier of the wrong sign', flat(saddle, (), [[0.0, 1.0]]),
+       answer([0.0] * 2, [], [-1e-9], [0.0] * 2, read=1.0), ['curvature'])
+expect('curvature, window', flat(saddle), answer([0.0, 1.0], [], [], [0.0] * 2, [0.0, 1.0], read=1.0), [])
+cut = problem([0.0, 1e-9], saddle, [], [], [], [], [0.0] * 2, [1.0] * 2)
+for sign, wrong in ((1.0, []), (-1.0, ['curvature'])):
+    expect(f'curvature, bound, {sign}', cut, answer([0.0] * 2, [], [], [0.0, sign * 1e-9], read=1.0), wrong)
 expect('curvature, inequality with a multiplier', working, answer([0.0] * 2, [], [1.0], [0.0] * 2, read=1.0), [])
 
 # The eliminations against a definition: by a congruence with a matrix of determinant 1 the signs are known, and v is checked.
@@ -180,6 +222,25 @@ for l in (Fraction(1, 2**60), Fraction(3)):
     if not l <= s <= l * Fraction(102, 100):
         failed += 1
         print(f'FAILED shift, {float(s)}')
+
+# The search beside an answer: at 0 in [0, 1]^2 with g = 0 unless said.
+def corner(h, g=(0.0, 0.0), ai=(), upper=1.0):
+    return problem(list(g), h, [], [], list(ai), [0.0] * len(ai), [0.0] * 2, [upper] * 2)
+
+
+pair = [[1.0, -2.0], [0.0, 1.0]]  # x0^2/2 - 2 x0 x1 + x1^2/2: each side alone has a positive curvature
+for name, p, y, z, want in (
+        ('convex', corner([[1.0, 0.0], [0.0, 1.0]]), [], [0.0, 0.0], ('convex', 'no', '', '')),
+        ('strict', corner([[1.0, 0.0], [0.0, -1.0]], (0.0, 1.0)), [], [0.0, 1.0], ('strict', 'no', '', '')),
+        ('one side', corner([[1.0, 0.0], [0.0, -1.0]]), [], [0.0, 0.0], ('search', 'yes', '5.000e-01', 'side 1')),
+        ('two sides', corner(pair), [], [0.0, 0.0], ('search', 'yes', '3.750e-01', 'side 0 side 1')),  # at (1/2, 1)
+        ('flat', corner([[0.0, -1.0], [0.0, 0.0]]), [], [0.0, 0.0], ('search', 'yes', '5.000e-01', 'side 0 side 1')),
+        ('only outwards', corner([[0.0, 1.0], [0.0, 0.0]]), [], [0.0, 0.0], ('search', 'none', '', '')),
+        ('row in the way', corner([[1.0, 0.0], [0.0, -1.0]], ai=[[0.0, 1.0]]), [0.0], [0.0, 0.0], ('search', 'none', '', ''))):
+    got = better_point.look(p, answer([0.0] * 2, [], y, z))
+    if (got[0], got[1], got[2], got[4]) != want:
+        failed += 1
+        print(f'FAILED search, {name}: {got}, expected {want}')
 
 # The unscaled miss: both sides of an equality row, one side of an inequality row.
 for name, p, x, miss in (('equality, below', equal, [1.0, 0.5], 0.5), ('equality, above', equal, [3.0, 0.0], 1.0),

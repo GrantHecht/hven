@@ -18,22 +18,28 @@ column of their own. "Given" counts the answers of the kernel, "given and accept
 driver would use at its default tolerances: optimal, infeasible, and an inexact one with the verdict
 that the arm has taken from the library.
 
-Classes that must be empty (arms kernel and kernel_plain):
+Classes that must be empty (arms kernel, kernel_plain and kernel_judged):
   bad_proof       "infeasible" with bounds that do not cross and without a y that proves it, exactly;
                   or a word on whether the proof needs the trust radius that is not true of this y
   not_first_order "optimal" with a row, a bound, a sign, a complementarity or the stationarity of the
                   returned multipliers off by more than 1e-6 of its scale
   curvature       "optimal" and H is not what `k report` says. Report 0, convex by its entries, and 2,
-                  positive definite on the null space of the working sides: any vector v there with
-                  v'Hv <= 0 (0: < 0), for both claims are exact. The working sides are the sides with a
-                  multiplier or tr_active, the equality rows and the fixed variables. Report 1, declared
+                  positive definite on the null space of the sides that hold: any vector v there with
+                  v'Hv <= 0 (0: < 0), for both claims are exact. The sides that hold are the equality rows,
+                  the fixed variables and the sides whose multiplier is not 0 and has the right sign; that of
+                  a side of the trust radius is formed anew from the other terms. Report 1, declared
                   convex by the caller: a v with v'Hv < 0 beyond the rounding of H, that is, such that no
                   change of each entry by at most its own rounding makes H positive semidefinite
   above_zero      0 is in the box and meets every row exactly, and the model at the answer is above
-                  its value there (arm kernel)
+                  its value there (not kernel_plain)
   above_allowance 0 misses a row within the tolerance, the answer claims to hold the comparison, and
-                  the model is above what the closing of the rows can cost (arm kernel)
+                  the model is above what the closing of the rows can cost (not kernel_plain)
   wrong_reading   the arm and this file differ on whether 0 is near enough to be compared with
+  let_go          `signs_freed_at` is there and `signs_freed` is not 1, or the other way round; or a
+                  variable that it names is not exactly on a side of the box with the trust radius, has
+                  a multiplier, or what the other terms leave over there does not have the wrong sign, or
+                  is more than twice the limit of the arm: 10 times the optimality tolerance, relative to
+                  the largest entry of g and H x and at least 1. Twice, for the arm reads it rounded
 Declared convex, and indefinite, but positive semidefinite after such a change: counted and listed, no
 error. With l the smallest shift that makes H + l I positive semidefinite, and far_j the distance from
 x_j to the further side of the box with the trust radius, no point of the box is better by more than
@@ -57,9 +63,10 @@ import qpio
 TOL = F(1, 10**6)
 NLP_TOL = 1e-6  # what the arm hands over (qp_oracle_replay.cpp)
 MANY = 200      # basic structurals from which on a basis is as a rule not certified
-KERNEL = ('kernel', 'kernel_plain')
+KERNEL = ('kernel', 'kernel_plain', 'kernel_judged')
 VERDICT = ('accepted', 'refused, sign', 'refused, reading', 'refused, curvature')  # QpInexactVerdict
-WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading')
+WRONG = ('bad_proof', 'not_first_order', 'curvature', 'above_zero', 'above_allowance', 'wrong_reading',
+         'let_go')
 ZERO = ('zero_read', 'zero_failed', 'zero_failed_convex', 'zero_repaired', 'zero_given_unproved',
         'zero_failed_again', 'zero_repeat_no_point', 'zero_repeat_infeasible', 'zero_repeat_refused')
 
@@ -90,6 +97,7 @@ class Exact:
         r = q.overrides[0] if math.isfinite(q.overrides[0]) else q.opts[8]
         self.radius = F(r) if math.isfinite(r) else None
         self.feasibility_tol = 1e-9 if q.external else q.opts[2]
+        self.optimality_tol = 1e-9 if q.external else q.opts[3]
         self.lo, self.up = list(self.lower), list(self.upper)
         if self.radius is not None:
             seed = vec('seed_x') if q.has_seed else [0.0] * q.n
@@ -208,6 +216,27 @@ def finite(v):
     return all(math.isfinite(e) for e in v)
 
 
+def holding(p, r, x, y, z):
+    """The rows and the free variables that are left if every side goes whose multiplier is 0 or has the
+    wrong sign. A side of the trust radius has no multiplier in the answer: it is what the other terms
+    leave over, exactly."""
+    rest = None
+    if any(r['tr_active']):
+        rest = [g + h + a for g, h, a in zip(p.g, p.curved(x), p.transposed(y))]
+    free = []
+    for j, (lo, up) in enumerate(zip(p.lo, p.up)):
+        if lo is not None and lo == up:
+            continue
+        dual = rest[j] if r['tr_active'][j] else z[j]
+        at_lower = up is None or lo is not None and abs(x[j] - lo) <= abs(up - x[j])
+        if not (dual > 0 if at_lower else dual < 0):
+            free.append(j)
+    rows = [{} for _ in y]
+    for i, j, v in p.rows:
+        rows[i][j] = float(v)
+    return [a for i, a in enumerate(rows) if i < p.me or y[i] > 0], free
+
+
 def second_order(p, r, x, y, z):
     """What `optimal` rests on: (the name for the table, whether it is wrong, a line for the list)."""
     report = r['k'].get('report')
@@ -215,12 +244,7 @@ def second_order(p, r, x, y, z):
     if name is None:
         return 'no ground', True, ''
     if report == 2.0:
-        fixed = [lo is not None and lo == up for lo, up in zip(p.lo, p.up)]
-        free = [j for j in range(p.n) if z[j] == 0 and not r['tr_active'][j] and not fixed[j]]
-        rows = [{} for _ in y]
-        for i, j, v in p.rows:
-            rows[i][j] = float(v)
-        good, v = curvature.on_null_space(p.h_upper, [a for i, a in enumerate(rows) if i < p.me or y[i]], free)
+        good, v = curvature.on_null_space(p.h_upper, *holding(p, r, x, y, z))
     else:
         good, v = curvature.curves_upwards(p.h_upper)
     if good is not False:
@@ -237,6 +261,21 @@ def second_order(p, r, x, y, z):
     cost = math.inf if None in far else float(shift / 2 * sum(w * w for w in far))
     return (f'{name}: only up to the rounding of H', False,
             f'{line}, shift {float(shift):.2e}, costs at most {cost:.2e}, value {float(p.value(x)):.3e}')
+
+
+def let_go(p, r, x, y, z):
+    """Whether the variables whose side was let go are as the arm's rule wants them."""
+    named = [int(j) for j in r.get('signs_freed_at', [])]
+    if (r['k'].get('signs_freed', 0) == 1.0) != bool(named):
+        return False
+    if not named:
+        return True
+    curved = p.curved(x)
+    rest = [g + h + a for g, h, a in zip(p.g, curved, p.transposed(y))]
+    limit = 20 * F(p.optimality_tol) * max([F(1)] + [abs(v) for v in p.g] + [abs(v) for v in curved])
+    wrong = [z[j] == 0 and abs(rest[j]) <= limit and
+             (x[j] == p.lo[j] and rest[j] < 0 or x[j] == p.up[j] and rest[j] > 0) for j in named]
+    return all(wrong)
 
 
 def check(p, arm, r):
@@ -266,7 +305,9 @@ def check(p, arm, r):
         facts['second order'], bad, facts['curvature'] = second_order(p, r, x, y, z)
         if bad:
             wrong.append('curvature')
-    if arm == 'kernel':
+    if not let_go(p, r, x, y, z):
+        wrong.append('let_go')
+    if arm != 'kernel_plain':
         inside, missed = p.zero()
         near = inside and missed <= F(max(p.feasibility_tol, NLP_TOL))
         if near != (k.get('zero_last_read') == 1.0):
@@ -363,6 +404,7 @@ def judge(args):
             if given and status != 'infeasible' and finite(r['x']):
                 misses[arm].append((float(p.row_miss(fractions(r['x']))), status, i))
             t.add(status + (': ' + r['reason'] if r.get('reason') else ''), column)
+            t.add('inexact: sides let go', column, int(status == 'inexact' and k.get('signs_freed', 0) == 1.0))
             bad, facts = check(p, arm, r)
             if 'second order' in facts:
                 t.add('optimal, ' + facts['second order'], column)

@@ -17,6 +17,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `oracle.py` | per-QP truth from IPOPT (cyipopt), Clarabel, HiGHS; convexity; LP feasibility. |
 | `judge.py` | classifies every (QP, arm). |
 | `kernel_judge.py` | replays QPs under the arms of the active-set kernel, one process at a time, and checks its answers in rational arithmetic; needs no oracle and no package ("The kernel arms"). `kernel_judge_selftest.py` is its test. |
+| `better_point.py` | searches in rational arithmetic for a better point beside each answer of the active-set kernel, one row per QP; its head says what is tried and what "none" does not say. |
 | `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
 | `cert_eval.py`, `cert_curves.py` | offline terminal-certificate readings of every optimal claim in judged passes, and the candidate tests' trade-off curves (`docs/notes/2026-12-qp-terminal-certificate.md`). |
 | `run_pool.py` | the co-run pool (one process per physical core of the machine, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
@@ -94,8 +95,9 @@ lists its own. What is new in it:
 ```
 cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
 python3 kernel_judge.py run <hven_qp_oracle_replay> list.txt $HVB_DATA/qp-corpus runs/kernel \
-    --arms base,kernel,kernel_plain --cap 600
+    --arms base,kernel,kernel_plain,kernel_judged --cap 600
 python3 kernel_judge.py judge list.txt $HVB_DATA/qp-corpus runs/kernel --rows kernel.tsv > kernel.md
+python3 better_point.py list.txt $HVB_DATA/qp-corpus runs/kernel better.tsv
 ```
 
 or `QPH_PER_ARM=1 run_pool.py replay ...` with the same arms, and then `judge.py` against the oracles
