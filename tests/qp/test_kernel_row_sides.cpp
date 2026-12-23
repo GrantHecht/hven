@@ -252,13 +252,17 @@ TEST(KernelRowSides, AMoveThatChangesNothingIsNotMade) {
     EXPECT_EQ(s.r.counters.clamped_points, 1);
 }
 
-// x <= 2^22 and x >= 2^22 + 2^-28, both within the tolerance only through the rounding of the rows.
-// The end of phase 1 at the moved sides fails the test, the tolerances are lowered as seen from
-// those sides, and phase 1 finds the one point in between.
+// x <= 2^22 and x >= 2^22 + 2^-28: no point is within the tolerance of both, one in between passes
+// the row test that decides work. The end of phase 1 at the moved sides fails that test, the
+// tolerances are lowered as seen from those sides, and phase 1 finds the point. It is no feasible
+// one: the second row is missed by 3 2^-30, which is more than rounding explains.
 TEST(KernelRowSides, AReleaseAfterTheMoveCountsFromTheMovedSides) {
     const Qp q({{1.0}, {1.0}}, {{-kInf, 0x1p22}, {0x1p22 + 0x1p-28, kInf}}, {{0.0, 0x1p23}});
     const Outcome s = solve(q);
-    ASSERT_EQ(s.r.status, KernelStatus::kFeasible);
+    ASSERT_EQ(s.r.status, KernelStatus::kNumericalError);
+    EXPECT_EQ(s.r.reason, KernelReason::kFeasibilityUncertified) << to_string(s.r.reason);
+    EXPECT_EQ(s.r.within_rounding_only, -1);
+    EXPECT_EQ(s.r.row_violation_abs, 3.0 * 0x1p-30);
     EXPECT_EQ(s.r.x, (std::vector<double>{0x1p22 + 0x1p-30}));
     EXPECT_EQ(s.r.row_sides.moved, 1);
     EXPECT_EQ(s.r.counters.rows_released, 1);
@@ -524,16 +528,25 @@ TEST(KernelCrossedRows, BoundsOfVariablesMayNot) {
     }
 }
 
-// From 2^24 on one unit in the last place is more than twice the tolerance.
+// One unit in the last place is no proof of infeasibility, however large it is. But a double meets
+// both sides only as long as the unit is at most the tolerance: there is none in between.
 TEST(KernelCrossedRows, OneUnitInTheLastPlaceIsNoContradiction) {
     for (const double b :
          {1e3, 1e7, 0x1p24 - 1.0, 0x1p24, 0x1p24 + 2.0, 1e8, 0x1p33 + 1.0, 0x1p40, 1e15, 0x1p60}) {
         const Outcome above =
             solve(Qp({{1.0}}, {{std::nextafter(b, kInf), b}}, {{0.0, 2.0 * b}}), kAsTwo);
-        EXPECT_EQ(above.r.status, KernelStatus::kFeasible) << b;
+        const double unit = std::nextafter(b, kInf) - b;
+        const auto expect_end = [&](const KernelResult &r) {
+            const bool met = unit <= 1e-9;
+            EXPECT_EQ(r.status, met ? KernelStatus::kFeasible : KernelStatus::kNumericalError) << b;
+            EXPECT_EQ(r.reason, met ? KernelReason::kNone : KernelReason::kFeasibilityUncertified)
+                << b;
+            EXPECT_EQ(r.within_rounding_only, met ? 0 : unit <= 1e-9 + 0x1p-53 * b ? 1 : -1) << b;
+        };
+        expect_end(above.r);
         const Outcome below =
             solve(Qp({{1.0}}, {{-b, std::nextafter(-b, -kInf)}}, {{-2.0 * b, 0.0}}), kAsTwo);
-        EXPECT_EQ(below.r.status, KernelStatus::kFeasible) << b;
+        expect_end(below.r);
     }
 }
 
@@ -557,7 +570,7 @@ TEST(KernelCrossedRows, TheCallersSidesDecide) {
 // The first row crosses by half of the tolerance and is held at the value in between. The first
 // variable stands at the value of its own pair, so the first row takes up what the second one
 // leaves over. The tolerance around the value in between reaches further than the one around the
-// caller's side, and phase 1 called a point feasible that is 1.087 limits from that side.
+// caller's side, and phase 1 reaches a point that is 1.087 limits from that side.
 TEST(KernelCrossedRows, AFeasibleEndIsWithinTheLimitOfBothSides) {
     const Qp q({{-4.0, -2.0}, {0.6, -1.2}},
                {{-0x1.9249ed849e524p+10, -0x1.9249ed849ed85p+10},
@@ -568,7 +581,9 @@ TEST(KernelCrossedRows, AFeasibleEndIsWithinTheLimitOfBothSides) {
     o.move_row_sides = false;
     o.crossed_rows_as_two = false;
     const KernelResult without = find_feasible_point(q.input(), {}, o);
-    ASSERT_EQ(without.status, KernelStatus::kFeasible);
+    ASSERT_EQ(without.reason, KernelReason::kFeasibilityUncertified) << to_string(without.reason);
+    EXPECT_EQ(without.within_rounding_only, -1);
+    EXPECT_EQ(without.rows_beyond_tol, 0); // read at the value in between
     EXPECT_FALSE(hven::kernel_test::accepts(q.input(), without.x, without.snapped, true));
 
     for (const bool move : {false, true}) {

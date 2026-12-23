@@ -135,6 +135,8 @@ TEST_F(OptimalityPhaseSeams, AStepThatIsNeverCertifiedChangesNothing) {
     r = solve();
     EXPECT_EQ(r.status, KernelStatus::kNumericalError);
     EXPECT_EQ(r.reason, KernelReason::kFeasibilityUncertified);
+    EXPECT_EQ(r.rows_beyond_tol, 0);
+    EXPECT_EQ(r.within_rounding_only, -1); // with this reason only phase 1 alone speaks of the rows
     EXPECT_EQ(r.x, (std::vector<double>{0.0, 0.0}));
     EXPECT_EQ(r.labels.state, (std::vector<S>{S::kTemporary, S::kTemporary, S::kBasic}));
     EXPECT_EQ(r.end_row, 0);

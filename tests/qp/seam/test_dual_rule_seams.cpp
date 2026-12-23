@@ -606,7 +606,8 @@ TEST_F(DualRuleSeams, TheMultiplierOfABasicSlackIsZeroAfterTheSecondSolve) {
 
 // Rows b0 + v = 0, b1 + v = 0 and v + z = 0 with the costs K = 1e8 and -K of b0 and b1: in the
 // column of v, which is basic and costs nothing, K and -K cancel, and F_v = 6.7e-8. What it misses
-// is asked beyond m_v + F_v only.
+// is asked beyond m_v + F_v only. The end test reads the 4e-8 exactly, and that is beyond 10 m_v =
+// 1e-8: rounding is no reason for kOptimal.
 TEST_F(DualRuleSeams, AMissWithinTheRoundingIsNotRefined) {
     Qp q{{{1.0, 0.0, 1.0, 0.0}, {0.0, 1.0, 1.0, 0.0}, {0.0, 0.0, 1.0, 1.0}},
          {{0.0, 0.0}, {0.0, 0.0}, {0.0, 0.0}},
@@ -623,7 +624,8 @@ TEST_F(DualRuleSeams, AMissWithinTheRoundingIsNotRefined) {
         };
         const KernelResult r = solve(q, Hessian(4, {}), start);
         EXPECT_EQ(r.optimality.multiplier_refinements > 0, refined);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.status, refined ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, refined ? KernelReason::kNone : KernelReason::kStationarity);
     }
 }
 
@@ -1057,7 +1059,8 @@ TEST_F(DualRuleSeams, ALabelWithoutRoomThatCountsWithARowEndsWithTheSizeLimit) {
 // The line of AfterTheThirdStepTheGradientIsReadAnew with H and the cost times s: the curvature is
 // 0, and its sign has no certificate. After three steps u has moved, and it is held within its
 // limit. That is asked with the gradient at the new point.
-// With s = 5 2^-28 it is within that at the new point only, where F_j is larger.
+// With s = 5 2^-28 it is within that at the new point only, where F_j is larger. The end test reads
+// the multiplier exactly, and 1.9e-8 is beyond 10 m = 1e-8: held, but not optimal.
 TEST_F(DualRuleSeams, ALabelWithoutASignOfTheCurvatureIsHeldAfterThreeSteps) {
     for (const auto &[s, within] : {std::pair{0x1p-28, true}, {0x5p-28, true}, {0x1p-24, false}}) {
         SCOPED_TRACE(s);
@@ -1076,7 +1079,11 @@ TEST_F(DualRuleSeams, ALabelWithoutASignOfTheCurvatureIsHeldAfterThreeSteps) {
         EXPECT_EQ(r.reduced.stops_no_curvature, within ? 0 : 1);
         EXPECT_EQ(r.optimality.releases_put_back, within ? 1 : 0);
         EXPECT_EQ(r.labels.state[0], within ? LabelState::kTemporary : LabelState::kSuperbasic);
-        EXPECT_EQ(r.status == KernelStatus::kOptimal, within) << to_string(r.reason);
+        EXPECT_EQ(r.status == KernelStatus::kOptimal, s == 0x1p-28) << to_string(r.reason);
+        if (s != 0x1p-28) {
+            EXPECT_EQ(r.status, KernelStatus::kInexact);
+            EXPECT_EQ(r.reason, KernelReason::kStationarity);
+        }
     }
 }
 

@@ -95,7 +95,7 @@ void check_point(const TerminalPoint &p, std::span<double> y, std::span<double> 
                 fmt::format("terminal caps: the start of row {} is decreasing", i));
         }
     }
-    // The other sizes of `rows` are checked by read_rows().
+    // The other sizes of `rows` are checked by rows_within_tolerance().
     for (const std::int64_t j : rows.column) {
         if (j < 0 || static_cast<std::size_t>(j) >= n) {
             throw std::invalid_argument(fmt::format("terminal caps: column {} of {}", j, n));
@@ -453,6 +453,16 @@ HVEN_CERT_NOINLINE void drop_body(std::span<const std::uint8_t> off,
     out.wrong_signed.rows = 0.0;
 }
 
+// Gives the rows that step (b) has dropped their multipliers back.
+HVEN_CERT_NOINLINE void put_back_body(const TerminalPoint &p, std::span<const Dropped> why,
+                                      std::span<double> y) {
+    for (std::size_t i = 0; i < y.size(); ++i) {
+        if (why[i] == Dropped::kDistance) {
+            y[i] = std::scalbn(p.price[i], p.rows.exponent[i]);
+        }
+    }
+}
+
 // What the rows that were dropped for one reason had in one column, and the one with the most.
 struct Lost {
     double sum = 0.0;
@@ -502,15 +512,20 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const Standing s = p.standing[j];
         const bool fixed = p.lower[j] == p.upper[j];
         const auto label = static_cast<Index>(j);
-        const ColumnLimit l =
-            column_limit(a, label, gradient[j], gradient_error[j], y, p.optimality_tolerance);
-        const bool exact = !(l.rounding <= l.unit); // also without a limit
+        const ColumnLimit l = column_limit_at_end(a, label, gradient[j], gradient_error[j], y,
+                                                  p.optimality_tolerance);
+        const double limit = end_limit(l);
+        // The bound of the rounding counts against the point. Exact also without a limit.
+        // A z_j that is returned is wrong by no more than m_j, or it is the nearest double.
+        const bool returned = working(s) || fixed;
+        const bool exact = !(add_up(left_over(s, fixed, w[j], w[j]), l.rounding) <= limit) ||
+                           (returned && !(l.rounding <= l.unit));
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {
             e = exact_price(p, a, y, j, sum);
             ++out.exact_columns;
         }
-        z[j] = working(s) || fixed ? e.value : 0.0;
+        z[j] = returned ? e.value : 0.0;
         if (!std::isfinite(z[j]) && bad < 0) {
             bad = label;
         }
@@ -518,12 +533,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         // z_j is that of the y of a solve. One within F_j could be 0 for another y. So could a y_i
         // that is within it in every column, and below.
         see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
-        const double in_double = end_limit(l);
-        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= in_double ? 1 : 0;
+        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= limit ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
             const std::size_t i = at(a.row[at(t)]);
             const double entry = std::fabs(a.value[at(t)]);
-            if (!(mul_up(entry, std::fabs(y[i])) <= in_double)) {
+            if (!(mul_up(entry, std::fabs(y[i])) <= limit)) {
                 weak[i] = 0;
             }
             if (!fixed && entry != 0.0) { // a rounding bound without a value is beyond nothing
@@ -537,24 +551,12 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         }
 
         const double rho = left_over(s, fixed, e.lo, e.hi);
-        ExactAllowance allowance{0.0, 0.0};
-        double limit = in_double;
-        double beside = l.rounding;
-        if (exact) {
-            allowance = exact_allowance(p.hessian, p.x, p.lower, p.upper, a, y, label);
-            beside = std::min(l.rounding, allowance.room);
-            limit = end_limit(l, beside);
-            tests.largest_exact_allowance = std::max(tests.largest_exact_allowance, allowance.room);
-        }
         const bool holds = rho <= limit;
         if (!holds) {
             ++tests.failed;
             tests.beyond_exact_limit += rho <= kept_limit(l) ? 1 : 0;
-        } else if (exact && !(rho <= end_limit(l, std::min(l.rounding, allowance.one_unit)))) {
-            ++tests.by_solve_room;
         }
         see(cap.largest, unused, rho, label);
-        tests.largest_allowance = std::max(tests.largest_allowance, beside);
         const double quotient = quotient_up(rho, l.unit);
         see(tests.largest_quotient, tests.quotient_column, quotient, label);
         if (cap.label < 0 || (cap.holds && !holds) || (cap.holds == holds && quotient > worst)) {
@@ -688,6 +690,22 @@ TerminalCaps without(TerminalCaps out, Index label, std::span<double> y, std::sp
     return out;
 }
 
+// Whether every column passes with these multipliers. The numbers of the test are kept nowhere.
+bool columns_pass(const TerminalPoint &p, const SparseColumns &a, std::span<const double> gradient,
+                  std::span<const double> gradient_error, std::span<const double> y) {
+    std::vector<double> w(gradient.size());
+    std::vector<double> z(p.x.size());
+    std::vector<std::uint8_t> weak(y.size(), 1);
+    std::vector<Held> held(y.size(), Held::kNothing);
+    TerminalCaps unused;
+    double over = kNaN;
+    multipliers(a, gradient, y, w);
+    const FpEnvGuard guard;
+    return each_column_body(p, a, gradient, gradient_error, y, w, z, weak, held, over, unused) <
+               0 &&
+           unused.stationarity.holds;
+}
+
 // The tests by column. `out` holds what needs x only, `value` the caller's matrix.
 TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> value,
                             std::span<double> y, std::span<double> z, TerminalCaps out) {
@@ -702,6 +720,7 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> valu
     std::vector<double> lost(m);
     std::vector<Dropped> why(m, Dropped::kNo);
     std::vector<std::uint8_t> off(m);
+    std::vector<std::uint8_t> beyond_rounding(m);
     std::vector<std::uint8_t> weak(m, 1);
     std::vector<Held> held(m, Held::kNothing);
 
@@ -715,7 +734,7 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> valu
     }
     const ScaledRows sides{p.rows.start, p.rows.column, p.rows.value,
                            p.side_lower, p.side_upper,  p.rows.exponent};
-    rows_off_side(sides, p.x, p.feasibility_tolerance, y, off, distance);
+    rows_off_side(sides, p.x, p.feasibility_tolerance, y, off, beyond_rounding, distance);
     {
         const FpEnvGuard guard;
         drop_body(off, distance, y, why, lost, out);
@@ -723,19 +742,32 @@ TerminalCaps read_by_column(const TerminalPoint &p, std::span<const double> valu
     // Now that y is what it stays.
     read_gradient(p, std::span<double>(gradient).first(n), gradient_error);
     multipliers(a, gradient, y, w);
-    const FpEnvGuard guard;
-    double over = kNaN;
-    bad = each_column_body(p, a, gradient, gradient_error, y, w, z, weak, held, over, out);
+    {
+        const FpEnvGuard guard;
+        double over = kNaN;
+        bad = each_column_body(p, a, gradient, gradient_error, y, w, z, weak, held, over, out);
+        if (bad < 0) {
+            out.sign.holds = true;
+            out.complementarity.holds = true;
+            if (!out.stationarity.holds) {
+                const Index worst = out.stationarity.label;
+                reason_body(share_body(a, worst, why, lost, Dropped::kSign),
+                            share_body(a, worst, why, lost, Dropped::kDistance), over, lost,
+                            static_cast<Index>(n), out);
+            }
+        }
+    }
     if (bad >= 0) {
         return without(without_multipliers, bad, y, z);
     }
-    out.sign.holds = true;
-    out.complementarity.holds = true;
-    if (!out.stationarity.holds) {
-        const Index worst = out.stationarity.label;
-        reason_body(share_body(a, worst, why, lost, Dropped::kSign),
-                    share_body(a, worst, why, lost, Dropped::kDistance), over, lost,
-                    static_cast<Index>(n), out);
+    if (out.rows.holds && !out.complementarity.holds &&
+        std::find(beyond_rounding.begin(), beyond_rounding.end(), 1) == beyond_rounding.end()) {
+        std::vector<double> with(y.begin(), y.end());
+        {
+            const FpEnvGuard guard;
+            put_back_body(p, why, with);
+        }
+        out.by_column.off_side_by_rounding = columns_pass(p, a, gradient, gradient_error, with);
     }
     out.outcome = CapsOutcome::kFailed; // until none is in the set
     return out;
@@ -769,7 +801,7 @@ TerminalCaps read_all(const TerminalPoint &p, std::span<double> y, std::span<dou
     }
 
     // What needs x only.
-    const RowTest rows = read_rows(p.rows, p.x, p.feasibility_tolerance, mark);
+    const RowTest rows = rows_within_tolerance(p.rows, p.x, p.feasibility_tolerance).test;
     if (!scaled_tolerance(p.hessian, p.cost, p.x, p.dual_tolerance, out.tolerance)) {
         out.tolerance = kNaN;
     }

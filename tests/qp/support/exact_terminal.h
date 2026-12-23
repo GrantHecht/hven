@@ -188,7 +188,7 @@ inline IntMatrix reduced_hessian(const detail::cert::SymCsrView &h, std::size_t 
 /// w = c + H x - A'y, the sums exact:
 ///
 /// - x is in the kernel's box, a nonbasic variable exactly on its side, and no finite side of a row
-///   of the caller is exceeded by more than the limit of ExactRow;
+///   of the caller is exceeded by more than feasibility_tolerance;
 /// - y_i is 0 for a row that is not working and has no wrong sign for one that is, unless its two
 ///   sides are equal;
 /// - z_j is 0 for a variable that is not nonbasic; for one that is, it is w_j rounded to nearest or
@@ -240,9 +240,9 @@ inline std::string terminal_defect(const detail::kernel::KernelInput &in,
         for (const bool below : {true, false}) {
             const double side = below ? in.row_lower[i] : in.row_upper[i];
             const bool exists = below ? side > -in.infinite_bound : side < in.infinite_bound;
-            if (exists && rows[i].against_limit(rows[i].violation(side, below), side,
-                                                in.feasibility_tolerance) > 0) {
-                return named("beyond its limit: row", i);
+            if (exists &&
+                dy_cmp(rows[i].violation(side, below), decode(in.feasibility_tolerance)) > 0) {
+                return named("beyond the tolerance: row", i);
             }
         }
         if (r.labels.state[n + i] != LabelState::kNonbasic) {

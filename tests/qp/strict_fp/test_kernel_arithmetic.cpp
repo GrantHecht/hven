@@ -352,11 +352,13 @@ struct EndCase {
     }
     ScaledRows rows() const { return {start, column, value, row_lower, row_upper, exponent}; }
     std::vector<std::uint8_t> off;
+    std::vector<std::uint8_t> beyond;
     std::vector<double> distance;
     void measure(const std::vector<double> &x, double tolerance, const std::vector<double> &y) {
         off.assign(exponent.size(), 7);
+        beyond.assign(exponent.size(), 7);
         distance.assign(exponent.size(), 7.0);
-        rows_off_side(rows(), x, tolerance, y, off, distance);
+        rows_off_side(rows(), x, tolerance, y, off, beyond, distance);
     }
     std::vector<std::uint8_t> failed;
     RowTest test(const std::vector<double> &x, double tolerance) {
@@ -383,49 +385,47 @@ struct EndCase {
     }
 };
 
-// The limit of the distance is that of read_rows for the same side, here also inside the row.
+// The limit of the distance is the tolerance, 2.5 units here, to either side of the side. Rounding
+// explains one unit more, 2^-53 (2^30 + 2^30) = 2^-22, and read_rows allows three times that and as
+// much again for the side.
 TEST(KernelArithmetic, ARowOffTheSideOfItsMultiplier) {
     constexpr double big = 0x1p30;
-    int within = 0;
-    int beyond = 0;
+    constexpr double tolerance = 2.5 * 0x1p-22;
+    int more_room = 0;
     for (const int power : {0, -7, 9}) {
         for (int k = 0; k <= 60; ++k) {
             SCOPED_TRACE(k);
             const double x = big + 0x1p-22 * k; // up to 60 units in the last place
-            EndCase below;                      // its lower side is violated by the same distance
-            below.row(2.0 * big + (x - big), {1.0, 1.0}, kInf, power);
-            const bool passes = below.test({big, big}, 1e-9).passed;
             EndCase inside;
             inside.row(2.0 * big, {1.0, 1.0}, kInf, power);
-            inside.measure({big, x}, 1e-9, {3.0});
+            inside.measure({big, x}, tolerance, {3.0});
             EXPECT_EQ(inside.distance[0], x - big);
-            // The two limits differ by the size of x and of the side, a rounding of a rounding.
-            if (inside.distance[0] <= 0.99 * below.test({big, big}, 1e-9).limit ||
-                inside.distance[0] >= 1.01 * below.test({big, big}, 1e-9).limit) {
-                EXPECT_EQ(inside.off[0], passes ? 0 : 1);
-                ++(passes ? within : beyond);
-            }
-            EndCase same; // the violated side itself, where nothing differs
+            EXPECT_EQ(inside.off[0], k <= 2 ? 0 : 1);
+            EXPECT_EQ(inside.beyond[0], k <= 3 ? 0 : 1);
+            EndCase same; // the side itself is violated
             same.row(-kInf, {1.0, 1.0}, 2.0 * big, power);
-            same.measure({big, x}, 1e-9, {-3.0});
+            same.measure({big, x}, tolerance, {-3.0});
             EXPECT_EQ(same.distance[0], x - big);
-            EXPECT_EQ(same.off[0], same.test({big, x}, 1e-9).passed ? 0 : 1);
+            EXPECT_EQ(same.off[0], k <= 2 ? 0 : 1);
+            EXPECT_EQ(same.beyond[0], k <= 3 ? 0 : 1);
+            more_room += same.off[0] != 0 && same.test({big, x}, tolerance).passed ? 1 : 0;
         }
     }
-    EXPECT_GT(within, 3);
-    EXPECT_GT(beyond, 3);
+    EXPECT_GT(more_room, 3);
 
     EndCase e;
     e.row(1.0, {1.0}, 3.0);
     e.measure({3.0}, 1e-9, {1.0});
     EXPECT_EQ(e.distance, std::vector<double>{2.0}); // the lower side
     EXPECT_EQ(e.off[0], 1);
+    EXPECT_EQ(e.beyond[0], 1);
     e.measure({3.0}, 1e-9, {-1.0});
     EXPECT_EQ(e.distance, std::vector<double>{0.0});
     EXPECT_EQ(e.off[0], 0);
     e.measure({7.0}, 1e-9, {0.0}); // no multiplier, no side
     EXPECT_EQ(e.distance, std::vector<double>{0.0});
     EXPECT_EQ(e.off[0], 0);
+    EXPECT_EQ(e.beyond[0], 0);
     // Rounded up: 3 - (3 + 2^-60) is no double times a small entry.
     EndCase fine;
     fine.row(0.0, {1.0, 0x1p-60}, kInf);
@@ -436,24 +436,96 @@ TEST(KernelArithmetic, ARowOffTheSideOfItsMultiplier) {
     none.row(-kInf, {1.0}, 1.0);
     none.measure({0.0}, 1e-9, {1.0});
     EXPECT_EQ(none.off[0], 1);
+    EXPECT_EQ(none.beyond[0], 1);
     EXPECT_EQ(none.distance[0], kInf);
     EndCase huge;
     huge.row(0.0, {1e200}, kInf);
     huge.measure({1e200}, 1e-9, {1.0});
     EXPECT_EQ(huge.off[0], 1);
+    EXPECT_EQ(huge.beyond[0], 1);
     EXPECT_EQ(huge.distance[0], kInf);
 
     std::vector<std::uint8_t> marks(1);
+    std::vector<std::uint8_t> more(1);
     std::vector<double> far(1);
     const std::vector<double> x{0.0};
     const std::vector<double> one{1.0};
     const std::vector<double> two{1.0, 1.0};
-    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, two, marks, far), std::invalid_argument);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, two, marks, more, far), std::invalid_argument);
     marks.resize(2);
-    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, far), std::invalid_argument);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, more, far), std::invalid_argument);
     marks.resize(1);
+    more.resize(2);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, more, far), std::invalid_argument);
+    more.resize(1);
     far.resize(2);
-    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, far), std::invalid_argument);
+    EXPECT_THROW(rows_off_side(e.rows(), x, 1e-9, one, marks, more, far), std::invalid_argument);
+}
+
+// The same limits for the violation of a side, whichever of the two it is.
+TEST(KernelArithmetic, NothingIsAddedToTheToleranceForAWord) {
+    constexpr double big = 0x1p30;
+    constexpr double tolerance = 2.5 * 0x1p-22;
+    for (const int power : {0, -7, 9}) {
+        for (int k = -2; k <= 8; ++k) {
+            for (const bool below : {true, false}) {
+                SCOPED_TRACE(k);
+                SCOPED_TRACE(below);
+                const double miss = 0x1p-22 * k;
+                const double x = below ? big - miss : big + miss;
+                EndCase e;
+                e.row(-kInf, {1.0, 0.0}, kInf, 3);
+                e.row(below ? 2.0 * big : -kInf, {1.0, 1.0}, below ? kInf : 2.0 * big, power);
+                const RowsMet met = rows_within_tolerance(e.rows(), {{big, x}}, tolerance);
+                EXPECT_EQ(met.test.passed, k <= 2);
+                EXPECT_EQ(met.test.failed, k <= 2 ? 0 : 1);
+                EXPECT_EQ(met.beyond_rounding, k <= 3 ? 0 : 1);
+                EXPECT_EQ(met.test.row, 1);
+                EXPECT_EQ(met.test.violation, miss);
+                EXPECT_EQ(met.test.limit, tolerance);
+                EXPECT_DOUBLE_EQ(met.test.worst, k <= 0 ? 0.0 : k / 2.5);
+                EXPECT_TRUE(e.test({big, x}, tolerance).passed); // the limit for work
+            }
+        }
+    }
+
+    // To the last bit, and the worst of three rows is the one that is missed by most.
+    EndCase e;
+    e.row(-kInf, {1.0, 0.0, 0.0}, 0.0);
+    e.row(-kInf, {0.0, 1.0, 0.0}, 0.0);
+    e.row(0.0, {0.0, 0.0, -1.0}, kInf);
+    const double above = std::nextafter(1e-9, 1.0);
+    RowsMet met = rows_within_tolerance(e.rows(), {{1e-9, -1.0, 1e-9}}, 1e-9);
+    EXPECT_TRUE(met.test.passed);
+    EXPECT_EQ(met.test.worst, 1.0);
+    met = rows_within_tolerance(e.rows(), {{above, 1e-9, 3e-9}}, 1e-9);
+    EXPECT_EQ(met.test.failed, 2);
+    EXPECT_EQ(met.beyond_rounding, 2);
+    EXPECT_EQ(met.test.row, 2);
+    EXPECT_EQ(met.test.violation, 3e-9);
+    met = rows_within_tolerance(e.rows(), {{above, 1e-9, 0.0}}, 1e-9);
+    EXPECT_FALSE(met.test.passed);
+    EXPECT_EQ(met.test.row, 0);
+    EXPECT_GT(met.test.worst, 1.0);
+
+    // Both sides of one row missed: that is one row. Rounding explains one side and not the other.
+    EndCase crossed;
+    crossed.row(5.0 * 0x1p-22, {1.0, -1.0}, -0x1p-22);
+    met = rows_within_tolerance(crossed.rows(), {{big, big}}, 1e-9);
+    EXPECT_EQ(met.test.failed, 1);
+    EXPECT_EQ(met.beyond_rounding, 1);
+    EXPECT_EQ(met.test.violation, 5.0 * 0x1p-22);
+
+    EndCase huge; // no number
+    huge.row(0.0, {1e200}, kInf);
+    met = rows_within_tolerance(huge.rows(), {{1e200}}, 1e-9);
+    EXPECT_FALSE(met.test.passed);
+    EXPECT_EQ(met.beyond_rounding, 1);
+    EndCase none;
+    none.row(-kInf, {1.0}, kInf);
+    met = rows_within_tolerance(none.rows(), {{1e200}}, 1e-9);
+    EXPECT_TRUE(met.test.passed);
+    EXPECT_EQ(met.test.row, -1);
 }
 
 TEST(KernelArithmetic, TheEndToleranceGrowsWithSideAndPoint) {

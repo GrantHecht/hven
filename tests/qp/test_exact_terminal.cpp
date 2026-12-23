@@ -239,13 +239,14 @@ TEST_F(ExactTerminalCurvature, TwoRows) {
     EXPECT_EQ(with({{1.0, 2.0, 1.0}, {2.0, 4.0, 1.0}}, 1.0, 1.0, 1.0), "a singular basis");
 }
 
-// The limit of the row is 1e-9 and 3 u / (1 - 3 u) times about 4, so 2^-30 = 9.3e-10 is within it
-// and 2^-29 is not.
+// The limit of the row is 1e-9, to the last bit, and nothing is added for the rounding of x.
 TEST_F(ExactTerminal, ARowHasAnAbsoluteLimit) {
     a.x[0] = 2.0 - 0x1p-30;
     EXPECT_EQ(defect(), "");
-    a.x[0] = 2.0 - 0x1p-29;
-    EXPECT_EQ(defect(), "beyond its limit: row 0");
+    a.x[0] = std::nextafter(2.0 - 1e-9, 2.0);
+    EXPECT_EQ(defect(), "");
+    a.x[0] = 2.0 - 1e-9; // the double is further away than 1e-9, by 8e-17
+    EXPECT_EQ(defect(), "beyond the tolerance: row 0");
 }
 
 TEST_F(ExactTerminal, ARowMultiplierHasTheSignOfItsSide) {
@@ -360,7 +361,7 @@ TEST_F(ExactTerminal, ACrossedRow) {
     a.side[2] = kUp;
     EXPECT_EQ(defect(), "");
     a.x[0] = 1.0 - 0x1p-31; // 3 * 2^-31 = 1.4e-9 below the caller's lower side
-    EXPECT_EQ(defect(), "beyond its limit: row 0");
+    EXPECT_EQ(defect(), "beyond the tolerance: row 0");
 }
 
 TEST_F(ExactTerminal, ACrossedVariable) {

@@ -302,6 +302,10 @@ double rounding_of(const RowSize &row, double side) {
 double limit_of(const RowSize &row, double side, double ftol) {
     return sum_dn(ftol, rounding_of(row, side));
 }
+// How far a miss is explained by the rounding of x alone: ftol + N_i.
+double explained_by(const RowSize &row, double ftol) {
+    return sum_dn(ftol, product_dn(kUnitRoundoff, row.weighted));
+}
 
 HVEN_CERT_NOINLINE double crossed_row_body(double terms, double l, double u, double ftol) {
     const double rounding = product_dn(gamma_dn(terms), std::min(std::fabs(l), std::fabs(u)));
@@ -378,12 +382,17 @@ void violation_sum(const ScaledRows &rows, std::size_t i, std::span<const double
     sum.add_product({side}, !below);
 }
 
-HVEN_CERT_NOINLINE RowTest rows_body(const ScaledRows &rows, std::span<const double> x, double ftol,
-                                     std::span<std::uint8_t> failed) {
-    RowTest out;
+enum class RowLimit : std::uint8_t { kForWork, kTolerance }; // read_rows, rows_within_tolerance
+
+// `failed` may be empty.
+HVEN_CERT_NOINLINE RowsMet rows_body(const ScaledRows &rows, std::span<const double> x, double ftol,
+                                     RowLimit kind, std::span<std::uint8_t> failed) {
+    RowsMet met;
+    RowTest &out = met.test;
     ExactAccumulator sum;
     for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
-        failed[i] = 0;
+        bool fails = false;
+        bool beyond_rounding = false;
         const RowSize size = size_of(rows, i, x);
         for (const bool below : {true, false}) {
             const double stored = below ? rows.lower[i] : rows.upper[i];
@@ -393,9 +402,13 @@ HVEN_CERT_NOINLINE RowTest rows_body(const ScaledRows &rows, std::span<const dou
             const double side = std::scalbn(stored, -rows.exponent[i]);
             violation_sum(rows, i, x, side, below, -rows.exponent[i], sum);
             const double violation = value_up(sum);
-            const double limit = limit_of(size, side, ftol);
-            const bool passed = std::isfinite(violation) && violation <= limit;
-            failed[i] = passed ? failed[i] : 1;
+            const double limit = kind == RowLimit::kForWork ? limit_of(size, side, ftol) : ftol;
+            const bool finite = std::isfinite(violation);
+            const bool passed = finite && violation <= limit;
+            fails = fails || !passed;
+            if (!passed && !(finite && violation <= explained_by(size, ftol))) {
+                beyond_rounding = true;
+            }
             // A failing side comes before every side that passes, whatever the quotient rounds to.
             double part = std::numeric_limits<double>::infinity();
             if (std::isfinite(violation)) {
@@ -409,18 +422,25 @@ HVEN_CERT_NOINLINE RowTest rows_body(const ScaledRows &rows, std::span<const dou
                 out.worst = part;
             }
         }
-        out.failed += failed[i];
+        out.failed += fails ? 1 : 0;
+        met.beyond_rounding += beyond_rounding ? 1 : 0;
+        if (!failed.empty()) {
+            failed[i] = fails ? 1 : 0;
+        }
     }
     out.passed = out.failed == 0;
-    return out;
+    return met;
 }
 
 HVEN_CERT_NOINLINE void off_side_body(const ScaledRows &rows, std::span<const double> x,
                                       double ftol, std::span<const double> y,
-                                      std::span<std::uint8_t> off, std::span<double> distance) {
+                                      std::span<std::uint8_t> off,
+                                      std::span<std::uint8_t> beyond_rounding,
+                                      std::span<double> distance) {
     ExactAccumulator sum;
     for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
         off[i] = 0;
+        beyond_rounding[i] = 0;
         distance[i] = 0.0;
         if (y[i] == 0.0) {
             continue;
@@ -428,6 +448,7 @@ HVEN_CERT_NOINLINE void off_side_body(const ScaledRows &rows, std::span<const do
         const double stored = y[i] > 0.0 ? rows.lower[i] : rows.upper[i];
         if (std::isinf(stored)) {
             off[i] = 1;
+            beyond_rounding[i] = 1;
             distance[i] = std::numeric_limits<double>::infinity();
             continue;
         }
@@ -438,7 +459,9 @@ HVEN_CERT_NOINLINE void off_side_body(const ScaledRows &rows, std::span<const do
             distance[i] =
                 std::isnan(v) ? std::numeric_limits<double>::infinity() : std::max(distance[i], v);
         }
-        off[i] = distance[i] <= limit_of(size_of(rows, i, x), side, ftol) ? 0 : 1;
+        off[i] = distance[i] <= ftol ? 0 : 1;
+        const bool explained = distance[i] <= explained_by(size_of(rows, i, x), ftol);
+        beyond_rounding[i] = off[i] != 0 && !explained ? 1 : 0;
     }
 }
 
@@ -733,7 +756,14 @@ RowTest read_rows(const ScaledRows &rows, std::span<const double> x, double feas
     check_rows(rows);
     check_size(failed.size(), rows.exponent.size(), "failed");
     const FpEnvGuard guard;
-    return rows_body(rows, x, feasibility_tolerance, failed);
+    return rows_body(rows, x, feasibility_tolerance, RowLimit::kForWork, failed).test;
+}
+
+RowsMet rows_within_tolerance(const ScaledRows &rows, std::span<const double> x,
+                              double feasibility_tolerance) {
+    check_rows(rows);
+    const FpEnvGuard guard;
+    return rows_body(rows, x, feasibility_tolerance, RowLimit::kTolerance, {});
 }
 
 RowChange read_change(const ScaledRows &rows, std::span<const double> x,
@@ -746,14 +776,15 @@ RowChange read_change(const ScaledRows &rows, std::span<const double> x,
 
 void rows_off_side(const ScaledRows &rows, std::span<const double> x, double feasibility_tolerance,
                    std::span<const double> y, std::span<std::uint8_t> off,
-                   std::span<double> distance) {
+                   std::span<std::uint8_t> beyond_rounding, std::span<double> distance) {
     check_rows(rows);
     const std::size_t m = rows.exponent.size();
     check_size(y.size(), m, "the multipliers");
     check_size(off.size(), m, "off");
+    check_size(beyond_rounding.size(), m, "beyond_rounding");
     check_size(distance.size(), m, "the distances");
     const FpEnvGuard guard;
-    off_side_body(rows, x, feasibility_tolerance, y, off, distance);
+    off_side_body(rows, x, feasibility_tolerance, y, off, beyond_rounding, distance);
 }
 
 bool rows_improve(const RowTest &before, const RowTest &after) {

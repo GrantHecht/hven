@@ -82,7 +82,7 @@ TEST_F(FinishedPointSeams, TheFirstTestThatFailsIsTheReason) {
         EXPECT_EQ(r.bound_multipliers, Point{1.0});
         ASSERT_TRUE(r.finished.has_value());
         EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict); // of H and the sides
-        EXPECT_EQ(r.within_rounding_only, first == 0 ? -1 : 0);
+        EXPECT_EQ(r.within_rounding_only, 0);                         // the rows themselves are met
     }
 }
 
@@ -138,6 +138,26 @@ TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
     EXPECT_NE(r.finished->report, SecondOrder::kCertifiedStrict);
     EXPECT_EQ(r.status, KernelStatus::kInexact);
     EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+}
+
+// The rows are looked at once more at the point that is returned. If the tests passed and that look
+// does not, the answer is not optimal: here the tests are made to say so.
+TEST_F(FinishedPointSeams, TheLastLookAtTheRowsDecides) {
+    Qp row{{{3.0}}, {{0x1p25, 0x1p25}}, {{-kInf, kInf}}};
+    for (const double side : {0x1p25, 3.0}) {
+        SCOPED_TRACE(side);
+        row.row_lower = row.row_upper = {side};
+        Phase::on_caps = [](TerminalCaps &c) {
+            c.outcome = CapsOutcome::kPassed;
+            c.failed = {};
+        };
+        const KernelResult r = minimize(row.input(), {});
+        ASSERT_TRUE(r.finished.has_value());
+        EXPECT_TRUE(r.finished->caps.passed());
+        EXPECT_EQ(r.status, side == 3.0 ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.reason, side == 3.0 ? KernelReason::kNone : KernelReason::kRowFeasibility);
+        EXPECT_EQ(r.within_rounding_only, side == 3.0 ? 0 : 1);
+    }
 }
 
 TEST_F(FinishedPointSeams, AnAnswerThatIsNoReadingEndsInAnError) {

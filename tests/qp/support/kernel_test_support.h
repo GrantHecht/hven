@@ -145,6 +145,12 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
             return "a feasible end that reports a row beyond its limit";
         }
     }
+    // row_violation_abs is checked below.
+    if ((r.status == detail::kernel::KernelStatus::kFeasible ||
+         r.status == detail::kernel::KernelStatus::kOptimal) &&
+        (r.row_violation_abs > in.feasibility_tolerance || r.within_rounding_only != 0)) {
+        return "an answer that misses a row by more than the tolerance";
+    }
     if (r.optimality.releases_unpaid != 0 || r.phase1_ledger.unpaid != 0) {
         return "a release that the ledger refuses";
     }
@@ -172,7 +178,8 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
                            (r.reason == detail::kernel::KernelReason::kBasis &&
                             r.basis_reason == detail::basis::BasisReason::kNonfiniteSolve);
     if (c.clamped_points_feasible > 0
-            ? r.status != detail::kernel::KernelStatus::kFeasible
+            ? r.status != detail::kernel::KernelStatus::kFeasible &&
+                  r.reason != detail::kernel::KernelReason::kFeasibilityUncertified
             : (c.clamped_points > m.moved && !undecided) || c.clamped_variables != 0) {
         return "an end that does not fit the reading of the clamped point";
     }

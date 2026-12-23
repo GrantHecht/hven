@@ -1140,9 +1140,9 @@ Solve::Work Solve::release() {
     // The point is tested with x, the gradient and pi_ as this choice has read them, if the answer
     // is kTerminal. stop_undecided() reads them again. KEEP IT SO: the reduced gradient of a column
     // in which no row loses its multiplier is then the number read here, to the last bit but for
-    // underflow, and one that is within 10 m_j here passes there for certain, if F_j is at most
-    // m_j. A label that is left between 10 m_j + min(F_j, F0_j) and 10 m_j + F_j is refused there
-    // (ColumnTests).
+    // underflow, and one that is within m_j here passes there for certain, if F_j is at most 8 m_j.
+    // The test there adds nothing to 10 m_j: a label that is left between that and 10 m_j + F_j is
+    // refused (ColumnTests).
     if (!undecided) {
         return Work::kTerminal;
     }

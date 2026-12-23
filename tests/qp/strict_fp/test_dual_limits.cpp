@@ -4,7 +4,6 @@
 // The limits of the reduced gradient of one column, against exact arithmetic.
 
 #include <cmath>
-#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -31,7 +30,6 @@ using Row = std::vector<double>;
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kMax = std::numeric_limits<double>::max();
-constexpr double kEta = std::numeric_limits<double>::denorm_min();
 constexpr double kTol = 1e-9;
 
 struct Columns {
@@ -84,13 +82,6 @@ void expect_just_below(double v, const Dyadic &exact, int steps) {
     }
     EXPECT_GE(dy_cmp(decode(v), exact), 0);
 }
-void expect_just_above(double v, const Dyadic &exact, int steps) {
-    EXPECT_GE(dy_cmp(decode(v), exact), 0);
-    for (int k = 0; k < steps; ++k) {
-        v = std::nextafter(v, -kInf);
-    }
-    EXPECT_LE(dy_cmp(decode(v), exact), 0);
-}
 
 class DualLimits : public ::testing::Test {
   protected:
@@ -140,12 +131,10 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
         const Dyadic m = decode(l.unit);
         const Dyadic f = decode(l.rounding);
         const Dyadic ten = dy_mul(decode(10.0), m);
-        const double more = number();
         EXPECT_EQ(work_limit(l), l.unit);
         expect_just_below(newton_limit(l), dy_add(m, f), 2);
         expect_just_below(kept_limit(l), dy_add(ten, f), 4);
         expect_just_below(end_limit(l), ten, 2);
-        expect_just_below(end_limit(l, more), dy_add(ten, decode(more)), 4);
         // The difference may cancel: its error is that of the two terms.
         const Dyadic gap = dy_sub(dy_sub(ten, dy_mul(decode(3.0), f)), decode(passing_limit(l)));
         const double size = 10.0 * l.unit + 3.0 * l.rounding;
@@ -158,13 +147,15 @@ TEST_F(DualLimits, EveryLimitIsRoundedDown) {
 TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
     const Columns a({{2.0, -3.0}});
     const auto none = [&](double g, double e, const Row &y, double tolerance = kTol) {
-        const ColumnLimit l = column_limit(a.view(), 0, g, e, y, tolerance);
-        EXPECT_FALSE(l.formed);
-        EXPECT_TRUE(std::isnan(l.unit));
-        EXPECT_EQ(l.rounding, kInf);
-        for (const double limit : {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l),
-                                   passing_limit(l), end_limit(l, 1.0)}) {
-            EXPECT_EQ(limit, -1.0); // not even 0 is within it
+        for (const ColumnLimit &l : {column_limit(a.view(), 0, g, e, y, tolerance),
+                                     column_limit_at_end(a.view(), 0, g, e, y, tolerance)}) {
+            EXPECT_FALSE(l.formed);
+            EXPECT_TRUE(std::isnan(l.unit));
+            EXPECT_EQ(l.rounding, kInf);
+            for (const double limit :
+                 {work_limit(l), newton_limit(l), kept_limit(l), end_limit(l), passing_limit(l)}) {
+                EXPECT_EQ(limit, -1.0); // not even 0 is within it
+            }
         }
     };
     none(kNaN, 0.0, {0.0, 0.0});
@@ -175,24 +166,18 @@ TEST_F(DualLimits, WithoutItsNumbersAColumnHasNoLimit) {
     none(1.0, 0.0, {0.0, -kInf});
     none(1.0, 0.0, {kMax, 0.0}); // F_j overflows
     none(1.0, 0.0, {0.0, 0.0}, kNaN);
-    const ColumnLimit l = column_limit(a.view(), 0, 1.0, 0.0, Row{0.0, 0.0}, kTol);
-    EXPECT_EQ(end_limit(l, kInf), -1.0);
-    EXPECT_EQ(end_limit(l, kNaN), -1.0);
 }
 
 // The same column with row 0 in other units, with another unit of its own, and with the objective
 // times a factor; every factor is a power of two.
 TEST_F(DualLimits, WhatALimitFollows) {
-    const Row x{0.7, 3.0};
-    const Row low{0.0, 0.0};
-    const Row up{9.0, 9.0};
     const auto read = [&](double row, double column, double factor) {
         const Columns a({{2.0 * row * column, -3.0 * column}, {1.0, 1.0}});
-        const Hessian h({{0.3 * factor * column, 0.0}, {0.0, 0.0}}); // x_0 as it is
         const Row y{5.0 * factor / row, -7.0 * factor};
-        const ColumnLimit l = column_limit(a.view(), 0, 40.0 * factor * column, 0.0, y, kTol);
-        const ExactAllowance e = exact_allowance(h.view(), x, low, up, a.view(), y, 0);
-        return Row{l.unit, l.rounding, end_limit(l), e.room, e.one_unit};
+        const double g = 40.0 * factor * column;
+        const ColumnLimit l = column_limit(a.view(), 0, g, 0.0, y, kTol);
+        const ColumnLimit end = column_limit_at_end(a.view(), 0, g, 0x1p-20 * g, y, kTol);
+        return Row{l.unit, l.rounding, end_limit(l), end.unit, end.rounding, end_limit(end)};
     };
     const Row here = read(1.0, 1.0, 1.0);
     const auto times = [&](double factor) {
@@ -212,146 +197,69 @@ TEST_F(DualLimits, WhatALimitFollows) {
     expect_near(read(1.0, 1.0, 32.0), times(32.0));
 }
 
-TEST_F(DualLimits, TheAllowanceOfTheExactSum) {
-    hven::basis_test::Draw draw(7);
-    const auto number = [&] {
-        const double v = static_cast<double>(draw.below(2001) - 1000) / 7.0;
-        return std::ldexp(v, static_cast<int>(draw.below(30)) - 15);
-    };
-    for (int c = 0; c < 300; ++c) {
-        const Hessian h({{number(), number(), number()}, {}, {}});
-        const Columns a({{number(), number()}, {0.0, 1.0}, {0.0, 0.0}});
-        const Row y{number(), number()};
-        const Row x{number(), number(), number()};
-        Row low{-kInf, -kInf, -kInf};
-        Row up{kInf, kInf, kInf};
-        Dyadic sum = dy_zero();
-        int terms = 0;
-        for (Index t = 0; t < h.outer[1]; ++t) {
-            const auto k = static_cast<std::size_t>(h.inner[static_cast<std::size_t>(t)]);
-            const Index place = draw.below(4);
-            low[k] = place == 1 || place == 3 ? x[k] : -kInf;
-            up[k] = place == 2 || place == 3 ? x[k] : kInf;
-            if (place == 0) {
-                const double v = h.values[static_cast<std::size_t>(t)];
-                sum = dy_add(sum, dy_abs(dy_mul(decode(v), decode(x[k]))));
-                ++terms;
-            }
-        }
-        for (Index t = 0; t < a.start[1]; ++t) {
-            const auto k = static_cast<std::size_t>(t);
-            const double v = y[static_cast<std::size_t>(a.row[k])];
-            sum = dy_add(sum, dy_abs(dy_mul(decode(a.value[k]), decode(v))));
-            ++terms;
-        }
-        const ExactAllowance e = exact_allowance(h.view(), x, low, up, a.view(), y, 0);
-        if (terms == 0) {
-            EXPECT_EQ(e.room, 0.0);
-            EXPECT_EQ(e.one_unit, 0.0);
-            continue;
-        }
-        const Dyadic eta = dy_mul(decode(terms), decode(kEta));
-        expect_just_above(e.one_unit, dy_add(dy_mul(decode(0x1p-53), sum), eta), 16);
-        // gamma = k u / (1 - k u): both sides times 1 - k u.
-        const double k = terms + 2;
-        const Dyadic rest = dy_sub(decode(1.0), decode(k * 0x1p-53));
-        const Dyadic right = dy_add(dy_mul(decode(k * 0x1p-53), sum), dy_mul(eta, rest));
-        double room = e.room;
-        EXPECT_GE(dy_cmp(dy_mul(decode(room), rest), right), 0);
-        for (int s = 0; s < 20; ++s) {
-            room = std::nextafter(room, -kInf);
-        }
-        EXPECT_LE(dy_cmp(dy_mul(decode(room), rest), right), 0);
+// At the end the unit is that of what the size of the exact entry is at least.
+TEST_F(DualLimits, AtTheEndTheErrorOfTheGradientIsTakenOff) {
+    const Columns a({{2.0, -3.0}});
+    const Row y{5.0, -7.0};
+    for (const auto &[g, e] : {std::pair{40.0, 0.0},
+                               {40.0, 7.5},
+                               {-40.0, 7.5},
+                               {-3e8, 0x1p-3},
+                               {40.0, 39.5},
+                               {40.0, 41.0},
+                               {1.5, 0x1p-60},
+                               {0.0, 0.0}}) {
+        SCOPED_TRACE(g);
+        SCOPED_TRACE(e);
+        const ColumnLimit l = column_limit_at_end(a.view(), 0, g, e, y, kTol);
+        ASSERT_TRUE(l.formed);
+        const Dyadic least = dy_sub(dy_abs(decode(g)), decode(e));
+        expect_just_below(l.unit, dy_mul(decode(kTol), larger(decode(1.0), least)), 3);
+        EXPECT_EQ(l.rounding, column_limit(a.view(), 0, g, e, y, kTol).rounding);
     }
 }
 
-// min -(1e16 + 2) x0 + x0 x1 with x1 fixed at 1e16: w_0 = -2 is no rounding, although the double
-// of it can be off by 4.4. If x1 can move, a neighbour of it could make w_0 smaller.
-TEST_F(DualLimits, ALargeVariableAtItsBoundAllowsNothing) {
-    const Hessian h({{0.0, 1.0}, {1.0, 0.0}});
-    const Columns a({{}, {}});
-    const Row x{0.0, 1e16};
-    const Row cost{-1e16 - 2.0, 0.0};
-    Row gradient(2);
-    Row error(2);
-    ASSERT_TRUE(gradient_with_bound(h.view(), cost, x, gradient, error));
-    const ColumnLimit l = column_limit(a.view(), 0, gradient[0], error[0], {}, kTol);
-    ASSERT_TRUE(l.formed);
-    EXPECT_NEAR(l.rounding, 4.44, 0.01); // gamma_2 (|c_0| + |x_1|)
-    for (const Row &box : {Row{1e16, 1e16}, Row{1e16, kInf}, Row{-kInf, 1e16}}) {
-        const ExactAllowance e =
-            exact_allowance(h.view(), x, Row{0.0, box[0]}, Row{1.0, box[1]}, a.view(), {}, 0);
-        EXPECT_EQ(e.room, 0.0);
-        EXPECT_EQ(e.one_unit, 0.0);
-    }
-    const ExactAllowance e =
-        exact_allowance(h.view(), x, Row{0.0, 0.0}, Row{1.0, kInf}, a.view(), {}, 0);
-    EXPECT_NEAR(e.one_unit, 1.11, 0.01);
-    EXPECT_NEAR(e.room, 3.33, 0.01);
-}
-
-TEST_F(DualLimits, AnAllowanceThatIsNotFiniteIsInfinite) {
-    const Hessian h({{1e300}});
-    const Columns a({{1.0}});
-    const auto read = [&](double x, double y) {
-        return exact_allowance(h.view(), Row{x}, Row{0.0}, Row{kInf}, a.view(), Row{y}, 0);
-    };
-    for (const auto &[x, y] : {std::pair{1e300, 0.0}, {kNaN, 0.0}, {1.0, kNaN}, {1.0, kInf}}) {
-        const ExactAllowance e = read(x, y);
-        EXPECT_EQ(e.room, kInf);
-        EXPECT_EQ(e.one_unit, kInf);
-    }
-    EXPECT_LT(read(1.0, 1.0).room, kInf);
-}
-
-// Products that underflow are off by up to eta each, here all of their value.
-TEST_F(DualLimits, TheAllowanceHoldsWhatUnderflows) {
-    const Hessian h({{1e-200, 1e-200}, {1e-200, 1e-200}});
-    const Columns a({{1e-200}, {1e-200}});
-    const Row x{1e-200, 1e-200};
-    const ExactAllowance e =
-        exact_allowance(h.view(), x, Row{0.0, 0.0}, Row{1.0, 1.0}, a.view(), Row{1e-200}, 0);
-    EXPECT_GE(e.one_unit, 3.0 * std::numeric_limits<double>::denorm_min());
-    EXPECT_GE(e.room, e.one_unit);
-    EXPECT_LT(e.room, 1e-300);
+// min (x0 + x1 - x2 - x3)^2 / 2 - x0 at a point where the sum is 0: g_0 = -1, but its double is
+// -2^27, which is nothing but rounding.
+TEST_F(DualLimits, AGradientThatIsRoundingGivesNoRoom) {
+    const std::vector<Row> rank_one{{1.0, 1.0, -1.0, -1.0},
+                                    {1.0, 1.0, -1.0, -1.0},
+                                    {-1.0, -1.0, 1.0, 1.0},
+                                    {-1.0, -1.0, 1.0, 1.0}};
+    const Hessian h(rank_one);
+    const Columns a({{}, {}, {}, {}});
+    const Row x{0x1p80, 0x1p27, 0x1p80, 0x1p27};
+    Row gradient(4);
+    Row error(4);
+    ASSERT_TRUE(gradient_with_bound(h.view(), Row{-1.0, 0.0, 0.0, 0.0}, x, gradient, error));
+    EXPECT_EQ(gradient[0], -0x1p27);
+    EXPECT_NEAR(end_limit(column_limit(a.view(), 0, gradient[0], error[0], {}, kTol)), 1.34, 0.01);
+    EXPECT_NEAR(end_limit(column_limit_at_end(a.view(), 0, gradient[0], error[0], {}, kTol)), 1e-8,
+                1e-20);
 }
 
 TEST_F(DualLimits, SizesAreChecked) {
     const Columns a({{1.0}, {2.0}});
-    const Hessian h({{1.0, 0.0}, {0.0, 1.0}});
     const Row two{0.0, 0.0};
     const Row one{0.0};
     for (const Index j : {-1, 2}) {
         EXPECT_THROW((void)column_limit(a.view(), j, 1.0, 0.0, one, kTol), std::invalid_argument);
-        EXPECT_THROW((void)exact_allowance(h.view(), two, two, two, a.view(), one, j),
+        EXPECT_THROW((void)column_limit_at_end(a.view(), j, 1.0, 0.0, one, kTol),
                      std::invalid_argument);
     }
     EXPECT_THROW((void)column_limit(a.view(), 0, 1.0, 0.0, two, kTol), std::invalid_argument);
-    const Hessian small({{1.0}});
-    const Columns narrow({{1.0}});
-    const std::vector<std::function<void()>> bad{
-        [&] { (void)exact_allowance(h.view(), one, two, two, a.view(), one, 0); },
-        [&] { (void)exact_allowance(h.view(), two, one, two, a.view(), one, 0); },
-        [&] { (void)exact_allowance(h.view(), two, two, one, a.view(), one, 0); },
-        [&] { (void)exact_allowance(h.view(), two, two, two, a.view(), two, 0); },
-        [&] { (void)exact_allowance(small.view(), two, two, two, a.view(), one, 0); },
-        [&] { (void)exact_allowance(h.view(), two, two, two, narrow.view(), one, 0); }};
-    for (std::size_t k = 0; k < bad.size(); ++k) {
-        EXPECT_THROW(bad[k](), std::invalid_argument) << k;
-    }
+    EXPECT_THROW((void)column_limit_at_end(a.view(), 0, 1.0, 0.0, two, kTol),
+                 std::invalid_argument);
 }
 
 TEST_F(DualLimits, TheModeOfTheCallerDoesNotMatter) {
-    const Hessian h({{0.7}});
     const Columns a({{0.3}});
     const auto run = [&] {
         const Row y{0x1.8p-1070};
         const ColumnLimit l = column_limit(a.view(), 0, 1.7, 0x1.8p-1070, y, kTol);
-        const ExactAllowance e =
-            exact_allowance(h.view(), Row{0x1p-1072}, Row{0.0}, Row{1.0}, a.view(), y, 0);
-        return Row{l.unit,           l.rounding,   newton_limit(l),
-                   kept_limit(l),    end_limit(l), end_limit(l, 0.1),
-                   passing_limit(l), e.room,       e.one_unit};
+        const ColumnLimit end = column_limit_at_end(a.view(), 0, 1.7, 0.1, y, kTol);
+        return Row{l.unit,   l.rounding,   newton_limit(l), kept_limit(l),   end_limit(l),
+                   end.unit, end.rounding, end_limit(end),  passing_limit(l)};
     };
     const Row expected = run();
     const unsigned before = _mm_getcsr();
