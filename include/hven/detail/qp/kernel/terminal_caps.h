@@ -33,8 +33,8 @@
 /// objective is within a tolerance of the best value does not follow.
 ///
 /// With the tests BY COLUMN (read_terminal_caps) the same holds with other numbers: in place of
-/// e3 sum_j |v_j - x_j| there is sum_j (10 m_j + F_j) |v_j - x_j|, the limits of the columns, and
-/// in place of e4 the sum of |y_i| times the distance of row i from its side, which is reported and
+/// e3 sum_j |v_j - x_j| there is sum_j 10 m_j |v_j - x_j|, the limits of the columns, and in place
+/// of e4 the sum of |y_i| times the distance of row i from its side, which is reported and
 /// has no limit there. `limit` of both readings is a NaN then.
 ///
 /// NOT TESTED, and nothing follows without it: that `rows` and `columns` hold the same matrix
@@ -191,18 +191,12 @@ struct ColumnTests {
     Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
     Index rows_off_side = 0;   ///< in step (b)
     Index failed = 0;          ///< columns
-    /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column. Such
-    /// a column was read in double, where the limit is 10 m_j, or F0_j is smaller than F_j.
+    /// Of these, the ones that would pass at 10 m_j + F_j: so far the loop may leave a column.
     Index beyond_exact_limit = 0;
-    /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
-    Index by_solve_room = 0;
-    double largest_exact_allowance = 0.0; ///< F0_j, over the columns that were summed exactly
-    // How near the point is to its limits, over all columns with a test. Both are upper bounds.
-    double largest_quotient = 0.0; ///< of rho_j and m_j; +inf without an m_j
-    Index quotient_column = -1;    ///< -1 if every rho_j is 0
-    /// By how much the exact rho_j of a column that passes can be above 10 m_j at most: F_j where
-    /// it was read in double, min(F_j, F0_j) where it was summed exactly.
-    double largest_allowance = 0.0;
+    /// How near the point is to its limits: the largest quotient of rho_j and m_j over all columns
+    /// with a test, rounded up; +inf without an m_j. A rho_j in double is without its F_j here.
+    double largest_quotient = 0.0;
+    Index quotient_column = -1; ///< -1 if every rho_j is 0
     /// Every column that failed is one of those. Nothing is said of the rows (test 1).
     [[nodiscard]] bool only_beyond_exact_limit() const {
         return failed > 0 && failed == beyond_exact_limit;
@@ -283,8 +277,10 @@ struct TerminalCaps {
 ///       its size. That of a row with equal sides is 0 only with a basic slack.
 ///   (b) y_i = 0 if rows_off_side() finds the row off the side that y_i weights.
 /// Then, with this y, for every column with lower < upper and rho_j as in test 3:
-///   |rho_j in double| <= 10 m_j if F_j <= m_j, and otherwise the exact rho_j is at most
-///   10 m_j + min(F_j, F0_j), F0_j being ExactAllowance::room.
+///   it passes if rho_j in double and F_j together are at most 10 m_j, and otherwise if the exact
+///   rho_j is at most 10 m_j. m_j is `optimality_tolerance` max(1, |g_j| - e_j) here, e_j the error
+///   bound of the computed g_j, rounded down, so that it is no larger than for the exact g_j
+///   (column_limit_at_end()).
 /// The worst column is the one with the largest rho_j / m_j, among those that fail if there are
 /// any. If it fails, it counts for one of the tests 2, 3 and 4, and `failed` has at most that one:
 ///   for test 3 if the rows of (a) and (b) together had less in it, sum |a_ij y_i|, than what it is
@@ -305,7 +301,7 @@ struct TerminalCaps {
 /// and one without an entry in such a column is not asked, because it restricts no direction:
 /// with an exact sum the sign of z_j is certain for this y, but y is that of a solve.
 /// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
-/// changed by at most 10 m_j + F_j, the sides by at most the limit of test 1. That is a backward
+/// changed by at most 10 m_j, the sides by at most the limit of test 1. That is a backward
 /// error; it says nothing about the distance to a minimizer of the given problem.
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every

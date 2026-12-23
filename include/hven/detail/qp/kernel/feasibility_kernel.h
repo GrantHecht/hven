@@ -216,18 +216,20 @@ enum class KernelStatus : std::uint8_t {
     ///
     /// Under kOwnGradient, the default of KernelOptions::dual_rule, the statement is one of
     /// BACKWARD ERROR. There are multipliers of the rows, each 0 or of the right sign for a side
-    /// that x stands on up to the limit of the row test, for which the reduced gradient of each
-    /// variable has the right sign for the bound it stands on, or is 0 where no bound holds it, up
-    /// to 10 optimality_tolerance times the larger of 1 and its own entry of c + H x, plus an
-    /// allowance for the rounding of its terms. So x satisfies the first-order conditions exactly,
-    /// and for a convex problem is the exact minimizer, of a problem in which only the costs and
-    /// the sides of the rows are changed: the costs by at most that amount, the sides by at most
-    /// the feasibility tolerance plus an allowance for rounding that grows with |a_i|'|x| and the
-    /// side (cert::read_rows). H and A are as given, and so are the bounds, those of a trust region
-    /// included; but two bounds of a variable that cross within the tolerance are one value, their
-    /// midpoint, or, once opened, the range between them (SnappedPair). This says nothing about the
-    /// distance to a minimizer of the given problem. finished->caps.by_column has the largest
-    /// quotients.
+    /// that x stands on up to the limit of the row test, for which the reduced gradient of
+    /// each variable has the right sign for the bound it stands on, or is 0 where no bound holds
+    /// it, up to 10 optimality_tolerance times the larger of 1 and its own entry of c + H x, in
+    /// exact arithmetic at the returned x and multipliers. A bound of the rounding counts against
+    /// the point there: where the numbers are so long that double precision holds no such x or
+    /// multipliers, the end is kInexact. So x satisfies the
+    /// first-order conditions exactly, and for a convex problem is the exact minimizer, of a
+    /// problem in which only the costs and the sides of the rows are changed: the costs by at most
+    /// that amount, the sides by at most the feasibility tolerance plus an allowance for rounding
+    /// that grows with |a_i|'|x| and the side (cert::read_rows). H and A are as given, and so are
+    /// the bounds, those of a trust region included; but two bounds of a variable that cross within
+    /// the tolerance are one value, their midpoint, or, once opened, the range between them
+    /// (SnappedPair). This says nothing about the distance to a minimizer of the given problem.
+    /// finished->caps.by_column has the largest quotients.
     kOptimal,
     /// One of these conditions is not met: the reason. Either nothing was left to release, or the
     /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a

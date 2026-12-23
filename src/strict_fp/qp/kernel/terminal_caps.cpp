@@ -502,9 +502,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         const Standing s = p.standing[j];
         const bool fixed = p.lower[j] == p.upper[j];
         const auto label = static_cast<Index>(j);
-        const ColumnLimit l =
-            column_limit(a, label, gradient[j], gradient_error[j], y, p.optimality_tolerance);
-        const bool exact = !(l.rounding <= l.unit); // also without a limit
+        const ColumnLimit l = column_limit_at_end(a, label, gradient[j], gradient_error[j], y,
+                                                  p.optimality_tolerance);
+        const double limit = end_limit(l);
+        // The bound of the rounding counts against the point. Exact also without a limit.
+        const bool exact = !(add_up(left_over(s, fixed, w[j], w[j]), l.rounding) <= limit);
         Enclosure e{w[j], w[j], w[j]};
         if (exact) {
             e = exact_price(p, a, y, j, sum);
@@ -518,12 +520,11 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         // z_j is that of the y of a solve. One within F_j could be 0 for another y. So could a y_i
         // that is within it in every column, and below.
         see_active(out, s, fixed, std::fabs(z[j]) > l.rounding ? z[j] : 0.0);
-        const double in_double = end_limit(l);
-        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= in_double ? 1 : 0;
+        out.weak_sides += working(s) && !fixed && std::fabs(z[j]) <= limit ? 1 : 0;
         for (Index t = a.start[j]; t < a.start[j + 1]; ++t) {
             const std::size_t i = at(a.row[at(t)]);
             const double entry = std::fabs(a.value[at(t)]);
-            if (!(mul_up(entry, std::fabs(y[i])) <= in_double)) {
+            if (!(mul_up(entry, std::fabs(y[i])) <= limit)) {
                 weak[i] = 0;
             }
             if (!fixed && entry != 0.0) { // a rounding bound without a value is beyond nothing
@@ -537,24 +538,12 @@ HVEN_CERT_NOINLINE Index each_column_body(const TerminalPoint &p, const SparseCo
         }
 
         const double rho = left_over(s, fixed, e.lo, e.hi);
-        ExactAllowance allowance{0.0, 0.0};
-        double limit = in_double;
-        double beside = l.rounding;
-        if (exact) {
-            allowance = exact_allowance(p.hessian, p.x, p.lower, p.upper, a, y, label);
-            beside = std::min(l.rounding, allowance.room);
-            limit = end_limit(l, beside);
-            tests.largest_exact_allowance = std::max(tests.largest_exact_allowance, allowance.room);
-        }
         const bool holds = rho <= limit;
         if (!holds) {
             ++tests.failed;
             tests.beyond_exact_limit += rho <= kept_limit(l) ? 1 : 0;
-        } else if (exact && !(rho <= end_limit(l, std::min(l.rounding, allowance.one_unit)))) {
-            ++tests.by_solve_room;
         }
         see(cap.largest, unused, rho, label);
-        tests.largest_allowance = std::max(tests.largest_allowance, beside);
         const double quotient = quotient_up(rho, l.unit);
         see(tests.largest_quotient, tests.quotient_column, quotient, label);
         if (cap.label < 0 || (cap.holds && !holds) || (cap.holds == holds && quotient > worst)) {

@@ -435,12 +435,13 @@ TEST_F(OptimalityPhase, AMinimizerAlongALineEndsTheMove) {
 // about 2^50 (1 - 12 u |x|), as the slope is -1 with an error of 12 u |x|.
 class OptimalityPhaseCurvature : public OptimalityPhase {
   protected:
-    KernelResult solve_from(double x) {
+    KernelResult solve_from(double x, bool convex_declared = false) {
         Qp q{{{-1.0, 1.0}}, {{0.0, 0.0}}, {{-kInf, kInf}, {-kInf, kInf}}};
         q.cost = {-1.0, 0.0};
         const Hessian h({{1.0, -1.0}, {-1.0, 1.0}});
         KernelInput in = q.input();
         in.hessian = h.view();
+        in.convex_declared = convex_declared;
         KernelStart start;
         start.kind = StartKind::kWarm;
         start.x = {x, x};
@@ -470,6 +471,63 @@ TEST_F(OptimalityPhaseCurvature, IsZeroByExactSums) {
     EXPECT_EQ(r.reason, KernelReason::kUnbounded);
     EXPECT_EQ(r.optimality.steps, 1);
     EXPECT_EQ(r.optimality.exact_line_models, 1);
+}
+
+// The objective -u has no lower limit there. So far out that no step lowers it for certain, the
+// kernel cannot know that, but the reduced gradient of u is -1 at every point. From about 1.5e15 on
+// that is within the rounding of its terms, which must not make the point an optimal one.
+TEST_F(OptimalityPhaseCurvature, AFarPointIsNotOptimal) {
+    for (const bool declared : {true, false}) {
+        for (const double x : {1e15, 1.51e15, 1e16, 1e17, 1e20, -1e15, -1.51e15, -1e17}) {
+            SCOPED_TRACE(x);
+            SCOPED_TRACE(declared);
+            const KernelResult r = solve_from(x, declared);
+            EXPECT_EQ(r.status, KernelStatus::kInexact);
+            EXPECT_EQ(r.reason, KernelReason::kStationarity); // not that of the second order
+            ASSERT_TRUE(r.finished);
+            EXPECT_EQ(r.finished->report,
+                      declared ? hc::SecondOrder::kDeclared : hc::SecondOrder::kUnverified);
+            EXPECT_TRUE(r.finished->caps.rows.holds);
+            EXPECT_EQ(r.finished->caps.by_column.failed, 1);
+            EXPECT_EQ(r.finished->caps.by_column.quotient_column, 0);
+            EXPECT_NEAR(r.finished->caps.by_column.largest_quotient, 1.0 / 1e-9, 1.0);
+            EXPECT_EQ(r.x[0], x);
+        }
+    }
+    const KernelResult r = solve_from(5e14, true); // there a step does lower it
+    EXPECT_EQ(r.reason, KernelReason::kUnbounded);
+}
+
+// (x0 + x1 - x2 - x3)^2 / 2 - x0 and 2^29 (x0 + x1 + x2 + x3)^2 - x0 have no lower limit. At points
+// where the sum is 0 the first gradient entry is -1, but its double is -2^27 and 2^24.
+TEST_F(OptimalityPhase, AGradientThatIsRoundingIsNoMeasure) {
+    for (const bool declared : {true, false}) {
+        for (const bool near : {false, true}) {
+            SCOPED_TRACE(declared);
+            SCOPED_TRACE(near);
+            Qp q{{}, {}, {{-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}, {-kInf, kInf}}};
+            q.cost = {-1.0, 0.0, 0.0, 0.0};
+            const Hessian far_one({{1.0, 1.0, -1.0, -1.0},
+                                   {1.0, 1.0, -1.0, -1.0},
+                                   {-1.0, -1.0, 1.0, 1.0},
+                                   {-1.0, -1.0, 1.0, 1.0}});
+            const Hessian near_one(std::vector<std::vector<double>>(4, std::vector(4, 0x1p30)));
+            KernelInput in = q.input();
+            in.hessian = near ? near_one.view() : far_one.view();
+            in.convex_declared = declared;
+            in.optimality_tolerance = near ? 1e-8 : 1e-9;
+            KernelStart start;
+            start.kind = StartKind::kWarm;
+            start.x = near ? std::vector{0x1p48, 1.5 * 0x1p-5, -0x1p48, -1.5 * 0x1p-5}
+                           : std::vector{0x1p80, 0x1p27, 0x1p80, 0x1p27};
+            start.labels.state.assign(4, S::kSuperbasic);
+            start.labels.side.assign(4, NonbasicSide::kLower);
+            const KernelResult r = solve(in, start);
+            EXPECT_EQ(r.status, KernelStatus::kInexact);
+            EXPECT_EQ(r.reason, KernelReason::kStationarity);
+            EXPECT_EQ(r.x, start.x);
+        }
+    }
 }
 
 // The row is met at its side. The step is not 0 but its expansion over the rate, which leaves a

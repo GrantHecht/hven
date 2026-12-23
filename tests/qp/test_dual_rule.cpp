@@ -177,11 +177,13 @@ struct CancellingRows {
 };
 
 // No sign can be certified below the rounding. Within 10 m_q + F_q the label is given up, also
-// above 10 m_q, and the exact sum lets the point pass.
+// above 10 m_q. The end is refused for the exact residual 4e-8, which is beyond 10 m_q = 1e-8, and
+// not for the open sign.
 TEST(DualRules, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
     const KernelResult r = solve(CancellingRows::problem(-4e-8), Hessian(3, {}),
                                  CancellingRows::start(LabelState::kNonbasic, 0.0));
-    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStationarity);
     EXPECT_EQ(r.x[2], 0.0);
     EXPECT_GT(r.optimality.undecided_column_solves, 0);
     EXPECT_EQ(r.reduced.stops_no_sign, 0);
@@ -190,7 +192,8 @@ TEST(DualRules, AnOpenSignWithinTheLimitIsNoReasonAgainstAnEnd) {
 }
 
 // q is superbasic, and its multiplier 4e-8 is above m_q and below m_q + F_q: no step can be told
-// from rounding.
+// from rounding. Without a step the exact residual stays beyond 10 m_q = 1e-8, and the end is not
+// optimal. Whether such an end can be corrected first is open.
 TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
     for (const auto &[d, steps] : {std::pair{4e-8, 0}, {8e-8, 1}}) {
         SCOPED_TRACE(d);
@@ -198,7 +201,8 @@ TEST(DualRules, ANewtonStepIsMadeBeyondTheRoundingOnly) {
                                      CancellingRows::start(LabelState::kSuperbasic, 0.5));
         EXPECT_EQ(r.reduced.newton_directions, steps);
         EXPECT_EQ(r.x[2] == 0.5, steps == 0);
-        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.status, steps == 0 ? KernelStatus::kInexact : KernelStatus::kOptimal);
+        EXPECT_EQ(r.reason, steps == 0 ? KernelReason::kStationarity : KernelReason::kNone);
     }
 }
 

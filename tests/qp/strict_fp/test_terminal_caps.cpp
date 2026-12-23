@@ -1498,7 +1498,7 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitIsThatOfTheColumn) {
         EXPECT_EQ(failed(r.caps), expected);
         const StationarityReading &s = r.caps.stationarity;
         EXPECT_TRUE(s.formed);
-        EXPECT_FALSE(s.exact);
+        EXPECT_EQ(s.exact, expected != 0); // none fails by its value in double alone
         EXPECT_TRUE(std::isnan(s.limit));
         EXPECT_NEAR(s.largest, std::max(std::abs(rest), std::abs(other)), 1e-9);
         EXPECT_EQ(r.caps.by_column.failed, expected == 0 ? 0 : 1);
@@ -1513,10 +1513,10 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitIsThatOfTheColumn) {
     }
 }
 
-// The limit is 10 m_j and not more: `floor` is no part of it for a value in double. |g_j| < 1, so
-// the limit is 1e-8 with two roundings down. Two rows with 2^-27 and its opposite, which cancel
-// without a rounding, make `floor` a few units in the last place of it.
-TEST_F(TerminalCapsTest, ByColumnTheLimitInDoubleIsRoundedDown) {
+// The limit is 10 m_j and not more. |g_j| < 1, so it is 1e-8 with two roundings down. Two rows with
+// 2^-27 and its opposite, which cancel without a rounding, make `floor` a few units in the last
+// place of it: the value in double is not enough, and the exact sum decides.
+TEST_F(TerminalCapsTest, ByColumnTheLimitIsRoundedDown) {
     const double limit = mul_dn(10.0, mul_dn(kTol, 1.0));
     ASSERT_LT(limit, kTau);
     for (const auto &[rho, holds] : {std::pair{limit, true}, {succ(limit), false}}) {
@@ -1526,7 +1526,7 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitInDoubleIsRoundedDown) {
         const Reading r = by_column(p);
         EXPECT_EQ(failed(r.caps), holds ? 0 : 3);
         EXPECT_EQ(r.caps.stationarity.rho, rho);
-        EXPECT_FALSE(r.caps.stationarity.exact);
+        EXPECT_TRUE(r.caps.stationarity.exact);
         EXPECT_GT(r.caps.stationarity.floor, 2.0 * (succ(limit) - limit));
         // It would pass with F_j added.
         EXPECT_EQ(r.caps.by_column.beyond_exact_limit, holds ? 0 : 1);
@@ -1534,32 +1534,116 @@ TEST_F(TerminalCapsTest, ByColumnTheLimitInDoubleIsRoundedDown) {
     }
 }
 
-// x + z = 0 given twice with the multipliers K and -K, K = 2^53: S = 2^54, so u S = 2, F_0 = 6 and
-// F0_0 = 8, all but for a last place. The gradient itself is what is left.
-TEST_F(TerminalCapsTest, ByColumnAnExactSumIsAllowedTheSmallerBound) {
-    for (const auto &[left, holds, room] : {std::tuple{1.9, true, false},
-                                            {2.1, true, true},
-                                            {5.9, true, true},
-                                            {6.1, false, false},
-                                            {7.5, false, false},
-                                            {8.1, false, false}}) {
+// The bound F_j of the rounding counts against the point. The multipliers K and -K of one row given
+// twice cancel; K alone sets F_0 = 3 u 2 K, and also what the double of w_0 is.
+TEST_F(TerminalCapsTest, ByColumnTheRoundingCountsAgainstThePoint) {
+    struct Case {
+        double left;  // the exact w_0, in 1e-9, which is m_0
+        double k;     // K
+        double seen;  // |w_0| in double, in 1e-9
+        double floor; // F_0, in 1e-9
+        bool at_lower, exact, holds;
+    };
+    for (const Case &c : {Case{8.5, 0x1p20, 8.5, 0.7, false, false, true},
+                          // enough in double alone, but not together with F_0
+                          {9.5, 0x1p20, 9.5, 0.7, false, true, true},
+                          // 10.2, of which the double shows 9.3
+                          {10.2, 0x1p24, 9.3, 11.2, false, true, false},
+                          // at a lower bound: the sign is wrong, and the double is 0
+                          {-11.0, 0x1p28, 0.0, 178.8, true, true, false},
+                          {11.0, 0x1p28, 0.0, 178.8, true, true, true}}) {
+        SCOPED_TRACE(c.left);
+        const double left = c.left * kTol;
+        End p({left});
+        if (c.at_lower) {
+            p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
+        }
+        p.row({1.0}, 0.0, 0.0, S::kAtLower, c.k).row({1.0}, 0.0, 0.0, S::kAtLower, -c.k);
+        const double in_double = (left - c.k) + c.k;
+        EXPECT_NEAR(std::abs(in_double), c.seen * kTol, 0.1 * kTol);
+        const Reading r = by_column(p);
+        EXPECT_EQ(failed(r.caps), c.holds ? 0 : 3);
+        EXPECT_EQ(r.caps.exact_columns, c.exact ? 1 : 0);
+        EXPECT_EQ(r.caps.stationarity.exact, c.exact);
+        EXPECT_NEAR(r.caps.stationarity.floor, c.floor * kTol, 0.01 * c.floor * kTol);
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, c.holds ? 0 : 1);
+        if (c.exact) {
+            EXPECT_EQ(r.caps.stationarity.rho, c.at_lower && left > 0.0 ? 0.0 : std::abs(left));
+        }
+    }
+}
+
+// The multipliers K and -K, K = 2^53: F_0 = 6 but for a last place. What is left is far beyond
+// 10 m_0, and no size of the rounding makes it less.
+TEST_F(TerminalCapsTest, ByColumnNothingIsAllowedBesideTheLimit) {
+    for (const auto &[left, beyond] :
+         {std::pair{0x1p-20, 1}, {1.9, 1}, {5.9, 1}, {6.1, 0}, {8.1, 0}}) {
         SCOPED_TRACE(left);
         End p({left});
         p.row({1.0}, 0.0, 0.0, S::kAtLower, 0x1p53).row({1.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
         const Reading r = by_column(p);
-        EXPECT_EQ(failed(r.caps), holds ? 0 : 3);
+        EXPECT_EQ(failed(r.caps), 3);
         EXPECT_TRUE(r.caps.stationarity.exact);
         EXPECT_EQ(r.caps.stationarity.rho, left);
         EXPECT_NEAR(r.caps.stationarity.floor, 6.0, 1e-6);
-        EXPECT_NEAR(r.caps.by_column.largest_exact_allowance, 8.0, 1e-6);
-        EXPECT_EQ(r.caps.by_column.by_solve_room, room ? 1 : 0);
-        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 0); // F_0 is the smaller one
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, beyond);
     }
 }
 
-// min -(1e16 + 2) x0 + x0 x1 with x0 in [0, 1] and x1 = 1e16 on its bound: 2 is missing, which is
-// no rounding although F_0 is 4.4. Where x1 is on no bound the rounding of its value allows 3.3.
-TEST_F(TerminalCapsTest, ByColumnAVariableOnItsBoundIsNoReasonForRounding) {
+// min (u - v)^2 / 2 - u with u = v, which has no lower limit. At every point one of the two columns
+// misses by the 1 of the cost, or both by a half. From about 1.5e15 on F_j is above 1.
+TEST_F(TerminalCapsTest, ByColumnAFarPointOfAnUnboundedProblemFails) {
+    for (const double x : {0.0, 1e15, 1.51e15, 1e17, 1e20, -1.51e15, -1e17}) {
+        for (const double y : {0.0, -0.5, -1.0}) {
+            SCOPED_TRACE(x);
+            SCOPED_TRACE(y);
+            End p({-1.0, 0.0});
+            p.h = {{1.0, -1.0}, {-1.0, 1.0}};
+            p.x = {x, x};
+            p.row({1.0, -1.0}, 0.0, 0.0, S::kAtLower, y);
+            const Reading r = by_column(p);
+            EXPECT_EQ(failed(r.caps), 3);
+            EXPECT_EQ(r.caps.by_column.failed, y == -0.5 ? 2 : 1);
+            EXPECT_EQ(r.caps.stationarity.rho, y == -0.5 ? 0.5 : 1.0);
+            EXPECT_NEAR(r.caps.by_column.largest_quotient, y == -0.5 ? 5e8 : 1e9, 1.0);
+        }
+    }
+}
+
+// min (x0 + x1 - x2 - x3)^2 / 2 - x0 at a point where the sum is 0: w_0 = -1. The double of g_0 is
+// -2^27, and 10 m_0 would be 1.34 with it.
+TEST_F(TerminalCapsTest, ByColumnAGradientThatIsRoundingGivesNoRoom) {
+    End p({-1.0, 0.0, 0.0, 0.0});
+    p.h = {{1.0, 1.0, -1.0, -1.0},
+           {1.0, 1.0, -1.0, -1.0},
+           {-1.0, -1.0, 1.0, 1.0},
+           {-1.0, -1.0, 1.0, 1.0}};
+    p.x = {0x1p80, 0x1p27, 0x1p80, 0x1p27};
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.by_column.failed, 1);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+    EXPECT_NEAR(r.caps.by_column.largest_quotient, 1e9, 1.0);
+}
+
+// The same nearer to 0: H = 2^30 for every pair, x = (2^48, 1.5 2^-5, -2^48, -1.5 2^-5). The double
+// of every gradient entry is 2^24: at a tolerance of 1e-8 the limit would be 1.68 with it.
+TEST_F(TerminalCapsTest, ByColumnAGradientThatIsRoundingGivesNoRoomNear) {
+    End p({-1.0, 0.0, 0.0, 0.0});
+    p.h.assign(4, Values(4, 0x1p30));
+    p.x = {0x1p48, 1.5 * 0x1p-5, -0x1p48, -1.5 * 0x1p-5};
+    p.dual_tolerance = 10.0 * kTau;
+    const Reading r = by_column(p);
+    EXPECT_EQ(failed(r.caps), 3);
+    EXPECT_EQ(r.caps.by_column.failed, 1);
+    EXPECT_EQ(r.caps.stationarity.label, 0);
+    EXPECT_EQ(r.caps.stationarity.rho, 1.0);
+}
+
+// min -(1e16 + 2) x0 + x0 x1 with x0 in [0, 1] and x1 = 1e16: 2 is missing. F_0 is 4.4, and it does
+// not matter whether x1 is on a bound.
+TEST_F(TerminalCapsTest, ByColumnALargeVariableIsNoReasonForRounding) {
     End p({-1e16 - 2.0, 0.0});
     p.h = {{0.0, 1.0}, {1.0, 0.0}};
     p.column(0, 0.0, 1.0, 0.0, S::kAtLower);
@@ -1567,16 +1651,13 @@ TEST_F(TerminalCapsTest, ByColumnAVariableOnItsBoundIsNoReasonForRounding) {
         SCOPED_TRACE(at_bound);
         p.column(1, 0.0, at_bound ? 1e16 : kInf, 1e16, at_bound ? S::kAtUpper : S::kBasic);
         const Reading r = by_column(p);
-        EXPECT_EQ(failed(r.caps), at_bound ? 3 : 0);
+        EXPECT_EQ(failed(r.caps), 3);
         EXPECT_EQ(r.caps.stationarity.label, 0);
         EXPECT_EQ(r.caps.stationarity.rho, 2.0);
-        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, at_bound ? 1 : 0);
-        EXPECT_EQ(r.caps.by_column.only_beyond_exact_limit(), at_bound);
-        EXPECT_EQ(r.caps.by_column.by_solve_room, at_bound ? 0 : 1);
-        EXPECT_NEAR(r.caps.by_column.largest_exact_allowance, at_bound ? 0.0 : 3.33, 0.01);
-        EXPECT_NEAR(r.caps.by_column.largest_allowance, at_bound ? 0.0 : 3.33, 0.01); // not 4.4
+        EXPECT_EQ(r.caps.by_column.beyond_exact_limit, 1);
+        EXPECT_TRUE(r.caps.by_column.only_beyond_exact_limit());
     }
-    // Another column with a residual beyond everything: then F0_j is not the only reason.
+    // Another column with a residual beyond everything: then the rounding is not the only reason.
     p.column(1, 0.0, 1e16, 1e16, S::kAtUpper);
     p.c[1] = 1.0;
     const Reading r = by_column(p);
@@ -1653,28 +1734,14 @@ TEST_F(TerminalCapsTest, ByColumnWrongSignsAreDroppedFirst) {
     }
 }
 
-// How near the point is to its limits is reported also where it passes. Column 0 is summed exactly,
-// 1.9 of its 6 + 1e-8, and column 1 in double, 0.9 of 10 m or nothing.
+// How near the point is to its limits is reported also where it passes.
 TEST_F(TerminalCapsTest, ByColumnHowNearTheLimits) {
-    for (const double rest : {0.9e-8, 0.0}) {
-        End p({1.9, rest});
-        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1p53);
-        p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
-        const Reading r = by_column(p);
-        EXPECT_EQ(failed(r.caps), 0);
-        const ColumnTests &tests = r.caps.by_column;
-        EXPECT_NEAR(tests.largest_quotient, 1e9, 1e3); // 1.9 / (1e-9 |1.9|)
-        EXPECT_EQ(tests.quotient_column, 0);
-        EXPECT_NEAR(tests.largest_allowance, 6.0, 1e-6); // F_0, F0_0 being 8
-        EXPECT_NEAR(tests.largest_exact_allowance, 8.0, 1e-6);
-    }
-    End p({0.9e-8});
-    const ColumnTests tests = by_column(p).caps.by_column;
+    const Reading r = by_column(End({0.9e-8, 0.3e-8}));
+    EXPECT_EQ(failed(r.caps), 0);
+    const ColumnTests &tests = r.caps.by_column;
     EXPECT_NEAR(tests.largest_quotient, 9.0, 1e-6);
     EXPECT_GE(tests.largest_quotient * kTol, 0.9e-8);
-    EXPECT_GT(tests.largest_allowance, 0.0);
-    EXPECT_LT(tests.largest_allowance, 1e-22);
-    EXPECT_EQ(tests.largest_exact_allowance, 0.0);
+    EXPECT_EQ(tests.quotient_column, 0);
     EXPECT_EQ(by_column(End({0.0})).caps.by_column.quotient_column, -1);
 }
 
@@ -1882,19 +1949,18 @@ TEST_F(TerminalCapsTest, ByColumnTheDistanceIsThatFromTheSideOfTheMultiplier) {
     }
 }
 
-// Column 0 is summed exactly and passes with 1.9 of its 6, a quotient of 1e9 beside 1.9e-9. The one
-// that fails is column 1, with 11, and it is the one that is named.
+// Column 0 passes with 0.9e-7 of the 1e-7 that its gradient 10 allows, column 1 fails with 1.1e-8.
+// It is the one that is named, though the residual of column 0 is larger.
 TEST_F(TerminalCapsTest, ByColumnTheWorstColumnIsOneThatFails) {
-    End p({1.9, 1.1e-8});
-    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 0x1p53);
-    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, -0x1p53);
+    End p({10.0, 1.1e-8});
+    p.row({1.0, 0.0}, 0.0, 0.0, S::kAtLower, 10.0 - 0.9e-7);
     const Reading r = by_column(p);
     EXPECT_EQ(failed(r.caps), 3);
     EXPECT_EQ(r.caps.by_column.failed, 1);
     EXPECT_EQ(r.caps.stationarity.label, 1);
     EXPECT_NEAR(r.caps.stationarity.relative, 11.0, 1e-6);
-    EXPECT_FALSE(r.caps.stationarity.exact);
-    EXPECT_EQ(r.caps.by_column.quotient_column, 0); // of all columns
+    EXPECT_NEAR(r.caps.stationarity.largest, 0.9e-7, 1e-14);
+    EXPECT_EQ(r.caps.by_column.quotient_column, 1); // of all columns
 }
 
 // The side of a row is weak if its multiplier is small in every column, that of a column if z_j is.
@@ -2147,7 +2213,7 @@ TEST_F(TerminalCapsTest, ByColumnRandomEndsAgainstExactArithmetic) {
             const bool above = dy_cmp(e.rho[j], dy_add(limit, rounding)) > 0;
             const bool below = dy_cmp(dy_add(e.rho[j], rounding), limit) < 0;
             if (caps.stationarity.holds && caps.sign.holds && caps.complementarity.holds) {
-                ASSERT_FALSE(above) << j;
+                ASSERT_LE(dy_cmp(e.rho[j], limit), 0) << j; // nothing is allowed for rounding
             }
             fail += above ? 1 : 0;
             if (at(caps.stationarity.label) == j && above) {

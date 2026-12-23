@@ -39,19 +39,22 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kNoLimit = -1.0; // below every size
 
-std::size_t at(Index i) { return static_cast<std::size_t>(i); }
-
-HVEN_CERT_NOINLINE ColumnLimit limit_body(double gradient, double rounding, double tolerance) {
+// `size` is that of the gradient entry.
+HVEN_CERT_NOINLINE ColumnLimit limit_body(double size, double rounding, double tolerance) {
     // Before the maximum, which is 1 for a NaN; and an infinite F_j would let everything pass.
     // It is infinite also if g_j or a y_i of the column is not finite.
     if (!std::isfinite(rounding)) {
         return {kNaN, kInf, false};
     }
-    const double unit = mul_dn(tolerance, std::max(1.0, std::fabs(gradient)));
+    const double unit = mul_dn(tolerance, std::max(1.0, size));
     if (!std::isfinite(unit)) {
         return {kNaN, kInf, false};
     }
     return {unit, rounding, true};
+}
+
+HVEN_CERT_NOINLINE double least_size_body(double gradient, double error) {
+    return sub_dn(std::fabs(gradient), error);
 }
 
 double times_unit(const ColumnLimit &l, double factor) {
@@ -69,47 +72,30 @@ HVEN_CERT_NOINLINE double unit_body(const ColumnLimit &l, double factor) {
     return l.formed ? times_unit(l, factor) : kNoLimit;
 }
 
-HVEN_CERT_NOINLINE ExactAllowance allowance_body(const SymCsrView &h, std::span<const double> x,
-                                                 std::span<const double> lower,
-                                                 std::span<const double> upper,
-                                                 const SparseColumns &a, std::span<const double> y,
-                                                 Index column) {
-    double size = 0.0;
-    Index terms = 0;
-    const auto add = [&](double factor, double value) {
-        size = add_up(size, mul_up(std::fabs(factor), std::fabs(value)));
-        ++terms;
-    };
-    for (Index t = h.outer[column]; t < h.outer[column + 1]; ++t) {
-        const std::size_t k = at(h.inner[t]);
-        if (x[k] != lower[k] && x[k] != upper[k]) {
-            add(h.values[t], x[k]);
-        }
+// F_j. It is +inf without a guard for this environment.
+double rounding_of(const SparseColumns &a, Index column, double gradient, double gradient_error,
+                   std::span<const double> y) {
+    if (column < 0 || column >= a.cols()) {
+        throw std::invalid_argument(fmt::format("dual limits: column {} of {}", column, a.cols()));
     }
-    for (Index t = a.start[at(column)]; t < a.start[at(column) + 1]; ++t) {
-        add(a.value[at(t)], y[at(a.row[at(t)])]);
-    }
-    if (terms == 0) {
-        return {0.0, 0.0};
-    }
-    const auto part = [&](double share) {
-        const double v = add_up(mul_up(share, size), eta_times(terms));
-        return std::isfinite(v) ? v : kInf;
-    };
-    return {part(gamma_up(terms + 2)), part(kUnitRoundoff)};
+    return multiplier_rounding_bound(a, column, gradient, gradient_error, y);
 }
 
 } // namespace
 
 ColumnLimit column_limit(const SparseColumns &a, Index column, double gradient,
                          double gradient_error, std::span<const double> y, double tolerance) {
-    if (column < 0 || column >= a.cols()) {
-        throw std::invalid_argument(fmt::format("dual limits: column {} of {}", column, a.cols()));
-    }
-    // It checks the sizes, and is +inf without a guard for this environment.
-    const double rounding = multiplier_rounding_bound(a, column, gradient, gradient_error, y);
+    const double rounding = rounding_of(a, column, gradient, gradient_error, y);
     const FpEnvGuard guard;
-    return limit_body(gradient, rounding, tolerance);
+    return limit_body(std::fabs(gradient), rounding, tolerance);
+}
+
+ColumnLimit column_limit_at_end(const SparseColumns &a, Index column, double gradient,
+                                double gradient_error, std::span<const double> y,
+                                double tolerance) {
+    const double rounding = rounding_of(a, column, gradient, gradient_error, y);
+    const FpEnvGuard guard;
+    return limit_body(least_size_body(gradient, gradient_error), rounding, tolerance);
 }
 
 double work_limit(const ColumnLimit &l) {
@@ -127,24 +113,6 @@ double kept_limit(const ColumnLimit &l) {
 double end_limit(const ColumnLimit &l) {
     const FpEnvGuard guard;
     return unit_body(l, kCertificateStationarityFactor);
-}
-double end_limit(const ColumnLimit &l, double allowance) {
-    const FpEnvGuard guard;
-    return sum_body(l, kCertificateStationarityFactor, allowance);
-}
-
-ExactAllowance exact_allowance(SymCsrView hessian, std::span<const double> x,
-                               std::span<const double> lower, std::span<const double> upper,
-                               const SparseColumns &a, std::span<const double> y, Index column) {
-    const std::size_t n = x.size();
-    if (lower.size() != n || upper.size() != n || at(a.cols()) != n || at(hessian.n) != n ||
-        y.size() != at(a.rows) || column < 0 || at(column) >= n) {
-        throw std::invalid_argument(
-            fmt::format("dual limits: column {} with sizes {}, {}, {}, {}, {}, {} of {}", column, n,
-                        lower.size(), upper.size(), a.cols(), hessian.n, y.size(), a.rows));
-    }
-    const FpEnvGuard guard;
-    return allowance_body(hessian, x, lower, upper, a, y, column);
 }
 
 } // namespace hven::detail::cert
