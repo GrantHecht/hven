@@ -99,7 +99,7 @@ bool ReleaseLedger::write(const PlaceKey &place, Index label, const cert::Object
         line->iteration = iteration;
         return true;
     }
-    *line = {place, label, value.lo, value.hi, counters_.stretches, iteration, steps_, resets_};
+    *line = {place, label, value.lo, value.hi, stretch_, iteration, steps_, resets_};
     return true;
 }
 

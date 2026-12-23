@@ -339,9 +339,9 @@ endif()
 # HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
 # qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
-# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise). Every source since the 29th has stayed OUT of the PCH on
-# the unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
-# count".
+# qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise). Every source since
+# the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
+# docs/build.md, "History: the source count".
 set(_hven_expected_source_count 91)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)

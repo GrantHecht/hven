@@ -59,7 +59,7 @@ class PlaceKey {
     std::uint64_t high_ = 0;
 };
 
-/// About the table alone. No rule reads it.
+/// For the report alone. No rule reads it.
 struct LedgerCounters {
     std::int64_t lines_max = 0;            ///< the most lines at one time
     std::int64_t comparisons = 0;          ///< of a whole key
@@ -77,7 +77,7 @@ class ReleaseLedger {
     using Index = std::int64_t;
 
     /// 64 bytes a line and a table at most half full: 134 MB, and half as much again while it is
-    /// doubled for the last time.
+    /// doubled for the last time. Each phase has a ledger of its own.
     static constexpr std::size_t kMostLines = std::size_t{1} << 20;
 
     explicit ReleaseLedger(std::size_t most_lines = kMostLines) : most_(most_lines) {}
@@ -85,6 +85,7 @@ class ReleaseLedger {
     /// The value can be higher from here on, or is not compared: a step that raised the objective,
     /// a reset, a repair, the start of the phase.
     void begin_stretch() {
+        ++stretch_;
         ++counters_.stretches;
         steps_ = 0;
     }
@@ -139,7 +140,7 @@ class ReleaseLedger {
     // slot. With label -1: the first of them.
     [[nodiscard]] Line *find(const PlaceKey &place, Index label);
     [[nodiscard]] bool lower(const cert::ObjectiveRange &value, const Line &line) const {
-        return (line.stretch == counters_.stretches && line.steps < steps_) || value.hi < line.lo;
+        return (line.stretch == stretch_ && line.steps < steps_) || value.hi < line.lo;
     }
     [[nodiscard]] std::size_t slot_of(const PlaceKey &place) const {
         return static_cast<std::size_t>(place.low()) & (table_.size() - 1);
@@ -149,6 +150,7 @@ class ReleaseLedger {
     std::vector<Line> table_; // empty, or a power of two
     std::size_t lines_ = 0;
     std::size_t most_;
+    Index stretch_ = 0;        // lines of an earlier one are compared by their ends alone
     std::uint32_t steps_ = 0;  // counted ones, in this stretch
     std::uint32_t resets_ = 0; // that have moved x
     Index returned_ = -1;

@@ -67,8 +67,12 @@
 ///
 /// A release writes the working sides and its label into a ledger with the sum of the violations,
 /// and the same line is not used again unless that sum is lower, but for one time after a reset
-/// that moved x. So the phase does not go round in a circle of labels. If every label is passed
-/// over, the certificate is asked; without one the end is kInfeasibleUncertified.
+/// that moved x. So the phase does not go round in a circle of labels as long as the ledger has
+/// room, 2^20 lines; when it is full, only the iteration limit ends a circle. If every label is
+/// passed over, the certificate is asked. Without one the phase goes on where something is left to
+/// try: once in a solve an empty ledger, then an opening, a reset, the point with its variables
+/// clamped, a move of the row sides. If nothing is left the end is kInfeasibleUncertified. A
+/// barred label ends the phase at once only if no label was refused or the empty ledger is used.
 ///
 /// Limits of this version. The drift of the working rows is left uncorrected between resets.
 /// Nothing in the shipped engines calls this module yet, and a build with HVEN_FP_MODE=FAST does

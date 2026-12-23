@@ -542,7 +542,7 @@ class Solve {
     Ignored ignored_; // by the last ratio test
     Candidate within_{0, -1,
                       0};      // the largest reduced cost of the pass that is within the threshold
-    bool passed_over_ = false; // the pass tried a label
+    bool passed_over_ = false; // the pass tried a label, or the ledger refused one
 
     Index phase1_iterations_ = 0; // over all visits
     OptimalityState two_;

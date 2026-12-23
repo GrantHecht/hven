@@ -63,12 +63,12 @@
 /// bounded by the iteration limit alone. A label whose direction goes uphill off its side is put
 /// back before any step, and the labels of the factor take a Newton step first. If every label is
 /// passed over, once in a solve an empty ledger is begun and the smallest labels are taken, in and
-/// out, until the next real step. If they are all passed over after that too, the point is judged
-/// as it stands: a solve can still end so without an answer (ReducedCounters::stops_passed_over).
-/// The ledger has room for 2^20 lines. When it is
-/// full, nothing is passed over any more, and only the iteration limit ends a cycle: with the
-/// default limit that needs about 210000 variables, inequality rows and bounded variables in all.
-/// OptimalityCounters::releases_unrecorded tells.
+/// out, until the next real step; out only with a rate that is not small against the largest one.
+/// If they are all passed over after that too, the point is judged as it stands: a solve can still
+/// end so without an answer (ReducedCounters::stops_passed_over).
+/// The ledger has room for 2^20 lines. When it is full, nothing is passed over any more, and only
+/// the iteration limit ends a cycle: with the default limit that needs about 210000 variables,
+/// inequality rows and bounded variables in all. OptimalityCounters::releases_unrecorded tells.
 ///
 /// The ratio test passes over a side whose rate is within the rounding noise of the direction, but
 /// for those of the label that moves. Before "unbounded" these sides are read once with exact sums
