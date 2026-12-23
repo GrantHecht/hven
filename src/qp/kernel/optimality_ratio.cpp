@@ -67,9 +67,17 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
     out.stopped = true;
     out.binding = binding;
     out.limit = limit;
+    const bool by_rate = order == SideOrder::kLargestRate;
+    double least = kPivotTolerance * norm;
+    if (!by_rate) {
+        const Index largest = optimality_second_pass(sides, norm, limit, binding).blocker;
+        least = largest < 0
+                    ? least
+                    : std::max(least, kWeakRate * sides[static_cast<std::size_t>(largest)].rate);
+    }
     for (std::size_t c = 0; c < sides.size(); ++c) {
         const HardSide &s = sides[c];
-        if (!(s.rate >= kPivotTolerance * norm)) {
+        if (!(s.rate >= least)) {
             continue;
         }
         const double step = -s.residual / s.rate;
@@ -81,7 +89,6 @@ OptimalityRatio optimality_second_pass(std::span<const HardSide> sides, double n
         }
         const HardSide *best =
             out.blocker < 0 ? nullptr : &sides[static_cast<std::size_t>(out.blocker)];
-        const bool by_rate = order == SideOrder::kLargestRate;
         if (best == nullptr || (by_rate && s.rate > best->rate) ||
             ((!by_rate || s.rate == best->rate) && s.label < best->label)) {
             out.blocker = static_cast<Index>(c);

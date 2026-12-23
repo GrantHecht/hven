@@ -46,8 +46,7 @@ namespace hven::detail::kernel {
 namespace {
 
 constexpr double kInfeasibilityMargin = 10.0;
-constexpr double kWeakRate = 0x1p-20; // relative to the direction: phase1_weak_stop
-constexpr int kFinalCorrections = 2;  // attempts where an end point fails its tests
+constexpr int kFinalCorrections = 2; // attempts where an end point fails its tests
 constexpr Index kIterationFloor = 500;
 constexpr Index kIterationsPerLabel = 5;
 

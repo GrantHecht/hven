@@ -172,6 +172,18 @@ TEST(KernelOptimalityRatio, TheSmallestLabelCanDecide) {
     EXPECT_EQ(r.step, 1.0);
 }
 
+// But not a rate that is small beside the largest one of them.
+TEST(KernelOptimalityRatio, TheSmallestLabelIsNoWeakPivot) {
+    Sides sides{bound(4, 0.0, 4.0), bound(3, 0.0, 0x1p-18), bound(2, 0.0, 0x1p-19),
+                bound(1, 0.0, std::nextafter(0x1p-18, 0.0))};
+    EXPECT_EQ(optimality_ratio(sides, 4.0, {}, SideOrder::kSmallestLabel).blocker, 1);
+    sides = {bound(3, 0.0, 1e-10), bound(4, 0.0, 1.0)};
+    EXPECT_EQ(optimality_ratio(sides, 4.0, {}, SideOrder::kSmallestLabel).blocker, 1);
+    // A larger rate that the step does not reach does not count.
+    sides = {bound(3, 0.0, 1.0), bound(2, -1.0, 0x1p21), bound(4, 0.0, 2.0)};
+    EXPECT_EQ(optimality_ratio(sides, 0x1p21, {}, SideOrder::kSmallestLabel).blocker, 0);
+}
+
 // ---- the step to one side, and whether it may have length 0 ----
 
 TEST(KernelOptimalityRatio, TheStepToOneSide) {

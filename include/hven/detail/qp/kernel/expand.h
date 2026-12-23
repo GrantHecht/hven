@@ -30,6 +30,8 @@ using basis::Index;
 /// smallest pivot of an exchange, and the size above which a shift counts as nontrivial.
 inline constexpr double kPivotTolerance = 3.7e-11;
 inline constexpr double kNontrivialShift = 3.7e-11;
+/// A rate below this part of a larger one makes a weak pivot beside it.
+inline constexpr double kWeakRate = 0x1p-20;
 
 /// The length K of the first expanding sequence, and what each completed sequence adds to it.
 inline constexpr Index kExpandLength = 5;
@@ -85,12 +87,15 @@ struct RatioTest {
     double step = 0.0;  ///< read only if blocker >= 0
 };
 /// Which of the sides that a step may end at it ends at. Ties of the rate go to the smallest label.
+/// kSmallestLabel leaves out the sides whose rate is below kWeakRate times the largest of them: the
+/// smallest label can have the smallest pivot. No proof rests on this order. What bounds the
+/// releases is the ledger, whatever side a step ends at (release_ledger.h).
 enum class SideOrder : std::uint8_t { kLargestRate, kSmallestLabel };
 /// Pass 1 finds the longest step at which every side stays within its tolerance. Pass 2 takes,
 /// among the sides reached by then, the one with the largest rate, ties to the smallest label. The
 /// step goes exactly to a bound; to a row side it is at least the minimum step and at most the
 /// limit. A side whose distance over rate overflows takes part in neither pass. In the other order
-/// pass 2 takes the smallest label of them.
+/// pass 2 takes the smallest label (SideOrder).
 [[nodiscard]] RatioTest ratio_test(std::span<const HardSide> sides,
                                    SideOrder order = SideOrder::kLargestRate);
 /// Pass 2 alone, for the limit that side `binding` >= 0 gave. That side takes part whatever the

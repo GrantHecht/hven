@@ -68,6 +68,11 @@ RatioTest second_pass(std::span<const HardSide> sides, double limit, Index bindi
     RatioTest out;
     out.binding = binding;
     out.limit = limit;
+    double least = 0.0;
+    if (!by_rate) {
+        const Index largest = second_pass(sides, limit, binding).blocker;
+        least = kWeakRate * sides[static_cast<std::size_t>(largest)].rate;
+    }
     double reach = 0.0;
     for (std::size_t c = 0; c < sides.size(); ++c) {
         const double step = side_reached(sides[c]);
@@ -75,6 +80,9 @@ RatioTest second_pass(std::span<const HardSide> sides, double limit, Index bindi
         // too; the ordinary flags may round the two quotients differently.
         if (static_cast<Index>(c) != binding &&
             !(is_finite(step) && is_finite(tolerance_reached(sides[c])) && step <= limit)) {
+            continue;
+        }
+        if (sides[c].rate < least) {
             continue;
         }
         const bool better =
