@@ -104,6 +104,42 @@ TEST_F(FinishedPointSeams, APointBeyondTheToleranceIsNotOptimalAfterAMove) {
     EXPECT_NEAR(r.finished->caps.rows.violation_absolute, 1.5375e-9, 1e-15);
 }
 
+// min 6e-9 x - x^2 / 2 with the row x >= 0, ended at 0 and then taken to 4e-9: that is off the side
+// of the row, which holds nothing there. The gradient is within the tolerance without it. But the
+// objective curves downwards, and there is no strict minimizer to certify.
+TEST_F(FinishedPointSeams, ARowOffItsSideCertifiesNoStrictMinimizer) {
+    Qp row{{{1.0}}, {{0.0, kInf}}, {{-kInf, kInf}}};
+    row.cost = {6e-9};
+    KernelInput in = row.input();
+    in.hessian = {1, outer.data(), inner.data(), value.data()};
+    in.optimality_tolerance = 1e-9;
+    in.feasibility_tolerance = 1e-9;
+    KernelOptions options;
+    options.dual_rule = hven::detail::cert::DualRule::kOwnGradient;
+    KernelStart start; // the row holds x
+    start.kind = StartKind::kWarm;
+    start.labels.state = {LabelState::kBasic, LabelState::kNonbasic};
+    start.labels.side.assign(2, NonbasicSide::kLower);
+    double move = 0.0;
+    Phase::on_finished_point = [&](std::span<double> x) { x[0] += move; };
+    KernelResult r = minimize(in, start, options);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.x, Point{0.0});
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_EQ(r.finished->report, SecondOrder::kCertifiedStrict);
+
+    move = 4e-9;
+    r = minimize(in, start, options);
+    EXPECT_EQ(r.x, Point{4e-9});
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_TRUE(r.finished->caps.passed());
+    EXPECT_EQ(r.finished->caps.by_column.rows_off_side, 1);
+    EXPECT_EQ(r.row_multipliers, Point{0.0});
+    EXPECT_NE(r.finished->report, SecondOrder::kCertifiedStrict);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+}
+
 TEST_F(FinishedPointSeams, AnAnswerThatIsNoReadingEndsInAnError) {
     CapsOutcome outcome = CapsOutcome::kUnsupported;
     Phase::on_caps = [&](TerminalCaps &c) { c.outcome = outcome; };

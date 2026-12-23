@@ -10,6 +10,7 @@
 #include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_certificate.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/multiplier_bound.h>
@@ -65,6 +66,9 @@ struct TerminalPoint {
     std::span<const double> price;      ///< pi, by row
     double feasibility_tolerance = 0.0;
     double dual_tolerance = 0.0; ///< of a multiplier at scale 1
+    /// With another rule than kOneScale read_terminal_caps() reads the tests by column (see there).
+    DualRule dual_rule = DualRule::kOneScale;
+    double optimality_tolerance = 0.0; ///< of the rules by column: the tolerance of dual_limits.h
 };
 
 enum class CapsOutcome : std::uint8_t {
@@ -176,6 +180,22 @@ struct Enclosed {
     [[nodiscard]] bool formed() const { return is_finite(lo); }
 };
 
+/// Of the tests by column only.
+struct ColumnTests {
+    Index rows_wrong_sign = 0; ///< y_i set to 0 in step (a)
+    Index rows_off_side = 0;   ///< in step (b)
+    Index failed = 0;          ///< columns
+    /// Of these, the ones that would pass with F_j in place of the smaller F0_j.
+    Index beyond_exact_limit = 0;
+    /// Columns that pass only because F0_j has gamma_{p+2} in place of one unit.
+    Index by_solve_room = 0;
+    double largest_exact_allowance = 0.0; ///< F0_j, over the columns that were summed exactly
+    /// The smaller F0_j alone has refused the point.
+    [[nodiscard]] bool only_beyond_exact_limit() const {
+        return failed > 0 && failed == beyond_exact_limit;
+    }
+};
+
 struct TerminalCaps {
     CapsOutcome outcome = CapsOutcome::kUnsupported;
     PointDefect defect = PointDefect::kNone;
@@ -188,6 +208,7 @@ struct TerminalCaps {
     CapReading sign;                  ///< 2
     StationarityReading stationarity; ///< 3
     CapReading complementarity;       ///< 4
+    ColumnTests by_column;
 
     /// t: dual_tolerance s, rounded down; NaN if an entry of H x or its error bound is not finite.
     double tolerance = std::numeric_limits<double>::quiet_NaN();
@@ -240,6 +261,35 @@ struct TerminalCaps {
 ///      lower bound of |q(x)| that TerminalCaps::objective gives; a NaN if 2 q(x) is not finite.
 /// Tests 2 and 3 fail if t is not finite, test 4 if e4 is not finite. Both tolerances must be
 /// finite and > 0; that is not tested here.
+///
+/// BY COLUMN. With another `dual_rule` than kOneScale test 1 stays, and in place of the others
+/// there is one test of every column, with m_j, F_j and the limits of dual_limits.h for
+/// `optimality_tolerance`. First, in this order:
+///   (a) y_i as in (i), but only the slack of a row whose sides differ is asked where it stands:
+///   its
+///       y_i is 0 where it is not working, and also if it has the wrong sign there, whatever its
+///       size. That of a row with equal sides is 0 only with a basic slack.
+///   (b) y_i = 0 if rows_off_side() finds the row off the side that y_i weights.
+/// Then, with this y, for every column with lower < upper and rho_j as in test 3:
+///   |rho_j in double| <= 10 m_j if F_j <= m_j, and otherwise the exact rho_j is at most
+///   10 m_j + min(F_j, F0_j), F0_j being ExactAllowance::room.
+/// A column that fails counts for test 3. But if the rows of (a) or those of (b) had more than m_j
+/// in the worst such column, sum |a_ij y_i|, the larger of the two shares names test 2 for (a) and
+/// test 4 for (b). The worst one has the largest rho_j / m_j. So at most one of the tests 2, 3
+/// and 4 is in `failed`, and `holds` says no more than that. Of their readings
+///   - `sign.size` is the largest |y_i| dropped in (a), with its label;
+///   - `stationarity` is that of the worst column, one that fails before every one that passes,
+///   with
+///     `floor` = F_j and `relative` = rho_j / m_j; `largest` is that of all rho_j;
+///   - `complementarity.size` is the sum of |y_i| times the distance of row i over the rows that
+///     keep a multiplier. It has no limit: each row is within that of its side;
+///   - the limits are NaN and the quotients of tests 2 and 4 +inf; `formed` speaks of the sizes.
+/// `tolerance` and `scale` are as above and nothing reads them. The working side of a row is weak
+/// if |a_ij y_i| <= 10 m_j in every column, that of a column if |z_j| <= 10 m_j. `weakly_active` is
+/// read AFTER (a) and (b): a row that has lost its multiplier holds nothing.
+/// What a point that passes solves exactly is a problem with other costs and row sides only: c_j
+/// changed by at most 10 m_j + F_j, the sides by at most the limit of test 1. That is a backward
+/// error; it says nothing about the distance to a minimizer of the given problem.
 ///
 /// y and z receive the pair that tests 3 and 4 have read, with kPassed and kFailed; with every
 /// other outcome both are all 0, because a part of a multiplier vector says nothing. With

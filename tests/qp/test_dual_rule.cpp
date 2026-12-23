@@ -16,6 +16,7 @@
 namespace {
 
 using namespace hven::detail::kernel;
+using hven::detail::cert::DualRule;
 using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Point = std::vector<double>;
@@ -63,6 +64,28 @@ TEST(DualTolerance, WithOneScaleTheSecondPhaseWorksToTenTimesTheTolerance) {
         EXPECT_EQ(r.status, KernelStatus::kOptimal);
         EXPECT_EQ(r.x, Point{released ? -1.0 : 1.0});
         EXPECT_EQ(r.optimality.released, released ? 1 : 0);
+    }
+}
+
+// ---- the tests of the finished point -----------------------------------------------------------
+
+// min K b - d s with both in [0, 1], from 0. With one scale K hides that s should be 1, also if d
+// is only five times what the column of s allows.
+TEST(DualRules, ALargeCostElsewhereDoesNotMakeAPointOptimal) {
+    Qp q{{}, {}, {{0.0, 1.0}, {0.0, 1.0}}};
+    for (const double d : {1e-3, 5e-8}) {
+        SCOPED_TRACE(d);
+        q.cost = {1e12, -d};
+        KernelInput in = q.input();
+        in.optimality_tolerance = kTol;
+        KernelOptions options;
+        KernelResult r = minimize(in, {}, options);
+        EXPECT_EQ(r.status, KernelStatus::kOptimal);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
+        options.dual_rule = DualRule::kOwnGradient;
+        r = minimize(in, {}, options);
+        EXPECT_EQ(r.status, KernelStatus::kInexact);
+        EXPECT_EQ(r.x, (Point{0.0, 0.0}));
     }
 }
 

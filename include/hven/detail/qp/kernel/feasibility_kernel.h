@@ -12,6 +12,7 @@
 
 #include <hven/detail/qp/kernel/basis_layer.h>
 #include <hven/detail/qp/kernel/crash.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/expand.h>
 #include <hven/detail/qp/kernel/finished_point.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
@@ -169,6 +170,8 @@ struct KernelOptions {
     Index superbasic_limit = 1000;
     /// The order in which the optimality phase releases sides.
     PriceRule price_rule = PriceRule::kColumnNorm;
+    /// What the multipliers of the optimality phase are measured with. No public option leads here.
+    cert::DualRule dual_rule = cert::DualRule::kOneScale;
     /// The optimality phase ends only on multipliers and directions of fresh factors: where they
     /// were updated, the basis is factorized anew first and the end is asked for once more. So does
     /// phase 1 before a move of the row sides. For tests and measurements it can be off.

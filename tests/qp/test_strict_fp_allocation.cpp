@@ -384,6 +384,15 @@ TEST_F(StrictAllocation, TheTestsOfAnEnd) {
     EXPECT_EQ(order, SecondOrder::kConvex);
     EXPECT_GE(n.calls, 8);
     EXPECT_EQ(n.guarded, 0);
+
+    // By column. The bound of column 1 holds with the multiplier 1, and column 0 is summed exactly.
+    in.dual_rule = DualRule::kOwnGradient;
+    in.optimality_tolerance = 1e-9;
+    const Count by_column = run([&] { caps = read_terminal_caps(in, y, z); });
+    EXPECT_TRUE(caps.passed());
+    EXPECT_EQ(caps.exact_columns, 1);
+    EXPECT_GT(by_column.calls, 0);
+    EXPECT_EQ(by_column.guarded, 0);
 }
 
 // M = (4, 2; 2, 5).

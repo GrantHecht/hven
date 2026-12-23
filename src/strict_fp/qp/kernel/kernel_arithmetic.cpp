@@ -415,6 +415,33 @@ HVEN_CERT_NOINLINE RowTest rows_body(const ScaledRows &rows, std::span<const dou
     return out;
 }
 
+HVEN_CERT_NOINLINE void off_side_body(const ScaledRows &rows, std::span<const double> x,
+                                      double ftol, std::span<const double> y,
+                                      std::span<std::uint8_t> off, std::span<double> distance) {
+    ExactAccumulator sum;
+    for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
+        off[i] = 0;
+        distance[i] = 0.0;
+        if (y[i] == 0.0) {
+            continue;
+        }
+        const double stored = y[i] > 0.0 ? rows.lower[i] : rows.upper[i];
+        if (std::isinf(stored)) {
+            off[i] = 1;
+            distance[i] = std::numeric_limits<double>::infinity();
+            continue;
+        }
+        const double side = std::scalbn(stored, -rows.exponent[i]);
+        for (const bool below : {true, false}) {
+            violation_sum(rows, i, x, side, below, -rows.exponent[i], sum);
+            const double v = value_up(sum);
+            distance[i] =
+                std::isnan(v) ? std::numeric_limits<double>::infinity() : std::max(distance[i], v);
+        }
+        off[i] = distance[i] <= limit_of(size_of(rows, i, x), side, ftol) ? 0 : 1;
+    }
+}
+
 HVEN_CERT_NOINLINE bool improve_body(const RowTest &before, const RowTest &after) {
     return after.worst < before.worst;
 }
@@ -715,6 +742,18 @@ RowChange read_change(const ScaledRows &rows, std::span<const double> x,
     check_size(x_new.size(), x.size(), "the new point");
     const FpEnvGuard guard;
     return change_body(rows, x, x_new, feasibility_tolerance);
+}
+
+void rows_off_side(const ScaledRows &rows, std::span<const double> x, double feasibility_tolerance,
+                   std::span<const double> y, std::span<std::uint8_t> off,
+                   std::span<double> distance) {
+    check_rows(rows);
+    const std::size_t m = rows.exponent.size();
+    check_size(y.size(), m, "the multipliers");
+    check_size(off.size(), m, "off");
+    check_size(distance.size(), m, "the distances");
+    const FpEnvGuard guard;
+    off_side_body(rows, x, feasibility_tolerance, y, off, distance);
 }
 
 bool rows_improve(const RowTest &before, const RowTest &after) {

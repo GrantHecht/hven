@@ -121,6 +121,15 @@ struct EndPoint {
                                       std::span<const double> lower, std::span<const double> upper,
                                       double feasibility_tolerance);
 
+/// Of every row with y_i != 0: how far x is from the side that y_i weights, the lower one if
+/// y_i > 0, to either side of it. `distance` is the exact |a_i'x - side| in the caller's units,
+/// rounded up, and `off` is 1 if it is more than the limit that read_rows has for a violation of
+/// this side. A side that is not there is infinitely far. Both are 0 for the other rows.
+/// @throws std::invalid_argument if the sizes differ.
+void rows_off_side(const ScaledRows &rows, std::span<const double> x, double feasibility_tolerance,
+                   std::span<const double> y, std::span<std::uint8_t> off,
+                   std::span<double> distance);
+
 /// What read_rows found, in the caller's units. The row is the one with the largest quotient of
 /// violation and limit.
 struct RowTest {
