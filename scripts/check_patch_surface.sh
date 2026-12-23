@@ -13,6 +13,9 @@
 #   - anything under tests/solver/fixtures/options_dump/ (the stable options-dump fixtures), except
 #     the declared default lines;
 #   - a sizeof pin: an added or removed line, anywhere, matching `static_assert(sizeof(`;
+#     of these only a removed line fails the range. An edited or moved pin is a removed line too,
+#     and the message says which it is. A pin removed or edited can hide a layout that moved; a pin
+#     only added cannot, it constrains more. Lines are read as text: a pin in a comment counts;
 #   - anything under tests/compat/manifest/ (the released ABI manifests).
 # Declared default changes: HEAD's tests/compat/declared_default_changes.txt lists, per member,
 # the header initializer and the options-dump line before and after (format in
@@ -97,10 +100,61 @@ if [ -s "$WORK/decl_headers" ]; then
     [ $rc -le 1 ] || { echo "check_patch_surface: declaration check failed to run" >&2; exit 2; }
     [ $rc -eq 0 ] || while IFS= read -r l; do offend "$l"; done <<< "$out"
 fi
-git -C "$REPO" diff --no-renames -U0 "$BASE" "$HEAD" > "$WORK/diff" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
-grep -Ev '^(\+\+\+|---) ' "$WORK/diff" |
-    grep -E '^[+-].*static_assert[[:space:]]*\([[:space:]]*sizeof[[:space:]]*\(' > "$WORK/pins" || true
-while IFS= read -r l; do offend "a sizeof pin moves: $l"; done < "$WORK/pins"
+# The sizeof pins. Only a removed pin line decides the verdict; the added ones serve the message.
+# Same type: the same text between the parentheses of `sizeof(`, whitespace normalized. A pin moved
+# to another file is refused as removed there: it may be compiled under other conditions.
+git -C "$REPO" diff --no-renames --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -U0 "$BASE" "$HEAD" > "$WORK/diff" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
+python3 -I - "$WORK/diff" > "$WORK/pins" << 'EOF' || { echo "check_patch_surface: the sizeof pin check failed to run" >&2; exit 2; }
+import re
+import sys
+
+PIN = re.compile(r'static_assert\s*\(\s*sizeof\s*\(')
+
+
+def pinned_type(text, start):
+    """The argument of `sizeof(` that opens just before `start`; the rest of the line if it is not
+    closed there."""
+    depth = 1
+    for i in range(start, len(text)):
+        depth += {'(': 1, ')': -1}.get(text[i], 0)
+        if depth == 0:
+            return ' '.join(text[start:i].split())
+    return ' '.join(text[start:].split())
+
+
+removed, added = [], []  # (file, line text, types pinned on it)
+path = {'-': '', '+': ''}
+left = {'-': 0, '+': 0}  # lines the current hunk still has: a header is only read outside a hunk
+with open(sys.argv[1], encoding='utf-8', errors='replace', newline='\n') as diff:
+    for line in diff:
+        sign, text = line[:1], line[1:]
+        if left.get(sign, 0) > 0:
+            left[sign] -= 1
+            types = {pinned_type(text, m.end()) for m in PIN.finditer(text)}
+            if types:
+                pins = removed if sign == '-' else added
+                pins.append((path[sign], ' '.join(text.split()), types))
+        elif line.startswith(('--- ', '+++ ')):
+            path[sign] = line[4:].strip().strip('"')[2:]
+        elif line.startswith('@@ '):
+            old, new = re.match(r'@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@', line).groups()
+            left = {'-': int(old or 1), '+': int(new or 1)}
+
+for file, text, types in removed:
+    same_type = [a for a in added if a[2] & types]
+    here = [a for a in same_type if a[0] == file]
+    identical = [a for a in same_type if a[1] == text]
+    if here:
+        print(f'a sizeof pin is edited in {file}: {text} -> {here[0][1]}')
+    elif identical:
+        print(f'a sizeof pin is removed from {file}: {text} (the identical line is added in {identical[0][0]})')
+    elif same_type:
+        print(f'a sizeof pin is removed from {file}: {text} '
+              f'(another pin of the same type is added in {same_type[0][0]}: {same_type[0][1]})')
+    else:
+        print(f'a sizeof pin is removed from {file}: {text}')
+EOF
+while IFS= read -r l; do offend "$l"; done < "$WORK/pins"
 
 if [ $bad -ne 0 ]; then
     echo "check_patch_surface: $1..$2 FAILS the patch rule"

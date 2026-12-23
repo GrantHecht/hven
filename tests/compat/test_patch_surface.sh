@@ -46,6 +46,17 @@ case_() {
     fi
 }
 
+# says_ <name> <text>: the output of case <name> contains <text>, so it failed for that reason.
+says_() {
+    if grep -qF -- "$2" "$WORK/$1.out"; then
+        echo "ok   $1 says: $2"
+    else
+        echo "FAIL $1: the output does not say: $2"
+        sed 's/^/    /' "$WORK/$1.out"
+        failures=$((failures + 1))
+    fi
+}
+
 # case2_ <name> <shell edit>: a range the script must refuse as a malformed declaration (exit 2).
 case2_() {
     local name=$1 edit=$2 r="$WORK/$1"
@@ -79,10 +90,31 @@ case_ stable-header-token-change fail \
 case_ stable-header-added fail "printf 'struct T {};\n' > include/hven/solver/t.h"
 case_ options-dump-fixture-change fail "printf 'a = 2\n' > tests/solver/fixtures/options_dump/sqp_default.txt"
 case_ sizeof-pin-change fail "printf 'static_assert(sizeof(S) == 8);\n' > tests/solver/test_options_dump.cpp"
+says_ sizeof-pin-change "a sizeof pin is edited in tests/solver/test_options_dump.cpp: static_assert(sizeof(S) == 4); -> static_assert(sizeof(S) == 8);"
 case_ manifest-change fail "printf 'layout sizeof hven::S 8\n' > tests/compat/manifest/v0.2.0.txt"
 
 case_ options-dump-fixture-moved-away fail \
     "git mv tests/solver/fixtures/options_dump/sqp_default.txt docs/sqp_default.txt"
+
+# A sizeof pin may be added, on its own or beside other changes; one that was there may not be
+# removed, edited or moved, in any directory.
+PINS=tests/solver/test_options_dump.cpp
+case_ sizeof-pin-added pass "printf 'static_assert(sizeof(T) == 8);\n' >> $PINS"
+case_ sizeof-pin-added-with-other-changes pass \
+    "printf 'struct T { long a; };\nstatic_assert(sizeof(T) == 8);\nint f() { return 2; }\n' > src/f.cpp && printf '# Options reference\nmore\n' > docs/options-reference.md"
+case_ sizeof-pin-added-in-a-stable-header fail "printf 'static_assert(sizeof(S) == 4);\n' >> include/hven/solver/s.h"
+says_ sizeof-pin-added-in-a-stable-header "the stable header include/hven/solver/s.h changes"
+case_ sizeof-pin-removed fail "printf '// none\n' > $PINS"
+says_ sizeof-pin-removed "a sizeof pin is removed from $PINS: static_assert(sizeof(S) == 4);"
+case_ sizeof-pin-removed-another-type-added fail "printf 'static_assert(sizeof(T) == 8);\n' > $PINS"
+says_ sizeof-pin-removed-another-type-added "a sizeof pin is removed from $PINS: static_assert(sizeof(S) == 4);"
+case_ sizeof-pin-removed-and-added-elsewhere fail \
+    "printf '// none\n' > $PINS && printf 'static_assert(sizeof( S ) == 8);\n' >> src/f.cpp"
+says_ sizeof-pin-removed-and-added-elsewhere "(another pin of the same type is added in src/f.cpp: static_assert(sizeof( S ) == 8);)"
+case_ sizeof-pin-moved fail "printf '// none\n' > $PINS && printf 'static_assert(sizeof(S) == 4);\n' >> src/f.cpp"
+says_ sizeof-pin-moved "(the identical line is added in src/f.cpp)"
+case_ sizeof-pin-commented-out fail "printf '// static_assert(sizeof(S) == 4);\n' > $PINS"
+says_ sizeof-pin-commented-out "a sizeof pin is edited in $PINS"
 
 # Declared default changes: until 1.0 a patch may change a default value, only if declared, in the
 # header, the options-dump fixture and the CHANGELOG alike.
