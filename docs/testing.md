@@ -1886,6 +1886,10 @@ chosen place shows what is said of the point there, not that the loop would have
   curvature, before the second chance. Its multiplier was beyond the tolerance when it was released, so only rounding
   leads there. The same holds where its curvature has a sign and it is refused before it has moved: then it is held at
   its minimizer, and does not go back as by column.
+* A label that is released when no other is left stays the last one if new factors are made and the same label is
+  released again in the same iteration (`MayNotJoin.TheLastIsStillTheLastOnFreshFactors`). That this holds for no other
+  label, and not in a later iteration, has no test. Without either limit such a label would go back once more before the
+  second chance, where the solve now ends.
 * At the minimizer along its line, where a label gets no bound or finds the factor full, it is held. It is marked as
   one not to be tried again in the same place only if it had been held before and has not moved. No test shows what
   a mark on the others would do. Such a label is wanted again there only if its multiplier is still beyond the limit
