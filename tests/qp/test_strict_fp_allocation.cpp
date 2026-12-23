@@ -27,6 +27,7 @@
 
 #include <hven/detail/qp/kernel/derived_sides.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/dual_limits.h>
 #include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -317,6 +318,23 @@ TEST_F(StrictAllocation, TheMultiplierBound) {
     EXPECT_GT(solved, 0.0);
     EXPECT_GE(n.calls, 2); // the work was done
     EXPECT_GT(e, 0.0);
+    EXPECT_EQ(n.guarded, 0);
+}
+
+TEST_F(StrictAllocation, TheLimitsOfAColumn) {
+    const std::array<Index, 2> start{0, 1};
+    const std::array<Index, 1> index{0};
+    const std::array<double, 1> one{1.0};
+    const std::array<double, 1> low{0.0};
+    double sum = 0.0;
+    const Count n = run([&] {
+        const SparseColumns a{1, start, index, one};
+        const SymCsrView h{1, start.data(), index.data(), one.data()};
+        const ColumnLimit l = column_limit(a, 0, 1.0, 0.0, one, 1e-9, DualRule::kOwnTerms);
+        const ExactAllowance e = exact_allowance(h, one, low, low, a, one, 0);
+        sum = work_limit(l) + newton_limit(l) + kept_limit(l) + end_limit(l) + end_limit(l, e.room);
+    });
+    EXPECT_GT(sum, 0.0); // the work was done
     EXPECT_EQ(n.guarded, 0);
 }
 
