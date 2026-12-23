@@ -113,6 +113,7 @@ set(_hven_qp_kernel_sources
     qp/kernel/reduced_space.cpp      # the labels that move together in phase 2 (solve.h)
     qp/kernel/reduced_start.cpp      # detail/qp/kernel/reduced_start.h: the first factor
     qp/kernel/search_direction.cpp   # detail/qp/kernel/search_direction.h: directions of phase 2
+    qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
     sqp/kernel_qp_adapter.cpp        # detail/sqp/kernel_qp_adapter.h: the kernel for a QpProblem
 )
 if(NOT HVEN_FP_MODE STREQUAL "FAST")
@@ -333,16 +334,16 @@ endif()
 # per candidate certificate that passes the walk's rounded filter; the QP kernel's basis
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
 # OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
-# qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, OUT of
-# the PCH on the same footing, and out of a build with HVEN_FP_MODE=FAST; its optimality phase
-# added qp/kernel/optimality_ratio.cpp, qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp,
-# qp/kernel/reduced_hessian_run.cpp, qp/kernel/finished_point.cpp,
-# qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
+# qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, and
+# later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing, and out of a build with
+# HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
+# qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
+# qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
 # qp/kernel/reduced_space.cpp, likewise; its connection to QpProblem added
-# sqp/kernel_qp_adapter.cpp, likewise). Every source since the
-# 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history is in
-# docs/build.md, "History: the source count".
-set(_hven_expected_source_count 90)
+# sqp/kernel_qp_adapter.cpp, likewise). Every source since the 29th has stayed OUT of the PCH on
+# the unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
+# count".
+set(_hven_expected_source_count 91)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

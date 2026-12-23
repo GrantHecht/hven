@@ -288,12 +288,26 @@ RowSize size_of(const ScaledRows &rows, std::size_t i, std::span<const double> x
     }
     return out;
 }
-double limit_of(const RowSize &row, double side, double ftol) {
-    const double k = (row.terms + 1.0) * kUnitRoundoff; // exact
-    const double gamma = std::max(0.0, div_dn(k, sub_up(1.0, k)));
-    const double rounding = product_dn(gamma, sum_dn(row.weighted, std::fabs(side)));
+// gamma_{terms+1}
+double gamma_dn(double terms) {
+    const double k = (terms + 1.0) * kUnitRoundoff; // exact
+    return std::max(0.0, div_dn(k, sub_up(1.0, k)));
+}
+// The part of a limit that covers the rounding of x and of the row.
+double rounding_of(const RowSize &row, double side) {
+    const double rounding = product_dn(gamma_dn(row.terms), sum_dn(row.weighted, std::fabs(side)));
     const double underflow = product_dn(sum_dn(row.terms, row.sum), kEtaSubnormal);
-    return sum_dn(ftol, sum_dn(rounding, underflow));
+    return sum_dn(rounding, underflow);
+}
+double limit_of(const RowSize &row, double side, double ftol) {
+    return sum_dn(ftol, rounding_of(row, side));
+}
+
+HVEN_CERT_NOINLINE double crossed_row_body(double terms, double l, double u, double ftol) {
+    const double rounding = product_dn(gamma_dn(terms), std::min(std::fabs(l), std::fabs(u)));
+    // Without a rounding term the sum is below ftol, and a point can miss both sides by ftol.
+    const double limit = std::max(2.0 * ftol, 2.0 * sum_dn(ftol, rounding));
+    return std::min(limit, std::numeric_limits<double>::max());
 }
 
 HVEN_CERT_NOINLINE RowChange change_body(const ScaledRows &rows, std::span<const double> x,
@@ -422,6 +436,80 @@ HVEN_CERT_NOINLINE void lower_body(const ScaledRows &rows, std::span<const doubl
     }
 }
 
+HVEN_CERT_NOINLINE Index move_body(const ScaledRows &rows, double ftol, std::span<double> lower,
+                                   std::span<double> upper) {
+    Index changed = 0;
+    for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
+        // One double down covers the rounding of the product and that of a subnormal result.
+        const double scaled = std::scalbn(kRowSideMove * ftol, rows.exponent[i]);
+        if (!std::isfinite(scaled) || !(scaled > 0.0)) {
+            continue;
+        }
+        const double move = pred(scaled);
+        const double l = rows.lower[i];
+        const double u = rows.upper[i];
+        if (std::isfinite(l) && std::isfinite(l - move)) {
+            const double moved = std::min(lower[i], -end_dn(-l, move));
+            changed += moved != lower[i] ? 1 : 0;
+            lower[i] = moved;
+        }
+        if (std::isfinite(u) && std::isfinite(u + move)) {
+            const double moved = std::max(upper[i], end_dn(u, move));
+            changed += moved != upper[i] ? 1 : 0;
+            upper[i] = moved;
+        }
+    }
+    return changed;
+}
+
+// Lowers a tolerance of the stored row to `limit`, which is in the caller's units.
+void lower_to(double &tolerance, double limit, int exponent) {
+    tolerance = std::min(tolerance, std::scalbn(limit, exponent));
+}
+
+HVEN_CERT_NOINLINE void at_move_body(const ScaledRows &rows, std::span<const double> x, double ftol,
+                                     std::span<double> tolerance_lower,
+                                     std::span<double> tolerance_upper) {
+    const double rest = product_dn(kRowSideRest, ftol);
+    for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
+        const RowSize size = size_of(rows, i, x);
+        for (const bool below : {true, false}) {
+            const double stored = below ? rows.lower[i] : rows.upper[i];
+            if (!std::isinf(stored)) {
+                const double side = std::scalbn(stored, -rows.exponent[i]);
+                lower_to((below ? tolerance_lower : tolerance_upper)[i],
+                         sum_dn(rest, rounding_of(size, side)), rows.exponent[i]);
+            }
+        }
+    }
+}
+
+HVEN_CERT_NOINLINE void moved_body(const ScaledRows &rows, std::span<const double> lower,
+                                   std::span<const double> upper, std::span<const double> x,
+                                   double ftol, bool moved, std::span<double> tolerance_lower,
+                                   std::span<double> tolerance_upper) {
+    const double rest = product_dn(kRowSideRest, ftol);
+    for (std::size_t i = 0; i < rows.exponent.size(); ++i) {
+        const RowSize size = size_of(rows, i, x);
+        const bool crossed = rows.lower[i] > rows.upper[i];
+        for (const bool below : {true, false}) {
+            const double stored = below ? rows.lower[i] : rows.upper[i];
+            if (std::isinf(stored)) {
+                continue;
+            }
+            // Outwards from the caller's side.
+            const double beyond = below ? sub_up(stored, lower[i]) : sub_up(upper[i], stored);
+            const double distance =
+                crossed ? succ(std::scalbn(std::max(0.0, beyond), -rows.exponent[i]))
+                        : mul_up(kRowSideMove, ftol);
+            const double limit = limit_of(size, std::scalbn(stored, -rows.exponent[i]), ftol);
+            const bool same = !crossed && !moved;
+            lower_to((below ? tolerance_lower : tolerance_upper)[i],
+                     same ? limit : std::max(sub_dn(limit, distance), rest), rows.exponent[i]);
+        }
+    }
+}
+
 HVEN_CERT_NOINLINE RowViolation violation_body(const ScaledRows &rows, std::span<const double> x,
                                                std::span<const double> lower,
                                                std::span<const double> upper) {
@@ -473,23 +561,17 @@ HVEN_CERT_NOINLINE Index clamped_body(std::span<const double> x, double alpha,
     return count;
 }
 
-HVEN_CERT_NOINLINE double margin_body(std::span<const double> weight, std::span<const double> side,
-                                      double ftol, double factor) {
-    double sum = 0.0;
-    for (std::size_t i = 0; i < weight.size(); ++i) {
-        if (weight[i] != 0.0) {
-            const double tolerance = mul_up(ftol, std::max(1.0, std::fabs(side[i])));
-            sum = add_up(sum, mul_up(std::fabs(weight[i]), tolerance));
-        }
-    }
-    return mul_up(factor, sum); // infinite if anything overflowed: succ keeps an infinity
-}
-
 } // namespace
 
 PairOrder read_pair(double lower, double upper, double tolerance) {
     const FpEnvGuard guard;
     return pair_body(lower, upper, tolerance);
+}
+
+double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
+                             double feasibility_tolerance) {
+    const FpEnvGuard guard;
+    return crossed_row_body(static_cast<double>(terms), lower, upper, feasibility_tolerance);
 }
 
 double snap_value(double lower, double upper) {
@@ -570,6 +652,39 @@ void lower_tolerances(const ScaledRows &rows, std::span<const double> x,
     lower_body(rows, x, feasibility_tolerance, tolerance_lower, tolerance_upper);
 }
 
+Index move_row_sides(const ScaledRows &rows, double feasibility_tolerance, std::span<double> lower,
+                     std::span<double> upper) {
+    check_rows(rows);
+    check_size(lower.size(), rows.exponent.size(), "the present lower sides");
+    check_size(upper.size(), rows.exponent.size(), "the present upper sides");
+    const FpEnvGuard guard;
+    return move_body(rows, feasibility_tolerance, lower, upper);
+}
+
+void lower_tolerances_at_move(const ScaledRows &rows, std::span<const double> x,
+                              double feasibility_tolerance, std::span<double> tolerance_lower,
+                              std::span<double> tolerance_upper) {
+    check_rows(rows);
+    check_size(tolerance_lower.size(), rows.exponent.size(), "the lower tolerances");
+    check_size(tolerance_upper.size(), rows.exponent.size(), "the upper tolerances");
+    const FpEnvGuard guard;
+    at_move_body(rows, x, feasibility_tolerance, tolerance_lower, tolerance_upper);
+}
+
+void lower_moved_tolerances(const ScaledRows &rows, std::span<const double> lower,
+                            std::span<const double> upper, std::span<const double> x,
+                            double feasibility_tolerance, bool moved,
+                            std::span<double> tolerance_lower, std::span<double> tolerance_upper) {
+    check_rows(rows);
+    check_size(lower.size(), rows.exponent.size(), "the present lower sides");
+    check_size(upper.size(), rows.exponent.size(), "the present upper sides");
+    check_size(tolerance_lower.size(), rows.exponent.size(), "the lower tolerances");
+    check_size(tolerance_upper.size(), rows.exponent.size(), "the upper tolerances");
+    const FpEnvGuard guard;
+    moved_body(rows, lower, upper, x, feasibility_tolerance, moved, tolerance_lower,
+               tolerance_upper);
+}
+
 RowViolation largest_violation(const ScaledRows &rows, std::span<const double> x,
                                std::span<const double> lower, std::span<const double> upper) {
     check_rows(rows);
@@ -597,13 +712,6 @@ Index mark_clamped(std::span<const double> x, double alpha, std::span<const doub
     check_size(clamped.size(), x.size(), "clamped");
     const FpEnvGuard guard;
     return clamped_body(x, alpha, d, x_plus, clamped);
-}
-
-double weighted_margin(std::span<const double> weight, std::span<const double> side,
-                       double feasibility_tolerance, double factor) {
-    check_size(side.size(), weight.size(), "side");
-    const FpEnvGuard guard;
-    return margin_body(weight, side, feasibility_tolerance, factor);
 }
 
 } // namespace hven::detail::cert

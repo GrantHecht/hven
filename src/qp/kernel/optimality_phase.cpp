@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_certificate.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
@@ -54,8 +55,6 @@ bool solve_failed(basis::BasisReason reason) {
     }
 }
 
-bool all_finite(std::span<const double> v) { return std::all_of(v.begin(), v.end(), finite); }
-
 } // namespace
 
 // ---- readings --------------------------------------------------------------------------------
@@ -77,7 +76,7 @@ double Solve::size_in_callers_units(Index l, double multiplier) const {
 
 bool Solve::beyond_tolerance(Index l, double multiplier) const {
     const double size = size_in_callers_units(l, multiplier);
-    return !finite(size) || size > two_.tolerance;
+    return !is_finite(size) || size > two_.tolerance;
 }
 
 // ---- the loop --------------------------------------------------------------------------------
@@ -339,7 +338,7 @@ Solve::Next Solve::optimality_iteration() {
 }
 
 // The point after a reset stands, whether or not it passes the test. If it does not, phase 1 goes
-// on from it.
+// on from it. Without rows the solve ends.
 Solve::Next Solve::optimality_reset(ResetKind kind) {
     const Next next = reset(kind);
     if (next != Next::kGoOn) {
@@ -350,6 +349,10 @@ Solve::Next Solve::optimality_reset(ResetKind kind) {
         two_.stationary = false; // x can have moved, and the multipliers with it
         two_.newton_steps = 0;
         return read_gradient() ? Next::kGoOn : Next::kEnd;
+    }
+    if (m_ == 0) { // phase 1 moves x only for the sake of the rows
+        end(KernelStatus::kNumericalError, KernelReason::kFeasibilityUncertified);
+        return Next::kEnd;
     }
     ++out_.optimality.reentries;
     (void)two_.let_go();
@@ -686,7 +689,7 @@ void Solve::read_rates() {
     for (Index i = 0; i < m_; ++i) {
         double sum = 0.0;
         for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
-            sum += p_.row_values[at(t)] * d_[at(p_.col_index[at(t)])];
+            sum = std::fma(p_.row_values[at(t)], d_[at(p_.col_index[at(t)])], sum);
         }
         rate_[at(n_ + i)] = sum;
     }
@@ -712,7 +715,7 @@ void Solve::collect_optimality_sides() {
             r = real->upper ? real->rate : -real->rate;
         }
         const NonbasicSide s = r > 0.0 ? NonbasicSide::kUpper : NonbasicSide::kLower;
-        if (r == 0.0 || !finite(bound(l, s))) {
+        if (r == 0.0 || !is_finite(bound(l, s))) {
             return;
         }
         HardSide h{l, residual(l, s), std::abs(r), 0.0, 0.0, is_slack(l)};
@@ -1116,7 +1119,7 @@ Solve::Work Solve::follow_direction() {
                     two_.booked.push_back(stop().label);
                     ++out_.optimality.steps_booked;
                     const double sum = cert::add_up(out_.optimality.step_ascent_hi, change.hi);
-                    if (finite(sum)) {
+                    if (is_finite(sum)) {
                         out_.optimality.step_ascent_hi = sum;
                     } else {
                         out_.optimality.ascent_unbounded = true;
@@ -1201,7 +1204,7 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
             entry = -rhs_[at(q - n_)];
         } else {
             for (Index t = p_.col_start[at(q)]; t < p_.col_start[at(q) + 1]; ++t) {
-                entry += p_.values[at(t)] * rhs_[at(p_.row_index[at(t)])];
+                entry = std::fma(p_.values[at(t)], rhs_[at(p_.row_index[at(t)])], entry);
             }
         }
         two_.columns.push_back({q, entry, q == two_.carried, layer_.entry_allowed(q)});
@@ -1218,7 +1221,7 @@ Solve::Work Solve::find_entering(Index r, EnteringChoice &choice) {
         offer(two_.carried);
     }
     if (!std::all_of(two_.columns.begin(), two_.columns.end(),
-                     [](const EnteringColumn &c) { return finite(c.entry); })) {
+                     [](const EnteringColumn &c) { return is_finite(c.entry); })) {
         raise(BasisReason::kNonfiniteSolve);
         return Work::kEnd;
     }

@@ -20,7 +20,9 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/descent_certificate.h>
+#include <hven/detail/qp/kernel/farkas_margin.h>
 #include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/feasibility_kernel_seam.h> // nothing without HVEN_TESTING
@@ -69,10 +71,10 @@ void Solve::refresh_activity() {
     for (Index i = 0; i < m_; ++i) {
         double sum = 0.0;
         for (Index t = p_.row_start[at(i)]; t < p_.row_start[at(i) + 1]; ++t) {
-            sum += p_.row_values[at(t)] * x_[at(p_.col_index[at(t)])];
+            sum = std::fma(p_.row_values[at(t)], x_[at(p_.col_index[at(t)])], sum);
         }
         activity_[at(i)] = sum;
-        all_finite = all_finite && finite(sum);
+        all_finite = all_finite && is_finite(sum);
     }
     // As NaN it would pass for a row that holds.
     if (!all_finite && !finishing_) {
@@ -85,7 +87,7 @@ void Solve::read_shift(Index row) {
     const double b = bound(n_ + row, side_[at(n_ + row)]);
     shift_[at(row)] = activity_[at(row)] - b;
     target_[at(row)] = b + shift_[at(row)];
-    if (!finite(shift_[at(row)]) && !finishing_) {
+    if (!is_finite(shift_[at(row)]) && !finishing_) {
         throw NonfiniteRow{};
     }
 }
@@ -119,11 +121,11 @@ void Solve::find_violations(Index entering, Index leaving) {
             continue;
         }
         for (const NonbasicSide side : {NonbasicSide::kLower, NonbasicSide::kUpper}) {
-            if (!finite(bound(l, side))) {
+            if (!is_finite(bound(l, side))) {
                 continue;
             }
             const double r = residual(l, side); // -infinity is inside
-            if (r == kInf) {
+            if (!is_finite(r) && r > 0.0) {
                 throw NonfiniteRow{};
             }
             const double tolerance =
@@ -219,7 +221,7 @@ bool Solve::set_start(const KernelStart &start) {
     const std::vector<double> given = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
     x_ = given;
     for (Index j = 0; j < n_; ++j) {
-        if (!finite(x_[at(j)])) {
+        if (!is_finite(x_[at(j)])) {
             x_[at(j)] = 0.0;
             ++count_.seed_nonfinite;
         }
@@ -233,12 +235,12 @@ bool Solve::set_start(const KernelStart &start) {
         for (Index j = 0; j < n_; ++j) {
             const double held = labels.side[at(j)] == NonbasicSide::kLower ? p_.bound_lower[at(j)]
                                                                            : p_.bound_upper[at(j)];
-            if (!finite(held) || held < p_.lower[at(j)] || held > p_.upper[at(j)]) {
+            if (!is_finite(held) || held < p_.lower[at(j)] || held > p_.upper[at(j)]) {
                 labels.state[at(j)] = LabelState::kSuperbasic;
             }
         }
         for (Index l = n_; l < total(); ++l) {
-            if (!finite(bound(l, labels.side[at(l)]))) {
+            if (!is_finite(bound(l, labels.side[at(l)]))) {
                 labels.state[at(l)] = LabelState::kBasic;
             }
         }
@@ -256,7 +258,7 @@ bool Solve::set_start(const KernelStart &start) {
     shift_.assign(at(m_), 0.0);
     for (Index i = 0; i < m_; ++i) {
         const double b = bound(n_ + i, side_[at(n_ + i)]);
-        target_[at(i)] = finite(b) ? b : 0.0; // not finite: the slack is not nonbasic
+        target_[at(i)] = is_finite(b) ? b : 0.0; // not finite: the slack is not nonbasic
     }
     activity_.assign(at(m_), 0.0);
     cost_.assign(at(total()), 0.0);
@@ -336,7 +338,8 @@ bool Solve::phase0() {
                 }
                 d_[at(l)] += v;
                 for (Index t = p_.col_start[at(l)]; t < p_.col_start[at(l) + 1]; ++t) {
-                    rhs_[at(p_.row_index[at(t)])] -= p_.values[at(t)] * v;
+                    double &r = rhs_[at(p_.row_index[at(t)])];
+                    r = std::fma(-p_.values[at(t)], v, r);
                 }
             }
         }
@@ -469,7 +472,7 @@ bool Solve::collect_candidates(std::vector<Candidate> &candidates) {
             d += pi_[at(l - n_)];
         } else {
             for (Index t = p_.col_start[at(l)]; t < p_.col_start[at(l) + 1]; ++t) {
-                d -= p_.values[at(t)] * pi_[at(p_.row_index[at(t)])];
+                d = std::fma(-p_.values[at(t)], pi_[at(p_.row_index[at(t)])], d);
             }
         }
         if (!layer_.entry_allowed(l)) {
@@ -508,6 +511,11 @@ Solve::Answer Solve::price() {
         if (dual.refactorized) {
             continue;
         }
+#ifdef HVEN_TESTING
+        if (testing::FeasibilityKernelSeam::on_multipliers) {
+            testing::FeasibilityKernelSeam::on_multipliers(pi_, factors_are_updated());
+        }
+#endif
 
         const bool barred = collect_candidates(candidates);
         Index solves = 0;
@@ -584,7 +592,7 @@ void Solve::collect_sides(Index q, double direction) {
         const double r = rate_[at(l)];
         const NonbasicSide s = r > 0.0 ? NonbasicSide::kUpper : NonbasicSide::kLower;
         const bool moving_away = beyond_[at(l)] == (r > 0.0 ? 1 : -1);
-        if (r == 0.0 || moving_away || !finite(bound(l, s))) {
+        if (r == 0.0 || moving_away || !is_finite(bound(l, s))) {
             return;
         }
         const bool row = is_slack(l);
@@ -621,7 +629,7 @@ void Solve::collect_sides(Index q, double direction) {
             continue;
         }
         const double step = v.residual / speed;
-        if (!finite(step)) {
+        if (!is_finite(step)) {
             ++ignored_.overflow;
             continue;
         }
@@ -638,7 +646,7 @@ bool Solve::try_step(Index q, double direction, Answer &answer) {
         trace(TraceKind::kIneligible, q, slope_);
         return false;
     };
-    if (!finite(slope_)) {
+    if (!is_finite(slope_)) {
         return pass_over(count_.phase1_ineligible_nonfinite);
     }
     if (!(slope_ < -threshold_)) {
@@ -733,7 +741,7 @@ Solve::Answer Solve::commit_step(Index q, const Stop &stop, double alpha) {
 // at the new point before the exchange: if one overflows, the solve ends at that point, and only
 // here is it known which labels fit it.
 Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
-    assert(finite(bound(stop.label, stop.side)));
+    assert(is_finite(bound(stop.label, stop.side)));
     Index clamped = cert::mark_clamped(x_, alpha, d_, x_new_, clamped_);
     if (!is_slack(stop.label) && clamped_[at(stop.label)] != 0) {
         clamped_[at(stop.label)] = 0; // it was snapped
@@ -788,12 +796,50 @@ Solve::Answer Solve::make_step(Index q, const Stop &stop, double alpha) {
 
 // ---- the verdict -----------------------------------------------------------------------------
 
+cert::CsrView Solve::WeightedRows::view(Index cols) const {
+    cert::CsrView v;
+    v.rows = static_cast<decltype(v.rows)>(weight.size());
+    v.cols = static_cast<decltype(v.cols)>(cols);
+    v.outer = outer.data();
+    v.inner = inner.data();
+    v.values = values.data();
+    return v;
+}
+
+// Without a box and a margin. Refers to the rows given.
+cert::FarkasInput Solve::farkas_input(const WeightedRows &equality,
+                                      const WeightedRows &inequality) const {
+    cert::FarkasInput in;
+    in.ae = equality.view(n_);
+    in.be = equality.side;
+    in.y_e = equality.weight;
+    in.ai = inequality.view(n_);
+    in.bi = inequality.side;
+    in.y_i = inequality.weight;
+    in.infinite_bound = p_.infinite_bound; // a window can end beyond it, and has no side there
+    return in;
+}
+
+// Whether the last certificate has a gap beyond the weighted tolerances and only lacked the second
+// margin. For the report of an end without a verdict, so one reading in a solve.
+bool Solve::limit_absent() const {
+    if (!refused_) {
+        return false;
+    }
+    cert::FarkasInput in = farkas_input(refused_->equality, refused_->inequality);
+    in.lower = derived_->lower;
+    in.upper = derived_->upper;
+    in.margin = refused_->least;
+    return cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
+}
+
 // Reads -pi, on the unscaled rows, as a proof that the rows cannot hold inside the box.
 bool Solve::certify_infeasible() {
+    refused_.reset(); // whatever this one ends with
     std::vector<double> y(at(m_));
     for (Index i = 0; i < m_; ++i) {
         y[at(i)] = std::ldexp(-pi_[at(i)], p_.exponent[at(i)]);
-        if (!finite(y[at(i)])) {
+        if (!is_finite(y[at(i)])) {
             return false;
         }
     }
@@ -801,39 +847,22 @@ bool Solve::certify_infeasible() {
     if (n_ > kLargest || m_ >= kLargest || static_cast<Index>(p_.values.size()) > kLargest) {
         return false; // the verifier's views hold ints
     }
-    struct Rows {
-        std::vector<int> outer{0};
-        std::vector<int> inner;
-        std::vector<double> values;
-        std::vector<double> side;
-        std::vector<double> weight;
-        [[nodiscard]] cert::CsrView view(Index cols) const {
-            cert::CsrView v;
-            v.rows = static_cast<decltype(v.rows)>(weight.size());
-            v.cols = static_cast<decltype(v.cols)>(cols);
-            v.outer = outer.data();
-            v.inner = inner.data();
-            v.values = values.data();
-            return v;
-        }
-    };
-    Rows equality;
-    Rows inequality;
-    std::vector<double> weight;
-    std::vector<double> weighted_side;
+    WeightedRows equality;
+    WeightedRows inequality;
+    std::vector<double> weighted_side(at(m_), 0.0);
     for (Index i = 0; i < m_; ++i) {
         const double lower = p_.verifier_row_lower[at(i)];
         const double upper = p_.verifier_row_upper[at(i)];
         const bool equal = lower == upper;
         const bool negated = !equal && y[at(i)] < 0.0; // the lower side, as -a'x <= -lower
         const double side = negated ? lower : upper;
-        if (!finite(side)) {
+        if (!is_finite(side)) {
             y[at(i)] = 0.0; // the sides that exist may prove it without this one
         }
         if (y[at(i)] == 0.0) {
             continue;
         }
-        Rows &to = equal ? equality : inequality;
+        WeightedRows &to = equal ? equality : inequality;
         const std::size_t first = at(p_.row_start[at(i)]);
         const std::size_t count = at(p_.row_start[at(i) + 1]) - first;
         const std::size_t before = to.values.size();
@@ -847,30 +876,95 @@ bool Solve::certify_infeasible() {
         to.outer.push_back(static_cast<int>(to.values.size()));
         to.side.push_back(negated ? -side : side);
         to.weight.push_back(negated ? -y[at(i)] : y[at(i)]);
-        weight.push_back(y[at(i)]);
-        weighted_side.push_back(side);
+        weighted_side[at(i)] = side;
     }
-    cert::FarkasInput in;
-    in.ae = equality.view(n_);
-    in.be = equality.side;
-    in.y_e = equality.weight;
-    in.ai = inequality.view(n_);
-    in.bi = inequality.side;
-    in.y_i = inequality.weight;
+    cert::FarkasInput in = farkas_input(equality, inequality);
     in.lower = p_.verifier_lower;
     in.upper = p_.verifier_upper;
-    // Infinite if it overflows: then the verifier refuses.
-    in.margin = cert::weighted_margin(weight, weighted_side, p_.feasibility_tolerance,
-                                      kInfeasibilityMargin);
-    const bool certified = cert::verify_farkas_exact(in).verdict == cert::FarkasVerdict::kCertified;
-    trace(TraceKind::kVerifier, -1, certified ? 1.0 : 0.0);
+    // Infinite margins: then the verifier refuses.
+    const auto margin_over_box = [&] {
+        return cert::farkas_margin(rows(), y, weighted_side, in.lower, in.upper, in.infinite_bound,
+                                   p_.feasibility_tolerance, kInfeasibilityMargin);
+    };
+    const auto read = [&](const cert::FarkasMargin &margin) {
+        in.margin = options_.row_limit_margin ? margin.value() : margin.tolerance;
+        const cert::FarkasReading r = cert::verify_farkas_exact(in);
+        trace(TraceKind::kVerifier, -1, r.verdict == cert::FarkasVerdict::kCertified ? 1.0 : 0.0);
+        return r;
+    };
+    cert::FarkasMargin margin = margin_over_box();
+    cert::FarkasReading reading = read(margin);
+    bool certified = reading.verdict == cert::FarkasVerdict::kCertified;
+    if (!certified && options_.derive_sides &&
+        reading.verdict == cert::FarkasVerdict::kNotCertified) {
+        DerivedSideCounters &count = out_.derived_sides;
+        const bool side_missing = reading.refusal == cert::FarkasRefusal::kAbsentSide;
+        const bool limit_missing = !side_missing && options_.row_limit_margin && margin.open;
+        count.side_missing += side_missing ? 1 : 0;
+        count.limit_missing += limit_missing ? 1 : 0;
+        if (side_missing || limit_missing) {
+            derive_sides();
+            in.lower = derived_->lower;
+            in.upper = derived_->upper;
+            margin = margin_over_box();
+            // Where no needed side was missing the gap is the same, and so is the first margin.
+            if (side_missing || margin.is_limit()) {
+                ++count.second_calls;
+                reading = read(margin);
+                certified = reading.verdict == cert::FarkasVerdict::kCertified;
+                count.certified = certified ? 1 : 0;
+                if (side_missing) {
+                    open_variable_ = reading.refusal == cert::FarkasRefusal::kAbsentSide
+                                         ? static_cast<Index>(reading.column)
+                                         : cert::largest_derived_term(rows(), y, p_.verifier_lower,
+                                                                      p_.verifier_upper, *derived_);
+                }
+            }
+            if (!certified && margin.open && reading.refusal == cert::FarkasRefusal::kNone) {
+                refused_ = Refused{std::move(equality), std::move(inequality), margin.least};
+            }
+        }
+    }
     if (certified) {
         out_.multipliers = std::move(y);
+        out_.proofs.limit_margin = options_.row_limit_margin && margin.is_limit() ? 1 : 0;
     }
     return certified;
 }
 
+// Once in a solve: neither the caller's rows nor the box of the certificates change in it.
+void Solve::derive_sides() {
+    if (derived_) {
+        return;
+    }
+    derived_ =
+        cert::derive_sides(rows(), p_.verifier_row_lower, p_.verifier_row_upper, p_.verifier_lower,
+                           p_.verifier_upper, p_.infinite_bound, p_.feasibility_tolerance);
+    out_.derived_sides.derived = 1;
+    out_.derived_sides.sides = derived_->sides;
+    out_.derived_sides.entries = derived_->entries_read;
+    out_.derived_sides.blocks_used = derived_->blocks_used;
+    out_.derived_sides.blocks_singular = derived_->blocks_singular;
+    out_.derived_sides.blocks_skipped = derived_->blocks_skipped;
+    out_.derived_sides.search_entries = derived_->search_entries;
+    out_.derived_sides.search_stopped = derived_->search_stopped ? 1 : 0;
+    for (Index j = 0; j < n_; ++j) {
+        if (derived_->lower[at(j)] != p_.verifier_lower[at(j)]) {
+            trace(TraceKind::kDerivedLower, j, derived_->lower[at(j)]);
+        }
+        if (derived_->upper[at(j)] != p_.verifier_upper[at(j)]) {
+            trace(TraceKind::kDerivedUpper, j, derived_->upper[at(j)]);
+        }
+    }
+}
+
 Solve::Opening Solve::open_pairs() {
+#ifdef HVEN_TESTING
+    if (testing::FeasibilityKernelSeam::skips_opening &&
+        testing::FeasibilityKernelSeam::skips_opening()) {
+        return Opening::kNothing;
+    }
+#endif
     if (opening_tried_) {
         return Opening::kNothing;
     }
@@ -880,6 +974,19 @@ Solve::Opening Solve::open_pairs() {
     const std::vector<Index> opened = open_snapped(p_);
     if (opened.empty()) {
         return Opening::kNothing;
+    }
+    if (p_.crossed_rows_as_two) {
+        // A range ends at the side of the other direction, so what the test of an end leaves of the
+        // tolerance counts from there. Only the opened rows change.
+        std::vector<double> lower = p_.delta_lower;
+        std::vector<double> upper = p_.delta_upper;
+        limit_tolerances(lower, upper);
+        for (const Index l : opened) {
+            if (is_slack(l)) {
+                p_.delta_lower[at(l - n_)] = lower[at(l - n_)];
+                p_.delta_upper[at(l - n_)] = upper[at(l - n_)];
+            }
+        }
     }
     for (const Index l : opened) {
         layer_upper_[at(l)] = p_.upper[at(l)];
@@ -921,7 +1028,7 @@ Solve::Opening Solve::open_pairs() {
 // one.
 void Solve::read_tests(std::span<const double> x) {
     end_point_ = end_point_at(x);
-    row_test_ = cert::read_rows(rows(), x, p_.feasibility_tolerance, failed_);
+    row_test_ = read_rows(x, failed_);
     out_.end_row = end_point_.row;
     out_.end_residual = end_point_.residual;
     out_.end_tolerance = end_point_.tolerance;
@@ -998,7 +1105,7 @@ Solve::Correction Solve::correct_once() {
         row_side_[at(i)] = working(i) ? bound(n_ + i, side_[at(n_ + i)]) : 0.0;
     }
     cert::exact_distances(rows(), x_, row_side_, row_mark_, rhs_);
-    if (!std::all_of(rhs_.begin(), rhs_.end(), finite)) {
+    if (!all_finite(rhs_)) {
         return Correction::kGivenUp;
     }
     // NOT YET AS IT SHOULD BE. A correction is to be given up where its solve fails the check: one
@@ -1025,8 +1132,7 @@ Solve::Correction Solve::correct_once() {
     if (!form_step(1.0, {})) {
         return Correction::kGivenUp;
     }
-    const cert::RowTest rows_there =
-        cert::read_rows(rows(), x_new_, p_.feasibility_tolerance, row_mark_);
+    const cert::RowTest rows_there = read_rows(x_new_, row_mark_);
     if (!cert::rows_improve(row_test_, rows_there) ||
         (end_point_.passed && !end_point_at(x_new_).passed)) {
         return Correction::kGivenUp;
@@ -1045,14 +1151,14 @@ bool Solve::release_rows() {
     release_used_ = true;
     ++count_.rows_released;
     if (end_point_.passed) {
-        Saved s{x_, {}, side_, shift_, p_.delta_lower, p_.delta_upper};
+        Saved s{x_, {}, side_, shift_, p_.delta_lower, p_.delta_upper, before_move_.has_value()};
         s.state.reserve(at(total()));
         for (Index l = 0; l < total(); ++l) {
             s.state.push_back(layer_.state(l));
         }
         saved_ = std::move(s);
     }
-    cert::lower_tolerances(rows(), x_, p_.feasibility_tolerance, p_.delta_lower, p_.delta_upper);
+    limit_tolerances(p_.delta_lower, p_.delta_upper);
     delta_min_ = p_.smallest_tolerance();
     Index freed = 0;
     for (Index i = 0; i < m_; ++i) {
@@ -1159,12 +1265,23 @@ void Solve::put_back() {
     p_.delta_upper = std::move(saved_->delta_upper);
     delta_min_ = p_.smallest_tolerance();
     moved_entering_ = -1;
+    if (before_move_ && !saved_->sides_moved) {
+        undo_move();
+    }
     released_.clear();
     layer_upper_ = p_.upper;
+    if (saved_->sides_moved) { // it can have freed the slack of a row with equal sides
+        for (Index l = n_; l < total(); ++l) {
+            if (p_.fixed(l) && saved_->state[at(l)] == LabelState::kSuperbasic) {
+                layer_upper_[at(l)] = kInf;
+                released_.push_back(l);
+            }
+        }
+    }
     refresh_activity();
     for (Index i = 0; i < m_; ++i) {
         const double b = bound(n_ + i, side_[at(n_ + i)]);
-        target_[at(i)] = finite(b) ? b + shift_[at(i)] : 0.0;
+        target_[at(i)] = is_finite(b) ? b + shift_[at(i)] : 0.0;
     }
     std::fill(cost_.begin(), cost_.end(), 0.0);
     ++count_.rows_unmet_kept_returned;
@@ -1202,9 +1319,12 @@ bool Solve::clamped_point_is_feasible() {
     std::fill(d_.begin(), d_.end(), 0.0);
     std::copy_n(p_.lower.begin(), n_, box_lower_.begin());
     std::copy_n(p_.upper.begin(), n_, box_upper_.begin());
-    // The limit is on the rows, not on the variables: x may not be carried to a feasible point.
+    // The limit is on the rows, not on the variables: x may not be carried to a feasible point as
+    // long as phase 1 can still look for one at the moved sides. Afterwards it is all that is left.
+    // The answer rests on the tests and not on the limit.
     if (!form_step(1.0, snaps) ||
-        !cert::read_change(rows(), x_, x_new_, p_.feasibility_tolerance).allowed) {
+        (!sides_moved_ &&
+         !cert::read_change(rows(), x_, x_new_, p_.feasibility_tolerance).allowed)) {
         ++count_.clamped_points_too_far;
         return false;
     }
@@ -1230,6 +1350,11 @@ void Solve::end_without_verdict() {
     if (layer_.factor().counters().repair_nonfinite_removed > nonfinite_removed_) {
         raise(BasisReason::kNonfiniteSolve);
     } else {
+        if (options_.derive_sides) {
+            out_.derived_sides.refused_end = 1;
+            out_.derived_sides.limit_absent = limit_absent() ? 1 : 0;
+            out_.derived_sides.open_variable = open_variable_;
+        }
         end(KernelStatus::kNumericalError, KernelReason::kInfeasibleUncertified);
     }
 }
@@ -1246,8 +1371,12 @@ bool Solve::fit_labels() {
 Solve::Next Solve::iterate() {
     find_violations(); // at the new k
     trace(TraceKind::kIteration, -1, static_cast<double>(violated_.size()));
+    bool asked_again = false; // the factors were made anew, and nothing else has changed
     for (;;) { // a reset at a phase-1 optimum is followed by a fresh evaluation, with k = 0
-        switch (price()) {
+        const Answer answer = price();
+        out_.row_sides.withdrawn += asked_again && answer == Answer::kStepped ? 1 : 0;
+        asked_again = false;
+        switch (answer) {
         case Answer::kStepped:
         case Answer::kNewIteration:
             return Next::kNewIteration;
@@ -1270,9 +1399,25 @@ Solve::Next Solve::iterate() {
             return opening == Opening::kOpened ? Next::kNewIteration : Next::kEnd;
         }
         if (count_.resets_b == kResetsAtOptimum || !nontrivial_shift()) {
+            const Work fresh = freshen_optimum();
+            if (fresh == Work::kAgain) {
+                asked_again = true;
+                continue;
+            }
+            if (fresh != Work::kGoOn) {
+                count_.exit_answer_discarded += fresh == Work::kDone ? 1 : 0;
+                return fresh == Work::kDone ? Next::kNewIteration : Next::kEnd;
+            }
             if (clamped_point_is_feasible()) {
                 end_feasible();
-            } else {
+                return Next::kEnd;
+            }
+            const Move move = options_.move_row_sides ? move_row_sides() : Move::kNothing;
+            if (move == Move::kMade) { // the same iteration, as after a reset
+                find_violations();
+                continue;
+            }
+            if (move == Move::kNothing) {
                 end_without_verdict();
             }
             return Next::kEnd;
@@ -1390,21 +1535,21 @@ void Solve::run(const KernelStart &start, bool optimize) {
     write_result();
 }
 
-// Of the caller, crossed or not. Relies on the stored sides being the caller's, a crossed pair
-// swapped.
+// Of the caller, unscaled, crossed or not. No move of the row sides changes the stored ones; a pair
+// that crosses is swapped in them unless it is read as two rows.
 void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const {
     lower = p_.verifier_row_lower;
     upper = p_.verifier_row_upper;
     for (const SnappedPair &s : p_.snapped) {
-        if (is_slack(s.label)) {
+        if (is_slack(s.label) && !p_.crossed_rows_as_two) {
             std::swap(lower[at(s.label - n_)], upper[at(s.label - n_)]);
         }
     }
 }
 
 // The rows at the returned x. An end of the optimality phase that rests on its tests is read with
-// the caller's sides, as they were read there. Every other end is read with those of the kernel,
-// and a pair that crosses has its middle on both sides then.
+// the caller's sides, as they were read there. Every other end is read as phase 1 reads its own: a
+// pair that crosses has its middle on both sides then, unless it is read as two rows.
 void Solve::report_rows() {
     std::vector<double> lower;
     std::vector<double> upper;
@@ -1412,13 +1557,9 @@ void Solve::report_rows() {
     const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
+    const bool callers = out_.finished || p_.crossed_rows_as_two;
     double size = v.size;
-    cert::ScaledRows sides = rows();
-    if (out_.finished) {
-        callers_scaled_sides(lower, upper);
-        sides.lower = lower;
-        sides.upper = upper;
-    } else if (out_.status == KernelStatus::kFeasible) {
+    if (out_.status == KernelStatus::kFeasible && !callers) {
         for (const SnappedPair &s : p_.snapped) {
             if (is_slack(s.label)) {
                 const std::size_t i = at(s.label - n_);
@@ -1428,7 +1569,9 @@ void Solve::report_rows() {
         }
         size = cert::largest_violation(rows(), out_.x, lower, upper).size;
     }
-    out_.rows_beyond_tol = cert::read_rows(sides, out_.x, p_.feasibility_tolerance, failed_).failed;
+    out_.rows_beyond_tol =
+        cert::read_rows(callers ? caller_rows() : rows(), out_.x, p_.feasibility_tolerance, failed_)
+            .failed;
     out_.endpoint_passed = end_point_at(out_.x).passed ? 1 : 0;
     if (out_.status == KernelStatus::kFeasible || out_.status == KernelStatus::kOptimal ||
         (out_.status == KernelStatus::kInexact && out_.reason != KernelReason::kRowFeasibility)) {
@@ -1470,16 +1613,17 @@ void Solve::write_result() {
             read_shift(i);
         }
     }
+    return_to_caller_sides();
     for (SnappedPair &s : p_.snapped) {
         if (s.opened) {
             const bool row = is_slack(s.label);
             const Index i = s.label - n_;
             s.value = row ? std::ldexp(activity_[at(i)], -p_.exponent[at(i)]) : x_[at(s.label)];
-            s.above_upper = s.value - (row ? p_.verifier_row_lower[at(i)] //
-                                           : p_.verifier_lower[at(s.label)]);
-            s.below_lower = (row ? p_.verifier_row_upper[at(i)] //
-                                 : p_.verifier_upper[at(s.label)]) -
-                            s.value;
+            // The caller's sides, crossed.
+            const double a = row ? p_.verifier_row_lower[at(i)] : p_.verifier_lower[at(s.label)];
+            const double b = row ? p_.verifier_row_upper[at(i)] : p_.verifier_upper[at(s.label)];
+            s.above_upper = s.value - std::min(a, b);
+            s.below_lower = std::max(a, b) - s.value;
         }
     }
     out_.snapped = p_.snapped;
@@ -1510,6 +1654,7 @@ void Solve::write_result() {
         out_.finished.reset();
         report_holders();
     }
+    count_move();
     if (guard_.holds()) {
         report_rows();
     }
@@ -1530,7 +1675,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         throw std::invalid_argument(
             fmt::format("QP kernel: the limit of superbasics is {}", options.superbasic_limit));
     }
-    ProblemReading reading = read_problem(in);
+    ProblemReading reading = read_problem(in, options.crossed_rows_as_two);
     KernelProblem &p = reading.problem;
     const Index n = in.a.cols;
     const Index m = in.a.rows;
@@ -1574,7 +1719,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
     out.counters.rows_scale_clamped = p.rows_off_scale;
     if (!reading.box_ordered || !reading.scaling_exact) { // defects
         for (Index j = 0; j < n; ++j) {
-            const double v = finite(out.x[at(j)]) ? out.x[at(j)] : 0.0;
+            const double v = is_finite(out.x[at(j)]) ? out.x[at(j)] : 0.0;
             out.x[at(j)] = inside(v, p.lower[at(j)], p.upper[at(j)]);
         }
         if (!reading.box_ordered) {

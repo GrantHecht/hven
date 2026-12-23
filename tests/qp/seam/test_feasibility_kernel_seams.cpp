@@ -18,6 +18,7 @@
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/feasibility_kernel_seam.h>
+#include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/kernel_test_support.h"
 
@@ -56,6 +57,9 @@ class FeasibilityKernelSeams : public ::testing::Test {
         KernelOptions o;
         o.max_iterations = limit;
         o.return_to_saved = return_to_saved;
+        o.move_row_sides = move_row_sides;
+        o.row_limit_margin = row_limit_margin;
+        o.refactor_before_end = refactor_before_end;
         if (traced) {
             o.trace = [this](const TraceEvent &e) {
                 trace.push_back(e);
@@ -86,6 +90,9 @@ class FeasibilityKernelSeams : public ::testing::Test {
     Index max_updates = 50;
     Index limit = 0;
     bool return_to_saved = false;
+    bool move_row_sides = false;
+    bool refactor_before_end = true;
+    bool row_limit_margin = false; // it would end some of these solves before their event
     bool traced = true;
 };
 
@@ -230,6 +237,31 @@ TEST_F(FeasibilityKernelSeams, AWeightOnASideThatDoesNotExistIsRemoved) {
     EXPECT_NE(r.multipliers[0], 0.0);
     EXPECT_EQ(r.multipliers[1], 0.0);
     EXPECT_TRUE(q.proves_infeasible(r.multipliers));
+}
+
+// Two rows in two free variables, 2.01 tolerances apart: the certificate fails for want of the
+// second margin, before the move and after it. If the multipliers after the move are not finite,
+// there is no last certificate, and the one before does not speak for it.
+TEST_F(FeasibilityKernelSeams, OnlyTheLastCertificateIsReported) {
+    q = Qp({{1.0, 1.0}, {1.0, 1.0}}, {{-kInf, 0.0}, {2.01e-9, kInf}},
+           {{-kInf, kInf}, {-kInf, kInf}});
+    move_row_sides = true;
+    row_limit_margin = true;
+    for (const bool spoil : {false, true}) {
+        SCOPED_TRACE(spoil);
+        bool moved = false;
+        on_event = [&](const TraceEvent &e) { moved = moved || e.kind == TraceKind::kSidesMoved; };
+        KernelSeam::on_multipliers = [&](std::span<double> pi, bool) {
+            if (spoil && moved) {
+                std::fill(pi.begin(), pi.end(), kNan);
+            }
+        };
+        const KernelResult r = solve();
+        ASSERT_TRUE(moved);
+        EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+        EXPECT_EQ(r.derived_sides.refused_end, 1);
+        EXPECT_EQ(r.derived_sides.limit_absent, spoil ? 0 : 1);
+    }
 }
 
 // ---- the correction of an end point ----------------------------------------------------------
@@ -529,6 +561,32 @@ TEST_F(FeasibilityKernelSeams, AFeasibleProblemCanEndUndecidedAtTheLimitOfThePoi
     }
 }
 
+// The same two problems with the move of the row sides, which reaches the bound itself.
+TEST_F(FeasibilityKernelSeams, TheMoveReachesWhatThePointPutBackMayNot) {
+    const double unit = 1e-9 / 64.0;
+    move_row_sides = true;
+    for (const bool equality : {true, false}) {
+        reset();
+        trace.clear();
+        const double sign = equality ? 1.0 : -1.0;
+        const double end = sign * 0.4 * unit;
+        q = Qp({{64.0}}, {{equality ? 0.0 : -kInf, 0.0}},
+               {equality ? Qp::Sides{-1.0, end} : Qp::Sides{end, 1.0}});
+        place({sign * 0.9 * unit});
+        const KernelResult r =
+            solve(warm({0.0}, {S::kBasic, S::kNonbasic}, {Side::kLower, Side::kUpper}));
+        ASSERT_EQ(r.status, KernelStatus::kFeasible);
+        EXPECT_EQ(r.x, (std::vector<double>{end}));
+        EXPECT_EQ(r.labels.state, (std::vector<S>{S::kNonbasic, S::kBasic}));
+        EXPECT_EQ(r.counters.resets_b, 0);
+        EXPECT_EQ(r.counters.clamped_points, 1);
+        EXPECT_EQ(r.counters.clamped_points_too_far, 1);
+        EXPECT_EQ(r.row_sides.moved, 1);
+        EXPECT_NEAR(r.row_violation_abs, equality ? 0.4e-9 : 0.0, 1e-15);
+        EXPECT_TRUE(events(trace, TraceKind::kFinalClamp).empty());
+    }
+}
+
 // ---- the release and the return --------------------------------------------------------------
 
 // A failing row that phase 1 does not see after the release: the next test follows without an
@@ -602,6 +660,75 @@ TEST_F(FeasibilityKernelSeams, ABarredLabelForbidsTheReturn) {
     }
 }
 
+// The row sides are moved before the release. At 2^24 rounding keeps the two sides of the first row
+// equal, so its slack is superbasic at the saved point although the row is fixed. The hook puts x2,
+// which stays nonbasic, where the last row fails and phase 1 can do nothing about it. The return
+// brings back the saved labels, that slack included, and the moved sides stay.
+TEST_F(FeasibilityKernelSeams, AReturnToAPointAfterTheMoveKeepsTheFreedSlack) {
+    q = Qp({{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+           {{0x1p24, 0x1p24}, {-kInf, 0.0}, {1.8e-9, kInf}, {-kInf, 1e-9}},
+           {{0.0, 0x1p25}, {-1.0, 1.0}, {0.0, 1.0}});
+    shift_end_point({0.0, 0.0, 5e-9});
+    move_row_sides = true;
+    return_to_saved = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.row_sides.undone, 0);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_EQ(r.counters.rows_unmet_kept_returned, 1);
+    EXPECT_EQ(r.x[0], 0x1p24);
+    EXPECT_NEAR(r.x[1], 0.8625e-9, 1e-15);
+    EXPECT_EQ(r.x[2], 5e-9);
+    EXPECT_EQ(r.labels.state[3], S::kSuperbasic);
+}
+
+// The last row is x3 >= 0 at x3 = 2^30, where the rounding of the row is far more than the
+// tolerance, so the move leaves its tolerance alone. The hook takes x3 to 0 and lets the third row
+// fail. The limit of the release is then 1/16 of the tolerance, counted from the moved side.
+TEST_F(FeasibilityKernelSeams, AReleaseCountsFromTheMovedSide) {
+    q = Qp({{1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}},
+           {{-kInf, 0.0}, {1.8e-9, kInf}, {-kInf, 1e-9}, {0.0, kInf}},
+           {{-1.0, 1.0}, {0.0, 1.0}, {0x1p30, 0x1p30}});
+    shift_end_point({0.0, 5e-9, -0x1p30});
+    move_row_sides = true;
+    const KernelResult r = solve();
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.counters.rows_released, 1);
+    EXPECT_NEAR(r.tolerance_lower[3], 1e-9 / 32.0, 1e-15); // the stored row is the caller's halved
+}
+
+// x <= 0 and x >= 1.8 tolerances. The end point of phase 1 is a little off the moved side of the
+// second row. The reset before the end of the optimality phase brings x back to that side: at the
+// caller's side the first row would be violated, and phase 1 would have to go on. The other reset
+// is that of phase 1 before the move: its only step starts on a side and has the least length, a
+// tenth of the tolerance.
+TEST_F(FeasibilityKernelSeams, AResetAfterTheMoveGoesToTheMovedSide) {
+    q = Qp({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.8e-6, kInf}}, {{-1.0, 1.0}});
+    q.cost = {1.0};
+    KernelInput in = q.input();
+    in.feasibility_tolerance = 1e-6;
+    shift_end_point({1e-8});
+    std::vector<TraceKind> order;
+    KernelOptions options;
+    options.trace = [&](const TraceEvent &e) {
+        if (e.kind == TraceKind::kReset || e.kind == TraceKind::kSidesMoved ||
+            e.kind == TraceKind::kOptimalityPhase) {
+            order.push_back(e.kind);
+        }
+    };
+    const KernelResult r = minimize(in, {}, options);
+    EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+    EXPECT_EQ(r.row_sides.moved, 1);
+    EXPECT_EQ(r.row_sides.moved_feasible, 1);
+    EXPECT_EQ(r.counters.resets_b, 2);
+    EXPECT_EQ(order, (std::vector<TraceKind>{TraceKind::kReset, TraceKind::kSidesMoved,
+                                             TraceKind::kOptimalityPhase, TraceKind::kReset}));
+    EXPECT_EQ(r.optimality.starts, 1);
+    EXPECT_EQ(r.optimality.reentries, 0);
+    EXPECT_NEAR(r.x[0], 0.8625e-6, 1e-15);
+}
+
 // The first two rows and x0 to x2 as above. The sides of the last row cross by 2^-21, it is met in
 // their middle, and x3 is moved by 2^-30, which is left as a shift. The pair is opened after the
 // release, and then the row holds nothing: the return gives it no shift.
@@ -650,6 +777,124 @@ TEST_F(FeasibilityKernelSeams, ALabelThatTheLayerRefusesEndsTheSolve) {
     in.feasibility_tolerance = 1e-6;
     expect_refused(0);
     EXPECT_EQ(events(trace, TraceKind::kVerifier).size(), 1U);
+}
+
+// The move keeps the sides that the tests of an end read from then on. A later opening would not
+// reach them, so a move without an earlier try to open is a defect.
+TEST_F(FeasibilityKernelSeams, TheRowSidesAreMovedOnlyAfterTheOpeningWasTried) {
+    q = Qp({{1.0}, {1.0}}, {{-kInf, 0.0}, {1.8e-9, kInf}}, {{-1.0, 1.0}});
+    KernelResult r = find_feasible_point(q.input(), {}, KernelOptions{});
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.row_sides.moved, 1);
+
+    KernelSeam::skips_opening = [] { return true; };
+    r = find_feasible_point(q.input(), {}, KernelOptions{});
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuContractViolation);
+    EXPECT_EQ(r.row_sides.moved, 0);
+}
+
+// ---- the last optimum before a move of the row sides ------------------------------------------
+
+// x0 goes to the second row and replaces its slack. The multipliers of the stored rows, which are
+// the caller's halved, are 1 and -1 then, and x1 can enter. With 2 less for the first one, on
+// updated factors, no label seems to be left.
+class OptimumBeforeAMove : public FeasibilityKernelSeams {
+  protected:
+    OptimumBeforeAMove() {
+        q = with_at_least(2.0);
+        move_row_sides = true;
+    }
+    static Qp with_at_least(double sum) {
+        return Qp({{1.0, 1.0}, {1.0, -1.0}}, {{sum, kInf}, {-kInf, 0.5}}, {{0.0, 2.0}, {0.0, 2.0}});
+    }
+    void spoil_updated_multipliers() {
+        KernelSeam::on_multipliers = [this](std::span<double> pi, bool updated) {
+            pi[0] -= updated ? 2.0 : 0.0;
+            seen_updated = seen_updated || updated;
+        };
+    }
+    bool seen_updated = false;
+};
+
+TEST_F(OptimumBeforeAMove, IsOneOfFreshFactors) {
+    spoil_updated_multipliers();
+    const KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.x, (std::vector<double>{1.25, 0.75}));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 1);
+    EXPECT_EQ(r.row_sides.withdrawn, 1);
+    EXPECT_EQ(r.counters.clamped_points, 0); // nor is anything else asked before
+    // The choice is made again in the same iteration.
+    const auto asked = events(trace, TraceKind::kFreshFactors);
+    ASSERT_EQ(asked.size(), 1U);
+    EXPECT_EQ(asked[0].iteration, 2);
+    EXPECT_EQ(r.iterations, 3);
+
+    refactor_before_end = false;
+    const KernelResult without = solve();
+    EXPECT_EQ(without.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(without.row_sides.moved, 1);
+    EXPECT_EQ(without.row_sides.refactorized, 0);
+}
+
+// The sum of x0 and x1 is at most 4: a proof that needs the multipliers of fresh factors.
+TEST_F(OptimumBeforeAMove, CanBeAProof) {
+    q = with_at_least(5.0);
+    spoil_updated_multipliers();
+    const KernelResult r = solve();
+    EXPECT_EQ(r.status, KernelStatus::kInfeasible);
+    EXPECT_TRUE(q.proves_infeasible(r.multipliers));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 2);
+    EXPECT_EQ(r.row_sides.withdrawn, 1);
+}
+
+TEST_F(OptimumBeforeAMove, WithoutTheMoveNothingIsFactorizedForIt) {
+    spoil_updated_multipliers();
+    move_row_sides = false;
+    const KernelResult r = solve();
+    ASSERT_TRUE(seen_updated);
+    EXPECT_EQ(r.reason, KernelReason::kInfeasibleUncertified);
+    EXPECT_EQ(r.row_sides.refactorized, 0);
+    EXPECT_TRUE(events(trace, TraceKind::kFreshFactors).empty());
+}
+
+// The answers of that factorization: a repair, after which a new iteration begins, and a failure,
+// which ends the solve at the point of before.
+TEST_F(OptimumBeforeAMove, WhatTheFactorizationCanAnswer) {
+    spoil_updated_multipliers();
+    bool answered = false;
+    Seam::on_factorize = [&](const Seam::Request &f) -> std::optional<Seam::FactorAnswer> {
+        if (!seen_updated || answered || f.object != Seam::Object::kWorking) {
+            return std::nullopt;
+        }
+        answered = true;
+        // x0 goes, and the slack of the second row, which it had replaced, comes back.
+        return Seam::FactorAnswer{Seam::Status::kSingular, {{0, 1}}};
+    };
+    KernelResult r = solve();
+    ASSERT_TRUE(answered);
+    EXPECT_EQ(r.status, KernelStatus::kFeasible);
+    EXPECT_EQ(r.counters.exit_answer_discarded, 1);
+    EXPECT_EQ(r.counters.repair_in_phase1, 1);
+    EXPECT_EQ(r.row_sides.moved, 0);
+
+    seen_updated = false;
+    Seam::on_factorize = [&](const Seam::Request &f) -> std::optional<Seam::FactorAnswer> {
+        if (!seen_updated || f.object != Seam::Object::kWorking) {
+            return std::nullopt;
+        }
+        return Seam::FactorAnswer{Seam::Status::kOutOfStorage, {}};
+    };
+    r = solve();
+    EXPECT_EQ(r.reason, KernelReason::kBasis);
+    EXPECT_EQ(r.basis_reason, BasisReason::kLuOutOfStorage);
+    EXPECT_EQ(r.x, (std::vector<double>{0.5, 0.0}));
+    EXPECT_EQ(r.row_sides.moved, 0);
+    EXPECT_EQ(r.row_sides.refactorized, 1);
 }
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__aarch64__)

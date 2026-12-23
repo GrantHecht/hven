@@ -369,14 +369,22 @@ TEST(FinishedPoint, NothingIsLeftOfTheTestsWhenTheModeIsLost) {
 
 // x is fixed at 1 + 1.15e-9, and the sides 1 + 0.9e-9 and 1 of the row cross within the tolerance:
 // 0.7e-9 from the value between them, for which phase 1 has looked, and 1.15e-9 from the farther
-// one. A feasible end speaks of the first number, a finished point of the caller's sides.
+// one. A feasible end speaks of the first number, a finished point of the caller's sides. Read as
+// two rows, the pair has no point within the tolerance, and both ends say so.
 TEST(FinishedPoint, WhichSidesOfACrossedPairAreRead) {
     constexpr double at = 1.0 + 1.15e-9;
     const Qp q{{{1.0}}, {{1.0 + 0.9e-9, 1.0}}, {{at, at}}};
     for (const bool finish : {false, true}) {
         SCOPED_TRACE(finish);
-        const KernelResult r =
-            finish ? minimize(q.input(), {}) : find_feasible_point(q.input(), {});
+        const auto end = [&](bool as_two) {
+            KernelOptions o;
+            o.crossed_rows_as_two = as_two;
+            return finish ? minimize(q.input(), {}, o) : find_feasible_point(q.input(), {}, o);
+        };
+        const KernelResult as_two = end(true);
+        EXPECT_EQ(as_two.reason, KernelReason::kFarkasCertificate);
+        EXPECT_EQ(as_two.rows_beyond_tol, 1);
+        const KernelResult r = end(false);
         EXPECT_EQ(r.x, Point{at});
         EXPECT_NEAR(r.row_violation_abs, 1.15e-9, 1e-15);
         EXPECT_EQ(r.status, finish ? KernelStatus::kInexact : KernelStatus::kFeasible)
@@ -590,16 +598,31 @@ TEST(FinishedPoint, ACrossedPairOfRowSidesIsReadWithBoth) {
     EXPECT_NEAR(r.finished->caps.rows.violation_absolute, 0.45e-9, 1e-15);
 }
 
-// At x = 1e-9 both sides, 2e-9 and 0, are missed by no more than the tolerance 1e-9. The two are
-// judged like the bounds of a variable all the same. The expectation changes when the sides of a
-// row are read as two.
-TEST(FinishedPoint, LimitationRowSidesThatCrossByTwiceTheToleranceAreInfeasible) {
+// At x = 1e-9 both sides, 2e-9 and 0, are missed by no more than the tolerance 1e-9. The row holds
+// x there. Judged like the bounds of a variable the two contradict each other.
+TEST(FinishedPoint, RowSidesCanCrossByTwiceTheTolerance) {
     Qp q{{{1.0}}, {{2e-9, 0.0}}, {{-kInf, kInf}}};
-    q.cost = {1.0};
-    for (const KernelResult &r : {solve(q.input()), find_feasible_point(q.input(), {})}) {
-        EXPECT_EQ(r.status, KernelStatus::kInfeasible);
-        EXPECT_EQ(r.reason, KernelReason::kCrossedBounds) << to_string(r.reason);
-        EXPECT_EQ(r.label, 1);
+    for (const double cost : {-1.0, 1.0}) {
+        SCOPED_TRACE(cost);
+        q.cost = {cost};
+        const KernelResult r = solve(q.input());
+        EXPECT_EQ(r.status, KernelStatus::kOptimal) << to_string(r.reason);
+        EXPECT_EQ(r.x, Point{1e-9});
+        EXPECT_EQ(r.row_multipliers, Point{cost});
+        EXPECT_EQ(r.row_violation_abs, 1e-9);
+        EXPECT_EQ(r.rows_beyond_tol, 0);
+        EXPECT_EQ(r.within_rounding_only, 0);
+        // The multiplier belongs to the value that the row was held at, and x is there.
+        ASSERT_TRUE(r.finished.has_value());
+        EXPECT_LT(r.finished->caps.complementarity.size, 1e-20);
+    }
+    EXPECT_EQ(find_feasible_point(q.input(), {}).status, KernelStatus::kFeasible);
+    KernelOptions o;
+    o.crossed_rows_as_two = false;
+    for (const KernelResult &w : {solve(q.input(), {}, o), find_feasible_point(q.input(), {}, o)}) {
+        EXPECT_EQ(w.status, KernelStatus::kInfeasible);
+        EXPECT_EQ(w.reason, KernelReason::kCrossedBounds) << to_string(w.reason);
+        EXPECT_EQ(w.label, 1);
     }
 }
 

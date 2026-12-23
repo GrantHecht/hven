@@ -33,6 +33,15 @@ enum class PairOrder : std::uint8_t {
 /// positive.
 [[nodiscard]] PairOrder read_pair(double lower, double upper, double tolerance);
 
+/// The largest crossing of the two sides of a row that is accepted: 2 (feasibility_tolerance +
+/// gamma_{terms+1} min(|lower|, |upper|)), every operation rounded down, with the number of stored
+/// entries of the row, but at least 2 feasibility_tolerance. Finite. Where the first is the larger
+/// one, an activity in the middle passes read_rows at both sides, whatever x is. A crossing beyond
+/// the result has no point within the tolerance of both sides. It is not the most with which any
+/// point passes: the limits of read_rows grow with |x|, and this bound does not know x.
+[[nodiscard]] double crossed_row_tolerance(std::int64_t terms, double lower, double upper,
+                                           double feasibility_tolerance);
+
 /// The value both sides of a near pair take: the rounded midpoint, held inside [upper, lower].
 [[nodiscard]] double snap_value(double lower, double upper);
 
@@ -155,6 +164,38 @@ void lower_tolerances(const ScaledRows &rows, std::span<const double> x,
                       double feasibility_tolerance, std::span<double> tolerance_lower,
                       std::span<double> tolerance_upper);
 
+/// How far a move of the row sides goes, and the tolerance that is left of a row afterwards, both
+/// in units of the feasibility tolerance. That a point phase 1 accepts at the moved sides mostly
+/// passes read_rows at the original ones rests on
+///   kRowSideMove + 0.99 kRowSideRest + (a share for drift and rounding) <= 1.
+inline constexpr double kRowSideMove = 15.0 / 16.0;
+inline constexpr double kRowSideRest = 3.0 / 64.0;
+/// Moves every finite side of the stored rows outwards by kRowSideMove feasibility_tolerance
+/// 2^exponent[i], rounded towards the side: never further. `rows` has the caller's sides, times the
+/// power of two; where they cross, lower > upper. lower and upper are the present sides on entry,
+/// and a present side that lies further out than the moved one stays. So does a side that the move
+/// would make infinite. Returns the number of sides that changed.
+/// @throws std::invalid_argument if the sizes differ.
+[[nodiscard]] Index move_row_sides(const ScaledRows &rows, double feasibility_tolerance,
+                                   std::span<double> lower, std::span<double> upper);
+/// Lowers the tolerance of every finite side to what a move of the sides leaves of it: kRowSideRest
+/// feasibility_tolerance and the rounding terms that read_rows allows for at x, times
+/// 2^exponent[i]. `rows` as for move_row_sides. The result does not follow x.
+/// @throws std::invalid_argument if the sizes differ.
+void lower_tolerances_at_move(const ScaledRows &rows, std::span<const double> x,
+                              double feasibility_tolerance, std::span<double> tolerance_lower,
+                              std::span<double> tolerance_upper);
+/// lower_tolerances where phase 1 has other sides than the caller, so that a tolerance counts from
+/// the present side `lower` or `upper`: the limit of read_rows less the distance of that side from
+/// the caller's, but not less than kRowSideRest feasibility_tolerance. For a row whose sides cross
+/// the distance is computed; for any other it is taken as kRowSideMove feasibility_tolerance if the
+/// sides were moved, and is 0 if not. `rows` as for move_row_sides.
+/// @throws std::invalid_argument if the sizes differ.
+void lower_moved_tolerances(const ScaledRows &rows, std::span<const double> lower,
+                            std::span<const double> upper, std::span<const double> x,
+                            double feasibility_tolerance, bool moved,
+                            std::span<double> tolerance_lower, std::span<double> tolerance_upper);
+
 /// The largest violation of a row side, summed exactly and rounded up, in the caller's units; 0 at
 /// row -1 if no side is violated. A violation that is not finite counts as infinite. `lower` and
 /// `upper` are sides of the caller's rows and stand in place of those in `rows`.
@@ -173,17 +214,5 @@ struct RowViolation {
 void exact_distances(const ScaledRows &rows, std::span<const double> x,
                      std::span<const double> target, std::span<const std::uint8_t> wanted,
                      std::span<double> distance);
-
-/// The margin of an infeasibility certificate: an upper bound of
-///   factor * sum_i |weight_i| feasibility_tolerance max(1, |side_i|),
-/// `side_i` being the side weight i is on, in the units of the weights. Rounded up throughout, and
-/// +inf if anything overflows. This is the one place where a tolerance that is too small makes a
-/// false answer easier, so unlike end_point_tolerance it is not cut off at the largest double: the
-/// verifier refuses an infinite margin. Rows with weight 0 are left out. Never below the smallest
-/// subnormal number, also for an empty sum. Factor and tolerance are finite and positive, the sides
-/// of nonzero weights finite.
-/// @throws std::invalid_argument if the sizes differ.
-[[nodiscard]] double weighted_margin(std::span<const double> weight, std::span<const double> side,
-                                     double feasibility_tolerance, double factor);
 
 } // namespace hven::detail::cert

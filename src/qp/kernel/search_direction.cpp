@@ -11,6 +11,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/optimality_ratio.h>
 #include <hven/detail/qp/kernel/search_direction.h>
 
@@ -55,7 +56,7 @@ class Solves {
         }
         double sum = 0.0;
         for (Index t = s_.a.start[at(l)]; t < s_.a.start[at(l) + 1]; ++t) {
-            sum += s_.a.value[at(t)] * y[at(s_.a.row[at(t)])];
+            sum = std::fma(s_.a.value[at(t)], y[at(s_.a.row[at(t)])], sum);
         }
         return sum;
     }
@@ -74,7 +75,8 @@ class Solves {
                 return;
             }
             for (Index t = s_.a.start[at(l)]; t < s_.a.start[at(l) + 1]; ++t) {
-                rhs[at(s_.a.row[at(t)])] -= v * s_.a.value[at(t)];
+                double &r = rhs[at(s_.a.row[at(t)])];
+                r = std::fma(-v, s_.a.value[at(t)], r);
             }
         };
         for (std::size_t k = 0; k < u.size(); ++k) {
@@ -99,7 +101,7 @@ class Solves {
     DirectionReason transposed(std::span<const double> c, std::vector<double> &y) {
         y.assign(m_, 0.0);
         if (!std::all_of(began_.labels.begin(), began_.labels.end(),
-                         [&](Index l) { return std::isfinite(c[at(l)]); })) {
+                         [&](Index l) { return is_finite(c[at(l)]); })) {
             return DirectionReason::kNotFinite;
         }
         return m_ > 0 ? reason_of(s_.solver.solve_transpose(c, y)) : DirectionReason::kNone;
@@ -113,9 +115,7 @@ class Solves {
     }
 
     [[nodiscard]] static DirectionReason finite(std::span<const double> v) {
-        return std::all_of(v.begin(), v.end(), [](double e) { return std::isfinite(e); })
-                   ? DirectionReason::kNone
-                   : DirectionReason::kNotFinite;
+        return all_finite(v) ? DirectionReason::kNone : DirectionReason::kNotFinite;
     }
 
     [[nodiscard]] std::vector<double> &direction() { return next_; }
@@ -187,7 +187,7 @@ DirectionReason newton_direction(const DirectionSystem &s, std::span<const doubl
 
 DirectionReason released_direction(const DirectionSystem &s, Index q, double entry,
                                    std::span<double> d) {
-    if (q < 0 || !std::isfinite(entry) || entry == 0.0) {
+    if (q < 0 || !is_finite(entry) || entry == 0.0) {
         throw std::invalid_argument(
             fmt::format("released direction: entry {} at label {}", entry, q));
     }
@@ -257,6 +257,9 @@ DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
         return DirectionReason::kVanishes;
     }
     const double t = d[at(l)] / r[at(l)];
+    if (!is_finite(t)) { // asked here: the loop may form t r_j as d_l (r_j / r_l), a finite number
+        return DirectionReason::kNotFinite;
+    }
     double taken_off = 0.0;
     double left = 0.0;
     for (std::size_t j = 0; j < r.size(); ++j) {

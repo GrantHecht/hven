@@ -16,6 +16,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
 #include <hven/detail/qp/kernel/kernel_problem.h>
 
@@ -32,7 +33,6 @@ std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 std::uint64_t magnitude_bits(double v) {
     return std::bit_cast<std::uint64_t>(v) & 0x7fffffffffffffffU;
 }
-bool finite(double v) { return magnitude_bits(v) < 0x7ff0000000000000U; }
 bool nan(double v) { return magnitude_bits(v) > 0x7ff0000000000000U; }
 bool same(double a, double b) {
     return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b) ||
@@ -75,7 +75,7 @@ void check_matrix(const basis::MatrixView &a) {
                 refuse("A has two entries in row {}, column {}", i, j);
             }
             last[at(i)] = j;
-            if (!finite(a.values[at(t)])) {
+            if (!is_finite(a.values[at(t)])) {
                 refuse("A is {} in row {}, column {}", a.values[at(t)], i, j);
             }
         }
@@ -109,7 +109,7 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
                 refuse("row {} of H is not sorted, or has two entries, at column {}", j,
                        h.inner[t]);
             }
-            if (!finite(h.values[t])) {
+            if (!is_finite(h.values[t])) {
                 refuse("H is {} in row {}, column {}", h.values[t], j, h.inner[t]);
             }
         }
@@ -128,7 +128,7 @@ void check_hessian(const cert::SymCsrView &h, Index n) {
 
 void check_scalars(const KernelInput &in) {
     const auto positive = [](double v, const char *what, bool may_be_infinite) {
-        if (nan(v) || !(v > 0.0) || (!may_be_infinite && !finite(v))) {
+        if (nan(v) || !(v > 0.0) || (!may_be_infinite && !is_finite(v))) {
             refuse("{} is {}", what, v);
         }
     };
@@ -220,11 +220,11 @@ RowSides scale_sides(const Pair &b, double feasibility_tolerance, int exponent) 
     double scaled[4];
     cert::scale_by_power(given, exponent, scaled);
     RowSides out{{scaled[0], scaled[1]},
-                 {finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
-                  finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
+                 {is_finite(b.lower) ? std::min(scaled[2], kLargest) : 0.0,
+                  is_finite(b.upper) ? std::min(scaled[3], kLargest) : 0.0},
                  true};
     for (int side = 0; side < 2; ++side) {
-        out.exact = out.exact && finite(given[side]) == finite(scaled[side]) &&
+        out.exact = out.exact && is_finite(given[side]) == is_finite(scaled[side]) &&
                     (magnitude_bits(given[side]) == 0) == (magnitude_bits(scaled[side]) == 0);
     }
     return out;
@@ -237,7 +237,7 @@ double KernelProblem::smallest_tolerance() const {
     bool found = false;
     for (Index i = 0; i < rows; ++i) {
         for (const bool below : {true, false}) {
-            if (finite((below ? lower : upper)[at(cols + i)])) {
+            if (is_finite((below ? lower : upper)[at(cols + i)])) {
                 const double d = (below ? delta_lower : delta_upper)[at(i)];
                 out = found ? std::min(out, d) : d;
                 found = true;
@@ -261,9 +261,14 @@ std::vector<Index> open_snapped(KernelProblem &p) {
             p.upper[at(l)] = w.upper;
         } else {
             const Index i = l - p.cols;
-            const RowSides r =
-                scale_sides({p.verifier_row_lower[at(i)], p.verifier_row_upper[at(i)]},
-                            p.feasibility_tolerance, p.exponent[at(i)]);
+            const double a = p.verifier_row_lower[at(i)];
+            const double b = p.verifier_row_upper[at(i)];
+            if (p.crossed_rows_as_two &&
+                cert::read_pair(a, b, p.feasibility_tolerance) == cert::PairOrder::kCrossed) {
+                continue;
+            }
+            const RowSides r = scale_sides({std::min(a, b), std::max(a, b)},
+                                           p.feasibility_tolerance, p.exponent[at(i)]);
             p.lower[at(l)] = r.side.lower;
             p.upper[at(l)] = r.side.upper;
             p.delta_lower[at(i)] = r.delta.lower;
@@ -275,7 +280,7 @@ std::vector<Index> open_snapped(KernelProblem &p) {
     return opened;
 }
 
-ProblemReading read_problem(const KernelInput &in) {
+ProblemReading read_problem(const KernelInput &in, bool crossed_rows_as_two) {
     check_matrix(in.a);
     const Index m = in.a.rows;
     const Index n = in.a.cols;
@@ -286,7 +291,7 @@ ProblemReading read_problem(const KernelInput &in) {
     check_length(in.cost.size(), n, "the cost");
     check_scalars(in);
     for (Index j = 0; j < n; ++j) {
-        if (!finite(in.cost[at(j)])) {
+        if (!is_finite(in.cost[at(j)])) {
             refuse("the cost of variable {} is {}", j, in.cost[at(j)]);
         }
     }
@@ -299,7 +304,7 @@ ProblemReading read_problem(const KernelInput &in) {
     for (Index j = 0; j < n; ++j) {
         pairs.push_back(
             read_sides(in.lower[at(j)], in.upper[at(j)], in.infinite_bound, "variable", j));
-        p.bounds += finite(pairs.back().lower) || finite(pairs.back().upper) ? 1 : 0;
+        p.bounds += is_finite(pairs.back().lower) || is_finite(pairs.back().upper) ? 1 : 0;
     }
     for (Index i = 0; i < m; ++i) {
         pairs.push_back(
@@ -310,8 +315,10 @@ ProblemReading read_problem(const KernelInput &in) {
     p.cols = n;
     p.feasibility_tolerance = in.feasibility_tolerance;
     p.optimality_tolerance = in.optimality_tolerance;
+    p.infinite_bound = in.infinite_bound;
     p.trust_radius = in.trust_radius;
     p.convex_declared = in.convex_declared;
+    p.crossed_rows_as_two = crossed_rows_as_two;
     p.cost.assign(in.cost.begin(), in.cost.end());
     if (in.hessian.outer == nullptr) {
         p.hessian_start.assign(at(n + 1), 0);
@@ -323,8 +330,19 @@ ProblemReading read_problem(const KernelInput &in) {
         p.hessian_values.assign(h.values, h.values + entries);
     }
     const std::vector<Pair> given = pairs;
+    std::vector<Index> entries(at(m), 0); // of the rows, without zeros
+    for (std::size_t t = 0; crossed_rows_as_two && t < at(in.a.col_start[at(n)]); ++t) {
+        entries[at(in.a.row_index[t])] += magnitude_bits(in.a.values[t]) != 0 ? 1 : 0;
+    }
     for (Index l = 0; l < n + m; ++l) {
-        if (!settle_pair(pairs[at(l)], l, in.feasibility_tolerance, p.snapped)) {
+        Pair &b = pairs[at(l)];
+        // Both sides are finite if they cross.
+        const double tolerance =
+            crossed_rows_as_two && l >= n && b.lower > b.upper
+                ? cert::crossed_row_tolerance(entries[at(l - n)], b.lower, b.upper,
+                                              in.feasibility_tolerance)
+                : in.feasibility_tolerance;
+        if (!settle_pair(b, l, tolerance, p.snapped)) {
             out.crossed = l;
             return out;
         }
@@ -369,15 +387,16 @@ ProblemReading read_problem(const KernelInput &in) {
     for (Index i = 0; i < m; ++i) {
         const Pair &b = pairs[at(n + i)];
         const bool snapped = was_crossed[at(n + i)] != 0;
-        p.verifier_row_lower.push_back(snapped ? given[at(n + i)].upper : b.lower);
-        p.verifier_row_upper.push_back(snapped ? given[at(n + i)].lower : b.upper);
+        const Pair &own = given[at(n + i)];
+        const bool hull = snapped && !crossed_rows_as_two;
+        p.verifier_row_lower.push_back(hull ? own.upper : own.lower);
+        p.verifier_row_upper.push_back(hull ? own.lower : own.upper);
 
         const auto first = at(p.row_start[at(i)]);
         const std::span<double> row(p.row_values.data() + first,
                                     at(p.row_start[at(i) + 1]) - first);
         // The sides of a snapped pair are multiplied too, should it be opened.
-        const double sides[4] = {b.lower, b.upper, p.verifier_row_lower.back(),
-                                 p.verifier_row_upper.back()};
+        const double sides[4] = {b.lower, b.upper, own.lower, own.upper};
         const cert::RowPower s = cert::row_scale(row, sides);
         p.exponent.push_back(s.exponent);
         p.off_scale.push_back(s.off_scale ? 1 : 0);
@@ -391,6 +410,11 @@ ProblemReading read_problem(const KernelInput &in) {
         p.delta_lower.push_back(r.delta.lower);
         p.delta_upper.push_back(r.delta.upper);
         out.scaling_exact = out.scaling_exact && r.exact;
+        const double caller[2] = {own.lower, own.upper};
+        double stored[2];
+        cert::scale_by_power(caller, s.exponent, stored);
+        p.caller_lower.push_back(stored[0]);
+        p.caller_upper.push_back(stored[1]);
     }
     store_by_columns(p);
     return out;

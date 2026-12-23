@@ -78,9 +78,11 @@ inline std::vector<ExactRow> exact_rows(const detail::kernel::KernelInput &in,
 
 // Whether x is acceptable as a feasible end. Every bound holds exactly, also that of the trust
 // region, and no side of a row is exceeded by more than its limit (ExactRow). A crossed pair has
-// both sides at its midpoint, or is the range between the two once it was opened.
+// both sides at its midpoint, or is the range between the two once it was opened. With
+// crossed_rows_as_two a crossed row has the caller's two sides, and each has to be met.
 inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<double> &x,
-                    const std::vector<detail::kernel::SnappedPair> &snapped = {}) {
+                    const std::vector<detail::kernel::SnappedPair> &snapped = {},
+                    bool crossed_rows_as_two = false) {
     using namespace cert_oracle;
     struct Pair {
         double lower;
@@ -113,7 +115,11 @@ inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<dou
     }
     const std::vector<ExactRow> rows = exact_rows(in, x);
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        const Pair b = sides(in.row_lower[i], in.row_upper[i], in.a.cols + static_cast<Index>(i));
+        const double l = in.row_lower[i];
+        const double u = in.row_upper[i];
+        const Pair b = crossed_rows_as_two && l > u
+                           ? Pair{l, u, 0.0}
+                           : sides(l, u, in.a.cols + static_cast<Index>(i));
         for (const bool below : {true, false}) {
             const double side = below ? b.lower : b.upper;
             if (finite(side) && rows[i].against_limit(rows[i].violation(side, below), side,
@@ -127,11 +133,12 @@ inline bool accepts(const detail::kernel::KernelInput &in, const std::vector<dou
 
 // What is true of every end, against the data. Empty if all of it is.
 inline std::string end_defect(const detail::kernel::KernelInput &in,
-                              const detail::kernel::KernelResult &r) {
+                              const detail::kernel::KernelResult &r,
+                              bool crossed_rows_as_two = true) {
     using namespace cert_oracle;
     const auto &c = r.counters;
     if (r.status == detail::kernel::KernelStatus::kFeasible) {
-        if (!accepts(in, r.x, r.snapped)) {
+        if (!accepts(in, r.x, r.snapped, crossed_rows_as_two)) {
             return "a feasible end that is not acceptable";
         }
         if (r.rows_beyond_tol != 0) {
@@ -148,7 +155,12 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
         c.rows_unmet_kept_returned + c.rows_unmet_kept_barred + c.rows_unmet_kept_refused) {
         return "the returns do not add up";
     }
-    if (c.clamped_points < 0 || c.clamped_points > 1 ||
+    const auto &m = r.row_sides;
+    if (m.moved < 0 || m.moved > 1 || m.undone > m.moved ||
+        m.moved != m.moved_feasible + m.moved_certified + m.moved_undecided) {
+        return "the moves of the row sides do not add up";
+    }
+    if (c.clamped_points < 0 || c.clamped_points > 1 + m.moved ||
         c.clamped_points != c.clamped_points_feasible + c.clamped_points_too_far +
                                 c.clamped_points_end_point + c.clamped_points_rows) {
         return "the readings of the clamped point do not add up";
@@ -158,10 +170,11 @@ inline std::string end_defect(const detail::kernel::KernelInput &in,
                             r.basis_reason == detail::basis::BasisReason::kNonfiniteSolve);
     if (c.clamped_points_feasible > 0
             ? r.status != detail::kernel::KernelStatus::kFeasible
-            : (c.clamped_points > 0 && !undecided) || c.clamped_variables != 0) {
+            : (c.clamped_points > m.moved && !undecided) || c.clamped_variables != 0) {
         return "an end that does not fit the reading of the clamped point";
     }
-    if (r.reason == detail::kernel::KernelReason::kInfeasibleUncertified && c.clamped_points != 1) {
+    if (r.reason == detail::kernel::KernelReason::kInfeasibleUncertified &&
+        c.clamped_points != 1 + m.moved) {
         return "an end without a verdict that did not test the clamped point";
     }
     if (r.rows_beyond_tol >= 0) {
@@ -238,12 +251,12 @@ struct Qp {
         return out;
     }
 
-    // Exactly: whether y proves that the rows cannot hold in the box,
+    // Exactly: whether y proves that no point of the box meets every row within `tolerance`,
     //   min over the box of sum y_i a_i'x > sum_{y_i>0} y_i row_upper_i + sum_{y_i<0} y_i
-    //   row_lower_i,
-    // where a crossed pair is the range between its two values. False if y weights a side that does
-    // not exist.
-    bool proves_infeasible(const std::vector<double> &y) const {
+    //   row_lower_i + sum |y_i| tolerance.
+    // The caller's sides count, also where those of a row cross; the box has the range between two
+    // crossed bounds. False if y weights a side that does not exist.
+    bool proves_infeasible(const std::vector<double> &y, double tolerance = 1e-9) const {
         using namespace cert_oracle;
         const auto exists = [](double v) { return v > -kInf && v < kInf; };
         if (y.size() != row_lower.size()) {
@@ -254,12 +267,12 @@ struct Qp {
             if (y[i] == 0.0) {
                 continue;
             }
-            const double side = y[i] > 0.0 ? std::max(row_upper[i], row_lower[i])
-                                           : std::min(row_lower[i], row_upper[i]);
+            const double side = y[i] > 0.0 ? row_upper[i] : row_lower[i];
             if (!exists(side)) {
                 return false;
             }
             gap = dy_sub(gap, dy_mul(decode(y[i]), decode(side)));
+            gap = dy_sub(gap, dy_mul(dy_abs(decode(y[i])), decode(tolerance)));
         }
         for (std::size_t j = 0; j < lower.size(); ++j) {
             Dyadic w = dy_zero();

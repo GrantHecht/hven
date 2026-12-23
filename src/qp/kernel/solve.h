@@ -8,7 +8,6 @@
 // phases share the point, the labels, the shifts, the tolerances and the basis layer.
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -18,6 +17,8 @@
 #include <vector>
 
 #include <hven/detail/core/stop_poll.h>
+#include <hven/detail/qp/kernel/derived_sides.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/kernel/feasibility_kernel.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/kernel_arithmetic.h>
@@ -41,11 +42,6 @@ inline constexpr double kSlopeFactor = 10.0;
 inline constexpr Index kResetsAtOptimum = 2; // rounds_of_an_iteration() counts with it
 
 inline std::size_t at(Index i) { return static_cast<std::size_t>(i); }
-
-// Read from the bit pattern, so that no fast-math mode can fold a check away.
-inline bool finite(double v) {
-    return ((std::bit_cast<std::uint64_t>(v) >> 52U) & 0x7ffU) != 0x7ffU;
-}
 
 inline double inside(double v, double lower, double upper) {
     return std::min(std::max(v, lower), upper);
@@ -79,6 +75,10 @@ class Solve {
     enum class ResetKind { kSequenceEnd, kOptimum };
     enum class Opening { kNothing, kOpened, kEnd };
     enum class Correction { kKept, kGivenUp, kEnd };
+    // Mostly of the optimality phase. kDone: the iteration is over. kAgain: the factors were made
+    // anew, so the choice is too. kGoOn: the part asked for is done.
+    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
+    enum class Move { kNothing, kMade, kEnd };
 
     struct Violation {
         Index label;
@@ -93,6 +93,28 @@ class Solve {
         std::vector<double> shift;
         std::vector<double> delta_lower;
         std::vector<double> delta_upper;
+        bool sides_moved; // the row sides had been moved before
+    };
+    // The stored row sides before they were moved, by row.
+    struct BeforeMove {
+        std::vector<double> lower;
+        std::vector<double> upper;
+    };
+    // The rows of a certificate as the verifier reads them, with their weights.
+    struct WeightedRows {
+        std::vector<int> outer{0};
+        std::vector<int> inner;
+        std::vector<double> values;
+        std::vector<double> side;
+        std::vector<double> weight;
+        [[nodiscard]] cert::CsrView view(Index cols) const;
+    };
+    // A certificate that was refused, with its weighted tolerances, where the second margin does
+    // not exist. It was read against the derived sides.
+    struct Refused {
+        WeightedRows equality;
+        WeightedRows inequality;
+        double least;
     };
     // Where a step ends.
     struct Stop {
@@ -126,13 +148,25 @@ class Solve {
         return layer_.state(n_ + row) == LabelState::kNonbasic;
     }
     [[nodiscard]] basis::KernelPoint point() const { return {x_, target_, cost_}; }
+    [[nodiscard]] cert::ScaledRows rows_with(std::span<const double> lower,
+                                             std::span<const double> upper) const {
+        return {p_.row_start, p_.col_index, p_.row_values, lower, upper, p_.exponent};
+    }
+    // The rows as phase 1 has them, but never at moved sides. A crossed pair is at its value or,
+    // once opened, its range.
     [[nodiscard]] cert::ScaledRows rows() const {
-        return {p_.row_start,
-                p_.col_index,
-                p_.row_values,
-                std::span<const double>(p_.lower).subspan(at(n_)),
-                std::span<const double>(p_.upper).subspan(at(n_)),
-                p_.exponent};
+        return before_move_ ? rows_with(before_move_->lower, before_move_->upper)
+                            : rows_with(std::span<const double>(p_.lower).subspan(at(n_)),
+                                        std::span<const double>(p_.upper).subspan(at(n_)));
+    }
+    [[nodiscard]] cert::ScaledRows caller_rows() const {
+        return rows_with(p_.caller_lower, p_.caller_upper);
+    }
+    // For the test behind every verdict.
+    [[nodiscard]] cert::RowTest read_rows(std::span<const double> x,
+                                          std::span<std::uint8_t> failed) const {
+        return cert::read_rows(p_.crossed_rows_as_two ? caller_rows() : rows(), x,
+                               p_.feasibility_tolerance, failed);
     }
     [[nodiscard]] cert::EndPoint end_point_at(std::span<const double> x) const {
         return cert::read_end_point(rows(), x, std::span<const double>(p_.lower).first(at(n_)),
@@ -247,14 +281,28 @@ class Solve {
     Answer commit_step(Index q, const Stop &stop, double alpha);
     Answer make_step(Index q, const Stop &stop, double alpha);
     bool certify_infeasible();
+    [[nodiscard]] cert::FarkasInput farkas_input(const WeightedRows &equality,
+                                                 const WeightedRows &inequality) const;
+    [[nodiscard]] bool limit_absent() const;
+    void derive_sides();
     // Gives the snapped pairs their whole ranges, once in a solve.
     Opening open_pairs();
 
-    // ---- the optimality phase (optimality_phase.cpp) ------------------------------------------
+    // ---- the move of the row sides (row_sides.cpp) -------------------------------------------
 
-    // kDone: the iteration is over. kAgain: the factors were made anew, so the choice is too.
-    // kGoOn: the part asked for is done.
-    enum class Work { kGoOn, kDone, kAgain, kTerminal, kUnbounded, kEnd };
+    // At an optimum that the move would answer. kGoOn: it stands. kAgain: it was read with updated
+    // factors, which are now made anew. kDone: that has repaired the basis, and the iteration is
+    // over. kEnd: it has failed and has ended the solve.
+    Work freshen_optimum();
+    // Once in a solve, and only after open_pairs(): anything else is a defect and ends the solve as
+    // one. Phase 1 goes on, unless nothing has changed.
+    Move move_row_sides();
+    void undo_move();
+    void limit_tolerances(std::span<double> lower, std::span<double> upper) const;
+    void return_to_caller_sides(); // of the labels and shifts of the result
+    void count_move();
+
+    // ---- the optimality phase (optimality_phase.cpp) ------------------------------------------
 
     [[nodiscard]] LabelState state(Index l) const { // the layer needs a row
         return started_ ? layer_.state(l) : out_.labels.state[at(l)];
@@ -326,7 +374,6 @@ class Solve {
     Work judge_finished_point();
     Work read_second_order(std::span<const cert::Standing> before, BasisReason &unread);
     [[nodiscard]] std::vector<cert::Standing> standing() const;
-    void callers_scaled_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     // The same if the reduced factor has labels.
     Work correct_reduced_direction(const cert::RaySystem &s, const cert::TwoPartVector &made,
                                    std::vector<double> &correction, int &why);
@@ -396,6 +443,11 @@ class Solve {
     std::vector<Index> released_;     // slacks of rows with equal sides that a release freed
     std::vector<double> layer_upper_; // by label; see layer_box()
     std::optional<Saved> saved_;
+    bool sides_moved_ = false;                  // never cleared
+    std::optional<cert::DerivedSides> derived_; // for certificates only
+    Index open_variable_ = -1;                  // DerivedSideCounters
+    std::optional<Refused> refused_;            // the last one, for limit_absent()
+    std::optional<BeforeMove> before_move_;     // while the moved sides are in force
     cert::EndPoint end_point_;
     cert::RowTest row_test_;
     std::vector<std::uint8_t> failed_; // by row: it failed row_test_

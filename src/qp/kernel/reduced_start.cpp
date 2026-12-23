@@ -5,6 +5,7 @@
 // and their columns come from the strict library, and no bound depends on what is formed here.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -66,7 +67,7 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
                 return out;
             }
             for (std::size_t j = 0; finite && j < column.z.size(); ++j) {
-                diagonal[k] += column.z[j] * column.h_z[j];
+                diagonal[k] = std::fma(column.z[j], column.h_z[j], diagonal[k]);
             }
             diagonal[k] = finite ? diagonal[k] : kNaN;
         }

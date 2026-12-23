@@ -72,7 +72,10 @@
 ///   - before "unbounded", a correction of a point that misses a row, on which the direction can
 ///     rest,
 ///   - the correction of the drift of the working rows between resets,
-///   - a report of how much the resets have raised the objective.
+///   - a report of how much the resets have raised the objective,
+///   - the point that a release has saved (KernelOptions::return_to_saved): it is dropped when
+///     this phase begins, so no end of this phase returns to it,
+///   - this phase after such a return: the solve ends at the point that was put back.
 
 namespace hven::detail::kernel {
 

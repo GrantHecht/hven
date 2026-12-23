@@ -8,15 +8,14 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <optional>
 #include <stdexcept>
 #include <utility>
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/qp/kernel/basis_layer.h>
 
 namespace hven::detail::basis {
@@ -28,12 +27,6 @@ constexpr int kBarredAt = 2;
 // recorded one, which tightens at every start that did not need it.
 constexpr double kRebaseGrowth = 10.0;
 constexpr double kRebaseTightening = 0.9;
-
-bool finite(const double &v) {
-    std::uint64_t bits = 0;
-    std::memcpy(&bits, &v, sizeof bits);
-    return ((bits >> 52U) & 0x7ffU) != 0x7ffU;
-}
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
@@ -51,7 +44,7 @@ void check_box(const LabelBox &box, Index total, const char *where) {
     for (Index l = 0; l < total; ++l) {
         const double lo = box.lower[at(l)];
         const double up = box.upper[at(l)];
-        if (!(lo <= up) || (lo == up && !finite(lo))) {
+        if (!(lo <= up) || (lo == up && !is_finite(lo))) {
             throw std::invalid_argument(
                 fmt::format("{}: label {} has lower {} and upper {}", where, l, lo, up));
         }
@@ -65,7 +58,8 @@ LabelState fitted(LabelState s, bool slack, double lo, double up) {
     if (lo == up) {
         return slack && s == LabelState::kBasic ? s : LabelState::kNonbasic;
     }
-    if (s == LabelState::kTemporary || (s == LabelState::kNonbasic && !finite(lo) && !finite(up))) {
+    if (s == LabelState::kTemporary ||
+        (s == LabelState::kNonbasic && !is_finite(lo) && !is_finite(up))) {
         return LabelState::kSuperbasic;
     }
     return s;
@@ -94,7 +88,7 @@ SeedChanges fit_start_labels(const LabelBox &box, const StartLabels &s) {
         if (now == LabelState::kNonbasic) {
             NonbasicSide &side = s.side[at(l)];
             const bool other =
-                !finite(side == NonbasicSide::kLower ? lo : up); // then the other one is finite
+                !is_finite(side == NonbasicSide::kLower ? lo : up); // then the other one is finite
             if (other) {
                 side = side == NonbasicSide::kLower ? NonbasicSide::kUpper : NonbasicSide::kLower;
                 ++changes.moved;
@@ -105,7 +99,7 @@ SeedChanges fit_start_labels(const LabelBox &box, const StartLabels &s) {
             } else if (other || now != before) {
                 s.slack_target[at(l - n)] = bound;
             }
-        } else if (before == LabelState::kNonbasic && !slack && !finite(s.x[at(l)])) {
+        } else if (before == LabelState::kNonbasic && !slack && !is_finite(s.x[at(l)])) {
             s.x[at(l)] = 0.0;
         }
     }
@@ -133,7 +127,7 @@ struct BasisLayer::Impl {
     [[nodiscard]] bool valid(Index l) const { return l >= 0 && l < labels_total(); }
     [[nodiscard]] bool fixed(Index l) const { return box.lower[at(l)] == box.upper[at(l)]; }
     [[nodiscard]] bool has_side(Index l) const {
-        return finite(box.lower[at(l)]) || finite(box.upper[at(l)]);
+        return is_finite(box.lower[at(l)]) || is_finite(box.upper[at(l)]);
     }
     [[nodiscard]] bool barred(Index l) const { return removals[at(l)] >= kBarredAt; }
 
@@ -178,7 +172,7 @@ struct BasisLayer::Impl {
             case LabelState::kBasic:
                 break;
             }
-            ok = ok && finite(rhs[at(i)]);
+            ok = ok && is_finite(rhs[at(i)]);
         }
         return ok;
     }
@@ -307,7 +301,7 @@ struct BasisLayer::Impl {
     }
 
     // The condition reading, if there is a usable one.
-    bool reading(double &kappa) const { return factor.factor_condition(kappa) && finite(kappa); }
+    bool reading(double &kappa) const { return factor.factor_condition(kappa) && is_finite(kappa); }
 
     void record_condition() {
         double kappa = 0.0;

@@ -542,7 +542,9 @@ TEST_F(SearchDirection, NumbersThatAreNotFinite) {
         EXPECT_EQ(released_direction(c.system(released), 2, 1.0, d), R::kNotFinite);
         EXPECT_EQ(d, kBefore);
     }
-    // H p overflows, and then d_l / r_l, which is 4 d_l.
+    // H p overflows, and then t = d_l / r_l, which is 4 d_l. A compiler that may reorder products
+    // can form t r_j without that overflow, as d_l (r_j / r_l): then only a test of t itself sees
+    // it, and no test of the entries, however it reads them.
     Case large = three_free(1.0, 2.0);
     const Values huge{0.0, 0.0, 0x1p1023, 0x1p1023};
     Values d = huge;
@@ -556,6 +558,18 @@ TEST_F(SearchDirection, NumbersThatAreNotFinite) {
         bool cancelled = before;
         EXPECT_EQ(direction_past_side(large.system(), 2, 1, {}, d, &cancelled), R::kNotFinite);
         EXPECT_EQ(cancelled, before);
+    }
+    // t = 2^1017 is finite. The slack has r = 2^8, and 2^1025 is what it changes by, in whatever
+    // order the products are formed: only the test of the entries sees that.
+    Case steep({{1.0, 0x1p10, 1.0}}, {{1.0, 0.0, 1.0}, {0.0, 4.0, 2.0}, {1.0, 2.0, 9.0}}, {3},
+               {0, 1});
+    const Values far{0.0, 0x1p1015, 1.0, 1.0};
+    d = far;
+    for (const bool before : {false, true}) {
+        bool cancelled = before;
+        EXPECT_EQ(direction_past_side(steep.system(), 2, 1, {}, d, &cancelled), R::kNotFinite);
+        EXPECT_EQ(cancelled, before);
+        EXPECT_EQ(d, far);
     }
 }
 
