@@ -548,7 +548,10 @@ struct ReducedCounters {
     Index stops_newton = 0;       ///< nor so after several full Newton steps on the same labels
     Index stops_no_curvature = 0; ///< the curvature along a direction has no certified sign
     Index stops_no_sign = 0;      ///< a multiplier beyond the tolerance is within its error bound
-    Index stops_no_descent = 0;   ///< a Newton step has no certified descent
+    /// A Newton step has no certified descent. By column such a step, or one that cannot be made
+    /// for another reason, is given up, and this counts the ends that are kInexact while one of its
+    /// labels is beyond its limit, if nothing else stopped the loop.
+    Index stops_no_descent = 0;
     // Of the first three together: how the last label came in.
     Index stops_after_test = 0;      ///< its pivot was tested, and yet no bound followed
     Index stops_after_minimizer = 0; ///< at the minimizer along its line, where nothing is tested

@@ -434,12 +434,15 @@ class Solve {
     // The Newton step that a label put back has asked for is not made. It was a question, and may
     // not end the solve: x and everything else is what it was before, and is kept as stationary.
     [[nodiscard]] bool step_was_asked() const { return two_.newton && two_.asked; }
-    // The step along the present direction has not been made, and an end does not need it: that
-    // question, or, under the rules by column, a label or a Newton step whose labels are each
-    // within their limit. cost_ belongs to the present x.
+    // The step along the present direction has not been made, and the solve can go on without it:
+    // that question, or, under the rules by column, a label within its limit, or any Newton step.
+    // Its labels stay as they are, the others have their turn, and where none is left the tests of
+    // the end read them all. cost_ belongs to the present x.
     [[nodiscard]] bool step_may_be_dropped();
     // The same of the carried label, by its slope along the direction.
     [[nodiscard]] bool slope_is_within(double slope);
+    // A Newton step was given up here, and the end needs it: a label of it is beyond its limit.
+    [[nodiscard]] bool newton_step_is_missing() const;
     Work give_up_step();
     // Gives up the step, or puts the carried label back, or holds it if it has moved, and the
     // others have their turn.

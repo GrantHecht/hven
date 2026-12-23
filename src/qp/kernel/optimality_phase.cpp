@@ -486,9 +486,15 @@ Solve::Next Solve::optimality_iteration() {
                 return Next::kEnd;
             }
             end(KernelStatus::kNumericalError, KernelReason::kUnbounded);
-        } else if (judge_finished_point() == Work::kDone) {
-            ++count_.exit_answer_discarded;
-            return Next::kNewIteration;
+        } else {
+            const bool missing = newton_step_is_missing();
+            if (judge_finished_point() == Work::kDone) {
+                ++count_.exit_answer_discarded;
+                return Next::kNewIteration;
+            }
+            if (missing && out_.status == KernelStatus::kInexact) {
+                ++out_.reduced.stops_no_descent;
+            }
         }
         return Next::kEnd;
     }
@@ -843,7 +849,10 @@ bool Solve::take_second_chance(ReleaseLedger &ledger) {
     }
     two_.second_chance_used = true;
     two_.smallest_label = true;
-    two_.aside = false; // another side can stop them now
+    two_.aside = false; // another side can stop them now, and the Newton step
+    if (options_.dual_rule != cert::DualRule::kOneScale) {
+        two_.stationary = false;
+    }
     ledger.clear();
     ++out_.optimality.second_ledgers;
     return true;
@@ -1328,16 +1337,21 @@ bool Solve::step_may_be_dropped() {
         return false;
     }
     if (two_.carried < 0) {
-        const std::span<const Index> labels = two_.reduced.labels();
-        return std::none_of(labels.begin(), labels.end(), [this](Index l) {
-            return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
-        });
+        return true;
     }
     double slope = 0.0;
     for (std::size_t j = 0; j < at(n_); ++j) {
         slope = std::fma(cost_[j], two_.direction[j], slope);
     }
     return slope_is_within(slope);
+}
+
+bool Solve::newton_step_is_missing() const {
+    const std::span<const Index> labels = two_.reduced.labels();
+    return options_.dual_rule != cert::DualRule::kOneScale && is_stationary() &&
+           std::any_of(labels.begin(), labels.end(), [this](Index l) {
+               return beyond_tolerance(l, two_.multiplier[at(l)], Reach::kKept);
+           });
 }
 
 bool Solve::slope_is_within(double slope) {
@@ -1657,8 +1671,8 @@ Solve::Work Solve::follow_direction() {
     const Index q = two_.carried;
     const bool one_scale = options_.dual_rule == cert::DualRule::kOneScale;
     if (q < 0) {
-        // The slope of the Newton direction is twice what its step promises, in units of the
-        // objective. By column the limits are those of a gradient, and each label is asked.
+        // With one scale the slope decides, which is twice what the step promises, in units of the
+        // objective.
         if (step_may_be_dropped() ||
             (one_scale && cert::slope_within(model.gamma_hat, two_.tolerance, 1.0, 0))) {
             return give_up_step();
