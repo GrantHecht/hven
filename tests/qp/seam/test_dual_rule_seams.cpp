@@ -209,4 +209,36 @@ TEST_F(DualRuleSeams, ARowBeyondTheToleranceFromItsSideCounts) {
     }
 }
 
+// Rows b0 + q = 0 and b1 + q = 0 with the costs 1e6 and -1e6 and min -d q on [0, 1], from 0, where
+// the release of q is refused: F_q = 6.7e-10. Between 10 m and 10 m + F_q the loop gives the label
+// up, and the test in double refuses the point. That is counted.
+TEST_F(DualRuleSeams, AnEndRefusedBetweenTheTwoLimitsIsCounted) {
+    struct Case {
+        double d;
+        bool passes, counts;
+    };
+    for (const Case &c :
+         {Case{0.97e-8, true, false}, Case{1.03e-8, false, true}, Case{1.2e-8, false, false}}) {
+        SCOPED_TRACE(c.d);
+        Phase::refuses = [](hc::Index) { return true; };
+        Qp q{{{1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}},
+             {{0.0, 0.0}, {0.0, 0.0}},
+             {{-kInf, kInf}, {-kInf, kInf}, {0.0, 1.0}}};
+        q.cost = {1e6, -1e6, -c.d};
+        const KernelStart start =
+            from({LabelState::kBasic, LabelState::kBasic, LabelState::kNonbasic,
+                  LabelState::kNonbasic, LabelState::kNonbasic},
+                 {0.0, 0.0, 0.0});
+        KernelResult r = solve(q, Hessian(3, {}), start);
+        EXPECT_EQ(r.status, c.passes ? KernelStatus::kOptimal : KernelStatus::kInexact);
+        EXPECT_EQ(r.optimality.ends_beyond_exact_limit, c.counts ? 1 : 0);
+        EXPECT_EQ(r.reduced.stops_passed_over, c.passes || c.counts ? 0 : 1);
+        // Not if a row fails as well.
+        Phase::on_caps = [](hc::TerminalCaps &caps) { caps.rows.holds = false; };
+        r = solve(q, Hessian(3, {}), start);
+        EXPECT_EQ(r.optimality.ends_beyond_exact_limit, 0);
+        Phase::on_caps = nullptr;
+    }
+}
+
 } // namespace

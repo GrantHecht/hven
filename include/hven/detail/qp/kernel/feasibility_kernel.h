@@ -443,6 +443,9 @@ struct OptimalityCounters {
                                    ///< tolerance of a row alone
     Index ledger_comparisons = 0;  ///< of whole keys
     Index ledger_other_places = 0; ///< of these, with the key of another place
+    /// 1: under the rules by column the point has failed its tests at columns alone that would pass
+    /// at 10 m_j + F_j, the limit up to which this phase gives a label up (ColumnTests).
+    Index ends_beyond_exact_limit = 0;
     // Before "unbounded" the sides that the ratio test has passed over are read
     // (ray_certificate.h).
     Index far_corrections = 0; ///< the most corrections of the direction one reading took; 0: none

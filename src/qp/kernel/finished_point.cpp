@@ -132,6 +132,9 @@ Solve::Work Solve::judge_finished_point() {
         return read;
     }
     if (f.caps.outcome == cert::CapsOutcome::kFailed) {
+        if (f.caps.rows.holds && f.caps.by_column.only_beyond_exact_limit()) {
+            ++out_.optimality.ends_beyond_exact_limit;
+        }
         end(KernelStatus::kInexact, reason_of(f.caps.failed.first()));
     } else if (is_proof(f.report) || f.report == cert::SecondOrder::kDeclared) {
         end(KernelStatus::kOptimal, KernelReason::kNone);
