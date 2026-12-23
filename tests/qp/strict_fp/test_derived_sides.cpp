@@ -520,8 +520,8 @@ TEST(BlockBounds, TheErrorCountsFromTheLargestPoint) {
 }
 
 // The operations of the reading, repeated in the written order: x_1 has no upper side, and one term
-// lies before it and one after it. The outward roundings that are not needed for a bound, because
-// others cover them, are held only by this comparison.
+// lies before it and one after it. The outward rounding of the last two sums is not needed for
+// a bound, to first order in the unit roundoff, because the others cover it: it is held only here.
 TEST(DerivedSides, OneRowBitForBit) {
     using namespace hven::detail::cert;
     Draw draw(20261231);
@@ -553,6 +553,21 @@ TEST(DerivedSides, OneRowBitForBit) {
         ASSERT_GT(rest, 0.0);
         EXPECT_EQ(d.upper[1], div_up(rest, mul_dn(a[1], sub_dn(1.0, gamma))));
     }
+}
+
+// Two terms that nearly cancel, each with a full significand. Their products have to be rounded
+// down: rounded up, they give x_2 <= -1.0e-15, and points up to -1.6e-16 pass the row test.
+TEST(DerivedSides, TheTermsOfARowAreRoundedDown) {
+    StoredRows q = free_columns(3);
+    q.lower[0] = 0x1.dea153a8f6bfap+3;
+    q.lower[1] = -0x1.092a3a96b97bcp+4;
+    q.tolerance = 0x1.092063d99e744p-70;
+    q.row(-kInf, {{0, 0x1.55e17d2863181p-3}, {1, 0x1.348d5ef776931p-3}, {2, 0x1.b771f45668647p-2}},
+          0.0);
+    const DerivedSides d = q.derive();
+    EXPECT_TRUE(q.bounds(0, 2, true, d.upper[2], {q.lower, q.upper}));
+    EXPECT_FALSE(q.bounds(0, 2, true, -1.0e-15, {q.lower, q.upper}));
+    EXPECT_LT(d.upper[2], 1e-14);
 }
 
 // Two columns in two rows are one block. A search that reaches its limit gives no pairs either.

@@ -310,7 +310,8 @@ struct KernelCounters {
     /// again.
     Index released_slacks_fixed = 0;
     /// Ends of phase 1 without a verdict at which the point put back into its bounds was tested,
-    /// i.e. the next four together: 0 or 1, and at most one more where the row sides were moved.
+    /// i.e. the next four together: 0 or 1, at most one more where the row sides were moved, and
+    /// at most one more for each return of the optimality phase to phase 1.
     Index clamped_points = 0;
     Index clamped_points_feasible = 0;
     Index clamped_points_too_far = 0;   ///< a row would change by more than the drift allowed;

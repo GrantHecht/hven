@@ -8,9 +8,13 @@
 //     iterations and the same x, bit for bit. Two exceptions, both counted: a proof by one of the
 //     rules may come at an earlier optimum, and the optimality phase may go on differently where it
 //     returned to phase 1 and that found no answer without the rules;
-//   - a row whose sides cross is read otherwise by the first rule, so the way may differ. "No point
-//     exists" stays, and a feasible point is lost only if it missed a side of the caller's by more
-//     than the tolerance;
+//   - a row whose sides cross is read otherwise by the first rule: as two rows, where it had one
+//   side
+//     in the middle, or was refused if the sides cross by more than the tolerance. So every answer
+//     can change, and a changed one is judged by exact arithmetic on the caller's own sides: a
+//     feasible point is lost only if it missed one of them by more than the tolerance, a new one
+//     meets both, a new "no point exists" has a proof, and only a refusal of crossed sides gives
+//     way;
 //   - of the solves without an answer some get one.
 
 #include <algorithm>
@@ -26,13 +30,16 @@
 #include <hven/detail/qp/kernel/optimality_phase.h>
 
 #include "qp/support/basis_test_support.h"
+#include "qp/support/exact_data.h"
 #include "qp/support/kernel_random_problems.h"
+#include "qp/support/kernel_test_support.h"
 #include "qp/support/known_answers.h"
 
 namespace {
 
 using namespace hven::detail::kernel;
 namespace known = hven::known_answers;
+using hven::kernel_test::Qp;
 
 KernelOptions without_the_rules() {
     KernelOptions o;
@@ -76,12 +83,26 @@ struct Tally {
     int now_feasible = 0;
     int now_infeasible = 0;
     int earlier = 0;
-    int second_visits = 0; ///< both phases: phase 1 had no answer when it was entered again
-    int crossed_lost = 0;
+    int second_visits = 0;     ///< both phases: phase 1 had no answer when it was entered again
+    int crossed_lost = 0;      ///< feasible, and now without an answer
+    int crossed_refuted = 0;   ///< feasible, and now infeasible
+    int crossed_found = 0;     ///< refused for its sides, and now feasible
+    int crossed_proved = 0;    ///< the same, and now infeasible with a proof
+    int crossed_undecided = 0; ///< the same, and now without an answer
 
-    void solve(const KernelInput &in, const KernelStart &start) {
+    // `box` is the problem in the box that a proof is read against.
+    void solve(const KernelInput &in, const KernelStart &start, const Qp &box) {
         const KernelResult before = find_feasible_point(in, start, without_the_rules());
-        const KernelResult after = find_feasible_point(in, start);
+        Qp derived = box;
+        KernelOptions o;
+        o.trace = [&derived](const TraceEvent &e) {
+            if (e.kind == TraceKind::kDerivedLower) {
+                derived.lower[static_cast<std::size_t>(e.label)] = e.value;
+            } else if (e.kind == TraceKind::kDerivedUpper) {
+                derived.upper[static_cast<std::size_t>(e.label)] = e.value;
+            }
+        };
+        const KernelResult after = find_feasible_point(in, start, o);
         const auto name = [](const KernelResult &r) {
             return fmt::format("{} after {}", to_string(r.reason), r.iterations);
         };
@@ -95,11 +116,23 @@ struct Tally {
         }
         if (has_a_crossed_row(in)) {
             ++crossed;
-            if (!same_end(before, after)) {
-                ++crossed_lost;
-                EXPECT_TRUE(feasible);
-                EXPECT_NE(after.status, KernelStatus::kInfeasible);
+            if (same_end(before, after)) {
+                return;
+            }
+            if (feasible) {
                 EXPECT_GT(before.row_violation_abs, in.feasibility_tolerance);
+            } else {
+                EXPECT_EQ(before.reason, KernelReason::kCrossedBounds);
+            }
+            if (after.status == KernelStatus::kFeasible) {
+                ++crossed_found;
+                EXPECT_TRUE(hven::kernel_test::accepts(in, after.x, after.snapped, true));
+            } else if (after.status == KernelStatus::kInfeasible) {
+                ++(feasible ? crossed_refuted : crossed_proved);
+                const Qp &read = after.derived_sides.certified == 1 ? derived : box;
+                EXPECT_TRUE(read.proves_infeasible(after.multipliers, in.feasibility_tolerance));
+            } else {
+                ++(feasible ? crossed_lost : crossed_undecided);
             }
             return;
         }
@@ -130,6 +163,10 @@ struct Tally {
         testing::Test::RecordProperty("proved_earlier", earlier);
         testing::Test::RecordProperty("second_visits", second_visits);
         testing::Test::RecordProperty("crossed_lost", crossed_lost);
+        testing::Test::RecordProperty("crossed_refuted", crossed_refuted);
+        testing::Test::RecordProperty("crossed_found", crossed_found);
+        testing::Test::RecordProperty("crossed_proved", crossed_proved);
+        testing::Test::RecordProperty("crossed_undecided", crossed_undecided);
     }
 };
 
@@ -144,16 +181,47 @@ TEST(KernelRulesCompared, NearTheLimitAnAnswerStays) {
         for (double &v : p.q.cost) {
             v = static_cast<double>(costs.below(9) - 4);
         }
-        tally.solve(p.input(), p.start);
+        tally.solve(p.input(), p.start, p.q.within(p.trust_radius));
     }
     tally.record();
     // Most problems have an answer; few that do come back to phase 1 without one.
     EXPECT_GT(tally.answered, hven::kernel_test::kLimitProblems / 2);
     EXPECT_LT(tally.second_visits, tally.answered / 100);
     EXPECT_GT(tally.crossed, 0);
+    // These sides cross by less than the tolerance, and hardly an answer changes.
     EXPECT_LT(tally.crossed_lost, tally.crossed / 100);
     EXPECT_GT(tally.now_feasible, 0);
     EXPECT_GT(tally.now_infeasible, 0);
+}
+
+// The same problems, with every crossed row crossed by one to two tolerances: without the first
+// rule none of them has a point, with it many do.
+TEST(KernelRulesCompared, RowsCrossedByMoreThanTheToleranceAreReadAsTwo) {
+    hven::basis_test::Draw draw(hven::kernel_test::kLimitSeed);
+    hven::basis_test::Draw widths(8);
+    Tally tally;
+    for (int c = 0; c < hven::kernel_test::kLimitProblems; ++c) {
+        SCOPED_TRACE(fmt::format("problem {}", c));
+        hven::kernel_test::LimitProblem p = hven::kernel_test::next_limit_problem(draw, c);
+        if (!has_a_crossed_row(p.input())) {
+            continue;
+        }
+        for (std::size_t i = 0; i < p.q.row_lower.size(); ++i) {
+            const Index width = widths.below(9);
+            if (p.q.row_lower[i] > p.q.row_upper[i]) {
+                p.q.row_lower[i] =
+                    hven::exact_data::Sum()
+                        .add(p.q.row_upper[i])
+                        .add(p.feasibility_tolerance, static_cast<double>(10 + width), 0.1)
+                        .nearest();
+            }
+        }
+        tally.solve(p.input(), p.start, p.q.within(p.trust_radius));
+    }
+    tally.record();
+    EXPECT_GT(tally.crossed, 0);
+    EXPECT_GT(tally.crossed_found, 0);
+    EXPECT_GT(tally.crossed_proved, 0);
 }
 
 // Linear and quadratic problems whose answer is known.
@@ -168,7 +236,7 @@ TEST(KernelRulesCompared, OnKnownProblemsAnAnswerStays) {
                     fmt::format("{} {} {}", known::name_of(family), known::name_of(truth), k));
                 const known::Problem p = known::make_problem(family, truth, k);
                 const known::Stored stored(p);
-                tally.solve(stored.input(), KernelStart{});
+                tally.solve(stored.input(), KernelStart{}, Qp(p.a, p.sides, p.box));
                 ++problems;
             }
         }
