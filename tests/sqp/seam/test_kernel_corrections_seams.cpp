@@ -263,8 +263,36 @@ TEST_F(KernelCorrections, WithoutAnAnswerLeavesTheLabelsOfTheRejectedStep) {
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     ASSERT_EQ(refused(r.corrections), 1) << "the refused call was not a correction";
     EXPECT_EQ(r.counters.diagnostics.soc_qp_infeasible, 1);
+    EXPECT_EQ(r.counters.diagnostics.soc_qp_iteration_limits, 0);
     EXPECT_EQ(r.walks(), 0);
     EXPECT_EQ(r.kernel.warm, r.kernel.asked - 1);
+}
+
+// The public counter of corrections that ended at their iteration limit counts the kernel's as it
+// counts the walk's, whichever of its two limits it was. The correction is a failed one all the
+// same.
+TEST_F(KernelCorrections, ThatEndAtTheIterationLimitAreCountedAsSuch) {
+    const int first = first_taken_correction();
+    ASSERT_GT(first, 0) << "no correction was taken";
+    for (const KernelReason why : {KernelReason::kIterationCap, KernelReason::kPhase1Budget}) {
+        SCOPED_TRACE(static_cast<int>(why));
+        int call = 0;
+        Seam::on_result = [&](int solve, KernelResult &r) {
+            call += solve == 1 ? 1 : 0;
+            if (call == first) {
+                r.status = KernelStatus::kIterationLimit;
+                r.reason = why;
+            }
+        };
+        const Solved r = solve(CircleProblem());
+        ASSERT_EQ(r.status, SolveStatus::kOptimal);
+        ASSERT_EQ(r.corrections.refused[static_cast<std::size_t>(KernelQpRefusal::kIterationLimit)],
+                  1);
+        EXPECT_EQ(r.counters.diagnostics.soc_qp_iteration_limits, 1);
+        EXPECT_EQ(r.counters.diagnostics.soc_qp_infeasible, 1);
+        EXPECT_EQ(r.counters.diagnostics.qp_maxiter_exits, 0);
+        EXPECT_EQ(r.walks(), 0);
+    }
 }
 
 } // namespace

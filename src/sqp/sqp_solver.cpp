@@ -2743,6 +2743,7 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 #if defined(HVEN_HAS_QP_KERNEL)
 struct SideAnswer {
     QpSolution solution;
+    detail::KernelQpRefusal refusal = detail::KernelQpRefusal::kNone;
     bool taken_refused = false; // KernelQpAnswer::taken_refused
 };
 
@@ -2772,7 +2773,7 @@ SideAnswer solve_side_on_kernel(detail::InnerPlace place, detail::KernelQpAdapte
         a.solution.counters.minor_iters = a.iterations;
         a.solution.counters.factorizations = a.factorizations;
     }
-    return {std::move(a.solution), taken_refused};
+    return {std::move(a.solution), a.refusal, taken_refused};
 }
 
 // One rung. One that is called infeasible, which it cannot be, is a failed one
@@ -8707,11 +8708,16 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 }
 
 #if defined(HVEN_HAS_QP_KERNEL)
-bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
+detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     if (kernel_engine_ == nullptr) {
         // opts_.qp and not engine_qp_options: only the caller declares a Hessian convex here.
         kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
     }
+    return *kernel_engine_;
+}
+
+bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start) {
+    detail::KernelQpAdapter &kernel = main_kernel();
     const detail::QpInexactBounds bounds = inexact_bounds();
     mj.kernel_asked = true;
     const bool search = st.looks_for_descent();
@@ -8719,17 +8725,16 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
     detail::KernelQpAnswer a =
-        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, *kernel_engine_, [&] {
-            return kernel_engine_->solve(
-                {.qp = st.qp,
-                 .seed = start,
-                 // as the walk resolves it
-                 .radius = std::min(st.delta, opts_.qp.trust_region_radius),
-                 .stop = qp_stop_,
-                 .inexact = &bounds,
-                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                 .give_last_point = !walk_behind_kernel_,
-                 .leave_points = search});
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
+            return kernel.solve({.qp = st.qp,
+                                 .seed = start,
+                                 // as the walk resolves it
+                                 .radius = std::min(st.delta, opts_.qp.trust_region_radius),
+                                 .stop = qp_stop_,
+                                 .inexact = &bounds,
+                                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                                 .give_last_point = !walk_behind_kernel_,
+                                 .leave_points = search});
         });
     count_kernel_call(kernel_counts_, a);
     // After a refusal the walk's step is no step of the kernel; a last point without it is one.
@@ -8783,20 +8788,22 @@ QpSolution SqpSolverImpl::solve_correction_on_kernel(const SolveState &st, const
     // has its calls and ends.
     // Only the main subproblem looks for a way down where its second order is not verified
     // (SolveState::looks_for_descent), so a correction does not.
-    QpSolution qs =
-        solve_side_on_kernel(
-            detail::InnerPlace::kCorrectionKernel, *kernel_engine_,
-            {.qp = qp,
-             .seed = &seed,
-             .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
-             .inexact = &bounds,
-             .compare_with_zero = false,
-             .nlp_feasibility_tol = opts_.common.feasibility_tol,
-             .leave_points = false},
-            correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_)
-            .solution;
-    (void)admit_qp_answer(*engine_, qp, qs);
-    return qs;
+    SideAnswer a = solve_side_on_kernel(
+        detail::InnerPlace::kCorrectionKernel, main_kernel(),
+        {.qp = qp,
+         .seed = &seed,
+         .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
+         .inexact = &bounds,
+         .compare_with_zero = false,
+         .nlp_feasibility_tol = opts_.common.feasibility_tol,
+         .leave_points = false},
+        correction_kernel_counts_, /*infeasible_is_failure=*/false, &inner_failures_);
+    if (a.refusal == detail::KernelQpRefusal::kIterationLimit) {
+        // Still a failed correction; soc_qp_iteration_limits reads the status.
+        a.solution.status = QpStatus::kIterationLimit;
+    }
+    (void)admit_qp_answer(*engine_, qp, a.solution);
+    return std::move(a.solution);
 }
 
 static bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
@@ -8841,9 +8848,7 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
         ++count.convex;
         return EndWord::kCertified;
     }
-    if (kernel_engine_ == nullptr) {
-        kernel_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
-    }
+    detail::KernelQpAdapter &kernel = main_kernel();
     detail::QpInexactBounds bounds = inexact_bounds();
     bounds.negative_curvature = true; // no reason to refuse here: it is what the check looks for
     const double radius = st.end.open ? st.delta : opts_.trust_region_initial;
@@ -8852,13 +8857,13 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts().end has the
     // check's calls and work.
     detail::KernelQpAnswer a =
-        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, *kernel_engine_, [&] {
-            return kernel_engine_->solve({.qp = st.qp,
-                                          .radius = std::min(radius, opts_.qp.trust_region_radius),
-                                          .stop = qp_stop_,
-                                          .inexact = &bounds,
-                                          .nlp_feasibility_tol = opts_.common.feasibility_tol,
-                                          .use_declaration = false});
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, kernel, [&] {
+            return kernel.solve({.qp = st.qp,
+                                 .radius = std::min(radius, opts_.qp.trust_region_radius),
+                                 .stop = qp_stop_,
+                                 .inexact = &bounds,
+                                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                                 .use_declaration = false});
         });
     ++count.asked;
     count.iterations += a.iterations;
@@ -14672,7 +14677,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // a smaller radius, starts from them unless the correction is taken. A correction
             // differs from that subproblem in its sides alone, and its labels say nothing about
             // the next one.
-            kernel_engine_->set_labels_aside();
+            main_kernel().set_labels_aside();
             mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc);
 #endif
         } else {
@@ -14786,7 +14791,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
 #if defined(HVEN_HAS_QP_KERNEL)
         if (soc_on_kernel && !mj.soc_applied) {
-            kernel_engine_->put_back_labels();
+            main_kernel().put_back_labels();
         }
 #endif
     }

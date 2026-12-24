@@ -3143,6 +3143,8 @@ class SqpSolverImpl {
     std::shared_ptr<detail::KernelQpAdapter> kernel_rung_engine_;
     ElasticKernelCounts elastic_kernel_counts_; // as kernel_counts_
     SideKernelCounts correction_kernel_counts_; // the same
+    /// The kernel of the main subproblem and of its corrections, built if it is not there yet.
+    KernelQpAdapter &main_kernel();
     /// The second-order correction on the kernel of the main subproblem, whose shape it has.
     /// `qs_soc` as a correction of the walk leaves it, but not yet judged as an inexact one.
     QpSolution solve_correction_on_kernel(const SolveState &st, const QpProblem &qp,
