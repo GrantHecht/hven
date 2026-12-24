@@ -416,7 +416,7 @@ TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKern
     ASSERT_NEAR(solve(m, o).x(0), 0.1, 1e-5) << "the premise: the restored point is returned";
     o.experimental.set("sqp.restoration_proximity", "0.01");
     const Solved walk = solve(m, o);
-    ASSERT_EQ(walk.status, SolveStatus::kInfeasible) << walk.message;
+    ASSERT_EQ(walk.status, SolveStatus::kNumericalError) << walk.message;
     ASSERT_GT(walk.x(0), 0.4) << "the premise: the entry point is back";
     o.kernel = true;
     for (const bool refused : {true, false}) {
@@ -427,8 +427,9 @@ TEST_F(ActiveSetKernelDriverSeams, TheFirstOrderTestOfTheRestorationIsNotTheKern
         }
         const Solved r = solve(m, o);
         EXPECT_GE(refused ? r.kernel.refused_unproved : r.kernel.infeasible, 1);
-        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
-        EXPECT_EQ(r.stop_reason, StopReason::kNone);
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+        EXPECT_EQ(r.message, walk.message);
         EXPECT_GT(r.x(0), 0.4);
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
         EXPECT_FALSE(r.infeasibility_certified) << r.message;

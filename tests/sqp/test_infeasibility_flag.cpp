@@ -747,6 +747,57 @@ TEST(InfeasibleExit, TheMessageTellsBoundMultipliersThatDoNotFitFromASlope) {
     }
 }
 
+#if defined(HVEN_HAS_QP_KERNEL)
+/// The same solve with the active-set kernel for the main subproblems. Restoration stays with the
+/// walk, and the verdict is the solver's, whoever solved the subproblems before it.
+SqpResult solve_with_kernel(const Model &m, const SqpOptions &opts = {}) {
+    SqpSolver solver(opts);
+    detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+    SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+    const detail::MainKernelCounts &k = detail::SqpSolverAccess::impl(solver).kernel_counts();
+    EXPECT_GT(k.optimal + k.inexact + k.infeasible, 0) << "the premise: the kernel has answered";
+    return r;
+}
+
+TEST(InfeasibleExit, WithTheKernelADroppedRowIsPartOfTheVerdict) {
+    const Model m = feasible_with_a_dependent_row();
+    const SqpResult r = solve_with_kernel(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x(0), 2.0, 1e-6);
+    EXPECT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.counters.restoration_entries, 1) << "the premise";
+    int refused = 0;
+    for (int cap = 1; cap <= 12; ++cap) {
+        SCOPED_TRACE(cap);
+        SqpOptions opts;
+        opts.common.max_iterations = cap;
+        const SqpResult cut = solve_with_kernel(m, opts);
+        EXPECT_NE(cut.status, SolveStatus::kInfeasible) << cut.message;
+        refused += cut.stop_reason == StopReason::kRestorationNoClaim ? 1 : 0;
+    }
+    EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at the point 0";
+}
+
+TEST(InfeasibleExit, WithTheKernelADroppedRowBringsItsMultiplier) {
+    // 3x = 3 and -3x = 1 contradict each other; the third row has a small slope.
+    Model m(Vec::Constant(1, -0.75));
+    m.weight = 2.0;
+    m.rows_e = 2;
+    m.rows_i = 1;
+    m.eq = [](const Vec &x) { return Vec{{3.0 * x(0) - 3.0, -3.0 * x(0) - 1.0}}; };
+    m.eq_jac = [](const Vec &) { return Mat{{3.0}, {-3.0}}; };
+    m.iq = [](const Vec &x) { return Vec{{1e-3 * x(0)}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{1e-3}}; };
+    const SqpResult r = solve_with_kernel(m);
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u) << "the premise";
+    EXPECT_NEAR(r.lambda(0), -1.0, 1e-6);
+    EXPECT_NEAR(r.lambda(1), -1.0, 1e-6);
+    EXPECT_TRUE(r.infeasibility_certified) << r.message;
+}
+#endif // HVEN_HAS_QP_KERNEL
+
 } // namespace
 } // namespace hven
 
