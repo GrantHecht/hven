@@ -75,8 +75,8 @@ inline constexpr double kDenseConditionSingular = 0.5 * std::numeric_limits<doub
 //
 // THE CAP. No d_i passes kRuizScaleCap in any sweep, and after the last sweep a
 // row at the cap gets d_i = 1: its entries are too small to scale by, so it is
-// left as a zero row is. Every d_i is then positive and finite, and so is every
-// product d_i d_j. The scale of a matrix none of whose d_i reaches the cap is
+// left as a zero row is. Every d_i is then positive and finite, and for a finite A
+// so is every product d_i d_j. The scale of a matrix none of whose d_i reaches the cap is
 // the uncapped one, bit for bit.
 //
 // WHY 2^511 (our own derivation, not a published constant). D A D multiplies an
