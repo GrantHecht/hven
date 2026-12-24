@@ -5,10 +5,12 @@
 // used, larger and smaller ones, some without an answer and some left by an exception, a solve does
 // what it does with a new one, to the bit and in every event of its trace.
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -52,6 +54,61 @@ TEST(KernelWorkspace, NoResultDependsOnWhatItHeldBefore) {
     // Both kinds of end have been before another solve.
     EXPECT_GT(answers, 10);
     EXPECT_GT(others, 0);
+}
+
+// A, B, A on one layer that is started anew each time.
+TEST(KernelWorkspace, ARestartedLayerIsANewOne) {
+    KernelWorkspace work;
+    basis::BasisLayer layer;
+    const auto restarted = [&layer]() -> basis::BasisLayer & {
+        layer.restart({});
+        EXPECT_FALSE(layer.condition_record().has_value());
+        EXPECT_TRUE(layer.labels().empty());
+        EXPECT_TRUE(layer.states().empty());
+        EXPECT_FALSE(layer.factor().usable());
+        EXPECT_EQ(layer.factor().counters().working_factorizations, 0);
+        EXPECT_EQ(layer.factor().counters().solves, 0);
+        return layer;
+    };
+    for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+        SCOPED_TRACE(seed);
+        const int n = seed % 6 == 0 ? 24 : 1 + static_cast<int>(seed * 7 % 9);
+        const Problem a = make(seed, n, seed % 6 == 0 ? 15 : static_cast<int>(seed * 5 % 7));
+        const Problem b = make(seed + 1000, 25 - n, static_cast<int>(seed * 3 % 6));
+        const Solved a_alone = solve(a, {}, nullptr);
+        const Solved b_alone = solve(b, {}, nullptr);
+        expect_same(a_alone, solve_on(restarted(), a, {}, nullptr));
+        expect_same(b_alone, solve_on(restarted(), b, {}, nullptr));
+        expect_same(a_alone, solve_on(restarted(), a, {}, nullptr));
+        for (const int events : {1, 5, 17, 60}) {
+            (void)leave_by_exception(b, work, events, restarted());
+            expect_same(a_alone, solve_on(restarted(), a, {}, &work));
+        }
+        if (!a_alone.r.labels.state.empty()) {
+            const KernelStart seeded{StartKind::kSeeded, a_alone.r.x, a_alone.r.labels};
+            const KernelStart warm{StartKind::kWarm, a_alone.r.x, a_alone.r.labels};
+            expect_same(solve(a, seeded, nullptr), solve_on(restarted(), a, seeded, &work));
+            expect_same(solve(a, warm, nullptr), solve_on(restarted(), a, warm, &work));
+        }
+    }
+}
+
+// Options that the LU library refuses are refused here too, and the layer goes on as it was.
+TEST(KernelWorkspace, ARefusedRestartChangesNothing) {
+    const Problem a = make(12, 24, 15);
+    basis::BasisLayer layer;
+    const Solved first = solve_on(layer, a, {}, nullptr);
+    const std::vector<basis::Index> labels(layer.labels().begin(), layer.labels().end());
+    basis::BasisOptions bad;
+    bad.max_updates = -1;
+    EXPECT_THROW(basis::BasisLayer{bad}, std::invalid_argument);
+    EXPECT_THROW(layer.restart(bad), std::invalid_argument);
+    EXPECT_TRUE(
+        std::equal(labels.begin(), labels.end(), layer.labels().begin(), layer.labels().end()));
+    const KernelStart warm{StartKind::kWarm, first.r.x, first.r.labels};
+    basis::BasisLayer other;
+    (void)solve_on(other, a, {}, nullptr);
+    expect_same(solve_on(other, a, warm, nullptr), solve_on(layer, a, warm, nullptr));
 }
 
 TEST(KernelWorkspace, AnInputThatIsRefusedLeavesNothing) {

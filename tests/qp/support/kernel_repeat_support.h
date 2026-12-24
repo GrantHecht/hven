@@ -22,6 +22,7 @@
 namespace hven::kernel_test::repeat {
 
 using namespace hven::detail::kernel;
+namespace basis = hven::detail::basis;
 namespace hc = hven::detail::cert;
 
 struct Problem {
@@ -105,8 +106,9 @@ inline std::vector<std::uint64_t> bits(const std::vector<double> &v) {
     return out;
 }
 
-// With a new basis layer, so that the workspace is all that is left of another solve.
-inline Solved solve(const Problem &p, const KernelStart &start, KernelWorkspace *work) {
+// On `layer`, which holds no solve.
+inline Solved solve_on(basis::BasisLayer &layer, const Problem &p, const KernelStart &start,
+                       KernelWorkspace *work) {
     Solved out;
     KernelOptions o;
     o.trace = [&out](const TraceEvent &e) {
@@ -115,10 +117,15 @@ inline Solved solve(const Problem &p, const KernelStart &start, KernelWorkspace 
         }
         out.trace.push_back(std::bit_cast<std::uint64_t>(e.value));
     };
-    hven::detail::basis::BasisLayer layer(o.basis);
     out.r = work != nullptr ? minimize(p.input(), start, o, layer, *work)
                             : minimize(p.input(), start, o, layer);
     return out;
+}
+
+// With a new basis layer, so that the workspace is all that is left of another solve.
+inline Solved solve(const Problem &p, const KernelStart &start, KernelWorkspace *work) {
+    basis::BasisLayer layer;
+    return solve_on(layer, p, start, work);
 }
 
 inline void expect_same(const Solved &a, const Solved &b) {
@@ -148,8 +155,10 @@ inline void expect_same(const Solved &a, const Solved &b) {
     }
 }
 
-// Leaves the workspace at the `events`-th event of a solve. False: the solve has fewer.
-inline bool leave_by_exception(const Problem &p, KernelWorkspace &work, int events) {
+// Leaves the layer and the workspace at the `events`-th event of a solve. False: the solve has
+// fewer.
+inline bool leave_by_exception(const Problem &p, KernelWorkspace &work, int events,
+                               basis::BasisLayer &layer) {
     struct Left : std::runtime_error {
         using std::runtime_error::runtime_error;
     };
@@ -159,13 +168,17 @@ inline bool leave_by_exception(const Problem &p, KernelWorkspace &work, int even
             throw Left("the caller leaves");
         }
     };
-    hven::detail::basis::BasisLayer layer(o.basis);
     try {
         (void)minimize(p.input(), {}, o, layer, work);
     } catch (const Left &) {
         return true;
     }
     return false;
+}
+
+inline bool leave_by_exception(const Problem &p, KernelWorkspace &work, int events) {
+    basis::BasisLayer layer;
+    return leave_by_exception(p, work, events, layer);
 }
 
 } // namespace hven::kernel_test::repeat

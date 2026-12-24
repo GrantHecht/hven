@@ -52,6 +52,7 @@ struct FactorStorage : ::testing::Test {
 
 TEST_F(FactorStorage, NoSolveReadsWhatItsFactorizationHasNotWritten) {
     KernelWorkspace work;
+    basis::BasisLayer layer;
     hven::detail::basis::Index updates = 0;
     for (std::uint64_t seed = 1; seed <= 80; ++seed) {
         SCOPED_TRACE(seed);
@@ -70,7 +71,8 @@ TEST_F(FactorStorage, NoSolveReadsWhatItsFactorizationHasNotWritten) {
 
         spoil_each();
         expect_same(cold, solve(p, {}, nullptr));
-        expect_same(cold, solve(p, {}, &work));
+        layer.restart({});
+        expect_same(cold, solve_on(layer, p, {}, &work));
         if (labels) {
             expect_same(from_seed, solve(p, seeded, &work));
             expect_same(from_labels, solve(p, warm, &work));

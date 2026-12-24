@@ -538,7 +538,8 @@ struct KernelQpAdapter::Impl {
     KernelQpCounters count;
     Shape shape;
     std::optional<basis::BasisLayer> layer;
-    KIndex factorizations = 0; // of the layer, up to the last solve
+    bool layer_forgotten = false; // it is to be started anew before the next solve
+    KIndex factorizations = 0;    // of the layer, up to the last solve
     std::optional<Kept> kept;
     // Storage from call to call. Each call writes these anew before it reads them.
     std::optional<kernel::KernelWorkspace> workspace;
@@ -550,12 +551,13 @@ struct KernelQpAdapter::Impl {
     // Labels and factors. The storage stays, which no answer depends on.
     void forget() noexcept {
         kept.reset();
-        layer.reset();
+        layer_forgotten = true;
         factorizations = 0;
     }
     // After an exception.
     void drop() noexcept {
         forget();
+        layer.reset();
         workspace.reset();
     }
 
@@ -787,7 +789,10 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
     if (!layer.has_value()) {
         layer.emplace(o.basis);
         factorizations = 0;
+    } else if (layer_forgotten) {
+        layer->restart(o.basis);
     }
+    layer_forgotten = false;
     if (!workspace.has_value()) {
         workspace.emplace();
     }

@@ -107,8 +107,10 @@ SeedChanges fit_start_labels(const LabelBox &box, const StartLabels &s) {
 }
 
 struct BasisLayer::Impl {
-    explicit Impl(const BasisOptions &o)
-        : factor(o), repair_tolerance{o.tol.singularity, 1e-8, 1e-5} {}
+    explicit Impl(const BasisOptions &o) : Impl(o, BasisFactor(o)) {}
+    // `f` is new or has been started anew with the same options.
+    Impl(const BasisOptions &o, BasisFactor &&f) noexcept
+        : factor(std::move(f)), repair_tolerance{o.tol.singularity, 1e-8, 1e-5} {}
 
     BasisFactor factor;
     std::array<double, 3> repair_tolerance; // rounds 1 to 3
@@ -857,6 +859,11 @@ BasisLayer::BasisLayer(const BasisOptions &options) : impl_(std::make_unique<Imp
 BasisLayer::~BasisLayer() = default;
 BasisLayer::BasisLayer(BasisLayer &&) noexcept = default;
 BasisLayer &BasisLayer::operator=(BasisLayer &&) noexcept = default;
+
+void BasisLayer::restart(const BasisOptions &options) {
+    impl_->factor.restart(options);
+    *impl_ = Impl(options, std::move(impl_->factor));
+}
 
 LayerOutcome BasisLayer::start(const MatrixView &a, const LabelBox &box,
                                std::span<const LabelState> seed, const KernelPoint &point,
