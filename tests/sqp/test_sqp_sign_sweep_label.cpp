@@ -197,7 +197,60 @@ void expect_the_status_holds_at_the_returned_prices(int rows, const Scaling &s) 
     }
 }
 
+// min x_0 - 3 x_1  s.t.  3 x_0 + 4 x_1 + 2 |x|^2 <= -1.5e-6, x >= 0. No point is feasible; the
+// origin is the closest, violating the row by between one and two feasibility tolerances.
+struct OnePoint final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setZero();
+        xu.setConstant(kInf);
+        gl[0] = -kInf;
+        gu[0] = -1.5e-6;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] - 3.0 * x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override {
+        g[0] = 1.0;
+        g[1] = -3.0;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g[0] = 3.0 * x[0] + 4.0 * x[1] + 2.0 * x.squaredNorm();
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r.setZero();
+        c[0] = 0;
+        c[1] = 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v[0] = 3.0 + 4.0 * x[0];
+        v[1] = 4.0 + 4.0 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = c[0] = 0;
+        r[1] = c[1] = 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v.setConstant(4.0 * lambda[0]);
+    }
+};
+
 } // namespace
+
+// The multipliers can miss the tolerances with none of them set to zero: a restoration that ends
+// without a claim hands back the bound multipliers of the feasibility problem it solved.
+TEST(SqpSignSweepLabel, AFailedRestorationIsLabelledAtTheBoundMultipliersItReturns) {
+    hven::Problem problem(std::make_shared<OnePoint>());
+    SqpOptions options = quiet();
+    options.qp_mode = hven::QpMode::kIpqp;
+    options.trust_region_initial = 1.0e-9;
+    Vec start(2);
+    start << 0.0, 0.0;
+    const SqpResult r = SqpSolver(options).solve(problem, start);
+    ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 0);
+    ASSERT_GT(r.stationarity, 1.0);
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationNoClaim);
+}
 
 TEST(SqpSignSweepLabel, TwoRowsSharingAColumn) {
     expect_the_status_holds_at_the_returned_prices(2, kUnscaled);

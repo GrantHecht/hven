@@ -230,6 +230,12 @@ struct DeclaredDiagnosticsStash {
     Vec lambda_i_swept_at;
     double stationarity_swept = std::numeric_limits<double>::quiet_NaN();
     double complementarity_swept = std::numeric_limits<double>::quiet_NaN();
+    /// THE BOUND PRICES FORMED AGAIN AT THE SWEPT PRICES, from grad L there, and the dual half
+    /// with them: what `finish` returns where the bound prices are this measurement's own. Set
+    /// with `swept_measured`; `z_at` where grad L was formed without the objective's gradient.
+    Vec z_reformed;
+    double stationarity_reformed = std::numeric_limits<double>::quiet_NaN();
+    double complementarity_reformed = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// @brief Fills a stash from an evaluation and the KKT measurement taken at the

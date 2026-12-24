@@ -253,6 +253,15 @@ reads the first level-2 heading as the release's version. At the release it beco
     bounds is unaffected unless the solve enters the elastic tier or restoration, whose slacks are
     bounded variables. In the elastic tier, a zero step at a point that already passes the
     convergence test is now taken instead of requesting restoration.
+- **Fixed: the bound multipliers are formed at the returned row multipliers.** Small negative
+  inequality multipliers are set to zero before they are returned, and `z` was formed before that,
+  so the returned `x`, `lambda` and `z` (and `best_iterate`'s) could miss the tolerance their status claims, or an exact
+  solution was lowered to `acceptable` or `stalled`. `z` is now formed again, at no evaluation,
+  and a solve without scaling can now say `optimal` where it said `acceptable`. Nothing changes
+  where no multiplier was set to zero.
+- **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
+  stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
+  could return bound multipliers that miss it.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

@@ -259,7 +259,9 @@ struct SqpTiming {
 /// (`scaling.columns_active`): there the four are re-measured on the caller's model at the
 /// returned, post-sweep multipliers. The shared base is measured at the SWEPT prices: its
 /// `stationarity` and `complementarity` describe exactly the `lambda` and `z` returned (since
-/// 2026-12; before, a sweep left them NaN).
+/// 2026-12; before, a sweep left them NaN). Where a price was set to 0, the returned `z` is formed
+/// again from grad L at the returned `lambda` (0.2.3), except where the prices are a
+/// restoration's own.
 struct SqpConvergence {
     /// Reduced/projected ||grad L||inf at the returned point.
     double stationarity = std::numeric_limits<double>::quiet_NaN();

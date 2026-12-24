@@ -3224,9 +3224,11 @@ TEST(SqpBoxTrialsSeam, AnUnprojectedElasticZeroStepAtASummedViolationIsAsked) {
 
 // NO BOUNDS. Two rows x_i + 6e-7 = 0 are each within feasibility_tol at 0, their sum is not. A row
 // refusal sends the walk to the elastic tier, whose multipliers make 0 stationary for min 2 x0 +
-// 2 x1; its step, replaced by zero, is one the projection cannot change. x passes the whole test
-// with those multipliers: the zero step is committed and restoration is not entered.
-TEST(SqpBoxTrialsSeam, AnElasticZeroStepAtAPointThatPassesIsNoRestorationRequest) {
+// 2 x1; its step, replaced by a zero step, is one the projection cannot change. x passes the whole
+// test with those multipliers: x itself is committed and restoration is not entered.
+namespace {
+
+void expect_x_is_committed_at_a_point_that_passes(const std::vector<double> &replacement) {
     const SeamReset guard;
     QpProblem qp;
     qp.H = SpMatRM(2, 2);
@@ -3245,7 +3247,7 @@ TEST(SqpBoxTrialsSeam, AnElasticZeroStepAtAPointThatPassesIsNoRestorationRequest
     Seam::as_e2_termination = false;
     Seam::as_row_refusal = true;
     Seam::replace_elastic_answers = 1;
-    Seam::replacement_step = {0.0, 0.0};
+    Seam::replacement_step = replacement;
     const SqpResult sol =
         SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(Seam::forced, 1) << "the walk must have been refused";
@@ -3255,6 +3257,25 @@ TEST(SqpBoxTrialsSeam, AnElasticZeroStepAtAPointThatPassesIsNoRestorationRequest
     EXPECT_EQ(sol.counters.restoration_entries, 0);
     EXPECT_EQ(sol.counters.major_iters, 1);
     EXPECT_EQ(sol.x, Vec::Zero(2));
+    // The record of the attempt is that of p = 0, not of the step the tier answered with.
+    ASSERT_EQ(sol.history.size(), 2u);
+    ASSERT_TRUE(sol.history[1].diagnostics.sqp.has_value());
+    const auto &d = *sol.history[1].diagnostics.sqp;
+    ASSERT_TRUE(d.predicted_decrease.has_value());
+    EXPECT_EQ(*d.predicted_decrease, 0.0);
+    ASSERT_TRUE(d.h_lin.has_value());
+    EXPECT_NEAR(*d.h_lin, 1.2e-6, 1e-15);
+}
+
+} // namespace
+
+TEST(SqpBoxTrialsSeam, AnElasticZeroStepAtAPointThatPassesIsNoRestorationRequest) {
+    expect_x_is_committed_at_a_point_that_passes({0.0, 0.0});
+}
+
+// A zero step by the no-motion tolerance that is not exactly zero.
+TEST(SqpBoxTrialsSeam, ASmallElasticStepAtAPointThatPassesIsCommittedAsXItself) {
+    expect_x_is_committed_at_a_point_that_passes({-5e-10, -5e-10});
 }
 
 // THE ELASTIC TIER AT A FEASIBLE POINT: a row refusal sends the main subproblem to the elastic

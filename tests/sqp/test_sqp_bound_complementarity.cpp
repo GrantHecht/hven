@@ -7,6 +7,7 @@
 // feasibility_tol beside a bound passed at any price. Linear programs built by hand, solved with
 // the default QP engine and with the active-set kernel.
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -615,6 +616,114 @@ TEST_P(SqpBoundComplementarity, TheMoveReadsTheProductInTheCallersUnits) {
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
     EXPECT_EQ(r.counters.major_iters, 0);
     EXPECT_EQ(r.x(0), 0.0);
+}
+
+// THE BOUND MULTIPLIERS AT THE RETURNED ROW MULTIPLIERS. min c x, x >= 0, with the row s x <= 0
+// twice, warm from x = 0 with both row multipliers at -8e-7: they are set to 0 in what is returned.
+SqpResult solve_from_negative_prices(SqpSolver &s, const QpAsNlpModel &m, Index rows_at_minus) {
+    SqpWarmStart warm = s.solve(detail::problem_ref(m), m.start_point()).sqp_warm_start;
+    detail::SqpWarmState &w = detail::SqpWarmAccess::mutable_state(warm);
+    w.x = m.start_point();
+    w.lambda_i = Vec::Zero(m.mi());
+    w.lambda_i.head(rows_at_minus).setConstant(-8e-7);
+    w.z = Vec::Zero(m.n());
+    return s.solve(detail::problem_ref(m), m.start_point(), warm);
+}
+
+// The KKT residual of an LP with inequality rows and lower bounds 0, formed from what is returned.
+double residual(const SqpResult &r, const Vec &c, const SpMatRM &ai) {
+    const Vec g = c + ai.transpose() * Vec(r.lambda);
+    double worst = 0.0;
+    for (Index j = 0; j < c.size(); ++j) {
+        worst = std::max(worst, std::abs(g(j) - r.z(j)));
+        if (r.x(j) <= 1e-6 && r.x(j) >= 0.0) {
+            worst = std::max(worst, -r.z(j));
+        }
+    }
+    return worst;
+}
+
+TEST_P(SqpBoundComplementarity, TheReturnedTripleMeetsTheToleranceOfItsStatus) {
+    for (const bool row_scaled : {true, false}) {
+        SCOPED_TRACE(row_scaled ? "row scaling" : "unscaled");
+        const std::vector<std::vector<double>> ai{{1.0}, {1.0}};
+        const QpAsNlpModel m = lp({1.6e-6}, {0.0}, {kInf}, {0.0}, {}, {}, ai, {0.0, 0.0});
+        SqpOptions o = quiet();
+        o.row_scaling = row_scaled;
+        o.scaling_max_gradient = 0.5;
+        SqpSolver s = solver(o);
+        const SqpResult r = solve_from_negative_prices(s, m, 2);
+        ASSERT_EQ(r.scaling.active, row_scaled) << "fixture premise";
+        ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 2) << "fixture premise";
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_LE(residual(r, vec({1.6e-6}), rows(ai, 1)), 1e-6);
+    }
+}
+
+// The same with the signs turned: without the two prices grad L pushes into the bound, and the
+// solve may not say optimal.
+TEST_P(SqpBoundComplementarity, AZFormedAgainWithTheWrongSignIsNotOptimal) {
+    const QpAsNlpModel m =
+        lp({-1.6e-6}, {0.0}, {kInf}, {0.0}, {}, {}, {{-1.0}, {-1.0}}, {0.0, 0.0});
+    SqpSolver s = solver(quiet());
+    const SqpResult r = solve_from_negative_prices(s, m, 2);
+    ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 2) << "fixture premise";
+    EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+}
+
+// Column factors measure the returned point again themselves.
+TEST_P(SqpBoundComplementarity, TheReturnedTripleOfAColumnScaledSolveMeetsTheTolerance) {
+    const std::vector<std::vector<double>> ai{{1.0, 0.0}, {1.0, 0.0}, {0.0, std::ldexp(1.0, 30)}};
+    const QpAsNlpModel m = lp({1.6e-6, 0.0}, {0.0, -10.0}, {kInf, 10.0}, {0.0, 0.0}, {}, {}, ai,
+                              {0.0, 0.0, std::ldexp(1.0, 31)});
+    SqpOptions o = quiet();
+    o.column_scaling = SqpColumnScaling::kAlways;
+    SqpSolver s = solver(o);
+    const SqpResult r = solve_from_negative_prices(s, m, 2);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(residual(r, vec({1.6e-6, 0.0}), rows(ai, 2)), 1e-6);
+}
+
+// The best iterate is the same point at the same prices: its z is formed as the result's is. The
+// stop at the first event returns it; optimality_tol 1e-9 keeps the start from converging.
+TEST_P(SqpBoundComplementarity, TheBestIteratesBoundMultiplierBelongsToItsRowMultipliers) {
+    for (const bool row_scaled : {true, false}) {
+        SCOPED_TRACE(row_scaled ? "row scaling" : "unscaled");
+        const QpAsNlpModel m =
+            lp({1.6e-6}, {0.0}, {kInf}, {0.0}, {}, {}, {{1.0}, {1.0}}, {0.0, 0.0});
+        SqpOptions o = quiet();
+        o.common.optimality_tol = 1e-9;
+        o.row_scaling = row_scaled;
+        o.scaling_max_gradient = 0.5;
+        SqpSolver first = solver(o);
+        SqpWarmStart warm = first.solve(detail::problem_ref(m), m.start_point()).sqp_warm_start;
+        detail::SqpWarmState &w = detail::SqpWarmAccess::mutable_state(warm);
+        w.x = m.start_point();
+        w.lambda_i = Vec::Constant(2, -8e-7);
+        w.z = Vec::Zero(1);
+        SqpSolver s = solver(o);
+        s.set_iteration_callback(
+            [](const IterationEvent &) { return CallbackAction::kStopReturnBest; });
+        const SqpResult r = s.solve(detail::problem_ref(m), m.start_point(), warm);
+        ASSERT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+        ASSERT_EQ(r.scaling.active, row_scaled) << "fixture premise";
+        ASSERT_EQ(r.counters.diagnostics.ssn.ssn_sign_swept, 2) << "fixture premise";
+        ASSERT_TRUE(r.best_iterate.has_value()) << r.message;
+        ASSERT_EQ(r.x(0), r.best_iterate->x(0)) << "fixture premise";
+        EXPECT_NEAR(r.z(0), 1.6e-6, 1e-15);
+        EXPECT_NEAR(r.best_iterate->z(0), 1.6e-6, 1e-15);
+        EXPECT_LE(r.best_iterate->stationarity, 1e-9);
+    }
+}
+
+// A restoration end keeps its own multipliers: J'lambda - z = 0 (sqp_solver_types.h). No price is
+// cut here, nor can one be at such an end: the restoration's own solve has already set its negative
+// ones to zero.
+TEST_P(SqpBoundComplementarity, AnInfeasibleEndKeepsItsOwnBoundMultipliers) {
+    const QpAsNlpModel m = lp({1.0}, {0.0}, {kInf}, {1.0}, {}, {}, {{1.0}}, {-1.0});
+    const SqpResult r = solve(m);
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NEAR(r.z(0), r.lambda(0), 1e-6);
 }
 
 } // namespace

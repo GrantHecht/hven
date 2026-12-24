@@ -555,6 +555,21 @@ std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p,
     return violation_l1_caller_units(ce, ci, sc);
 }
 
+// THE BOUND PRICES AT MOVED ROW PRICES, from grad L there: at every variable that had a price or
+// counts as at a bound within `activity_tol` (evaluate_kkt's activity rule). One definition for
+// what `finish` returns (through the stash) and for best_iterate's copy of the same point.
+Vec reform_bound_prices(const Vec &z, const Vec &grad_lag, const Vec &x, const Vec &lo,
+                        const Vec &up, std::optional<double> activity_tol) {
+    Vec out = z;
+    for (Index i = 0; i < out.size(); ++i) {
+        if (z(i) != 0.0 ||
+            (activity_tol && (x(i) - lo(i) <= *activity_tol || up(i) - x(i) <= *activity_tol))) {
+            out(i) = grad_lag(i);
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 Vec detail::warm_start_prices(const Vec &z) {
@@ -606,10 +621,22 @@ DeclaredDiagnosticsStash detail::stash_declared_diagnostics(
             const detail::DeclaredDiagnostics ds =
                 detail::compute_declared_diagnostics_from_grad_lag(
                     x, swept, kkt.z, grad_lag_swept, ev.ce, ev.ci, lo, up, {}, bound_activity_tol);
+            // THE BOUND PRICES AT THE SWEPT PRICES: grad L there, at every variable that counts
+            // as at a bound. Not formed without the objective's gradient.
+            Vec z_reformed = gradient_measured ? reform_bound_prices(kkt.z, grad_lag_swept, x, lo,
+                                                                     up, bound_activity_tol)
+                                               : kkt.z;
+            const detail::DeclaredDiagnostics dr =
+                detail::compute_declared_diagnostics_from_grad_lag(x, swept, z_reformed,
+                                                                   grad_lag_swept, ev.ce, ev.ci, lo,
+                                                                   up, {}, bound_activity_tol);
             out.swept_measured = true;
             out.lambda_i_swept_at = std::move(swept);
             out.stationarity_swept = gradient_measured ? ds.stationarity : nan;
             out.complementarity_swept = ds.complementarity;
+            out.z_reformed = std::move(z_reformed);
+            out.stationarity_reformed = gradient_measured ? dr.stationarity : nan;
+            out.complementarity_reformed = dr.complementarity;
         }
     } else {
         // The caller has already replaced the multipliers `kkt.grad_lag` was
@@ -10629,6 +10656,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 }
                 const AssemblyEvalSeam &box =
                     columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+                // THE BOUND PRICES BELONG TO THE EXPORTED ROW PRICES, as in `finish`: where one
+                // was set to 0 they are formed again from grad L there.
+                if (moved && refolded && st.ev.grad.allFinite()) {
+                    cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(),
+                                               opts_.common.feasibility_tol);
+                }
                 cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
                     cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, box.lower(), box.upper(), {},
                     opts_.common.feasibility_tol);
@@ -14956,6 +14989,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // describe the problem the caller posed. One extra evaluation, on the
     // scaled path only.
     record_scaling_report(out, sc, kkt);
+    bool bound_prices_reformed = false;
     if (sc.active && !missing_at_return_.measurable(rests_on_rows(status))) {
         // The solve ended because the model could not be evaluated here: not asked again, and
         // reported as a measurement that failed. What is held is in the engine's units.
@@ -15015,7 +15049,14 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         if (multipliers_are_caller_scale) {
             out.z = kkt.z;
         } else if (caller_kkt.finite && measured.gradient_measured) {
-            out.z = caller_kkt.z;
+            // FORMED AT THE RETURNED PRICES where one was set to 0: the measurement was taken at
+            // the prices before. The same evaluation; no model call.
+            out.z = prices_cut ? evaluate_kkt_without_objective(seam, caller_ev, x,
+                                                                detail::engine_rows(out).lambda_e,
+                                                                detail::engine_rows(out).lambda_i,
+                                                                opts_.common.feasibility_tol)
+                                     .z
+                               : caller_kkt.z;
         } else {
             out.z = kkt.z / sc.obj;
         }
@@ -15067,6 +15108,17 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // writes says exactly that. An unscaled solve takes this arm always,
         // and takes it having done no extra work at all.
         record_terminal_kkt(out, kkt);
+        // THE BOUND PRICES BELONG TO THE RETURNED ROW PRICES: where the sweep set one to 0 they
+        // are formed again, from the grad L the stash formed there. Not where the prices are
+        // restoration's own, adopted as they stand.
+        const auto &rows = detail::engine_rows(out);
+        if (prices_cut && !sc.active && !multipliers_are_caller_scale && stash.swept_measured &&
+            stash.lambda_i_swept_at.size() == rows.lambda_i.size() &&
+            (stash.lambda_i_swept_at.array() == rows.lambda_i.array()).all() &&
+            stash.z_at.size() == out.z.size() && (stash.z_at.array() == out.z.array()).all()) {
+            out.z = stash.z_reformed;
+            bound_prices_reformed = true;
+        }
     }
     // The point/multipliers make_warm_start's caller reports are exactly
     // the ones being finished here -- see SqpWarmState's own note on why a
@@ -15151,7 +15203,10 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             (declared.lambda_i_swept_at.array() == detail::engine_rows(out).lambda_i.array())
                 .all() &&
             (declared.z_at.array() == out.z.array()).all();
-        if (duals_are_the_returned_ones) {
+        if (bound_prices_reformed) {
+            out.stationarity = declared.stationarity_reformed;
+            out.complementarity = declared.complementarity_reformed;
+        } else if (duals_are_the_returned_ones) {
             out.stationarity = declared.d.stationarity;
             out.complementarity = declared.d.complementarity;
         } else if (duals_are_the_swept_ones) {
@@ -15173,8 +15228,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // acceptable iterate is kAcceptable). A label only: read here, after every field above is
     // final, it moves no iterate; on a scaled solve its caller-unit half (below) takes one
     // evaluation, counted in evals_full. Stationarity and complementarity are the
-    // convergence test's own (engine) measure, and stationarity again at the returned
-    // multipliers where the cut moved one; the two feasibility halves are the declared,
+    // convergence test's own (engine) measure, and on an unscaled solve stationarity again at the
+    // returned x, multipliers and z (a failed restoration can hand back the feasibility problem's
+    // z with no price cut); the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
     // dropped as attach_best_iterate drops it for any kAcceptable.
@@ -15191,7 +15247,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
                                      detail::engine_rows(out).feasibility_i, tier) &&
-        (!prices_cut || caller_units || out.stationarity <= tier.acceptable_stationarity_tol) &&
+        (caller_units || out.stationarity <= tier.acceptable_stationarity_tol) &&
         acceptable_in_caller_units(seam, out, x, lambda_e, cut_lambda_i,
                                    multipliers_are_caller_scale)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));
