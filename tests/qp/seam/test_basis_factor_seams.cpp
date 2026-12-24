@@ -923,6 +923,15 @@ TEST_F(BasisFactorSeams, PositionsInOrderAreTakenAsTheyAre) {
     EXPECT_EQ(flagged.deficient, (std::vector{plain.pivoted[0]}));
     EXPECT_EQ(flagged.pivoted, (std::vector{plain.pivoted[1]}));
     EXPECT_EQ(flagged.rows_left, plain.rows_left);
+    // With more columns than rows the last position has a column and no row.
+    Seam::reset();
+    const PivotSelection wide = f.select_pivots(p.view());
+    ASSERT_EQ(wide.pivoted.size(), 3U);
+    Seam::on_positions = [](Seam::Positions &at) { at.flagged = {3}; };
+    const PivotSelection beyond = f.select_pivots(p.view());
+    EXPECT_EQ(beyond.reason, BasisReason::kNone);
+    EXPECT_EQ(beyond.pivoted, wide.pivoted);
+    EXPECT_TRUE(beyond.deficient.empty() && beyond.rows_left.empty());
 }
 
 TEST_F(BasisFactorSeams, ASecondUnstableUpdateRightAfterRefactorizingIsCounted) {
