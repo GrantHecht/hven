@@ -267,6 +267,30 @@ TEST(QpDenseArm, ARowAtTheScaleCapIsLeftUnscaled) {
     EXPECT_EQ(scale_of(0.0), 1.0);
 }
 
+// THE CAP HOLDS IN EVERY SWEEP, not only at the end: a line that runs away must not disturb its
+// neighbour. The second line is coupled to a unit line by 2^-400, so its scale still moves in the
+// last sweep; the first line has one entry, 2^-1074, which couples it to the second. The second
+// line's scale is the one it has when that entry is zero. Capped only after the last sweep, the
+// first scale becomes infinite in the fifth, the second line's largest scaled entry with it, and
+// that line is no longer scaled.
+TEST(QpDenseArm, ALineAtTheCapDoesNotStopItsNeighboursScaling) {
+    const auto scales = [](double coupling) {
+        Eigen::MatrixXd m = Eigen::MatrixXd::Zero(3, 3);
+        m(0, 1) = coupling;
+        m(1, 2) = 0x1p-400;
+        m(2, 2) = 1.0;
+        return equilibration_scale(upper_of(m));
+    };
+    const Vec d = scales(0x1p-1074);
+    const Vec without = scales(0.0);
+    EXPECT_EQ(d(0), 1.0);
+    EXPECT_EQ(d(1), without(1));
+    EXPECT_EQ(d(2), without(2));
+    // The premise: five sweeps are not enough for the second line (its scale halves its distance
+    // to 2^400, in the exponent, with each of the eight).
+    EXPECT_GT(d(1), 0x1p395);
+}
+
 // The published sweep without a cap, written out: the scale a matrix must keep, bit for bit, while
 // no entry of it reaches the cap in any sweep (`largest` reports the largest it took).
 Vec uncapped_scale(const SpMatRM &A, double &largest) {
