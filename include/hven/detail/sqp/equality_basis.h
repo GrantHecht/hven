@@ -163,7 +163,8 @@ class EqualityBasis {
     /// Perturbed pivots the backend reported, summed over those factorizations (any
     /// nonzero refuses the split with kCertificate).
     Index gram_perturbed_pivots() const;
-    /// Those factorizations whose backend reported no perturbed-pivot count.
+    /// Those factorizations whose backend reported no perturbed-pivot count. One of order 1 is
+    /// dense, perturbs no pivot and is not counted here.
     Index gram_perturbation_unobserved() const;
     /// n_neg(G - t_hi I) and n_neg(G - t_lo I) on clean evidence (-1 when not reached).
     Index deficiency_hi() const;

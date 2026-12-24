@@ -52,6 +52,26 @@ TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
                   sol.counters.diagnostics.dense_platform_retakes);
 }
 
+// One equality row: the solver's own check of the equality rows factorizes a 1 x 1 matrix, densely
+// under every policy, and with the default policy these small problems need no sparse analysis.
+TEST(SqpBackendAnalysisTally, OneEqualityRowPaysNoPlatformAnalysis) {
+    for (const int hs : {6, 28}) {
+        SCOPED_TRACE(hs);
+        SqpOptions opts;
+        const HsProblem p = make_hs(hs);
+        SqpSolver driver(opts);
+        const SqpResult sol =
+            driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+        EXPECT_GE(sol.equality_basis.gram_factorizations, 1);
+        EXPECT_EQ(sol.equality_basis.gram_perturbation_unobserved, 0);
+        EXPECT_LE(sol.counters.diagnostics.backend_symbolic_analyses,
+                  sol.counters.diagnostics.sparse_scaled_retakes +
+                      sol.counters.diagnostics.sparse_matched_retakes +
+                      sol.counters.diagnostics.dense_platform_retakes);
+    }
+}
+
 // THE SOLVE TALLY (PF-2b): the twelve backend_solve* counters partition the solve's backend solves
 // by issuing component. A call carries at least one column; the ordinary bucket is never empty;
 // every other bucket is reached (the detector, the polish loops and, on the Schur-border algebra

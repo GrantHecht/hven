@@ -167,6 +167,12 @@ reads the first level-2 heading as the release's version. At the release it beco
   a subproblem. Each of them now does what a non-finite value there does, and the solve returns
   with an honest status. Only `EvaluationError` is contained; any other exception still
   propagates unchanged.
+- **Fixed: with MKL, a solve of a problem with one equality row lost a few bytes of memory.** The
+  solver examines the equality rows for dependence and for that factorized a 1 x 1 matrix with the
+  sparse backend; MKL Pardiso does not free all of what its analysis of such a matrix takes. Such a
+  matrix now goes to the dense factorization. No result changes. For these problems
+  `backend_symbolic_analyses` is smaller, and with Apple Accelerate so is
+  `equality_basis.gram_perturbation_unobserved`.
 - **Fixed: a scaled solve whose final measurement fails keeps its answer.** A scaled solve
   measures the point it returns once more, in your units. A model that threw `EvaluationError`
   there escaped `solve()`, and with column scaling (on by default for badly scaled problems)
