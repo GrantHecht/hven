@@ -1098,6 +1098,30 @@ TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
     }
 }
 
+TEST(SqpEqualityBasis, OverEveryRowThePhaseStartsWhereTheRetainedRowsLedIt) {
+    // The start of dropped_row_reads, with a second row of third degree in u = x + 3 that is -10 at
+    // the entry (x = -3) and 20 at 0. Over every row the violation has two valleys, at the row's
+    // zeros x = -2.06 and x = 0.80. From 0, although the violation there is the larger one, the
+    // phase finds the second; from the entry it would find the first.
+    const double c = 12.0, d = -28.0 / 9.0;
+    TwoRowsApart m = dropped_row_reads(20.0);
+    m.ce = [=](const Vec &x) {
+        const double u = x(0) + 3.0;
+        return Vec{{x(0) - 2.0, -10.0 + u * (2.0 + u * (c + u * d))}};
+    };
+    m.je = [=](const Vec &x) {
+        const double u = x(0) + 3.0;
+        return Eigen::MatrixXd{{1.0}, {2.0 + u * (2.0 * c + 3.0 * u * d)}};
+    };
+    m.curvature = [=](const Vec &le, const Vec &li) {
+        return Eigen::MatrixXd{{le(1) * (2.0 * c + 6.0 * 3.8 * d) - 2.0 * li(0)}}; // at x = 0.8
+    };
+    const SqpResult r = restore_first(m);
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_NEAR(r.x(0), 0.8, 0.01);
+}
+
 TEST(SqpEqualityBasis, ADroppedRowOfAScaledSolveIsReadInTheCallersUnits) {
     // x = 0, and 1e4 (2 x + 5e-9 (1 - x)^2) = 0, dropped, reads 5e-5 at 0: a violation. Row scaling
     // shows the solve 2.5e-7. z <= -1 and z >= 1 make the problem infeasible.
