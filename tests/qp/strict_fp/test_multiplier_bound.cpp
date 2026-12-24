@@ -865,6 +865,9 @@ TEST(MultiplierBound, DoesNotDependOnTheCallersMode) {
         Row out(4);
         multipliers(a.view(), gradient, pi, out);
         const double rho = basis_residual_bound(a.view(), basic, gradient, gradient, pi);
+        Row by_label(2);
+        basis_residual_bounds(a.view(), basic, gradient, gradient, pi, by_label);
+        out.insert(out.end(), by_label.begin(), by_label.end());
         const double norm = norm_bound(pi);
         out.push_back(norms({{kLeg3, kLeg4}})[0]);
         const MultiplierErrorPass pass = multiplier_error_pass(rho, norm, 0.7, kSure, 2);
