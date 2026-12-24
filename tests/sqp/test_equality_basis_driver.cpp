@@ -1015,8 +1015,9 @@ class TwoRowsApart final : public NlpModel {
     Index mi_;
 };
 
-SqpResult restore_first(const TwoRowsApart &model) {
+SqpResult restore_first(const TwoRowsApart &model, bool row_scaling = false) {
     SqpOptions o;
+    o.row_scaling = row_scaling;
     o.common.max_iterations = 100;
     o.trust_region_initial = 1.0;
     o.advanced.make_strategy = []() -> std::unique_ptr<GlobalizationStrategy> {
@@ -1095,6 +1096,30 @@ TEST(SqpEqualityBasis, ADroppedRowNearItsToleranceLimitsWhatIsSaid) {
         EXPECT_EQ(r.lambda(1) == 0.0, v < 2e-6) << r.lambda(1);
         EXPECT_EQ(r.counters.restoration_entries, 1);
     }
+}
+
+TEST(SqpEqualityBasis, ADroppedRowOfAScaledSolveIsReadInTheCallersUnits) {
+    // x = 0, and 1e4 (2 x + 5e-9 (1 - x)^2) = 0, dropped, reads 5e-5 at 0: a violation. Row scaling
+    // shows the solve 2.5e-7. z <= -1 and z >= 1 make the problem infeasible.
+    TwoRowsApart m(Vec{{1.0, 2.0}}, 2);
+    m.ce = [](const Vec &x) {
+        const double u = 1.0 - x(0);
+        return Vec{{x(0), 1e4 * (2.0 * x(0) + 5e-9 * u * u)}};
+    };
+    m.je = [](const Vec &x) {
+        return Eigen::MatrixXd{{1.0, 0.0}, {1e4 * (2.0 - 1e-8 * (1.0 - x(0))), 0.0}};
+    };
+    m.ci = [](const Vec &x) { return Vec{{x(1) + 1.0, 1.0 - x(1)}}; };
+    m.ji = [](const Vec &) { return Eigen::MatrixXd{{0.0, 1.0}, {0.0, -1.0}}; };
+    m.curvature = [](const Vec &le, const Vec &) {
+        return Eigen::MatrixXd{{1e-4 * le(1), 0.0}, {0.0, 0.0}};
+    };
+    const SqpResult r = restore_first(m, true);
+    ASSERT_TRUE(r.scaling.active) << "the premise";
+    ASSERT_EQ(r.equality_basis.dropped_rows, std::vector<Index>{1}) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_LE(std::abs(m.ce(r.x)(1)), 2e-6) << "the row that asks for more is satisfied";
 }
 
 // T5: with equality_basis = false, a dependent and consistent network QP (F1's

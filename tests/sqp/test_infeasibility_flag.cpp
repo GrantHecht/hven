@@ -657,6 +657,22 @@ TEST(InfeasibleExit, ADroppedRowBringsItsWeightToTheProof) {
     }
 }
 
+TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
+    // 1 - 2e-6 x <= 0 holds from 5e5 on, and its slope is twice the tolerance. The second row makes
+    // the column scaling act: in the scaled variable the slope is far below the tolerance.
+    Model m(Vec::Zero(1));
+    m.rows_i = 2;
+    m.iq = [](const Vec &x) { return Vec{{1.0 - 2e-6 * x(0), 1e3 * (x(0) - 1e9)}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{-2e-6}, {1e3}}; };
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAlways;
+    const SqpResult r = solve(m, opts);
+    ASSERT_TRUE(r.scaling.columns_active) << "the premise";
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+    EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
+}
+
 } // namespace
 } // namespace hven
 
