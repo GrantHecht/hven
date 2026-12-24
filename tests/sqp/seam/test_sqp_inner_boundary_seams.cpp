@@ -38,6 +38,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
 
+#include "../src/kkt/numeric_refusal.h"
 #include "sqp/support/two_variable_models.h"
 
 using namespace hven::detail;
@@ -1005,6 +1006,123 @@ TEST(SqpInnerBoundarySeam, ABackendErrorAnAllocationFailureAndADumpErrorPassEver
         }
         for (const InnerPlace p : s.reaches_in_restoration) {
             check(p, true);
+        }
+    }
+}
+
+// ... BUT NOT THE REFUSAL OF A MATRIX FOR ITS NUMBERS, a BackendError too: at every place that a
+// solve reaches it is a failed inner solve. (The place none reaches: test_inner_boundary.cpp.)
+TEST(SqpInnerBoundarySeam, ARefusedMatrixIsAFailedInnerSolveEverywhere) {
+    std::array<bool, kInnerPlaces> seen{};
+    for (const Arranged &s : setups()) {
+        const auto check = [&](InnerPlace p, bool nested) {
+            SCOPED_TRACE(::testing::Message() << s.name << ", place " << static_cast<int>(p));
+            const SeamReset guard;
+            const std::unique_ptr<TwoVariableModel> model = s.model();
+            SqpResult r;
+            EXPECT_NO_THROW(r = solve(s, *model, [&] {
+                                Throw::place = p;
+                                Throw::in_restoration = nested;
+                                Throw::throw_this = [] { throw NumericRefusal("a zero pivot"); };
+                            }));
+            EXPECT_EQ(Throw::thrown, 1);
+            EXPECT_NE(r.message.find("ended in an exception"), std::string::npos) << r.message;
+            EXPECT_NE(r.message.find("a zero pivot"), std::string::npos) << r.message;
+            EXPECT_NE(r.status, SolveStatus::kInterrupted);
+            EXPECT_NE(r.status, SolveStatus::kInfeasible);
+            seen[static_cast<std::size_t>(p)] = true;
+        };
+        for (const InnerPlace p : s.reaches) {
+            check(p, false);
+        }
+        for (const InnerPlace p : s.reaches_in_restoration) {
+            check(p, true);
+        }
+    }
+    for (int p = 0; p < kInnerPlaces; ++p) {
+        const auto place = static_cast<InnerPlace>(p);
+#if defined(HVEN_HAS_QP_KERNEL)
+        const bool in_build = true;
+#else
+        const bool in_build = place != InnerPlace::kKernel;
+#endif
+        EXPECT_EQ(seen[static_cast<std::size_t>(p)],
+                  in_build && place != InnerPlace::kFallbackAfterLadder)
+            << p;
+    }
+}
+
+// The same out of the walk's own factorization: the backend's code decides. The injector is
+// faithful for the first factorization of a session. That is the walk's first one on the sparse
+// arm; on the dense arm it is the platform's retake of a matrix that every dense attempt has read
+// as singular.
+TEST(SqpInnerBoundarySeam, TheBackendsCodeDecidesWhatAWalksFactorizationThrows) {
+    using DenseFault = linear::detail::testing::DenseFactorizeFaultInjector;
+    struct DenseReset {
+        ~DenseReset() { DenseFault::active = false; }
+    };
+    const FactorReset factor_guard;
+    const DenseReset dense_guard;
+    const SeamReset guard;
+    const LineProblem model(1.0, 0.5);
+    const Vec x = model.start_point();
+    QpProblem qp;
+    qp.H = model.eval_hess(x, 1.0, Vec::Zero(1), Vec(0));
+    qp.g = model.eval_grad(x);
+    qp.Ae = model.eval_jac_e(x);
+    qp.be = -model.eval_ce(x);
+    qp.Ai = SpMatRM(0, 2);
+    qp.bi = Vec(0);
+    qp.lower = model.lower();
+    qp.upper = model.upper();
+#ifdef USE_ACCELERATE_SPARSE
+    const std::vector<int> numbers = {-1, -2};
+    const std::vector<int> failures = {-3, -4, linear::kDenseFallbackAnalyzeFailed, -99};
+#else
+    const std::vector<int> numbers = {-4, -7};
+    const std::vector<int> failures = {-1, -2, -3, -5, -6, -8, linear::kDenseFallbackAnalyzeFailed,
+                                       -99};
+#endif
+    for (const bool dense : {false, true}) {
+        const auto run = [&](int code, bool refused) {
+            SCOPED_TRACE(::testing::Message() << "dense " << dense << ", code " << code);
+            QpEngine engine(QpOptions{}, 0,
+                            dense ? linear::DensePolicy::kAuto : linear::DensePolicy::kNever,
+                            QpExperimental{});
+            InnerFailures f;
+            const auto walk = [&] {
+                return inner_walk(InnerPlace::kWalk, &f, engine, nullptr, qp,
+                                  [&] { return engine.solve(qp); });
+            };
+            FactorizeFault::injected_backend_code = code;
+            FactorizeFault::active = true;
+            DenseFault::pass = 0;
+            DenseFault::active = dense;
+            std::string text;
+            bool passed = false;
+            try {
+                EXPECT_EQ(walk().status, QpStatus::kNumericalError);
+                text = f.first;
+            } catch (const BackendError &e) {
+                EXPECT_EQ(dynamic_cast<const NumericRefusal *>(&e), nullptr);
+                text = e.what();
+                passed = true;
+            }
+            EXPECT_EQ(DenseFault::pass < 0, dense) << "premise: the arm that was asked for";
+            EXPECT_EQ(passed, !refused);
+            EXPECT_EQ(f.count, refused ? 1 : 0);
+            EXPECT_NE(text.find("backend error " + std::to_string(code)), std::string::npos)
+                << text;
+            // The engine is as good as new.
+            FactorizeFault::active = false;
+            DenseFault::active = false;
+            EXPECT_EQ(walk().status, QpStatus::kOptimal);
+        };
+        for (const int code : numbers) {
+            run(code, true);
+        }
+        for (const int code : failures) {
+            run(code, false);
         }
     }
 }

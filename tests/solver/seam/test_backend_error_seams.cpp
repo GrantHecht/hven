@@ -169,6 +169,41 @@ TEST(BackendErrorSeam, ABackendErrorSurfacesThroughTheSqpHandleIntoLastResult) {
     EXPECT_EQ(solver.solve(problem, hs071_start()).status, SolveStatus::kOptimal);
 }
 
+// A factorization that the backend refuses for the matrix's numbers is another matter: the QP
+// subproblem has failed, and `solve` returns. Without the equality basis, which would refuse or
+// throw before the first subproblem.
+TEST(BackendErrorSeam, AMatrixRefusedForItsNumbersIsAFailedSubproblemOfTheSqpEngine) {
+    Problem problem(std::make_shared<Hs071Problem>());
+    SqpOptions options = backend_seam_sqp();
+    options.advanced.equality_basis = false;
+#ifdef USE_ACCELERATE_SPARSE
+    const std::string refused = "-2"; // SparseMatrixIsSingular
+#else
+    const std::string refused = "-4"; // a zero pivot
+#endif
+    {
+        SqpSolver solver(options);
+        hven::SqpResult r;
+        {
+            const BackendSeamArmedFactorize armed(std::stoi(refused));
+            ASSERT_NO_THROW(r = solver.solve(problem, hs071_start()));
+        }
+        EXPECT_NE(r.status, SolveStatus::kInterrupted) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NE(r.message.find("ended in an exception"), std::string::npos) << r.message;
+        EXPECT_NE(r.message.find("backend error " + refused), std::string::npos) << r.message;
+        EXPECT_EQ(solver.solve(problem, hs071_start()).status, SolveStatus::kOptimal);
+    }
+    SqpSolver solver(options);
+    {
+        const BackendSeamArmedFactorize armed(-99); // no backend's code
+        EXPECT_THROW((void)solver.solve(problem, hs071_start()), BackendError);
+    }
+    EXPECT_EQ(solver.last_result().status, SolveStatus::kInterrupted);
+    EXPECT_EQ(solver.solve(problem, hs071_start()).status, SolveStatus::kOptimal);
+}
+
 // What one solve did whose linear solves fail from number `pass` on.
 enum class FailedSolveEnd {
     kNotReached,   ///< It has no more than `pass` linear solves.

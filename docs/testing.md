@@ -1977,7 +1977,8 @@ equality basis or the quasi-Newton lift, before the call starts or after it has 
 main solve or in a restoration sub-solve. No small problem makes a sound engine throw at a chosen
 place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp` throws at each of them and holds that
 nothing leaves `solve()`, that the message says so, that no infeasibility is claimed and that a
-claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`; and
+claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`,
+unless it is the refusal of a matrix for its numbers (`src/kkt/numeric_refusal.h`); and
 that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
 failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
 passes six of the places; the test holds which. How long the step would have been that an exception
@@ -1990,6 +1991,10 @@ NOT FAITHFUL FOR: an engine stopped halfway through its own work. The state such
 in is not constructed here; the boundary does not depend on it, because it discards all of it. Nor
 for an exception after a projection of the equality rows: `EqualityBasis::reduce` writes the
 subproblem last, and nothing that throws follows, so the tests throw before those calls only.
+
+That a factorization's refusal arrives as one is shown with `FactorizeFaultInjector`, which is
+faithful for the FIRST factorization of a session only. A refusal in the middle of a walk on the
+sparse arm, after factorizations that succeeded, is not constructed.
 
 ## The linear injectors through the public handles (M8)
 

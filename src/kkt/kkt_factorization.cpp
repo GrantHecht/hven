@@ -22,8 +22,8 @@
 namespace hven::detail {
 
 // The status categories. The ladder's warnings depend on them, so each branch reproduces, verbatim,
-// the categorization the engine has always recorded for that backend's outcome codes; the equality
-// basis (sqp/equality_basis.cpp) tells a refused matrix from a failed backend by them.
+// the categorization the engine has always recorded for that backend's outcome codes;
+// numeric_refusal.h tells a refused matrix from a failed backend by them.
 #ifdef USE_ACCELERATE_SPARSE
 Eigen::ComputationInfo computation_info_of(int backend_code) {
     // The dense arm's exactly singular report (kReport) is a numeric outcome,

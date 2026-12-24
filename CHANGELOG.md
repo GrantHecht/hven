@@ -186,7 +186,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `BackendError` from the search for redundant equality rows, or from the solves behind their
   multipliers and right-hand sides, used to be taken for "no redundant rows found" or for a refused
   solve; it reaches you now too. A matrix that the backend refuses for its numbers is still such a
-  refusal, and the solve goes on with all rows.
+  refusal, and the solve goes on with all rows. Such a matrix inside a QP subproblem could leave
+  `solve()` as a `BackendError`; the subproblem counts as failed now, as after the exceptions above.
 - **Changed: the SQP's iteration-limit message names the iterations spent in feasibility
   restoration.** `max_iterations` counts them, `iterations` does not, so a solve could report 38
   iterations and a limit of 100 without a word on the difference. The message now reads

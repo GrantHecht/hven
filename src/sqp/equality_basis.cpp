@@ -10,9 +10,10 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
-#include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/linear/symmetric_factor.h>
+
+#include "../kkt/numeric_refusal.h"
 
 namespace hven::detail {
 
@@ -103,6 +104,21 @@ double hash_uniform(std::uint64_t i, std::uint64_t j) {
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
     z ^= z >> 31;
     return static_cast<double>(z >> 11) * (2.0 / 9007199254740992.0) - 1.0;
+}
+
+// A matrix the backend refuses for its numbers is evidence that is not clean, and the caller
+// refuses the split. Any other failure (memory, an internal error) says nothing about the rows: it
+// is thrown.
+bool factorized(const linear::FactorizeOutcome &out, const char *what) {
+    if (out.status == linear::FactorizeOutcome::Status::kOk) {
+        return true;
+    }
+    if (!refused_for_its_numbers(out)) {
+        throw BackendError(fmt::format("EqualityBasis: the factorization of {} failed in the "
+                                       "backend (code {})",
+                                       what, out.backend_code));
+    }
+    return false;
 }
 
 // The equilibrated Gram G = M^T M and the shifted, optionally masked, operators
@@ -198,21 +214,6 @@ class GramOperator {
     std::vector<Index> row_of_;
     double omega_ = 0.0;
 };
-
-// A matrix the backend refuses for its numbers is evidence that is not clean, and the caller
-// refuses the split. Any other failure (memory, an internal error) says nothing about the rows: it
-// is thrown.
-bool factorized(const linear::FactorizeOutcome &out, const char *what) {
-    if (out.status == linear::FactorizeOutcome::Status::kOk) {
-        return true;
-    }
-    if (detail::computation_info_of(out.backend_code) != Eigen::NumericalIssue) {
-        throw BackendError(fmt::format("EqualityBasis: the factorization of {} failed in the "
-                                       "backend (code {})",
-                                       what, out.backend_code));
-    }
-    return false;
-}
 
 // One certificate factorization: its inertia is used only on CLEAN evidence
 // (status kOk, inertia observed, no zero pivot, no perturbed pivot where the

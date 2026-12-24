@@ -16,7 +16,9 @@
 //
 // WHAT PASSES UNTOUCHED, as the same object, is decided in ONE place, converted_text(): a
 // BackendError, a std::bad_alloc, a dump file that could not be written, whatever the caller's
-// trace sink threw, and anything not derived from std::exception.
+// trace sink threw, and anything not derived from std::exception. One BackendError does not pass: a
+// matrix that a factorization refused for its numbers, which the library throws as a type of its
+// own, is a failed inner solve.
 //
 // There is no such boundary around the solve, nor around any call that can run a model
 // evaluation, a callback or the strategy factory: what the caller's code throws reaches the

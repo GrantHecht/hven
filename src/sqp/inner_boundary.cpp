@@ -14,6 +14,8 @@
 #include <hven/detail/sqp/inner_boundary.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 
+#include "../kkt/numeric_refusal.h"
+
 namespace hven::detail {
 
 const char *inner_place_name(InnerPlace place) noexcept {
@@ -97,6 +99,8 @@ std::string converted_text(bool thrown_by_sink) {
     }
     try {
         throw;
+    } catch (const NumericRefusal &e) { // first: it is a BackendError too
+        return e.what();
     } catch (const BackendError &) {
         throw;
     } catch (const std::bad_alloc &) {

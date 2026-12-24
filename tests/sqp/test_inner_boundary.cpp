@@ -15,6 +15,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <typeinfo>
 #include <vector>
 
@@ -30,6 +31,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
 
+#include "../src/kkt/numeric_refusal.h"
 #include "sqp/support/two_variable_models.h"
 
 using namespace hven::detail;
@@ -100,6 +102,25 @@ TEST(InnerBoundary, TheListOfWhatPasses) {
     EXPECT_EQ(text_of(std::logic_error("c")), "c");
     EXPECT_EQ(text_of(CallersError(1)), "the caller's own words"); // the type alone does not pass
     EXPECT_FALSE(inner_call(InnerPlace::kWalk, nullptr, nullptr, [] {}).has_value());
+}
+
+// AT EVERY PLACE, of the two that are BackendErrors one is converted and one passes.
+TEST(InnerBoundary, EveryPlaceTellsARefusedMatrixFromAFailedBackend) {
+    static_assert(std::is_base_of_v<BackendError, NumericRefusal>);
+    for (int p = 0; p < kInnerPlaces; ++p) {
+        SCOPED_TRACE(p);
+        const auto place = static_cast<InnerPlace>(p);
+        InnerFailures f;
+        std::optional<std::string> text;
+        EXPECT_NO_THROW(
+            text = inner_call(place, &f, nullptr, [] { throw NumericRefusal("a zero pivot"); }));
+        EXPECT_EQ(text.value_or("(returned)"), "a zero pivot");
+        EXPECT_EQ(f.count, 1);
+        EXPECT_EQ(f.first, std::string(inner_place_name(place)) + ": a zero pivot");
+        EXPECT_THROW((void)inner_call(place, &f, nullptr, [] { throw BackendError("no memory"); }),
+                     BackendError);
+        EXPECT_EQ(f.count, 1);
+    }
 }
 
 TEST(InnerBoundary, TheMessageClauseCountsAndNamesTheFirst) {
