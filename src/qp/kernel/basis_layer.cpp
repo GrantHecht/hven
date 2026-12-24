@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -124,6 +125,36 @@ struct BasisLayer::Impl {
     LayerCounters count;
     std::vector<double> rhs;
 
+    // Members only to keep their storage: each is written before it is read.
+    struct Work {
+        std::vector<double> activity; // form_rhs()
+        std::vector<Index> slacks;    // start()
+        std::vector<Index> basic;
+        std::vector<Index> before; // tracked()
+        std::vector<Index> old_position;
+
+        // Where asserts are on, and in the seam tests, a value that was left shows itself.
+        void spoil() {
+#if defined(HVEN_TESTING) || !defined(NDEBUG)
+            std::fill(activity.begin(), activity.end(), std::numeric_limits<double>::quiet_NaN());
+            for (std::vector<Index> *v : {&slacks, &basic, &before, &old_position}) {
+                std::fill(v->begin(), v->end(), std::numeric_limits<Index>::min() / 16);
+            }
+#endif
+        }
+    } tmp;
+
+    // The storage of the vectors of `from`, which is not to be used any more.
+    void take_storage(Impl &from) noexcept {
+        from.state.clear();
+        from.removals.clear();
+        from.rhs.clear();
+        state.swap(from.state);
+        removals.swap(from.removals);
+        rhs.swap(from.rhs);
+        tmp = std::move(from.tmp);
+    }
+
     [[nodiscard]] Index labels_total() const { return a.rows + a.cols; }
     [[nodiscard]] bool is_slack(Index l) const { return l >= a.cols; }
     [[nodiscard]] bool valid(Index l) const { return l >= 0 && l < labels_total(); }
@@ -146,7 +177,8 @@ struct BasisLayer::Impl {
     // row's activity at x. False if it is not finite.
     bool form_rhs(const KernelPoint &p) {
         rhs.assign(at(a.rows), 0.0);
-        std::vector<double> activity(at(a.rows), 0.0);
+        std::vector<double> &activity = tmp.activity;
+        activity.assign(at(a.rows), 0.0);
         for (Index j = 0; j < a.cols; ++j) {
             const double xj = p.x[at(j)];
             const bool basic = state[at(j)] == LabelState::kBasic;
@@ -723,7 +755,8 @@ struct BasisLayer::Impl {
     void start(const MatrixView &matrix, const LabelBox &bounds, std::span<const LabelState> seed,
                const KernelPoint &p, Index limit, SeedOrigin origin, LayerOutcome &out) {
         // The factorization needs a square basis before it can read a short one.
-        std::vector<Index> slacks(at(matrix.rows));
+        std::vector<Index> &slacks = tmp.slacks;
+        slacks.resize(at(matrix.rows));
         for (Index i = 0; i < matrix.rows; ++i) {
             slacks[at(i)] = matrix.cols + i;
         }
@@ -733,7 +766,9 @@ struct BasisLayer::Impl {
         removals.assign(at(labels_total()), 0);
         state.assign(seed.begin(), seed.end());
         n_superbasic = std::count(state.begin(), state.end(), LabelState::kSuperbasic);
-        std::vector<Index> basic;
+        std::vector<Index> &basic = tmp.basic;
+        basic.clear();
+        basic.reserve(at(a.rows));
         for (Index l = a.cols; l < labels_total(); ++l) {
             if (state[at(l)] == LabelState::kBasic) {
                 basic.push_back(l);
@@ -800,14 +835,17 @@ struct BasisLayer::Impl {
         });
     }
     template <class F> LayerOutcome tracked(F &&f) {
-        const std::vector<Index> before(factor.labels().begin(), factor.labels().end());
+        std::vector<Index> &before = tmp.before; // `f` does not come back here
+        before.assign(factor.labels().begin(), factor.labels().end());
         const Index made = factor.counters().working_factorizations;
         LayerOutcome out;
         f(out);
         out.refactorized = factor.usable() && factor.counters().working_factorizations != made;
         const std::span<const Index> now = factor.labels();
         if (!std::equal(now.begin(), now.end(), before.begin(), before.end())) {
-            std::vector<Index> old(state.size(), -1);
+            std::vector<Index> &old = tmp.old_position;
+            old.assign(state.size(), -1);
+            out.from_position.reserve(now.size());
             for (std::size_t k = 0; k < before.size(); ++k) {
                 if (before[k] < static_cast<Index>(old.size())) {
                     old[at(before[k])] = static_cast<Index>(k);
@@ -862,7 +900,9 @@ BasisLayer &BasisLayer::operator=(BasisLayer &&) noexcept = default;
 
 void BasisLayer::restart(const BasisOptions &options) {
     impl_->factor.restart(options);
-    *impl_ = Impl(options, std::move(impl_->factor));
+    Impl fresh(options, std::move(impl_->factor));
+    fresh.take_storage(*impl_);
+    *impl_ = std::move(fresh);
 }
 
 LayerOutcome BasisLayer::start(const MatrixView &a, const LabelBox &box,
@@ -889,6 +929,7 @@ LayerOutcome BasisLayer::start(const MatrixView &a, const LabelBox &box,
             fmt::format("BasisLayer::start: {} basic labels for {} rows", basic, a.rows));
     }
     Impl::check_point(a, point);
+    s.tmp.spoil();
     return s.tracked(
         [&](LayerOutcome &out) { s.start(a, box, seed, point, superbasic_limit, origin, out); },
         point, superbasic_limit);

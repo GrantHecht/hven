@@ -202,6 +202,20 @@ struct BasisFactor::Impl : MatrixFacts {
     Impl(const BasisOptions &o, lusol::Factorization &&w, lusol::Factorization &&r) noexcept
         : opt(o), work(std::move(w)), rank(std::move(r)) {}
 
+    // The storage of the vectors of `from`, which is not to be used any more.
+    void take_storage(Impl &from) noexcept {
+        for (const auto member : {&Impl::lab, &Impl::pos}) {
+            (from.*member).clear();
+            (this->*member).swap(from.*member);
+        }
+        for (const auto member : {&Impl::xw, &Impl::piw, &Impl::rw, &Impl::dw, &Impl::cw}) {
+            (from.*member).clear();
+            (this->*member).swap(from.*member);
+        }
+        tmp = std::move(from.tmp);
+        tmp.spoil();
+    }
+
     // Throws on options that the library refuses, before anything has changed: what differs between
     // the two objects are constants.
     static void set_options(const BasisOptions &o, lusol::Factorization &work,
@@ -281,6 +295,69 @@ struct BasisFactor::Impl : MatrixFacts {
     Index matrices = 0; // ids given out
     std::vector<double> xw, piw, rw, dw, cw;
 
+    // The positions that the library gives for its last factorization, checked: they are used as
+    // indices. A flagged column and its row are those of the orders at its position.
+    struct Positions {
+        std::span<const Index> row;    // of position k
+        std::span<const Index> column; // of position k
+        std::vector<Index> place;      // of a column: its position
+        std::vector<Index> flagged;    // positions
+        Index smallest = -1;           // the column of the smallest diagonal, -1 if none
+#ifdef HVEN_TESTING
+        testing::BasisFactorSeam::Positions altered; // holds what a test has put in their place
+#endif
+    };
+    // B compressed by columns.
+    struct Columns {
+        std::vector<Index> start{0};
+        std::vector<Index> row;
+        std::vector<double> value;
+        [[nodiscard]] cert::SparseColumns view() const {
+            return {static_cast<Index>(start.size()) - 1, start, row, value};
+        }
+    };
+
+    // Members only to keep their storage. The function that uses one writes all of it before it
+    // reads any, and nothing is in them between two calls.
+    struct Work {
+        std::vector<Index> order;  // slack_first()
+        std::vector<Index> before; // tracked()
+        std::vector<Index> old_position;
+        std::vector<char> seen;       // check_labels()
+        std::vector<Index> column_of; // reset()
+        Positions positions;          // of the factorization that was made last
+        std::vector<Index> inverse;   // read_positions()
+        std::vector<double> row_sum;  // compute_norms()
+        std::vector<double> column;   // replace()
+        lusol::LSolvedColumn spike;
+        std::vector<double> v, x, xi, e; // inverse_norm()
+        Nucleus nucleus;                 // read_bound()
+        std::vector<Index> place;
+        std::vector<double> y, z;
+        Columns basis; // follow_exchange()
+        std::vector<Index> entering_row;
+        std::vector<double> entering_value;
+        std::vector<double> forward, transposed, image, rhs;
+
+        // Where asserts are on, and in the seam tests, a value that was left shows itself.
+        void spoil() {
+#if defined(HVEN_TESTING) || !defined(NDEBUG)
+            const auto numbers = [](auto &...v) {
+                (std::fill(v.begin(), v.end(), std::numeric_limits<double>::quiet_NaN()), ...);
+            };
+            const auto indices = [](auto &...v) {
+                (std::fill(v.begin(), v.end(), std::numeric_limits<Index>::min() / 16), ...);
+            };
+            numbers(row_sum, column, v, x, xi, e, y, z, entering_value, forward, transposed, image,
+                    rhs, nucleus.value, nucleus.coupling, basis.value);
+            indices(order, before, old_position, column_of, inverse, place, entering_row,
+                    positions.place, positions.flagged, nucleus.rows, nucleus.positions,
+                    nucleus.start, nucleus.row, basis.start, basis.row);
+            std::fill(seen.begin(), seen.end(), char{1});
+#endif
+        }
+    } tmp;
+
     [[nodiscard]] Index m() const { return a.rows; }
 
     // ---- the kernel's own B ----------------------------------------------------------------
@@ -325,7 +402,8 @@ struct BasisFactor::Impl : MatrixFacts {
         if (norms_valid) {
             return;
         }
-        std::vector<double> row_sum(lab.size(), 0.0);
+        std::vector<double> &row_sum = tmp.row_sum;
+        row_sum.assign(lab.size(), 0.0);
         b_one = 0.0;
         for (const Index label : lab) {
             double s = 0.0;
@@ -341,8 +419,10 @@ struct BasisFactor::Impl : MatrixFacts {
 
     // ---- maps ------------------------------------------------------------------------------
 
-    [[nodiscard]] std::vector<Index> slack_first() const {
-        std::vector<Index> order;
+    // In tmp.order.
+    const std::vector<Index> &slack_first() {
+        std::vector<Index> &order = tmp.order;
+        order.clear();
         order.reserve(lab.size());
         for (const Index l : lab) {
             if (l >= a.cols) {
@@ -390,21 +470,8 @@ struct BasisFactor::Impl : MatrixFacts {
         f.set_options(o);
     }
 
-    // The positions that the library gives for its last factorization, checked: they are used as
-    // indices. A flagged column and its row are those of the orders at its position.
-    struct Positions {
-        std::span<const Index> row;    // of position k
-        std::span<const Index> column; // of position k
-        std::vector<Index> place;      // of a column: its position
-        std::vector<Index> flagged;    // positions
-        Index smallest = -1;           // the column of the smallest diagonal, -1 if none
-#ifdef HVEN_TESTING
-        testing::BasisFactorSeam::Positions altered; // holds what a test has put in their place
-#endif
-    };
     // False if one of them is out of range, or an order does not name each one once.
-    static bool read_positions(const lusol::Factorization &f, Index rows, Index cols,
-                               Positions &out) {
+    bool read_positions(const lusol::Factorization &f, Index rows, Index cols, Positions &out) {
         out.row = f.row_order();
         out.column = f.column_order();
         out.smallest = f.statistics().min_diagonal_column;
@@ -427,10 +494,10 @@ struct BasisFactor::Impl : MatrixFacts {
             out.smallest = seen.smallest;
         }
 #endif
-        std::vector<Index> scratch;
+        out.flagged.clear();
         if (static_cast<Index>(out.row.size()) != rows ||
             static_cast<Index>(out.column.size()) != cols || out.smallest >= cols ||
-            !invert(out.row, scratch) || !invert(out.column, out.place)) {
+            !invert(out.row, tmp.inverse) || !invert(out.column, out.place)) {
             return false;
         }
         for (const lusol::Singularity &s : f.singularities()) { // it reads the orders
@@ -496,7 +563,7 @@ struct BasisFactor::Impl : MatrixFacts {
             switch (status) {
             case lusol::FactorStatus::kOk:
             case lusol::FactorStatus::kSingular: {
-                Positions at;
+                Positions &at = tmp.positions;
                 if (!read_positions(f, m(), m(), at)) {
                     contract_violation();
                     return Factored::kContractViolation;
@@ -544,7 +611,7 @@ struct BasisFactor::Impl : MatrixFacts {
         o.singularity_tolerance = theta;
         o.relative_singularity_tolerance = theta;
         work.set_options(o);
-        std::vector<Index> order = slack_first();
+        const std::vector<Index> &order = slack_first();
         ++count.working_factorizations;
         SmallestDiagonal jumin;
         Factored result = Factored::kOk;
@@ -555,7 +622,7 @@ struct BasisFactor::Impl : MatrixFacts {
             throw;
         }
         work.set_options(defaults); // an update reads the tolerances
-        lab = std::move(order);
+        lab.swap(tmp.order);        // `order` is not read any more
         for (std::size_t k = 0; k < lab.size(); ++k) {
             pos[static_cast<std::size_t>(lab[k])] = static_cast<Index>(k);
         }
@@ -587,7 +654,7 @@ struct BasisFactor::Impl : MatrixFacts {
         return result;
     }
 
-    PivotSelection select_pivots(const MatrixView &w, const std::vector<Index> *columns) {
+    PivotSelection select_pivots(const MatrixView &w, const std::span<const Index> *columns) {
         set_tolerances(rank, opt.tol.singularity);
         ++count.rank_factorizations;
         PivotSelection out;
@@ -640,7 +707,7 @@ struct BasisFactor::Impl : MatrixFacts {
             out.reason = this->status(reason_of(status)).reason;
             return out;
         }
-        Positions at;
+        Positions &at = tmp.positions;
         const Index cols = columns == nullptr ? w.cols : static_cast<Index>(columns->size());
         if (!read_positions(rank, w.rows, cols, at)) {
             contract_violation();
@@ -842,9 +909,15 @@ struct BasisFactor::Impl : MatrixFacts {
 
     // ---- the input of a certified reading --------------------------------------------------
 
-    [[nodiscard]] Nucleus nucleus() const {
-        Nucleus out;
-        std::vector<Index> place(lab.size(), 0); // row -> nucleus row, -1 where a slack is basic
+    // `place` is work space.
+    void nucleus(Nucleus &out, std::vector<Index> &place) const {
+        for (std::vector<Index> *v : {&out.rows, &out.positions, &out.start, &out.row}) {
+            v->clear();
+        }
+        out.value.clear();
+        out.coupling.clear();
+        out.slacks = 0;
+        place.assign(lab.size(), 0); // row -> nucleus row, -1 where a slack is basic
         for (const Index l : lab) {
             if (l >= a.cols) {
                 place[static_cast<std::size_t>(l - a.cols)] = -1;
@@ -874,7 +947,6 @@ struct BasisFactor::Impl : MatrixFacts {
             });
             out.start.push_back(static_cast<Index>(out.row.size()));
         }
-        return out;
     }
 
     bool bound_solve(Side side, std::span<const double> rhs, std::span<double> out) {
@@ -904,17 +976,10 @@ struct BasisFactor::Impl : MatrixFacts {
     // ---- certified bounds ------------------------------------------------------------------
     // The arithmetic is in basis_certificate.h; here are only its input and what becomes of it.
 
-    // B compressed by columns.
-    struct Columns {
-        std::vector<Index> start{0};
-        std::vector<Index> row;
-        std::vector<double> value;
-        [[nodiscard]] cert::SparseColumns view() const {
-            return {static_cast<Index>(start.size()) - 1, start, row, value};
-        }
-    };
-    [[nodiscard]] Columns columns_of(const MatrixView &matrix) const {
-        Columns out;
+    void columns_of(const MatrixView &matrix, Columns &out) const {
+        out.start.assign(1, 0);
+        out.row.clear();
+        out.value.clear();
         for (const Index l : lab) {
             for_column(matrix, l, [&](Index i, double v) {
                 out.row.push_back(i);
@@ -922,7 +987,6 @@ struct BasisFactor::Impl : MatrixFacts {
             });
             out.start.push_back(static_cast<Index>(out.row.size()));
         }
-        return out;
     }
 
     BoundReading read_bound() {
@@ -950,10 +1014,13 @@ struct BasisFactor::Impl : MatrixFacts {
             return BoundReading::kRefuted;
         }
 #endif
-        const Nucleus n = nucleus();
+        nucleus(tmp.nucleus, tmp.place);
+        const Nucleus &n = tmp.nucleus;
         cert::InverseRows rows({k, n.start, n.row, n.value});
-        std::vector<double> y(lab.size());
-        std::vector<double> z(n.rows.size());
+        std::vector<double> &y = tmp.y;
+        std::vector<double> &z = tmp.z;
+        y.assign(lab.size(), 0.0);
+        z.assign(n.rows.size(), 0.0);
         for (const Index position : n.positions) {
             const bool solved = reading_solve(position, y);
             std::transform(n.rows.begin(), n.rows.end(), z.begin(),
@@ -991,18 +1058,24 @@ struct BasisFactor::Impl : MatrixFacts {
             return;
         }
         const Index position = pos[static_cast<std::size_t>(leaving)];
-        std::vector<Index> a_row;
-        std::vector<double> a_value;
+        std::vector<Index> &a_row = tmp.entering_row;
+        std::vector<double> &a_value = tmp.entering_value;
+        a_row.clear();
+        a_value.clear();
         for_column(entering, [&](Index i, double v) {
             a_row.push_back(i);
             a_value.push_back(v);
         });
-        std::vector<double> x(column.begin(), column.end());
-        std::vector<double> z(row.begin(), row.end());
-        std::vector<double> u(lab.size());
-        std::vector<double> rhs(lab.size(), 0.0);
+        std::vector<double> &x = tmp.forward;
+        std::vector<double> &z = tmp.transposed;
+        std::vector<double> &u = tmp.image;
+        x.assign(column.begin(), column.end());
+        z.assign(row.begin(), row.end());
+        u.assign(lab.size(), 0.0);
         bool ok = true;
         if (column.empty()) {
+            std::vector<double> &rhs = tmp.rhs;
+            rhs.assign(lab.size(), 0.0);
             for (std::size_t t = 0; t < a_row.size(); ++t) {
                 rhs[static_cast<std::size_t>(a_row[t])] = a_value[t];
             }
@@ -1015,9 +1088,10 @@ struct BasisFactor::Impl : MatrixFacts {
         }
         ok = ok && all_finite(x) && all_finite(z) && bound_solve(Side::kForward, z, u);
         if (ok) {
-            const Columns b = columns_of(a);
-            const cert::ExchangedBound next = cert::exchanged_bound(
-                b.view(), bound.phi_hi, bound.phi_estimate, {position, a_row, a_value, x, z, u});
+            columns_of(a, tmp.basis);
+            const cert::ExchangedBound next =
+                cert::exchanged_bound(tmp.basis.view(), bound.phi_hi, bound.phi_estimate,
+                                      {position, a_row, a_value, x, z, u});
             if (next.bound.defined) {
                 followed.bound = {BoundSource::kExchange, bound.reading,     bound.steps + 1,
                                   next.bound.sigma_lo,    next.bound.phi_hi, next.estimate};
@@ -1082,8 +1156,10 @@ struct BasisFactor::Impl : MatrixFacts {
                 column_exponent[k] = -row_exponent[static_cast<std::size_t>(lab[k] - a.cols)];
             }
         }
-        const Columns from = columns_of(old.data.view());
-        const Columns to = columns_of(a);
+        Columns from;
+        Columns to;
+        columns_of(old.data.view(), from);
+        columns_of(a, to);
         const cert::InverseBound next =
             cert::carried_bound({true, old.bound.sigma_lo, old.bound.phi_hi}, from.view(),
                                 to.view(), row_exponent, column_exponent);
@@ -1155,9 +1231,14 @@ struct BasisFactor::Impl : MatrixFacts {
     // forms is non-finite; a partial estimate is never used.
     bool inverse_norm(double &gamma) {
         const std::size_t n = lab.size();
-        std::vector<double> v(n);
-        std::vector<double> x(n, 1.0 / static_cast<double>(n));
-        std::vector<double> xi(n);
+        std::vector<double> &v = tmp.v;
+        std::vector<double> &x = tmp.x;
+        std::vector<double> &xi = tmp.xi;
+        std::vector<double> &e = tmp.e;
+        v.assign(n, 0.0);
+        x.assign(n, 1.0 / static_cast<double>(n));
+        xi.assign(n, 0.0);
+        e.assign(n, 0.0);
         const auto sum_ok = [](std::span<const double> w, double &s) {
             s = norm_one(w);
             return is_finite(s);
@@ -1182,7 +1263,6 @@ struct BasisFactor::Impl : MatrixFacts {
             }
             return j;
         };
-        std::vector<double> e(n, 0.0);
         for (int k = 2; k <= 5; ++k) {
             const std::size_t j = largest();
             std::fill(e.begin(), e.end(), 0.0);
@@ -1459,10 +1539,12 @@ struct BasisFactor::Impl : MatrixFacts {
 
     // Runs `f` and records how it reordered the basis.
     template <class F> BasisOutcome tracked(F &&f) {
-        const std::vector<Index> before = lab;
+        std::vector<Index> &before = tmp.before; // `f` does not come back here
+        before.assign(lab.begin(), lab.end());
         BasisOutcome out = f();
         if (before != lab) {
-            std::vector<Index> old(pos.size(), -1);
+            std::vector<Index> &old = tmp.old_position;
+            old.assign(pos.size(), -1);
             for (std::size_t k = 0; k < before.size(); ++k) {
                 old[static_cast<std::size_t>(before[k])] = static_cast<Index>(k);
             }
@@ -1474,12 +1556,13 @@ struct BasisFactor::Impl : MatrixFacts {
         return out;
     }
 
-    void check_labels(std::span<const Index> labels, Index rows, Index cols) const {
+    void check_labels(std::span<const Index> labels, Index rows, Index cols) {
         if (static_cast<Index>(labels.size()) != rows) {
             throw std::invalid_argument(
                 fmt::format("BasisFactor: {} labels for {} rows", labels.size(), rows));
         }
-        std::vector<char> seen(static_cast<std::size_t>(rows + cols), 0);
+        std::vector<char> &seen = tmp.seen;
+        seen.assign(static_cast<std::size_t>(rows + cols), 0);
         for (const Index l : labels) {
             if (l < 0 || l >= rows + cols || seen[static_cast<std::size_t>(l)] != 0) {
                 throw std::invalid_argument(
@@ -1511,12 +1594,13 @@ struct BasisFactor::Impl : MatrixFacts {
             return {UpdateOutcome::kContractViolation, 0.0, 0.0};
         }
         const Index j = pos[static_cast<std::size_t>(leaving)];
-        std::vector<double> column(lab.size(), 0.0);
+        std::vector<double> &column = tmp.column;
+        column.assign(lab.size(), 0.0);
         for_column(entering, [&](Index i, double v) { column[static_cast<std::size_t>(i)] += v; });
 
         UpdateReport report;
         try {
-            lusol::LSolvedColumn spike;
+            lusol::LSolvedColumn &spike = tmp.spike;
             ++count.solves;
             work.solve_l(column, spike);
             bool spike_finite = all_finite(spike.values());
@@ -1643,7 +1727,9 @@ BasisFactor &BasisFactor::operator=(BasisFactor &&) noexcept = default;
 
 void BasisFactor::restart(const BasisOptions &options) {
     Impl::set_options(options, impl_->work, impl_->rank);
-    *impl_ = Impl(options, std::move(impl_->work), std::move(impl_->rank));
+    Impl fresh(options, std::move(impl_->work), std::move(impl_->rank));
+    fresh.take_storage(*impl_);
+    *impl_ = std::move(fresh);
 }
 
 void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
@@ -1662,7 +1748,10 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     }
     // The library refuses a repeated entry too, but only once its column enters the basis, and a
     // certified bound would count it as two.
-    std::vector<Index> column_of(static_cast<std::size_t>(a.rows), -1);
+    Impl &s = *impl_;
+    s.tmp.spoil();
+    std::vector<Index> &column_of = s.tmp.column_of;
+    column_of.assign(static_cast<std::size_t>(a.rows), -1);
     for (Index j = 0; j < a.cols; ++j) {
         const auto c = static_cast<std::size_t>(j);
         for (Index t = a.col_start[c]; t < a.col_start[c + 1]; ++t) {
@@ -1673,7 +1762,6 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
             }
         }
     }
-    Impl &s = *impl_;
     s.check_labels(labels, a.rows, a.cols);
     // Everything that can fail to be stored comes before the first change.
     Impl::Data data = s.keep ? Impl::copy(a) : Impl::Data{};
@@ -1765,8 +1853,7 @@ BasisOutcome BasisFactor::read_after_overflow() { return impl_->nonfinite_decisi
 BasisOutcome BasisFactor::read_refuted() { return impl_->read_refuted(); }
 
 PivotSelection BasisFactor::select_pivots(std::span<const Index> columns) {
-    const std::vector<Index> order(columns.begin(), columns.end());
-    return impl_->select_pivots(impl_->a, &order);
+    return impl_->select_pivots(impl_->a, &columns);
 }
 PivotSelection BasisFactor::select_pivots(const MatrixView &w) {
     return impl_->select_pivots(w, nullptr);
@@ -1830,7 +1917,12 @@ UpdateReport BasisFactor::replace(Index leaving, Index entering) {
     return impl_->replace(leaving, entering);
 }
 
-Nucleus BasisFactor::nucleus() const { return impl_->nucleus(); }
+Nucleus BasisFactor::nucleus() const {
+    Nucleus out;
+    std::vector<Index> place;
+    impl_->nucleus(out, place);
+    return out;
+}
 bool BasisFactor::reading_solve(Index position, std::span<double> y) {
     check_vectors(impl_->m(), impl_->lab.size(), y.size());
     if (position < 0 || position >= impl_->m()) {
