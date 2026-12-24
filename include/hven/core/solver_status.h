@@ -144,13 +144,15 @@ enum class QpInexactDisposition {
 ///   the infeasibility measure h at `x`, within the variable bounds, is zero to
 ///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion); the largest
 ///   violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point.
+///   All of it speaks of every constraint, those that the equality split dropped included.
 ///   SolveResult::infeasibility_second_order says what that check established:
 ///   kPassed (the second-order necessary condition holds on the critical cone to the stated
 ///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
 ///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
 ///   check could not decide, or ran under differenced second derivatives on a cone of
 ///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
-///   can be above the tolerance; the check then does not run (kNotRun).
+///   can be above the tolerance, or be within it while the bound multipliers found do not fit
+///   it; the solve then ends kNumericalError with kRestorationNoClaim.
 /// - Any other reason, never certified: the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
 ///   lower-violation point (exact second derivatives: a proved local decrease of h;
@@ -304,7 +306,9 @@ enum class StopReason {
     /// the objective or its gradient is not finite there.)
     kRestorationNonFinite = 11,
     /// The restoration sub-solve converged without a claim: the point is
-    /// neither feasible enough to resume from nor infeasible enough to certify.
+    /// neither feasible enough to resume from nor infeasible enough to certify, or it
+    /// was not confirmed over every constraint as a stationary point of the
+    /// infeasibility measure (the message says what was missing).
     /// Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationNoClaim = 12,
     /// The restoration sub-solve itself ended kNumericalError. Verdict
@@ -352,9 +356,8 @@ enum class StopReason {
 /// @brief What the SQP restoration certificate's second-order check established behind a
 ///        kInfeasible verdict (SolveResult::infeasibility_second_order).
 enum class SecondOrderCheckState {
-    /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
-    /// engine, or a restored point that did not pass the first-order test, so that the check did
-    /// not run (sqp.restoration_proximity > 0 only). The default.
+    /// No second-order check stands behind the verdict: not kInfeasible, another stop reason
+    /// than those of the check, or the interior-point engine. The default.
     kNotRun = 0,
     /// The single-multiplier second-order necessary condition holds on the critical cone TO
     /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --

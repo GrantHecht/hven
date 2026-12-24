@@ -231,6 +231,27 @@ reads the first level-2 heading as the release's version. At the release it beco
   the size of its terms; the text of `common.optimality_tol` now says so.
 - **Documented: the SQP engine reads the sparsity pattern at the origin projected onto the
   variable bounds**, as the interior-point engine does; an `EvaluationError` there propagates.
+- **Fixed: a solve could end `kInfeasible` with stop reason `kNone` although a constraint had been
+  left out of the verdict.** When some equality constraints depend on the others, the solver sets
+  them aside, and feasibility restoration works on the rest. The verdict was then given for the
+  rest: a constraint that was set aside had the multiplier 0 whatever its violation, and
+  `infeasibility_second_order` could read `kPassed`. A feasible problem could end so:
+  `x - 2 = 0`, `2x - 4 = 0`, `2x - x^2 <= 0` from -3 was reported infeasible at 0, and now ends at
+  its solution 2.
+
+  Restoration now goes on over every constraint where one that was set aside is violated by more
+  than `2 * feasibility_tol`. The verdict is tested on all constraints, in your units, just before
+  it is given; where it does not hold, the solve ends `kNumericalError` with
+  `kRestorationNoClaim`, and the message says what was missing. The second-order check speaks of
+  all constraints too, and so do the multipliers from which `infeasibility_certified` is proved.
+
+  Three kinds of solves can end otherwise than before. Solves with dependent equality constraints
+  can take another path in restoration. With column scaling, the slope of the violation is judged
+  in your units, by the rule of `kOptimal`; before, it was judged in the scaled variables, and some
+  points no longer pass. And with the experimental `sqp.restoration_proximity > 0`, a point ends
+  `kNumericalError` with `kRestorationNoClaim` where the slope of the violation is above the
+  tolerance, or where it is within it but the bound multipliers found do not fit it. It was
+  `kInfeasible`.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
   whatever the length of the step, proved in exact arithmetic. Before, it meant that the
@@ -238,11 +259,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   `common.optimality_tol`; a feasible problem with a small slope could get it. **A solve that
   returned true before can return false now**, also on a problem that is infeasible, above all when
   variables have no bounds; code that reads false as "no local infeasibility found" must read the
-  status and the stop reason instead. With `sqp.restoration_proximity` above 0 a solve that returned
-  false can also return true. The status is unchanged: such solves still end `kInfeasible`, a wrong
-  one on a feasible problem included. `infeasibility_second_order` keeps its value there. The flag
-  proves the problem itself infeasible only for affine equality and convex inequality constraints,
-  and only if the values and derivatives of the caller's functions are exact.
+  status and the stop reason instead. This change alone does not move the status: a solve that stops
+  at a small slope still ends `kInfeasible`, also on a feasible problem, and
+  `infeasibility_second_order` keeps its value there. The flag proves the problem itself infeasible
+  only for affine equality and convex inequality constraints, and only if the values and derivatives
+  of the caller's functions are exact.
 - **Added: a proved distance in the message of an uncertified `kInfeasible`.** Where it can be
   proved, the message says that every solution of the linearized constraints within the variable
   bounds moves at least one variable by more than a stated distance, in a direction in which it has

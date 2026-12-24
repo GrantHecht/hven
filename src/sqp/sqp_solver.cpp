@@ -1210,6 +1210,101 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
     return std::make_pair(std::move(le), std::move(li));
 }
 
+InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
+                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                          double feasibility_tol, double optimality_tol,
+                                          const Vec *column_factors) {
+    const Index n = x.size();
+    const Index me = rows.ce.size();
+    const Index mi = rows.ci.size();
+    if (lo.size() != n || up.size() != n || z.size() != n || lambda_e.size() != me ||
+        lambda_i.size() != mi || rows.Je.rows() != me || rows.Ji.rows() != mi ||
+        (me > 0 && rows.Je.cols() != n) || (mi > 0 && rows.Ji.cols() != n) || !z.allFinite() ||
+        !rows.ce.allFinite() || !rows.ci.allFinite()) {
+        return InfeasibleExitFault::kNotMeasured;
+    }
+    // The violation has no objective term.
+    rows.f = 0.0;
+    rows.grad = Vec::Zero(n);
+    rows.all_finite = true;
+    SqpKkt slope = evaluate_kkt_over(n, me, mi, lo, up, rows, x, lambda_e, lambda_i,
+                                     Vec(Vec::Constant(n, feasibility_tol)));
+    if (!slope.finite) {
+        return InfeasibleExitFault::kNotMeasured;
+    }
+    const double counts_as_zero = kCertificateViolationMargin * feasibility_tol;
+    bool violated = false;
+    for (Index i = 0; i < me; ++i) {
+        const double c = rows.ce(i);
+        const double price = lambda_e(i);
+        if (!(std::abs(price) <= 1.0 + optimality_tol)) {
+            return InfeasibleExitFault::kRowMultipliers;
+        }
+        if (std::abs(c) > counts_as_zero) {
+            violated = true;
+            if (!(std::abs(price - std::copysign(1.0, c)) <= optimality_tol)) {
+                return InfeasibleExitFault::kRowMultipliers;
+            }
+        }
+    }
+    for (Index j = 0; j < mi; ++j) {
+        const double price = lambda_i(j);
+        if (!(price >= 0.0) || !(price <= 1.0 + optimality_tol)) {
+            return InfeasibleExitFault::kRowMultipliers;
+        }
+        if (rows.ci(j) > counts_as_zero) {
+            violated = true;
+            if (!(std::abs(price - 1.0) <= optimality_tol)) {
+                return InfeasibleExitFault::kRowMultipliers;
+            }
+        }
+    }
+    if (!(slope.complementarity <= optimality_tol)) { // max_j price * slack
+        return InfeasibleExitFault::kRowMultipliers;
+    }
+    if (!violated) {
+        return InfeasibleExitFault::kNoViolation;
+    }
+    const auto slope_passes = [&](const SqpKkt &k, const Vec &lower, const Vec &upper) {
+        return column_factors == nullptr
+                   ? stationarity_within(k, optimality_tol)
+                   : caller_stationarity_guard(k, rows, lambda_e, lambda_i, x, lower, upper,
+                                               feasibility_tol, Vec(), 1.0, *column_factors,
+                                               optimality_tol)
+                         .accepted;
+    };
+    if (!slope_passes(slope, lo, up)) {
+        return InfeasibleExitFault::kSlope;
+    }
+    // What the bound prices leave of the slope, in every component: no side is open to it.
+    SqpKkt left = slope;
+    left.grad_lag -= z;
+    left.stationarity = nan_sticky_inf_norm(left.grad_lag);
+    if (!slope_passes(left, Vec::Constant(n, -std::numeric_limits<double>::infinity()),
+                      Vec::Constant(n, std::numeric_limits<double>::infinity()))) {
+        return InfeasibleExitFault::kBoundPrices;
+    }
+    return InfeasibleExitFault::kNone;
+}
+
+const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
+    switch (fault) {
+    case InfeasibleExitFault::kNone:
+        return "";
+    case InfeasibleExitFault::kNotMeasured:
+        return "a constraint, a derivative or a multiplier is not finite there";
+    case InfeasibleExitFault::kNoViolation:
+        return "no constraint is violated by more than 2 * feasibility_tol in your units";
+    case InfeasibleExitFault::kRowMultipliers:
+        return "the multipliers found do not fit the violations of all constraints";
+    case InfeasibleExitFault::kSlope:
+        return "the slope of the total violation is not zero to optimality_tol";
+    case InfeasibleExitFault::kBoundPrices:
+        return "the bound multipliers found do not fit the slope of the total violation";
+    }
+    return "";
+}
+
 std::optional<std::pair<Vec, Vec>>
 hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const Vec &up,
                          double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
@@ -5787,7 +5882,8 @@ struct SqpSolverImpl::SolveState {
         bool entry_open = false;
         // Written by `enter_restoration` on the exits it decides, and read
         // only by the caller's two tagged restoration finish arms.
-        SolveStatus status = SolveStatus::kInfeasible;
+        // The default claims nothing.
+        SolveStatus status = SolveStatus::kNumericalError;
         SqpKkt kkt;
         double f = std::numeric_limits<double>::quiet_NaN();
         // TRUE ONLY ON THE EXIT THAT ADOPTS THE SUB-SOLVE'S OWN MULTIPLIERS.
@@ -5800,7 +5896,7 @@ struct SqpSolverImpl::SolveState {
         bool multipliers_are_caller_scale = false;
         // Which restoration exit set `status`, read by the two tagged
         // finish arms beside it, and its words where the exit has any.
-        StopReason reason = StopReason::kNone;
+        StopReason reason = StopReason::kRestorationNoClaim;
         std::string detail;
         bool moved_x = false;
         // TRUE ON THE ARM THAT CLEARS THE MULTIPLIERS AFTER THE LAST
@@ -8306,7 +8402,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // at an offered candidate iff h THERE is below h at the entry, both read
     // off the CALLER-scale bundles the wrapper is built from (header note).
     const Vec *x_start = &st.x;
-    if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
+    if (cand.continue_from != nullptr) {
+        x_start = cand.x;
+        resto_ev = *cand.continue_from;
+        seam.to_caller_scale(resto_ev);
+    } else if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
         const double h_entry = constraint_violation_l1(resto_ev);
         NlpEval ev_cand;
         bool take = false;
@@ -9148,81 +9248,132 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 return certificate_ev;
             });
     };
+    // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
+    // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
+    // absolute: the slope against the tolerance alone, on a scaled solve too.
+    const auto exit_fault = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
+                                const Vec &lambda_i, const Vec &z, bool absolute = false) {
+        NlpEval rows = ev;
+        seam.to_caller_scale(rows);
+        Vec ones;
+        const Vec *factors = !absolute && caller_units_differ(st)
+                                 ? &column_factors_or_ones(column_units_, st.n, ones)
+                                 : nullptr;
+        return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(),
+                                             lambda_e, lambda_i, z, opts_.common.feasibility_tol,
+                                             opts_.common.optimality_tol, factors);
+    };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
     Index escapes_this_entry = continuation ? st.resto.escapes_carry : 0;
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
+    // THE CLAIM IS ABOUT EVERY ROW. On a split solve the phase carried the retained rows only.
+    // Where it would claim, a dropped row violated beyond the claim's margin (in the caller's
+    // units) was never priced: there is no claim, and the phase goes on over every row from that
+    // point. So it does from a lower point that the second-order check found over every row.
+    const auto worst_dropped_row = [&](const NlpEval &ev) {
+        double worst = 0.0;
+        if (resto_rows) {
+            NlpEval rows = ev;
+            seam.to_caller_scale(rows);
+            for (const Index i : st.eqb.basis.dropped()) {
+                worst = std::max(worst, std::abs(rows.ce(i)));
+            }
+        }
+        return worst;
+    };
+    bool go_on_over_every_row = false;
+    std::optional<Vec> lower_x; // over every row, with its evaluation in engine units
+    NlpEval lower_ev;
     while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
            !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
                kCertificateViolationMargin * opts_.common.feasibility_tol &&
            passes_first_order_gate(reading)) {
         SqpCounters &c = st.out.counters;
-        detail::SecondOrderCheckInput check;
-        check.model = &resto_base;
-        check.x = reading.x;
-        check.lambda_e = detail::engine_rows(rs).lambda_e;
-        check.lambda_i = detail::engine_rows(rs).lambda_i;
-        check.feas_tol = opts_.common.feasibility_tol;
-        check.stationarity_tol = opts_.common.optimality_tol;
-        check.exact_hessian =
+        const double dropped = worst_dropped_row(reading.ev);
+        if (dropped > kCertificateViolationMargin * opts_.common.feasibility_tol) {
+            go_on_over_every_row = true;
+            break;
+        }
+        const bool exact_hessian =
             opts_.hessian_mode == SqpHessianMode::kExact && resto_base.has_hessian();
-        check.threads = opts_.common.threads;
-        if (opts_.common.max_factorizations) {
-            check.factorizations_left =
-                std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
-        }
-        // LIMITS (no entry exemption): a stop or a deadline already in
-        // force when the check starts, or an exhausted factorization budget, makes the check do no
-        // work at all: LIMITED, the first-order certificate standing as for any other LIMITED (the
-        // phase's converged verdict is untouched: converged beats stop). ONE RULE FOR EVERY STOP
-        // SOURCE: a token requested on the phase's converged terminal row and a
-        // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which the
-        // exits below clear as the phase's own) are the same stop in force. One arriving later is
-        // honoured before the check's next operation and is that limit's exit.
-        check.poll = [&st, this] {
-            if (st.interrupted || st.stop_token.stop_requested()) {
-                return detail::SecondOrderLimit::kStop;
+        const auto run_check = [&](bool every_row) {
+            detail::SecondOrderCheckInput check;
+            check.model = every_row ? &bridge.model() : &resto_base;
+            check.x = reading.x;
+            check.lambda_e = every_row ? reading.lambda_e : detail::engine_rows(rs).lambda_e;
+            check.lambda_i = detail::engine_rows(rs).lambda_i;
+            check.feas_tol = opts_.common.feasibility_tol;
+            check.stationarity_tol = opts_.common.optimality_tol;
+            check.exact_hessian = exact_hessian;
+            check.threads = opts_.common.threads;
+            if (opts_.common.max_factorizations) {
+                check.factorizations_left =
+                    std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
             }
-            if (opts_.common.time_limit_seconds &&
-                std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                              st.limit_clock_start)
-                        .count() >= *opts_.common.time_limit_seconds) {
-                return detail::SecondOrderLimit::kTime;
+            // LIMITS (no entry exemption): a stop or a deadline already in
+            // force when the check starts, or an exhausted factorization budget, makes the check do
+            // no work at all: LIMITED, the first-order certificate standing as for any other
+            // LIMITED (the phase's converged verdict is untouched: converged beats stop). ONE RULE
+            // FOR EVERY STOP SOURCE: a token requested on the phase's converged terminal row and a
+            // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which
+            // the exits below clear as the phase's own) are the same stop in force. One arriving
+            // later is honoured before the check's next operation and is that limit's exit.
+            check.poll = [&st, this] {
+                if (st.interrupted || st.stop_token.stop_requested()) {
+                    return detail::SecondOrderLimit::kStop;
+                }
+                if (opts_.common.time_limit_seconds &&
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                  st.limit_clock_start)
+                            .count() >= *opts_.common.time_limit_seconds) {
+                    return detail::SecondOrderLimit::kTime;
+                }
+                return detail::SecondOrderLimit::kNone;
+            };
+            // The rows and Jacobians the reading already holds, on the checked rows and in
+            // the caller's row units the phase ran in: no evaluation is spent on them.
+            NlpEval at_x = reading.ev;
+            seam.to_caller_scale(at_x);
+            if (!every_row) {
+                at_x.ce = resto_rows->restrict(at_x.ce);
+                at_x.Je = resto_rows->restrict(at_x.Je);
             }
-            return detail::SecondOrderLimit::kNone;
+            check.at_x = &at_x;
+            const auto check_start = std::chrono::steady_clock::now();
+            detail::SecondOrderCheckResult so;
+            const auto fold_check_work = [&] {
+                st.out.timing.restoration_second_order_seconds +=
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
+                        .count();
+                c.factorizations += so.factorizations;
+                c.diagnostics.restoration_second_order_factorizations += so.factorizations;
+                c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
+                c.evals_full += so.full_evals;
+                c.diagnostics.evals_values += so.value_evals;
+                c.diagnostics.eval_hess_calls += so.hessian_evals;
+            };
+            {
+                // The work of a check an exception leaves is this solve's too; the check itself is
+                // not counted, for it had no outcome.
+                const OnUnwind fold_on_exception{fold_check_work, true};
+                detail::check_restoration_second_order(check, so);
+            }
+            fold_check_work();
+            return so;
         };
-        // The rows and Jacobians the reading already holds, on the phase's own rows and in
-        // the caller's row units the phase ran in: no evaluation is spent on them.
-        NlpEval at_x = reading.ev;
-        seam.to_caller_scale(at_x);
-        if (resto_rows) {
-            at_x.ce = resto_rows->restrict(at_x.ce);
-            at_x.Je = resto_rows->restrict(at_x.Je);
+        // THE OUTCOME SPEAKS OF EVERY ROW. A pass over the retained rows does where every dropped
+        // row holds to feasibility_tol: a satisfied row only narrows the critical cone and adds a
+        // term >= 0 along it. A refutation does not carry over, for a dropped row can rise along
+        // the direction. One check is counted, whatever it took.
+        const bool every_row = !resto_rows || dropped > opts_.common.feasibility_tol;
+        detail::SecondOrderCheckResult so = run_check(every_row);
+        if (!every_row && so.outcome == detail::SecondOrderOutcome::kRefuted) {
+            so = run_check(true);
         }
-        check.at_x = &at_x;
-        const auto check_start = std::chrono::steady_clock::now();
-        detail::SecondOrderCheckResult so;
-        const auto fold_check_work = [&] {
-            st.out.timing.restoration_second_order_seconds +=
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start)
-                    .count();
-            c.factorizations += so.factorizations;
-            c.diagnostics.restoration_second_order_factorizations += so.factorizations;
-            c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
-            c.evals_full += so.full_evals;
-            c.diagnostics.evals_values += so.value_evals;
-            c.diagnostics.eval_hess_calls += so.hessian_evals;
-        };
-        {
-            // The work of a check an exception leaves is this solve's too; the check itself is
-            // not counted, for it had no outcome.
-            const OnUnwind fold_on_exception{fold_check_work, true};
-            detail::check_restoration_second_order(check, so);
-        }
-        fold_check_work();
         ++c.diagnostics.restoration_second_order_checks;
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
@@ -9232,13 +9383,19 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         bool escape_evaluated = false;
         if (can_escape) {
             ++c.evals_full; // attempted
-            try {
-                ev_escape = eval_nlp(resto_base, so.x_escape);
-                note_nonfinite_values(st.out.evaluation_errors, ev_escape,
-                                      "at the lower-violation point of the second-order check");
+            const char *const where = "at the lower-violation point of the second-order check";
+            if (resto_rows) {
+                ev_escape = trial_full(seam, so.x_escape, st.lambda_e, st.lambda_i,
+                                       st.out.evaluation_errors, where);
                 escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
-            } catch (const EvaluationError &e) {
-                note_evaluation_error(st.out.evaluation_errors, e.what());
+            } else {
+                try {
+                    ev_escape = eval_nlp(resto_base, so.x_escape);
+                    note_nonfinite_values(st.out.evaluation_errors, ev_escape, where);
+                    escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
+                } catch (const EvaluationError &e) {
+                    note_evaluation_error(st.out.evaluation_errors, e.what());
+                }
             }
         }
         // THE MESSAGE'S DETAIL says exactly what was verified.
@@ -9257,7 +9414,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
         } else if (refuted && !escape_evaluated) {
             const char *claim =
-                check.exact_hessian
+                exact_hessian
                     ? "second-order evidence refuted the point -- the violation decreases locally "
                       "along a critical direction (exact second derivatives)"
                     : "a strictly lower-violation point exists within the local radius of the "
@@ -9330,6 +9487,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         ++escapes_this_entry;
+        if (resto_rows) {
+            go_on_over_every_row = true;
+            lower_x = so.x_escape;
+            lower_ev = std::move(ev_escape);
+            break;
+        }
         escape_restart.reset();
         escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
                                experimental_.restoration_proximity,
@@ -9436,16 +9599,25 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // no restoration, so the phase is run once more over EVERY row, from the same entry, with
     // what is left of the budget; the retry is the same entry (not counted twice). Not after a
     // stop or a limit, which end the phase on their own terms.
+    // ONCE, FROM ONE OF TWO POINTS: where the phase would have claimed (go_on_over_every_row), from
+    // the point it reached, which may be better than the entry; else from the entry.
+    const bool iterations_left = iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter;
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
         !gates_r.within(opts_.common.feasibility_tol) &&
-        !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol) &&
-        iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
+        (go_on_over_every_row || !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol)) &&
+        iterations_left) {
         // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
         st.resto.escapes_carry = escapes_this_entry;
+        if (go_on_over_every_row) {
+            return enter_restoration(st, mj, seam, bridge, iter,
+                                     lower_x ? RestorationCandidate{&*lower_x, nullptr, &lower_ev}
+                                             : RestorationCandidate{&x_r, nullptr, &ev_r},
+                                     /*all_rows=*/true);
+        }
         // From the requesting iterate: a measured candidate's bundle was consumed above.
-        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{nullptr, nullptr},
+        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{},
                                  /*all_rows=*/true);
     }
 
@@ -9628,48 +9800,29 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.diag =
         stash_declared_diagnostics(ev_r, st.resto.kkt, x_r, detail::engine_rows(rs).lambda_i,
                                    seam.lower(), seam.upper(), true, opts_.common.feasibility_tol);
-    bool first_order_test_passed = false;
     switch (rs.status) {
     case SolveStatus::kOptimal:
         // THE LOCALLY INFEASIBLE EXIT: the feasibility
         // problem's own KKT test passed (residual <= kkt_tol)
         // while h > feas_tol. Byrd-Curtis-Nocedal rapid
-        // detection. A FIRST-ORDER TEST TO A TOLERANCE, not a proof:
-        // `first_order_test_passed` keeps it for the two decisions
-        // below. The public flag `infeasibility_certified` is not set
-        // here; prove_returned_infeasibility decides it from the
-        // result, once, at the end of solve_impl.
+        // detection. A FIRST-ORDER TEST TO A TOLERANCE, not a proof. The public flag
+        // `infeasibility_certified` is not set here; prove_returned_infeasibility
+        // decides it from the result, once, at the end of solve_impl.
         //
         // AND AT A POSITIVE PROXIMITY WEIGHT THE SUB-SOLVE'S OWN
         // kOptimal IS NO LONGER SUFFICIENT.
         // The wrapper's objective is then
         // `h + P`, so what its KKT test certified is stationarity
-        // of `h + P`, and a certificate of INFEASIBILITY may not
+        // of `h + P`, and a verdict of INFEASIBILITY may not
         // be read off it: the substitution above -- z from the
         // restoration problem -- stays exactly as it is, and what
         // moves is THIS TEST. The residual re-checked there is the
         // UNCORRECTED one; correcting z by subtracting grad P
         // would make the residual identically zero at every
-        // wrapper-stationary point and certify nothing. The
-        // status is still kInfeasible either way.
-        //
-        // AT `sqp.restoration_proximity == 0` NOTHING IS RECOMPUTED, BY
-        // CONSTRUCTION. The gate below returns true
-        // without reading a bundle at all, so the shipped default
-        // takes the path without the proximity term exactly -- not "the same answer
-        // with margin". The lambda's body is where the engine->caller
-        // map lives, and it runs only at zeta > 0: `ev_r` is an
-        // ENGINE-scale bundle -- the seam took it -- while
-        // `rs.lambda_*` and `st.resto.kkt.z` price the RAW model this
-        // restoration's wrapper was built over
-        // (`ropts.row_scaling = false`, and the wrapper wraps
-        // `bridge.model()`), so a row-scaled Jacobian would price the
-        // rows in a space the multipliers are not in. The map divides
-        // by positive finite row factors, which recovers the caller's
-        // frame TO ROUNDING and not bit for bit, and it is taken on a
-        // COPY: `ev_r` itself is engine-unit BY CONTRACT for
-        // `st.resto.f`, `h_r` and the excursion record, all of
-        // which are already taken above.
+        // wrapper-stationary point and test nothing. A point that
+        // it refuses is not reported infeasible: no claim. At
+        // `sqp.restoration_proximity == 0` it returns true without
+        // reading a bundle.
         //
         // AND THE CLAIM IS STATED IN THE CONVERGENCE TEST'S OWN FEASIBILITY
         // MEASURE: a point that test calls feasible is no
@@ -9696,27 +9849,45 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             st.resto.detail.clear();
             break;
         }
+        // A point the second-order check refuted, past the entry's escape budget (or whose
+        // escape point could not be evaluated), is kInfeasible, uncertified, with its own reason,
+        // and may be exchanged for the entry point below.
+        if (!second_order_refuted) {
+            // THE STATEMENT OF kInfeasible WITH kNone, TESTED ON EVERY ROW at the point and the
+            // multipliers that are returned, whatever run produced them.
+            detail::InfeasibleExitFault fault =
+                exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
+            // On a scaled solve the gate can refuse alone: a component that is small against its
+            // terms does not pass it. The words then come from the same reading.
+            if (fault == detail::InfeasibleExitFault::kNone &&
+                !feasibility_subsolve_certifies(
+                    experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
+                    detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
+                        NlpEval certificate_ev = ev_r;
+                        seam.to_caller_scale(certificate_ev);
+                        return certificate_ev;
+                    })) {
+                fault = exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z, true) ==
+                                detail::InfeasibleExitFault::kSlope
+                            ? detail::InfeasibleExitFault::kSlope
+                            : detail::InfeasibleExitFault::kBoundPrices;
+            }
+            if (fault != detail::InfeasibleExitFault::kNone) {
+                st.resto.status = SolveStatus::kNumericalError;
+                st.resto.reason = StopReason::kRestorationNoClaim;
+                st.resto.detail =
+                    go_on_over_every_row && !iterations_left
+                        ? "a constraint that was set aside as dependent is violated, and no "
+                          "iterations were left to go on over all constraints"
+                        : detail::infeasible_exit_fault_words(fault);
+                break;
+            }
+        }
         st.resto.status = SolveStatus::kInfeasible;
         st.resto.detail.clear();
-        // A point the second-order check refuted, past the entry's escape budget (or whose
-        // escape point could not be evaluated), is never certified: kInfeasible,
-        // uncertified, with its own stop reason.
         st.resto.reason =
             second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
-        first_order_test_passed =
-            !second_order_refuted &&
-            feasibility_subsolve_certifies(
-                experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
-                detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
-                    NlpEval certificate_ev = ev_r;
-                    seam.to_caller_scale(certificate_ev);
-                    return certificate_ev;
-                });
-        // What the second-order check said behind this verdict: passed or limited where the
-        // first-order test passed, refuted on the refuted exit, not run when the gate refused.
-        st.out.infeasibility_second_order = first_order_test_passed || second_order_refuted
-                                                ? second_order_state
-                                                : SecondOrderCheckState::kNotRun;
+        st.out.infeasibility_second_order = second_order_state;
         // The second-order check's own words, read by the result message (limited / refuted).
         if (st.out.infeasibility_second_order == SecondOrderCheckState::kLimited ||
             st.out.infeasibility_second_order == SecondOrderCheckState::kRefuted) {
@@ -9788,14 +9959,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // (`kkt.feasibility`, the inf-norm over rows and box), than the point it was entered from: the
     // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
     // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
-    // point is reported with its own multipliers and measurement, and the verdict stands. A
-    // kInfeasible verdict that passed the first-order test keeps the restored point, whether or not
-    // its linearized constraints are proved infeasible later: it is where the test was taken. One
-    // that did not (the second-order check refuted the point, or the certificate gate refused it)
-    // is a failed restoration like any other and is held to the rule, its verdict standing. IPOPT
-    // and Uno leave restoration only at a point that reduces the violation
-    // (required_infeasibility_reduction; funnel/filter sufficient decrease).
-    if (!(st.resto.status == SolveStatus::kInfeasible && first_order_test_passed) &&
+    // point is reported with its own multipliers and measurement, and the verdict stands. The
+    // verdict kInfeasible with kNone keeps the restored point, whether or not its linearized
+    // constraints are proved infeasible later: it is a statement about that point. A point that the
+    // second-order check refuted is a failed restoration like any other and is held to the rule,
+    // its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
+    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
         !stopped_in_recovery && !gates_r.no_worse_than(entry_gates)) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;
@@ -14910,7 +15080,7 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
 
 bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
                                           const detail::FeasibilityGates &gates) const {
-    return k.stationarity <= opts_.common.optimality_tol &&
+    return detail::stationarity_within(k, opts_.common.optimality_tol) &&
            gates.engine_within(opts_.common.feasibility_tol) &&
            k.complementarity <= opts_.common.optimality_tol &&
            detail::dual_sign_within(k, opts_.common.optimality_tol);
