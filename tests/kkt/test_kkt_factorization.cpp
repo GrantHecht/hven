@@ -47,6 +47,26 @@ KktFactorization::Options mkl_like_options() {
     return opts;
 }
 
+// What a factorization that gave no inertia leaves. The evidence is the linear layer's: nothing
+// observed, invalid counts. The two projected counts are written per backend: zeros on
+// Accelerate, the invalid counts on MKL (record_failed_factorization). Neither pair adds up to
+// the dimension, which is how the inertia ladder knows a matrix it has to perturb.
+void expect_no_inertia(const KktFactorization &kkt) {
+    const hven::linear::InertiaEvidence &evidence = kkt.inertia_evidence();
+    EXPECT_EQ(evidence.state, hven::linear::InertiaEvidence::State::kUnavailable);
+    EXPECT_EQ(evidence.positive, -1);
+    EXPECT_EQ(evidence.negative, -1);
+    EXPECT_FALSE(evidence.numerically_singular);
+#ifdef USE_ACCELERATE_SPARSE
+    EXPECT_EQ(kkt.peigs(), 0);
+    EXPECT_EQ(kkt.neigs(), 0);
+#else
+    EXPECT_EQ(kkt.peigs(), -1);
+    EXPECT_EQ(kkt.neigs(), -1);
+#endif
+    EXPECT_NE(kkt.peigs() + kkt.neigs(), kkt.matrix().rows());
+}
+
 TEST(KktFactorizationTest, ComputeReportsTheInertiaTheEngineReads) {
     KktFactorization kkt(mkl_like_options());
     kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());
@@ -300,11 +320,7 @@ TEST(KktFactorizationTest, ANonFiniteMatrixIsANumericalIssueOnEitherArm) {
 
             kkt.compute();
             EXPECT_EQ(kkt.info(), Eigen::NumericalIssue);
-            EXPECT_EQ(kkt.inertia_evidence().state,
-                      hven::linear::InertiaEvidence::State::kUnavailable);
-            EXPECT_FALSE(kkt.inertia_evidence().numerically_singular);
-            EXPECT_EQ(kkt.peigs(), 0);
-            EXPECT_EQ(kkt.neigs(), 0);
+            expect_no_inertia(kkt);
 
             // The first finite matrix after it, on the engine's ordinary path.
             kkt.matrix() = good;
@@ -316,7 +332,7 @@ TEST(KktFactorizationTest, ANonFiniteMatrixIsANumericalIssueOnEitherArm) {
             kkt.matrix().coeffRef(0, 0) = bad;
             kkt.refactorize();
             EXPECT_EQ(kkt.info(), Eigen::NumericalIssue);
-            EXPECT_EQ(kkt.peigs(), 0);
+            expect_no_inertia(kkt);
         }
     }
 }
