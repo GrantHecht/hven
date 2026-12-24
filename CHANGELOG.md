@@ -419,6 +419,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   solution was lowered to `acceptable` or `stalled`. `z` is now formed again, at no evaluation,
   and a solve without scaling can now say `optimal` where it said `acceptable`. Nothing changes
   where no multiplier was set to zero.
+- **Fixed: with column scaling, `best_iterate` could hold a bound multiplier where the result held
+  none.** The solver's own activity tolerance, taken in your units, is `feasibility_tol` times the
+  column's factor, and a variable within it kept a price in `best_iterate` (and in the iteration
+  events) although it is off its bound for you. There `z` now follows your bounds and your
+  tolerance alone, as the result's does.
 - **Fixed: `kAcceptable` without scaling reads the returned point.** The label now also requires the
   stationarity of the returned `x`, multipliers and `z` to be inside the tier; a failed restoration
   could return bound multipliers that miss it.

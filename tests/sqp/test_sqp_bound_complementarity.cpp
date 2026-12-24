@@ -673,6 +673,34 @@ TEST_P(SqpBoundComplementarity, TheBestIteratesBoundMultiplierBelongsToItsRowMul
     }
 }
 
+// Column factor 2^10 on x0: at distance 1e-4 from its bound the engine's own activity (distance
+// 1e-4 / 2^10 in its variables) prices x0, the caller's does not. The best iterate's z follows the
+// caller's, as the result's does. The rows are far from active and serve only to give the columns
+// their factors.
+TEST_P(SqpBoundComplementarity, TheBestIteratesBoundMultiplierFollowsTheCallersActiveSet) {
+    const std::vector<std::vector<double>> ai{{std::ldexp(1.0, -20), 0.0}, {0.0, 1.0}};
+    detail::ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    ASSERT_EQ(detail::compute_column_scaling(2, SpMatRM(0, 2), rows(ai, 2), rule).cols(0), 1024.0)
+        << "fixture premise";
+    const QpAsNlpModel m =
+        lp({1.0, 0.0}, {0.0, -10.0}, {10.0, 10.0}, {1e-4, 0.0}, {}, {}, ai, {1.0, 1.0});
+    SqpOptions o = quiet();
+    o.column_scaling = SqpColumnScaling::kAlways;
+    SqpSolver s = solver(o);
+    s.set_iteration_callback(
+        [](const IterationEvent &) { return CallbackAction::kStopReturnBest; });
+    const SqpResult r = s.solve(detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+    ASSERT_TRUE(r.scaling.columns_active);
+    ASSERT_TRUE(r.best_iterate.has_value()) << r.message;
+    ASSERT_EQ(r.x(0), 1e-4) << "fixture premise";
+    ASSERT_EQ(r.best_iterate->x(0), 1e-4) << "fixture premise";
+    EXPECT_EQ(r.z(0), 0.0);
+    EXPECT_EQ(r.best_iterate->z(0), 0.0);
+    EXPECT_NEAR(r.best_iterate->stationarity, 1.0, 1e-12);
+}
+
 // A restoration end keeps its own multipliers: J'lambda - z = 0 (sqp_solver_types.h). No price is
 // cut here, nor can one be at such an end: the restoration's own solve has already set its negative
 // ones to zero.

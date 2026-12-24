@@ -10890,48 +10890,63 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 cp.z.array() /= column_units_->array();
             }
         }
-        if (want_diagnostics && mj.kkt.finite) {
-            if (carried != nullptr && !moved) {
-                cp.diag = *carried;
-            } else {
-                // grad L in the caller's variables and units: / obj, then / d_j.
-                Vec grad_lag_c = mj.kkt.grad_lag;
-                if (scaled) {
-                    grad_lag_c /= sc.obj;
+        const bool fold_diag = want_diagnostics && mj.kkt.finite && (carried == nullptr || moved);
+        if (want_diagnostics && mj.kkt.finite && !fold_diag) {
+            cp.diag = *carried;
+        }
+        if (mj.kkt.finite && (columns || fold_diag)) {
+            // grad L in the caller's variables and units: / obj, then / d_j.
+            Vec grad_lag_c = mj.kkt.grad_lag;
+            if (scaled) {
+                grad_lag_c /= sc.obj;
+            }
+            if (columns && grad_lag_c.size() == column_units_->size()) {
+                grad_lag_c.array() /= column_units_->array();
+            }
+            bool refolded = true;
+            if (moved) {
+                // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
+                // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
+                if (st.ev.Ji.rows() == cp.lambda_i.size() && st.ev.Ji.cols() == grad_lag_c.size()) {
+                    Vec w = cp.lambda_i - unswept_i;
+                    if (scaled && w.size() == sc.ineq_rows.size()) {
+                        w.array() /= sc.ineq_rows.array();
+                    }
+                    Vec dg = st.ev.Ji.transpose() * w;
+                    if (columns) {
+                        dg.array() /= column_units_->array();
+                    }
+                    grad_lag_c += dg;
+                } else {
+                    refolded = false;
                 }
-                if (columns && grad_lag_c.size() == column_units_->size()) {
-                    grad_lag_c.array() /= column_units_->array();
-                }
-                bool refolded = true;
-                if (moved) {
-                    // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
-                    // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
-                    if (st.ev.Ji.rows() == cp.lambda_i.size() &&
-                        st.ev.Ji.cols() == grad_lag_c.size()) {
-                        Vec w = cp.lambda_i - unswept_i;
-                        if (scaled && w.size() == sc.ineq_rows.size()) {
-                            w.array() /= sc.ineq_rows.array();
+            }
+            const AssemblyEvalSeam &box =
+                columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+            const double tol = opts_.common.feasibility_tol;
+            const bool formable = refolded && st.ev.grad.allFinite();
+            if (columns && cp.z.size() == cp.x.size()) {
+                // UNDER COLUMN FACTORS THE BOUND PRICES FOLLOW THE CALLER'S ACTIVITY ALONE, as
+                // the result's do. The engine's (its tolerance times the factor, in the caller's
+                // units) can price a variable the caller holds to be off its bound.
+                for (Index i = 0; i < cp.z.size(); ++i) {
+                    if (cp.x(i) - box.lower()(i) <= tol || box.upper()(i) - cp.x(i) <= tol) {
+                        if (formable) {
+                            cp.z(i) = grad_lag_c(i);
                         }
-                        Vec dg = st.ev.Ji.transpose() * w;
-                        if (columns) {
-                            dg.array() /= column_units_->array();
-                        }
-                        grad_lag_c += dg;
                     } else {
-                        refolded = false;
+                        cp.z(i) = 0.0;
                     }
                 }
-                const AssemblyEvalSeam &box =
-                    columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+            } else if (moved && formable) {
                 // THE BOUND PRICES BELONG TO THE EXPORTED ROW PRICES, as in `finish`: where one
                 // was set to 0 they are formed again from grad L there.
-                if (moved && refolded && st.ev.grad.allFinite()) {
-                    cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(),
-                                               opts_.common.feasibility_tol);
-                }
+                cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(), tol);
+            }
+            if (fold_diag) {
                 cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
                     cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, box.lower(), box.upper(), {},
-                    opts_.common.feasibility_tol);
+                    tol);
                 if (!refolded) {
                     // No Jacobian to re-fold with: the price-reading measure is unmeasured.
                     cp.diag.stationarity = std::numeric_limits<double>::quiet_NaN();
