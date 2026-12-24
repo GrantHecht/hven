@@ -856,21 +856,26 @@ TEST(MultiplierBound, DoesNotDependOnTheCallersMode) {
     const Row gradient{0.1, 0x1.8p-1070, 0.0, 0.0};
     const Row pi{0.3, 0x1.234p-1040};
     const std::vector<Index> basic{0, 3};
+    // Constants: a product formed in run() may be formed in the caller's mode, which flushes it.
+    constexpr double kTwoEta = 2 * kEta;
+    constexpr double kThreeEta = 3 * kEta;
+    constexpr double kLeg3 = 3 * 0x1p-1070;
+    constexpr double kLeg4 = 4 * 0x1p-1070;
     const auto run = [&] {
         Row out(4);
         multipliers(a.view(), gradient, pi, out);
         const double rho = basis_residual_bound(a.view(), basic, gradient, gradient, pi);
         const double norm = norm_bound(pi);
-        out.push_back(norms({{3 * 0x1p-1070, 4 * 0x1p-1070}})[0]);
+        out.push_back(norms({{kLeg3, kLeg4}})[0]);
         const MultiplierErrorPass pass = multiplier_error_pass(rho, norm, 0.7, kSure, 2);
         out.insert(out.end(), {rho, norm, pass.c, pass.gamma,
-                               multiplier_error_bound(pass, 2, 1.3, 0.1, 3 * kEta),
-                               multiplier_error_bound(pass, 2, 0.0, 0.0, 3 * kEta),
+                               multiplier_error_bound(pass, 2, 1.3, 0.1, kThreeEta),
+                               multiplier_error_bound(pass, 2, 0.0, 0.0, kThreeEta),
                                weighted_size_bound(Row{0x1.8p-1070, 1.0}, Row{0.7, 0x1.8p-1070}),
                                column_solve_residual_bound(a.view(), basic, 1, pi),
                                multiplier_rounding_bound(a.view(), 1, 0x1.8p-1070, 0.0, pi),
-                               multiplier_error_bound_solved(pass, 3 * kEta, 0.1, 3 * kEta),
-                               wrong_signed_beyond(2 * kEta, kEta) ? 1.0 : 0.0});
+                               multiplier_error_bound_solved(pass, kThreeEta, 0.1, kThreeEta),
+                               wrong_signed_beyond(kTwoEta, kEta) ? 1.0 : 0.0});
         std::vector<std::uint64_t> bits;
         for (const double v : out) {
             bits.push_back(std::bit_cast<std::uint64_t>(v));
