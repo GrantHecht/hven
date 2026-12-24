@@ -1330,6 +1330,12 @@ TEST(KernelQpAdapter, NoColdAnswerDependsOnTheProblemsBefore) {
     bad.g(3) = std::nan("");
     EXPECT_THROW((void)adapter.solve({.qp = bad}), std::invalid_argument);
     expect_the_same();
+    for (int k = 0; k < 2; ++k) { // as at the start of another SQP solve
+        EXPECT_TRUE(adapter.solve({.qp = b.qp}).usable());
+        adapter.forget();
+        expect_the_same();
+        adapter.forget();
+    }
 }
 
 // The labels hold x at the side of the window, which the activity does not show. With another

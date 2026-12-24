@@ -547,11 +547,16 @@ struct KernelQpAdapter::Impl {
     Vec box_upper;
     QpProblem cut; // of read_once()
 
+    // Labels and factors. The storage stays, which no answer depends on.
     void forget() noexcept {
         kept.reset();
         layer.reset();
-        workspace.reset();
         factorizations = 0;
+    }
+    // After an exception.
+    void drop() noexcept {
+        forget();
+        workspace.reset();
     }
 
     // KernelQpAdapter::solve in the mode that it has set.
@@ -796,7 +801,7 @@ Refusal KernelQpAdapter::Impl::run(Call &c, const KernelStart &start, KernelResu
         }
 #endif
     } catch (const std::invalid_argument &) {
-        forget();
+        drop();
         r = {};
         return Refusal::kInvalidInput;
     }
@@ -1169,7 +1174,7 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
     try {
         answer.refusal = solve(request, answer);
     } catch (...) {
-        forget();
+        drop();
         count = before;
         throw;
     }

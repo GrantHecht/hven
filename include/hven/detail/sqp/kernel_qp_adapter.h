@@ -347,7 +347,8 @@ class KernelQpAdapter {
 
     [[nodiscard]] const KernelQpCounters &counters() const noexcept;
     /// Forgets the labels and the basis layer, not the counters. The adapter does so by itself
-    /// after an error of the kernel, an exception and a change of the problem's shape.
+    /// after an error of the kernel, an exception and a change of the problem's shape. It keeps the
+    /// memory of its vectors, which no answer depends on, but not after an exception.
     void forget() noexcept;
 
   private:
