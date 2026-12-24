@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <hven/core/types.h>
@@ -233,6 +234,8 @@ struct KernelQpRequest {
     /// with 0 if 0 misses no row by more than the larger of this and QpOptions::feasibility_tol.
     /// With the smaller one nothing would be said at an iterate between the two.
     double nlp_feasibility_tol = 0.0;
+    /// Whether KernelQpAnswer::last_point is wanted where there is no answer.
+    bool give_last_point = false;
 };
 
 /// What an answer promises against x = 0.
@@ -305,6 +308,14 @@ struct KernelQpAnswer {
     ZeroStepReading zero;
     /// With two solves: the amount by which the first point failed; it can be +inf.
     double zero_first_excess = 0.0;
+
+    /// Without an answer, with KernelQpRequest::give_last_point, and if the kernel has made a
+    /// working set: what a failed walk leaves. kNumericalError, no multipliers, the working set of
+    /// the last solve without the sides of the window (tr_active). x is the last point if it may be
+    /// tried as a step: finite, in the box and the window and on the rows within the tolerances of
+    /// the reading, and the refusal is not one that puts the point itself in doubt. Otherwise x is
+    /// 0 and x_stands_in is set. It is no answer, and nothing about it has been proved.
+    std::optional<QpSolution> last_point;
 
     // What the kernel said in its last solve, also without an answer. For reports: no decision is
     // to be made with it.

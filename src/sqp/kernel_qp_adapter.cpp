@@ -551,6 +551,8 @@ struct KernelQpAdapter::Impl {
     static double decrease_of(const Call &c);
     Refusal read_once(Call &c, const KernelResult &r, QpSolution &s,
                       const std::vector<Index> &freed);
+    void give_last_point(const Call &c, Refusal why, KernelResult &&r) const;
+    bool in_box_and_on_rows(const Call &c, const QpSolution &s) const;
 };
 
 namespace {
@@ -690,6 +692,38 @@ std::vector<Index> sides_to_free(const QpInexactBounds &b, const QpSolution &ref
 bool may_let_go(const LetGoMeasure &m) {
     const cert::FpEnvGuard guard;
     return m.gain <= cert::mul_dn(kLetGoShare, m.decrease);
+}
+
+// A refusal that says something about the data, about the call or about the kernel itself, and not
+// that a proof was missing at the point where the kernel stood.
+bool puts_point_in_doubt(Refusal why) {
+    switch (why) {
+    case Refusal::kNone:
+    case Refusal::kStopped:
+    case Refusal::kWindowElsewhere:
+    case Refusal::kCrossedBounds:
+    case Refusal::kInvalidInput:
+    case Refusal::kUnbounded:
+    case Refusal::kKernelDefect:
+    case Refusal::kNotFinite:
+    case Refusal::kCount:
+        return true;
+    case Refusal::kIterationLimit:
+    case Refusal::kSuperbasicLimit:
+    case Refusal::kRankUndecided:
+    case Refusal::kDescentUncertified:
+    case Refusal::kSideOutOfReach:
+    case Refusal::kFeasibilityUncertified:
+    case Refusal::kInfeasibleUnproved:
+    case Refusal::kBasis:
+    case Refusal::kProofRejected:
+    case Refusal::kReading:
+    case Refusal::kInexactRefused:
+    case Refusal::kWorseThanZero:
+    case Refusal::kRepeatInfeasible:
+        break;
+    }
+    return false;
 }
 
 // From x = 0, with the equality rows and those sides that held `r` and are 0 themselves.
@@ -1103,8 +1137,46 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
     if (why == Refusal::kNone) {
         answer.solution.counters.minor_iters = c.iterations;
         answer.solution.counters.factorizations = c.factorizations;
+    } else if (request.give_last_point) {
+        give_last_point(c, why, std::move(r));
     }
     return why;
+}
+
+// KernelQpAnswer::last_point. The multipliers are left out of the reading as they are left out of
+// the result: only its tests of the rows and the bounds are asked, those that an answer has to
+// pass.
+void KernelQpAdapter::Impl::give_last_point(const Call &c, Refusal why, KernelResult &&r) const {
+    const KernelData &d = c.data;
+    const std::size_t labels = at(d.n + d.rows);
+    if (r.labels.state.size() != labels || r.labels.side.size() != labels) {
+        return;
+    }
+    const bool whole = r.x.size() == at(d.n);
+    r.x.resize(at(d.n));
+    r.row_multipliers.assign(at(d.rows), 0.0);
+    r.bound_multipliers.assign(at(d.n), 0.0);
+    QpSolution s = solution_of(d, c.lower, c.upper, r);
+    if (!whole || puts_point_in_doubt(why) || !all_finite(s.x) || !in_box_and_on_rows(c, s)) {
+        s.x.setZero();
+        s.x_stands_in = true;
+    }
+    release_window(d, c.lower, c.upper, s);
+    s.status = QpStatus::kNumericalError;
+    c.answer.last_point = std::move(s);
+}
+
+bool KernelQpAdapter::Impl::in_box_and_on_rows(const Call &c, const QpSolution &s) const {
+    QpProblem cut = c.request.qp;
+    cut.lower = c.lower;
+    cut.upper = c.upper;
+    const TerminalCertificate reading =
+        terminal_certificate(cut, WorkingSet(c.data.n, cut.mi()), s.x, s.lambda_e, s.lambda_i, s.z,
+                             options, kInf, -1, /*inertia_trusted=*/false);
+    return is_finite(cut.g.dot(s.x) + 0.5 * reading.curvature) &&
+           !reading.fails(QpCertificateRefusal::kRowStructural) &&
+           !reading.fails(QpCertificateRefusal::kRowGray) &&
+           !reading.fails(QpCertificateRefusal::kBound);
 }
 
 KernelQpAdapter::KernelQpAdapter(const QpOptions &options) {

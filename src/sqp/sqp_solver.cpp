@@ -3955,7 +3955,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     opts_ = std::move(o);
 }
 
-void SqpSolverImpl::use_active_set_kernel(bool on) {
+void SqpSolverImpl::use_active_set_kernel(bool on, bool walk_behind) {
     if (solve_in_flight_) {
         throw std::logic_error("SqpSolverImpl::use_active_set_kernel: a solve is in flight");
     }
@@ -3966,6 +3966,7 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
     }
 #endif
     active_set_kernel_ = on;
+    walk_behind_kernel_ = walk_behind;
 }
 
 // THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
@@ -6393,6 +6394,9 @@ struct SqpSolverImpl::MajorState {
     // The kernel was asked for this subproblem and gave no answer: the walk's step is compared with
     // p = 0 before it is a trial.
     bool kernel_refused = false;
+    // The same without the walk behind the kernel: `qs` is a failed subproblem with the kernel's
+    // last point.
+    bool kernel_failed = false;
 
     // ---- the iterate this major starts from ------------------------------
     // Re-taken by the full-step watchdog when it restores an earlier point, so
@@ -7876,9 +7880,12 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                          [](bool b) { return b; }));
 #if defined(HVEN_HAS_QP_KERNEL) // use_active_set_kernel() refuses elsewhere
     // Not where the walk stands in for a tier, and not with a hot handle, a retry rung or the exact
-    // step on the active set: these are the walk's own. The last is counted.
+    // step on the active set: these are the walk's own. The last is counted. Without the walk
+    // behind the kernel a hot handle is not used, and the rung that changes the walk's algebra asks
+    // the kernel once more, from the working set of its failed solve.
     if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !is_restoration_sub_driver_ &&
-        !offer_hot && qn == nullptr && st.pending_rung == RetryRung::kNone) {
+        qn == nullptr &&
+        (!walk_behind_kernel_ || (!offer_hot && st.pending_rung == RetryRung::kNone))) {
         if (experimental_.qp.converged_refinement) {
             ++kernel_counts_.not_asked_refinement;
         } else if (solve_with_kernel(st, mj, start)) {
@@ -7942,9 +7949,29 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
              .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
              .stop = qp_stop_,
              .inexact = &bounds,
-             .nlp_feasibility_tol = opts_.common.feasibility_tol});
+             .nlp_feasibility_tol = opts_.common.feasibility_tol,
+             .give_last_point = !walk_behind_kernel_});
     });
     count_kernel_call(kernel_counts_, a);
+    if (!a.usable() && !walk_behind_kernel_) {
+        // A failed subproblem. Without a last point (an exception, a call that did not begin) the
+        // zero step stands in, as for a walk that threw.
+        if (a.last_point) {
+            mj.qs = std::move(*a.last_point);
+        } else {
+            detail::refuse_broken_qp_answer(mj.qs, st.qp.n(), st.qp.me(), st.qp.mi());
+            mj.qs.x = Vec::Zero(st.qp.n());
+            mj.qs.x_stands_in = true;
+        }
+        kernel_counts_.last_points += mj.qs.x_stands_in ? 0 : 1;
+        mj.qs.counters.minor_iters = a.iterations; // the caller adds them to the solve's
+        mj.qs.counters.factorizations = a.factorizations;
+        mj.kernel_failed = true;
+        mj.row.kernel_step = true;
+        mj.row.mu = 0.0;
+        engine_->invalidate_hot_state();
+        return true;
+    }
     if (!a.usable()) {
         // The work was done, and the limits on it have to see it. kStopped: the walk reads the same
         // flag before its first iteration, and the solve ends there as it does today.
@@ -12783,10 +12810,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.ctx.tr_active = mj.row.region_limited;
                 mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
                 ++st.out.counters.diagnostics.qp_failure_steps_judged;
+                kernel_counts_.last_points_judged += mj.kernel_failed ? 1 : 0;
                 const StepVerdict verdict = st.strategy->judge(mj.ctx);
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
                     verdict == StepVerdict::kAcceptFeasibilityStep) {
                     ++st.out.counters.diagnostics.qp_failure_steps_accepted;
+                    kernel_counts_.last_points_accepted += mj.kernel_failed ? 1 : 0;
                     if (b.step_changed) {
                         mj.qs.x = std::move(p_failure);
                         mj.row.step_norm = mj.qs.x.lpNorm<Eigen::Infinity>();
@@ -12868,9 +12897,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // Priced on the step projected onto the box around x (THE TRIAL'S BOX), as the
                 // failure-step offer above prices it.
                 // A step that stands in for one the engine did not give predicts nothing: `pred`
-                // stays NaN, which refuses the exit.
-                const bool usable_x =
-                    mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite() && !mj.qs.x_stands_in;
+                // stays NaN, which refuses the exit. Nor does the point at which the kernel gave up
+                // bound what the model promises.
+                const bool usable_x = mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite() &&
+                                      !mj.qs.x_stands_in && !mj.kernel_failed;
                 double pred = std::numeric_limits<double>::quiet_NaN();
                 if (usable_x) {
                     Vec p_floor = mj.qs.x;
@@ -13782,6 +13812,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 }
                 if (mj.failure_step) {
                     --st.out.counters.diagnostics.qp_failure_steps_accepted;
+                    kernel_counts_.last_points_accepted -= mj.kernel_failed ? 1 : 0;
                 }
                 if (mj.soc_applied) {
                     --st.out.counters.diagnostics.soc_applied;
