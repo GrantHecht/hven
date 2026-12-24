@@ -240,15 +240,17 @@
       "The watchdog (Chamberlain, Powell, Lemarechal and Pedersen 1982).\n"                        \
       "Default false.")                                                                            \
     X(max_restoration_entries, r_ge(0.0),                                                          \
-      "Restoration entries allowed per phase. 0 refuses restoration.\n"                            \
+      "0 refuses restoration; other values cap its entries per phase only off the default search.\n"\
       "\n"                                                                                         \
-      "Restoration entries allowed per PHASE (each `IpmOptions::phases` entry\n"                   \
-      "counts afresh; the SQP's `max_restoration_entries` counts per solve).\n"                    \
-      "Default 2. Must be >= 0; 0 refuses restoration. Under the experimental\n"                    \
-      "`ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase\n"                      \
-      "that returned to the original problem does not count: only phases that\n"                    \
-      "did not return do (neither W&B 2006 nor Ipopt caps the number of phases;\n"                  \
-      "the iteration limit bounds the solve).")                                                     \
+      "Default 2. Must be >= 0. Under the default search (`restoration_mode`\n"                    \
+      "kL1Nested with the experimental `ipm.line_search_alpha_min` on) a\n"                        \
+      "restoration that returned to the original problem does not count, and one\n"                \
+      "that did not return ends the phase: the count is always 0 and every value\n"                \
+      ">= 1 gives the same solve, which the iteration limit bounds (neither W&B\n"                 \
+      "2006 nor Ipopt caps the number of restorations). Otherwise (`restoration_mode`\n"           \
+      "kProximalSwitch, or the key off, as under `acceptance_mode` kClassicMerit)\n"               \
+      "the restoration entries allowed per PHASE (each `IpmOptions::phases` entry\n"               \
+      "counts afresh; the SQP's `max_restoration_entries` counts per solve).")                     \
     X(max_line_search_backtracks, r_ge(0.0),                                                       \
       "Classic backtracking trials per rejected step. Default 2. Must be >= 0."                    \
       "\nNot read under the experimental `ipm.line_search_alpha_min` (on by default since\n"       \

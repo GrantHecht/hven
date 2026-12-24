@@ -405,7 +405,7 @@ enum class MessageKind {
     /// The inertia ladder exhausted its attempts: `k` attempts, observed `p`/`n`/`z`,
     /// expected `expected_p`/`expected_n`.
     kInertiaExhausted = 3,
-    /// The feasibility phase stalled with its restoration budget exhausted: `a` is
+    /// The feasibility phase stalled and may not enter restoration again: `a` is
     /// the infeasibility now, `b` at the last restoration entry.
     kFeasibilityStall = 4,
     /// A phase reached kDiverging or worse; the remaining phases are skipped.

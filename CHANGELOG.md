@@ -401,6 +401,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   default tolerances changed its path. With loose acceptable tolerances or low divergence thresholds
   the status can change: the entering iterate now counts by your problem's residuals in the window
   of consecutive acceptable or diverging iterates.
+- **Fixed: the documentation of the interior-point option `max_restoration_entries`.** It was
+  described as a cap on the feasibility restorations of a phase. Since 0.2.1 that is not so by
+  default: a restoration that returned does not count, so 0 refuses restoration and every other
+  value gives the same solve, which only the iteration limit bounds. The option's text says so now,
+  and the message of a solve that stops because restoration was refused no longer speaks of a spent
+  budget. It is still a cap for `restoration_mode` `kProximalSwitch` and with
+  `ipm.line_search_alpha_min` off. No solve changes.
 
 #### SQP
 

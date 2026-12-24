@@ -293,15 +293,17 @@ struct IpmAdvancedOptions {
     /// Default false.
     bool watchdog = false;
 
-    /// Restoration entries allowed per phase. 0 refuses restoration.
+    /// 0 refuses restoration; other values cap its entries per phase only off the default search.
     ///
-    /// Restoration entries allowed per PHASE (each `IpmOptions::phases` entry
+    /// Default 2. Must be >= 0. Under the default search (`restoration_mode`
+    /// kL1Nested with the experimental `ipm.line_search_alpha_min` on) a
+    /// restoration that returned to the original problem does not count, and one
+    /// that did not return ends the phase: the count is always 0 and every value
+    /// >= 1 gives the same solve, which the iteration limit bounds (neither W&B
+    /// 2006 nor Ipopt caps the number of restorations). Otherwise (`restoration_mode`
+    /// kProximalSwitch, or the key off, as under `acceptance_mode` kClassicMerit)
+    /// the restoration entries allowed per PHASE (each `IpmOptions::phases` entry
     /// counts afresh; the SQP's `max_restoration_entries` counts per solve).
-    /// Default 2. Must be >= 0; 0 refuses restoration. Under the experimental
-    /// `ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase
-    /// that returned to the original problem does not count: only phases that
-    /// did not return do (neither W&B 2006 nor Ipopt caps the number of phases;
-    /// the iteration limit bounds the solve).
     Index max_restoration_entries = 2;
     /// Classic backtracking trials per rejected step. Default 2. Must be >= 0.
     /// Not read under the experimental `ipm.line_search_alpha_min` (on by default since

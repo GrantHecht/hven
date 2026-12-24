@@ -5075,7 +5075,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         }
 
         // Set only by the feasibility-stage stall dispatch below, when the stage
-        // is stalled, its restoration budget is spent, and recovery bought it
+        // is stalled, restoration is refused, and recovery bought it
         // nothing: it forces this iteration to be the last one of the phase,
         // without touching the convergence verdict. Read once, next to the
         // exit_at_acceptable upgrade at the bottom of the loop. Provably false
@@ -5125,9 +5125,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //      b. Still below the violation at its LAST restoration dispatch:
         //         the stage has gained ground since recovery last handed it
         //         back and is still consuming those gains, so it is winning
-        //         slowly even though the per-phase entry budget is spent. Do
+        //         slowly even though restoration is refused. Do
         //         nothing and let it run.
-        //      c. Otherwise: the budget is spent AND the stage is no better off
+        //      c. Otherwise: restoration is refused AND the stage is no better off
         //         than where recovery last left it, so recovery has proven it
         //         cannot help — no mechanism left to consult and no progress to
         //         protect. End the phase instead of burning the rest of the
@@ -6593,7 +6593,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                this->constraint_violation_l1(v_rhs), ctx)) [[unlikely]] {
                     // Under the key the soft step precedes the entry test (Ipopt's order; see
                     // FeasibilitySwitchRecovery), so a failed soft step can meet a refused entry:
-                    // the almost-feasible guard or the entry budget. Ipopt's order after it: stop
+                    // the almost-feasible guard, or max_restoration_entries 0 (the soft step is
+                    // the nested phase's, whose entries do not count under the key). Then stop
                     // at an acceptable current iterate, else abort (STEP_COMPUTATION_FAILED; here
                     // kStalled, as after an exhausted ladder with restoration unavailable).
                     alpha = 0.0;
@@ -6609,8 +6610,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         this->stop_detail_ = fmt::format(
                             "the line search found no acceptable trial step at iteration {}, the "
                             "soft restoration step did not reduce the primal-dual error, and "
-                            "feasibility restoration was refused (the point is near-feasible or "
-                            "the entry budget is spent); the step was not taken",
+                            "feasibility restoration was refused (the point is near-feasible, or "
+                            "max_restoration_entries is 0); the step was not taken",
                             Citer.iteration);
                         line_search_abort = true;
                     }
