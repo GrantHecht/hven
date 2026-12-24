@@ -185,6 +185,13 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                            "inside the acceptable tolerances",
                            detail);
     case SolveStatus::kIterationLimit:
+        // The cap counts restoration iterations too; result.iterations does not.
+        if (result.counters.restoration_iters > 0) {
+            return fmt::format("iteration limit reached (max_iterations = {}: {} main iterations "
+                               "and {} in restoration)",
+                               effective_iteration_cap(common, budget), result.counters.major_iters,
+                               result.counters.restoration_iters);
+        }
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
         if (reason == StopReason::kRestorationSecondOrderRefuted) {

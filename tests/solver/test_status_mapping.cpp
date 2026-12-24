@@ -209,6 +209,24 @@ TEST(StatusMapping, IpmMessagesQuoteTheLimitsTheSolveRanUnder) {
               "time limit reached (time_limit_seconds = 2.5)");
 }
 
+// The SQP's cap counts restoration iterations and `iterations` does not: the message names both.
+TEST(StatusMapping, TheSqpIterationLimitNamesTheIterationsSpentInRestoration) {
+    SqpOptions o;
+    o.common.max_iterations = 100;
+    SqpResult r;
+    r.status = SolveStatus::kIterationLimit;
+    r.counters.major_iters = 38;
+    r.counters.restoration_iters = 62;
+    const auto message = [&] {
+        return hven::detail::sqp_result_message(r, StopReason::kNone, "", o, SolveBudget{});
+    };
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100: 38 main iterations and 62 "
+                         "in restoration)");
+    r.counters.major_iters = 100;
+    r.counters.restoration_iters = 0;
+    EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100)");
+}
+
 TEST(StatusMapping, TheThreeInterruptedExitsKeepDistinctWording) {
     const std::string cb = ipm_msg(SolveStatus::kInterrupted, StopReason::kCallbackStop);
     const std::string tok = ipm_msg(SolveStatus::kInterrupted, StopReason::kStopRequested);

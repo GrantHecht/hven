@@ -171,6 +171,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   in the counters. What your own code throws still reaches you unchanged, the trace sink's
   exceptions included, and so do `BackendError`, `std::bad_alloc` and the error of a QP dump file
   that cannot be written.
+- **Changed: the SQP's iteration-limit message names the iterations spent in feasibility
+  restoration.** `max_iterations` counts them, `iterations` does not, so a solve could report 38
+  iterations and a limit of 100 without a word on the difference. The message now reads
+  `iteration limit reached (max_iterations = 100: 38 main iterations and 62 in restoration)`. A
+  solve without restoration iterations keeps the old text.
 - **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
   `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
   at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start
