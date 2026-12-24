@@ -542,6 +542,9 @@ struct KernelQpAdapter::Impl {
     bool has_kept = false;    // otherwise `kept` is storage only
     Kept offered;             // what the last solve started with (offered_labels)
     bool has_offered = false; // otherwise `offered` is storage only
+    Kept aside;               // of set_labels_aside()
+    Shape aside_shape;
+    bool has_aside = false; // otherwise `aside` is storage only
     // Storage from call to call. Each call writes these anew before it reads them.
     std::optional<kernel::KernelWorkspace> workspace;
     KernelData data;
@@ -1210,6 +1213,11 @@ Refusal KernelQpAdapter::Impl::solve(const KernelQpRequest &request, KernelQpAns
 
     first_start(c);
     const KernelStart &start = first;
+#ifdef HVEN_TESTING
+    if (testing::KernelQpAdapterSeam::on_start) {
+        testing::KernelQpAdapterSeam::on_start(start);
+    }
+#endif
     answer.start = start.kind;
     ++(start.kind == StartKind::kCold     ? count.cold
        : start.kind == StartKind::kSeeded ? count.seeded
@@ -1338,6 +1346,18 @@ KernelQpAnswer KernelQpAdapter::Impl::answer(const KernelQpRequest &request) {
 KernelQpAnswer KernelQpAdapter::solve(const KernelQpRequest &request) {
     const cert::SolveFpGuard guard;
     return impl_->answer(request);
+}
+
+void KernelQpAdapter::set_labels_aside() {
+    impl_->has_aside = impl_->has_kept;
+    if (impl_->has_kept) {
+        impl_->aside = impl_->kept;
+        impl_->aside_shape = impl_->shape;
+    }
+}
+void KernelQpAdapter::put_back_labels() noexcept {
+    std::swap(impl_->kept, impl_->aside);
+    impl_->has_kept = std::exchange(impl_->has_aside, false) && impl_->aside_shape == impl_->shape;
 }
 
 const KernelQpCounters &KernelQpAdapter::counters() const noexcept { return impl_->count; }

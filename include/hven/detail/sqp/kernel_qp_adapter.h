@@ -376,6 +376,14 @@ class KernelQpAdapter {
     /// nlp_feasibility_tol that is not finite and >= 0. For nothing that the kernel finds.
     [[nodiscard]] KernelQpAnswer solve(const KernelQpRequest &request);
 
+    /// Keeps the labels of the last answer aside, or that there are none, and put_back_labels()
+    /// makes that the present state again. For a problem that is solved between two others and has
+    /// no part in what follows, as a rejected correction. Both use storage of the adapter. One set
+    /// aside is put back once, and labels of another shape than the present one are not taken. The
+    /// basis layer is not part of it: which basis it holds is a matter of the work and of the path.
+    void set_labels_aside();
+    void put_back_labels() noexcept;
+
     [[nodiscard]] const KernelQpCounters &counters() const noexcept;
     /// The labels a solve whose seed has this activity would go on from, or null.
     [[nodiscard]] const kernel::StartingLabels *warm_labels(const QpSolution &seed) const noexcept;

@@ -9,12 +9,14 @@
 // WHAT IT DOES. One per-thread hook sees each result of the kernel, with 1 or 2 for the solve it is
 // of, before anything has been read from it. It may change the result, or throw in the kernel's
 // place. A second one sees each reading of an answer, with whether sides were let go for it, and
-// may change it. Everything that follows is the production code.
+// may change it. A third sees what a call starts its first solve from, before the solve, and only
+// reads it. Everything that follows is the production code.
 //
 // WHY. No input is known for which the kernel, started from a feasible 0, ends above the value at
 // 0, gives a proof that does not hold, a point far off its rows or a number that is not finite,
 // calls a problem infeasible after it has found a point of it, or throws. The adapter has an answer
-// to each. Nor is one known whose reading fails, and holds after a side was let go.
+// to each. Nor is one known whose reading fails, and holds after a side was let go. And which
+// labels a call starts from can leave no trace in its answer: two answers can have one activity.
 //
 // It compiles to nothing without HVEN_TESTING.
 
@@ -32,9 +34,12 @@ struct KernelQpAdapterSeam {
 
     static inline thread_local std::function<void(bool, TerminalCertificate &)> on_reading{};
 
+    static inline thread_local std::function<void(const kernel::KernelStart &)> on_start{};
+
     static void reset() {
         on_result = nullptr;
         on_reading = nullptr;
+        on_start = nullptr;
     }
 };
 

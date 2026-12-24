@@ -1982,7 +1982,7 @@ promoted second-order correction. The rows of both engines say `kWalk`, the conf
 
 ## A seventeenth seam, on the QP kernel behind the QpProblem interface (0.2.3)
 
-`hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: two per-thread hooks, compiled only
+`hven/detail/sqp/kernel_qp_adapter_seam.h` holds `KernelQpAdapterSeam`: three per-thread hooks, compiled only
 under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSeams.*`, `KernelQpAdapterSigns.*`, `KernelQpAdapterModeSeams.*`, and
 `ActiveSetKernelDriverSeams.*` for what the SQP driver does without an answer of the kernel). It sits in
 `src/sqp/kernel_qp_adapter.cpp`, hven's own Apache-2.0 code: no deviation, no `notices/` entry.
@@ -1990,6 +1990,8 @@ under `HVEN_TESTING` and read only by `hven_sqp_seam_tests` (`KernelQpAdapterSea
 * `on_result(solve, result)` is called after each solve of the kernel, with 1 or 2 for the solve of the call, before
   anything has been read from the result. It may change the result, or throw as if the kernel had.
 * `on_reading(sides_let_go, certificate)` is called after each reading of an answer and may change it.
+* `on_start(start)` is called once per call of the adapter, before its first solve, with what that
+  solve starts from, and only reads it (`KernelCorrections.*`).
 
 **Why it is needed.** The adapter refuses a step that is twice above the value at 0 where 0 meets every row, a
 proof that does not hold on the problem as given, a point far off its rows, a number that is not finite, and
