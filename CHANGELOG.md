@@ -49,6 +49,16 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### Interior point
 
+- **Changed: a linear solve that the backend fails now throws `hven::BackendError`, not a plain
+  `std::runtime_error`.** A failure of the backend inside a solve with a finished factorization
+  (Pardiso's solve phase, or Accelerate's error report from it, for example when it cannot
+  allocate its workspace) left `IpmSolver::solve` as `std::runtime_error`, against the contract in
+  `hven/core/errors.h`; a failed analysis and a failed dense solve already threw `BackendError`.
+  The type is now `BackendError` there too, for `SqpSolver::solve` and for
+  `linear::SymmetricFactor` and its shared handles as well. `BackendError` derives from
+  `std::runtime_error` and the text is unchanged, so code that catches `std::runtime_error` still
+  works; code that catches `hven::Error` now sees this failure as well. `last_result()` holds the
+  interrupted solve, as after every exception. No solve that returned before is affected.
 - **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
   point that is not stationary, right after it entered feasibility restoration.** A nested
   restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary

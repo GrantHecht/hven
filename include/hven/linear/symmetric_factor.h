@@ -924,8 +924,9 @@ class SymmetricFactor {
     //
     // Both overloads throw std::logic_error when no usable factorization
     // exists (never factorized, the last factorization failed, or this
-    // engine adopted a handle whose numerics are stale), and
-    // std::invalid_argument on a size mismatch.
+    // engine adopted a handle whose numerics are stale),
+    // std::invalid_argument on a size mismatch, and hven::BackendError when
+    // the backend's own solve fails; X is then not to be read.
     template <class RhsT, class XT>
         requires detail::VectorShaped<RhsT> && detail::VectorShaped<XT>
     SolveInfo solve(const RhsT &rhs, XT &&x) const {

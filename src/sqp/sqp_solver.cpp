@@ -1167,9 +1167,9 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
     Vec yhat = Vec::Zero(nu);
     Vec rhs(N);
     Vec sol(N);
-    // The factorization and every refinement solve sit inside ONE guard: the dense arm throws
-    // BackendError, and the platform sessions can raise a raw std::runtime_error, from a solve as
-    // from a factorize. Whatever the backend does, the polish only PROPOSES; a failure of any kind
+    // The factorization and every refinement solve sit inside ONE guard: a failed
+    // analysis or solve is a BackendError on either arm, a failed factorization usually a status.
+    // Whatever the backend does, the polish only PROPOSES; a failure of any kind
     // is no proposal and the refusal stands -- never an exception out of the solve.
     try {
         factor.analyze(K);

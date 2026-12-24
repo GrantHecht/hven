@@ -15,10 +15,13 @@
 //   * FactorizeFaultInjector is faithful only on a session that has never
 //     factorized successfully -- here, a fresh solver's very first (initial) KKT
 //     factorization.
+//   * SolveThrowInjector is faithful at any solve: it raises what the session
+//     raises, in the place of the session's solve.
 //
-// Compiled into hven_sqp_seam_tests, which recompiles the whole library with
+// Compiled into hven_solver_seam_tests, which recompiles the whole library with
 // HVEN_TESTING and does not link hven::hven.
 
+#include <exception>
 #include <memory>
 #include <string>
 
@@ -38,10 +41,12 @@
 namespace {
 
 using hven::BackendError;
+using hven::Index;
 using hven::IpmOptions;
 using hven::IpmResult;
 using hven::IpmSolver;
 using hven::Problem;
+using hven::QpMode;
 using hven::SolveStatus;
 using hven::SqpOptions;
 using hven::SqpSolver;
@@ -49,6 +54,7 @@ using hven::StopReason;
 using hven::Verbosity;
 using hven::linear::detail::testing::AnalyzeFaultInjector;
 using hven::linear::detail::testing::FactorizeFaultInjector;
+using hven::linear::detail::testing::SolveThrowInjector;
 using hven_model_tests::hs071_start;
 using hven_model_tests::Hs071Problem;
 
@@ -68,6 +74,16 @@ struct BackendSeamArmedFactorize {
         FactorizeFaultInjector::active = true;
     }
     ~BackendSeamArmedFactorize() { FactorizeFaultInjector::active = false; }
+};
+
+// Every linear solve after the first `pass` ones fails.
+struct BackendSeamArmedSolve {
+    explicit BackendSeamArmedSolve(int pass) {
+        SolveThrowInjector::reset();
+        SolveThrowInjector::pass = pass;
+        SolveThrowInjector::active = true;
+    }
+    ~BackendSeamArmedSolve() { SolveThrowInjector::reset(); }
 };
 
 // The injectors sit in the platform session's adapter, so these fixtures run on
@@ -151,6 +167,103 @@ TEST(BackendErrorSeam, ABackendErrorSurfacesThroughTheSqpHandleIntoLastResult) {
     ASSERT_EQ(partial.x.size(), 4);
     // THE BASIC GUARANTEE: injector disarmed, the same solver converges.
     EXPECT_EQ(solver.solve(problem, hs071_start()).status, SolveStatus::kOptimal);
+}
+
+// What one solve did whose linear solves fail from number `pass` on.
+enum class FailedSolveEnd {
+    kNotReached,   ///< It has no more than `pass` linear solves.
+    kBackendError, ///< The failure left `solve` as a BackendError.
+    kReturned,     ///< An engine's own guard answered the failure, and `solve` returned.
+};
+
+// One solve with the failure from solve number `pass` on, and everything that must hold whatever
+// the end: the type and the text, the interrupted solve in last_result(), no converted inner
+// solve, and a solver that converges to the same point afterwards. `factorizations` is what the
+// interrupted solve reports.
+template <class Solver>
+FailedSolveEnd solve_with_failed_solves(Solver &solver, int pass, Index &factorizations) {
+    Problem problem(std::make_shared<Hs071Problem>());
+    FailedSolveEnd end = FailedSolveEnd::kNotReached;
+    {
+        const BackendSeamArmedSolve armed(pass);
+        try {
+            const auto r = solver.solve(problem, hs071_start());
+            if (SolveThrowInjector::thrown > 0) {
+                end = FailedSolveEnd::kReturned;
+                EXPECT_EQ(r.message.find("ended in an exception"), std::string::npos)
+                    << "a backend failure was answered as a failed subproblem: " << r.message;
+            }
+        } catch (const BackendError &e) {
+            end = FailedSolveEnd::kBackendError;
+            EXPECT_EQ(std::string(e.what()), SolveThrowInjector::kText);
+        } catch (const std::exception &e) {
+            ADD_FAILURE() << "not a BackendError: " << e.what();
+        }
+    }
+    if (end == FailedSolveEnd::kBackendError) {
+        const auto &partial = solver.last_result();
+        EXPECT_EQ(partial.status, SolveStatus::kInterrupted);
+        EXPECT_EQ(partial.stop_reason, StopReason::kException);
+        EXPECT_NE(partial.message.find(SolveThrowInjector::kText), std::string::npos)
+            << partial.message;
+        EXPECT_EQ(partial.x.size(), 4);
+        EXPECT_TRUE(partial.x.allFinite());
+        EXPECT_GT(partial.work.objective_evals, 0);
+        factorizations = partial.work.factorizations;
+    }
+    const auto again = solver.solve(problem, hs071_start());
+    EXPECT_EQ(again.status, SolveStatus::kOptimal) << again.message;
+    EXPECT_NEAR(again.f, 17.0140173, 1e-5);
+    return end;
+}
+
+TEST(BackendErrorSeam, AFailedSolveLeavesTheInteriorPointEngineAsABackendError) {
+    IpmSolver solver(backend_seam_ipm());
+    int failed = 0;
+    for (;; ++failed) {
+        SCOPED_TRACE(failed);
+        Index factorizations = 0;
+        const FailedSolveEnd end = solve_with_failed_solves(solver, failed, factorizations);
+        if (end == FailedSolveEnd::kNotReached || HasFailure()) {
+            break;
+        }
+        ASSERT_EQ(end, FailedSolveEnd::kBackendError) << "this engine has no guard of its own";
+        EXPECT_GT(factorizations, 0) << "last_result() counts the work spent";
+    }
+    EXPECT_GE(failed, 5) << "at least one solve in each iteration";
+}
+
+// The QP engines run inside the driver's inner boundary (detail/sqp/inner_boundary.h), which lets
+// a BackendError pass and answers any other exception as a failed subproblem. Some places of the
+// engines guard a solve of their own and go on without it; there `solve` returns.
+TEST(BackendErrorSeam, AFailedSolveLeavesTheSqpEngineAsABackendErrorAndIsNoFailedSubproblem) {
+    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        SqpOptions options = backend_seam_sqp();
+        options.qp_mode = mode;
+        SqpSolver solver(options);
+        int left = 0;
+        for (int pass = 0;; ++pass) {
+            SCOPED_TRACE(pass);
+            Index factorizations = 0;
+            const FailedSolveEnd end = solve_with_failed_solves(solver, pass, factorizations);
+            if (pass == 0) {
+                // A KNOWN GAP, pinned as it is: last_result() is to hold the work spent, but a
+                // subproblem engine's counters reach the solve's only when it returns. The walk
+                // or IPQP that this failure leaves has factorized once and 0 is reported; in the
+                // SSN mode the SSN engine's own is there and the walk's after it is missing.
+                EXPECT_EQ(factorizations, mode == QpMode::kSsn ? 1 : 0);
+            }
+            if (end == FailedSolveEnd::kNotReached || HasFailure()) {
+                break;
+            }
+            left += end == FailedSolveEnd::kBackendError ? 1 : 0;
+        }
+        if (HasFailure()) {
+            return;
+        }
+        EXPECT_GE(left, 5);
+    }
 }
 
 } // namespace
