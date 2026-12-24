@@ -230,7 +230,7 @@ inline constexpr double kElasticLeastRel = 1e-8;
 /// What the multiplier stop did in one solve, its restoration phases included. Internal: no public
 /// counter, no trace field.
 struct ElasticStopCounts {
-    Index asked = 0; ///< open rungs below the last weight that were tested
+    Index asked = 0; ///< open rungs that were tested
     Index exact = 0; ///< exact proofs tried (only a candidate that the plain bound passes)
     Index stops = 0; ///< ladders ended by a proof
 };

@@ -96,6 +96,7 @@ struct Arranged {
     std::vector<InnerPlace> reaches_in_restoration;
     bool warm = false;   // solve once undisturbed first and start from its answer
     bool kernel = false; // the active-set kernel solves the main subproblems
+    bool alone = false;  // and the elastic rungs, with no walk behind it
     // The problem's optimal value, given where the undisturbed solve does not end there.
     std::optional<double> optimum;
 };
@@ -189,6 +190,14 @@ std::vector<Arranged> setups() {
             s.model = circle;
         }
         s.kernel = true;
+        out.push_back(s);
+    }
+    {
+        // Within 0.5 of the start the row cannot be met.
+        Arranged s{"kernel, elastic", line, quiet(), none, {InnerPlace::kElasticKernel}, {}};
+        s.options.trust_region_initial = 0.5;
+        s.kernel = true;
+        s.alone = true;
         out.push_back(s);
     }
 #endif
@@ -325,7 +334,7 @@ SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<
                 TraceSink *sink = nullptr, SqpResult *interrupted = nullptr) {
     SqpSolver solver(s.options);
     if (s.kernel) {
-        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true, !s.alone);
     }
     SqpResult first;
     if (s.warm) {
@@ -447,7 +456,7 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
 #if defined(HVEN_HAS_QP_KERNEL)
         const bool in_build = true;
 #else
-        const bool in_build = place != InnerPlace::kKernel;
+        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel;
 #endif
         // kFallbackAfterLadder is reached by the direct call in the next test, not by a solve here.
         EXPECT_EQ(main_seen[static_cast<std::size_t>(p)],
@@ -1044,7 +1053,7 @@ TEST(SqpInnerBoundarySeam, ARefusedMatrixIsAFailedInnerSolveEverywhere) {
 #if defined(HVEN_HAS_QP_KERNEL)
         const bool in_build = true;
 #else
-        const bool in_build = place != InnerPlace::kKernel;
+        const bool in_build = place != InnerPlace::kKernel && place != InnerPlace::kElasticKernel;
 #endif
         EXPECT_EQ(seen[static_cast<std::size_t>(p)],
                   in_build && place != InnerPlace::kFallbackAfterLadder)
@@ -1302,15 +1311,16 @@ TEST(SqpInnerBoundarySeam, TheKernelStartsAnewAfterAnException) {
         KernelQpAdapter kernel(QpOptions{});
         InnerFailures failures;
         const auto ask = [&](const QpSolution *seed) {
-            return inner_kernel(&failures, kernel,
+            return inner_kernel(InnerPlace::kKernel, &failures, kernel,
                                 [&] { return kernel.solve({.qp = qp, .seed = seed}); });
         };
         const KernelQpAnswer first = ask(nullptr);
         ASSERT_TRUE(first.usable());
         if (throws) {
-            const KernelQpAnswer refused = inner_kernel(&failures, kernel, []() -> KernelQpAnswer {
-                throw std::runtime_error("an engine's refusal");
-            });
+            const KernelQpAnswer refused =
+                inner_kernel(InnerPlace::kKernel, &failures, kernel, []() -> KernelQpAnswer {
+                    throw std::runtime_error("an engine's refusal");
+                });
             EXPECT_FALSE(refused.usable());
             EXPECT_EQ(refused.solution.status, QpStatus::kNumericalError);
         }

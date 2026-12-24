@@ -50,6 +50,8 @@ const char *inner_place_name(InnerPlace place) noexcept {
         return "the check of the equality rows for redundancy";
     case InnerPlace::kKernel:
         return "the QP subproblem's active-set kernel solve";
+    case InnerPlace::kElasticKernel:
+        return "the relaxed QP subproblem's active-set kernel solve";
     case InnerPlace::kProjection:
     case InnerPlace::kProjectionMovedPoint:
     case InnerPlace::kProjectionWarmProbe:

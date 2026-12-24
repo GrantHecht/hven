@@ -129,7 +129,7 @@ TEST(ElasticMultiplierStop, ASmallPriceOnAnAbsentSideIsNoProof) {
     const Ladder l = climb(tiny_price_qp(), kInf);
     ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
     EXPECT_DOUBLE_EQ(l.report.rho_final, kElasticRhoMax);
-    EXPECT_EQ(l.counts.asked, 6);
+    EXPECT_EQ(l.counts.asked, 7);
     EXPECT_EQ(l.counts.stops, 0);
 }
 

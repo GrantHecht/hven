@@ -2465,6 +2465,46 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 // (tiers, refinements, fallbacks, projections), where it is consumed as the major's, the
 // correction's or the rung's answer.
 
+#if defined(HVEN_HAS_QP_KERNEL)
+// One rung on the active-set kernel. A rung without an answer is a failed one, whatever the reason,
+// and so is one that is called infeasible, which it cannot be (ElasticKernelCounts::infeasible).
+// The value of the model at 0 is no reference here: 0 misses the relaxed rows.
+QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel, const QpProblem &qp,
+                                        const QpSolution &seed, const SqpOptions &opts,
+                                        const detail::DualSignUnits *units,
+                                        detail::InnerFailures *failures) {
+    const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
+    // trace: qp.mode silent -- QpTraceMode has no value for the kernel; elastic_kernel_counts() has
+    // its calls and ends.
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(detail::InnerPlace::kElasticKernel, failures, kernel.adapter, [&] {
+            return kernel.adapter.solve({.qp = qp,
+                                         .seed = &seed,
+                                         .stop = kernel.stop,
+                                         .inexact = &bounds,
+                                         .compare_with_zero = false,
+                                         .nlp_feasibility_tol = opts.common.feasibility_tol});
+        });
+    detail::ElasticKernelCounts &count = kernel.counts;
+    ++count.asked;
+    count.iterations += a.iterations;
+    count.factorizations += a.factorizations;
+    const QpStatus status = a.solution.status;
+    ++(!a.usable()                       ? count.refused[static_cast<std::size_t>(a.refusal)]
+       : status == QpStatus::kOptimal    ? count.optimal
+       : status == QpStatus::kInfeasible ? count.infeasible
+                                         : count.inexact);
+    if (!a.usable() || status == QpStatus::kInfeasible) {
+        a.solution = {};
+        detail::refuse_broken_qp_answer(a.solution, qp.n(), qp.me(), qp.mi());
+        a.solution.x = Vec::Zero(qp.n());
+        a.solution.counters.minor_iters = a.iterations;
+        a.solution.counters.factorizations = a.factorizations;
+    }
+    return std::move(a.solution);
+}
+#endif
+
 #ifdef HVEN_TESTING
 // THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
 // way the guard exists for, after the kernel returned it and before the guard reads it.
@@ -2496,13 +2536,12 @@ void corrupt_optimal_answer(QpSolution &qs) {
 #endif
 } // namespace
 
-ElasticLadderReport
-detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
-                           double window, const SqpOptions &opts, SqpCounters &out,
-                           std::optional<double> rho_0_override, TraceSink *sink, IpqpEngine *tier,
-                           detail::QnLiftBridge *qn, double row_accuracy_cap,
-                           Index row_accuracy_eq_rows, const detail::DualSignUnits *dual_sign_units,
-                           detail::InnerFailures *failures, detail::ElasticStopCounts *stop) {
+ElasticLadderReport detail::run_elastic_ladder(
+    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
+    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
+    IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
+    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
+    detail::ElasticStopCounts *stop, detail::ElasticRungKernel *kernel) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -2533,7 +2572,13 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
     if (rho0_ceiling_hit) {
         ++out.diagnostics.elastic_rho0_ceiling_hits;
     }
-    ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, opts.common.feasibility_tol);
+    // A row that misses p_ref by no more than this tolerance gets no slack. The kernel holds its
+    // rows to the QP's own tolerance and proves a rung infeasible that has neither the slack nor a
+    // point, so for it the rows are relaxed from that tolerance on. The walk's rung is as it was.
+    const double relax_above = kernel != nullptr
+                                   ? std::min(opts.common.feasibility_tol, opts.qp.feasibility_tol)
+                                   : opts.common.feasibility_tol;
+    ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, relax_above);
     QpSolution seed_elastic =
         seed.evidence != nullptr
             ? elastic_evidence_seed(elastic, qp, *seed.evidence, opts)
@@ -2589,6 +2634,12 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
         if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
                                    failures)) {
             qs_e = screened_subproblem_failure(elastic.qp);
+#if defined(HVEN_HAS_QP_KERNEL) // nobody hands one over elsewhere
+        } else if (kernel != nullptr) {
+            qs_e = solve_elastic_rung_on_kernel(*kernel, elastic.qp, seed_elastic, opts,
+                                                dual_sign_units, failures);
+            (void)admit_qp_answer(engine, elastic.qp, qs_e);
+#endif
         } else {
             HVEN_SQP_SEAM_ROUTE(kElastic);
             const auto walk = [&] {
@@ -2635,16 +2686,24 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
         // BEFORE the four breaks below, so a climb stopping here still reports.
         //
         // The count over a solve is `elastic_activations + elastic_escalations`.
-        emit_qp_mode_line(sink, tier != nullptr ? QpTraceMode::kIpqp : QpTraceMode::kWalk,
-                          trace_outcome_of(qs_e.status), QpTraceModeSite::kElasticRung,
-                          qs_e.counters.minor_iters);
+        // The kernel's rungs have none, as its main subproblems: QpTraceMode has no value for it.
+        if (kernel == nullptr) {
+            emit_qp_mode_line(sink, tier != nullptr ? QpTraceMode::kIpqp : QpTraceMode::kWalk,
+                              trace_outcome_of(qs_e.status), QpTraceModeSite::kElasticRung,
+                              qs_e.counters.minor_iters);
+        }
         if (qs_e.status != QpStatus::kOptimal) {
             // THE LAST OPTIMAL RUNG (SqpOptions::elastic_last_optimal_rung): a rung failing
             // above a solved one hands back the solved rung -- an optimal l1-penalty step at
             // the lower rho -- instead of the failure. Its cost is already folded above.
-            if (opts.advanced.elastic_last_optimal_rung && has_prev_rung) {
+            // Always so for the kernel, which refuses for a missing proof where the walk ends.
+            if ((opts.advanced.elastic_last_optimal_rung || kernel != nullptr) && has_prev_rung) {
                 qs_e = std::move(qs_e_prev);
                 ++out.diagnostics.elastic_last_rung_fallbacks;
+            }
+            if (kernel != nullptr) {
+                ++(has_prev_rung ? kernel->counts.ended_by_last_answer
+                                 : kernel->counts.ended_without_answer);
             }
             break;
         }
@@ -2666,6 +2725,22 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
         // own rows, the bound `closed` reads below. A rung off its rows is not shut.
         const double rung_row_residual = elastic_rung_row_residual_l1(elastic, qs_e.x);
         const double rung_bound = v.size() > 0 ? v.lpNorm<1>() + rung_row_residual : 0.0;
+        // THE MULTIPLIER STOP (LeastViolationTest): no higher weight can lower this open rung's
+        // violation, and that is proved, so the next rungs would only trade model value for
+        // nothing. Before the test of the cap, whose evidence proves nothing, and before the early
+        // exit below, which does not either.
+        const bool open = !(v_max + rung_row_residual <= opts.common.feasibility_tol);
+        if (stop != nullptr && open) {
+            if (!least) {
+                least.emplace(elastic, opts.qp.feasibility_tol);
+            }
+            if (least->proves_least(qs_e.x, qs_e.lambda_e, qs_e.lambda_i, rho, qs_e_prev.lambda_e,
+                                    qs_e_prev.lambda_i, prev_rho, opts.common.feasibility_tol,
+                                    *stop)) {
+                exhausted_exit = true;
+                break;
+            }
+        }
         if (!(rho < kElasticRhoMax)) {
             // At the cap: exhausted when the last increase left the bound flat -- |gain| <=
             // kElasticWeightGainRel of max(1, own bound), either sign (the two bounds agree to
@@ -2676,22 +2751,8 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
                 elastic_weight_gain_exhausted(has_prev_rung, prev_rung_bound, rung_bound);
             break;
         }
-        if (v_max + rung_row_residual <= opts.common.feasibility_tol) {
+        if (!open) {
             break;
-        }
-        // THE MULTIPLIER STOP (LeastViolationTest): no higher weight can lower this rung's
-        // violation, and that is proved, so the next rungs would only trade model value for
-        // nothing. Before the early exit below, which proves nothing.
-        if (stop != nullptr) {
-            if (!least) {
-                least.emplace(elastic, opts.qp.feasibility_tol);
-            }
-            if (least->proves_least(qs_e.x, qs_e.lambda_e, qs_e.lambda_i, rho, qs_e_prev.lambda_e,
-                                    qs_e_prev.lambda_i, prev_rho, opts.common.feasibility_tol,
-                                    *stop)) {
-                exhausted_exit = true;
-                break;
-            }
         }
         // THE STALL EARLY-EXIT. This rung left the augmented
         // solution where the PREVIOUS one left it -- so, per THE
@@ -2733,8 +2794,9 @@ detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticS
         // inside `solve_elastic_rung_on_tier` from the second rung on, so these
         // lines are the walk arm's and are simply inert on the tier arm --
         // `seed_elastic` is not read there.
+        // The kernel goes on from the rung's own point, which stays feasible.
         seed_elastic = qs_e;
-        if (!opts.advanced.elastic_witness_start) {
+        if (!opts.advanced.elastic_witness_start && kernel == nullptr) {
             seed_elastic.x.setZero();
         }
     }
@@ -3959,6 +4021,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     cap_retry_engine_cap_ = 0;
     algebra_retry_engine_.reset();
     kernel_engine_.reset();
+    kernel_rung_engine_.reset();
     // NOEXCEPT BY CONSTRUCTION, which is why it is safe here AFTER the engine
     // swap rather than fused with it: SqpOptions is an
     // aggregate of scalars, enums, QpOptions and std::function/std::vector
@@ -6575,12 +6638,15 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     kernel_counts_ = {};
+    elastic_kernel_counts_ = {};
     elastic_stop_counts_ = {};
 #if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
     // second solve on this driver does what the first one did.
-    if (kernel_engine_ != nullptr) {
-        kernel_engine_->forget();
+    for (const auto &kernel : {kernel_engine_, kernel_rung_engine_}) {
+        if (kernel != nullptr) {
+            kernel->forget();
+        }
     }
 #endif
 #ifdef HVEN_TESTING
@@ -7906,8 +7972,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
 #if defined(HVEN_HAS_QP_KERNEL) // use_active_set_kernel() refuses elsewhere
     // Not where the walk stands in for a tier, and not with a hot handle, a retry rung or the exact
     // step on the active set: these are the walk's own. The last is counted. Without the walk
-    // behind the kernel a hot handle is not used, and the rung that changes the walk's algebra asks
-    // the kernel once more, from the working set of its failed solve.
+    // behind the kernel a hot handle is not used, and those two rungs are never taken (next_rung).
     if (active_set_kernel_ && opts_.qp_mode == QpMode::kWalk && !is_restoration_sub_driver_ &&
         qn == nullptr &&
         (!walk_behind_kernel_ || (!offer_hot && st.pending_rung == RetryRung::kNone))) {
@@ -7967,16 +8032,18 @@ bool SqpSolverImpl::solve_with_kernel(SolveState &st, MajorState &mj, const QpSo
     const detail::QpInexactBounds bounds = inexact_bounds();
     // trace: qp.mode silent -- QpTraceMode has no value for the kernel; kernel_counts() has its
     // calls and ends.
-    detail::KernelQpAnswer a = detail::inner_kernel(&inner_failures_, *kernel_engine_, [&] {
-        return kernel_engine_->solve(
-            {.qp = st.qp,
-             .seed = start,
-             .radius = std::min(st.delta, opts_.qp.trust_region_radius), // as the walk resolves it
-             .stop = qp_stop_,
-             .inexact = &bounds,
-             .nlp_feasibility_tol = opts_.common.feasibility_tol,
-             .give_last_point = !walk_behind_kernel_});
-    });
+    detail::KernelQpAnswer a =
+        detail::inner_kernel(detail::InnerPlace::kKernel, &inner_failures_, *kernel_engine_, [&] {
+            return kernel_engine_->solve(
+                {.qp = st.qp,
+                 .seed = start,
+                 // as the walk resolves it
+                 .radius = std::min(st.delta, opts_.qp.trust_region_radius),
+                 .stop = qp_stop_,
+                 .inexact = &bounds,
+                 .nlp_feasibility_tol = opts_.common.feasibility_tol,
+                 .give_last_point = !walk_behind_kernel_});
+        });
     count_kernel_call(kernel_counts_, a);
     if (!a.usable() && !walk_behind_kernel_) {
         // A failed subproblem. Without a last point (an exception, a call that did not begin) the
@@ -8976,7 +9043,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
-        sub.elastic_stop_on_ = elastic_stop_on_;
+        sub.elastic_stop_on_ = elastic_stop_applies();
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_stall_ = &phase_stall;
         sub.restoration_stall_offset_ = st.out.counters.factorizations - phase_f_entry;
@@ -12193,7 +12260,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                                           : 0.0;
         in.shrunk_radius = shrunk_radius(st.delta);
         in.warm_nonempty = st.last_solve_warm_nonempty;
-        in.walk_owned = mj.walk_owns_this_qp;
+        // R3 and R4 change the walk: they are no other question to the kernel.
+        in.walk_owned = mj.walk_owns_this_qp && !kernel_alone(st);
         in.dependent_or_zero_motion = q.counters.diagnostics.dep_blocker_terminations > 0 ||
                                       q.counters.diagnostics.zero_motion_cap_hits > 0;
         in.primal_regularization = opts_.qp.primal_regularization;
@@ -12315,6 +12383,158 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
                                      mj.fallback_main_status, !projected_zero_refused);
     }
+    // THE ROW OF THE MAJOR'S ANSWER, `mj.qs`, whatever answered.
+    const auto describe_answer = [&] {
+        mj.row.qp_solved = true;
+        mj.row.elastic_applied = elastic_applied;
+        mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
+        mj.row.ladder = ladder_row;
+        mj.row.qp_status = mj.qs.status;
+        mj.row.qp_inexact_reason = mj.qs.inexact_reason;
+        mj.row.qp_inexact_disposition = mj.qs.inexact_disposition;
+        mj.row.qp_second_order = report_of(mj.qs);
+        // THE LADDER'S OWN COUNTS ON A RUNG-A-OWNED MAJOR: the fallback clears `qs.counters` to
+        // keep the totals exact, so the report is where this row's two diagnostics live.
+        mj.row.qp_minor_iters =
+            mj.fallback_report ? mj.fallback_report->qp_minor_iters : mj.qs.counters.minor_iters;
+        mj.row.qp_factorizations = mj.fallback_report ? mj.fallback_report->qp_factorizations
+                                                      : mj.qs.counters.factorizations;
+        mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+        // I19-1 (report-only): the radius's own pins, read BEFORE the cap's are folded in. The
+        // merged flag below is what every decision reads, exactly as before.
+        mj.row.radius_binding =
+            std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
+        mj.row.cap_binding = release_step_limit_pins(mj.qs, st.step_limit_sides);
+        // Both region flags read the SUBPROBLEM's trust-region and cap pins, deliberately, also
+        // when the step is later projected onto the variable box (THE TRIAL'S BOX below). For x
+        // inside its box the clamp moves a component only by what it crossed its own variable bound
+        // (the QP engine's tolerance), so which pins limited the subproblem's step is the
+        // subproblem's fact, and a step the radius held is not read as a zero step (nor its radius
+        // as free) because the clamp shortened it. (From a start point left outside its bounds,
+        // project_start_point = false, the clamp also moves the point onto the box, by as much as
+        // it stood outside.)
+        mj.row.region_limited =
+            std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
+    };
+    const auto census_answer = [&] {
+        // THE MODE-SELECTION TELEMETRY, here because THIS is where
+        // `qs` is this major's answer -- the same statement block that gives
+        // `region_limited` its meaning, which is the rule the six fields carry.
+        census_major_activity(st.qp, mj.qs, st.prev_ineq_active, st.prev_bound_state,
+                              st.activity_slack, mj.row);
+        st.prev_ineq_active = mj.qs.ineq_active;
+        st.prev_bound_state = mj.qs.bound_state;
+        st.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
+        st.out.counters.diagnostics.active_set_delta_peak =
+            std::max(st.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
+        st.out.counters.diagnostics.weak_active_peak =
+            std::max(st.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
+        st.out.counters.diagnostics.near_active_peak =
+            std::max(st.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
+    };
+    // THE FAILED SUBPROBLEM'S OWN STEP (SqpOptions::qp_failure_step).
+    // A walk that failed at a dead end, a zero-motion exhaustion or its minor
+    // cap still stands on a point of the subproblem's box, and on the CUTEst
+    // TRAIN census that point is often a good step (a first-order point of a
+    // face the walk could not certify, or a capped walk well under way). It
+    // is offered to the UNCHANGED strategy as a trial, on the published
+    // practice of using an unfinished QP iterate as the search direction:
+    //   - gate: a usable p != 0, outside the full-step mode, whose model
+    //     predicts a decrease or whose trial at least halves an h above
+    //     feas_tol -- a step with neither is not one an SQP major would
+    //     propose;
+    //   - accepted: x + p is committed through the ordinary accept arm with
+    //     the multipliers KEPT (the failed solve's are not trusted) and
+    //     still subject to the complementarity conjunct, no radius growth
+    //     and no SOC;
+    //   - rejected: an ordinary rejection, so the routing below shrinks and
+    //     reseeds as before but does NOT charge `max_consecutive_qp_failures`, which
+    //     bounds majors that produced no judgeable step. The radius floor
+    //     bounds the rejections, as it bounds every other run of them.
+    //     A kRestore verdict is DELIBERATELY a rejection here, not a
+    //     restoration request: the step is the failed subproblem's, not a
+    //     solved one, so a failed trial is no evidence the linearization is
+    //     inconsistent; the routing (and its radius floor) decides instead.
+    // A bound refusal (certificate_bound_refusals > 0) is never offered: its step is known
+    // past the trust-region window, and a trial would not enforce it. A row refusal
+    // (certificate_row_refusals > 0) is not a point of the subproblem's feasible set.
+    // A refused projected zero step (THE PROJECTED ZERO STEP above) is not offered: its step,
+    // already the projected one, is a zero step, which is no step to judge.
+    // Nothing is certified here: the loop's KKT test is the only certificate.
+    bool failure_step_offered = false;
+    bool failure_step_rejected = false;
+    const auto offer_failure_step = [&]() -> bool {
+        failure_step_offered = true;
+        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp && !projected_zero_refused &&
+            st.full_step_funnel == nullptr &&
+            mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
+            mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
+            qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
+            mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
+            // THE TRIAL'S BOX (v0.2.2), as at the ordinary trial below: the step offered is the
+            // projected one, priced as such. It replaces `qs.x` only if it is taken; a rejected
+            // offer leaves the failed subproblem's own answer to the routing below.
+            Vec p_failure = mj.qs.x;
+            const detail::BoxProjectedStep b = detail::project_step_onto_box(
+                st.x, seam.lower(), seam.upper(), p_failure, mj.x_trial);
+            count_box_projection(st.out.counters.diagnostics.experimental, b);
+            const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, p_failure)
+                                             : predicted_decrease(st.qp, p_failure);
+            mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
+            const double h_trial = constraint_violation_l1(mj.ev_trial);
+            // The violation arm needs a violation to reduce: at h <= feas_tol it
+            // would admit any step that stays feasible, an ascent step included.
+            if (pred > 0.0 || (mj.row.violation_l1 > opts_.common.feasibility_tol &&
+                               h_trial <= kFailureStepViolationFactor * mj.row.violation_l1)) {
+                mj.ctx.f_old = st.ev.f;
+                mj.ctx.f_new = mj.ev_trial.f;
+                mj.ctx.h_old = mj.row.violation_l1;
+                mj.ctx.h_new = h_trial;
+                mj.ctx.pred_df = pred;
+                mj.ctx.tr_active = mj.row.region_limited;
+                mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
+                ++st.out.counters.diagnostics.qp_failure_steps_judged;
+                kernel_counts_.last_points_judged += mj.kernel_failed ? 1 : 0;
+                const StepVerdict verdict = st.strategy->judge(mj.ctx);
+                if (verdict == StepVerdict::kAcceptObjectiveStep ||
+                    verdict == StepVerdict::kAcceptFeasibilityStep) {
+                    ++st.out.counters.diagnostics.qp_failure_steps_accepted;
+                    kernel_counts_.last_points_accepted += mj.kernel_failed ? 1 : 0;
+                    if (b.step_changed) {
+                        mj.qs.x = std::move(p_failure);
+                        mj.row.step_norm = mj.qs.x.lpNorm<Eigen::Infinity>();
+                    }
+                    mj.row.verdict = verdict;
+                    mj.failure_step = true;
+                    st.qp_failures_in_a_row = 0;
+                    st.retry_rungs_used = 0;
+                    st.pending_rung = RetryRung::kNone;
+                    st.retry_fp_valid = false;
+                    return true;
+                }
+                failure_step_rejected = true;
+            }
+            ++st.out.counters.diagnostics.evals_values; // the trial was evaluated and not taken
+        }
+        return false;
+    };
+    // THE ORDER AFTER A REFUSAL OF THE KERNEL with no walk behind it (use_active_set_kernel): its
+    // last point as a trial, at every refusal; then a smaller radius or a cold start, each once at
+    // an iterate (next_rung), where the kernel is asked again; then, off the rows, the elastic
+    // ladder; then the end. So where no rung is left the point is offered here, ahead of the
+    // ladder: it stands on rows that the ladder would relax. Not taken, it leaves this major to the
+    // ladder. A subproblem that is proved infeasible has no such point and goes there at once.
+    if (mj.kernel_failed && rungs_exhausted_to_elastic) {
+        const SqpMajorRow untold = mj.row;
+        describe_answer();
+        if (offer_failure_step()) {
+            census_answer();
+            note_qp_failure(count_qp_failure(), false);
+            push_history(mj.row);
+            return MajorOutcome::kCommitAccepted;
+        }
+        mj.row = untold;
+    }
     if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
         bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
         const QpStatus main_qp_status = mj.fallback_report ? mj.fallback_main_status : mj.qs.status;
@@ -12335,15 +12555,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         set_row_accuracy(st, rung_accuracy);
         // CONSUMED, NEVER RE-RUN: `++elastic_activations` lives inside the ladder, so a
         // second run on the fallback's own report would double-charge the activation.
+        std::optional<detail::ElasticRungKernel> rung_kernel = elastic_rung_kernel(st);
         const ElasticLadderReport report =
             mj.fallback_report
                 ? std::move(*mj.fallback_report)
-                : run_elastic_ladder(*engine_, st.qp, elastic_seed_source, window, opts_,
-                                     st.out.counters, std::nullopt, ipqp_trace_,
-                                     elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
-                                     rung_accuracy.row_accuracy_cap,
-                                     rung_accuracy.row_accuracy_eq_rows, dual_sign_units(),
-                                     &inner_failures_, elastic_stop());
+                : run_elastic_ladder(
+                      *engine_, st.qp, elastic_seed_source, window, opts_, st.out.counters,
+                      std::nullopt, ipqp_trace_, elastic_rung_tier(),
+                      st.qn_bridge ? &*st.qn_bridge : nullptr, rung_accuracy.row_accuracy_cap,
+                      rung_accuracy.row_accuracy_eq_rows, dual_sign_units(), &inner_failures_,
+                      elastic_stop(), rung_kernel ? &*rung_kernel : nullptr);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -12563,50 +12784,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         elastic_weight_exhausted = report.weight_exhausted;
     }
 
-    mj.row.qp_solved = true;
-    mj.row.elastic_applied = elastic_applied;
-    mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
-    mj.row.ladder = ladder_row;
-    mj.row.qp_status = mj.qs.status;
-    mj.row.qp_inexact_reason = mj.qs.inexact_reason;
-    mj.row.qp_inexact_disposition = mj.qs.inexact_disposition;
-    mj.row.qp_second_order = report_of(mj.qs);
-    // THE LADDER'S OWN COUNTS ON A RUNG-A-OWNED MAJOR: the fallback clears `qs.counters` to
-    // keep the totals exact, so the report is where this row's two diagnostics live.
-    mj.row.qp_minor_iters =
-        mj.fallback_report ? mj.fallback_report->qp_minor_iters : mj.qs.counters.minor_iters;
-    mj.row.qp_factorizations =
-        mj.fallback_report ? mj.fallback_report->qp_factorizations : mj.qs.counters.factorizations;
-    mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
-    // I19-1 (report-only): the radius's own pins, read BEFORE the cap's are folded in. The merged
-    // flag below is what every decision reads, exactly as before.
-    mj.row.radius_binding =
-        std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
-    mj.row.cap_binding = release_step_limit_pins(mj.qs, st.step_limit_sides);
-    // Both region flags read the SUBPROBLEM's trust-region and cap pins, deliberately, also when
-    // the step is later projected onto the variable box (THE TRIAL'S BOX below). For x inside its
-    // box the clamp moves a component only by what it crossed its own variable bound (the QP
-    // engine's tolerance), so which pins limited the subproblem's step is the subproblem's fact,
-    // and a step the radius held is not read as a zero step (nor its radius as free) because the
-    // clamp shortened it. (From a start point left outside its bounds, project_start_point =
-    // false, the clamp also moves the point onto the box, by as much as it stood outside.)
-    mj.row.region_limited =
-        std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
-
-    // THE MODE-SELECTION TELEMETRY, here because THIS is where
-    // `qs` is this major's answer -- the same statement block that gives
-    // `region_limited` its meaning, which is the rule the six fields carry.
-    census_major_activity(st.qp, mj.qs, st.prev_ineq_active, st.prev_bound_state, st.activity_slack,
-                          mj.row);
-    st.prev_ineq_active = mj.qs.ineq_active;
-    st.prev_bound_state = mj.qs.bound_state;
-    st.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
-    st.out.counters.diagnostics.active_set_delta_peak =
-        std::max(st.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
-    st.out.counters.diagnostics.weak_active_peak =
-        std::max(st.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
-    st.out.counters.diagnostics.near_active_peak =
-        std::max(st.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
+    describe_answer();
+    census_answer();
 
     if (mj.qs.status != QpStatus::kOptimal) {
         // THE EXIT, COUNTED FOR WHAT IT IS. `map_status`
@@ -12645,88 +12824,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             push_history(mj.row);
             return end_with_attempt(MajorOutcome::kFinishQpFailure);
         }
-        // THE FAILED SUBPROBLEM'S OWN STEP (SqpOptions::qp_failure_step).
-        // A walk that failed at a dead end, a zero-motion exhaustion or its minor
-        // cap still stands on a point of the subproblem's box, and on the CUTEst
-        // TRAIN census that point is often a good step (a first-order point of a
-        // face the walk could not certify, or a capped walk well under way). It
-        // is offered to the UNCHANGED strategy as a trial, on the published
-        // practice of using an unfinished QP iterate as the search direction:
-        //   - gate: a usable p != 0, outside the full-step mode, whose model
-        //     predicts a decrease or whose trial at least halves an h above
-        //     feas_tol -- a step with neither is not one an SQP major would
-        //     propose;
-        //   - accepted: x + p is committed through the ordinary accept arm with
-        //     the multipliers KEPT (the failed solve's are not trusted) and
-        //     still subject to the complementarity conjunct, no radius growth
-        //     and no SOC;
-        //   - rejected: an ordinary rejection, so the routing below shrinks and
-        //     reseeds as before but does NOT charge `max_consecutive_qp_failures`, which
-        //     bounds majors that produced no judgeable step. The radius floor
-        //     bounds the rejections, as it bounds every other run of them.
-        //     A kRestore verdict is DELIBERATELY a rejection here, not a
-        //     restoration request: the step is the failed subproblem's, not a
-        //     solved one, so a failed trial is no evidence the linearization is
-        //     inconsistent; the routing (and its radius floor) decides instead.
-        // A bound refusal (certificate_bound_refusals > 0) is never offered: its step is known
-        // past the trust-region window, and a trial would not enforce it. A row refusal
-        // (certificate_row_refusals > 0) is not a point of the subproblem's feasible set.
-        // A refused projected zero step (THE PROJECTED ZERO STEP above) is not offered: its step,
-        // already the projected one, is a zero step, which is no step to judge.
-        // Nothing is certified here: the loop's KKT test is the only certificate.
-        bool failure_step_rejected = false;
-        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp && !projected_zero_refused &&
-            st.full_step_funnel == nullptr &&
-            mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
-            mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
-            qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
-            mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
-            // THE TRIAL'S BOX (v0.2.2), as at the ordinary trial below: the step offered is the
-            // projected one, priced as such. It replaces `qs.x` only if it is taken; a rejected
-            // offer leaves the failed subproblem's own answer to the routing below.
-            Vec p_failure = mj.qs.x;
-            const detail::BoxProjectedStep b = detail::project_step_onto_box(
-                st.x, seam.lower(), seam.upper(), p_failure, mj.x_trial);
-            count_box_projection(st.out.counters.diagnostics.experimental, b);
-            const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, p_failure)
-                                             : predicted_decrease(st.qp, p_failure);
-            mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
-            const double h_trial = constraint_violation_l1(mj.ev_trial);
-            // The violation arm needs a violation to reduce: at h <= feas_tol it
-            // would admit any step that stays feasible, an ascent step included.
-            if (pred > 0.0 || (mj.row.violation_l1 > opts_.common.feasibility_tol &&
-                               h_trial <= kFailureStepViolationFactor * mj.row.violation_l1)) {
-                mj.ctx.f_old = st.ev.f;
-                mj.ctx.f_new = mj.ev_trial.f;
-                mj.ctx.h_old = mj.row.violation_l1;
-                mj.ctx.h_new = h_trial;
-                mj.ctx.pred_df = pred;
-                mj.ctx.tr_active = mj.row.region_limited;
-                mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
-                ++st.out.counters.diagnostics.qp_failure_steps_judged;
-                kernel_counts_.last_points_judged += mj.kernel_failed ? 1 : 0;
-                const StepVerdict verdict = st.strategy->judge(mj.ctx);
-                if (verdict == StepVerdict::kAcceptObjectiveStep ||
-                    verdict == StepVerdict::kAcceptFeasibilityStep) {
-                    ++st.out.counters.diagnostics.qp_failure_steps_accepted;
-                    kernel_counts_.last_points_accepted += mj.kernel_failed ? 1 : 0;
-                    if (b.step_changed) {
-                        mj.qs.x = std::move(p_failure);
-                        mj.row.step_norm = mj.qs.x.lpNorm<Eigen::Infinity>();
-                    }
-                    mj.row.verdict = verdict;
-                    mj.failure_step = true;
-                    st.qp_failures_in_a_row = 0;
-                    st.retry_rungs_used = 0;
-                    st.pending_rung = RetryRung::kNone;
-                    st.retry_fp_valid = false;
-                    note_failure(false);
-                    push_history(mj.row);
-                    return MajorOutcome::kCommitAccepted;
-                }
-                failure_step_rejected = true;
-            }
-            ++st.out.counters.diagnostics.evals_values; // the trial was evaluated and not taken
+        // THE FAILED SUBPROBLEM'S OWN STEP, unless it was offered ahead of the ladder.
+        if (!failure_step_offered && offer_failure_step()) {
+            note_failure(false);
+            push_history(mj.row);
+            return MajorOutcome::kCommitAccepted;
         }
         // SUBPROBLEM FAILURE ROUTING (see this header's note). A
         // failure that still handed back a usable iterate is a
@@ -14209,6 +14311,28 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
         algebra_retry_engine_->set_stop_flag(qp_stop_);
     }
     return *algebra_retry_engine_;
+}
+
+bool SqpSolverImpl::kernel_alone([[maybe_unused]] const SolveState &st) const noexcept {
+#if defined(HVEN_HAS_QP_KERNEL)
+    return active_set_kernel_ && !walk_behind_kernel_ && opts_.qp_mode == QpMode::kWalk &&
+           !is_restoration_sub_driver_ && !st.qn_bridge && !experimental_.qp.converged_refinement;
+#else
+    return false;
+#endif
+}
+
+std::optional<detail::ElasticRungKernel>
+SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
+#if defined(HVEN_HAS_QP_KERNEL)
+    if (kernel_alone(st) && opts_.advanced.elastic_rung_engine == SqpElasticRungEngine::kWalk) {
+        if (kernel_rung_engine_ == nullptr) {
+            kernel_rung_engine_ = std::make_shared<detail::KernelQpAdapter>(opts_.qp);
+        }
+        return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_};
+    }
+#endif
+    return std::nullopt;
 }
 
 IpqpEngine *SqpSolverImpl::elastic_rung_tier() {

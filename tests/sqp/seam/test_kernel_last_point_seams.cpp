@@ -298,11 +298,13 @@ TEST_F(KernelLastPoint, DoesNotLetTheRadiusGrow) {
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
 }
 
-// Where a warm start takes its first steps without a judge, no such point is tried.
+// Where a warm start takes its first steps without a judge, no such point is tried. Neither retry
+// is another question here, for the step is short and the start was cold: the ladder has the major.
 TEST_F(KernelLastPoint, IsNotTriedWithoutAJudge) {
     const Solved r = with_a_wrong_multiplier(true);
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
-    EXPECT_EQ(r.kernel.asked, 2);
+    EXPECT_EQ(r.kernel.asked, 1);
+    EXPECT_EQ(r.counters.elastic_activations, 1);
     EXPECT_EQ(r.kernel.last_points, 1);
     EXPECT_EQ(r.kernel.last_points_judged, 0);
     EXPECT_EQ(r.walks(), 0);
@@ -322,9 +324,8 @@ TEST_F(KernelLastPoint, IsNotTriedOffTheRows) {
     EXPECT_EQ(r.walks(), 0);
 }
 
-// Every retry asks the kernel. The one that changes the walk's algebra is one from the working set
-// of the failed solve, and the one that changes the regularization is not reached. At a feasible
-// point the solve then ends as a failed subproblem.
+// Every retry asks the kernel. The two that change the walk, its algebra and its regularization,
+// are not taken. At a feasible point the solve then ends as a failed subproblem.
 TEST_F(KernelLastPoint, TheRetriesAskTheKernel) {
     const LineProblem m(1.0, 1.0);
     refuse_from(0, -1, put_off_the_rows);
@@ -334,11 +335,10 @@ TEST_F(KernelLastPoint, TheRetriesAskTheKernel) {
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
     EXPECT_GE(r.counters.diagnostics.qp_retry_rung_shrink, 1);
-    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_algebra, 0);
     EXPECT_EQ(r.counters.diagnostics.qp_retry_rung_regularization, 0);
     EXPECT_EQ(r.kernel.asked, 1 + r.counters.diagnostics.qp_retry_rung_shrink +
-                                  r.counters.diagnostics.qp_retry_rung_cold +
-                                  r.counters.diagnostics.qp_retry_rung_algebra);
+                                  r.counters.diagnostics.qp_retry_rung_cold);
     EXPECT_EQ(r.walks(), 0);
     EXPECT_GT(r.kernel.iterations, 0);
     EXPECT_EQ(r.counters.qp_minor_iters, r.kernel.iterations);

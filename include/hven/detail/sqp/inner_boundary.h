@@ -62,6 +62,7 @@ enum class InnerPlace : int {
     kBasis,                 ///< The split of the equality rows.
     kBasisWarmProbe,        ///< The same split for the warm-start probe.
     kKernel,                ///< The active-set kernel, where it is switched on.
+    kElasticKernel,         ///< An elastic rung on the active-set kernel.
     // The equality basis in use: a refused projection or lift, as for its own failed estimate.
     kProjection,           ///< The subproblem's equality rows projected onto the retained ones.
     kProjectionMovedPoint, ///< The same, rebuilt at a point moved onto its bounds.
@@ -149,12 +150,13 @@ IpqpResult failed_ipqp_answer(IpqpEngine &engine, QnLiftBridge *qn);
 
 #if defined(HVEN_HAS_QP_KERNEL)
 /// @brief A solve of the active-set kernel; @p call returns the answer. A converted one is a
-///        refusal, counted with those that have no field of their own, and the walk solves the
-///        subproblem as after every other refusal.
+///        refusal, counted with those that have no field of their own, and what follows is what
+///        follows every other refusal at that place.
 template <class Call>
-KernelQpAnswer inner_kernel(InnerFailures *failures, KernelQpAdapter &kernel, Call &&call) {
+KernelQpAnswer inner_kernel(InnerPlace place, InnerFailures *failures, KernelQpAdapter &kernel,
+                            Call &&call) {
     KernelQpAnswer answer;
-    if (inner_call(InnerPlace::kKernel, failures, nullptr, [&] { answer = call(); })) {
+    if (inner_call(place, failures, nullptr, [&] { answer = call(); })) {
         kernel.forget();
         answer = {};
         answer.refusal = KernelQpRefusal::kKernelDefect;
