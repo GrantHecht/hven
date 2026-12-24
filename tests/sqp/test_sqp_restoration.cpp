@@ -3875,12 +3875,12 @@ const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, 
 // converges to 4.9e-11, cannot see this defect at any weight).
 //
 // `zeta` moves the trajectory and is fixed. `kkt_tol` does not move it over a wide range: it
-// only decides what is accepted. So on the sparse arm the tolerance is not a number placed by
-// hand. The two quantities are the last digits of a solve, they differ by build type, backend and
-// CPU, and a hand-placed midpoint goes stale with every change of the engine. They are MEASURED
-// first, by a solve at kMeasuringKktTol, which lies above both, and the solve under test runs at
-// the midpoint (cancellation_midpoint()). Both premises are asserted there on ITS OWN result: a
-// window that closes FAILS the test on the reference build and is a reported skip elsewhere.
+// only decides what is accepted. So the tolerance is not a number placed by hand. The two
+// quantities are the last digits of a solve, they differ by arm, build type, backend and CPU, and a
+// hand-placed midpoint goes stale with every change of the engine. They are MEASURED first, by a
+// solve at kMeasuringKktTol, which lies above both, and the solve under test runs at the midpoint
+// (cancellation_midpoint()). Both premises are asserted there on ITS OWN result: a window that
+// closes FAILS the test on the reference build and is a reported skip elsewhere.
 constexpr double kCancellationZeta = 1.5e-6;
 constexpr double kMeasuringKktTol = 1e-6;
 
@@ -3905,19 +3905,6 @@ constexpr double kMeasuringKktTol = 1e-6;
 // precision: with `e` negligible the proxy and the exact residual coincide and
 // no separation exists at ANY weight, which is exactly why the first round's
 // three-arm fixture could not see the defect.
-// THE CANCELLATION FIXTURE'S WINDOW ON THE DENSE ARM. MEASURED (kAuto, zeta 1.5e-6):
-//
-//              proxy                exact residual        kkt_tol     margins
-//   Release    4.5575743e-07        7.9354567e-07         4.88e-7     6.6 % / 62 %
-//   Debug      4.5575772e-07        5.5260230e-07         5.04e-7     9.5 % / 9.7 %
-//
-// 5.04e-7 is the midpoint of the Debug window. The trajectory does not depend on kkt_tol in this
-// range (the sparse fixture's own finding).
-#ifdef NDEBUG
-constexpr double kDenseCancellationKktTol = 4.88e-7;
-#else
-constexpr double kDenseCancellationKktTol = 5.04e-7;
-#endif
 
 static SqpOptions cancellation_options(hven::linear::DensePolicy policy, double kkt_tol) {
     SqpOptions opts;
@@ -3953,36 +3940,11 @@ static double cancellation_midpoint(hven::linear::DensePolicy policy) {
 }
 
 static void
-run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy,
-                                                             double kkt_tol) {
+run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy) {
     WatchedCircleLineModel model(2.0, 1.999999);
-    const SqpOptions opts = cancellation_options(policy, kkt_tol);
+    const SqpOptions opts = cancellation_options(policy, cancellation_midpoint(policy));
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-#if !HVEN_TEST_ROUTE_REFERENCE
-    if (policy == hven::linear::DensePolicy::kAuto) {
-        // The dense arm's window is 6-10 % wide on both sides (kDenseCancellationKktTol): where
-        // the proxy and the exact residual fall relative to kkt_tol is a route off the reference
-        // build (MKL's per-CPU LAPACK kernels). Recorded, not pinned.
-        // PORTABLE and the fixture's subject: the first-order test reads the EXACT residual, so a
-        // point that passed it (the second-order check ran) has its exact residual within kkt_tol
-        // -- never the proxy alone.
-        const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
-        hven::test_support::record_off_reference_route(
-            "cancellation_dense",
-            fmt::format("status={} certified={} restoration_iters={} entries={} exact={:.6g} "
-                        "kkt_tol={:g}",
-                        static_cast<int>(sol.status), sol.infeasibility_certified,
-                        sol.counters.restoration_iters, sol.counters.restoration_entries,
-                        c.stationarity, opts.common.optimality_tol));
-        if (sol.infeasibility_second_order != SecondOrderCheckState::kNotRun) {
-            EXPECT_LE(c.stationarity, opts.common.optimality_tol)
-                << "accepted on the proxy while the exact residual refuses";
-        }
-        return;
-    }
-#endif
 
 #if !HVEN_TEST_ROUTE_REFERENCE
     // OFF THE REFERENCE BUILD THE WINDOW MAY BE CLOSED: the solve's last digits are the backend's
@@ -4007,10 +3969,17 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
         const SubgradientCertificate probe =
             check_certificate(model, sol, opts.common.feasibility_tol);
         hven::test_support::record_off_reference_route(
-            "cancellation_sparse",
+            policy == hven::linear::DensePolicy::kAuto ? "cancellation_dense"
+                                                       : "cancellation_sparse",
             fmt::format("status={} certified={} proxy={:.17g} exact={:.17g} kkt_tol={:g}",
                         static_cast<int>(sol.status), sol.infeasibility_certified, proxy_probe,
                         probe.stationarity, opts.common.optimality_tol));
+        // HOLDS WITH A CLOSED WINDOW TOO: the first-order test reads the exact residual, so a point
+        // that passed it (the second-order check ran) has that residual within kkt_tol.
+        if (sol.infeasibility_second_order != SecondOrderCheckState::kNotRun) {
+            EXPECT_LE(probe.stationarity, opts.common.optimality_tol)
+                << "accepted on the proxy while the exact residual refuses";
+        }
         if (!(proxy_probe <= opts.common.optimality_tol &&
               probe.stationarity > opts.common.optimality_tol)) {
             GTEST_SKIP() << fmt::format(
@@ -4061,21 +4030,14 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
 }
 
 TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRefuses) {
-    run_the_proxy_would_certify_where_the_exact_residual_refuses(
-        hven::linear::DensePolicy::kNever,
-        cancellation_midpoint(hven::linear::DensePolicy::kNever));
+    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kNever);
 }
 
 // DENSE-ARM TWIN of
-// SqpSolverRestorationProximity.TheProxyWouldCertifyWhereTheExactResidualRefuses. The kNever test
-// above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
-// with that arm's own readings: the same premises (proxy below kkt_tol, exact residual above),
-// Debug at its own midpoint (kDenseCancellationKktTol). Exact readings are pinned on the reference
-// build only (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is
-// recorded and only status-level contracts are asserted.
+// SqpSolverRestorationProximity.TheProxyWouldCertifyWhereTheExactResidualRefuses: the same fixture
+// and the same assertions on the default (kAuto, the dense arm), at that arm's own midpoint.
 TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRefusesDenseArm) {
-    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kAuto,
-                                                                 kDenseCancellationKktTol);
+    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kAuto);
 }
 
 // THE SEED GUARD, DRIVEN END TO END AT zeta > 0 (a review fix; the review's
