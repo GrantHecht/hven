@@ -28,6 +28,7 @@
 
 #include <hven/core/errors.h>
 #include <hven/detail/linear/fault_injection.h>
+#include <hven/detail/linear/non_finite_values.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/sqp/inner_boundary.h>
@@ -774,10 +775,12 @@ class SqpInnerBoundaryBasis : public ::testing::Test {
 
 TEST_F(SqpInnerBoundaryBasis, OnlyNumbersTheBackendRefusesRefuseTheSplit) {
 #ifdef USE_ACCELERATE_SPARSE
-    const std::vector<int> numbers = {-1, -2, linear::kDenseSingular};
+    const std::vector<int> numbers = {-1, -2, linear::kDenseSingular,
+                                      linear::detail::kNonFiniteValues};
     const std::vector<int> failures = {-3, -4, linear::kDenseFallbackAnalyzeFailed, -99};
 #else
-    const std::vector<int> numbers = {-4, -7, linear::kDenseSingular};
+    const std::vector<int> numbers = {-4, -7, linear::kDenseSingular,
+                                      linear::detail::kNonFiniteValues};
     const std::vector<int> failures = {-1, -2, -3, -5, -6, -8, linear::kDenseFallbackAnalyzeFailed,
                                        -99};
 #endif
@@ -1076,10 +1079,10 @@ TEST(SqpInnerBoundarySeam, TheBackendsCodeDecidesWhatAWalksFactorizationThrows) 
     qp.lower = model.lower();
     qp.upper = model.upper();
 #ifdef USE_ACCELERATE_SPARSE
-    const std::vector<int> numbers = {-1, -2};
+    const std::vector<int> numbers = {-1, -2, linear::detail::kNonFiniteValues};
     const std::vector<int> failures = {-3, -4, linear::kDenseFallbackAnalyzeFailed, -99};
 #else
-    const std::vector<int> numbers = {-4, -7};
+    const std::vector<int> numbers = {-4, -7, linear::detail::kNonFiniteValues};
     const std::vector<int> failures = {-1, -2, -3, -5, -6, -8, linear::kDenseFallbackAnalyzeFailed,
                                        -99};
 #endif
@@ -1111,7 +1114,10 @@ TEST(SqpInnerBoundarySeam, TheBackendsCodeDecidesWhatAWalksFactorizationThrows) 
             EXPECT_EQ(DenseFault::pass < 0, dense) << "premise: the arm that was asked for";
             EXPECT_EQ(passed, !refused);
             EXPECT_EQ(f.count, refused ? 1 : 0);
-            EXPECT_NE(text.find("backend error " + std::to_string(code)), std::string::npos)
+            EXPECT_NE(text.find(code == linear::detail::kNonFiniteValues
+                                    ? "the matrix has a NaN or an infinite entry"
+                                    : "backend error " + std::to_string(code)),
+                      std::string::npos)
                 << text;
             // The engine is as good as new.
             FactorizeFault::active = false;

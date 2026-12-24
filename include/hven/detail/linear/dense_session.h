@@ -105,9 +105,11 @@ inline constexpr int kDenseArmThreads = 1;
 
 // What DenseSession::factorize() did with a matrix.
 enum class DenseFactorizeResult {
-    kTaken,              // numerics committed
-    kSingular,           // exactly singular: a zero pivot, a zero 2x2 det, a non-finite D
-    kNumericallySingular // kReport: numerics committed, flagged by the detector
+    kTaken,               // numerics committed
+    kSingular,            // exactly singular: a zero pivot, a zero 2x2 det, a non-finite D
+    kNumericallySingular, // kReport: numerics committed, flagged by the detector
+    kNonFinite            // a NaN or an infinite entry, after the scale and the shift: LAPACK
+                          // was not called, no numerics
 };
 
 // The equilibrated shift: the session factors D A D + sigma S,
@@ -140,7 +142,9 @@ class DenseSession {
     // proposes a `next_epoch` at or below epoch()); kNumericallySingular, with
     // numerics committed the same way, when kReport's detector flags it;
     // kSingular, with no numerics, when it is exactly singular (the walk's
-    // `singular`, or info > 0). Throws std::invalid_argument when A's dimension
+    // `singular`, or info > 0); kNonFinite, with no numerics, when the matrix handed
+    // to LAPACK would hold a NaN or an infinity (the product with the scale can make
+    // one of finite entries). Throws std::invalid_argument when A's dimension
     // or entry count is not the analyzed pattern's, hven::BackendError on an
     // illegal LAPACK argument.
     DenseFactorizeResult factorize(const SpMatRM &A, std::uint64_t next_epoch,

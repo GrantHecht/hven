@@ -3151,6 +3151,8 @@ the one-time O(nnz) verify and 0 analyses, while the entry that LAYS the
 pattern pays 1 analysis and 0 verifies. `IpqpOptions::hoist_symbolic_analysis
 == false` forces every entry into the second state. Either way every later
 factorization in the entry runs `kAssumeAnalyzed` and moves neither count.
+An entry whose first matrix has a NaN or an infinite entry can pay neither; the
+next one then pays both.
 Excludes pattern-verify calls paid by any other QP kernel.
 
 ### `diagnostics.ipqp.ipqp_rho_demanded_max`

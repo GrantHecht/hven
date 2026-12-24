@@ -2261,6 +2261,8 @@ struct IpqpCounters {
     /// pattern pays 1 analysis and 0 verifies. `IpqpOptions::hoist_symbolic_analysis
     /// == false` forces every entry into the second state. Either way every later
     /// factorization in the entry runs `kAssumeAnalyzed` and moves neither count.
+    /// An entry whose first matrix has a NaN or an infinite entry can pay neither; the
+    /// next one then pays both.
     /// Excludes pattern-verify calls paid by any other QP kernel.
     Index ipqp_pattern_verifies = 0;
 
@@ -2751,6 +2753,8 @@ struct IpqpCounters {
       "pattern pays 1 analysis and 0 verifies. `IpqpOptions::hoist_symbolic_analysis\n"            \
       "== false` forces every entry into the second state. Either way every later\n"               \
       "factorization in the entry runs `kAssumeAnalyzed` and moves neither count.\n"               \
+      "An entry whose first matrix has a NaN or an infinite entry can pay neither; the\n"          \
+      "next one then pays both.\n"                                                                 \
       "Excludes pattern-verify calls paid by any other QP kernel.")                                \
     X(ipqp_rho_demanded_max, counter_never_absent,                                                 \
       "The inertia-demanded modification `rho_dem`'s High-water mark across every\n"               \

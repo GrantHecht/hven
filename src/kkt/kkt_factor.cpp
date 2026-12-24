@@ -19,6 +19,7 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/matching_scaling.h>
+#include <hven/detail/linear/non_finite_values.h>
 
 #include "numeric_refusal.h"
 
@@ -232,10 +233,17 @@ void analyze_if_needed(KktFactor &k, const SpMatRM &K, const AnalysisDecision &d
     swap_in(k, fresh, Counters{}, pattern, outer, inner);
 }
 
+std::string failure_text(const hven::linear::FactorizeOutcome &outcome) {
+    if (outcome.backend_code == hven::linear::detail::kNonFiniteValues) {
+        return "KktFactor::factorize_checked: no factorization, the matrix has a NaN or an "
+               "infinite entry";
+    }
+    return fmt::format("KktFactor::factorize_checked: factorization failed, backend error {}",
+                       outcome.backend_code);
+}
+
 [[noreturn]] void throw_failed(const hven::linear::FactorizeOutcome &outcome) {
-    const std::string what =
-        fmt::format("KktFactor::factorize_checked: factorization failed, backend error {}",
-                    outcome.backend_code);
+    const std::string what = failure_text(outcome);
     if (refused_for_its_numbers(outcome)) {
         throw NumericRefusal(what);
     }
@@ -276,8 +284,8 @@ hven::linear::SymmetricFactor &retake_session(KktFactor &k, PlatformRetake tier)
 // kOk, the numerics then being the tier's (and, for kScaled, armed). A
 // BackendError (the analysis) or std::invalid_argument (the scaling, the
 // session's input checks) is a failed retake: nothing about `k`'s numerics
-// changes, and the scaled session's analysis record moves only once an analysis
-// has succeeded.
+// changes, and the scaled session's analysis record moves only once its analyze()
+// has returned (which leaves the analysis owed when D K D is not finite).
 bool take_retake(KktFactor &k, const SpMatRM &K, PlatformRetake tier) {
     using Check = hven::linear::SymmetricFactor::PatternCheck;
     using Status = hven::linear::FactorizeOutcome::Status;
@@ -307,8 +315,9 @@ bool take_retake(KktFactor &k, const SpMatRM &K, PlatformRetake tier) {
                 k.scaled_analyzed_pattern = pattern;
                 k.scaled_analyzed = true;
             }
-            ++k.scaled_retakes;
             const hven::linear::FactorizeOutcome o = session.factorize(kd, Check::kAssumeAnalyzed);
+            // A product that is not finite is refused: no factorization ran.
+            k.scaled_retakes += o.backend_code == hven::linear::detail::kNonFiniteValues ? 0 : 1;
             if (o.status != Status::kOk) {
                 return false;
             }
@@ -437,6 +446,9 @@ hven::linear::FactorizeOutcome dense_shift_response(KktFactor &k, const SpMatRM 
             }
             outcome = k.factor.factorize_equilibrated(K, site.n_primal, d.data(), sigma,
                                                       Check::kAssumeAnalyzed);
+            if (outcome.backend_code == hven::linear::detail::kNonFiniteValues) {
+                break; // no singular count moved, and the retry's shift meets the same product
+            }
             if (outcome.status != Status::kOk) {
                 ++k.shifted_exact_singular;
             } else if (!flagged(outcome)) {

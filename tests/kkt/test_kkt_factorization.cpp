@@ -284,6 +284,43 @@ TEST(KktFactorizationTest, InertiaEvidenceFollowsTheLastFactorization) {
     EXPECT_EQ(kkt.inertia_evidence().negative, kkt.neigs());
 }
 
+// A matrix with a NaN or an infinite entry is refused as numbers, not as a
+// failed analysis: the engine keeps its analysis and asks again with other values.
+TEST(KktFactorizationTest, ANonFiniteMatrixIsANumericalIssueOnEitherArm) {
+    for (const auto policy :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        for (const double bad :
+             {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+            KktFactorization::Options options = mkl_like_options();
+            options.dense_policy = policy;
+            KktFactorization kkt(options);
+            kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());
+            const SpMatRM good = kkt.matrix();
+            kkt.matrix().coeffRef(1, 1) = bad;
+
+            kkt.compute();
+            EXPECT_EQ(kkt.info(), Eigen::NumericalIssue);
+            EXPECT_EQ(kkt.inertia_evidence().state,
+                      hven::linear::InertiaEvidence::State::kUnavailable);
+            EXPECT_FALSE(kkt.inertia_evidence().numerically_singular);
+            EXPECT_EQ(kkt.peigs(), 0);
+            EXPECT_EQ(kkt.neigs(), 0);
+
+            // The first finite matrix after it, on the engine's ordinary path.
+            kkt.matrix() = good;
+            kkt.refactorize();
+            EXPECT_EQ(kkt.info(), Eigen::Success);
+            EXPECT_EQ(kkt.peigs(), 1);
+            EXPECT_EQ(kkt.neigs(), 1);
+
+            kkt.matrix().coeffRef(0, 0) = bad;
+            kkt.refactorize();
+            EXPECT_EQ(kkt.info(), Eigen::NumericalIssue);
+            EXPECT_EQ(kkt.peigs(), 0);
+        }
+    }
+}
+
 TEST(KktFactorizationTest, ReleaseAndReconfigureClearTheInertiaEvidence) {
     KktFactorization kkt(mkl_like_options());
     kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());

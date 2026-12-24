@@ -624,11 +624,11 @@ TEST(DenseSymmetricFactorGrowth, EvidenceKeepsTheSmallMagnitudeOfAnIllScaled2x2B
 }
 
 // A non-finite entry of D has no sign: the evidence is absent, not a count.
-// LAPACKE's input screen refuses NaN but passes an infinity, and dsytrf
-// completes with it as a 1x1 pivot.
+// The matrix is finite (another is refused before LAPACK); the elimination of
+// its first pivot, from either end, overflows the second.
 TEST(DenseSymmetricFactorGrowth, EvidenceIsAbsentWhenDCarriesANonFiniteEntry) {
     Mat A(2, 2);
-    A << std::numeric_limits<double>::infinity(), 0, 0, 1;
+    A << 1.0e308, 1.5e308, 1.5e308, -1.7e308;
     for (const Triangle t : {Triangle::kUpper, Triangle::kLower}) {
         DenseSymmetricFactor f;
         ASSERT_EQ(f.try_factorize(A, t), DenseFactorizeOutcome::kOk);

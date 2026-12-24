@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,6 +24,8 @@
 #include <hven/detail/sqp/sqp_major_row.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
 
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
@@ -371,6 +374,64 @@ TEST(IpqpDispatch, AnEscapedSubproblemIsAnsweredByTheWalkAndItsCostIsStillCharge
 // ===========================================================================
 // SECTION 6.1 -- RETIREMENT, AT THE DRIVER SCALE.
 // ===========================================================================
+
+// min sum(x_i^2 / 2 + x_i) subject to sum(x_i) = 1, |x_i| <= half_width. Convex.
+struct NarrowBoxModel final : Nlp {
+    Index n;
+    double half_width;
+    NarrowBoxModel(Index n_, double w) : n(n_), half_width(w) {}
+    NlpDimensions dimensions() const override {
+        return {.n = n, .m = 1, .jacobian_nonzeros = n, .hessian_nonzeros = n};
+    }
+    void bounds(VecRef l, VecRef u, VecRef cl, VecRef cu) const override {
+        l.setConstant(-half_width);
+        u.setConstant(half_width);
+        cl[0] = cu[0] = 1.0;
+    }
+    double eval_f(ConstVecRef x) const override { return 0.5 * x.squaredNorm() + x.sum(); }
+    void eval_grad_f(ConstVecRef x, VecRef g) const override { g = x.array() + 1.0; }
+    void eval_g(ConstVecRef x, VecRef c) const override { c[0] = x.sum(); }
+    void jacobian_structure(IndexVecRef r, IndexVecRef c) const override {
+        for (Index i = 0; i < n; ++i) {
+            r[i] = 0;
+            c[i] = i;
+        }
+    }
+    void eval_jacobian(ConstVecRef, VecRef v) const override { v.setOnes(); }
+    void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+        for (Index i = 0; i < n; ++i) {
+            r[i] = c[i] = i;
+        }
+    }
+    void eval_hessian(ConstVecRef, double w, ConstVecRef, VecRef v) const override {
+        v.setConstant(w);
+    }
+};
+
+// The bounds' curvature overflows in the tier's matrix, on either arm. The escape is named for that
+// and not for an indefinite Hessian, which this problem does not have; the solve's own end is the
+// walk's.
+TEST(IpqpDispatch, AnOverflowInTheTiersMatrixIsNotReportedAsAnIndefiniteHessian) {
+    for (const auto dense :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        for (const Index n : {1, 2}) {
+            for (const int e : {-515, -600, -1000}) {
+                SCOPED_TRACE(fmt::format("dense policy {}, n = {}, box 2^{}",
+                                         static_cast<int>(dense), n, e));
+                SqpOptions o = ipm_options();
+                o.linear.dense_policy = dense;
+                SqpSolver driver(o);
+                Problem problem(std::make_shared<NarrowBoxModel>(n, std::ldexp(1.0, e)));
+                const SqpResult s = driver.solve(problem, Vec::Zero(n));
+                EXPECT_EQ(s.status, SolveStatus::kInfeasible);
+                const IpqpCounters &c = s.counters.diagnostics.ipqp;
+                EXPECT_GE(c.ipqp_escape_numerical, 1);
+                EXPECT_EQ(c.ipqp_escape_indefinite, 0);
+                EXPECT_TRUE(assert_ipqp_escape_census_sums(c));
+            }
+        }
+    }
+}
 
 // After retirement the remaining majors go to the default engine WITHOUT
 // consulting the tier and WITHOUT charging anything. Read off the analysis

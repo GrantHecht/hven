@@ -362,6 +362,24 @@ struct ArmedF3 {
 
 } // namespace
 
+// The scale of a finite matrix can overflow in the product: the scale of the second line is near
+// 2^602, its square is infinite, and the stored zero on the diagonal becomes NaN. The scaled matrix
+// is refused and the platform's numerics stay.
+TEST(QpPlatformRetake, AScaledMatrixThatIsNotFiniteIsAFailedRetake) {
+    SpMatRM K(2, 2);
+    K.insert(0, 0) = std::ldexp(1.0, 569);
+    K.insert(0, 1) = std::ldexp(1.0, -318);
+    K.insert(1, 1) = 0.0;
+    K.makeCompressed();
+    KktFactor k{0, DensePolicy::kNever};
+    (void)factorize_checked(k, K, DenseShiftSite{1});
+    EXPECT_FALSE(retake_in_place(k, K, PlatformRetake::kScaled));
+    EXPECT_EQ(k.numerics, PlatformRetake::kNone);
+    EXPECT_FALSE(platform_solve_check_applies(k));
+    EXPECT_EQ(k.retake_scale.size(), 0);
+    EXPECT_EQ(k.scaled_retakes, 0) << "no factorization ran";
+}
+
 // I1 AND THE DISARM: a retake that fails -- the retake session's analysis throws a BackendError
 // (AnalyzeFaultInjector, the HVEN_TESTING seam; docs/testing.md), or the scaling refuses its input
 // with std::invalid_argument -- never escapes the engine. The platform's numerics stay in place,

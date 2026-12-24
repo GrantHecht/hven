@@ -4,6 +4,7 @@
 # The script prints the line to add for a description that changes without one: read the text in the
 # header's diff first (scripts/declared_text.py has the format). Replace the lines at each release;
 # an empty list declares no change.
+include/hven/core/solver_counters.h | HVEN_IPQP_COUNTERS_FIELDS | ipqp_pattern_verifies | 880355b5817b128d3bbab404d6a7ba1e94166df78a12b6b3f90b4c1ae175cb31 | 2aacad3ab92e98c5c85a3916017405b555cb2cc8a46e77ad3ab507912ddc5b26
 include/hven/core/solver_counters.h | HVEN_SQP_COUNTERS_FIELDS | restoration_entries | 1a472df25b8ef53cbd39fddd60ec4730f1278258b0457d3d98c9d22df4d5bd7f | 978fe2a0ed131390fa56a80a34f0122a316c08878ca667a29534c1bae420a597
 include/hven/core/solver_counters.h | HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS | restoration_f_out | c32e2abb083c2e8508511a745d17eff9c3884fd393dfdfa5626212471a14bbb9 | 659e12cfc1878741fcc883bab38c5f5c8f6e39fd239bc894bbe9918e378e5a5e
 include/hven/core/solver_counters.h | HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS | restoration_second_order_checks | f95bea54f9399da89152a89375a2597a10f3463cf4b82110ebe839ea42d69853 | 7f154195c611170eec2eea73f83663fb13f30a03d8b71ba80011fadacdfe6aa8

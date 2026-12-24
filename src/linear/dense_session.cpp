@@ -11,6 +11,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/block_decode.h>
 #include <hven/detail/linear/dense_session.h>
@@ -291,6 +292,8 @@ DenseFactorizeResult DenseSession::factorize(const SpMatRM &A, std::uint64_t nex
         a[scatter_[k]] = values[k];
     }
     double shifted_norm = 0.0;
+    // Unshifted, the buffer holds A's values and zeros.
+    bool finite = shift != nullptr || hven::detail::all_finite(values, nnz);
     if (shift != nullptr) {
         const double *d = shift->scale;
         for (Index j = 0; j < n_; ++j) {
@@ -299,9 +302,16 @@ DenseFactorizeResult DenseSession::factorize(const SpMatRM &A, std::uint64_t nex
             }
             a[j * n_ + j] += j < shift->n_primal ? shift->sigma : -shift->sigma;
         }
+        for (Index j = 0; j < n_; ++j) {
+            finite =
+                hven::detail::all_finite(a + j * n_, static_cast<std::size_t>(j) + 1) && finite;
+        }
         if (report()) {
             shifted_norm = dense_one_norm();
         }
+    }
+    if (!finite) {
+        return DenseFactorizeResult::kNonFinite;
     }
 
     int info = 0;
