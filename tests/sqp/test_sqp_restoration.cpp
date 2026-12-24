@@ -3868,66 +3868,21 @@ const Vec *recover_requesting_iterate(const std::vector<Vec> &pts, double h_in, 
     return nullptr;
 }
 
-// THE CANCELLATION FIXTURE'S TWO NUMBERS, and why they are these rather than
-// round ones. The fixture needs a point where the proxy `||grad P||_inf` sits
-// BELOW `kkt_tol` while the exact residual `||J^T lambda - z_sub||_inf` sits
-// ABOVE it, and the gap between them is the sub-solve's own terminal residual
-// `e`, which on this fixture is 3.5805e-07 and does NOT go to zero (that is why
-// the OTHER certificate fixture, whose sub-solve converges to 4.9e-11, cannot
-// see this defect at any weight).
+// THE CANCELLATION FIXTURE'S TWO NUMBERS. The fixture needs a point where the proxy
+// `||grad P||_inf` sits BELOW `kkt_tol` while the exact residual `||J^T lambda - z_sub||_inf`
+// sits ABOVE it. The gap between them is the sub-solve's own terminal residual, which on this
+// fixture does not go to zero (that is why the OTHER certificate fixture, whose sub-solve
+// converges to 4.9e-11, cannot see this defect at any weight).
 //
-// MEASURED, on both configurations, by a sweep over (zeta, kkt_tol) whose
-// transcript is kept with the measurement records and whose two axes behave differently:
-// `kkt_tol` does not move this fixture's trajectory at all in this range -- it
-// only moves the threshold -- while `zeta` does, and at most weights Debug and
-// Release then take different restoration paths. `zeta = 1.5e-06` is one of the
-// weights at which they do NOT: it leaves the path alone, so the two configs
-// agree to 1e-12 on the residual.
-//
-//     ||grad P||_inf  = 4.5482e-07   (the OLD gate's quantity)
-//     ||J^T l - z||   = 8.1287e-07   (Release) / 8.1278e-07 (Debug)
-//
-// `kkt_tol` is then placed at the MIDPOINT of that window, 6.3e-07, which gives
-// the two premises a margin of 28% and 29% respectively. Both are asserted
-// below, so a fixture that drifts out of its window FAILS here instead of
-// silently testing nothing.
+// `zeta` moves the trajectory and is fixed. `kkt_tol` does not move it over a wide range: it
+// only decides what is accepted. So on the sparse arm the tolerance is not a number placed by
+// hand. The two quantities are the last digits of a solve, they differ by build type, backend and
+// CPU, and a hand-placed midpoint goes stale with every change of the engine. They are MEASURED
+// first, by a solve at kMeasuringKktTol, which lies above both, and the solve under test runs at
+// the midpoint (cancellation_midpoint()). Both premises are asserted there on ITS OWN result: a
+// window that closes FAILS the test on the reference build and is a reported skip elsewhere.
 constexpr double kCancellationZeta = 1.5e-6;
-// RE-CALIBRATED with the QP-answer polish (a declared re-derivation of the
-// threshold, not of the claim). The window is the same two quantities and it is
-// still OPEN; the polish moved the exact residual down into it, so the midpoint moved with
-// it. MEASURED at this round's engine, Release:
-//
-//     ||grad P||_inf   = 4.3934000928e-07   (the OLD gate's quantity)
-//     ||J^T l - z||    = 5.3620559926e-07   (the exact residual)
-//
-// against 4.5482e-07 / 8.1287e-07 before. `kkt_tol` is placed at the midpoint
-// again, 4.88e-07, which leaves each premise a margin of 11 % where it had 28 %
-// and 29 %. The window NARROWED because the exact residual improved, which is the
-// round's own doing (the terminal polish reaches the face's mu-free answer), and
-// the fixture keeps its power exactly: both premises are asserted below, so a
-// fixture that drifts out of this narrower window fails here rather than testing
-// nothing. REGISTERED: at 11 % this is the thinnest the window has been, and a
-// future round that moves the residual another 20 % closes it -- the fixture then
-// needs a new point rather than a new threshold.
-// AND IT IS CONFIG-SPLIT since the same round, because the two configurations' windows
-// no longer overlap usefully. MEASURED:
-//
-//              proxy                exact residual        midpoint    margin
-//   Release    4.3933982708e-07*    5.3620559926e-07      4.88e-07    11 %
-//   Debug      4.3933982708e-07     4.5566300666e-07      4.475e-07   1.9 %
-//   (*Release's proxy is 4.3934000928e-07; the two agree to 4e-13.)
-//
-// Debug's exact residual is 15 % lower than Release's, so its window is 3.7 % wide and
-// any single threshold inside it has at most 1.9 % of margin on each premise. That is
-// thin, it is DECLARED thin, and it is still a pin rather than a skip: both values are
-// deterministic per build, and a drift of 2 % fails this test -- which is exactly what
-// the fixture is for. REGISTERED: Debug's window is the narrowest of the two and will
-// close first.
-#ifdef NDEBUG
-constexpr double kCancellationKktTol = 4.88e-7;
-#else
-constexpr double kCancellationKktTol = 4.475e-7;
-#endif
+constexpr double kMeasuringKktTol = 1e-6;
 
 } // namespace
 
@@ -3956,20 +3911,15 @@ constexpr double kCancellationKktTol = 4.475e-7;
 //   Release    4.5575743e-07        7.9354567e-07         4.88e-7     6.6 % / 62 %
 //   Debug      4.5575772e-07        5.5260230e-07         5.04e-7     9.5 % / 9.7 %
 //
-// Release's window is the sparse arm's (4.88e-7 keeps both premises). Debug's exact residual is
-// lower on the dense arm, and the sparse arm's Debug midpoint (4.475e-7) now sits BELOW the proxy
-// (premise 1 moved, 4.56e-7 > 4.475e-7); 5.04e-7 is the midpoint of the dense Debug window.
-// The trajectory does not depend on kkt_tol in this range (the sparse fixture's own finding).
+// 5.04e-7 is the midpoint of the Debug window. The trajectory does not depend on kkt_tol in this
+// range (the sparse fixture's own finding).
 #ifdef NDEBUG
 constexpr double kDenseCancellationKktTol = 4.88e-7;
 #else
 constexpr double kDenseCancellationKktTol = 5.04e-7;
 #endif
 
-static void
-run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy,
-                                                             double kkt_tol) {
-    WatchedCircleLineModel model(2.0, 1.999999);
+static SqpOptions cancellation_options(hven::linear::DensePolicy policy, double kkt_tol) {
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_policy = policy;
@@ -3980,6 +3930,33 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     opts.common.max_iterations = 200;
     opts.common.optimality_tol = kkt_tol;
     opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCancellationZeta);
+    return opts;
+}
+
+// The midpoint of the proxy and the exact residual, read from a solve at kMeasuringKktTol. Without
+// a recoverable requesting iterate there is no window: that tolerance itself is returned, and the
+// solve under test, on the same trajectory, reports it.
+static double cancellation_midpoint(hven::linear::DensePolicy policy) {
+    WatchedCircleLineModel model(2.0, 1.999999);
+    const SqpOptions opts = cancellation_options(policy, kMeasuringKktTol);
+    SqpSolver driver(opts);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
+    const Vec *x_k =
+        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
+                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
+    if (x_k == nullptr) {
+        return kMeasuringKktTol;
+    }
+    const double proxy = proximity_gradient_inf(kCancellationZeta, sol.x, *x_k);
+    const double exact = check_certificate(model, sol, opts.common.feasibility_tol).stationarity;
+    return 0.5 * (proxy + exact);
+}
+
+static void
+run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy policy,
+                                                             double kkt_tol) {
+    WatchedCircleLineModel model(2.0, 1.999999);
+    const SqpOptions opts = cancellation_options(policy, kkt_tol);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -4008,18 +3985,12 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
 #endif
 
 #if !HVEN_TEST_ROUTE_REFERENCE
-    // THE WINDOW IS A REFERENCE-BUILD MEASUREMENT (kCancellationKktTol's banner: swept and
-    // placed on Linux/MKL, per config, and Debug's window is 3.7 % wide with 1.9 % of margin
-    // on each premise). Off the reference build the solve's last digits are the backend's
-    // own, and a 1.9 %-margin premise can simply miss: on Accelerate (Apple M1 Pro,
-    // AppleClang 21) Debug reads proxy = 4.5481722972e-07 against the Debug window's
-    // kkt_tol = 4.475e-07 -- 1.6 % outside, premise 1 missed, while macOS Release (midpoint
-    // 4.88e-07) holds both premises and runs the fixture in full. A missed premise means
-    // the scenario this fixture stages -- the OLD gate would certify, the exact rule
-    // refuses -- CANNOT RUN here; it is measured first and the test SKIPS with the measured
-    // values (auditable, never silent), rather than asserting a window this backend was
-    // never swept for. Nothing below is weakened: on the reference build this block does
-    // not compile, and off it the full fixture still runs whenever the premises hold.
+    // OFF THE REFERENCE BUILD THE WINDOW MAY BE CLOSED: the solve's last digits are the backend's
+    // own, and where the proxy is not below the exact residual no tolerance separates them. Then
+    // the scenario this fixture stages -- the OLD gate would certify, the exact rule refuses --
+    // CANNOT RUN here, and the test SKIPS with the measured values (auditable, never silent). On
+    // Accelerate (Apple silicon) the window is open and the fixture runs in full. On the reference
+    // build this block does not compile, and a closed window fails the premises below.
     {
         const Vec *x_k_probe =
             recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
@@ -4072,8 +4043,11 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     EXPECT_GT(c.h, opts.common.feasibility_tol) << "and the point is genuinely infeasible";
 
     // THE VERDICT. The old expression accepts the point; the exact rule refuses. A point that the
-    // first-order test accepts goes on to the second-order check, so kNotRun is the refusal. The
-    // flag alone would not show it: without bounds it is false here on either rule.
+    // first-order test accepts goes on to the second-order check, so no check counted is that
+    // test's refusal. The returned state and the status alone would not show it: the test at the
+    // exit reads the exact residual once more and withdraws the claim. Nor would the flag: without
+    // bounds it is false here on either rule.
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 0);
     EXPECT_FALSE(sol.infeasibility_certified);
     EXPECT_EQ(sol.infeasibility_second_order, SecondOrderCheckState::kNotRun)
         << "the returned point is NOT an infeasible stationary point of h: its exact "
@@ -4087,8 +4061,9 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
 }
 
 TEST(SqpSolverRestorationProximity, TheProxyWouldCertifyWhereTheExactResidualRefuses) {
-    run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::DensePolicy::kNever,
-                                                                 kCancellationKktTol);
+    run_the_proxy_would_certify_where_the_exact_residual_refuses(
+        hven::linear::DensePolicy::kNever,
+        cancellation_midpoint(hven::linear::DensePolicy::kNever));
 }
 
 // DENSE-ARM TWIN of
