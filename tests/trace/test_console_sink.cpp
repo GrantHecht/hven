@@ -631,7 +631,7 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
         m.k = 6;
-        add(m, "      ! elastic ladder exhausted after 6 rungs\n");
+        add(m, "      ! elastic ladder without a usable step, 6 rungs above the first\n");
     }
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
@@ -644,8 +644,9 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
         l.rungs = 5;
         l.exhausted = true;
         m.ladder = l;
-        add(m, "      ! elastic ladder exhausted after 5 rungs (entered: verified infeasible in "
-               "trust region; main QP: infeasible; last rung: numerical failure at rho 1e+08; "
+        add(m, "      ! elastic ladder without a usable step, 5 rungs above the first (entered: "
+               "verified infeasible in trust region; main QP: infeasible; last rung: numerical "
+               "failure at rho 1e+08; "
                "closed no, reduced no, promises_f no; slack_l1 0.0e+00)\n");
     }
     add(message(TraceEngine::kSqp, MessageKind::kInconsistentEqualities),

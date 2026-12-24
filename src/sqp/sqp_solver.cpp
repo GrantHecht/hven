@@ -2495,11 +2495,13 @@ void corrupt_optimal_answer(QpSolution &qs) {
 #endif
 } // namespace
 
-ElasticLadderReport detail::run_elastic_ladder(
-    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
-    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
-    IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
-    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures) {
+ElasticLadderReport
+detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
+                           double window, const SqpOptions &opts, SqpCounters &out,
+                           std::optional<double> rho_0_override, TraceSink *sink, IpqpEngine *tier,
+                           detail::QnLiftBridge *qn, double row_accuracy_cap,
+                           Index row_accuracy_eq_rows, const detail::DualSignUnits *dual_sign_units,
+                           detail::InnerFailures *failures, detail::ElasticStopCounts *stop) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -2552,11 +2554,13 @@ ElasticLadderReport detail::run_elastic_ladder(
     double rho = rho_0;
     Index ladder_minor_total = 0; // I19-1, report-only
     Index ladder_fact_total = 0;
-    // THE WEIGHT-EXHAUSTION EVIDENCE (ElasticLadderReport::weight_exhausted): the violation bound
-    // of the previous rung, and whether the loop ended at the cap on the evidence that raising the
-    // weight no longer lowers it (the stall early-exit is NOT such evidence).
+    // WHAT ElasticLadderReport::weight_exhausted READS: the violation bound of the previous rung,
+    // and whether the loop ended on the proof of the multiplier stop, or at the cap on the evidence
+    // that raising the weight no longer lowers it (the stall early-exit is neither).
     double prev_rung_bound = std::numeric_limits<double>::infinity();
     bool exhausted_exit = false;
+    double prev_rho = 0.0;
+    std::optional<detail::LeastViolationTest> least; // the multiplier stop, built at its first use
     for (;;) {
         // WHICH ENGINE SOLVES THIS RUNG. `tier` is non-null iff the
         // caller resolved `SqpOptions::elastic_rung_engine` to kTier; a caller
@@ -2673,6 +2677,20 @@ ElasticLadderReport detail::run_elastic_ladder(
         if (v_max + rung_row_residual <= opts.common.feasibility_tol) {
             break;
         }
+        // THE MULTIPLIER STOP (LeastViolationTest): no higher weight can lower this rung's
+        // violation, and that is proved, so the next rungs would only trade model value for
+        // nothing. Before the early exit below, which proves nothing.
+        if (stop != nullptr) {
+            if (!least) {
+                least.emplace(elastic, opts.qp.feasibility_tol);
+            }
+            if (least->proves_least(qs_e.x, qs_e.lambda_e, qs_e.lambda_i, rho, qs_e_prev.lambda_e,
+                                    qs_e_prev.lambda_i, prev_rho, opts.common.feasibility_tol,
+                                    *stop)) {
+                exhausted_exit = true;
+                break;
+            }
+        }
         // THE STALL EARLY-EXIT. This rung left the augmented
         // solution where the PREVIOUS one left it -- so, per THE
         // STALL EARLY-EXIT note above, escalating further only
@@ -2688,6 +2706,7 @@ ElasticLadderReport detail::run_elastic_ladder(
                 kElasticStallScale * std::max(1.0, qs_e_prev.x.lpNorm<Eigen::Infinity>())) {
             break;
         }
+        prev_rho = rho;
         rho = std::min(rho * kElasticRhoFactor, kElasticRhoMax);
         set_elastic_penalty(elastic, rho);
         ++out.diagnostics.elastic_escalations;
@@ -2800,7 +2819,8 @@ QpSolution detail::certified_feasibility_fallback(
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn,
-    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures) {
+    const detail::DualSignUnits *dual_sign_units, detail::InnerFailures *failures,
+    detail::ElasticStopCounts *stop) {
     // VALIDATED AT THE BOUNDARY, on the same terms as the ladder's own (CLAUDE.md section 4).
     // P6's "no evidence CONTENT throws" is untouched: this is the window, not the block.
     if (!(window >= 0.0)) {
@@ -2847,9 +2867,10 @@ QpSolution detail::certified_feasibility_fallback(
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
     ++out.diagnostics.elastic_from_ipqp_escape;
-    ElasticLadderReport report = run_elastic_ladder(
-        engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink, tier, qn,
-        overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units, failures);
+    ElasticLadderReport report =
+        run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink,
+                           tier, qn, overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows,
+                           dual_sign_units, failures, stop);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -2867,9 +2888,10 @@ QpSolution detail::certified_feasibility_fallback(
         verdict.floor_retry = true;
         const Index first_minor = report.total_minor_iters; // I19-1, report-only
         const Index first_fact = report.total_factorizations;
-        report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
-                                    kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
-                                    overrides.row_accuracy_eq_rows, dual_sign_units, failures);
+        report =
+            run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, kElasticRhoInit,
+                               sink, tier, qn, overrides.row_accuracy_cap,
+                               overrides.row_accuracy_eq_rows, dual_sign_units, failures, stop);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }
@@ -3956,6 +3978,13 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
     }
 #endif
     active_set_kernel_ = on;
+}
+
+void SqpSolverImpl::use_elastic_multiplier_stop(bool on) {
+    if (solve_in_flight_) {
+        throw std::logic_error("SqpSolverImpl::use_elastic_multiplier_stop: a solve is in flight");
+    }
+    elastic_stop_on_ = on;
 }
 
 // THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
@@ -6534,6 +6563,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     kernel_counts_ = {};
+    elastic_stop_counts_ = {};
 #if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
     // second solve on this driver does what the first one did.
@@ -7793,7 +7823,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
             opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
             fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn,
-            dual_sign_units(), &inner_failures_);
+            dual_sign_units(), &inner_failures_, elastic_stop());
         mj.fallback_main_status = ires.status;
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE ---
@@ -8909,6 +8939,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
         SqpSolverImpl sub(phase_opts, SqpSolverImpl::RestorationSubDriverTag{});
         sub.stop_phase_on_qp_failure_ = stop_on_qp_failure;
+        sub.elastic_stop_on_ = elastic_stop_on_;
         sub.restoration_wrapper_ = &wrapper;
         sub.restoration_stall_ = &phase_stall;
         sub.restoration_stall_offset_ = st.out.counters.factorizations - phase_f_entry;
@@ -9121,6 +9152,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             // trace. Nothing here may throw over the exception in flight.
             try {
                 inner_failures_.fold(sub.inner_failures());
+                fold_elastic_stop_counts(sub);
                 fold_phase(sub.take_interrupted_result(), wrapper);
             } catch (...) {
             }
@@ -9129,6 +9161,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
         inner_failures_.fold(sub.inner_failures());
+        fold_elastic_stop_counts(sub);
         phase_stalled =
             phase_result.status == SolveStatus::kWorkLimit && sub.restoration_stall_fired_;
         return phase_result;
@@ -12241,11 +12274,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const ElasticLadderReport report =
             mj.fallback_report
                 ? std::move(*mj.fallback_report)
-                : run_elastic_ladder(
-                      *engine_, st.qp, elastic_seed_source, window, opts_, st.out.counters,
-                      std::nullopt, ipqp_trace_, elastic_rung_tier(),
-                      st.qn_bridge ? &*st.qn_bridge : nullptr, rung_accuracy.row_accuracy_cap,
-                      rung_accuracy.row_accuracy_eq_rows, dual_sign_units(), &inner_failures_);
+                : run_elastic_ladder(*engine_, st.qp, elastic_seed_source, window, opts_,
+                                     st.out.counters, std::nullopt, ipqp_trace_,
+                                     elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
+                                     rung_accuracy.row_accuracy_cap,
+                                     rung_accuracy.row_accuracy_eq_rows, dual_sign_units(),
+                                     &inner_failures_, elastic_stop());
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -12927,12 +12961,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // before the floor requests restoration. The step attains that least value only if the
     // penalty was high enough -- a finite-penalty elastic step trades objective against
     // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
-    // (ElasticLadderReport::weight_exhausted: the cap kElasticRhoMax reached with the last
-    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this
-    // step is the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the
+    // (ElasticLadderReport::weight_exhausted). With the multiplier stop on that can be a proof, at
+    // any weight, and it holds for every smaller radius: the box of a smaller radius lies in this
+    // one. Else it is the cap kElasticRhoMax reached with the last increase leaving the bound flat
+    // within kElasticWeightGainRel, which is evidence for "this step is the minimizer", not a
+    // proof: the l1 penalty is exact only beyond a threshold the
     // ladder does not compute, and a step pinned by the radius against a steep objective is flat in
     // the weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
-    // feasibility solve is made (it would cost a QP per refusal). BECAUSE it is only evidence,
+    // feasibility solve is made (it would cost a QP per refusal). BECAUSE it can be only evidence,
     // the trigger is an accelerator that may never produce an outcome the shrink route would
     // not: it fires only where the restoration ENTRY RULE would admit the request right now
     // (restoration_entry_admissible -- the one predicate `enter_restoration` also uses), else the

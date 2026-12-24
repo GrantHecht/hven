@@ -147,7 +147,11 @@
       "with a flat augmented objective the ladder ends at an arbitrary point of\n"                 \
       "many equally optimal ones, so turning it on there is a deliberate\n"                        \
       "trajectory choice rather than a free cost cut. No cheap runtime test\n"                     \
-      "separates the two cases.")                                                                  \
+      "separates the two cases.\n"                                                                 \
+      "\n"                                                                                         \
+      "This stop is no proof that a higher weight cannot help: a later rung can still have "       \
+      "less\n"                                                                                     \
+      "violation, so `elastic_funnel_restoration` does not read it as an exhausted penalty.")      \
     X(crash_basis, r_any(),                                                                        \
       "EXPERIMENTAL — no corpus win established.\n"                                                \
       "Seed a cold solve's first QP working set from the activity geometry at x0.\n"               \

@@ -220,7 +220,9 @@ numerically at a violated iterate; `refused_certificate` -- its infeasibility ce
 `ipqp_fallback` -- the certified fallback's rung A), `main_status` (the main QP's status, before the ladder -- not necessarily the row's `qp_status`, see below;
 on `ipqp_fallback` the interior-point tier's status at its escape),
 `rung_status` (the final rung's), `rho` (the final rung's penalty), `rungs` (climbed above the first), `closed`,
-`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted`, then (I19-1) `rho_0` (the
+`reduced`, `promises_f`, `slack_l1` (0 unless the final rung is optimal), `exhausted` (the ladder gave no
+usable step: its final rung is not optimal, is neither `closed` nor `reduced` nor `promises_f`, or its step is zero once
+projected onto the bounds; it does not say that the penalty is at its last value), then (I19-1) `rho_0` (the
 surviving ladder's first penalty: after a certified fallback's floor retry that is the floor, not the first
 attempt's value), `minor_iterations` and `factorizations` (the ladder's own QP work over every rung it
 solved; a certified fallback's floor retry includes its first ladder). The same object is the `message`
