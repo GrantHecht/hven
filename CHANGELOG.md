@@ -41,6 +41,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   the platform's sparse solver, never an exception. **Changed by this:** `diag(1, 1e-310)` and
   matrices like it, which the sparse solver used to answer after both shifted attempts had failed
   (with an infinite entry for the tiny line), are now answered by the first shifted attempt.
+  Some matrices with such a line, which the dense factorization answered directly, are now
+  answered by the shifted attempt too.
 - **Fixed: a QP subproblem with every variable on a bound could end a solve with
   `std::invalid_argument`** from the multiplier fit of the terminal certificate, which has then
   nothing to fit and is now refused before anything is factorized.
