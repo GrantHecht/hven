@@ -333,7 +333,7 @@ struct QpSolution {
 
     /// `x` is not the engine's: the call ended in an exception and gave no iterate, and a zero
     /// step stands in for it (detail/sqp/inner_boundary.h). Nothing may be concluded from its
-    /// value; above all the decrease the model predicts for it is NOT KNOWN, not 0.
+    /// value: the decrease the model predicts for it and its length are NOT KNOWN, not 0.
     bool x_stands_in = false;
 };
 

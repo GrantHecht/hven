@@ -241,7 +241,10 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         case StopReason::kNonFiniteIterate:
             return with_detail("numerical error", detail);
         case StopReason::kSubproblemFailure:
-            return "numerical error: the QP subproblem failed and its retry budget was spent";
+            // The detail: a subproblem that could not be built, which has no retry.
+            return detail.empty()
+                       ? "numerical error: the QP subproblem failed and its retry budget was spent"
+                       : with_detail("numerical error: the QP subproblem failed", detail);
         case StopReason::kRestorationRefused:
             return "numerical error: feasibility restoration was requested and could not be "
                    "serviced (a request from inside restoration, or the entry cap spent)";

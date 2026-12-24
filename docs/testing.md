@@ -1980,7 +1980,9 @@ nothing leaves `solve()`, that the message says so, that no infeasibility is cla
 claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`; and
 that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
 failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
-passes six of the places; the test holds which. The seam sits in the Apache-2.0 header that owns the
+passes six of the places; the test holds which. How long the step would have been that an exception
+left missing is not known, so the ladder tries a smaller region for it also where the walk's own
+failure, with a short step, would not. The seam sits in the Apache-2.0 header that owns the
 boundary (`inner_boundary.h`), and a library built without `HVEN_TESTING` has no trace of it.
 
 FAITHFUL FOR: what the driver does with an exception, and the engine state a finished solve leaves.

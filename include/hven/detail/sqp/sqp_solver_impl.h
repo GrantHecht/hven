@@ -642,7 +642,8 @@ inline constexpr double kRetryRegularizationCap = 1e-4;
 struct RetryRungInputs {
     std::uint8_t used = 0;      ///< Rungs already taken at this iterate (RetryRung bits).
     bool window_active = false; ///< The failed solve's trust-region window was active.
-    double step_inf = 0.0;      ///< ||qs.x||_inf of the failed solve (0 when unusable).
+    /// ||qs.x||_inf of the failed solve: 0 when unusable, infinite when not known (x_stands_in).
+    double step_inf = 0.0;
     double shrunk_radius = 0.0; ///< The radius R1 would shrink to.
     bool warm_nonempty = false; ///< The failed solve started from a non-empty working set.
     bool walk_owned = true;     ///< The walk answered the failed subproblem.

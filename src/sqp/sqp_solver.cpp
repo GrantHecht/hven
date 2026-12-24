@@ -10717,7 +10717,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // solved. BOUNDED: each rollback halves the radius and none is taken across the
     // floor; outside the full-step mode only. Otherwise -- no valid snapshot, the
     // floor, the mode -- the caller's exit stands.
-    auto roll_back_nonfinite_step = [&](const std::string *cause = nullptr) -> bool {
+    // `model_failed` is false where the model is finite and the solver's own code gave no
+    // subproblem at the point: no evaluation error is noted.
+    auto roll_back_nonfinite_step = [&](const std::string *cause = nullptr,
+                                        bool model_failed = true) -> bool {
         if (!st.rollback.valid || st.full_step_funnel != nullptr ||
             rejection_hits_floor(st.rollback.delta, st.rollback.step_inf)) {
             st.rollback.valid = false;
@@ -10726,9 +10729,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ++st.out.counters.nonfinite_step_rollbacks;
         // COUNTED AS A REJECTED EVALUATION, in the model's own words when
         // it threw.
-        note_evaluation_error(st.out.evaluation_errors,
-                              (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
-                                  "; the step to it was rolled back");
+        if (model_failed) {
+            note_evaluation_error(st.out.evaluation_errors,
+                                  (cause != nullptr ? *cause : describe_nonfinite_point(st, iter)) +
+                                      "; the step to it was rolled back");
+        }
         st.derivative_failure.clear();
         mj.row.qp_solved = false;
         mj.row.rolled_back = true;
@@ -11583,25 +11588,30 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         // The subproblem's own data and box pass when the screen refused the quasi-Newton lift;
         // the note a rollback records names that cause, not the Lagrangian gradient.
+        //
+        // AN EXCEPTION IN THE LIFT says nothing of the model, which is finite here: the solve
+        // ends as on any failed subproblem, its multipliers kept.
+        const bool lift_threw = inner_failures_.count > failures_before_screen;
         const std::string cause =
             mj.kkt.finite && subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
-                ? std::string(inner_failures_.count > failures_before_screen
-                                  ? "quasi-Newton model refused"
-                                  : "non-finite quasi-Newton model entry") +
+                ? std::string(lift_threw ? "quasi-Newton model refused"
+                                         : "non-finite quasi-Newton model entry") +
                       (at_start_point(st) ? std::string(" at the start point")
                                           : fmt::format(" at major {}", iter))
                 : describe_nonfinite_point(st, iter);
-        if (roll_back_nonfinite_step(&cause)) {
+        if (roll_back_nonfinite_step(&cause, !lift_threw)) {
             return MajorOutcome::kContinue;
         }
-        st.exit_reason =
-            at_start_point(st) ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate;
+        st.exit_reason = lift_threw           ? StopReason::kSubproblemFailure
+                         : at_start_point(st) ? StopReason::kNonFiniteStart
+                                              : StopReason::kNonFiniteIterate;
         st.exit_detail = cause;
         st.derivative_failure.clear();
-        ++st.out.counters.diagnostics.nonfinite_subproblems;
+        ++(lift_threw ? st.out.counters.diagnostics.qp_numerical_exits
+                      : st.out.counters.diagnostics.nonfinite_subproblems);
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
-            m.s = "non_finite";
+            m.s = lift_threw ? "numerical_error" : "non_finite";
             m.k = st.qp_failures_in_a_row;
             m.severity = MessageSeverity::kWarning;
             return m;
@@ -12234,7 +12244,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         in.used = st.retry_rungs_used;
         in.window_active =
             std::any_of(q.tr_active.begin(), q.tr_active.end(), [](bool b) { return b; });
-        in.step_inf = q.x.size() > 0 && q.x.allFinite() ? q.x.lpNorm<Eigen::Infinity>() : 0.0;
+        // The length of a step that stands in for one the engine did not give is not known: a
+        // smaller region is tried.
+        in.step_inf = q.x_stands_in                       ? std::numeric_limits<double>::infinity()
+                      : q.x.size() > 0 && q.x.allFinite() ? q.x.lpNorm<Eigen::Infinity>()
+                                                          : 0.0;
         in.shrunk_radius = shrunk_radius(st.delta);
         in.warm_nonempty = st.last_solve_warm_nonempty;
         in.walk_owned = mj.walk_owns_this_qp;

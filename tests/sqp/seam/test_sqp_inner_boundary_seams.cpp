@@ -467,7 +467,9 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
 
 // A WALK THAT ENDED IN AN EXCEPTION TAKES THE LADDER OF THE WALK'S OWN FAILURE. The same solve with
 // the same walk subproblem lost, once to an exception and once to the walk's numerical failure:
-// the rungs, the routed failures and the end are the same, bit for bit. The start point is
+// the rungs, the routed failures and the end are the same, bit for bit, where the region held the
+// step. Where the step was shorter than half the region the walk's own failure leaves the shrink
+// out, and a converted walk, whose step's length is not known, takes it. The start point is
 // feasible.
 TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
     const auto line = []() -> std::unique_ptr<TwoVariableModel> {
@@ -479,6 +481,7 @@ TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
     Arranged setups[] = {{"line", line, quiet(), [] {}, {}, {}},
                          {"circle", circle, quiet(), [] {}, {}, {}}};
     for (Arranged &s : setups) {
+        s.options.trust_region_initial = 0.03125;   // shorter than the first step to the solution
         s.options.advanced.qp_failure_step = false; // a zero step is never offered as a trial
         const SeamReset guard;
         const std::unique_ptr<TwoVariableModel> model = s.model();
@@ -486,6 +489,8 @@ TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
         ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
         const int walks = calls(InnerPlace::kWalk, false);
         ASSERT_GE(walks, 1);
+        int held = 0;
+        int short_steps = 0;
         for (int k = 0; k < walks; ++k) {
             SCOPED_TRACE(::testing::Message() << s.name << ", walk " << k + 1);
             const SqpResult failed = solve(s, *model, [&] {
@@ -501,24 +506,34 @@ TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
                 Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
             });
             ASSERT_EQ(Throw::thrown, 1);
-            EXPECT_EQ(calls(InnerPlace::kWalk, false), walks_failed);
             EXPECT_EQ(converted.status, SolveStatus::kOptimal) << converted.message;
-            EXPECT_EQ(converted.status, failed.status);
-            EXPECT_EQ(converted.iterations, failed.iterations);
-            EXPECT_EQ(converted.f, failed.f);
-            EXPECT_TRUE(converted.x == failed.x);
-            EXPECT_TRUE(converted.lambda == failed.lambda);
+            EXPECT_EQ(failed.status, SolveStatus::kOptimal) << failed.message;
             EXPECT_EQ(converted.counters.qp_failures_routed, 1);
             EXPECT_EQ(failed.counters.qp_failures_routed, 1);
-            EXPECT_EQ(converted.counters.rejected_steps, failed.counters.rejected_steps);
             const auto rungs = [](const SqpResult &r) {
                 const auto &d = r.counters.diagnostics;
                 return std::array<Index, 5>{d.qp_retry_rung_shrink, d.qp_retry_rung_cold,
                                             d.qp_retry_rung_algebra, d.qp_retry_rung_regularization,
                                             d.qp_numerical_exits};
             };
+            // How far the missing step would have gone is not known: a smaller region, always.
+            EXPECT_EQ(rungs(converted), (std::array<Index, 5>{1, 0, 0, 0, 1}));
+            if (failed.counters.diagnostics.qp_retry_rung_shrink == 0) {
+                ++short_steps;
+                EXPECT_NEAR(converted.f, healthy.f, 1e-8);
+                continue;
+            }
+            ++held;
             EXPECT_EQ(rungs(converted), rungs(failed));
+            EXPECT_EQ(calls(InnerPlace::kWalk, false), walks_failed);
+            EXPECT_EQ(converted.iterations, failed.iterations);
+            EXPECT_EQ(converted.f, failed.f);
+            EXPECT_TRUE(converted.x == failed.x);
+            EXPECT_TRUE(converted.lambda == failed.lambda);
+            EXPECT_EQ(converted.counters.rejected_steps, failed.counters.rejected_steps);
         }
+        EXPECT_GE(held, 1) << "premise: the region holds a walk's step";
+        EXPECT_GE(short_steps, 1) << "premise: and leaves another one free";
     }
 }
 
@@ -527,38 +542,94 @@ TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
 // that predicts a decrease of 0 it would end kStalled, at the trust region's floor, which says that
 // the model promises nothing more. Nor are two such attempts the same failure repeated.
 TEST(SqpInnerBoundarySeam, AWalkThatAlwaysThrowsIsNotAStall) {
-    for (const bool feasible : {true, false}) {
-        for (const int skip : {0, 1}) {
-            SCOPED_TRACE(::testing::Message() << "feasible " << feasible << ", from " << skip + 1);
-            const Arranged s{"line",
-                             [&]() -> std::unique_ptr<TwoVariableModel> {
-                                 if (skip == 0) {
-                                     return std::make_unique<LineProblem>(1.0,
-                                                                          feasible ? 1.0 : 0.0);
-                                 }
-                                 return std::make_unique<CircleProblem>();
-                             },
-                             quiet(),
-                             [] {},
-                             {},
-                             {}};
-            const SeamReset guard;
-            const std::unique_ptr<TwoVariableModel> model = s.model();
-            const SqpResult r = solve(s, *model, [&] {
-                Throw::place = InnerPlace::kWalk;
-                Throw::skip = skip;
-                Throw::times = -1;
-                Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
-            });
-            EXPECT_GE(Throw::thrown, 2) << "the ladder ran";
-            EXPECT_EQ(r.counters.diagnostics.trust_region_floor_exits, 0);
-            EXPECT_EQ(r.counters.diagnostics.qp_retry_replays, 0);
-            EXPECT_NE(r.status, SolveStatus::kStalled) << r.message;
-            if (skip == 0 && feasible) {
-                EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
-                EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
-            }
+    const struct {
+        const char *name;
+        std::function<std::unique_ptr<TwoVariableModel>()> model;
+        bool feasible;
+        int skip;
+    } arms[] = {
+        {"feasible start", [] { return std::make_unique<LineProblem>(1.0, 1.0); }, true, 0},
+        {"infeasible start", [] { return std::make_unique<LineProblem>(1.0, 0.0); }, false, 0},
+        {"from the second on", [] { return std::make_unique<CircleProblem>(); }, false, 1}};
+    for (const auto &[name, make, feasible, skip] : arms) {
+        SCOPED_TRACE(name);
+        const Arranged s{name, make, quiet(), [] {}, {}, {}};
+        const SeamReset guard;
+        const std::unique_ptr<TwoVariableModel> model = s.model();
+        const SqpResult r = solve(s, *model, [&] {
+            Throw::place = InnerPlace::kWalk;
+            Throw::skip = skip;
+            Throw::times = -1;
+            Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
+        });
+        EXPECT_GE(Throw::thrown, 2) << "the ladder ran";
+        EXPECT_EQ(r.counters.diagnostics.trust_region_floor_exits, 0);
+        EXPECT_EQ(r.counters.diagnostics.qp_retry_replays, 0);
+        EXPECT_NE(r.status, SolveStatus::kStalled) << r.message;
+        if (feasible) {
+            EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
         }
+    }
+}
+
+// AN EXCEPTION IN THE QUASI-NEWTON LIFT OF THE MAIN SUBPROBLEM says nothing of the model, which is
+// finite: the solve ends for the subproblem's sake, with the multipliers it had, or takes the last
+// step back; no evaluation of the model is noted as failed.
+TEST(SqpInnerBoundarySeam, AConvertedLiftIsNotANonFiniteModel) {
+    Arranged s{"lift", [] { return std::make_unique<CircleProblem>(); }, quiet(), [] {}, {}, {}};
+    s.options.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    s.options.advanced.max_lbfgs_full_memory_dimension = 0;
+    const SeamReset guard;
+    const std::unique_ptr<TwoVariableModel> model = s.model();
+    const SqpResult healthy = solve(s, *model, [] {});
+    ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
+    ASSERT_GE(calls(InnerPlace::kQuasiNewton, false), 3);
+    const struct {
+        int skip, times;
+        Index rollbacks;
+        SolveStatus status;
+    } arms[] = {{0, 1, 0, SolveStatus::kNumericalError},
+                {1, 1, 1, SolveStatus::kOptimal},
+                {1, -1, 1, SolveStatus::kNumericalError},
+                {2, -1, 1, SolveStatus::kNumericalError}};
+    for (const auto &a : arms) {
+        SCOPED_TRACE(::testing::Message() << "from lift " << a.skip + 1 << ", " << a.times);
+        struct Sink final : TraceSink {
+            std::string failure;
+            void on_message(const MessageTraceEvent &e) override {
+                if (e.kind == MessageKind::kSubproblemFailure) {
+                    failure += e.s.value_or("nothing");
+                }
+            }
+        } sink;
+        const SqpResult r = solve(
+            s, *model,
+            [&] {
+                Throw::place = InnerPlace::kQuasiNewton;
+                Throw::skip = a.skip;
+                Throw::times = a.times;
+                Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
+            },
+            &sink);
+        EXPECT_EQ(r.status, a.status) << r.message;
+        EXPECT_EQ(r.counters.nonfinite_step_rollbacks, a.rollbacks);
+        EXPECT_EQ(r.evaluation_errors.count, 0) << r.evaluation_errors.last_message;
+        EXPECT_EQ(r.counters.diagnostics.nonfinite_subproblems, 0);
+        if (a.status == SolveStatus::kOptimal) {
+            EXPECT_NEAR(r.f, healthy.f, 1e-6);
+            continue;
+        }
+        EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
+        EXPECT_EQ(r.counters.diagnostics.qp_numerical_exits, 1);
+        EXPECT_EQ(sink.failure, "numerical_error");
+        if (a.skip == 2) { // back at the second point, which has a subproblem's prices
+            EXPECT_GT(std::abs(r.lambda(0)), 1e-3);
+        }
+        EXPECT_NE(r.message.find("the QP subproblem failed: quasi-Newton model refused at "),
+                  std::string::npos)
+            << r.message;
+        EXPECT_NE(r.message.find("an engine's refusal"), std::string::npos) << r.message;
     }
 }
 

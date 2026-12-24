@@ -293,7 +293,8 @@ enum class StopReason {
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
-    /// was spent. Verdict kNumericalError (kAcceptable at an acceptable point), or
+    /// was spent, or an exception ended the building of its quasi-Newton form, which
+    /// is not retried. Verdict kNumericalError (kAcceptable at an acceptable point), or
     /// kInfeasible (uncertified) for an infeasible subproblem. A QP stopped by its
     /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
