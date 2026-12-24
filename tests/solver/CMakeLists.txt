@@ -32,6 +32,7 @@ set(_hven_solver_sources
     test_status_mapping.cpp
     test_validate_refusals.cpp
     test_solver_move.cpp
+    test_solver_reentry.cpp
     test_stop_token.cpp
     test_qp_subproblems_doc.cpp
     test_threads.cpp

@@ -4209,7 +4209,7 @@ void SqpSolverImpl::attach_ledger(Ledger *ledger, std::string label_prefix) {
 }
 
 void SqpSolverImpl::set_options(SqpOptions o) {
-    if (solve_in_flight_) {
+    if (solve_in_flight_ || public_solve_in_flight_) {
         throw std::logic_error(
             "SqpSolver::set_options: a solve is in flight on this driver; options may only be "
             "replaced between calls");
@@ -4331,12 +4331,26 @@ SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
 // (or the `fmt/color.h` it pulls) to destroy a driver.
 SqpSolverImpl::~SqpSolverImpl() = default;
 
+// A second solve on this driver would run through the running one's QP engines,
+// counters, clock and callback state.
+PublicSolveScope SqpSolverImpl::enter_public_solve() {
+    refuse_public_solve_in_flight();
+    return PublicSolveScope(public_solve_in_flight_);
+}
+
+void SqpSolverImpl::refuse_public_solve_in_flight() const {
+    if (public_solve_in_flight_) {
+        throw std::logic_error("SqpSolver::solve: a solve is in flight on this driver; another may "
+                               "only be started between calls");
+    }
+}
+
 void SqpSolverImpl::attach_trace(TraceSink *sink) {
     // BETWEEN SOLVES ONLY, on `set_options`' rule: the effective
     // sink is composed at solve entry and fixed for the solve, so a change made
     // mid-solve -- from inside a callback -- could not take effect in it. This
     // says so rather than silently deferring.
-    if (solve_in_flight_) {
+    if (solve_in_flight_ || public_solve_in_flight_) {
         throw std::logic_error(
             "SqpSolver::attach_trace: a solve is in flight on this driver; the trace sink may "
             "only be replaced between calls");
@@ -5404,10 +5418,11 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // (1) solve_impl is the SINGLE site the flag is set from, and
     // (2) the restoration phase runs on a DISTINCT nested SqpSolver object
     // (see allow_restoration_), so it never re-enters this object's guard. A
-    // bool is exact under both. Should a future path ever re-enter solve_impl
-    // on the SAME driver, the inner scope's exit would clear the flag while the
-    // outer solve is still running -- at which point this must become a depth
-    // counter, not a flag.
+    // bool is exact under both, and the public handle refuses a second solve on
+    // the SAME driver (enter_public_solve). Should a path that does not come
+    // through the handle ever re-enter solve_impl on it, the inner scope's exit
+    // would clear the flag while the outer solve is still running -- at which
+    // point this must become a depth counter, not a flag.
     struct SolveInFlightGuard {
         bool &flag_;
         explicit SolveInFlightGuard(bool &f) : flag_(f) { flag_ = true; }

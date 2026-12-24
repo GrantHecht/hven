@@ -54,6 +54,39 @@ reads the first level-2 heading as the release's version. At the release it beco
   - *On Windows* `STRICT` itself changed, from `/fp:strict` to `/fp:precise`, so that the mode means the
     same everywhere.
 
+#### Both engines
+
+- **Fixed: `solve()` called on a solver from inside its own running solve is now refused.**
+  - `SqpSolver`: refused; before, such a call could return a wrong result. Made from inside the
+    model's gradient or Hessian evaluation it could change the running solve's answer, in rare
+    cases to `optimal` at a point that is not stationary. Made from the iteration callback it was
+    not seen to change the answer, only the reported work counts and the order of the multipliers
+    in later iteration events.
+  - `IpmSolver`: refused; before, such a call could crash. The running solve read a null pointer at
+    its next factorization, at default options, whichever `Problem` the second call was given.
+
+  Every `solve()` overload now throws `std::logic_error` ("a solve is in flight on this solver")
+  when it is called from the solver's own callback, KKT hook, trace sink or model. It refuses before
+  it changes anything: a solve whose callback catches the exception goes on as if the call had not
+  been made, and one whose callback does not catch it ends as with any other exception from a
+  callback. Stopping a solve through its stop token, and replacing the callback from inside a
+  callback, work as before.
+
+  `set_options` and `attach_trace` were already refused during the iterations. They are now refused
+  during the whole solve, also while it reads the model's declaration (`bounds()`, the structures)
+  and in the sink's `on_solve_end`. Before, options changed from `bounds()` were accepted: with
+  another `common.infinite_bound` the running `IpmSolver` solve threw, and an `SqpSolver` solve went
+  on under the new options.
+
+  For a solve inside a solve use a second solver with a second `Problem`. A `Problem` serves one
+  running solve at a time; a second solver on the same `Problem` is not refused and can still make
+  the running solve fail or return a wrong result.
+
+- **Changed: `set_options` and `attach_trace` called from a trace sink's `on_solve_end` now throw.**
+  Both were accepted there before. They now throw `std::logic_error`, as during the rest of the
+  solve, and if your sink does not catch it, the exception leaves `solve()` and you get no result.
+  Call them after `solve()` has returned.
+
 #### QP
 
 - **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,

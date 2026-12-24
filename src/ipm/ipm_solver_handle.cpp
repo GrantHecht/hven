@@ -113,6 +113,9 @@ IpmResult IpmSolver::solve(Problem &problem, ConstVecRef x0_in, const WarmStart 
                            SolveBudget budget) {
     const Vec x0 = x0_in;
     IpmSolverImpl &engine = impl();
+    // Before any state is touched, and outside the try: a refused call leaves the
+    // running solve, its problem's tallies and last_result() as they were.
+    const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(IpmResult{});
     // The tally restarts BEFORE the program is built: the build of a program
     // from an internal model that declares no sparsity structure evaluates it

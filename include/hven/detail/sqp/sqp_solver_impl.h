@@ -37,6 +37,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/solver/solve_in_flight.h>
 #include <hven/detail/sqp/asked_subproblems.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
@@ -1642,6 +1643,18 @@ class SqpSolverImpl {
     /// @throws std::logic_error if a solve is in flight on this driver.
     void attach_trace(TraceSink *sink);
 
+    /// @brief Marks a public solve() as running, for the scope returned. The
+    ///        public handle calls it before it touches any state.
+    /// @throws std::logic_error if one is running on this driver already: a
+    ///         solve started from inside its own user code (a callback, a sink or
+    ///         the model).
+    [[nodiscard]] PublicSolveScope enter_public_solve();
+
+    /// @brief That refusal alone, for a caller that would change something before
+    ///        its first solve (run_continuation poses the model first).
+    /// @throws std::logic_error if a public solve is running on this driver.
+    void refuse_public_solve_in_flight() const;
+
     // --- The shared per-iteration callback ---
     /// @brief Installs the per-iteration callback both engines take.
     ///
@@ -3234,6 +3247,10 @@ class SqpSolverImpl {
     // restoration is not like this: it runs in place on the one solver. Its own
     // guard comment says so.)
     bool solve_in_flight_ = false;
+
+    // Has a public solve() of this driver not returned yet? Wider than the flag
+    // above (see detail/solver/solve_in_flight.h); read by enter_public_solve().
+    bool public_solve_in_flight_ = false;
 
     // See attach_ledger's doc comment above for the whole contract;
     // nullptr (ledger_) is "off", exactly like QpEngine's own ledger_.

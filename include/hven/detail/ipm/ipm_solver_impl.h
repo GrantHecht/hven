@@ -40,6 +40,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/solver/solve_in_flight.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/ipm/ipm_solver.h>
@@ -717,6 +718,13 @@ class IpmSolverImpl {
         this->iteration_payload_ = kDefaultIterationPayload;
         this->iteration_scope_ = CallbackScope::kTopLevel;
     }
+
+    /// @brief Marks a public solve() as running, for the scope returned. The
+    ///        public handle calls it before it touches any state.
+    /// @throws std::logic_error if one is running on this solver already: a
+    ///         solve started from inside its own user code (a callback, a hook, a
+    ///         sink or the model).
+    [[nodiscard]] PublicSolveScope enter_public_solve();
 
     // --- The interior-point-only KKT hook ---
     /// Installs the per-iteration KKT hook. The vectors and matrix it receives
@@ -1698,6 +1706,10 @@ class IpmSolverImpl {
     // it never re-enters a public entry point -- not because it runs on some
     // other object.
     bool solve_in_flight_ = false;
+
+    // Has a public solve() of this solver not returned yet? Wider than the flag
+    // above (see detail/solver/solve_in_flight.h); read by enter_public_solve().
+    bool public_solve_in_flight_ = false;
 
     /// Has the per-iteration callback asked this call to stop? Set by
     /// fire_iteration_event when the callback returns kStop, cleared once per

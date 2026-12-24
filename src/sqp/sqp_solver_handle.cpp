@@ -107,6 +107,9 @@ void finish_interrupted_result(SqpSolverImpl &engine, const Problem &problem,
 template <class Entry>
 SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
                    const SolveBudget &budget, Entry &&entry) {
+    // Before any state is touched, and outside the try: a refused call leaves the
+    // running solve, its problem's tallies and last_result() as they were.
+    const detail::PublicSolveScope in_flight = engine.enter_public_solve();
     engine.set_last_result(SqpResult{});
     try {
         const detail::SqpTarget target = detail::ProblemAccess::sqp_target(

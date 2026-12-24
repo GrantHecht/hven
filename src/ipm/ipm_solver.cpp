@@ -307,13 +307,24 @@ bool hven::detail::IpmSolverImpl::kkt_analysis_due() const {
 // block and the end block) closes what a re-entrant call could still have done
 // between the null check and the call, or between two emits of one pair.
 void hven::detail::IpmSolverImpl::attach_trace(TraceSink *sink) {
-    if (this->solve_in_flight_) {
+    if (this->solve_in_flight_ || this->public_solve_in_flight_) {
         throw std::logic_error(
             "IpmSolver::attach_trace: a solve is in flight on this solver; the trace "
             "sink may only be replaced between calls");
     }
     user_trace_ = sink;
     trace_ = sink;
+}
+
+// A second solve on this object would overwrite the running one's iterate, KKT
+// factorization and result, and unbind its program (`nlp_`) when it returns.
+hven::detail::PublicSolveScope hven::detail::IpmSolverImpl::enter_public_solve() {
+    if (this->public_solve_in_flight_) {
+        throw std::logic_error(
+            "IpmSolver::solve: a solve is in flight on this solver; another may only be started "
+            "between calls");
+    }
+    return PublicSolveScope(this->public_solve_in_flight_);
 }
 
 // THE SQP DRIVER'S OWN attach_ledger, in shape and in every rule -- see the
@@ -985,7 +996,7 @@ hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(op
 // nothing is silently ignored, and every other field goes on taking effect on
 // the next solve exactly as before.
 void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
-    if (this->solve_in_flight_)
+    if (this->solve_in_flight_ || this->public_solve_in_flight_)
         throw std::logic_error(
             "IpmSolver::set_options: a solve is in flight on this solver; options may "
             "only be replaced between calls");

@@ -105,7 +105,7 @@ class IpmSolver {
     /// effect on the next solve.
     /// @throws std::invalid_argument if `o` fails validation.
     /// @throws std::logic_error if a solve is in flight (a call from inside a
-    ///         callback).
+    ///         callback, the KKT hook, a trace sink or the model).
     void set_options(IpmOptions o);
 
     /// True when `problem`'s interior-point transcription is the one the solver's
@@ -121,6 +121,18 @@ class IpmSolver {
     /// The problem is borrowed for the call and released on every exit, a throw
     /// included. Its per-solve re-read runs first (model/problem.h). `lambda` and
     /// `g` on the result are in the problem's row space.
+    ///
+    /// Re-entrant use is refused: a solve started on this solver from inside its
+    /// own running solve (a callback, the KKT hook, a trace sink or the model) throws and
+    /// leaves that solve as it was. A refusal the user code does not catch ends the
+    /// running solve like any other exception of user code; inside a model function it
+    /// is not taken for a rejected trial point. Concurrent use stays unsupported.
+    ///
+    /// `problem` serves one running solve at a time. While this solve runs, no other
+    /// solver may solve the same `Problem`, from inside this solve's callbacks or model
+    /// either: that is not refused, and this solve can then fail or report a wrong
+    /// answer, `kOptimal` at a point that is not optimal included. For a solve inside a
+    /// solve use a second solver with a second `Problem`.
     ///
     /// @param problem The problem; borrowed.
     /// @param x0     The start point, in the problem's variable space.
@@ -164,6 +176,8 @@ class IpmSolver {
     ///         disagree or are not at the declared width, a duplicated,
     ///         unreadable or mis-sized polish extension, or a declaration stamp
     ///         that is not this problem's.
+    /// @throws std::logic_error if a solve is in flight on this solver, before
+    ///         any state is touched.
     /// @throws hven::EvaluationError if the model throws one at the
     ///         start point, up to the first iteration's evaluation there. At a
     ///         trial point it is a rejected trial, never
@@ -200,8 +214,9 @@ class IpmSolver {
     /// Its evaluation-derived fields are unmeasured (`g` empty, `f` and the
     /// shared diagnostics NaN): the exception may have arrived mid-evaluation.
     /// A `solve()` that returns leaves it empty (default-constructed): the
-    /// returned value is the result. Cleared at the start of every `solve()`;
-    /// default-constructed before the first solve.
+    /// returned value is the result. Cleared at the start of every `solve()`
+    /// (a refused re-entrant call leaves it alone); default-constructed before
+    /// the first solve.
     /// @throws std::logic_error on a moved-from solver.
     const IpmResult &last_result() const;
 
@@ -287,8 +302,8 @@ class IpmSolver {
     /// sink the caller attaches itself prints in addition to that one: a hand-built
     /// `ConsoleTraceSink` together with a non-silent `common.verbosity` prints twice.
     /// @throws std::logic_error if a solve is in flight. The composition is
-    ///         fixed for the solve, so a call from inside a callback, a hook or
-    ///         a sink could not take effect in it.
+    ///         fixed for the solve, so a call from inside a callback, a hook, a
+    ///         sink or the model could not take effect in it.
     void attach_trace(TraceSink *sink);
 
     /// Attaches a ledger; `nullptr` detaches. One `IpmSolveRecord` is written
