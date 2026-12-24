@@ -242,6 +242,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   bound but not on it).
     Where that term is all that keeps a point from passing, a step onto a bound that is within the
     no-motion tolerance is now taken instead of being replaced by a zero step.
+    Where only that term keeps a point from passing, the solver first tries the point with those
+    variables moved onto their bounds, at the cost of one evaluation; if it ends there, the returned
+    `x` differs from the point the iteration held by at most `feasibility_tol` in each moved
+    variable (read in the solve's units or in yours), a warm start can report 0 iterations with another `x`
+    than the one given, and the message says so.
   - *For you:* some solves take more iterations or end at another point, and a solve that ended
     `optimal` at its start can now move. Where the objective is too coarse to show the gain, a
     solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable

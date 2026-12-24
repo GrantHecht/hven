@@ -281,6 +281,10 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
     `n_r` the inequality rows with a positive multiplier and slack. On a scaled solve replace
     `optimality_tol ||d||_1` by `optimality_tol sum_j max(1, S_j) |d_j|`, with `S_j` below. It
     says nothing about curvature.
+  - Where only the bounds' products keep a point from passing, the variables that exceed the
+    tolerance are first moved onto their bounds and the whole test is read there, at one
+    evaluation. The moved point is returned if it passes and is not worse in both `f` and
+    feasibility; the message then says that variables were moved.
   - The result's `complementarity` field is a different reading of the same point: two-sided, and
     at any distance (`include/hven/solver/solve_result.h`), so it can exceed the tolerance at an
     `optimal` solve. `SqpResult::convergence` holds what the test compared.

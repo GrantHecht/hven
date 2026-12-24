@@ -3050,6 +3050,20 @@ QpSolution detail::certified_feasibility_fallback(
 
 namespace {
 
+// The stop detail of a converged solve whose returned point was moved. It is kept where that
+// verdict is then withdrawn. The distance is the activity test's: feasibility_tol in the solve's
+// units or in the caller's, so in the caller's up to the column factor times it.
+constexpr const char *kMovedOntoBoundsNote =
+    "variables at a bound within the activity tolerance (feasibility_tol, in the solve's units or "
+    "in yours) were moved onto it";
+
+std::string keeping_the_move_note(std::string why, const std::string &held) {
+    if (held.find(kMovedOntoBoundsNote) != std::string::npos) {
+        why += std::string("; ") + kMovedOntoBoundsNote;
+    }
+    return why;
+}
+
 // The QP dump configuration the walk engines of a solve are given; `solver_id` names the driver
 // (a restoration sub-driver carries its parent's).
 QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
@@ -6170,6 +6184,10 @@ struct SqpSolverImpl::SolveState {
     // Which caller-unit test refused the major the stall exit ended on (its stop detail).
     bool guard_stall_stationarity = false;
     bool guard_stall_complementarity = false;
+    // THE MOVE ONTO THE BOUNDS (try_move_onto_bounds): the last x and multipliers it was tried
+    // at, and whether the returned point is a moved one.
+    Vec bound_move_x, bound_move_lambda_e, bound_move_lambda_i;
+    bool moved_onto_bounds = false;
     // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
     // seam back to the identity for the length of one evaluation, and a
     // reference would alias the member being overwritten. Empty and free when
@@ -11579,6 +11597,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // THE GUARD'S STALL ends the solve on the limits' terms: never costing an answer
     // already found, never buying another major.
     const bool guard_stall_exhausted = !mj.converged && st.guard_stalled;
+    // THE MOVE ONTO THE BOUNDS, after the work limits are polled: where only the bounds' price
+    // times distance keeps x from passing, the variables it charges are moved onto their sides
+    // and the whole test decides there. It costs one evaluation and no major.
+    if (!mj.converged && !st.interrupted && !token_stop && !probe_exhausted && !work_exhausted &&
+        !stall_exhausted && !time_exhausted && !guard_stall_exhausted &&
+        iter + st.out.counters.restoration_iters < st.eff_max_iter &&
+        try_move_onto_bounds(st, mj, seam)) {
+        measure_iterate();
+        mj.converged = true;
+    }
     if (mj.converged || st.interrupted || token_stop || probe_exhausted || work_exhausted ||
         stall_exhausted || time_exhausted || guard_stall_exhausted ||
         iter + st.out.counters.restoration_iters >= st.eff_max_iter) {
@@ -14072,6 +14100,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
                 // complementarity, or both, at the major that completed the window.
                 std::string guard_detail;
+                if (mj.converged && st.moved_onto_bounds) {
+                    guard_detail = kMovedOntoBoundsNote;
+                }
                 if (guard_stall) {
                     const char *stationarity = "a stationarity component stayed above "
                                                "optimality_tol both absolutely and relative to "
@@ -15202,9 +15233,11 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
                 stationary_within(tier.acceptable_stationarity_tol) &&
                 (!caller_units || complementary_within(tier.acceptable_complementarity_tol));
             publish_stop(StopReason::kNone,
-                         fmt::format("the {} exceeds optimality_tol at the returned inequality "
-                                     "multipliers, whose negative entries were set to zero",
-                                     stationary ? "complementarity" : "stationarity"));
+                         keeping_the_move_note(
+                             fmt::format("the {} exceeds optimality_tol at the returned inequality "
+                                         "multipliers, whose negative entries were set to zero",
+                                         stationary ? "complementarity" : "stationarity"),
+                             stop_detail_));
             out.status = acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
             attach_best_iterate(*finish_state_, out.status, out);
         }
@@ -15224,7 +15257,7 @@ void SqpSolverImpl::settle_verdict(SqpResult &out, bool verdict_measured, const 
                (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kAcceptable ||
                 rests_on_rows(out.status))) {
         out.status = SolveStatus::kNumericalError;
-        publish_stop(StopReason::kNonFiniteIterate, why);
+        publish_stop(StopReason::kNonFiniteIterate, keeping_the_move_note(why, stop_detail_));
         out.infeasibility_certified = false;
         out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
         if (!out.best_iterate) {
@@ -15445,6 +15478,75 @@ bool SqpSolverImpl::projected_step_passes(SolveState &st, AssemblyEvalSeam &seam
     return ev.all_finite &&
            read_test(st, seam, ev, x_new, measure_kkt(seam, ev, x_new, lambda_e, qs.lambda_i),
                      lambda_e, qs.lambda_i) == detail::TestReading::kPasses;
+}
+
+bool SqpSolverImpl::try_move_onto_bounds(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
+    if (!mj.kkt.finite || read_test(st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i) !=
+                              detail::TestReading::kBoundProductsOnly) {
+        return false;
+    }
+    // AT MOST ONE ATTEMPT PER POINT AND MULTIPLIERS: a dropped move is not tried again.
+    const auto same = [](const Vec &a, const Vec &b) {
+        return a.size() == b.size() && (a.array() == b.array()).all();
+    };
+    if (st.bound_move_x.size() > 0 && same(st.bound_move_x, st.x) &&
+        same(st.bound_move_lambda_e, st.lambda_e) && same(st.bound_move_lambda_i, st.lambda_i)) {
+        return false;
+    }
+    st.bound_move_x = st.x;
+    st.bound_move_lambda_e = st.lambda_e;
+    st.bound_move_lambda_i = st.lambda_i;
+
+    // The variables whose own product exceeds the tolerance, over the solve's active set and, on
+    // a scaled solve, over the caller's, in the caller's units too.
+    const bool differ = caller_units_differ(st);
+    const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+    const double tol = opts_.common.optimality_tol;
+    Vec caller_products;
+    if (differ) {
+        caller_products =
+            caller_optimal_verdict(st, seam, st.ev, st.x, mj.kkt, st.lambda_e, st.lambda_i, tol)
+                .stationarity.bound_products;
+    }
+    Vec x_moved = st.x;
+    for (Index j = 0; j < st.x.size(); ++j) {
+        const double own = mj.kkt.bound_products(j);
+        const bool in_caller_units =
+            caller_products.size() == st.x.size() && std::max(own, caller_products(j)) / objf > tol;
+        if (own > tol || in_caller_units) {
+            x_moved(j) = mj.kkt.grad_lag(j) > 0.0 ? seam.lower()(j) : seam.upper()(j);
+        }
+    }
+    NlpEval ev = trial_full(seam, x_moved, st.lambda_e, st.lambda_i, st.out.evaluation_errors,
+                            "at the point moved onto its bounds");
+    ++st.out.counters.evals_full;
+    if (!ev.all_finite) {
+        return false;
+    }
+    SqpKkt kkt = measure_kkt(seam, ev, x_moved, st.lambda_e, st.lambda_i);
+    // A POINT THAT PASSES CAN STILL BE WORSE: a move within the feasibility tolerance at a large
+    // row multiplier can raise both f and the violation. Such a point is dropped.
+    const auto violation = [&](const NlpEval &e, const Vec &x, const SqpKkt &k) {
+        return differ ? caller_scale_row_measures(seam.lower(), seam.upper(), e, x,
+                                                  st.solve_scaling, column_units_)
+                            .feasibility
+                      : k.feasibility;
+    };
+    if (read_test(st, seam, ev, x_moved, kkt, st.lambda_e, st.lambda_i) !=
+            detail::TestReading::kPasses ||
+        (ev.f > st.ev.f && violation(ev, x_moved, kkt) > violation(st.ev, st.x, mj.kkt))) {
+        return false;
+    }
+    st.x = std::move(x_moved);
+    st.ev = std::move(ev);
+    st.derivative_failure.clear();
+    st.rollback.valid = false; // the iterate moved by other means than a commit
+    st.subproblem_is_stale = true;
+    st.moved_onto_bounds = true;
+    // Not the caller's start point any more: a later failure here is not the start's to rethrow.
+    st.at_start = false;
+    mj.kkt = std::move(kkt);
+    return true;
 }
 
 bool SqpSolverImpl::caller_units_differ(const SolveState &st) const {

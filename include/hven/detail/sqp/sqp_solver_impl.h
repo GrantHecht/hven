@@ -3075,6 +3075,14 @@ class SqpSolverImpl {
     ///        `evals_full`; false without one where p is zero. Asked where only the bounds'
     ///        products keep x from passing: such a step is then committed, not replaced by zero.
     bool projected_step_passes(SolveState &st, AssemblyEvalSeam &seam, const QpSolution &qs);
+    /// @brief THE MOVE ONTO THE BOUNDS: where only the bounds' price times distance keeps the
+    ///        major's x from passing (read_test), moves every variable whose own product exceeds
+    ///        optimality_tol onto the side its price pays for and evaluates there once. Adopts the
+    ///        point (x, its evaluation and `mj.kkt`; the multipliers stay) when the whole test
+    ///        passes at it and it is not worse than x in both f and feasibility. At most one
+    ///        attempt per point and multipliers.
+    /// @return True when the point was adopted; it then passes the convergence test.
+    bool try_move_onto_bounds(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
     /// @brief Is this solve scaled (the row/objective layer installed, or column factors)? The
     ///        optimal tier's caller-unit half applies exactly then; an unscaled solve's engine
     ///        units are the caller's.

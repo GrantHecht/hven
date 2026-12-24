@@ -10,6 +10,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,7 +18,9 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
+#include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
@@ -391,6 +394,227 @@ TEST_P(SqpBoundComplementarity, AGainBelowTheSpacingOfTheObjectiveIsNoFalseWord)
         EXPECT_LE(1e5 * r.x(0), SqpTerminationOptions{}.acceptable_complementarity_tol)
             << r.message;
     }
+}
+
+// THE MOVE ONTO THE BOUNDS. One spacing of 1e8 is 1.5e-8, a product of 0.15 at price 1e7, and the
+// gain is at the rounding of f = 1e15: no step has to be judged, the point is moved and the test
+// passes there.
+TEST_P(SqpBoundComplementarity, AMoveBelowTheSpacingOfTheObjectiveNeedsNoStep) {
+    const QpAsNlpModel m = lp({1e7}, {1e8}, {kInf}, {std::nextafter(1e8, kInf)});
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.x(0), 1e8);
+    EXPECT_EQ(r.counters.major_iters, 0);
+}
+
+// A start a rounding away from the bound ends without a major, on the bound, and says so.
+TEST_P(SqpBoundComplementarity, AStartBesideItsBoundEndsOnItWithoutAMajor) {
+    const double lo = 0.12345674567;
+    const QpAsNlpModel m = lp({1e3}, {lo}, {10.0}, {lo + 4e-7});
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.x(0), lo);
+    EXPECT_NE(r.message.find("moved onto"), std::string::npos) << r.message;
+}
+
+TEST_P(SqpBoundComplementarity, TheMoveUsesTheCallersActiveSetOnAColumnScaledSolve) {
+    const double a = std::ldexp(1.0, 60);
+    const QpAsNlpModel m = lp({100.0, 0.0}, {0.0, -10.0}, {1.0, 10.0}, {0.9e-6, 0.0}, {}, {},
+                              {{a, 1.0}, {0.0, 1.0}}, {2.0 * a, 1.0});
+    SqpOptions o = quiet();
+    o.column_scaling = SqpColumnScaling::kAlways;
+    o.column_scaling_factor_max = std::ldexp(1.0, 40);
+    const SqpResult r = solve(m, o);
+    ASSERT_TRUE(r.scaling.columns_active);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.x(0), 0.0);
+}
+
+// min 1e7 x  s.t.  -x = 0,  0 <= x <= 5e-7, warm from x = 0 with the row's multiplier at 2e7: x = 0
+// is the only feasible point. The multiplier pays for the upper side and the moved point, x = 5e-7
+// at f = 5, passes the whole test, but it is worse in f and in feasibility: it is dropped. The
+// solve then ends where the QP meets the row, which the walk's certificate asks to 1e-8, not
+// exactly.
+TEST_P(SqpBoundComplementarity, AMovedPointWorseInBothIsDropped) {
+    const QpAsNlpModel m = lp({1e7}, {0.0}, {5e-7}, {0.0}, {{-1.0}}, {0.0});
+    detail::SqpWarmState w;
+    w.x = Vec::Zero(1);
+    w.lambda_e = Vec::Constant(1, 2e7);
+    w.lambda_i = Vec(0);
+    w.z = Vec::Zero(1);
+    w.bound_active.assign(1, 0);
+    w.qp_working_set = WorkingSet(1, 0);
+    w.structure_hash = 0;
+    w.valid = true;
+    SqpSolver s = solver(quiet());
+    const SqpResult r =
+        s.solve(detail::problem_ref(m), m.start_point(), detail::SqpWarmAccess::wrap(w));
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_GE(r.counters.major_iters, 1) << "fixture premise: the multiplier was taken in";
+    const double row_tol = detail::kCertificateRowFactor * SqpOptions{}.qp.feasibility_tol;
+    EXPECT_GE(r.x(0), 0.0);
+    EXPECT_LE(r.x(0), row_tol);
+    EXPECT_EQ(r.f, 1e7 * r.x(0));
+    EXPECT_EQ(r.counters.evals_full, 2 + r.counters.steps_accepted) << "the move was tried";
+}
+
+// A moved point that breaks a row is dropped and the solve goes on.
+TEST_P(SqpBoundComplementarity, AMoveThatBreaksARowIsDroppedAndTheSolveGoesOn) {
+    const QpAsNlpModel m = lp({1e4, 2.0, 0.0}, {0.0, 0.0, -kInf}, {10.0, 10.0, kInf},
+                              {5e-10, 0.0, 5e-10}, {{1e7, 0.0, -1e7}}, {0.0});
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_GE(r.counters.major_iters, 1);
+    EXPECT_LE(1e4 * r.x(0), 1e-6);
+    EXPECT_LE(std::abs(1e7 * (r.x(0) - r.x(2))), 1e-6);
+    EXPECT_EQ(r.counters.evals_full, 2 + r.counters.steps_accepted) << "the move was tried";
+}
+
+// min 1e7 x + x^1.5, x >= 0.
+class SteepRoot final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 1e7 * x(0) + x(0) * std::sqrt(x(0)); }
+    Vec eval_grad(const Vec &x) const override {
+        return Vec::Constant(1, 1e7 + 1.5 * std::sqrt(x(0)));
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &x, double of, const Vec &, const Vec &) const override {
+        if (x(0) == 0.0) {
+            throw EvaluationError("the second derivative is infinite at 0");
+        }
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = of * 0.75 / std::sqrt(x(0));
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Constant(1, 5e-7); }
+
+  private:
+    Vec lower_ = Vec::Zero(1);
+    Vec upper_ = Vec::Constant(1, kInf);
+};
+
+// The point is moved to 0 before any subproblem. The Hessian, asked for there at the exit, is not
+// the start point's: its failure does not leave the solve.
+TEST_P(SqpBoundComplementarity, AHessianFailureAtAMovedStartStaysInTheSolve) {
+    const SteepRoot m;
+    SqpResult r;
+    ASSERT_NO_THROW(r = solve(m));
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.x(0), 0.0);
+}
+
+TEST_P(SqpBoundComplementarity, OnlyTheVariablesAboveTheLimitAreMoved) {
+    const QpAsNlpModel m = lp({1e7, 1e-3}, {0.0, 0.0}, {kInf, kInf}, {1e-6, 9e-7});
+    const SqpResult r = solve(m);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.x(0), 0.0);
+    EXPECT_EQ(r.x(1), 9e-7);
+}
+
+TEST_P(SqpBoundComplementarity, AnEvaluationErrorDropsTheMoveAndAnotherErrorLeaves) {
+    Hooked once(lp({1e7}, {0.0}, {kInf}, {5e-7}));
+    int at_the_bound = 0;
+    once.f = [&](const Vec &x) {
+        if (x(0) == 0.0 && at_the_bound++ == 0) {
+            throw EvaluationError("the move's own evaluation");
+        }
+    };
+    const SqpResult r = solve(once);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 1) << "the move dropped, then the step";
+    EXPECT_EQ(r.evaluation_errors.count, 1);
+    EXPECT_EQ(r.x(0), 0.0);
+
+    // One major whose step the trust region keeps away from the bound: only the move evaluates
+    // there.
+    Hooked other(lp({1e7}, {0.0}, {kInf}, {5e-7}));
+    other.f = [](const Vec &x) {
+        if (x(0) == 0.0) {
+            throw std::runtime_error("not an evaluation error");
+        }
+    };
+    SqpOptions o = quiet();
+    o.trust_region_initial = 1e-8;
+    o.common.max_iterations = 1;
+    EXPECT_THROW(solve(other, o), std::runtime_error);
+}
+
+// Every evaluation away from the start fails: the move is dropped and every step rejected, at the
+// same x and multipliers. The start and the one attempt are the only full evaluations.
+TEST_P(SqpBoundComplementarity, ADroppedMoveIsNotTriedAgainAtTheSamePoint) {
+    Hooked m(lp({100.0}, {0.0}, {kInf}, {5e-7}));
+    m.f = [](const Vec &x) {
+        if (x(0) != 5e-7) {
+            throw EvaluationError("away from the start");
+        }
+    };
+    SqpOptions o = quiet();
+    o.common.max_iterations = 4;
+    const SqpResult r = solve(m, o);
+    ASSERT_GE(r.counters.major_iters, 2) << "fixture premise: " << r.message;
+    EXPECT_EQ(r.counters.evals_full, 2);
+}
+
+// The move comes after the work limits and the stops are read.
+TEST_P(SqpBoundComplementarity, NoMoveAfterAWorkLimit) {
+    const QpAsNlpModel m = lp({1e7}, {0.0}, {kInf}, {5e-7});
+    SqpOptions o = quiet();
+    o.common.max_iterations = 0;
+    const SqpResult r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kIterationLimit) << r.message;
+    EXPECT_EQ(r.x(0), 5e-7);
+    EXPECT_EQ(r.counters.evals_full, 1);
+}
+
+// The first step is cut by the trust region and ends beside the bound, where the point would be
+// moved; a stop requested while its gradient is read there is obeyed instead.
+TEST_P(SqpBoundComplementarity, NoMoveAfterAStopRequest) {
+    const QpAsNlpModel free_model = lp({1e7}, {0.0}, {kInf}, {1.0 + 5e-7});
+    const SqpResult free = solve(free_model);
+    ASSERT_EQ(free.counters.major_iters, 1) << "fixture premise: " << free.message;
+    ASSERT_EQ(free.x(0), 0.0) << "fixture premise";
+
+    StopSource source;
+    Hooked m(lp({1e7}, {0.0}, {kInf}, {1.0 + 5e-7}));
+    m.grad = [&](const Vec &x) {
+        if (x(0) <= 1e-6) {
+            source.request_stop();
+        }
+    };
+    SqpSolver s = solver(quiet());
+    const SqpResult r =
+        s.solve(detail::problem_ref(m), m.start_point(), SolveBudget{.stop = source.token()});
+    EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kStopRequested) << r.message;
+    EXPECT_GT(r.x(0), 0.0);
+    EXPECT_LE(r.x(0), 1e-6);
+}
+
+// The objective factor alone, 1e-3: at price 100 and distance 5e-7 the engine's product is 5e-8,
+// the caller's 5e-5.
+TEST_P(SqpBoundComplementarity, TheMoveReadsTheProductInTheCallersUnits) {
+    const QpAsNlpModel m = lp({100.0}, {0.0}, {kInf}, {5e-7});
+    SqpOptions o = quiet();
+    o.row_scaling = true;
+    o.scaling_max_gradient = 0.1;
+    const SqpResult r = solve(m, o);
+    ASSERT_TRUE(r.scaling.active) << "fixture premise";
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_EQ(r.counters.major_iters, 0);
+    EXPECT_EQ(r.x(0), 0.0);
 }
 
 } // namespace
