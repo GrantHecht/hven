@@ -77,8 +77,8 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 
 ## The kernel arms
 
-`kernel`, `kernel_plain` and `kernel_judged` solve a dump with the active-set kernel through `detail::KernelQpAdapter`
-(not in a build with `HVEN_FP_MODE=FAST`), with the dump's options, radius and seed. `kernel` compares
+`kernel`, `kernel_plain` and `kernel_judged` solve a dump with the active-set kernel through `detail::KernelQpAdapter`,
+with the dump's options, radius and seed. `kernel` compares
 the answer with x = 0, as is meant for a main subproblem, and `kernel_plain` does not. `kernel_judged` is `kernel`
 with the default bounds of the SQP driver for an inexact answer: one that misses them is refused, and `k signs_freed`
 is 1 for an answer that meets them after sides were let go; such an answer is `inexact`, never `optimal`.

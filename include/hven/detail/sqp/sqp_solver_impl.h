@@ -1451,8 +1451,8 @@ class SqpSolverImpl {
     /// trace has no qp.mode line for a subproblem that the kernel answered. The kernel's steps and
     /// factorizations count towards the work limits, also where it gave no answer.
     ///
-    /// @throws std::invalid_argument if @p on in a build with HVEN_FP_MODE=FAST, which does not
-    ///         contain the kernel; std::logic_error if a solve is in flight.
+    /// @throws std::invalid_argument if @p on in a build that does not contain the kernel;
+    ///         std::logic_error if a solve is in flight.
     ///
     /// @param walk_behind With false the walk does not solve the main subproblem where the kernel
     ///        gives no answer. That is a failed subproblem then, with the kernel's last point: it
@@ -2858,7 +2858,7 @@ class SqpSolverImpl {
     std::unique_ptr<QpEngine> cap_retry_engine_;
     // The active-set kernel, built at its first use with the options of `engine_`, and dropped by
     // set_options for the same reason as the engines above. Shared only in name: a unique_ptr would
-    // need the destructor, which a build with HVEN_FP_MODE=FAST does not contain.
+    // need the destructor, which a build without the kernel does not contain.
     std::shared_ptr<detail::KernelQpAdapter> kernel_engine_;
     bool active_set_kernel_ = false; // use_active_set_kernel
     bool walk_behind_kernel_ = true; // the same

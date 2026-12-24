@@ -65,8 +65,6 @@
 /// Nothing of this is about the data: what was flushed before the call stays lost.
 /// KernelQpAdapter::solve does not set the rounding mode: the kernel gives no answer to a caller
 /// who does not round to nearest.
-///
-/// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
 namespace hven::detail {
 

@@ -16,6 +16,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
   contraction. Everything in those directories is strict and nothing outside them is;
   `cmake/hven_strict_fp.cmake` fails the configure if that stops holding.
+- **Removed: `HVEN_FP_MODE=FAST`.** It built hven with `-ffinite-math-only`, under which a compiler
+  may remove the library's checks for NaN and infinite values, so that a solve could end with a false
+  `optimal`; use `SAFER_FAST`, the default, or `STRICT`.
 
 #### QP
 
@@ -91,7 +94,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `dump_counters` and the JSON trace now have their own test for an absent counter for the same
   reason. A call that your program makes itself is not changed (item 37 of
   [known-limitations.md](docs/known-limitations.md)).
-- **Documented: `-ffinite-math-only` is not supported in a program that includes hven's headers**
+- **Documented: `-ffinite-math-only` is not supported in any translation unit linked into the same
+  program as hven**, also not in one that does not include hven
   ([getting-started.md](docs/getting-started.md), item 37 of
   [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
   promise.
