@@ -72,6 +72,21 @@ inline constexpr double kDenseConditionSingular = 0.5 * std::numeric_limits<doub
 // d_i /= sqrt(r_i), r_i = max_j |A_ij| d_i d_j (rows with r_i zero or
 // non-finite keep d_i), stopping once max|1 - r_i| <= 0.05. `d` and `r` hold
 // A.rows() entries each; `r` is scratch.
+//
+// THE CAP. No d_i passes kRuizScaleCap in any sweep, and after the last sweep a
+// row at the cap gets d_i = 1: its entries are too small to scale by, so it is
+// left as a zero row is. Every d_i is then positive and finite, and for a finite A
+// so is every product d_i d_j. The scale of a matrix none of whose d_i reaches the cap is
+// the uncapped one, bit for bit.
+//
+// WHY 2^511 (our own derivation, not a published constant). D A D multiplies an
+// entry by a PRODUCT of two scales, structural zeros and the diagonal included,
+// so it is d_i d_j that must stay finite, not d_i alone. The largest product is
+// the cap squared: 2^1022, finite. The next power of two, 2^512, squares to
+// 2^1024, which overflows. In exact arithmetic d_i <= sqrt(max|A|) / max_j|A_ij|
+// for a nonzero row, so only a row whose largest entry is at most
+// sqrt(max|A|) / 2^511 (1.5e-154 when max|A| = 1) can reach the cap.
+inline constexpr double kRuizScaleCap = 0x1p511;
 void ruiz_symmetric_scale(const SpMatRM &A, double *d, double *r);
 
 // Higham's 1-norm estimator (LAPACK xLACN2's algorithm; Higham, ACM TOMS 14
