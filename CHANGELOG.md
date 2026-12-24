@@ -341,6 +341,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   first step can then not go back; a later one still can. A solve whose restoration does not start
   again in this way is unchanged. One that does can end at another point than before, or with
   another status.
+- **Changed: a restoration phase that ends at a point its own second-order check refutes no longer
+  reports `kInfeasible`.** The check has then found a point of lower violation nearby, so the
+  returned point is no evidence that the problem is infeasible, and a feasible problem could end so.
+  Such a solve now ends as every other failed restoration does, `kNumericalError`, with the same
+  stop reason as before, `kRestorationSecondOrderRefuted`. The message says what the check found and
+  no longer contains the word "infeasible"; the trace's `restoration_exited` line says `failed`
+  instead of `locally_infeasible`. The point, the multipliers and the counters are the same,
+  `infeasibility_certified` stays false and `infeasibility_second_order` stays `kRefuted`. Code that
+  looks for this end under `kInfeasible` must look at the stop reason. With
+  `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
+  `kNumericalError` and not for `kInfeasible`.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the
@@ -412,6 +423,19 @@ reads the first level-2 heading as the release's version. At the release it beco
   proved, the message says that every solution of the linearized constraints within the variable
   bounds moves at least one variable by more than a stated distance, in a direction in which it has
   no bound.
+- **Changed: the message of a `kInfeasible` with stop reason `kNone` says what it leaves open.**
+  With `infeasibility_certified` true it adds that, if the constraints are nonlinear, the problem
+  may still have a feasible point and another start point may find it: the proof is one about the
+  constraints linearized at the returned point. Without the flag it adds that the problem may still
+  have a feasible point. Only the text changes, not the flag, the status or the stop reason; both
+  messages still begin with "locally infeasible (certified:" or "locally infeasible (uncertified:".
+- **Documented: what "infeasible" and `infeasibility_certified` prove.** `docs/statuses.md` defines
+  "locally infeasible" (the point is stationary for the constraint violation within a tolerance; a
+  local minimum of the violation is not claimed) and states when the flag is a proof about the
+  problem itself: when all constraints are affine, or the equality constraints are affine and the
+  inequality constraints convex, and the values and derivatives of your functions are exact. The
+  guide for SNOPT users said that every restoration that ends at a stationary point still
+  infeasible sets the flag; it does not.
 - **Fixed (internal, the active-set QP kernel, which no option selects): the code that reads the
   kernel's answers compares with flushing of subnormal numbers off.** In a program that has the
   processor read subnormal numbers as 0 (on x86-64 the mode denormals-are-zero, on arm64

@@ -30,22 +30,36 @@ was on.
 `kInfeasible` means that the solve stopped at a point that still violates the constraints. It does
 not prove that the problem has no feasible point: a solve from another start point may find one.
 
+The message then begins with "locally infeasible", the usual term in nonlinear programming: the
+point is stationary for the constraint violation. To first order, and within a tolerance, no small
+step inside the variable bounds lowers the violation. That is not a proof that no feasible point
+exists, near the returned point or elsewhere, and it does not say that the violation has a local
+minimum there. What each engine tests is in the list at the end of this section.
+
 `result.infeasibility_certified` is the only field that tells a certified `kInfeasible` from an
 uncertified one (`include/hven/solver/solve_result.h`). True means: the constraints, linearized at
-the returned point, have no solution within the variable bounds. This is proved in exact
-arithmetic from the constraint values and the Jacobian that the solve formed from your functions
-at that point; errors in those values are not covered. The proof must hold with a small margin for
-rounding errors in your functions; the margin is a safeguard, not a guarantee. False means that no
-such proof was found, and nothing more: the problem may still be infeasible. The message says what
-was found instead.
+the returned point, have no solution within the variable bounds, however long the step: the trust
+region has no part in it. This is proved in exact arithmetic from the constraint values and the
+Jacobian that the solve formed from your functions at that point; errors in those values are not
+covered. The proof must hold with a small margin for rounding errors in your functions; the margin
+is a safeguard, not a guarantee. False means that no such proof was found, and nothing more: the
+problem can be infeasible all the same, or feasible. The message says what was found instead.
 
-What it says about the problem itself depends on the constraints:
+What the flag proves about the problem itself depends on the constraints:
 
-- If every equality constraint is affine and every inequality constraint, written as `c(x) <= 0`,
-  is convex, then no point within the variable bounds is feasible, provided that the values and
-  derivatives that your functions return are exact.
-- Otherwise it is a statement about the linearization at this point only. `x*y*z = 1` at the origin
-  has the linearization `-1 = 0`, which has no solution, but `(1, 1, 1)` solves the problem.
+- **All constraints are affine.** The linearized constraints are then the constraints themselves,
+  so no point within the variable bounds is feasible.
+- **All equality constraints are affine and all inequality constraints, written as `c(x) <= 0`, are
+  convex.** The same holds: a convex function is nowhere below its linearization, so a point that
+  satisfies the constraints satisfies the linearized ones too. A row with a lower and an upper bound
+  is two such constraints, and both are convex only if its function is affine.
+- **Other constraints.** In general the flag is no proof about the problem: a feasible problem can
+  end with it set, and a solve from another start point may succeed. `x*y*z = 1` at the origin has
+  the linearization `-1 = 0`, which has no solution, but `(1, 1, 1)` solves the problem.
+
+The first two conclusions need exact values and derivatives from your functions; the margin above is
+all that allows for rounding errors in them. The solver does not know whether your constraints are
+affine or convex, so the message is the same in all three cases.
 
 An infeasible problem can end without the flag. When variables have no bounds, the flag is the
 exception, also for convex problems: a slope of the violation that is not exactly zero, however
@@ -82,10 +96,13 @@ take seconds with millions of nonzeros.
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
     tolerance.
   - `kLimited`: the check could not decide.
-- **SQP, always uncertified:**
-  - `kSubproblemFailure`, when the QP subproblem was infeasible;
-  - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation
-    and no escape reached it.
+- **SQP, always uncertified:** `kSubproblemFailure`, when the QP subproblem was infeasible.
+  The point was then not tested for stationarity.
+
+Where the second-order check refutes the point, that is, finds a point of lower violation, and no
+escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
+`kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
+`kRefuted`.
 
 ## `StopReason`: which exit
 
@@ -112,7 +129,7 @@ certified or not.
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
-| `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
+| `kRestorationSecondOrderRefuted` | SQP | `kNumericalError` | Restoration converged at a point that violates the constraints, the second-order check found a point of lower violation, and no escape reached it: the escapes of that restoration (`advanced.max_restoration_escapes`) or the iterations were spent, or the lower point could not be evaluated. The message says which. |
 | `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a scaled solve (row, objective or column scaling), converged in scaled units, the caller-unit stationarity guard or the caller-unit complementarity test kept refusing the point, which stopped moving; the message names the measure that refused ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)
@@ -279,7 +296,8 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never reports
   it.
 - **QP `kOptimal`** is certified only from the active-set walk (above).
-- **Solve `kInfeasible`** does not prove that the problem has no feasible point. With
+- **Solve `kInfeasible`** proves neither that the problem has no feasible point nor that the
+  constraint violation has a local minimum at the returned point. With
   `infeasibility_certified` true, the constraints linearized at the returned point are proved to
   have no solution within the variable bounds; only for affine equality and convex inequality
   constraints, with exact values and derivatives, does this hold for the problem itself

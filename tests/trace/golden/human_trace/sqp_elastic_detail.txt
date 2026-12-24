@@ -231,7 +231,7 @@ tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
    29 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 0.00e+00 1.56e-02 1.00e+00     2    0 J b
    30 R  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 0.00e+00 1.56e-02 1.00e+00     2    0 Q bd
-exit        Infeasible (none) -- locally infeasible (certified: the constraints linearized at the returned point have no solution within the variable bounds; the point passed the second-order check)
+exit        Infeasible (none) -- locally infeasible (certified: the constraints linearized at the returned point have no solution within the variable bounds; if the constraints are nonlinear, the problem may still have a feasible point, and another start point may find it; the point passed the second-order check)
 iterations  30 · restoration entries 1 · factorizations 56
 objective   0.00000000e+00
 diagnostics stationarity 1.0e+00 · feasibility 1.0e+00 · complementarity 0.0e+00   (declared)

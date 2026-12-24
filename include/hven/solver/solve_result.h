@@ -276,24 +276,31 @@ struct SolveResult {
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
-    ///        means: the constraints, linearized at `x`, have no solution within the
-    ///        variable bounds, whatever the length of the step.
+    ///        means: the constraints, linearized at `x`, are proved to have no solution
+    ///        within the variable bounds, whatever the length of the step (the trust
+    ///        region has no part in it).
     ///
     /// Proved in exact arithmetic from the constraint values and the Jacobian that the solve
     /// formed from the caller's functions at `x`; errors in those values are not covered. The proof
-    /// must exceed a margin for rounding. If every equality constraint is affine and every
-    /// inequality constraint (as c(x) <= 0) convex, and those values and derivatives are exact, no
-    /// point within the bounds is feasible. Otherwise it is a statement about the linearization at
-    /// this point only: xyz = 1 at the origin has the linearization -1 = 0, yet (1, 1, 1) is
-    /// feasible.
+    /// must exceed a margin for rounding.
+    ///
+    /// What it proves about the problem itself: if every constraint is affine, the linearized
+    /// constraints are the constraints, and no point within the bounds is feasible. The same holds
+    /// if every equality constraint is affine and every inequality constraint (as c(x) <= 0)
+    /// convex. Both need exact values and derivatives, and the solver checks neither case. For
+    /// other constraints it is in general no proof about the problem: a feasible problem can end
+    /// with the flag set, and another start point may succeed. xyz = 1 at the origin has the
+    /// linearization -1 = 0, yet (1, 1, 1) is feasible.
     ///
     /// Tried only where the solve ends kInfeasible with stop reason kNone. The multipliers of the
     /// proof are not returned: `lambda` and `z` are those of the restoration phase and need not
     /// prove it. False says neither that the linearized constraints have a solution nor that the
-    /// problem is feasible. Without bounds on the variables the proof is the exception, also on a
-    /// convex infeasible problem. `message` says what was found instead, and can state a proved
-    /// distance: every such solution moves some variable by more than it, in a direction in which
-    /// that variable has no bound.
+    /// problem is feasible. A kInfeasible with stop reason kNone says without the flag that `x` is
+    /// stationary for the constraint violation, to the tolerance (core/solver_status.h), and not
+    /// that the problem has no feasible point. Without bounds on the variables the proof is the
+    /// exception, also on a convex infeasible problem. `message` says what was found instead, and
+    /// can state a proved distance: every such solution moves some variable by more than it, in a
+    /// direction in which that variable has no bound.
     ///
     /// Never set on an interrupted exit: a stop landing on the restoration phase's
     /// converged row leaves that phase's verdict alone (converged beats stop), so the
@@ -307,7 +314,7 @@ struct SolveResult {
     /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
     ///        restoration phase's second-order check established behind a kInfeasible
     ///        verdict: kPassed or kLimited where the phase converged (kLimited: the check could
-    ///        not decide -- never to be read as kPassed), kRefuted on the uncertified
+    ///        not decide -- never to be read as kPassed), kRefuted beside kNumericalError on the
     ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else. It has no
     ///        part in @ref infeasibility_certified and can be set without it
     ///        (core/solver_status.h; docs/notes/2026-12-ainf-second-order-certificate.md).

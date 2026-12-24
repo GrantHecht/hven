@@ -1543,9 +1543,9 @@ Def refuted_and_no_better(double s, double weight) {
     return d;
 }
 
-// An infeasible verdict reported at a point of the solve itself, whose bound price contains the
-// gradient of the objective: where the final measurement has no gradient, the price is the one the
-// solve formed with a sound gradient at this point, in the caller's units.
+// A refuted infeasible verdict reported at a point of the solve itself, whose bound price contains
+// the gradient of the objective: where the final measurement has no gradient, the price is the one
+// the solve formed with a sound gradient at this point, in the caller's units.
 TEST(SqpEvaluationErrors, TheBoundPriceOutlivesAGradientMissingInTheFinalMeasurement) {
     std::vector<FinalCase> cases = final_cases();
     cases[0].def = refuted_and_no_better(1.0, 1e4);
@@ -1561,7 +1561,7 @@ TEST(SqpEvaluationErrors, TheBoundPriceOutlivesAGradientMissingInTheFinalMeasure
         c.options.advanced.second_order_correction = false;
         auto clean_nlp = make(c.def);
         const Outcome clean = run(clean_nlp, c.options);
-        ASSERT_EQ(clean.r.status, SolveStatus::kInfeasible) << clean.r.message;
+        ASSERT_EQ(clean.r.status, SolveStatus::kNumericalError) << clean.r.message;
         ASSERT_EQ(clean.r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
         ASSERT_EQ(clean.r.x, c.def.x0) << "premise";
         ASSERT_EQ(clean.r.scaling.active, c.options.row_scaling) << "premise";
@@ -1578,7 +1578,7 @@ TEST(SqpEvaluationErrors, TheBoundPriceOutlivesAGradientMissingInTheFinalMeasure
                 nlp->fault = [&](Kind, const VectorXd &, std::size_t i) { return i == index; };
                 const Outcome t = run(nlp, c.options);
                 ASSERT_FALSE(t.threw_evaluation);
-                EXPECT_EQ(t.r.status, SolveStatus::kInfeasible) << t.r.message;
+                EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
                 EXPECT_EQ(t.r.stop_reason, clean.r.stop_reason);
                 EXPECT_EQ(t.r.evaluation_errors.count, 1);
                 EXPECT_EQ(t.r.x, clean.r.x);

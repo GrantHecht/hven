@@ -500,7 +500,7 @@
       "point is refused and the phase restarts from the lower-violation point found --\n"          \
       "an ESCAPE. The check runs only at such a point, so a solve that\n"                          \
       "never reaches one is untouched. Once an entry has escaped this many times a further\n"      \
-      "refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore\n"      \
+      "refuted point ends the solve kNumericalError (a failed restoration); 0 therefore\n"         \
       "keeps the check and never escapes. Together with `max_restoration_entries` this\n"          \
       "bounds the escapes of one solve by their product.")                                         \
     X(trust_region_growth, r_any(),                                                                \

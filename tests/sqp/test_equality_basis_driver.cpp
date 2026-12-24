@@ -213,8 +213,9 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     // affine pair's violation is convex, so the check passes.
     EXPECT_EQ(res.message,
               "locally infeasible (certified: the constraints linearized at the returned "
-              "point have no solution within the variable bounds; the point passed the "
-              "second-order check)");
+              "point have no solution within the variable bounds; if the constraints are "
+              "nonlinear, the problem may still have a feasible point, and another start point "
+              "may find it; the point passed the second-order check)");
     EXPECT_EQ(res.infeasibility_second_order, hven::SecondOrderCheckState::kPassed);
     const SqpEqualityBasisReport &rep = res.equality_basis;
     EXPECT_TRUE(rep.handed_off);

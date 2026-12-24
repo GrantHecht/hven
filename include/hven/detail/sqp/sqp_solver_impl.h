@@ -2803,10 +2803,10 @@ class SqpSolverImpl {
         bool f = false;
         bool gradient = false;
         bool any() const { return constraints || f || gradient; }
-        // Whether a final measurement still has something to read. An infeasible verdict rests on
-        // the constraints: without the objective, they are still measured.
-        bool measurable(SolveStatus verdict) const {
-            return !any() || (verdict == SolveStatus::kInfeasible && !constraints);
+        // Whether a final measurement still has something to read. A verdict that rests on the
+        // constraints alone still has them without the objective.
+        bool measurable(bool rests_on_rows) const {
+            return !any() || (rests_on_rows && !constraints);
         }
     };
     MissingValues missing_at_return_;
@@ -2992,6 +2992,12 @@ class SqpSolverImpl {
     // last_stop_detail(), last_unmeasured_reason(), inner_failures(), take_interrupted_result() and
     // last_result(). All but the last are reset at every solve_impl entry.
     StopReason last_stop_reason_ = StopReason::kNone;
+    /// Whether the ending rests on the constraints alone, so that its final measurement needs no
+    /// objective: an infeasible verdict, and the end where the second-order check refuted one.
+    bool rests_on_rows(SolveStatus status) const {
+        return status == SolveStatus::kInfeasible ||
+               last_stop_reason_ == StopReason::kRestorationSecondOrderRefuted;
+    }
     std::string stop_detail_;
     std::string unmeasured_reason_;
     detail::InnerFailures inner_failures_;
