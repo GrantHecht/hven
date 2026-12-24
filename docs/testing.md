@@ -3042,9 +3042,10 @@ corpus). **(b) arithmetic-path assertion** — the reference-side expression
 combines two or more independently-rounded terms (a sum/difference where at
 least one term is a product, or a value delivered through the engine's
 duplicate-slot Hessian accumulation) — widened to `1e-12`, this file's
-existing precedent, because hven's default `HVEN_FP_MODE=SAFER_FAST` build
-compiles with `-ffast-math`, which permits per-translation-unit reassociation
-even when the test and the production code write the nominally same formula.
+existing precedent, because `HVEN_FP_MODE=SAFER_FAST`, the default build when
+this was written, compiles with `-ffast-math`, which permits
+per-translation-unit reassociation (and `STRICT`, the default since 0.2.3, still
+permits contraction) even when the test and the production code write the nominally same formula.
 **(c) exact-by-construction** — a bare literal, a direct copy, a single
 negation, or a single multiplication/division with no summed terms: fast-math
 reassociation has nothing to act on when there is only one operation, so

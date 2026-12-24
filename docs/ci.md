@@ -276,16 +276,19 @@ them on this exact runner image: `HVEN_FP_MODE=SAFER_FAST`'s clang-cl
 oneAPI, and the combination of all of the above with
 `cmake/hven_sparse_backend.cmake`'s non-Apple branch. Those first-contact
 risks are now resolved: green Windows runs have executed the
-feature-detection check, resolved a freshly installed or cache-restored
+feature-detection check (`SAFER_FAST` was the default mode until 0.2.3; the
+job now builds `STRICT` and does not reach it), resolved a freshly installed or cache-restored
 oneAPI tree through `cmake/FindMKL.cmake`'s Windows hints, and configured
 the non-Apple branch, before building and passing the full Windows test
 set — with no first-contact failures surfacing to document.
 
 **Formal closure of a parked item:** the earlier "`HVEN_FP_MODE=SAFER_FAST` is
 unexercised by numeric code" deferral (never formally closed in these docs)
-is superseded — `SAFER_FAST` now runs under every golden-rig trace at 1e-14
-relative tolerances on Linux, macOS, and Windows alike, this section's
-feature-detection evidence included; nothing left to decide.
+was superseded while `SAFER_FAST` was the default: it ran under every golden-rig
+trace at 1e-14 relative tolerances on Linux, macOS, and Windows alike, this
+section's feature-detection evidence included. Since 0.2.3 the default is
+`STRICT`, every job builds that, and no job builds `SAFER_FAST`: the mode can
+still be selected, and is exercised only where somebody selects it.
 
 ## Coverage lane (`linux-clang-coverage` job) — added 2026-09-14
 
@@ -411,7 +414,7 @@ configure/build/ctest result.
 
 ```bash
 mkdir build && cd build
-cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_FP_MODE=SAFER_FAST
+cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja
 ctest --output-on-failure
 ```

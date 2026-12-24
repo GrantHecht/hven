@@ -151,7 +151,7 @@ jobs:
 
       # HVEN_SIMD_ARCH=x86-64-v3 pins this lane's ISA (the uniform-flag-regime CI
       # posture): under the unified flag regime the asserting binaries carry
-      # -ffast-math SIMD codegen, and `-march=native` on a heterogeneous
+      # the library's SIMD and contraction codegen, and `-march=native` on a heterogeneous
       # runner pool would make the lane's arithmetic a per-runner lottery
       # (see
       # docs/notes/2026-08-16-m3-u0-design.md §2). A fixed baseline makes any
@@ -633,8 +633,8 @@ jobs:
     # is a byte-for-byte copy of an already-Windows-verified flag set
     # (compared directly against it at the time this job was written), but
     # hven's own CMake plumbing
-    # around it -- HVEN_FP_MODE's SAFER_FAST clang-cl feature-detection
-    # check, cmake/FindMKL.cmake's Windows hint paths, MKL discovery via a
+    # around it -- HVEN_FP_MODE=SAFER_FAST's clang-cl feature-detection
+    # check (the default until 0.2.3, no longer run by this job), cmake/FindMKL.cmake's Windows hint paths, MKL discovery via a
     # freshly-installed oneAPI on this exact runner image -- had not run
     # before this job. Green Windows runs have since exercised all of it
     # repeatedly; see docs/ci.md for the run-by-run evidence.

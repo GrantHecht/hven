@@ -18,7 +18,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   `cmake/hven_strict_fp.cmake` fails the configure if that stops holding.
 - **Removed: `HVEN_FP_MODE=FAST`.** It built hven with `-ffinite-math-only`, under which a compiler
   may remove the library's checks for NaN and infinite values, so that a solve could end with a false
-  `optimal`; use `SAFER_FAST`, the default, or `STRICT`.
+  `optimal`; use `STRICT`, the default, or `SAFER_FAST`.
+- **Changed: hven is compiled without fast-math by default.** `HVEN_FP_MODE` is now `STRICT` unless you
+  set it, in `CMakeLists.txt` and in every preset; it was `SAFER_FAST` (`-ffast-math
+  -fno-finite-math-only`; with clang-cl `/fp:fast /clang:-fno-finite-math-only`). The compiler no
+  longer reorders sums, replaces divisions by products with a reciprocal, or ignores the sign of zero
+  in hven's code. It may still contract a product and a sum into one fused operation where it does so
+  by default, and the optimization level is the same.
+  - *For you:* a solve can take another path than with 0.2.2: other last digits, other iteration
+    counts, and on a problem at the edge of what the solver can do another status, in either
+    direction. The interface, the binary layout and the flags your own files need do not change.
+  - *To get the old build:* `-DHVEN_FP_MODE=SAFER_FAST` when you configure hven. The expected values in
+    hven's tests are those of `STRICT`, so some tests fail in that build.
+  - A build directory configured before keeps its mode in the CMake cache: configure it afresh, or with
+    `-DHVEN_FP_MODE=STRICT`.
+  - *On Windows* `STRICT` itself changed, from `/fp:strict` to `/fp:precise`, so that the mode means the
+    same everywhere.
 
 #### QP
 

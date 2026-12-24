@@ -112,6 +112,10 @@ belong in a hand-written compile line for the same reason.
 
 ### Fast-math flags in your program
 
+hven itself is compiled without fast-math (`HVEN_FP_MODE=STRICT`, the default), whatever the flags of
+your program are. `-DHVEN_FP_MODE=SAFER_FAST` at hven's configure step compiles it with
+`-ffast-math -fno-finite-math-only`; hven's expected test results are those of `STRICT`.
+
 `-ffinite-math-only` (contained in `-ffast-math` and `/fp:fast`) is not supported in any translation
 unit linked into the same program as hven, also not in one that does not include hven. Infinity is a
 value of hven's interface (unbounded sides, absent counters, unset radii), and hven tests for NaN and
