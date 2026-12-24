@@ -163,9 +163,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `acceptable`. Such a solve goes on in the phase. It either returns to your problem and continues,
   or ends there: `infeasible`, `stalled`, at a limit, `diverging`, `numerical_error`, or
   `interrupted`. A callback or stop token that stops the solve at that point now ends it
-  `interrupted`, where the false verdict used to win. Two related gaps remain with loose tolerances:
-  the window of consecutive acceptable iterates also counts iterates of a restoration phase, and a
-  phase can end `infeasible` at a point that satisfies your constraints. See
+  `interrupted`, where the false verdict used to win. One related gap remains with loose tolerances:
+  the window of consecutive acceptable iterates also counts iterates of a restoration phase. See
   [known limitations](docs/known-limitations.md), "Interior-point restoration exits".
 
   If you use loose tolerances with the interior-point solver, re-run the solves that ended `optimal`
@@ -226,6 +225,19 @@ reads the first level-2 heading as the release's version. At the release it beco
   A problem whose bounds and rows leave no strictly feasible point can now end `stalled` where it
   ended `optimal`: the wide move used to give it an interior. An infeasible problem with bounds from
   about 1e7 on often runs to the iteration limit instead of ending `infeasible`.
+- **Fixed: the interior-point solver could end `infeasible` at a point that meets your
+  constraints.** Inside a restoration phase the solver judged a point by the size of `g(x) + s`,
+  where `s` is the slack it keeps for a row `g(x) <= 0`. That size can stay above the tolerance at a
+  point that satisfies the row: with row values near 1e10 one rounding step is already larger than
+  the default tolerance, and with loose tolerances the slack may simply not have caught up. The
+  solver now measures your constraints and variable bounds at the point it returns. When both hold
+  within `common.feasibility_tol`, the solve ends `stalled` instead of `infeasible`, and the message
+  says why. The iterates and the returned point are the same as before, except under a
+  `common.return_best` mode, which applies to `stalled` as it does elsewhere. A problem that is
+  infeasible by less than `feasibility_tol` can therefore end `stalled` too. A feasible problem can
+  still end `infeasible` at a point that violates your constraints by more than the tolerance: the
+  verdict is about that point's neighbourhood, and it is not certified (`infeasibility_certified` is
+  false).
 - **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
   `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
   first one with every option at its default. When a phase

@@ -93,22 +93,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      mode has no such exit: it returns only from a point that passes its return test. A converged
      point the test refuses ends the solve `infeasible`, or, if its largest violation is within that
      bound, tightens the phase's tolerances (once) and, refused again, ends it `stalled` or
-     `infeasible`.
+     `infeasible`. In both modes the end is `stalled`, never `infeasible`, at a point that meets
+     your constraints and variable bounds within `common.feasibility_tol`. So a problem that is
+     infeasible by less than that tolerance can end `stalled` too. *Today:* the shared
+     `feasibility` field is NaN at such an end unless a best iterate is returned, so evaluate your
+     constraints at the returned `x`, and if you set a loose `common.optimality_tol`, solve again
+     with a tighter one.
    - The `acceptable` status needs `termination.acceptable_iterations` consecutive iterates inside
      the acceptable tolerances, and the count includes iterates recorded during a restoration phase,
      whose residuals are the restoration subproblem's. The first iterate after a return can
      therefore complete the window. That iterate passes the acceptable tolerances for your problem,
      but the ones before it may not have. We have seen this only with very loose acceptable
      tolerances.
-   - With loose tolerances the nested mode can end the solve `infeasible` at a point that satisfies
-     your constraints within `common.feasibility_tol`. The solver keeps an inequality row as
-     `g(x) + s = 0` with a slack `s > 0`, and inside the phase the infeasibility test reads the size
-     of `g(x) + s`, not the violation of `g(x) <= 0`. If the phase's own convergence test passes
-     while the slack is still far from `-g(x)`, a satisfied row counts as violated. We have seen
-     this only with an optimality tolerance of 1 or larger, in 3 of 43,200 small random solves;
-     earlier releases read the same residual. *Today:* the shared `feasibility` field is NaN there,
-     so evaluate your constraints at the returned `x`; if they hold, solve again with a tighter
-     `common.optimality_tol`.
    - Around a phase, some reported numbers can be the restoration subproblem's instead of your
      problem's. The history and trace record of the iteration that enters a nested phase carries
      the subproblem's residuals although it is not marked `recovering`. And with a divergence

@@ -2231,6 +2231,29 @@ double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
     return theta_orig;
 }
 
+double
+hven::detail::IpmSolverImpl::declared_violation_in_restoration(const ConstKktVector &v_xsl,
+                                                               const ConstKktVector &v_rhs) const {
+    // A nested phase condenses the elastics into the right-hand side's rows; the seam keeps the
+    // original values.
+    const bool nested = this->restoration_->is_nested();
+    Eigen::VectorXd ce;
+    Eigen::VectorXd ci;
+    if (this->equal_cons_ > 0)
+        ce = (nested ? this->resto_ec_scratch_ : Eigen::VectorXd(v_rhs.eq_cons()))
+                 .head(this->nlp_->user_equal_cons_)
+                 .eval();
+    if (this->inequal_cons_ > 0)
+        ci = nested ? this->resto_ig_scratch_ : Eigen::VectorXd(v_rhs.iq_cons() - v_xsl.slacks());
+    this->unscale_row_blocks(nullptr, nullptr, &ce, &ci);
+    double worst = this->declared_bound_violation(v_xsl.primals());
+    for (Index i = 0; i < ce.size(); ++i)
+        worst = hven::detail::nan_sticky_max(worst, std::abs(ce[i]));
+    for (Index i = 0; i < ci.size(); ++i)
+        worst = hven::detail::nan_sticky_max(worst, ci[i]);
+    return worst;
+}
+
 // The trial evaluator's residual completion (modern_eval_trial_point; the classic evaluators
 // share it through apply_reset_slacks), at the current point, without writing XSL. See the
 // declaration in ipm_solver_impl.h.
@@ -4741,6 +4764,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 }
                 // DIVERGING while active falls through to the early-exit block below;
                 // the post-loop teardown clears restoration before alg_impl returns.
+            }
+
+            // The phase reads the size of g(x) + s on an inequality row, slack and rounding
+            // included. A point that meets the declared rows and bounds is no evidence of
+            // infeasibility, whatever that residual says: the phase failed to resume from a
+            // feasible point, the kStalled exit above.
+            if (locally_infeasible && !restoration_failed && !resume_point_failed &&
+                this->declared_violation_in_restoration(v_xsl, v_rhs) <=
+                    opts_.common.feasibility_tol) {
+                restoration_failed = true;
+                this->stop_detail_ =
+                    "feasibility restoration converged at a point that meets the constraints and "
+                    "the variable bounds within feasibility_tol, and could not return from it to "
+                    "the original problem";
             }
 
             if (locally_infeasible) {

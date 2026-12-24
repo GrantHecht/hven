@@ -2325,6 +2325,13 @@ class IpmSolverImpl {
     // inside a nested-active branch.
     double original_infeasibility_inf() const;
 
+    // The declared problem's largest violation at the current point of an active restoration phase
+    // (either mode): the rows in the caller's units, without the slacks, and the variable bounds as
+    // declared -- the measure of SolveResult::feasibility, which no result field holds at a
+    // restoration exit. NaN if any reading is.
+    double declared_violation_in_restoration(const ConstKktVector &v_xsl,
+                                             const ConstKktVector &v_rhs) const;
+
     // Whether this iteration's problem carries a barrier term: an inequality slack, a variable
     // bound, or -- inside a nested l1 restoration phase -- the elastic pairs (p, n), whose log
     // terms are part of the phase's barrier problem (Waechter & Biegler 2006 Eq. (31a)). The

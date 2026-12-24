@@ -289,7 +289,9 @@ enum class StopReason {
     /// A stage of the interior-point iteration stopped making progress. Verdict
     /// kStalled. Interior-point.
     kStageStalled = 7,
-    /// Feasibility restoration converged to a point that is still infeasible.
+    /// Feasibility restoration converged to a point that is still infeasible: the
+    /// declared constraints or variable bounds are violated by more than
+    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and its retry budget
