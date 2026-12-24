@@ -82,6 +82,9 @@ void InnerFailures::fold(const InnerFailures &later) {
         first = later.first;
     }
     count += later.count;
+    for (std::size_t p = 0; p < walks.size(); ++p) {
+        walks_in_restoration[p] += later.walks[p] + later.walks_in_restoration[p];
+    }
 }
 
 std::string InnerFailures::clause() const {

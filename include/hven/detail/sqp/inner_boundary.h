@@ -24,6 +24,8 @@
 // evaluation, a callback or the strategy factory: what the caller's code throws reaches the
 // caller.
 
+#include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -90,6 +92,10 @@ const char *inner_place_name(InnerPlace place) noexcept;
 struct InnerFailures {
     Index count = 0;
     std::string first;
+    /// The walk's solves by place, whatever they gave, and those of restoration sub-solves. For
+    /// reports: no decision reads them.
+    std::array<Index, kInnerPlaces> walks{};
+    std::array<Index, kInnerPlaces> walks_in_restoration{};
 
     void note(InnerPlace place, const std::string &text);
     /// Adds a restoration sub-solve's, which came after the ones held here.
@@ -163,6 +169,9 @@ template <class Call>
 QpSolution inner_walk(InnerPlace place, InnerFailures *failures, const QpEngine &engine,
                       QnLiftBridge *qn, const QpProblem &qp, Call &&call) {
     QpSolution answer;
+    if (failures != nullptr) {
+        ++failures->walks[static_cast<std::size_t>(place)];
+    }
     if (inner_call(place, failures, nullptr, [&] { answer = call(); })) {
         answer = failed_walk_answer(engine, qn, qp);
     }

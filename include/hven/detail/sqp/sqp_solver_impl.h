@@ -1271,6 +1271,11 @@ struct MainKernelCounts {
     Index zero_unproved = 0; ///< answers above the value of the zero step, which misses a row
     Index iterations = 0;    ///< refused answers included, as in factorizations
     Index factorizations = 0;
+    // Without the walk behind the kernel: the refusals that left a point to try, those of them that
+    // were tried, and those that were taken.
+    Index last_points = 0;
+    Index last_points_judged = 0;
+    Index last_points_accepted = 0;
     // The steps of the walk after a refusal: not compared with the zero step, or compared (read).
     Index walk_step_zero_outside_box = 0;
     Index walk_step_zero_misses_within_tol = 0; ///< of qp.feasibility_tol
@@ -1394,7 +1399,14 @@ class SqpSolverImpl {
     ///
     /// @throws std::invalid_argument if @p on in a build with HVEN_FP_MODE=FAST, which does not
     ///         contain the kernel; std::logic_error if a solve is in flight.
-    void use_active_set_kernel(bool on);
+    ///
+    /// @param walk_behind With false the walk does not solve the main subproblem where the kernel
+    ///        gives no answer. That is a failed subproblem then, with the kernel's last point: it
+    ///        can be tried as the step of a failed walk is (SqpOptions::qp_failure_step), and the
+    ///        retries ask the kernel again. The kernel is asked on the first subproblem of a hot
+    ///        start, too. Elastic problems, corrections, restoration, qp.converged_refinement and
+    ///        quasi-Newton Hessians stay the walk's.
+    void use_active_set_kernel(bool on, bool walk_behind = true);
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
 
@@ -2102,7 +2114,8 @@ class SqpSolverImpl {
     ///        is its answer, resolved as an answer of the walk is, and the walk is not run. False:
     ///        the kernel was not asked or gave no answer (`mj.kernel_refused`), and `st` and
     ///        `mj.qs` are as they were but for the work done, which is counted. A refusal is no
-    ///        failed subproblem and never reaches the retries.
+    ///        failed subproblem and never reaches the retries. Without the walk behind the kernel
+    ///        it is one: true, and `mj.qs` is what a failed walk leaves (`mj.kernel_failed`).
     /// @param start The seed the walk would get, or null.
     bool solve_with_kernel(SolveState &st, MajorState &mj, const QpSolution *start);
 
@@ -2765,6 +2778,7 @@ class SqpSolverImpl {
     // need the destructor, which a build with HVEN_FP_MODE=FAST does not contain.
     std::shared_ptr<detail::KernelQpAdapter> kernel_engine_;
     bool active_set_kernel_ = false; // use_active_set_kernel
+    bool walk_behind_kernel_ = true; // the same
     MainKernelCounts kernel_counts_; // of the last solve, zeroed at the entry of the next
     // The absolute cap `cap_retry_engine_` was built with, so a request for a
     // different one rebuilds rather than silently running at the old cap.
