@@ -219,10 +219,10 @@ inline void set_elastic_penalty(ElasticQp &e, double rho) {
 }
 
 /// The multiplier stop proves a rung's violation v least to within e = max(this fraction of
-/// common.feasibility_tol, kElasticLeastRel * v). It is asked only while v > feasibility_tol, so
-/// e < v: a stop always says that the linearized rows cannot all be met in the box. The first term
-/// is tied to the tolerance because an absolute e could exceed a violation that a caller with a
-/// tight tolerance still wants closed.
+/// common.feasibility_tol, kElasticLeastRel * v), and never takes away a relaxation that a higher
+/// weight could close: what it proves exceeded is at least feasibility_tol, the bound of a closed
+/// one. The first term is tied to the tolerance because an absolute e could exceed a violation that
+/// a caller with a tight tolerance still wants closed.
 inline constexpr double kElasticLeastTolFraction = 0.1;
 /// The part of e that is relative to v: a smaller one would fall below the rounding of v.
 inline constexpr double kElasticLeastRel = 1e-8;
@@ -242,10 +242,11 @@ struct ElasticStopCounts {
 /// the weight.
 ///
 /// THE PROOF. By weak duality any row multipliers y and any w > 0 bound the violation of every step
-/// in the box from below. "Every step has a violation above t" is the infeasibility of the elastic
-/// rows with one row more, sum_k sigma_k s_k <= t, whose multiplier is w; the exact verifier
-/// (detail/qp/kernel/farkas_verifier.h) decides that in integer arithmetic. y needs no accuracy and
-/// the rung no optimality: a poor y proves nothing, never something false.
+/// that the elastic QP allows from below (it holds the rows that p = 0 meets, and lets an equality
+/// be missed on one side only). "Every such step has a violation above t" is the infeasibility of
+/// the elastic rows with one row more, sum_k sigma_k s_k <= t, whose multiplier is w; the exact
+/// verifier (detail/qp/kernel/farkas_verifier.h) decides that in integer arithmetic. y needs no
+/// accuracy and the rung no optimality: a poor y proves nothing, never something false.
 ///
 /// THE MARGIN. The rung meets its rows and its box to a tolerance, so the statement covers every
 /// step that does: outside the box by at most @p row_tol, each row missed by at most @p row_tol

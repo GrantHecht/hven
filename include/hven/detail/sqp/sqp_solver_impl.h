@@ -1055,8 +1055,9 @@ struct ElasticLadderReport {
     /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
     /// rung solved kOptimal, and one of two things holds:
     ///
-    /// PROVED. The multiplier stop ended the ladder, at any weight: no step in the box has a
-    /// violation smaller by more than e (LeastViolationTest). Only with that stop switched on.
+    /// PROVED. The multiplier stop ended the ladder, at any weight: no step that the elastic QP
+    /// allows has a violation smaller by more than e (LeastViolationTest). Only with that stop
+    /// switched on.
     ///
     /// EVIDENCE. The rung ran at kElasticRhoMax and the preceding rung's violation bound differs
     /// from its own by at most kElasticWeightGainRel (relative to max(1, bound), either sign: flat
@@ -1437,8 +1438,9 @@ class SqpSolverImpl {
     ///        linearized violation is proved least by its multipliers (LeastViolationTest), and not
     ///        only at the last weight. Off by default; internal, as the kernel's switch above.
     ///
-    /// It holds for the solve's restoration phases too. The step is then that of a lower weight: of
-    /// steps with the same violation, up to the test's e, it has the better model value. And
+    /// It holds for the solve's restoration phases too. The step is then that of a lower weight: a
+    /// higher one has at most the test's e less violation, and, where the rung is a global
+    /// minimizer (a convex model), no better model value. And
     /// ElasticLadderReport::weight_exhausted is true at such a weight, so that
     /// elastic_step_requests_restoration can act there.
     /// @throws std::logic_error if a solve is in flight.

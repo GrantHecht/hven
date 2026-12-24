@@ -165,6 +165,28 @@ TEST(ElasticMultiplierStop, WhatCountsAsLeastFollowsTheCallersTolerance) {
     EXPECT_FALSE(l.report.weight_exhausted);
 }
 
+// p + q <= -2 - 0.96e-6 with the objective -500 q: q is at its upper side, 9e-8 above -1, below the
+// weight 500 and at -1 above it, and the violation is 1.05e-6 and then 0.96e-6. The first is least
+// to within e, but the second closes the relaxation.
+TEST(ElasticMultiplierStop, ARelaxationThatTheNextWeightClosesIsNotTakenAway) {
+    const Ladder l = climb(
+        make_qp({0, 0}, {0, -500}, {}, {{{1, 1}}, {-2 - 0.96e-6}}, {-1, -1}, {1, -1 + 0.09e-6}),
+        10.0);
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_TRUE(l.report.closed);
+    EXPECT_DOUBLE_EQ(l.report.rho_final, 1e3);
+    EXPECT_EQ(l.counts.stops, 0);
+}
+
+// The steep ladder with a second row, p <= 1e12, which no step comes near. The rounding of that
+// row, 7e-4, says nothing of the violation.
+TEST(ElasticMultiplierStop, ARowWithRoomDoesNotHideTheLeastViolation) {
+    const Ladder l = climb(make_qp({0}, {-5000}, {}, {{{1}, {1}}, {-2, 1e12}}, {-1}, {1}), 10.0);
+    ASSERT_EQ(l.report.qp_status, QpStatus::kOptimal);
+    EXPECT_EQ(l.report.rungs_climbed, 2);
+    EXPECT_EQ(l.counts.stops, 1);
+}
+
 // p <= -2 and p + x <= 1 with the objective -50 x: the multiplier of the second row pays for the
 // objective, so (lambda, rho) proves too little at every weight. The change from one rung to the
 // next has nothing of the objective in it.
@@ -239,6 +261,21 @@ TEST(ElasticLeastViolation, ARungThatIsNoStepProvesNothing) {
     // What the row is missed by within the tolerance is part of the violation.
     EXPECT_NEAR(test.violation_above(Vec{{-1.0, (1.0 - 1e-9) / e.slack_scale(0)}}).value(), 1.0,
                 1e-12);
+}
+
+// The violation is rounded up. A row that is met with equality can be missed by its rounding, and
+// an equality is missed on either side; an inequality with more room than that is not missed.
+TEST(ElasticLeastViolation, TheRoundingOfARowThatCouldBeMissedIsCounted) {
+    const auto above = [](const Rows &eq, const Rows &le, double p) {
+        const ElasticQp e =
+            build_elastic_subproblem(make_qp({0}, {0}, eq, le, {-10}, {10}), 10.0, 1.0, 1e-6);
+        EXPECT_EQ(e.ns, 0);
+        return LeastViolationTest(e, 1e-3).violation_above(Vec::Constant(1, p)).value();
+    };
+    const double third = 1.0 / 3.0;
+    EXPECT_GT(above({}, {{{third}}, {1.0}}, 3.0), 0.0);
+    EXPECT_EQ(above({}, {{{third}}, {1.0}}, 2.0), 0.0);
+    EXPECT_GE(above({{{1.0}}, {0.0}}, {}, -1e-4), 1e-4);
 }
 
 // The plain bound alone never stops. The prices of the three rows on the free x, 1 + 1e-20 - 1,
