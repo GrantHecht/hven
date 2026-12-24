@@ -1509,8 +1509,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
             iter.icon_inf = iq_primal;
         iter.kkt_inf = hven::detail::nan_sticky_max(iter.kkt_inf, elastic_dual);
     }
-    // `ipm.gradient_scaling`: the same rows in the caller's units, beside the row (dead off).
-    if (this->grad_scaling_.active) [[unlikely]] {
+    // The same rows in the caller's units, beside the row (dead when nothing scales the solve).
+    if (this->caller_units_tested_) [[unlikely]] {
         const detail::ProblemScaling &g = this->grad_scaling_;
         CallerUnitMeasures m;
         m.iteration = iter.iteration;
@@ -1522,7 +1522,17 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
         double eq = 0.0;
         double iq = 0.0;
         double iq_viol = 0.0;
-        if (phase) {
+        if (!g.active) {
+            // objective_scale alone: the rows are the caller's, and the record's feasibility stays
+            // the row's own.
+            eq = iter.econ_inf;
+            for (Index j = 0; !phase && j < inequal_cons_; ++j) {
+                const double c = rhs.iq_cons()[j] - xsl.slacks()[j];
+                iq_viol = std::isnan(c) || std::isnan(iq_viol)
+                              ? std::numeric_limits<double>::quiet_NaN()
+                              : std::max(iq_viol, c);
+            }
+        } else if (phase) {
             this->restoration_->elastic_primal_inf_divided(
                 this->resto_ec_scratch_, this->resto_ic_scratch_, g.eq_rows, g.ineq_rows, eq, iq);
         } else {
@@ -1542,7 +1552,8 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
                 }
             }
         }
-        m.feasibility = hven::detail::nan_sticky_max(eq, iq);
+        m.feasibility = g.active ? hven::detail::nan_sticky_max(eq, iq)
+                                 : std::max(iter.econ_inf, iter.icon_inf);
         m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
         m.eq_viol = eq;
         m.iq_viol = iq_viol;
@@ -1616,32 +1627,66 @@ double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate
     return std::numeric_limits<double>::quiet_NaN();
 }
 
-void hven::detail::IpmSolverImpl::note_declared_bounds_refusal(const IpmIterate &it,
-                                                               SolveStatus verdict) {
-    this->declared_bounds_refusal_.clear();
+void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, SolveStatus verdict) {
+    this->label_refusal_.clear();
     if (verdict == SolveStatus::kOptimal)
         return;
-    // The label the constraint rows, stationarity and complementarity would have given, and the
-    // tolerance that label asks of the declared bounds.
-    const double box = this->declared_bound_violation_of(it);
-    const auto refused = [&](const CallerUnitBounds &t) {
-        return box >= t.inequality &&
-               interior_point_iterate_acceptable(it, t.stationarity, t.equality, t.inequality,
+    // The better label whose tolerances the four scaled measures meet; without one the measures
+    // themselves say why.
+    const auto scaled_meets = [&](const CallerUnitBounds &t) {
+        return interior_point_iterate_acceptable(it, t.stationarity, t.equality, t.inequality,
                                                  t.complementarity);
     };
     const CallerUnitBounds acceptable = this->caller_acceptable_bounds();
     const CallerUnitBounds optimal{opts_.common.optimality_tol, opts_.common.feasibility_tol,
                                    opts_.common.feasibility_tol,
                                    effective_complementarity_tol(opts_)};
-    const bool from_optimal = refused(optimal);
-    if (!from_optimal && !refused(acceptable))
+    const bool from_optimal = scaled_meets(optimal);
+    if (!from_optimal && !scaled_meets(acceptable))
         return;
-    this->declared_bounds_refusal_ = fmt::format(
-        "; the point violates a declared variable bound by {:.3g}, above the {}tolerance {:.3g}, "
-        "and meets the other {}tolerances: bound_relax_factor moved the bound",
-        box, from_optimal ? "" : "acceptable ",
-        from_optimal ? optimal.inequality : acceptable.inequality,
-        from_optimal ? "" : "acceptable ");
+    const double tolerance = from_optimal ? optimal.inequality : acceptable.inequality;
+    const char *const tier = from_optimal ? "" : "acceptable ";
+    const double box = this->declared_bound_violation_of(it);
+    const bool box_refused = box >= tolerance;
+
+    // The caller-unit tests that failed, each with its value and its bound
+    // (caller_unit_tests_pass).
+    const CallerUnitMeasures *m = this->caller_measures_of(it);
+    std::string caller;
+    if (m != nullptr && m->tested) {
+        const CallerUnitBounds bounds = from_optimal ? caller_convergence_bounds() : acceptable;
+        const auto test = [&](const char *measure, double value, double bound) {
+            if (value > bound)
+                caller += fmt::format("{}{} is {:.3g}, above {:.3g}", caller.empty() ? "" : "; ",
+                                      measure, value, bound);
+        };
+        const double scale = std::abs(this->solve_obj_scale_);
+        test("stationarity", it.kkt_inf / scale, bounds.stationarity);
+        test("the violation of an equality row", m->eq_viol, bounds.equality);
+        test("the violation of an inequality row", m->iq_viol, bounds.inequality);
+        if (!box_refused)
+            test("the violation of a declared variable bound", box, bounds.inequality);
+        test("complementarity", it.barr_inf / scale, bounds.complementarity);
+    }
+
+    if (box_refused) {
+        this->label_refusal_ = fmt::format("; the point violates a declared variable bound by "
+                                           "{:.3g}, above the {}tolerance {:.3g}",
+                                           box, tier, tolerance);
+        if (caller.empty()) {
+            // Nothing is claimed of caller-unit tests whose measures this row does not have.
+            if (!this->caller_units_tested_ || m != nullptr)
+                this->label_refusal_ += fmt::format(", and meets the other {}tolerances", tier);
+            this->label_refusal_ += ": bound_relax_factor moved the bound";
+        } else {
+            this->label_refusal_ += fmt::format(
+                " (bound_relax_factor moved the bound), and in the caller's units {}", caller);
+        }
+    } else if (!caller.empty()) {
+        this->label_refusal_ = fmt::format("; the point meets the {}tolerances in the scaled "
+                                           "problem, but in the caller's units {}",
+                                           tier, caller);
+    }
 }
 
 double hven::detail::IpmSolverImpl::tested_feasibility(const IpmIterate &it) const {
@@ -1651,7 +1696,7 @@ double hven::detail::IpmSolverImpl::tested_feasibility(const IpmIterate &it) con
 
 const hven::detail::IpmSolverImpl::CallerUnitMeasures *
 hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
-    if (!this->grad_scaling_.active || it.iteration < 0 ||
+    if (!this->caller_units_tested_ || it.iteration < 0 ||
         static_cast<std::size_t>(it.iteration) >= this->caller_measures_.size())
         return nullptr;
     const CallerUnitMeasures &m = this->caller_measures_[static_cast<std::size_t>(it.iteration)];
@@ -1667,7 +1712,7 @@ hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
 
 bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
                                                          const CallerUnitBounds &bounds) const {
-    if (!this->grad_scaling_.active) [[likely]]
+    if (!this->caller_units_tested_) [[likely]]
         return true;
     const CallerUnitMeasures *m = this->caller_measures_of(it);
     if (m == nullptr)
@@ -1681,7 +1726,9 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
     const double dual = it.kkt_inf / scale;
     const double compl_inf = it.barr_inf / scale;
     return dual <= bounds.stationarity && m->eq_viol <= bounds.equality &&
-           m->iq_viol <= bounds.inequality && compl_inf <= bounds.complementarity;
+           m->iq_viol <= bounds.inequality &&
+           this->declared_bound_violation_of(it) <= bounds.inequality &&
+           compl_inf <= bounds.complementarity;
 }
 
 hven::detail::IpmSolverImpl::CallerUnitBounds
@@ -3990,8 +4037,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
     // The experimental free-mode centring safeguard (`ipm.free_mu_sigma_min`, default 0 = off).
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
-    // The barrier floor's caller-unit complementarity term (`ipm.gradient_scaling`).
-    if (this->grad_scaling_.active) [[unlikely]]
+    // Whether this phase's tests also read the caller's units: the problem is scaled by
+    // `ipm.gradient_scaling`, or by objective_scale in a phase that carries the objective (the
+    // measures of a phase that solves the equations do not carry the factor).
+    this->caller_units_tested_ = this->grad_scaling_.active ||
+                                 (algmode == AlgorithmMode::kOpt && this->solve_obj_scale_ != 1.0);
+    // The barrier floor's caller-unit complementarity term.
+    if (this->caller_units_tested_) [[unlikely]]
         ctx.mu_floor_compl_tol_ = kCallerComplInfTol * std::abs(this->solve_obj_scale_);
     // The experimental barrier model slope (`ipm.barrier_model_slope`, on by default since 0.2.1;
     // an unset key is off under kClassicMerit).
@@ -7319,7 +7371,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         (std::isnan(ret_row.econ_inf) || std::isnan(ret_row.icon_inf))
             ? std::numeric_limits<double>::quiet_NaN()
             : std::max(ret_row.econ_inf, ret_row.icon_inf);
-    this->note_declared_bounds_refusal(ret_row, ExitCode);
+    this->note_label_refusal(ret_row, ExitCode);
     // WHAT THE PHASE-EXIT EVENT NEEDS, LEFT WHERE `print_exit_stats()` STOOD
     //. `run_phase_sequence` emits `ipm.phase.exit` one statement
     // after this function returns -- after it has filled the phase's
@@ -8364,7 +8416,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->pending_entry_failure_.clear();
     this->pending_entry_factorization_failed_ = false;
     this->stop_detail_.clear();
-    this->declared_bounds_refusal_.clear();
+    this->label_refusal_.clear();
     // The slack-bound relaxations of the experimental `ipm.slack_reset_rule` 2 belong to one solve.
     this->slack_relaxation_.resize(0);
     validate(budget);

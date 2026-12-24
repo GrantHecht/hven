@@ -196,6 +196,31 @@ reads the first level-2 heading as the release's version. At the release it beco
   or finite bounds, a changed `linear` option other than `linear.dense_policy`, another `Problem`.
   `SqpSolver` was not affected.
 
+- **Fixed, declared change: with `objective_scale` other than 1, `optimal` and `acceptable` are also
+  tested in your units.** The factor multiplies the stationarity and the complementarity that the
+  tolerances are compared with, so a small factor could make a point far from any solution
+  `optimal`: minimizing `x^2` from `x = 3` with a factor of 1e-7 ended `optimal` at `x = 3` after
+  one iteration. The documentation already promised a check in your units; it ran only under
+  `ipm.gradient_scaling`. Now an `optimal` solve also needs, in your units, stationarity at most 1,
+  constraint violation at most 1e-4 and complementarity at most 1e-4 (Ipopt's bounds), and an
+  `acceptable` one needs the `termination.acceptable_*_tol` tolerances in your units. With a factor
+  below 1 the barrier parameter may go low enough for that, below a `barrier_min` you set. With a
+  factor of 1 or more your `barrier_min` holds, now also under `ipm.gradient_scaling`, which
+  lowered it at every factor.
+
+  Who is affected: solves that set `objective_scale` to something other than 1, and solves under
+  `ipm.gradient_scaling` that raise `barrier_min` to about `optimality_tol` or more. With factors
+  below 1 they can take more iterations, and a solve that ended `optimal` or `acceptable` too early
+  can now end at a better point or with another status. With any factor other than 1, tolerances
+  looser than these bounds (for example `feasibility_tol` above 1e-4) no longer decide alone. The
+  bounds are fixed and are not your tolerances. At small factors most `optimal` points pass them and
+  still miss `optimality_tol` in your units (factors of 1e-7 and below: 191 of 200 random convex
+  test problems by more than 10 times). To hold the result to a tolerance in your units, multiply
+  `optimality_tol` by a factor below 1, and `termination.complementarity_tol` too where you set it.
+  Where the point meets the tolerances of the scaled problem and one of these bounds refuses it, the
+  message names the measure, its value and the bound.
+  An `IpmPhase::kSolve` phase that solves the constraints does not carry the objective and is
+  unchanged. Re-run solves that used a factor below 1 if you relied on their status.
 - **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
   point that is not stationary, right after it entered feasibility restoration.** A nested
   restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary

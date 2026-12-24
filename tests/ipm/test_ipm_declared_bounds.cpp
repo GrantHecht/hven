@@ -288,6 +288,81 @@ TEST(IpmDeclaredBounds, EachLabelHasItsOwnToleranceForTheDeclaredBounds) {
         << loose.message;
 }
 
+// With an objective factor other than 1 an optimal point also violates no declared bound by more
+// than 1e-4, whatever feasibility_tol says; with the factor 1 the tolerance decides alone.
+// THE PREMISE IS BUILT IN: a complementarity under 1e-6 with the multiplier of the active bound, 1
+// or more (times the factor), leaves the point within 2e-6 of the solver's bound, on any path, and
+// so more than 1e-4 outside the declared one, which is 2e-4 further in.
+TEST(IpmDeclaredBounds, TheFixedBoundInTheCallersUnitsHoldsForTheDeclaredBoundsToo) {
+    IpmOptions options;
+    options.common.max_iterations = 60;
+    options.common.feasibility_tol = 0.1;
+    for (const bool upper : {false, true}) {
+        SCOPED_TRACE(upper ? "upper bound after a fixed variable" : "lower bound");
+        options.objective_scale = 1.0;
+        const IpmResult plain = solve_with_moved_declaration(upper, 2e-4, options);
+        ASSERT_EQ(plain.status, SolveStatus::kOptimal) << plain.message;
+        ASSERT_GT(upper ? plain.x[1] - (5.0 - 2e-4) : 5.0 + 2e-4 - plain.x[0], 1e-4)
+            << "PREMISE: the optimal point is inside the fixed bound already";
+        options.objective_scale = 0.5;
+        const IpmResult scaled = solve_with_moved_declaration(upper, 2e-4, options);
+        EXPECT_NE(scaled.status, SolveStatus::kOptimal) << scaled.message;
+        EXPECT_NE(scaled.message.find("in the caller's units the violation of a declared variable "
+                                      "bound is "),
+                  std::string::npos)
+            << scaled.message;
+    }
+}
+
+// The message names the tests that refused a point whose scaled measures meet the tolerances, and
+// no other: the declared bound, a measure in the caller's units, or both. Two problems, three
+// factors, and every length of each solve; the message is checked against the result's own numbers
+// at each, and each of the three cases must occur. While the barrier parameter falls from the
+// factor to 1e-4 times the factor, the caller's complementarity is above its bound and the scaled
+// one below its tolerance, with the point next to the solver's bound, 0.2 outside the declared one.
+TEST(IpmDeclaredBounds, TheMessageNamesTheTestsThatRefusedThePoint) {
+    int bound_alone = 0, units_alone = 0, both = 0;
+    for (const bool upper : {false, true}) {
+        for (const double factor : {1.0, 1e-5, 1e-7}) {
+            for (const double gap : {0.0, 0.2}) {
+                for (int limit = 2; limit <= 40; ++limit) {
+                    IpmOptions options;
+                    options.common.return_best = ReturnBest::kNever;
+                    options.common.max_iterations = limit;
+                    options.objective_scale = factor;
+                    const IpmResult r = solve_with_moved_declaration(upper, gap, options);
+                    if (r.status == SolveStatus::kOptimal || !r.x.allFinite() ||
+                        !(r.convergence.stationarity < options.common.optimality_tol &&
+                          r.convergence.complementarity < options.common.optimality_tol &&
+                          r.convergence.feasibility < options.common.feasibility_tol)) {
+                        continue;
+                    }
+                    const double outside = upper ? r.x[1] - (5.0 - gap) : 5.0 + gap - r.x[0];
+                    const bool bound = outside >= options.common.feasibility_tol;
+                    const bool units =
+                        factor != 1.0 && (r.convergence.stationarity / factor > 1.0 ||
+                                          r.convergence.complementarity / factor > 1e-4);
+                    SCOPED_TRACE(::testing::Message()
+                                 << (upper ? "upper" : "lower") << " bound, factor " << factor
+                                 << ", gap " << gap << ", limit " << limit << ": " << r.message);
+                    const auto says = [&](const char *text) {
+                        return r.message.find(text) != std::string::npos;
+                    };
+                    EXPECT_EQ(says("violates a declared variable bound"), bound);
+                    EXPECT_EQ(says("in the caller's units"), units);
+                    EXPECT_EQ(says("and meets the other tolerances"), bound && !units);
+                    bound_alone += bound && !units;
+                    units_alone += units && !bound;
+                    both += bound && units;
+                }
+            }
+        }
+    }
+    EXPECT_GT(bound_alone, 0) << "PREMISE: no solve was refused by the declared bound alone";
+    EXPECT_GT(units_alone, 0) << "PREMISE: no solve was refused by the caller's units alone";
+    EXPECT_GT(both, 0) << "PREMISE: no solve was refused by both";
+}
+
 TEST(IpmDeclaredBounds, TheBestIterateIsOrderedByTheDeclaredBoundsToo) {
     // min x, x >= 1e8: the rows are free, so the rows' residuals tie every iterate and the lowest
     // objective is the point farthest outside the bound.

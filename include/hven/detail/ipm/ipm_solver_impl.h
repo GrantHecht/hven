@@ -338,9 +338,10 @@ class IpmSolverImpl {
     ///        message uses: the non-finite quantity and where it was met, or the
     ///        last evaluation failure. Empty when the reason needs no detail.
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
-    /// The clause a message ends with when the declared variable bounds are the one test that kept
-    /// the returned point from kOptimal or kAcceptable; empty otherwise.
-    const std::string &declared_bounds_refusal() const noexcept { return declared_bounds_refusal_; }
+    /// The clause a message ends with when the four scaled measures of the returned point meet the
+    /// tolerances of kOptimal, or of kAcceptable, and a test beside them refused that label: the
+    /// declared variable bounds, a bound in the caller's units, or both. Empty otherwise.
+    const std::string &label_refusal() const noexcept { return label_refusal_; }
 
     /// @brief The result a solve an exception interrupted reached, finished
     ///        into declared space: status kInterrupted, the iterations
@@ -1414,7 +1415,11 @@ class IpmSolverImpl {
     /// This solve's `ipm.gradient_scaling` factors (inactive: the identity). obj is folded into
     /// solve_obj_scale_; the row factors are the model's (NonLinearProgram::set_row_scaling).
     detail::ProblemScaling grad_scaling_;
-    /// Under `ipm.gradient_scaling`: one iterate's measures in the caller's units, which no
+    /// Whether the current phase's convergence and acceptable tests also read the caller's units:
+    /// under `ipm.gradient_scaling`, and in a phase that carries the objective when
+    /// solve_obj_scale_ is not 1. Set at every phase's start (alg_impl).
+    bool caller_units_tested_ = false;
+    /// While caller_units_tested_: one iterate's measures in the caller's units, which no
     /// IpmIterate field holds (it is public). Written by fill_residual_info for the iteration it
     /// fills, keyed by IpmIterate::iteration and fingerprinted by the scaled econ_inf/icon_inf it
     /// was taken with, so a reader matches a row only to the fill that produced it. Empty off.
@@ -1437,7 +1442,7 @@ class IpmSolverImpl {
     };
     /// The bounds one tier's caller-unit test compares with: stationarity and complementarity
     /// (the scaled measures over the objective factor), the equality and inequality rows'
-    /// violation.
+    /// violation; `inequality` bounds the violation of the declared variable bounds too.
     struct CallerUnitBounds {
         double stationarity = 0.0;
         double equality = 0.0;
@@ -1448,9 +1453,10 @@ class IpmSolverImpl {
     /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
     const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
     /// One tier's caller-unit test, beside the scaled one: every measure of @p it in the caller's
-    /// units within @p bounds. True when `ipm.gradient_scaling` is off (the scaled measures are
-    /// then the caller's but for objective_scale, which the default leaves untested) and inside
-    /// a nested restoration phase; false for a row with no recorded measures.
+    /// units, the violation of the declared variable bounds among them, within @p bounds. True when
+    /// caller_units_tested_ is off (the scaled measures are then the caller's, or the phase does
+    /// not carry the objective) and inside a nested restoration phase; false for a row with no
+    /// recorded measures.
     bool caller_unit_tests_pass(const IpmIterate &it, const CallerUnitBounds &bounds) const;
     /// The convergence tier's bounds: Ipopt's unscaled termination tests
     /// (OptimalityErrorConvergenceCheck: dual_inf_tol 1, constr_viol_tol 1e-4, compl_inf_tol
@@ -1466,7 +1472,7 @@ class IpmSolverImpl {
     CallerUnitBounds caller_acceptable_bounds() const;
     /// The acceptable tier of one iterate: the scaled tolerances, the violation of the declared
     /// variable bounds within the inequality tolerance and, under
-    /// `ipm.gradient_scaling`, the same tolerances in the caller's units.
+    /// caller_units_tested_, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
     /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
     std::string acceptable_window_detail() const;
@@ -1499,10 +1505,10 @@ class IpmSolverImpl {
     /// The row's feasibility as the convergence test reads it: the largest of its equality and
     /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
     double tested_feasibility(const IpmIterate &it) const;
-    /// Sets declared_bounds_refusal_ for the row a phase returns with the verdict @p verdict.
-    void note_declared_bounds_refusal(const IpmIterate &it, SolveStatus verdict);
-    /// See declared_bounds_refusal(). Cleared at a solve's start; last phase wins.
-    std::string declared_bounds_refusal_;
+    /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict.
+    void note_label_refusal(const IpmIterate &it, SolveStatus verdict);
+    /// See label_refusal(). Cleared at a solve's start; last phase wins.
+    std::string label_refusal_;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s

@@ -39,7 +39,7 @@ void finish_result(const IpmSolverImpl &engine, const Problem &problem, const So
     result.stop_reason = detail::to_stop_reason(engine.last_stop_reason(), result.status);
     result.message = detail::ipm_result_message(
         result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
-    result.message += engine.declared_bounds_refusal();
+    result.message += engine.label_refusal();
 }
 
 // THE SAME FINISHING FOR A SOLVE AN EXCEPTION INTERRUPTED (M8 B5): what the

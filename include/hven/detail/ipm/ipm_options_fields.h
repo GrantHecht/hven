@@ -104,36 +104,39 @@
       "Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-4\n"               \
       "(100 times the default optimality_tol, Ipopt's ratio of acceptable_tol to\n"               \
       "tol). The options dump and the trace print the value as set; the tier reads\n"              \
-      "the larger of it and the convergence tolerance `common.optimality_tol`. Under\n"            \
-      "`ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure\n"              \
-      "and in the caller's units.")                                                                \
+      "the larger of it and the convergence tolerance `common.optimality_tol`. On a\n"             \
+      "scaled solve (`ipm.gradient_scaling`, or an `objective_scale` other than 1) an\n"           \
+      "acceptable iterate meets it in the scaled measure and in the caller's units.")              \
     X(acceptable_equality_tol, r_gt(0.0),                                                          \
       "Acceptable-level equality tolerance. Default 1e-4.\n"                                      \
       "\n"                                                                                         \
       "Acceptable-level equality tolerance. Default 1e-4. The options dump and the\n"              \
       "trace print the value as set; the tier reads the larger of it and the\n"                    \
-      "convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`\n"             \
-      "an acceptable iterate meets it in the scaled measure and in the caller's\n"                 \
-      "units (the equality rows' violation).")                                                     \
+      "convergence tolerance `common.feasibility_tol`. On a scaled solve\n"                        \
+      "(`ipm.gradient_scaling`, or an `objective_scale` other than 1) an acceptable\n"             \
+      "iterate meets it in the scaled measure and in the caller's units (the equality\n"           \
+      "rows' violation).")                                                                         \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
       "Acceptable-level inequality tolerance (declared variable bounds included). Default 1e-4.\n" \
       "\n"                                                                                         \
       "Acceptable-level tolerance on the inequality rows and on the violation of the\n"            \
       "variable bounds as declared. Default 1e-4. The options dump and the\n"                      \
       "trace print the value as set; the tier reads the larger of it and the\n"                    \
-      "convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`\n"             \
-      "an acceptable iterate meets it in the scaled measure and in the caller's\n"                 \
-      "units (the inequality rows' violation). An acceptable point may violate\n"                  \
-      "each row and each declared bound by up to that much (1e-4 by default),\n"                   \
-      "so a problem whose constraints conflict by no more can end `acceptable`.")                  \
+      "convergence tolerance `common.feasibility_tol`. On a scaled solve\n"                        \
+      "(`ipm.gradient_scaling`, or an `objective_scale` other than 1) an acceptable\n"             \
+      "iterate meets it in the scaled measure and in the caller's units (the\n"                    \
+      "inequality rows' violation). An acceptable point may violate each row and\n"                \
+      "each declared bound by up to that much (1e-4 by default), so a problem whose\n"             \
+      "constraints conflict by no more can end `acceptable`.")                                     \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
       "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
       "\n"                                                                                         \
       "Acceptable-level complementarity tolerance. Default 1e-4. The options dump and\n"           \
       "the trace print the value as set; the tier reads the larger of it and the\n"                \
       "convergence tolerance (`complementarity_tol`, else `common.optimality_tol`).\n"             \
-      "Under `ipm.gradient_scaling` an acceptable iterate meets it in the scaled\n"                \
-      "measure and in the caller's units.")                                                        \
+      "On a scaled solve (`ipm.gradient_scaling`, or an `objective_scale` other than\n"            \
+      "1) an acceptable iterate meets it in the scaled measure and in the caller's\n"              \
+      "units.")                                                                                    \
     X(divergence_stationarity_tol, r_gt(0.0),                                                      \
       "Divergence threshold on stationarity.\n"                                                    \
       "\n"                                                                                         \
@@ -384,7 +387,14 @@
     X(barrier_min, r_gt(0.0),                                                                      \
       "Smallest barrier parameter. Must be <= barrier_max.\n"                                      \
       "\n"                                                                                         \
-      "Default 1e-12. Must be finite, > 0 and <= `barrier_max`.")                                  \
+      "Default 1e-12. Must be finite, > 0 and <= `barrier_max`.\n"                                 \
+      "\n"                                                                                         \
+      "With an objective factor below 1 (`objective_scale` times the factor of\n"                  \
+      "`ipm.gradient_scaling`) the barrier parameter may go below this value, to\n"                \
+      "0.5 * min(`common.optimality_tol`, 1e-4 * factor): `kOptimal` needs the\n"                  \
+      "complementarity in the caller's units <= 1e-4 there, which a larger one can\n"              \
+      "put out of reach. A `kSolve` phase that solves the equations goes below it\n"               \
+      "only under `ipm.gradient_scaling`. With a factor of 1 or more it holds as set.")            \
     X(fraction_to_boundary, r_open(0.0, 1.0),                                                      \
       "Fraction-to-boundary factor. Default 0.99. Must be in (0, 1)."                              \
       "\nUnder the experimental `ipm.monotone_barrier` (on by default since 0.2.1) the factor\n"   \
@@ -419,8 +429,31 @@
       "the declared bounds. Read once per solve. Default 1e-8. Must be in\n"                       \
       "[0, 1e-2].")                                                                                \
     X(objective_scale, r_gt(0.0),                                                                  \
-      "Objective scale factor applied at evaluation. Default 1. Must be finite\n"                  \
-      "and > 0.")                                                                                  \
+      "Objective scale factor applied at evaluation. Default 1. Must be finite and\n"              \
+      "> 0.\n"                                                                                     \
+      "\n"                                                                                         \
+      "Objective scale factor applied at evaluation. Default 1. Must be finite and\n"              \
+      "> 0. The tolerances are compared with the scaled problem's measures, whose\n"               \
+      "stationarity and complementarity carry this factor.\n"                                      \
+      "\n"                                                                                         \
+      "When it is not 1, `kOptimal` also needs, in the caller's units, stationarity\n"             \
+      "<= 1, constraint violation <= 1e-4 and complementarity <= 1e-4 (Ipopt's\n"                  \
+      "unscaled termination bounds). These bounds are fixed; they are not your\n"                  \
+      "tolerances. With a factor below 1 an optimal point's stationarity and\n"                    \
+      "complementarity in the caller's units can be as large as\n"                                 \
+      "`common.optimality_tol` divided by the factor, up to those bounds. With a\n"                \
+      "small factor most optimal points pass the bounds and miss your tolerance in\n"              \
+      "your own units: at factors of 1e-7 and below, 191 of 200 random convex test\n"              \
+      "problems missed it by more than 10 times. To hold it in your units, multiply\n"             \
+      "`common.optimality_tol` by the factor, and `termination.complementarity_tol`\n"             \
+      "too where you set it. `kAcceptable` needs the `termination.acceptable_*_tol`\n"             \
+      "tolerances in the caller's units too.\n"                                                    \
+      "\n"                                                                                         \
+      "A `kSolve` phase that solves the equations does not carry the objective: its\n"             \
+      "tests do not read the factor, except under the experimental\n"                              \
+      "`ipm.gradient_scaling`. There the tests in the caller's units run in every\n"               \
+      "phase, with the phase's stationarity and complementarity divided by the\n"                  \
+      "factor.")                                                                                   \
     G(linear, ipm_linear, false)                                                                   \
     G(advanced, ipm_advanced, true)                                                                \
     X(experimental, r_any(),                                                                       \

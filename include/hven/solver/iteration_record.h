@@ -284,7 +284,10 @@ struct IterationRecord {
     /// values on an unscaled solve). The console columns `stat feas comp` and the schema
     /// keys `stationarity`, `feasibility`, `complementarity` print these. INTERIOR-POINT: both
     /// feasibility members are the constraint rows alone; the test also compares the violation of
-    /// the declared variable bounds with `feasibility_tol`, which no member here holds.
+    /// the declared variable bounds with `feasibility_tol`, which no member here holds, and on a
+    /// scaled solve (`objective_scale` other than 1, or `ipm.gradient_scaling`) the measures in
+    /// the caller's units with fixed bounds: stationarity 1, constraint violation 1e-4,
+    /// complementarity 1e-4.
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;

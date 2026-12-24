@@ -253,7 +253,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-    problem the tolerances are compared against. A scaled SQP `optimal` is also held to them in
+    problem the tolerances are compared against. An interior-point `optimal` with `objective_scale`
+    other than 1 is held in your units only to fixed bounds (stationarity 1, constraint violation
+    1e-4, complementarity 1e-4), not to these tolerances; with a very large factor (about 1e8 or
+    above) they can fall below the rounding level, and the solve ends `acceptable` or `stalled`.
+    A scaled SQP `optimal` is also held to them in
     your units, with one relative arm: a stationarity component passes when it is within
     `optimality_tol` relative to the size of the terms it sums, so a component of large,
     cancelling terms can sit above `optimality_tol` in your units at an `optimal` solve

@@ -125,8 +125,9 @@ struct IpmLinearOptions {
 /// tolerance; an acceptable tolerance below its convergence tolerance is legal, and the tier reads
 /// the larger of the two. The acceptable
 /// tier reports `kAcceptable` after `acceptable_iterations` consecutive iterates inside its four
-/// tolerances (or at one such iterate where the solve cannot continue); under
-/// `ipm.gradient_scaling` each of those iterates meets them in the caller's units too.
+/// tolerances (or at one such iterate where the solve cannot continue); on a scaled solve
+/// (`ipm.gradient_scaling`, or an `objective_scale` other than 1) each of those iterates meets them
+/// in the caller's units too.
 ///
 /// Member comments are generated from `HVEN_IPM_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct IpmTerminationOptions {
@@ -147,36 +148,39 @@ struct IpmTerminationOptions {
     /// Acceptable-level stationarity (dual infeasibility) tolerance. Default 1e-4
     /// (100 times the default optimality_tol, Ipopt's ratio of acceptable_tol to
     /// tol). The options dump and the trace print the value as set; the tier reads
-    /// the larger of it and the convergence tolerance `common.optimality_tol`. Under
-    /// `ipm.gradient_scaling` an acceptable iterate meets it in the scaled measure
-    /// and in the caller's units.
+    /// the larger of it and the convergence tolerance `common.optimality_tol`. On a
+    /// scaled solve (`ipm.gradient_scaling`, or an `objective_scale` other than 1) an
+    /// acceptable iterate meets it in the scaled measure and in the caller's units.
     double acceptable_stationarity_tol = 1.0e-4;
     /// Acceptable-level equality tolerance. Default 1e-4.
     ///
     /// Acceptable-level equality tolerance. Default 1e-4. The options dump and the
     /// trace print the value as set; the tier reads the larger of it and the
-    /// convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`
-    /// an acceptable iterate meets it in the scaled measure and in the caller's
-    /// units (the equality rows' violation).
+    /// convergence tolerance `common.feasibility_tol`. On a scaled solve
+    /// (`ipm.gradient_scaling`, or an `objective_scale` other than 1) an acceptable
+    /// iterate meets it in the scaled measure and in the caller's units (the equality
+    /// rows' violation).
     double acceptable_equality_tol = 1.0e-4;
     /// Acceptable-level inequality tolerance (declared variable bounds included). Default 1e-4.
     ///
     /// Acceptable-level tolerance on the inequality rows and on the violation of the
     /// variable bounds as declared. Default 1e-4. The options dump and the
     /// trace print the value as set; the tier reads the larger of it and the
-    /// convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`
-    /// an acceptable iterate meets it in the scaled measure and in the caller's
-    /// units (the inequality rows' violation). An acceptable point may violate
-    /// each row and each declared bound by up to that much (1e-4 by default),
-    /// so a problem whose constraints conflict by no more can end `acceptable`.
+    /// convergence tolerance `common.feasibility_tol`. On a scaled solve
+    /// (`ipm.gradient_scaling`, or an `objective_scale` other than 1) an acceptable
+    /// iterate meets it in the scaled measure and in the caller's units (the
+    /// inequality rows' violation). An acceptable point may violate each row and
+    /// each declared bound by up to that much (1e-4 by default), so a problem whose
+    /// constraints conflict by no more can end `acceptable`.
     double acceptable_inequality_tol = 1.0e-4;
     /// Acceptable-level complementarity tolerance. Default 1e-4.
     ///
     /// Acceptable-level complementarity tolerance. Default 1e-4. The options dump and
     /// the trace print the value as set; the tier reads the larger of it and the
     /// convergence tolerance (`complementarity_tol`, else `common.optimality_tol`).
-    /// Under `ipm.gradient_scaling` an acceptable iterate meets it in the scaled
-    /// measure and in the caller's units.
+    /// On a scaled solve (`ipm.gradient_scaling`, or an `objective_scale` other than
+    /// 1) an acceptable iterate meets it in the scaled measure and in the caller's
+    /// units.
     double acceptable_complementarity_tol = 1.0e-4;
 
     /// Divergence threshold on stationarity.
@@ -449,6 +453,13 @@ struct IpmOptions {
     /// Smallest barrier parameter. Must be <= barrier_max.
     ///
     /// Default 1e-12. Must be finite, > 0 and <= `barrier_max`.
+    ///
+    /// With an objective factor below 1 (`objective_scale` times the factor of
+    /// `ipm.gradient_scaling`) the barrier parameter may go below this value, to
+    /// 0.5 * min(`common.optimality_tol`, 1e-4 * factor): `kOptimal` needs the
+    /// complementarity in the caller's units <= 1e-4 there, which a larger one can
+    /// put out of reach. A `kSolve` phase that solves the equations goes below it
+    /// only under `ipm.gradient_scaling`. With a factor of 1 or more it holds as set.
     double barrier_min = 1.0e-12;
 
     /// Fraction-to-boundary factor. Default 0.99. Must be in (0, 1).
@@ -485,8 +496,31 @@ struct IpmOptions {
     /// [0, 1e-2].
     double bound_relax_factor = 1.0e-8;
 
-    /// Objective scale factor applied at evaluation. Default 1. Must be finite
-    /// and > 0.
+    /// Objective scale factor applied at evaluation. Default 1. Must be finite and
+    /// > 0.
+    ///
+    /// Objective scale factor applied at evaluation. Default 1. Must be finite and
+    /// > 0. The tolerances are compared with the scaled problem's measures, whose
+    /// stationarity and complementarity carry this factor.
+    ///
+    /// When it is not 1, `kOptimal` also needs, in the caller's units, stationarity
+    /// <= 1, constraint violation <= 1e-4 and complementarity <= 1e-4 (Ipopt's
+    /// unscaled termination bounds). These bounds are fixed; they are not your
+    /// tolerances. With a factor below 1 an optimal point's stationarity and
+    /// complementarity in the caller's units can be as large as
+    /// `common.optimality_tol` divided by the factor, up to those bounds. With a
+    /// small factor most optimal points pass the bounds and miss your tolerance in
+    /// your own units: at factors of 1e-7 and below, 191 of 200 random convex test
+    /// problems missed it by more than 10 times. To hold it in your units, multiply
+    /// `common.optimality_tol` by the factor, and `termination.complementarity_tol`
+    /// too where you set it. `kAcceptable` needs the `termination.acceptable_*_tol`
+    /// tolerances in the caller's units too.
+    ///
+    /// A `kSolve` phase that solves the equations does not carry the objective: its
+    /// tests do not read the factor, except under the experimental
+    /// `ipm.gradient_scaling`. There the tests in the caller's units run in every
+    /// phase, with the phase's stationarity and complementarity divided by the
+    /// factor.
     double objective_scale = 1.0;
 
     /// The KKT factorization.

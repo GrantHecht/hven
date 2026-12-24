@@ -326,7 +326,9 @@ test compares with the tolerances, so you can see why a solve is still going: a
 row whose three numbers are not all under their tolerances is not finished. The
 interior-point engine tests one more number, which has no column: how far the
 point is outside the variable bounds you declared, also against
-`feasibility_tol` (`feasibility` in the result includes it). The
+`feasibility_tol` (`feasibility` in the result includes it). With an
+`objective_scale` other than 1 it also tests the measures in your units, against
+fixed bounds: stationarity 1, constraint violation 1e-4, complementarity 1e-4. The
 `_scl` suffix says they are in the solver's own scaled units; on an unscaled
 solve (the HS071 case) those are your units. When scaling is on, the same
 measures in your units are the `*_caller` keys of the machine trace and the
@@ -353,10 +355,12 @@ every component passes at `acceptable_stationarity_tol`). The result's `stationa
 `convergence` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
 requirement; on an `optimal` exit they are always finite. The interior-point
-engine scales the problem only under the experimental `ipm.gradient_scaling`;
-there an `optimal` also needs, as in Ipopt, the stationarity in your units under
-1, the constraint violation under 1e-4 and the complementarity under 1e-4, so
-its feasibility in your units can exceed `feasibility_tol`, by at most 1e-4.
+engine scales the problem only under the experimental `ipm.gradient_scaling` and
+by an `objective_scale` other than 1; there an `optimal` also needs, as in Ipopt,
+the stationarity in your units under 1, the constraint violation under 1e-4 and
+the complementarity under 1e-4. Those bounds are fixed, not your tolerances, so
+these measures in your units can exceed `optimality_tol` and `feasibility_tol`
+(the feasibility only under `ipm.gradient_scaling`).
 The full statement is in [options-reference.md](options-reference.md), under the
 common options.
 

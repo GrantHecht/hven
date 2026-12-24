@@ -26,8 +26,8 @@
 
 namespace hven::detail {
 
-/// Ipopt's compl_inf_tol: the caller-unit complementarity an optimal exit needs under the
-/// experimental `ipm.gradient_scaling` (IpmSolverImpl::caller_unit_tests_pass), and the term the
+/// Ipopt's compl_inf_tol: the caller-unit complementarity an optimal exit needs when the
+/// objective or the problem is scaled (IpmSolverImpl::caller_unit_tests_pass), and the term the
 /// barrier parameter's floor carries for it (SolverContext::mu_floor_compl_tol_).
 inline constexpr double kCallerComplInfTol = 1e-4;
 
@@ -230,18 +230,21 @@ struct SolverContext {
     /// LOQO oracle's centring parameter (ClassicAdaptiveGovernor::loqo_mu).
     double free_mu_sigma_min_ = 0.0;
     /// The caller-unit complementarity tolerance in the solved problem's units, for the barrier
-    /// parameter's floor: under the experimental `ipm.gradient_scaling` Ipopt's compl_inf_tol
-    /// (1e-4) times the objective factor (IpMonotoneMuUpdate's floor min(tol, compl_inf_tol
-    /// scaled) / (barrier_tol_factor + 1); AdaptiveMuUpdate's mu_min), so that the unscaled
-    /// termination test can be met; +infinity otherwise (the floor reads the tolerances alone).
+    /// parameter's floor: under the experimental `ipm.gradient_scaling`, and in a phase that
+    /// carries the objective when objective_scale is not 1, Ipopt's compl_inf_tol (1e-4) times
+    /// the objective factor (IpMonotoneMuUpdate's floor min(tol, compl_inf_tol scaled) /
+    /// (barrier_tol_factor + 1); AdaptiveMuUpdate's mu_min), so that the unscaled termination
+    /// test can be met; +infinity otherwise (the floor reads the tolerances alone).
     double mu_floor_compl_tol_ = std::numeric_limits<double>::infinity();
 
     /// The smallest barrier parameter the original problem's schedules use: barrier_min, and
-    /// under the experimental `ipm.gradient_scaling` at most 0.5 min(optimality_tol,
-    /// mu_floor_compl_tol_), as Ipopt lowers its default mu_min (IpAdaptiveMuUpdate; its
-    /// monotone update has no mu_min), so that the floor above is reachable.
+    /// with an objective factor below 1 (mu_floor_compl_tol_ < kCallerComplInfTol) at most 0.5
+    /// min(optimality_tol, mu_floor_compl_tol_), as Ipopt lowers its default mu_min
+    /// (IpAdaptiveMuUpdate; its monotone update has no mu_min), so that the floor above is
+    /// reachable. A factor of 1 or more makes the caller-unit test no harder to reach than at the
+    /// factor 1, and the caller's barrier_min stands.
     double barrier_min() const noexcept {
-        if (!(mu_floor_compl_tol_ < std::numeric_limits<double>::infinity())) [[likely]]
+        if (!(mu_floor_compl_tol_ < kCallerComplInfTol)) [[likely]]
             return opts_.barrier_min;
         return std::min(opts_.barrier_min,
                         0.5 * std::min(opts_.common.optimality_tol, mu_floor_compl_tol_));
