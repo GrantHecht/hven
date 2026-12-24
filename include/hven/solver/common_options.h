@@ -86,7 +86,8 @@ struct CommonOptions {
     /// with its own measure, reported under its result's `convergence` fields.
     /// On a scaled SQP solve a component of the stationarity in your units may
     /// also pass relative to the size of the terms it sums, so an optimal
-    /// result's `stationarity` can be above this value there.
+    /// result's `stationarity` can be above this value there; compare it with
+    /// the tolerance when the bound matters.
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 

@@ -32,7 +32,8 @@
       "with its own measure, reported under its result's `convergence` fields.\n"                  \
       "On a scaled SQP solve a component of the stationarity in your units may\n"                  \
       "also pass relative to the size of the terms it sums, so an optimal\n"                       \
-      "result's `stationarity` can be above this value there.\n"                                   \
+      "result's `stationarity` can be above this value there; compare it with\n"                   \
+      "the tolerance when the bound matters.\n"                                   \
       "Default 1e-6. Must be finite and > 0.")                                                     \
     X(feasibility_tol, r_gt(0.0),                                                                  \
       "Feasibility tolerance on the equality and inequality residuals and on the violation of "    \
