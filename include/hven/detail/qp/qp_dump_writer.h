@@ -24,8 +24,8 @@
 namespace hven::detail {
 
 /// @brief A dump file the caller asked for could not be written. A type of its own, so that the SQP
-///        driver can tell it from a failure of the solve (detail/sqp/qp_inexact_acceptance.h, THE
-///        INNER BOUNDARY); a caller sees a std::runtime_error.
+///        driver can tell it from a failure of the solve (detail/sqp/inner_boundary.h); a caller
+///        sees a std::runtime_error.
 class QpDumpError : public std::runtime_error {
   public:
     using std::runtime_error::runtime_error;

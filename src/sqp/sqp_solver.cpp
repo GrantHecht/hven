@@ -2171,7 +2171,8 @@ namespace {
 // THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite below): what a QP engine refuses
 // at its entry, checked on the problem the kernel is actually handed, and the failed answer a
 // refused problem takes instead of a kernel call.
-bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn);
+bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
+                           detail::InnerPlace lift_place, detail::InnerFailures *failures);
 QpSolution screened_subproblem_failure(const QpProblem &qp);
 
 // THE EVIDENCE-PLACED FIRST RUNG, WITH TWO CAPS: the FIRED block's multiplier norm places the
@@ -2544,7 +2545,8 @@ ElasticLadderReport detail::run_elastic_ladder(
         // data, and they overflow on a residual near the top of the double range. A rung the
         // screen refuses is not solved: it fails as a kernel's kNumericalError rung does, which
         // ends the ladder below.
-        if (!subproblem_admissible(elastic.qp, qn)) {
+        if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
+                                   failures)) {
             qs_e = screened_subproblem_failure(elastic.qp);
         } else {
             HVEN_SQP_SEAM_ROUTE(kElastic);
@@ -3691,16 +3693,19 @@ bool subproblem_box_legal(const QpProblem &qp) {
 // THE SCREEN ON THE PROBLEM A KERNEL IS HANDED: its data and its box, and under the
 // quasi-Newton lift (qn non-null) the lifted problem the bridge passes on, whose added terms
 // come from the quasi-Newton model and are not the subproblem's own data. The lift is the
-// bridge's cached one, so the solve that follows reuses it: no second lift is built.
-bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn) {
+// bridge's cached one, so the solve that follows reuses it: no second lift is built. It is built
+// here, ahead of the engine's call, so an exception out of it is answered here (inner_boundary.h):
+// a problem that cannot be lifted is not admissible.
+bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
+                           detail::InnerPlace lift_place, detail::InnerFailures *failures) {
     if (!subproblem_data_finite(qp) || !subproblem_box_legal(qp)) {
         return false;
     }
     if (qn == nullptr) {
         return true;
     }
-    const QpProblem &lifted = qn->lift_of(qp);
-    return subproblem_data_finite(lifted) && subproblem_box_legal(lifted);
+    const QpProblem *const lifted = detail::inner_lift_of(lift_place, failures, *qn, qp);
+    return lifted != nullptr && subproblem_data_finite(*lifted) && subproblem_box_legal(*lifted);
 }
 
 // A DERIVED SUBPROBLEM THE SCREEN REFUSED (an elastic rung, a second-order correction): no
@@ -3799,7 +3804,7 @@ void detail::census_major_activity(const QpProblem &qp, const QpSolution &qs,
             }
         }
     }
-    if (have_rows && mi > 0 && qs.x.size() == n) {
+    if (have_rows && mi > 0 && qs.x.size() == n && !qs.x_stands_in) {
         slack.noalias() = qp.Ai * qs.x;
         slack = qp.bi - slack;
         const double gate = kWeakActivityMargin * std::max(1.0, slack.lpNorm<Eigen::Infinity>());
@@ -5654,11 +5659,12 @@ bool recompute_after_qp_failure(EqualityBasisState &eb, SqpEqualityBasisReport &
 
 // The SOC subproblem over the retained rows: build_soc_subproblem's formula on
 // the full rows, then the same projection reduce() applies.
-// `ok` is false when the rhs projection failed its solve check; the rhs is then
+// `ok` is false when the rhs projection failed its solve check or threw; the rhs is then
 // the retained rows' own (no projection).
 QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const QpProblem &qp,
                                        const NlpEval &ev, const NlpEval &ev_trial, const Vec &p,
-                                       const std::vector<bool> &ineq_active, bool &ok) {
+                                       const std::vector<bool> &ineq_active, bool &ok,
+                                       detail::InnerFailures *failures) {
     NlpEval ev_b;
     NlpEval trial_b;
     ev_b.ce = Vec::Zero(qp.me());
@@ -5668,7 +5674,8 @@ QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const
     QpProblem soc = build_soc_subproblem(qp, ev_b, trial_b, p, ineq_active);
     const Vec residual_e = ev_trial.ce - ev.ce - ev.Je * p;
     const Vec be_full = -ev.ce - residual_e;
-    ok = basis.reduce_rhs(be_full, ev.Je, qp.lower, soc.be);
+    ok = detail::inner_reduce_rhs(detail::InnerPlace::kProjectionCorrection, failures, basis,
+                                  be_full, ev.Je, qp.lower, soc.be);
     if (!ok) {
         const std::vector<Index> &rows = basis.retained();
         soc.be.resize(static_cast<Index>(rows.size()));
@@ -5684,14 +5691,15 @@ QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const
 // carries the zero-scatter lift, an exact representative); the caller counts it and
 // the driver refuses the basis.
 Vec prox_center_lambda(const detail::EqualityBasis *basis, const Vec &lambda_e, const Vec &lambda_i,
-                       bool &lift_ok) {
+                       bool &lift_ok, detail::InnerFailures *failures) {
     const bool lift = basis != nullptr && basis->reduces() &&
                       lambda_e.size() == static_cast<Index>(basis->retained().size());
     Vec le = lambda_e;
     lift_ok = true;
     if (lift) {
         double bound = 0.0;
-        lift_ok = basis->lift(lambda_e, le, &bound);
+        lift_ok = detail::inner_lift(detail::InnerPlace::kLiftProxCenter, failures, *basis,
+                                     lambda_e, le, &bound);
 #ifdef HVEN_TESTING
         const double seam_tol = detail::testing::EqualityBasisSeam::prox_lift_forward_tol;
         if (lift_ok && seam_tol > 0.0 && !(bound <= seam_tol * lambda_e.norm())) {
@@ -6814,7 +6822,9 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
                 const QpProblem probe_unreduced = probe;
 #endif
                 double probe_bound = 0.0;
-                probe_reduced = probe_basis.reduce(probe, &probe_bound);
+                probe_reduced =
+                    detail::inner_reduce(detail::InnerPlace::kProjectionWarmProbe, &inner_failures_,
+                                         probe_basis, probe, &probe_bound);
 #ifdef HVEN_TESTING
                 const double seam_tol = detail::testing::EqualityBasisSeam::warm_probe_forward_tol;
                 if (probe_reduced && probe_basis.reduces() && seam_tol > 0.0 &&
@@ -7279,8 +7289,8 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             ssn_prox_center_sigma_out_ = sres.prox_sigma;
             ssn_prox_center_x_out_ = sres.x;
             bool lift_ok = true;
-            ssn_prox_center_lambda_out_ =
-                prox_center_lambda(eq_basis_view_, sres.lambda_e, sres.lambda_i, lift_ok);
+            ssn_prox_center_lambda_out_ = prox_center_lambda(
+                eq_basis_view_, sres.lambda_e, sres.lambda_i, lift_ok, &inner_failures_);
             if (!lift_ok) {
                 ++eq_prox_lift_failures_;
             }
@@ -11471,7 +11481,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
-        if (!st.eqb.basis.reduce(st.qp)) {
+        if (!detail::inner_reduce(detail::InnerPlace::kProjection, &inner_failures_, st.eqb.basis,
+                                  st.qp)) {
             ++st.out.equality_basis.lift_refusals;
             ++st.out.equality_basis.lift_refusal_sites.qp_projection;
             refuse_equality_basis(st.eqb, st.out.equality_basis, seam.me());
@@ -11519,7 +11530,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
-        if (!st.eqb.basis.reduce(st.qp)) {
+        if (!detail::inner_reduce(detail::InnerPlace::kProjectionMovedPoint, &inner_failures_,
+                                  st.eqb.basis, st.qp)) {
             ++st.out.equality_basis.lift_refusals;
             ++st.out.equality_basis.lift_refusal_sites.qp_projection;
             refuse_equality_basis(st.eqb, st.out.equality_basis, seam.me());
@@ -11544,7 +11556,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     //
     // SO DOES A POINT MOVED ONTO ITS BOUNDS that cannot be measured there: finite data whose
     // Lagrangian gradient overflows (anywhere else the iterate measurement above has caught it).
-    if (!mj.kkt.finite || !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr)) {
+    const Index failures_before_screen = inner_failures_.count;
+    if (!mj.kkt.finite ||
+        !subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr,
+                               detail::InnerPlace::kQuasiNewton, &inner_failures_)) {
         // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). Only the Hessian is not
         // finite here (a |t|^p term, 1 < p < 2, at t = 0; or eval_hess threw) while f, c, the
         // gradient and the Jacobian are: the iterate may already be a KKT point whose prices
@@ -11570,7 +11585,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // the note a rollback records names that cause, not the Lagrangian gradient.
         const std::string cause =
             mj.kkt.finite && subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
-                ? std::string("non-finite quasi-Newton model entry") +
+                ? std::string(inner_failures_.count > failures_before_screen
+                                  ? "quasi-Newton model refused"
+                                  : "non-finite quasi-Newton model entry") +
                       (at_start_point(st) ? std::string(" at the start point")
                                           : fmt::format(" at major {}", iter))
                 : describe_nonfinite_point(st, iter);
@@ -11886,8 +11903,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // caller's engaged value wins outright, so doubling the resolved value
         // means "twice what this solve was actually given" under either.
         // Under the lift the cap is the LIFTED problem's, which is what the walk was given.
-        const Index cap = detail::effective_qp_max_iter(
-            st.qn_bridge ? st.qn_bridge->lift_of(st.qp) : st.qp, opts_.qp.max_iterations);
+        // A lift that throws here is the retry's failure: without the lifted problem's size the
+        // subproblem's own stands in, and the retry's solve, which lifts again, is what counts.
+        const QpProblem *const capped =
+            st.qn_bridge ? detail::inner_lift_of(detail::InnerPlace::kQuasiNewtonCapRetry,
+                                                 &inner_failures_, *st.qn_bridge, st.qp)
+                         : &st.qp;
+        const Index cap = detail::effective_qp_max_iter(capped != nullptr ? *capped : st.qp,
+                                                        opts_.qp.max_iterations);
         QpSolution retry_seed = mj.qs;
         retry_seed.x.setZero(); // never re-center the radius; see WARM SEEDING
         QpEngine &retry_engine = cap_retry_engine(2 * cap);
@@ -12769,10 +12792,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol)) {
             // THE REPLAY GUARD: an attempt whose outcome equals the one before
             // it at this iterate is the same failure. Counted, not charged; the ladder moves on.
+            // An attempt that ended in an exception has no outcome to compare.
             RetryFingerprint fp = RetryFingerprint::of(mj.qs);
-            const bool replay = st.retry_fp_valid && fp == st.retry_fp;
+            const bool replay = st.retry_fp_valid && !mj.qs.x_stands_in && fp == st.retry_fp;
             st.retry_fp = std::move(fp);
-            st.retry_fp_valid = true;
+            st.retry_fp_valid = !mj.qs.x_stands_in;
             if (replay) {
                 ++st.out.counters.diagnostics.qp_retry_replays;
             }
@@ -12807,7 +12831,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // is a no-op that resets the radius only to collapse it again.
                 // Priced on the step projected onto the box around x (THE TRIAL'S BOX), as the
                 // failure-step offer above prices it.
-                const bool usable_x = mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite();
+                // A step that stands in for one the engine did not give predicts nothing: `pred`
+                // stays NaN, which refuses the exit.
+                const bool usable_x =
+                    mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite() && !mj.qs.x_stands_in;
                 double pred = std::numeric_limits<double>::quiet_NaN();
                 if (usable_x) {
                     Vec p_floor = mj.qs.x;
@@ -13106,7 +13133,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         const QpProblem soc_qp =
             st.eqb.basis.reduces()
                 ? build_reduced_soc_subproblem(st.eqb.basis, st.qp, st.ev, mj.ev_trial, mj.qs.x,
-                                               mj.qs.ineq_active, soc_projection_ok)
+                                               mj.qs.ineq_active, soc_projection_ok,
+                                               &inner_failures_)
                 : build_soc_subproblem(st.qp, st.ev, mj.ev_trial, mj.qs.x, mj.qs.ineq_active);
         if (!soc_projection_ok) {
             ++st.out.equality_basis.lift_refusals;
@@ -13126,7 +13154,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // near the top of the double range). A correction the screen refuses is not solved: it
         // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible below).
         detail::QnLiftBridge *const soc_qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
-        if (!subproblem_admissible(soc_qp, soc_qn)) {
+        if (!subproblem_admissible(soc_qp, soc_qn, detail::InnerPlace::kQuasiNewtonCorrection,
+                                   &inner_failures_)) {
             mj.qs_soc = screened_subproblem_failure(soc_qp);
         } else {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
@@ -13415,7 +13444,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.trial_derivatives_counted = st.out.evaluation_errors.count > counted;
             ++st.out.counters.evals_full;
             Vec le_qp;
-            (void)st.eqb.basis.lift(mj.qs.lambda_e, le_qp);
+            (void)detail::inner_lift(detail::InnerPlace::kLiftRejectedPair, &inner_failures_,
+                                     st.eqb.basis, mj.qs.lambda_e, le_qp);
             const Index ns = st.qn_bridge->n_struct();
             qn_offer_pair(*st.qn, *st.qn_bridge, st.qn_skip_streak, mj.x_trial - st.x,
                           lagrangian_gradient(ev_t, le_qp, mj.qs.lambda_i) -
@@ -13787,7 +13817,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 st.x = mj.x_soc;
                 st.ev = std::move(mj.ev_soc); // already upgraded to full -- see the promotion above
                 st.derivative_failure = std::move(mj.soc_derivative_failure);
-                if (!st.eqb.basis.lift(mj.qs_soc.lambda_e, st.lambda_e)) {
+                if (!detail::inner_lift(detail::InnerPlace::kLiftCorrectionStep, &inner_failures_,
+                                        st.eqb.basis, mj.qs_soc.lambda_e, st.lambda_e)) {
                     ++st.out.equality_basis.lift_refusals;
                     ++st.out.equality_basis.lift_refusal_sites.commit_lift;
                     st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
@@ -13819,7 +13850,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 // the new one -- which the convergence test's complementarity
                 // conjunct, armed on every major, refuses to read as one.
                 if (!mj.failure_step) {
-                    if (!st.eqb.basis.lift(mj.qs.lambda_e, st.lambda_e)) {
+                    if (!detail::inner_lift(detail::InnerPlace::kLiftStep, &inner_failures_,
+                                            st.eqb.basis, mj.qs.lambda_e, st.lambda_e)) {
                         ++st.out.equality_basis.lift_refusals;
                         ++st.out.equality_basis.lift_refusal_sites.commit_lift;
                         st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
@@ -14397,8 +14429,8 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
         ssn_prox_center_sigma_out_ = sres.prox_sigma;
         ssn_prox_center_x_out_ = sres.x;
         bool lift_ok = true;
-        ssn_prox_center_lambda_out_ =
-            prox_center_lambda(eq_basis_view_, sres.lambda_e, sres.lambda_i, lift_ok);
+        ssn_prox_center_lambda_out_ = prox_center_lambda(eq_basis_view_, sres.lambda_e,
+                                                         sres.lambda_i, lift_ok, &inner_failures_);
         if (!lift_ok) {
             ++eq_prox_lift_failures_;
         }
@@ -15149,7 +15181,8 @@ bool SqpSolverImpl::converges_with_answer(const SolveState &st, const MajorState
     // The prices a commit of this answer would carry: lambda_e lifted as the commit lifts it (a
     // refused lift is the zero-scatter one, which the commit carries too), lambda_i as given.
     Vec lambda_e;
-    (void)st.eqb.basis.lift(qs.lambda_e, lambda_e);
+    (void)detail::inner_lift(detail::InnerPlace::kLiftConvergence, st.eqb.failures, st.eqb.basis,
+                             qs.lambda_e, lambda_e);
     if (lambda_e.size() != seam.me() || qs.lambda_i.size() != seam.mi()) {
         return false;
     }

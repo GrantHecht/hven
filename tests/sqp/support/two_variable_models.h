@@ -3,11 +3,13 @@
 
 #pragma once
 
-// two_variable_models.h -- three two-variable models with one equality row for the inner-boundary
-// tests, each with a hook that every evaluation calls first.
+// two_variable_models.h -- two-variable models with one equality row for the inner-boundary tests,
+// each with a hook that every evaluation calls first. The row can be declared twice, the second
+// time at twice the scale: the equality basis then sets one of the two aside.
 
 #include <cmath>
 #include <functional>
+#include <limits>
 
 #include <hven/core/types.h>
 #include <hven/detail/model/nlp_model.h>
@@ -17,12 +19,13 @@ namespace hven::test_support {
 enum class Evaluation { kValue, kGradient, kEqualities, kInequalities, kHessian, kJacobian };
 
 /// min f(x) s.t. c(x) = 0, x in R^2, both given by their derivatives at x.
-class TwoVariableModel : public detail::NlpModel {
+class TwoVariableModel : public hven::detail::NlpModel {
   public:
     std::function<void(Evaluation)> on_evaluation;
+    bool row_twice = false;
 
     Index n() const override { return 2; }
-    Index me() const override { return 1; }
+    Index me() const override { return row_twice ? 2 : 1; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override {
         see(Evaluation::kValue);
@@ -34,7 +37,7 @@ class TwoVariableModel : public detail::NlpModel {
     }
     Vec eval_ce(const Vec &x) const override {
         see(Evaluation::kEqualities);
-        return Vec::Constant(1, c(x(0), x(1)));
+        return Vec::LinSpaced(me(), 1.0, me()) * c(x(0), x(1));
     }
     Vec eval_ci(const Vec &) const override {
         see(Evaluation::kInequalities);
@@ -42,7 +45,7 @@ class TwoVariableModel : public detail::NlpModel {
     }
     SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &) const override {
         see(Evaluation::kHessian);
-        const Vec h = curvature(x(0), x(1), s, le(0));
+        const Vec h = curvature(x(0), x(1), s, row_twice ? le(0) + 2.0 * le(1) : le(0));
         SpMatRM out(2, 2);
         out.insert(0, 0) = h(0);
         out.insert(1, 1) = h(1);
@@ -52,9 +55,12 @@ class TwoVariableModel : public detail::NlpModel {
     SpMatRM eval_jac_e(const Vec &x) const override {
         see(Evaluation::kJacobian);
         const Vec a = row(x(0), x(1));
-        SpMatRM out(1, 2);
-        out.insert(0, 0) = a(0);
-        out.insert(0, 1) = a(1);
+        SpMatRM out(me(), 2);
+        for (Index r = 0; r < me(); ++r) {
+            const double times = static_cast<double>(r + 1);
+            out.insert(r, 0) = times * a(0);
+            out.insert(r, 1) = times * a(1);
+        }
         out.makeCompressed();
         return out;
     }
@@ -65,7 +71,9 @@ class TwoVariableModel : public detail::NlpModel {
 
   protected:
     TwoVariableModel(double x0, double x1, double bound)
-        : start_(pair(x0, x1)), lower_(Vec::Constant(2, -bound)), upper_(Vec::Constant(2, bound)) {}
+        : TwoVariableModel(x0, x1, -bound, bound) {}
+    TwoVariableModel(double x0, double x1, double lower, double upper)
+        : start_(pair(x0, x1)), lower_(Vec::Constant(2, lower)), upper_(Vec::Constant(2, upper)) {}
     static Vec pair(double a, double b) {
         Vec v(2);
         v << a, b;
@@ -97,6 +105,19 @@ struct LineProblem final : TwoVariableModel {
     Vec curvature(double, double, double s, double) const override { return pair(s, s); }
 };
 
+/// The line problem on 0 <= x <= 10, from a point that is outside by a rounding error, where the
+/// second derivative does not exist. The solver moves the point onto its bound.
+struct EdgeProblem final : TwoVariableModel {
+    EdgeProblem() : TwoVariableModel(-1e-17, 2.0, 0.0, 10.0) {}
+    double f(double a, double b) const override { return 0.5 * (a * a + b * b) - a; }
+    Vec g(double a, double b) const override { return pair(a - 1.0, b); }
+    double c(double a, double b) const override { return a + b - 2.0; }
+    Vec row(double, double) const override { return pair(1.0, 1.0); }
+    Vec curvature(double a, double, double s, double) const override {
+        return pair(a < 0.0 ? std::numeric_limits<double>::infinity() : s, s);
+    }
+};
+
 /// N. Maratos's example: min 2 (|x|^2 - 1) - x0  s.t.  |x|^2 = 1. Solution (1, 0); a full step from
 /// a feasible point raises both the objective and the violation, so a correction is solved.
 struct CircleProblem final : TwoVariableModel {
@@ -107,6 +128,22 @@ struct CircleProblem final : TwoVariableModel {
     Vec row(double a, double b) const override { return pair(2.0 * a, 2.0 * b); }
     Vec curvature(double, double, double s, double l) const override {
         return pair(4.0 * s + 2.0 * l, 4.0 * s + 2.0 * l);
+    }
+};
+
+/// min ln(1 + x0^2) - x1  s.t.  (1 + x0^2)^2 + x1^2 = 4, from (2, 2). Solution (0, sqrt(3)). The
+/// Lagrangian's Hessian is indefinite on the way, so the semismooth engine shifts it.
+struct LogProblem final : TwoVariableModel {
+    LogProblem() : TwoVariableModel(2.0, 2.0, 1e20) {}
+    double f(double a, double b) const override { return std::log(1.0 + a * a) - b; }
+    Vec g(double a, double) const override { return pair(2.0 * a / (1.0 + a * a), -1.0); }
+    double c(double a, double b) const override {
+        return (1.0 + a * a) * (1.0 + a * a) + b * b - 4.0;
+    }
+    Vec row(double a, double b) const override { return pair(4.0 * a * (1.0 + a * a), 2.0 * b); }
+    Vec curvature(double a, double, double s, double l) const override {
+        const double p = 1.0 + a * a;
+        return pair(s * (2.0 - 2.0 * a * a) / (p * p) + l * (4.0 + 12.0 * a * a), 2.0 * l);
     }
 };
 

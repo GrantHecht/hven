@@ -135,6 +135,9 @@ class SqpSolver {
     ///         states the whole contract).
     /// @throws hven::BackendError if the linear-algebra backend fails
     ///         in a way no status can report.
+    /// @throws std::runtime_error if a file of the QP dump you switched on
+    ///         cannot be written.
+    /// @throws std::bad_alloc if memory runs out.
     /// @throws Any other exception a user callback throws, unchanged. The
     ///         interrupted solve's result is then `last_result()`.
     SqpResult solve(Problem &problem, ConstVecRef x0, const WarmStart &warm = {},

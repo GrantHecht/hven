@@ -4,6 +4,7 @@
 // The SQP driver's inner boundary; see inner_boundary.h.
 
 #include <exception>
+#include <limits>
 #include <new>
 
 #include <fmt/format.h>
@@ -47,6 +48,22 @@ const char *inner_place_name(InnerPlace place) noexcept {
         return "the check of the equality rows for redundancy";
     case InnerPlace::kKernel:
         return "the QP subproblem's active-set kernel solve";
+    case InnerPlace::kProjection:
+    case InnerPlace::kProjectionMovedPoint:
+    case InnerPlace::kProjectionWarmProbe:
+    case InnerPlace::kProjectionCorrection:
+        return "the removal of redundant equality rows from a QP subproblem";
+    case InnerPlace::kLiftStep:
+    case InnerPlace::kLiftCorrectionStep:
+    case InnerPlace::kLiftRejectedPair:
+    case InnerPlace::kLiftConvergence:
+    case InnerPlace::kLiftProxCenter:
+        return "the multipliers of redundant equality rows";
+    case InnerPlace::kQuasiNewton:
+    case InnerPlace::kQuasiNewtonElastic:
+    case InnerPlace::kQuasiNewtonCorrection:
+    case InnerPlace::kQuasiNewtonCapRetry:
+        return "the quasi-Newton form of a QP subproblem";
     }
     return "an inner solve";
 }
@@ -107,6 +124,8 @@ QpSolution failed_walk_answer(const QpEngine &engine, QnLiftBridge *qn, const Qp
     drop_lifts(qn);
     QpSolution answer;
     refuse_broken_qp_answer(answer, qp.n(), qp.me(), qp.mi());
+    answer.x = Vec::Zero(qp.n());
+    answer.x_stands_in = true;
     return answer;
 }
 
@@ -147,6 +166,55 @@ void inner_basis(InnerPlace place, InnerFailures *failures, EqualityBasis &basis
     if (inner_call(place, failures, nullptr, [&] { basis.compute(Je, lower, upper); })) {
         basis.refuse(Je, EqualityBasisRefusal::kCertificate);
     }
+}
+
+bool inner_reduce(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                  QpProblem &qp, double *forward_bound) {
+    bool ok = false;
+    if (inner_call(place, failures, nullptr, [&] { ok = basis.reduce(qp, forward_bound); })) {
+        ok = false;
+        if (forward_bound != nullptr) {
+            *forward_bound = std::numeric_limits<double>::infinity();
+        }
+    }
+    return ok;
+}
+
+bool inner_reduce_rhs(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                      const Vec &be, const SpMatRM &Ae, const Vec &lower, Vec &out) {
+    bool ok = false;
+    if (inner_call(place, failures, nullptr, [&] { ok = basis.reduce_rhs(be, Ae, lower, out); })) {
+        ok = false;
+    }
+    return ok;
+}
+
+bool inner_lift(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                const Vec &lambda_B, Vec &out, double *forward_bound) {
+    bool ok = false;
+    if (!inner_call(place, failures, nullptr,
+                    [&] { ok = basis.lift(lambda_B, out, forward_bound); })) {
+        return ok;
+    }
+    out = Vec::Zero(basis.me());
+    const std::vector<Index> &rows = basis.retained();
+    for (std::size_t k = 0; k < rows.size() && static_cast<Index>(k) < lambda_B.size(); ++k) {
+        out(rows[k]) = lambda_B(static_cast<Index>(k));
+    }
+    if (forward_bound != nullptr) {
+        *forward_bound = std::numeric_limits<double>::infinity();
+    }
+    return false;
+}
+
+const QpProblem *inner_lift_of(InnerPlace place, InnerFailures *failures, QnLiftBridge &qn,
+                               const QpProblem &qp) {
+    const QpProblem *lifted = nullptr;
+    if (inner_call(place, failures, nullptr, [&] { lifted = &qn.lift_of(qp); })) {
+        qn.invalidate();
+        return nullptr;
+    }
+    return lifted;
 }
 
 } // namespace hven::detail

@@ -137,6 +137,8 @@ class EqualityBasis {
 
     /// @brief Computes the split of Je's rows.
     /// @throws std::invalid_argument On a size mismatch among Je, lower and upper.
+    /// @throws BackendError When the backend fails for another reason than the rows' numbers; the
+    ///         split is then the one it was. Numbers it cannot factorize refuse the split instead.
     void compute(const SpMatRM &Je, const Vec &lower, const Vec &upper,
                  const EqualityBasisTolerances &tol = {});
 

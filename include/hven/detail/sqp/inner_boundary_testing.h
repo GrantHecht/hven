@@ -24,6 +24,8 @@ namespace hven::detail::testing {
 /// Throws from inside one of the driver's calls into a QP engine or the equality basis, as that
 /// engine would: no small problem makes a sound engine throw at a chosen place.
 struct InnerThrowSeam {
+    /// kInnerPlaces of inner_boundary.h, which includes this header (asserted there).
+    static constexpr std::size_t kPlaces = 31;
     /// Throws what the engine is to throw; empty = off.
     static inline std::function<void()> throw_this;
     static inline InnerPlace place{};
@@ -39,8 +41,8 @@ struct InnerThrowSeam {
     /// How often it threw (read by the test).
     static inline int thrown = 0;
     /// How many calls each place made, main solve and restoration (read by the test).
-    static inline std::array<int, 18> calls{};
-    static inline std::array<int, 18> restoration_calls{};
+    static inline std::array<int, kPlaces> calls{};
+    static inline std::array<int, kPlaces> restoration_calls{};
 
     static void visit(InnerPlace at, bool after) {
         const bool nested = SqpLadderSeam::sub_driver_depth > 0;

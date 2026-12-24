@@ -1971,19 +1971,23 @@ makes of the result and not how the kernel would go on from there.
 
 ## An eighteenth seam, on the SQP driver's inner boundary (0.2.3)
 
-`InnerThrowSeam` (`hven/detail/sqp/inner_boundary_testing.h`) throws from inside one of the
-eighteen calls the SQP driver makes into a QP engine or the equality basis, before the engine
-starts or after it has finished, in the main solve or in a restoration sub-solve. No small problem
-makes a sound engine throw at a chosen place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp`
-throws at each of them and holds that nothing leaves `solve()`, that the message says so, that no
-infeasibility is claimed and that a claimed optimum is the problem's. The restoration sub-solve
-runs the walk without an equality basis, so four of the eighteen exist there; the test holds that
-too. The seam sits in the Apache-2.0 header that owns the boundary (`inner_boundary.h`), and a
-library built without `HVEN_TESTING` has no trace of it.
+`InnerThrowSeam` (`hven/detail/sqp/inner_boundary_testing.h`) throws from inside one of the calls
+that `InnerPlace` names (`inner_boundary.h`): those the SQP driver makes into a QP engine, the
+equality basis or the quasi-Newton lift, before the call starts or after it has finished, in the
+main solve or in a restoration sub-solve. No small problem makes a sound engine throw at a chosen
+place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp` throws at each of them and holds that
+nothing leaves `solve()`, that the message says so, that no infeasibility is claimed and that a
+claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`; and
+that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
+failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
+passes six of the places; the test holds which. The seam sits in the Apache-2.0 header that owns the
+boundary (`inner_boundary.h`), and a library built without `HVEN_TESTING` has no trace of it.
 
 FAITHFUL FOR: what the driver does with an exception, and the engine state a finished solve leaves.
 NOT FAITHFUL FOR: an engine stopped halfway through its own work. The state such an engine is left
-in is not constructed here; the boundary does not depend on it, because it discards all of it.
+in is not constructed here; the boundary does not depend on it, because it discards all of it. Nor
+for an exception after a projection of the equality rows: `EqualityBasis::reduce` writes the
+subproblem last, and nothing that throws follows, so the tests throw before those calls only.
 
 ## The linear injectors through the public handles (M8)
 

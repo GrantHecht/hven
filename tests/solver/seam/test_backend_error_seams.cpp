@@ -247,13 +247,6 @@ TEST(BackendErrorSeam, AFailedSolveLeavesTheSqpEngineAsABackendErrorAndIsNoFaile
             SCOPED_TRACE(pass);
             Index factorizations = 0;
             const FailedSolveEnd end = solve_with_failed_solves(solver, pass, factorizations);
-            if (pass == 0) {
-                // A KNOWN GAP, pinned as it is: last_result() is to hold the work spent, but a
-                // subproblem engine's counters reach the solve's only when it returns. The walk
-                // or IPQP that this failure leaves has factorized once and 0 is reported; in the
-                // SSN mode the SSN engine's own is there and the walk's after it is missing.
-                EXPECT_EQ(factorizations, mode == QpMode::kSsn ? 1 : 0);
-            }
             if (end == FailedSolveEnd::kNotReached || HasFailure()) {
                 break;
             }
@@ -263,6 +256,24 @@ TEST(BackendErrorSeam, AFailedSolveLeavesTheSqpEngineAsABackendErrorAndIsNoFaile
             return;
         }
         EXPECT_GE(left, 5);
+    }
+}
+
+// A KNOWN GAP, pinned as it is: last_result() is to hold the work spent, but a subproblem engine's
+// counters reach the solve's only when it returns. The walk or IPQP that this failure leaves has
+// factorized once and 0 is reported; in the SSN mode the SSN engine's own is there and the walk's
+// after it is missing. Without the equality basis, whose own solves would fail first.
+TEST(BackendErrorSeam, AnInterruptedSqpSolveDoesNotCountTheLeftEnginesFactorizations) {
+    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        SqpOptions options = backend_seam_sqp();
+        options.qp_mode = mode;
+        options.advanced.equality_basis = false;
+        SqpSolver solver(options);
+        Index factorizations = -1;
+        EXPECT_EQ(solve_with_failed_solves(solver, 0, factorizations),
+                  FailedSolveEnd::kBackendError);
+        EXPECT_EQ(factorizations, mode == QpMode::kSsn ? 1 : 0);
     }
 }
 

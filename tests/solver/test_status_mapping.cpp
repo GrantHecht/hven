@@ -22,21 +22,30 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/ipm/ipm_phase_status.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_message.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_options.h>
+#include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
+
+#include "model/support/hs_problems.h"
+#include "sqp/support/two_variable_models.h"
 
 namespace {
 
+using hven::Index;
 using hven::IpmOptions;
 using hven::SolveBudget;
 using hven::SolveResult;
 using hven::SolveStatus;
 using hven::SqpOptions;
 using hven::SqpResult;
+using hven::SqpSolver;
 using hven::StopReason;
+using hven::Vec;
+using hven::Verbosity;
 using hven::detail::IpmPhaseStop;
 
 // ---------------------------------------------------------------------------
@@ -222,9 +231,53 @@ TEST(StatusMapping, TheSqpIterationLimitNamesTheIterationsSpentInRestoration) {
     };
     EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100: 38 main iterations and 62 "
                          "in restoration)");
+    r.counters.major_iters = 1;
+    r.counters.restoration_iters = 99;
+    EXPECT_EQ(message(),
+              "iteration limit reached (max_iterations = 100: 1 main iteration and 99 in "
+              "restoration)");
     r.counters.major_iters = 100;
     r.counters.restoration_iters = 0;
     EXPECT_EQ(message(), "iteration limit reached (max_iterations = 100)");
+}
+
+// The same from solves that the limit cuts inside a restoration: the two numbers add up to it.
+// The valley starts its restoration after several main iterations, HS40 from three times its
+// standard start after the first.
+TEST(StatusMapping, TheTwoNumbersOfTheSqpIterationLimitAddUpToIt) {
+    const auto cut = [](const hven::detail::NlpModel &model, const Vec &x0, double radius,
+                        bool after_one) {
+        int solves = 0;
+        for (Index limit = 2; limit <= 12; ++limit) {
+            SCOPED_TRACE(limit);
+            SqpOptions o;
+            o.common.verbosity = Verbosity::kSilent;
+            o.common.max_iterations = limit;
+            o.trust_region_initial = radius;
+            SqpSolver solver(o);
+            const SqpResult r = solver.solve(hven::detail::problem_ref(model), x0);
+            const Index main = r.counters.major_iters;
+            const Index in_restoration = r.counters.restoration_iters;
+            if (r.status != SolveStatus::kIterationLimit || in_restoration == 0 ||
+                (main == 1) != after_one) {
+                continue;
+            }
+            ++solves;
+            EXPECT_EQ(main + in_restoration, limit);
+            EXPECT_EQ(main, r.iterations);
+            const std::string text =
+                "iteration limit reached (max_iterations = " + std::to_string(limit) + ": " +
+                std::to_string(main) +
+                (after_one ? " main iteration and " : " main iterations and ") +
+                std::to_string(in_restoration) + " in restoration)";
+            EXPECT_EQ(r.message.rfind(text, 0), 0u) << r.message;
+        }
+        EXPECT_GE(solves, 1) << "premise: a limit falls inside the restoration";
+    };
+    const hven::test_support::ValleyProblem valley;
+    cut(valley, valley.start_point(), 8.0, false);
+    const hven::test_support::HsProblem hs40 = hven::test_support::make_hs(40);
+    cut(*hs40.model, 3.0 * hs40.model->start_point(), 1.0, true);
 }
 
 TEST(StatusMapping, TheThreeInterruptedExitsKeepDistinctWording) {

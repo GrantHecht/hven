@@ -1,11 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// test_sqp_inner_boundary_seams.cpp -- an exception thrown from inside EACH of the eighteen calls
-// the SQP driver makes into a QP engine or the equality basis (detail/sqp/inner_boundary.h), in
-// the main solve and in a restoration sub-solve, before the engine starts and after it has
-// finished, once and at every call. Compiled only into hven_sqp_seam_tests: no small problem makes
-// a sound engine throw at a chosen place (docs/testing.md).
+// test_sqp_inner_boundary_seams.cpp -- an exception thrown from inside EACH of the calls the
+// SQP driver makes into a QP engine, the equality basis or the quasi-Newton lift
+// (detail/sqp/inner_boundary.h), in the main solve and in a restoration sub-solve, before the call
+// starts and after it has finished, once and at every call. Compiled only into hven_sqp_seam_tests:
+// no small problem makes a sound engine throw at a chosen place (docs/testing.md).
 //
 // What must hold every time: nothing leaves solve(); the message says what happened; the solve
 // never claims infeasibility (every problem here has a solution); and where it claims an optimum,
@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/sqp/inner_boundary.h>
@@ -47,7 +48,9 @@ namespace {
 using Ladder = detail::testing::SqpLadderSeam;
 using Throw = detail::testing::InnerThrowSeam;
 using test_support::CircleProblem;
+using test_support::EdgeProblem;
 using test_support::LineProblem;
+using test_support::LogProblem;
 using test_support::TwoVariableModel;
 using test_support::ValleyProblem;
 
@@ -57,6 +60,20 @@ struct SeamReset {
     static void reset() {
         Ladder::reset();
         Throw::reset();
+    }
+};
+
+using AnalyzeFault = linear::detail::testing::AnalyzeFaultInjector;
+using FactorizeFault = linear::detail::testing::FactorizeFaultInjector;
+using SolveFault = linear::detail::testing::SolveThrowInjector;
+struct FactorReset {
+    FactorReset() { reset(); }
+    ~FactorReset() { reset(); }
+    static void reset() {
+        AnalyzeFault::active = false;
+        FactorizeFault::active = false;
+        FactorizeFault::injected_backend_code = -99;
+        SolveFault::reset();
     }
 };
 
@@ -174,11 +191,100 @@ std::vector<Arranged> setups() {
         out.push_back(s);
     }
 #endif
-    // The restoration sub-solve always runs the walk, without an equality basis: four places.
+    // THE EQUALITY BASIS IN USE: the row is declared twice, and one of the two is set aside.
+    const auto twice = [](auto make) {
+        return [make]() -> std::unique_ptr<TwoVariableModel> {
+            auto m = make();
+            m->row_twice = true;
+            return m;
+        };
+    };
+    {
+        out.push_back({"row twice",
+                       twice(line),
+                       quiet(),
+                       none,
+                       {InnerPlace::kProjection, InnerPlace::kLiftStep},
+                       {}});
+        Arranged s{"row twice, warm start",
+                   twice(line),
+                   quiet(),
+                   none,
+                   {InnerPlace::kProjectionWarmProbe},
+                   {}};
+        s.warm = true;
+        out.push_back(s);
+        SqpOptions o = quiet();
+        o.project_start_point = false;
+        out.push_back({"row twice, moved point",
+                       twice([] { return std::make_unique<EdgeProblem>(); }),
+                       o,
+                       none,
+                       {InnerPlace::kProjectionMovedPoint},
+                       {}});
+        o = quiet();
+        o.advanced.second_order_correction = true;
+        out.push_back({"row twice, correction",
+                       twice(circle),
+                       o,
+                       none,
+                       {InnerPlace::kProjectionCorrection, InnerPlace::kLiftCorrectionStep},
+                       {}});
+        // A step against the bound the point is on: its projection is the zero step, and the
+        // convergence test is asked whether the point itself is the answer.
+        o = quiet();
+        o.trust_region_initial = 100.0; // the answer replaced below is not limited by the region
+        out.push_back({"row twice, projected zero step",
+                       twice([] { return std::make_unique<LineProblem>(10.0, -8.0); }),
+                       o,
+                       [] {
+                           Ladder::replace_optimal_walk_steps = 1;
+                           Ladder::replacement_step = {1.0, 0.0};
+                       },
+                       {InnerPlace::kLiftConvergence},
+                       {}});
+        o = quiet();
+        o.qp_mode = QpMode::kSsn;
+        out.push_back({"row twice, semismooth centre",
+                       twice([] { return std::make_unique<LogProblem>(); }),
+                       o,
+                       none,
+                       {InnerPlace::kLiftProxCenter},
+                       {}});
+    }
+    // THE QUASI-NEWTON LIFT, built by the screen ahead of the engine's call.
+    {
+        SqpOptions o = quiet();
+        o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+        o.advanced.max_lbfgs_full_memory_dimension = 0;
+        out.push_back({"lift", line, o, none, {InnerPlace::kQuasiNewton}, {}});
+        o.advanced.lbfgs_update_on_reject = true;
+        o.advanced.second_order_correction = false; // the trial is rejected, not corrected
+        out.push_back(
+            {"lift, rejected pair", twice(circle), o, none, {InnerPlace::kLiftRejectedPair}, {}});
+        o.advanced.second_order_correction = true;
+        out.push_back(
+            {"lift, correction", circle, o, none, {InnerPlace::kQuasiNewtonCorrection}, {}});
+        o.advanced.second_order_correction = false;
+        o.advanced.qp_failure_step = false;
+        out.push_back(
+            {"lift, elastic", line, o, failed_walk, {InnerPlace::kQuasiNewtonElastic}, {}});
+        o.advanced.qp_failure_step = true;
+        o.qp.max_iterations = 1;
+        o.advanced.qp_iteration_limit_retry = true;
+        out.push_back({"lift, cap retry", line, o, none, {InnerPlace::kQuasiNewtonCapRetry}, {}});
+    }
+    // The restoration sub-solve always runs the walk. It passes the projection and the lift on its
+    // way, where no row is set aside: six places.
     {
         SqpOptions o = quiet();
         o.trust_region_initial = 8.0;
-        out.push_back({"restoration", valley, o, none, {}, {InnerPlace::kWalk}});
+        out.push_back({"restoration",
+                       valley,
+                       o,
+                       none,
+                       {},
+                       {InnerPlace::kWalk, InnerPlace::kProjection, InnerPlace::kLiftStep}});
         o.advanced.second_order_correction = true;
         Arranged correction{"restoration, correction", flat_valley, o, none, {},
                             {InnerPlace::kCorrection}};
@@ -213,8 +319,9 @@ void expect_kernel_sum() {
                            k.refused_inexact + k.refused_worse_than_zero + k.refused_other);
 }
 
+// `interrupted` receives the solver's partial result when the solve throws.
 SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<void()> &arm,
-                TraceSink *sink = nullptr) {
+                TraceSink *sink = nullptr, SqpResult *interrupted = nullptr) {
     SqpSolver solver(s.options);
     if (s.kernel) {
         SqpSolverAccess::impl(solver).use_active_set_kernel(true);
@@ -228,11 +335,24 @@ SqpResult solve(const Arranged &s, TwoVariableModel &model, const std::function<
     s.arrange();
     arm();
     solver.attach_trace(sink);
-    SqpResult r = s.warm
-                      ? solver.solve(problem_ref(model), model.start_point(), first.sqp_warm_start)
-                      : solver.solve(problem_ref(model), model.start_point());
+    SqpResult r;
+    try {
+        r = s.warm ? solver.solve(problem_ref(model), model.start_point(), first.sqp_warm_start)
+                   : solver.solve(problem_ref(model), model.start_point());
+    } catch (...) {
+        if (interrupted != nullptr) {
+            *interrupted = solver.last_result();
+        }
+        throw;
+    }
     kernel_counts = SqpSolverAccess::impl(solver).kernel_counts();
     return r;
+}
+
+// EqualityBasis::reduce writes the subproblem last, and nothing that throws follows.
+bool throws_only_before(InnerPlace p) {
+    return p == InnerPlace::kProjection || p == InnerPlace::kProjectionMovedPoint ||
+           p == InnerPlace::kProjectionWarmProbe;
 }
 
 int calls(InnerPlace p, bool nested) {
@@ -246,6 +366,9 @@ struct Outcome {
 
 void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Outcome &out) {
     for (const bool after : {false, true}) {
+        if (after && throws_only_before(place)) {
+            continue;
+        }
         for (const int skip : {0, 1, 2}) {
             for (const int times : {1, -1}) {
                 SCOPED_TRACE(::testing::Message()
@@ -295,8 +418,8 @@ void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Out
 } // namespace
 
 TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
-    std::array<bool, 18> main_seen{};
-    std::array<bool, 18> nested_seen{};
+    std::array<bool, kInnerPlaces> main_seen{};
+    std::array<bool, kInnerPlaces> nested_seen{};
     Outcome out;
     for (const Arranged &s : setups()) {
         SCOPED_TRACE(s.name);
@@ -318,7 +441,7 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
             inject(s, p, /*nested=*/true, f_star, out);
         }
     }
-    for (int p = 0; p < 18; ++p) {
+    for (int p = 0; p < kInnerPlaces; ++p) {
         const auto place = static_cast<InnerPlace>(p);
 #if defined(HVEN_HAS_QP_KERNEL)
         const bool in_build = true;
@@ -330,7 +453,8 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
                   in_build && place != InnerPlace::kFallbackAfterLadder)
             << p;
         const bool nested = place == InnerPlace::kWalk || place == InnerPlace::kCapRetry ||
-                            place == InnerPlace::kElasticWalk || place == InnerPlace::kCorrection;
+                            place == InnerPlace::kElasticWalk || place == InnerPlace::kCorrection ||
+                            place == InnerPlace::kProjection || place == InnerPlace::kLiftStep;
         EXPECT_EQ(nested_seen[static_cast<std::size_t>(p)], nested) << p;
     }
     std::string ended;
@@ -339,6 +463,347 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
     }
     RecordProperty("runs", out.runs);
     RecordProperty("ended", ended);
+}
+
+// A WALK THAT ENDED IN AN EXCEPTION TAKES THE LADDER OF THE WALK'S OWN FAILURE. The same solve with
+// the same walk subproblem lost, once to an exception and once to the walk's numerical failure:
+// the rungs, the routed failures and the end are the same, bit for bit. The start point is
+// feasible.
+TEST(SqpInnerBoundarySeam, AConvertedWalkIsRetriedAsAFailedOne) {
+    const auto line = []() -> std::unique_ptr<TwoVariableModel> {
+        return std::make_unique<LineProblem>(1.0, 1.0);
+    };
+    const auto circle = []() -> std::unique_ptr<TwoVariableModel> {
+        return std::make_unique<CircleProblem>();
+    };
+    Arranged setups[] = {{"line", line, quiet(), [] {}, {}, {}},
+                         {"circle", circle, quiet(), [] {}, {}, {}}};
+    for (Arranged &s : setups) {
+        s.options.advanced.qp_failure_step = false; // a zero step is never offered as a trial
+        const SeamReset guard;
+        const std::unique_ptr<TwoVariableModel> model = s.model();
+        const SqpResult healthy = solve(s, *model, [] {});
+        ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
+        const int walks = calls(InnerPlace::kWalk, false);
+        ASSERT_GE(walks, 1);
+        for (int k = 0; k < walks; ++k) {
+            SCOPED_TRACE(::testing::Message() << s.name << ", walk " << k + 1);
+            const SqpResult failed = solve(s, *model, [&] {
+                Ladder::fail_walk_qps = 1;
+                Ladder::pass_walk_qps = k;
+                Ladder::as_e2_termination = false;
+            });
+            ASSERT_EQ(Ladder::forced, 1);
+            const int walks_failed = calls(InnerPlace::kWalk, false);
+            const SqpResult converted = solve(s, *model, [&] {
+                Throw::place = InnerPlace::kWalk;
+                Throw::skip = k;
+                Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
+            });
+            ASSERT_EQ(Throw::thrown, 1);
+            EXPECT_EQ(calls(InnerPlace::kWalk, false), walks_failed);
+            EXPECT_EQ(converted.status, SolveStatus::kOptimal) << converted.message;
+            EXPECT_EQ(converted.status, failed.status);
+            EXPECT_EQ(converted.iterations, failed.iterations);
+            EXPECT_EQ(converted.f, failed.f);
+            EXPECT_TRUE(converted.x == failed.x);
+            EXPECT_TRUE(converted.lambda == failed.lambda);
+            EXPECT_EQ(converted.counters.qp_failures_routed, 1);
+            EXPECT_EQ(failed.counters.qp_failures_routed, 1);
+            EXPECT_EQ(converted.counters.rejected_steps, failed.counters.rejected_steps);
+            const auto rungs = [](const SqpResult &r) {
+                const auto &d = r.counters.diagnostics;
+                return std::array<Index, 5>{d.qp_retry_rung_shrink, d.qp_retry_rung_cold,
+                                            d.qp_retry_rung_algebra, d.qp_retry_rung_regularization,
+                                            d.qp_numerical_exits};
+            };
+            EXPECT_EQ(rungs(converted), rungs(failed));
+        }
+    }
+}
+
+// THE DECREASE A CONVERTED WALK'S STEP PREDICTS IS NOT KNOWN. Every walk from the k-th on throws at
+// a feasible point: when the rungs are spent the solve ends as the failure it is. Read as a step
+// that predicts a decrease of 0 it would end kStalled, at the trust region's floor, which says that
+// the model promises nothing more. Nor are two such attempts the same failure repeated.
+TEST(SqpInnerBoundarySeam, AWalkThatAlwaysThrowsIsNotAStall) {
+    for (const bool feasible : {true, false}) {
+        for (const int skip : {0, 1}) {
+            SCOPED_TRACE(::testing::Message() << "feasible " << feasible << ", from " << skip + 1);
+            const Arranged s{"line",
+                             [&]() -> std::unique_ptr<TwoVariableModel> {
+                                 if (skip == 0) {
+                                     return std::make_unique<LineProblem>(1.0,
+                                                                          feasible ? 1.0 : 0.0);
+                                 }
+                                 return std::make_unique<CircleProblem>();
+                             },
+                             quiet(),
+                             [] {},
+                             {},
+                             {}};
+            const SeamReset guard;
+            const std::unique_ptr<TwoVariableModel> model = s.model();
+            const SqpResult r = solve(s, *model, [&] {
+                Throw::place = InnerPlace::kWalk;
+                Throw::skip = skip;
+                Throw::times = -1;
+                Throw::throw_this = [] { throw std::logic_error("an engine's refusal"); };
+            });
+            EXPECT_GE(Throw::thrown, 2) << "the ladder ran";
+            EXPECT_EQ(r.counters.diagnostics.trust_region_floor_exits, 0);
+            EXPECT_EQ(r.counters.diagnostics.qp_retry_replays, 0);
+            EXPECT_NE(r.status, SolveStatus::kStalled) << r.message;
+            if (skip == 0 && feasible) {
+                EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+                EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
+            }
+        }
+    }
+}
+
+// A REFUSED PROJECTION OR LIFT OF THE EQUALITY BASIS, whether its own estimate refused it or it
+// threw: the basis is given up and the solve goes on with every row.
+TEST(SqpInnerBoundarySeam, AConvertedProjectionOrLiftGivesTheBasisUp) {
+    const SeamReset guard;
+    Arranged s{"row twice",
+               [] {
+                   auto m = std::make_unique<CircleProblem>();
+                   m->row_twice = true;
+                   return m;
+               },
+               quiet(),
+               [] {},
+               {},
+               {}};
+    const std::unique_ptr<TwoVariableModel> model = s.model();
+    const SqpResult healthy = solve(s, *model, [] {});
+    ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
+    ASSERT_EQ(healthy.equality_basis.dropped_rows.size(), 1u) << "premise: one row is set aside";
+    ASSERT_EQ(healthy.equality_basis.lift_refusals, 0);
+    for (const InnerPlace p : {InnerPlace::kProjection, InnerPlace::kLiftStep}) {
+        SCOPED_TRACE(static_cast<int>(p));
+        const SqpResult r = solve(s, *model, [&] {
+            Throw::place = p;
+            Throw::throw_this = [] { throw std::logic_error("a refusal"); };
+        });
+        ASSERT_EQ(Throw::thrown, 1);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.f, healthy.f, 1e-8);
+        EXPECT_EQ(r.equality_basis.lift_refusals, 1);
+        EXPECT_EQ(r.equality_basis.lift_refusal_sites.qp_projection,
+                  p == InnerPlace::kProjection ? 1 : 0);
+        EXPECT_EQ(r.equality_basis.lift_refusal_sites.commit_lift,
+                  p == InnerPlace::kLiftStep ? 1 : 0);
+        EXPECT_TRUE(r.equality_basis.dropped_rows.empty());
+    }
+}
+
+// THE BASIS IN USE CATCHES NOTHING, and a converted call of it is a refused one.
+TEST(SqpInnerBoundarySeam, TheBasisPassesOnWhatItsSolvesThrow) {
+    const FactorReset factor_guard;
+    const SeamReset guard;
+    LineProblem model(1.0, 0.5);
+    model.row_twice = true;
+    const Vec x = model.start_point();
+    const SpMatRM Je = model.eval_jac_e(x);
+    const Vec be = Vec::LinSpaced(2, 0.5, 1.0);
+    EqualityBasis basis;
+    basis.compute(Je, model.lower(), model.upper());
+    ASSERT_TRUE(basis.reduces());
+    const Vec price = Vec::Constant(1, 3.0);
+    Vec healthy;
+    ASSERT_TRUE(basis.lift(price, healthy));
+    ASSERT_EQ(healthy.size(), 2);
+    ASSERT_FALSE((healthy.array() == 0.0).any()) << "premise: the lift spreads the multiplier";
+
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.g = Vec::Zero(2);
+    qp.Ae = Je;
+    qp.be = be;
+    qp.Ai = SpMatRM(0, 2);
+    qp.bi = Vec(0);
+    qp.lower = model.lower();
+    qp.upper = model.upper();
+    Vec out;
+    InnerFailures failures;
+    double bound = 0.0;
+    const auto lift = [&] {
+        return inner_lift(InnerPlace::kLiftStep, &failures, basis, price, out, &bound);
+    };
+    const auto reduce = [&] {
+        return inner_reduce(InnerPlace::kProjection, &failures, basis, qp, &bound);
+    };
+    const auto reduce_rhs = [&] {
+        return inner_reduce_rhs(InnerPlace::kProjectionCorrection, &failures, basis, be, Je,
+                                model.lower(), out);
+    };
+    // A failure of the backend.
+    SolveFault::active = true;
+    EXPECT_THROW((void)lift(), BackendError);
+    EXPECT_THROW((void)reduce(), BackendError);
+    EXPECT_THROW((void)reduce_rhs(), BackendError);
+    EXPECT_EQ(SolveFault::thrown, 3);
+    EXPECT_EQ(failures.count, 0);
+    SolveFault::reset();
+
+    // Another exception.
+    Throw::throw_this = [] { throw std::logic_error("a refusal"); };
+    Throw::times = -1;
+    Throw::place = InnerPlace::kLiftStep;
+    EXPECT_FALSE(lift());
+    EXPECT_EQ(bound, std::numeric_limits<double>::infinity());
+    ASSERT_EQ(out.size(), 2);
+    EXPECT_EQ(out(basis.retained()[0]), 3.0);
+    EXPECT_EQ(out(basis.dropped()[0]), 0.0);
+    bound = 0.0;
+    Throw::place = InnerPlace::kProjection;
+    EXPECT_FALSE(reduce());
+    EXPECT_EQ(bound, std::numeric_limits<double>::infinity());
+    EXPECT_EQ(qp.me(), 2) << "the subproblem is as it was";
+    Throw::place = InnerPlace::kProjectionCorrection;
+    EXPECT_FALSE(reduce_rhs());
+    EXPECT_EQ(failures.count, 3);
+    EXPECT_NE(failures.first.find("a refusal"), std::string::npos) << failures.first;
+}
+
+// THE SPLIT: numbers the backend refuses drop no row; a failure of the backend is not evidence
+// about the rows and leaves as BackendError, with the split as it was.
+class SqpInnerBoundaryBasis : public ::testing::Test {
+  protected:
+    static SpMatRM rows(std::initializer_list<std::initializer_list<double>> r) {
+        Mat m(static_cast<Index>(r.size()), static_cast<Index>(r.begin()->size()));
+        Index i = 0;
+        for (const auto &row : r) {
+            Index j = 0;
+            for (const double v : row) {
+                m(i, j++) = v;
+            }
+            ++i;
+        }
+        SpMatRM out = m.sparseView();
+        out.makeCompressed();
+        return out;
+    }
+    static void split(EqualityBasis &basis, const SpMatRM &Je,
+                      const EqualityBasisTolerances &tol = {}) {
+        basis.compute(Je, Vec::Constant(Je.cols(), -10.0), Vec::Constant(Je.cols(), 10.0), tol);
+    }
+    // Two rows with a Gram matrix to factorize; two empty rows, for which only the lift's system
+    // is.
+    const SpMatRM two_rows = rows({{1.0, 1.0, 0.0}, {0.0, 1.0, 1.0}});
+    const SpMatRM empty_rows = SpMatRM(2, 3);
+    // The third row is the first plus the second.
+    const SpMatRM dependent =
+        rows({{1.0, 1.0, 0.0, 0.0}, {0.0, 1.0, 1.0, 0.0}, {1.0, 2.0, 1.0, 0.0}});
+    const FactorReset factor_guard;
+};
+
+TEST_F(SqpInnerBoundaryBasis, OnlyNumbersTheBackendRefusesRefuseTheSplit) {
+#ifdef USE_ACCELERATE_SPARSE
+    const std::vector<int> numbers = {-1, -2, linear::kDenseSingular};
+    const std::vector<int> failures = {-3, -4, linear::kDenseFallbackAnalyzeFailed, -99};
+#else
+    const std::vector<int> numbers = {-4, -7, linear::kDenseSingular};
+    const std::vector<int> failures = {-1, -2, -3, -5, -6, -8, linear::kDenseFallbackAnalyzeFailed,
+                                       -99};
+#endif
+    const struct {
+        const SpMatRM &Je;
+        EqualityBasisVerdict healthy;
+        EqualityBasisRefusal refused;
+    } cases[] = {
+        {two_rows, EqualityBasisVerdict::kFullRank, EqualityBasisRefusal::kCertificate},
+        {empty_rows, EqualityBasisVerdict::kReduced, EqualityBasisRefusal::kLift},
+    };
+    for (const auto &c : cases) {
+        SCOPED_TRACE(static_cast<int>(c.refused));
+        EqualityBasis healthy;
+        split(healthy, c.Je);
+        ASSERT_EQ(healthy.verdict(), c.healthy);
+        FactorizeFault::active = true;
+        for (const int code : numbers) {
+            SCOPED_TRACE(code);
+            FactorizeFault::injected_backend_code = code;
+            EqualityBasis basis;
+            EXPECT_NO_THROW(split(basis, c.Je));
+            EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kUndecidable);
+            EXPECT_EQ(basis.refusal(), c.refused);
+            EXPECT_EQ(basis.retained().size(), 2u);
+        }
+        for (const int code : failures) {
+            SCOPED_TRACE(code);
+            FactorizeFault::injected_backend_code = code;
+            EqualityBasis basis;
+            try {
+                split(basis, c.Je);
+                ADD_FAILURE() << "the backend's failure was swallowed";
+            } catch (const BackendError &e) {
+                EXPECT_NE(std::string(e.what()).find("(code " + std::to_string(code) + ")"),
+                          std::string::npos)
+                    << e.what();
+            }
+            EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kNotComputed);
+        }
+        FactorizeFault::active = false;
+    }
+}
+
+TEST_F(SqpInnerBoundaryBasis, AFailedAnalysisOrSolveLeavesTheSplit) {
+    for (const SpMatRM *Je : {&two_rows, &empty_rows}) {
+        AnalyzeFault::active = true;
+        EqualityBasis basis;
+        EXPECT_THROW(split(basis, *Je), BackendError);
+        EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kNotComputed);
+        AnalyzeFault::active = false;
+    }
+    // Every solve of the split in turn: the certificate's probes, the null basis, the coefficients
+    // with their refinement, and the probe of the lift's system.
+    constexpr int kMany = 1000;
+    SolveFault::active = true;
+    SolveFault::pass = kMany;
+    EqualityBasis basis;
+    split(basis, dependent);
+    ASSERT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+    const int solves = kMany - SolveFault::pass;
+    ASSERT_GE(solves, 7)
+        << "two probes, two null-basis steps, two for the coefficients, the lift's";
+    for (int at = 0; at < solves; ++at) {
+        SCOPED_TRACE(at);
+        SolveFault::pass = at;
+        SolveFault::thrown = 0;
+        EqualityBasis again;
+        EXPECT_THROW(split(again, dependent), BackendError);
+        EXPECT_EQ(SolveFault::thrown, 1);
+        EXPECT_EQ(again.verdict(), EqualityBasisVerdict::kNotComputed);
+    }
+}
+
+// Real numbers the certificate does not accept, without an injected failure.
+TEST_F(SqpInnerBoundaryBasis, NumbersAloneRefuseWithoutAnException) {
+    EqualityBasis basis;
+    EqualityBasisTolerances tol;
+    tol.gap_ratio = 1e10; // the upper shift is the unit diagonal itself: a pivot of zero
+    EXPECT_NO_THROW(split(basis, rows({{1.0, 0.0}, {0.0, 1.0}}), tol));
+    EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kUndecidable);
+    EXPECT_EQ(basis.refusal(), EqualityBasisRefusal::kCertificate);
+    EXPECT_NO_THROW(split(basis, rows({{1.0, 1.0}, {1.0, 1.0 + 1e-6}})));
+    EXPECT_EQ(basis.verdict(), EqualityBasisVerdict::kUndecidable);
+    EXPECT_EQ(basis.refusal(), EqualityBasisRefusal::kSpectrum);
+}
+
+// The same failure under solve(): it leaves as BackendError, and the partial result is finished.
+TEST_F(SqpInnerBoundaryBasis, AFailedBackendInTheSplitLeavesTheSolve) {
+    const SeamReset guard;
+    LineProblem model(0.0, 0.0);
+    model.row_twice = true;
+    SqpSolver solver(quiet());
+    AnalyzeFault::active = true;
+    EXPECT_THROW((void)solver.solve(problem_ref(model), model.start_point()), BackendError);
+    EXPECT_EQ(solver.last_result().status, SolveStatus::kInterrupted);
+    EXPECT_EQ(solver.last_result().stop_reason, StopReason::kException);
+    EXPECT_EQ(solver.last_result().x.size(), 2);
 }
 
 // THE PLACE NO SOLVE HERE REACHES, by a direct call: the interior-point engine's escape carries
@@ -440,16 +905,27 @@ TEST(SqpInnerBoundarySeam, ABackendErrorAnAllocationFailureAndADumpErrorPassEver
     for (const Arranged &s : setups()) {
         const auto check = [&](InnerPlace p, bool nested) {
             SCOPED_TRACE(::testing::Message() << s.name << ", place " << static_cast<int>(p));
+            SqpResult partial;
             const auto throwing = [&](std::function<void()> what) {
                 const std::unique_ptr<TwoVariableModel> model = s.model();
-                (void)solve(s, *model, [&] {
-                    Throw::place = p;
-                    Throw::in_restoration = nested;
-                    Throw::throw_this = std::move(what);
-                });
+                partial = {};
+                (void)solve(
+                    s, *model,
+                    [&] {
+                        Throw::place = p;
+                        Throw::in_restoration = nested;
+                        Throw::throw_this = std::move(what);
+                    },
+                    nullptr, &partial);
             };
             const SeamReset guard;
             EXPECT_THROW(throwing([] { throw BackendError("backend"); }), BackendError);
+            // The interrupted solve's result is finished: its exit, the exception's text, a point.
+            EXPECT_EQ(partial.status, SolveStatus::kInterrupted);
+            EXPECT_EQ(partial.stop_reason, StopReason::kException);
+            EXPECT_NE(partial.message.find("backend"), std::string::npos) << partial.message;
+            ASSERT_EQ(partial.x.size(), 2);
+            EXPECT_TRUE(partial.x.allFinite());
             EXPECT_THROW(throwing([] { throw std::bad_alloc(); }), std::bad_alloc);
             EXPECT_THROW(throwing([] { throw QpDumpError("dump"); }), QpDumpError);
         };
@@ -461,6 +937,82 @@ TEST(SqpInnerBoundarySeam, ABackendErrorAnAllocationFailureAndADumpErrorPassEver
         }
     }
 }
+
+// A PHASE THAT IS LEFT BY AN EXCEPTION hands over the texts of what it converted before: the
+// phase's correction is converted, and its next model evaluation throws.
+TEST(SqpInnerBoundarySeam, AnInterruptedRestorationKeepsTheTextOfItsConversion) {
+    const SeamReset guard;
+    ValleyProblem model(0.0005);
+    SqpOptions o = quiet();
+    o.trust_region_initial = 8.0;
+    o.advanced.second_order_correction = true;
+    SqpSolver solver(o);
+    Throw::place = InnerPlace::kCorrection;
+    Throw::in_restoration = true;
+    Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
+    struct CallersError : std::runtime_error {
+        using std::runtime_error::runtime_error;
+    };
+    bool same_phase = false;
+    model.on_evaluation = [&same_phase](test_support::Evaluation) {
+        if (Throw::thrown > 0) {
+            same_phase = Ladder::sub_driver_depth > 0;
+            throw CallersError("the caller's own");
+        }
+    };
+    EXPECT_THROW((void)solver.solve(problem_ref(model), model.start_point()), CallersError);
+    ASSERT_TRUE(same_phase) << "premise: the evaluation is the phase's";
+    const std::string message = solver.last_result().message;
+    EXPECT_NE(message.find("the caller's own"), std::string::npos) << message;
+    EXPECT_NE(message.find("1 inner solve ended in an exception"), std::string::npos) << message;
+    EXPECT_NE(message.find("an engine's refusal"), std::string::npos) << message;
+}
+
+// THE TEXTS ARE ONE SOLVE'S.
+TEST(SqpInnerBoundarySeam, TheNextSolveOnTheSameSolverHasNoTextOfTheLast) {
+    const SeamReset guard;
+    const LineProblem model(0.0, 0.0);
+    SqpSolver solver(quiet());
+    Throw::place = InnerPlace::kWalk;
+    Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
+    const SqpResult first = solver.solve(problem_ref(model), model.start_point());
+    EXPECT_NE(first.message.find("ended in an exception"), std::string::npos) << first.message;
+    Throw::reset();
+    const SqpResult second = solver.solve(problem_ref(model), model.start_point());
+    EXPECT_EQ(second.status, SolveStatus::kOptimal);
+    EXPECT_EQ(second.message.find("ended in an exception"), std::string::npos) << second.message;
+}
+
+#if defined(HVEN_HAS_QP_KERNEL)
+// A CONVERTED KERNEL CALL HAS NO ANSWER, whatever the kernel had finished: the solve counts what it
+// counts when the kernel had not begun.
+TEST(SqpInnerBoundarySeam, AConvertedKernelCallCountsNoneOfItsWork) {
+    const auto run = [](int calls_thrown, bool after) {
+        const SeamReset guard;
+        const CircleProblem model;
+        SqpSolver solver(quiet());
+        SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+        Throw::place = InnerPlace::kKernel;
+        Throw::after_the_call = after;
+        Throw::times = calls_thrown;
+        Throw::throw_this = [] { throw std::invalid_argument("an engine's refusal"); };
+        const SqpResult r = solver.solve(problem_ref(model), model.start_point());
+        EXPECT_EQ(r.status, SolveStatus::kOptimal);
+        return std::pair{r, SqpSolverAccess::impl(solver).kernel_counts()};
+    };
+    const auto undisturbed = run(0, false);
+    ASSERT_GE(undisturbed.second.factorizations, 1) << "premise: the kernel's calls have work";
+    const auto [before, before_counts] = run(-1, false);
+    const auto [after, after_counts] = run(-1, true);
+    EXPECT_GE(after_counts.asked, 1);
+    EXPECT_EQ(after_counts.refused_other, after_counts.asked);
+    EXPECT_EQ(after_counts.iterations, 0);
+    EXPECT_EQ(after_counts.factorizations, 0);
+    EXPECT_EQ(after.counters.qp_minor_iters, before.counters.qp_minor_iters);
+    EXPECT_EQ(after.counters.factorizations, before.counters.factorizations);
+    EXPECT_EQ(after.iterations, before.iterations);
+}
+#endif
 
 // UNDER THE QUASI-NEWTON LIFT every engine call goes through the bridge, whose stored lifts are
 // dropped with the engine's state.

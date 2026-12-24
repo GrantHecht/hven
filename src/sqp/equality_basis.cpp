@@ -9,6 +9,8 @@
 #include <Eigen/Dense>
 #include <fmt/format.h>
 
+#include <hven/core/errors.h>
+#include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/linear/symmetric_factor.h>
 
@@ -197,6 +199,21 @@ class GramOperator {
     double omega_ = 0.0;
 };
 
+// A matrix the backend refuses for its numbers is evidence that is not clean, and the caller
+// refuses the split. Any other failure (memory, an internal error) says nothing about the rows: it
+// is thrown.
+bool factorized(const linear::FactorizeOutcome &out, const char *what) {
+    if (out.status == linear::FactorizeOutcome::Status::kOk) {
+        return true;
+    }
+    if (detail::computation_info_of(out.backend_code) != Eigen::NumericalIssue) {
+        throw BackendError(fmt::format("EqualityBasis: the factorization of {} failed in the "
+                                       "backend (code {})",
+                                       what, out.backend_code));
+    }
+    return false;
+}
+
 // One certificate factorization: its inertia is used only on CLEAN evidence
 // (status kOk, inertia observed, no zero pivot, no perturbed pivot where the
 // backend counts them, and a probe solve at the backward-error bound). Returns
@@ -205,12 +222,8 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
                           const std::vector<char> &mask, RowDependence &tally) {
     const Index m = gram.upper().rows();
     const double anorm = gram.set(t, mask);
-    linear::FactorizeOutcome out;
-    try {
-        out = factor.factorize(gram.upper());
-    } catch (const std::runtime_error &) {
-        return -1;
-    }
+    const linear::FactorizeOutcome out = factor.factorize(gram.upper());
+    const bool ok = factorized(out, "the rows' Gram matrix");
     ++tally.gram_factorizations;
     const linear::InertiaEvidence &in = out.inertia;
     if (in.perturbed_pivots.has_value()) {
@@ -218,9 +231,9 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
     } else {
         ++tally.perturbation_unobserved;
     }
-    if (out.status != linear::FactorizeOutcome::Status::kOk ||
-        in.state != linear::InertiaEvidence::State::kObserved || in.zero != 0 || in.positive < 0 ||
-        in.negative < 0 || in.positive + in.negative != m ||
+    // A refused factorization reports no inertia either: the first two conditions say the same.
+    if (!ok || in.state != linear::InertiaEvidence::State::kObserved || in.zero != 0 ||
+        in.positive < 0 || in.negative < 0 || in.positive + in.negative != m ||
         (in.perturbed_pivots.has_value() && *in.perturbed_pivots != 0)) {
         return -1;
     }
@@ -229,11 +242,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
         b(i) = 1.0 + 0.5 * hash_uniform(static_cast<std::uint64_t>(i), 0x5EED);
     }
     Vec x = Vec::Zero(m);
-    try {
-        factor.solve(b, x);
-    } catch (const std::runtime_error &) {
-        return -1;
-    }
+    factor.solve(b, x);
     const Vec r = gram.apply(x, t, mask) - b;
     const double rn = r.lpNorm<Eigen::Infinity>();
     const double scale = anorm * x.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>();
@@ -350,11 +359,7 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     opts.threads = 1;
     opts.pivot_perturbation_exponent = tol.gram_pivot_perturb_exp;
     linear::SymmetricFactor factor(opts);
-    try {
-        factor.analyze(gram.upper());
-    } catch (const std::runtime_error &) {
-        return refuse(EqualityBasisRefusal::kCertificate);
-    }
+    factor.analyze(gram.upper());
     const std::vector<char> no_mask;
 
     // 1. The certificate.
@@ -406,11 +411,7 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     bool converged = false;
     for (int step = 1; step <= kSubspaceMaxSteps && !converged; ++step) {
         Eigen::MatrixXd Y(m, width);
-        try {
-            factor.solve(Q, Y);
-        } catch (const std::runtime_error &) {
-            return refuse(EqualityBasisRefusal::kCertificate);
-        }
+        factor.solve(Q, Y);
         if (!Y.allFinite()) {
             return refuse(EqualityBasisRefusal::kSubspace);
         }
@@ -496,16 +497,12 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     };
     Eigen::MatrixXd X;
     Eigen::MatrixXd R = MD;
-    try {
-        normal_solve(R, X);
-        for (int step = 0; step < kRefineSteps; ++step) {
-            R = MD - M * X;
-            Eigen::MatrixXd dX;
-            normal_solve(R, dX);
-            X += dX;
-        }
-    } catch (const std::runtime_error &) {
-        return refuse(EqualityBasisRefusal::kCertificate);
+    normal_solve(R, X);
+    for (int step = 0; step < kRefineSteps; ++step) {
+        R = MD - M * X;
+        Eigen::MatrixXd dX;
+        normal_solve(R, dX);
+        X += dX;
     }
     R = MD - M * X;
     if (!X.allFinite() || !R.allFinite()) {
@@ -645,11 +642,11 @@ struct EqualityBasis::Impl {
     // (nk >= 2, w >= 1), which covers the factor's own formation and the second-order
     // terms. Accepted iff
     // est (1 + 4 (w + nk + 2) u) <= lift_forward_tol ||b||_2 as computed; `bound`
-    // receives the inflated estimate (+inf on a backend error or a non-finite value).
+    // receives the inflated estimate (+inf on a non-finite value).
     // The inflation is ~1e-12 relative even at nk ~ 1e4: it moves no decision away
     // from a knife edge, it only makes the comparison honest.
     // False leaves `x` EMPTY when nothing was solved (b has no finite norm, or there is no
-    // factor), else it holds the refused iterate.
+    // factor), else it holds the refused iterate. What the backend throws passes.
     bool solve_k(const Vec &b, Vec &x, double &bound) const {
         bound = kInf;
         const double bn = scaled_norm(b);
@@ -658,29 +655,24 @@ struct EqualityBasis::Impl {
         }
         x = Vec::Zero(b.size());
         Vec dx = Vec::Zero(b.size());
-        try {
-            k_factor->solve(b, x);
-            for (int step = 0;; ++step) {
-                if (!x.allFinite()) {
-                    return false;
-                }
-                const Vec r = b - apply_k(x, false);
-                const Vec a = apply_k(x, true) + b.cwiseAbs();
-                const double est = (scaled_norm(r) + k_gamma * scaled_norm(a)) * k_inflate;
-                if (!std::isfinite(est)) {
-                    return false;
-                }
-                bound = est;
-                if (bound <= lift_forward_tol * bn || step == kLiftRefineSteps) {
-                    break;
-                }
-                dx.setZero();
-                k_factor->solve(r, dx);
-                x += dx;
+        k_factor->solve(b, x);
+        for (int step = 0;; ++step) {
+            if (!x.allFinite()) {
+                return false;
             }
-        } catch (const std::runtime_error &) {
-            bound = kInf;
-            return false;
+            const Vec r = b - apply_k(x, false);
+            const Vec a = apply_k(x, true) + b.cwiseAbs();
+            const double est = (scaled_norm(r) + k_gamma * scaled_norm(a)) * k_inflate;
+            if (!std::isfinite(est)) {
+                return false;
+            }
+            bound = est;
+            if (bound <= lift_forward_tol * bn || step == kLiftRefineSteps) {
+                break;
+            }
+            dx.setZero();
+            k_factor->solve(r, dx);
+            x += dx;
         }
         return bound <= lift_forward_tol * bn;
     }
@@ -970,25 +962,21 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         linear::SymmetricFactor::Options kopts;
         kopts.threads = 1;
         b.k_factor = std::make_unique<linear::SymmetricFactor>(kopts);
-        bool clean = false;
-        try {
-            b.k_factor->analyze(b.k_upper);
-            const linear::FactorizeOutcome fo = b.k_factor->factorize(b.k_upper);
-            const linear::InertiaEvidence &in = fo.inertia;
-            clean = fo.status == linear::FactorizeOutcome::Status::kOk &&
-                    in.state == linear::InertiaEvidence::State::kObserved && in.zero == 0 &&
-                    in.positive == nb && in.negative == nd &&
-                    (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);
-        } catch (const std::runtime_error &) {
-            clean = false;
-        }
+        b.k_factor->analyze(b.k_upper);
+        const linear::FactorizeOutcome fo = b.k_factor->factorize(b.k_upper);
+        const linear::InertiaEvidence &in = fo.inertia;
+        bool clean = factorized(fo, "the lift's system") &&
+                     in.state == linear::InertiaEvidence::State::kObserved && in.zero == 0 &&
+                     in.positive == nb && in.negative == nd &&
+                     (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);
         Vec probe_b(nk);
         for (Index i = 0; i < nk; ++i) {
             probe_b(i) = 1.0 + 0.5 * hash_uniform(static_cast<std::uint64_t>(i), 0x11F7);
         }
         Vec probe_x;
         double probe_bound = kInf;
-        if (!clean || !b.solve_k(probe_b, probe_x, probe_bound)) {
+        clean = clean && b.solve_k(probe_b, probe_x, probe_bound);
+        if (!clean) {
             refuse(EqualityBasisRefusal::kLift);
             return;
         }

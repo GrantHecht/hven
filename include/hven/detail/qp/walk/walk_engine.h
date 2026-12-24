@@ -2686,7 +2686,7 @@ class QpEngine {
     void invalidate_hot_state() const noexcept { border_valid_ = false; }
 
     // The last solve ended in an exception its caller answers as a failed solve (the SQP driver's
-    // inner boundary, qp_inexact_acceptance.h). Such a solve stopped at an arbitrary place, so
+    // inner boundary, inner_boundary.h). Such a solve stopped at an arbitrary place, so
     // nothing it may have touched is kept: the border-mode cache and its factor are replaced by
     // empty ones and the dump tag is back at its default. The next solve() is cold.
     void discard_state() const;

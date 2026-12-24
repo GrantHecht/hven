@@ -622,7 +622,7 @@ class IpqpEngine {
     void trace_refused_exit(const IpqpResult &res) const;
 
     /// The last solve ended in an exception its caller answers as a failed solve (the SQP
-    /// driver's inner boundary, qp_inexact_acceptance.h). Nothing that solve may have touched is
+    /// driver's inner boundary, inner_boundary.h). Nothing that solve may have touched is
     /// kept: the carry, the matrix, its layout and the factor are dropped, and the next solve is
     /// cold. An attached trace counts the call as a solve, so the lines it wrote keep an id of
     /// their own.

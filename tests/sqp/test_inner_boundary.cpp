@@ -4,7 +4,7 @@
 // test_inner_boundary.cpp -- which exceptions pass the SQP driver's inner boundary and which
 // become a failed inner solve (detail/sqp/inner_boundary.h), what a converted call leaves in its
 // engine, and that whatever the caller's own code throws reaches the caller unchanged. The
-// injection at each of the eighteen places is in seam/test_sqp_inner_boundary_seams.cpp.
+// injection at each of the places is in seam/test_sqp_inner_boundary_seams.cpp.
 
 #include <filesystem>
 #include <fstream>
@@ -24,6 +24,8 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/sqp/inner_boundary.h>
+#include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
+#include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
@@ -118,10 +120,10 @@ TEST(InnerBoundary, TheMessageClauseCountsAndNamesTheFirst) {
 }
 
 TEST(InnerBoundary, EveryPlaceHasWords) {
-    for (int p = 0; p <= static_cast<int>(InnerPlace::kKernel); ++p) {
+    for (int p = 0; p < kInnerPlaces; ++p) {
         EXPECT_STRNE(inner_place_name(static_cast<InnerPlace>(p)), "an inner solve") << p;
     }
-    EXPECT_EQ(static_cast<int>(InnerPlace::kKernel), 17);
+    EXPECT_STREQ(inner_place_name(static_cast<InnerPlace>(kInnerPlaces)), "an inner solve");
 }
 
 // AFTER A CONVERTED WALK THE NEXT SOLVE IS COLD. The engine finished a solve, so it holds a factor
@@ -143,7 +145,10 @@ TEST(InnerBoundary, AConvertedWalkLeavesNothingToReuse) {
             });
         EXPECT_EQ(f.count, converted ? 1 : 0);
         EXPECT_EQ(first.status, converted ? QpStatus::kNumericalError : QpStatus::kOptimal);
-        EXPECT_EQ(first.x.size(), converted ? 0 : 2);
+        // A walk's failed answer has an iterate; a converted one's is a zero step that says so.
+        EXPECT_EQ(first.x.size(), 2);
+        EXPECT_EQ(first.x.isZero(0.0), converted);
+        EXPECT_EQ(first.x_stands_in, converted);
         EXPECT_EQ(first.lambda_e.size(), 1);
         EXPECT_EQ(first.lambda_i.size(), 1);
         EXPECT_EQ(first.z.size(), 2);
@@ -222,6 +227,28 @@ TEST(InnerBoundary, AConvertedInteriorPointSolveLeavesNothingToReuse) {
     EXPECT_EQ(cold.restart_grade, IpqpRestartGrade::kCold);
 }
 
+// One escape in the counters, one escape line in the trace: also for an answer the boundary wrote.
+TEST(InnerBoundary, AConvertedInteriorPointSolveTracesItsEscape) {
+    class CountEscapes : public TraceSink {
+      public:
+        void on_ipqp_escape(const IpqpEscapeTraceEvent &event) override {
+            ++lines;
+            reason = event.reason;
+        }
+        int lines = 0;
+        IpqpTraceEscapeReason reason = IpqpTraceEscapeReason::kBudget;
+    };
+    CountEscapes sink;
+    IpqpEngine engine(QpOptions{});
+    engine.attach_trace(&sink);
+    const IpqpResult r =
+        inner_ipqp(InnerPlace::kInterior, nullptr, engine, nullptr,
+                   []() -> IpqpResult { throw std::logic_error("before the solve"); });
+    EXPECT_EQ(r.counters.ipqp_escapes, 1);
+    EXPECT_EQ(sink.lines, 1);
+    EXPECT_EQ(sink.reason, IpqpTraceEscapeReason::kNumerical);
+}
+
 // A DEFERRED CERTIFICATE THAT COULD NOT BE READ IS WITHDRAWN. The answer reads kOptimal on the
 // condition that the certificate is read later; the read throws (the engine itself refuses: the
 // certificate was dropped behind the answer's back). Left as it was, the answer would stand as
@@ -245,9 +272,60 @@ TEST(InnerBoundary, AnUnreadDeferredCertificateWithdrawsTheAnswer) {
     EXPECT_FALSE(res.certification_deferred);
     EXPECT_EQ(res.counters.ssn_escapes, 1);
     EXPECT_NE(res.escape_detail.find("no deferred certification is pending"), std::string::npos);
+    // The engine's structure went with the answer: the next solve analyzes again. (Reused without
+    // the exception: the premise of AConvertedSemismoothSolveLeavesNothingToReuse.)
+    SsnResult second;
+    engine.solve(qp, SsnStart{}, SsnOptions{}, &second);
+    EXPECT_EQ(second.status, QpStatus::kOptimal);
+    EXPECT_GE(second.symbolic_analyses, 1);
 }
 
-// A SPLIT THAT THREW DROPS NO ROW. compute() refuses bounds of the wrong size by an exception.
+// The lifts are keyed on the subproblem, so a slot that was kept shows when the model moves without
+// the invalidation the driver would order: it still holds the old model.
+TEST(InnerBoundary, AConvertedCallDropsTheQuasiNewtonLifts) {
+    const QpProblem qp = small_qp();
+    const auto kept = [&](const std::function<void(QnLiftBridge &)> &between) {
+        LbfgsDamped model(2, 1.5);
+        QnLiftBridge bridge(model, 2);
+        const Mat before = Mat(bridge.lift_of(qp).H);
+        const Vec s = Vec::Unit(2, 0);
+        const double sigma = model.sigma();
+        (void)model.update(s, 5.0 * s, 1.0);
+        EXPECT_NE(model.sigma(), sigma) << "premise: the model moves";
+        between(bridge);
+        const Mat after = Mat(bridge.lift_of(qp).H);
+        return before.rows() == after.rows() && before == after;
+    };
+    const auto fail = [] { throw std::logic_error("thrown"); };
+    EXPECT_TRUE(kept([](QnLiftBridge &) {})) << "premise: the slot is served";
+    EXPECT_FALSE(kept([&](QnLiftBridge &bridge) {
+        const QpEngine engine(QpOptions{}, 0, linear::DensePolicy::kNever, QpExperimental{});
+        (void)inner_walk(InnerPlace::kWalk, nullptr, engine, &bridge, qp, [&]() -> QpSolution {
+            fail();
+            return {};
+        });
+    }));
+    EXPECT_FALSE(kept([&](QnLiftBridge &bridge) {
+        SsnEngine engine(QpOptions{}, 0, linear::DensePolicy::kNever);
+        SsnResult res;
+        inner_ssn(InnerPlace::kSemismooth, nullptr, engine, &bridge, res, fail);
+    }));
+    EXPECT_FALSE(kept([&](QnLiftBridge &bridge) {
+        IpqpEngine engine(QpOptions{});
+        (void)inner_ipqp(InnerPlace::kInterior, nullptr, engine, &bridge, [&]() -> IpqpResult {
+            fail();
+            return {};
+        });
+    }));
+    EXPECT_FALSE(kept([&](QnLiftBridge &bridge) {
+        QpProblem wrong = qp;
+        wrong.be = Vec::Zero(2);
+        InnerFailures f;
+        EXPECT_EQ(inner_lift_of(InnerPlace::kQuasiNewton, &f, bridge, wrong), nullptr);
+        EXPECT_EQ(f.count, 1);
+    }));
+}
+
 // One function writes the semismooth engine's failed answer, for the engine itself and for the
 // boundary: the escape is counted once, and only the marked formulation of the report is kept.
 TEST(InnerBoundary, AFailedSemismoothAnswerIsWrittenOnce) {
@@ -278,6 +356,7 @@ TEST(InnerBoundary, AFailedSemismoothAnswerIsWrittenOnce) {
     EXPECT_THROW(SsnEngine::write_failed_answer(nullptr, "nowhere"), std::invalid_argument);
 }
 
+// A SPLIT THAT THREW DROPS NO ROW. compute() refuses bounds of the wrong size by an exception.
 TEST(InnerBoundary, ABasisThatThrewIsUndecidable) {
     const QpProblem qp = small_qp();
     EqualityBasis basis;

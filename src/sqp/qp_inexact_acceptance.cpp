@@ -244,7 +244,8 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     // (walk_engine.cpp, run()'s exit block). The structured binding does not compile once a field
     // is added or removed: whoever changes QpSolution must say here what a refusal leaves in it.
     auto &[status, x, lambda_e, lambda_i, z, bound_state, ineq_active, counters, tr_active, farkas,
-           certificate, bound_exports, inexact_reason, inexact_disposition, second_order] = qs;
+           certificate, bound_exports, inexact_reason, inexact_disposition, second_order,
+           x_stands_in] = qs;
     // status: kNumericalError.
     status = QpStatus::kNumericalError;
     // x: the final iterate, kept (the failure route reads it: qp_failure_is_retryable refuses a
@@ -290,6 +291,8 @@ void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
     //   row reports a raw kInexact answer's report whatever the disposition); the source
     //   guard clears it to a failed exit's default (refuse_broken_qp_answer).
     (void)second_order;
+    // x_stands_in: kept, as x is.
+    (void)x_stands_in;
 }
 
 void refuse_broken_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {

@@ -171,16 +171,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   Where that right-hand side was too large for a double, the projection was refused and its missing
   answer was read all the same. The refusal is now respected: the solver goes on with all rows.
 - **Changed: an exception inside a QP subproblem solve is a failed subproblem, not the end of
-  `solve()`.** A QP engine, or the check of the equality rows for redundancy, that refuses its input
-  or meets a state it cannot continue from throws. That exception left `SqpSolver::solve` as if you
-  had passed something wrong. It is now answered as a numerical failure of that inner solve: the
-  solver takes the route such a failure always took (a retry, the relaxed subproblem, feasibility
-  restoration, or the end of the solve with `kNumericalError`), and the engine concerned starts its
-  next solve from nothing. `message` says how many inner solves ended this way, where the first one
-  was, and its text; no counter counts them, and the work such a call did before it stopped is not
-  in the counters. What your own code throws still reaches you unchanged, the trace sink's
-  exceptions included, and so do `BackendError`, `std::bad_alloc` and the error of a QP dump file
-  that cannot be written.
+  `solve()`.** A QP engine, the handling of redundant equality rows, or the quasi-Newton form of a
+  subproblem that refuses its input or meets a state it cannot continue from throws. That exception
+  left `SqpSolver::solve` as if you had passed something wrong. It is now answered as a numerical
+  failure of that inner solve: the solver takes the route such a failure always took (a retry, the
+  relaxed subproblem, feasibility restoration, or the end of the solve with `kNumericalError`), and
+  the engine concerned starts its next solve from nothing. `message` says how many inner solves
+  ended this way, where the first one was, and its text; they have no counter of their own, and the
+  work such a call did before it stopped is not in the counters. What your own code throws still
+  reaches you unchanged, the trace sink's exceptions included, and so do `BackendError`,
+  `std::bad_alloc` and the error of a QP dump file that cannot be written. The work in
+  `last_result()` after an exception is not complete either: the factorizations, analyses and
+  iterations of the subproblem that was interrupted are missing from it, as before this change. A
+  `BackendError` from the search for redundant equality rows, or from the solves behind their
+  multipliers and right-hand sides, used to be taken for "no redundant rows found" or for a refused
+  solve; it reaches you now too. A matrix that the backend refuses for its numbers is still such a
+  refusal, and the solve goes on with all rows.
 - **Changed: the SQP's iteration-limit message names the iterations spent in feasibility
   restoration.** `max_iterations` counts them, `iterations` does not, so a solve could report 38
   iterations and a limit of 100 without a word on the difference. The message now reads

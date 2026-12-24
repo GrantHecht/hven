@@ -5,8 +5,9 @@
 
 // inner_boundary.h -- THE SQP DRIVER'S INNER BOUNDARY.
 //
-// The driver calls a QP engine, or the factorization behind the equality basis, at the eighteen
-// places InnerPlace names. No model evaluation and no iteration callback runs inside such a call.
+// The driver calls a QP engine, the split of the equality rows (the equality basis) with its
+// projections and lifts, or the quasi-Newton lift of a subproblem, at the places InnerPlace names.
+// No model evaluation and no iteration callback runs inside such a call.
 // The one piece of the caller's code that can is the trace sink, and of the engines only the
 // interior-point one writes to it. Any other exception out of such a call is a failure of the
 // inner solve, and the driver answers it as one: the call yields the answer a numerical failure
@@ -37,7 +38,7 @@
 
 namespace hven::detail {
 
-/// @brief The driver's calls into the QP engines and the equality basis.
+/// @brief The driver's calls into the QP engines, the equality basis and the quasi-Newton lift.
 enum class InnerPlace : int {
     kWalk,                  ///< The subproblem's walk.
     kCapRetry,              ///< Its retry at twice the minor cap.
@@ -57,13 +58,33 @@ enum class InnerPlace : int {
     kBasis,                 ///< The split of the equality rows.
     kBasisWarmProbe,        ///< The same split for the warm-start probe.
     kKernel,                ///< The active-set kernel, where it is switched on.
+    // The equality basis in use: a refused projection or lift, as for its own failed estimate.
+    kProjection,           ///< The subproblem's equality rows projected onto the retained ones.
+    kProjectionMovedPoint, ///< The same, rebuilt at a point moved onto its bounds.
+    kProjectionWarmProbe,  ///< The same for the warm-start probe.
+    kProjectionCorrection, ///< The second-order correction's right-hand side.
+    kLiftStep,             ///< The multipliers of an accepted step.
+    kLiftCorrectionStep,   ///< The multipliers of an accepted second-order correction.
+    kLiftRejectedPair,     ///< The multipliers a rejected trial's quasi-Newton pair is formed with.
+    kLiftConvergence,      ///< The multipliers a convergence test of an answer reads.
+    kLiftProxCenter,       ///< The multipliers of the semismooth engine's exported centre.
+    // The quasi-Newton lift where it is built ahead of the solve that runs on it.
+    kQuasiNewton,           ///< The subproblem's screen.
+    kQuasiNewtonElastic,    ///< An elastic rung's screen.
+    kQuasiNewtonCorrection, ///< The second-order correction's screen.
+    kQuasiNewtonCapRetry,   ///< The minor cap that the cap retry doubles.
 };
+/// @brief The number of places above.
+inline constexpr int kInnerPlaces = static_cast<int>(InnerPlace::kQuasiNewtonCapRetry) + 1;
+#ifdef HVEN_TESTING
+static_assert(testing::InnerThrowSeam::kPlaces == kInnerPlaces);
+#endif
 
 /// @brief The place's words in a result message.
 const char *inner_place_name(InnerPlace place) noexcept;
 
-/// @brief The exceptions one solve converted: how many, and the first one's place and text. No
-///        counter counts them; the result's message is where they are reported.
+/// @brief The exceptions one solve converted: how many, and the first one's place and text. They
+///        have no counter of their own; the result's message is where they are reported.
 struct InnerFailures {
     Index count = 0;
     std::string first;
@@ -80,7 +101,7 @@ struct InnerFailures {
 /// @param thrown_by_sink Whether the caller's trace sink threw it (IpqpEngine::sink_threw()).
 std::string converted_text(bool thrown_by_sink);
 
-/// @brief Runs @p call, one of the eighteen.
+/// @brief Runs @p call, the one at @p place.
 /// @param failures Where a converted exception is noted; null notes it nowhere.
 /// @param traced The engine @p call runs when that engine writes to the trace sink; else null.
 /// @return Nothing when @p call returned, the exception's text when it was converted.
@@ -110,8 +131,10 @@ template <class Call>
 
 /// @brief What a converted call leaves: the engine's state discarded, so its next solve is cold;
 ///        the quasi-Newton bridge's lifts dropped (@p qn may be null); and the answer a numerical
-///        failure of that engine writes, at the subproblem's sizes and without an iterate. The
-///        work the call did before the exception is not in that answer's counters.
+///        failure of that engine writes, at the subproblem's sizes. The work the call did before
+///        the exception is not in that answer's counters. The walk's failed answer always has an
+///        iterate, which the driver's retry ladder asks for, so a converted one has the zero step,
+///        marked as standing in for the one the walk did not give (QpSolution::x_stands_in).
 QpSolution failed_walk_answer(const QpEngine &engine, QnLiftBridge *qn, const QpProblem &qp);
 SsnResult failed_ssn_answer(SsnEngine &engine, QnLiftBridge *qn, std::string text);
 IpqpResult failed_ipqp_answer(IpqpEngine &engine, QnLiftBridge *qn);
@@ -186,5 +209,21 @@ IpqpResult inner_ipqp(InnerPlace place, InnerFailures *failures, IpqpEngine &eng
 ///        basis is undecidable and drops no row.
 void inner_basis(InnerPlace place, InnerFailures *failures, EqualityBasis &basis, const SpMatRM &Je,
                  const Vec &lower, const Vec &upper);
+
+/// @brief EqualityBasis::reduce, reduce_rhs and lift. A converted call is a refused one: false, the
+///        forward bound +inf, and what that member leaves when its own estimate refuses -- @p qp as
+///        it was, @p out to be replaced by the caller, the zero-scatter lift in @p out. (reduce()
+///        writes @p qp only after its last solve.)
+bool inner_reduce(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                  QpProblem &qp, double *forward_bound = nullptr);
+bool inner_reduce_rhs(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                      const Vec &be, const SpMatRM &Ae, const Vec &lower, Vec &out);
+bool inner_lift(InnerPlace place, InnerFailures *failures, const EqualityBasis &basis,
+                const Vec &lambda_B, Vec &out, double *forward_bound = nullptr);
+
+/// @brief The quasi-Newton lift of @p qp, or null when building it threw: the bridge's lifts are
+///        then dropped, and there is no lifted problem to solve.
+const QpProblem *inner_lift_of(InnerPlace place, InnerFailures *failures, QnLiftBridge &qn,
+                               const QpProblem &qp);
 
 } // namespace hven::detail

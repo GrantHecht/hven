@@ -811,7 +811,7 @@ class SsnEngine {
     void discard_deferred_certification();
 
     // The last call ended in an exception its caller answers as a failed solve (the SQP driver's
-    // inner boundary, qp_inexact_acceptance.h). Nothing that call may have touched is kept: a
+    // inner boundary, inner_boundary.h). Nothing that call may have touched is kept: a
     // pending certification is dropped, the pattern cache is empty and the factor is a new one.
     // The next solve() is cold.
     void discard_state();

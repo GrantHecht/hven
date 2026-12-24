@@ -29,6 +29,11 @@
 
 namespace hven::detail {
 
+/// @brief What a factorization's raw backend code says: Success, NumericalIssue where the backend
+///        refused the matrix for its NUMBERS (a zero pivot, a singular block), InvalidInput for
+///        every other failure. The one table of these codes, written per backend.
+Eigen::ComputationInfo computation_info_of(int backend_code);
+
 class KktFactorization {
   public:
     using Options = hven::linear::SymmetricFactor::Options;
