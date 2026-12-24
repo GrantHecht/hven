@@ -439,6 +439,24 @@ TEST(QpDenseArm, AnUnusableScaleGoesToThePlatformRetake) {
     }
 }
 
+// A scale that is finite and overflows in the product with K: the attempt is refused, which is not
+// an exactly singular one. The original stays the one flagged factorization, and the platform
+// retakes K.
+TEST(QpDenseArm, AShiftedMatrixThatIsNotFiniteIsNotCountedAsSingular) {
+    const SpMatRM K = duplicated_rows_kkt();
+    KktFactor k(0, DensePolicy::kAlways);
+    k.factor.analyze(K);
+    ASSERT_TRUE(k.factor.factorize(K).inertia.numerically_singular);
+    ASSERT_EQ(dense_response_tally(k).flagged, 1);
+    const hven::linear::FactorizeOutcome o =
+        dense_shift_response(k, K, DenseShiftSite{2}, Vec::Constant(4, 1e200));
+    EXPECT_EQ(o.arm, FactorArm::kSparse);
+    EXPECT_EQ(k.shifted_exact_singular, 0);
+    EXPECT_EQ(dense_response_tally(k).flagged, 1);
+    EXPECT_EQ(dense_response_tally(k).refactors, 0);
+    EXPECT_EQ(dense_response_tally(k).retakes, 1);
+}
+
 // The one retry and the last resort. [[1, 1], [1, 1]] with n_primal = 1 is exactly singular; its
 // equilibrated shift diag(+s, -s) has determinant -s^2, exactly zero in floating point at
 // s = 2^-30 and taken at 256 s. With both shifted attempts read as singular

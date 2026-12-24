@@ -320,7 +320,10 @@ guarded by `#ifdef HVEN_TESTING`:
   the symbolic phase's own reordering/sizing failures unreachable from any
   fixture; the consumer is the interior-point engine's
   record-the-status-and-continue behavior on that path.
-- `DenseFactorizeFaultInjector` (both backends; M8 DN-1d) — `active`, `pass`. Once
+- `DenseFactorizeFaultInjector` (both backends; M8 DN-1d) — `active`, `pass`,
+  `illegal_argument`. With the last one set the skipped attempt throws the
+  `BackendError` of an illegal LAPACK argument, which no input of this surface causes;
+  the consumer is `KktFactorization::refactorize()`, which must let it pass. Otherwise: once
   `pass` dense attempts have run since it was armed, each later dense attempt in
   `SymmetricFactor`'s shared dense dispatch (`factorize()` and
   `factorize_equilibrated()`) is skipped, the dense session's numerics are dropped

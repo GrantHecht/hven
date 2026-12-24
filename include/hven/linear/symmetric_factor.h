@@ -207,10 +207,19 @@ inline constexpr int kDenseFallbackAnalyzeFailed = std::numeric_limits<int>::min
 // static_asserts the separation).
 inline constexpr int kDenseSingular = std::numeric_limits<int>::min() + 2;
 
+// INT_MIN + 3 is the backend_code of a matrix refused because it has a NaN or an
+// infinite entry: no backend was called, no numerics (kNonFiniteValues,
+// detail/linear/non_finite_values.h).
+//
+// These two codes are refusals of the NUMBERS, not failures of a backend: another
+// matrix on the same pattern may well be factorized.
+
 // The result of one numeric factorization. A backend error is reported here,
 // not thrown: the caller decides whether a failed factorization is fatal or
 // just means "regularize and try again".
 struct FactorizeOutcome {
+    // kBackendError: no usable factorization. backend_code says why; with
+    // kDenseSingular and INT_MIN + 3 it is the numbers that were refused.
     enum class Status { kOk, kBackendError };
 
     Status status = Status::kBackendError;
@@ -247,8 +256,9 @@ class Factorization;
 // LIFECYCLE. analyze(A) runs the symbolic analysis and captures A's pattern
 // hash as this instance's structural key. factorize(A) runs the numeric
 // factorization into that existing symbolic -- it verifies the pattern hash
-// and NEVER re-analyzes, so a value update on a fixed pattern costs exactly
-// one numeric factorization. solve()/solve_partial() run against the current
+// and NEVER re-analyzes (it only performs an analysis that analyze() of a
+// non-finite matrix left owed), so a value update on a fixed pattern costs
+// exactly one numeric factorization. solve()/solve_partial() run against the current
 // factorization, unlimited times, freely interleaved with other instances'
 // work.
 //
@@ -726,10 +736,12 @@ class SymmetricFactor {
     // backend and threw. pattern_verify_count is the one counter that counts
     // something other than a backend call, and says so in its own entry.
     struct Counters {
-        // +1 per completed symbolic analysis. factorize() never increments
-        // it, which is what makes "the symbolic is reused" checkable rather
-        // than merely claimed. Adopting a shared factorization does not
-        // increment it either: no analysis was performed.
+        // +1 per completed symbolic analysis, when it is performed.
+        // factorize() increments it only for an analysis that analyze() of a
+        // non-finite matrix left owed, which is what makes "the symbolic is
+        // reused" checkable rather than merely claimed. Adopting a shared
+        // factorization does not increment it either: no analysis was
+        // performed.
         Index analyze_count = 0;
 
         // +1 per factorize() call that reached the backend, whether the
@@ -854,9 +866,17 @@ class SymmetricFactor {
     // diagonal even where the value is zero). Throws
     // hven::BackendError if the backend's symbolic phase itself fails; this instance keeps
     // whatever state it had.
+    //
+    // A NaN or an infinite value in A never reaches the backend. On a
+    // sparse-selected pattern analyze() then takes the pattern only and the
+    // symbolic phase is OWED: the first factorize() of a finite matrix performs
+    // it, with those values, and Counters::analyze_count moves there. Until then
+    // solves throw and factorize() of a non-finite matrix is refused. The dense
+    // arm's analyze() reads no values.
     void analyze(const SpMatRM &A);
 
-    // Numeric factorization into the EXISTING symbolic -- never re-analyzes.
+    // Numeric factorization into the EXISTING symbolic -- never re-analyzes, but
+    // performs an analysis that is still owed (see analyze()).
     //
     // Throws std::logic_error if no symbolic analysis is available (call
     // analyze() first, or adopt() a handle that carries one), and
@@ -867,6 +887,22 @@ class SymmetricFactor {
     // A backend failure comes back in the returned outcome. It also
     // invalidates the current numerics: solves throw until a factorization
     // succeeds, and the epoch does not advance.
+    //
+    // A matrix with a NaN or an infinite entry is refused before any backend
+    // call, here and in the two responses below: kBackendError, backend_code
+    // INT_MIN + 3. On the dense arm the test is made on the matrix LAPACK
+    // would get, after the scale and the shift. This engine then has no
+    // factorization to solve with or to read an inertia from, the epoch does not
+    // advance, and no factorization is counted. A platform session is not
+    // touched: a handle share()d from it EARLIER keeps answering with the
+    // factorization it was emitted for. A DENSE attempt that is refused drops the
+    // dense session's numerics, so a handle on them throws; retake_on_platform()
+    // makes no dense attempt and leaves them. The right-hand sides of a solve are
+    // not looked at: a NaN or an infinity in one reaches the backend.
+    //
+    // Throws hven::BackendError if it performs an analysis that analyze() left
+    // owed and the backend's symbolic phase fails; the analysis stays owed. When it
+    // succeeds, session_id() is that of the newly analyzed session.
     //
     // On a dense-selected pattern, a dense attempt that finds the matrix
     // exactly singular is retaken by the platform session in this same call
@@ -1091,6 +1127,9 @@ class SymmetricFactor {
     FactorizeOutcome factorize_on_platform(const SpMatRM &A);
 
     Options opts_;
+    // An analyzed session has the matrix's dimension. One of dimension 0 on a
+    // larger pattern has its symbolic phase still OWED: analyze() was given
+    // non-finite values, and factorize() performs it.
     std::shared_ptr<detail::FactorSession> session_;
     // Non-null iff the analyzed pattern is dense-selected. session_ is then
     // the fallback session (null until the first fallback).
@@ -1100,9 +1139,15 @@ class SymmetricFactor {
     std::uint64_t pattern_hash_ = 0;
     bool has_pattern_ = false;
 
-    // Set only by adopt() on an epoch mismatch: the symbolic is reusable but
-    // the numerics belong to a factorization this engine never saw. Cleared
-    // by this engine's first successful factorize().
+    // True: this engine does not use the numerics its session holds, for one of
+    // two reasons, told apart by refused_epoch_.
+    // refused_epoch_ > 0: adopt() found another epoch than the handle's (the value
+    // kept here); the symbolic is reusable but the numerics belong to a
+    // factorization this engine never saw. A handle's epoch is at least 1.
+    // refused_epoch_ == 0: the last factorization was refused for a NaN or an
+    // infinite entry.
+    // Cleared by this engine's first successful factorize(); the second reason also
+    // by one that reached the backend and failed, which leaves no numerics.
     bool numerics_refused_ = false;
     std::uint64_t refused_epoch_ = 0;
 

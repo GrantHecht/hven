@@ -689,12 +689,10 @@ class SchurComplement {
 
         // A NON-FINITE C IS SINGULAR_, ON BOTH PLATFORMS: one non-finite K0
         // column (a numerically singular K0 whose answer overflowed, STEENBRC
-        // in the TU-1 pilot) or border value is enough. MKL's LAPACKE screens
-        // the triangle and returns info < 0, which try_factorize throws;
-        // Accelerate's dsytrf_ reports a zero pivot (observed on the macOS CI
-        // job). Screening here gives MKL Accelerate's state,
-        // which needs_refactorization() reports and the walk answers with its
-        // rebuild or the eliminated path, rather than a throw out of the QP.
+        // in the TU-1 pilot) or border value is enough. try_factorize() below
+        // refuses such a C too; found here, it is not copied first. The state is
+        // the one needs_refactorization() reports and the walk answers with its
+        // rebuild or the eliminated path.
         for (Index j = 0; j < m; ++j) {
             if (!c_.col(j).segment(j, m - j).allFinite()) {
                 singular_ = true;
@@ -710,9 +708,9 @@ class SchurComplement {
         // (column-major, outer stride = c_'s capacity); the factor copies it.
         const hven::linear::DenseFactorizeOutcome outcome =
             factor_.try_factorize(c_.topLeftCorner(m, m), hven::linear::Triangle::kLower);
-        if (outcome == hven::linear::DenseFactorizeOutcome::kExactlySingular) {
-            // C is exactly singular: the factorization ran to completion but
-            // is not usable for solve() or for reading an inertia off of it.
+        if (outcome != hven::linear::DenseFactorizeOutcome::kOk) {
+            // C is exactly singular, or has a non-finite entry: there is no
+            // factorization to solve with or to read an inertia off.
             // Leave the evidence absent; needs_refactorization() reports the
             // singularity while solve() and expected_neg_eigs_delta() both
             // throw, rather than either silently returning a

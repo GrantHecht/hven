@@ -9,6 +9,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/kkt/kkt_factorization.h>
+#include <hven/detail/linear/non_finite_values.h>
 
 #ifdef USE_ACCELERATE_SPARSE
 // For the backend's own status enumerators. The two backends' error codes
@@ -29,6 +30,10 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
     // The dense arm's exactly singular report (kReport) is a numeric outcome,
     // never a symbolic failure, on either backend.
     if (backend_code == hven::linear::kDenseSingular) {
+        return Eigen::NumericalIssue;
+    }
+    // So is the refusal of a matrix with a NaN or an infinite entry.
+    if (backend_code == hven::linear::detail::kNonFiniteValues) {
         return Eigen::NumericalIssue;
     }
     switch (static_cast<SparseStatus_t>(backend_code)) {
@@ -54,6 +59,10 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
     // The dense arm's exactly singular report (kReport) is a numeric outcome,
     // never a symbolic failure, on either backend.
     if (backend_code == hven::linear::kDenseSingular) {
+        return Eigen::NumericalIssue;
+    }
+    // So is the refusal of a matrix with a NaN or an infinite entry.
+    if (backend_code == hven::linear::detail::kNonFiniteValues) {
         return Eigen::NumericalIssue;
     }
     // Pardiso's -4 / -7 (zero or near-zero pivot) is the ordinary outcome of
@@ -130,7 +139,14 @@ void KktFactorization::compute() {
 }
 
 void KktFactorization::refactorize(PatternCheck check) {
-    record(factor_.factorize(matrix_, check));
+    try {
+        record(factor_.factorize(matrix_, check));
+    } catch (const hven::linear::detail::OwedAnalysisFailure &) {
+        // Recorded as compute() records a failed analysis; the next call performs it
+        // again. Every other BackendError leaves, as it does from compute().
+        info_ = Eigen::InvalidInput;
+        record_failed_factorization(hven::linear::FactorizeOutcome{});
+    }
 }
 
 void KktFactorization::solve(ConstVecRef rhs, VecRef x) const { factor_.solve(rhs, x); }

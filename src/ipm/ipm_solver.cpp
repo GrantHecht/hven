@@ -7384,7 +7384,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // system is singular, which is this system's one singular rule's case
     // below, so it takes that rule's answer instead.
     const bool dense_singular = this->kkt_sol_.info() == Eigen::NumericalIssue &&
-                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense;
+                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense &&
+                                this->kkt_sol_.inertia_evidence().numerically_singular;
     if (this->kkt_sol_.info() != Eigen::Success && !dense_singular) [[unlikely]] {
         this->phase_kkt_info_ = this->kkt_sol_.info();
         this->pending_entry_failure_ = fmt::format(

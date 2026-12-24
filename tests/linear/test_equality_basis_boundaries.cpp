@@ -21,6 +21,7 @@
 
 #include <hven/core/compiler.h>
 #include <hven/detail/linear/analysis_tally.h>
+#include <hven/detail/linear/non_finite_values.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -482,7 +483,8 @@ TEST(EqualityBasisBoundaries, TheDenseFactorizationReportsAPivotOfOrderOneItCann
         factor.analyze(A);
         const linear::FactorizeOutcome out = factor.factorize(A);
         EXPECT_EQ(out.status, linear::FactorizeOutcome::Status::kBackendError);
-        EXPECT_EQ(out.backend_code, linear::kDenseSingular);
+        EXPECT_EQ(out.backend_code,
+                  a == 0.0 ? linear::kDenseSingular : linear::detail::kNonFiniteValues);
         Vec x = Vec::Zero(1);
         EXPECT_THROW(factor.solve(Vec::Ones(1), x), std::logic_error);
     }

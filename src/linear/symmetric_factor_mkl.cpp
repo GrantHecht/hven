@@ -21,14 +21,23 @@
 
 #include <hven/core/errors.h>
 #include <hven/core/pattern_hash.h>
+#include <hven/detail/core/finite_screen.h>
 #include <hven/detail/linear/analysis_key.h>
 #include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/fault_injection.h>
+#include <hven/detail/linear/non_finite_values.h>
 #include <hven/detail/linear/pardiso_session.h>
 #include <hven/linear/symmetric_factor.h>
 
 namespace {
+
+// THE VALUE SCREEN. No backend is given a NaN or an infinite entry: what a
+// sparse backend does with one is not defined. Reads bits, so no floating-point
+// mode folds it away.
+bool values_finite(const hven::SpMatRM &A) {
+    return hven::detail::all_finite(A.valuePtr(), static_cast<std::size_t>(A.nonZeros()));
+}
 
 // THE BACKEND'S OWN FAILURE, AS BackendError (M8 B5). The session layer
 // reports a failed symbolic analysis or solve -- the backend's error code in
@@ -44,6 +53,57 @@ template <class Call> void backend_call(Call &&call) {
     } catch (const std::runtime_error &e) {
         throw hven::BackendError(e.what());
     }
+}
+
+// The symbolic phase on `session`; throws hven::BackendError when it fails.
+void analyze_session(hven::linear::detail::FactorSession &session, const hven::SpMatRM &A) {
+#ifdef HVEN_TESTING
+    // See AnalyzeFaultInjector's own doc comment (fault_injection.h) for why
+    // the symbolic phase needs an injector at all. Raised INSTEAD of the
+    // backend call and before anything is committed, so the engine is left
+    // exactly as it was -- the same guarantee a real symbolic failure carries.
+    if (hven::linear::detail::testing::AnalyzeFaultInjector::active) {
+        const int code = hven::linear::detail::testing::AnalyzeFaultInjector::injected_backend_code;
+        throw hven::BackendError(fmt::format(
+            "SymmetricFactor::analyze: symbolic analysis failed, backend error {}", code));
+    }
+#endif
+    backend_call([&] { session.analyze(A); });
+
+#ifdef HVEN_TESTING
+    // Pure observation, not injection -- see PardisoIparmObserver's own doc
+    // comment (fault_injection.h) for why this is the ordering/
+    // weighted_matching don't-write-by-default rule's only executable
+    // coverage. Reads the accessors unconditionally: they are real,
+    // non-test-gated FactorSession API (pardiso_session.h), so this branch's
+    // only effect is recording their result into a testing-only struct.
+    hven::linear::detail::testing::PardisoIparmObserver::recorded = true;
+    hven::linear::detail::testing::PardisoIparmObserver::last_ordering_iparm =
+        session.ordering_iparm();
+    hven::linear::detail::testing::PardisoIparmObserver::last_weighted_matching_iparm =
+        session.weighted_matching_iparm();
+#endif
+}
+
+// The refusal of a matrix with a NaN or an infinite entry.
+hven::linear::FactorizeOutcome refused_values(hven::linear::FactorArm arm) {
+    hven::linear::FactorizeOutcome outcome;
+    outcome.status = hven::linear::FactorizeOutcome::Status::kBackendError;
+    outcome.backend_code = hven::linear::detail::kNonFiniteValues;
+    outcome.arm = arm;
+    return outcome;
+}
+
+// analyze() was given non-finite values and left the symbolic phase to factorize():
+// the session exists and has no dimension yet.
+bool analysis_owed(const hven::linear::detail::FactorSession &session, const hven::SpMatRM &A) {
+    return session.dim() == 0 && A.rows() > 0;
+}
+
+// Whether the last factorization was refused for its values, read from the engine's
+// numerics_refused_ and refused_epoch_ (a refused handle's epoch is never 0).
+bool refused_for_values(bool numerics_refused, std::uint64_t refused_epoch) {
+    return numerics_refused && refused_epoch == 0;
 }
 
 } // namespace
@@ -665,32 +725,12 @@ void SymmetricFactor::analyze(const SpMatRM &A) {
     // session only after the backend succeeds also means a failed analysis
     // leaves this engine exactly as it was.
     auto session = std::make_shared<detail::FactorSession>(config_from(opts_), epoch());
-#ifdef HVEN_TESTING
-    // See AnalyzeFaultInjector's own doc comment (fault_injection.h) for why
-    // the symbolic phase needs an injector at all. Raised INSTEAD of the
-    // backend call and before `session_` is replaced below, so this engine is
-    // left exactly as it was -- the same guarantee a real symbolic failure
-    // carries.
-    if (detail::testing::AnalyzeFaultInjector::active) {
-        const int code = detail::testing::AnalyzeFaultInjector::injected_backend_code;
-        throw hven::BackendError(fmt::format(
-            "SymmetricFactor::analyze: symbolic analysis failed, backend error {}", code));
+    // Values that are not finite never reach the backend: the pattern is taken and
+    // the analysis is owed (factorize() performs it).
+    const bool finite = values_finite(A);
+    if (finite) {
+        analyze_session(*session, A);
     }
-#endif
-    backend_call([&] { session->analyze(A); });
-
-#ifdef HVEN_TESTING
-    // Pure observation, not injection -- see PardisoIparmObserver's own doc
-    // comment (fault_injection.h) for why this is the ordering/
-    // weighted_matching don't-write-by-default rule's only executable
-    // coverage. Reads the accessors unconditionally: they are real,
-    // non-test-gated FactorSession API (pardiso_session.h), so this branch's
-    // only effect is recording their result into a testing-only struct.
-    detail::testing::PardisoIparmObserver::recorded = true;
-    detail::testing::PardisoIparmObserver::last_ordering_iparm = session->ordering_iparm();
-    detail::testing::PardisoIparmObserver::last_weighted_matching_iparm =
-        session->weighted_matching_iparm();
-#endif
 
     session_ = std::move(session);
     dense_.reset();
@@ -699,8 +739,10 @@ void SymmetricFactor::analyze(const SpMatRM &A) {
     has_pattern_ = true;
     numerics_refused_ = false;
     refused_epoch_ = 0;
-    ++counters_.analyze_count;
-    detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+    if (finite) {
+        ++counters_.analyze_count;
+        detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+    }
 }
 
 void SymmetricFactor::check_factorize_input(const SpMatRM &A, PatternCheck check,
@@ -757,6 +799,24 @@ FactorizeOutcome SymmetricFactor::factorize(const SpMatRM &A, PatternCheck check
     if (dense_) {
         return factorize_dense(A, nullptr);
     }
+    if (!values_finite(A)) {
+        numerics_refused_ = true;
+        refused_epoch_ = 0;
+        return refused_values(FactorArm::kSparse);
+    }
+    if (analysis_owed(*session_, A)) {
+        // On a session of its own, taken only once it is analyzed: after a failure the
+        // analysis is still owed.
+        auto session = std::make_shared<detail::FactorSession>(session_->config(), epoch());
+        try {
+            analyze_session(*session, A);
+        } catch (const hven::BackendError &e) {
+            throw detail::OwedAnalysisFailure(e.what());
+        }
+        session_ = std::move(session);
+        ++counters_.analyze_count;
+        detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+    }
 
     int backend_code;
 #ifdef HVEN_TESTING
@@ -773,6 +833,9 @@ FactorizeOutcome SymmetricFactor::factorize(const SpMatRM &A, PatternCheck check
 #endif
     {
         backend_code = session_->factorize(A);
+    }
+    if (refused_for_values(numerics_refused_, refused_epoch_)) {
+        numerics_refused_ = false; // over: a backend was reached again
     }
     ++counters_.factorize_count;
 
@@ -815,11 +878,23 @@ FactorizeOutcome SymmetricFactor::factorize_dense(const SpMatRM &A,
     if (detail::testing::DenseFactorizeFaultInjector::active &&
         detail::testing::DenseFactorizeFaultInjector::pass-- <= 0) {
         dense_->drop_numerics(); // a real exactly singular attempt leaves none
+        if (detail::testing::DenseFactorizeFaultInjector::illegal_argument) {
+            throw hven::BackendError("SymmetricFactor::factorize: dense dsytrf failed, info=-1 "
+                                     "(illegal argument)");
+        }
         dense_result = detail::DenseFactorizeResult::kSingular;
     } else
 #endif
     {
         dense_result = dense_->factorize(A, epoch() + 1, shift);
+    }
+    if (dense_result == detail::DenseFactorizeResult::kNonFinite) {
+        numerics_refused_ = true;
+        refused_epoch_ = 0;
+        return refused_values(FactorArm::kDense);
+    }
+    if (refused_for_values(numerics_refused_, refused_epoch_)) {
+        numerics_refused_ = false; // over: a backend was reached again
     }
     counters_.dense_condition_estimate_count += dense_->condition_estimates() - estimates_before;
     counters_.dense_equilibrated_estimate_count +=
@@ -879,6 +954,9 @@ FactorizeOutcome SymmetricFactor::factorize_equilibrated(const SpMatRM &A, Index
     }
     const detail::DenseShift shift{n_primal, scale, sigma};
     FactorizeOutcome outcome = factorize_dense(A, &shift);
+    if (outcome.backend_code == detail::kNonFiniteValues) {
+        return outcome; // nothing was factorized
+    }
     ++counters_.dense_shift_refactor_count;
     return outcome;
 }
@@ -888,6 +966,11 @@ FactorizeOutcome SymmetricFactor::retake_on_platform(const SpMatRM &A, PatternCh
     if (!dense_) {
         throw std::logic_error(
             "SymmetricFactor::retake_on_platform: needs a dense-selected pattern");
+    }
+    if (!values_finite(A)) {
+        numerics_refused_ = true;
+        refused_epoch_ = 0;
+        return refused_values(FactorArm::kSparse);
     }
     ++counters_.dense_retake_count;
     return factorize_on_platform(A);
@@ -943,6 +1026,9 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
 #endif
     {
         backend_code = session_->factorize(A);
+    }
+    if (refused_for_values(numerics_refused_, refused_epoch_)) {
+        numerics_refused_ = false; // over: a backend was reached again
     }
     ++counters_.factorize_count;
     ++counters_.dense_fallback_count;
@@ -1167,6 +1253,12 @@ bool SymmetricFactor::has_usable_numerics() const {
 }
 
 void SymmetricFactor::require_solvable(const char *what) const {
+    if (refused_for_values(numerics_refused_, refused_epoch_)) {
+        throw std::logic_error(
+            fmt::format("SymmetricFactor::{}: the last factorize() was refused, its matrix has a "
+                        "NaN or an infinite entry",
+                        what));
+    }
     const bool has_numerics =
         dense_active_ ? dense_->has_numerics() : (session_ && session_->has_numerics());
     if (!has_numerics) {

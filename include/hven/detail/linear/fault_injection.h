@@ -93,12 +93,15 @@ struct AnalyzeFaultInjector {
 // singular: the outcome a real exactly singular attempt has under either
 // policy (kSparseFallback: the platform session takes the factorization, where
 // FactorizeFaultInjector can fail it; kReport: kDenseSingular, no numerics).
+// With `illegal_argument` the skipped attempt throws the hven::BackendError of a
+// LAPACK call that reports an illegal argument instead, the numerics dropped too.
 // Consumers: the IPM dense guard's failed re-run; the SQP response's platform
 // retake (both equilibrated attempts read as failed); the IPQP's exactly
 // singular read. docs/testing.md records each.
 struct DenseFactorizeFaultInjector {
     static inline bool active = false;
     static inline int pass = 0;
+    static inline bool illegal_argument = false;
 };
 
 // A WOUNDED DENSE FACTOR (BOTH backends; use sites in SymmetricFactor::solve()

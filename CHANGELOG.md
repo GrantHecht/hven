@@ -47,6 +47,24 @@ reads the first level-2 heading as the release's version. At the release it beco
   `std::invalid_argument`** from the multiplier fit of the terminal certificate, which has then
   nothing to fit and is now refused before anything is factorized.
 
+- **Fixed: a matrix with a NaN or an infinite entry is no longer handed to the linear solver.** The
+  data of a problem can be finite and a matrix formed from them not: with `qp_mode` `kIpqp`, bounds
+  closer together than about 1e-155 give a curvature that overflows (`minimize x^2/2 + x` subject to
+  `x = 1` and `|x| <= 1e-160` does it), and data of very different sizes can overflow when the
+  matrix is scaled for a second factorization, in the other modes too. What a sparse backend does
+  with such a matrix is not defined: it can report a clean factorization of it, which the solver
+  could then read as an indefinite Hessian, or fail in ways hven cannot catch.
+  `linear::SymmetricFactor` and `linear::DenseSymmetricFactor` now look at every value first, after
+  hven's own scaling, and refuse the matrix. `SymmetricFactor::factorize` returns `kBackendError`
+  with the new `backend_code` `INT_MIN + 3`; `analyze` takes the pattern of such a matrix and leaves
+  the symbolic analysis to the first `factorize` with finite values.
+  `DenseSymmetricFactor::try_factorize` returns `kExactlySingular` for it, and `factorize` throws
+  `hven::BackendError`. A refused matrix is not counted as a factorization, and the text of
+  `ipqp_pattern_verifies` says what it counts then. A solve in which every matrix is finite is
+  unchanged. One that meets such a matrix can end differently than before: among random problems
+  with data from 1e-308 to 1e308, a few that ended `optimal` now end at the iteration limit or in
+  `numerical_error`.
+
 #### Interior point
 
 - **Fixed: a declared bound with one side could be read with the other side at about zero.** In a

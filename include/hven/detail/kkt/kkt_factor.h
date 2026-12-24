@@ -269,7 +269,8 @@ struct KktFactor {
     std::uint64_t scaled_analyzed_pattern = 0;
     bool scaled_analyzed = false;
     /// Cumulative retake FACTORIZATIONS run on each session, taken or not (a
-    /// throw before the factorization runs is not one): none of them is in any
+    /// throw before the factorization runs is not one, nor is a D K D refused for an
+    /// entry that is not finite): none of them is in any
     /// engine's `factorizations`. QpCounters::diagnostics.sparse_scaled_retakes /
     /// sparse_matched_retakes are their deltas.
     Index scaled_retakes = 0;
