@@ -17,8 +17,10 @@
 //     mask the caller's choice propagates by design. Stated in json_lines_trace_sink.h.
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
 #include <limits>
 #include <ostream>
@@ -266,6 +268,13 @@ std::string experimental_object(const ExperimentalCounters &e) {
     return "{" + b + "}";
 }
 
+// counter_absent_at_pos_inf (core/solver_counters.h) for the calls in this file. That one is
+// inline: a program compiled with finite-math-only has a copy that can answer wrongly, and a linker
+// may use it here. This one reads the bits, by reference (src/model/bound_digest.cpp says why).
+bool reads_plus_infinity(const double &value) {
+    return std::bit_cast<std::uint64_t>(value) == 0x7FF0000000000000U;
+}
+
 std::string counters_object(const IpmCounters &c) {
     std::string b;
     bool first = true;
@@ -302,6 +311,8 @@ std::string counters_object(const SqpCounters &c) {
 
     std::string ipqp;
     bool ipqp_first = true;
+    // The table names its test for absence; inside this function that name is the test above.
+    const auto counter_absent_at_pos_inf = reads_plus_infinity;
 #define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
     key_value(ipqp, ipqp_first, #f, d.ipqp.f, absent(d.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)

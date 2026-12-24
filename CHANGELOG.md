@@ -63,6 +63,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   - or give every bound both sides, `d.set_bounds(i, i, 0.0, hven::kInfinity)`, and write
     `options.qp.trust_region_radius = hven::kInfinity;` after the options are built. Do not write
     `std::numeric_limits<double>::infinity()`, which clang drops in your code too.
+- **Fixed: the flags of a program could change which warm start `IpmSolver` accepts.** hven compared
+  the bounds of two problems through `materialized_bound_digest`, an inline function of its headers.
+  In a program compiled with `-ffinite-math-only` that also calls this function, the linker could use
+  the program's copy for hven's calls too, and that copy can take an unbounded side for a bounded
+  one: a warm start taken on `x >= 0` was accepted on `x <= 5`, and a saved one that fits was
+  refused. Seen with a program compiled by GCC 15 with `-Os`, and with `-O2 -fno-inline`. hven now
+  has a digest of its own with the same values, so saved warm starts stay valid.
+  `dump_counters` and the JSON trace now have their own test for an absent counter for the same
+  reason. A call that your program makes itself is not changed (item 37 of
+  [known-limitations.md](docs/known-limitations.md)).
 - **Documented: `-ffinite-math-only` is not supported in a program that includes hven's headers**
   ([getting-started.md](docs/getting-started.md), item 37 of
   [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a

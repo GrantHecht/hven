@@ -114,7 +114,10 @@ belong in a hand-written compile line for the same reason.
 
 hven's public headers are not supported in a translation unit compiled with `-ffinite-math-only`
 (contained in `-ffast-math` and `/fp:fast`): infinity is a value of the interface (unbounded sides,
-absent counters, unset radii). `-ffast-math -fno-finite-math-only` is supported.
+absent counters, unset radii). Compiling a program that includes hven with
+`-ffast-math -fno-finite-math-only` is supported. This is about compiling only: `-ffast-math` at the
+link is a separate matter, because it can switch on the flushing of subnormal numbers for the whole
+process.
 
 Your compiler builds hven's options, declared bounds and results from the headers, so the flags of
 your program count here, not only those hven was built with. If you want fast-math elsewhere, keep

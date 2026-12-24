@@ -463,7 +463,10 @@ experimental options).*
 37. **No support for `-ffinite-math-only` in a program that includes hven.**
     hven's public headers are not supported in a translation unit compiled with `-ffinite-math-only`
     (contained in `-ffast-math` and `/fp:fast`): infinity is a value of the interface (unbounded sides,
-    absent counters, unset radii). `-ffast-math -fno-finite-math-only` is supported.
+    absent counters, unset radii). Compiling a program that includes hven with
+    `-ffast-math -fno-finite-math-only` is supported. This is about compiling only: `-ffast-math` at
+    the link is a separate matter, because it can switch on the flushing of subnormal numbers for the
+    whole process.
     Under the flag a compiler may assume that no value is infinite or NaN. clang then leaves a member
     unwritten whose default is a call of `std::numeric_limits<double>::infinity()` or `quiet_NaN()`:
     it holds whatever was in memory before. A test for infinity or NaN may be answered wrongly.
@@ -474,11 +477,12 @@ experimental options).*
       `IpmConvergence`, `SqpConvergence` and `IterationSnapshot`, and `ipqp_alpha_p_min` and
       `ipqp_alpha_d_min` of the counters. hven fills them in a solve; one that your program builds
       itself is undefined until a solve is assigned to it.
-    - *Not changed:* two inline functions that test for infinity. `materialized_bound_digest` can give
-      declarations with different unbounded sides the same digest, and `counter_absent_at_pos_inf` can
-      take a value for an absent one or the reverse. Where the linker takes your program's copy of
-      `materialized_bound_digest` for hven's too, `IpmSolver` can accept a warm start taken on a
-      problem with other unbounded sides, or refuse one that fits.
+    - *Not changed in your program's own calls:* two inline functions that test for infinity.
+      `materialized_bound_digest` can give declarations with different unbounded sides the same
+      digest, and `counter_absent_at_pos_inf` can take a value for an absent one or the reverse. hven
+      itself no longer calls them: a linker may use your program's copy of an inline function for the
+      library's calls too, and `IpmSolver` could then accept a warm start taken on a problem with
+      other unbounded sides, or refuse one that fits.
     - `HVEN_FP_MODE=FAST`, which is not the default, compiles hven's own sources with this flag, and
       the same holds there.
 

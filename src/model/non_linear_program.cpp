@@ -21,6 +21,8 @@
 #include <hven/detail/util/timer.h>
 #include <hven/model/solver_indexing_data.h>
 
+#include "bound_digest.h"
+
 namespace {
 
 /// The one refusal spelling this file's claim-stream half uses, so every message
@@ -1095,7 +1097,7 @@ std::uint64_t hven::detail::NonLinearProgram::bound_digest() const {
         // once, so nothing here can throw over a bound set that does not
         // describe a problem.
         this->materialize_declaration_bounds();
-        this->bound_digest_ = materialized_bound_digest(this->declaration_);
+        this->bound_digest_ = library_bound_digest(this->declaration_);
         this->bound_digest_pending_ = false;
     }
     return this->bound_digest_;

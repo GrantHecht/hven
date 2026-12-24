@@ -8,7 +8,9 @@
 // tables' own arity asserts, so the dump cannot drift from the struct.
 
 #include <array>
+#include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <ostream>
 #include <string>
 
@@ -53,6 +55,13 @@ template <std::size_t N> std::string spell(const std::array<Index, N> &v) {
 template <typename T>
 void put(std::string &out, const std::string &prefix, const char *name, const T &v, bool absent) {
     line(out, prefix, name, absent ? std::string("null") : spell(v));
+}
+
+// counter_absent_at_pos_inf (core/solver_counters.h) for the calls in this file. That one is
+// inline: a program compiled with finite-math-only has a copy that can answer wrongly, and a linker
+// may use it here. This one reads the bits, by reference (src/model/bound_digest.cpp says why).
+bool reads_plus_infinity(const double &value) {
+    return std::bit_cast<std::uint64_t>(value) == 0x7FF0000000000000U;
 }
 
 // The linear layer's call counters have no table of their own (they are not hven counters in the
@@ -123,6 +132,8 @@ void dump_counters(const SqpResult &r, std::ostream &os) {
     HVEN_SSN_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
     const std::string ipqp = "diagnostics.ipqp.";
+    // The table names its test for absence; inside this function that name is the test above.
+    const auto counter_absent_at_pos_inf = reads_plus_infinity;
 #define HVEN_DUMP_FIELD(f, absent, doc) put(out, ipqp, #f, d.ipqp.f, absent(d.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
