@@ -32,6 +32,13 @@ constexpr const char *kKeys[] = {T_KEYS(KEY_ONE)};
 #define NAMED_ONE(name, absent, doc) name,
 constexpr const char *kNames[] = {T_NAMED(NAMED_ONE)};
 EOF
+    cat > include/hven/solver/i.h <<'EOF'
+struct I {
+    double lower = -std::numeric_limits<double>::infinity();
+    double upper = std::numeric_limits<double>::infinity();
+    double cap = kInfinity;
+};
+EOF
     printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X)\n' > include/hven/experimental/option_list.h
     printf 'inline int d() { return 1; }\n' > include/hven/detail/core/d.h
     printf 'int f() { return 1; }\n' > src/f.cpp
@@ -100,7 +107,18 @@ case_ comment-only-stable-header pass \
 case_ regenerated-reference pass "printf '# Options reference\nmore\n' > docs/options-reference.md"
 case_ experimental-dump-fixture pass \
     "printf 'experimental.qp.k = true\n' > tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt"
+# infinite_ LOWER UPPER CAP -- an edit: the header of infinite defaults with these three initializers.
+infinite_() {
+    printf 'struct I {\n    double lower = %s;\n    double upper = %s;\n    double cap = %s;\n};\n' \
+        "$1" "$2" "$3" > include/hven/solver/i.h
+}
+CALL='std::numeric_limits<double>::infinity()'
+case_ infinite-default-respelled pass "infinite_ -kInfinity kInfinity '$CALL'"
 # What it may not.
+case_ infinite-default-changes-sign fail "infinite_ kInfinity '$CALL' kInfinity"
+case_ infinite-call-changes-sign fail "infinite_ '$CALL' '$CALL' kInfinity"
+case_ infinite-call-becomes-finite fail "infinite_ '-$CALL' 1e20 kInfinity"
+case_ infinite-default-becomes-finite fail "infinite_ '-$CALL' '$CALL' 1.7976931348623157e308"
 case_ stable-header-token-change fail \
     "printf '#pragma once\n/// The stable struct.\nstruct S {\n    int a = 2; // a\n};\n' > include/hven/solver/s.h"
 case_ stable-header-added fail "printf 'struct T {};\n' > include/hven/solver/t.h"
