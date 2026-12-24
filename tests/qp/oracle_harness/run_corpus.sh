@@ -16,9 +16,10 @@ NAME=$1; LIST=$2; ARMS=$3; shift 3
 : "${QPH_RUNS:=$QPH_CORPUS/runs}"
 : "${QPH_PYTHON:=$HVB_DATA/tmp/qp-harness/env/bin/python}"
 export QPH_PYTHON
+IDS=$("$QPH_PYTHON" -I "$HERE/reserved_names.py" "$LIST")  # ends here, with 3, at a reserved problem
 OUT=$QPH_RUNS/$NAME
 mkdir -p "$OUT"
-cp "$LIST" "$OUT/list.txt"
+printf '%s\n' "$IDS" > "$OUT/list.txt"
 "$QPH_PYTHON" -I "$HERE/run_pool.py" replay "$OUT/list.txt" "$QPH_CORPUS" "$OUT/runs" "$ARMS" "${QPH_REPLAY_CAP:-300}" | tail -40
 "$QPH_PYTHON" -I "$HERE/run_pool.py" oracle "$OUT/list.txt" "$QPH_CORPUS" "$QPH_CORPUS/oracle" "${QPH_ORACLE_CAP:-300}" | tail -40
 QPH_ARMS=$ARMS "$QPH_PYTHON" -I -W ignore "$HERE/judge.py" "$QPH_CORPUS" "$OUT/runs" "$QPH_CORPUS/oracle" "$OUT/list.txt" "$OUT/judged.tsv" "$@"

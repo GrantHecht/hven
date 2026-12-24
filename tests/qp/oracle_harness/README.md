@@ -24,10 +24,19 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `run_corpus.sh` | one pass: replay, oracle, judge, tables. |
 | `oracle_agreement.py` | oracle agreement over lists of QPs (LPs, statuses, pairwise objectives). |
 | `cmp_rows.py` | compares two sweeps' cell rows (the check that the dump does not change the solve). |
+| `reserved_names.py` | the problems reserved for final evaluation; every script reads its lists through it ("Reserved problems"). `reserved_names_selftest.py` is its test. |
 
 Data lives outside the repository: `$HVB_DATA/qp-corpus/` (`A/` subproblem dumps + `manifest-<label>.tsv`,
 `B/raw` the downloaded `.mat` files + `SHA256SUMS`, `B/mm` the converted dumps + manifest,
 `oracle/<id>.json|.npz` the truth per QP, `runs/<name>/` each pass). Nothing is vendored into hven.
+
+## Reserved problems
+
+HS1, HS24, HS38 and HS76 are reserved for final evaluation; not to be used in development runs. Every script here ends with
+exit code 3 and a message at a list, a table, a folder or a dump that names one of them, in any spelling and in any form,
+before it reads a problem and before it runs or writes anything. It does not skip them: take them out of the list or the
+folder. Manifests and the skip file are only looked up by name and are not checked. The replay programs take one dump each
+and do not check its name.
 
 ## Python
 

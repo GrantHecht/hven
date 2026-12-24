@@ -1,4 +1,6 @@
 import sys,os,re
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import reserved_names
 a,b=sys.argv[1],sys.argv[2]
 skip=re.compile(r'(wall|time|seconds|_s$|_ms$|digest|pin_sha|path|host|date|pid)',re.I)
 def load(p):
@@ -7,6 +9,9 @@ def load(p):
         if '=' in l:
             k,v=l.rstrip('\n').split('=',1); d[k]=v
     return d
+for d in (a,b):
+    for lab in reserved_names.names_in(d):
+        if os.path.isdir(os.path.join(d,lab)): reserved_names.names_in(os.path.join(d,lab))
 same=diff=0
 for lab in sorted(os.listdir(a)):
     if not os.path.isdir(os.path.join(a,lab)) or lab=='dumps': continue

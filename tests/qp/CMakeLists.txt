@@ -317,7 +317,11 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME QpOracleHarness.KernelJudge
         COMMAND Python3::Interpreter -I
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/kernel_judge_selftest.py")
+    # No script of oracle_harness/ takes a problem reserved for final evaluation (reserved_names.py).
+    add_test(NAME QpOracleHarness.ReservedNames
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/reserved_names_selftest.py")
 else()
-    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader and "
-                   "QpOracleHarness.KernelJudge are not registered")
+    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader, "
+                   "QpOracleHarness.KernelJudge and QpOracleHarness.ReservedNames are not registered")
 endif()

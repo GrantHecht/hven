@@ -27,6 +27,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import reserved_names
+
+if __name__ == '__main__':  # before the packages are needed
+    _IDS = reserved_names.read_ids(sys.argv[4])
+
 import numpy as np
 
 import kkt
@@ -196,12 +201,11 @@ def _judge_one(i):
 
 
 def main():
-    root, rundir, odir, listfile, outp = sys.argv[1:6]
+    root, rundir, odir, _, outp = sys.argv[1:6]
     manifest = {}
     for mf in sys.argv[6:]:
         for row in csv.reader(open(mf), delimiter='\t'):
             manifest[row[0]] = row
-    ids = [l.strip() for l in open(listfile) if l.strip()]
     cols = ['id', 'label', 'problem', 'kind', 'major', 'n', 'me', 'mi', 'cls', 'lam_min', 'feas_truth', 'truth',
             'truth_src', 'truth_obj', 'incell', 'arm', 'status', 'class', 'reason', 'class_1e-8', 'class_1e-4',
             'primal_rel', 'primal_abs', 'stat_given', 'stat_best', 'stat_xonly', 'obj', 'gap_rel', 'gap_raw', 'so2_min',
@@ -215,7 +219,7 @@ def main():
     w.writerow(cols)
     nproc = int(os.environ.get('BOX_LANE_JOBS', '4'))
     with mp.Pool(nproc) as pool:
-        for rows in pool.imap(judge_one, ids, chunksize=1):
+        for rows in pool.imap(judge_one, _IDS, chunksize=1):
             for row in rows:
                 w.writerow(row)
             out.flush()

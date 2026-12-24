@@ -34,6 +34,7 @@ from fractions import Fraction as F
 import curvature
 import kernel_judge
 import qpio
+import reserved_names
 
 NEAR = F(1, 10**12)  # a row with less slack than this, over its scale, counts as one x is on
 PAIRS = 60
@@ -129,9 +130,10 @@ def main():
     a.add_argument('--seconds', type=float, default=30.0)
     a = a.parse_args()
     count = collections.Counter()
-    with open(a.list) as f, open(a.out, 'w') as out:
+    ids = reserved_names.read_ids(a.list)
+    with open(a.out, 'w') as out:
         print('problem\tstatus\treport\tchecked\thit\tgain_rel\tgain\tgone\tweak', file=out)
-        for i in filter(None, map(str.strip, f)):
+        for i in ids:
             path = os.path.join(a.runs, i, a.arm + '.res')
             r = qpio.load_result(path) if os.path.exists(path) and os.path.getsize(path) else {}
             status, report = r.get('status', 'no result'), r.get('k', {}).get('report')
