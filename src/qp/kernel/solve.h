@@ -242,7 +242,7 @@ class Solve {
     void put_back();
     void callers_row_sides(std::vector<double> &lower, std::vector<double> &upper) const;
     void report_rows();
-    void judge_rows();
+    void judge_rows(bool met);
     void report_holders();
     // Whether x, put back into its bounds, is a feasible end; if so, it is x now.
     bool clamped_point_is_feasible();
@@ -616,6 +616,10 @@ class Solve {
     cert::EndPoint end_point_;
     cert::RowTest row_test_;
     std::vector<std::uint8_t> failed_; // by row: it failed row_test_
+    // cert::rows_within_tolerance() has passed the caller's rows at this x, in the tests of a
+    // finished point. The caller's rows and the tolerance do not change in a solve.
+    bool rows_met_ = false;
+    std::vector<double> rows_met_at_;
 
     std::vector<double> x_;
     std::vector<NonbasicSide> side_;  // by label, read where nonbasic

@@ -99,6 +99,8 @@ Solve::Work Solve::judge_finished_point() {
     std::vector<double> z(n);
     FinishedPoint &f = out_.finished.emplace();
     f.caps = cert::read_terminal_caps(point, y, z);
+    rows_met_ = f.caps.rows.holds;
+    rows_met_at_ = x_;
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_caps) {
         testing::OptimalityPhaseSeam::on_caps(f.caps);
