@@ -116,8 +116,23 @@ void ReleaseLedger::clear() {
     free_ = 0;
 }
 
+void ReleaseLedger::exchange_storage(ReleaseLedger &keeper) noexcept {
+    for (ReleaseLedger *l : {this, &keeper}) {
+        if (l->table_.capacity() > kMostKept) {
+            std::vector<Line>().swap(l->table_);
+        }
+        l->table_.clear();
+        l->lines_ = 0;
+    }
+    table_.swap(keeper.table_);
+}
+
 void ReleaseLedger::grow() {
-    std::vector<Line> old(table_.empty() ? kFirstTable : 2 * table_.size());
+    if (table_.empty()) {
+        table_.assign(kFirstTable, Line{});
+        return;
+    }
+    std::vector<Line> old(2 * table_.size());
     old.swap(table_);
     for (const Line &line : old) {
         if (line.label >= 0) {

@@ -408,6 +408,36 @@ TEST(ReleaseLedger, FindsEveryLineAmongThoseOfOtherPlaces) {
     EXPECT_GT(ledger.counters().comparisons, ledger.counters().other_places);
 }
 
+// The storage of one that had many lines, all in use, or few. The next one finds no line in it, and
+// its table has the same slots as that of a new one: it compares as often.
+TEST(ReleaseLedger, NothingButStorageGoesToTheNextOne) {
+    const auto place = [](Index k) { return key({{k, Role::kAtLower}, {2 * k + 1, Role::kHeld}}); };
+    ReleaseLedger keeper;
+    for (const Index places : {Index{5}, Index{900}, Index{40}, Index{3000}, Index{1}, Index{40}}) {
+        SCOPED_TRACE(places);
+        ReleaseLedger alone;
+        ReleaseLedger next;
+        next.exchange_storage(keeper);
+        EXPECT_EQ(next.lines(), 0U);
+        for (ReleaseLedger *l : {&alone, &next}) {
+            l->begin_stretch();
+            for (Index k = 0; k < places; ++k) {
+                EXPECT_FALSE(l->knows(place(k)));
+                EXPECT_FALSE(l->refuses(place(k), k, {0.0, 0.0}, 1));
+                EXPECT_TRUE(l->write(place(k), k, {0.0, 0.0}, 1));
+                EXPECT_TRUE(l->refuses(place(k), k, {0.0, 0.0}, 2));
+            }
+        }
+        EXPECT_EQ(alone.lines(), next.lines());
+        EXPECT_EQ(alone.counters().comparisons, next.counters().comparisons);
+        EXPECT_EQ(alone.counters().other_places, next.counters().other_places);
+        EXPECT_EQ(alone.counters().lines_max, next.counters().lines_max);
+        next.exchange_storage(keeper);
+        EXPECT_EQ(next.lines(), 0U);
+        EXPECT_EQ(keeper.lines(), 0U);
+    }
+}
+
 // ---- milestones ---------------------------------------------------------------------------------
 
 // One release and what a phase does for it: whether it is read, and whether the ledger refuses it.

@@ -228,6 +228,8 @@ void Solve::exchange_vectors() noexcept {
     };
     exchange(all(), kept_.vectors.all());
     exchange(two_.all(), kept_.optimality.all());
+    one_.ledger.exchange_storage(kept_.phase1);
+    two_.ledger.exchange_storage(kept_.optimality.ledger);
     std::swap(two_.reduced, kept_.optimality.reduced);
     kept_.optimality.reduced.restart(0);
 }

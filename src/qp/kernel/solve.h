@@ -134,7 +134,8 @@ struct KernelWorkspace::Impl {
     ProblemReading reading;
     ProblemBuffers buffers;
     SolveVectors vectors;
-    OptimalityState optimality; // its vectors
+    OptimalityState optimality; // its vectors, and the storage of its ledger and its factor
+    ReleaseLedger phase1;       // the storage of that of phase 1
     KernelResult result;        // the same
     CrashWork crash;            // the storage of the choice of the start
     cert::CapsWork caps;        // that of the tests of the finished point
