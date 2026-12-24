@@ -185,11 +185,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   a subproblem. Each of them now does what a non-finite value there does, and the solve returns
   with an honest status. Only `EvaluationError` is contained; any other exception still
   propagates unchanged.
-- **Fixed: with MKL, examining the equality rows could lose a few bytes of memory.** `SqpSolver`
-  examines the equality rows for dependence (`advanced.equality_basis`, on by default). When only
-  one of them had entries in the free variables, or when the problem's only equality row was
-  dropped, that factorized a 1 x 1 matrix with the sparse backend, and MKL Pardiso does not free
-  all of what each analysis of such a matrix takes. Such a matrix now goes to the dense
+- **Fixed: examining the equality rows could lose a few bytes of memory with the MKL backend.**
+  `SqpSolver` examines the equality rows for dependence (`advanced.equality_basis`, on by
+  default). When only one of them had entries in the free variables, or when the problem's only
+  equality row was dropped, that factorized a 1 x 1 matrix with the sparse backend, and each such
+  analysis left a few bytes allocated. Such a matrix now goes to the dense
   factorization. No result changes. For these problems `backend_symbolic_analyses` is smaller, and
   with Apple Accelerate so is `equality_basis.gram_perturbation_unobserved`.
 - **Fixed: a scaled solve whose final measurement fails keeps its answer.** A scaled solve

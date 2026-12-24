@@ -198,7 +198,7 @@ class GramOperator {
 };
 
 // A system of order 1 goes to the dense factorization: the sparse backend has nothing to
-// analyze in it, and MKL Pardiso does not free all of what such an analysis takes. Its
+// analyze in it, and each such analysis with the sparse backend left a few bytes allocated. Its
 // inertia is the sign of its one entry, so nothing rests on the backend's perturbed-pivot
 // count. A zero or a non-finite entry is reported, not handed on to the sparse backend.
 void use_dense_factorization_at_order_one(linear::SymmetricFactor::Options &opts, Index order) {
