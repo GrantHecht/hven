@@ -148,6 +148,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   ([getting-started.md](docs/getting-started.md), item 37 of
   [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
   promise.
+- **Fixed: an `EvaluationError` from a later evaluation of the start point left the solve.** After an
+  iteration that takes no step, because every trial is rejected, the interior-point solver evaluates
+  the start point again. A model that had answered there and failed at the later call (one with a
+  state of its own) made `solve` throw, or, with a NaN, end with `kNonFiniteStart`. The failure is
+  now counted in `evaluation_errors` and the solve ends `numerical_error` with `kNonFiniteIterate`.
+  A failure up to the first iteration's evaluation of the start point is reported as before.
+
 - **Fixed: when the model threw at the start point of an `IpmSolver`'s first solve, every later
   solve of that problem on that solver threw too** (`std::logic_error`, "called before analyze()"),
   although a solver stays valid after an exception. The next solve now runs as on a new solver, and

@@ -177,6 +177,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
     - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
       what the fix must deliver.
+
+    An `hven::EvaluationError` of the Hessian at the start point leaves an SQP `solve` also when the
+    solve ends there without having built a subproblem, and so without a use for the Hessian beyond
+    the exported warm start.
 11. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
     - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
     - the restoration phase funnel's absolute width floor;

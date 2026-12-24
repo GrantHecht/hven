@@ -1719,9 +1719,11 @@ class IpmSolverImpl {
     bool in_phase_loop_ = false;
     bool interrupted_point_recorded_ = false;
     bool interrupted_result_ready_ = false;
-    // TRUE UNTIL A STEP MOVES THE POINT: an evaluation failure while it
-    // holds is a failure AT THE START POINT -- an EvaluationError propagates,
-    // a non-finite value ends the solve kNumericalError (kNonFiniteStart).
+    // TRUE UNTIL AN ITERATION HAS EVALUATED THE START POINT CLEAN, all derivatives
+    // included: an evaluation failure while it holds is a failure AT THE START
+    // POINT -- an EvaluationError propagates, a non-finite value ends the solve
+    // kNumericalError (kNonFiniteStart). The same point evaluated again, after an
+    // iteration that took no step or by a later phase, is an iterate like any other.
     bool solve_at_start_ = true;
     // AN ENTRY FAILURE init_impl LEFT FOR THE PHASE'S FIRST ITERATE: a non-finite start-point (or
     // re-initialization) evaluation, or

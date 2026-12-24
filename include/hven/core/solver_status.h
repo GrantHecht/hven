@@ -263,11 +263,13 @@ enum class StopReason {
     kException = 3,
     /// The model returned a non-finite value (objective, gradient, constraint or
     /// derivative entry) at the solve's start point. Verdict kNumericalError,
-    /// reached before anything is factorized. The returned point is the start
+    /// reached before any step is computed. The returned point is the start
     /// point, its multipliers cleared. Both engines.
     kNonFiniteStart = 4,
     /// The model returned a non-finite value, or threw EvaluationError, at an
-    /// iterate a step had reached, and the step could not be rolled back.
+    /// iterate a step had reached, and the step could not be rolled back; or, on the
+    /// interior-point engine, at the start point evaluated again after an iteration
+    /// that took no step, or in a later phase.
     /// Verdict kNumericalError. The returned point is that iterate -- the one
     /// whose evaluation failed -- with its multipliers cleared; the residual
     /// fields report what its evaluation measured, NaN where it measured

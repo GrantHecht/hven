@@ -70,6 +70,8 @@ struct FailingNlp : hven::Nlp {
     mutable int repeats = 0;
     mutable int failures = 0;
     mutable Vec failed_x;
+    // Any callback at an x other than x0: the solve has left its evaluations of the start point.
+    mutable bool asked_elsewhere = false;
     // Objective and gradient calls at the point of the last failure, after it.
     mutable int asked_again = 0;
     // Objective calls there before any call at another x.
@@ -81,6 +83,7 @@ struct FailingNlp : hven::Nlp {
 
     bool fail(Callback c, ConstVecRef x) const {
         const int call = ++calls[static_cast<std::size_t>(c)];
+        asked_elsewhere = asked_elsewhere || x != x0;
         if (failures > 0 && (c == Callback::kF || c == Callback::kGradient) && failed_x == x)
             ++asked_again;
         moved_on = moved_on || (failures > 0 && failed_x != x);
@@ -1111,9 +1114,67 @@ TEST(IpmEvaluationContainment, AFailedGradientScalingIsCountedAndSaid) {
         }
 }
 
+// THE START POINT, EVALUATED AGAIN. The objective exists at the start point alone, so every trial
+// is rejected, no step is taken and the next iteration stands at the start point again. A model
+// that has answered there and fails at the later evaluation (IMPURE) is contained: the solve has
+// left the start point's own evaluation. A failure of that first one still propagates.
+TEST(IpmEvaluationContainment, TheStartPointEvaluatedAgain) {
+    const std::vector<std::pair<const char *, std::function<ProblemPtr()>>> problems = {
+        {"circle_line", circle_line}, {"valley", valley}, {"waechter", [] {
+                                                               return waechter(1.0);
+                                                           }}};
+    for (const auto &[problem_name, make] : problems)
+        for (const hven::IpmOptions &options : {quiet_options(), proximal_options()})
+            for (const Callback at : {Callback::kRows, Callback::kJacobian, Callback::kHessian})
+                for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
+                    SCOPED_TRACE(testing::Message()
+                                 << problem_name << ", restoration mode "
+                                 << static_cast<int>(options.advanced.restoration_mode)
+                                 << ", callback " << static_cast<int>(at)
+                                 << (how == Failure::kNaN ? ", NaN" : ", throw"));
+                    // The premise: with the objective's failures alone the solve moves nowhere and
+                    // asks for this callback at the start point again.
+                    const ProblemPtr premise = make();
+                    premise->how = how;
+                    int again = 0;
+                    premise->fails = [&again, at, p = premise.get()](Callback c, ConstVecRef x, int,
+                                                                     int) {
+                        again += c == at && x == p->x0 && p->asked_elsewhere ? 1 : 0;
+                        return c == Callback::kF && x != p->x0;
+                    };
+                    const SolveRun without = solve(premise, options);
+                    ASSERT_GT(again, 0);
+                    ASSERT_EQ(without.result.x, premise->x0);
+
+                    const ProblemPtr p = make();
+                    p->how = how;
+                    p->fails = [at, q = p.get()](Callback c, ConstVecRef x, int, int) {
+                        return (c == Callback::kF && x != q->x0) ||
+                               (c == at && x == q->x0 && q->asked_elsewhere);
+                    };
+                    SolveRun r;
+                    ASSERT_NO_THROW(r = solve(p, options));
+                    ASSERT_TRUE(p->failed_x == p->x0);
+                    EXPECT_EQ(r.result.status, SolveStatus::kNumericalError) << r.result.message;
+                    EXPECT_EQ(r.result.stop_reason, StopReason::kNonFiniteIterate);
+                    EXPECT_EQ(r.result.x, p->x0);
+                    EXPECT_GT(r.result.evaluation_errors.count, 0);
+
+                    const ProblemPtr first = make();
+                    first->how = how;
+                    first->fails = [at](Callback c, ConstVecRef, int, int) { return c == at; };
+                    if (how == Failure::kThrow) {
+                        EXPECT_THROW(solve(first, options), hven::EvaluationError);
+                    } else {
+                        EXPECT_EQ(solve(first, options).result.stop_reason,
+                                  StopReason::kNonFiniteStart);
+                    }
+                }
+}
+
 // Every single model call of a solve fails once (an IMPURE model wherever the point is asked for
-// again). Nothing escapes past the start point; no optimality phase ends optimal with an unmeasured
-// objective; and past the start point one failure is one count.
+// again). Nothing escapes once the solve has asked for another point; no optimality phase ends
+// optimal with an unmeasured objective; and past the start point one failure is one count.
 TEST(IpmEvaluationContainment, EverySingleFailingCall) {
     const std::vector<std::pair<const char *, std::function<ProblemPtr()>>> problems = {
         {"circle_line", circle_line},
@@ -1159,6 +1220,7 @@ TEST(IpmEvaluationContainment, EverySingleFailingCall) {
                             r = solve(p, options);
                         } catch (const hven::EvaluationError &) {
                             EXPECT_TRUE(p->failed_x == p->x0) << "an escape";
+                            EXPECT_FALSE(p->asked_elsewhere) << "an escape";
                             continue;
                         }
                         ASSERT_EQ(p->failures, 1);

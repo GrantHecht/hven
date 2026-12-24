@@ -4244,6 +4244,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 break;
             }
             if (failure.empty()) [[likely]] {
+                // From here on a failure at the start point is contained too: an iteration that
+                // takes no step (every trial rejected) evaluates the same point again.
+                this->solve_at_start_ = false;
                 // A clean screen of a point a step moved to: the cap is spent.
                 if (cap_reset_pending) {
                     step_cap = 1.0;
@@ -6835,8 +6838,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             rollback_alpha = alpha;
             rollback_cap = step_cap;
         }
-        if (alpha > 0.0)
-            this->solve_at_start_ = false;
         // The cap stays in force until the point this step reaches is screened
         // clean; an alpha = 0 iteration does not spend it.
         cap_reset_pending = alpha > 0.0;

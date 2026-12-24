@@ -165,7 +165,8 @@ class IpmSolver {
     ///         unreadable or mis-sized polish extension, or a declaration stamp
     ///         that is not this problem's.
     /// @throws hven::EvaluationError if the model throws one at the
-    ///         start point. At a trial point it is a rejected trial, never
+    ///         start point, up to the first iteration's evaluation there. At a
+    ///         trial point it is a rejected trial, never
     ///         thrown; a non-finite value is treated exactly the same, and at
     ///         the start point ends the solve `kNumericalError` (core/errors.h
     ///         states the whole contract).
