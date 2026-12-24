@@ -460,10 +460,10 @@ experimental options).*
     One thread removes this cause, not every difference: the last digits, and in rare cases a
     counter, can still differ between two runs ([concurrency.md](concurrency.md),
     [testing.md](testing.md)).
-37. **No support for `-ffinite-math-only` in a program that includes hven.**
-    hven's public headers are not supported in a translation unit compiled with `-ffinite-math-only`
-    (contained in `-ffast-math` and `/fp:fast`): infinity is a value of the interface (unbounded sides,
-    absent counters, unset radii). Compiling a program that includes hven with
+37. **No support for `-ffinite-math-only` in a program that links hven.**
+    The flag (contained in `-ffast-math` and `/fp:fast`) is not supported in any translation unit
+    linked into the same program, also not in one that does not include hven. Infinity is a value of
+    hven's interface (unbounded sides, absent counters, unset radii). Compiling with
     `-ffast-math -fno-finite-math-only` is supported. This is about compiling only: `-ffast-math` at
     the link is a separate matter, because it can switch on the flushing of subnormal numbers for the
     whole process.
@@ -477,6 +477,10 @@ experimental options).*
       `IpmConvergence`, `SqpConvergence` and `IterationSnapshot`, and `ipqp_alpha_p_min` and
       `ipqp_alpha_d_min` of the counters. hven fills them in a solve; one that your program builds
       itself is undefined until a solve is assigned to it.
+    - *Not changed:* hven tests vectors for NaN and infinity with inline functions of Eigen. A program
+      file that uses Eigen and is compiled with the flag can supply the copy that the linker keeps for
+      hven's calls too; we saw this with clang at `-O0`. That copy calls a vector with NaN finite. We
+      have not seen a wrong answer of hven from it.
     - *Not changed in your program's own calls:* two inline functions that test for infinity.
       `materialized_bound_digest` can give declarations with different unbounded sides the same
       digest, and `counter_absent_at_pos_inf` can take a value for an absent one or the reverse. hven
@@ -485,5 +489,5 @@ experimental options).*
       other unbounded sides, or refuse one that fits.
     - `HVEN_FP_MODE=FAST`, which built hven's own sources with this flag, is refused at configure.
 
-    *Today:* compile the files that include hven without the flag, or add `-fno-finite-math-only`
+    *Today:* compile every file of the program without the flag, or add `-fno-finite-math-only`
     behind `-ffast-math`.

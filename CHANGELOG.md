@@ -82,7 +82,8 @@ reads the first level-2 heading as the release's version. At the release it beco
   `dump_counters` and the JSON trace now have their own test for an absent counter for the same
   reason. A call that your program makes itself is not changed (item 37 of
   [known-limitations.md](docs/known-limitations.md)).
-- **Documented: `-ffinite-math-only` is not supported in a program that includes hven's headers**
+- **Documented: `-ffinite-math-only` is not supported in any translation unit linked into the same
+  program as hven**, also not in one that does not include hven
   ([getting-started.md](docs/getting-started.md), item 37 of
   [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
   promise.
