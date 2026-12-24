@@ -266,6 +266,8 @@ class EqualityRowSubsetModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
     bool has_hessian() const override { return model_.has_hessian(); }
+    /// The model's patterns, the equality block restricted to the kept rows.
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
     const Vec &lower() const override;
     const Vec &upper() const override;
     Vec start_point() const override;

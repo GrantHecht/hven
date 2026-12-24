@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // A model that cannot be evaluated somewhere (core/errors.h), on the SQP engine, through the
-// public handle: past the start point and the reading of the sparsity pattern, an EvaluationError
+// public handle: past the start point, an EvaluationError
 // never leaves solve(), whatever part of the solve met it -- the feasibility restoration and the
 // measurements a scaled solve takes after it has ended included -- and does what a non-finite
 // value at the same call does.
@@ -654,14 +654,14 @@ void expect_same_work(const SqpResult &a, const SqpResult &b) {
 
 class PhaseStart : public ::testing::TestWithParam<Kind> {};
 
-// A model that throws around the point restoration starts from. The sparsity probe of the phase
-// is the first call that meets it; the solve must end as it does when the model returns NaN there.
+// A model that throws around the point restoration starts from: the solve must end as it does when
+// the model returns NaN there.
 TEST_P(PhaseStart, AModelThatThrowsThereEndsTheSolveAsANaNThereDoes) {
     const Def d = circle_and_line();
     const std::optional<VectorXd> start = restoration_start(d, SqpOptions{});
     ASSERT_TRUE(start.has_value()) << "premise: the clean solve enters restoration";
     ASSERT_GT((*start - d.x0).norm(), 1e-2) << "premise: away from the caller's start point";
-    ASSERT_GT(start->norm(), 1e-2) << "premise: away from the origin, where the pattern is read";
+    ASSERT_GT(start->norm(), 1e-2) << "premise: away from the origin";
     const auto at_start = [&](Kind k, const VectorXd &x, std::size_t) {
         return k == GetParam() && near(x, *start, 1e-4);
     };
@@ -798,9 +798,9 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
     }
 }
 
-// Under the quasi-Newton mode the phase reads the Hessian for its pattern only, so a Hessian that
-// throws there changes nothing.
-TEST(SqpEvaluationErrors, AHessianReadOnlyForItsPatternCannotFailThePhase) {
+// Under the quasi-Newton mode the phase needs the Hessian for its pattern only, and takes that from
+// the declared structure: a Hessian that throws there is not called and changes nothing.
+TEST(SqpEvaluationErrors, AHessianNeededOnlyForItsPatternIsNotCalledInThePhase) {
     const Def d = circle_and_line();
     SqpOptions o;
     o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
@@ -813,7 +813,7 @@ TEST(SqpEvaluationErrors, AHessianReadOnlyForItsPatternCannotFailThePhase) {
     };
     const Outcome t = run(nlp, o);
     ASSERT_FALSE(t.threw_evaluation);
-    ASSERT_GT(nlp->failed(), 0);
+    EXPECT_EQ(nlp->failed(), 0);
     EXPECT_EQ(t.r.status, clean.r.status) << t.r.message;
     EXPECT_EQ(t.r.x, clean.r.x);
     EXPECT_EQ(t.r.evaluation_errors.count, clean.r.evaluation_errors.count);
@@ -861,20 +861,29 @@ TEST(SqpEvaluationErrors, RowsThatThrowAtTheClampedPhaseStartKeepTheEntry) {
     }
 }
 
-// --- Reading the sparsity pattern ----------------------------------------------------------------
+// --- The first point a model is asked about ------------------------------------------------------
 
-// Documented at model/nlp.h: before the first iteration both derivatives are evaluated at the
-// origin projected onto the bounds, and an EvaluationError there propagates.
-TEST(SqpEvaluationErrors, AThrowWhereThePatternIsReadPropagates) {
+// Documented at model/nlp.h: the sparsity patterns come from the declared structures, so nothing is
+// evaluated before the start point is, and derivatives that are not defined at the origin projected
+// onto the bounds, where no caller put the solve, cannot end it.
+TEST(SqpEvaluationErrors, NothingIsEvaluatedBeforeTheStartPoint) {
+    const Def d = circle_and_line();
+    ASSERT_GT(d.x0.norm(), 1e-2) << "premise: the start is not the origin";
+    const auto clean_nlp = make(d);
+    const Outcome clean = run(clean_nlp, SqpOptions{});
+    ASSERT_FALSE(clean_nlp->log.empty());
+    EXPECT_EQ(clean_nlp->log.front().x, d.x0);
     for (const Kind kind : {Kind::kJac, Kind::kHess}) {
         SCOPED_TRACE(name(kind));
-        auto nlp = make(circle_and_line());
+        auto nlp = make(d);
         nlp->fault = [&](Kind k, const VectorXd &x, std::size_t) {
             return k == kind && x.norm() <= 1e-4;
         };
         const Outcome t = run(nlp, SqpOptions{});
-        EXPECT_TRUE(t.threw_evaluation);
-        EXPECT_EQ(nlp->log.size(), kind == Kind::kHess ? 1u : 2u) << "the first calls of the solve";
+        EXPECT_FALSE(t.threw_evaluation);
+        EXPECT_EQ(nlp->failed(), 0);
+        EXPECT_EQ(t.r.status, clean.r.status) << t.r.message;
+        EXPECT_EQ(t.r.x, clean.r.x);
     }
 }
 
@@ -1678,19 +1687,17 @@ std::vector<Config> configs() {
     return out;
 }
 
-// The calls whose EvaluationError may propagate: those made at the caller's start point and at the
-// one the pattern is read at, the origin projected onto the bounds, before the solve has gone
-// anywhere else. The column scaling confirms its factors by one Jacobian next to the start point;
-// that read is contained, and the solve is still at its start after it.
+// The calls whose EvaluationError may propagate: those made at the caller's start point before the
+// solve has gone anywhere else. The column scaling confirms its factors by one Jacobian next to the
+// start point; that read is contained, and the solve is still at its start after it.
 std::vector<bool> may_propagate(const RecordingNlp &clean) {
     const std::vector<Call> &log = clean.log;
     const Def &d = clean.d;
-    const VectorXd pattern = VectorXd::Zero(d.x0.size()).cwiseMax(d.xl).cwiseMin(d.xu).eval();
     const std::optional<VectorXd> beside = hven::detail::column_probe_point(d.x0, d.xl, d.xu);
     std::vector<bool> out(log.size(), false);
     for (std::size_t i = 0; i < log.size(); ++i) {
         const bool confirms = log[i].kind == Kind::kJac && beside && log[i].x == *beside;
-        if (!confirms && log[i].x != pattern && log[i].x != d.x0) {
+        if (!confirms && log[i].x != d.x0) {
             break;
         }
         out[i] = !confirms;

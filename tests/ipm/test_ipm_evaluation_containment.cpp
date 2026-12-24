@@ -680,8 +680,7 @@ TEST(IpmEvaluationContainment, TheObjectiveIsNotAskedForWhereTheDerivativesFaile
         p->how = how;
         const Vec start = p->x0;
         p->fails = [start](Callback c, ConstVecRef x, int, int) {
-            // The structure probe reads the Jacobian at 0.
-            return (c == Callback::kF || c == Callback::kJacobian) && x != start && !x.isZero();
+            return (c == Callback::kF || c == Callback::kJacobian) && x != start;
         };
         hven::IpmOptions o = quiet_options();
         o.phases = {IpmPhase::kSolve};
@@ -981,9 +980,9 @@ TEST(IpmEvaluationContainment, AReplacedPointIsMeasured) {
         o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
         const ProblemPtr clean = circle_line();
         solve(clean, o);
-        ASSERT_GT(clean->jacobian_points.size(), 4u);
+        ASSERT_GT(clean->jacobian_points.size(), 3u);
         const std::vector<Vec> known(clean->jacobian_points.begin(),
-                                     clean->jacobian_points.begin() + 4);
+                                     clean->jacobian_points.begin() + 3);
         for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
             SCOPED_TRACE(how == Failure::kNaN ? "best, NaN" : "best, throw");
             const ProblemPtr p = circle_line();
@@ -1087,16 +1086,15 @@ TEST(IpmEvaluationContainment, AFailedGradientScalingIsCountedAndSaid) {
     ASSERT_EQ(unscaled.result.status, SolveStatus::kOptimal);
     ASSERT_GT((solve(steep(), o).result.x - unscaled.result.x).norm(), 1e-12)
         << "PREMISE: the scaling makes no difference to this solve";
-    // The Jacobian's first call is the structure probe's.
-    for (const auto &[at, nth] : {std::pair{Callback::kF, 1}, std::pair{Callback::kGradient, 1},
-                                  std::pair{Callback::kRows, 1}, std::pair{Callback::kJacobian, 2}})
+    for (const Callback at :
+         {Callback::kF, Callback::kGradient, Callback::kRows, Callback::kJacobian})
         for (const Failure how : {Failure::kThrow, Failure::kNaN}) {
             SCOPED_TRACE(testing::Message() << "callback " << static_cast<int>(at) << ", "
                                             << (how == Failure::kNaN ? "NaN" : "throw"));
             const ProblemPtr p = steep();
             p->how = how;
-            p->fails = [at = at, nth = nth](Callback c, ConstVecRef, int call, int) {
-                return c == at && call == nth;
+            p->fails = [at](Callback c, ConstVecRef, int call, int) {
+                return c == at && call == 1;
             };
             SolveRun r;
             ASSERT_NO_THROW(r = solve(p, o));
@@ -1114,9 +1112,8 @@ TEST(IpmEvaluationContainment, AFailedGradientScalingIsCountedAndSaid) {
 }
 
 // Every single model call of a solve fails once (an IMPURE model wherever the point is asked for
-// again). Nothing escapes past the start point and the structure probe -- the first Jacobian and
-// Hessian calls, before the solve, of which only a throw is seen; no optimality phase ends
-// optimal with an unmeasured objective; and past the start point one failure is one count.
+// again). Nothing escapes past the start point; no optimality phase ends optimal with an unmeasured
+// objective; and past the start point one failure is one count.
 TEST(IpmEvaluationContainment, EverySingleFailingCall) {
     const std::vector<std::pair<const char *, std::function<ProblemPtr()>>> problems = {
         {"circle_line", circle_line},
@@ -1156,15 +1153,12 @@ TEST(IpmEvaluationContainment, EverySingleFailingCall) {
                         p->fails = [c, call](Callback at, ConstVecRef, int k, int) {
                             return static_cast<int>(at) == c && k == call;
                         };
-                        const bool probe =
-                            call == 1 && (c == static_cast<int>(Callback::kJacobian) ||
-                                          c == static_cast<int>(Callback::kHessian));
                         ++runs;
                         SolveRun r;
                         try {
                             r = solve(p, options);
                         } catch (const hven::EvaluationError &) {
-                            EXPECT_TRUE(p->failed_x == p->x0 || probe) << "an escape";
+                            EXPECT_TRUE(p->failed_x == p->x0) << "an escape";
                             continue;
                         }
                         ASSERT_EQ(p->failures, 1);
@@ -1173,8 +1167,7 @@ TEST(IpmEvaluationContainment, EverySingleFailingCall) {
                             EXPECT_TRUE(std::isfinite(r.result.f));
                         }
                         expect_an_honest_report(*p, r.result);
-                        const bool rejected =
-                            !probe && r.result.stop_reason != StopReason::kNonFiniteStart;
+                        const bool rejected = r.result.stop_reason != StopReason::kNonFiniteStart;
                         // THE STORED VALUE. The solve keeps the row values of the last x, so a NaN
                         // a trial met in them is read again, without a call, by every further trial
                         // that is bitwise the same x (the late rungs of a line search, whose steps

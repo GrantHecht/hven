@@ -1424,6 +1424,14 @@ void EqualityRowSubsetModel::eval_hess_in_place(const Vec &x, double obj_scale, 
     }
     model_.eval_hess_in_place(x, obj_scale, full, lambda_i, out);
 }
+bool EqualityRowSubsetModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i,
+                                               SpMatRM &hess) const {
+    if (!model_.declared_patterns(jac_e, jac_i, hess)) {
+        return false;
+    }
+    jac_e = restrict(jac_e);
+    return true;
+}
 const Vec &EqualityRowSubsetModel::lower() const { return model_.lower(); }
 const Vec &EqualityRowSubsetModel::upper() const { return model_.upper(); }
 Vec EqualityRowSubsetModel::start_point() const { return model_.start_point(); }

@@ -948,6 +948,18 @@ SpMatRM RestorationModel::augment_jac_i(const SpMatRM &Ji) const {
     return J;
 }
 
+bool RestorationModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const {
+    SpMatRM inner_jac_e, inner_jac_i, inner_hess;
+    if (!model_.declared_patterns(inner_jac_e, inner_jac_i, inner_hess)) {
+        return false;
+    }
+    if (!model_.has_hessian()) {
+        inner_hess = SpMatRM(nx_, nx_); // the model need not have sized it
+    }
+    augment_patterns(inner_hess, inner_jac_e, inner_jac_i, hess, jac_e, jac_i);
+    return true;
+}
+
 void RestorationModel::augment_patterns(const SpMatRM &inner_hess, const SpMatRM &inner_jac_e,
                                         const SpMatRM &inner_jac_i, SpMatRM &hess, SpMatRM &jac_e,
                                         SpMatRM &jac_i) const {

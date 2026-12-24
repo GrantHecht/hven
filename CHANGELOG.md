@@ -102,6 +102,21 @@ reads the first level-2 heading as the release's version. At the release it beco
   with data from 1e-308 to 1e308, a few that ended `optimal` now end at the iteration limit or in
   `numerical_error`.
 
+#### Models
+
+- **Fixed: a solve no longer evaluates the derivatives at a point you did not give it to learn where
+  their nonzeros are.** Both engines called `eval_jacobian` and `eval_hessian` once at the origin
+  projected onto the variable bounds, before they looked at the start point, and the SQP engine
+  called `eval_hessian` again each time feasibility restoration started. An `EvaluationError` thrown
+  at that origin left `solve`, even where the start point could be evaluated. The positions now come
+  from `jacobian_structure` and `hessian_structure` alone. A case that threw and now solves:
+  `min x + y` subject to `1/x + 1/y = 1` from `(3, 1.5)`, whose callbacks are undefined at 0. The
+  iterates of a problem that did not throw do not change. Its derivative callbacks are called fewer
+  times by those evaluations, and `work.jacobian_evals` and `work.hessian_evals` are lower by as much
+  (the Jacobian count is unchanged where the start point is that origin: its value was already
+  reused). Under `SqpHessianMode::kLbfgsDamped`, `eval_hessian` is now never called, as its
+  documentation says.
+
 #### Interior point
 
 - **Fixed: a declared bound with one side could be read with the other side at about zero.** In a

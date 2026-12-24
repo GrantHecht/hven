@@ -615,6 +615,13 @@ void NlpProblemModel::eval_hess_in_place(const Vec &x, double obj_scale, const V
     }
 }
 
+bool NlpProblemModel::declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const {
+    jac_e = jac_e_;
+    jac_i = jac_i_;
+    hess = hess_;
+    return true;
+}
+
 // The by-value contract: the same fill into a member of this model, then one
 // copy of it.
 Vec NlpProblemModel::eval_grad(const Vec &x) const {

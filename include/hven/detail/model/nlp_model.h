@@ -193,6 +193,25 @@ class NlpModel {
 
     HVEN_SUPPRESS_DEPRECATED_END
 
+    /// @brief The sparsity patterns of eval_jac_e, eval_jac_i and eval_hess WITHOUT an
+    ///        evaluation, where the model knows them: an engine lays its transcription over
+    ///        them before any point has been evaluated, at a point no caller chose.
+    /// @param jac_e Receives a compressed me() by n() matrix.
+    /// @param jac_i Receives a compressed mi() by n() matrix.
+    /// @param hess Receives a compressed n() by n() upper triangle; not read where
+    ///             has_hessian() is false.
+    /// @return true iff the three were written. The stored coordinates must then be exactly
+    ///         those the evaluations store (the binding precondition above); the stored
+    ///         values mean nothing. false (the default) for a model that has no declared
+    ///         structure: the engine then evaluates once at start_point() for the patterns. A
+    ///         wrapper answers for the model it wraps.
+    virtual bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const {
+        static_cast<void>(jac_e);
+        static_cast<void>(jac_i);
+        static_cast<void>(hess);
+        return false;
+    }
+
     /// @brief Variable lower bounds, size n(), as the model declares them.
     ///        Unboundedness on a side is written -inf / +inf, or as any value at
     ///        or beyond the solve's CommonOptions::infinite_bound: the engines

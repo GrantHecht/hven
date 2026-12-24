@@ -9557,10 +9557,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             ~SubDriverDepth() { --detail::testing::SqpLadderSeam::sub_driver_depth; }
         } const seam_sub_driver_depth;
 #endif
-        // THE PHASE'S BRIDGE reads its patterns by evaluating the wrapper at its own start point,
-        // a point this solve reached. A model that throws there is no worse than one that returns
-        // NaN there: the patterns are the parent's, extended, and the sub-solve's own evaluations
-        // meet the failure where it matters.
+        // THE PHASE'S BRIDGE takes the patterns the wrapper declares. Over a model that declares
+        // none it evaluates the wrapper at its own start point, a point this solve reached. A model
+        // that throws there is no worse than one that returns NaN there: the patterns are the
+        // parent's, extended, and the sub-solve's own evaluations meet the failure where it
+        // matters.
         const auto phase_patterns = [&](SpMatRM &hess, SpMatRM &jac_e, SpMatRM &jac_i) {
             const Index nx = bridge.model().n();
             SpMatRM parent_jac_e =

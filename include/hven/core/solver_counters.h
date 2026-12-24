@@ -4326,10 +4326,10 @@ struct SqpDiagnosticCounters {
     ///        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
     ///        its eval_hess calls counted here, and they never reach the caller's
     ///        model. Appended last; FOLDED from the
-    ///        restoration sub-solve. NOT COUNTED, in either mode: the assembly
-    ///        bridge's lay-time pattern walk, which reads the Hessian's structure
-    ///        through one eval_hess per lay -- so one call per solve and one per
-    ///        restoration entry still reaches the model under kLbfgsDamped.
+    ///        restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess
+    ///        per lay the assembly bridge spends on an internal model that declares
+    ///        no sparsity structure. An Nlp declares one (hessian_structure), so its
+    ///        eval_hessian is never called under kLbfgsDamped.
     Index eval_hess_calls = 0;
     /// @brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs
     ///        accepted into the L-BFGS window, and of those the Powell-damped ones.
@@ -7980,10 +7980,10 @@ struct SqpCounters {
       "       wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has\n"        \
       "       its eval_hess calls counted here, and they never reach the caller's\n"               \
       "       model. Appended last; FOLDED from the\n"                                             \
-      "       restoration sub-solve. NOT COUNTED, in either mode: the assembly\n"                  \
-      "       bridge's lay-time pattern walk, which reads the Hessian's structure\n"               \
-      "       through one eval_hess per lay -- so one call per solve and one per\n"                \
-      "       restoration entry still reaches the model under kLbfgsDamped.")                      \
+      "       restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess\n"             \
+      "       per lay the assembly bridge spends on an internal model that declares\n"             \
+      "       no sparsity structure. An Nlp declares one (hessian_structure), so its\n"            \
+      "       eval_hessian is never called under kLbfgsDamped.")                                   \
     X(qn_damped, counter_never_absent,                                                             \
       "@brief THE QUASI-NEWTON GROUP (all 0 under kExact). Pairs\n"                                \
       "       accepted into the L-BFGS window, and of those the Powell-damped ones.\n"             \

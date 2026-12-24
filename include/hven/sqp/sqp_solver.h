@@ -128,8 +128,7 @@ class SqpSolver {
     ///         is not at the problem's declared dimensions; or the declaration
     ///         stamp is not this problem's.
     /// @throws hven::EvaluationError if the model throws one at the
-    ///         start point or where the sparsity pattern is read before the first
-    ///         iteration (model/nlp.h). At a trial point it is a rejected trial, never
+    ///         start point. At a trial point it is a rejected trial, never
     ///         thrown; a non-finite value is treated exactly the same, and at
     ///         the start point ends the solve `kNumericalError` (core/errors.h
     ///         states the whole contract).

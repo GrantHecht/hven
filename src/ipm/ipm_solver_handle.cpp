@@ -114,9 +114,9 @@ IpmResult IpmSolver::solve(Problem &problem, ConstVecRef x0_in, const WarmStart 
     const Vec x0 = x0_in;
     IpmSolverImpl &engine = impl();
     engine.set_last_result(IpmResult{});
-    // The tally restarts BEFORE the program is built: the build of an Nlp
-    // problem's program walks the three sparsity patterns with one Hessian and
-    // one Jacobian evaluation, and a solve that pays for the build reports it.
+    // The tally restarts BEFORE the program is built: the build of a program
+    // from an internal model that declares no sparsity structure evaluates it
+    // once, and a solve that pays for the build reports it.
     detail::ProblemAccess::reset_work(problem);
     try {
         NonLinearProgram &program =

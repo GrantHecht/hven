@@ -87,7 +87,8 @@ class NlpModelAssembly final : public ClaimStreamSource {
     /// @brief Builds the bridge and lays its structures for the first time.
     ///
     /// The lay validates the declaration at the contract's own boundary, then
-    /// walks the model's three derivative patterns once at the model's own start
+    /// takes the model's three derivative patterns: as declared
+    /// (NlpModel::declared_patterns), or walked once at the model's own start
     /// point. It is a structural event like any other: the epoch is 1 on return.
     ///
     /// @param model the model to bridge; must be non-null.
@@ -113,9 +114,9 @@ class NlpModelAssembly final : public ClaimStreamSource {
     /// by name. @p infinite_bound must be > 0; the SQP engine passes its
     /// CommonOptions::infinite_bound.
     ///
-    /// WHERE THE MODEL THROWS EvaluationError AT ITS OWN START POINT, the lay passes the
-    /// exception on -- unless @p known_patterns is given: it then supplies the three patterns
-    /// (Hessian, equality Jacobian, inequality Jacobian), which must be exactly those the
+    /// WHERE A MODEL WITHOUT DECLARED PATTERNS THROWS EvaluationError AT ITS OWN START POINT, the
+    /// lay passes the exception on -- unless @p known_patterns is given: it then supplies the three
+    /// patterns (Hessian, equality Jacobian, inequality Jacobian), which must be exactly those the
     /// model's evaluations return. Kept, and called at every such lay. The SQP engine gives it
     /// for a feasibility restoration, whose model extends one already laid.
     explicit NlpModelAssembly(std::shared_ptr<const NlpModel> model,

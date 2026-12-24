@@ -254,6 +254,10 @@ class NlpProblemModel final : public NlpModel {
     void eval_hess_in_place(const Vec &x, double obj_scale, const Vec &lambda_e,
                             const Vec &lambda_i, SpMatRM &out) const override;
 
+    /// @brief The patterns laid at construction from the problem's declared structures; no
+    ///        callback is called, so none of them has to be defined at start_point().
+    bool declared_patterns(SpMatRM &jac_e, SpMatRM &jac_i, SpMatRM &hess) const override;
+
     /// @brief Declared variable lower bounds, as the absent-bound rule reads them.
     const Vec &lower() const override { return x_lower_; }
     /// @brief Declared variable upper bounds, as the absent-bound rule reads them.

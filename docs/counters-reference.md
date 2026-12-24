@@ -1499,10 +1499,10 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
        its eval_hess calls counted here, and they never reach the caller's
        model. Appended last; FOLDED from the
-       restoration sub-solve. NOT COUNTED, in either mode: the assembly
-       bridge's lay-time pattern walk, which reads the Hessian's structure
-       through one eval_hess per lay -- so one call per solve and one per
-       restoration entry still reaches the model under kLbfgsDamped.
+       restoration sub-solve. NOT COUNTED, in either mode: the one eval_hess
+       per lay the assembly bridge spends on an internal model that declares
+       no sparsity structure. An Nlp declares one (hessian_structure), so its
+       eval_hessian is never called under kLbfgsDamped.
 
 ### `diagnostics.qn_damped`
 

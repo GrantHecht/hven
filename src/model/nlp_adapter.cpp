@@ -164,9 +164,10 @@ NlpAdapterCore::NlpAdapterCore(std::shared_ptr<NlpModel> model, std::string name
         }
     }
 
-    // The three patterns, walked once at the model's own start point. Which
-    // point is immaterial by the model's invariance precondition; the start
-    // point is the one point every model is required to be able to produce.
+    // The three patterns: as the model declares them, or, from a model that declares none,
+    // walked once at its own start point. Which point is immaterial by the model's invariance
+    // precondition; the start point is the one point every model is required to be able to
+    // produce.
     const Eigen::VectorXd x0 = model_->start_point();
     require_length(x0.size(), n_, "start_point()", name_);
     le_scratch_ = Eigen::VectorXd::Zero(num_eq_);
@@ -182,20 +183,25 @@ NlpAdapterCore::NlpAdapterCore(std::shared_ptr<NlpModel> model, std::string name
     jac_i_scratch_ = SpMatRM(num_iq_, n_);
     hess_scratch_ = SpMatRM(n_, n_);
 
-    model_->eval_hess_in_place(x0, 1.0, le_scratch_, li_scratch_, hess_scratch_);
+    // A model without a Hessian is evaluated all the same: its own refusal names it.
+    const bool declared = model_->has_hessian() &&
+                          model_->declared_patterns(jac_e_scratch_, jac_i_scratch_, hess_scratch_);
+    if (!declared) {
+        model_->eval_hess_in_place(x0, 1.0, le_scratch_, li_scratch_, hess_scratch_);
+    }
     require_dimensions(this->hessian(), n_, n_, "eval_hess", name_);
     require_compressed(this->hessian(), "eval_hess", name_);
     require_upper_triangle(this->hessian(), name_);
     hess_ = record_coordinates(this->hessian());
 
-    if (num_eq_ > 0) {
+    if (!declared && num_eq_ > 0) {
         model_->eval_jac_e_in_place(x0, jac_e_scratch_);
     }
     require_dimensions(this->equality_jacobian(), num_eq_, n_, "eval_jac_e", name_);
     require_compressed(this->equality_jacobian(), "eval_jac_e", name_);
     eq_jac_ = record_coordinates(this->equality_jacobian());
 
-    if (num_iq_ > 0) {
+    if (!declared && num_iq_ > 0) {
         model_->eval_jac_i_in_place(x0, jac_i_scratch_);
     }
     require_dimensions(this->inequality_jacobian(), num_iq_, n_, "eval_jac_i", name_);

@@ -1642,7 +1642,7 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     auto nlp = std::make_shared<FaultyHs071>();
     nlp->where = Callback::kHessian;
     nlp->fault = Fault::kNaN;
-    nlp->fire_at = kFireAt;
+    nlp->fire_at = 3; // the fixture's third Hessian evaluation: laying the problem makes none
     nlp->sticky = true;
     Problem problem(nlp);
     // The v0.2.0 search: kSingleAccumulation is its failed point's stationarity.

@@ -16,7 +16,8 @@
 // The host relies on the precondition the model already carries rather than a
 // new one: eval_hess, eval_jac_e and eval_jac_i emit an invariant sparsity
 // pattern (nlp_model.h's structural-pattern-invariance note). The claim pass
-// walks those three patterns once, at the model's own start point, and every
+// takes those three patterns once, as the model declares them or, from a model
+// that declares none, from an evaluation at its own start point, and every
 // later evaluation scatters through the slots that walk assigned. An
 // evaluation presenting a coordinate its slot was not claimed at is refused by
 // name rather than summed into the location laid for another coordinate.
