@@ -14,6 +14,7 @@
 
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
 
@@ -252,5 +253,43 @@ TEST(TinyJacobianRows, ATinyOrZeroRowEndsWithAStatus) {
         }
     }
 }
+
+#if defined(HVEN_HAS_QP_KERNEL)
+// The same with the active-set kernel for the main subproblems; the walk still answers
+// what the kernel does not, and restoration.
+SqpResult solve_with_kernel(const NlpModel &m, const Vec &x0, SqpColumnScaling columns,
+                            Index &answers) {
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.column_scaling = columns;
+    SqpSolver solver(o);
+    hven::detail::SqpSolverAccess::impl(solver).use_active_set_kernel(true);
+    const SqpResult r = solver.solve(hven::detail::problem_ref(m), x0);
+    const hven::detail::MainKernelCounts &k =
+        hven::detail::SqpSolverAccess::impl(solver).kernel_counts();
+    EXPECT_GT(k.asked, 0) << "the premise: the kernel is asked";
+    answers += k.optimal + k.inexact + k.infeasible;
+    return r;
+}
+
+TEST(TinyJacobianRows, WithTheKernelATinyOrZeroRowEndsWithAStatus) {
+    Index answers = 0;
+    for (const double t : {1e-160, 1e-300, 2.28e-312, 0x1p-1074, 0.0}) {
+        for (const SqpColumnScaling columns : {SqpColumnScaling::kAuto, SqpColumnScaling::kOff}) {
+            SCOPED_TRACE(::testing::Message() << t << " columns " << static_cast<int>(columns));
+            const TinyRow m(t);
+            SqpResult r;
+            ASSERT_NO_THROW(r = solve_with_kernel(m, m.start_point(), columns, answers));
+            EXPECT_TRUE(r.x.allFinite());
+            if (columns == SqpColumnScaling::kOff) {
+                EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+                EXPECT_LE((r.x - Vec{{0.0, 1.0, 0.0}}).lpNorm<Eigen::Infinity>(), 1e-6);
+            }
+        }
+    }
+    // At the smallest subnormal number the kernel finds no basis and the walk answers.
+    EXPECT_GT(answers, 0);
+}
+#endif
 
 } // namespace
