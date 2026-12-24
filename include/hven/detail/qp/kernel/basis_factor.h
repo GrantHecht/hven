@@ -363,6 +363,12 @@ class BasisFactor {
     BasisFactor(const BasisFactor &) = delete;
     BasisFactor &operator=(const BasisFactor &) = delete;
 
+    /// Makes this a new object, as the constructor does, and keeps the storage of the LU objects:
+    /// their first use costs far more than a small factorization. Nothing else is left of what was
+    /// done before, and no result depends on it.
+    /// @throws std::invalid_argument as the constructor does; then nothing has changed.
+    void restart(const BasisOptions &options);
+
     /// New problem data and the first basis: `labels` holds rows distinct labels in
     /// [0, cols + rows). No factors afterwards. Throws std::invalid_argument on a bad view.
     void reset(const MatrixView &a, std::span<const Index> labels);

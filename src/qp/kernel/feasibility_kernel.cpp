@@ -264,7 +264,8 @@ bool Solve::set_start(const KernelStart &start) {
                 labels.state[at(l)] = LabelState::kBasic;
             }
         }
-        SeededCrash crash = seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis);
+        SeededCrash crash =
+            seeded_crash(p_.matrix(), p_.box(), x_, labels, options_.basis, kept_.crash);
         count_.seed_crash_failed += crash.failed ? 1 : 0;
         failure = crash.reason;
         labels = std::move(crash.labels);

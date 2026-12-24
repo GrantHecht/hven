@@ -92,7 +92,8 @@ TEST(KernelCrash, SeededRowsThatDependReleaseOne) {
     const StartingLabels seed{
         {S::kSuperbasic, S::kSuperbasic, S::kNonbasic, S::kNonbasic, S::kBasic},
         std::vector<Side>(5, Side::kUpper)};
-    const SeededCrash c = seeded_crash(t.p.view(), t.box(), t.x, seed, {});
+    hven::detail::basis::BasisFactor factor;
+    const SeededCrash c = seeded_crash(t.p.view(), t.box(), t.x, seed, {}, factor);
     ASSERT_EQ(c.reason, hven::detail::basis::BasisReason::kNone);
     EXPECT_FALSE(c.failed);
     EXPECT_EQ(c.rows_released, 1);
@@ -110,7 +111,8 @@ TEST(KernelCrash, AHeldBoundStays) {
     const Scene t(Problem::from_rows({{1.0, 0.0}}));
     const StartingLabels seed{{S::kNonbasic, S::kSuperbasic, S::kNonbasic},
                               {Side::kUpper, Side::kLower, Side::kLower}};
-    const SeededCrash c = seeded_crash(t.p.view(), t.box(), t.x, seed, {});
+    hven::detail::basis::BasisFactor factor;
+    const SeededCrash c = seeded_crash(t.p.view(), t.box(), t.x, seed, {}, factor);
     EXPECT_EQ(c.labels.state[0], S::kNonbasic);
     EXPECT_EQ(c.labels.side[0], Side::kUpper);
     EXPECT_EQ(c.labels.state[2], S::kBasic);
@@ -122,7 +124,9 @@ TEST(KernelCrash, RefusesInconsistentSizes) {
     EXPECT_THROW((void)cold_crash(t.p.view(), t.box(), std::vector<double>{0.0}),
                  std::invalid_argument);
     const StartingLabels seed{{S::kBasic}, {Side::kLower}};
-    EXPECT_THROW((void)seeded_crash(t.p.view(), t.box(), t.x, seed, {}), std::invalid_argument);
+    hven::detail::basis::BasisFactor factor;
+    EXPECT_THROW((void)seeded_crash(t.p.view(), t.box(), t.x, seed, {}, factor),
+                 std::invalid_argument);
 }
 
 } // namespace

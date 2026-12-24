@@ -10,7 +10,9 @@
 // factorization or a pivot selection is asked for (the hook may answer in the library's place),
 // after a solve (the hook may alter the output) and after an update (the hook may alter the
 // result). Two more may alter the condition reading that factor_condition() returns, and answer a
-// certified reading that is about to be made as one that refutes the basis. The reactions
+// certified reading that is about to be made as one that refutes the basis. One gets the library's
+// object right before each factorization on it, to spoil the storage that the object keeps from
+// earlier ones, which no result may depend on. The reactions
 // that follow are the production code. An injected factorization answer leaves the library's object
 // untouched and is treated as leaving no usable factors.
 //
@@ -28,6 +30,10 @@
 #include <vector>
 
 #include <hven/detail/qp/kernel/basis_factor.h>
+
+namespace lusol {
+class Factorization;
+}
 
 namespace hven::detail::testing {
 
@@ -66,6 +72,8 @@ struct BasisFactorSeam {
     };
     static inline thread_local std::function<std::optional<FactorAnswer>(const Request &)>
         on_factorize{};
+    /// Before the library factorizes on this object. It must leave the options as they are.
+    static inline thread_local std::function<void(lusol::Factorization &)> before_factorization{};
     static inline thread_local std::function<void(Solve, std::span<double>)> on_solve{};
     static inline thread_local std::function<void(Update &)> on_update{};
     /// Answers a rectangular pivot selection in the library's place: kNonFinite or kOutOfStorage.
@@ -79,6 +87,7 @@ struct BasisFactorSeam {
 
     static void reset() {
         on_factorize = nullptr;
+        before_factorization = nullptr;
         on_solve = nullptr;
         on_update = nullptr;
         on_select = nullptr;

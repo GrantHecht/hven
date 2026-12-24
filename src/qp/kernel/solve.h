@@ -135,6 +135,7 @@ struct KernelWorkspace::Impl {
     SolveVectors vectors;
     OptimalityState optimality; // its vectors
     KernelResult result;        // the same
+    basis::BasisFactor crash;   // the storage of the seeded start's factorization
 };
 
 class Solve : private SolveVectors {

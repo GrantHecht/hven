@@ -133,7 +133,7 @@ StartingLabels cold_crash(const basis::MatrixView &a, const basis::LabelBox &box
 
 SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
                          std::span<const double> x, const StartingLabels &seed,
-                         const basis::BasisOptions &options) {
+                         const basis::BasisOptions &options, basis::BasisFactor &factor) {
     check(a, box, x, "seeded_crash");
     const Index total = a.rows + a.cols;
     if (static_cast<Index>(seed.state.size()) != total ||
@@ -178,7 +178,7 @@ SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
 
     std::vector<char> chosen(at(a.cols), 0);
     if (!offered.empty()) {
-        basis::BasisFactor factor(options);
+        factor.restart(options);
         const basis::PivotSelection s = factor.select_pivots(
             basis::MatrixView{static_cast<Index>(rows.size()), static_cast<Index>(offered.size()),
                               start, index, value});

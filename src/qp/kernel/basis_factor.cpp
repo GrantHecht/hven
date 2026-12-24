@@ -195,7 +195,17 @@ struct BasisFactor::Impl : MatrixFacts {
         std::span<double> out;
     };
 
-    explicit Impl(const BasisOptions &o) : opt(o) {
+    explicit Impl(const BasisOptions &o) : opt(o) { set_options(o, work, rank); }
+    // As new, but on the LU objects of another one. Each of their factorizations writes everything
+    // that it or a later call reads, so all they bring along is storage (`usable` is false here, as
+    // in a new object, until there is one).
+    Impl(const BasisOptions &o, lusol::Factorization &&w, lusol::Factorization &&r) noexcept
+        : opt(o), work(std::move(w)), rank(std::move(r)) {}
+
+    // Throws on options that the library refuses, before anything has changed: what differs between
+    // the two objects are constants.
+    static void set_options(const BasisOptions &o, lusol::Factorization &work,
+                            lusol::Factorization &rank) {
         lusol::Options w;
         w.update_tolerance = kUpdateTolerance;
         w.density_dense = 0.6;
@@ -474,6 +484,11 @@ struct BasisFactor::Impl : MatrixFacts {
 #endif
             const lusol::CscView<Index> view{a.rows, a.cols, a.col_start, a.row_index, a.values};
             const lusol::ColumnSelection<Index> selection{order, -1.0};
+#ifdef HVEN_TESTING
+            if (Seam::before_factorization) {
+                Seam::before_factorization(f);
+            }
+#endif
             const lusol::FactorStatus status = f.factorize(view, selection);
             const auto label = [&](Index column) {
                 return order[static_cast<std::size_t>(column)];
@@ -585,6 +600,9 @@ struct BasisFactor::Impl : MatrixFacts {
                         return *answer == Seam::Status::kNonFinite ? Factored::kNonfinite
                                                                    : Factored::kOutOfStorage;
                     }
+                }
+                if (Seam::before_factorization) {
+                    Seam::before_factorization(rank);
                 }
 #endif
                 const lusol::CscView<Index> view{w.rows, w.cols, w.col_start, w.row_index,
@@ -1622,6 +1640,11 @@ BasisFactor::BasisFactor(const BasisOptions &options) : impl_(std::make_unique<I
 BasisFactor::~BasisFactor() = default;
 BasisFactor::BasisFactor(BasisFactor &&) noexcept = default;
 BasisFactor &BasisFactor::operator=(BasisFactor &&) noexcept = default;
+
+void BasisFactor::restart(const BasisOptions &options) {
+    Impl::set_options(options, impl_->work, impl_->rank);
+    *impl_ = Impl(options, std::move(impl_->work), std::move(impl_->rank));
+}
 
 void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     if (a.rows < 1 || a.cols < 0 || static_cast<Index>(a.col_start.size()) != a.cols + 1 ||

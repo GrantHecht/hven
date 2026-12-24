@@ -50,6 +50,9 @@ struct StartingLabels {
 ///
 /// Without a factorization no structural is chosen: every row starts with a basic slack, and the
 /// held structurals stay held.
+///
+/// The factorization is made on `factor`, which is started anew with `options` first: only its
+/// storage is used.
 struct SeededCrash {
     StartingLabels labels;
     /// The factorization overflowed or ran out of storage.
@@ -61,6 +64,7 @@ struct SeededCrash {
 /// @throws std::invalid_argument on inconsistent sizes.
 [[nodiscard]] SeededCrash seeded_crash(const basis::MatrixView &a, const basis::LabelBox &box,
                                        std::span<const double> x, const StartingLabels &seed,
-                                       const basis::BasisOptions &options);
+                                       const basis::BasisOptions &options,
+                                       basis::BasisFactor &factor);
 
 } // namespace hven::detail::kernel

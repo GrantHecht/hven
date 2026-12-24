@@ -1753,7 +1753,7 @@ Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSea
 ## A fourteenth seam, on the QP kernel's basis factorization (0.2.3)
 
 `hven/detail/qp/kernel/basis_factor_seam.h` holds `BasisFactorSeam`: per-thread hooks, compiled only under
-`HVEN_TESTING` and read only by `hven_qp_seam_tests` (`BasisFactorSeams.*`). They sit in
+`HVEN_TESTING` and read only by `hven_qp_seam_tests` (`BasisFactorSeams.*`, `FactorStorage.*`). They sit in
 `src/qp/kernel/basis_factor.cpp`, hven's own Apache-2.0 code around lusol-cpp, where an answer of the LU
 library arrives: no deviation, no `notices/` entry.
 
@@ -1771,6 +1771,11 @@ library arrives: no deviation, no `notices/` entry.
   make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
 * `refutes()` is asked before a certified reading is made and may answer that it refutes the basis. A reading
   bounds its own error, so no altered solve makes it refute a sound basis.
+* `before_factorization(object)` gets the library's object right before each factorization on it. These objects
+  keep their storage from one factorization to the next; `FactorStorage.*` overwrites all of it with NaN and
+  indices out of range there and compares the solves with undisturbed ones to the bit. The state is reached
+  through lusol-cpp's own access for tests (`src/factorization_impl.hpp`, not installed), which the seam test
+  alone includes.
 
 **Why it is needed.** The wrapper's reactions depend on answers that finite input gives rarely or not at a chosen
 place: all 21 ladder entries overflowing, an unstable factorization at entry k, an overflow in the

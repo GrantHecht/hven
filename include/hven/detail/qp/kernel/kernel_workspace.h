@@ -19,9 +19,11 @@ template <class T> void recycle(std::vector<T> &to, std::vector<T> &from) noexce
     to.swap(from);
 }
 
-/// The storage of the vectors of a solve. INVARIANT: only capacity goes from one solve to the next.
-/// Every vector is empty when a solve begins, as in a solve without a workspace, so that no result
-/// depends on what was solved before, on its size or on how it ended. One solve at a time.
+/// The storage of the vectors of a solve, and of the factorization that a seeded start is chosen
+/// with. INVARIANT: only capacity goes from one solve to the next. Every vector is empty when a
+/// solve begins, as in a solve without a workspace, and the factorization is started anew
+/// (BasisFactor::restart), so that no result depends on what was solved before, on its size or on
+/// how it ended. One solve at a time.
 class KernelWorkspace {
   public:
     KernelWorkspace();
