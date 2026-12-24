@@ -1021,9 +1021,10 @@ TEST(ReducedUnit, TheCallersFlushingDoesNotReachIt) {
     expected.h_z_error = {kEta, 0.0};
     UnitColumn got = expected;
     ASSERT_EQ(expected.put(0).unit, 0x1p256);
+    constexpr double kDiagonal = 4.0 * kEta; // a constant: not formed in the caller's mode
     const unsigned before = _mm_getcsr();
     _mm_setcsr(before | 0x8040U);
-    const double alone = reduced_unit(4.0 * kEta);
+    const double alone = reduced_unit(kDiagonal);
     const ColumnUnit u = got.put(0);
     _mm_setcsr(before);
     EXPECT_EQ(alone, 0x1p256);
