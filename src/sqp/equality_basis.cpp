@@ -648,6 +648,8 @@ struct EqualityBasis::Impl {
     // receives the inflated estimate (+inf on a backend error or a non-finite value).
     // The inflation is ~1e-12 relative even at nk ~ 1e4: it moves no decision away
     // from a knife edge, it only makes the comparison honest.
+    // False leaves `x` EMPTY when nothing was solved (b has no finite norm, or there is no
+    // factor), else it holds the refused iterate.
     bool solve_k(const Vec &b, Vec &x, double &bound) const {
         bound = kInf;
         const double bn = scaled_norm(b);
@@ -1152,6 +1154,12 @@ bool EqualityBasis::project_rhs(const Vec &gamma, Vec &t, double *forward_bound)
     const bool ok = b.solve_k(rhs, x, bound);
     if (forward_bound != nullptr) {
         *forward_bound = bound;
+    }
+    if (x.size() != rhs.size()) {
+        // Refused before anything was computed (a right-hand side of no finite norm): there is no
+        // answer to read. `bound` is +inf.
+        t = Vec::Zero(nb);
+        return false;
     }
     t = b.C * Vec(x.tail(nd));
     return ok && t.allFinite();

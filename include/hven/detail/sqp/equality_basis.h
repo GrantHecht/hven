@@ -208,7 +208,8 @@ class EqualityBasis {
     /// @brief t = C (I + C^T C)^-1 gamma, |B|, through K.
     /// @param forward_bound When non-null, receives the solve's inflated a-posteriori
     ///        forward-error estimate (the header note).
-    /// @return False when the solve fails its estimate or is not finite.
+    /// @return False when the solve fails its estimate or is not finite; `t` is then the refused
+    ///         answer, or zero (|B| entries, the estimate +inf) when `gamma` has no finite norm.
     bool project_rhs(const Vec &gamma, Vec &t, double *forward_bound = nullptr) const;
     /// @brief |B| -> me, minimum norm (header), through K; lambda(B) = lambda_B - C w.
     /// @param forward_bound When non-null, receives the K solve's inflated a-posteriori

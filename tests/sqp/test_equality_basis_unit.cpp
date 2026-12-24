@@ -826,6 +826,59 @@ TEST(EqualityBasis, LiftSystemCheckRefusesTheSplit) {
     EXPECT_EQ(same, Vec::LinSpaced(5, 1.0, -1.0));
 }
 
+// A right-hand side whose norm is not finite is refused before the solve computes anything:
+// project_rhs() returns false with t = 0 and an infinite estimate, reduce_rhs() returns the
+// retained rows' own right-hand side, reduce() leaves the problem as it was, and lift() returns
+// the zero-scatter lift.
+TEST(EqualityBasis, ANonFiniteRightHandSideIsRefusedAndNothingIsRead) {
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(3, 2);
+    A << 1.0, 0.0, 0.0, 1.0, 2.0, 0.0;
+    EqualityBasis basis;
+    basis.compute(to_sparse(A), -free_box(2), free_box(2));
+    ASSERT_EQ(basis.verdict(), EqualityBasisVerdict::kReduced);
+    ASSERT_EQ(basis.dropped().size(), 1u);
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+
+    for (const double bad : {kInf, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        Vec t;
+        double bound = 0.0;
+        EXPECT_FALSE(basis.project_rhs(Vec::Constant(1, bad), t, &bound));
+        EXPECT_EQ(t, Vec::Zero(2));
+        EXPECT_EQ(bound, kInf);
+
+        Vec be = (Vec(3) << 3.0, 4.0, 5.0).finished();
+        be(basis.dropped()[0]) = bad;
+        Vec out;
+        bound = 0.0;
+        EXPECT_FALSE(basis.reduce_rhs(be, to_sparse(A), -free_box(2), out, &bound));
+        ASSERT_EQ(out.size(), 2);
+        EXPECT_EQ(out(0), be(basis.retained()[0]));
+        EXPECT_EQ(out(1), be(basis.retained()[1]));
+        EXPECT_EQ(bound, kInf);
+
+        QpProblem qp;
+        qp.H = SpMatRM(2, 2);
+        qp.g = Vec::Zero(2);
+        qp.Ae = to_sparse(A);
+        qp.be = be;
+        qp.Ai = SpMatRM(0, 2);
+        qp.bi = Vec(0);
+        qp.lower = -free_box(2);
+        qp.upper = free_box(2);
+        EXPECT_FALSE(basis.reduce(qp));
+        EXPECT_EQ(qp.me(), 3);
+        EXPECT_EQ(qp.be.size(), 3);
+
+        Vec lambda;
+        bound = 0.0;
+        EXPECT_FALSE(basis.lift((Vec(2) << bad, 1.0).finished(), lambda, &bound));
+        ASSERT_EQ(lambda.size(), 3);
+        EXPECT_EQ(lambda(basis.dropped()[0]), 0.0);
+        EXPECT_EQ(lambda(basis.retained()[1]), 1.0);
+        EXPECT_EQ(bound, kInf);
+    }
+}
+
 // Group identity is byte identity.
 TEST(EqualityBasis, GroupBytesAreTheGroupsValues) {
     Eigen::MatrixXd A = Eigen::MatrixXd::Zero(2, 3);

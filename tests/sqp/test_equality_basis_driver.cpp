@@ -1088,6 +1088,24 @@ TEST(SqpEqualityBasis, F7OffComputesNothing) {
     EXPECT_EQ(hven::detail::engine_rows(res).lambda_e.size(), 9);
 }
 
+// Two dependent rows, x = -1e150 and -1e250 x = 0, all data finite: the right-hand side of the
+// dropped row overflows in the projection. The basis is refused, and the solve ends with a status.
+TEST(SqpEqualityBasis, AnOverflowingProjectionRefusesTheBasisAndTheSolveReturns) {
+    const Eigen::MatrixXd A = (Eigen::MatrixXd(2, 1) << 1.0, -1e250).finished();
+    const Vec zero = Vec::Zero(1);
+    const Vec inf = Vec::Constant(1, std::numeric_limits<double>::infinity());
+    const QpAsNlpModel model(make_qp(A, (Vec(2) << -1e150, 0.0).finished(), zero, zero, -inf, inf),
+                             zero);
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    SqpSolver solver(o);
+    const SqpResult res = solver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_GE(res.equality_basis.lift_refusal_sites.qp_projection, 1);
+    EXPECT_NE(res.status, SolveStatus::kOptimal);
+    EXPECT_NE(res.status, SolveStatus::kAcceptable);
+    EXPECT_NE(res.status, SolveStatus::kInterrupted);
+}
+
 TEST(SqpEqualityBasis, RowSubsetModelRestrictsTheEqualityBlock) {
     const TwoNetworks net;
     const QpAsNlpModel model = net.model();
