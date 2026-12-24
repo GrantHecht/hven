@@ -16,15 +16,9 @@ reads the first level-2 heading as the release's version. At the release it beco
   tests (`tests/qp/strict_fp/`) and lusol-cpp compile with no fast-math-class flag and no
   contraction. Everything in those directories is strict and nothing outside them is;
   `cmake/hven_strict_fp.cmake` fails the configure if that stops holding.
-- **Removed: `HVEN_FP_MODE=FAST`; the configure refuses it.** It built hven with
-  `-ffinite-math-only`, under which a compiler may remove the library's checks for NaN and infinite
-  values. Both engines could then report a false `optimal`, seen with clang on macOS arm64. The
-  interior-point engine, minimizing `(x - 3)^2` with a model that returns NaN or an infinity beyond
-  `x = 2`, ended `optimal` at `x = 3` with that value as the objective; the supported modes end
-  `stalled` at `x = 2`. The SQP engine ended `optimal` where the model returned a NaN gradient,
-  constraint or Jacobian. 0.2.0 to 0.2.2 have the same mode. FAST was never the default. **If you
-  set it, use `HVEN_FP_MODE=SAFER_FAST`** (the default), which is `-ffast-math` without that
-  assumption, or `STRICT`.
+- **Removed: `HVEN_FP_MODE=FAST`.** It built hven with `-ffinite-math-only`, under which a compiler
+  may remove the library's checks for NaN and infinite values, so that a solve could end with a false
+  `optimal`; use `SAFER_FAST`, the default, or `STRICT`.
 
 #### QP
 

@@ -654,21 +654,6 @@ add_test(NAME HeaderSelfContained
 set_tests_properties(HeaderSelfContained PROPERTIES TIMEOUT 1800
     RESOURCE_LOCK hven_compile_fail_nested_build)
 
-# HVEN_FP_MODE=FAST is refused at configure, with a message that names the mode to use instead: hven
-# configured once more, in a directory of its own (configure_must_fail.cmake).
-add_test(NAME FpMode.FastIsRefused
-    COMMAND ${CMAKE_COMMAND}
-        "-DSOURCE_DIR=${HVEN_REPO_ROOT}"
-        "-DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/fp_mode_fast"
-        "-DGENERATOR=${CMAKE_GENERATOR}"
-        "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
-        "-DC_COMPILER=${CMAKE_C_COMPILER}"
-        "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
-        "-DARGUMENT=-DHVEN_FP_MODE=FAST"
-        "-DEXPECTED_REGEX=HVEN_FP_MODE=FAST is refused: .* Use HVEN_FP_MODE=SAFER_FAST"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/configure_must_fail.cmake")
-set_tests_properties(FpMode.FastIsRefused PROPERTIES TIMEOUT 300)
-
 # Documentation links (docs/notes/2026-12-docs-index-plan.md, section 4): every relative Markdown
 # link in README.md, CHANGELOG.md, examples/README.md and docs/**/*.md (docs/notes/** excluded as
 # a source) resolves to an existing file, case-exactly, and every fragment on a Markdown target to a

@@ -99,10 +99,8 @@ target_sources(hven PRIVATE
     qp/walk/ws_independence.cpp
 )
 # The active-set kernel tests for NaN, infinity and overflow, which finite-math-only lets the compiler
-# assume away (qp/kernel/build_mode.h stops a file that is compiled so all the same). Ordinary flags
-# otherwise. The top CMakeLists.txt refuses HVEN_FP_MODE=FAST, the one mode with that flag, so the
-# branches here, in tests/ and behind HVEN_HAS_QP_KERNEL for a build without the kernel are never
-# taken today.
+# assume away; no HVEN_FP_MODE has that flag, and qp/kernel/build_mode.h stops a file that gets it
+# from elsewhere. Ordinary flags otherwise.
 set(_hven_qp_kernel_sources
     qp/kernel/crash.cpp              # detail/qp/kernel/crash.h: the first basis
     qp/kernel/expand.cpp             # detail/qp/kernel/expand.h: step lengths
@@ -120,11 +118,9 @@ set(_hven_qp_kernel_sources
     qp/kernel/row_sides.cpp          # solve.h: the move of the row sides in phase 1
     sqp/kernel_qp_adapter.cpp        # detail/sqp/kernel_qp_adapter.h: the kernel for a QpProblem
 )
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
-    # For the callers of the kernel in other files: without it they neither call nor link it.
-    target_compile_definitions(hven PRIVATE HVEN_HAS_QP_KERNEL=1)
-endif()
+target_sources(hven PRIVATE ${_hven_qp_kernel_sources})
+# For the callers of the kernel in other files: without it they neither call nor link it.
+target_compile_definitions(hven PRIVATE HVEN_HAS_QP_KERNEL=1)
 
 # --- strict_fp: the strict floating-point translation units ----------------------------------
 # src/strict_fp/<component>/ holds the TUs whose correctness needs strict IEEE arithmetic: the
@@ -344,9 +340,9 @@ endif()
 # factorization and basis layer added qp/kernel/basis_factor.cpp and qp/kernel/basis_layer.cpp,
 # OUT of the PCH on the same footing; its feasibility phases added qp/kernel/crash.cpp,
 # qp/kernel/expand.cpp, qp/kernel/feasibility_kernel.cpp and qp/kernel/kernel_problem.cpp, and
-# later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing, and out of a build with
-# HVEN_FP_MODE=FAST; its optimality phase added qp/kernel/optimality_ratio.cpp,
-# qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp, qp/kernel/reduced_hessian_run.cpp,
+# later qp/kernel/row_sides.cpp, OUT of the PCH on the same footing; its optimality phase added
+# qp/kernel/optimality_ratio.cpp, qp/kernel/optimality_phase.cpp, qp/kernel/price_rule.cpp,
+# qp/kernel/reduced_hessian_run.cpp,
 # qp/kernel/finished_point.cpp, qp/kernel/search_direction.cpp, qp/kernel/reduced_start.cpp and
 # qp/kernel/reduced_space.cpp, later qp/kernel/release_ledger.cpp, likewise; its connection to
 # QpProblem added sqp/kernel_qp_adapter.cpp, likewise; the library's own bound digest added
@@ -354,11 +350,6 @@ endif()
 # of the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
 # "History: the source count".
 set(_hven_expected_source_count 94)
-if(HVEN_FP_MODE STREQUAL "FAST")
-    list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
-    math(EXPR _hven_expected_source_count
-         "${_hven_expected_source_count} - ${_hven_qp_kernel_source_count}")
-endif()
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

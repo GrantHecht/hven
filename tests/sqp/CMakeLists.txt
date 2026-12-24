@@ -57,23 +57,17 @@ list(APPEND _hven_sqp_sources
     test_warm_ingest_complementarity.cpp
 )
 
-# The active-set QP kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
-set(_hven_sqp_kernel_seam_sources)
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
-    set(_hven_sqp_kernel_seam_sources seam/test_active_set_kernel_driver_seams.cpp
-        seam/test_kernel_qp_adapter_seams.cpp)
-else()
-    _hven_claim_test_sources(hven_sqp_tests test_kernel_qp_adapter.cpp
-        seam/test_active_set_kernel_driver_seams.cpp seam/test_kernel_qp_adapter_seams.cpp)
-endif()
+# The active-set QP kernel.
+list(APPEND _hven_sqp_sources test_kernel_qp_adapter.cpp)
+set(_hven_sqp_kernel_seam_sources seam/test_active_set_kernel_driver_seams.cpp
+    seam/test_kernel_qp_adapter_seams.cpp)
 
 hven_add_test_executable(hven_sqp_tests
     SOURCES ${_hven_sqp_sources}
     DEFINITIONS
         HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../qp/fixtures/e2-d4"
         HVEN_SQP_SOLVER_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/../../src/sqp/sqp_solver.cpp"
-        $<$<NOT:$<STREQUAL:${HVEN_FP_MODE},FAST>>:HVEN_HAS_QP_KERNEL=1>
+        HVEN_HAS_QP_KERNEL=1
     TEST_FILTER "-ScaleF7Slow.*")
 
 # test_qp_mode_sites SCANS the SQP solver TU (HVEN_SQP_SOLVER_SOURCE, absolute so the test does not

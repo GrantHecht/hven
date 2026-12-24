@@ -487,7 +487,6 @@ experimental options).*
       itself no longer calls them: a linker may use your program's copy of an inline function for the
       library's calls too, and `IpmSolver` could then accept a warm start taken on a problem with
       other unbounded sides, or refuse one that fits.
-    - `HVEN_FP_MODE=FAST`, which built hven's own sources with this flag, is refused at configure.
 
     *Today:* compile every file of the program without the flag, or add `-fno-finite-math-only`
     behind `-ffast-math`.

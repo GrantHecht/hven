@@ -89,8 +89,7 @@
 /// if no label was refused or the empty ledger is used.
 ///
 /// Limits of this version. The drift of the working rows is left uncorrected between resets.
-/// Nothing in the shipped engines calls this module yet, and a build with HVEN_FP_MODE=FAST does
-/// not contain it.
+/// Nothing in the shipped engines calls this module yet.
 
 namespace hven::detail::kernel {
 

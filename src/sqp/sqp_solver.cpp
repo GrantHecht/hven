@@ -3941,8 +3941,8 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
     }
 #if !defined(HVEN_HAS_QP_KERNEL)
     if (on) {
-        throw std::invalid_argument("SqpSolverImpl::use_active_set_kernel: a build with "
-                                    "HVEN_FP_MODE=FAST does not contain the kernel");
+        throw std::invalid_argument("SqpSolverImpl::use_active_set_kernel: this build does "
+                                    "not contain the kernel");
     }
 #endif
     active_set_kernel_ = on;

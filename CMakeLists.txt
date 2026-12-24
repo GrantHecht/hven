@@ -121,10 +121,8 @@ endif()
 # Floating-point optimization policy.
 # STRICT: no fast-math relaxations
 # SAFER_FAST: all fast-math optimizations except finite-math-only
-# FAST, fast-math with finite-math-only, is refused: the compiler may then remove the library's checks
-#   for NaN and infinite values, and a solve could end `optimal` at a point whose objective is NaN.
-#   For the flags of a program that uses hven see docs/getting-started.md, "Fast-math flags in your
-#   program".
+# For the flags of a program that uses hven see docs/getting-started.md, "Fast-math flags in your
+# program".
 set(_HVEN_FP_MODE_DEFAULT "SAFER_FAST")
 
 set(HVEN_FP_MODE "${_HVEN_FP_MODE_DEFAULT}" CACHE STRING
@@ -135,15 +133,6 @@ set_property(CACHE HVEN_FP_MODE PROPERTY STRINGS STRICT SAFER_FAST)
 # Normalize to uppercase for comparison without FORCE-writing back to the cache,
 # so that ccmake / cmake-gui edits are not silently overwritten on re-configure.
 string(TOUPPER "${HVEN_FP_MODE}" HVEN_FP_MODE)
-
-# Before the list of valid values, so that a build directory configured with FAST earlier is told why.
-if(HVEN_FP_MODE STREQUAL "FAST")
-    message(FATAL_ERROR
-        "HVEN_FP_MODE=FAST is refused: the library's checks for NaN and infinite values are not "
-        "kept under -ffinite-math-only. Use HVEN_FP_MODE=SAFER_FAST (the default: fast-math "
-        "without finite-math-only) or STRICT."
-    )
-endif()
 
 set(_HVEN_VALID_FP_MODES STRICT SAFER_FAST)
 list(FIND _HVEN_VALID_FP_MODES "${HVEN_FP_MODE}" _HVEN_FP_MODE_INDEX)

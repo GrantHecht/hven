@@ -19,7 +19,7 @@
 //          multipliers, the dump's overrides
 //   kernel        detail::KernelQpAdapter: the active-set kernel as an engine for the same problem,
 //                 the answer compared with x = 0 as for a main subproblem, the tolerance of the NLP
-//                 1e-6. Not in a build with HVEN_FP_MODE=FAST.
+//                 1e-6.
 //   kernel_plain  the same without that comparison, as for every other subproblem
 //   kernel_judged as kernel, and an inexact answer has to meet the SQP driver's default bounds: one
 //                 that does not is refused, and a side can be let go for them (signs_freed). For

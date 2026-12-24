@@ -53,8 +53,6 @@
 /// too, its certificate is the one handed back: the stationarity there contains the multipliers
 /// that were dropped, and dual_sign does not. Nothing of this applies to an answer of the walk, or
 /// without `inexact`.
-///
-/// Not in a build with HVEN_FP_MODE=FAST, like the kernel.
 
 namespace hven::detail {
 

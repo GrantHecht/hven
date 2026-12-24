@@ -56,62 +56,43 @@ list(APPEND _hven_qp_sources
     test_walk_polish_stale_face.cpp
 )
 
-# The active-set kernel is not in a build with HVEN_FP_MODE=FAST (src/CMakeLists.txt).
-set(_hven_qp_kernel_seam_sources)
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    list(APPEND _hven_qp_sources
-        test_dual_rule.cpp
-        test_exact_terminal.cpp
-        test_feasibility_kernel.cpp
-        test_finished_point.cpp
-        test_kernel_crash.cpp
-        test_kernel_expand.cpp
-        test_kernel_far_sides.cpp
-        test_kernel_optimality_ratio.cpp
-        test_kernel_problem.cpp
-        test_kernel_price_rule.cpp
-        test_known_answers.cpp
-        test_kernel_proofs.cpp
-        test_kernel_row_sides.cpp
-        test_kernel_rules_compared.cpp
-        test_optimality_phase.cpp
-        test_quadratic_solves.cpp
-        test_reduced_hessian_run.cpp
-        test_reduced_space.cpp
-        test_reduced_start.cpp
-        test_release_ledger.cpp
-        test_search_direction.cpp
-    )
-    set(_hven_qp_kernel_seam_sources seam/test_dual_rule_seams.cpp
-        seam/test_feasibility_kernel_seams.cpp
-        seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
-        seam/test_label_trial_seams.cpp seam/test_optimality_phase_seams.cpp
-        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
-        seam/test_release_ledger_seams.cpp)
-else()
-    _hven_claim_test_sources(hven_qp_tests test_dual_rule.cpp test_exact_terminal.cpp
-        test_feasibility_kernel.cpp test_finished_point.cpp test_kernel_crash.cpp test_kernel_expand.cpp
-        test_kernel_optimality_ratio.cpp test_kernel_problem.cpp test_kernel_price_rule.cpp
-        test_kernel_far_sides.cpp test_kernel_proofs.cpp test_kernel_row_sides.cpp
-        test_kernel_rules_compared.cpp
-        test_known_answers.cpp
-        test_optimality_phase.cpp test_quadratic_solves.cpp test_reduced_hessian_run.cpp
-        test_reduced_space.cpp test_reduced_start.cpp test_release_ledger.cpp
-        test_search_direction.cpp
-        seam/test_dual_rule_seams.cpp
-        seam/test_feasibility_kernel_seams.cpp seam/test_finished_point_seams.cpp
-        seam/test_label_change_seams.cpp seam/test_label_trial_seams.cpp
-        seam/test_optimality_phase_seams.cpp
-        seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
-        seam/test_release_ledger_seams.cpp)
-endif()
-# ... and none of its files compiles where NaN and infinity are assumed away.
+# The active-set kernel.
+list(APPEND _hven_qp_sources
+    test_dual_rule.cpp
+    test_exact_terminal.cpp
+    test_feasibility_kernel.cpp
+    test_finished_point.cpp
+    test_kernel_crash.cpp
+    test_kernel_expand.cpp
+    test_kernel_far_sides.cpp
+    test_kernel_optimality_ratio.cpp
+    test_kernel_problem.cpp
+    test_kernel_price_rule.cpp
+    test_known_answers.cpp
+    test_kernel_proofs.cpp
+    test_kernel_row_sides.cpp
+    test_kernel_rules_compared.cpp
+    test_optimality_phase.cpp
+    test_quadratic_solves.cpp
+    test_reduced_hessian_run.cpp
+    test_reduced_space.cpp
+    test_reduced_start.cpp
+    test_release_ledger.cpp
+    test_search_direction.cpp
+)
+set(_hven_qp_kernel_seam_sources seam/test_dual_rule_seams.cpp
+    seam/test_feasibility_kernel_seams.cpp
+    seam/test_finished_point_seams.cpp seam/test_label_change_seams.cpp
+    seam/test_label_trial_seams.cpp seam/test_optimality_phase_seams.cpp
+    seam/test_reduced_hessian_run_seams.cpp seam/test_reduced_space_seams.cpp
+    seam/test_release_ledger_seams.cpp)
+# None of its files compiles where NaN and infinity are assumed away.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
     add_test(NAME KernelBuildMode.RefusesFiniteMathOnly
         COMMAND ${CMAKE_CXX_COMPILER} -x c++ -ffinite-math-only -fsyntax-only
                 "${HVEN_REPO_ROOT}/src/qp/kernel/build_mode.h")
     set_tests_properties(KernelBuildMode.RefusesFiniteMathOnly PROPERTIES
-        PASS_REGULAR_EXPRESSION "not available in a build with HVEN_FP_MODE=FAST")
+        PASS_REGULAR_EXPRESSION "the QP kernel does not compile with -ffinite-math-only")
 endif()
 
 hven_add_test_executable(hven_qp_tests
@@ -239,9 +220,7 @@ add_executable(hven_qp_oracle_replay oracle_harness/qp_oracle_replay.cpp)
 target_link_libraries(hven_qp_oracle_replay PRIVATE hven::hven)
 target_compile_options(hven_qp_oracle_replay PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_qp_oracle_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    target_compile_definitions(hven_qp_oracle_replay PRIVATE HVEN_QPH_KERNEL=1)
-endif()
+target_compile_definitions(hven_qp_oracle_replay PRIVATE HVEN_QPH_KERNEL=1)
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_replay)
 
 # The harness's per-minor companion (qp_trace_replay.cpp): the same replay, one arm, built against
@@ -266,16 +245,14 @@ target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
 # QP kernel dump (kernel_dump/kernel_dump.cpp): a TEST-ONLY plain executable, like
 # hven_witness_replay above (no gtest, no ctest registration). It writes everything the active-set
 # kernel returns for 12000 random problems, so that the results of two builds can be compared byte
-# for byte. A build with HVEN_FP_MODE=FAST does not contain the kernel.
+# for byte.
 ################################################################################
 
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    add_executable(hven_qp_kernel_dump kernel_dump/kernel_dump.cpp)
-    target_link_libraries(hven_qp_kernel_dump PRIVATE hven::hven)
-    target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
-    target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
-    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
-endif()
+add_executable(hven_qp_kernel_dump kernel_dump/kernel_dump.cpp)
+target_link_libraries(hven_qp_kernel_dump PRIVATE hven::hven)
+target_compile_options(hven_qp_kernel_dump PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_kernel_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_dump)
 
 ################################################################################
 # QP kernel sets (kernel_sets/kernel_sets.cpp): a TEST-ONLY plain executable like the one above. It
@@ -283,13 +260,11 @@ endif()
 # and the judgement have a test in hven_qp_tests, test_known_answers.cpp.
 ################################################################################
 
-if(NOT HVEN_FP_MODE STREQUAL "FAST")
-    add_executable(hven_qp_kernel_sets kernel_sets/kernel_sets.cpp)
-    target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
-    target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
-    target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
-    set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
-endif()
+add_executable(hven_qp_kernel_sets kernel_sets/kernel_sets.cpp)
+target_link_libraries(hven_qp_kernel_sets PRIVATE hven::hven)
+target_compile_options(hven_qp_kernel_sets PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_kernel_sets PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_kernel_sets)
 
 ################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
