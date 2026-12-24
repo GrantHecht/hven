@@ -25,6 +25,7 @@ list(APPEND _hven_sqp_sources
     test_hs_sweeps.cpp
     test_ipqp_dispatch.cpp
     test_infeasibility_flag.cpp
+    test_inner_boundary.cpp
     test_iteration_telemetry.cpp
     test_lbfgs_damped.cpp
     test_linearized_infeasibility.cpp
@@ -118,6 +119,7 @@ hven_add_seam_executable(hven_sqp_seam_tests
     SOURCES
         ${_hven_sqp_kernel_seam_sources}
         seam/test_sqp_equality_basis_seams.cpp
+        seam/test_sqp_inner_boundary_seams.cpp
         seam/test_sqp_ladder_seams.cpp
         seam/test_sqp_optimal_answer_seams.cpp
         seam/test_sqp_polish_solve_seams.cpp

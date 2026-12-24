@@ -117,6 +117,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   `returned_best_iterate` true and `counters.restoration_entries` above 0 (under
   `common.return_best` `kOnAnyNonOptimal` the false `acceptable` returned the best iterate, whose
   `feasibility` is finite).
+- **Changed: a linear solve that the backend fails now throws `hven::BackendError`, not a plain
+  `std::runtime_error`.** A failure of the backend inside a solve with a finished factorization
+  (Pardiso's solve phase, or Accelerate's error report from it, for example when it cannot
+  allocate its workspace) left `IpmSolver::solve` as `std::runtime_error`, against the contract in
+  `hven/core/errors.h`; a failed analysis and a failed dense solve already threw `BackendError`.
+  The type is now `BackendError` there too, for `SqpSolver::solve` and for
+  `linear::SymmetricFactor` and its shared handles as well. `BackendError` derives from
+  `std::runtime_error` and the text is unchanged, so code that catches `std::runtime_error` still
+  works; code that catches `hven::Error` now sees this failure as well. `last_result()` holds the
+  interrupted solve, as after every exception. No solve that returned before is affected.
 - **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
   `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
   first one with every option at its default. When a phase
@@ -188,6 +198,29 @@ reads the first level-2 heading as the release's version. At the release it beco
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing
   answer was read all the same. The refusal is now respected: the solver goes on with all rows.
+- **Changed: an exception inside a QP subproblem solve is a failed subproblem, not the end of
+  `solve()`.** The code that solves a QP subproblem, sets redundant equality rows aside or builds
+  the quasi-Newton form throws when it refuses its input or cannot continue. That exception left
+  `SqpSolver::solve` as if you had passed something wrong. It is now answered as a numerical failure
+  of that inner solve: the solver takes the route such a failure always took (a retry, the relaxed
+  subproblem, feasibility restoration, or the end of the solve with `kNumericalError`), and the
+  engine concerned starts its next solve from nothing. `message` says how many inner solves ended
+  this way, where the first one was, and its text; they have no counter of their own, and the work
+  such a call did before it stopped is not in the counters. What your own code throws still reaches
+  you unchanged, the trace sink's exceptions included, and so do a `BackendError` that leaves a QP
+  engine, `std::bad_alloc` and the error of a QP dump file that cannot be written. The work in
+  `last_result()` after an exception is not complete either: the factorizations, analyses and
+  iterations of the subproblem that was interrupted are missing from it, as before this change. A
+  `BackendError` from the search for redundant equality rows, or from the solves behind their
+  multipliers and right-hand sides, used to be taken for "no redundant rows found" or for a refused
+  solve; it reaches you now too. A matrix that the backend refuses for its numbers is still such a
+  refusal, and the solve goes on with all rows. Such a matrix inside a QP subproblem could leave
+  `solve()` as a `BackendError`; the subproblem counts as failed now, as after the exceptions above.
+- **Changed: the SQP's iteration-limit message names the iterations spent in feasibility
+  restoration.** `max_iterations` counts them, `iterations` does not, so a solve could report 38
+  iterations and a limit of 100 without a word on the difference. The message now reads
+  `iteration limit reached (max_iterations = 100: 38 main iterations and 62 in restoration)`. A
+  solve without restoration iterations keeps the old text.
 - **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
   `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
   at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start

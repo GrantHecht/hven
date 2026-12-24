@@ -330,6 +330,11 @@ struct QpSolution {
     /// default (kUnverified, nothing established) where no producer wrote one. REPORTING ONLY:
     /// no solver decision reads it.
     QpSecondOrderReport second_order;
+
+    /// `x` is not the engine's: the call ended in an exception and gave no iterate, and a zero
+    /// step stands in for it (detail/sqp/inner_boundary.h). Nothing may be concluded from its
+    /// value: the decrease the model predicts for it and its length are NOT KNOWN, not 0.
+    bool x_stands_in = false;
 };
 
 /// The QP tier's one definition of NO MOTION: a step of inf-norm at most this moves nothing the

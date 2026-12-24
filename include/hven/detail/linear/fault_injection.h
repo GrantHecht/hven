@@ -45,6 +45,9 @@
 #ifdef HVEN_TESTING
 
 #include <cstdint>
+#include <stdexcept>
+
+#include <hven/core/errors.h>
 
 namespace hven::linear::detail::testing {
 
@@ -224,26 +227,51 @@ struct SparseSolveFaultInjector {
     }
 };
 
-// A THROWING SOLVE (BOTH backends; use sites at the top of SymmetricFactor::solve() and
-// solve_single(), symmetric_factor_mkl.cpp and symmetric_factor_accelerate.cpp, after the
-// solvability check). When active, the first `pass` solves run untouched, and every later one
-// throws std::runtime_error INSTEAD of running: the raw exception a platform session can raise
-// from a solve (the dense arm raises hven::BackendError, a std::runtime_error as well). It
-// exists because no input this repository can build makes a solve through a healthy factor
-// throw; the consumer is the SQP multiplier polish's rule that a failed factorization OR solve
-// is no proposal. Nothing is touched before the throw, so the factor's own state is exactly
-// what a real throwing solve leaves -- faithful for any consumer that only asks whether the
-// call returned.
+// A THROWING SOLVE (BOTH backends; use sites in symmetric_factor_mkl.cpp and
+// symmetric_factor_accelerate.cpp). When active, the first `pass` solves run untouched, and every
+// later one throws INSTEAD of running. The throw happens where a real one would, with the type a
+// real one has there:
+//   * sparse arm (visit_session): in place of the session's solve, the raw std::runtime_error the
+//     session raises. The adapter's backend_call is around it and makes it hven::BackendError, so
+//     a caller sees what a real failure shows, and a test sees whether the adapter does that. A
+//     solve through a shared Factorization handle passes here as well;
+//   * dense arm (visit_dense): at the top of SymmetricFactor::solve() and solve_single(), the
+//     hven::BackendError the dense session raises itself.
+// It exists because no input this repository can build makes a solve through a healthy factor
+// throw. Nothing of the backend is touched before the throw, so the factor's own state is exactly
+// what a real throwing solve leaves -- faithful for any consumer that only asks whether, and with
+// what type, the call ended.
 struct SolveThrowInjector {
     static inline bool active = false;
     static inline int pass = 0;
     // Read-out: solves that threw.
     static inline int thrown = 0;
+    static constexpr const char *kText = "injected solve failure (SolveThrowInjector)";
+
+    static void visit_session() {
+        if (fires()) {
+            throw std::runtime_error(kText);
+        }
+    }
+    static void visit_dense() {
+        if (fires()) {
+            throw hven::BackendError(kText);
+        }
+    }
 
     static void reset() {
         active = false;
         pass = 0;
         thrown = 0;
+    }
+
+  private:
+    static bool fires() {
+        if (!active || pass-- > 0) {
+            return false;
+        }
+        ++thrown;
+        return true;
     }
 };
 

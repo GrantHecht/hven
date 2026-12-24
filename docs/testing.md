@@ -1636,21 +1636,38 @@ reads are compiled only under `HVEN_TESTING`, which no production or ordinary te
 ## A tenth seam, on a throwing solve (stat-guard re-review fixes)
 
 `hven::linear::detail::testing::SolveThrowInjector` (`hven/detail/linear/fault_injection.h`),
-`#ifdef HVEN_TESTING` only, read at the top of `SymmetricFactor::solve()` and `solve_single()` in
-`symmetric_factor_mkl.cpp` and `symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the
-boundary, no MPL-derived session file touched, no `notices/` entry). Once `pass` solves have run
-untouched, every later solve throws `std::runtime_error` INSTEAD of running -- the raw exception a
-platform session can raise from a solve; the dense arm raises `BackendError`. No input this
-repository can build makes a solve through a healthy factor throw. Nothing is touched before the
-throw, so the factor's state is what a real throwing solve leaves; the injector is faithful for any
-consumer that asks only whether the call returned.
+`#ifdef HVEN_TESTING` only, read in `symmetric_factor_mkl.cpp` and
+`symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the boundary, no MPL-derived
+session file touched, no `notices/` entry). Once `pass` solves have run untouched, every later solve
+throws INSTEAD of running, where a real one would and with the type it has there:
 
-Its one consumer is the SQP multiplier polish (`detail::polish_stationarity_multipliers`): a failure
-of its factorization or of ANY of its refinement solves is no proposal and the guard's refusal
-stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_solve_seams.cpp`,
-`SqpPolishSolveSeam.*`, in `hven_sqp_seam_tests`, both dense policies, a throw at each of the
-three solves). Cost to production: none; the injector and its reads compile only under
-`HVEN_TESTING`.
+- on the sparse arm in place of the session's solve, INSIDE the adapter's `backend_call`, the raw
+  `std::runtime_error` a platform session raises. `backend_call` turns it into the `BackendError`
+  `core/errors.h` promises, so a caller sees what a real failure shows, and a test fails when that
+  translation is missing. The two shared solve bodies hold the read, so a solve through a shared
+  `Factorization` handle is reached too;
+- on the dense arm at the top of `SymmetricFactor::solve()` and `solve_single()`, the `BackendError`
+  the dense session raises itself.
+
+No input this repository can build makes a solve through a healthy factor throw. Nothing of the
+backend is touched before the throw, so the factor's state is what a real throwing solve leaves; the
+injector is faithful for any consumer that asks only whether, and with what type, the call ended.
+
+It has three consumers:
+
+- the adapter's own translation, the vector and the matrix entry each on its own
+  (`tests/linear/seam/test_fault_injection.cpp`, `SolveFailure.*`, in `hven_linear_seam_tests`);
+- both engines, at every linear solve of a small problem in turn: the failure leaves `solve()` as a
+  `BackendError`, `last_result()` holds the interrupted solve, and the SQP's inner boundary does not
+  answer it as a failed subproblem (`tests/solver/seam/test_backend_error_seams.cpp`,
+  `BackendErrorSeam.AFailedSolve*`, in `hven_solver_seam_tests`);
+- the SQP multiplier polish (`detail::polish_stationarity_multipliers`): a failure of its
+  factorization or of ANY of its refinement solves is no proposal and the guard's refusal stands,
+  never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_solve_seams.cpp`,
+  `SqpPolishSolveSeam.*`, in `hven_sqp_seam_tests`, both dense policies, a throw at each of the
+  three solves).
+
+Cost to production: none; the injector and its reads compile only under `HVEN_TESTING`.
 
 ## An eleventh seam, in the experimental-options registry: the registry probe (M8 step 7)
 
@@ -1954,6 +1971,33 @@ No input is known that has the kernel do any of this, and none whose reading fai
 let go, which the adapter refuses. **What it is not faithful for:** the state behind a changed
 result, the basis layer's above all, is that of the solve as it was. So a test may read what the adapter
 makes of the result and not how the kernel would go on from there.
+
+## An eighteenth seam, on the SQP driver's inner boundary (0.2.3)
+
+`InnerThrowSeam` (`hven/detail/sqp/inner_boundary_testing.h`) throws from inside one of the calls
+that `InnerPlace` names (`inner_boundary.h`): those the SQP driver makes into a QP engine, the
+equality basis or the quasi-Newton lift, before the call starts or after it has finished, in the
+main solve or in a restoration sub-solve. No small problem makes a sound engine throw at a chosen
+place. `tests/sqp/seam/test_sqp_inner_boundary_seams.cpp` throws at each of them and holds that
+nothing leaves `solve()`, that the message says so, that no infeasibility is claimed and that a
+claimed optimum is the problem's; that a `BackendError` thrown at each of them leaves `solve()`,
+unless it is the refusal of a matrix for its numbers (`src/kkt/numeric_refusal.h`); and
+that a walk which ended in an exception takes the rungs of the retry ladder that the same walk's own
+failure takes. The restoration sub-solve always runs the walk and sets no equality row aside, so it
+passes six of the places; the test holds which. How long the step would have been that an exception
+left missing is not known, so the ladder tries a smaller region for it also where the walk's own
+failure, with a short step, would not. The seam sits in the Apache-2.0 header that owns the
+boundary (`inner_boundary.h`), and a library built without `HVEN_TESTING` has no trace of it.
+
+FAITHFUL FOR: what the driver does with an exception, and the engine state a finished solve leaves.
+NOT FAITHFUL FOR: an engine stopped halfway through its own work. The state such an engine is left
+in is not constructed here; the boundary does not depend on it, because it discards all of it. Nor
+for an exception after a projection of the equality rows: `EqualityBasis::reduce` writes the
+subproblem last, and nothing that throws follows, so the tests throw before those calls only.
+
+That a factorization's refusal arrives as one is shown with `FactorizeFaultInjector`, which is
+faithful for the FIRST factorization of a session only. A refusal in the middle of a walk on the
+sparse arm, after factorizations that succeeded, is not constructed.
 
 ## The linear injectors through the public handles (M8)
 

@@ -810,6 +810,19 @@ class SsnEngine {
     // which is why it is a separate, named call rather than a default.
     void discard_deferred_certification();
 
+    // The last call ended in an exception its caller answers as a failed solve (the SQP driver's
+    // inner boundary, inner_boundary.h). Nothing that call may have touched is kept: a
+    // pending certification is dropped, the pattern cache is empty and the factor is a new one.
+    // The next solve() is cold.
+    void discard_state();
+
+    // Makes `out` the answer a failed factorization leaves: kNumericalError, `text` as its detail
+    // and no second-order report except the formulation a caller marked. The escape is kSingular
+    // and is counted here; an answer that has already escaped keeps the reason it was counted
+    // under. finish_deferred_certification() uses it, and so does a caller that answers an
+    // exception out of this engine as a failed solve.
+    static void write_failed_answer(SsnResult *out, std::string text);
+
     // Whether this engine owes a caller one of the two calls above.
     bool has_deferred_certification() const { return deferred_pending_; }
 

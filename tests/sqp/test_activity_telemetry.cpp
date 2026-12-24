@@ -117,6 +117,20 @@ TEST(ActivityTelemetry, OneRowEntersAndOneBoundSideLeavesReadsTwo) {
     EXPECT_EQ(row.active_upper_sides, 0);
 }
 
+TEST(ActivityTelemetry, AStepThatStandsInForAMissingOneHasNoNearRows) {
+    // The second row is met with a slack of 0 at the zero step: near, when that step is an
+    // engine's; not known, when it stands in for the one an exception left missing.
+    const QpProblem qp = row_box_qp(2, (Vec(2) << 5.0, 0.0).finished());
+    QpSolution qs;
+    qs.x = Vec::Zero(2);
+    qs.lambda_i = Vec::Zero(2);
+    qs.ineq_active = {false, false};
+    qs.bound_state = {BoundState::kFree, BoundState::kFree};
+    EXPECT_EQ(census(qp, qs).near_active_rows, 1);
+    qs.x_stands_in = true;
+    EXPECT_EQ(census(qp, qs).near_active_rows, 0);
+}
+
 TEST(ActivityTelemetry, ASideThatSwapsLowerForUpperCountsOnce) {
     // The rule is a PER-VARIABLE state change, not a two-element set edit: a
     // variable that crossed its box counts one, not two.

@@ -402,7 +402,12 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstMatRef RHS, MatRe
 #ifdef HVEN_TESTING
     record_config_thread_count(session);
 #endif
-    session.solve(rhs_buffer.data(), target, static_cast<Index>(X.cols()));
+    backend_call([&] {
+#ifdef HVEN_TESTING
+        detail::testing::SolveThrowInjector::visit_session();
+#endif
+        session.solve(rhs_buffer.data(), target, static_cast<Index>(X.cols()));
+    });
     const Index refined = static_cast<Index>(session.refinement_iters());
     detail::SolveTally::record(static_cast<Index>(X.cols()), refined);
 
@@ -434,7 +439,12 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstVecRef rhs, VecRe
 #ifdef HVEN_TESTING
     record_config_thread_count(session);
 #endif
-    session.solve(rhs_buffer.data(), x.data(), 1);
+    backend_call([&] {
+#ifdef HVEN_TESTING
+        detail::testing::SolveThrowInjector::visit_session();
+#endif
+        session.solve(rhs_buffer.data(), x.data(), 1);
+    });
     detail::SolveTally::record(1, static_cast<Index>(session.refinement_iters()));
 
     SolveInfo info;
@@ -953,10 +963,8 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
 SolveInfo SymmetricFactor::solve(ConstMatRef RHS, MatRef X) const {
     require_solvable("solve");
 #ifdef HVEN_TESTING
-    if (detail::testing::SolveThrowInjector::active &&
-        detail::testing::SolveThrowInjector::pass-- <= 0) {
-        ++detail::testing::SolveThrowInjector::thrown;
-        throw std::runtime_error("injected solve failure (SolveThrowInjector)");
+    if (dense_active_) {
+        detail::testing::SolveThrowInjector::visit_dense();
     }
 #endif
     const SolveInfo info = dense_active_ ? detail::run_dense_solve(*dense_, RHS, X, "solve")
@@ -979,10 +987,8 @@ SolveInfo SymmetricFactor::solve(ConstMatRef RHS, MatRef X) const {
 SolveInfo SymmetricFactor::solve_single(ConstVecRef rhs, VecRef x) const {
     require_solvable("solve");
 #ifdef HVEN_TESTING
-    if (detail::testing::SolveThrowInjector::active &&
-        detail::testing::SolveThrowInjector::pass-- <= 0) {
-        ++detail::testing::SolveThrowInjector::thrown;
-        throw std::runtime_error("injected solve failure (SolveThrowInjector)");
+    if (dense_active_) {
+        detail::testing::SolveThrowInjector::visit_dense();
     }
 #endif
     const SolveInfo info = dense_active_ ? detail::run_dense_solve(*dense_, rhs, x, "solve")

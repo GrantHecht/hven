@@ -9,9 +9,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
+#include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -19,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/stop.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
@@ -27,6 +32,7 @@
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
 #include "qp/support/qp_as_nlp_model.h"
@@ -876,7 +882,8 @@ TEST_F(ActiveSetKernelDriverSeams, AStopDuringTheKernelEndsTheSolve) {
     EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
 }
 
-// An input that the kernel does not take goes to the walk; any other exception leaves the solve.
+// An input that the kernel does not take goes to the walk, and so does a call that ends in any
+// other exception; the message names the latter. What passes the inner boundary leaves the solve.
 TEST_F(ActiveSetKernelDriverSeams, AnInputTheKernelRefusesGoesToTheWalk) {
     KernelSeam::on_result = [](int, KernelResult &) { throw std::invalid_argument("test"); };
     const Solved r = solve(hill(1.0), options());
@@ -884,7 +891,114 @@ TEST_F(ActiveSetKernelDriverSeams, AnInputTheKernelRefusesGoesToTheWalk) {
     EXPECT_GE(r.kernel.refused_other, 1);
     EXPECT_EQ(r.kernel.refused_other, r.kernel.asked);
     KernelSeam::on_result = [](int, KernelResult &) { throw std::runtime_error("test"); };
-    EXPECT_THROW((void)solve(hill(1.0), options()), std::runtime_error);
+    const Solved converted = solve(hill(1.0), options());
+    EXPECT_EQ(converted.status, SolveStatus::kOptimal);
+    EXPECT_NE(converted.message.find("ended in an exception"), std::string::npos);
+    EXPECT_GE(converted.kernel.refused_other, 1);
+    EXPECT_EQ(converted.kernel.refused_other, converted.kernel.asked);
+    KernelSeam::on_result = [](int, KernelResult &) { throw BackendError("test"); };
+    EXPECT_THROW((void)solve(hill(1.0), options()), BackendError);
+}
+
+// The solve with everything it writes about itself: the whole trace (every row of the path, every
+// subproblem, the counters) without what the clock says.
+struct Recorded {
+    Solved solved;
+    std::string trace;
+    std::string counters;
+    int kernel_calls = 0;
+};
+
+Recorded record(const NlpModel &m, int at_call, const std::function<void()> &throw_this) {
+    Recorded out;
+    KernelSeam::on_result = [&](int solves, KernelResult &) {
+        if (solves == 1 && out.kernel_calls++ == at_call) {
+            throw_this();
+        }
+    };
+    std::ostringstream text;
+    {
+        JsonLinesTraceSink sink(text);
+        SqpSolver s = solver(options());
+        s.attach_trace(&sink);
+        out.solved = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    }
+    KernelSeam::reset();
+    static const std::regex clock("\"[a-z_]*seconds\":[^,}]*");
+    out.trace = std::regex_replace(text.str(), clock, "");
+    std::ostringstream counters;
+    dump_counters(out.solved, counters);
+    out.counters = counters.str();
+    return out;
+}
+
+bool same_bits(double a, double b) {
+    return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+}
+bool same_bits(const Vec &a, const Vec &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (Index i = 0; i < a.size(); ++i) {
+        if (!same_bits(a(i), b(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A CALL THAT ENDS IN AN EXCEPTION IS AN ORDINARY REFUSAL AND NOTHING ELSE. The same call of the
+// same solve is ended in two ways: by the exception that the adapter itself answers with a refusal
+// (std::invalid_argument, after which it has forgotten its labels and its basis too), and by one
+// that is converted at the inner boundary. Each adds exactly one to `asked` and to
+// `refused_other`, and the two solves agree in all they return and in every line of the trace.
+// Left out: the clause of the message that names the converted call, and what the clock says.
+// The kernel's work counts are compared as well: neither end reports work of the call it ends.
+TEST_F(ActiveSetKernelDriverSeams, AConvertedExceptionIsAnOrdinaryRefusal) {
+    int compared = 0;
+    for (const int number : kDevelopmentSet) {
+        const auto m = make_hs(number);
+        for (const int at : {0, 1, 2, 5}) {
+            SCOPED_TRACE(::testing::Message() << "problem " << number << ", call " << at);
+            const Recorded refused =
+                record(*m.model, at, [] { throw std::invalid_argument("refused"); });
+            if (refused.kernel_calls <= at) {
+                break;
+            }
+            const Recorded converted =
+                record(*m.model, at, [] { throw std::runtime_error("converted"); });
+            ++compared;
+            const Solved &a = refused.solved;
+            const Solved &b = converted.solved;
+            EXPECT_EQ(refused.kernel_calls, converted.kernel_calls);
+            EXPECT_EQ(b.kernel.refused_other, 1);
+            EXPECT_EQ(a.kernel.refused_other, 1);
+            EXPECT_EQ(b.kernel.asked, converted.kernel_calls);
+            EXPECT_EQ(a.kernel.asked, b.kernel.asked);
+            EXPECT_EQ(a.kernel.iterations, b.kernel.iterations);
+            EXPECT_EQ(a.kernel.factorizations, b.kernel.factorizations);
+            EXPECT_EQ(a.status, b.status);
+            EXPECT_EQ(a.stop_reason, b.stop_reason);
+            EXPECT_EQ(a.infeasibility_certified, b.infeasibility_certified);
+            EXPECT_EQ(a.returned_best_iterate, b.returned_best_iterate);
+            EXPECT_EQ(a.iterations, b.iterations);
+            EXPECT_EQ(a.history.size(), b.history.size());
+            EXPECT_TRUE(same_bits(a.f, b.f));
+            EXPECT_TRUE(same_bits(a.x, b.x));
+            EXPECT_TRUE(same_bits(a.lambda, b.lambda));
+            EXPECT_TRUE(same_bits(a.z, b.z));
+            // The clause of the message, there and in the trace's last line, is all that differs.
+            const std::string clause = "; 1 inner solve ended in an exception (the QP subproblem's "
+                                       "active-set kernel solve: converted)";
+            EXPECT_EQ(b.message, a.message + clause);
+            std::string trace = converted.trace;
+            const std::size_t at_clause = trace.find(clause);
+            ASSERT_NE(at_clause, std::string::npos);
+            EXPECT_TRUE(refused.trace == trace.erase(at_clause, clause.size()));
+            EXPECT_EQ(refused.counters, converted.counters);
+        }
+    }
+    EXPECT_GE(compared, 23); // the first call of every problem at least
 }
 
 } // namespace

@@ -185,6 +185,14 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                            "inside the acceptable tolerances",
                            detail);
     case SolveStatus::kIterationLimit:
+        // The cap counts restoration iterations too; result.iterations does not.
+        if (result.counters.restoration_iters > 0) {
+            return fmt::format("iteration limit reached (max_iterations = {}: {} main iteration{} "
+                               "and {} in restoration)",
+                               effective_iteration_cap(common, budget), result.counters.major_iters,
+                               result.counters.major_iters == 1 ? "" : "s",
+                               result.counters.restoration_iters);
+        }
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
         if (reason == StopReason::kRestorationSecondOrderRefuted) {
@@ -233,7 +241,10 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         case StopReason::kNonFiniteIterate:
             return with_detail("numerical error", detail);
         case StopReason::kSubproblemFailure:
-            return "numerical error: the QP subproblem failed and its retry budget was spent";
+            // The detail: a subproblem that could not be built, which has no retry.
+            return detail.empty()
+                       ? "numerical error: the QP subproblem failed and its retry budget was spent"
+                       : with_detail("numerical error: the QP subproblem failed", detail);
         case StopReason::kRestorationRefused:
             return "numerical error: feasibility restoration was requested and could not be "
                    "serviced (a request from inside restoration, or the entry cap spent)";
@@ -283,11 +294,15 @@ std::string ipm_result_message(const SolveResult &result, StopReason reason,
 std::string sqp_result_message(const SqpResult &result, StopReason reason,
                                const std::string &detail, const SqpOptions &options,
                                const SolveBudget &budget, const std::string &unmeasured,
-                               const std::string &proved_distance) {
+                               const std::string &proved_distance,
+                               const std::string &inner_failures) {
     std::string message =
         sqp_status_message(result, reason, detail, options, budget, proved_distance);
     if (!unmeasured.empty()) {
         message += "; " + unmeasured;
+    }
+    if (!inner_failures.empty()) {
+        message += "; " + inner_failures;
     }
     return with_best_clause(std::move(message), result.returned_best_iterate);
 }

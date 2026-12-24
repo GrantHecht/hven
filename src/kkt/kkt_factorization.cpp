@@ -19,15 +19,11 @@
 
 #endif
 
-using namespace hven::detail;
+namespace hven::detail {
 
-namespace hven {
-
-namespace {
-
-// Reporting-only status categories: which warnings the ladder prints depends
-// on them, so each branch reproduces, verbatim, the categorization the engine
-// has always recorded for that backend's outcome codes.
+// The status categories. The ladder's warnings depend on them, so each branch reproduces, verbatim,
+// the categorization the engine has always recorded for that backend's outcome codes;
+// numeric_refusal.h tells a refused matrix from a failed backend by them.
 #ifdef USE_ACCELERATE_SPARSE
 Eigen::ComputationInfo computation_info_of(int backend_code) {
     // The dense arm's exactly singular report (kReport) is a numeric outcome,
@@ -67,7 +63,11 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
 }
 #endif
 
-} // namespace
+} // namespace hven::detail
+
+using namespace hven::detail;
+
+namespace hven {
 
 KktFactorization::KktFactorization() : KktFactorization(Options{}) {}
 

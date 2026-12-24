@@ -17,11 +17,13 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/types.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/linear/symmetric_factor.h>
@@ -139,6 +141,85 @@ TEST(FailedFactorizeEvidencePin, InertiaReportsNonObservedAfterAFailedFactorize)
     const FactorizeOutcome ok = factor.factorize(A); // injector disengaged
     ASSERT_EQ(ok.status, FactorizeOutcome::Status::kOk);
     EXPECT_EQ(factor.inertia().state, InertiaEvidence::State::kObserved);
+}
+
+// A FAILED SOLVE IS A BackendError (core/errors.h), on every entry. A session reports it as a raw
+// std::runtime_error; SolveThrowInjector raises that in the session's place, and the adapter has to
+// translate it with the text unchanged. The vector and the matrix right-hand side go through a
+// solve body of their own, so each has a test of its own; the shared handle uses the same bodies.
+using SolveThrow = hven::linear::detail::testing::SolveThrowInjector;
+
+struct SolveThrowGuard {
+    SolveThrowGuard() {
+        SolveThrow::reset();
+        SolveThrow::active = true;
+    }
+    ~SolveThrowGuard() { SolveThrow::reset(); }
+
+    SolveThrowGuard(const SolveThrowGuard &) = delete;
+    SolveThrowGuard &operator=(const SolveThrowGuard &) = delete;
+};
+
+template <class Rhs, class Solver> void expect_backend_error_from(const Solver &solver, Rhs b) {
+    Rhs x = b;
+    {
+        const SolveThrowGuard guard;
+        try {
+            solver.solve(b, x);
+            ADD_FAILURE() << "the injected failure did not leave solve()";
+        } catch (const hven::BackendError &e) {
+            EXPECT_EQ(std::string(e.what()), SolveThrow::kText);
+        } catch (const std::exception &e) {
+            ADD_FAILURE() << "not a BackendError: " << e.what();
+        }
+        EXPECT_EQ(SolveThrow::thrown, 1);
+    }
+    // The factorization is still there and solves.
+    solver.solve(b, x);
+    EXPECT_TRUE((Mat(spd3()) * x - b).cwiseAbs().maxCoeff() < 1e-12);
+}
+
+struct SolveFailure : ::testing::TestWithParam<hven::linear::DensePolicy> {
+    SymmetricFactor factor{[] {
+        SymmetricFactor::Options o;
+        o.dense_policy = GetParam();
+        return o;
+    }()};
+    void SetUp() override {
+        const SpMatRM A = upper_csr(spd3());
+        factor.analyze(A);
+        ASSERT_EQ(factor.factorize(A).status, FactorizeOutcome::Status::kOk);
+    }
+};
+
+TEST_P(SolveFailure, OfAVectorIsABackendError) {
+    expect_backend_error_from<Vec>(factor, Vec::Ones(3));
+    EXPECT_EQ(factor.counters().solve_count, 1) << "the failed solve is not counted";
+}
+
+TEST_P(SolveFailure, OfAMatrixIsABackendError) {
+    expect_backend_error_from<Mat>(factor, Mat::Identity(3, 2));
+    EXPECT_EQ(factor.counters().solve_count, 1) << "the failed solve is not counted";
+}
+
+INSTANTIATE_TEST_SUITE_P(BothArms, SolveFailure,
+                         ::testing::Values(hven::linear::DensePolicy::kNever,
+                                           hven::linear::DensePolicy::kAlways),
+                         [](const auto &arm) {
+                             return arm.param == hven::linear::DensePolicy::kNever ? "Sparse"
+                                                                                   : "Dense";
+                         });
+
+TEST(SolveFailureOfASharedHandle, IsABackendError) {
+    SymmetricFactor::Options o;
+    o.dense_policy = hven::linear::DensePolicy::kNever;
+    SymmetricFactor factor{o};
+    const SpMatRM A = upper_csr(spd3());
+    factor.analyze(A);
+    ASSERT_EQ(factor.factorize(A).status, FactorizeOutcome::Status::kOk);
+    const auto handle = factor.share();
+    expect_backend_error_from<Vec>(*handle, Vec::Ones(3));
+    expect_backend_error_from<Mat>(*handle, Mat::Identity(3, 2));
 }
 
 // The dense arm's fallback: a dense-selected engine whose dense attempt finds

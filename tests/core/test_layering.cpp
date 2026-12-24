@@ -950,3 +950,49 @@ TEST(Layering, KnownForwardDeclarationsStillOccur) {
                            << "' upward: remove its kKnownForward entry (" << k.why << ")";
     }
 }
+
+// THE TYPE THAT IS NOT INSTALLED (src/kkt/numeric_refusal.h): a consumer sees the BackendError it
+// derives from. No installed file names it, nothing of src/ is installed, and its own header says
+// so. In src/ the factorization that throws it and the two places that ask are the only users.
+TEST(Layering, TheTypeOfARefusedMatrixIsNotInstalled) {
+    const auto text_of = [](const std::filesystem::path &p) {
+        std::ifstream in(p, std::ios::binary);
+        EXPECT_TRUE(in.good()) << "could not open " << p.string();
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto users_under = [&](const std::filesystem::path &dir) {
+        std::vector<std::string> out;
+        for (const auto &e : std::filesystem::recursive_directory_iterator(dir)) {
+            const auto ext = e.path().extension();
+            if (!e.is_regular_file() || (ext != ".h" && ext != ".cpp" && ext != ".in")) {
+                continue;
+            }
+            const std::string text = text_of(e.path());
+            if (text.find("NumericRefusal") != std::string::npos ||
+                text.find("#include \"../kkt/numeric_refusal.h\"") != std::string::npos) {
+                out.push_back(normalised(std::filesystem::relative(e.path(), dir).string()));
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    const std::filesystem::path src(HVEN_SRC_ROOT);
+    EXPECT_EQ(users_under(HVEN_INCLUDE_ROOT), std::vector<std::string>{});
+    EXPECT_EQ(users_under(src),
+              (std::vector<std::string>{"kkt/kkt_factor.cpp", "kkt/numeric_refusal.h",
+                                        "sqp/equality_basis.cpp", "sqp/inner_boundary.cpp"}));
+    EXPECT_NE(text_of(src / "kkt/numeric_refusal.h")
+                  .find("not in the installed set, and consumers never catch the type"),
+              std::string::npos);
+    // The install rules: one that names a path of src/ would install it.
+    const std::string rules = text_of(src.parent_path() / "CMakeLists.txt");
+    int commands = 0;
+    for (std::size_t at = rules.find("\ninstall("); at != std::string::npos;
+         at = rules.find("\ninstall(", at + 1)) {
+        ++commands;
+        const std::string command = rules.substr(at, rules.find(")\n", at) - at);
+        EXPECT_EQ(command.find("src/"), std::string::npos) << command;
+        EXPECT_EQ(command.find("DIRECTORY src"), std::string::npos) << command;
+    }
+    EXPECT_GE(commands, 5) << "premise: the install rules were found";
+}

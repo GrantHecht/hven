@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,8 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/matching_scaling.h>
+
+#include "numeric_refusal.h"
 
 namespace hven::detail {
 
@@ -230,9 +233,13 @@ void analyze_if_needed(KktFactor &k, const SpMatRM &K, const AnalysisDecision &d
 }
 
 [[noreturn]] void throw_failed(const hven::linear::FactorizeOutcome &outcome) {
-    throw hven::BackendError(
+    const std::string what =
         fmt::format("KktFactor::factorize_checked: factorization failed, backend error {}",
-                    outcome.backend_code));
+                    outcome.backend_code);
+    if (refused_for_its_numbers(outcome)) {
+        throw NumericRefusal(what);
+    }
+    throw hven::BackendError(what);
 }
 
 void clear_shift_marker(KktFactor &k) {

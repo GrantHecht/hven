@@ -182,6 +182,7 @@ target_sources(hven PRIVATE
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
     sqp/globalization/soc_elastic_restoration.cpp   # one TU for the three step-recovery tiers
     sqp/globalization/second_order_certificate.cpp  # the restoration certificate's second-order check
+    sqp/inner_boundary.cpp  # the driver's calls into the QP engines: which exceptions pass
     sqp/problem_scaling.cpp
     sqp/qp_inexact_acceptance.cpp  # the driver's one acceptance rule for a kInexact QP answer
     sqp/quasi_newton/lbfgs_damped.cpp
@@ -310,9 +311,10 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 94. The strict floating-point TUs are sources of hven_strict_fp and never see
+# Current count: 95. The strict floating-point TUs are sources of hven_strict_fp and never see
 # the PCH; the history below predates that and counts four of them as sources of this target.
-# (linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
+# (the SQP inner boundary added sqp/inner_boundary.cpp, OUT of the PCH on the unmeasured-default
+# footing: it runs when an inner solve has thrown; linearized infeasibility added sqp/globalization/linearized_infeasibility.cpp,
 # OUT of the PCH on the unmeasured-default footing: it runs at most once per solve, at an infeasible
 # exit; qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
@@ -351,7 +353,7 @@ endif()
 # model/bound_digest.cpp, OUT of the PCH on the unmeasured-default footing). Every source since the 29th has stayed OUT
 # of the PCH on the unmeasured-default footing; the per-source history is in docs/build.md,
 # "History: the source count".
-set(_hven_expected_source_count 94)
+set(_hven_expected_source_count 95)
 if(HVEN_FP_MODE STREQUAL "FAST")
     list(LENGTH _hven_qp_kernel_sources _hven_qp_kernel_source_count)
     math(EXPR _hven_expected_source_count

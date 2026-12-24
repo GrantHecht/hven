@@ -4484,6 +4484,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     return out;
 }
 
+void QpEngine::discard_state() const {
+    border_valid_ = false;
+    dump_tag_.site = QpDumpTag{}.site;
+    border_ = std::make_shared<BorderState>(threads_, dense_policy_);
+}
+
 Vec QpEngine::start_center(const QpProblem &qp, const QpSolution *seed, WorkingSet &ws) {
     const Index n = qp.n();
     const bool seed_x = seed != nullptr && seed->x.size() == n;
