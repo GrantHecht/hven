@@ -1244,6 +1244,9 @@ class IpmSolverImpl {
     // The assembly buffer, the sparse symmetric factor driving it, and the
     // evidence projection the inertia machinery reads (kkt_factorization.h).
     KktFactorization kkt_sol_;
+    // The backend HAS analyzed the pattern in the buffer. Set by init_impl after the analysis and
+    // never before it: whatever leaves a solve earlier, an exception of the model included, leaves
+    // this false and the next solve analyzes.
     bool qp_analyzed_ = false;
 
     // The structure epoch the KKT sparsity analysis was laid against, and whether
@@ -2023,7 +2026,10 @@ class IpmSolverImpl {
                                      double base_prox, double dual_shift, bool &exhausted,
                                      bool &dc_applied);
 
-    bool claim_kkt_analysis();
+    /// True when the entry factorization has to run the backend's symbolic analysis: there is
+    /// none for the pattern in the buffer (qp_analyzed_), or `linear.force_analysis` asks for one.
+    /// Asks only; init_impl moves the mark, once the analysis has run.
+    bool kkt_analysis_due() const;
 
     void ensure_solver_initialized();
 

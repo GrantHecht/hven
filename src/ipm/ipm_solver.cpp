@@ -281,14 +281,8 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
 
 // KKT matrix analysis
 
-bool hven::detail::IpmSolverImpl::claim_kkt_analysis() {
-    bool docompute = true;
-    if (this->qp_analyzed_ && !(opts_.linear.force_analysis)) {
-        docompute = false;
-    } else {
-        this->qp_analyzed_ = true;
-    }
-    return docompute;
+bool hven::detail::IpmSolverImpl::kkt_analysis_due() const {
+    return !this->qp_analyzed_ || opts_.linear.force_analysis;
 }
 
 // Release
@@ -1064,6 +1058,12 @@ void hven::detail::IpmSolverImpl::transcribe_bound_program() {
     this->bound_duals_ = BoundDualState{};
     this->result_.z.resize(0);
     this->clear_reported_constraint_blocks();
+
+    // The analysis in hand is given up before the factor, the dimensions and the
+    // buffer it describes are replaced: owner id 0 matches no program, so a throw
+    // on the way leaves the next solve to transcribe again, whichever program it
+    // is handed. analyze_kkt_sparsity() issues the new id last.
+    this->analyzed_owner_id_ = 0;
     this->refresh_nlp_dimensions();
 
     // acceptance_/mechanism_/governor_/recovery_ are rebuilt from the options by
@@ -1137,15 +1137,16 @@ void hven::detail::IpmSolverImpl::clear_reported_constraint_blocks() {
 // no retained address to compare and a new program may sit where an old one
 // did.
 bool hven::detail::IpmSolverImpl::kkt_pattern_is_analyzed(const NonLinearProgram &model) const {
-    return this->analysis_matches(model) && !this->qp_params_dirty_;
+    return this->qp_analyzed_ && this->analysis_matches(model) && !this->qp_params_dirty_;
 }
 
-// The same question the entry asks, without the option-staleness conjunct: is
-// the analysis in hand the one THIS program's current structure was laid
-// against? Split out because the entry has to distinguish "a different program"
-// (which must be transcribed) from "the same program under stale backend
-// options" (which must be re-transcribed too, but for a different reason worth
-// keeping separable).
+// The same question the entry asks, without the option-staleness conjunct and
+// without asking whether the backend has analyzed the pattern yet: is the pattern
+// in hand the one THIS program's current structure was laid against? Split out
+// because the entry has to distinguish "a different program" (which must be
+// transcribed) from "the same program under stale backend options" or "a pattern
+// nobody analyzed" (which must be re-transcribed too, but for reasons worth
+// keeping separable), and because a solve asks it between the lay and the analysis.
 bool hven::detail::IpmSolverImpl::analysis_matches(const NonLinearProgram &model) const {
     // THE FOURTH CONJUNCT IS AN OWNER ID, NOT AN ADDRESS.
     // An earlier version compared `model.bound_kkt_destination()` against this solver's
@@ -7415,11 +7416,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     if (!failure.empty()) [[unlikely]] {
         this->pending_entry_failure_ = std::move(failure);
         this->pending_entry_factorization_failed_ = false;
-        // Nothing was analyzed: a claimed analysis is handed back, so the next
-        // solve on this solver analyzes afresh instead of refactorizing a
-        // pattern nobody analyzed.
-        if (docompute)
-            this->qp_analyzed_ = false;
         kktt.stop();
         this->result_.timing.preprocessing_seconds +=
             double(kktt.count<std::chrono::microseconds>()) / 1000000.0;
@@ -7477,10 +7473,26 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // nothing between here and there writes to the console: no message site
     // lives in this function.
 
-    if (docompute)
+    if (docompute) {
+        // THE MARK FOLLOWS THE ANALYSIS. It is down while the backend works and goes
+        // up only below, on a factorization that has one. A call that left before
+        // this line -- the model threw, or the start point was refused -- never
+        // touched it, so the next solve analyzes instead of refactorizing a pattern
+        // nobody analyzed.
+        this->qp_analyzed_ = false;
         this->kkt_sol_.compute();
-    else
+    } else {
         this->kkt_sol_.refactorize(this->kkt_pattern_check());
+    }
+    // A dense-arm singular report (DenseSingularPolicy::kReport): the system is
+    // singular, which is an answer of this system, not a failed factorization.
+    const bool dense_singular = this->kkt_sol_.info() == Eigen::NumericalIssue &&
+                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense &&
+                                this->kkt_sol_.inertia_evidence().numerically_singular;
+    const bool entry_factorization_failed =
+        this->kkt_sol_.info() != Eigen::Success && !dense_singular;
+    if (docompute)
+        this->qp_analyzed_ = !entry_factorization_failed;
     kktt.stop();
 
     double pretime = double(kktt.count<std::chrono::microseconds>()) / 1000000.0;
@@ -7515,20 +7527,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // skipped and the failure left for the phase's first iterate, which ends
     // the phase kNumericalError at the (finite) point it evaluates there.
     //
-    // Except a dense-arm singular report (DenseSingularPolicy::kReport): the
-    // system is singular, which is this system's one singular rule's case
-    // below, so it takes that rule's answer instead.
-    const bool dense_singular = this->kkt_sol_.info() == Eigen::NumericalIssue &&
-                                this->kkt_sol_.arm() == hven::linear::FactorArm::kDense &&
-                                this->kkt_sol_.inertia_evidence().numerically_singular;
-    if (this->kkt_sol_.info() != Eigen::Success && !dense_singular) [[unlikely]] {
+    // Except a dense-arm singular report: that is this system's one singular
+    // rule's case below, so it takes that rule's answer instead.
+    if (entry_factorization_failed) [[unlikely]] {
         this->phase_kkt_info_ = this->kkt_sol_.info();
         this->pending_entry_failure_ = fmt::format(
             "the initial KKT factorization failed ({}); no step can be computed",
             this->kkt_sol_.info() == Eigen::NumericalIssue ? "numerical issue" : "backend error");
         this->pending_entry_factorization_failed_ = true;
-        if (docompute)
-            this->qp_analyzed_ = false;
         return XSL;
     }
 
@@ -8550,10 +8556,11 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // through the program's own identity rather than through a retained
     // pointer. A different program, a bumped epoch, a changed treatment, or a
     // transcription-time option replaced since the last analysis all
-    // re-transcribe.
+    // re-transcribe, and so does a pattern whose analysis never ran because the
+    // solve that laid it ended first.
     const Index analyses_before = this->kkt_analysis_count_;
     this->analyses_at_entry_ = analyses_before;
-    if (!this->analysis_matches(model) || this->qp_params_dirty_) {
+    if (!this->kkt_pattern_is_analyzed(model)) {
         this->transcribe_bound_program();
     }
 
@@ -8964,7 +8971,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     }
 
-    bool docompute = claim_kkt_analysis();
+    const bool docompute = this->kkt_analysis_due();
     Eigen::VectorXd XSL = this->init_impl(x_solver, opts_.barrier_initial, docompute);
 
     // ONE REPORT PER REQUESTED PHASE, in order, INCLUDING the ones that do not

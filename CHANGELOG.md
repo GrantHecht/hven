@@ -148,6 +148,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   ([getting-started.md](docs/getting-started.md), item 37 of
   [known-limitations.md](docs/known-limitations.md)). The repaired defaults are a defence, not a
   promise.
+- **Fixed: when the model threw at the start point of an `IpmSolver`'s first solve, every later
+  solve of that problem on that solver threw too** (`std::logic_error`, "called before analyze()"),
+  although a solver stays valid after an exception. The next solve now runs as on a new solver, and
+  `kkt_pattern_is_analyzed` no longer reports the unfinished analysis as done. The same held for the
+  first solve after anything that makes the solver analyze again: a changed set of fixed variables
+  or finite bounds, a changed `linear` option other than `linear.dense_policy`, another `Problem`.
+  `SqpSolver` was not affected.
+
 - **Fixed: a solve could end `optimal` or `acceptable` at an infeasible point, or at a feasible
   point that is not stationary, right after it entered feasibility restoration.** A nested
   restoration phase (`advanced.restoration_mode` `kL1Nested`, the default) starts with auxiliary

@@ -1630,6 +1630,39 @@ TEST(TraceUnwind, AThrowingSolveLeavesTheConsoleSinkCleanForTheNextSolve) {
     }
 }
 
+// --- a throw before the first analysis -----------------------------------------------------
+
+// A first solve whose model throws at the start point leaves the solver valid (core/errors.h): the
+// next solve is the one a new solver would make. The interior-point engine used to count its first
+// symbolic analysis as done before the start point was evaluated, and every later solve on that
+// solver threw std::logic_error from the factorization.
+TEST(ThrowAtTheFirstStartPoint, TheNextSolveOnTheSameSolverIsANewSolversSolve) {
+    for (const Callback where :
+         {Callback::kObjective, Callback::kGradient, Callback::kConstraints, Callback::kJacobian}) {
+        for (const Fault fault : {Fault::kEvaluationError, Fault::kForeign}) {
+            SCOPED_TRACE(testing::Message() << "callback " << static_cast<int>(where) << ", fault "
+                                            << static_cast<int>(fault));
+            auto nlp = std::make_shared<FaultyHs071>();
+            nlp->where = where;
+            nlp->fault = fault;
+            nlp->fire_at = 1;
+            Problem problem(nlp);
+            IpmSolver solver(quiet_ipm());
+            EXPECT_ANY_THROW((void)solver.solve(problem, hs071_start()));
+            ASSERT_EQ(nlp->fired, 1);
+            nlp->fault = Fault::kNone;
+            IpmResult again;
+            ASSERT_NO_THROW(again = solver.solve(problem, hs071_start()));
+            Problem fresh_problem(std::make_shared<FaultyHs071>());
+            IpmSolver fresh(quiet_ipm());
+            const IpmResult want = fresh.solve(fresh_problem, hs071_start());
+            EXPECT_EQ(again.status, SolveStatus::kOptimal);
+            EXPECT_EQ(again.iterations, want.iterations);
+            EXPECT_EQ(again.x, want.x);
+        }
+    }
+}
+
 // --- the non-finite abort with no sink attached (sink cleanup, no sink attached)
 // ----------------------------
 
