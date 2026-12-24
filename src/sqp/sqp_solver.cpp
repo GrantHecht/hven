@@ -9398,9 +9398,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // THE SECOND-ORDER CERTIFICATE
     // (detail/sqp/globalization/second_order_certificate.h, whose note and the design note
     // docs/notes/2026-12-ainf-second-order-certificate.md are the argument). kInfeasible
-    // with StopReason::kNone stands for a local MINIMIZER of the violation h; the sub-solve's
-    // kOptimal is first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at
-    // saddles and maxima of h). ORDER: the existing first-order certificate gate runs FIRST -- the
+    // with StopReason::kNone says that the point is STATIONARY for the violation h, to the
+    // tolerance, and that this check did not refute it; never that h has a local minimum there. The
+    // first-order gate alone also passes saddles and maxima of h (FLETCHER, LOOTSMA, HS88, HS92
+    // ended at such points). ORDER: the existing first-order certificate gate runs FIRST -- the
     // certificate-claim test and `feasibility_subsolve_certifies` -- and the check runs only at a
     // point that passes it, so never at a point stationary only for h + the proximity term.
     // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a

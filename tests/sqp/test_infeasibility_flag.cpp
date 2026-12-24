@@ -108,12 +108,14 @@ bool says(const SqpResult &r, const std::string &words) {
 }
 constexpr const char *kCertified =
     "locally infeasible (certified: the constraints linearized at the returned point have no "
-    "solution within the variable bounds";
+    "solution within the variable bounds; if the constraints are nonlinear, the problem may still "
+    "have a feasible point, and another start point may find it";
 constexpr const char *kStationary =
     "locally infeasible (uncertified: restoration reached a stationary point of the infeasibility "
     "measure, to first order within the tolerance; it was not proved, with a margin for rounding "
     "errors, that the constraints linearized at the returned point have no solution within the "
     "variable bounds";
+constexpr const char *kStillOpen = "; the problem may still have a feasible point)";
 
 /// 1 - x/1e6 <= 0 from 0: feasible (x = 1e6), with a slope below the phase's tolerance.
 Model small_slope(double bound = kInf) {
@@ -143,6 +145,7 @@ TEST(InfeasibilityFlag, TheSameRowUnderARealBoundIsCertified) {
     EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_TRUE(says(r, kCertified)) << r.message;
     EXPECT_FALSE(says(r, "moves at least one variable")) << r.message;
+    EXPECT_FALSE(says(r, kStillOpen)) << r.message;
 }
 
 TEST(InfeasibilityFlag, AFlatFeasibleRowWithinWideBoundsIsNotCertified) {
@@ -280,6 +283,7 @@ TEST(InfeasibilityFlag, SpeaksOfTheLinearizationAndNotOfTheProblem) {
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << "the premise: the solve ends there";
     EXPECT_LE(r.x.lpNorm<Eigen::Infinity>(), 1e-6);
     EXPECT_TRUE(r.infeasibility_certified) << r.message;
+    EXPECT_TRUE(says(r, kCertified)) << "the message says what is left open: " << r.message;
 }
 
 /// 3 - 3x + s <= 0, twice 1.45x + x^2/4 + s <= 0 and t (1.3x + x^2) <= 0 from 0.5. For x in (0, 1)
@@ -326,6 +330,7 @@ TEST(InfeasibilityFlag, AnUnprovedExitStillReturnsTheRestoredPoint) {
     EXPECT_NEAR(r.feasibility, 2.704491, 1e-4);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     EXPECT_TRUE(says(r, kStationary)) << r.message;
+    EXPECT_TRUE(says(r, kStillOpen)) << r.message;
 }
 
 TEST(InfeasibilityFlag, NothingIsClaimedWhenTheEntryPointIsPutBack) {

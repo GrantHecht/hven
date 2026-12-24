@@ -66,7 +66,10 @@ elastic ladder inside the QP tier (rho escalation over relaxed subproblems,
 feasibility restoration phase (a nested solve of an infeasibility measure,
 bounded by `advanced.max_restoration_entries`, default 10) which, when it
 ends at a stationary point of the violation that is still infeasible, returns
-`SolveStatus::kInfeasible` with `SolveResult::infeasibility_certified == true`.
+`SolveStatus::kInfeasible`. `SolveResult::infeasibility_certified` is then true only
+if the constraints linearized at that point were also proved to have no solution
+within the variable bounds; for nonlinear constraints that is in general no proof
+that the problem has no feasible point ([statuses.md](../statuses.md#kinfeasible-certified-or-not)).
 Neither takes an elastic weight option. Both are automatic; there is no
 switch to force "elastic mode from the start".
 
@@ -267,8 +270,8 @@ SNOPT user guide:
 | --- | --- |
 | `kOptimal` | finished successfully (optimality conditions satisfied) |
 | `kAcceptable` | reported by the SQP engine only when a failure exit returns a point inside the acceptable tier (`termination.acceptable_*_tol`, each read as the larger of it and its convergence tolerance; on a scaled solve also in the caller's units); the stop reason is then `kNone` and the message names the exit. Also a converged point that misses `optimality_tol` at the returned multipliers and is inside that tier |
-| `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). `SolveResult::infeasibility_second_order` says whether the point also passed hven's second-order check (`kPassed`, exact second derivatives only, to the check's stated tolerance) or the certificate is first-order only (`kLimited`, what SNOPT itself reports; always the case under quasi-Newton second derivatives) |
-| `kInfeasible`, not certified (`kSubproblemFailure`) | infeasible family, weaker: no claim about the model. |
+| `kInfeasible`, stop reason `kNone` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). hven does not claim a minimum: the point is stationary for the violation, to a tolerance. `SolveResult::infeasibility_second_order` says whether it also passed hven's second-order check (`kPassed`, to the check's stated tolerance) or the evidence is first-order only (`kLimited`, what SNOPT itself reports; under quasi-Newton second derivatives always, unless the point has no critical direction). `infeasibility_certified == true` adds a proof that the constraints linearized at the point have no solution within the variable bounds; for nonlinear constraints that is in general no proof about the problem |
+| `kInfeasible`, stop reason `kSubproblemFailure` (never certified) | infeasible family, weaker: no claim about the model. |
 | `kNumericalError` with `kRestorationSecondOrderRefuted` | no claim about the model: hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. |
 | `kIterationLimit` | iteration limit reached (major) |
 | `kWorkLimit` | iteration/work limit family (minor-iteration budget or factorization cap) |

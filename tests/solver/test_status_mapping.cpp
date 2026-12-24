@@ -312,16 +312,21 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kAcceptable, StopReason::kNone, "qp stalled"),
                     "acceptable tolerances: qp stalled"));
 
-    // kInfeasible: the certified cause and the uncertified ones, each in its own words.
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{},
-                            SolveBudget{}, false, true),
-                    "(certified: the constraints linearized at the returned point have no solution "
-                    "within the variable bounds"));
+    // kInfeasible: the certified cause and the uncertified ones, each in its own words. Both say
+    // that a feasible point is not ruled out: the proof is one about the linearized constraints.
+    EXPECT_EQ(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{}, SolveBudget{},
+                      false, true),
+              "locally infeasible (certified: the constraints linearized at the returned point "
+              "have no solution within the variable bounds; if the constraints are nonlinear, the "
+              "problem may still have a feasible point, and another start point may find it)");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
                     "QP subproblem is infeasible"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible),
-                    "(uncertified: restoration reached a stationary point of the infeasibility "
-                    "measure"));
+    EXPECT_EQ(sqp_msg(SolveStatus::kInfeasible),
+              "locally infeasible (uncertified: restoration reached a stationary point of the "
+              "infeasibility measure, to first order within the tolerance; it was not proved, with "
+              "a margin for rounding errors, that the constraints linearized at the returned point "
+              "have no solution within the variable bounds; the problem may still have a feasible "
+              "point)");
 
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
