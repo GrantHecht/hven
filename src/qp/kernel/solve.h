@@ -110,6 +110,7 @@ struct SolveVectors {
     // Of the start and the end of a solve.
     std::vector<double> given_;
     std::vector<LabelState> chosen_;
+    StartingLabels labels_; // the start's
     std::vector<double> report_lower_;
     std::vector<double> report_upper_;
     std::vector<cert::Standing> before_;
@@ -124,8 +125,8 @@ struct SolveVectors {
                         activity_, cost_, violated_, beyond_, held_, rhs_, row_side_, row_mark_,
                         pi_, by_position_, rate_, d_, x_new_, deviation_, box_lower_, box_upper_,
                         clamped_, sides_, sides_at_, breakpoints_, change_, candidates_, given_,
-                        chosen_, report_lower_, report_upper_, before_, now_, tested_y_, tested_z_,
-                        free_);
+                        chosen_, labels_.state, labels_.side, report_lower_, report_upper_, before_,
+                        now_, tested_y_, tested_z_, free_);
     }
 };
 

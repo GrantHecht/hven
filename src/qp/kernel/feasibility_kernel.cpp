@@ -247,8 +247,12 @@ bool Solve::set_start(const KernelStart &start) {
         }
         x_[at(j)] = inside(x_[at(j)], p_.lower[at(j)], p_.upper[at(j)]);
     }
-    StartingLabels labels =
-        start.kind == StartKind::kCold ? cold_crash(p_.matrix(), p_.box(), x_) : start.labels;
+    StartingLabels &labels = labels_;
+    if (start.kind == StartKind::kCold) {
+        labels = cold_crash(p_.matrix(), p_.box(), x_);
+    } else {
+        labels = start.labels;
+    }
     BasisReason failure = BasisReason::kNone;
     if (start.kind == StartKind::kSeeded) {
         // A side that does not exist, or that the trust region cut off, is not held.

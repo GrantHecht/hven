@@ -28,7 +28,8 @@ class Solves {
   public:
     // `moved`: a label that moves and is not in the factor, or -1.
     Solves(const DirectionSystem &s, std::span<const double> d, Index moved)
-        : s_(s), n_(at(s.a.cols())), m_(at(s.a.rows)) {
+        : s_(s), n_(at(s.a.cols())), m_(at(s.a.rows)), work_(s.work != nullptr ? *s.work : own_),
+          next_(work_.next) {
         const std::span<const Index> reduced = s.factor.labels();
         if (at(s.h.n) != n_ || d.size() != n_ + m_) {
             throw std::invalid_argument(
@@ -66,7 +67,8 @@ class Solves {
     DirectionReason whole(std::span<const double> u, Index moved, double entry,
                           std::span<const double> rows = {}) {
         std::fill(next_.begin(), next_.end(), 0.0);
-        std::vector<double> rhs(rows.begin(), rows.end());
+        std::vector<double> &rhs = work_.rhs;
+        rhs.assign(rows.begin(), rows.end());
         rhs.resize(m_, 0.0);
         const auto put = [&](Index l, double v) {
             next_[at(l)] = v;
@@ -110,7 +112,8 @@ class Solves {
     // H v by label; that of a slack is 0. False: not finite.
     [[nodiscard]] bool product(std::span<const double> v, std::vector<double> &out) const {
         out.assign(n_ + m_, 0.0);
-        std::vector<double> error(n_);
+        std::vector<double> &error = work_.error;
+        error.assign(n_, 0.0);
         return cert::hessian_product_with_bound(s_.h, v.first(n_), std::span(out).first(n_), error);
     }
 
@@ -119,6 +122,7 @@ class Solves {
     }
 
     [[nodiscard]] std::vector<double> &direction() { return next_; }
+    [[nodiscard]] DirectionWork &work() { return work_; }
     [[nodiscard]] std::size_t structurals() const { return n_; }
     [[nodiscard]] std::size_t rows() const { return m_; }
 
@@ -135,7 +139,9 @@ class Solves {
     std::size_t n_;
     std::size_t m_;
     BasicLabels began_;
-    std::vector<double> next_; // by label
+    DirectionWork own_;
+    DirectionWork &work_;
+    std::vector<double> &next_; // by label
 };
 
 // The result goes to the caller only if there is one.
@@ -177,7 +183,8 @@ DirectionReason newton_direction(const DirectionSystem &s, std::span<const doubl
     if (!s.factor.stands()) {
         return DirectionReason::kNoFactor;
     }
-    std::vector<double> u;
+    std::vector<double> &u = solves.work().reduced;
+    u.clear();
     for (const Index l : s.factor.labels()) {
         u.push_back(-multiplier[at(l)]);
     }
@@ -206,15 +213,16 @@ DirectionReason make_conjugate(const DirectionSystem &s, Index q, std::span<doub
     if (!s.factor.stands()) {
         return DirectionReason::kNoFactor;
     }
-    std::vector<double> product;
+    std::vector<double> &product = solves.work().product;
     if (!solves.product(d, product)) {
         return DirectionReason::kNotFinite;
     }
-    std::vector<double> y;
+    std::vector<double> &y = solves.work().price;
     if (const DirectionReason why = solves.transposed(product, y); why != DirectionReason::kNone) {
         return why;
     }
-    std::vector<double> w; // -Z_R'H p
+    std::vector<double> &w = solves.work().reduced; // -Z_R'H p
+    w.clear();
     for (const Index l : s.factor.labels()) {
         w.push_back(solves.times_column(l, y) - product[at(l)]);
     }
@@ -240,7 +248,8 @@ DirectionReason direction_past_side(const DirectionSystem &s, Index q, Index l,
     if (!s.factor.stands()) {
         return DirectionReason::kNoFactor;
     }
-    std::vector<double> rate; // of l along the columns of Z_R
+    std::vector<double> &rate = solves.work().reduced; // of l along the columns of Z_R
+    rate.clear();
     for (const Index j : s.factor.labels()) {
         rate.push_back(basic ? -solves.times_column(j, row) : j == l ? 1.0 : 0.0);
     }
@@ -298,8 +307,8 @@ DirectionReason ray_correction(const DirectionSystem &s, std::span<const double>
         return DirectionReason::kNoFactor;
     }
     // omega + H v for the present direction v, and y from B'y = its part in the basis.
-    std::vector<double> slope;
-    std::vector<double> y;
+    std::vector<double> &slope = solves.work().product;
+    std::vector<double> &y = solves.work().price;
     const auto price = [&] {
         if (!solves.product(solves.direction(), slope)) {
             return DirectionReason::kNotFinite;
@@ -316,7 +325,8 @@ DirectionReason ray_correction(const DirectionSystem &s, std::span<const double>
     if (why != DirectionReason::kNone) {
         return why;
     }
-    std::vector<double> u;
+    std::vector<double> &u = solves.work().reduced;
+    u.clear();
     for (const Index l : s.factor.labels()) {
         u.push_back(solves.times_column(l, y) - slope[at(l)]);
     }

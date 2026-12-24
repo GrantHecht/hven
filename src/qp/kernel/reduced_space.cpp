@@ -373,8 +373,9 @@ Solve::Work Solve::move_reduced() {
         return Work::kGoOn;
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
-    const DirectionReason why = newton_direction({columns(), p_.hessian(), two_.reduced, solver},
-                                                 two_.multiplier, two_.direction);
+    const DirectionReason why =
+        newton_direction({columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+                         two_.multiplier, two_.direction);
     const Work work = settle(solver);
     if (work != Work::kGoOn) {
         return work;
@@ -394,8 +395,8 @@ Solve::Work Solve::conjugate(Index q) {
         return Work::kGoOn;
     }
     LayerSolver solver(layer_, point(), superbasic_limit());
-    const DirectionReason why =
-        make_conjugate({columns(), p_.hessian(), two_.reduced, solver}, q, two_.direction);
+    const DirectionReason why = make_conjugate(
+        {columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work}, q, two_.direction);
     const Work work = settle(solver);
     if ((work == Work::kGoOn || work == Work::kAgain) && why != DirectionReason::kNone) {
         raise(BasisReason::kNonfiniteSolve); // an overflow: each solve had an answer
@@ -652,8 +653,8 @@ Solve::Work Solve::turn_carried(Index l, std::span<const double> row, bool &stay
     LayerSolver solver(layer_, point(), superbasic_limit());
     bool cancelled = false;
     const DirectionReason why =
-        direction_past_side({columns(), p_.hessian(), two_.reduced, solver}, two_.carried, l, row,
-                            two_.direction, &cancelled);
+        direction_past_side({columns(), p_.hessian(), two_.reduced, solver, &two_.direction_work},
+                            two_.carried, l, row, two_.direction, &cancelled);
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
         return work;

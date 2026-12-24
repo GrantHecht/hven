@@ -21,6 +21,7 @@
 #include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
 #include <hven/detail/qp/kernel/release_ledger.h>
+#include <hven/detail/qp/kernel/search_direction.h>
 
 namespace hven::detail::kernel {
 
@@ -245,15 +246,19 @@ struct OptimalityState {
     std::vector<cert::WeightedAmount> had_turn; // of these, those that had their turn
     std::vector<cert::WeightedAmount> had_turn_open;
 
+    DirectionWork direction_work;
+
     // All vectors. One that is missing is allocated anew in each solve, and nothing else.
     [[nodiscard]] auto all() {
-        return std::tie(refused, set_aside, went_back_at, no_room, had_its_turn, direction, booked,
-                        far, gradient_error, limit, dropped_sum, dropped_count, left_over,
-                        column_norm, weight, evaluated, side_counts, role, whole_direction,
-                        correction, correction_low, next_correction, price, price_low, next_price,
-                        no_price, omega_basic, omega_reduced, omega, columns, product,
-                        product_error, multiplier, residual, held, held_open, sides, sides_open,
-                        last, last_open, held_again, held_again_open, had_turn, had_turn_open);
+        return std::tuple_cat(
+            direction_work.all(),
+            std::tie(refused, set_aside, went_back_at, no_room, had_its_turn, direction, booked,
+                     far, gradient_error, limit, dropped_sum, dropped_count, left_over, column_norm,
+                     weight, evaluated, side_counts, role, whole_direction, correction,
+                     correction_low, next_correction, price, price_low, next_price, no_price,
+                     omega_basic, omega_reduced, omega, columns, product, product_error, multiplier,
+                     residual, held, held_open, sides, sides_open, last, last_open, held_again,
+                     held_again_open, had_turn, had_turn_open));
     }
 };
 
