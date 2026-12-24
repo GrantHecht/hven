@@ -70,6 +70,20 @@ void contract_violation() {
     assert(false && "basis factorization: the kernel broke the LU library's contract");
 }
 
+// False if `order` is no permutation of 0, 1, ..., order.size() - 1.
+bool invert(std::span<const Index> order, std::vector<Index> &inverse) {
+    inverse.assign(order.size(), -1);
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        const Index i = order[k];
+        if (i < 0 || i >= static_cast<Index>(order.size()) ||
+            inverse[static_cast<std::size_t>(i)] >= 0) {
+            return false;
+        }
+        inverse[static_cast<std::size_t>(i)] = static_cast<Index>(k);
+    }
+    return true;
+}
+
 struct LadderEntry {
     lusol::Pivoting pivoting;
     double tolerance;
@@ -366,6 +380,62 @@ struct BasisFactor::Impl : MatrixFacts {
         f.set_options(o);
     }
 
+    // The positions that the library gives for its last factorization, checked: they are used as
+    // indices. A flagged column and its row are those of the orders at its position.
+    struct Positions {
+        std::span<const Index> row;    // of position k
+        std::span<const Index> column; // of position k
+        std::vector<Index> place;      // of a column: its position
+        std::vector<Index> flagged;    // positions
+        Index smallest = -1;           // the column of the smallest diagonal, -1 if none
+#ifdef HVEN_TESTING
+        testing::BasisFactorSeam::Positions altered; // holds what a test has put in their place
+#endif
+    };
+    // False if one of them is out of range, or an order does not name each one once.
+    static bool read_positions(const lusol::Factorization &f, Index rows, Index cols,
+                               Positions &out) {
+        out.row = f.row_order();
+        out.column = f.column_order();
+        out.smallest = f.statistics().min_diagonal_column;
+#ifdef HVEN_TESTING
+        using Seam = testing::BasisFactorSeam;
+        const bool alters = static_cast<bool>(Seam::on_positions);
+        if (alters) {
+            Seam::Positions &seen = out.altered;
+            seen = {f.options().keep_factors ? Seam::Object::kWorking : Seam::Object::kRank,
+                    {out.row.begin(), out.row.end()},
+                    {out.column.begin(), out.column.end()},
+                    {},
+                    out.smallest};
+            for (const lusol::Singularity &s : f.singularities()) {
+                seen.flagged.push_back(s.position);
+            }
+            Seam::on_positions(seen);
+            out.row = seen.row;
+            out.column = seen.column;
+            out.smallest = seen.smallest;
+        }
+#endif
+        std::vector<Index> scratch;
+        if (static_cast<Index>(out.row.size()) != rows ||
+            static_cast<Index>(out.column.size()) != cols || out.smallest >= cols ||
+            !invert(out.row, scratch) || !invert(out.column, out.place)) {
+            return false;
+        }
+        for (const lusol::Singularity &s : f.singularities()) { // it reads the orders
+            out.flagged.push_back(s.position);
+        }
+#ifdef HVEN_TESTING
+        if (alters) {
+            out.flagged = out.altered.flagged;
+        }
+#endif
+        const Index positions = std::max(rows, cols);
+        return std::all_of(out.flagged.begin(), out.flagged.end(),
+                           [&](Index k) { return k >= 0 && k < positions; });
+    }
+
     // One factorization of the current basis on `f`, in the order `order`; `flags` and `jumin`
     // are translated with that order, the map of the factorization that produced them.
     Factored run_library(lusol::Factorization &f, [[maybe_unused]] int seam_entry,
@@ -405,22 +475,30 @@ struct BasisFactor::Impl : MatrixFacts {
             const lusol::CscView<Index> view{a.rows, a.cols, a.col_start, a.row_index, a.values};
             const lusol::ColumnSelection<Index> selection{order, -1.0};
             const lusol::FactorStatus status = f.factorize(view, selection);
+            const auto label = [&](Index column) {
+                return order[static_cast<std::size_t>(column)];
+            };
             switch (status) {
-            case lusol::FactorStatus::kOk: {
-                const Index j = f.statistics().min_diagonal_column;
-                if (j >= 0) {
-                    jumin.label = order[static_cast<std::size_t>(j)];
-                    const auto q = f.column_order();
-                    const auto k = std::find(q.begin(), q.end(), j) - q.begin();
-                    jumin.row = f.row_order()[static_cast<std::size_t>(k)];
+            case lusol::FactorStatus::kOk:
+            case lusol::FactorStatus::kSingular: {
+                Positions at;
+                if (!read_positions(f, m(), m(), at)) {
+                    contract_violation();
+                    return Factored::kContractViolation;
+                }
+                if (status == lusol::FactorStatus::kSingular) {
+                    for (const Index k : at.flagged) {
+                        flags.push_back({label(at.column[static_cast<std::size_t>(k)]),
+                                         at.row[static_cast<std::size_t>(k)]});
+                    }
+                    return Factored::kSingular;
+                }
+                if (at.smallest >= 0) {
+                    const Index k = at.place[static_cast<std::size_t>(at.smallest)];
+                    jumin = {label(at.smallest), at.row[static_cast<std::size_t>(k)]};
                 }
                 return Factored::kOk;
             }
-            case lusol::FactorStatus::kSingular:
-                for (const lusol::Singularity &s : f.singularities()) {
-                    flags.push_back({order[static_cast<std::size_t>(s.column)], s.row});
-                }
-                return Factored::kSingular;
             case lusol::FactorStatus::kNonFiniteFactors:
                 return Factored::kNonfinite;
             case lusol::FactorStatus::kOutOfStorage:
@@ -544,13 +622,18 @@ struct BasisFactor::Impl : MatrixFacts {
             out.reason = this->status(reason_of(status)).reason;
             return out;
         }
-        const auto p = rank.row_order();
-        const auto q = rank.column_order();
-        std::vector<char> bad(p.size(), 0);
-        for (const lusol::Singularity &s : rank.singularities()) {
-            if (s.position < static_cast<Index>(p.size())) {
-                bad[static_cast<std::size_t>(s.position)] = 1;
-            }
+        Positions at;
+        const Index cols = columns == nullptr ? w.cols : static_cast<Index>(columns->size());
+        if (!read_positions(rank, w.rows, cols, at)) {
+            contract_violation();
+            out.reason = this->status(BasisReason::kLuContractViolation).reason;
+            return out;
+        }
+        const std::span<const Index> p = at.row;
+        const std::span<const Index> q = at.column;
+        std::vector<char> bad(std::max(p.size(), q.size()), 0);
+        for (const Index k : at.flagged) {
+            bad[static_cast<std::size_t>(k)] = 1;
         }
         for (std::size_t k = 0; k < p.size(); ++k) {
             if (k >= q.size()) {
@@ -1823,19 +1906,6 @@ FactorExport BasisFactor::export_factors() const {
 // ---- the checked export ------------------------------------------------------------------------
 
 namespace {
-
-bool invert(const std::vector<Index> &order, std::vector<Index> &inverse) {
-    inverse.assign(order.size(), -1);
-    for (std::size_t k = 0; k < order.size(); ++k) {
-        const Index i = order[k];
-        if (i < 0 || i >= static_cast<Index>(order.size()) ||
-            inverse[static_cast<std::size_t>(i)] >= 0) {
-            return false;
-        }
-        inverse[static_cast<std::size_t>(i)] = static_cast<Index>(k);
-    }
-    return true;
-}
 
 using Row = std::vector<std::pair<Index, double>>;
 

@@ -1764,6 +1764,9 @@ library arrives: no deviation, no `notices/` entry.
 * `on_update(result)` may alter the outcome, the diagonal or the norm of a column replacement.
 * `on_select()` may answer a rectangular pivot selection (a short starting basis, a re-basis) with an overflow
   or an exhausted storage cap.
+* `on_positions(positions)` may alter copies of the row order, the column order, the flagged positions and the
+  column of the smallest diagonal of a factorization, before they are checked and used as indices. The library
+  gives no wrong one that is known; the check keeps such a fault from writing outside an array.
 * `on_condition(kappa)` may alter the condition reading `factor_condition()` returns. Finite input can
   make it infinite, but not for a chosen basis only, and no input is known that makes it NaN.
 * `refutes()` is asked before a certified reading is made and may answer that it refutes the basis. A reading
