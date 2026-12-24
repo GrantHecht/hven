@@ -1338,9 +1338,10 @@ TEST_P(SqpSecondOrderCertificate, ARefutedPointPastTheBudgetIsNeverCertifiedAndS
     SqpOptions o = options(GetParam());
     o.advanced.max_restoration_escapes = 0;
     const SqpResult r = solve(m, o);
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError);
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
@@ -1396,7 +1397,7 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     EXPECT_EQ(r.counters.restoration_entries, 1);
     expect_partition(r.counters);
     const SqpResult r4 = solve(staircase(4), options(true));
-    EXPECT_EQ(r4.status, SolveStatus::kInfeasible);
+    EXPECT_EQ(r4.status, SolveStatus::kNumericalError);
     EXPECT_FALSE(r4.infeasibility_certified);
     EXPECT_EQ(r4.stop_reason, StopReason::kRestorationSecondOrderRefuted);
     EXPECT_EQ(r4.infeasibility_second_order, SecondOrderCheckState::kRefuted);
@@ -1458,6 +1459,25 @@ TEST_P(SqpSecondOrderCertificate, TheRestartedPhaseDoesNotWalkBackToTheRefutedPo
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1);
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 0);
         expect_partition(r.counters);
+    }
+}
+
+// The same problem without an escape: it has a feasible point, and the solve must not call it
+// infeasible at the point the check refuted.
+TEST_P(SqpSecondOrderCertificate, ARefutedPointOfAFeasibleProblemIsAFailedRestoration) {
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled);
+        SqpOptions o = options(GetParam());
+        o.trust_region_initial = 10.0;
+        o.row_scaling = scaled;
+        o.advanced.max_restoration_escapes = 0;
+        const SqpResult r = solve(way_back(1), o);
+        EXPECT_NEAR(r.x(0), -1.0, 1e-5) << "premise: the refuted point";
+        EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+        EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
+        EXPECT_FALSE(r.infeasibility_certified);
+        EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
     }
 }
 
@@ -1708,9 +1728,10 @@ TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
                                      : (x(1) - 3) * (x(1) - 3);
     };
     const SqpResult r = solve(m, options(GetParam()));
-    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_EQ(r.message.find("infeasible"), std::string::npos) << r.message;
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
     EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.message.find("could not be evaluated"), std::string::npos) << r.message;

@@ -326,6 +326,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   first step can then not go back; a later one still can. A solve whose restoration does not start
   again in this way is unchanged. One that does can end at another point than before, or with
   another status.
+- **Changed: a restoration phase that ends at a point its own second-order check refutes no longer
+  reports `kInfeasible`.** The check has then found a point of lower violation nearby, so the
+  returned point is no evidence that the problem is infeasible, and a feasible problem could end so.
+  Such a solve now ends as every other failed restoration does, `kNumericalError`, with the same
+  stop reason as before, `kRestorationSecondOrderRefuted`. The message says what the check found and
+  no longer contains the word "infeasible"; the trace's `restoration_exited` line says `failed`
+  instead of `locally_infeasible`. The point, the multipliers and the counters are the same,
+  `infeasibility_certified` stays false and `infeasibility_second_order` stays `kRefuted`. Code that
+  looks for this end under `kInfeasible` must look at the stop reason. With
+  `common.return_best = kOnAnyNonOptimal` the solve now returns its best iterate, which it does for
+  `kNumericalError` and not for `kInfeasible`.
 - **Fixed: a point moved onto its variable bounds is measured there.** Where the Hessian or a
   Jacobian is not finite at an iterate that is outside its bounds by rounding only, the solve moves
   the iterate onto them. It then went on with the residuals of the point before the move. If the

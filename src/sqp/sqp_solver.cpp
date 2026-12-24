@@ -3582,17 +3582,17 @@ struct FinalMeasurement {
     NlpEval ev;
     SqpKkt kkt; // `finite`: the constraints' flag (evaluate_kkt_without_objective)
     std::string failure;
-    // No quantity the verdict rests on failed: everything, or, for an infeasible verdict, the
-    // constraints and their Jacobians.
+    // No quantity the verdict rests on failed: everything, or, where it rests on the constraints
+    // alone (SqpSolverImpl::rests_on_rows), these and their Jacobians.
     bool verdict_measured = false;
     bool gradient_measured = false;
 };
-FinalMeasurement final_measurement(AssemblyEvalSeam &seam, SolveStatus verdict, const Vec &x,
+FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, const Vec &x,
                                    const Vec &lambda_e, const Vec &lambda_i, double bound_tol,
                                    bool skip_f, bool skip_gradient, EvaluationErrors &log) {
     static constexpr const char *kWhere = "in the final measurement of the returned point";
     FinalMeasurement m;
-    if (verdict == SolveStatus::kInfeasible) {
+    if (rests_on_rows) {
         PointReading reading = read_rows_then_objective(seam, x, skip_f, skip_gradient);
         m.ev = std::move(reading.ev);
         if (!reading.failure.empty()) {
@@ -3623,8 +3623,7 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, SolveStatus verdict, 
     if (!m.failure.empty()) {
         note_evaluation_error(log, m.failure);
     }
-    m.verdict_measured =
-        m.kkt.finite && (verdict == SolveStatus::kInfeasible || objective_finite(m.ev));
+    m.verdict_measured = m.kkt.finite && (rests_on_rows || objective_finite(m.ev));
     return m;
 }
 
@@ -5060,7 +5059,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     if (out.z.size() == n) {
         out.z.array() /= d.array();
     }
-    const bool ask = missing_at_return_.measurable(out.status);
+    const bool ask = missing_at_return_.measurable(rests_on_rows(out.status));
     if (!ask) {
         // A POINT THAT HAS JUST FAILED IS NOT EVALUATED AGAIN, and what was measured in the scaled
         // variables is not the caller's. The row values are: they are read in the caller's box.
@@ -5078,7 +5077,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         // terminal residuals and the bound prices describe the problem the caller
         // posed rather than being mapped back through the factors.
         const FinalMeasurement measured = final_measurement(
-            seam, out.status, out.x, detail::engine_rows(out).lambda_e,
+            seam, rests_on_rows(out.status), out.x, detail::engine_rows(out).lambda_e,
             detail::engine_rows(out).lambda_i, opts_.common.feasibility_tol, missing_at_return_.f,
             missing_at_return_.gradient, out.evaluation_errors);
         ++out.counters.evals_full;
@@ -9409,7 +9408,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // proved local decrease of h; differenced: a strictly lower point verified within the local
     // radius at three shrinking scales) restarts the phase from the lower point, at most
     // `advanced.max_restoration_escapes` times per entry, past which (or when the lower point
-    // cannot be evaluated) the exit is kInfeasible with
+    // cannot be evaluated) the exit is that of a failed restoration, kNumericalError, with
     // StopReason::kRestorationSecondOrderRefuted; LIMITED keeps it as a first-order one and says so
     // (SolveResult::infeasibility_second_order, and the message's detail); a work, time or stop
     // limit arriving inside the check is that limit's exit, never a verdict, while one already in
@@ -9862,9 +9861,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         (rs.status == SolveStatus::kNumericalError || rs.status == SolveStatus::kStalled ||
          (rs.status == SolveStatus::kWorkLimit && phase_stalled) ||
          (rs.status == SolveStatus::kOptimal && !optimal_claims));
-    // WITHOUT THE OBJECTIVE only an infeasible verdict can use this point: it is a statement about
-    // the constraints, which were measured. Every other outcome goes on from the point or reports
-    // it as an iterate, and takes the exit of a point that cannot be measured.
+    // WITHOUT THE OBJECTIVE only an infeasible verdict, or the second-order check's refutation of
+    // one, can use this point: both are statements about the constraints, which were measured.
+    // Every other outcome goes on from the point or reports it as an iterate, and takes the exit of
+    // a point that cannot be measured.
     if (!objective_finite(ev_r) &&
         !(rs.status == SolveStatus::kOptimal && optimal_claims && !feasible_resume)) {
         return leave_unusable_point();
@@ -10062,8 +10062,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         // A point the second-order check refuted, past the entry's escape budget (or whose
-        // escape point could not be evaluated), is kInfeasible, uncertified, with its own reason,
-        // and may be exchanged for the entry point below.
+        // escape point could not be evaluated), is a failed restoration with its own reason, and
+        // the point may be exchanged for the entry point below.
         if (!second_order_refuted) {
             // THE STATEMENT OF kInfeasible WITH kNone, TESTED ON EVERY ROW at the point and the
             // multipliers that are returned, whatever run produced them.
@@ -10095,7 +10095,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 break;
             }
         }
-        st.resto.status = SolveStatus::kInfeasible;
+        st.resto.status =
+            second_order_refuted ? SolveStatus::kNumericalError : SolveStatus::kInfeasible;
         st.resto.detail.clear();
         st.resto.reason =
             second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
@@ -14804,7 +14805,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // describe the problem the caller posed. One extra evaluation, on the
     // scaled path only.
     record_scaling_report(out, sc, kkt);
-    if (sc.active && !missing_at_return_.measurable(status)) {
+    if (sc.active && !missing_at_return_.measurable(rests_on_rows(status))) {
         // The solve ended because the model could not be evaluated here: not asked again, and
         // reported as a measurement that failed. What is held is in the engine's units.
         // DEFENSIVE: today such a point has no finite KKT measurement either, and the arms below
@@ -14823,8 +14824,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // warm_start` reads this seam after solve_impl returns.
         seam.install_scaling(detail::ProblemScaling{});
         const FinalMeasurement measured = final_measurement(
-            seam, status, x, pre_sweep_lambda_e, pre_sweep_lambda_i, opts_.common.feasibility_tol,
-            missing_at_return_.f, missing_at_return_.gradient, out.evaluation_errors);
+            seam, rests_on_rows(status), x, pre_sweep_lambda_e, pre_sweep_lambda_i,
+            opts_.common.feasibility_tol, missing_at_return_.f, missing_at_return_.gradient,
+            out.evaluation_errors);
         ++out.counters.evals_full;
         const NlpEval &caller_ev = measured.ev;
         const SqpKkt &caller_kkt = measured.kkt;
@@ -15091,7 +15093,7 @@ void SqpSolverImpl::settle_verdict(SqpResult &out, bool verdict_measured, const 
         before_label_.reset();
     } else if (!verdict_measured &&
                (out.status == SolveStatus::kOptimal || out.status == SolveStatus::kAcceptable ||
-                out.status == SolveStatus::kInfeasible)) {
+                rests_on_rows(out.status))) {
         out.status = SolveStatus::kNumericalError;
         publish_stop(StopReason::kNonFiniteIterate, why);
         out.infeasibility_certified = false;

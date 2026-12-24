@@ -153,11 +153,11 @@ enum class QpInexactDisposition {
 ///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
 ///   can be above the tolerance, or be within it while the bound multipliers found do not fit
 ///   it; the solve then ends kNumericalError with kRestorationNoClaim.
-/// - Any other reason, never certified: the QP
-///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
-///   lower-violation point (exact second derivatives: a proved local decrease of h;
-///   differenced: a strictly lower point within the local radius at three shrinking scales)
-///   and no escape to it was taken (kRestorationSecondOrderRefuted).
+/// - Reason kSubproblemFailure, never certified: the QP subproblem was infeasible.
+/// Where the second-order check found a lower-violation point (exact second derivatives: a
+/// proved local decrease of h; differenced: a strictly lower point within the local radius at
+/// three shrinking scales) and no escape to it was taken, the solve ends kNumericalError with
+/// kRestorationSecondOrderRefuted, never kInfeasible.
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -338,7 +338,7 @@ enum class StopReason {
     /// along a critical direction is negative, which proves the point is NOT a local minimizer
     /// of the violation; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point exists
     /// within the local radius of the point, confirmed at three shrinking scales, and nothing
-    /// more. Verdict kInfeasible, uncertified. SQP.
+    /// more. Verdict kNumericalError: the restoration failed. SQP.
     kRestorationSecondOrderRefuted = 17,
     /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
     /// guard refused the point (a component above `optimality_tol` both absolutely and
@@ -355,10 +355,10 @@ enum class StopReason {
 };
 
 /// @brief What the SQP restoration certificate's second-order check established behind a
-///        kInfeasible verdict (SolveResult::infeasibility_second_order).
+///        kInfeasible verdict, or instead of one (SolveResult::infeasibility_second_order).
 enum class SecondOrderCheckState {
-    /// No second-order check stands behind the verdict: not kInfeasible, another stop reason
-    /// than those of the check, or the interior-point engine. The default.
+    /// No second-order check stands behind the verdict: neither kInfeasible nor the end where the
+    /// check refuted one, another stop reason, or the interior-point engine. The default.
     kNotRun = 0,
     /// The single-multiplier second-order necessary condition holds on the critical cone TO
     /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
@@ -379,7 +379,7 @@ enum class SecondOrderCheckState {
     /// work). Only the first-order test of the restoration phase stands behind the exit.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
-    /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a
+    /// (kNumericalError, StopReason::kRestorationSecondOrderRefuted). Exact second derivatives: a
     /// proof that the point is not a local minimizer of the violation; differenced: a strictly
     /// lower-violation point within the local radius, confirmed at three shrinking scales.
     kRefuted = 3,

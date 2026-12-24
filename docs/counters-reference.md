@@ -2180,7 +2180,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2207,7 +2207,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2234,7 +2234,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2261,7 +2261,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2288,7 +2288,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2315,7 +2315,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2342,7 +2342,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -2369,7 +2369,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-       an unevaluable lower point: kInfeasible UNCERTIFIED,
+       an unevaluable lower point: kNumericalError,
        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
        limit inside the check: that limit's exit; the restoration sub-status then reads
        the limit). `_factorizations` is the breakdown of the check's LAPACK

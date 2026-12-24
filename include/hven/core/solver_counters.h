@@ -4706,7 +4706,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4728,7 +4728,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4750,7 +4750,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4772,7 +4772,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4794,7 +4794,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4816,7 +4816,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4838,7 +4838,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -4860,7 +4860,7 @@ struct SqpDiagnosticCounters {
     ///        + `_limited` (the check could not decide; SolveResult::infeasibility_second_order
     ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
     ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
-    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        an unevaluable lower point: kNumericalError,
     ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
     ///        limit inside the check: that limit's exit; the restoration sub-status then reads
     ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
@@ -8399,7 +8399,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8429,7 +8429,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8459,7 +8459,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8489,7 +8489,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8519,7 +8519,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8549,7 +8549,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8579,7 +8579,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \
@@ -8609,7 +8609,7 @@ struct SqpCounters {
       "       says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase\n"      \
       "       restarted from the lower point) + `_refuted_stops` (refuted with no escape left, "   \
       "or\n"                                                                                       \
-      "       an unevaluable lower point: kInfeasible UNCERTIFIED,\n"                              \
+      "       an unevaluable lower point: kNumericalError,\n"                                      \
       "       StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or "      \
       "stop\n"                                                                                     \
       "       limit inside the check: that limit's exit; the restoration sub-status then "         \

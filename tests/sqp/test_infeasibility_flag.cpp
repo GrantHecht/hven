@@ -410,7 +410,7 @@ TEST(InfeasibilityFlag, ARefutedPointIsNotCertifiedAlthoughItsLinearizationIsInf
         opts.advanced.max_restoration_escapes = 0;
         opts.row_scaling = scaled;
         const SqpResult r = solve(m, opts);
-        ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
         ASSERT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted) << r.message;
         ASSERT_EQ(r.x(0), 0.0);
         EXPECT_EQ(r.scaling.active, scaled);

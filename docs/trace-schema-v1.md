@@ -318,8 +318,8 @@ the objective's rounding floor), as is `restoration_stalled` (SQP, beside `stall
 made no progress over its stall window and handed back a point the resume tests refused), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
 caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin of an `acceptable`:
 a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
-majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
-uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
+majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `numerical_error`;
+before 0.2.3 beside `infeasible`, uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
 derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
 that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the
 cause), and an SQP failure exit whose

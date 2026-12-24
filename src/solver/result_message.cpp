@@ -195,18 +195,6 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         }
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
-        if (reason == StopReason::kRestorationSecondOrderRefuted) {
-            // `detail` (the engine's) states what the check verified -- exact second
-            // derivatives: a proved local decrease; differenced: a strictly lower point within
-            // the local radius at three shrinking scales -- and why no escape was taken (ainf-fix
-            // v3).
-            if (!detail.empty()) {
-                return fmt::format("locally infeasible (uncertified: {})", detail);
-            }
-            return "locally infeasible (uncertified: the second-order check found a "
-                   "lower-violation "
-                   "point and no escape to it was taken)";
-        }
         if (reason == StopReason::kSubproblemFailure) {
             return "locally infeasible (uncertified: the QP subproblem is infeasible)";
         }
@@ -259,6 +247,16 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
             }
             return "numerical error: feasibility restoration converged without a claim (the "
                    "point is neither feasible enough to resume nor infeasible enough to certify)";
+        case StopReason::kRestorationSecondOrderRefuted:
+            // `detail` (the engine's) states what the check verified -- exact second derivatives:
+            // a proved local decrease; differenced: a strictly lower point within the local radius
+            // at three shrinking scales -- and why the phase did not go on from there.
+            return fmt::format("numerical error: feasibility restoration converged at a point that "
+                               "still violates the constraints and that its second-order check "
+                               "does not accept ({})",
+                               detail.empty() ? "the second-order check found a lower-violation "
+                                                "point and no escape to it was taken"
+                                              : detail);
         case StopReason::kRestorationFailed:
             return with_detail("numerical error: the feasibility restoration sub-solve failed",
                                detail);

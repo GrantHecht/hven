@@ -140,7 +140,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    classification (violated, at its kink, inactive) decided to tolerances. The noise bound is
    built from the constraint values and Jacobian magnitudes at the current point only, not at
    the probe points. A refuted point is never certified: the phase restarts from the lower point
-   (an escape), or the solve ends `kInfeasible` uncertified with stop reason
+   (an escape), or the solve ends `kNumericalError` with stop reason
    `kRestorationSecondOrderRefuted`.
 7. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
    applies to warm solves only (`start_level` resolved to `kWarm` or above). While it is armed, an

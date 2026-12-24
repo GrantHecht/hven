@@ -82,10 +82,12 @@ take seconds with millions of nonzeros.
   - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
     tolerance.
   - `kLimited`: the check could not decide.
-- **SQP, always uncertified:**
-  - `kSubproblemFailure`, when the QP subproblem was infeasible;
-  - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation
-    and no escape reached it.
+- **SQP, always uncertified:** `kSubproblemFailure`, when the QP subproblem was infeasible.
+
+Where the second-order check refutes the point, that is, finds a point of lower violation, and no
+escape reaches it, the solve does not end `kInfeasible`: it ends `kNumericalError` with
+`kRestorationSecondOrderRefuted`, as a failed restoration, and `infeasibility_second_order` is
+`kRefuted`.
 
 ## `StopReason`: which exit
 
@@ -112,7 +114,7 @@ certified or not.
 | `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
 | `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
 | `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
-| `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
+| `kRestorationSecondOrderRefuted` | SQP | `kNumericalError` | Restoration converged at a point that violates the constraints, the second-order check found a point of lower violation, and no escape reached it: the escapes of that restoration (`advanced.max_restoration_escapes`) or the iterations were spent, or the lower point could not be evaluated. The message says which. |
 | `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a scaled solve (row, objective or column scaling), converged in scaled units, the caller-unit stationarity guard or the caller-unit complementarity test kept refusing the point, which stopped moving; the message names the measure that refused ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)
