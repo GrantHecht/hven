@@ -431,11 +431,16 @@ void ruiz_symmetric_scale(const SpMatRM &A, double *d, double *r) {
         for (Index i = 0; i < n; ++i) {
             if (r[i] > 0.0 && std::isfinite(r[i])) {
                 dev = std::max(dev, std::abs(1.0 - r[i]));
-                d[i] /= std::sqrt(r[i]);
+                d[i] = std::min(d[i] / std::sqrt(r[i]), kRuizScaleCap);
             }
         }
         if (dev <= kStop) {
             break;
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        if (d[i] == kRuizScaleCap) {
+            d[i] = 1.0;
         }
     }
 }

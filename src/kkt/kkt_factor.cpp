@@ -410,10 +410,41 @@ void equilibration_scale_into(const SpMatRM &K, Vec &d, Vec &scratch) {
     hven::linear::detail::ruiz_symmetric_scale(K, d.data(), scratch.data());
 }
 
+hven::linear::FactorizeOutcome dense_shift_response(KktFactor &k, const SpMatRM &K,
+                                                    const DenseShiftSite &site, const Vec &d) {
+    using Check = hven::linear::SymmetricFactor::PatternCheck;
+    using Status = hven::linear::FactorizeOutcome::Status;
+    hven::linear::FactorizeOutcome outcome;
+    if ((d.array() > 0.0).all() && d.allFinite()) {
+        // The caller's factorize() verified the pattern; the responses factor
+        // the same K. The marker is SET before the first equilibrated attempt,
+        // so a throw from an attempt or from the retake leaves it over-claiming
+        // (the gate then verifies unshifted numerics against K, which costs
+        // nothing in safety), never under-claiming shifted ones.
+        k.dense_shifted = true;
+        k.dense_scale = d;
+        double sigma = kDenseEquilibratedShift;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            if (attempt > 0) {
+                sigma *= kDenseShiftRetryGrowth;
+            }
+            outcome = k.factor.factorize_equilibrated(K, site.n_primal, d.data(), sigma,
+                                                      Check::kAssumeAnalyzed);
+            if (outcome.status != Status::kOk) {
+                ++k.shifted_exact_singular;
+            } else if (!flagged(outcome)) {
+                return outcome;
+            }
+        }
+    }
+    outcome = k.factor.retake_on_platform(K, Check::kAssumeAnalyzed);
+    clear_shift_marker(k);
+    return outcome;
+}
+
 hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
                                                  const AnalysisDecision &decision,
                                                  const DenseShiftSite &site) {
-    using Check = hven::linear::SymmetricFactor::PatternCheck;
     using Status = hven::linear::FactorizeOutcome::Status;
     // Cleared only once factorize() has returned, as in the overload above.
     const PlatformRetake request = take_request(k);
@@ -422,31 +453,7 @@ hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
     hven::linear::FactorizeOutcome outcome = k.factor.factorize(K);
     clear_shift_marker(k);
     if (flagged(outcome)) {
-        // The pattern was verified by the call above; the responses factor the
-        // same K. The marker is SET before the first equilibrated attempt, so a
-        // throw from an attempt or from the retake leaves it over-claiming
-        // (the gate then verifies unshifted numerics against K, which costs
-        // nothing in safety), never under-claiming shifted ones.
-        Vec d = equilibration_scale(K);
-        k.dense_shifted = true;
-        k.dense_scale = d;
-        double sigma = kDenseEquilibratedShift;
-        bool done = false;
-        for (int attempt = 0; attempt < 2 && !done; ++attempt) {
-            if (attempt > 0) {
-                sigma *= kDenseShiftRetryGrowth;
-            }
-            outcome = k.factor.factorize_equilibrated(K, site.n_primal, d.data(), sigma,
-                                                      Check::kAssumeAnalyzed);
-            if (outcome.status != Status::kOk) {
-                ++k.shifted_exact_singular;
-            }
-            done = !flagged(outcome) && outcome.status == Status::kOk;
-        }
-        if (!done) {
-            outcome = k.factor.retake_on_platform(K, Check::kAssumeAnalyzed);
-            clear_shift_marker(k);
-        }
+        outcome = dense_shift_response(k, K, site, equilibration_scale(K));
     } else {
         platform_response(k, K, outcome, request);
     }
