@@ -29,6 +29,21 @@ reads the first level-2 heading as the release's version. At the release it beco
   box whose finite bounds cross by no more than the feasibility tolerance (admitted at entry;
   a larger crossing is reported infeasible there), which the verifier refuses, the solver keeps
   its previous reading.
+- **Fixed: a constraint row or Hessian line with only tiny entries could end a solve with
+  `std::invalid_argument`.** When the dense factorization of a KKT matrix is judged numerically
+  singular, the matrix is scaled, shifted and factorized again. The scale of a line is the inverse
+  of its size, so for a line whose largest entry is near 1e-310 it was infinite, and the
+  factorization refused it as if the caller had passed it; for two lines near 1e-160 the product of
+  their scales was infinite and the shifted factorization was lost to NaN. No scale now passes
+  2^511, the largest power of two whose square is finite, and a line at that limit is left
+  unscaled, as a line of zeros always was. A matrix whose scales stay below the limit is factorized
+  exactly as before. A scale that cannot be used is from now on a failed factorization, answered by
+  the platform's sparse solver, never an exception. **Changed by this:** `diag(1, 1e-310)` and
+  matrices like it, which the sparse solver used to answer after both shifted attempts had failed
+  (with an infinite entry for the tiny line), are now answered by the first shifted attempt.
+- **Fixed: a QP subproblem with every variable on a bound could end a solve with
+  `std::invalid_argument`** from the multiplier fit of the terminal certificate, which has then
+  nothing to fit and is now refused before anything is factorized.
 
 #### Interior point
 
@@ -139,6 +154,10 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
+- **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
+  rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
+  Where that right-hand side was too large for a double, the projection was refused and its missing
+  answer was read all the same. The refusal is now respected: the solver goes on with all rows.
 - **Fixed: an `EvaluationError` the model throws during feasibility restoration no longer leaves
   `solve()`.** It escaped when the model could not be evaluated where a restoration phase starts:
   at the reading of the phase's sparsity pattern, at the phase's first evaluation, and at a start

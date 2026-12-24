@@ -332,7 +332,8 @@ inline constexpr double kDenseShiftRetryGrowth = 256.0;
 
 /// @brief Symmetric Ruiz equilibration of an upper-CSR K (infinity norm): at
 /// most 8 sweeps of d_i /= sqrt(r_i), r_i = max_j |K_ij| d_i d_j (rows with r_i
-/// zero or non-finite keep d_i), stopping once max|1 - r_i| <= 0.05. The dense
+/// zero or non-finite keep d_i), stopping once max|1 - r_i| <= 0.05; a row too
+/// small to scale by gets d_i = 1 (hven::linear::detail::kRuizScaleCap). The dense
 /// detector's scale (hven::linear::detail::ruiz_symmetric_scale), so the
 /// response shifts the matrix the detector judged singular.
 Vec equilibration_scale(const SpMatRM &K);
@@ -342,7 +343,8 @@ Vec equilibration_scale(const SpMatRM &K);
 /// refactored densely as D K D + sigma diag(+1 primal, -1 dual), D =
 /// equilibration_scale(K), sigma = kDenseEquilibratedShift, accepted iff taken
 /// and unflagged; else once more at kDenseShiftRetryGrowth sigma; else the
-/// platform session retakes K (counted, last resort). Sets `k.dense_shifted`
+/// platform session retakes K (counted, last resort); a D that is not positive
+/// and finite goes to that retake at once. Sets `k.dense_shifted`
 /// and `k.dense_scale` (dense_response_tally() reports which response ran).
 /// On a throw the marker may read true over unshifted numerics, never false
 /// over shifted ones.
@@ -352,6 +354,14 @@ hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
                                                  const DenseShiftSite &site);
 hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
                                                  const DenseShiftSite &site);
+
+/// @brief The response itself, on a K the call before analyzed and flagged: the
+/// equilibrated attempts with the scale `d`, then the platform retake. A `d` with
+/// an entry that is not positive and finite is a failed response and not a
+/// caller's error (the library computed it): no attempt is made and the platform
+/// retakes K. The outcome is returned whatever its status.
+hven::linear::FactorizeOutcome dense_shift_response(KktFactor &k, const SpMatRM &K,
+                                                    const DenseShiftSite &site, const Vec &d);
 
 /// @brief The factor's dense counts so far: factorizations on the dense arm
 /// (taken or reported exactly singular, shifted refactors included), unshifted
