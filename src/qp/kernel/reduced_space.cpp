@@ -81,8 +81,8 @@ bool Solve::hold_superbasics() {
             break;
         }
         LayerSolver solver(layer_, point(), superbasic_limit());
-        const ReducedStart start =
-            start_reduced_factor(columns(), p_.hessian(), offered, solver, two_.reduced);
+        const ReducedStart start = start_reduced_factor(columns(), p_.hessian(), offered, solver,
+                                                        two_.reduced, &two_.reuse);
         const Work work = settle(solver);
         if (work == Work::kEnd) {
             return false;
@@ -93,6 +93,7 @@ bool Solve::hold_superbasics() {
         ReducedCounters &c = out_.reduced;
         ++c.starts;
         c.start_columns += start.columns;
+        c.columns_formed += start.formed;
         c.start_taken += two_.reduced.size();
         two_.joined = two_.reduced.size() > 0 ? Joined::kTested : Joined::kNone;
         if (start.stop == cert::PartialCholesky::Stop::kLimit) {
@@ -137,8 +138,10 @@ bool install(ReducedInUnits &&found, cert::ReducedFactor &factor, cert::KeptBoun
 
 } // namespace
 
-void Solve::count_units(const ReducedRun &run) {
+void Solve::count_columns(const ReducedRun &run) {
     ReducedCounters &c = out_.reduced;
+    c.columns_formed += run.formed;
+    c.columns_kept += run.kept;
     c.unit_columns += run.units.columns;
     c.unit_slacks += run.units.slacks;
     c.unit_refused += run.units.refused;
@@ -153,7 +156,7 @@ Solve::Work Solve::form_reduced(bool bound) {
     }
     const std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
     LayerSolver solver(layer_, point(), superbasic_limit());
-    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver);
+    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver, &two_.reuse);
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::without_matrix &&
         testing::OptimalityPhaseSeam::without_matrix()) {
@@ -167,7 +170,7 @@ Solve::Work Solve::form_reduced(bool bound) {
     ReducedCounters &c = out_.reduced;
     c.runs += run.runs;
     c.run_columns += run.columns;
-    count_units(run);
+    count_columns(run);
     c.runs_for_factor += two_.curvature.lambda.defined ? run.runs : 0;
     const Work work = settle(solver);
     if (work == Work::kEnd || work == Work::kDone) {
@@ -189,7 +192,7 @@ Solve::Work Solve::run_trial(Index l, JoinTrial &found) {
     std::vector<Index> labels(two_.reduced.labels().begin(), two_.reduced.labels().end());
     labels.push_back(l);
     LayerSolver solver(layer_, point(), superbasic_limit());
-    ReducedRun run = try_last_label(columns(), p_.hessian(), labels, solver);
+    ReducedRun run = try_last_label(columns(), p_.hessian(), labels, solver, &two_.reuse);
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_trial) {
         testing::OptimalityPhaseSeam::on_trial(run, l);
@@ -202,7 +205,7 @@ Solve::Work Solve::finish_trial(ReducedRun &&run, std::span<const Index> labels,
                                 LayerSolver &solver, JoinTrial &found) {
     out_.reduced.trials += run.runs;
     out_.reduced.trial_columns += run.columns;
-    count_units(run);
+    count_columns(run);
     const LayerOutcome &o = solver.outcome();
     if (o.event == LayerEvent::kStatus && solve_failed(o.reason) && o.repaired.empty() &&
         layer_.factor().usable()) {
@@ -574,7 +577,7 @@ Solve::Work Solve::join_together(Index l) {
 #endif
     // The whole run: the trial of a last label ends early where that label alone forbids a bound.
     LayerSolver solver(layer_, point(), superbasic_limit());
-    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver);
+    ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), labels, solver, &two_.reuse);
 #ifdef HVEN_TESTING
     if (testing::OptimalityPhaseSeam::on_trial) {
         testing::OptimalityPhaseSeam::on_trial(run, l);

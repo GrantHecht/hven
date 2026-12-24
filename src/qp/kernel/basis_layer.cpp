@@ -988,6 +988,8 @@ LayerOutcome BasisLayer::repair_refuted(const KernelPoint &point, Index superbas
         point, superbasic_limit);
 }
 
+void BasisLayer::credit(Index solves) { impl_->factor.credit(solves); }
+
 void BasisLayer::certify_bounds(bool on) {
     impl_->certifying = on;
     impl_->factor.keep_data(on);

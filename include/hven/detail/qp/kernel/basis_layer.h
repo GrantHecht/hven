@@ -226,6 +226,9 @@ class BasisLayer {
     LayerOutcome solve_transpose(const KernelPoint &point, std::span<const double> c,
                                  std::span<double> y, Index superbasic_limit = kNoSuperbasicLimit);
 
+    /// BasisFactor::credit.
+    void credit(Index solves);
+
     /// Whether the layer looks for certified bounds of its own accord, from this call on; it does
     /// not at first. While it does, every call but remake() that ends with a fresh factorization
     /// makes a certified reading of the basis, every exchange takes the bound along (and is

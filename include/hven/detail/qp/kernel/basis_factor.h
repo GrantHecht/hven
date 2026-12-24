@@ -112,6 +112,8 @@ struct BasisCounters : BasisEndings {
     Index rank_factorizations = 0;
     /// Solves with the working factors (estimator and checks included), reading_solve() excepted.
     Index solves = 0;
+    /// Solves that a caller did not make because it had their solutions: BasisFactor::credit().
+    Index solves_saved = 0;
     Index refinements = 0;
     Index demand_refactorizations = 0; ///< refactorizations a solve on updated factors asked for
     Index reading_solves = 0;          ///< solves made for certified bounds only
@@ -261,8 +263,8 @@ struct BasisOptions {
     Index max_updates = 50;                    ///< the published factorization frequency for QP
     std::int64_t max_storage = Index{1} << 26; ///< entries per LU object; 0 = none
     /// The work limit of the certified readings (reading_affordable): since the last reset() their
-    /// solves may be this fraction of all others, plus an allowance. A reading takes up to one
-    /// solve for each basic structural. Provisional, until measured.
+    /// solves may be this fraction of all others, made or saved, plus an allowance. A reading
+    /// takes up to one solve for each basic structural. Provisional, until measured.
     double reading_fraction = 0.25;
     Index reading_allowance = 200;
     bool certify_always = false; ///< no such limit
@@ -457,6 +459,10 @@ class BasisFactor {
     /// without usable factors.
     /// @throws std::invalid_argument on a position out of range or a wrong size.
     [[nodiscard]] bool reading_solve(Index position, std::span<double> y);
+    /// The caller has kept the solutions of that many solves with the present factors and does not
+    /// make them again. They count in the work limit as if it had, so that what it keeps changes no
+    /// decision here.
+    void credit(Index solves);
     /// Whether that many more reading solves stay within the work limit (BasisOptions).
     [[nodiscard]] bool reading_affordable(Index solves) const;
     /// Makes a certified reading of the current basis with the standing factors, fresh or updated,

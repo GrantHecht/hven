@@ -953,6 +953,32 @@ TEST(BasisFactor, ReadingsAndFollowedBoundsKeepToTheWorkLimit) {
     expect_source(f, BoundSource::kExchange, 0, 1);
     expect_true_bound(p, f);
     EXPECT_EQ(f.read_bound(), BoundReading::kSkipped); // the allowance is spent
+
+    // A solve that a caller saves counts as one that it makes.
+    const auto after = [&](bool saves) {
+        BasisOptions some;
+        some.reading_fraction = 0x1p-4;
+        some.reading_allowance = 1;
+        BasisFactor g(some);
+        g.reset(p.view(), Labels{0, 1});
+        g.credit(20); // no more after the next reset
+        g.reset(p.view(), Labels{0, 1});
+        EXPECT_EQ(g.factorize(d.view()).event, BasisEvent::kAccepted);
+        Index calls = 0;
+        std::vector<double> out(2);
+        while (!g.reading_affordable(2) && calls < 40) {
+            if (saves) {
+                g.credit(1);
+            } else {
+                EXPECT_EQ(g.solve(d.view(), x, out).event, BasisEvent::kAccepted);
+            }
+            ++calls;
+        }
+        EXPECT_EQ(g.counters().solves_saved, saves ? 20 + calls : 20);
+        return calls;
+    };
+    EXPECT_GT(after(false), 0);
+    EXPECT_EQ(after(true), after(false));
 }
 
 TEST(BasisFactor, AReadingRefutesWhatTheFactorsDoNotShow) {
