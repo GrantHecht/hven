@@ -745,7 +745,7 @@ void check_ledger_agrees_with_the_driver() {
 // resolved kCold on 4 of its 5 solves and F3stress/warm+pred on 2 of 5,
 // because a step that converged at ZERO majors emitted a hand-off carrying
 // structure_hash == 0 and the next solve read that sentinel as a mismatch.
-// sqp_solver.h's make_warm_start now probes the model's structure on exactly
+// sqp_solver.h's make_warm_start now hashes the laid structure on exactly
 // those exits (see TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain)
 // for the mechanism, isolated from any sweep), so EVERY arm now chains
 // perfectly and the predicted arm is checked by the same loop as the others
@@ -1640,14 +1640,14 @@ TEST(WarmStartBattery, Corpus) {
 // the better the predictor got the more often the chain broke. This test was
 // written to make that defect EXECUTABLE evidence rather than prose.
 //
-// WHAT IT PINS NOW (the repair). make_warm_start PROBES the
-// model's structure at the exit point when no subproblem was ever built --
-// the same build_subproblem/structural_hash machinery the ordinary path uses,
-// at the same recipe (zero multipliers) the INGEST side's own probe uses -- so
-// a zero-major exit emits the same hash any other exit on that model does and
-// the chain survives. The two halves below are both load-bearing: the hash
-// must be non-zero (or the ingest rejects it) AND it must equal the one an
-// ordinary exit computes (or the ingest's own probe would not match it).
+// WHAT IT PINS NOW (the repair). make_warm_start hashes the laid structure
+// when no subproblem was ever built (AssemblyEvalSeam::subproblem_structure_hash)
+// -- the pattern build_subproblem publishes every Hessian on, and the one the
+// INGEST side's own probe hashes -- so a zero-major exit emits the same hash any
+// other exit on that model does and the chain survives. The two halves
+// below are both load-bearing: the hash must be non-zero (or the ingest rejects
+// it) AND it must equal the one an ordinary exit computes (or the ingest's own
+// probe would not match it).
 // ---------------------------------------------------------------------
 TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
     F1BoxQp model(0.5);
@@ -1671,10 +1671,11 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
     // THE REPAIR: solve 2 built nothing, and its hand-off is still hash-valid,
     // with the SAME hash the subproblem-building solve 1 emitted.
     EXPECT_NE(SqpWarmAccess::state(s2.sqp_warm_start).structure_hash, 0u)
-        << "make_warm_start probes the model when qp_built is false -- see this test's own note";
+        << "make_warm_start hashes the laid structure when qp_built is false -- see this test's "
+           "own note";
     EXPECT_EQ(SqpWarmAccess::state(s2.sqp_warm_start).structure_hash,
               SqpWarmAccess::state(s1.sqp_warm_start).structure_hash)
-        << "the probe hashes the SAME model's H/Ae/Ai pattern, so it cannot differ from the "
+        << "it hashes the SAME model's H/Ae/Ai pattern, so it cannot differ from the "
            "hash a built subproblem produces";
     EXPECT_TRUE(SqpWarmAccess::state(s2.sqp_warm_start).valid);
 

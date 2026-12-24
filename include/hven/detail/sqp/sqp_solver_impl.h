@@ -2695,9 +2695,9 @@ class SqpSolverImpl {
     /// @param activity          The best-known QpSolution whose activity still
     ///                          describes the point being returned, or nullptr.
     /// @param qp                The subproblem the activity belongs to.
-    /// @param qp_built          False with a non-null `probe_ev`/`probe_x` pays
-    ///                          one extra eval_hess to hash a probe subproblem
-    ///                          at the exit point.
+    /// @param qp_built          False with a non-null `probe_ev`/`probe_x`
+    ///                          hashes the structure a subproblem at the exit
+    ///                          point would have. No model call.
     /// @param probe_ev          The probe evaluation, or nullptr to emit a cold
     ///                          object instead.
     /// @param probe_x           The point the probe is taken at.
@@ -2707,9 +2707,8 @@ class SqpSolverImpl {
     /// @param strategy          The globalization strategy, read for its state.
     /// @param hot               The hot handle to carry, if any.
     ///
-    /// CURVATURE SOURCE: the probe calls eval_hess under kExact (counted in
-    /// `SqpCounters::diagnostics.eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped,
-    /// where it hashes the unlifted QN structure.
+    /// CURVATURE SOURCE: the structure hashed is the laid Hessian pattern under kExact and the
+    /// unlifted QN structure under kLbfgsDamped.
     ///
     /// @return The warm start to attach to `SqpResult::warm_start`.
     /// @see docs/notes/2026-09-header-prose-archive.md §sqp_solver.h
@@ -3233,9 +3232,6 @@ class SqpSolverImpl {
     // the engine stationarity, which the scaled test already passed there and which therefore
     // says nothing. Set at the exit, reset at every solve's entry.
     bool caller_guard_acceptable_ = false;
-    // eval_hess calls make_warm_start's exit probe made, folded by `finish` (whose arguments
-    // include that call, so the probe cannot write the result it is evaluated beside).
-    Index exit_probe_hess_calls_ = 0;
 
     // Is a public solve on THIS driver currently running? Set by an RAII guard
     // at solve_impl()'s entry -- the ONE place all four public solve() overloads

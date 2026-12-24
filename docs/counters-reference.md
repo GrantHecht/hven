@@ -1493,8 +1493,8 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian
-       evaluations this solve made -- one per subproblem build and one per
-       warm-start structure probe under `SqpHessianMode::kExact`, and 0 under
+       evaluations this solve made -- one per subproblem build under
+       `SqpHessianMode::kExact`, and 0 under
        kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized
        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
        its eval_hess calls counted here, and they never reach the caller's

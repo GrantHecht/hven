@@ -68,7 +68,8 @@ void dense_lower_hessian_structure(Index n, IndexVecRef rows, IndexVecRef cols);
 ///
 /// Where the callbacks are first called. Both engines take the sparsity patterns from
 /// jacobian_structure() and hessian_structure(), so no callback is evaluated before the
-/// start point of the solve is.
+/// start point of the solve is. (One exception: a warm-started SQP solve that computes row
+/// factors reads them at its x0 argument.)
 ///
 /// Evaluation failure. A callback that cannot evaluate at a point throws
 /// hven::EvaluationError. On both engines a throw at a trial point is a rejected

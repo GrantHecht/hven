@@ -836,7 +836,7 @@ TEST(Continuation, NearEndpointFailureDoesNotRepeatTheSameProposal) {
     // warm-ingest regression: a zero-budget solve builds no subproblem, so its
     // SqpWarmState::structure_hash stayed at the "never computed" sentinel and the
     // next solve's ingest could not match it. sqp_solver.h's make_warm_start
-    // now PROBES the model's structure on exactly that exit, so a solve that
+    // now hashes the laid structure on exactly that exit, so a solve that
     // spends no major still hands off a hash-valid object and the chain
     // survives. NOTHING ELSE IN THIS FIXTURE MOVED -- the same five proposals,
     // the same shrink arithmetic, the same statuses, still zero majors

@@ -679,6 +679,24 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
+- **Fixed: an SQP solve that ended before its first subproblem evaluated the Hessian once more, for
+  the exported warm start,** and an `EvaluationError` there at the start point left `solve()`. The
+  warm start needs only the positions you declare in `hessian_structure`, so `eval_hessian` is no
+  longer called for it. The status and the point are unchanged. Where that call failed and the
+  solve went on, the exported warm start had no structure hash; it has one now. **Declared change:**
+  under `SqpHessianMode::kExact`, `diagnostics.eval_hess_calls` is one lower for each such solve and
+  for each restoration phase that ended that way, and `work.hessian_evals` with it where that call
+  reached your model. A solve that ends because its start point cannot be evaluated never made that
+  call; its counts do not change.
+- **Fixed: a warm-started `SqpSolver` solve evaluated your model at its `x0` argument,** which a
+  warm solve otherwise ignores, to check the warm start's structure: an `EvaluationError` there
+  left `solve()`. The check now compares the positions you declare, without a callback. Only where
+  they differ and there are equality rows (`equality_basis`) does it evaluate the values and the
+  Jacobians, at the point the solve starts from. **Declared change:** such a warm solve makes one
+  `eval_hessian` call fewer (`diagnostics.eval_hess_calls` under `SqpHessianMode::kExact`), and
+  where the declared positions match also one `diagnostics.evals_values` and one Jacobian
+  evaluation fewer, without the equality split the check formed (`SqpResult::equality_basis`). A
+  solve that computes row factors still reads them at `x0`.
 - **Fixed: `SqpSolver` could set `returned_best_iterate` and leave `best_iterate` empty.** With
   `common.return_best = kOnAnyNonOptimal` a failure exit that returned the best iterate and was then
   reported `kAcceptable`, because that point passes the acceptable tolerances, dropped

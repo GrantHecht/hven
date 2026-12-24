@@ -730,16 +730,15 @@ TEST(SqpEvaluationErrors, NoHessianReadInsideAPhaseLeavesTheSolve) {
     }
 }
 
-// A solve that ends before it has built a subproblem reads the Hessian once as it ends, for the
-// structure its warm start names; a stop requested as the solve begins makes it do so. In a
-// restoration phase the point is one this solve reached: a throw there stays inside. In the
-// caller's own solve it is the start point, whose EvaluationError propagates.
-TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysInsideThePhase) {
+// A solve that is stopped before it builds its next subproblem takes the structure its warm start
+// records from the declaration: no Hessian is called after the stop, in the caller's solve or in a
+// restoration phase and the solve around it, so a Hessian that would throw there changes nothing.
+TEST(SqpEvaluationErrors, AnEndingSolveReadsItsStructureWithoutAHessianCall) {
     const Def d = circle_and_line();
     struct Run {
         SqpResult r;
         bool escaped = false;
-        std::vector<Kind> after_the_stop; // the calls of the solve that was stopped
+        std::vector<Kind> after_the_stop; // every call once the stop was requested
         Index failed = 0;
     };
     const auto stopped = [&](bool in_phase, bool faulty) {
@@ -753,7 +752,6 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
                 source.request_stop();
             }
         };
-        sink.on_phase_end = [&](int) { armed = false; };
         auto nlp = make(d);
         nlp->fault = [&](Kind k, const VectorXd &, std::size_t) {
             if (armed) {
@@ -769,6 +767,7 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
         } catch (const EvaluationError &) {
             out.escaped = true;
         }
+        EXPECT_TRUE(armed) << "premise: the stop was requested";
         out.failed = nlp->failed();
         return out;
     };
@@ -777,18 +776,13 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
         const Run clean = stopped(in_phase, false);
         ASSERT_EQ(clean.r.status, SolveStatus::kInterrupted) << clean.r.message;
         ASSERT_EQ(clean.r.stop_reason, StopReason::kStopRequested);
-        ASSERT_EQ(std::count(clean.after_the_stop.begin(), clean.after_the_stop.end(), Kind::kHess),
-                  1)
-            << "premise";
         const Run t = stopped(in_phase, true);
-        EXPECT_EQ(t.failed, 1);
-        EXPECT_EQ(t.escaped, !in_phase);
-        if (!in_phase || t.escaped) {
-            continue;
-        }
+        EXPECT_EQ(std::count(t.after_the_stop.begin(), t.after_the_stop.end(), Kind::kHess), 0);
+        EXPECT_EQ(t.failed, 0);
+        ASSERT_FALSE(t.escaped);
         EXPECT_EQ(t.r.status, SolveStatus::kInterrupted) << t.r.message;
         EXPECT_EQ(t.r.stop_reason, StopReason::kStopRequested);
-        EXPECT_TRUE(t.r.returned_pre_restoration_point);
+        EXPECT_EQ(t.r.returned_pre_restoration_point, in_phase);
         EXPECT_EQ(t.r.x, clean.r.x);
         EXPECT_EQ(t.r.lambda, clean.r.lambda);
         EXPECT_EQ(t.r.z, clean.r.z);
@@ -796,6 +790,44 @@ TEST(SqpEvaluationErrors, AHessianThrowingAsAnEndingSolveReadsItsStructureStaysI
         expect_same_work(t.r, clean.r);
         expect_consistent(d, t.r);
     }
+}
+
+// A warm solve does not read x0, so a model that cannot be evaluated there is solved from a warm
+// start: the structure check of the warm start calls nothing at x0. min x + y, 1/x + 1/y = 1,
+// which cannot be evaluated where a variable is zero.
+TEST(SqpEvaluationErrors, AWarmSolveIsNotEvaluatedAtTheStartArgumentItIgnores) {
+    Def d;
+    d.label = "reciprocals";
+    d.x0 = vec2(3.0, 1.5);
+    d.xl = vec2(-kInf, -kInf);
+    d.xu = vec2(kInf, kInf);
+    d.gl = VectorXd::Constant(1, 1.0);
+    d.gu = d.gl;
+    d.f = [](const VectorXd &x) { return x(0) + x(1); };
+    d.grad = [](const VectorXd &) { return vec2(1.0, 1.0); };
+    d.g = [](const VectorXd &x) { return VectorXd::Constant(1, 1.0 / x(0) + 1.0 / x(1)); };
+    d.jac = [](const VectorXd &x) {
+        return MatrixXd(vec2(-1.0 / (x(0) * x(0)), -1.0 / (x(1) * x(1))).transpose());
+    };
+    d.hess = [](const VectorXd &x, double, const VectorXd &l) {
+        MatrixXd H = MatrixXd::Zero(2, 2);
+        H(0, 0) = 2.0 * l(0) / (x(0) * x(0) * x(0));
+        H(1, 1) = 2.0 * l(0) / (x(1) * x(1) * x(1));
+        return H;
+    };
+    auto nlp = make(d);
+    nlp->fault = [](Kind, const VectorXd &x, std::size_t) { return x(0) == 0.0 || x(1) == 0.0; };
+    Problem problem(nlp);
+    SqpSolver solver(SqpOptions{});
+    const SqpResult cold = solver.solve(problem, d.x0);
+    ASSERT_EQ(cold.status, SolveStatus::kOptimal) << cold.message;
+    ASSERT_EQ(nlp->failed(), 0) << "premise: the cold solve stays where the model is defined";
+
+    SqpResult warm;
+    ASSERT_NO_THROW(warm = solver.solve(problem, VectorXd::Zero(2), cold.sqp_warm_start));
+    EXPECT_EQ(warm.status, SolveStatus::kOptimal) << warm.message;
+    EXPECT_EQ(warm.counters.start_level_used, hven::StartLevel::kWarm);
+    EXPECT_EQ(nlp->failed(), 0);
 }
 
 // Under the quasi-Newton mode the phase needs the Hessian for its pattern only, and takes that from

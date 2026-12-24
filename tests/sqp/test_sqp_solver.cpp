@@ -1239,13 +1239,12 @@ TEST(SqpSolverContract, MisSizedUpgradeReturnsAreRejectedByName) {
 // meaningful) on a fixture that does reject; the three fixtures here happen
 // to reject nothing, which is itself asserted.
 //
-// THERE IS ONE EXCEPTION THIS FIXTURE CANNOT SEE, named so the
-// identity below is not read as more universal than it is: a solve that
-// builds NO subproblem at all (converged at its start point, or a zero
-// budget) pays one eval_hess in make_warm_start's zero-major probe, with
-// steps_accepted == 0 (sqp_solver_types.h's steps_accepted note). All three
-// fixtures here converge through several majors, so none of them reaches it
-// and no count below moves.
+// THERE IS ONE CASE THIS FIXTURE CANNOT SEE, named so the identity below is
+// not read as more universal than it is: a solve that ends on a rejected or
+// failed trial has paid one eval_hess more than it accepted steps
+// (solver_counters.h's note on the eval_hess calls). All three fixtures here
+// converge at an accepted iterate, so none of them reaches it and no count
+// below moves.
 //
 // THE DRIVER'S BRIDGE LAY ADDS ONE EXTRA CLAIM PASS, WHICH IS WHY THE THREE
 // DERIVATIVE IDENTITIES CARRY AN EXPLICIT `+ 1` BELOW AND THE THREE VALUE ONES
@@ -1379,8 +1378,9 @@ TEST(SqpSolverContract, ColdCeilingSkipsTheWarmResolutionProbeEntirely) {
     EXPECT_EQ(ceiling_sol.counters.evals_full, plain_sol.counters.evals_full);
 }
 
-// THE WARM-RESOLUTION PROBE ITSELF IS VALUES-ONLY, plus explicit
-// Je/Ji -- never a gradient. Isolated the same way as the ceiling test just
+// THE WARM-RESOLUTION PROBE ITSELF, where the declared structure does not match
+// and there are equality rows to split, IS VALUES-ONLY plus explicit
+// Je/Ji -- never a gradient and never a Hessian. Isolated the same way as the ceiling test just
 // above (two solves forced to the SAME resolved_level, hence the same
 // trajectory, so any call-count difference is the probe alone), except this
 // `warm` is dimensionally plausible with a DELIBERATELY WRONG
@@ -1391,8 +1391,8 @@ TEST(SqpSolverContract, ColdCeilingSkipsTheWarmResolutionProbeEntirely) {
 // extra calls isolated on top.
 //
 // THE CONTROL ARM HAS CHANGED, NOT THE CLAIM. The claim is still
-// "the probe costs exactly one eval_hess + one eval_jac_e + one eval_values
-// and never an eval_grad", and it is still isolated by forcing two solves to
+// "the probe costs exactly one eval_jac_e + one eval_values
+// and never an eval_grad or an eval_hess", and it is still isolated by forcing two solves to
 // the same resolved level. What moved is WHICH level that is: a hash mismatch
 // on a dimensionally-compatible, finite object used to resolve kCold, so a
 // plain 2-arg cold solve was the right control; it now resolves kSeeded
@@ -1440,14 +1440,14 @@ TEST(SqpSolverContract, WarmResolutionProbeIsValuesOnlyNeverFetchesAGradient) {
     ASSERT_EQ(probed_sol.counters.major_iters, plain_sol.counters.major_iters)
         << "and the same trajectory, so every call-count difference below is the probe alone";
 
-    // Exactly one extra eval_hess/eval_jac_e (the probe's own H/Ae pattern
-    // fetch) beyond the control's -- and NEVER an extra eval_grad, NEVER an
+    // Exactly one extra eval_jac_e (the values the equality split reads)
+    // beyond the control's -- and NEVER an extra eval_grad, NEVER an
     // extra full-eval count: the probe's f/cE/cI come through eval_values,
     // counted as evals_values, not evals_full.
-    EXPECT_EQ(probed_model.n_hess, plain_model.n_hess + 1);
+    EXPECT_EQ(probed_model.n_hess, plain_model.n_hess);
     EXPECT_EQ(probed_model.n_jac_e, plain_model.n_jac_e + 1);
     EXPECT_EQ(probed_model.n_grad, plain_model.n_grad)
-        << "the probe must never fetch a gradient -- only Je/Ji/H, whose PATTERN is hashed";
+        << "the probe must never fetch a gradient -- only Je/Ji";
     EXPECT_EQ(probed_sol.counters.diagnostics.evals_values,
               plain_sol.counters.diagnostics.evals_values + 1);
     EXPECT_EQ(probed_sol.counters.evals_full, plain_sol.counters.evals_full);
