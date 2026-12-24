@@ -148,11 +148,10 @@ struct LogProblem final : TwoVariableModel {
 };
 
 /// A steep curved valley, x1 = -1000 x0^2, that long steps leave: from a radius of 8 the
-/// feasibility restoration runs. With a steepness of 5 the solve then goes on to the solution
-/// (5e-7, -2.5e-10); without it the objective is nearly linear along x1, the restoration sub-solve
-/// is long, rejects steps, and fails.
+/// feasibility restoration runs. The solution is (5e-7, -2.5e-10), the only minimizer, at any
+/// steepness >= 0; with little of it the objective is nearly linear along x1, which makes the way
+/// there harder.
 struct ValleyProblem final : TwoVariableModel {
-    static constexpr double kOptimum = -2.5e-9;
     explicit ValleyProblem(double steepness = 5.0)
         : TwoVariableModel(0.0, 0.5, 1e20), k(steepness) {}
     double f(double a, double b) const override {
