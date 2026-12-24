@@ -245,11 +245,15 @@ std::optional<double> LeastViolationTest::violation_above(const Vec &x) const {
             terms += std::abs(p);
             ++count;
         }
+        const double rounding = static_cast<double>(count) * kEps * terms;
         const double missed = equality ? std::abs(r) : std::max(r, 0.0);
         if (!(missed <= row_tol_ * size)) {
             return false;
         }
-        sum += missed + static_cast<double>(count) * kEps * terms;
+        // An inequality with more room than the rounding is not missed at all.
+        if (equality || r + rounding > 0.0) {
+            sum += missed + rounding;
+        }
         return true;
     };
     for (Index i = 0; i < e_.qp.me(); ++i) {
@@ -347,7 +351,8 @@ bool LeastViolationTest::proves_least(const Vec &x, const Vec &lambda_e, const V
         return false;
     }
     const double e = std::max(kElasticLeastTolFraction * feasibility_tol, kElasticLeastRel * *v);
-    const double t = std::nextafter(*v - e, kHuge);
+    // Not below the tolerance: a step with a violation of at most that would close the relaxation.
+    const double t = std::max(std::nextafter(*v - e, kHuge), feasibility_tol);
     struct Candidate {
         Vec y_e, y_i;
         double w = 0.0;

@@ -12956,21 +12956,22 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // cannot be met inside the radius. The argument for requesting restoration at once rests on
     // one fact: the LEAST linearized violation attainable inside the radius cannot fall as the
     // radius shrinks, so if the elastic step attains that least value and still exceeds
-    // kFunnelBeta times the funnel width, no smaller radius can pass Eq. (12) either, and the
-    // shrink loop would only walk the radius to its floor (HS99EXP: 41 majors from 256 to 1e-10)
-    // before the floor requests restoration. The step attains that least value only if the
-    // penalty was high enough -- a finite-penalty elastic step trades objective against
-    // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
-    // (ElasticLadderReport::weight_exhausted). With the multiplier stop on that can be a proof, at
-    // any weight, and it holds for every smaller radius: the box of a smaller radius lies in this
-    // one. Else it is the cap kElasticRhoMax reached with the last increase leaving the bound flat
-    // within kElasticWeightGainRel, which is evidence for "this step is the minimizer", not a
-    // proof: the l1 penalty is exact only beyond a threshold the
-    // ladder does not compute, and a step pinned by the radius against a steep objective is flat in
-    // the weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
-    // feasibility solve is made (it would cost a QP per refusal). BECAUSE it can be only evidence,
-    // the trigger is an accelerator that may never produce an outcome the shrink route would
-    // not: it fires only where the restoration ENTRY RULE would admit the request right now
+    // kFunnelBeta times the funnel width, no smaller radius lowers the linearized violation, and
+    // the shrink loop would mostly only walk the radius to its floor (HS99EXP: 41 majors from 256
+    // to 1e-10) before the floor requests restoration. (Eq. (12) reads the true violation, which a
+    // smaller radius can still lower: the request can come early, and costs a restoration then.)
+    // The step attains that least value only if the penalty was high enough -- a finite-penalty
+    // elastic step trades objective against violation -- so the trigger reads, from the ladder
+    // itself, that the weight is exhausted (ElasticLadderReport::weight_exhausted). With the
+    // multiplier stop on that can be a proof, at any weight, and it holds for every smaller radius:
+    // the box of a smaller radius lies in this one. Else it is the cap kElasticRhoMax reached with
+    // the last increase leaving the bound flat within kElasticWeightGainRel, which is evidence for
+    // "this step is the minimizer", not a proof: the l1 penalty is exact only beyond a threshold
+    // the ladder does not compute, and a step pinned by the radius against a steep objective is
+    // flat in the weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no
+    // separate feasibility solve is made (it would cost a QP per refusal). BECAUSE it can be only
+    // evidence, the trigger is an accelerator that may never produce an outcome the shrink route
+    // would not: it fires only where the restoration ENTRY RULE would admit the request right now
     // (restoration_entry_admissible -- the one predicate `enter_restoration` also uses), else the
     // shrink loop runs exactly as with the lever off. It also fires only at an infeasible
     // iterate (h_old > feas_tol), where restoration has something to restore. Where the weight
