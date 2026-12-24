@@ -1949,6 +1949,18 @@ test of a pivot before a label joins, which then compares mixed numbers: the lab
 the new one its own. It is a forecast, and no bound rests on it, but the solve is not always that of a kernel without
 units. `compares` does not count a run that ends before the test of the eigenvalue.
 
+`hven/detail/qp/kernel/reduced_reuse_seam.h` holds `ReducedReuseSeam`, per thread and under the same terms, in
+`src/qp/kernel/reduced_hessian_run.cpp` and `reduced_start.cpp`. Solutions, matrices and bounds that a run over the
+reduced Hessian has formed are taken over by the next one while the factors of the basis stay
+(`ReducedReuse`). In a build with `HVEN_TESTING` every run and every column of a first choice that takes something
+over is formed again from nothing and compared bit by bit; a difference throws `std::logic_error`. So each seam test
+that solves a QP with the kernel is a test of this too. A number of other factors is nearly right as a rule, and no
+result would show it. `off` keeps nothing, for whole solves side by side (`ReducedReuseSeams.*`, `OneAfterAnother.*`).
+**What it is not faithful for:** `BasisCounters::solves` counts the solves of the second time, and
+`BasisCounters::solves_saved` is less by as many; their sum, which the work limit of the certified readings reads, is
+that of a production build. Nothing is compared while a test gives the solves other answers
+(`BasisFactorSeam::on_solve`), because the second time would get others again.
+
 ### The origin of a step (0.2.3)
 
 `SqpLadderSeam::kernel_steps` has one entry for each row of the top-level driver's history: whether the step is

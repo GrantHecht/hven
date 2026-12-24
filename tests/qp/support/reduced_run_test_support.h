@@ -32,6 +32,7 @@ namespace hven::reduced_run_test {
 using namespace detail::kernel;
 using basis_test::Problem;
 using cert_oracle::Dyadic;
+using detail::kernel::Index; // and not hven::Index
 using Values = std::vector<double>;
 using Dense = std::vector<Values>;
 using Exact = std::vector<Dyadic>;

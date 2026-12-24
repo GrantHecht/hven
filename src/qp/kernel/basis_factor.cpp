@@ -875,9 +875,10 @@ struct BasisFactor::Impl : MatrixFacts {
         return bound_solve(Side::kTranspose, cw, y);
     }
 
+    [[nodiscard]] Index other_solves() const { return count.solves + count.solves_saved; }
     [[nodiscard]] bool affordable(Index solves) const {
         const auto read = static_cast<double>(count.reading_solves - reading_solves_before);
-        const auto others = static_cast<double>(count.solves - solves_before);
+        const auto others = static_cast<double>(other_solves() - solves_before);
         return opt.certify_always || read + static_cast<double>(solves) <=
                                          std::fma(opt.reading_fraction, others,
                                                   static_cast<double>(opt.reading_allowance));
@@ -1670,7 +1671,7 @@ void BasisFactor::reset(const MatrixView &a, std::span<const Index> labels) {
     s.ref = {};
     s.after_unstable = false;
     s.entry = 0;
-    s.solves_before = s.count.solves;
+    s.solves_before = s.other_solves();
     s.reading_solves_before = s.count.reading_solves;
 }
 
@@ -1816,6 +1817,7 @@ bool BasisFactor::reading_solve(Index position, std::span<double> y) {
     }
     return impl_->reading_solve(position, y);
 }
+void BasisFactor::credit(Index solves) { impl_->count.solves_saved += solves; }
 bool BasisFactor::reading_affordable(Index solves) const { return impl_->affordable(solves); }
 BoundReading BasisFactor::read_bound() { return impl_->read_bound(); }
 void BasisFactor::follow_exchange(Index leaving, Index entering, std::span<const double> column,

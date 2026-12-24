@@ -21,6 +21,7 @@
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
+#include <hven/detail/qp/kernel/reduced_reuse_seam.h>
 #include <hven/detail/qp/kernel/reduced_unit_seam.h>
 
 #include "qp/support/kernel_test_support.h"
@@ -35,6 +36,7 @@ using hven::kernel_test::kInf;
 using hven::kernel_test::Qp;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
 using Lu = hven::detail::testing::BasisFactorSeam;
+using Reuse = hven::detail::testing::ReducedReuseSeam;
 using Unit = hven::detail::testing::ReducedUnitSeam;
 using Report = hven::detail::cert::SecondOrder;
 using S = LabelState;
@@ -51,6 +53,7 @@ class ReducedSpaceSeams : public ::testing::Test {
     static void reset() {
         Phase::reset();
         Lu::reset();
+        Reuse::reset();
     }
     // H dense, by rows.
     KernelResult solve(const Qp &q, const std::vector<Point> &h) {
@@ -117,9 +120,15 @@ class ReducedSpaceSeams : public ::testing::Test {
 // ---- the solves of the judgement ---------------------------------------------------------------
 
 // min x0^2 / 2 + x0 x1 / 2 + x1^2 / 2 with x0 + x1 = 2: (1, 1), one superbasic label. The judgement
-// solves three times: once to read the basis, and twice for the run over the label.
+// solves three times: once to read the basis, and twice for the run over the label, if that takes
+// nothing over from the runs of the loop. The answers of these solves are what is altered here.
 class JudgedSolves : public ReducedSpaceSeams {
   protected:
+    void SetUp() override { reset(); }
+    static void reset() {
+        ReducedSpaceSeams::reset();
+        Reuse::off = true;
+    }
     enum Which { kReading, kFirst, kSecond };
     // The answer of one solve in the first `judgements` judgements, `times` times in a row, or that
     // of the reading: it refutes the basis, which is always followed by a repair. One wrong
@@ -162,6 +171,15 @@ TEST_F(JudgedSolves, WithoutASurprise) {
     EXPECT_EQ(r.reduced.judged_columns, 1);
     EXPECT_EQ(solves, (std::vector<Lu::Solve>{Lu::Solve::kTranspose, Lu::Solve::kForward,
                                               Lu::Solve::kTranspose}));
+    // With what the loop has kept only the reading is left, and the end is the same.
+    Lu::on_solve = nullptr;
+    solves.clear();
+    Reuse::off = false;
+    const KernelResult kept = solve(q, h);
+    expect_end(kept, KernelStatus::kOptimal, KernelReason::kNone, Report::kCertifiedStrict);
+    EXPECT_EQ(kept.x, r.x);
+    EXPECT_EQ(kept.reduced.judged_columns, 1);
+    EXPECT_EQ(solves, std::vector<Lu::Solve>{Lu::Solve::kTranspose});
 }
 
 TEST_F(JudgedSolves, ARepairDiscardsTheAnswer) {

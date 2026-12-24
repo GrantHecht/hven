@@ -220,10 +220,11 @@ Solve::Work Solve::read_second_order(std::span<const cert::Standing> before, Bas
             return Work::kEnd;
         }
         LayerSolver solver(layer_, point(), superbasic_limit());
-        const ReducedRun run = run_reduced_hessian(columns(), p_.hessian(), free, solver);
+        const ReducedRun run =
+            run_reduced_hessian(columns(), p_.hessian(), free, solver, &two_.reuse);
         out_.reduced.judged_runs += run.runs;
         out_.reduced.judged_columns += run.columns;
-        count_units(run);
+        count_columns(run);
         const Work work = look(solver.outcome());
         if (work != Work::kGoOn) {
             return work;

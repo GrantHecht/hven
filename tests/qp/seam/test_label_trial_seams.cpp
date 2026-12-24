@@ -19,6 +19,7 @@
 #include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/optimality_phase.h>
 #include <hven/detail/qp/kernel/optimality_phase_seam.h>
+#include <hven/detail/qp/kernel/reduced_reuse_seam.h>
 
 #include "qp/support/kernel_test_support.h"
 
@@ -31,6 +32,7 @@ using hven::kernel_test::Qp;
 using Phase = hven::detail::testing::OptimalityPhaseSeam;
 using Lu = hven::detail::testing::BasisFactorSeam;
 using Report = hven::detail::cert::SecondOrder;
+using Reuse = hven::detail::testing::ReducedReuseSeam;
 using S = LabelState;
 namespace hc = hven::detail::cert;
 using Point = std::vector<double>;
@@ -56,6 +58,7 @@ class LabelTrial : public ::testing::Test {
     static void reset() {
         Phase::reset();
         Lu::reset();
+        Reuse::reset();
     }
     // H dense, by rows; its zeros are not given.
     KernelResult solve(const Qp &q, const std::vector<Point> &h) {
@@ -158,6 +161,7 @@ TEST_F(LabelTrial, ATrialThatPassesIsTheRunOfTheEnlargedFactor) {
 // x0 + 2 x1 + 3 x2 = 0 with x0 basic: the columns of x1 and x2 are -2 and -3 there. Beside x1 that
 // of x2 is formed first, because its error alone can be the answer.
 TEST_F(LabelTrial, TheColumnInQuestionIsFormedFirst) {
+    Reuse::off = true; // the solves show the order
     const Qp q{{{1.0, 2.0, 3.0}}, {{0.0, 0.0}}, {kFree, kFree, kFree}};
     start.kind = StartKind::kWarm;
     start.x = {0.0, 0.0, 0.0};
@@ -738,6 +742,7 @@ TEST_F(LabelTrial, ABoundWithoutAFactorIsNoPlaceToJoin) {
 // anew, and a seam takes its bound away. Parts of it were formed with the old ones, so it says
 // nothing of a run with the new ones: that is made, and x2 joins.
 TEST_F(LabelTrial, ARunWithFactorsOfTwoKindsIsMadeAgain) {
+    Reuse::off = true; // the run is to solve for x0 itself
     Phase::holds_back = [](hc::Index l) { return l == 2; };
     int runs = 0;
     Phase::without_bound = [&] { return ++runs == 1; };
@@ -1095,11 +1100,13 @@ TEST_F(HeldTogether, NotWithoutAFactor) {
 }
 
 // The same two beside x2 = -x0 - x1, a free basic variable, so that the run over both has solves.
-// `spoil` alters what the forward solves of that run give, up to its end.
+// `spoil` alters what the forward solves of that run give, up to its end. It makes them all:
+// nothing is taken over from the runs before.
 class HeldTogetherWithARow : public HeldTogether {
   protected:
     void SetUp() override {
         HeldTogether::SetUp();
+        Reuse::off = true;
         q.cost = {-1.5, -1.5, 0.0};
         start.kind = StartKind::kWarm;
         start.x = {0.0, 0.0, 0.0};

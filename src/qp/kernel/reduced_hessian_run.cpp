@@ -5,18 +5,25 @@
 // here are the right sides of solves, and a wrong solution shows in the residuals.
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 #include <fmt/format.h>
 
 #include <hven/detail/core/finite_screen.h>
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
 #include <hven/detail/qp/kernel/reduced_hessian_run.h>
+#include <hven/detail/qp/kernel/reduced_reuse.h>
+#include <hven/detail/qp/kernel/reduced_reuse_seam.h>
 #include <hven/detail/qp/kernel/reduced_unit_seam.h>
 
 #include "build_mode.h"
@@ -172,6 +179,151 @@ BasisSolver::Answer LayerSolver::solve_transpose(std::span<const double> c, std:
     return note(layer_.solve_transpose(point_, by_position_, y, limit_));
 }
 
+std::optional<FactorState> LayerSolver::factors() const {
+    const basis::BasisFactor &f = layer_.factor();
+    return FactorState{f.counters().working_factorizations, f.updates()};
+}
+
+Index LayerSolver::solves_made() const { return layer_.factor().counters().solves; }
+
+void LayerSolver::credit(Index solves) { layer_.credit(solves); }
+
+// ---- what is kept while the factors stay -------------------------------------------------------
+
+namespace {
+
+// The numbers of one label.
+std::size_t numbers_of(const cert::SparseColumns &a) { return 3 * at(a.cols()) + 2 * at(a.rows); }
+
+} // namespace
+
+bool ReducedReuse::current(Index rows, const BasisSolver &solver) {
+    const Mark now = mark(rows, solver);
+    if (!now || *now != at_) {
+        kept_.clear();
+        numbers_.clear();
+        run_.clear();
+        at_ = now.value_or(FactorState{});
+    }
+    return now.has_value();
+}
+
+std::size_t ReducedReuse::find(Index label) const {
+    std::size_t k = 0;
+    while (k < kept_.size() && kept_[k].label != label) {
+        ++k;
+    }
+    return k;
+}
+
+std::optional<Index> ReducedReuse::start(const cert::SparseColumns &a, Index label,
+                                         BasisSolver &solver, ReducedColumn &column) {
+    if (!current(a.rows, solver)) {
+        return std::nullopt;
+    }
+    const std::size_t k = find(label);
+    if (k == kept_.size()) {
+        return std::nullopt;
+    }
+    const std::size_t n = at(a.cols());
+    const std::size_t m = at(a.rows);
+    const double *from = numbers_.data() + k * numbers_of(a);
+    column.z.assign(from, from + n + m);
+    from += n + m;
+    column.h_z.assign(n + m, 0.0);
+    std::copy_n(from, n, column.h_z.begin());
+    column.h_z_error.assign(from + n, from + 2 * n);
+    solver.credit(kept_[k].solves);
+    return kept_[k].solves;
+}
+
+std::optional<Index> ReducedReuse::finish(const cert::SparseColumns &a, Index label,
+                                          BasisSolver &solver, ReducedColumn &column) {
+    if (!current(a.rows, solver)) {
+        return std::nullopt;
+    }
+    const std::size_t k = find(label);
+    if (k == kept_.size() || kept_[k].solves_y < 0) {
+        return std::nullopt;
+    }
+    const double *from = numbers_.data() + (k + 1) * numbers_of(a) - at(a.rows);
+    column.y.assign(from, from + at(a.rows));
+    solver.credit(kept_[k].solves_y);
+    return kept_[k].solves_y;
+}
+
+void ReducedReuse::keep_start(const cert::SparseColumns &a, Index label, const BasisSolver &solver,
+                              const Mark &before, Index solves, const ReducedColumn &column) {
+    if (!current(a.rows, solver) || before != Mark(at_) || find(label) != kept_.size() ||
+        (kept_.size() + 1) * numbers_of(a) > kMostNumbers) {
+        return;
+    }
+    numbers_.resize((kept_.size() + 1) * numbers_of(a));
+    double *to = numbers_.data() + kept_.size() * numbers_of(a);
+    to = std::copy(column.z.begin(), column.z.end(), to);
+    to = std::copy_n(column.h_z.begin(), at(a.cols()), to);
+    std::copy(column.h_z_error.begin(), column.h_z_error.end(), to);
+    kept_.push_back({label, solves, -1});
+}
+
+void ReducedReuse::keep_finish(const cert::SparseColumns &a, Index label, const BasisSolver &solver,
+                               Index solves, const ReducedColumn &column) {
+    if (!current(a.rows, solver)) {
+        return;
+    }
+    const std::size_t k = find(label);
+    if (k != kept_.size()) {
+        std::copy(column.y.begin(), column.y.end(),
+                  numbers_.data() + (k + 1) * numbers_of(a) - at(a.rows));
+        kept_[k].solves_y = solves;
+    }
+}
+
+void ReducedReuse::Run::clear() { // the storage stays
+    labels.clear();
+    unit.clear();
+    refused.clear();
+    solves.clear();
+    bound.clear();
+    has_before = false;
+}
+
+ReducedReuse::Run ReducedReuse::take_run(Index rows, std::span<const Index> reduced,
+                                         std::size_t most, const BasisSigma &sigma,
+                                         const BasisSolver &solver) {
+    const bool known = current(rows, solver);
+    Run out = std::exchange(run_, {});
+    const std::size_t size = out.labels.size();
+    std::size_t same = 0;
+    if (known && out.sigma.evidence == sigma.evidence && out.sigma.value == sigma.value) {
+        const std::size_t end = std::min({size, reduced.size(), most});
+        while (same < end && out.labels[same] == reduced[same]) {
+            ++same;
+        }
+    }
+    if (same < size) {
+        if (same + 1 == size && out.has_before) {
+            out.labels.pop_back();
+            out.unit.pop_back();
+            out.refused.pop_back();
+            out.solves.pop_back();
+            out.bound.pop_back();
+            std::swap(out.sums, out.before);
+            out.has_before = false;
+        } else {
+            out.clear();
+        }
+    }
+    out.sigma = sigma;
+    return out;
+}
+
+void ReducedReuse::put_back(Index rows, Run &&run, const Mark &before, const BasisSolver &solver) {
+    if (current(rows, solver) && before == Mark(at_)) {
+        run_ = std::move(run);
+    }
+}
+
 // ---- the run -----------------------------------------------------------------------------------
 
 const char *to_string(ReducedReason reason) {
@@ -245,6 +397,64 @@ ReducedReason finish_reduced_column(const cert::ReducedBasis &basis, ReducedColu
                                    column.h_z_error, column.y};
     cert::direction_residuals(basis, d, column.residuals);
     return all_finite(column.residuals.entry) ? ReducedReason::kNone : ReducedReason::kNotFinite;
+}
+
+namespace {
+
+// `take`, or `solve` and then `keep`.
+template <class Take, class Solve, class Keep>
+ReducedReason kept_or_solved(Index rows, const BasisSolver &solver, ColumnCost &cost, Take &&take,
+                             Solve &&solve, Keep &&keep) {
+    if (const std::optional<Index> solves = take()) {
+        cost.solves += *solves;
+        return ReducedReason::kNone;
+    }
+    cost.made = true;
+    const ReducedReuse::Mark before = ReducedReuse::mark(rows, solver);
+    const Index made = rows > 0 ? solver.solves_made() : 0;
+    const ReducedReason why = solve();
+    if (why == ReducedReason::kNone) {
+        const Index solves = rows > 0 ? solver.solves_made() - made : 0;
+        cost.solves += solves;
+        keep(before, solves);
+    }
+    return why;
+}
+
+} // namespace
+
+ReducedReason start_kept_column(const cert::ReducedBasis &basis, cert::SymCsrView h,
+                                const BasicLabels &began, BasisSolver &solver, ReducedReuse *kept,
+                                ReducedColumn &column, ColumnCost &cost) {
+    const auto solve = [&] { return start_reduced_column(basis, h, began, solver, column); };
+    if (kept == nullptr) {
+        cost.made = true;
+        return solve();
+    }
+    const Index label = basis.reduced.back();
+    return kept_or_solved(
+        basis.a.rows, solver, cost, [&] { return kept->start(basis.a, label, solver, column); },
+        solve,
+        [&](const ReducedReuse::Mark &before, Index solves) {
+            kept->keep_start(basis.a, label, solver, before, solves, column);
+        });
+}
+
+ReducedReason solve_kept_column(const cert::ReducedBasis &basis, const BasicLabels &began,
+                                BasisSolver &solver, ReducedReuse *kept, ReducedColumn &column,
+                                ColumnCost &cost) {
+    const auto solve = [&] { return solve_reduced_column(basis, began, solver, column); };
+    if (kept == nullptr) {
+        cost.made = true;
+        return solve();
+    }
+    const Index label = basis.reduced.back();
+    return kept_or_solved(
+        basis.a.rows, solver, cost, [&] { return kept->finish(basis.a, label, solver, column); },
+        solve,
+        [&](const ReducedReuse::Mark & /*before*/, Index solves) {
+            kept->keep_finish(basis.a, label, solver, solves, column);
+        });
 }
 
 std::vector<double> stored_matrix(const ReducedInUnits &m) {
@@ -327,7 +537,7 @@ class WithoutUnits {
 #endif
 
 ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const Index> reduced,
-               BasisSolver &solver, bool last_first) {
+               BasisSolver &solver, bool last_first, ReducedReuse *kept) {
     check_reduced_input(a, h, reduced);
     const std::size_t n = at(a.cols());
     const std::size_t m = at(a.rows);
@@ -359,81 +569,113 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         return cert::ReducedBasis{a, began.labels, is_basic, reduced.first(columns), {}};
     };
     const double negative_curvature = cert::basic_negative_curvature(up_to(count), h);
+    const auto count_column = [&](Index label, const cert::ColumnUnit &chosen) {
+        ++out.columns;
+        out.units.columns += chosen.unit != 1.0 ? 1 : 0;
+        out.units.slacks += chosen.unit != 1.0 && at(label) >= n ? 1 : 0;
+        out.units.refused += chosen.refused ? 1 : 0;
+        out.units.exponent_max =
+            std::max<Index>(out.units.exponent_max, std::abs(std::ilogb(chosen.unit)));
+    };
     // Both solutions and the product for the last label of `basis`, and then its unit: from there
     // on everything of this column is in units.
     const auto solve_column = [&](const cert::ReducedBasis &basis, ReducedColumn &column,
-                                  double &unit) {
-        if (const ReducedReason why = start_reduced_column(basis, h, began, solver, column);
+                                  cert::ColumnUnit &unit, Index &solves) {
+        ColumnCost cost;
+        if (const ReducedReason why =
+                start_kept_column(basis, h, began, solver, kept, column, cost);
             why != ReducedReason::kNone) {
             return why;
         }
-        const ReducedReason why = solve_reduced_column(basis, began, solver, column);
+        const ReducedReason why = solve_kept_column(basis, began, solver, kept, column, cost);
         if (why != ReducedReason::kNone) {
             return why;
         }
-        ++out.columns;
-        const Index label = basis.reduced.back();
-        const cert::ColumnUnit chosen = in_units(a, label, column);
-        unit = chosen.unit;
-        out.units.columns += unit != 1.0 ? 1 : 0;
-        out.units.slacks += unit != 1.0 && at(label) >= n ? 1 : 0;
-        out.units.refused += chosen.refused ? 1 : 0;
-        out.units.exponent_max =
-            std::max<Index>(out.units.exponent_max, std::abs(std::ilogb(unit)));
+        out.formed += cost.made ? 1 : 0;
+        solves = cost.solves;
+        unit = in_units(a, basis.reduced.back(), column);
+        count_column(basis.reduced.back(), unit);
         return ReducedReason::kNone;
     };
-    std::vector<double> units; // of the columns so far
-    double unit = 1.0;
-    cert::ReducedColumnSums sums;
+    cert::ColumnUnit unit;
+    Index solves = 0;
     ReducedColumn last; // if it comes first
-    double unit_of_last = 1.0;
+    cert::ColumnUnit unit_of_last;
+    Index solves_of_last = 0;
+    const bool keeps = kept != nullptr && count >= ReducedReuse::kLeastLabels;
+    const ReducedReuse::Mark before = keeps ? ReducedReuse::mark(a.rows, solver) : std::nullopt;
+    ReducedReuse::Run so_far; // the columns so far
     if (last_first) {
         cert::ReducedBasis alone{a, began.labels, is_basic, reduced.last(1), {}};
-        if (const ReducedReason why = solve_column(alone, last, unit_of_last);
+        if (const ReducedReason why = solve_column(alone, last, unit_of_last, solves_of_last);
             why != ReducedReason::kNone) {
             return ended(why, reduced.back());
         }
-        alone.unit = std::span(&unit_of_last, 1);
+        alone.unit = std::span(&unit_of_last.unit, 1);
         if (const ReducedReason why = finish_reduced_column(alone, last);
             why != ReducedReason::kNone) {
             return ended(why, reduced.back());
         }
-        sums.reset(a.rows);
+        so_far.sums.reset(a.rows); // for this column alone
         const cert::ReducedDirection d{last.z, std::span<const double>(last.h_z).first(n),
                                        last.h_z_error, last.y};
         const std::vector<double> own{cert::reduced_column_bound(
-            alone, d, last.residuals, out.sigma.value, negative_curvature, sums)};
+            alone, d, last.residuals, out.sigma.value, negative_curvature, so_far.sums)};
         // Without a usable sigma no column has a bound, and that says nothing of this one.
         if (!sigma_fails && !(cert::reduced_error_bound(own) < last.residuals.entry[0])) {
             out.own_column = true;
             return ended(ReducedReason::kErrorTooLarge, reduced.back());
         }
     }
-    sums.reset(a.rows);
+    // The columns that are kept come first. The last label is not among them if its column has been
+    // formed already.
+    std::size_t most = last_first ? count - 1 : count;
+#ifdef HVEN_TESTING
+    most = testing::ReducedUnitSeam::compares ? 0 : most; // reads the solutions of every column
+#endif
+    if (keeps) {
+        so_far = kept->take_run(a.rows, reduced, most, out.sigma, solver);
+    }
+    const std::size_t first = so_far.labels.size();
+    if (first == 0) {
+        so_far.sums.reset(a.rows);
+    }
     std::vector<double> matrix(count * count);
-    std::vector<double> column_bound;
+    for (std::size_t j = 0; j < first; ++j) {
+        count_column(reduced[j], {so_far.unit[j], so_far.refused[j] != 0});
+        ++out.kept;
+        solver.credit(so_far.solves[j]);
+        for (std::size_t i = 0; i <= j; ++i) {
+            matrix[i + j * count] = matrix[j + i * count] = so_far.matrix[i + j * so_far.stride];
+        }
+    }
     ReducedColumn column;
 #ifdef HVEN_TESTING
     WithoutUnits without(a.rows, m == 0 ? 1.0 : out.sigma.value, negative_curvature);
 #endif
-    for (std::size_t j = 0; j < count; ++j) {
+    for (std::size_t j = first; j < count; ++j) {
         cert::ReducedBasis basis = up_to(j + 1);
         if (last_first && j + 1 == count) {
             column = std::move(last); // its solves and its unit do not depend on the others
             unit = unit_of_last;
-        } else if (const ReducedReason why = solve_column(basis, column, unit);
+            solves = solves_of_last;
+            if (keeps) {
+                so_far.before = so_far.sums;
+                so_far.has_before = true;
+            }
+        } else if (const ReducedReason why = solve_column(basis, column, unit, solves);
                    why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
-        units.push_back(unit);
-        basis.unit = units;
+        so_far.unit.push_back(unit.unit);
+        basis.unit = so_far.unit;
         if (const ReducedReason why = finish_reduced_column(basis, column);
             why != ReducedReason::kNone) {
             return ended(why, reduced[j]);
         }
 #ifdef HVEN_TESTING
         if (testing::ReducedUnitSeam::compares) {
-            without.add(up_to(j + 1), column, unit);
+            without.add(up_to(j + 1), column, unit.unit);
         }
 #endif
         for (std::size_t i = 0; i <= j; ++i) {
@@ -441,22 +683,40 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
         }
         const cert::ReducedDirection d{column.z, std::span<const double>(column.h_z).first(n),
                                        column.h_z_error, column.y};
-        column_bound.push_back(cert::reduced_column_bound(
-            basis, d, column.residuals, out.sigma.value, negative_curvature, sums));
+        so_far.bound.push_back(cert::reduced_column_bound(
+            basis, d, column.residuals, out.sigma.value, negative_curvature, so_far.sums));
+        if (keeps) {
+            so_far.has_before = last_first && j + 1 == count;
+            so_far.labels.push_back(reduced[j]);
+            so_far.refused.push_back(unit.refused ? 1 : 0);
+            so_far.solves.push_back(solves);
+        }
     }
 
     ReducedInUnits &found = out.in_units;
     found.matrix = std::move(matrix);
-    found.unit = std::move(units);
-    found.error = cert::reduced_error_bound(column_bound);
+    found.error = cert::reduced_error_bound(so_far.bound);
+    Index bad = -1; // the first column without a bound, if there is one
+    if (!sigma_fails && !is_finite(found.error)) {
+        const auto at_bad = std::find_if(so_far.bound.begin(), so_far.bound.end(),
+                                         [](double e) { return !is_finite(e); });
+        bad = at_bad == so_far.bound.end() ? -1 : reduced[at(at_bad - so_far.bound.begin())];
+    }
+    if (keeps) {
+        found.unit = so_far.unit;
+        if (first < count) { // otherwise its matrix is this one
+            so_far.matrix = found.matrix;
+            so_far.stride = count;
+        }
+        kept->put_back(a.rows, std::move(so_far), before, solver);
+    } else {
+        found.unit = std::move(so_far.unit);
+    }
     if (sigma_fails) {
         return ended(ReducedReason::kSigma);
     }
     if (!is_finite(found.error)) {
-        const auto bad = std::find_if(column_bound.begin(), column_bound.end(),
-                                      [](double e) { return !is_finite(e); });
-        return ended(ReducedReason::kColumnBound,
-                     bad == column_bound.end() ? -1 : reduced[at(bad - column_bound.begin())]);
+        return ended(ReducedReason::kColumnBound, bad);
     }
     std::vector<double> work(count * (count + 1));
     const cert::EigenvalueBound smallest =
@@ -476,16 +736,88 @@ ReducedRun run(const cert::SparseColumns &a, cert::SymCsrView h, std::span<const
     return out;
 }
 
+#ifdef HVEN_TESTING
+bool same_bits(std::span<const double> a, std::span<const double> b) {
+    return a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(), [](double x, double y) {
+               return std::bit_cast<std::uint64_t>(x) == std::bit_cast<std::uint64_t>(y);
+           });
+}
+bool same_run(const ReducedRun &a, const ReducedRun &b) {
+    const auto numbers = [](const ReducedRun &r) {
+        return std::array{r.sigma.value, r.in_units.error, r.in_units.lambda.value};
+    };
+    const auto counts = [](const ReducedRun &r) {
+        return std::array{r.label,
+                          r.runs,
+                          r.columns,
+                          r.units.columns,
+                          r.units.slacks,
+                          r.units.refused,
+                          r.units.exponent_max,
+                          static_cast<Index>(r.factorizations)};
+    };
+    return a.positive_definite == b.positive_definite && a.sigma.evidence == b.sigma.evidence &&
+           a.reason == b.reason && a.own_column == b.own_column &&
+           a.in_units.lambda.defined == b.in_units.lambda.defined &&
+           same_bits(numbers(a), numbers(b)) && counts(a) == counts(b) &&
+           same_bits(a.in_units.unit, b.in_units.unit) &&
+           same_bits(a.in_units.matrix, b.in_units.matrix);
+}
+// Not after a run whose solves have ended it or changed the factors: the second one would begin
+// where this one has ended.
+void compare_with_full_run(const cert::SparseColumns &a, cert::SymCsrView h,
+                           std::span<const Index> reduced, BasisSolver &solver, bool last_first,
+                           const ReducedReuse::Mark &before, const ReducedRun &found) {
+    using Seam = testing::ReducedReuseSeam;
+    if (!Seam::compares || testing::BasisFactorSeam::on_solve || !before ||
+        before != ReducedReuse::mark(a.rows, solver) || found.formed == found.columns ||
+        found.reason == ReducedReason::kSolveFailed ||
+        found.reason == ReducedReason::kBasisChanged) {
+        return;
+    }
+    const bool units = std::exchange(testing::ReducedUnitSeam::compares, false);
+    const Index made = a.rows > 0 ? solver.solves_made() : 0;
+    const ReducedRun full = run(a, h, reduced, solver, last_first, nullptr);
+    if (a.rows > 0) {
+        solver.credit(made - solver.solves_made());
+    }
+    testing::ReducedUnitSeam::compares = units;
+    ++Seam::compared;
+    if (!same_run(found, full)) {
+        throw std::logic_error("reduced Hessian run: what was kept gives another result");
+    }
+}
+#endif
+
+ReducedRun run_with(const cert::SparseColumns &a, cert::SymCsrView h,
+                    std::span<const Index> reduced, BasisSolver &solver, bool last_first,
+                    ReducedReuse *kept) {
+#ifdef HVEN_TESTING
+    if (testing::ReducedReuseSeam::off) {
+        kept = nullptr;
+    }
+    const ReducedReuse::Mark before =
+        kept != nullptr ? ReducedReuse::mark(a.rows, solver) : std::nullopt;
+    ReducedRun out = run(a, h, reduced, solver, last_first, kept);
+    compare_with_full_run(a, h, reduced, solver, last_first, before, out);
+    return out;
+#else
+    return run(a, h, reduced, solver, last_first, kept);
+#endif
+}
+
 } // namespace
 
 ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
-                               std::span<const Index> reduced, BasisSolver &solver) {
-    return run(a, h, reduced, solver, false);
+                               std::span<const Index> reduced, BasisSolver &solver,
+                               ReducedReuse *kept) {
+    return run_with(a, h, reduced, solver, false, kept);
 }
 
 ReducedRun try_last_label(const cert::SparseColumns &a, cert::SymCsrView h,
-                          std::span<const Index> reduced, BasisSolver &solver) {
-    return run(a, h, reduced, solver, !reduced.empty());
+                          std::span<const Index> reduced, BasisSolver &solver, ReducedReuse *kept) {
+    return run_with(a, h, reduced, solver, !reduced.empty(), kept);
 }
 
 } // namespace hven::detail::kernel

@@ -5,13 +5,18 @@
 // and their columns come from the strict library, and no bound depends on what is formed here.
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
+#include <hven/detail/qp/kernel/basis_factor_seam.h>
 #include <hven/detail/qp/kernel/fp_outward.h>
+#include <hven/detail/qp/kernel/reduced_reuse.h>
+#include <hven/detail/qp/kernel/reduced_reuse_seam.h>
 #include <hven/detail/qp/kernel/reduced_start.h>
 
 #include "build_mode.h"
@@ -24,11 +29,45 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
 std::size_t at(Index i) { return static_cast<std::size_t>(i); }
 
+#ifdef HVEN_TESTING
+// As the runs are compared (reduced_reuse_seam.h).
+void compare_with_solved(const cert::ReducedBasis &basis, cert::SymCsrView h,
+                         const BasicLabels &began, BasisSolver &solver,
+                         const ReducedColumn &column) {
+    using Seam = testing::ReducedReuseSeam;
+    if (!Seam::compares || testing::BasisFactorSeam::on_solve) {
+        return;
+    }
+    const Index rows = basis.a.rows;
+    const Index made = rows > 0 ? solver.solves_made() : 0;
+    ReducedColumn again;
+    const ReducedReason why = start_reduced_column(basis, h, began, solver, again);
+    if (rows > 0) {
+        solver.credit(made - solver.solves_made());
+    }
+    const auto same = [](const std::vector<double> &a, const std::vector<double> &b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](double x, double y) {
+            return std::bit_cast<std::uint64_t>(x) == std::bit_cast<std::uint64_t>(y);
+        });
+    };
+    ++Seam::compared;
+    if (why != ReducedReason::kNone || !same(column.z, again.z) || !same(column.h_z, again.h_z) ||
+        !same(column.h_z_error, again.h_z_error)) {
+        throw std::logic_error("first reduced factor: a column that was kept is another one");
+    }
+}
+#endif
+
 } // namespace
 
 ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
                                   std::span<const Index> candidates, BasisSolver &solver,
-                                  cert::ReducedFactor &factor) {
+                                  cert::ReducedFactor &factor, ReducedReuse *kept) {
+#ifdef HVEN_TESTING
+    if (testing::ReducedReuseSeam::off) {
+        kept = nullptr;
+    }
+#endif
     check_reduced_input(a, h, candidates);
     if (!std::is_sorted(candidates.begin(), candidates.end())) {
         throw std::invalid_argument("first reduced factor: the candidates are not in order");
@@ -48,8 +87,15 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
     // z and H z of candidate k. True: go on, `finite` says whether they can be used.
     const auto form = [&](std::size_t k, bool &finite) {
         ++out.columns;
-        const ReducedReason why =
-            start_reduced_column(basis(candidates.subspan(k, 1)), h, began, solver, column);
+        ColumnCost cost;
+        const ReducedReason why = start_kept_column(basis(candidates.subspan(k, 1)), h, began,
+                                                    solver, kept, column, cost);
+        out.formed += cost.made ? 1 : 0;
+#ifdef HVEN_TESTING
+        if (!cost.made) {
+            compare_with_solved(basis(candidates.subspan(k, 1)), h, began, solver, column);
+        }
+#endif
         finite = why == ReducedReason::kNone;
         if (finite || why == ReducedReason::kNotFinite) {
             return true;
@@ -86,7 +132,8 @@ ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView
             labels.assign(candidates.begin(), candidates.end());
             std::rotate(labels.begin() + static_cast<std::ptrdiff_t>(k),
                         labels.begin() + static_cast<std::ptrdiff_t>(k) + 1, labels.end());
-            ReducedReason why = solve_reduced_column(basis(labels), began, solver, column);
+            ColumnCost cost;
+            ReducedReason why = solve_kept_column(basis(labels), began, solver, kept, column, cost);
             if (why == ReducedReason::kNone) {
                 why = finish_reduced_column(basis(labels), column);
             }

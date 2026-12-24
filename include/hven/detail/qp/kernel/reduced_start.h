@@ -15,8 +15,9 @@
 /// cert::PartialCholesky chooses, always the label with the largest pivot left; here are the solves
 /// that it needs. For k candidates of which t are taken: k + t solves with B, t with B' and k + t
 /// products with H; each column taken also costs a sparse product with every candidate's column of
-/// A. Nothing is kept of the candidates' directions, because they would need k (n + m) numbers; so
-/// the direction of a label that is taken is formed twice.
+/// A. The direction of a label that is taken is needed twice: with a ReducedReuse
+/// (reduced_reuse.h) it is formed once, and t solves with B and t products less are made. Whatever
+/// is formed here is there for the run that follows.
 ///
 /// Nothing is proved: run_reduced_hessian() has to follow before anything rests on the choice.
 /// Ordinary code, to be called while a cert::SolveFpGuard is in force.
@@ -29,7 +30,8 @@ struct ReducedStart {
     ReducedReason reason = ReducedReason::kNone;
     Index label = -1;
     cert::PartialCholesky::Stop stop = cert::PartialCholesky::Stop::kNotYet; ///< of kNone
-    Index columns = 0; ///< solved for: one for each candidate and one more for each one named
+    Index columns = 0; ///< needed: one for each candidate and one more for each one named
+    Index formed = 0;  ///< of these, those that `kept` did not have
 };
 /// `candidates` are superbasic labels in increasing order; at most factor.capacity() are taken.
 /// `a` and `h` are as in run_reduced_hessian(). A candidate whose direction or column has a number
@@ -40,6 +42,7 @@ struct ReducedStart {
 /// in increasing order, or one does not exist or is basic.
 [[nodiscard]] ReducedStart start_reduced_factor(const cert::SparseColumns &a, cert::SymCsrView h,
                                                 std::span<const Index> candidates,
-                                                BasisSolver &solver, cert::ReducedFactor &factor);
+                                                BasisSolver &solver, cert::ReducedFactor &factor,
+                                                ReducedReuse *kept = nullptr);
 
 } // namespace hven::detail::kernel

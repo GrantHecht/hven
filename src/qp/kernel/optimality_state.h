@@ -19,6 +19,7 @@
 #include <hven/detail/qp/kernel/ray_certificate.h>
 #include <hven/detail/qp/kernel/reduced_factor.h>
 #include <hven/detail/qp/kernel/reduced_hessian.h>
+#include <hven/detail/qp/kernel/reduced_reuse.h>
 #include <hven/detail/qp/kernel/release_ledger.h>
 
 namespace hven::detail::kernel {
@@ -92,6 +93,9 @@ struct OptimalityState {
     // known, and then no label may be released and none may join.
     cert::ReducedFactor reduced{0};
     cert::KeptBound curvature;
+    // Of the runs over M. It must not outlive this solve: the numbers by which it knows the factors
+    // do not tell two problems apart.
+    ReducedReuse reuse;
     Joined joined = Joined::kNone;
     bool start_reduced = false; // the first factor is to be chosen
     int newton_steps = 0;       // full ones since the labels of the factor, the basis or, by a

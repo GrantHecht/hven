@@ -562,7 +562,7 @@ struct Phase1LedgerCounters {
 struct ReducedCounters {
     // The first choice of labels, at the start of the phase and after a repair.
     Index starts = 0;
-    Index start_columns = 0; ///< solved for
+    Index start_columns = 0; ///< needed: one for a candidate, one more for one that is named
     Index start_taken = 0;
     Index start_no_room = 0; ///< labels held because the limit was reached
     // Later ones.
@@ -614,6 +614,10 @@ struct ReducedCounters {
     Index unit_slacks = 0;       ///< of these, those of slacks
     Index unit_refused = 0;      ///< columns that kept the unit 1 because of the range of numbers
     Index unit_exponent_max = 0; ///< the largest magnitude of the exponent of a unit
+    // The columns of every first choice, run, trial and judgement are needed; not each is formed
+    // anew while the factors of the basis stay (reduced_reuse.h).
+    Index columns_formed = 0; ///< with a solve or a product with H made for it
+    Index columns_kept = 0;   ///< with nothing formed at all, not even its residuals
     // A refusal is remembered while labels join and steps are made.
     Index thaw_from_memory = 0;   ///< labels held by one that is older than the present factor or
                                   ///< basis, once for each change of these

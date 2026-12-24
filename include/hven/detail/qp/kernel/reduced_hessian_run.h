@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -21,11 +22,12 @@
 /// its own column asks for (put_in_units()), and the bound is one of the matrix in these units:
 /// columns of very different size cost it nothing. The caller's factor takes stored_matrix(). For
 /// each label the run makes two solves with the basis and one product with H, and it forms EVERY
-/// column anew. For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of
+/// column. For k labels that is k (k + 1) / 2 entries, each a sparse product with a column of
 /// A and one of H's results; then come up to 4 Cholesky factorizations of order k. The matrix and
-/// the work array of the test take 2 k^2 + k doubles. Nothing is kept between two runs, and nothing
-/// of an earlier one can be handed in: whoever calls this gets a statement about the basis, the
-/// labels and the H of this call alone.
+/// the work array of the test take 2 k^2 + k doubles. With a ReducedReuse (reduced_reuse.h) a run
+/// takes over what an earlier one has formed with the same factors, and what it returns is the
+/// same, bit for bit; without one nothing is kept between two runs. Either way whoever calls this
+/// gets a statement about the basis, the labels and the H of this call alone.
 ///
 /// The solves can be as wrong as they like: a wrong solution costs the bound and never makes a
 /// false one, because the residuals are formed from the stored A and H. What a proof rests on
@@ -50,6 +52,14 @@ struct BasisSigma {
 [[nodiscard]] BasisSigma basis_sigma(const basis::BasisFactor &factor);
 /// That estimate, also if there is a proven bound. 0 if there is none.
 [[nodiscard]] double estimated_sigma(const basis::BasisFactor &factor);
+
+/// Which factors a basis has: as long as neither number changes, equal right-hand sides have equal
+/// solutions, bit for bit.
+struct FactorState {
+    Index factorization = 0; ///< BasisCounters::working_factorizations
+    Index updates = 0;       ///< since then
+    friend bool operator==(const FactorState &, const FactorState &) = default;
+};
 
 /// The basis as a run needs it. Vectors are by label (n + m) or by row (m), never by basic
 /// position, so it does not matter to a run if a solve puts the basic labels in another order.
@@ -77,7 +87,16 @@ class BasisSolver {
     virtual Answer solve(std::span<const double> rhs, std::span<double> x) = 0;
     /// B'y = c_B: reads the entries of `c` at the basic labels.
     virtual Answer solve_transpose(std::span<const double> c, std::span<double> y) = 0;
+
+    /// The present factors. Without an answer no solution is kept.
+    [[nodiscard]] virtual std::optional<FactorState> factors() const { return std::nullopt; }
+    /// The solves made so far; one call can take several.
+    [[nodiscard]] virtual Index solves_made() const { return 0; }
+    /// That many of them were not made, because their solutions were at hand.
+    virtual void credit(Index /*solves*/) {}
 };
+
+class ReducedReuse;
 
 /// The checked solves of the basis layer, with all that the layer does about a solve that fails its
 /// check: it can factorize again, repair the basis, or end the solve. `layer` and what `point`
@@ -97,6 +116,9 @@ class LayerSolver final : public BasisSolver {
     [[nodiscard]] BasisSigma sigma() const override;
     Answer solve(std::span<const double> rhs, std::span<double> x) override;
     Answer solve_transpose(std::span<const double> c, std::span<double> y) override;
+    [[nodiscard]] std::optional<FactorState> factors() const override;
+    [[nodiscard]] Index solves_made() const override;
+    void credit(Index solves) override;
 
     /// kDone if there was no call.
     [[nodiscard]] const basis::LayerOutcome &outcome() const { return outcome_; }
@@ -195,9 +217,11 @@ struct ReducedRun {
 
     // Counters.
     Index runs = 0;         ///< 1, or 0 if nothing is formed: without a label, or kUnsupported
-    Index columns = 0;      ///< formed, each with two solves and one product with H
+    Index columns = 0;      ///< gone through, each worth two solves and one product with H
+    Index formed = 0;       ///< of these, those for which one of the three was made in this run
+    Index kept = 0;         ///< and those whose residuals and bound were at hand as well
     int factorizations = 0; ///< Cholesky factorizations, at most 4
-    UnitCounters units;     ///< of the columns that were formed
+    UnitCounters units;     ///< of the columns
 };
 
 /// What the functions here and in reduced_start.h ask of the stored matrix, of H and of a list of
@@ -255,10 +279,13 @@ struct ReducedColumn {
 /// solution or a value that is not finite; a column without a bound does not end it, because the
 /// matrix is still of use.
 /// A solve that fails is a reason and no exception. Asking for a repaired basis again is a new run.
+/// With `kept`, which must have seen no other `a` and `h`, columns are taken from there and left
+/// there; the solves that this saves are credited to the solver.
 /// @throws std::invalid_argument if a view is malformed, sizes do not fit, or a label of `reduced`
 /// does not exist, is basic or is given twice. Whatever the solver throws passes.
 [[nodiscard]] ReducedRun run_reduced_hessian(const cert::SparseColumns &a, cert::SymCsrView h,
-                                             std::span<const Index> reduced, BasisSolver &solver);
+                                             std::span<const Index> reduced, BasisSolver &solver,
+                                             ReducedReuse *kept = nullptr);
 
 /// The same for the question whether the last label may join the others: its column is formed
 /// first. If the error of that alone already forbids a bound (own_column) the run ends there with
@@ -267,6 +294,7 @@ struct ReducedColumn {
 /// bit.
 /// @throws as run_reduced_hessian().
 [[nodiscard]] ReducedRun try_last_label(const cert::SparseColumns &a, cert::SymCsrView h,
-                                        std::span<const Index> reduced, BasisSolver &solver);
+                                        std::span<const Index> reduced, BasisSolver &solver,
+                                        ReducedReuse *kept = nullptr);
 
 } // namespace hven::detail::kernel
