@@ -275,7 +275,9 @@ struct IterationRecord {
     /// The three measures in the CALLER's units (the objective scale and, on an SQP solve,
     /// the row/column scaling mapped back; under column scaling each variable's residual
     /// is divided by its own column factor). Schema keys `stationarity_caller`,
-    /// `feasibility_caller`, `complementarity_caller`.
+    /// `feasibility_caller`, `complementarity_caller`. `stationarity_caller` is NaN on a row of
+    /// an interior-point feasibility phase (`IpmPhase::kSolve`) outside restoration: it is not
+    /// measured there.
     double stationarity_caller = 0.0;
     double feasibility_caller = 0.0;
     double complementarity_caller = 0.0;

@@ -419,6 +419,18 @@ reads the first level-2 heading as the release's version. At the release it beco
   of such a solve leaves out its `hven.ipm.polish.v1` extension where the rows are not finite: the
   next solve refused it with `std::invalid_argument`, and starts from the point now. Statuses, `x`
   and paths do not change.
+- **Changed result values: a solve whose last phase that ran is a feasibility phase
+  (`IpmPhase::kSolve`) no longer shows a stationarity.** Such a phase tests feasibility and not
+  optimality, but its `kOptimal` said "converged: optimality and feasibility tolerances met", also
+  at points that are not stationary. The message, and that of `kAcceptable`, now says that
+  optimality was not tested. `convergence.stationarity` was 0 (with variable bounds a small
+  number formed from their multipliers), is NaN: not measured, as `stationarity` already was; so is
+  `history[].stationarity_caller` on the phase's rows. In the trace event `ipm.phase.exit` of such a
+  phase, `stationarity` is NaN for the same reason and `prim_obj` was 0, is NaN. Statuses, `x`, `f`
+  and paths do not change. `phases = {kSolve}`, and `{kOptimize, kSolve}` where the first phase
+  does not end `kOptimal`, are affected; the default `{kOptimize}` is not. In the second case the
+  feasibility phase runs also after a `kAcceptable` end and decides the status and the point, which
+  can be further from optimal: this is as before and now documented at `phases`.
 
 #### SQP
 

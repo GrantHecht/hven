@@ -1627,7 +1627,8 @@ double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate
     return std::numeric_limits<double>::quiet_NaN();
 }
 
-void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, SolveStatus verdict) {
+void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, SolveStatus verdict,
+                                                     bool optimality_phase) {
     this->label_refusal_.clear();
     if (verdict == SolveStatus::kOptimal)
         return;
@@ -1646,6 +1647,7 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
         return;
     const double tolerance = from_optimal ? optimal.inequality : acceptable.inequality;
     const char *const tier = from_optimal ? "" : "acceptable ";
+    const char *const whose = optimality_phase ? "" : "feasibility phase's ";
     const double box = this->declared_bound_violation_of(it);
     const bool box_refused = box >= tolerance;
 
@@ -1661,7 +1663,9 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
                                       measure, value, bound);
         };
         const double scale = std::abs(this->solve_obj_scale_);
-        test("stationarity", it.kkt_inf / scale, bounds.stationarity);
+        // A feasibility phase's column holds the bound multipliers alone.
+        test(optimality_phase ? "stationarity" : "the bound multipliers' measure",
+             it.kkt_inf / scale, bounds.stationarity);
         test("the violation of an equality row", m->eq_viol, bounds.equality);
         test("the violation of an inequality row", m->iq_viol, bounds.inequality);
         if (!box_refused)
@@ -1676,16 +1680,17 @@ void hven::detail::IpmSolverImpl::note_label_refusal(const IpmIterate &it, Solve
         if (caller.empty()) {
             // Nothing is claimed of caller-unit tests whose measures this row does not have.
             if (!this->caller_units_tested_ || m != nullptr)
-                this->label_refusal_ += fmt::format(", and meets the other {}tolerances", tier);
+                this->label_refusal_ +=
+                    fmt::format(", and meets the {}other {}tolerances", whose, tier);
             this->label_refusal_ += ": bound_relax_factor moved the bound";
         } else {
             this->label_refusal_ += fmt::format(
                 " (bound_relax_factor moved the bound), and in the caller's units {}", caller);
         }
     } else if (!caller.empty()) {
-        this->label_refusal_ = fmt::format("; the point meets the {}tolerances in the scaled "
+        this->label_refusal_ = fmt::format("; the point meets the {}{}tolerances in the scaled "
                                            "problem, but in the caller's units {}",
-                                           tier, caller);
+                                           whose, tier, caller);
     }
 }
 
@@ -3742,7 +3747,10 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
     } else if (r.objective_bearing) {
         rec.f = r.prim_obj / scale;
     }
-    rec.stationarity_caller = r.kkt_inf / scale;
+    // Without an objective gradient the column is the bound multipliers', no stationarity.
+    rec.stationarity_caller = recovering || r.objective_bearing
+                                  ? r.kkt_inf / scale
+                                  : std::numeric_limits<double>::quiet_NaN();
     rec.feasibility_caller = hven::detail::nan_sticky_max(r.econ_inf, r.icon_inf);
     // `ipm.gradient_scaling`: the same rows divided by their factors (no-op off).
     if (const CallerUnitMeasures *m = this->caller_measures_of(r); m != nullptr) [[unlikely]]
@@ -7398,7 +7406,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // SolveResult's field note.
     this->result_.returned_best_iterate = return_best_applied;
     this->result_.returned_pre_restoration_point = stash_exit;
-    this->result_.convergence.stationarity = ret_row.kkt_inf;
+    // A feasibility phase has no objective gradient: its column holds the bound multipliers alone,
+    // which its convergence test reads and which is no stationarity.
+    const bool stationarity_unmeasured = algmode != AlgorithmMode::kOpt && !ret_row.recovering;
+    this->result_.convergence.stationarity =
+        stationarity_unmeasured ? std::numeric_limits<double>::quiet_NaN() : ret_row.kkt_inf;
     this->result_.convergence.complementarity = ret_row.barr_inf;
     this->result_.convergence.equality = ret_row.econ_inf;
     this->result_.convergence.inequality = ret_row.icon_inf;
@@ -7406,7 +7418,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         (std::isnan(ret_row.econ_inf) || std::isnan(ret_row.icon_inf))
             ? std::numeric_limits<double>::quiet_NaN()
             : std::max(ret_row.econ_inf, ret_row.icon_inf);
-    this->note_label_refusal(ret_row, ExitCode);
+    this->note_label_refusal(ret_row, ExitCode, algmode == AlgorithmMode::kOpt);
     // WHAT THE PHASE-EXIT EVENT NEEDS, LEFT WHERE `print_exit_stats()` STOOD
     //. `run_phase_sequence` emits `ipm.phase.exit` one statement
     // after this function returns -- after it has filled the phase's
@@ -7418,6 +7430,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // a reference, and by the time it is emitted this vector is gone.
     this->trace_iter_ = -1;
     this->phase_exit_.row = ret_row;
+    if (stationarity_unmeasured) {
+        this->phase_exit_.row.kkt_inf = std::numeric_limits<double>::quiet_NaN();
+        this->phase_exit_.row.prim_obj = std::numeric_limits<double>::quiet_NaN();
+    }
     this->phase_exit_.best_substituted = return_best_applied;
     this->phase_exit_.total_seconds = tottime;
     this->phase_exit_.evaluation_seconds = nlptime;

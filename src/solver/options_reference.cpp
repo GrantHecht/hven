@@ -266,7 +266,9 @@ void write_options_reference(std::ostream &os) {
          "needs every iterate of the window inside the four `termination.acceptable_*_tol` "
          "tolerances both scaled and in your units (stationarity and complementarity over the "
          "objective factor, the equality and inequality rows' violation), where Ipopt's "
-         "unscaled acceptable caps are the looser 1e10, 1e-2 and 1e-2.\n\n");
+         "unscaled acceptable caps are the looser 1e10, 1e-2 and 1e-2. Where the last phase of an "
+         "interior-point solve was a feasibility phase (`IpmPhase::kSolve`), `optimal` and "
+         "`acceptable` say nothing about optimality: the stationarity is reported as NaN.\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
              "The stable tier: these fields change only at a breaking release (a patch release may "

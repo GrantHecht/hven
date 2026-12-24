@@ -363,6 +363,26 @@ TEST(IpmDeclaredBounds, TheMessageNamesTheTestsThatRefusedThePoint) {
     EXPECT_GT(both, 0) << "PREMISE: no solve was refused by both";
 }
 
+// After a feasibility phase the same clause does not suggest that optimality was tested. The
+// declared bound is moved far past any point the phase can end at.
+TEST(IpmDeclaredBounds, TheMessageOfAFeasibilityPhaseDoesNotSpeakOfOptimality) {
+    IpmOptions options;
+    options.common.max_iterations = 60;
+    options.phases = {hven::IpmPhase::kSolve};
+    const IpmResult r = solve_with_moved_declaration(false, 1e3, options);
+    ASSERT_NE(r.status, SolveStatus::kOptimal) << r.message;
+    ASSERT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+    ASSERT_GT(5.0 + 1e3 - r.x[0], 1.0) << "PREMISE: the point meets the moved bound";
+    ASSERT_TRUE(r.convergence.feasibility < options.common.feasibility_tol &&
+                r.convergence.complementarity < options.common.optimality_tol)
+        << "PREMISE: the phase's other measures do not meet their tolerances: " << r.message;
+    EXPECT_NE(r.message.find("violates a declared variable bound by"), std::string::npos)
+        << r.message;
+    EXPECT_NE(r.message.find("and meets the feasibility phase's other tolerances"),
+              std::string::npos)
+        << r.message;
+}
+
 TEST(IpmDeclaredBounds, TheBestIterateIsOrderedByTheDeclaredBoundsToo) {
     // min x, x >= 1e8: the rows are free, so the rows' residuals tie every iterate and the lowest
     // objective is the point farthest outside the bound.

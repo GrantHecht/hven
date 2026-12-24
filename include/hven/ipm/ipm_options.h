@@ -437,6 +437,12 @@ struct IpmOptions {
     /// phase re-initializes from the previous phase's point; a verdict of
     /// `kDiverging` or worse, an interrupt, or a work or time limit ends the
     /// sequence. Must not be empty.
+    ///
+    /// A `kSolve` phase tests feasibility and not optimality: where it is the last
+    /// phase that ran, a `kOptimal` solve is a feasible point, and its multipliers
+    /// are not the problem's. It also runs after a `kOptimize` that ended `kAcceptable`: the solve
+    /// then ends with its status, which can become `kOptimal`, and at its point, which can be
+    /// further from optimal than the one the `kOptimize` had reached.
     std::vector<IpmPhase> phases{IpmPhase::kOptimize};
 
     /// The acceptable and divergence tiers and the complementarity override.

@@ -1505,8 +1505,9 @@ class IpmSolverImpl {
     /// The row's feasibility as the convergence test reads it: the largest of its equality and
     /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
     double tested_feasibility(const IpmIterate &it) const;
-    /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict.
-    void note_label_refusal(const IpmIterate &it, SolveStatus verdict);
+    /// Sets label_refusal_ for the row a phase returns with the verdict @p verdict. A feasibility
+    /// phase's clause does not suggest that optimality was tested.
+    void note_label_refusal(const IpmIterate &it, SolveStatus verdict, bool optimality_phase);
     /// See label_refusal(). Cleared at a solve's start; last phase wins.
     std::string label_refusal_;
 

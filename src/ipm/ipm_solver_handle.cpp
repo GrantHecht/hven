@@ -8,6 +8,8 @@
 // engine's own source stays free of the handle, and so the one boundary the
 // private implementation draws is a single, named file.
 
+#include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -30,6 +32,18 @@ namespace {
                            "assigned to");
 }
 
+// Whether the last phase that ran tested optimality: a kSolve phase does only where
+// `advanced.solve_phase_mode` makes it an optimality phase.
+bool optimality_tested(const IpmOptions &options, const IpmResult &result) {
+    for (std::size_t k = std::min(options.phases.size(), result.phases.size()); k-- > 0;) {
+        if (result.phases[k].ran) {
+            return options.phases[k] != IpmPhase::kSolve ||
+                   options.advanced.solve_phase_mode == IpmSolvePhaseMode::kOptimize;
+        }
+    }
+    return true;
+}
+
 // What the handle adds to the engine's result: the row-space blocks, the callback
 // tally, the stop reason and the stop message.
 void finish_result(const IpmSolverImpl &engine, const Problem &problem, const SolveBudget &budget,
@@ -37,8 +51,9 @@ void finish_result(const IpmSolverImpl &engine, const Problem &problem, const So
     detail::ProblemAccess::report(problem, result);
     detail::ProblemAccess::report_work(problem, result);
     result.stop_reason = detail::to_stop_reason(engine.last_stop_reason(), result.status);
-    result.message = detail::ipm_result_message(
-        result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
+    result.message = detail::ipm_result_message(result, result.stop_reason,
+                                                engine.last_stop_detail(), engine.options(), budget,
+                                                optimality_tested(engine.options(), result));
     result.message += engine.label_refusal();
 }
 
@@ -65,7 +80,8 @@ void finish_interrupted_result(IpmSolverImpl &engine, const Problem &problem,
         detail::ProblemAccess::report_work(problem, result);
         result.stop_reason = detail::to_stop_reason(engine.last_stop_reason(), result.status);
         result.message = detail::ipm_result_message(
-            result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget);
+            result, result.stop_reason, engine.last_stop_detail(), engine.options(), budget,
+            optimality_tested(engine.options(), result));
     } catch (...) {
     }
 }

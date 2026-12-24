@@ -536,8 +536,8 @@ TEST(IpmReturnedPoint, AnEntryInTheLastIterationIsDescribedByItsOwnRow) {
     EXPECT_NEAR(q.convergence.equality, violation, 1e-10 * (1.0 + violation));
     EXPECT_EQ(q.convergence.inequality, 0.0);
     EXPECT_EQ(q.convergence.feasibility, q.convergence.equality);
-    // A feasibility phase has no objective and prices no row: what is left are the bounds' prices.
-    EXPECT_NEAR(q.convergence.stationarity, q.z.cwiseAbs().maxCoeff(), 1e-12);
+    // A feasibility phase has no objective gradient: its stationarity is not measured.
+    EXPECT_TRUE(std::isnan(q.convergence.stationarity)) << q.convergence.stationarity;
     double product = 0.0;
     for (Index j = 0; j < p->n(); ++j)
         product = std::max(product, q.z[j] > 0 ? q.z[j] * (q.x[j] - p->xl[j])
@@ -558,7 +558,10 @@ TEST(IpmReturnedPoint, TheExitEventCountsTheWorkUpToTheReturnedPoint) {
         EXPECT_EQ(r.exits[0].factorizations, r.result.work.factorizations);
         EXPECT_EQ(r.exits[0].factorizations_at_point, r.result.work.factorizations);
         EXPECT_EQ(r.exits[0].iteration, limit);
-        EXPECT_EQ(r.exits[0].kkt_inf, r.result.convergence.stationarity);
+        // Unmeasured in both after a feasibility phase, one number otherwise.
+        const double exit = r.exits[0].kkt_inf, reported = r.result.convergence.stationarity;
+        EXPECT_TRUE(exit == reported || (std::isnan(exit) && std::isnan(reported)))
+            << exit << " and " << reported;
     };
     const int optimize = return_limit();
     expect_event(solve(returning_problem(), IpmPhase::kOptimize, optimize, ReturnBest::kNever),

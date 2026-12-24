@@ -44,7 +44,9 @@ namespace hven {
 /// with those the iterate had before. Last phase wins. NaN means UNMEASURED,
 /// never "zero residual".
 struct IpmConvergence {
-    /// inf-norm dual infeasibility (z-form) at the reported iterate.
+    /// inf-norm dual infeasibility (z-form) at the reported iterate. NaN after a feasibility
+    /// phase (`IpmPhase::kSolve`), which has no objective gradient to measure it with (an exit
+    /// inside its restoration reports the restoration problem's, as in every phase).
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// Complementarity (barrier) error at the reported iterate.
     double complementarity = std::numeric_limits<double>::quiet_NaN();

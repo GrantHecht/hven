@@ -24,6 +24,7 @@ set(_hven_ipm_sources
     test_ipm_last_point_candidate.cpp
     test_ipm_late_writes.cpp
     test_ipm_evaluation_containment.cpp
+    test_ipm_feasibility_phase_end.cpp
     test_ipm_history_row.cpp
     test_ipm_nonfinite_abort.cpp
     test_ipm_phase_status.cpp
