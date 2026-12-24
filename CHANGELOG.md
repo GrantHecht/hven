@@ -408,6 +408,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   and the message of a solve that stops because restoration was refused no longer speaks of a spent
   budget. It is still a cap for `restoration_mode` `kProximalSwitch` and with
   `ipm.line_search_alpha_min` off. No solve changes.
+- **Fixed: the result of a solve that ends at a point whose evaluation failed** (`stop_reason`
+  `kNonFiniteStart` or `kNonFiniteIterate`, no best iterate returned). The solve returned that point
+  with zero multipliers, but `g` of a one-sided row was its value less its slack, `convergence`
+  described the multipliers it had just cleared, and a single value that was not finite left
+  `stationarity`, `feasibility` and `complementarity` all NaN. All of them now describe the returned
+  `x` with zero multipliers, and are NaN only where a value they are formed from was not finite, or
+  where the evaluation threw. Where that happened inside a feasibility restoration, `convergence`
+  and the last history row no longer show the constraint residual of the point before. `warm_start`
+  of such a solve leaves out its `hven.ipm.polish.v1` extension where the rows are not finite: the
+  next solve refused it with `std::invalid_argument`, and starts from the point now. Statuses, `x`
+  and paths do not change.
 
 #### SQP
 

@@ -24,8 +24,13 @@
 // computed over the DECLARED problem in the CALLER's units, from the evaluation
 // the engine already held at the returned point, so they are comparable across
 // engines. Each engine's own convergence measure stays on its own result.
-// Where no finite evaluation of the returned point exists every diagnostic is
-// NaN -- unmeasured, never zero-filled.
+// A diagnostic that was not measured is NaN, never zero-filled. At a point whose
+// evaluation failed the engines differ. Interior-point: each diagnostic is NaN
+// where a value it is formed from was not finite, and all are where the
+// evaluation threw; where such a point is returned with its multipliers cleared,
+// `stationarity` is that of the objective's gradient alone (NaN in a feasibility
+// phase, which measures none). SQP: all are NaN where f, its gradient or a row
+// value was not finite, or the Lagrangian gradient formed from them.
 
 #include <functional>
 #include <limits>

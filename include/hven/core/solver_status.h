@@ -264,7 +264,9 @@ enum class StopReason {
     /// The model returned a non-finite value (objective, gradient, constraint or
     /// derivative entry) at the solve's start point. Verdict kNumericalError,
     /// reached before any step is computed. The returned point is the start
-    /// point, its multipliers cleared. Both engines.
+    /// point, its multipliers cleared; the interior-point engine's residual fields
+    /// report what its evaluation measured, NaN where it measured nothing (the
+    /// SQP engine's: see SolveResult). Both engines.
     kNonFiniteStart = 4,
     /// The model returned a non-finite value, or threw EvaluationError, at an
     /// iterate a step had reached, and the step could not be rolled back; or, on the

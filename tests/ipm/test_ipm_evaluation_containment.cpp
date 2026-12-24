@@ -54,6 +54,7 @@ struct FailingNlp : hven::Nlp {
     using Rule = std::function<bool(Callback, ConstVecRef, int call, int repeat)>;
 
     Vec x0, xl, xu, rows;
+    Vec rows_upper; // empty: every row is an equality
     std::function<double(ConstVecRef)> f;
     std::function<Vec(ConstVecRef)> gradient, g;
     std::function<Mat(ConstVecRef)> jacobian;
@@ -118,7 +119,7 @@ struct FailingNlp : hven::Nlp {
         a = xl;
         b = xu;
         c = rows;
-        d = rows;
+        d = rows_upper.size() > 0 ? rows_upper : rows;
     }
     double eval_f(ConstVecRef x) const override {
         return fail(Callback::kF, x) ? std::numeric_limits<double>::quiet_NaN() : f(x);
@@ -880,6 +881,57 @@ TEST(IpmEvaluationContainment, ReturnBestDoesNotReplaceAPointWhoseObjectiveFaile
     EXPECT_EQ(r.result.evaluation_errors.count, 1);
     EXPECT_EQ(r.result.x, last.result.x);
     EXPECT_EQ(r.result.lambda, last.result.lambda);
+}
+
+// A Jacobian that throws inside a nested restoration ends the solve there. Its last row measured
+// nothing: the restoration's rows were the previous point's.
+TEST(IpmEvaluationContainment, AFailureInsideARestorationLeavesNoRowResidual) {
+    const SolveRun clean = solve(waechter(1.0), quiet_options());
+    ASSERT_FALSE(clean.exits.empty());
+    const int before = static_cast<int>(clean.before_entry.size());
+    const ProblemPtr p = waechter(1.0);
+    p->fails = [before](Callback c, ConstVecRef, int call, int) {
+        return c == Callback::kJacobian && call > before;
+    };
+    const hven::IpmResult r = solve(p, quiet_options()).result;
+    ASSERT_EQ(r.stop_reason, StopReason::kNonFiniteIterate) << r.message;
+    ASSERT_FALSE(r.history.empty());
+    const hven::IterationRecord &last = r.history.back();
+    ASSERT_TRUE(last.recovering);
+    EXPECT_TRUE(std::isnan(last.feasibility)) << last.feasibility;
+    EXPECT_TRUE(std::isnan(last.stationarity)) << last.stationarity;
+    EXPECT_TRUE(std::isnan(last.diagnostics.ipm->feasibility_eq));
+    EXPECT_FALSE(r.returned_best_iterate);
+    EXPECT_TRUE(std::isnan(r.convergence.equality)) << r.convergence.equality;
+    EXPECT_TRUE(std::isnan(r.convergence.feasibility)) << r.convergence.feasibility;
+}
+
+// The same for the residual of the inequality rows, here x1 >= 0.5 in the place of x1 - x3 = 0.5.
+TEST(IpmEvaluationContainment, AFailureInsideARestorationLeavesNoInequalityResidual) {
+    const auto model = [] {
+        auto p = make_problem(Vec{{-2.0, 3.0}}, Vec{{1.0, 0.5}});
+        p->rows_upper = Vec{{1.0, kInf}};
+        p->xl[1] = 0.0;
+        p->f = [](ConstVecRef x) { return x[0]; };
+        p->gradient = [](ConstVecRef) { return Vec{{1.0, 0.0}}; };
+        p->g = [](ConstVecRef x) { return Vec{{x[0] * x[0] - x[1], x[0]}}; };
+        p->jacobian = [](ConstVecRef x) { return Mat{{2 * x[0], -1.0}, {1.0, 0.0}}; };
+        p->hessian = [](double, ConstVecRef l) { return Mat{{2 * l[0], 0.0}, {0.0, 0.0}}; };
+        return p;
+    };
+    const SolveRun clean = solve(model(), quiet_options());
+    ASSERT_FALSE(clean.exits.empty());
+    const int before = static_cast<int>(clean.before_entry.size());
+    const ProblemPtr p = model();
+    p->fails = [before](Callback c, ConstVecRef, int call, int) {
+        return c == Callback::kJacobian && call > before;
+    };
+    const hven::IpmResult r = solve(p, quiet_options()).result;
+    ASSERT_EQ(r.stop_reason, StopReason::kNonFiniteIterate) << r.message;
+    ASSERT_TRUE(r.history.back().recovering);
+    EXPECT_TRUE(std::isnan(r.history.back().diagnostics.ipm->feasibility_ineq));
+    EXPECT_TRUE(std::isnan(r.convergence.inequality)) << r.convergence.inequality;
+    EXPECT_TRUE(std::isnan(r.convergence.feasibility)) << r.convergence.feasibility;
 }
 
 // Only EvaluationError is contained. Any other exception leaves with its own type, and

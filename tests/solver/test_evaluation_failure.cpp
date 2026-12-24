@@ -1669,8 +1669,8 @@ TEST(ThrowAtTheFirstStartPoint, TheNextSolveOnTheSameSolverIsANewSolversSolve) {
 // The abort path used to add the gradient block to the retained right-hand side TWICE (once
 // before the exit row was filled and once after), doing O(n) work with no sink and corrupting
 // the retained exit gradient that the result's declared stationarity reads. The reference is the
-// value of the single-accumulation path, measured on this fixture (single thread, deterministic);
-// the doubled path reads a different number (checked by a mutation of the sink-cleanup path).
+// model's own objective gradient at the returned x: the exit returns zero multipliers, and its
+// stationarity is measured with them.
 TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached) {
     auto nlp = std::make_shared<FaultyHs071>();
     nlp->where = Callback::kHessian;
@@ -1678,7 +1678,7 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     nlp->fire_at = 3; // the fixture's third Hessian evaluation: laying the problem makes none
     nlp->sticky = true;
     Problem problem(nlp);
-    // The v0.2.0 search: kSingleAccumulation is its failed point's stationarity.
+    // The v0.2.0 search.
     IpmOptions o = hven::test_support::ipm_v020_search(quiet_ipm());
     o.common.return_best = hven::ReturnBest::kNever;
     IpmSolver solver(o);
@@ -1686,9 +1686,12 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     ASSERT_EQ(r.stop_reason, StopReason::kNonFiniteIterate);
     ASSERT_TRUE(r.x.allFinite());
     ASSERT_TRUE(all_zero(r.lambda));
+    ASSERT_TRUE(all_zero(r.z));
     ASSERT_TRUE(std::isfinite(r.stationarity)) << "premise: the exit stationarity was measured";
-    constexpr double kSingleAccumulation = 12.405766332222026;
-    EXPECT_NEAR(r.stationarity, kSingleAccumulation, 1e-6 * kSingleAccumulation);
+    hven::Vec gradient(r.x.size());
+    nlp->eval_grad_f(r.x, gradient);
+    const double expected = gradient.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(r.stationarity, expected, 1e-12 * expected);
 }
 
 // ---------------------------------------------------------------------------
