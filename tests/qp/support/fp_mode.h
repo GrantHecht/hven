@@ -25,7 +25,8 @@ inline constexpr unsigned kPlain = 0;
 inline constexpr unsigned kFlushing = 0x8040U;
 inline constexpr unsigned kUpward = 0x4000U;
 
-/// f() with the bits `mode` set as well. The word comes back also if f throws.
+/// f() with the bits `mode` set as well. The word comes back also if f throws. f calls functions of
+/// the library and does no arithmetic of its own, which could move across the change.
 template <class F> auto in(unsigned mode, F &&f) {
     struct Restore {
         unsigned word;
@@ -36,10 +37,12 @@ template <class F> auto in(unsigned mode, F &&f) {
     return f();
 }
 
-/// Whether the smallest subnormal number reads as 0 now.
+/// Whether the smallest subnormal number reads as 0 now. The answer is stored before the function
+/// returns: inlined, a compiler could otherwise compare only after the mode is back.
 inline bool flushes() {
     const volatile double tiny = 0x1p-1074;
-    return tiny == 0.0;
+    const volatile bool zero = tiny == 0.0;
+    return zero;
 }
 
 } // namespace hven::fp_mode
