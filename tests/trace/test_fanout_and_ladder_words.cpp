@@ -180,7 +180,9 @@ TEST(ConsoleLadderWords, EveryEntryHasItsOwnPhrase) {
         const std::string line =
             render(ladder_event(entry, QpStatus::kOptimal, QpStatus::kOptimal));
         EXPECT_NE(line.find(phrase), std::string::npos) << line;
-        EXPECT_NE(line.find("elastic ladder exhausted after 4 rungs"), std::string::npos) << line;
+        EXPECT_NE(line.find("elastic ladder without a usable step, 4 rungs above the first"),
+                  std::string::npos)
+            << line;
         EXPECT_NE(line.find("closed yes, reduced yes, promises_f yes; slack_l1 2.5e-03"),
                   std::string::npos)
             << line;

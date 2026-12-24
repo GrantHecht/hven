@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include <Eigen/Core>
@@ -31,6 +32,7 @@ namespace hven::detail {
 // The penalty ladder: rho STARTS at kElasticRhoInit, or -- when infeasibility evidence prices the
 // violation higher -- at that norm CAPPED at kElasticRhoMax, and is multiplied by kElasticRhoFactor
 // until the relaxation closes or rho reaches it: six escalations from the floor, SEVEN solves.
+// The multiplier stop (LeastViolationTest, off by default) can end it earlier.
 //
 // WHY A LADDER AT ALL, and why these endpoints. The elastic subproblem is an
 // l1 EXACT PENALTY reformulation, and the exact-penalty threshold is the
@@ -82,7 +84,7 @@ inline constexpr double kElasticStallScale = 1e-12;
 /// more.
 inline constexpr double kElasticWeightGainRel = 1e-3;
 
-/// THE EXHAUSTION TEST of the final rung at kElasticRhoMax (ElasticLadderReport::weight_exhausted),
+/// THE EVIDENCE TEST of the final rung at kElasticRhoMax (ElasticLadderReport::weight_exhausted),
 /// one function so its edges are pinned by a test: the rung has no predecessor to compare with, or
 /// the last tenfold increase left the violation bound FLAT -- |gain| <= kElasticWeightGainRel of
 /// max(1, the final bound), the gain being prev - final. The test is symmetric on purpose: at the
@@ -90,6 +92,8 @@ inline constexpr double kElasticWeightGainRel = 1e-3;
 /// 1e6, of either sign and of different sign in a Debug and a Release build), so a hard zero
 /// threshold would read the rounding of the build, not the ladder. A REAL worsening
 /// (gain < -tolerance) is still not exhaustion, nor is a real gain, nor a non-finite bound.
+/// It is evidence and no proof; below the cap only LeastViolationTest can say as much, and proves
+/// it.
 inline bool elastic_weight_gain_exhausted(bool has_prev_rung, double prev_rung_bound,
                                           double rung_bound) {
     if (!has_prev_rung) {
@@ -213,6 +217,84 @@ ElasticQp build_elastic_subproblem(const QpProblem &qp, double tr_radius, double
 inline void set_elastic_penalty(ElasticQp &e, double rho) {
     e.qp.g.tail(e.ns) = rho * e.slack_scale;
 }
+
+/// The multiplier stop proves a rung's violation v least to within e = max(this fraction of
+/// common.feasibility_tol, kElasticLeastRel * v). It is asked only while v > feasibility_tol, so
+/// e < v: a stop always says that the linearized rows cannot all be met in the box. The first term
+/// is tied to the tolerance because an absolute e could exceed a violation that a caller with a
+/// tight tolerance still wants closed.
+inline constexpr double kElasticLeastTolFraction = 0.1;
+/// The part of e that is relative to v: a smaller one would fall below the rounding of v.
+inline constexpr double kElasticLeastRel = 1e-8;
+
+/// What the multiplier stop did in one solve, its restoration phases included. Internal: no public
+/// counter, no trace field.
+struct ElasticStopCounts {
+    Index asked = 0; ///< open rungs below the last weight that were tested
+    Index exact = 0; ///< exact proofs tried (only a candidate that the plain bound passes)
+    Index stops = 0; ///< ladders ended by a proof
+};
+
+/// @brief THE MULTIPLIER STOP: proves from a rung's multipliers that no higher weight can lower the
+///        linearized violation by more than e (kElasticLeastTolFraction).
+///
+/// It knows nothing of who solved the rung: it reads the elastic QP, a point, row multipliers and
+/// the weight.
+///
+/// THE PROOF. By weak duality any row multipliers y and any w > 0 bound the violation of every step
+/// in the box from below. "Every step has a violation above t" is the infeasibility of the elastic
+/// rows with one row more, sum_k sigma_k s_k <= t, whose multiplier is w; the exact verifier
+/// (detail/qp/kernel/farkas_verifier.h) decides that in integer arithmetic. y needs no accuracy and
+/// the rung no optimality: a poor y proves nothing, never something false.
+///
+/// THE MARGIN. The rung meets its rows and its box to a tolerance, so the statement covers every
+/// step that does: outside the box by at most @p row_tol, each row missed by at most @p row_tol
+/// times its size max(1, sum |a_ij|). For that the box is moved out by row_tol and the gap must
+/// exceed row_tol * sum_i |y_i| size_i. Everything rounded here (the rung's violation, t, the box,
+/// the margin) is rounded against the proof.
+///
+/// A price on a side that is absent (at or beyond infinite_bound) is no proof, however small; it is
+/// not dropped. A finite trust region leaves no such side.
+class LeastViolationTest {
+  public:
+    /// @param e       The elastic QP of the ladder; kept by reference. Only its g may change while
+    ///                this object lives.
+    /// @param row_tol The tolerance to which a rung meets its rows and its box
+    ///                (opts.qp.feasibility_tol).
+    LeastViolationTest(const ElasticQp &e, double row_tol);
+
+    /// @brief True iff the violation of the rung @p x is proved least to within e.
+    ///
+    /// Two candidates, neither of which divides: (lambda, rho), and with a previous rung
+    /// (lambda - lambda_prev, rho - rho_prev), which removes the part of the multipliers that
+    /// belongs to the objective. A bound in plain doubles is formed for each and only refuses.
+    /// @param prev_e, prev_i The previous rung's multipliers; read only if @p prev_rho > 0.
+    /// @param feasibility_tol common.feasibility_tol
+    bool proves_least(const Vec &x, const Vec &lambda_e, const Vec &lambda_i, double rho,
+                      const Vec &prev_e, const Vec &prev_i, double prev_rho, double feasibility_tol,
+                      ElasticStopCounts &counts);
+
+    /// @brief The rung's violation, sum_k sigma_k s_k plus what it misses its rows by, rounded up;
+    ///        nothing if it is not in the box and on its rows to within the margin's tolerance.
+    std::optional<double> violation_above(const Vec &x) const;
+
+    /// @brief The gap of the proof that every step has a violation above @p t, in plain doubles.
+    ///        -max() where a needed side is absent. Decides nothing in favour of a stop.
+    double plain_gap(const Vec &y_e, const Vec &y_i, double w, double t) const;
+
+    /// @brief The proof itself: true iff the exact verifier certifies it.
+    bool proves_above(const Vec &y_e, const Vec &y_i, double w, double t);
+
+  private:
+    double margin(const Vec &y_e, const Vec &y_i) const;
+
+    const ElasticQp &e_;
+    double row_tol_;
+    Vec lower_, upper_;   // the box moved out by row_tol_, rounded outward
+    Vec size_e_, size_i_; // max(1, sum |a_ij|) per row, rounded up
+    Index terms_ = 0;     // an upper bound of the number of terms in any sum here
+    SpMatRM rows_;        // the inequality rows and the added row; built at the first proof
+};
 
 /// @brief The warm seed for an elastic solve, mapped from the FAILED
 /// (kInfeasible) solve of the unrelaxed subproblem: the ORIGINAL variables'

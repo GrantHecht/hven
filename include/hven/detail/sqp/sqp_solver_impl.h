@@ -971,6 +971,15 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
+/// @brief Adds the work and the diagnostics of one subproblem's answer to a solve's running
+///        total, the two folds below included.
+/// @param total The running total, updated in place.
+/// @param one   The counters of the answer. Called for the major's answer, the retry re-solve, the
+///              SOC re-solve and each elastic rung. `k0_reused` and the acceptance and
+///              second-order censuses are not here: the driver reads them where it judges the
+///              answer.
+void accumulate_qp_counters(SqpCounters &total, const QpCounters &one);
+
 /// @brief Folds one walk QP solve's degeneracy-perturbation and cycle-proof memory counters
 ///        (`perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`,
 ///        `cycle_stops`, `point_memory_holds`) into the SQP solve's diagnostics fields of the same
@@ -1043,17 +1052,25 @@ struct ElasticLadderReport {
     bool reduced = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= violation_l1 - feas_tol.
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
     bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
-    /// @brief True iff the penalty can no longer lower this step's linearized violation, read
-    /// from the ladder's own rungs: the final rung solved kOptimal AND either (a) it ran at
-    /// kElasticRhoMax and the preceding rung's violation bound differs from its own by at most
-    /// kElasticWeightGainRel (relative to max(1, bound), either sign: flat within tolerance; a
-    /// bound that WORSENED by more than the tolerance is not exhausted), or it had no preceding
-    /// rung. The stall early-exit does NOT count: two equal rungs do not say a
-    /// higher weight cannot help. False whenever the weight could still be raised, and on a
-    /// last-optimal-rung hand-back. It is evidence, not a proof: the l1 penalty is exact only
-    /// past a threshold the ladder does not compute, the cap is the largest weight this tier
-    /// ever tries, and flatness at the cap does not prove the step minimizes the linearized
-    /// violation (a step pinned by the radius on a large objective slope looks flat too).
+    /// @brief True iff the penalty can no longer lower this step's linearized violation. The final
+    /// rung solved kOptimal, and one of two things holds:
+    ///
+    /// PROVED. The multiplier stop ended the ladder, at any weight: no step in the box has a
+    /// violation smaller by more than e (LeastViolationTest). Only with that stop switched on.
+    ///
+    /// EVIDENCE. The rung ran at kElasticRhoMax and the preceding rung's violation bound differs
+    /// from its own by at most kElasticWeightGainRel (relative to max(1, bound), either sign: flat
+    /// within tolerance; a bound that WORSENED by more than the tolerance is not exhausted), or it
+    /// had no preceding rung. That is no proof: the l1 penalty is exact only past a threshold the
+    /// ladder does not compute, the cap is the largest weight this tier ever tries, and flatness at
+    /// the cap does not prove the step minimizes the linearized violation (a step pinned by the
+    /// radius on a large objective slope looks flat too).
+    ///
+    /// The stall early-exit does NOT count: two equal rungs do not say a higher weight cannot help.
+    /// False on a last-optimal-rung hand-back.
+    ///
+    /// NOT THE `exhausted` OF THE HISTORY ROW and of the kElasticExhausted message: those say that
+    /// the ladder gave no usable step (!usable).
     bool weight_exhausted = false;
     QpStatus qp_status = QpStatus::kOptimal; ///< qs_e.status, for the history row.
     Index qp_minor_iters = 0;                ///< qs_e's own count, for the row.
@@ -1138,13 +1155,17 @@ struct ElasticSeedSource {
 ///               tier arm.
 /// @param failures  Where an exception out of a rung's engine, answered as a failed rung, is noted
 ///               (inner_boundary.h); null notes it nowhere.
+/// @param stop   Non-null switches the multiplier stop on (LeastViolationTest) and counts what it
+///               did: an open rung below the last weight whose violation is proved least ends the
+///               ladder, with weight_exhausted true. NULL -- the default -- is the ladder without
+///               it, unchanged.
 ElasticLadderReport run_elastic_ladder(
     QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
     const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
     double row_accuracy_cap = std::numeric_limits<double>::infinity(),
     Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr,
-    InnerFailures *failures = nullptr);
+    InnerFailures *failures = nullptr, ElasticStopCounts *stop = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1177,6 +1198,7 @@ ElasticLadderReport run_elastic_ladder(
 /// @param qn        Forwarded to rung A's ladder, and rung B's cold walk goes through it;
 ///                  see `run_elastic_ladder`.
 /// @param failures  As `run_elastic_ladder`'s, for both rungs.
+/// @param stop      As `run_elastic_ladder`'s, for rung A.
 /// @return Rung A's step in the original variables, or rung B's walk solution
 ///         unchanged.
 /// @throws std::invalid_argument if `window` is negative or NaN.
@@ -1186,7 +1208,8 @@ QpSolution certified_feasibility_fallback(
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
     TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-    const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr);
+    const detail::DualSignUnits *dual_sign_units = nullptr, InnerFailures *failures = nullptr,
+    ElasticStopCounts *stop = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //
@@ -1409,6 +1432,19 @@ class SqpSolverImpl {
     void use_active_set_kernel(bool on, bool walk_behind = true);
     /// @brief What the kernel did in the last solve; all 0 if it was not asked.
     const MainKernelCounts &kernel_counts() const noexcept { return kernel_counts_; }
+
+    /// @brief THE MULTIPLIER STOP OF THE ELASTIC LADDER: ends a ladder at the first rung whose
+    ///        linearized violation is proved least by its multipliers (LeastViolationTest), and not
+    ///        only at the last weight. Off by default; internal, as the kernel's switch above.
+    ///
+    /// It holds for the solve's restoration phases too. The step is then that of a lower weight: of
+    /// steps with the same violation, up to the test's e, it has the better model value. And
+    /// ElasticLadderReport::weight_exhausted is true at such a weight, so that
+    /// elastic_step_requests_restoration can act there.
+    /// @throws std::logic_error if a solve is in flight.
+    void use_elastic_multiplier_stop(bool on);
+    /// @brief What the stop did in the last solve; all 0 where it was off.
+    const ElasticStopCounts &elastic_stop_counts() const noexcept { return elastic_stop_counts_; }
 
     /// @brief Why the most recent solve ended, beside its status; see
     ///        StopReason. kException after a solve an exception escaped.
@@ -2780,6 +2816,17 @@ class SqpSolverImpl {
     bool active_set_kernel_ = false; // use_active_set_kernel
     bool walk_behind_kernel_ = true; // the same
     MainKernelCounts kernel_counts_; // of the last solve, zeroed at the entry of the next
+    // What a ladder of this solve is given for its multiplier stop: null is off.
+    ElasticStopCounts *elastic_stop() noexcept {
+        return elastic_stop_on_ ? &elastic_stop_counts_ : nullptr;
+    }
+    bool elastic_stop_on_ = false;          // use_elastic_multiplier_stop
+    ElasticStopCounts elastic_stop_counts_; // as kernel_counts_
+    void fold_elastic_stop_counts(const SqpSolverImpl &phase) noexcept {
+        elastic_stop_counts_.asked += phase.elastic_stop_counts_.asked;
+        elastic_stop_counts_.exact += phase.elastic_stop_counts_.exact;
+        elastic_stop_counts_.stops += phase.elastic_stop_counts_.stops;
+    }
     // The absolute cap `cap_retry_engine_` was built with, so a request for a
     // different one rebuilds rather than silently running at the old cap.
     // Meaningless while the pointer is null.

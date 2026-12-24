@@ -237,7 +237,9 @@ std::string message_text(const MessageTraceEvent &e) {
         return fmt::format("QP subproblem failed ({}); {} in a row",
                            e.s ? *e.s : std::string_view{}, idx(e.k));
     case MessageKind::kElasticExhausted: {
-        std::string t = fmt::format("elastic ladder exhausted after {} rungs", idx(e.k));
+        std::string t =
+            fmt::format("elastic ladder without a usable step, {} rung{} above the first", idx(e.k),
+                        e.k == 1 ? "" : "s");
         if (!e.ladder) {
             return t;
         }
