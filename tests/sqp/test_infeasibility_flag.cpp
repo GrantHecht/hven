@@ -521,9 +521,15 @@ TEST(InfeasibleExit, TheSlopeIsZeroUpToTheBounds) {
     up.x(2) = 1.0;
     EXPECT_EQ(up.fault(), Fault::kNone);
     // The bound prices are returned too, and are what is left of the slope.
-    ExitPoint price;
-    price.z(2) = 0.5;
-    EXPECT_EQ(price.fault(), Fault::kSlope);
+    for (const double z : {0.5, 1.0 + 2e-7, 1.0 - 2e-7}) {
+        ExitPoint price;
+        price.z(2) = z;
+        EXPECT_EQ(price.fault(), Fault::kBoundPrices) << z;
+    }
+    ExitPoint both; // a slope that is not zero is said first
+    both.je(0, 0) = 1.0 + 2e-7;
+    both.z(2) = 0.5;
+    EXPECT_EQ(both.fault(), Fault::kSlope);
 }
 
 TEST(InfeasibleExit, AScaledSolveIsJudgedByTheRuleOfTheConvergenceTest) {
@@ -599,9 +605,60 @@ TEST(InfeasibleExit, IsRefusedAtAPointThatOnlyTheRetainedRowsMakeStationary) {
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
         EXPECT_EQ(r.equality_basis.dropped_rows.size(), 1u) << "the premise";
         EXPECT_NEAR(r.x(0), 0.0, 1e-6);
-        EXPECT_TRUE(says(r, "do not fit the violations of all constraints")) << r.message;
+        EXPECT_TRUE(says(r, "a constraint that was set aside as dependent is violated, and no "
+                            "iterations were left to go on over all constraints"))
+            << r.message;
     }
     EXPECT_GT(refused, 0) << "the premise: a limit that ends the solve at that point";
+}
+
+/// (1000 + 5e-4) x + 100 <= 0 and 100 - 1000 x <= 0 from 0.5, which contradict each other; x >= 0
+/// if bounded. The slope of the total violation is 5e-4 between -0.1 and 0.1.
+Model nearly_cancelling_slopes(bool bounded) {
+    Model m(Vec::Constant(1, 0.5));
+    if (bounded) {
+        m.lo.setZero();
+    }
+    m.rows_i = 2;
+    m.iq = [](const Vec &x) { return Vec{{(1e3 + 5e-4) * x(0) + 100.0, -1e3 * x(0) + 100.0}}; };
+    m.iq_jac = [](const Vec &) { return Mat{{1e3 + 5e-4}, {-1e3}}; };
+    return m;
+}
+
+TEST(InfeasibleExit, OnlyTheIterationLimitIsNamedAsTheIterationLimit) {
+    const std::string limit = "no iterations were left";
+    // A stop on the phase's last row also keeps it from going on over the row that was set aside.
+    int stopped = 0;
+    for (int stop_at = 1; stop_at <= 12; ++stop_at) {
+        SCOPED_TRACE(stop_at);
+        const Model m = feasible_with_a_dependent_row();
+        SqpSolver solver;
+        int rows = 0;
+        solver.set_iteration_callback(
+            [&](const IterationEvent &ev) {
+                return ev.sqp->depth > 0 && ++rows == stop_at ? CallbackAction::kStop
+                                                              : CallbackAction::kContinue;
+            },
+            kDefaultIterationPayload, CallbackScope::kIncludeRestoration);
+        const SqpResult r = solver.solve(detail::problem_ref(m), m.start_point());
+        EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_FALSE(says(r, limit)) << r.message;
+        stopped += says(r, "do not fit the violations of all constraints") ? 1 : 0;
+    }
+    EXPECT_GT(stopped, 0) << "the premise: a stop on that row";
+    // And a slope that is not zero stays the reason where the limit is spent as well.
+    int spent = 0;
+    for (int cap = 1; cap <= 12; ++cap) {
+        SCOPED_TRACE(cap);
+        SqpOptions opts = with_proximity(1.0);
+        opts.common.max_iterations = cap;
+        const SqpResult r = solve(nearly_cancelling_slopes(false), opts);
+        if (r.stop_reason == StopReason::kRestorationNoClaim) {
+            EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
+            spent += r.counters.restoration_iters + r.iterations + 1 >= cap ? 1 : 0;
+        }
+    }
+    EXPECT_GT(spent, 0) << "the premise: no iterations left";
 }
 
 TEST(InfeasibleExit, ADependentRowThatWasDroppedIsPartOfTheVerdict) {
@@ -656,6 +713,36 @@ TEST(InfeasibleExit, TheSlopeOfAScaledSolveIsReadInTheCallersUnits) {
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
     EXPECT_TRUE(says(r, "the slope of the total violation is not zero")) << r.message;
+}
+
+TEST(InfeasibleExit, TheMessageTellsBoundMultipliersThatDoNotFitFromASlope) {
+    // A proximity term balances the slope 5e-4 at an interior point. On the bound 0, where the
+    // violation is least, it takes its part of the bound multiplier, which is then not 5e-4. The
+    // row scaling allows for the sizes of the two slopes, and the first-order test with a proximity
+    // term does not.
+    for (const bool bounded : {false, true}) {
+        for (const bool scaled : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << bounded << " " << scaled);
+            const Model m = nearly_cancelling_slopes(bounded);
+            SqpOptions opts = with_proximity(bounded ? 1e-3 : 1.0);
+            opts.row_scaling = scaled;
+            const SqpResult r = solve(m, opts);
+            EXPECT_EQ(r.scaling.active, scaled) << "the premise";
+            ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+            EXPECT_EQ(r.stop_reason, StopReason::kRestorationNoClaim);
+            EXPECT_NEAR(r.lambda(0), 1.0, 1e-6);
+            EXPECT_NEAR(r.lambda(1), 1.0, 1e-6);
+            EXPECT_EQ(r.x(0) == 0.0, bounded) << "the premise: on the bound";
+            EXPECT_GT(std::abs(5e-4 - r.z(0)), 1e-5) << "the premise: the multiplier is not";
+            EXPECT_EQ(says(r, "the bound multipliers found do not fit the slope of the total "
+                              "violation"),
+                      bounded)
+                << r.message;
+            EXPECT_EQ(says(r, "the slope of the total violation is not zero to optimality_tol"),
+                      !bounded)
+                << r.message;
+        }
+    }
 }
 
 } // namespace

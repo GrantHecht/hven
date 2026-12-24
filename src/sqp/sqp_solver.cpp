@@ -1281,7 +1281,7 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
     left.stationarity = nan_sticky_inf_norm(left.grad_lag);
     if (!slope_passes(left, Vec::Constant(n, -std::numeric_limits<double>::infinity()),
                       Vec::Constant(n, std::numeric_limits<double>::infinity()))) {
-        return InfeasibleExitFault::kSlope;
+        return InfeasibleExitFault::kBoundPrices;
     }
     return InfeasibleExitFault::kNone;
 }
@@ -1298,6 +1298,8 @@ const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
         return "the multipliers found do not fit the violations of all constraints";
     case InfeasibleExitFault::kSlope:
         return "the slope of the total violation is not zero to optimality_tol";
+    case InfeasibleExitFault::kBoundPrices:
+        return "the bound multipliers found do not fit the slope of the total violation";
     }
     return "";
 }
@@ -9062,13 +9064,15 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     // The infeasible exit's own test at a restored point (detail::infeasible_exit_fault). The phase
     // ran on the caller's rows, so the prices are in their units; its x-block is the solve's.
+    // absolute: the slope against the tolerance alone, on a scaled solve too.
     const auto exit_fault = [&](const Vec &x, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &z) {
+                                const Vec &lambda_i, const Vec &z, bool absolute = false) {
         NlpEval rows = ev;
         seam.to_caller_scale(rows);
         Vec ones;
-        const Vec *factors =
-            caller_units_differ(st) ? &column_factors_or_ones(column_units_, st.n, ones) : nullptr;
+        const Vec *factors = !absolute && caller_units_differ(st)
+                                 ? &column_factors_or_ones(column_units_, st.n, ones)
+                                 : nullptr;
         return detail::infeasible_exit_fault(std::move(rows), x, seam.lower(), seam.upper(),
                                              lambda_e, lambda_i, z, opts_.common.feasibility_tol,
                                              opts_.common.optimality_tol, factors);
@@ -9411,12 +9415,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // stop or a limit, which end the phase on their own terms.
     // ONCE, FROM ONE OF TWO POINTS: where the phase would have claimed (go_on_over_every_row), from
     // the point it reached, which may be better than the entry; else from the entry.
+    const bool iterations_left = iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter;
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
         !gates_r.within(opts_.common.feasibility_tol) &&
         (go_on_over_every_row || !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol)) &&
-        iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
+        iterations_left) {
         // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
         st.resto.escapes_carry = escapes_this_entry;
         if (go_on_over_every_row) {
@@ -9664,21 +9669,31 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         if (!second_order_refuted) {
             // THE STATEMENT OF kInfeasible WITH kNone, TESTED ON EVERY ROW at the point and the
             // multipliers that are returned, whatever run produced them.
-            const detail::InfeasibleExitFault fault =
-                feasibility_subsolve_certifies(experimental_.restoration_proximity,
-                                               opts_.common.optimality_tol, rs_lambda_e,
-                                               detail::engine_rows(rs).lambda_i, st.resto.kkt.z,
-                                               [&ev_r, &seam] {
-                                                   NlpEval certificate_ev = ev_r;
-                                                   seam.to_caller_scale(certificate_ev);
-                                                   return certificate_ev;
-                                               })
-                    ? exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z)
-                    : detail::InfeasibleExitFault::kSlope;
+            detail::InfeasibleExitFault fault =
+                exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z);
+            // On a scaled solve the gate can refuse alone: a component that is small against its
+            // terms does not pass it. The words then come from the same reading.
+            if (fault == detail::InfeasibleExitFault::kNone &&
+                !feasibility_subsolve_certifies(
+                    experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
+                    detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
+                        NlpEval certificate_ev = ev_r;
+                        seam.to_caller_scale(certificate_ev);
+                        return certificate_ev;
+                    })) {
+                fault = exit_fault(x_r, ev_r, st.lambda_e, st.lambda_i, st.resto.kkt.z, true) ==
+                                detail::InfeasibleExitFault::kSlope
+                            ? detail::InfeasibleExitFault::kSlope
+                            : detail::InfeasibleExitFault::kBoundPrices;
+            }
             if (fault != detail::InfeasibleExitFault::kNone) {
                 st.resto.status = SolveStatus::kNumericalError;
                 st.resto.reason = StopReason::kRestorationNoClaim;
-                st.resto.detail = detail::infeasible_exit_fault_words(fault);
+                st.resto.detail =
+                    go_on_over_every_row && !iterations_left
+                        ? "a constraint that was set aside as dependent is violated, and no "
+                          "iterations were left to go on over all constraints"
+                        : detail::infeasible_exit_fault_words(fault);
                 break;
             }
         }

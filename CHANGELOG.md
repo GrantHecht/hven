@@ -247,9 +247,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   Three kinds of solves can end otherwise than before. Solves with dependent equality constraints
   can take another path in restoration. With column scaling, the slope of the violation is judged
   in your units, by the rule of `kOptimal`; before, it was judged in the scaled variables, and some
-  points no longer pass. And with the experimental `sqp.restoration_proximity > 0`, a point where
-  the slope of the violation is above the tolerance ends `kNumericalError` with
-  `kRestorationNoClaim`. It was `kInfeasible`, never certified.
+  points no longer pass. And with the experimental `sqp.restoration_proximity > 0`, a point ends
+  `kNumericalError` with `kRestorationNoClaim` where the slope of the violation is above the
+  tolerance, or where it is within it but the bound multipliers found do not fit it. It was
+  `kInfeasible`.
 - **Changed: `infeasibility_certified` is true only after a proof.** It now means that the
   constraints linearized at the returned point have no solution within the variable bounds,
   whatever the length of the step, proved in exact arithmetic. Before, it meant that the

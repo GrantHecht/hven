@@ -774,7 +774,8 @@ enum class InfeasibleExitFault {
     kNotMeasured,    ///< A size is wrong, or a row, a derivative, a price or x is not finite.
     kNoViolation,    ///< No row is violated by more than twice the feasibility tolerance.
     kRowMultipliers, ///< A row's multiplier does not fit its violation.
-    kSlope,          ///< The slope of the total violation, or the bound prices, miss the tolerance.
+    kSlope,          ///< The slope of the total violation misses the tolerance within the box.
+    kBoundPrices,    ///< The slope passes there, but the bound prices miss it.
 };
 
 /// @brief THE INFEASIBLE EXIT'S STATEMENT, tested at one point: x is a stationary point of the sum

@@ -151,7 +151,8 @@ enum class QpInexactDisposition {
 ///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
 ///   check could not decide, or ran under differenced second derivatives on a cone of
 ///   dimension > 0 and found nothing). With sqp.restoration_proximity > 0 the slope of h alone
-///   can be above the tolerance; the solve then ends kNumericalError with kRestorationNoClaim.
+///   can be above the tolerance, or be within it while the bound multipliers found do not fit
+///   it; the solve then ends kNumericalError with kRestorationNoClaim.
 /// - Any other reason, never certified: the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
 ///   lower-violation point (exact second derivatives: a proved local decrease of h;
