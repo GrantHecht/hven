@@ -144,6 +144,7 @@ enum class QpInexactDisposition {
 ///   the infeasibility measure h at `x`, within the variable bounds, is zero to
 ///   common.optimality_tol (the Byrd-Curtis-Nocedal rapid-detection criterion); the largest
 ///   violation exceeds 2 * feasibility_tol; and the second-order check did not refute the point.
+///   All of it speaks of every constraint, those that the equality split dropped included.
 ///   SolveResult::infeasibility_second_order says what that check established:
 ///   kPassed (the second-order necessary condition holds on the critical cone to the stated
 ///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
@@ -304,7 +305,9 @@ enum class StopReason {
     /// the objective or its gradient is not finite there.)
     kRestorationNonFinite = 11,
     /// The restoration sub-solve converged without a claim: the point is
-    /// neither feasible enough to resume from nor infeasible enough to certify.
+    /// neither feasible enough to resume from nor infeasible enough to certify, or it
+    /// was not confirmed over every constraint as a stationary point of the
+    /// infeasibility measure (the message says what was missing).
     /// Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
     kRestorationNoClaim = 12,
     /// The restoration sub-solve itself ended kNumericalError. Verdict

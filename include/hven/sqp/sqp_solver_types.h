@@ -291,12 +291,18 @@ struct SqpConvergence {
 /// constraints: they are the RESTORATION problem's multipliers, the subgradient
 /// from which its convergence test read that the returned x is a stationary point,
 /// to its tolerances, of h(x) = the sum of the rows' violations (the l1 norm of the
-/// equality residuals plus the positive parts of the inequality ones). To those
-/// tolerances, over the rows: the Jacobian-transpose product of `lambda` minus `z`
-/// is zero; an equality row's multiplier lies in [-1, 1] and equals the sign of its
-/// residual wherever that is nonzero; an inequality row's multiplier lies in [0, 1],
-/// is 1 where the row is violated and 0 where it is slack. There is no
-/// objective-gradient term: they describe the violation, not the objective. They
+/// equality residuals plus the positive parts of the inequality ones). Just before
+/// the status is set, this is tested over every row, in your units, those that the
+/// equality split dropped included, to common.optimality_tol: the Jacobian-transpose
+/// product of `lambda` minus `z` is zero; an equality row's multiplier lies in
+/// [-1, 1] and equals the sign of its residual wherever that exceeds
+/// 2 * common.feasibility_tol in size; an inequality row's multiplier lies in [0, 1]
+/// and is 1 where the row is violated by more than that; where the row is slack, the
+/// multiplier times the slack is zero. A row within 2 * common.feasibility_tol counts
+/// as satisfied and may have any multiplier of its interval. On a solve with scaled
+/// rows or columns the slope is judged as for kOptimal: a component may instead be
+/// small against the sum of the sizes of its terms (common.optimality_tol). There is
+/// no objective-gradient term: they describe the violation, not the objective. They
 /// are not the proof behind SolveResult::infeasibility_certified, which may use other
 /// multipliers. `z` on this exit is likewise the restoration problem's bound price.
 ///
