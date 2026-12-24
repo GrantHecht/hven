@@ -1288,6 +1288,7 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
     for (FinalCase &c : cases) {
         const bool columns = c.label != "rows";
         c.def = rejected_at_the_floor(columns ? 1e-9 : 1.0, 1e4);
+        SqpResult last_iterate; // of the solve without return best
         for (const hven::ReturnBest best :
              {hven::ReturnBest::kNever, hven::ReturnBest::kOnAnyNonOptimal}) {
             SCOPED_TRACE(c.label + (best == hven::ReturnBest::kNever ? "" : ", return best"));
@@ -1304,7 +1305,19 @@ TEST(SqpEvaluationErrors, AFailureAroundTheAcceptableLabelNeverLeavesTheLabel) {
             auto clean_nlp = make(c.def);
             const Outcome clean = run(clean_nlp, o);
             ASSERT_EQ(clean.r.status, SolveStatus::kAcceptable) << clean.r.message;
-            EXPECT_FALSE(clean.r.best_iterate.has_value()) << "a success reports none";
+            // A success reports a best iterate only where that is the returned point: here under
+            // return best. The violation is above the tolerance at every iterate and smallest at
+            // the last one, so the point is the same without it.
+            const bool returns_best = best != hven::ReturnBest::kNever;
+            EXPECT_EQ(clean.r.returned_best_iterate, returns_best);
+            ASSERT_EQ(clean.r.best_iterate.has_value(), returns_best);
+            if (returns_best) {
+                EXPECT_EQ(clean.r.best_iterate->x, clean.r.x);
+                EXPECT_EQ(clean.r.best_iterate->f, clean.r.f);
+                EXPECT_EQ(clean.r.best_iterate->feasibility, clean.r.feasibility);
+                expect_same_answer(clean.r, last_iterate);
+            }
+            last_iterate = clean.r;
             const std::vector<std::size_t> at = clean_nlp->indices(Kind::kGrad);
             ASSERT_EQ(clean.r.scaling.columns_active, columns) << "premise";
             const std::size_t label_read = at[at.size() - (columns ? 2 : 1)];

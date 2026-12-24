@@ -15568,7 +15568,8 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // z with no price cut); the two feasibility halves are the declared,
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
-    // dropped as attach_best_iterate drops it for any kAcceptable.
+    // dropped as attach_best_iterate drops it for any kAcceptable, unless it is the returned point
+    // (returned_best_iterate implies best_iterate).
     // THE GUARD'S STALL EXIT is labelled on the caller-unit stationarity it stopped on
     // (caller_guard_acceptable_): the engine's passed the scaled test there and says nothing.
     // THE CALLER'S UNITS ON A SCALED SOLVE (v0.2.2): the engine's stationarity and
@@ -15589,13 +15590,16 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         if (!stop_detail_.empty()) {
             origin += fmt::format(" ({})", stop_detail_);
         }
+        // A copy: the result keeps its own where the best iterate is the returned point.
         if (column_units_ != nullptr) {
-            before_label_ = ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_,
-                                            std::move(out.best_iterate)};
+            before_label_ =
+                ExitBeforeLabel{out.status, last_stop_reason_, stop_detail_, out.best_iterate};
         }
         publish_stop(StopReason::kNone, std::move(origin));
         out.status = SolveStatus::kAcceptable;
-        out.best_iterate.reset();
+        if (!out.returned_best_iterate) {
+            out.best_iterate.reset();
+        }
     } else if (!is_restoration_sub_driver_ && out.status == SolveStatus::kOptimal && prices_cut &&
                finish_state_ != nullptr) {
         // AND kOptimal, which was decided at the prices before the cut: where the returned ones

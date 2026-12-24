@@ -677,6 +677,13 @@ reads the first level-2 heading as the release's version. At the release it beco
   [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
   comes back after each call. What was flushed before the call stays lost.
 
+#### SQP
+
+- **Fixed: `SqpSolver` could set `returned_best_iterate` and leave `best_iterate` empty.** With
+  `common.return_best = kOnAnyNonOptimal` a failure exit that returned the best iterate and was then
+  reported `kAcceptable`, because that point passes the acceptable tolerances, dropped
+  `best_iterate`. It is kept now; the returned point and the status do not change.
+
 #### Both engines
 
 - **Fixed: `SolveResult::g` lost digits with a large row bound.** The engines work on
