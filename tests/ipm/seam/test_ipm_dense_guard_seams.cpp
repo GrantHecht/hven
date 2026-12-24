@@ -849,7 +849,8 @@ TEST(IpmNoNumericsSeam, TheAbortedIterationsRowCarriesNoBarrierObjective) {
 // Inside restoration a row's residuals are the restoration subproblem's (here the nested phase's:
 // the elastic primal residual c + n - p, 0 at entry, and the elastic stationarity |rho + y - z_n|,
 // 999 at the entry point), so a row at the acceptable tier must never become an acceptable stop.
-// The injectors stay armed through restoration, so every row is the phase's at its entry point.
+// The injectors stay armed through restoration, so every row after the entry's is the phase's at
+// its entry point.
 // The acceptable tolerances are set so that the start is NOT at the tier in the original problem
 // (HS071's equality residual there is 52 - 40 = 12 > 1; the phase entry, asserted below, shows the
 // solve did not stop at it) while the restoration rows ARE (equality residual 0; asserted, so the
@@ -870,7 +871,10 @@ TEST(IpmNoNumericsSeam, AnAcceptableRestorationRowIsNeverAnAcceptableStop) {
     const hven::IpmResult &r = run.result;
     ASSERT_GE(run.rows.size(), 2U) << r.message;
     for (const auto &row : run.rows)
-        ASSERT_TRUE(row_acceptable(row, o)) << "iteration " << row.iter << " econ " << row.econ_inf;
+        ASSERT_EQ(row_acceptable(row, o), row.recovering)
+            << "iteration " << row.iter << " econ " << row.econ_inf;
+    ASSERT_FALSE(run.rows.front().recovering);
+    ASSERT_TRUE(run.rows.back().recovering);
     EXPECT_EQ(last_ran_phase(r)->restoration_entries.value_or(0), 1) << r.message;
     EXPECT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(run.stop_reason, hven::StopReason::kNone);

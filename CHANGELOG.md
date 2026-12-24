@@ -390,6 +390,17 @@ reads the first level-2 heading as the release's version. At the release it beco
 - **Changed: `common.return_best` and `best_iterate` also consider the iterate at which a work or
   time limit stops the solve** (`common.max_factorizations`, `common.time_limit_seconds`). It was
   not compared, so an earlier and worse iterate could be returned.
+- **Fixed: the history and trace record of the iteration that enters a nested restoration phase held
+  the restoration problem's numbers.** `stationarity`, `feasibility`, `complementarity` (also in
+  your units) and the multiplier norms of that record were taken after the entry, although the
+  record is not marked `recovering` and its point is one of your problem. They are now the ones
+  measured at the point, as the iteration callback already showed them. The same holds for a record
+  inside the phase whose iteration re-centred the phase's auxiliary variables: it showed the next
+  record's numbers. When the entry is made in the last allowed iteration, the result's `convergence`
+  fields describe the returned `x` instead of the restoration problem. No solve we tried with the
+  default tolerances changed its path. With loose acceptable tolerances or low divergence thresholds
+  the status can change: the entering iterate now counts by your problem's residuals in the window
+  of consecutive acceptable or diverging iterates.
 
 #### SQP
 

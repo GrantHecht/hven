@@ -37,10 +37,12 @@ namespace hven {
 /// `stationarity` and `complementarity` carry IpmOptions::objective_scale;
 /// `equality`, `inequality` and `feasibility` carry no scale, and nothing here
 /// is unscaled on the way out. On a restoration-active exit they describe the
-/// restoration subproblem, not the NLP, except where a feasibility phase entered
+/// restoration subproblem, not the NLP, except where the phase entered
 /// restoration in its last iteration: nothing of the subproblem was evaluated
-/// then, and they describe the returned point. Last phase wins. NaN means
-/// UNMEASURED, never "zero residual".
+/// then, and they describe the returned point. The multipliers in the result
+/// are then the ones the entry has already reset; `stationarity` was measured
+/// with those the iterate had before. Last phase wins. NaN means UNMEASURED,
+/// never "zero residual".
 struct IpmConvergence {
     /// inf-norm dual infeasibility (z-form) at the reported iterate.
     double stationarity = std::numeric_limits<double>::quiet_NaN();

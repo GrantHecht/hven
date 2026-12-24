@@ -1761,11 +1761,8 @@ std::string hven::detail::IpmSolverImpl::acceptable_window_detail() const {
                        opts_.termination.acceptable_iterations);
 }
 
-void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
-                                                 double bobj, double mu, IpmIterate &iter) const {
-    this->fill_residual_info(xsl, rhs, pobj, iter);
+void hven::detail::IpmSolverImpl::fill_iter_info(double bobj, IpmIterate &iter) const {
     iter.barr_obj = bobj;
-    iter.mu = mu;
     iter.p_pivots = this->kkt_sol_.ppivs();
     // R2: the projection above substitutes 0 for an ABSENT backend count, so
     // the trace needs to know which of the two a 0 is. Read from the
@@ -4540,8 +4537,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //   1. RESIDUAL. The convergence account wants the dual infeasibility
         //      grad f + J'lambda - z_L + z_U. It is never accumulated here --
         //      dual_infeasibility_inf() adds the z-form in scratch instead, at
-        //      both consuming sites (fill_residual_info now, fill_iter_info at
-        //      the bottom of the loop).
+        //      its consuming site (fill_residual_info, now).
         //   2. AFFINE NEWTON RIGHT-HAND SIDE. The PROBE predictor solve inside
         //      update_barrier() below is the mu = 0 system, whose condensed
         //      primal right-hand side is exactly grad f + J'lambda -- the bound
@@ -5451,10 +5447,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // matrix in every iteration, and IC-2 picks the first trial from the last shift used.
         if (this->published_ic())
             Hpert0 = hven::detail::ic_first_trial(this->ic_delta_last_);
+        // An iteration that returned from restoration or was discarded has no row, so the table can
+        // be shorter than i.
+        constexpr int kCyclingWindow = 4;
         if (opts_.advanced.skip_unperturbed_attempts && !this->published_ic() && i > 6 &&
-            ((i * 3) % 4) != 0) {
+            ((i * 3) % 4) != 0 && iters.size() >= kCyclingWindow) {
             bool cycling = true;
-            for (int j = 0; j < 4; j++) {
+            for (int j = 0; j < kCyclingWindow; j++) {
                 int ns = iters[iters.size() - 1 - j].h_facs;
                 if (ns == 0) {
                     cycling = false;
@@ -5702,6 +5701,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             barr_obj += detail::bound_barrier_objective(v_xsl.primals(), *this->bounds_, mu);
 
         const double step_mu = nested_active ? eval_mu : mu;
+        // Taken here for the row: entering a nested restoration below replaces mu.
+        Citer.mu = mu;
         // The fraction to the boundary of this iteration's step: WB06 (8), tau_j = max(tau_min,
         // 1 - mu_j), under the experimental `ipm.monotone_barrier` (tau_min = fraction_to_boundary,
         // mu_j = step_mu, the barrier parameter the step solves for); otherwise the constant.
@@ -6675,7 +6676,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization
                 ? std::max(Citer.prox_reg_dual, 0.0)
                 : (kkt_dc_applied ? dual_shift : 0.0);
-        this->fill_iter_info(v_xsl, v_rhs, prim_obj, barr_obj, mu, Citer);
+        // The row keeps the residuals and multiplier norms measured at the top of the iteration,
+        // and they are not taken again here: neither the point nor its evaluation has changed
+        // since, but a nested restoration entered by this iteration has already replaced the
+        // multipliers and the measure of the rows, and an elastic re-centre the elastic variables.
+        this->fill_iter_info(barr_obj, Citer);
         iters.push_back(Citer);
 
         // Suspend best-iterate tracking while restoration is active (dead on the
@@ -6717,10 +6722,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // While a restoration phase is active the row holds the phase's residuals, and the
         // phase's convergence is never the solve's: the verdict on it is taken by the exit tests
         // at the top of the next iteration. The state is read here, not from the top of the
-        // iteration (nested_active): the iteration that ENTERS a phase has already refilled its row
-        // with the phase's residuals. exit_at_acceptable below cannot undo this: it is set only
-        // from the original problem's residuals, on paths that neither enter a phase nor run
-        // inside one.
+        // iteration (nested_active): the iteration that ENTERS a phase is under it already, and its
+        // row, the original problem's, has been judged at the top. exit_at_acceptable below cannot
+        // undo this: it is set only from the original problem's residuals, on paths that neither
+        // enter a phase nor run inside one.
         if (this->restoration_ && this->restoration_->is_active() &&
             (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable))
             [[unlikely]]
@@ -7045,9 +7050,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     //     unmeasured, and the rest stands. The verdict stays the limit's: no exit test reads this
     //     measurement.
     // An exit with restoration still active is not such a return. Its row stays the
-    // restoration's (IpmConvergence), except where that restoration was entered before the last
-    // iteration's step (entry_dropped_row): nothing of the restoration's was evaluated, and the
-    // row is filled below from the point's own residuals.
+    // restoration's (IpmConvergence), except where that restoration was entered in the last
+    // iteration: nothing of the restoration's was evaluated. The iteration's row is then the
+    // original problem's or, where the entry came before the step and dropped it
+    // (entry_dropped_row), is filled below from the point's own residuals.
     bool returned_unmeasured = false;
     if (i >= this->effective_max_iters_) {
         const bool return_best = rb_applies(ExitCode);

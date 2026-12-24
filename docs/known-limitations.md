@@ -105,12 +105,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      therefore complete the window. That iterate passes the acceptable tolerances for your problem,
      but the ones before it may not have. We have seen this only with very loose acceptable
      tolerances.
-   - Around a phase, some reported numbers can be the restoration subproblem's instead of your
-     problem's. The history and trace record of the iteration that enters a nested phase carries
-     the subproblem's residuals although it is not marked `recovering`. And with a divergence
-     tolerance lowered far below its default, a solve can end `diverging` on the subproblem's
-     residuals. *Today:* the iteration callback's event for the entering iteration shows your
-     problem's values.
+   - With a divergence tolerance lowered far below its default, a solve can end `diverging` on the
+     residuals of the restoration subproblem instead of your problem's.
 4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
    restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
    every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog

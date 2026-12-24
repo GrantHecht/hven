@@ -2435,15 +2435,14 @@ class IpmSolverImpl {
                                    double &alphad);
 
     // --- Convergence and stepping ---
-    // The residual formulas shared by the pre-factorization early convergence
-    // check and the post-line-search fill_iter_info() call live here ONCE, so
-    // neither site can drift. fill_residual_info() sets every IpmIterate field
-    // derivable from rhs/xsl alone, and deliberately NOT barr_obj_/mu_ (settled
+    // The residual formulas live here ONCE. fill_residual_info() sets every
+    // IpmIterate field derivable from rhs/xsl alone, at the top of an iteration;
+    // the row keeps them. It deliberately does NOT set barr_obj_/mu_ (settled
     // only once the barrier update runs) or p_pivots_ (only real once this
-    // iteration's factorization has run).
+    // iteration's factorization has run). fill_iter_info() adds barr_obj_ and
+    // p_pivots_ after the line search and takes no residual again.
     void fill_residual_info(KktVector &xsl, KktVector &rhs, double pobj, IpmIterate &iter) const;
-    void fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj, double bobj, double mu,
-                        IpmIterate &iter) const;
+    void fill_iter_info(double bobj, IpmIterate &iter) const;
     SolveStatus converge_check(std::vector<IpmIterate> &iters);
 
     /// @brief Builds ONE IterationEvent from the live iterate and hands it to
