@@ -34,6 +34,8 @@ apply IN THE WALK, i.e. on the exported multipliers (no least-squares re-pricing
                        export); signs read against the side x sits on.
   2nd order  so2_strong, n_weak (nonconvex, n <= 1500): lambda_min of H on the null space of the
                        strongly active constraints, and the count of weakly active ones.
+A row whose reading raised carries `ERR ...` under dh_holds; with such a row the program prints their
+count and ends with exit code 1, the table written.
 Design and tables: docs/notes/2026-12-qp-terminal-certificate.md; curves: cert_curves.py.
 usage: cert_eval.py CORPUSROOT OUT.tsv RUNDIR:JUDGED.tsv [RUNDIR:JUDGED.tsv ...]
 (on Windows the two paths of a pair are joined by ';' instead of ':')"""
@@ -304,37 +306,42 @@ COLS_M = ['S_data', 'S_walk', 'stat_data', 'stat_data_raw', 'stat_walk', 'stat_c
           'gap_abs', 'gap_rel', 'gap_rel2', 'slack_priced', 'dh_rows', 'dh_product', 'dh_stat', 'dh_holds',
           'stat_data_rz', 'stat_walk_rz', 'stat_comp_rz', 'stat_op_rz', 'sign_data_rz', 'sign_comp_rz',
           'gap_rel_rz', 'so2_strong', 'n_weak', 'h_norm', 'lam_inf', 'x_inf']
-_ROOT = None
 
 
 def work(item):
-    rundir, row = item
+    """(the output row, whether its reading raised)"""
+    root, rundir, row = item  # all a worker needs: it shares no global that main() set
+    failed = False
     try:
-        q = qpio.load_dump(os.path.join(_ROOT, row['id']))
+        q = qpio.load_dump(os.path.join(root, row['id']))
         q._nonconvex = row.get('cls', '') != 'convex'
         r = qpio.load_result(os.path.join(rundir, 'runs', row['id'], row['arm'] + '.res'))
         m = evaluate(q, r)
     except Exception as e:  # a row, never a crash
+        failed = True
         m = {c: '' for c in COLS_M}
         m['dh_holds'] = 'ERR ' + type(e).__name__ + ' ' + str(e)[:60]
-    return [os.path.basename(rundir.rstrip('/'))] + [row.get(c, '') for c in COLS_J] + [m.get(c, '') for c in COLS_M]
+    return [os.path.basename(rundir.rstrip('/'))] + [row.get(c, '') for c in COLS_J] + [m.get(c, '') for c in COLS_M], failed
 
 
 def main():
-    global _ROOT
-    _ROOT = sys.argv[1]
+    root = sys.argv[1]
     outp = sys.argv[2]
     items = []
     for (rundir, _), judged in zip(_PAIRS, _JUDGED):
         for row in csv.DictReader(judged, delimiter='\t'):
             if row['status'] == 'optimal':
-                items.append((rundir, row))
+                items.append((root, rundir, row))
     with open(outp, 'w') as f:
         w = csv.writer(f, delimiter='\t', lineterminator='\n')
         w.writerow(['run'] + COLS_J + COLS_M)
         with mp.Pool(int(os.environ.get('BOX_LANE_JOBS', '4'))) as pool:
-            for row in pool.imap(work, items, chunksize=4):
+            errors = 0
+            for row, failed in pool.imap(work, items, chunksize=4):
                 w.writerow(row)
+                errors += failed
+    if errors:
+        sys.exit(f'cert_eval.py: {errors} of {len(items)} rows ended in an error (dh_holds in {outp})')
 
 
 if __name__ == '__main__':

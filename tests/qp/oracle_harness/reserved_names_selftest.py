@@ -43,7 +43,8 @@ CALLS = [('reserved_names.py', LIST, ['{in}']),
          ('cert_curves.py', TABLE, ['{in}']),
          ('cmp_rows.py', ROWS, ['{in}', '{in}']),
          ('cmp_rows.py', ROWS, ['{out}', '{in}'])]
-NO_PROBLEMS = {'curvature.py', 'kkt.py', 'qpio.py', 'kernel_judge_selftest.py', 'qpio_selftest.py', 'reserved_names_selftest.py'}
+NO_PROBLEMS = {'curvature.py', 'kkt.py', 'qpio.py', 'kernel_judge_selftest.py', 'pool_selftest.py', 'qpio_selftest.py',
+               'reserved_names_selftest.py'}
 GOOD, BAD = ['A/default/HS10/a.txt', 'B/mm/HS118.txt'], ['A/default/HS10/a.txt', 'A/default/hs076.txt']
 
 
