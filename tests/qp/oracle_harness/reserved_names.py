@@ -39,6 +39,15 @@ def read_lines(path):
         return refuse(f, path)
 
 
+def split_pair(spec, sep=os.pathsep):
+    """The two paths of an argument that joins them with the platform's path list separator: ':', or
+    ';' on Windows, where a path itself has a ':' after the drive letter."""
+    parts = spec.split(sep)
+    if len(parts) != 2 or not all(parts):
+        raise ValueError(f'{spec!r} is not two paths joined by {sep!r}')
+    return tuple(parts)
+
+
 def read_ids(path):
     return [l.strip() for l in read_lines(path) if l.strip()]
 
