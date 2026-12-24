@@ -231,6 +231,19 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### SQP
 
+- **Changed: the SQP's `optimal` holds each bound multiplier to price times distance.** The test
+  read a bound multiplier for its sign only, so a variable within `common.feasibility_tol` of a
+  side passed at any price: `min -1e7 x, 0 <= x <= 1e-6` ended `optimal` at its start, a loss of
+  10, and a feasible problem with a steep constraint beside a bound could end `infeasible`. Now the
+  price times the distance to the side it pays for must be at most `common.optimality_tol`, for
+  each variable, in your units too; `acceptable` and `infeasible` use the same term, and
+  `SqpResult::convergence.complementarity` and the trace's `complementarity` include it (the former
+  is NaN where the gradient at the returned point could not be measured and a variable is near a
+  bound but not on it).
+  - *For you:* some solves take more iterations or end at another point, and a solve that ended
+    `optimal` at its start can now move. Where the objective is too coarse to show the gain, a
+    solve can end `stalled` or at a limit where it ended `optimal`. A problem without variable
+    bounds is unaffected unless the solve enters restoration, whose slacks are bounded variables.
 - **Fixed: a crash on finite data whose equality rows overflow.** With linearly dependent equality
   rows, the right-hand side of the rows the solver sets aside is projected onto the rows it keeps.
   Where that right-hand side was too large for a double, the projection was refused and its missing

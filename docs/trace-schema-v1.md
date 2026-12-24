@@ -135,7 +135,7 @@ Core, in wire order:
 | `f_recovery` | double | `prim_obj` while recovering | `SqpIterate::f` at depth 1 | not recovering |
 | `stationarity` | double | `kkt_inf` (the scaled problem's units: exactly what `converge_check` compares with `optimality_tol`) | `SqpKkt::stationarity` as measured on the engine's scaled problem (what the convergence test compares with `optimality_tol`) | never (`"nan"` if non-finite) |
 | `feasibility` | double | `max(econ_inf, icon_inf)` (each compared with `feasibility_tol`) | `SqpKkt::feasibility`, engine units (compared with `feasibility_tol`) | never |
-| `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity`, engine units (compared with `optimality_tol`) | never |
+| `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity` (rows and active bounds), engine units (compared with `optimality_tol`) | never |
 | `step_norm` | double | inf-norm over x (slacks excluded) of the primal step that REACHED the point, `\|x_k - x_(k-1)\|_inf` up to rounding (IPOPT's `\|\|d\|\|` is the unscaled direction incl. slacks: a declared departure) | `\|x_k - x_(k-1)\|_inf` over x in the caller's units, measured between the two records' points: 0 after a rejected or failed attempt, the phase's displacement on a hand-back record (depth 1: the phase's x-block) | IPM: no line-searched step reached the point (a phase's first row; after a restoration dispatch, re-centre or non-finite direction). SQP: a first record only |
 | `accepted` | bool | that step's line search accepted a trial | the attempt's `verdict` is an accept | no step (SQP: the attempt's QP did not solve to optimal, a hand-back record, a first record) |
 | `soc` | bool | SOC supplied the step that reached the point | SOC supplied the attempt's step | a first row |
@@ -152,7 +152,8 @@ tolerances**: the scaled problem's own values, so a reader sees convergence agai
 keys are the same measures mapped back to the caller's units (`IterationRecord::stationarity_caller` and its two siblings) under every
 scaling, the column layer included. The callback's `IterationEvent::stationarity` and its siblings are the SHARED diagnostics
 (`SolveResult`'s definition, with its bound terms) of the same point, also in the caller's variables and units, so they are
-not these keys: SQP `complementarity` there adds the bound products the engine's measure omits. Under scaling the `_caller` keys are what the user's own check of the returned point would read, and can be
+not these keys: SQP `complementarity` there charges rows and bounds on both sides and at any distance, where the
+engine's charges the feasible side of an active limit only. Under scaling the `_caller` keys are what the user's own check of the returned point would read, and can be
 orders of magnitude from the tested value (an objective scaled up by 7e4 reads a tested stationarity 7e4 times the
 caller's). `solve.end.convergence` is the engine measure of the returned point.
 

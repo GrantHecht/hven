@@ -133,8 +133,15 @@ struct SqpKkt {
     double stationarity = 0.0;
     /// @brief inf-norm constraint violation, bounds included.
     double feasibility = 0.0;
-    /// @brief inf-norm complementarity residual.
+    /// @brief inf-norm complementarity residual, the larger of the two parts below.
     double complementarity = 0.0;
+    /// @brief The inequality rows' part: max_j |lambda_i(j)| max(0, -cI_j).
+    double row_complementarity = 0.0;
+    /// @brief The variable bounds' part: the largest bound_price_product over the variables, at
+    ///        the activity tolerance of the measurement.
+    double bound_complementarity = 0.0;
+    /// @brief bound_price_product per variable.
+    Vec bound_products;
     /// @brief The worst wrong-signed inequality price in the
     ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
     ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
@@ -155,6 +162,22 @@ struct SqpKkt {
     /// @return max(stationarity, feasibility); NaN when `finite` is false.
     double residual() const { return std::max(stationarity, feasibility); }
 };
+
+/// @brief The price of one variable's bound times the variable's distance from the side that
+///        price pays for: max(0, g) max(0, x - lo) where the lower side is active and
+///        max(0, -g) max(0, up - x) where the upper side is, `g` being the variable's component
+///        of the Lagrangian gradient. 0 where no side is active; at most one term is nonzero.
+///        A point beyond its side is charged nothing here (feasibility charges it).
+inline double bound_price_product(double g, double x, double lo, double up, bool at_lower,
+                                  bool at_upper) noexcept {
+    if (at_lower && g > 0.0) {
+        return g * std::max(0.0, x - lo);
+    }
+    if (at_upper && g < 0.0) {
+        return -g * std::max(0.0, up - x);
+    }
+    return 0.0;
+}
 
 /// @brief The SHARED declared diagnostics of one point, taken at the moment the
 ///        engine still holds the evaluation they are computed from.
@@ -303,13 +326,20 @@ struct CallerStationarityVerdict {
     double measure = 0.0;
     /// The component attaining `measure`; -1 when none (n = 0 or not finite).
     Index worst = -1;
+    /// bound_price_product per variable over the CALLER'S active set, in engine units (the
+    /// caller's product times `obj`; no column factor enters a product). Empty when the guard
+    /// could not read the point; `bound_product`, its largest entry, is NaN then.
+    Vec bound_products;
+    double bound_product = 0.0;
 };
 
 /// @brief THE CALLER-UNIT HALF OF THE OPTIMAL TIER on a scaled solve (the row/objective layer,
 ///        the column layer, or both): the stationarity guard's verdict (unit column factors
 ///        when no column is scaled) and the one-sided NLP complementarity in the caller's
 ///        units, the engine's over the objective factor (the row factors cancel in
-///        |lambda_j| max(0, -cI_j); no column factor enters a row's value).
+///        |lambda_j| max(0, -cI_j); no column factor enters a row's value). The bounds'
+///        products (price times distance; the column factor cancels) are read over the
+///        engine's active set and over the caller's.
 struct CallerOptimalVerdict {
     CallerStationarityVerdict stationarity;
     /// The complementarity in the caller's units; NaN when the measurement is not finite.

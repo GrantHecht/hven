@@ -268,19 +268,30 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 
 ## What a status does and does not guarantee
 
-- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
+- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility,
   complementarity and the inequality multipliers' signs, each against its tolerance
-  (`common.optimality_tol`, `common.feasibility_tol`). The test has no bound-complementarity term.
-  The result's `complementarity` field includes the bound products: each bound price is charged
-  against its active bound, and a wrong-signed one is charged to `stationarity` instead
-  (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
-  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a
+  (`common.optimality_tol`, `common.feasibility_tol`). Complementarity is price times distance:
+  each inequality multiplier times its row's slack, and each bound multiplier of a variable
+  within `feasibility_tol` of a side times its distance from the side that multiplier pays for.
+  The largest of these, over rows and variables, is at most `optimality_tol`.
+  - *What that bounds, to first order.* At an unscaled `optimal` solve, let `d` keep the bounds
+    and satisfy the linearized rows. Then
+    `grad f'd >= -(optimality_tol ||d||_1 + (n_b + n_r) optimality_tol + feasibility_tol ||lambda_E||_1)`,
+    where `n_b` counts the variables with a multiplier that are near a side but not on it and
+    `n_r` the inequality rows with a positive multiplier and slack. On a scaled solve replace
+    `optimality_tol ||d||_1` by `optimality_tol sum_j max(1, S_j) |d_j|`, with `S_j` below. It
+    says nothing about curvature.
+  - The result's `complementarity` field is a different reading of the same point: two-sided, and
+    at any distance (`include/hven/solver/solve_result.h`), so it can exceed the tolerance at an
+    `optimal` solve. `SqpResult::convergence` holds what the test compared.
+  On a
   scaled solve (row, objective or column scaling) the test passes in the scaled problem's units
   and, since v0.2.2, in yours: the feasibility (rows and box) is within `feasibility_tol`; each
   stationarity component is within `optimality_tol` either absolutely or relative to the size of
   the terms it sums (`|grad f_j| + sum_i |J_ij lambda_i|`; the relative arm is what lets a point
   with large, cancelling terms pass at its rounding level); the one-sided complementarity is
-  within `optimality_tol`; and the inequality multipliers have the right sign, read in your units.
+  within `optimality_tol`, the bound products also over the variables that are near a side in your
+  units; and the inequality multipliers have the right sign, read in your units.
   So the stationarity in your units can exceed `optimality_tol` at an `optimal` solve, but only in
   a component whose own terms are larger by at least the factor 1 / `optimality_tol` (the relative test reads the tolerance at 2^-40 when it is smaller). Details in
   the options reference's "What `optimality_tol` and `feasibility_tol` test".

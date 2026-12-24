@@ -230,20 +230,22 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: termination and reporting.*
 
-16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-    stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
-    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality
-    multipliers. It has no bound-complementarity term. Bounds enter only through stationarity,
-    whose bound multipliers are implied by the gradient: a variable within the activity tolerance
-    of a bound counts as on it, but it is not moved onto it.
-    - The reported `SolveResult::complementarity` does include bound products. Each bound price is
-      charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS"). It is also two-sided
-      on the inequality rows: `|lambda_j c_j|` on either side of the row's bound.
-    - So the test and the reported value are not one function. At an `optimal` solve the reported
-      `complementarity` can exceed `common.optimality_tol`, on a problem with bounds, and also where
-      an inequality row is violated within `feasibility_tol` while its multiplier is large (the
-      SQP's own test charges that row nothing).
+16. **SQP complementarity is a per-variable and per-row limit.** The SQP's convergence test holds
+    the largest price times distance, over rows and variable bounds, to `common.optimality_tol`
+    ([statuses.md](statuses.md)). What it does not do:
+    - It does not limit the sum. With many variables near a side but not on it, the first-order
+      gain still open can reach their number times the tolerance.
+    - It does not charge the feasibility tolerance. A row or bound passed within
+      `common.feasibility_tol` costs nothing here, and an equality row met only to that tolerance
+      at a large multiplier can leave the objective that multiplier times the tolerance from its
+      value on the row.
+    - Where the gain from moving onto a side is below the rounding of the objective (an objective
+      of 1e15 with a gain of 0.05), a solve may be unable to finish and ends `stalled` or at a
+      limit, where earlier releases ended `optimal`.
+    - The second-order check of a restoration still holds a variable between two nearly equal
+      bounds, whatever its multiplier.
+    - The reported `SolveResult::complementarity` is another reading: two-sided and at any
+      distance, so it can exceed `common.optimality_tol` at an `optimal` solve.
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are

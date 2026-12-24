@@ -372,14 +372,16 @@ struct SolveResult {
     // (z = z_lower - z_upper, both nonnegative): the split is by sign throughout. The two
     // readings agree whenever every price has the right sign at its active bound.
     //
-    // KNOWN DIFFERENCE (SQP): the engine's own termination test has no bound-complementarity
-    // term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own
-    // activity tolerance and in its own units -- and its row complementarity is one-sided
-    // (|lambda_j| max(0, -c_j): a row violated within the feasibility tolerance is charged
-    // nothing), while the measure here is two-sided. So `complementarity` here and
-    // SqpResult::convergence's are not one function: it can be the larger on a problem with
-    // bounds, and also where an inequality row is violated within the feasibility tolerance while
-    // its multiplier is large. A kOptimal solve does not by itself bound it by optimality_tol.
+    // KNOWN DIFFERENCE (SQP): the engine's own termination test is one-sided and charges only
+    // sides it counts as active: |lambda_j| max(0, -c_j) on a row, and a bound price times
+    // max(0, distance) to the side that price pays for, where that side is within the activity
+    // tolerance (on a scaled solve, the solve's and yours). A row or a variable beyond its limit
+    // within the feasibility tolerance is charged nothing there, and a price away from every side
+    // is held by the stationarity test instead. The measure here is two-sided and splits an
+    // inactive variable's price by sign. So `complementarity` here and SqpResult::convergence's
+    // are not one function: this one can be the larger where a row or a bound is passed within
+    // the feasibility tolerance while its multiplier is large, or where a small price meets a
+    // long distance. A kOptimal solve does not by itself bound it by optimality_tol.
     /// @brief inf-norm dual residual over the measured declared coordinates; on the SQP
     ///        engine it includes the dual-sign violations described under BOUNDS above.
     double stationarity = std::numeric_limits<double>::quiet_NaN();

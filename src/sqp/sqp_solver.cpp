@@ -830,10 +830,13 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         out.stationarity = nan;
         out.feasibility = nan;
         out.complementarity = nan;
+        out.row_complementarity = nan;
+        out.bound_complementarity = nan;
         out.dual_sign = nan;
         return out;
     }
 
+    out.bound_products = Vec::Zero(n);
     for (Index i = 0; i < n; ++i) {
         const double bound_tol = tol_of(i);
         const bool at_lower = (x(i) - lo(i)) <= bound_tol;
@@ -859,6 +862,10 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
             s = std::abs(g);
         }
         out.stationarity = std::max(out.stationarity, s);
+        // THE BOUNDS' COMPLEMENTARITY: the activity test above reads a price for its sign only,
+        // so price times distance is charged here, at both sides of a variable active on both.
+        out.bound_products(i) = bound_price_product(g, x(i), lo(i), up(i), at_lower, at_upper);
+        out.bound_complementarity = std::max(out.bound_complementarity, out.bound_products(i));
     }
 
     if (me > 0) {
@@ -872,10 +879,11 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         // multiplied by the price: the standard slack-product measure (SNOPT's c_i pi_i with
         // c_i >= -tol; Knitro's min(lambda g, lambda, g); the interior-point engines' s * lambda).
         // A two-sided (range) row is two of these rows, each measured against its own bound; an
-        // equality row has no complementarity condition; a bound's price is the model-implied z,
-        // charged through the stationarity measure's activity test above.
+        // equality row has no complementarity condition. A bound's price is the model-implied z:
+        // its sign is the stationarity measure's, its product with the distance is taken above.
         const double feasible_slack = ev.ci(j) < 0.0 ? -ev.ci(j) : 0.0;
-        out.complementarity = std::max(out.complementarity, std::abs(lambda_i(j)) * feasible_slack);
+        out.row_complementarity =
+            std::max(out.row_complementarity, std::abs(lambda_i(j)) * feasible_slack);
         // THE DUAL-SIGN READING: a wrong-signed inequality price in
         // the stationarity measure's own units -- the most it can move grad L, |lambda_j^-| x
         // ||grad cI_j||inf, never read below the price itself.
@@ -892,6 +900,7 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         out.feasibility = std::max(out.feasibility, std::max(0.0, lo(i) - x(i)));
         out.feasibility = std::max(out.feasibility, std::max(0.0, x(i) - up(i)));
     }
+    out.complementarity = std::max(out.row_complementarity, out.bound_complementarity);
     return out;
 }
 
@@ -967,7 +976,16 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
         !lambda_i.allFinite() || !x.allFinite() || lo.hasNaN() || up.hasNaN() ||
         !kkt.grad_lag.allFinite()) {
         out.measure = std::numeric_limits<double>::quiet_NaN();
+        out.bound_product = std::numeric_limits<double>::quiet_NaN();
         return out;
+    }
+    out.bound_products = Vec::Zero(n);
+    for (Index j = 0; j < n; ++j) {
+        const double act =
+            engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
+        out.bound_products(j) = bound_price_product(kkt.grad_lag(j), x(j), lo(j), up(j),
+                                                    (x(j) - lo(j)) <= act, (up(j) - x(j)) <= act);
+        out.bound_product = std::max(out.bound_product, out.bound_products(j));
     }
     // S_j = |grad f_j| + sum_i |J_ij lambda_i|, one pass over each row block.
     Vec summands = ev.grad.cwiseAbs();
@@ -1260,7 +1278,7 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
             }
         }
     }
-    if (!(slope.complementarity <= optimality_tol)) { // max_j price * slack
+    if (!(slope.row_complementarity <= optimality_tol)) { // max_j price * slack
         return InfeasibleExitFault::kRowMultipliers;
     }
     if (!violated) {
@@ -1276,6 +1294,19 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
     };
     if (!slope_passes(slope, lo, up)) {
         return InfeasibleExitFault::kSlope;
+    }
+    // A slope that a side absorbs is a price: times the distance from that side it is zero too,
+    // over the engine's active set and, on a column-scaled solve, over the caller's.
+    double bound_product = slope.bound_complementarity;
+    if (column_factors != nullptr) {
+        bound_product =
+            std::max(bound_product, caller_stationarity_guard(slope, rows, lambda_e, lambda_i, x,
+                                                              lo, up, feasibility_tol, Vec(), 1.0,
+                                                              *column_factors, optimality_tol)
+                                        .bound_product);
+    }
+    if (!(bound_product <= optimality_tol)) {
+        return InfeasibleExitFault::kBoundPrices;
     }
     // What the bound prices leave of the slope, in every component: no side is open to it.
     SqpKkt left = slope;
@@ -3551,11 +3582,28 @@ PointReading read_rows_then_objective(AssemblyEvalSeam &seam, const Vec &x, bool
     return r;
 }
 
+// THE BOUNDS' PRODUCTS WITHOUT THEIR PRICES. A bound's price is a component of grad L. Where that
+// could not be formed the largest product is still 0 if no variable is beside a side it counts as
+// active at (evaluate_kkt's activity rule): on the side, or beyond it, the product is 0 at any
+// price. Otherwise it is not known: NaN, never the value at some other price.
+double bound_complementarity_without_prices(const AssemblyEvalSeam &seam, const Vec &x,
+                                            double bound_tol) {
+    for (Index i = 0; i < x.size(); ++i) {
+        const double above_lower = x(i) - seam.lower()(i);
+        const double below_upper = seam.upper()(i) - x(i);
+        if ((above_lower > 0.0 && above_lower <= bound_tol) ||
+            (below_upper > 0.0 && below_upper <= bound_tol)) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+    }
+    return 0.0;
+}
+
 // THE KKT MEASUREMENT OF A POINT WHOSE OBJECTIVE MAY BE MISSING. `finite` is the constraints'
 // flag: it is true when x, the rows, their Jacobians and the multipliers are finite and the sum
-// grad f + J^T lambda, taken with 0 for a missing gradient, does not overflow. Feasibility and
-// complementarity need no objective; stationarity (and `z`, which is grad L at an active bound)
-// needs its gradient, and stationarity is NaN without one.
+// grad f + J^T lambda, taken with 0 for a missing gradient, does not overflow. Feasibility and the
+// rows' complementarity need no objective; stationarity and the bounds' prices need its gradient.
+// Without one stationarity is NaN, and so is complementarity where it depends on such a price.
 SqpKkt evaluate_kkt_without_objective(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                       const Vec &lambda_e, const Vec &lambda_i, double bound_tol) {
     if (ev.all_finite && jacobian_values_finite(ev)) {
@@ -3569,8 +3617,13 @@ SqpKkt evaluate_kkt_without_objective(const AssemblyEvalSeam &seam, const NlpEva
     }
     parts.all_finite = rows_finite(ev);
     SqpKkt kkt = evaluate_kkt(seam, parts, x, lambda_e, lambda_i, bound_tol);
-    if (!gradient_measured) {
+    if (!gradient_measured && kkt.finite) { // every residual is NaN where it is not
         kkt.stationarity = std::numeric_limits<double>::quiet_NaN();
+        // AND NO BOUND HAS A PRICE: J^T lambda alone is not one.
+        kkt.bound_products.setConstant(std::numeric_limits<double>::quiet_NaN());
+        kkt.bound_complementarity = bound_complementarity_without_prices(seam, x, bound_tol);
+        kkt.complementarity = std::isnan(kkt.bound_complementarity) ? kkt.bound_complementarity
+                                                                    : kkt.row_complementarity;
     }
     return kkt;
 }
@@ -3649,8 +3702,10 @@ detail::DeclaredDiagnostics declared_diagnostics_of(const FinalMeasurement &m,
 }
 
 // THE DIAGNOSTICS OF A RETURNED POINT WHOSE FINAL MEASUREMENT IS INCOMPLETE, from its row values
-// alone: feasibility, and complementarity beside the returned prices. The rest is NaN, and so is
-// everything where the rows were not read.
+// alone: feasibility, and complementarity beside the returned prices. The convergence test's own
+// complementarity takes a bound's price from grad L, which is not formed here
+// (bound_complementarity_without_prices). The rest is NaN, and so is everything where the rows were
+// not read.
 void report_measured_parts(SqpResult &out, const AssemblyEvalSeam &seam, const Vec &ce,
                            const Vec &ci, double bound_tol) {
     clear_diagnostics(out);
@@ -3676,7 +3731,8 @@ void report_measured_parts(SqpResult &out, const AssemblyEvalSeam &seam, const V
     for (Index j = 0; j < ci.size(); ++j) {
         products = std::max(products, std::abs(rows.lambda_i(j)) * std::max(0.0, -ci(j)));
     }
-    out.convergence.complementarity = products;
+    const double bound_products = bound_complementarity_without_prices(seam, out.x, bound_tol);
+    out.convergence.complementarity = std::isnan(bound_products) ? bound_products : products;
     if (out.z.allFinite()) {
         out.complementarity = d.complementarity;
     }
@@ -10737,8 +10793,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // column factor in it -- `stationarity_caller` on hs033's fired start read 0.5
         // (= d_3) where the caller's residual was 1. Each component is divided by its
         // own obj * d_j, the ceiling's measure; feasibility (rows and box) is the
-        // caller-unit measure the guard reads. Complementarity is a row measure the
-        // column layer does not touch.
+        // caller-unit measure the guard reads. Complementarity stays as it is: no column
+        // factor enters a row's value or a bound's price times its distance, and this export
+        // reads the solve's own active set.
         if (column_units_ != nullptr) {
             exported.stationarity = mj.caller_row.stationarity;
             exported.feasibility = mj.caller_row.feasibility;
@@ -15011,8 +15068,9 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     }
     // A SUCCESS STATUS HOLDS AT THE MULTIPLIERS THAT ARE RETURNED. The cut moves grad L by
     // Ji^T (cut - lambda_i): each price was inside the dual-sign tolerance, their sum over a shared
-    // column need not be. Stationarity is the only conjunct the cut can break: it lowers the
-    // complementarity |lambda_j| max(0, -cI_j) and leaves no wrong sign.
+    // column need not be. The cut can break two conjuncts, stationarity and a bound's price times
+    // its distance (both read grad L); it lowers the rows' |lambda_j| max(0, -cI_j) and leaves no
+    // wrong sign.
     // The engine's multipliers with the same cut (the row and objective factors are positive).
     const Vec cut_lambda_i = prices_cut ? Vec(lambda_i.cwiseMax(0.0)) : lambda_i;
     const bool caller_units = sc.active || column_units_ != nullptr;
@@ -15063,20 +15121,28 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // from the evaluation in hand (a converged solve's is at the returned point). Nothing is
         // evaluated, and the point stays the converged one, whatever return_best says.
         const SqpKkt at_cut = measure_kkt(seam, finish_state_->ev, x, lambda_e, cut_lambda_i);
-        const auto stationary_within = [&](double tol) {
-            return caller_units ? caller_optimal_verdict(*finish_state_, seam, at_cut, lambda_e,
-                                                         cut_lambda_i, tol)
-                                      .stationarity.accepted
-                                : out.stationarity <= tol;
+        const auto verdict_at = [&](double tol) {
+            return caller_optimal_verdict(*finish_state_, seam, at_cut, lambda_e, cut_lambda_i,
+                                          tol);
         };
-        if (!stationary_within(opts_.common.optimality_tol)) {
+        const auto stationary_within = [&](double tol) {
+            return caller_units ? verdict_at(tol).stationarity.accepted : out.stationarity <= tol;
+        };
+        const auto complementary_within = [&](double tol) {
+            return caller_units ? verdict_at(tol).complementarity_accepted
+                                : at_cut.complementarity <= tol;
+        };
+        const bool stationary = stationary_within(opts_.common.optimality_tol);
+        if (!stationary || !complementary_within(opts_.common.optimality_tol)) {
             const bool acceptable =
                 detail::sqp_point_acceptable(at_cut, detail::engine_rows(out).feasibility_e,
                                              detail::engine_rows(out).feasibility_i, tier) &&
-                stationary_within(tier.acceptable_stationarity_tol);
+                stationary_within(tier.acceptable_stationarity_tol) &&
+                (!caller_units || complementary_within(tier.acceptable_complementarity_tol));
             publish_stop(StopReason::kNone,
-                         "the stationarity exceeds optimality_tol at the returned inequality "
-                         "multipliers, whose negative entries were set to zero");
+                         fmt::format("the {} exceeds optimality_tol at the returned inequality "
+                                     "multipliers, whose negative entries were set to zero",
+                                     stationary ? "complementarity" : "stationarity"));
             out.status = acceptable ? SolveStatus::kAcceptable : SolveStatus::kStalled;
             attach_best_iterate(*finish_state_, out.status, out);
         }
@@ -15150,12 +15216,13 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     const Vec &d = column_factors_or_ones(column_units_, seam.n(), ones);
     const SqpTerminationOptions t = detail::effective_acceptable_tolerances(opts_);
     // The complementarity |lambda_j| max(0, -cI_j) is the caller's times the objective factor
-    // (the row factors cancel; no column factor enters a row's value).
-    return detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
-                                             seam.upper(), opts_.common.feasibility_tol,
-                                             kkt_bound_tol_, objf, d, t.acceptable_stationarity_tol)
-               .accepted &&
-           k.complementarity / objf <= t.acceptable_complementarity_tol;
+    // (the row factors cancel; no column factor enters a row's value), and so is a bound's price
+    // times its distance, over the engine's active set (`k`) and the caller's (the guard).
+    const detail::CallerStationarityVerdict guard = detail::caller_stationarity_guard(
+        k, ev, lambda_e, lambda_i, x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+        kkt_bound_tol_, objf, d, t.acceptable_stationarity_tol);
+    return guard.accepted && std::max(k.complementarity, guard.bound_product) / objf <=
+                                 t.acceptable_complementarity_tol;
 }
 
 // --- THE STOP REASON AND THE INTERRUPTED SOLVE ----------------------
@@ -15289,8 +15356,10 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     v.stationarity = detail::caller_stationarity_guard(
         k, st.ev, lambda_e, lambda_i, st.x, seam.lower(), seam.upper(),
         opts_.common.feasibility_tol, kkt_bound_tol_, objf, d, tol);
-    v.complementarity =
-        k.finite ? k.complementarity / objf : std::numeric_limits<double>::quiet_NaN();
+    // The bounds' products over the engine's active set (in `k`) and over the caller's (the
+    // guard's). Where the guard could not read the point it has already refused it.
+    v.complementarity = k.finite ? std::max(k.complementarity, v.stationarity.bound_product) / objf
+                                 : std::numeric_limits<double>::quiet_NaN();
     v.complementarity_accepted = v.complementarity <= tol;
     return v;
 }
