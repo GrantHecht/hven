@@ -105,6 +105,9 @@ class ReducedFactor {
   public:
     /// Without a label it stands. @throws std::invalid_argument if capacity < 0.
     explicit ReducedFactor(Index capacity);
+    /// Makes this a new one, as the constructor does, and keeps the storage.
+    /// @throws std::invalid_argument if capacity < 0; then nothing has changed.
+    void restart(Index capacity);
 
     [[nodiscard]] Index size() const { return static_cast<Index>(labels_.size()); }
     [[nodiscard]] Index capacity() const { return capacity_; }

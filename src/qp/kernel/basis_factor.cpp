@@ -334,6 +334,7 @@ struct BasisFactor::Impl : MatrixFacts {
         Nucleus nucleus;                 // read_bound()
         std::vector<Index> place;
         std::vector<double> y, z;
+        cert::InverseRows reading;
         Columns basis; // follow_exchange()
         std::vector<Index> entering_row;
         std::vector<double> entering_value;
@@ -1016,7 +1017,8 @@ struct BasisFactor::Impl : MatrixFacts {
 #endif
         nucleus(tmp.nucleus, tmp.place);
         const Nucleus &n = tmp.nucleus;
-        cert::InverseRows rows({k, n.start, n.row, n.value});
+        cert::InverseRows &rows = tmp.reading;
+        rows.restart({k, n.start, n.row, n.value});
         std::vector<double> &y = tmp.y;
         std::vector<double> &z = tmp.z;
         y.assign(lab.size(), 0.0);

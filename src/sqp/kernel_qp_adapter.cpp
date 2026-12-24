@@ -547,6 +547,7 @@ struct KernelQpAdapter::Impl {
     Vec box_lower; // Call::lower and Call::upper
     Vec box_upper;
     QpProblem cut; // of read_once()
+    WorkingSet working{0, 0};
     std::vector<BoundState> held;
     QpSolution given;  // of read()
     KernelStart first; // of first_start()
@@ -931,7 +932,8 @@ Refusal KernelQpAdapter::Impl::read_once(Call &c, const KernelResult &r, QpSolut
     cut = c.request.qp;
     cut.lower = c.lower;
     cut.upper = c.upper;
-    WorkingSet ws(c.data.n, c.request.qp.mi());
+    WorkingSet &ws = working;
+    ws.reset(c.data.n, c.request.qp.mi());
     ws.bound_state() = s.bound_state;
     for (const Index j : freed) {
         BoundState &state = s.bound_state[at(j)];

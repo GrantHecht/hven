@@ -292,7 +292,7 @@ bool Solve::start_optimality() {
     saved_.reset();
     if (out_.optimality.starts++ == 0) {
         two_.direction.assign(at(total()), 0.0);
-        two_.reduced = cert::ReducedFactor(std::min(options_.superbasic_limit, total()));
+        two_.reduced.restart(std::min(options_.superbasic_limit, total()));
         two_.refused.assign(at(total()), {});
         two_.set_aside.assign(at(total()), 0);
         two_.went_back_at.assign(at(total()), -1);

@@ -279,11 +279,17 @@ bool PartialCholesky::take(std::span<const double> column) {
     return good;
 }
 
-ReducedFactor::ReducedFactor(Index capacity)
-    : capacity_(capacity), stands_(FpEnvGuard::supported()) {
+ReducedFactor::ReducedFactor(Index capacity) { restart(capacity); }
+
+void ReducedFactor::restart(Index capacity) {
     if (capacity < 0) {
         throw std::invalid_argument(fmt::format("reduced factor: a capacity of {}", capacity));
     }
+    r_.clear();
+    work_.clear();
+    labels_.clear();
+    capacity_ = capacity;
+    stands_ = FpEnvGuard::supported();
 }
 
 Index ReducedFactor::position(Index label) const {

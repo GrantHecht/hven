@@ -192,6 +192,21 @@ TEST(KktAssembly, MirroredHessianEliminationShift) {
     EXPECT_DOUBLE_EQ(asm_.rhs_shift(0), 21.0);
 }
 
+TEST(WorkingSet, AfterResetItIsANewOne) {
+    WorkingSet ws(3, 4);
+    ws.bound_state()[1] = BoundState::kAtUpper;
+    ws.add_ineq(3);
+    for (const Index n : {Index{2}, Index{5}}) {
+        ws.reset(n, 2);
+        EXPECT_EQ(ws.bound_state(),
+                  std::vector<BoundState>(static_cast<std::size_t>(n), BoundState::kFree));
+        EXPECT_TRUE(ws.active_ineq().empty());
+        EXPECT_THROW(ws.add_ineq(2), std::invalid_argument); // of the 2 rows there are now
+        ws.add_ineq(1);
+        ws.bound_state()[0] = BoundState::kFixed;
+    }
+}
+
 TEST(WorkingSet, AddDropThrowAndSort) {
     WorkingSet ws(4, 5);
     EXPECT_EQ(ws.num_free(), 4);

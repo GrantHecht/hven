@@ -121,6 +121,7 @@ TEST(BasisCertificate, BoundsHoldForAnyRowsAndAreTightForGoodOnes) {
     Draw draw(4711);
     Index defined = 0;
     Index refused = 0;
+    InverseRows restarted; // for all trials: each reading is that of a new object
     for (int trial = 0; trial < 400; ++trial) {
         SCOPED_TRACE(trial);
         const Index k = 1 + draw.below(8);
@@ -134,7 +135,10 @@ TEST(BasisCertificate, BoundsHoldForAnyRowsAndAreTightForGoodOnes) {
             size *= 0.5;
         }
         InverseRows reading(b.view());
+        restarted.restart(b.view());
         EXPECT_EQ(reading.sigma_up(), kInf);
+        EXPECT_EQ(restarted.sigma_up(), kInf);
+        EXPECT_FALSE(restarted.finish().defined);
         Rows z = u.inverse;
         for (Row &r : z) {
             for (double &v : r) {
@@ -142,9 +146,15 @@ TEST(BasisCertificate, BoundsHoldForAnyRowsAndAreTightForGoodOnes) {
                 v += size * static_cast<double>(roll - 2) * (v == 0.0 ? 1.0 : v);
             }
             ASSERT_TRUE(reading.add_row(r));
+            ASSERT_TRUE(restarted.add_row(r));
+            ASSERT_EQ(reading.sigma_up(), restarted.sigma_up());
         }
         const std::vector<double> dense = column_major(u.b);
         const InverseBound bound = reading.finish();
+        const InverseBound same = restarted.finish();
+        EXPECT_EQ(bound.defined, same.defined);
+        EXPECT_EQ(bound.sigma_lo, same.sigma_lo);
+        EXPECT_EQ(bound.phi_hi, same.phi_hi);
         // sigma_min <= sigma_up, whatever the rows were.
         EXPECT_FALSE(sigma_min_at_least(dense, k, reading.sigma_up() * (1.0 + 0x1p-50)));
         if (!bound.defined) {

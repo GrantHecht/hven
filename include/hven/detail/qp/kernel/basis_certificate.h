@@ -59,8 +59,13 @@ struct InverseBound {
 /// j-th call of add_row and not kept.
 class InverseRows {
   public:
+    /// Of no matrix: nothing but restart() may be called.
+    InverseRows() = default;
     /// @throws std::invalid_argument if the view is inconsistent or not square.
     explicit InverseRows(const SparseColumns &b);
+    /// Makes this a new reading, as the constructor does, and keeps the storage. If it throws, only
+    /// another restart() may follow.
+    void restart(const SparseColumns &b);
 
     /// False: refused, now and for every later call (an entry or a bound is not finite, or B has a
     /// non-finite entry or too many columns). @throws std::invalid_argument on a wrong size.
