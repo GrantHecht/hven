@@ -35,7 +35,8 @@ apply IN THE WALK, i.e. on the exported multipliers (no least-squares re-pricing
   2nd order  so2_strong, n_weak (nonconvex, n <= 1500): lambda_min of H on the null space of the
                        strongly active constraints, and the count of weakly active ones.
 Design and tables: docs/notes/2026-12-qp-terminal-certificate.md; curves: cert_curves.py.
-usage: cert_eval.py CORPUSROOT OUT.tsv RUNDIR:JUDGED.tsv [RUNDIR:JUDGED.tsv ...]"""
+usage: cert_eval.py CORPUSROOT OUT.tsv RUNDIR:JUDGED.tsv [RUNDIR:JUDGED.tsv ...]
+(on Windows the two paths of a pair are joined by ';' instead of ':')"""
 import csv
 import math
 import multiprocessing as mp
@@ -48,7 +49,11 @@ sys.path.insert(0, HARNESS)
 import reserved_names
 
 if __name__ == '__main__':  # before the packages are needed
-    _JUDGED = [reserved_names.read_lines(spec.split(':')[1]) for spec in sys.argv[3:]]
+    try:
+        _PAIRS = [reserved_names.split_pair(spec) for spec in sys.argv[3:]]
+    except ValueError as e:
+        sys.exit(f'cert_eval.py: {e}')
+    _JUDGED = [reserved_names.read_lines(judged) for _, judged in _PAIRS]
 
 import numpy as np
 import scipy.sparse as sp
@@ -320,8 +325,7 @@ def main():
     _ROOT = sys.argv[1]
     outp = sys.argv[2]
     items = []
-    for spec, judged in zip(sys.argv[3:], _JUDGED):
-        rundir = spec.split(':')[0]
+    for (rundir, _), judged in zip(_PAIRS, _JUDGED):
         for row in csv.DictReader(judged, delimiter='\t'):
             if row['status'] == 'optimal':
                 items.append((rundir, row))

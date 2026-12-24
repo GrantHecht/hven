@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tests that no script of this folder takes a problem reserved for final evaluation (reserved_names.py):
-the names in every spelling, and each script called with a good input and with the same input with one
-reserved name in it. With that name a script must end with exit code 3 and the message, print
-nothing else, run nothing and leave no file behind. With the good input the message must not come; how the call
-ends is not tested, for the packages and programs that some scripts need may be missing. A script that is
+the names in every spelling, the splitting of an argument that joins two paths (split_pair), and each
+script called with a good input and with the same input with one reserved name in it. With that name
+a script must end with exit code 3 and the message, print nothing else, run nothing and leave no file
+behind. With the good input the message must not come; how the call ends is not tested, for the packages and programs that some scripts need may be missing. A script that is
 in neither table below fails the test. Standard library only.
 
 usage: reserved_names_selftest.py"""
@@ -39,7 +39,7 @@ CALLS = [('reserved_names.py', LIST, ['{in}']),
          ('kernel_judge.py', LIST, ['run', '{none}', '{in}', '{none}', '{out}/runs']),
          ('kernel_judge.py', LIST, ['judge', '{in}', '{none}', '{none}', '--rows', '{out}/rows.tsv']),
          ('better_point.py', LIST, ['{in}', '{none}', '{none}', '{out}/better.tsv']),
-         ('cert_eval.py', TABLE, ['{none}', '{out}/eval.tsv', '{none}:{in}']),
+         ('cert_eval.py', TABLE, ['{none}', '{out}/eval.tsv', '{none}' + os.pathsep + '{in}']),
          ('cert_curves.py', TABLE, ['{in}']),
          ('cmp_rows.py', ROWS, ['{in}', '{in}']),
          ('cmp_rows.py', ROWS, ['{out}', '{in}'])]
@@ -94,6 +94,20 @@ for name in RESERVED:
     check(reserved_names.NAME.search(name), f'{name!r} is reserved')
 for name in FREE:
     check(not reserved_names.NAME.search(name), f'{name!r} is not reserved')
+
+# Both separators on every platform: a drive letter's ':' must not cut a Windows path.
+for sep, pair in ((';', (r'C:\Users\x\runs', r'D:\a\judged.tsv')), (':', ('/home/x/runs', 'judged.tsv'))):
+    try:
+        got = reserved_names.split_pair(sep.join(pair), sep)
+    except ValueError as e:
+        got = e
+    check(got == pair, f'{sep.join(pair)!r} split at {sep!r} gives {got!r}')
+    for spec in (pair[0], sep.join(pair + pair[:1]), pair[0] + sep, sep + pair[1]):
+        try:
+            got = reserved_names.split_pair(spec, sep)
+        except ValueError:
+            continue
+        check(False, f'{spec!r} split at {sep!r} is not refused: {got!r}')
 
 here = {f for f in os.listdir(HERE) if f.endswith(('.py', '.sh'))}
 check(here == {c[0] for c in CALLS} | NO_PROBLEMS, f'every script is in a table: {sorted(here ^ ({c[0] for c in CALLS} | NO_PROBLEMS))}')
