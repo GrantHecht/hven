@@ -26,8 +26,10 @@
 #include <hven/detail/sqp/kernel_qp_adapter.h>
 #include <hven/detail/sqp/kernel_qp_adapter_seam.h>
 
-// A function that sets the floating-point mode does no arithmetic: the compiler could move it
-// across the change. The work is in a second function, called out of line.
+// For KernelQpAdapter::solve and the three functions on a step: they set the floating-point mode
+// and do no arithmetic themselves, because the compiler could move it across the change. The work
+// is in a second function, called out of line. The other functions with a guard are not built like
+// this.
 #if defined(__GNUC__) || defined(__clang__)
 #define HVEN_ADAPTER_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)

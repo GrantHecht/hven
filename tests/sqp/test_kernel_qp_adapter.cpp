@@ -1040,6 +1040,19 @@ TEST(KernelQpAdapterMode, TheReadingAgainstZeroIsAskedUnderTheGuardOnly) {
     EXPECT_EQ(entered, 1);
 }
 
+// The solver has no guard of its own around the adapter: it reads the answer's `against_zero`.
+TEST(KernelQpAdapterMode, TheSolverDoesNotAskTheReadingAgainstZero) {
+    std::ifstream in{std::filesystem::path(HVEN_SQP_SOLVER_SOURCE)};
+    ASSERT_TRUE(in.good());
+    int lines = 0;
+    for (std::string line; std::getline(in, line); ++lines) {
+        line = line.substr(0, line.find("//"));
+        EXPECT_EQ(line.find("holds()"), std::string::npos) << line;
+        EXPECT_EQ(line.find("excess()"), std::string::npos) << line;
+    }
+    EXPECT_GT(lines, 0);
+}
+
 #ifdef HVEN_TEST_HAS_FP_MODE
 
 constexpr double kEta = 0x1p-1074; // the smallest double above 0

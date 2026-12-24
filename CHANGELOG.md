@@ -290,10 +290,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   bounds moves at least one variable by more than a stated distance, in a direction in which it has
   no bound.
 - **Fixed (internal, the active-set QP kernel, which no option selects): the code that reads the
-  kernel's answers compares with flushing of subnormal numbers off.** In a program that has
-  flush-to-zero switched on, a number below about 2.2e-308 was taken for 0 there; for instance the
-  bounds [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's
-  mode comes back after each call. What was flushed before the call stays lost.
+  kernel's answers compares with flushing of subnormal numbers off.** In a program that has the
+  processor read subnormal numbers as 0 (on x86-64 the mode denormals-are-zero, on arm64
+  flush-to-zero), a number below about 2.2e-308 was taken for 0 there; for instance the bounds
+  [0, 4.9e-324] were read as equal, and a Hessian entry of -4.9e-324 as convex. The caller's mode
+  comes back after each call. What was flushed before the call stays lost.
 
 ## 0.2.2 — exact bounds, termination and reporting
 
