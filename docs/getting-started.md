@@ -110,6 +110,17 @@ compile error instead of a heap corruption. The same value is recorded in
 other definitions in that list (`FMT_HEADER_ONLY`, `EIGEN_DONT_PARALLELIZE`, ...)
 belong in a hand-written compile line for the same reason.
 
+### Fast-math flags in your program
+
+hven's public headers are not supported in a translation unit compiled with `-ffinite-math-only`
+(contained in `-ffast-math` and `/fp:fast`): infinity is a value of the interface (unbounded sides,
+absent counters, unset radii). `-ffast-math -fno-finite-math-only` is supported.
+
+Your compiler builds hven's options, declared bounds and results from the headers, so the flags of
+your program count here, not only those hven was built with. If you want fast-math elsewhere, keep
+the files that include hven free of `-ffinite-math-only`. What can go wrong otherwise is item 37 of
+[known-limitations.md](known-limitations.md).
+
 ### Threads
 
 hven's MKL layer is the Intel-threaded one by default. `common.threads` sets the
