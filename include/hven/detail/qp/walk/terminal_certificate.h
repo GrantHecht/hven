@@ -163,7 +163,8 @@ constexpr double kCertificateMultiplierFitTarget = 0.1;
 /// the certificate on the result. Reads @p lambda_e and @p lambda_i on entry (sized me, mi, else
 /// std::invalid_argument) and overwrites them (zero off the fit); each
 /// factorization increments @p factorizations and counters.diagnostics.terminal_certificate
-/// .resolves. False when a factorization fails or the fit is not finite.
+/// .resolves. False when a factorization fails, when the fit is not finite, or when no column of
+/// the face is free (there is nothing to fit, and nothing is factorized).
 bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                 int threads, hven::linear::DensePolicy dense, const QpOptions &opts,
                                 Vec &lambda_e, Vec &lambda_i, Index &factorizations,

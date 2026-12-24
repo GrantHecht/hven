@@ -12,7 +12,9 @@
 //   - a box shifted by a start point left outside it by more than the double range (the
 //     subproblem builders' clamp_shifted_box);
 //   - a column factor that would push a positive lower bound past the double range (the column
-//     scaling is not installed).
+//     scaling is not installed);
+//   - a subproblem none of whose columns is free where the terminal certificate fits its
+//     multipliers (the fit has no system to factorize and is refused).
 // And the SQP entry refuses a variable fixed at an infinity by name, as the interior-point path
 // does.
 //
@@ -255,4 +257,21 @@ TEST(ColumnScalingOverflow, ACorrectSideOverflowingBoundKeepsScalingActive) {
     ASSERT_NO_THROW(r = solve(m, o));
     EXPECT_TRUE(r.scaling.columns_active) << r.message;
     EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+}
+
+// min x s.t. s x = 1 with x fixed at 0: no solution at any s. From s = 1e9 on the elastic
+// subproblem's certificate asks for a multiplier fit with every column on a bound.
+TEST(TerminalFit, AProblemWithoutAFreeColumnEndsWithAStatus) {
+    for (const double s : {1.0, 1e8, 1e9, 1e12, 1e70}) {
+        SCOPED_TRACE(s);
+        OneRowModel m;
+        m.c = [s](double x) { return s * x - 1.0; };
+        m.dc = [s](double) { return s; };
+        m.g = Vec::Ones(1);
+        m.lo = m.up = m.x0 = Vec::Zero(1);
+        SqpResult r;
+        ASSERT_NO_THROW(r = solve(m, SqpOptions{}));
+        EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+    }
 }

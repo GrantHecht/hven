@@ -541,6 +541,11 @@ bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const
         }
         const auto nu = static_cast<Index>(unknowns.size());
         const Index dim = nf + nu;
+        if (dim == 0) {
+            // No free column, hence no row with an entry on one: there is no system to factorize
+            // (the factor refuses an empty matrix). Refused as a failed factorization is.
+            return false;
+        }
         // K = [I, M; M', -rho I] (upper triangle), M(f, k) = a_{row_k, f} scale_k; the system
         // [I, M; M', 0][r; y] = [-v_F; 0] is the least-squares stationarity fit
         // min ||v_F + M y||, r its residual. Factorized once with the -rho block (Tikhonov): a
@@ -611,6 +616,8 @@ bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const
         };
         Vec y;
         {
+            // The factor and its sessions belong to this block alone (no handle on them is
+            // taken), so they are released on every way out of it: a return, a refusal, a throw.
             KktFactor local(threads, dense);
             try {
                 const DenseTallyScope tally(local, counters.dense_factorizations,
