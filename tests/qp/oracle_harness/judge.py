@@ -17,7 +17,9 @@ Tolerances: TOL_P = TOL_D = TOL_F = 1e-6 (README: 1000x the walk's own feasibili
 tolerances of 1e-9, so nothing flagged is a tolerance artifact of the solve; sensitivity columns
 record the verdict at 1e-8 and 1e-4 too).
 
-usage: judge.py CORPUSROOT RUNDIR ORACLEDIR LISTFILE OUT.tsv [MANIFEST...]"""
+usage: judge.py CORPUSROOT RUNDIR ORACLEDIR LISTFILE OUT.tsv [MANIFEST...]
+A QP whose judging raised is a `judge_error` row; with such rows the table is written whole and the exit
+code is 4 (run_corpus.sh)."""
 import csv
 import multiprocessing as mp
 import json
@@ -38,6 +40,7 @@ import kkt
 import qpio
 
 TOL = 1e-6
+EXIT_UNJUDGED = 4  # run_corpus.sh tests for it
 _CTX = None  # set in each worker by _set_ctx
 SENS = (1e-8, 1e-4)
 STATUS_NUM = {0: 'optimal', 1: 'iteration_limit', 2: 'infeasible', 3: 'numerical_error'}
@@ -231,8 +234,9 @@ def main():
             out.flush()
     out.close()
     os.replace(outp + '.tmp', outp)
-    if errors:  # the exit code stays 0: run_corpus.sh goes on to the tables
+    if errors:
         print(f'judge.py: {errors} QPs ended in judge_error', file=sys.stderr)
+        sys.exit(EXIT_UNJUDGED)
 
 
 if __name__ == '__main__':

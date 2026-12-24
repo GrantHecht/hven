@@ -91,14 +91,16 @@ def main():
     labels = sorted({k[0] for k in by})
     arms = [a for a in ARM_ORDER if any(k[1] == a for k in by)] + sorted({k[1] for k in by} - set(ARM_ORDER))
     print('## 1. Base rates (counts per class)\n')
-    print('| corpus | arm | QPs | ' + ' | '.join(CLASSES) + ' | FALSE_OPT @1e-8 | FALSE_OPT @1e-4 | failures on solvable QPs |')
-    print('|' + '---|' * (len(CLASSES) + 6))
+    # A QP that was not judged has one row, under the arm `*`: a column of this table only.
+    counted = CLASSES + ['judge_error']
+    print('| corpus | arm | QPs | ' + ' | '.join(counted) + ' | FALSE_OPT @1e-8 | FALSE_OPT @1e-4 | failures on solvable QPs |')
+    print('|' + '---|' * (len(counted) + 6))
     for l in labels:
         for a in arms:
             c = by.get((l, a))
             if not c:
                 continue
-            print(f'| {l} | {a} | {c["total"]} | ' + ' | '.join(str(c[k]) for k in CLASSES) +
+            print(f'| {l} | {a} | {c["total"]} | ' + ' | '.join(str(c[k]) for k in counted) +
                   f' | {sens[(l, a)][0]} | {sens[(l, a)][1]} | {c["fail_solvable"]} |')
     print('\n### 1b. Base arm by subproblem kind\n')
     kinds = collections.defaultdict(collections.Counter)

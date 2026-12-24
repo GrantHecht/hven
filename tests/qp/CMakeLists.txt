@@ -296,7 +296,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME QpOracleHarness.ReservedNames
         COMMAND Python3::Interpreter -I
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/reserved_names_selftest.py")
-    # judge.py and cert_eval.py with spawned pool workers, on every platform. Needs numpy and scipy:
+    # judge.py and cert_eval.py with spawned pool workers, on every platform, and run_corpus.sh with a
+    # QP that cannot be judged, where bash, taskset and timeout are. Needs numpy and scipy:
     # without them it ends with 77 and is reported as skipped.
     add_test(NAME QpOracleHarness.SpawnedWorkers
         COMMAND Python3::Interpreter -I
