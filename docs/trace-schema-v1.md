@@ -147,7 +147,8 @@ Core, in wire order:
 | `complementarity_caller` | double | `barr_inf / obj_scale` | `SqpKkt::complementarity / obj_scale` when row scaling is active, else as `complementarity` | never |
 
 **`stationarity`, `feasibility`, `complementarity` are the quantities the termination test compares with the
-tolerances**: the scaled problem's own values, so a reader sees convergence against `optimality_tol` /
+tolerances** (on the interior-point engine `feasibility` is the constraint rows alone; the test compares the violation of
+the declared variable bounds with `feasibility_tol` too, and no `iter` key shows it): the scaled problem's own values, so a reader sees convergence against `optimality_tol` /
 `feasibility_tol` (section 3.2) directly in the stream. On an unscaled solve they equal the `_caller` keys. The `_caller`
 keys are the same measures mapped back to the caller's units (`IterationRecord::stationarity_caller` and its two siblings) under every
 scaling, the column layer included. The callback's `IterationEvent::stationarity` and its siblings are the SHARED diagnostics
@@ -377,7 +378,9 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
 2. When `returned_best_iterate == false` and scaling is inactive, the final depth-0 `iter` core residuals
    (`stationarity`, `feasibility`, `complementarity`, and equally the `_caller` keys) equal `solve.end.convergence`'s.
    A row whose `stationarity <= optimality_tol`, `feasibility <= feasibility_tol` and `complementarity <= tolerance`
-   is the row a converged solve stops on (the test is on these printed values).
+   is the row a converged solve stops on (the test is on these printed values). On the interior-point engine that
+   needs one more thing the row does not print: the declared variable bounds within `feasibility_tol`.
+   `solve.end.feasibility` includes them.
 3. `factorizations` on the last row <= `solve.end.work.factorizations`.
 4. The message identities of spec 2.7, and v0's QP-tier identities.
 5. One `IterationEvent` per depth-0 `iter` line, and ONE MEANING on every carrier: the callback event, the
@@ -484,7 +487,9 @@ The column header is reprinted at the first row, every 20 rows and after a messa
 exist at that row (no step reached the point, on both engines). Every `stat_scl feas_scl comp_scl` value is **the number the convergence
 test compares with its tolerance**, in the scaled problem's units (`_scl`: the units the solver works in; on an unscaled
 solve they are the caller's units). The tolerances are on the `tolerances` header line; a solve ends `Optimal` when
-every column below that has a tolerance is at or under it (the IPM tests strictly under). Caller-unit values are the
+every column below that has a tolerance is at or under it (the IPM tests strictly under). The IPM tests one more
+quantity, which no column shows: the violation of the declared variable bounds, against `feasibility_tol`
+(`solve.end`'s `feasibility` includes it). Caller-unit values are the
 `*_caller` keys of the JSON `iter` record, not console columns.
 
 Common to both engines:

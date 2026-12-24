@@ -1540,6 +1540,100 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
             this->caller_measures_[k] = m;
         }
     }
+    if (this->bounds_ != nullptr || this->nlp_->internal_fixed_constraints() > 0)
+        this->record_declared_bounds(xsl.primals(), iter);
+}
+
+void hven::detail::IpmSolverImpl::record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x,
+                                                         const IpmIterate &it) const {
+    // Kept in iteration order, so a lookup is a binary search. A fill is almost always the newest
+    // iteration's; an exit that fills the row before it inserts one place earlier.
+    auto &all = this->declared_bound_measures_;
+    const auto at =
+        std::upper_bound(all.begin(), all.end(), Index{it.iteration},
+                         [](Index i, const DeclaredBoundMeasure &m) { return i < m.iteration; });
+    all.insert(at, {it.iteration, it.kkt_inf, it.barr_inf, it.econ_inf, it.icon_inf,
+                    this->declared_bound_violation(x)});
+}
+
+double
+hven::detail::IpmSolverImpl::declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const {
+    const Eigen::VectorXd &lower = this->nlp_->x_lower_;
+    const Eigen::VectorXd &upper = this->nlp_->x_upper_;
+    double worst = 0.0;
+    if (this->bounds_) {
+        const BoundSet &b = *this->bounds_;
+        const bool reduced = this->nlp_->is_reduced();
+        const auto &r2f = this->nlp_->reduced_to_full();
+        for (Eigen::Index k = 0; k < b.lower_idx_.size(); ++k) {
+            const int i = b.lower_idx_[k];
+            worst = hven::detail::nan_sticky_max(worst, lower[reduced ? r2f[i] : i] - x[i]);
+        }
+        for (Eigen::Index k = 0; k < b.upper_idx_.size(); ++k) {
+            const int i = b.upper_idx_[k];
+            worst = hven::detail::nan_sticky_max(worst, x[i] - upper[reduced ? r2f[i] : i]);
+        }
+    }
+    // A fixed variable under kMakeConstraint has no entry in the bound set; nothing is
+    // eliminated there, so its index is the declared one.
+    if (this->nlp_->internal_fixed_constraints() > 0) {
+        for (const int i : this->nlp_->fixed_variable_indices())
+            worst = hven::detail::nan_sticky_max(worst, std::abs(x[i] - lower[i]));
+    }
+    return worst;
+}
+
+double hven::detail::IpmSolverImpl::declared_bound_violation_of(const IpmIterate &it) const {
+    if (it.recovering ||
+        (this->bounds_ == nullptr && this->nlp_->internal_fixed_constraints() == 0))
+        return 0.0;
+    // Bitwise, as caller_measures_of; the newest matching fill first.
+    const auto same = [](double a, double b) {
+        return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+    };
+    const auto &all = this->declared_bound_measures_;
+    auto m = std::upper_bound(
+        all.begin(), all.end(), Index{it.iteration},
+        [](Index i, const DeclaredBoundMeasure &entry) { return i < entry.iteration; });
+    while (m != all.begin() && (--m)->iteration == it.iteration) {
+        if (same(m->kkt_inf, it.kkt_inf) && same(m->barr_inf, it.barr_inf) &&
+            same(m->econ_inf, it.econ_inf) && same(m->icon_inf, it.icon_inf))
+            return m->violation;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+void hven::detail::IpmSolverImpl::note_declared_bounds_refusal(const IpmIterate &it,
+                                                               SolveStatus verdict) {
+    this->declared_bounds_refusal_.clear();
+    if (verdict == SolveStatus::kOptimal)
+        return;
+    // The label the constraint rows, stationarity and complementarity would have given, and the
+    // tolerance that label asks of the declared bounds.
+    const double box = this->declared_bound_violation_of(it);
+    const auto refused = [&](const CallerUnitBounds &t) {
+        return box >= t.inequality &&
+               interior_point_iterate_acceptable(it, t.stationarity, t.equality, t.inequality,
+                                                 t.complementarity);
+    };
+    const CallerUnitBounds acceptable = this->caller_acceptable_bounds();
+    const CallerUnitBounds optimal{opts_.common.optimality_tol, opts_.common.feasibility_tol,
+                                   opts_.common.feasibility_tol,
+                                   effective_complementarity_tol(opts_)};
+    const bool from_optimal = refused(optimal);
+    if (!from_optimal && !refused(acceptable))
+        return;
+    this->declared_bounds_refusal_ = fmt::format(
+        "; the point violates a declared variable bound by {:.3g}, above the {}tolerance {:.3g}, "
+        "and meets the other {}tolerances: bound_relax_factor moved the bound",
+        box, from_optimal ? "" : "acceptable ",
+        from_optimal ? optimal.inequality : acceptable.inequality,
+        from_optimal ? "" : "acceptable ");
+}
+
+double hven::detail::IpmSolverImpl::tested_feasibility(const IpmIterate &it) const {
+    return hven::detail::nan_sticky_max(hven::detail::nan_sticky_max(it.econ_inf, it.icon_inf),
+                                        this->declared_bound_violation_of(it));
 }
 
 const hven::detail::IpmSolverImpl::CallerUnitMeasures *
@@ -1598,6 +1692,7 @@ bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const
     const CallerUnitBounds bounds = this->caller_acceptable_bounds();
     return interior_point_iterate_acceptable(it, bounds.stationarity, bounds.equality,
                                              bounds.inequality, bounds.complementarity) &&
+           this->declared_bound_violation_of(it) < bounds.inequality &&
            this->caller_unit_tests_pass(it, bounds);
 }
 
@@ -2474,7 +2569,11 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // necessarily yields NOTCONVERGED.
     }
 
+    // The declared variable bounds, last: the four measures above are taken at the bounds the
+    // barrier was given, which bound_relax_factor moved outward. Variables are not scaled, so the
+    // measure is the caller's as it stands.
     if (KKTFeas && EConFeas && IConFeas && BarFeas &&
+        this->declared_bound_violation_of(last) < opts_.common.feasibility_tol &&
         this->caller_unit_tests_pass(last, caller_convergence_bounds())) {
         Flag = SolveStatus::kOptimal;
         return Flag;
@@ -2976,11 +3075,9 @@ bool hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
                                                      const VectorXd &XSL, const VectorXd &RHS,
                                                      double &BestCriteriaVal, bool &recorded) {
     const IpmIterate &iter = iters.back();
-    // The convergence feasibility (max of the two residuals; NaN if either is), the same
-    // quantity the result's `convergence.feasibility` reports.
-    const double critval = (std::isnan(iter.econ_inf) || std::isnan(iter.icon_inf))
-                               ? std::numeric_limits<double>::quiet_NaN()
-                               : std::max(iter.econ_inf, iter.icon_inf);
+    // The feasibility the convergence test reads: the rows' residuals and the violation of the
+    // declared variable bounds; NaN if any is.
+    const double critval = this->tested_feasibility(iter);
     // A finite criterion competes with a finite incumbent; a phase's first iterate
     // is stored whatever it scores, and a non-finite incumbent (or none) yields to
     // the first finite one. `recorded` is true exactly when the stored iterate's
@@ -3698,6 +3795,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // scratch when opts_.return_best is enabled.
     Eigen::VectorXd &BestXSL = this->best_xsl_scratch_;
     Eigen::VectorXd &BestRHS = this->best_rhs_scratch_;
+    this->declared_bound_measures_.clear();
     double BestCriteriaVal = 1.0e10;
     // The best iterate's own row, kept with it: a restoration's entry point is recorded before the
     // entry, and the row the table keeps for it is written after.
@@ -3988,9 +4086,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     double last_f = std::numeric_limits<double>::quiet_NaN();
     IpmIterate last_point_row;
     const auto last_point_improves = [&](const IpmIterate &row) {
-        const double violation = std::isnan(row.econ_inf) || std::isnan(row.icon_inf)
-                                     ? std::numeric_limits<double>::quiet_NaN()
-                                     : std::max(row.econ_inf, row.icon_inf);
+        const double violation = this->tested_feasibility(row);
         if (!this->best_tracking_armed() || !detail::is_finite(violation) ||
             (best_recorded &&
              !detail::best_improves(violation, row.prim_obj, BestCriteriaVal,
@@ -7172,6 +7268,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         (std::isnan(ret_row.econ_inf) || std::isnan(ret_row.icon_inf))
             ? std::numeric_limits<double>::quiet_NaN()
             : std::max(ret_row.econ_inf, ret_row.icon_inf);
+    this->note_declared_bounds_refusal(ret_row, ExitCode);
     // WHAT THE PHASE-EXIT EVENT NEEDS, LEFT WHERE `print_exit_stats()` STOOD
     //. `run_phase_sequence` emits `ipm.phase.exit` one statement
     // after this function returns -- after it has filled the phase's
@@ -8211,6 +8308,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->pending_entry_failure_.clear();
     this->pending_entry_factorization_failed_ = false;
     this->stop_detail_.clear();
+    this->declared_bounds_refusal_.clear();
     // The slack-bound relaxations of the experimental `ipm.slack_reset_rule` 2 belong to one solve.
     this->slack_relaxation_.resize(0);
     validate(budget);

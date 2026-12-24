@@ -608,7 +608,8 @@ What each value does, on both engines:
 
 "Best" is one ordering on both engines, always (no override): smaller
 feasibility measure first (each engine's own convergence measure: the IPM's
-`max(equality, inequality)`, the SQP's `feasibility`), every point within `common.feasibility_tol`
+`max(equality, inequality)`, since 0.2.3 with the violation of the declared variable bounds, the
+SQP's `feasibility`), every point within `common.feasibility_tol`
 tied, then the smaller objective; a later point replaces the best only if strictly better. Before,
 the IPM default compared the equality residual alone with `<=` (on a problem with no equalities it
 picked the latest iterate) and the SQP compared (l1 violation, f) with no band.

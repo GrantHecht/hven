@@ -183,6 +183,24 @@ reads the first level-2 heading as the release's version. At the release it beco
   `std::runtime_error` and the text is unchanged, so code that catches `std::runtime_error` still
   works; code that catches `hven::Error` now sees this failure as well. `last_result()` holds the
   interrupted solve, as after every exception. No solve that returned before is affected.
+- **Fixed: a solve could end `optimal` or `acceptable` at a point outside your variable bounds.**
+  The solver moves every finite variable bound outward by `bound_relax_factor` (default 1e-8) times
+  `max(1, |bound|)`, and its convergence test did not measure how far the point was outside the
+  bound you declared. With the default options the violation could exceed `common.feasibility_tol`
+  (1e-6) wherever a bound larger than 100 in magnitude was active: a variable bound of 1e8 was
+  missed by 1. An infeasible problem could end `optimal` too (`x >= 1e8` with a row
+  `x <= 1e8 - 0.5`).
+
+  `optimal` now also needs the declared variable bounds within `common.feasibility_tol`, and
+  `acceptable` needs them within `termination.acceptable_inequality_tol` (or `feasibility_tol`,
+  where that is the larger). The best iterate of `common.return_best`, `best_iterate` and
+  `kStopReturnBest` is ordered by the same violation. A solve whose bounds were moved too far now
+  goes on and ends `acceptable`, `stalled` or at a limit, and its message says by how much the point
+  violates a declared bound. `SolveResult::feasibility` always included this violation, so you can
+  recognize an affected result of an earlier release: `feasibility` above `feasibility_tol` on an
+  `optimal` solve. Solves whose finite bounds are all at most 99 in magnitude keep their iterates
+  and results at the default tolerance and relaxation. The `feasibility` columns of the console, the
+  trace and `history` and the `convergence` block keep their meaning, the constraint rows only.
 - **Fixed: two reporting errors of `common.return_best`, and of a callback that returns
   `CallbackAction::kStopReturnBest`, after a restoration phase.** The callback action reaches the
   first one with every option at its default. When a phase

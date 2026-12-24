@@ -31,6 +31,9 @@ namespace hven {
 ///        IpmIterate's definitions, so each is directly comparable against its
 ///        matching IpmOptions tolerance, plus their feasibility summary.
 ///
+/// The test gates on one more quantity, not in this block: the violation of the declared variable
+/// bounds, compared with the same tolerance as `inequality`. SolveResult::feasibility includes it.
+///
 /// `stationarity` and `complementarity` carry IpmOptions::objective_scale;
 /// `equality`, `inequality` and `feasibility` carry no scale, and nothing here
 /// is unscaled on the way out. On a restoration-active exit they describe the
@@ -47,7 +50,8 @@ struct IpmConvergence {
     double equality = std::numeric_limits<double>::quiet_NaN();
     /// inf-norm slack-form inequality residual (rows and their slacks); 0 when none.
     double inequality = std::numeric_limits<double>::quiet_NaN();
-    /// max(equality, inequality), NaN if either is. Not SqpConvergence::feasibility's
+    /// max(equality, inequality), NaN if either is: the constraint rows, not the
+    /// variable bounds. Not SqpConvergence::feasibility's
     /// norm (docs/migration-0.2.md, section G7).
     double feasibility = std::numeric_limits<double>::quiet_NaN();
 };
@@ -131,7 +135,8 @@ struct IpmResult : SolveResult {
 
     /// @brief One `IterationRecord` per counted iteration of every phase, in order (`ipm` and
     ///        `diagnostics.ipm` set): the depth-0 `iter` trace stream row for row. Always on,
-    ///        sink or not.
+    ///        sink or not. A record's `feasibility` is the constraint rows alone, not the
+    ///        declared variable bounds, which the convergence test also reads.
     std::vector<IterationRecord> history;
 
     /// @brief The engine's own terminal measurements: what its convergence test

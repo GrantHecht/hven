@@ -116,13 +116,16 @@
       "an acceptable iterate meets it in the scaled measure and in the caller's\n"                 \
       "units (the equality rows' violation).")                                                     \
     X(acceptable_inequality_tol, r_gt(0.0),                                                        \
-      "Acceptable-level inequality tolerance. Default 1e-4.\n"                                    \
+      "Acceptable-level inequality tolerance (declared variable bounds included). Default 1e-4.\n" \
       "\n"                                                                                         \
-      "Acceptable-level inequality tolerance. Default 1e-4. The options dump and the\n"            \
+      "Acceptable-level tolerance on the inequality rows and on the violation of the\n"            \
+      "variable bounds as declared. Default 1e-4. The options dump and the\n"                      \
       "trace print the value as set; the tier reads the larger of it and the\n"                    \
       "convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`\n"             \
       "an acceptable iterate meets it in the scaled measure and in the caller's\n"                 \
-      "units (the inequality rows' violation).")                                                   \
+      "units (the inequality rows' violation). An acceptable point may violate\n"                  \
+      "each row and each declared bound by up to that much (1e-4 by default),\n"                   \
+      "so a problem whose constraints conflict by no more can end `acceptable`.")                  \
     X(acceptable_complementarity_tol, r_gt(0.0),                                                   \
       "Acceptable-level complementarity tolerance. Default 1e-4.\n"                               \
       "\n"                                                                                         \

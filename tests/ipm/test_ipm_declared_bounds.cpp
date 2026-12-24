@@ -1,0 +1,308 @@
+// A converged label holds at the DECLARED variable bounds.
+//
+// The solver moves every finite bound outward (bound_relax_factor) before the barrier sees it, by a
+// distance that grows with the bound. The point it converges to can lie outside the declared bound
+// by that distance, and the constraint rows' residuals do not show it. kOptimal therefore also
+// needs the declared bounds within feasibility_tol, kAcceptable within the acceptable inequality
+// tolerance, and the best iterate is ordered by the same violation.
+//
+// Violations are computed here from the problem's own numbers.
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <Eigen/Core>
+#include <gtest/gtest.h>
+
+#include <hven/detail/model/nlp_adapter.h>
+#include <hven/detail/model/non_linear_program.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/ipm/ipm_solver.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
+
+namespace {
+
+using hven::ConstVecRef;
+using hven::IndexVecRef;
+using hven::IpmFixedVariableTreatment;
+using hven::IpmOptions;
+using hven::IpmResult;
+using hven::kInfinity;
+using hven::ReturnBest;
+using hven::SolveStatus;
+using hven::VecRef;
+using Vec = Eigen::VectorXd;
+
+// min (y - 3)^2 + 10 y,  x - y = b,  b <= x <= upper.  Solution y = 0, f = 9 for upper > b; every
+// unit x goes below b costs the objective about 4.
+class ShiftedBound final : public hven::Nlp {
+  public:
+    explicit ShiftedBound(double b, double upper = kInfinity) : b_(b), upper_(upper) {}
+    hven::NlpDimensions dimensions() const override {
+        hven::NlpDimensions d;
+        d.n = 2;
+        d.m = 1;
+        d.jacobian_nonzeros = 2;
+        d.hessian_nonzeros = 1;
+        return d;
+    }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl << b_, -kInfinity;
+        xu << upper_, kInfinity;
+        gl[0] = gu[0] = b_;
+    }
+    double eval_f(ConstVecRef x) const override {
+        return (x[1] - 3.0) * (x[1] - 3.0) + 10.0 * x[1];
+    }
+    void eval_grad_f(ConstVecRef x, VecRef g) const override {
+        g << 0.0, 2.0 * (x[1] - 3.0) + 10.0;
+    }
+    void eval_g(ConstVecRef x, VecRef g) const override { g[0] = x[0] - x[1]; }
+    void jacobian_structure(IndexVecRef rows, IndexVecRef cols) const override {
+        rows << 0, 0;
+        cols << 0, 1;
+    }
+    void eval_jacobian(ConstVecRef, VecRef values) const override { values << 1.0, -1.0; }
+    void hessian_structure(IndexVecRef rows, IndexVecRef cols) const override {
+        rows[0] = cols[0] = 1;
+    }
+    void eval_hessian(ConstVecRef, double s, ConstVecRef, VecRef values) const override {
+        values[0] = 2.0 * s;
+    }
+    double violation(const Vec &x) const { return std::max({0.0, b_ - x[0], x[0] - upper_}); }
+    Vec start() const { return (Vec(2) << b_ + 5.0, 5.0).finished(); }
+
+  private:
+    double b_, upper_;
+};
+
+// min x,  x >= b,  and with a row x <= row_upper.
+class LinearInOne final : public hven::Nlp {
+  public:
+    explicit LinearInOne(double b, double row_upper = kInfinity) : b_(b), row_upper_(row_upper) {}
+    hven::NlpDimensions dimensions() const override {
+        hven::NlpDimensions d;
+        d.n = 1;
+        d.m = 1;
+        d.jacobian_nonzeros = 1;
+        d.hessian_nonzeros = 0;
+        return d;
+    }
+    void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+        xl[0] = b_;
+        xu[0] = kInfinity;
+        gl[0] = -kInfinity;
+        gu[0] = row_upper_;
+    }
+    double eval_f(ConstVecRef x) const override { return x[0]; }
+    void eval_grad_f(ConstVecRef, VecRef g) const override { g[0] = 1.0; }
+    void eval_g(ConstVecRef x, VecRef g) const override { g[0] = x[0]; }
+    void jacobian_structure(IndexVecRef rows, IndexVecRef cols) const override {
+        rows[0] = cols[0] = 0;
+    }
+    void eval_jacobian(ConstVecRef, VecRef values) const override { values[0] = 1.0; }
+    void hessian_structure(IndexVecRef, IndexVecRef) const override {}
+    void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef) const override {}
+    double violation(const Vec &x) const { return std::max(0.0, b_ - x[0]); }
+    Vec start() const { return Vec::Constant(1, b_ + 3.0); }
+
+  private:
+    double b_, row_upper_;
+};
+
+// min y - x,  x <= b,  y fixed at 2. The fixed variable comes first: once it is eliminated, the
+// solver's own index of x is not the declared one. Solution x = b.
+class FixedThenUpper final : public hven::Nlp {
+  public:
+    explicit FixedThenUpper(double b) : b_(b) {}
+    hven::NlpDimensions dimensions() const override {
+        hven::NlpDimensions d;
+        d.n = 2;
+        return d;
+    }
+    void bounds(VecRef xl, VecRef xu, VecRef, VecRef) const override {
+        xl << 2.0, -kInfinity;
+        xu << 2.0, b_;
+    }
+    double eval_f(ConstVecRef x) const override { return x[0] - x[1]; }
+    void eval_grad_f(ConstVecRef, VecRef g) const override { g << 1.0, -1.0; }
+    void eval_g(ConstVecRef, VecRef) const override {}
+    void jacobian_structure(IndexVecRef, IndexVecRef) const override {}
+    void eval_jacobian(ConstVecRef, VecRef) const override {}
+    void hessian_structure(IndexVecRef, IndexVecRef) const override {}
+    void eval_hessian(ConstVecRef, double, ConstVecRef, VecRef) const override {}
+    double violation(const Vec &x) const {
+        return std::max({0.0, std::abs(x[0] - 2.0), x[1] - b_});
+    }
+    Vec start() const { return (Vec(2) << 2.0, b_ - 3.0).finished(); }
+
+  private:
+    double b_;
+};
+
+// The violation a label allows; infinity for a status that claims nothing.
+double allowed(SolveStatus status, const IpmOptions &o) {
+    if (status == SolveStatus::kOptimal)
+        return o.common.feasibility_tol;
+    if (status == SolveStatus::kAcceptable)
+        return std::max(o.common.feasibility_tol, o.termination.acceptable_inequality_tol);
+    return kInfinity;
+}
+
+template <class Model>
+IpmResult solve(const std::shared_ptr<Model> &model, const IpmOptions &options) {
+    hven::Problem problem(model);
+    hven::IpmSolver solver(options);
+    return solver.solve(problem, model->start());
+}
+
+// The configurations whose convergence and acceptable tests take different paths.
+std::vector<std::pair<std::string, IpmOptions>> configurations() {
+    std::vector<std::pair<std::string, IpmOptions>> all;
+    IpmOptions base;
+    base.common.max_iterations = 60;
+    all.emplace_back("default", base);
+    IpmOptions best = base;
+    best.common.return_best = ReturnBest::kOnAnyNonOptimal;
+    all.emplace_back("return_best", best);
+    IpmOptions scaled = base;
+    scaled.experimental.set("ipm.gradient_scaling", "true");
+    all.emplace_back("gradient_scaling", scaled);
+    IpmOptions objective = base;
+    objective.objective_scale = 0.1;
+    all.emplace_back("objective_scale", objective);
+    IpmOptions wide = base;
+    wide.bound_relax_factor = 1e-2;
+    all.emplace_back("wide_relaxation", wide);
+    IpmOptions two_phase = base;
+    two_phase.phases = {hven::IpmPhase::kSolve, hven::IpmPhase::kOptimize};
+    all.emplace_back("solve_then_optimize", two_phase);
+    return all;
+}
+
+} // namespace
+
+TEST(IpmDeclaredBounds, AConvergedLabelHoldsAtTheDeclaredBounds) {
+    int converged = 0;
+    for (const auto &[name, options] : configurations()) {
+        for (const double b : {1.0, 1e2, 1e3, 1e4, 1e5, 1e6, 1e8, 1e10}) {
+            SCOPED_TRACE(name + " b = " + std::to_string(b));
+            const auto active = std::make_shared<ShiftedBound>(b);
+            const IpmResult r = solve(active, options);
+            EXPECT_LE(active->violation(r.x), allowed(r.status, options)) << r.message;
+            converged += r.status == SolveStatus::kOptimal ? 1 : 0;
+            const auto linear = std::make_shared<LinearInOne>(b);
+            const IpmResult s = solve(linear, options);
+            EXPECT_LE(linear->violation(s.x), allowed(s.status, options)) << s.message;
+            const auto upper = std::make_shared<FixedThenUpper>(b);
+            const IpmResult u = solve(upper, options);
+            EXPECT_LE(upper->violation(u.x), allowed(u.status, options)) << u.message;
+        }
+    }
+    EXPECT_GT(converged, 0) << "vacuous: nothing converged";
+}
+
+TEST(IpmDeclaredBounds, AFixedVariableStaysAtItsValueUnderEveryTreatment) {
+    for (const auto treatment :
+         {IpmFixedVariableTreatment::kMakeParameter, IpmFixedVariableTreatment::kMakeConstraint,
+          IpmFixedVariableTreatment::kRelaxBounds}) {
+        for (const double b : {1.0, 1e4, 1e6, 1e8}) {
+            SCOPED_TRACE(std::to_string(static_cast<int>(treatment)) + " b = " + std::to_string(b));
+            IpmOptions options;
+            options.common.max_iterations = 60;
+            options.fixed_variable_treatment = treatment;
+            const auto model = std::make_shared<ShiftedBound>(b, b);
+            const IpmResult r = solve(model, options);
+            EXPECT_LE(model->violation(r.x), allowed(r.status, options)) << r.message;
+            if (treatment != IpmFixedVariableTreatment::kRelaxBounds || b == 1.0)
+                EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        }
+    }
+}
+
+TEST(IpmDeclaredBounds, AnInfeasibleProblemIsNotOptimalForItsLargeBound) {
+    // x >= 1e8 and x <= 1e8 - 0.5: the default relaxation moves the bound by 1.
+    const auto model = std::make_shared<LinearInOne>(1e8, 1e8 - 0.5);
+    const IpmResult r = solve(model, IpmOptions{});
+    EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+}
+
+// The rule by itself, whatever the solver does to a bound before the barrier: a declared bound of
+// the program moves inward by `gap` once the solver has recorded its own bounds, so the solver
+// converges to a point `gap` outside the declared one.
+IpmResult solve_with_moved_declaration(bool upper, double gap, const IpmOptions &options) {
+    std::shared_ptr<hven::detail::NonLinearProgram> program;
+    Vec x0;
+    if (upper) {
+        const auto model = std::make_shared<FixedThenUpper>(5.0);
+        program = hven::detail::make_nlp_program(model);
+        x0 = model->start();
+    } else {
+        const auto model = std::make_shared<ShiftedBound>(5.0);
+        program = hven::detail::make_nlp_program(model);
+        x0 = model->start();
+    }
+    hven::IpmSolver solver(options);
+    solver.set_iteration_callback([&](const hven::IterationEvent &) {
+        if (upper)
+            program->x_upper_[1] = 5.0 - gap;
+        else
+            program->x_lower_[0] = 5.0 + gap;
+        return hven::CallbackAction::kContinue;
+    });
+    return solver.solve(hven::detail::problem_ref(*program), x0);
+}
+
+TEST(IpmDeclaredBounds, EachLabelHasItsOwnToleranceForTheDeclaredBounds) {
+    IpmOptions options;
+    options.common.max_iterations = 60;
+    for (const bool upper : {false, true}) {
+        SCOPED_TRACE(upper ? "upper bound after a fixed variable" : "lower bound");
+        // Inside feasibility_tol (1e-6), between the two tolerances, and outside the acceptable
+        // one (1e-4).
+        EXPECT_EQ(solve_with_moved_declaration(upper, 5e-7, options).status, SolveStatus::kOptimal);
+        const IpmResult between = solve_with_moved_declaration(upper, 5e-5, options);
+        EXPECT_EQ(between.status, SolveStatus::kAcceptable) << between.message;
+        const IpmResult outside = solve_with_moved_declaration(upper, 2e-4, options);
+        EXPECT_NE(outside.status, SolveStatus::kOptimal) << outside.message;
+        EXPECT_NE(outside.status, SolveStatus::kAcceptable) << outside.message;
+        // The rows alone are within every tolerance; the message says what is not.
+        EXPECT_LT(outside.convergence.feasibility, options.common.feasibility_tol);
+        EXPECT_NE(outside.message.find("violates a declared variable bound by 0.0002"),
+                  std::string::npos)
+            << outside.message;
+    }
+    // The other measures meet the acceptable tolerances alone.
+    options.common.optimality_tol = 1e-15;
+    options.termination.acceptable_stationarity_tol = 1e-4;
+    options.termination.acceptable_complementarity_tol = 1e-4;
+    const IpmResult loose = solve_with_moved_declaration(false, 2e-4, options);
+    EXPECT_NE(loose.status, SolveStatus::kAcceptable) << loose.message;
+    EXPECT_NE(loose.message.find("above the acceptable tolerance"), std::string::npos)
+        << loose.message;
+}
+
+TEST(IpmDeclaredBounds, TheBestIterateIsOrderedByTheDeclaredBoundsToo) {
+    // min x, x >= 1e8: the rows are free, so the rows' residuals tie every iterate and the lowest
+    // objective is the point farthest outside the bound.
+    const auto model = std::make_shared<LinearInOne>(1e8);
+    IpmOptions options;
+    options.common.max_iterations = 7;
+    options.common.return_best = ReturnBest::kOnAnyNonOptimal;
+    hven::Problem problem(model);
+    hven::IpmSolver solver(options);
+    double least = kInfinity;
+    solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+        least = std::min(least, e.feasibility);
+        return hven::CallbackAction::kContinue;
+    });
+    const IpmResult r = solver.solve(problem, model->start());
+    ASSERT_NE(r.status, SolveStatus::kOptimal) << "the limit does not bind";
+    ASSERT_TRUE(r.returned_best_iterate);
+    EXPECT_LE(model->violation(r.x), std::max(least, options.common.feasibility_tol));
+}

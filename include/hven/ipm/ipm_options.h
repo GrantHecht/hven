@@ -159,13 +159,16 @@ struct IpmTerminationOptions {
     /// an acceptable iterate meets it in the scaled measure and in the caller's
     /// units (the equality rows' violation).
     double acceptable_equality_tol = 1.0e-4;
-    /// Acceptable-level inequality tolerance. Default 1e-4.
+    /// Acceptable-level inequality tolerance (declared variable bounds included). Default 1e-4.
     ///
-    /// Acceptable-level inequality tolerance. Default 1e-4. The options dump and the
+    /// Acceptable-level tolerance on the inequality rows and on the violation of the
+    /// variable bounds as declared. Default 1e-4. The options dump and the
     /// trace print the value as set; the tier reads the larger of it and the
     /// convergence tolerance `common.feasibility_tol`. Under `ipm.gradient_scaling`
     /// an acceptable iterate meets it in the scaled measure and in the caller's
-    /// units (the inequality rows' violation).
+    /// units (the inequality rows' violation). An acceptable point may violate
+    /// each row and each declared bound by up to that much (1e-4 by default),
+    /// so a problem whose constraints conflict by no more can end `acceptable`.
     double acceptable_inequality_tol = 1.0e-4;
     /// Acceptable-level complementarity tolerance. Default 1e-4.
     ///

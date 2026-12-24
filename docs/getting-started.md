@@ -317,13 +317,16 @@ both engines:
 | `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
 | `objective` | the objective at this point, in your units |
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
-| `feas_scl` | feasibility: the largest constraint or bound violation, scaled. Compared with `feasibility_tol` |
+| `feas_scl` | feasibility: the largest constraint violation, scaled (SQP: or bound violation). Compared with `feasibility_tol` |
 | `comp_scl` | complementarity: the largest `s_i * lambda_i` product, scaled. Compared with the complementarity tolerance (default `optimality_tol`) |
 | `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the same, `max_i |x_i - x_i(previous row)|` -- `0.00e+00` on the row after a rejected step, which stays at the same point (`-` on the first row) |
 
 `stat_scl`, `feas_scl` and `comp_scl` are exactly the numbers the convergence
 test compares with the tolerances, so you can see why a solve is still going: a
 row whose three numbers are not all under their tolerances is not finished. The
+interior-point engine tests one more number, which has no column: how far the
+point is outside the variable bounds you declared, also against
+`feasibility_tol` (`feasibility` in the result includes it). The
 `_scl` suffix says they are in the solver's own scaled units; on an unscaled
 solve (the HS071 case) those are your units. When scaling is on, the same
 measures in your units are the `*_caller` keys of the machine trace and the

@@ -337,6 +337,9 @@ class IpmSolverImpl {
     ///        message uses: the non-finite quantity and where it was met, or the
     ///        last evaluation failure. Empty when the reason needs no detail.
     const std::string &last_stop_detail() const noexcept { return stop_detail_; }
+    /// The clause a message ends with when the declared variable bounds are the one test that kept
+    /// the returned point from kOptimal or kAcceptable; empty otherwise.
+    const std::string &declared_bounds_refusal() const noexcept { return declared_bounds_refusal_; }
 
     /// @brief The result a solve an exception interrupted reached, finished
     ///        into declared space: status kInterrupted, the iterations
@@ -1450,11 +1453,45 @@ class IpmSolverImpl {
     /// tighter than convergence in the scaled measures; in the caller's units these same values
     /// can be tighter than caller_convergence_bounds() (1, 1e-4, 1e-4, 1e-4).
     CallerUnitBounds caller_acceptable_bounds() const;
-    /// The acceptable tier of one iterate: the scaled tolerances and, under
+    /// The acceptable tier of one iterate: the scaled tolerances, the violation of the declared
+    /// variable bounds within the inequality tolerance and, under
     /// `ipm.gradient_scaling`, the same tolerances in the caller's units.
     bool iterate_acceptable(const IpmIterate &it) const;
     /// The detail of the windowed acceptable exit: the consecutive-iterate count it read.
     std::string acceptable_window_detail() const;
+
+    /// One iterate's violation of the DECLARED variable bounds, which no IpmIterate field holds
+    /// (it is public). The iteration keeps every bound at the value the barrier was given, which
+    /// bound_relax_factor moved outward, so the row's own measures cannot see it. Written at the
+    /// end of fill_residual_info and fingerprinted by the four measures of the row it was taken
+    /// with, so a reader matches a row only to a fill at that row's point. Cleared at every
+    /// phase's start, kept in iteration order; empty when no variable has a bound.
+    struct DeclaredBoundMeasure {
+        Index iteration = -1;
+        double kkt_inf = 0.0;
+        double barr_inf = 0.0;
+        double econ_inf = 0.0;
+        double icon_inf = 0.0;
+        double violation = 0.0;
+    };
+    mutable std::vector<DeclaredBoundMeasure> declared_bound_measures_;
+    /// max(0, l - x, x - u) over the declared bounds of the variables the solver iterates on
+    /// (an eliminated variable stands at its value): the box term of SolveResult::feasibility.
+    /// NaN if any distance is. One pass over the bounds, no evaluation.
+    double declared_bound_violation(ConstEigenRef<Eigen::VectorXd> x) const;
+    /// Records declared_bound_violation(@p x) for the row @p it, just filled at @p x.
+    void record_declared_bounds(ConstEigenRef<Eigen::VectorXd> x, const IpmIterate &it) const;
+    /// The violation recorded for the row @p it. 0 on a restoration row (the phase converges on
+    /// its own problem, and its verdict is never the solve's) and when no variable has a bound;
+    /// NaN, which passes no test, for a row no fill produced.
+    double declared_bound_violation_of(const IpmIterate &it) const;
+    /// The row's feasibility as the convergence test reads it: the largest of its equality and
+    /// inequality residuals and its violation of the declared variable bounds; NaN if any is.
+    double tested_feasibility(const IpmIterate &it) const;
+    /// Sets declared_bounds_refusal_ for the row a phase returns with the verdict @p verdict.
+    void note_declared_bounds_refusal(const IpmIterate &it, SolveStatus verdict);
+    /// See declared_bounds_refusal(). Cleared at a solve's start; last phase wins.
+    std::string declared_bounds_refusal_;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s
