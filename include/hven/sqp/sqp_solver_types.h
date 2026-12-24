@@ -162,7 +162,8 @@ struct SqpEqualityBasisReport {
     /// kCertificate, so 0 is the expectation and the IPARM-SURFACE evidence).
     Index gram_perturbed_pivots = 0;
     /// Of those factorizations, the ones whose backend reported no perturbed-pivot
-    /// count (0 on MKL; Accelerate UNOBSERVED).
+    /// count (0 on MKL; Accelerate UNOBSERVED). The Gram matrix of a single row is factorized
+    /// densely, which perturbs no pivot, and is not counted here.
     Index gram_perturbation_unobserved = 0;
     /// Three consecutive majors recomputed; the QPs carried every row thereafter.
     bool switched_off = false;

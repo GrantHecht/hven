@@ -197,6 +197,17 @@ class GramOperator {
     double omega_ = 0.0;
 };
 
+// A system of order 1 goes to the dense factorization: the sparse backend has nothing to
+// analyze in it, and MKL Pardiso does not free all of what such an analysis takes. Its
+// inertia is the sign of its one entry, so nothing rests on the backend's perturbed-pivot
+// count. A zero or a non-finite entry is reported, not handed on to the sparse backend.
+void use_dense_factorization_at_order_one(linear::SymmetricFactor::Options &opts, Index order) {
+    if (order == 1) {
+        opts.dense_policy = linear::DensePolicy::kAlways;
+        opts.dense_singular_policy = linear::DenseSingularPolicy::kReport;
+    }
+}
+
 // One certificate factorization: its inertia is used only on CLEAN evidence
 // (status kOk, inertia observed, no zero pivot, no perturbed pivot where the
 // backend counts them, and a probe solve at the backward-error bound). Returns
@@ -215,7 +226,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
     const linear::InertiaEvidence &in = out.inertia;
     if (in.perturbed_pivots.has_value()) {
         tally.perturbed_pivots += *in.perturbed_pivots;
-    } else {
+    } else if (out.arm == linear::FactorArm::kSparse) { // the dense one perturbs no pivot
         ++tally.perturbation_unobserved;
     }
     if (out.status != linear::FactorizeOutcome::Status::kOk ||
@@ -345,10 +356,12 @@ RowDependence factor_row_dependence(const SpMatCM &M, double tau_lo, double coef
     // dense_policy stays kNever whatever SqpLinearOptions says:
     // this factor and the certificate K below rest their rounding-error
     // certificate on Pardiso's perturbed-pivot evidence, and moving that
-    // evidence source is a separate argument not made here.
+    // evidence source is a separate argument not made here. Order 1 is the exception
+    // (use_dense_factorization_at_order_one()).
     linear::SymmetricFactor::Options opts;
     opts.threads = 1;
     opts.pivot_perturbation_exponent = tol.gram_pivot_perturb_exp;
+    use_dense_factorization_at_order_one(opts, m);
     linear::SymmetricFactor factor(opts);
     try {
         factor.analyze(gram.upper());
@@ -643,7 +656,9 @@ struct EqualityBasis::Impl {
     // side's (nk/2 + 4) u and u for the product by the factor, the first-order total
     // is <= (w + nk + 14) u. 4 (w + nk + 2) u exceeds that by 3 (w + nk) - 6 >= 3 u
     // (nk >= 2, w >= 1), which covers the factor's own formation and the second-order
-    // terms. Accepted iff
+    // terms. At nk = 1 (K = [-1], w = 1) scaled_norm() is exact, |v| / amax being 1 or 0, so
+    // (nk/2 + 3) u falls away on both sides: 9 u are left of the 16 u, and the inflation is
+    // 16 u. Accepted iff
     // est (1 + 4 (w + nk + 2) u) <= lift_forward_tol ||b||_2 as computed; `bound`
     // receives the inflated estimate (+inf on a backend error or a non-finite value).
     // The inflation is ~1e-12 relative even at nk ~ 1e4: it moves no decision away
@@ -959,6 +974,7 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         b.k_inflate = 1.0 + 4.0 * static_cast<double>(w + nk + 2) * (0.5 * kEps);
         linear::SymmetricFactor::Options kopts;
         kopts.threads = 1;
+        use_dense_factorization_at_order_one(kopts, nk);
         b.k_factor = std::make_unique<linear::SymmetricFactor>(kopts);
         bool clean = false;
         try {
