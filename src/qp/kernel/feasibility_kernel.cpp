@@ -220,10 +220,25 @@ void Solve::take_step() {
     refresh_activity();
 }
 
+void Solve::exchange_vectors() noexcept {
+    const auto exchange = [](auto mine, auto kept) {
+        [&]<std::size_t... K>(std::index_sequence<K...>) {
+            (recycle(std::get<K>(kept), std::get<K>(mine)), ...);
+        }(std::make_index_sequence<std::tuple_size_v<decltype(mine)>>{});
+    };
+    exchange(all(), kept_.vectors.all());
+    exchange(two_.all(), kept_.optimality.all());
+}
+
 // ---- the start -------------------------------------------------------------------------------
 
 bool Solve::set_start(const KernelStart &start) {
-    const std::vector<double> given = start.x.empty() ? std::vector<double>(at(n_), 0.0) : start.x;
+    std::vector<double> &given = given_;
+    if (start.x.empty()) {
+        given.assign(at(n_), 0.0);
+    } else {
+        given = start.x;
+    }
     x_ = given;
     for (Index j = 0; j < n_; ++j) {
         if (!is_finite(x_[at(j)])) {
@@ -254,8 +269,8 @@ bool Solve::set_start(const KernelStart &start) {
         failure = crash.reason;
         labels = std::move(crash.labels);
     }
-    const std::vector<LabelState> chosen = labels.state;
-    side_ = std::move(labels.side);
+    chosen_ = labels.state;
+    side_ = labels.side;
     target_.assign(at(m_), 0.0);
     (void)basis::fit_start_labels(p_.box(), {labels.state, side_, x_, target_});
 
@@ -289,7 +304,7 @@ bool Solve::set_start(const KernelStart &start) {
         }
     }
     for (Index l = 0; l < total(); ++l) {
-        if (labels.state[at(l)] != chosen[at(l)]) {
+        if (labels.state[at(l)] != chosen_[at(l)]) {
             trace(TraceKind::kRelabel, l, static_cast<double>(labels.state[at(l)]));
         }
     }
@@ -603,7 +618,7 @@ Solve::Answer Solve::price() {
     if (violated_.empty()) {
         return Answer::kFeasible;
     }
-    std::vector<Candidate> candidates;
+    std::vector<Candidate> &candidates = candidates_;
     const bool been_here = read_phase1_place();
     const auto worse = [this](const Candidate &a, const Candidate &b) {
         return two_.smallest_label ? b.label < a.label : kWorse(a, b);
@@ -1691,10 +1706,9 @@ void Solve::callers_row_sides(std::vector<double> &lower, std::vector<double> &u
 // read again: the reading would be the same call. And cert::read_rows has no limit below the
 // tolerance, so that no row fails it either.
 void Solve::report_rows() {
-    std::vector<double> lower;
-    std::vector<double> upper;
-    callers_row_sides(lower, upper);
-    const cert::RowViolation v = cert::largest_violation(rows(), out_.x, lower, upper);
+    callers_row_sides(report_lower_, report_upper_);
+    const cert::RowViolation v =
+        cert::largest_violation(rows(), out_.x, report_lower_, report_upper_);
     out_.row_violation_abs = v.size;
     out_.row_violation_row = v.row;
     const bool callers = out_.finished || p_.crossed_rows_as_two;
@@ -1785,9 +1799,9 @@ void Solve::write_result() {
         }
     }
     out_.snapped = p_.snapped;
-    out_.x = std::move(x_);
-    out_.labels.side = std::move(side_);
-    out_.shift = std::move(shift_);
+    out_.x.swap(x_);
+    out_.labels.side.swap(side_);
+    out_.shift.swap(shift_);
     out_.tolerance_lower = p_.delta_lower;
     out_.tolerance_upper = p_.delta_upper;
     if (out_.multipliers.empty()) {
@@ -1822,11 +1836,22 @@ void Solve::write_result() {
 
 namespace {
 
+void recycle_vectors(KernelResult &to, KernelResult &from) noexcept {
+    const auto keep = [&](auto... member) { (recycle(to.*member, from.*member), ...); };
+    using R = KernelResult;
+    keep(&R::x, &R::shift, &R::tolerance_lower, &R::tolerance_upper, &R::multipliers,
+         &R::row_multipliers, &R::bound_multipliers, &R::held_by, &R::snapped,
+         &R::trust_region_pins);
+    recycle(to.labels.state, from.labels.state);
+    recycle(to.labels.side, from.labels.side);
+}
+
 // All of it runs in the mode `guard` has set, and is kept out of line for that.
 HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const KernelStart &start,
                                                 const KernelOptions &options,
-                                                basis::BasisLayer &layer, cert::SolveFpGuard &guard,
-                                                bool optimize) {
+                                                basis::BasisLayer &layer,
+                                                KernelWorkspace::Impl &work,
+                                                cert::SolveFpGuard &guard, bool optimize) {
     if (options.max_iterations < 0) {
         throw std::invalid_argument(
             fmt::format("QP kernel: the iteration limit is {}", options.max_iterations));
@@ -1835,7 +1860,8 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         throw std::invalid_argument(
             fmt::format("QP kernel: the limit of superbasics is {}", options.superbasic_limit));
     }
-    ProblemReading reading = read_problem(in, options.crossed_rows_as_two);
+    ProblemReading &reading = work.reading;
+    read_problem(in, options.crossed_rows_as_two, reading, work.buffers);
     KernelProblem &p = reading.problem;
     const Index n = in.a.cols;
     const Index m = in.a.rows;
@@ -1858,7 +1884,12 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
 
     // The input is valid. The caller's start is the point of an end before the solve begins.
     KernelResult out;
-    out.x = start.x.empty() ? std::vector<double>(at(n), 0.0) : start.x;
+    recycle_vectors(out, work.result);
+    if (start.x.empty()) {
+        out.x.assign(at(n), 0.0);
+    } else {
+        out.x = start.x;
+    }
     out.multipliers.assign(at(m), 0.0);
     out.row_multipliers.assign(at(m), 0.0);
     out.bound_multipliers.assign(at(n), 0.0);
@@ -1892,7 +1923,7 @@ HVEN_KERNEL_NOINLINE KernelResult solve_guarded(const KernelInput &in, const Ker
         return out;
     }
     out.multipliers.clear();
-    Solve(p, options, out, layer, guard).run(start, optimize);
+    Solve(p, options, out, layer, guard, work).run(start, optimize);
     return out;
 }
 
@@ -1901,10 +1932,19 @@ HVEN_KERNEL_NOINLINE KernelResult solve_with_own_layer(const KernelInput &in,
                                                        const KernelOptions &options,
                                                        cert::SolveFpGuard &guard, bool optimize) {
     basis::BasisLayer layer(options.basis);
-    return solve_guarded(in, start, options, layer, guard, optimize);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, optimize);
 }
 
 } // namespace
+
+KernelWorkspace::KernelWorkspace() : impl_(std::make_unique<Impl>()) {}
+KernelWorkspace::~KernelWorkspace() = default;
+KernelWorkspace::KernelWorkspace(KernelWorkspace &&) noexcept = default;
+KernelWorkspace &KernelWorkspace::operator=(KernelWorkspace &&) noexcept = default;
+void KernelWorkspace::take_back(KernelResult &&result) noexcept {
+    recycle_vectors(impl_->result, result);
+}
 
 std::string_view to_string(KernelReason reason) {
     switch (reason) {
@@ -1965,7 +2005,8 @@ KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start
 KernelResult find_feasible_point(const KernelInput &in, const KernelStart &start,
                                  const KernelOptions &options, basis::BasisLayer &layer) {
     cert::SolveFpGuard guard;
-    return solve_guarded(in, start, options, layer, guard, false);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, false);
 }
 
 KernelResult minimize(const KernelInput &in, const KernelStart &start,
@@ -1977,7 +2018,14 @@ KernelResult minimize(const KernelInput &in, const KernelStart &start,
 KernelResult minimize(const KernelInput &in, const KernelStart &start, const KernelOptions &options,
                       basis::BasisLayer &layer) {
     cert::SolveFpGuard guard;
-    return solve_guarded(in, start, options, layer, guard, true);
+    KernelWorkspace work;
+    return solve_guarded(in, start, options, layer, work.impl(), guard, true);
+}
+
+KernelResult minimize(const KernelInput &in, const KernelStart &start, const KernelOptions &options,
+                      basis::BasisLayer &layer, KernelWorkspace &workspace) {
+    cert::SolveFpGuard guard;
+    return solve_guarded(in, start, options, layer, workspace.impl(), guard, true);
 }
 
 } // namespace hven::detail::kernel

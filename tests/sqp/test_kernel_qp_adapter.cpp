@@ -1294,6 +1294,44 @@ TEST(KernelQpAdapter, TheLabelsAreNotKeptForAnotherShape) {
     EXPECT_EQ(b.start, kernel::StartKind::kSeeded);
 }
 
+// The adapter keeps memory between the calls. No cold answer depends on the problems before it: a
+// larger one, one without an answer, and one that throws.
+TEST(KernelQpAdapter, NoColdAnswerDependsOnTheProblemsBefore) {
+    Problem a({-2.0, -1.0}, {-10.0, -10.0}, {10.0, 10.0});
+    a.inequalities({{1.0, 3.0}}, {4.0});
+    Problem b({-2.0, 1.0, 0.5, -1.0}, {-3.0, -3.0, -3.0, -3.0}, {2.0, 2.0, 2.0, 2.0});
+    b.equalities({{1.0, 1.0, 1.0, 3.0}}, {1.0});
+    b.inequalities({{1.0, -1.0, 0.0, 2.0}, {0.0, 1.0, 7.0, 1.0}}, {1.0, 2.0});
+    KernelQpAdapter one{QpOptions{}};
+    const KernelQpAnswer alone = one.solve({.qp = a.qp});
+    ASSERT_TRUE(alone.usable());
+
+    KernelQpAdapter adapter{QpOptions{}};
+    const auto expect_the_same = [&] {
+        const KernelQpAnswer now = adapter.solve({.qp = a.qp});
+        ASSERT_TRUE(now.usable());
+        EXPECT_EQ(now.solution.status, alone.solution.status);
+        EXPECT_EQ(now.iterations, alone.iterations);
+        EXPECT_EQ(now.factorizations, alone.factorizations);
+        EXPECT_EQ(now.solution.x, alone.solution.x);
+        EXPECT_EQ(now.solution.lambda_i, alone.solution.lambda_i);
+        EXPECT_EQ(now.solution.z, alone.solution.z);
+        EXPECT_EQ(now.solution.bound_state, alone.solution.bound_state);
+        EXPECT_EQ(now.solution.ineq_active, alone.solution.ineq_active);
+    };
+    expect_the_same();
+    EXPECT_TRUE(adapter.solve({.qp = b.qp}).usable());
+    expect_the_same();
+    Problem none({0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0});
+    none.inequalities({{1.0, 1.0, 1.0}}, {-1.0});
+    EXPECT_EQ(adapter.solve({.qp = none.qp}).solution.status, QpStatus::kInfeasible);
+    expect_the_same();
+    QpProblem bad = b.qp;
+    bad.g(3) = std::nan("");
+    EXPECT_THROW((void)adapter.solve({.qp = bad}), std::invalid_argument);
+    expect_the_same();
+}
+
 // The labels hold x at the side of the window, which the activity does not show. With another
 // radius x starts at the new side.
 TEST(KernelQpAdapter, AWarmStartGoesOnWithAnotherWindow) {
