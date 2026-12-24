@@ -98,8 +98,9 @@ struct Arranged {
     bool warm = false;   // solve once undisturbed first and start from its answer
     bool kernel = false; // the active-set kernel solves the main subproblems
     bool alone = false;  // and the elastic rungs, with no walk behind it
-    // The problem's optimal value, given where the undisturbed solve does not end there.
-    std::optional<double> optimum;
+    // The model's solution, given where how the undisturbed solve ends is not asked. A solve that
+    // claims a solution must be there.
+    std::optional<Vec> solution;
 };
 
 std::vector<Arranged> setups() {
@@ -297,9 +298,11 @@ std::vector<Arranged> setups() {
                        {},
                        {InnerPlace::kWalk, InnerPlace::kProjection, InnerPlace::kLiftStep}});
         o.advanced.second_order_correction = true;
+        // How the undisturbed solve ends is not asked: on this model it turns on the
+        // floating-point arithmetic of the build.
         Arranged correction{"restoration, correction", flat_valley, o, none, {},
                             {InnerPlace::kCorrection}};
-        correction.optimum = ValleyProblem::kOptimum;
+        correction.solution = (Vec(2) << 5e-7, -2.5e-10).finished();
         out.push_back(correction);
         // A failed subproblem ends the phase; an infeasible one is relaxed first.
         o.advanced.second_order_correction = false;
@@ -370,6 +373,20 @@ int calls(InnerPlace p, bool nested) {
     return (nested ? Throw::restoration_calls : Throw::calls)[static_cast<std::size_t>(p)];
 }
 
+// A solve that says it has a solution has the problem's.
+void expect_a_claim_is_right(const Arranged &s, const TwoVariableModel &model, const SqpResult &r,
+                             double f_star) {
+    if (r.status != SolveStatus::kOptimal && r.status != SolveStatus::kAcceptable) {
+        return;
+    }
+    EXPECT_NEAR(r.f, f_star, 1e-5 * std::max(1.0, std::abs(f_star))) << r.message;
+    EXPECT_LE(std::abs(model.eval_ce(r.x)(0)), 1e-6) << r.message;
+    if (s.solution) { // the objective alone does not tell the points of a flat valley apart
+        EXPECT_NEAR(r.x(0), (*s.solution)(0), 1e-8) << r.message;
+        EXPECT_NEAR(r.x(1), (*s.solution)(1), 2e-6) << r.message;
+    }
+}
+
 struct Outcome {
     int runs = 0;
     std::map<std::string, int> ended;
@@ -417,10 +434,7 @@ void inject(const Arranged &s, InnerPlace place, bool nested, double f_star, Out
                 expect_kernel_sum();
                 EXPECT_EQ(kernel_counts.refused_other,
                           place == InnerPlace::kKernel ? Throw::thrown : 0);
-                if (r.status == SolveStatus::kOptimal || r.status == SolveStatus::kAcceptable) {
-                    EXPECT_NEAR(r.f, f_star, 1e-5 * std::max(1.0, std::abs(f_star))) << r.message;
-                    EXPECT_LE(std::abs(model->eval_ce(r.x)(0)), 1e-6) << r.message;
-                }
+                expect_a_claim_is_right(s, *model, r, f_star);
             }
         }
     }
@@ -438,8 +452,11 @@ TEST(SqpInnerBoundarySeam, AnExceptionAtEveryPlaceIsAFailedInnerSolve) {
         const SqpResult healthy = solve(s, *model, [] {});
         const auto main_calls = Throw::calls;
         const auto nested_calls = Throw::restoration_calls;
-        ASSERT_EQ(healthy.status == SolveStatus::kOptimal, !s.optimum) << healthy.message;
-        const double f_star = s.optimum.value_or(healthy.f);
+        if (!s.solution) {
+            ASSERT_EQ(healthy.status, SolveStatus::kOptimal) << healthy.message;
+        }
+        const double f_star = s.solution ? model->eval_f(*s.solution) : healthy.f;
+        expect_a_claim_is_right(s, *model, healthy, f_star);
         ASSERT_EQ(healthy.message.find("ended in an exception"), std::string::npos);
         for (const InnerPlace p : s.reaches) {
             ASSERT_GE(main_calls[static_cast<std::size_t>(p)], 1) << static_cast<int>(p);
