@@ -30,13 +30,12 @@ void spoil(lusol::Factorization &f) {
     // the object is not const.
     using State = std::remove_cvref_t<decltype(lusol::detail::FactorizationAccess::impl(f))>;
     auto &s = const_cast<State &>(lusol::detail::FactorizationAccess::impl(f));
-    for (auto *v : {&s.a, &s.w, &s.ws1, &s.ws2, &s.ws3}) {
-        std::fill(v->begin(), v->end(), std::numeric_limits<double>::quiet_NaN());
-    }
-    for (auto *v : {&s.indc, &s.indr, &s.p, &s.q, &s.lenc, &s.lenr, &s.locc, &s.locr, &s.iploc,
-                    &s.iqloc, &s.ipinv, &s.iqinv}) {
-        std::fill(v->begin(), v->end(), std::numeric_limits<std::int64_t>::min() / 16);
-    }
+    const auto fill = [](const auto value, auto &...arrays) {
+        (std::fill(arrays.begin(), arrays.end(), value), ...);
+    };
+    fill(std::numeric_limits<double>::quiet_NaN(), s.a, s.w, s.ws1, s.ws2, s.ws3);
+    fill(std::numeric_limits<std::int64_t>::min() / 16, s.indc, s.indr, s.p, s.q, s.lenc, s.lenr,
+         s.locc, s.locr, s.iploc, s.iqloc, s.ipinv, s.iqinv);
 }
 
 struct FactorStorage : ::testing::Test {
